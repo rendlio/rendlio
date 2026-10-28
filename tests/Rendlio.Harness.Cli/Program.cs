@@ -76,6 +76,20 @@ internal static class Program
         {
             return Dispatch(args, stdout, stderr, currentDirectory);
         }
+        catch (ConfidentialIsolationException ex)
+        {
+            // FS-13 §1.6's abort, and the one exception that is a verdict rather than a surprise: a
+            // confidential id or path was about to reach a verdict or an artefact. Exit 1, because a
+            // gate over the corpus said no — and HRN008 is error severity, which is what decides it.
+            stderr.WriteLine(new HarnessDiagnostic(
+                Hrn.ConfidentialIsolationBreach,
+                Hrn.ConfidentialIsolationBreach.Format(ex.Reference)).Line);
+            stderr.WriteLine(
+                "harness: the run stopped before writing " + ex.Destination + ". FS-13 §1.6 keeps"
+                    + " confidential files out of every public log, artefact and scoreboard row, and"
+                    + " M1 onboards none at all.");
+            return ExitGateFailure;
+        }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
             // Infrastructure, not a gate failure: an exception means the corpus was never judged.
@@ -139,7 +153,76 @@ internal static class Program
             return ExitInfrastructure;
         }
 
-        return Validate(invocation, repoRoot, config.Config, stdout, stderr);
+        return invocation.Verb.Name switch
+        {
+            Verbs.ValidateVerb => Validate(invocation, repoRoot, config.Config, stdout, stderr),
+            Verbs.IntakeVerb => Intake(invocation, repoRoot, config.Config, stdout, stderr),
+            Verbs.CoverageVerb => Coverage(invocation, repoRoot, config.Config, stdout, stderr),
+
+            // Unreachable: the Implemented gate above answers every other verb of the table. Kept
+            // rather than defaulted to one of the three, because a verb that quietly ran a different
+            // verb's work is a worse failure than a run that says it does not know what to do.
+            _ => Unroutable(invocation.Verb.Name, stderr),
+        };
+    }
+
+    private static int Unroutable(string verb, TextWriter stderr)
+    {
+        stderr.WriteLine(
+            "harness " + verb + ": FS-13 §7 declares this verb implemented, but this build has no"
+                + " route for it. That is a defect in tests/Rendlio.Harness.Cli/Verbs.cs.");
+        return ExitInfrastructure;
+    }
+
+    /// <summary>
+    /// Resolves the corpus root a verb works over: <c>--corpus</c>, else <c>paths.corpus</c>.
+    /// </summary>
+    /// <returns>The absolute root and the name output uses, or null when there is no tree there.</returns>
+    private static (string Root, string Name)? Corpus(
+        Invocation invocation,
+        string repoRoot,
+        HarnessConfig config,
+        TextWriter stderr)
+    {
+        string root = invocation.CorpusOverride is null
+            ? RepoLocator.Absolute(repoRoot, config.Paths.Corpus)
+            : Path.GetFullPath(invocation.CorpusOverride);
+        string name = RepoLocator.Display(repoRoot, root);
+
+        if (Directory.Exists(root))
+        {
+            return (root, name);
+        }
+
+        stderr.WriteLine(
+            "harness " + invocation.Verb.Name + ": no corpus at '" + name + "'. The corpus is not in"
+                + " this repo (FS-13 §1.1); fetch it or pass " + Verbs.CorpusOption + ".");
+        return null;
+    }
+
+    /// <summary>Reads <c>spec/features.yaml</c>, writing the reasons it could not be read.</summary>
+    /// <returns>The registry, or null when it does not read.</returns>
+    private static FeatureRegistry.Result? Registry(
+        Invocation invocation,
+        string repoRoot,
+        string consequence,
+        TextWriter stderr)
+    {
+        FeatureRegistry.Result registry = FeatureRegistry.Load(repoRoot);
+        if (registry.Ids is not null)
+        {
+            return registry;
+        }
+
+        stderr.WriteLine(
+            "harness " + invocation.Verb.Name + ": " + RepoLocator.RegistryRelativePath + " does not"
+                + " read, so " + consequence + ". Run gen-features validate.");
+        foreach (string finding in registry.Findings)
+        {
+            stderr.WriteLine(finding);
+        }
+
+        return null;
     }
 
     private static int Validate(
@@ -149,34 +232,19 @@ internal static class Program
         TextWriter stdout,
         TextWriter stderr)
     {
-        string corpusRoot = invocation.CorpusOverride is null
-            ? RepoLocator.Absolute(repoRoot, config.Paths.Corpus)
-            : Path.GetFullPath(invocation.CorpusOverride);
-        string corpusName = RepoLocator.Display(repoRoot, corpusRoot);
-
-        if (!Directory.Exists(corpusRoot))
+        if (Corpus(invocation, repoRoot, config, stderr) is not { } corpus)
         {
-            stderr.WriteLine(
-                "harness validate: no corpus at '" + corpusName + "'. The corpus is not in this repo"
-                    + " (FS-13 §1.1); fetch it or pass " + Verbs.CorpusOption + ".");
             return ExitInfrastructure;
         }
 
-        FeatureRegistry.Result registry = FeatureRegistry.Load(repoRoot);
-        if (registry.Ids is null)
-        {
-            stderr.WriteLine(
-                "harness validate: " + RepoLocator.RegistryRelativePath + " does not read, so rule 3"
-                    + " cannot be applied. Run gen-features validate.");
-            foreach (string finding in registry.Findings)
-            {
-                stderr.WriteLine(finding);
-            }
+        (string corpusRoot, string corpusName) = corpus;
 
+        if (Registry(invocation, repoRoot, "rule 3 cannot be applied", stderr) is not { Ids: { } ids })
+        {
             return ExitInfrastructure;
         }
 
-        CorpusValidator.Result result = CorpusValidator.Validate(corpusRoot, repoRoot, registry.Ids);
+        CorpusValidator.Result result = CorpusValidator.Validate(corpusRoot, repoRoot, ids);
 
         // Written before the empty-tree verdict below, not after it: a tree can hold no entry and
         // still have produced diagnostics — a file lying directly in a tier is exactly that shape —
@@ -202,10 +270,219 @@ internal static class Program
             return ExitGateFailure;
         }
 
-        stdout.WriteLine(
-            corpusName + ": " + Count(result.Accepted) + " validated against FS-13 §1.3 rules 1-5.");
+        ConfidentialIsolation.WriteLines(
+            stdout,
+            [corpusName + ": " + Count(result.Accepted) + " validated against FS-13 §1.3 rules 1-5."]);
         return ExitPass;
     }
+
+    private static int Intake(
+        Invocation invocation,
+        string repoRoot,
+        HarnessConfig config,
+        TextWriter stdout,
+        TextWriter stderr)
+    {
+        IntakeProcedure.Result? intake = invocation.Value(Verbs.StagingOption) is { } staging
+            ? Sweep(invocation, repoRoot, staging, stderr)
+            : IntakeOverCorpus(invocation, repoRoot, config, stderr);
+
+        if (intake is null)
+        {
+            return ExitInfrastructure;
+        }
+
+        foreach (HarnessDiagnostic diagnostic in intake.Diagnostics)
+        {
+            stderr.WriteLine(diagnostic.Line);
+        }
+
+        if (intake.Report.Candidates == 0)
+        {
+            // Not "everything passed": nothing was looked at. The same rule `validate` applies to an
+            // empty tree, and for the same reason — a green line saying a corpus is clean when the
+            // run never saw one is worse than no gate.
+            stderr.WriteLine(
+                "harness intake: '" + intake.Report.Root + "' holds no candidate, so nothing was"
+                    + " screened.");
+            return ExitInfrastructure;
+        }
+
+        // Written after the diagnostics and before the report, and all of it checked before any of
+        // it: FS-13 §1.6's abort has to happen with nothing written rather than halfway through.
+        ConfidentialIsolation.WriteLines(stdout, [.. intake.Lines, Verdict(intake.Report)]);
+
+        if (invocation.Value(Verbs.ReportOption) is { } report)
+        {
+            HarnessReports.Write(report, HarnessReports.Render(intake.Report));
+        }
+
+        return intake.Report.Admitted == intake.Report.Candidates ? ExitPass : ExitGateFailure;
+    }
+
+    private static IntakeProcedure.Result? IntakeOverCorpus(
+        Invocation invocation,
+        string repoRoot,
+        HarnessConfig config,
+        TextWriter stderr)
+    {
+        if (Corpus(invocation, repoRoot, config, stderr) is not { } corpus)
+        {
+            return null;
+        }
+
+        if (Registry(invocation, repoRoot, "step 4 cannot be run", stderr) is not { Ids: { } ids })
+        {
+            return null;
+        }
+
+        return IntakeProcedure.OverCorpus(
+            corpus.Root,
+            corpus.Name,
+            repoRoot,
+            ids,
+            config.Oracle,
+            RepoLocator.Absolute(repoRoot, config.Paths.Oracle));
+    }
+
+    private static IntakeProcedure.Result? Sweep(
+        Invocation invocation,
+        string repoRoot,
+        string staging,
+        TextWriter stderr)
+    {
+        string root = Path.GetFullPath(staging);
+        string name = RepoLocator.Display(repoRoot, root);
+
+        if (!Directory.Exists(root))
+        {
+            // The operator's tree is a local directory on one machine, so its absence is an
+            // infrastructure error and never a verdict about a corpus: there was nothing to sweep.
+            stderr.WriteLine(
+                "harness intake: no staging tree at '" + name + "'. " + Verbs.StagingOption
+                    + " names the operator's own directory of files awaiting triage.");
+            return null;
+        }
+
+        StagingNotes.Result notes = StagingNotes.Load(root);
+        if (notes.Notes is null)
+        {
+            stderr.WriteLine(
+                "harness intake: '" + name + "' cannot be swept — its " + StagingNotes.FileName
+                    + " is the triage, and without it no file there has an origin, an owner or a"
+                    + " publishable verdict.");
+            foreach (string finding in notes.Findings)
+            {
+                stderr.WriteLine(finding);
+            }
+
+            return null;
+        }
+
+        return IntakeProcedure.OverStaging(root, name, repoRoot, notes.Notes);
+    }
+
+    private static int Coverage(
+        Invocation invocation,
+        string repoRoot,
+        HarnessConfig config,
+        TextWriter stdout,
+        TextWriter stderr)
+    {
+        if (Corpus(invocation, repoRoot, config, stderr) is not { } corpus)
+        {
+            return ExitInfrastructure;
+        }
+
+        if (Registry(invocation, repoRoot, "there is nothing to measure coverage against", stderr)
+            is not { } registry)
+        {
+            return ExitInfrastructure;
+        }
+
+        ConfidentialIndex.Result index = ConfidentialIndex.Load(repoRoot);
+        if (index.Entries is null)
+        {
+            stderr.WriteLine(
+                "harness coverage: the redacted confidential index does not read, so the confidential"
+                    + " tier cannot be counted and the matrix would be short by an unknown amount.");
+            foreach (string finding in index.Findings)
+            {
+                stderr.WriteLine(finding);
+            }
+
+            return ExitInfrastructure;
+        }
+
+        CoverageMatrix.Result result =
+            CoverageMatrix.Compute(corpus.Root, index.Entries, registry.Milestones);
+
+        foreach (HarnessDiagnostic diagnostic in result.Diagnostics)
+        {
+            stderr.WriteLine(diagnostic.Line);
+        }
+
+        if (result.Rows.Count == 0)
+        {
+            stderr.WriteLine(
+                "harness coverage: " + RepoLocator.RegistryRelativePath + " declares no "
+                    + CoverageMatrix.Milestone + " feature, so FS-13 §1.7's rule has nothing to"
+                    + " measure.");
+            return ExitInfrastructure;
+        }
+
+        ConfidentialIsolation.WriteLines(
+            stdout,
+            [
+                corpus.Name + ": " + Features(result.Rows.Count - result.Gaps) + " of "
+                    + result.Rows.Count.ToString(CultureInfo.InvariantCulture) + " at milestone "
+                    + CoverageMatrix.Milestone + " tagged in ≥ "
+                    + CoverageMatrix.MinimumFiles.ToString(CultureInfo.InvariantCulture)
+                    + " public-tier files, over "
+                    + result.PublicFiles.ToString(CultureInfo.InvariantCulture) + " public and "
+                    + result.ConfidentialFiles.ToString(CultureInfo.InvariantCulture)
+                    + " confidential (FS-13 §1.7).",
+            ]);
+
+        if (invocation.Value(Verbs.ReportOption) is { } report)
+        {
+            HarnessReports.Write(report, HarnessReports.Render(Report(result)));
+        }
+
+        // Exit 1 on any gap, and on a corpus that could not be counted. FS-13 §4.2 names coverage as
+        // a gate failure in so many words; HRN007's warn severity is about the diagnostic, not about
+        // the verdict — §1.7 has the check blocking every milestone gate review until it is clean.
+        return result.Gaps == 0
+            && result.Countable
+            && !result.Diagnostics.Any(diagnostic => diagnostic.IsError)
+                ? ExitPass
+                : ExitGateFailure;
+    }
+
+    private static CoverageReport Report(CoverageMatrix.Result result) =>
+        new(
+            HarnessReports.SchemaVersion,
+            CoverageMatrix.Milestone,
+            CoverageMatrix.MinimumFiles,
+            result.Rows.Count,
+            result.Rows.Count - result.Gaps,
+            result.Gaps,
+            result.PublicFiles,
+            result.ConfidentialFiles,
+            [.. result.Rows.Select(row => new CoverageReportRow(
+                row.FeatureId, row.PublicFiles, row.ConfidentialFiles, row.Satisfied))],
+            result.UnknownTags);
+
+    private static string Verdict(IntakeReport report) =>
+        report.Root + ": " + IntakeProcedure.Candidates(report.Candidates) + " screened against FS-13"
+            + " §1.5 — " + report.Admitted.ToString(CultureInfo.InvariantCulture) + " admitted, "
+            + report.Refused.ToString(CultureInfo.InvariantCulture) + " refused, "
+            + report.Rejected.ToString(CultureInfo.InvariantCulture) + " rejected; "
+            + report.OracleQueue.Count.ToString(CultureInfo.InvariantCulture) + " queued for oracle"
+            + " export.";
+
+    private static string Features(int count) =>
+        count == 1 ? "1 feature" : count.ToString(CultureInfo.InvariantCulture) + " features";
 
     private static string Count(int entries) =>
         entries == 1

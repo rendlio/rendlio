@@ -165,9 +165,63 @@ internal sealed class TestCorpus : IDisposable
             bytes);
     }
 
+    /// <summary>The staging tree a sweep reads — a sibling of the tiers, never one of them.</summary>
+    internal string StagingRoot => Path.Combine(Root, "staging");
+
+    /// <summary>A path inside this tree for a report, so the artefact dies with the fixture.</summary>
+    internal string ReportPath => Path.Combine(Root, "report.json");
+
     /// <summary>Runs <c>harness validate</c> over this tree.</summary>
     /// <returns>The exit code and the bytes.</returns>
     internal ToolRun Validate() => Run("validate", "--corpus", Root, "--repo-root", RepoRoot);
+
+    /// <summary>Runs <c>harness intake</c> over this tree.</summary>
+    /// <param name="extra">Further arguments, e.g. <c>--report</c>.</param>
+    /// <returns>The exit code and the bytes.</returns>
+    internal ToolRun Intake(params string[] extra) =>
+        Run(["intake", "--corpus", Root, "--repo-root", RepoRoot, .. extra]);
+
+    /// <summary>Runs <c>harness coverage</c> over this tree.</summary>
+    /// <param name="extra">Further arguments, e.g. <c>--report</c>.</param>
+    /// <returns>The exit code and the bytes.</returns>
+    internal ToolRun Coverage(params string[] extra) =>
+        Run(["coverage", "--corpus", Root, "--repo-root", RepoRoot, .. extra]);
+
+    /// <summary>Runs <c>harness intake --staging</c> over this tree's staging directory.</summary>
+    /// <param name="extra">Further arguments, e.g. <c>--report</c>.</param>
+    /// <returns>The exit code and the bytes.</returns>
+    internal ToolRun Sweep(params string[] extra) =>
+        Run(["intake", "--staging", StagingRoot, "--repo-root", RepoRoot, .. extra]);
+
+    /// <summary>Writes a file into the staging tree.</summary>
+    /// <param name="name">Its name, relative to the staging root and forward-slashed.</param>
+    /// <param name="content">Its bytes.</param>
+    /// <returns>This, so calls chain.</returns>
+    internal TestCorpus Stage(string name, byte[] content)
+    {
+        string absolute = Path.Combine(StagingRoot, name.Replace('/', Path.DirectorySeparatorChar));
+        Directory.CreateDirectory(Path.GetDirectoryName(absolute)!);
+        File.WriteAllBytes(absolute, content);
+        return this;
+    }
+
+    /// <summary>Writes the staging tree's triage file.</summary>
+    /// <param name="markdown">Its text; LF-normalised the way the repo's own markdown is written.</param>
+    /// <returns>This, so calls chain.</returns>
+    internal TestCorpus StageNotes(string markdown)
+    {
+        Directory.CreateDirectory(StagingRoot);
+        File.WriteAllBytes(
+            Path.Combine(StagingRoot, "NOTES.md"),
+            new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)
+                .GetBytes(markdown.Replace("\r\n", "\n", StringComparison.Ordinal)));
+
+        return this;
+    }
+
+    /// <summary>The report a run wrote, LF-normalised.</summary>
+    /// <returns>The document's text.</returns>
+    internal string Report() => File.ReadAllText(ReportPath).Replace("\r\n", "\n", StringComparison.Ordinal);
 
     /// <summary>Runs the tool in-process with the given command line.</summary>
     /// <param name="args">The arguments, verb first.</param>

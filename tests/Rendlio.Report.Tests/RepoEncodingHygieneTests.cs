@@ -31,9 +31,13 @@ public sealed class RepoEncodingHygieneTests
     /// <summary>The one extension <c>.editorconfig</c> excepts from <c>charset = utf-8</c>.</summary>
     private const string SolutionExtension = ".sln";
 
-    /// <summary>Directories under the repo root that hold committed sources.</summary>
+    /// <summary>
+    /// Directories under the repo root that hold committed sources. <c>legal</c> holds no source but
+    /// is committed text all the same (FS-13 §1.5 step 1, §1.6), and a tree no sweep reaches is a
+    /// tree where a BOM can sit indefinitely.
+    /// </summary>
     private static readonly string[] ScannedDirectories =
-        [".github", "docs", "schemas", "spec", "src", "tests", "tools"];
+        [".github", "docs", "legal", "schemas", "spec", "src", "tests", "tools"];
 
     /// <summary>
     /// Extensions treated as text. An allowlist, not a denylist: the binaries declared in

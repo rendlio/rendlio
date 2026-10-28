@@ -5,6 +5,8 @@ the contract; this file is the build contract and the record of the choices FS-1
 
 ```
 dotnet run --project tests/Rendlio.Harness.Cli -- validate
+dotnet run --project tests/Rendlio.Harness.Cli -- intake --report intake.json
+dotnet run --project tests/Rendlio.Harness.Cli -- coverage --report coverage.json
 dotnet run --project tests/Rendlio.Harness.Cli -- --help
 ```
 
@@ -17,12 +19,17 @@ Assembly name is `harness`, so the built binary is invoked exactly the way FS-13
   `Rendlio.Harness.Cli`, assembly name `harness`, `IsPackable=false`.
 - A member of `rendlio.sln`, so `dotnet build` covers it, `dotnet restore rendlio.sln` warms its
   packages for `tools/licence-gate`, and it cannot rot silently.
-- Two references, both load-bearing:
-  - **YamlDotNet** (ADR-004, the existing 16.3.0 pin) for the `meta.yaml` sidecars.
-    `spec/dependency-policy.json` restricts it to `not-in-src`, which this is.
+- Three references, all load-bearing:
+  - **YamlDotNet** (ADR-004, the existing 16.3.0 pin) for the `meta.yaml` sidecars, the harness
+    config and the redacted confidential index. `spec/dependency-policy.json` restricts it to
+    `not-in-src`, which this is.
   - **`tools/gen-features`** for `RegistryLoader`, so FS-13 §1.3 rule 3 checks feature tags with the
     registry's own parser rather than a second one that could disagree with it. `tools/sec-status`
     already does this, for the same reason; the reach is confined to `FeatureRegistry.cs`.
+  - **`src/Rendlio.Ooxml`** for the guarded parse FS-13 §1.5 step 2 names by name. The engine's own
+    guards under `ResourceLimits.Defaults`, not a screen with limits of its own — and RENDLIO005
+    makes that structural, since a second OOXML reader in this repo is a build error. The reach is
+    confined to `HostileFileScreen.cs`.
 - `tests/Rendlio.Harness.Cli.Tests` is the acceptance suite and the way `dotnet test` reaches this
   tool. It has a row of its own in `spec/test-assemblies.json`.
 
@@ -36,11 +43,19 @@ is untouched, and its 93-test floor in `spec/test-assemblies.json` is unchanged.
 
 ### Cluster: FAMILY-SHARED HARNESS
 
-Everything here is format-agnostic measurement machinery. No Excel specifics, no COM, and **no
-compile-time dependency on the Excel-rig cluster** (`Rendlio.Harness.OracleRunner`, FS-13 §2.2) —
-ever. The dependency runs the other way. When the rig runner needs `CorpusMeta` or the HRN table,
-that is the point at which they are lifted into a `Rendlio.Harness.<Part>` library, with its
-requirements in hand rather than guessed at now.
+No COM, no Excel automation, and **no compile-time dependency on the Excel-rig cluster**
+(`Rendlio.Harness.OracleRunner`, FS-13 §2.2) — ever. The dependency runs the other way. When the rig
+runner needs `CorpusMeta` or the HRN table, that is the point at which they are lifted into a
+`Rendlio.Harness.<Part>` library, with its requirements in hand rather than guessed at now.
+
+The one thing this project is not is format-agnostic, and FS-13 decided that rather than this file:
+§1.5 step 2's screen "runs `Rendlio.Ooxml` guarded parse with default limits", and §3 step 4's probe
+regions load the workbook "in-process through `Rendlio.Ooxml` + `Rendlio.Layout`".
+
+`Rendlio.Report` is reachable transitively through that edge, so the claim that an HRN code cannot
+end up in a user's compat report stopped being a property of the reference graph. It is asserted
+instead: nothing here binds a `Rendlio.Report` type, so the compiler emits no assembly reference to
+it, and `HrnTableTests` reads that reference list back.
 
 ### Determinism
 
@@ -48,17 +63,24 @@ Not under `src/`, so the `RENDLIO001`–`005` analyzers do not see this project.
 did: no network, no `Process.Start`, no clock, no randomness. Directory enumeration is ordinal-sorted
 and diagnostics are emitted in entry order then rule order, so two runs over one corpus produce
 identical bytes — which is what makes a CI log diffable and a diagnostic reproducible on another box.
-The one quantity that needs a date is `referenceDate` in `spec/harness-config.yaml`, which is data.
+The one quantity that needs a date is `referenceDate` in `spec/harness-config.yaml`, which is data;
+neither report this tool writes carries a timestamp, so yesterday's can be diffed against today's.
+
+**The one clock in a harness run** is inside the guarded parse: `ResourceGovernor` measures FS-12
+§8's wall-clock deadline, which is one of the default limits `intake`'s screen runs under. It is the
+engine's clock, it can produce a verdict, and when it does the verdict is recorded like any other —
+a `W8109` limit trip — rather than silently.
 
 ## 2. Verbs
 
-All eight verbs of FS-13 §7 parse and route. `validate` is implemented; the other seven exit `2`
-naming themselves and their FS section.
+All nine verbs of FS-13 §7 parse and route. Three are implemented; the other six exit `2` naming
+themselves and their FS section.
 
 | Verb | Status |
 |---|---|
 | `harness validate` | implemented |
-| `harness coverage` | routes, exit 2 |
+| `harness intake [--staging <dir>] [--report <path>]` | implemented |
+| `harness coverage [--report <path>]` | implemented |
 | `harness oracle-export [--build <b>]` | routes, exit 2 |
 | `harness rebaseline --old <b1> --new <b2>` | routes, exit 2 |
 | `harness score --profile <p> [--ids …]` | routes, exit 2 |
@@ -66,10 +88,15 @@ naming themselves and their FS section.
 | `harness competitors [--name <n>]` | routes, exit 2 |
 | `harness export-benchmarks` | routes, exit 2 |
 
-**Why the unimplemented seven route rather than not existing.** The grammar is the contract a
-workflow and an operator's muscle memory are written against, and it is settled once. A dispatcher
-grown a verb at a time spends the whole of M1 answering `harness rebaseline` with "unknown verb",
-which reads exactly like a typo and sends the reader looking for one.
+**Why the unimplemented six route rather than not existing.** The grammar is the contract a
+workflow and an operator's muscle memory are written against, and it is settled in FS-13 §7. A
+dispatcher grown a verb at a time spends the whole of M1 answering `harness rebaseline` with
+"unknown verb", which reads exactly like a typo and sends the reader looking for one.
+
+**And why `intake` is a ninth verb rather than a private helper.** It entered by an edit to FS-13
+§7's table in the change that implemented it (amendment of 2026-10-27), which is the only route into
+that table. `UsageTests` reads the table back out of the FS and compares it to `Verbs.All`, so the
+two cannot drift.
 
 Two global options are not in §7's table because they are not verb-specific; FS-13 §7 records them
 beside the table:
@@ -79,9 +106,13 @@ beside the table:
 | `--corpus <dir>` | `paths.corpus` from `spec/harness-config.yaml` |
 | `--repo-root <dir>` | the nearest ancestor directory holding `rendlio.sln` |
 
+`--staging` is deliberately **not** a config pin. `spec/harness-config.yaml` holds repo-relative
+paths and pins a run may not choose for itself; the operator's staging directory is a machine-local
+folder on one box, and committing a path to it would be committing somebody's desktop layout.
+
 `--help` (or `-h`) **anywhere** on the line writes the grammar and exits `0`, before the verb is
 parsed — so `harness rebaseline --help` answers the question rather than reporting an option
-`rebaseline` does not take. It is the first thing typed after one of the seven routing verbs exits
+`rebaseline` does not take. It is the first thing typed after one of the six routing verbs exits
 `2` pointing at the grammar.
 
 ## 3. Exit codes
@@ -172,7 +203,97 @@ fallback each row documents, and all three fail the run under `HRN005` rather th
   "exists". Unconstrained, the rule is satisfied by any file on the machine running the gate, and the
   evidence never has to be committed at all.
 
-## 5. `spec/harness-config.yaml`
+## 5. `harness intake` — FS-13 §1.5
+
+Runs the intake procedure's five steps, in order, over a corpus tree — or, with `--staging <dir>`,
+over the operator's tree of files awaiting triage. Exit `0` when every candidate was admitted, `1`
+when any was refused or rejected, `2` when nothing was screened.
+
+| Step | What the tool does | Verdict when it says no |
+|---|---|---|
+| 1. Permission evidence | `synthetic` proves nothing; `public-licence` needs `url` + an approved SPDX `licence`; `contributed` needs a `permissionRef` resolving to a committed file; `confidential` needs the reference present (§1.3 rule 4) | `refuse`, step 1 |
+| 2. Hostile-file screen | `Rendlio.Ooxml` guarded parse under `ResourceLimits.Defaults`: container walk, every part inflated under the FS-12 §3.1 counters, every `.xml`/`.rels` part driven through `GuardedXml` | `reject`, step 2, with the engine's warning code |
+| 3. Strip nothing | Hashes the bytes before and after the screen | `reject`, step 3 |
+| 4. `harness validate` | The §1.3 rules over the whole tree | `refuse`, step 4, for **every** candidate |
+| 5. Queue the oracle export | Admitted ids with no baseline under the pinned build | `HRN002` (warn), and the id joins `oracleQueue` |
+
+**It never authors evidence.** Not a permission document, not a `spec/fixtures/SEC/` fixture, not a
+workbook, not a copy of one. "No evidence, no intake" is absolute and has no warning form; a tool
+that could write its own evidence would be manufacturing the record that permission was obtained.
+
+**A limit-tripper is never admitted.** §1.5 step 2 gives it two fates — refused, or kept as a limits
+fixture under `spec/fixtures/SEC/` — and the second is the FS-12 front's call, because a SEC fixture
+is an FS-12 §Fixtures row, a `spec/excel-verdicts.json` row and a README. The report carries the code
+and a recommendation; it authors nothing.
+
+**Step 4 gates the tree, not the entry.** Rule 1's uniqueness half spans both tiers, so no entry can
+be validated alone. A sound file beside a broken one is still held.
+
+**Step 5 while the oracle is unpinned.** `spec/harness-config.yaml` pins no build yet and says at
+length why. `HRN002`'s message names a build, so none is emitted — rendering it with an invented
+token would put a build number in a log that no rig ever produced. The queue is still the queue.
+
+### The staging sweep
+
+`--staging <dir>` reads the tree's `NOTES.md`, one `## <file>` block per file carrying `origin`,
+`permissionRef`, `publishable` (`yes`/`no`), `locale` and optional `visual`. The grammar is FS-13
+`OPEN-13` — the amendment of 2026-10-07 states the facts and not the spelling, and the
+operator's folder did not exist when this was built — and it is documented in full in
+`docs/CORPUS-INTAKE.md` §4.
+
+`publishable: yes` is a corpus-public candidate; `publishable: no` is a confidential hold and is
+**parked**, since M1 onboards no confidential file at all (`OPEN-5`). A hold is still screened: a
+hostile file is worth knowing about whichever tier it was headed for. Everything that is not an
+`.xlsx`/`.xlsm` is set aside unscreened — above all the hand-exported `*.reference.pdf` companions,
+which are human context and can never be stored or scored as oracle baselines (§2.2, §2.3; `HRN003`).
+
+The sweep reports what it measured — SHA-256, size class, locale, `source.kind: contributed`, the
+`permissionRef`. It cannot supply the id (the operator allocates those), the feature tags (`visual`
+is prose), or `addedDate` — this project has no clock.
+
+## 6. `harness coverage` — FS-13 §1.7
+
+The M1 row, and only it: every `milestone: M1` feature in `spec/features.yaml` tagged by at least
+three corpus files, **satisfied by the public tier alone** so the scoreboard is reproducible from
+public data. Exit `1` on any gap.
+
+- `HRN006` for a tag no registry entry declares; `HRN007` for each gap.
+- The confidential tier is counted through `spec/corpus-confidential-index.yaml` and reported beside
+  the verdict, never as part of it. The tier *directory* is deliberately not scanned: two sources for
+  one count would eventually disagree, and the disagreement would be invisible.
+- `HRN007` is `warn` severity and the run still exits `1`. That is not a contradiction: severity is
+  about the diagnostic, FS-13 §4.2 names coverage as a gate failure in so many words, and §1.7 has
+  the check blocking every milestone gate review until it is clean.
+- §1.7's M4 and M5 rows extend the rule to further milestones. They are that milestone's change —
+  writing them now would mean a gate failing today for a requirement that is not due, which is how a
+  gate gets switched off. `spec/gate.current` is **not** reused: it is the fixture-coverage gate of
+  `docs/FEATURE-REGISTRY-TOOLING.md` §6.3, it reads `none`, and reusing it here would produce a green
+  line saying the corpus is covered.
+- Registry *validity* — ids, areas, the milestone vocabulary, the FS cross-references — belongs to
+  `gen-features validate` and is not duplicated here.
+
+## 7. Confidential isolation — FS-13 §1.6
+
+A `CNF-` id or a `confidential/` path may not reach a verdict or an artefact. The check is on the way
+**out**, over the bytes about to be written, and a match aborts the run with `HRN008` under exit `1`
+— having written nothing, because the whole verdict and the whole report are checked before either
+goes out.
+
+- **Every artefact this build writes is a public one.** §1.6's confidential runner does not exist
+  yet (`OPEN-5`), so there is nothing to tell it apart from a public one and the guard is
+  unconditional. In practice that means an `intake` run over a tree holding a confidential entry
+  stops rather than describing it — which is the isolation working, since M1 onboards none.
+- **Diagnostics on stderr are exempt, and that is `OPEN-14`.** §1.3 requires a failing sidecar to be
+  named, including one in the confidential tier — the only way a broken confidential entry can be
+  fixed — and `HRN008`'s own template names the offending id.
+- **Matched by shape, not by a list.** The harness has no list of confidential ids; that is what the
+  redacted index is for. A guard that had to be told which ids are confidential would fail open on
+  the first one nobody told it about.
+- `spec/corpus-confidential-index.yaml` carries `id`, `sizeClass`, `locale`, `features` and nothing
+  else. An undeclared key is refused: the whole value of that file is that its shape is known to be
+  safe. It is empty today, and that is the honest state.
+
+## 8. `spec/harness-config.yaml`
 
 The pins a run may not choose for itself: the §2.3 oracle build and channel, the §2.5 font profiles,
 the §1.2 paths, the `--reference-date` candidate renders are anchored to, and the rubric attestation.
@@ -187,7 +308,7 @@ signature rows and no scoring output may exist before the signatures.
 **No secret ever goes in that file** — not a storage key, not a SAS token, not a connection string.
 The corpus containers are reached with the nightly workflow's federated OIDC identity.
 
-## 6. Fixtures
+## 9. Fixtures
 
 `spec/fixtures/HARNESS/harness-meta-invalid` is FS-13's §Fixtures row 11: a broken sidecar, `HRN005`,
 run fails. The fixture directory *is* a corpus root, so the whole fixture is one invocation. Its
@@ -198,7 +319,7 @@ run fails. The fixture directory *is* a corpus root, so the whole fixture is one
 Do not add a required-files rule for the tree — `gen-features` has a test asserting an empty
 directory under it validates clean.
 
-## 7. Definition of done for a change here
+## 10. Definition of done for a change here
 
 Per `CONTRIBUTING.md`, with FS-13's two adaptations: the PR names its `H-*` id (FS-13 contributes no `F-*`
 ids, so there is no `spec/features.yaml` entry), and "report coverage" means HRN-table coverage —

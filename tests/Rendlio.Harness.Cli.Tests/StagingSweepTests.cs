@@ -1,0 +1,313 @@
+using System.Globalization;
+using System.Text;
+
+namespace Rendlio.Harness.Cli.Tests;
+
+/// <summary>
+/// <c>harness intake --staging</c> — FS-13 §1.5 over the operator staging tree of the
+/// amendment of 2026-10-07.
+/// </summary>
+/// <remarks>
+/// <para>The operator's own staging folder does not exist yet (verified 2026-10-20), so the sweep is
+/// built against a configurable path and exercised here on synthetic trees. That is also why the
+/// <c>NOTES.md</c> grammar is FS-13 <c>OPEN-13</c> rather than a settled contract: the amendment
+/// states the four facts a note carries and not how it spells them, and the first real file decides
+/// whether the reader moves to meet it.</para>
+/// <para>The path is a command-line option and not a pin in <c>spec/harness-config.yaml</c>: that
+/// file holds repo-relative paths and pins a run may not choose for itself, and a machine-specific
+/// desktop directory is neither.</para>
+/// </remarks>
+public sealed class StagingSweepTests
+{
+    /// <summary>A committed file every checkout has, standing in for the operator's own record.</summary>
+    private const string EvidenceOnRecord = "legal/permissions/README.md";
+
+    [Fact]
+    public void A_publishable_file_with_evidence_on_record_is_a_public_candidate()
+    {
+        using TestCorpus corpus = Staged(
+            publishable: "yes",
+            permissionRef: EvidenceOnRecord,
+            workbook: HostileFileFactory.BuildBenign());
+
+        ToolRun run = corpus.Sweep("--report", corpus.ReportPath);
+
+        run.ExitCode.ShouldBe(Program.ExitPass);
+        run.Stdout.ShouldContain("admit quarterly-invoice-fr.xlsx");
+
+        string report = corpus.Report();
+        report.ShouldContain("\"mode\": \"staging\"");
+        report.ShouldContain("\"tier\": \"public-candidate\"");
+        report.ShouldContain("\"locale\": \"fr-FR\"");
+        report.ShouldContain("\"sizeClass\": \"S\"");
+
+        // No id: ids are allocated by the operator, and nothing here may invent one.
+        report.ShouldContain("\"id\": null");
+
+        // No sidecar to validate yet, and no oracle to owe: both belong to the corpus tree.
+        report.ShouldContain("\"sidecarsValidate\": null");
+        report.ShouldContain("\"oracleQueue\": []");
+    }
+
+    [Fact]
+    public void A_file_the_operator_may_not_publish_is_parked_as_a_confidential_hold()
+    {
+        using TestCorpus corpus = Staged(
+            publishable: "no",
+            permissionRef: EvidenceOnRecord,
+            workbook: HostileFileFactory.BuildBenign());
+
+        ToolRun run = corpus.Sweep("--report", corpus.ReportPath);
+
+        run.ExitCode.ShouldBe(Program.ExitGateFailure);
+        run.Stdout.ShouldContain("refuse quarterly-invoice-fr.xlsx");
+        run.Stdout.ShouldContain("M1 onboards none until FS-13 OPEN-5's storage hardening is signed off");
+        corpus.Report().ShouldContain("\"tier\": \"confidential-hold\"");
+    }
+
+    [Fact]
+    public void A_hold_is_still_screened()
+    {
+        // "Never admit a limit-tripper unannotated" is not a rule about the public tier only, and a
+        // hostile file is worth knowing about whichever tier it was headed for.
+        using TestCorpus corpus = Staged(
+            publishable: "no",
+            permissionRef: EvidenceOnRecord,
+            workbook: HostileFileFactory.Build(HostileFileFactory.RatioBomb));
+
+        ToolRun run = corpus.Sweep();
+
+        run.ExitCode.ShouldBe(Program.ExitGateFailure);
+        run.Stdout.ShouldContain("reject quarterly-invoice-fr.xlsx");
+        run.Stdout.ShouldContain("W8004");
+    }
+
+    [Fact]
+    public void A_file_the_notes_say_nothing_about_is_refused()
+    {
+        using var corpus = new TestCorpus();
+        corpus.Stage("undocumented.xlsx", HostileFileFactory.BuildBenign());
+        corpus.StageNotes("Nothing triaged yet.\n\n## other.xlsx\norigin: x\npermissionRef: "
+            + EvidenceOnRecord + "\npublishable: yes\nlocale: en-GB\n");
+
+        ToolRun run = corpus.Sweep();
+
+        run.ExitCode.ShouldBe(Program.ExitGateFailure);
+        run.Stdout.ShouldContain("refuse undocumented.xlsx");
+        run.Stdout.ShouldContain("NOTES.md says nothing about it");
+
+        // And the other direction: a note whose file is not there is reported rather than ignored,
+        // because the usual cause is a rename and a renamed file silently loses its triage.
+        run.Stdout.ShouldContain("refuse other.xlsx");
+        run.Stdout.ShouldContain("which is not in the staging tree");
+    }
+
+    [Fact]
+    public void A_permission_record_that_is_not_on_file_refuses_the_candidate()
+    {
+        using TestCorpus corpus = Staged(
+            publishable: "yes",
+            permissionRef: "legal/permissions/2099-01-nobody.md",
+            workbook: HostileFileFactory.BuildBenign());
+
+        ToolRun run = corpus.Sweep();
+
+        run.ExitCode.ShouldBe(Program.ExitGateFailure);
+        run.Stdout.ShouldContain("refuse quarterly-invoice-fr.xlsx");
+        run.Stdout.ShouldContain("the operator writes that record before the file can be taken in");
+    }
+
+    [Fact]
+    public void A_permission_reference_outside_the_repo_refuses_the_candidate()
+    {
+        using TestCorpus corpus = Staged(
+            publishable: "yes",
+            permissionRef: "C:/Windows/win.ini",
+            workbook: HostileFileFactory.BuildBenign());
+
+        ToolRun run = corpus.Sweep();
+
+        run.ExitCode.ShouldBe(Program.ExitGateFailure);
+        run.Stdout.ShouldContain("is not a repo-relative path inside the repo");
+    }
+
+    [Fact]
+    public void Reference_pdfs_are_set_aside_and_never_screened()
+    {
+        // FS-13 §2.2 and §2.3 pin an oracle baseline to a recorded Excel build and an oracle.json
+        // sidecar. A PDF somebody exported by hand has neither, so it is human context and can never
+        // be stored or scored as one — scoring against anything else is HRN003.
+        using TestCorpus corpus = Staged(
+            publishable: "yes",
+            permissionRef: EvidenceOnRecord,
+            workbook: HostileFileFactory.BuildBenign());
+        corpus.Stage("quarterly-invoice-fr.reference.pdf", Encoding.UTF8.GetBytes("%PDF-1.7 not an oracle"));
+        corpus.Stage("scratch.txt", Encoding.UTF8.GetBytes("operator's own notes"));
+
+        ToolRun run = corpus.Sweep("--report", corpus.ReportPath);
+
+        run.ExitCode.ShouldBe(Program.ExitPass);
+        run.Stdout.ShouldContain("1 candidate screened");
+
+        string report = corpus.Report();
+        report.ShouldContain("\"quarterly-invoice-fr.reference.pdf\"");
+        report.ShouldContain("\"scratch.txt\"");
+        report.ShouldContain("\"candidates\": 1");
+    }
+
+    [Fact]
+    public void A_staging_tree_that_is_not_there_is_an_infrastructure_error()
+    {
+        using var corpus = new TestCorpus();
+
+        ToolRun run = corpus.Sweep();
+
+        run.ExitCode.ShouldBe(Program.ExitInfrastructure);
+        run.Stderr.ShouldContain("no staging tree at ");
+        run.Stdout.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_staging_tree_with_no_notes_is_an_infrastructure_error()
+    {
+        using var corpus = new TestCorpus();
+        corpus.Stage("something.xlsx", HostileFileFactory.BuildBenign());
+
+        ToolRun run = corpus.Sweep();
+
+        // 2 and not 1: the triage is the input, and without it nothing there has been judged at all.
+        run.ExitCode.ShouldBe(Program.ExitInfrastructure);
+        run.Stderr.ShouldContain("NOTES.md is missing from the staging tree");
+    }
+
+    [Theory]
+    [InlineData(
+        "origin: x\npermissionRef: y\npublishable: yes\nlocale: en-GB\npublishible: yes",
+        "'publishible' is not one of")]
+    [InlineData(
+        "origin: x\npermissionRef: y\npublishable: perhaps\nlocale: en-GB",
+        "declares publishable 'perhaps', not yes or no")]
+    [InlineData("origin: x\npermissionRef: y\npublishable: yes", "declares no 'locale'")]
+    [InlineData("origin: x\npublishable: yes\nlocale: en-GB", "declares no 'permissionRef'")]
+    [InlineData(
+        "origin: x\norigin: y\npermissionRef: y\npublishable: yes\nlocale: en-GB",
+        "'origin' is given twice")]
+    public void The_note_shape_is_closed(string block, string expected)
+    {
+        StagingNotes.Result notes = StagingNotes.Read("## a.xlsx\n" + block + "\n");
+
+        notes.Notes.ShouldBeNull();
+        notes.Findings.ShouldContain(finding => finding.Contains(expected, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_wrapped_sentence_inside_a_block_is_a_finding_and_not_a_continuation()
+    {
+        // A reader that guessed at continuations would silently swallow a mistyped key — and the key
+        // most worth mistyping is the one that decides the tier.
+        StagingNotes.Result notes = StagingNotes.Read(
+            "## a.xlsx\norigin: x\npermissionRef: y\npublishable: yes\nlocale: en-GB\n"
+                + "visual: data bars on column G\nand negative currency in red\n");
+
+        notes.Notes.ShouldBeNull();
+        notes.Findings.ShouldContain(finding =>
+            finding.Contains("is not 'key: value'", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_second_block_for_one_file_is_a_finding()
+    {
+        StagingNotes.Result notes = StagingNotes.Read(
+            "## a.xlsx\norigin: x\npermissionRef: y\npublishable: yes\nlocale: en-GB\n"
+                + "## a.xlsx\norigin: z\npermissionRef: y\npublishable: no\nlocale: en-GB\n");
+
+        notes.Notes.ShouldBeNull();
+        notes.Findings.ShouldContain(finding =>
+            finding.Contains("has a second block", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Preamble_before_the_first_block_is_prose_and_not_a_finding()
+    {
+        StagingNotes.Result notes = StagingNotes.Read(
+            "Files pulled off the old invoicing box, 2026-08.\n\nSome of these are drafts.\n\n"
+                + "## a.xlsx\norigin: x\npermissionRef: y\npublishable: yes\nlocale: en-GB\n"
+                + "visual: data bars on column G\n");
+
+        notes.Findings.ShouldBeEmpty();
+        notes.Notes.ShouldNotBeNull();
+        StagingNote note = notes.Notes.ShouldHaveSingleItem();
+        note.File.ShouldBe("a.xlsx");
+        note.Publishable.ShouldBeTrue();
+        note.Visual.ShouldBe("data bars on column G");
+    }
+
+    [Fact]
+    public void A_notes_file_with_no_block_at_all_is_a_finding()
+    {
+        StagingNotes.Result notes = StagingNotes.Read("Nothing triaged yet.\n");
+
+        notes.Notes.ShouldBeNull();
+        notes.Findings.ShouldContain(finding =>
+            finding.Contains("holds no '## <file>' block", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void The_sweep_reads_the_same_bytes_it_was_given()
+    {
+        using TestCorpus corpus = Staged(
+            publishable: "yes",
+            permissionRef: EvidenceOnRecord,
+            workbook: HostileFileFactory.BuildBenign());
+        byte[] before = File.ReadAllBytes(Path.Combine(corpus.StagingRoot, "quarterly-invoice-fr.xlsx"));
+
+        corpus.Sweep("--report", corpus.ReportPath).ExitCode.ShouldBe(Program.ExitPass);
+
+        // Step 3: strip nothing. The sweep triages and screens; it never edits, never copies and
+        // never moves a file.
+        File.ReadAllBytes(Path.Combine(corpus.StagingRoot, "quarterly-invoice-fr.xlsx")).ShouldBe(before);
+        corpus.Report().ShouldContain(
+            "\"sha256\": \"" + TestCorpus.Hash(before) + "\"");
+    }
+
+    [Fact]
+    public void Files_are_matched_ordinally_so_one_tree_gets_one_verdict_on_both_platforms()
+    {
+        // Windows would match a differently-cased name and Linux would not
+        // (docs/DEVELOPMENT.md §6 checklist row 2). Ordinal here means the file is un-triaged on
+        // both, which is a verdict an operator can act on.
+        using var corpus = new TestCorpus();
+        corpus.Stage("Quarterly.xlsx", HostileFileFactory.BuildBenign());
+        corpus.StageNotes(
+            "## quarterly.xlsx\norigin: x\npermissionRef: " + EvidenceOnRecord
+                + "\npublishable: yes\nlocale: en-GB\n");
+
+        ToolRun run = corpus.Sweep();
+
+        run.ExitCode.ShouldBe(Program.ExitGateFailure);
+        run.Stdout.ShouldContain("refuse Quarterly.xlsx");
+        run.Stdout.ShouldContain("NOTES.md says nothing about it");
+    }
+
+    /// <summary>A staging tree holding one triaged workbook.</summary>
+    private static TestCorpus Staged(string publishable, string permissionRef, byte[] workbook)
+    {
+        var corpus = new TestCorpus();
+        corpus.Stage("quarterly-invoice-fr.xlsx", workbook);
+        corpus.StageNotes(string.Create(
+            CultureInfo.InvariantCulture,
+            $"""
+            Files pulled off the old invoicing box.
+
+            ## quarterly-invoice-fr.xlsx
+            origin: the operator's own copy
+            permissionRef: {permissionRef}
+            publishable: {publishable}
+            locale: fr-FR
+            visual: three sheets, fr-FR grouping with NBSP, data bars on column G
+
+            """));
+
+        return corpus;
+    }
+}

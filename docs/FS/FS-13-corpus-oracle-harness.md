@@ -131,6 +131,12 @@ Validation rules (run by `harness validate`, all violations are errors):
 4. Author `meta.yaml`; run `harness validate`.
 5. Export oracle PDF(s) on the rig (§2) before first use.
 
+`harness intake` (§7) runs the half of this procedure a process can be held to: it checks that the
+permission evidence exists (step 1) — it never authors any — runs the step-2 screen, proves the bytes
+did not move under step 3, gates every admission on step 4, and lists what step 5 owes. Authoring the
+evidence, allocating an id, tagging the features and driving the rig stay human. The operator's
+procedure, including the staging-tree sweep, is `docs/CORPUS-INTAKE.md`.
+
 ### 1.6 Confidential corpus handling
 
 - Storage: Azure Blob container `corpus-confidential`, encryption at rest, RBAC restricted to the confidential CI runner's managed identity plus at most 3 named maintainers. Access is logged.
@@ -319,7 +325,8 @@ Harness process exit codes (distinct from engine exit codes): 0 = pass, 1 = gate
 | Verb | Effect |
 |---|---|
 | `harness validate` | Validate all `meta.yaml` sidecars and tier rules (§1.3) |
-| `harness coverage` | Feature-tag coverage matrix + gap report (§1.7) |
+| `harness intake [--staging <dir>] [--report <path>]` | Run the intake procedure (§1.5) over the corpus tree, or — with `--staging` — sweep an operator staging tree of files awaiting triage |
+| `harness coverage [--report <path>]` | Feature-tag coverage matrix + gap report (§1.7) |
 | `harness oracle-export [--build <b>]` | Drive the rig runner for files lacking oracles under the pinned build (§2.2) |
 | `harness rebaseline --old <b1> --new <b2>` | Oracle-vs-oracle diff + review report (§2.4) |
 | `harness score --profile <p> [--ids ...]` | Steps 1–6 for the given files (§3) |
@@ -333,11 +340,22 @@ in `spec/harness-config.yaml`; `--repo-root <dir>` overrides the walk that locat
 `--help` prints the grammar and exits 0. A command line that does not parse is an infrastructure
 error (exit 2 per §4.2) and never a gate failure: the corpus has said nothing.
 
-The grammar is settled once, complete. A verb whose work has not landed still parses and routes, and
-exits 2 naming itself — a dispatcher grown a verb at a time answers `harness rebaseline` with
-"unknown verb", which reads exactly like a typo. The implementation lives in
-`tests/Rendlio.Harness.Cli` (assembly `harness`); its README records the choices this section
-delegates.
+The grammar is settled here, complete, and a verb enters it only by an edit to this table in the
+change that implements it. A verb whose work has not landed still parses and routes, and exits 2
+naming itself — a dispatcher grown a verb at a time answers `harness rebaseline` with "unknown verb",
+which reads exactly like a typo. The implementation lives in `tests/Rendlio.Harness.Cli` (assembly
+`harness`); its README records the choices this section delegates.
+
+**Amended 2026-10-27 (RE-612): `intake` is the ninth verb.** §1.5 is a five-step procedure with
+checkable halves — permission evidence exists or it does not, a guarded parse passes or it does not,
+the bytes moved or they did not — and until this amendment there was no verb to run them, so the one
+step that had a gate (`harness validate`, step 4) was the only one anybody could be held to. The
+operator staging sweep of the amendment of 2026-10-07 is the same procedure over a different
+input shape, so it is `--staging` on this verb rather than a tenth. `--report` is on `intake` and
+`coverage` alike because both produce a machine-readable artefact that another gate consumes: the
+intake summary carries the step-2 verdicts and the step-5 oracle queue the scoreboard's backlog row
+reads, and the coverage gap report is what corpus-growth work is planned from. Neither writes an
+artefact by default — a verb that wrote files nobody asked for could not be run to look at something.
 
 ---
 
@@ -423,3 +441,6 @@ Harness self-test fixtures live under `spec/fixtures/HARNESS/` (directory reserv
 | OPEN-10 | Whether `harness validate` enforces that the declared `sizeClass` agrees with the workbook's length. §1.4 defines the four bands; §1.3's rule list does not name a rule for the declaration. **Documented fallback, implemented:** a disagreement is HRN005 with the declared band, the measured length and the band it falls in. Unenforced the field is decoration, and it is the field a run budget is planned from. | Confirm at the first ≥100-file corpus (§1.7): if the field turns out to be derivable rather than declared, the sidecar drops it and this rule with it; if it stays declared, add it to §1.3's numbered rules as rule 6 so it is no longer riding on HRN005 by inference. |
 | OPEN-11 | Where `source.permissionRef` resolves, and what a reference outside the repo means. §1.3's example writes it repo-relative (`legal/permissions/2026-03-ACME.pdf`) and §1.5 step 1 scans written permission into that tree, but rule 4 says only that "the referenced document exists" — so a rooted or `../`-climbing reference is unstated. **Documented fallback, implemented:** rule 4 accepts only a reference that resolves *inside* the repo root; one that is rooted (`/…`, `\…`, `C:…`, judged from the characters so both operating systems give one verdict) or climbs out with `..` is HRN005, under a reason distinct from "names no file". Unconstrained, `Path.Combine` returns a rooted operand unchanged and the rule is satisfied by any file on the machine running the gate — the evidence never has to be committed, and "no evidence, no intake" loses its mechanical half. | Decide at first `kind: contributed` intake (§1.5). If a contributor's evidence genuinely cannot live in git, §1.3 needs a stated resolution basis — a configured evidence root in `spec/harness-config.yaml`, or the presence-only treatment `kind: confidential` already gets — rather than this containment rule loosened in place. |
 | OPEN-12 | Which of FS-01 §6.7.2's 14 pinned `sysClr` constants actually move when the rig's desktop theme moves, and under which control — the app light/dark switch (`AppsUseLightTheme`) or high contrast. §2.1 pins both because the RE-33 probe run varied neither: the unpublished oracle-probe record FS-01-open-1-6-7-9 §1 records the reading on `AppsUseLightTheme = 1` and §4 lists the system palette it resolved against, so what a re-themed rig resolves is unmeasured in either direction. | Re-read the 14 on the commissioned rig in three states — the pinned light theme, dark theme, and high contrast — through the committed `spec/fixtures/STY/theme-sysclr-no-lastclr/` inputs, and record which values move in which state. Folded into the probe re-run (`docs/ops/oracle-rig.md` §6) so it runs while the rig is already in front of someone. **Owner: the operator**; blocked on `Rendlio.Harness.OracleRunner` (§2.2), as OPEN-2 is. **Documented fallback until then:** §2.1's pin stands as written and is not relaxed on argument — an unmeasured switch stays pinned, and one arm coming back unchanged is a result to record, not a licence to drop the other. |
+| OPEN-13 | What §1.5 step 2 does with a candidate whose container is sound and one of whose parts is simply not well-formed XML. The step names the guarded parse and its limits; a part that no parser can read trips no limit and is not structurally hostile either, so it falls between the two outcomes the step describes. **Documented fallback, implemented:** not admitted, reported as a step-2 rejection naming the part and the parse error, and carrying no warning code — the engine's own answer to this input is FS-01 §1.4's malformed-XML rejection under exit 3, so a corpus carrying it would score `C-RENDER-FAIL` on every run for ever: a permanent CRITICAL attributed to the engine rather than to the file. | Decide at the first real intake batch (§1.5), when it is known whether the case arises from genuine corruption (in which case this is right and the row can be folded into step 2's wording) or from a producer this engine does not read yet (in which case the file is evidence about the engine, and belongs in the corpus tagged as such rather than refused). |
+| OPEN-14 | The grammar of the operator staging tree's `NOTES.md`. The amendment of 2026-10-07 states what it says about each file — origin and ownership, publishable yes\|no, locale, what matters visually — and not how it says it, and the staging folder did not exist when the sweep was built (verified 2026-10-20). **Documented fallback, implemented:** a `## <file name>` heading opens a block, everything before the first heading is preamble, and inside a block every non-blank line is one `key: value` fact from the closed set `origin, permissionRef, publishable, locale, visual`; `visual` is optional, the rest are required, `publishable` is exactly `yes` or `no`, and file names are matched ordinally so one tree gets one verdict on both operating systems. The whole grammar is `docs/CORPUS-INTAKE.md` §4. | Read the operator's first real `NOTES.md`. If it is written some other way, the reader moves to meet it — this fallback exists so that the sweep could be built and tested before the folder appeared, not to dictate how an operator takes notes. |
+| OPEN-15 | Whether an HRN diagnostic naming a confidential entry counts as that entry "appearing in a public CI log" (§1.6). §1.3 requires a failing sidecar to be *named*, which is the only way a broken confidential entry can be fixed at all, and HRN008's own message template names the offending id — so the FS already accepts an id in a diagnostic somewhere. **Documented fallback, implemented:** the isolation guard covers what leaves the run as a *verdict or an artefact* — stdout and the `--report` documents — and not stderr, which carries the diagnostics. Every artefact this build writes is treated as public, because the confidential runner §1.6 describes does not exist yet (OPEN-5) and there is nothing to tell it apart from a public one. | Decide at OPEN-5 sign-off, when the confidential runner exists. If a run can be told which it is, the guard becomes conditional and stderr can be covered on the public side too; if it cannot, §1.6 needs to say plainly that diagnostics are the exception. |

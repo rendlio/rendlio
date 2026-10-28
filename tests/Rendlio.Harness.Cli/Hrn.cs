@@ -95,9 +95,15 @@ internal sealed record HarnessDiagnostic(HrnCode Code, string Message)
 /// code is an edit to FS-13's table in the same change, never a string appearing here first.</para>
 /// <para><strong>Why HRN and not W-anything.</strong> The <c>HRN</c> namespace sits deliberately
 /// outside the engine's <c>W1xxx</c>–<c>W9xxx</c> ranges (FS-00 §8). These are diagnostics about the
-/// measuring apparatus, not about a customer's workbook, and they must never reach a compat report:
-/// reusing an engine range would make that mistake possible by construction. Nothing in this project
-/// references <c>Rendlio.Report</c>, which is what keeps the separation structural.</para>
+/// measuring apparatus, not about a customer's workbook, and they must never reach a compat
+/// report: reusing an engine range would make that mistake possible by construction.</para>
+/// <para><strong>What keeps that structural, now that the graph no longer does.</strong> Until the
+/// FS-13 §1.5 step 2 screen landed, this project referenced no engine assembly at all and could not
+/// have reached <c>Rendlio.Report</c> if it tried. It reaches it transitively today, through
+/// <c>Rendlio.Ooxml</c>. So the claim is asserted rather than assumed: nothing here binds a
+/// <c>Rendlio.Report</c> type, the compiler therefore emits no assembly reference to it, and
+/// <c>HrnTableTests</c> reads that reference list back. A <c>ReportBuilder</c> appearing in this
+/// project would redden a test rather than pass unnoticed.</para>
 /// </remarks>
 internal static class Hrn
 {

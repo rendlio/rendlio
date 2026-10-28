@@ -51,11 +51,16 @@ internal sealed record Verb(
 /// FS-13 §7's verb table, complete and in the FS's order.
 /// </summary>
 /// <remarks>
-/// <para><strong>All eight are here, and only these eight.</strong> A verb is not "added" by a later
+/// <para><strong>All nine are here, and only these nine.</strong> A verb is not "added" by a later
 /// change: the grammar is the contract a workflow and an operator's muscle memory are written
 /// against, so a verb that has no implementation yet parses, routes, and exits 2 saying so. The
 /// alternative — a dispatcher that grows a verb at a time — spends the whole of M1 with
 /// <c>harness rebaseline</c> failing as "unknown command", which reads exactly like a typo.</para>
+/// <para><strong>Nine and not eight.</strong> <c>intake</c> is the ninth, added to FS-13 §7's table
+/// by the amendment of 2026-10-27 in the same change that implemented it — which is the only way a
+/// verb gets here. §1.5 is a five-step procedure with checkable halves and no verb to run them, and
+/// the operator staging sweep of the 2026-10-07 amendment is that procedure applied to a
+/// different input shape, which is why it is a mode of this verb rather than a tenth.</para>
 /// <para>The global options are not in §7's table because they are not verb-specific: every verb
 /// needs to know which repo and which corpus it is looking at. They are recorded in FS-13 §7 beside
 /// the table.</para>
@@ -68,19 +73,42 @@ internal static class Verbs
     /// <summary>Override for the repo-root walk.</summary>
     internal const string RepoRootOption = "--repo-root";
 
+    /// <summary>Where a verb writes its machine-readable report.</summary>
+    internal const string ReportOption = "--report";
+
+    /// <summary>The operator staging tree <c>intake</c> sweeps instead of a corpus root.</summary>
+    internal const string StagingOption = "--staging";
+
+    /// <summary>FS-13 §1.3's sidecar and tier rules over a corpus tree.</summary>
+    internal const string ValidateVerb = "validate";
+
+    /// <summary>FS-13 §1.5's intake procedure.</summary>
+    internal const string IntakeVerb = "intake";
+
+    /// <summary>FS-13 §1.7's feature-tag coverage matrix.</summary>
+    internal const string CoverageVerb = "coverage";
+
     /// <summary>Every verb of FS-13 §7, in the FS's order.</summary>
     internal static readonly IReadOnlyList<Verb> All =
     [
         new(
-            "validate",
+            ValidateVerb,
             [],
             "Validate all meta.yaml sidecars and tier rules (FS-13 §1.3).",
             Implemented: true),
         new(
-            "coverage",
-            [],
+            IntakeVerb,
+            [
+                new(StagingOption, OptionArity.Single, Required: false),
+                new(ReportOption, OptionArity.Single, Required: false),
+            ],
+            "Run the intake procedure over a corpus tree, or sweep an operator staging tree (FS-13 §1.5).",
+            Implemented: true),
+        new(
+            CoverageVerb,
+            [new(ReportOption, OptionArity.Single, Required: false)],
             "Feature-tag coverage matrix + gap report (FS-13 §1.7).",
-            Implemented: false),
+            Implemented: true),
         new(
             "oracle-export",
             [new("--build", OptionArity.Single, Required: false)],

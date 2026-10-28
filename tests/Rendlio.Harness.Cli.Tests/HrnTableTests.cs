@@ -86,6 +86,34 @@ public sealed class HrnTableTests
     }
 
     [Fact]
+    public void The_tool_cannot_reach_a_compat_report()
+    {
+        // The structural half of "an HRN code never reaches a user's compat report". Until the
+        // FS-13 §1.5 step 2 screen landed, the tool referenced no engine assembly at all and this was
+        // a property of the reference graph; it reaches Rendlio.Report transitively today, through
+        // Rendlio.Ooxml. So it is asserted over what the compiler actually emitted: binding a
+        // Rendlio.Report type — a ReportBuilder, a WarningSeverity, a ReportStatus — puts an assembly
+        // reference in this list, and reddens here rather than passing unnoticed.
+        string[] referenced =
+        [
+            .. typeof(Program).Assembly
+                .GetReferencedAssemblies()
+                .Select(assembly => assembly.Name ?? string.Empty)
+                .Order(StringComparer.Ordinal),
+        ];
+
+        // Self-check: an empty list, or one that had lost the engine reference entirely, would make
+        // the assertion below pass over nothing.
+        referenced.ShouldContain("Rendlio.Ooxml");
+        referenced.ShouldNotContain(
+            "Rendlio.Report",
+            "Nothing in tests/Rendlio.Harness.Cli may bind a compat-report type. The HRN namespace "
+                + "sits outside the engine's W-ranges precisely so these diagnostics cannot reach a "
+                + "user's report, and the reference graph no longer makes that impossible on its "
+                + "own.");
+    }
+
+    [Fact]
     public void A_rendered_diagnostic_carries_its_code_then_the_template_with_values_substituted()
     {
         // Both lines below name an id that is deliberately absent from the registry — that is what

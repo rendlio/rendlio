@@ -3,15 +3,16 @@ using System.Globalization;
 namespace Rendlio.Harness.Cli.Tests;
 
 /// <summary>
-/// The FS-13 §7 grammar and the FS-13 §4.2 exit codes: all eight verbs parse and route, the seven
+/// The FS-13 §7 grammar and the FS-13 §4.2 exit codes: all nine verbs parse and route, the six
 /// that are not implemented say so under exit 2, and no invocation that judged nothing exits 0.
 /// </summary>
 public sealed class UsageTests
 {
-    /// <summary>The eight verbs of FS-13 §7, verbatim and in the FS's order.</summary>
+    /// <summary>The nine verbs of FS-13 §7, verbatim and in the FS's order.</summary>
     private static readonly string[] Fs13VerbOrder =
     [
         "validate",
+        "intake",
         "coverage",
         "oracle-export",
         "rebaseline",
@@ -21,7 +22,7 @@ public sealed class UsageTests
         "export-benchmarks",
     ];
 
-    /// <summary>The same eight, one per theory case.</summary>
+    /// <summary>The same nine, one per theory case.</summary>
     public static TheoryData<string> Fs13Verbs
     {
         get
@@ -36,11 +37,10 @@ public sealed class UsageTests
         }
     }
 
-    /// <summary>The seven §7 verbs no build carries out yet, with a satisfying command line each.</summary>
+    /// <summary>The six §7 verbs no build carries out yet, with a satisfying command line each.</summary>
     public static TheoryData<string, string[]> UnimplementedVerbs =>
         new()
         {
-            { "coverage", ["coverage"] },
             { "oracle-export", ["oracle-export"] },
             { "oracle-export", ["oracle-export", "--build", "16.0.19029.20144"] },
             { "rebaseline", ["rebaseline", "--old", "16.0.1-MEC", "--new", "16.0.2-MEC"] },
@@ -53,11 +53,42 @@ public sealed class UsageTests
         };
 
     [Fact]
-    public void The_verb_table_is_exactly_the_eight_verbs_fs13_names()
+    public void The_verb_table_is_exactly_the_nine_verbs_fs13_names()
     {
-        // The grammar is settled once, here. A ninth verb, or a renamed one, is an FS-13 §7 edit and
-        // has to redden this before it can be typed anywhere else.
+        // The grammar is settled in FS-13 §7. A tenth verb, or a renamed one, is an edit to that
+        // table and has to redden this before it can be typed anywhere else — which is exactly the
+        // route `intake` took to become the ninth.
         Verbs.All.Select(verb => verb.Name).ShouldBe(Fs13VerbOrder, ignoreOrder: false);
+    }
+
+    [Fact]
+    public void The_verb_table_is_the_one_fs13_writes_down()
+    {
+        // The other half of the assertion above: the list here is a copy, and a copy nobody compares
+        // is a copy that drifts. Read as text rather than through a markdown parser, the reason
+        // HrnTableTests gives for the Warning-codes table.
+        string[] lines = File.ReadAllText(Absolute("docs/FS/FS-13-corpus-oracle-harness.md"))
+            .Replace("\r\n", "\n", StringComparison.Ordinal)
+            .Split('\n');
+
+        int start = Array.FindIndex(lines, line => line.StartsWith("## 7. Harness CLI verbs", StringComparison.Ordinal));
+        start.ShouldBeGreaterThan(-1, "FS-13 has no '## 7. Harness CLI verbs' heading.");
+
+        var declared = new List<string>();
+        for (int index = start + 1; index < lines.Length && !lines[index].StartsWith("---", StringComparison.Ordinal); index++)
+        {
+            string line = lines[index].Trim();
+            if (!line.StartsWith("| `harness ", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            // "| `harness score --profile <p> [--ids ...]` | …" -> "score".
+            string cell = line["| `harness ".Length..];
+            declared.Add(cell.Split([' ', '`'], StringSplitOptions.RemoveEmptyEntries)[0]);
+        }
+
+        declared.ShouldBe(Fs13VerbOrder, ignoreOrder: false);
     }
 
     [Theory]
@@ -82,9 +113,12 @@ public sealed class UsageTests
     }
 
     [Fact]
-    public void Validate_is_the_one_verb_this_build_implements()
+    public void Three_verbs_are_implemented_in_this_build()
     {
-        Verbs.All.Where(verb => verb.Implemented).Select(verb => verb.Name).ShouldBe(["validate"]);
+        // Named rather than counted: which three is the fact a reader wants, and a count would stay
+        // green while a verb quietly swapped places with another.
+        Verbs.All.Where(verb => verb.Implemented).Select(verb => verb.Name)
+            .ShouldBe(["validate", "intake", "coverage"], ignoreOrder: false);
     }
 
     [Fact]
@@ -133,7 +167,7 @@ public sealed class UsageTests
     }
 
     [Fact]
-    public void An_unknown_verb_names_the_eight_that_exist()
+    public void An_unknown_verb_names_the_ones_that_exist()
     {
         ToolRun run = TestCorpus.Run("scoreboard");
 
@@ -231,4 +265,7 @@ public sealed class UsageTests
         run.ExitCode.ShouldBe(Program.ExitInfrastructure);
         run.Stderr.ShouldContain("could not locate the repo root");
     }
+
+    private static string Absolute(string relativePath) =>
+        Path.Combine(TestCorpus.RepoRoot, relativePath.Replace('/', Path.DirectorySeparatorChar));
 }
