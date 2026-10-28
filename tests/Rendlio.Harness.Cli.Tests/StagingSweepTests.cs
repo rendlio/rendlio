@@ -381,6 +381,122 @@ public sealed class StagingSweepTests
         run.Stdout.ShouldContain("admit quarterly-invoice-fr.xlsx");
     }
 
+    [Fact]
+    public void The_notes_grammar_is_the_one_docs_corpus_intake_writes_down()
+    {
+        // FS-13 OPEN-14 does not state the grammar: it delegates it to docs/CORPUS-INTAKE.md §4,
+        // which makes that document the contract and StagingNotes one side of it. A contract only one
+        // side of which is checked has a side that drifts — the reason HrnTableTests reads the FS's
+        // own table — and this shape is closed, so the two sides have to be the same list. A key the
+        // reader accepts and the document does not name is a key no operator would ever type; a key
+        // the document names and the reader does not is a finding on a block written exactly as
+        // documented.
+        string[] documented = DocumentedKeys();
+
+        documented.ShouldBe(
+            StagingNotes.Keys,
+            ignoreOrder: false,
+            customMessage: "§4's example block is the grammar an operator copies, and "
+                + "StagingNotes.Keys is what the reader accepts, in the order the documentation "
+                + "writes them.");
+    }
+
+    [Fact]
+    public void Section_four_states_the_two_name_matching_rules_the_reader_implements()
+    {
+        // Neither rule is inferable from the example block, both decide whether a file is triaged at
+        // all, and the reader implements each deliberately rather than normalising its way out of it
+        // — so an operator who has only the document has to be told. The behaviour is pinned by the
+        // two tests above; this is the half that reaches the person writing NOTES.md, and §4 is where
+        // FS-13's OPEN-14 row says it lives.
+        string section = SectionFour();
+
+        section.Contains("ordinally", StringComparison.Ordinal).ShouldBeTrue(
+            "§4 no longer states that names are matched ordinally, which is what keeps one staging "
+                + "tree to one verdict on Windows and on Linux alike.");
+        section.Contains("forward-slashed", StringComparison.Ordinal).ShouldBeTrue(
+            "§4 no longer states how a heading spells a nested file, and the backslash is the "
+                + "spelling a Windows operator reaches for first.");
+    }
+
+    /// <summary>The keys of §4's example block, in document order, each once.</summary>
+    private static string[] DocumentedKeys()
+    {
+        var keys = new List<string>();
+        foreach (string line in FencedExample().Split('\n'))
+        {
+            if (line.StartsWith("## ", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            int colon = line.IndexOf(':', StringComparison.Ordinal);
+            if (colon <= 0)
+            {
+                continue;
+            }
+
+            string key = line[..colon].Trim();
+            if (!keys.Contains(key, StringComparer.Ordinal))
+            {
+                keys.Add(key);
+            }
+        }
+
+        // Self-check: a fence that moved would otherwise hand the assertion an empty list.
+        keys.Count.ShouldBeGreaterThan(0, "no 'key: value' line in §4's example block");
+        return [.. keys];
+    }
+
+    /// <summary>The first fenced block of §4 — the <c>NOTES.md</c> an operator copies.</summary>
+    private static string FencedExample()
+    {
+        string[] lines = SectionFour().Split('\n');
+
+        int open = Array.FindIndex(lines, line => line.StartsWith("```", StringComparison.Ordinal));
+        open.ShouldBeGreaterThan(-1, "§4 has no fenced example block");
+
+        int close = Array.FindIndex(lines, open + 1, line => line.StartsWith("```", StringComparison.Ordinal));
+        close.ShouldBeGreaterThan(open, "§4's fenced example block is never closed");
+
+        return string.Join('\n', lines[(open + 1)..close]);
+    }
+
+    /// <summary>The text of <c>docs/CORPUS-INTAKE.md</c> §4, up to the next top-level heading.</summary>
+    private static string SectionFour()
+    {
+        string[] lines = File
+            .ReadAllText(Path.Combine(TestCorpus.RepoRoot, "docs", "CORPUS-INTAKE.md"))
+            .Replace("\r\n", "\n", StringComparison.Ordinal)
+            .Split('\n');
+
+        int start = Array.FindIndex(lines, line => line.StartsWith("## 4. ", StringComparison.Ordinal));
+        start.ShouldBeGreaterThan(-1, "docs/CORPUS-INTAKE.md has no '## 4. ' heading");
+
+        // "### " subheadings stay inside the section: only another "## " ends it — and only outside a
+        // fence, because §4's example block is a NOTES.md, whose blocks open with '## <file>'. A scan
+        // that did not track the fence would end the section three lines into the grammar it
+        // documents, and every assertion over it would then be about the heading alone.
+        bool fenced = false;
+        int end = lines.Length;
+        for (int index = start + 1; index < lines.Length; index++)
+        {
+            if (lines[index].StartsWith("```", StringComparison.Ordinal))
+            {
+                fenced = !fenced;
+                continue;
+            }
+
+            if (!fenced && lines[index].StartsWith("## ", StringComparison.Ordinal))
+            {
+                end = index;
+                break;
+            }
+        }
+
+        return string.Join('\n', lines[start..end]);
+    }
+
     /// <summary>A staging tree holding one triaged workbook.</summary>
     private static TestCorpus Staged(string publishable, string permissionRef, byte[] workbook)
     {
