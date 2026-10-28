@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.Json;
 
 namespace Rendlio.Harness.Cli.Tests;
 
@@ -204,5 +205,174 @@ public sealed class ConfidentialIsolationTests
     public void An_index_of_another_schema_version_is_refused()
     {
         ConfidentialIndex.Read("version: 2\nentries: []\n").Entries.ShouldBeNull();
+    }
+
+    [Fact]
+    public void An_id_that_reaches_only_the_artefact_is_caught_by_the_artefact_guard()
+    {
+        // The two guards do not cover the same text. A stdout row names the candidate by its path;
+        // the report names it by its declared id as well. A public-tier directory whose sidecar
+        // claims a CNF- id is the case where only the second one can fire — so this is what makes
+        // §1.6's "artefacts" clause load-bearing rather than a restatement of the verdict check.
+        using var corpus = new TestCorpus();
+        byte[] workbook = HostileFileFactory.BuildBenign();
+        corpus.Write(
+            CorpusScanner.PublicTierDirectory,
+            "PUB-0001",
+            TestCorpus.ValidSidecar("CNF-0001", TestCorpus.Hash(workbook)),
+            workbook);
+
+        ToolRun run = corpus.Intake("--report", corpus.ReportPath);
+
+        run.ExitCode.ShouldBe(Program.ExitGateFailure);
+        run.Codes.ShouldContain("HRN008");
+        run.Stderr.ShouldContain("Confidential file CNF-0001 referenced outside confidential runner paths");
+        run.Stderr.ShouldContain("the run stopped before writing the report at ");
+        File.Exists(corpus.ReportPath).ShouldBeFalse(
+            "no byte of an artefact naming a confidential id may reach the disk.");
+
+        // The verdict had already gone out, and carried nothing confidential — which is precisely
+        // why the artefact guard is the one that had to catch this.
+        run.Stdout.ShouldContain("public/PUB-0001");
+        run.Stdout.ShouldNotContain(ConfidentialIsolation.IdPrefix);
+    }
+
+    [Fact]
+    public void A_staged_file_named_after_a_confidential_id_aborts_the_sweep()
+    {
+        // The guard is on the way out of the process, not on which directories a verb may read, so
+        // it has to hold over the staging tree as well: an operator naming a file for the id they
+        // mean to give it is one keystroke away, and §1.6 does not care where the string came from.
+        using var corpus = new TestCorpus();
+        corpus.Stage("CNF-0001.xlsx", HostileFileFactory.BuildBenign());
+        corpus.StageNotes(
+            "## CNF-0001.xlsx\norigin: the operator's own copy\npermissionRef:"
+                + " legal/permissions/README.md\npublishable: yes\nlocale: en-GB\n");
+
+        ToolRun run = corpus.Sweep("--report", corpus.ReportPath);
+
+        run.ExitCode.ShouldBe(Program.ExitGateFailure);
+        run.Codes.ShouldContain("HRN008");
+        run.Stdout.ShouldBeEmpty("all of the verdict is checked before any of it is written.");
+        File.Exists(corpus.ReportPath).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Coverage_counts_the_confidential_tier_and_writes_an_artefact_naming_none_of_it()
+    {
+        // §1.6 lets an aggregate carry confidential files "only as counts inside aggregate
+        // percentages, never per-file rows", and the committed index is empty at M1 and stays empty
+        // — so without a substituted repo root the verb's confidential half never runs at all. With
+        // rows in the index it must do BOTH things: count them into the verdict and the report, and
+        // name none of them. Getting the second half wrong does not corrupt the artefact, it aborts
+        // the run under HRN008; getting the first half wrong is silent. This asserts both.
+        using var corpus = new TestCorpus();
+        corpus.WriteValidPublicEntry("PUB-0001");
+        using var repo = new TempRepoWithIndex(
+            """
+            version: 1
+            entries:
+              - id: CNF-9001
+                sizeClass: M
+                locale: de-DE
+                features:
+                  - F-NUM-locale
+              - id: CNF-9002
+                sizeClass: L
+                locale: ja-JP
+                features:
+                  - F-NUM-locale
+                  - F-BOGUS-nope
+            """);
+
+        ToolRun run = TestCorpus.Run(
+            "coverage",
+            "--corpus",
+            corpus.Root,
+            "--repo-root",
+            repo.Root,
+            "--report",
+            corpus.ReportPath);
+
+        // A one-file public tier leaves gaps, so the verdict is a gate failure — but it is a verdict
+        // the run reached, not an abort: the artefact exists.
+        run.ExitCode.ShouldBe(Program.ExitGateFailure);
+        run.Codes.ShouldNotContain("HRN008");
+        run.Stdout.ShouldContain("over 1 public and 2 confidential");
+
+        // HRN006 on stderr may name the entry that carried the tag — that split is OPEN-14.
+        run.Codes.ShouldContain("HRN006");
+        run.Stderr.ShouldContain("F-BOGUS-nope");
+
+        // Read back through the same source-generated contract that wrote it. A substring assertion
+        // over an indented document cannot tell one row's numbers from another's, and the row's two
+        // counts are the whole point of holding an index at all.
+        CoverageReport written = JsonSerializer
+            .Deserialize(corpus.Report(), HarnessReportJson.Context.CoverageReport)
+            .ShouldNotBeNull();
+
+        written.PublicFiles.ShouldBe(1);
+        written.ConfidentialFiles.ShouldBe(2);
+        written.UnknownTags.ShouldBe(["F-BOGUS-nope"], ignoreOrder: false);
+
+        CoverageReportRow row = written.Rows.Single(candidate =>
+            string.Equals(candidate.FeatureId, "F-NUM-locale", StringComparison.Ordinal));
+
+        row.PublicFiles.ShouldBe(1);
+        row.ConfidentialFiles.ShouldBe(2);
+        row.Satisfied.ShouldBeFalse("§1.7's M1 rule is judged on the public tier alone.");
+
+        corpus.Report().ShouldNotContain(ConfidentialIsolation.IdPrefix);
+    }
+
+    /// <summary>
+    /// A temporary repo root carrying a populated redacted index.
+    /// </summary>
+    /// <remarks>
+    /// The committed <c>spec/features.yaml</c> and <c>spec/harness-config.yaml</c> are copied rather
+    /// than stood in for, so a run here reads the same registry and the same pins a real one would;
+    /// only the index differs. <c>--corpus</c> is passed explicitly, so <c>paths.corpus</c> needs no
+    /// rewriting.
+    /// </remarks>
+    private sealed class TempRepoWithIndex : IDisposable
+    {
+        internal TempRepoWithIndex(string index)
+        {
+            Root = Path.Combine(
+                Path.GetTempPath(),
+                "rh-repo-" + Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture));
+            Directory.CreateDirectory(Path.Combine(Root, "spec"));
+
+            foreach (string name in new[] { "features.yaml", "harness-config.yaml" })
+            {
+                File.Copy(
+                    Path.Combine(TestCorpus.RepoRoot, "spec", name),
+                    Path.Combine(Root, "spec", name));
+            }
+
+            File.WriteAllBytes(
+                Path.Combine(Root, "spec", "corpus-confidential-index.yaml"),
+                new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)
+                    .GetBytes(index.Replace("\r\n", "\n", StringComparison.Ordinal) + "\n"));
+        }
+
+        /// <summary>The temporary repo root, to pass as <c>--repo-root</c>.</summary>
+        internal string Root { get; }
+
+        public void Dispose()
+        {
+            try
+            {
+                Directory.Delete(Root, recursive: true);
+            }
+            catch (IOException)
+            {
+                // Same reasoning as TestCorpus.Dispose: a leaked handle on a temp tree is not worth
+                // failing a suite over.
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
+        }
     }
 }

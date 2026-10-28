@@ -81,6 +81,74 @@ public sealed class DeterminismTests
         diagnostic.Line.ShouldNotContain("1.234");
     }
 
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("tr-TR")]
+    public void An_intake_run_is_the_same_under_any_culture(string culture)
+    {
+        // `validate` was the only verb when the theory above was written. Each of the three surfaces
+        // FS-13 §1.5 and §1.7 added formats counts of its own into a verdict and into an artefact
+        // another gate consumes, so each needs its own answer to the same question rather than
+        // inheriting one.
+        using TestCorpus corpus = BrokenCorpus();
+
+        SameUnder(culture, () => corpus.Intake("--report", corpus.ReportPath), corpus);
+    }
+
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("tr-TR")]
+    public void A_coverage_run_is_the_same_under_any_culture(string culture)
+    {
+        using TestCorpus corpus = BrokenCorpus();
+
+        SameUnder(culture, () => corpus.Coverage("--report", corpus.ReportPath), corpus);
+    }
+
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("tr-TR")]
+    public void A_staging_sweep_is_the_same_under_any_culture(string culture)
+    {
+        // The sweep is the one that reads a file's name back out of the filesystem and compares it,
+        // so tr-TR is not a formality here — and the tree below is built so that it bites. The
+        // staged `Invoice-I.xlsx` and the heading `## invoice-i.xlsx` differ only in the case of two
+        // `i`s, which is the one letter the Turkish rules move: under an ordinal match the two never
+        // meet, under a case-insensitive linguistic one they meet everywhere except tr-TR. So a
+        // comparison that stopped being ordinal would make this staging tree admit a file here and
+        // refuse it on a Turkish runner, and that is what the two arms below would show.
+        using var corpus = new TestCorpus();
+        corpus.Stage("quarterly-invoice-fr.xlsx", HostileFileFactory.BuildBenign());
+        corpus.Stage("Invoice-I.xlsx", Workbook);
+        corpus.StageNotes(
+            "## quarterly-invoice-fr.xlsx\norigin: the operator's own copy\npermissionRef:"
+                + " legal/permissions/README.md\npublishable: yes\nlocale: fr-FR\n"
+                + "\n## invoice-i.xlsx\norigin: the operator's own copy\npermissionRef:"
+                + " legal/permissions/README.md\npublishable: yes\nlocale: en-GB\n");
+
+        SameUnder(culture, () => corpus.Sweep("--report", corpus.ReportPath), corpus);
+    }
+
+    /// <summary>
+    /// Runs one invocation twice — invariant, then localised — and requires every byte of both
+    /// channels, the exit code and the written artefact to agree.
+    /// </summary>
+    private static void SameUnder(string culture, Func<ToolRun> invocation, TestCorpus corpus)
+    {
+        ToolRun invariant = WithCulture(CultureInfo.InvariantCulture, invocation);
+        string invariantReport = corpus.Report();
+
+        ToolRun localised = WithCulture(CultureInfo.GetCultureInfo(culture), invocation);
+
+        localised.ExitCode.ShouldBe(invariant.ExitCode);
+        localised.Stdout.ShouldBe(invariant.Stdout);
+        localised.Stderr.ShouldBe(invariant.Stderr);
+
+        // The artefact as well as the console: FS-13 §7 makes the report another gate's input, and a
+        // gate that read a different document on a German runner would be a gate nobody could diff.
+        corpus.Report().ShouldBe(invariantReport);
+    }
+
     private static TestCorpus BrokenCorpus()
     {
         var corpus = new TestCorpus();
