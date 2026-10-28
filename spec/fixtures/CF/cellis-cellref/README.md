@@ -27,27 +27,40 @@ value* under the wrong one, not merely to nothing.
 | `P1:Q1` @5 | `XFD1` | the **column wrap**: Q1's operand is one past XFD, so it is A1 | without the wrap Q1 addresses column 16 385 and reads blank |
 | `R2:R3` @6 | `S2` | "Blank → Number 0": R2 holds 0 and matches, R3 holds 1 and does not | — |
 | `T2:T3` @7 | `U2` | "Error → rule does not match C": U2 is `#DIV/0!`, U3 is 1 | both cells hold 1 and run the same rule, so only the operand differs |
+| `W1 V1` @8 | `A1` | the **non-negative mod**: V1 sits at Δc −1, so `A1` addresses column 0 and wraps to XFD1 | C#'s own `%` leaves column 0, which no sheet holds, so V1 reads blank |
+| `Y1 X1` @9 | `A1` | the control for it: **X1 holds 0**, which column 0 would resolve to | X1 matching is the signature of the correction being absent |
+
+### The backwards `@sqref`, and why it is the only way in
+
+Blocks 8 and 9 state their two ranges **out of order on purpose**. §5.1 anchors on "the top-left
+cell of the **FIRST** range in sqref" and §1 makes `@sqref` "a space-separated list of A1 ranges"
+that nothing sorts — the word FIRST is there precisely because there can be others. So `W1 V1`
+anchors at W1 and evaluates V1 at Δc **−1**, which is the only shape in which a workbook reaches
+`(part − 1 + Δ)` below zero. It is not exotic: an ordinary Excel selection made right-to-left
+writes its ranges that way.
 
 ## Two workbooks, and the reason is a product limit
 
-`row-wrap.xlsx`, sheet `RowWrap`, carries §5.1's **row wrap** — `B1:B2` @1 against the relative
-`A1048576`, so B2 is one row past the last and wraps to A1.
+`row-wrap.xlsx`, sheet `RowWrap`, carries §5.1's **row wrap**, in both directions:
+
+| block | operand | what it settles |
+|---|---|---|
+| `B1:B2` @1 | `A1048576` | past the last row: B2 is at Δr +1, so the operand wraps to A1 |
+| `C1:C2` @2 | `A1048576` | its control — **C2 holds 0**, what an unwrapped row 1 048 577 would resolve to |
+| `D3 D2` @3 | `E1` | past the *first* row: D2 is at Δr **−1**, so the operand wraps to E1048576 |
+| `F3 F2` @4 | `E1` | its control — **F2 holds 0**, what an unadjusted row 0 would resolve to |
 
 It is a separate file because **FS-12 §5 caps a used range at 50 000 000 cells** and the reader
 measures the bounding box of the cells a sheet actually states. The column wrap needs a cell at
 XFD; the row wrap needs one at row 1 048 576; a sheet holding both spans 16 384 × 1 048 576 =
 **17 179 869 184** cells and the engine refuses the package with `W8108` before FS-04 sees it. Each
-is cheap alone (4 × 16 384 here, 1 048 576 × 3 there) and neither can be dropped — §5.1 states both
+is cheap alone (4 × 16 384 here, 1 048 576 × 6 there) and neither can be dropped — §5.1 states both
 bounds.
 
-`C1:C2` @2 in that workbook is the negative control for exactly that reading: **C2 holds 0**, which
-is what an unwrapped operand — addressing row 1 048 577, which no sheet holds — would resolve to
-under §5.1's "Blank → Number 0". So C2 matching is the signature of the wrap being absent, and it
-must not match.
-
-The non-negative half of the mod (`(row−1+Δr)` below zero) is not reachable from a workbook at all —
-the anchor is the *top-left* of the first range, so a cell in that range never has a negative Δ —
-and is pinned in `tests/Rendlio.Layout.Tests/CfCellIsTests.cs`.
+So the non-negative half of §5.1's mod — `(part − 1 + Δ)` below zero, where C#'s `%` and the
+section's arithmetic part company — is carried as a workbook at **both** bounds, by blocks 8/9 here
+and 3/4 there. `tests/Rendlio.Layout.Tests/CfCellIsTests.cs` pins the same branch as arithmetic,
+including at Δ = ±m, which no workbook of this size can reach.
 
 ## Ground truth
 
@@ -74,11 +87,13 @@ literals this Excel loads (`spec/fixtures/CF/blanks-errors/README.md` records th
 
 ## Expectation at this milestone
 
-- `input.xlsx` states seven `cellIs` rules, all `equal`, all with a `Reference` operand; no W2501.
+- `input.xlsx` states nine `cellIs` rules, all `equal`, all with a `Reference` operand; no W2501.
 - The parse keeps each operand's own `$` markers: `(false,false)`, `(false,true)`, `(true,false)`,
   `(true,true)` for `C2`, `E$2`, `$F2`, `$J$2`.
-- The block table above holds cell for cell.
-- `row-wrap.xlsx`: B1 and B2 match priority 1, C1 matches priority 2, **C2 matches nothing**.
+- Blocks 8 and 9 keep their ranges in document order, first range to the *right* of the second —
+  read off the parsed rules, because a reader that sorted the list would delete the branch.
+- Both block tables above hold cell for cell: `W1`, `V1` and `Y1` match; **`X1` matches nothing**.
+- `row-wrap.xlsx`: B1, B2, D3, D2 and F3 match their block's priority; **C2 and F2 match nothing**.
 - Neither workbook reports `F-CF-cellis` or `F-CF-cellis-expr`, and neither raises any warning.
 
 ## Rebuilding

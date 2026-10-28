@@ -740,12 +740,16 @@ internal static class CfFixtures
     /// <c>J3</c>. All three therefore stop matching if the <c>$</c> markers are discarded — which
     /// is the state of the tree before this change, and the reason FS-01 §4.2 had to be
     /// amended.</para>
-    /// <para><b>The column wrap is the section's arithmetic.</b> <c>Q1</c>'s operand is the
-    /// relative <c>XFD1</c> one column right, which §5.1 wraps to <c>A1</c>; without the wrap it
-    /// addresses column 16 385, which no sheet holds, so the cell stops matching. The row wrap is
-    /// the same shape at the other bound and is <see cref="CellIsRowWrapFile"/>'s, for the reason
-    /// that file's own remarks give. The non-negative half of the mod is not reachable from a
-    /// workbook at all and is pinned in <c>CfCellIsTests</c>.</para>
+    /// <para><b>The column wrap is the section's arithmetic, in both directions.</b> <c>Q1</c>'s
+    /// operand is the relative <c>XFD1</c> one column right, which §5.1 wraps to <c>A1</c>; without
+    /// the wrap it addresses column 16 385, which no sheet holds, so the cell stops matching. The
+    /// last two blocks go the other way: their <c>@sqref</c> states its two ranges backwards, so the
+    /// evaluated cell sits at Δc <b>−1</b> and the relative <c>A1</c> operand addresses column 0 —
+    /// which §5.1's "(mod result non-negative)" turns into XFD and C#'s own <c>%</c> would not.
+    /// <c>V1</c> holds what XFD1 holds and must match; <c>X1</c> holds 0, which is what the
+    /// uncorrected reading resolves to, and must not. The row wrap is the same pair of shapes at
+    /// the other bound and is <see cref="CellIsRowWrapFile"/>'s, for the reason that file's own
+    /// remarks give.</para>
     /// <para><b>The last two blocks are §5.1's two sentences about the referenced cell.</b>
     /// <c>R2</c>'s operand resolves to an empty <c>S2</c> — "Blank → Number 0" — and <c>R2</c>
     /// holds 0, so it matches while <c>R3</c> (holding 1 against the same 0) does not. <c>T2</c>'s
@@ -760,7 +764,7 @@ internal static class CfFixtures
         xml.Append(SheetOpen("A1:XFD4"));
         xml.Append("<sheetData>");
         xml.Append(
-            """<row r="1"><c r="A1"><v>444</v></c><c r="P1"><v>333</v></c><c r="Q1"><v>444</v></c><c r="XFD1"><v>333</v></c></row>""");
+            """<row r="1"><c r="A1"><v>444</v></c><c r="P1"><v>333</v></c><c r="Q1"><v>444</v></c><c r="V1"><v>333</v></c><c r="W1"><v>444</v></c><c r="X1"><v>0</v></c><c r="Y1"><v>444</v></c><c r="XFD1"><v>333</v></c></row>""");
         xml.Append(
             """<row r="2"><c r="B2"><v>10</v></c><c r="C2"><v>10</v></c><c r="D2"><v>5</v></c><c r="E2"><v>5</v></c><c r="F2"><v>1</v></c><c r="G2"><v>2</v></c><c r="H2"><v>1</v></c><c r="I2"><v>1</v></c><c r="J2"><v>4</v></c><c r="K2"><v>4</v></c><c r="L2"><v>4</v></c><c r="R2"><v>0</v></c><c r="T2"><v>1</v></c><c r="U2" t="e"><v>#DIV/0!</v></c></row>""");
         xml.Append(
@@ -774,12 +778,20 @@ internal static class CfFixtures
     }
 
     /// <summary>
-    /// <see cref="CellIsCellRef"/>'s seven blocks: the sqref, the priority, and the operand as
-    /// written — the four <c>$</c> spellings, the column wrap, and the blank and error references.
+    /// <see cref="CellIsCellRef"/>'s nine blocks: the sqref, the priority, and the operand as
+    /// written — the four <c>$</c> spellings, the column wrap in both directions, and the blank and
+    /// error references.
     /// </summary>
     /// <remarks>
-    /// The first range of each sqref is the rule's anchor (§5.1), so each block's first cell
-    /// resolves at Δ 0 and its later cells are the shift.
+    /// <para>The first range of each sqref is the rule's anchor (§5.1), so each block's first cell
+    /// resolves at Δ 0 and its later cells are the shift.</para>
+    /// <para><b>The last two sqrefs are written backwards on purpose.</b> §5.1 anchors on "the
+    /// top-left cell of the <em>FIRST</em> range in sqref" and §1 makes <c>@sqref</c> a list nothing
+    /// sorts, so a first range to the right of a later one gives the evaluated cell a <b>negative</b>
+    /// Δ — the only way a workbook reaches the non-negative half of §5.1's mod, and the branch that
+    /// distinguishes its wrap from C#'s <c>%</c>. <c>W1 V1</c> anchors at W1 and evaluates V1 at
+    /// Δc −1, which sends the relative <c>A1</c> operand to XFD1; <c>Y1 X1</c> is the control that
+    /// matches only if the correction is missing.</para>
     /// </remarks>
     private static readonly (string Sqref, int Priority, string Operand)[] CellRefRules =
     [
@@ -790,6 +802,8 @@ internal static class CfFixtures
         ("P1:Q1", 5, "XFD1"),
         ("R2:R3", 6, "S2"),
         ("T2:T3", 7, "U2"),
+        ("W1 V1", 8, "A1"),
+        ("Y1 X1", 9, "A1"),
     ];
 
     /// <summary>
@@ -803,7 +817,7 @@ internal static class CfFixtures
     /// demonstrating the row wrap holds a cell at row 1 048 576, and one holding both spans the
     /// whole grid — 17 179 869 184 cells, three orders of magnitude over the cap, so the engine
     /// refuses the file before FS-04 sees it. Each wrap is cheap on its own (4 × 16 384 here's
-    /// sibling, 1 048 576 × 3 here) and neither can be given up: §5.1 states both bounds.
+    /// sibling, 1 048 576 × 6 here) and neither can be given up: §5.1 states both bounds.
     /// </remarks>
     internal const string CellIsRowWrapFile = "row-wrap.xlsx";
 
@@ -811,33 +825,46 @@ internal static class CfFixtures
     internal const string CellIsRowWrapSheet = "RowWrap";
 
     /// <summary>
-    /// <see cref="CellIsRowWrapFile"/> — one operand at the sheet's last row, evaluated one row
-    /// past it.
+    /// <see cref="CellIsRowWrapFile"/> — §5.1's row wrap at the sheet's last row, in both
+    /// directions.
     /// </summary>
     /// <remarks>
-    /// <para>Block <c>B1:B2</c> is anchored at B1 and its operand is the relative
-    /// <c>A1048576</c>. B1 resolves at Δ 0 to A1048576 (111); B2 is one row further, which §5.1
-    /// wraps to A1 (222). Both cells hold what their operand resolves to, so both match — and
-    /// without the wrap B2's operand addresses row 1 048 577, which no sheet holds.</para>
-    /// <para>Block <c>C1:C2</c> is the negative control for exactly that reading. It states the
-    /// same operand, and C2 holds <b>0</b> — which is what an unwrapped, unaddressable operand
-    /// would resolve to under §5.1's "Blank → Number 0". So an implementation that dropped the wrap
-    /// would make C2 match, and one that applies it must not.</para>
+    /// <para><b>Downward, past the last row.</b> Block <c>B1:B2</c> is anchored at B1 and its
+    /// operand is the relative <c>A1048576</c>. B1 resolves at Δ 0 to A1048576 (111); B2 is one row
+    /// further, which §5.1 wraps to A1 (222). Both cells hold what their operand resolves to, so
+    /// both match — and without the wrap B2's operand addresses row 1 048 577, which no sheet
+    /// holds. Block <c>C1:C2</c> is the negative control for that reading: same operand, and C2
+    /// holds <b>0</b>, which is what an unwrapped, unaddressable operand would resolve to under
+    /// §5.1's "Blank → Number 0". So C2 matching is the signature of a missing wrap.</para>
+    /// <para><b>Upward, past the first row — the non-negative half of the mod.</b> Blocks
+    /// <c>D3 D2</c> and <c>F3 F2</c> state their two ranges <em>backwards</em>: §5.1 anchors on the
+    /// FIRST range's top-left and §1 makes <c>@sqref</c> a list nothing sorts, so the second range's
+    /// cell is evaluated at Δr <b>−1</b>. The relative <c>E1</c> operand then addresses row 0, which
+    /// §5.1's "(mod result non-negative)" turns into row 1 048 576 (777) — while C#'s own <c>%</c>
+    /// would leave it at 0, an address no sheet holds. D2 holds 777 and must match; F2 holds
+    /// <b>0</b> and must not, because 0 is what the uncorrected reading would resolve to. This is
+    /// the only shape in which a workbook reaches that branch, and until this fixture carried it
+    /// the branch had unit coverage only.</para>
     /// </remarks>
     private static byte[] BuildCellIsRowWrap()
     {
         var xml = new StringBuilder();
-        xml.Append(SheetOpen("A1:C1048576"));
+        xml.Append(SheetOpen("A1:F1048576"));
         xml.Append("<sheetData>");
         xml.Append(
-            """<row r="1"><c r="A1"><v>222</v></c><c r="B1"><v>111</v></c><c r="C1"><v>111</v></c></row>""");
-        xml.Append("""<row r="2"><c r="B2"><v>222</v></c><c r="C2"><v>0</v></c></row>""");
-        xml.Append("""<row r="1048576"><c r="A1048576"><v>111</v></c></row>""");
+            """<row r="1"><c r="A1"><v>222</v></c><c r="B1"><v>111</v></c><c r="C1"><v>111</v></c><c r="E1"><v>555</v></c></row>""");
+        xml.Append(
+            """<row r="2"><c r="B2"><v>222</v></c><c r="C2"><v>0</v></c><c r="D2"><v>777</v></c><c r="F2"><v>0</v></c></row>""");
+        xml.Append("""<row r="3"><c r="D3"><v>555</v></c><c r="F3"><v>555</v></c></row>""");
+        xml.Append(
+            """<row r="1048576"><c r="A1048576"><v>111</v></c><c r="E1048576"><v>777</v></c></row>""");
         xml.Append("</sheetData>");
         xml.Append(EqualRules(
         [
             ("B1:B2", 1, "A1048576"),
             ("C1:C2", 2, "A1048576"),
+            ("D3 D2", 3, "E1"),
+            ("F3 F2", 4, "E1"),
         ]));
         xml.Append("</worksheet>");
         return Package(CellIsRowWrapSheet, xml.ToString(), MinimalStyles(FacetDxfs));

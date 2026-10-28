@@ -56,7 +56,7 @@ package is meant to be refused: every rule states a `@type`, a `@priority` and a
 one construct `PARSE/cf-blocks-parse` measured Excel refusing on a `cellIs` rule
 (`docs/internal/oracle-probes/cf-blocks-parse-refusal.md` §4.3), and every `@dxfId` addresses a
 record the styles part supplies. The function operand is ordinary Excel markup — it is unsupported
-by *Rendlio at M1*, not by Excel.
+by *Rendlio Sheets at M1*, not by Excel.
 
 ## Expectation at this milestone
 
