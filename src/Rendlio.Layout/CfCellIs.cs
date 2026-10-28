@@ -56,15 +56,15 @@ internal readonly record struct CfComparand(
 /// <see cref="CfRuleCollection"/> before any cell is looked at. This type only has to agree with
 /// that decision, which is what <see cref="RefusedOperand"/> is for.</para>
 /// <para><b>Every branch is a sentence of §5.1</b>, and the two the section does *not* state are
-/// FS-04 Open 15 (an operator and an operand count that do not pair) and are refused rather than
+/// FS-04 Open 16 (an operator and an operand count that do not pair) and are refused rather than
 /// guessed — see <see cref="IsApplicable"/>.</para>
 /// </remarks>
 internal static class CfCellIs
 {
-    /// <summary>FS-09 §3 detail for a rule §5.1 cannot evaluate at all (FS-04 Open 15).</summary>
+    /// <summary>FS-09 §3 detail for a rule §5.1 cannot evaluate at all (FS-04 Open 16).</summary>
     internal const string ArityDetail =
         "a cellIs rule states no @operator, or a formula-operand count its operator does not take "
-        + "(FS-04 §5.1, Open 15); the rule is not applied";
+        + "(FS-04 §5.1, Open 16); the rule is not applied";
 
     /// <summary>FS-09 §3 detail for a computed operand (§5.1, FS-04 Scope's M4 row).</summary>
     internal const string ExpressionOperandDetail =
@@ -114,7 +114,7 @@ internal static class CfCellIs
     /// <returns>Whether the rule is applied.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="rule"/> is null.</exception>
     /// <remarks>
-    /// <para><b>FS-04 Open 15.</b> §5.1 pairs each operator with an arity and stops there, and both
+    /// <para><b>FS-04 Open 16.</b> §5.1 pairs each operator with an arity and stops there, and both
     /// halves can be absent from a file this engine has to read — §1 lists <c>@operator</c> among
     /// <c>cfRule</c>'s attributes without calling it required, as it does <c>@priority</c>, and
     /// states <c>&lt;formula&gt;</c> as a child appearing 0–3 times. <c>PARSE/cf-blocks-parse</c> block 3
@@ -128,7 +128,7 @@ internal static class CfCellIs
     /// fewer. "The operator reads the first N and the rest are ignored" is the cheap reading and it
     /// is an inference: §5.1 states an arity and nothing else about the count, and §5's "any
     /// <c>&lt;formula&gt;</c> children … are IGNORED" is <b>not</b> authority for it, being scoped
-    /// "For types other than <c>cellIs</c> and <c>expression</c>". Open 15's probe lists the
+    /// "For types other than <c>cellIs</c> and <c>expression</c>". Open 16's probe lists the
     /// three-<c>formula</c> shape as one of the four still to be measured, so painting on that
     /// reading would be this module answering the question the row exists to ask.</para>
     /// </remarks>
@@ -216,7 +216,7 @@ internal static class CfCellIs
         ArgumentNullException.ThrowIfNull(value);
         ArgumentNullException.ThrowIfNull(values);
 
-        // Open 15, and the payload/kind mismatches a hand-built CfOperand can carry: a rule this
+        // Open 16, and the payload/kind mismatches a hand-built CfOperand can carry: a rule this
         // section cannot evaluate matches nothing. CfRuleCollection reports it once per rule; the
         // two agree through IsApplicable rather than by both re-deriving the condition.
         if (!IsApplicable(rule) || rule.Operator is not CfOperator op)
