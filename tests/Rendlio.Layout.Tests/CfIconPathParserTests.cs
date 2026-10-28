@@ -1,3 +1,4 @@
+using System.Globalization;
 using Rendlio.Ir;
 
 namespace Rendlio.Layout.Tests;
@@ -75,6 +76,43 @@ public sealed class CfIconPathParserTests
             .ShouldBeTrue(error);
 
         path![0].Args.ShouldBe([0.75, 0.25]);
+    }
+
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("fr-FR")]
+    public void Numbers_are_read_invariantly_under_a_host_culture_that_disagrees(string culture)
+    {
+        // The row above names the rule but cannot falsify it: it runs under the runner's own
+        // culture, so it would pass unchanged if TryReadNumber read CultureInfo.CurrentCulture
+        // instead of the invariant one. Under a comma-decimal culture that swap turns every
+        // coordinate in the asset into a refusal, and this is the row that says so. This project
+        // opts out of InvariantGlobalization (see its csproj), which is what lets a named culture
+        // be installed here at all.
+        CultureInfo previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo(culture);
+
+            // The control, in the parser's own terms: same text, same NumberStyles, ambient culture
+            // instead of the invariant one — and it does not read. Without this the assertion below
+            // could be passing because the installed culture does nothing on this host.
+            double.TryParse(
+                "0.75",
+                NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
+                CultureInfo.CurrentCulture,
+                out _).ShouldBeFalse($"'{culture}' does not read '0.75' as this host has it");
+
+            CfIconPathParser.TryParse("M 0.75 0.25 L 0.5 1", out IrPathSeg[]? path, out string error)
+                .ShouldBeTrue(error);
+
+            path![0].Args.ShouldBe([0.75, 0.25]);
+            path[1].Args.ShouldBe([0.5, 1.0]);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
     }
 
     [Theory]
