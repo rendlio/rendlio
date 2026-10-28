@@ -282,11 +282,47 @@ public sealed class StagingSweepTests
             "## quarterly.xlsx\norigin: x\npermissionRef: " + EvidenceOnRecord
                 + "\npublishable: yes\nlocale: en-GB\n");
 
-        ToolRun run = corpus.Sweep();
+        ToolRun run = corpus.Sweep("--report", corpus.ReportPath);
 
         run.ExitCode.ShouldBe(Program.ExitGateFailure);
         run.Stdout.ShouldContain("refuse Quarterly.xlsx");
         run.Stdout.ShouldContain("NOTES.md says nothing about it");
+
+        // Both halves of the mismatch, and the count: the staged file is un-triaged *and* the note
+        // names a file that is not in the tree. Asserting only the first row passes on either
+        // comparison rule, which is how a host-dependent match hid behind this test's own name — on a
+        // case-insensitive filesystem the second row was simply absent, and the report another gate
+        // consumes said "candidates": 1 on Windows and 2 on Linux for one tree.
+        run.Stdout.ShouldContain("refuse quarterly.xlsx");
+        run.Stdout.ShouldContain("which is not in the staging tree");
+        run.Stdout.ShouldContain("2 candidates screened against FS-13 §1.5 — 0 admitted, 2 refused");
+        corpus.Report().ShouldContain("\"candidates\": 2");
+        corpus.Report().ShouldContain("\"refused\": 2");
+    }
+
+    [Fact]
+    public void A_run_given_both_roots_says_which_one_it_did_not_read()
+    {
+        // --corpus is global and --staging chooses the other input shape entirely, so a line carrying
+        // both has a root that is never read. The operator who passes both is the one who thinks
+        // intake screens the corpus as well, and silence is what leaves them thinking it.
+        using TestCorpus corpus = Staged(
+            publishable: "yes",
+            permissionRef: EvidenceOnRecord,
+            workbook: HostileFileFactory.BuildBenign());
+
+        ToolRun run = TestCorpus.Run(
+            "intake",
+            "--staging",
+            corpus.StagingRoot,
+            "--corpus",
+            corpus.Root,
+            "--repo-root",
+            TestCorpus.RepoRoot);
+
+        run.ExitCode.ShouldBe(Program.ExitPass);
+        run.Stderr.ShouldContain("--corpus root is not read on this run");
+        run.Stdout.ShouldContain("admit quarterly-invoice-fr.xlsx");
     }
 
     /// <summary>A staging tree holding one triaged workbook.</summary>

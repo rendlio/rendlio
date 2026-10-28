@@ -283,9 +283,25 @@ internal static class Program
         TextWriter stdout,
         TextWriter stderr)
     {
-        IntakeProcedure.Result? intake = invocation.Value(Verbs.StagingOption) is { } staging
-            ? Sweep(invocation, repoRoot, staging, stderr)
-            : IntakeOverCorpus(invocation, repoRoot, config, stderr);
+        IntakeProcedure.Result? intake;
+        if (invocation.Value(Verbs.StagingOption) is { } staging)
+        {
+            if (invocation.CorpusOverride is not null)
+            {
+                // --corpus is global and --staging chooses the other input shape entirely, so a line
+                // carrying both has a root that is never read. Said rather than obeyed silently: the
+                // operator who passes both is the one who thinks intake screens the corpus as well.
+                stderr.WriteLine(
+                    "harness intake: --staging sweeps the operator's staging tree, so the "
+                        + Verbs.CorpusOption + " root is not read on this run.");
+            }
+
+            intake = Sweep(invocation, repoRoot, staging, stderr);
+        }
+        else
+        {
+            intake = IntakeOverCorpus(invocation, repoRoot, config, stderr);
+        }
 
         if (intake is null)
         {

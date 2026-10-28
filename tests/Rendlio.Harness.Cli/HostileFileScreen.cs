@@ -89,6 +89,10 @@ internal static class HostileFileScreen
             return new ScreenResult(ScreenOutcome.Unavailable, null, "the file is not there");
         }
 
+        // The part the reader is on, so an OPEN-12 rejection can name it: XmlException is raised
+        // inside the loop and the catch that reports it is outside.
+        string? reading = null;
+
         try
         {
             using var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None);
@@ -102,6 +106,7 @@ internal static class HostileFileScreen
                     continue;
                 }
 
+                reading = part.Name;
                 using XmlReader reader = GuardedXml.CreateReader(content, governor, part.Name);
                 while (reader.Read())
                 {
@@ -130,10 +135,7 @@ internal static class HostileFileScreen
             // the engine answers this input with invalid-input (FS-01 §1.4, exit 3), so a corpus
             // carrying it would score C-RENDER-FAIL on every run for ever — a permanent CRITICAL
             // attributed to the engine rather than to the file.
-            return new ScreenResult(
-                ScreenOutcome.Unreadable,
-                null,
-                "a part is not well-formed XML — " + ex.Message + " (FS-13 OPEN-12)");
+            return new ScreenResult(ScreenOutcome.Unreadable, null, Unreadable(reading, ex));
         }
         catch (IOException ex)
         {
@@ -167,6 +169,22 @@ internal static class HostileFileScreen
             + " candidate spec/fixtures/SEC/ limits fixture. Never admitted unannotated (FS-13 §1.5"
             + " step 2).";
     }
+
+    /// <summary>
+    /// OPEN-12's rejection detail, naming the part the reader was on — the FS row says the rejection
+    /// names the part, and it is the half of the message an operator can act on.
+    /// </summary>
+    /// <remarks>
+    /// <c>XmlException.Message</c> carries a line and a position and nothing else, and a corpus
+    /// workbook has tens of parts, so "line 1, position 112" without a part name locates nothing. The
+    /// name is recorded before the reader is built and neither <c>GuardedPackage.Open</c> nor
+    /// <c>OpenPart</c> parses XML, so the unnamed arm is unreachable from this method as it stands;
+    /// it is kept so that a throw arriving from anywhere else says "a part" rather than naming the
+    /// last part that happened to read cleanly.
+    /// </remarks>
+    private static string Unreadable(string? partName, XmlException fault) =>
+        (partName is null ? "a part" : "part '" + partName + "'")
+            + " is not well-formed XML — " + fault.Message + " (FS-13 OPEN-12)";
 
     /// <summary>
     /// A guard's message without the code it already carries, since the code travels in

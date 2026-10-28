@@ -111,7 +111,16 @@ internal static class IntakeProcedure
         bool validates = !validation.Diagnostics.Any(diagnostic => diagnostic.IsError);
         if (!validates)
         {
-            diagnostics.AddRange(validation.Diagnostics);
+            // Step 4's findings, minus the ones this run has already reported. A sidecar that is
+            // missing or does not parse is found twice — once by the screen, which has to read it for
+            // the entry's own row, and again by the validator over the tree — in the same words.
+            // stderr is where a consumer counts HRN codes, so the same line twice is a second
+            // occurrence that never happened.
+            var reported = new HashSet<string>(
+                diagnostics.Select(diagnostic => diagnostic.Line),
+                StringComparer.Ordinal);
+            diagnostics.AddRange(
+                validation.Diagnostics.Where(diagnostic => reported.Add(diagnostic.Line)));
             rows = [.. rows.Select(HoldAtStepFour)];
         }
 
@@ -153,12 +162,14 @@ internal static class IntakeProcedure
         var rows = new List<IntakeRow>();
         var setAside = new List<string>();
         var diagnostics = new List<HarnessDiagnostic>();
+        var staged = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (string absolute in Directory
             .EnumerateFiles(stagingRoot, "*", SearchOption.AllDirectories)
             .OrderBy(path => Relative(stagingRoot, path), StringComparer.Ordinal))
         {
             string relative = Relative(stagingRoot, absolute);
+            staged.Add(relative);
             if (string.Equals(relative, StagingNotes.FileName, StringComparison.Ordinal))
             {
                 continue;
@@ -180,8 +191,15 @@ internal static class IntakeProcedure
         // A note for a file that is not there: reported rather than ignored, because the usual cause
         // is a rename, and a renamed file silently loses its triage and is then refused at step 1 for
         // a reason that names the wrong thing.
-        foreach (StagingNote note in notes.Where(candidate =>
-            !File.Exists(Path.Combine(stagingRoot, candidate.File.Replace('/', Path.DirectorySeparatorChar)))))
+        //
+        // Answered from the names the enumeration above collected, ordinally — the comparison byFile
+        // and the NOTES.md skip already use. File.Exists would answer it with the host filesystem's
+        // own casing rule instead, so a note heading that differs only in case is un-noted on Linux
+        // and matched on Windows, and one staging tree gets two different reports
+        // (docs/DEVELOPMENT.md §6 checklist row 2). The set holds every file the sweep saw, the
+        // skipped NOTES.md and the set-aside companions included, so a note naming one of those is
+        // still not a note about a missing file.
+        foreach (StagingNote note in notes.Where(candidate => !staged.Contains(candidate.File)))
         {
             rows.Add(new IntakeRow(
                 note.File,
