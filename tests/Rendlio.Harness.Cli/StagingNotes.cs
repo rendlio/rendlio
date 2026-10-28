@@ -31,7 +31,7 @@ internal sealed record StagingNote(
 /// 2026-10-07 puts beside the files.
 /// </summary>
 /// <remarks>
-/// <para><strong>The grammar is FS-13 <c>OPEN-13</c>, and this is its documented fallback.</strong>
+/// <para><strong>The grammar is FS-13 <c>OPEN-14</c>, and this is its documented fallback.</strong>
 /// The amendment states what NOTES.md says about each file — origin and ownership, publishable
 /// yes|no, locale, what matters visually — and not how it says it. The staging folder does not exist
 /// yet (verified 2026-10-20), so there is no operator spelling to read; inventing one silently would

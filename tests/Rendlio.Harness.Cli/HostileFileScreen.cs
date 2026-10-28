@@ -22,7 +22,7 @@ internal enum ScreenOutcome
     /// </summary>
     LimitTrip,
 
-    /// <summary>A part is not well-formed XML — FS-13 <c>OPEN-12</c>'s documented fallback.</summary>
+    /// <summary>A part is not well-formed XML — FS-13 <c>OPEN-13</c>'s documented fallback.</summary>
     Unreadable,
 
     /// <summary>The bytes could not be read at all: the file is missing or the host refused it.</summary>
@@ -89,7 +89,7 @@ internal static class HostileFileScreen
             return new ScreenResult(ScreenOutcome.Unavailable, null, "the file is not there");
         }
 
-        // The part the reader is on, so an OPEN-12 rejection can name it: XmlException is raised
+        // The part the reader is on, so an OPEN-13 rejection can name it: XmlException is raised
         // inside the loop and the catch that reports it is outside.
         string? reading = null;
 
@@ -130,7 +130,7 @@ internal static class HostileFileScreen
         }
         catch (XmlException ex)
         {
-            // FS-13 OPEN-12's documented fallback. §1.5 step 2 names the guarded parse and its
+            // FS-13 OPEN-13's documented fallback. §1.5 step 2 names the guarded parse and its
             // limits, and says nothing about a part that is simply not well-formed. Not admitted:
             // the engine answers this input with invalid-input (FS-01 §1.4, exit 3), so a corpus
             // carrying it would score C-RENDER-FAIL on every run for ever — a permanent CRITICAL
@@ -171,7 +171,7 @@ internal static class HostileFileScreen
     }
 
     /// <summary>
-    /// OPEN-12's rejection detail, naming the part the reader was on — the FS row says the rejection
+    /// OPEN-13's rejection detail, naming the part the reader was on — the FS row says the rejection
     /// names the part, and it is the half of the message an operator can act on.
     /// </summary>
     /// <remarks>
@@ -184,7 +184,7 @@ internal static class HostileFileScreen
     /// </remarks>
     private static string Unreadable(string? partName, XmlException fault) =>
         (partName is null ? "a part" : "part '" + partName + "'")
-            + " is not well-formed XML — " + fault.Message + " (FS-13 OPEN-12)";
+            + " is not well-formed XML — " + fault.Message + " (FS-13 OPEN-13)";
 
     /// <summary>
     /// A guard's message without the code it already carries, since the code travels in

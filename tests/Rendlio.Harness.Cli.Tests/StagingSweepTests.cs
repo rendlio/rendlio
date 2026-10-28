@@ -10,7 +10,7 @@ namespace Rendlio.Harness.Cli.Tests;
 /// <remarks>
 /// <para>The operator's own staging folder does not exist yet (verified 2026-10-20), so the sweep is
 /// built against a configurable path and exercised here on synthetic trees. That is also why the
-/// <c>NOTES.md</c> grammar is FS-13 <c>OPEN-13</c> rather than a settled contract: the amendment
+/// <c>NOTES.md</c> grammar is FS-13 <c>OPEN-14</c> rather than a settled contract: the amendment
 /// states the four facts a note carries and not how it spells them, and the first real file decides
 /// whether the reader moves to meet it.</para>
 /// <para>The path is a command-line option and not a pin in <c>spec/harness-config.yaml</c>: that
@@ -334,7 +334,7 @@ public sealed class StagingSweepTests
     {
         // The counterpart: the sweep normalises the tree's names and does not normalise the notes'.
         // A heading written the Windows way therefore matches nothing — on Windows too, which is the
-        // point. The NOTES.md grammar is one grammar (FS-13 OPEN-13, docs/CORPUS-INTAKE.md §4)
+        // point. The NOTES.md grammar is one grammar (FS-13 OPEN-14, docs/CORPUS-INTAKE.md §4)
         // rather than whichever one the operator's machine happens to speak, and a heading that
         // matched here and not on the Linux leg would give one tree two reports again.
         using var corpus = new TestCorpus();

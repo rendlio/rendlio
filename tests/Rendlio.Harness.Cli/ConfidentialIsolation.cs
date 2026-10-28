@@ -48,7 +48,7 @@ internal sealed class ConfidentialIsolationException : Exception
 /// and the guard is unconditional. That is the strict reading, and it is the safe one: the failure
 /// it prevents is irreversible, and the cost of being wrong in this direction is a run that stops.
 /// </para>
-/// <para><strong>Diagnostics are exempt, and that is FS-13 <c>OPEN-14</c>.</strong> stderr carries
+/// <para><strong>Diagnostics are exempt, and that is FS-13 <c>OPEN-15</c>.</strong> stderr carries
 /// the HRN diagnostics, and FS-13 §1.3 requires a failing sidecar to be named — including one in the
 /// confidential tier, which is the only way a broken confidential entry can be fixed at all. HRN008's
 /// own message template names the offending id, so the FS already accepts an id in a diagnostic.

@@ -187,7 +187,7 @@ public sealed class IntakeTests
     [Fact]
     public void A_part_that_is_not_well_formed_xml_is_rejected_and_the_rejection_names_the_part()
     {
-        // FS-13 OPEN-12's documented fallback, both halves of it. A sound container holding one part
+        // FS-13 OPEN-13's documented fallback, both halves of it. A sound container holding one part
         // no parser can read trips no limit and is not structurally hostile either, so neither of
         // step 2's two outcomes covers it — and the FS row says the rejection names the part and
         // carries no warning code. The name is the whole of what an operator can act on:
@@ -202,7 +202,7 @@ public sealed class IntakeTests
         run.ExitCode.ShouldBe(Program.ExitGateFailure);
         run.Stdout.ShouldContain("reject public/PUB-0001");
         run.Stdout.ShouldContain("part 'xl/worksheets/sheet1.xml' is not well-formed XML");
-        run.Stdout.ShouldContain("FS-13 OPEN-12");
+        run.Stdout.ShouldContain("FS-13 OPEN-13");
 
         // No engine warning code and no SEC-fixture recommendation: no guard fired here, the reader
         // simply ran out of document, and a file no parser can read is not a limits candidate.
