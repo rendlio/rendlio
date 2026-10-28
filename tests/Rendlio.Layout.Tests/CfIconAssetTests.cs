@@ -266,6 +266,45 @@ public sealed class CfIconAssetTests
     }
 
     [Fact]
+    public void Placing_a_glyph_scales_x_by_the_width_and_y_by_the_height()
+    {
+        // Every other placement assertion here uses FS-04 §5.10's icon SQUARE, where box.W and
+        // box.H are the same number — so a width-for-height slip in the affine map is invisible to
+        // all of them and to the view-box and extent checks as well. ToFillPathOps takes an IrRect
+        // and is the seam the CF paint site calls, so the two axes are pinned on a rectangle where
+        // they differ, over an origin that is neither zero nor square.
+        Asset.TryGetIcon("dash-yellow", out CfIcon? dash).ShouldBeTrue();
+
+        // "M 0.08 0.42 L 0.92 0.42 L 0.92 0.58 L 0.08 0.58 Z" in a 200 × 20 rect at (100, 50):
+        // x = 100 + u·200, y = 50 + v·20, and neither coordinate borrows the other's scale.
+        IReadOnlyList<IrFillPathOp> ops = dash!.ToFillPathOps(new IrRect(100.0, 50.0, 200.0, 20.0));
+
+        ops.Count.ShouldBe(1);
+        ops[0].Path[0].Args.ShouldBe([116.0, 58.4], 1e-9);
+        ops[0].Path[1].Args.ShouldBe([284.0, 58.4], 1e-9);
+        ops[0].Path[2].Args.ShouldBe([284.0, 61.6], 1e-9);
+        ops[0].Path[3].Args.ShouldBe([116.0, 61.6], 1e-9);
+    }
+
+    [Fact]
+    public void A_curves_six_arguments_alternate_x_and_y_like_every_other_command()
+    {
+        // Eighteen of the fifty-one glyphs are drawn with C, whose six arguments are three points.
+        // An argument-order slip there produces a different shape that is still perfectly valid IR,
+        // so neither the grammar check nor IrValidator would see it — and on a square box a
+        // width/height confusion inside the curve would not show either. Both are pinned here.
+        Asset.TryGetIcon("circle-red", out CfIcon? circle).ShouldBeTrue();
+
+        // "M 0.94 0.5 C 0.94 0.743 0.743 0.94 0.5 0.94 …" in a 200 × 20 rect at (0, 0).
+        IReadOnlyList<IrFillPathOp> ops = circle!.ToFillPathOps(new IrRect(0.0, 0.0, 200.0, 20.0));
+
+        ops[0].Path[0].Cmd.ShouldBe('M');
+        ops[0].Path[0].Args.ShouldBe([188.0, 10.0], 1e-9);
+        ops[0].Path[1].Cmd.ShouldBe('C');
+        ops[0].Path[1].Args.ShouldBe([188.0, 14.86, 148.6, 18.8, 100.0, 18.8], 1e-9);
+    }
+
+    [Fact]
     public void Placing_a_glyph_leaves_the_asset_untouched()
     {
         // ToFillPathOps builds fresh segments rather than scaling the asset's own arrays in place;
@@ -385,6 +424,14 @@ public sealed class CfIconAssetTests
         {
             { "[]", "the root is not an object" },
             { "{ not json", "it is not well-formed JSON" },
+
+            // The two JSON dialect settings the reader narrows on purpose. Both are otherwise the
+            // accepted probe document, so each one shows that the setting — not some other defect —
+            // is what refuses it. A normative asset may have exactly one spelling: a trailing comma
+            // and a comment are both places an edit can leave residue that changes nothing a reader
+            // sees, and neither the shape checks nor the path grammar would ever notice.
+            { Asset0(extra: ","), "it is not well-formed JSON" },
+            { Asset0(extra: " /* prose does not belong in the asset */"), "it is not well-formed JSON" },
             { Asset0(version: 2), "assetVersion is 2" },
             { Asset0(viewBox: """{ "w": 2, "h": 1 }"""), "viewBox is 2×1" },
             { Asset0(viewBox: """{ "w": 1, "h": 1, "d": 1 }"""), "unknown member 'd'" },
