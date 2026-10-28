@@ -1,3 +1,4 @@
+using Rendlio.Layout;
 using Rendlio.Ooxml;
 using Rendlio.Report;
 
@@ -248,6 +249,17 @@ public sealed class ConversionEngineTests
         // for the whole run, not per stage.
         foreach (string code in
             new[] { SecurityWarnings.Cancelled, SecurityWarnings.TimeoutExceeded, SecurityWarnings.MemoryCapExceeded })
+        {
+            EngineWarnings.Messages.Contains(code).ShouldBeTrue(code);
+        }
+
+        // And FS-03's range, which is the sharp end of the same rule the other way round: a module
+        // that gains a table and does not join the expression compiles, and every test of it in
+        // isolation stays green, because its own suite builds a builder over its own table. What
+        // fails is the first Warn on a run that reached that stage — the one place FS-12 §10.4 does
+        // not allow a warning to be lost. These are the two codes FS-03 §4 raises.
+        foreach (string code in
+            new[] { LayoutWarnings.PrintAreaInvalid, LayoutWarnings.SheetHasNoPrintableContent })
         {
             EngineWarnings.Messages.Contains(code).ShouldBeTrue(code);
         }

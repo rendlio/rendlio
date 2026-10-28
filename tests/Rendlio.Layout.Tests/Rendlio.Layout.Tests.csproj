@@ -61,6 +61,14 @@
          nothing of the sort and Fs03SeamContractTests keeps it that way; this edge exists only so
          the fixture's input can be read the way the engine will read it, rather than re-implemented
          here from the XML. -->
+
+    <!-- FS-03 §4.3 hands the chartsheet's honest flag to FS-01 §4.9, whose emit site is
+         Rendlio.Ooxml.UnrenderedSheets — so the one test that can catch the two stages recording
+         the same F-LAY-chartsheet occurrence twice has to drive both of them over one builder.
+         Each module's own suite asserts a count of 1 against a builder only it ever wrote to, and
+         a collision is invisible to both. This edge is the test project's alone: FS-00 §4 keeps
+         src/Rendlio.Layout free of it (stage 5 does not reference stage 1), and nothing here
+         reaches for a parser — only the report the parse stage produces. -->
     <ProjectReference Include="..\..\src\Rendlio.Ooxml\Rendlio.Ooxml.csproj" />
     <!-- The asset's paths are IrPathSeg lists and its layers become IrFillPathOps, so the tests
          that hold them to FS-08 §3.1 need the IR's own validator rather than a second opinion

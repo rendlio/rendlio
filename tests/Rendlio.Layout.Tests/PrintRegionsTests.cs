@@ -1,4 +1,5 @@
 using Rendlio.Model;
+using Rendlio.Ooxml;
 using Rendlio.Report;
 using static Rendlio.Layout.Tests.TestSheets;
 
@@ -334,11 +335,12 @@ public sealed class PrintRegionsTests
     }
 
     [Fact]
-    public void A_chartsheet_prints_nothing_and_is_flagged_unsupported_with_no_warning()
+    public void A_chartsheet_prints_nothing_and_leaves_its_unsupported_flag_to_the_parse_stage()
     {
-        // §4.3 at M1, and one of G1's honest-flagging musts. FS-03's warning table has no
-        // chartsheet row, so the occurrence is the whole report entry — a code invented here would
-        // be one no document states.
+        // §4.3 at M1. The sheet carries a cell on purpose: §4.2 is not run for a chartsheet, so
+        // even a populated one records no F-LAY-used-range. And §4 records nothing of its own at
+        // all — the honest flag G1 criterion 2 asks for is FS-01 §4.9's occurrence, raised at parse
+        // time against this same selection. The drive below shows the pair publishes exactly one.
         ReportBuilder builder = LayoutReport.Builder();
         SheetPrintRegions regions = Run(
             Of([PlainRow(1, Text("A1", "x"))], kind: SheetKind.Chartsheet, name: "Chart1"),
@@ -349,13 +351,43 @@ public sealed class PrintRegionsTests
         regions.Printed.ShouldBeFalse();
 
         CompatibilityReport report = LayoutReport.Seal(builder);
+        report.Features.ShouldBeEmpty();
+        report.Warnings.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void The_parse_and_layout_stages_publish_one_chartsheet_occurrence_between_them()
+    {
+        // The collision neither module's own suite can see. FS-01 §4.9's site and §4.3 name the
+        // same id, the same status and the same location, and each is pinned at a count of 1
+        // against a builder only it ever wrote to. A run composes one accumulator for both
+        // (FS-09 §6) and the feature accumulator does not dedupe, so a second Add would publish
+        // `"count": 2` naming the sheet twice — and would lose its own detail, because the first
+        // non-null one wins and the parse stage records first.
+        Sheet chart = Of([PlainRow(1, Text("A1", "x"))], kind: SheetKind.Chartsheet, name: "Chart1");
+
+        // Not LayoutReport.Builder(): W1024 is FS-01's row and this accumulator has to spell both
+        // modules' codes, which is the pair of terms these two stages contribute to the run's own
+        // table (Rendlio.Engine.EngineWarnings).
+        var builder = new ReportBuilder(LayoutWarnings.Messages.Combine(ParseWarnings.Messages));
+
+        // Stage order is the pipeline's (FS-00 §4): parsing is stage 1, layout stage 5. The
+        // selection is §4.3's, and it is what makes §4.9's status `unsupported` rather than
+        // `skipped` — a chartsheet reaches PrintRegions.For only when it is in it.
+        UnrenderedSheets.Report([chart], new HashSet<int> { chart.Index }, builder);
+        SheetPrintRegions regions = Run(chart, builder);
+
+        regions.Printed.ShouldBeFalse();
+
+        CompatibilityReport report = LayoutReport.Seal(builder);
         FeatureEntry entry = report.Feature(Features.F_LAY_Chartsheet, FeatureStatus.Unsupported).ShouldNotBeNull();
         entry.Count.ShouldBe(1);
-        entry.Detail.ShouldBe(PrintRegions.ChartsheetDetail);
         entry.Locations.ShouldBe([ReportLocation.ForSheet("Chart1")]);
+        report.Feature(Features.F_LAY_Chartsheet, FeatureStatus.Skipped).ShouldBeNull();
 
-        report.Warnings.ShouldBeEmpty();
-        report.Feature(Features.F_LAY_UsedRange, FeatureStatus.Rendered).ShouldBeNull();
+        // One warning between them, and it is FS-01's: FS-03's table has no chartsheet row, and
+        // W3021's template is §4.2's claim about a worksheet's contents.
+        report.Warnings.Select(static warning => warning.Code).ShouldBe([ParseWarnings.SheetNotRendered]);
     }
 
     [Fact]
