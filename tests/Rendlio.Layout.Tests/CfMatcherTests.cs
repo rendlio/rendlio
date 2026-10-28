@@ -163,7 +163,7 @@ public sealed class CfMatcherTests
     [Fact]
     public void A_cellIs_rule_FS_04_5_1_cannot_evaluate_matches_nothing()
     {
-        // FS-04 Open 15's documented fallback, from the dispatch's own side: Rule() states no
+        // FS-04 Open 16's documented fallback, from the dispatch's own side: Rule() states no
         // @operator, which §5.1 pairs every operand count against, so the rule is not applied —
         // no match, and therefore no claim and no stopIfTrue truncation. The refusal is reported
         // once per rule by CfRuleCollection, not here (CfRuleCollection reports it as

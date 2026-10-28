@@ -11,7 +11,7 @@ namespace Rendlio.Layout.Tests;
 /// <c>CF/cellis-mixed-types</c>) assert the same section through the real FS-01 parse front, which
 /// is what makes them evidence about a workbook. These tests reach the cases a workbook cannot
 /// cheaply carry — the wrap at row 1 048 576 and column XFD, IEEE-754's unordered NaN, and the
-/// shapes FS-04 Open 15 leaves unmeasured, which are deliberately absent from the fixtures.
+/// shapes FS-04 Open 16 leaves unmeasured, which are deliberately absent from the fixtures.
 /// </remarks>
 public sealed class CfCellIsTests
 {
@@ -498,7 +498,7 @@ public sealed class CfCellIsTests
     [Fact]
     public void A_rule_whose_operator_and_operand_count_do_not_pair_is_not_applied()
     {
-        // FS-04 Open 15's documented fallback. Three shapes a file can state and §5.1 does not
+        // FS-04 Open 16's documented fallback. Three shapes a file can state and §5.1 does not
         // evaluate: no operator, an operator with no operand, and `between` with one.
         CfRule noOperator = Rule(null, Number(1));
         CfRule noOperand = Rule(CfOperator.Equal);
@@ -518,7 +518,7 @@ public sealed class CfCellIsTests
         // §5.1 reads "do not pair" symmetrically. "The operator takes the first N and the rest are
         // ignored" is the cheap reading, and it is an inference: the section states an arity and
         // nothing else about the count, and §5's "any <formula> children … are IGNORED" is scoped
-        // "For types other than cellIs and expression", so it is no authority here. Open 15's probe
+        // "For types other than cellIs and expression", so it is no authority here. Open 16's probe
         // lists the three-formula shape as one of the four still to be measured — painting on the
         // cheap reading would answer the question that row exists to ask.
         CfRule surplus = Rule(CfOperator.Between, Number(1), Number(5), Number(99));

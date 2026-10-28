@@ -181,7 +181,7 @@ internal static class CfRuleCollection
 
     /// <summary>
     /// §5.1's two whole-rule refusals: an operand outside the operand grammar, and an operator and
-    /// operand count that do not pair (Open 15).
+    /// operand count that do not pair (Open 16).
     /// </summary>
     /// <remarks>
     /// <para><b>W2501 once per rule, quoting the first refused operand in document order</b>, which
@@ -195,7 +195,7 @@ internal static class CfRuleCollection
     /// §5.1 reads "do not pair" symmetrically — is one refusal, and the quoted operand is the cause
     /// a reader can act on. §5.1 says so: the grammar is stated over the rule's operands and is not
     /// bounded by the arity, so a computed <c>&lt;formula&gt;</c> is W2501's subject wherever it
-    /// sits, and it is the more specific of the two facts. Open 15's arity gap is what the report
+    /// sits, and it is the more specific of the two facts. Open 16's arity gap is what the report
     /// falls back to when the operands are otherwise fine.</para>
     /// <para><b>A well-formed rule is reported by nobody here.</b> §5.1's applied rules are
     /// <c>rendered</c> occurrences, and FS-04 §7's pipeline child owns the point at which a rule is
@@ -223,7 +223,7 @@ internal static class CfRuleCollection
 
         if (!CfCellIs.IsApplicable(rule))
         {
-            // Open 15's documented fallback. No warning code: FS-04's table has none for this
+            // Open 16's documented fallback. No warning code: FS-04's table has none for this
             // shape and inventing a W25xx is banned, so the report carries the feature occurrence
             // — which is still a ReportBuilder entry at the moment of decision (FS-09), and still
             // moves the run to exit 2.
