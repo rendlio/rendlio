@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Text;
+using System.Text.Json;
 using Rendlio.Ir;
 
 namespace Rendlio.Layout.Tests;
@@ -403,6 +405,77 @@ public sealed class CfIconAssetTests
         Describe(CfIconAsset.Parse(bytes, "first")).ShouldBe(Describe(CfIconAsset.Parse(bytes, "second")));
     }
 
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("fr-FR")]
+    public void Reading_the_asset_under_a_host_culture_that_spells_numbers_differently_gives_the_same_glyphs(
+        string culture)
+    {
+        // Determinism across HOSTS, which the two-reads check above cannot see: both of its reads
+        // happen under whatever culture the runner has. Every coordinate in the asset is a decimal
+        // fraction, and the same file must produce the same artwork on a German desk as on an
+        // American one — so the one thing this asserts is that the ambient culture cannot move a
+        // single number. de-DE and fr-FR both write the decimal separator as a comma.
+        byte[] bytes = CfIcons.ReadResource();
+        string invariantRead = Describe(CfIconAsset.Parse(bytes, "invariant"));
+
+        CultureInfo previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo(culture);
+
+            // The control: without it this passes on a host where installing the culture does
+            // nothing, which is exactly what InvariantGlobalization does — and this project opts out
+            // of it (see the csproj) for CfTextFoldTests' sake, so the opt-out is load-bearing here
+            // too. This is the parse the reader would perform had it lost its explicit
+            // InvariantCulture, spelt with the same NumberStyles, and under these cultures it fails.
+            double.TryParse(
+                "0.75",
+                NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
+                CultureInfo.CurrentCulture,
+                out _).ShouldBeFalse($"'{culture}' does not read '0.75' as this host has it");
+
+            Describe(CfIconAsset.Parse(bytes, "hostile")).ShouldBe(invariantRead);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
+    }
+
+    [Fact]
+    public void Every_coordinate_in_the_asset_is_written_in_exactly_one_spelling()
+    {
+        // A normative asset has to be diffable as artwork: two textually different files must not
+        // draw the same picture, or a review of the diff is not a review of the change. The path
+        // grammar gets most of the way there by refusing exponents, a leading '+' and an elided
+        // integer part — but it accepts redundant zeros ("0.50", "00.5"), which are the same
+        // geometry under another name. Each coordinate is therefore held to the shortest text that
+        // round-trips its own value, which is one spelling per number and no other.
+        using var document = JsonDocument.Parse(CfIcons.ReadResource());
+
+        foreach (JsonElement icon in document.RootElement.GetProperty("icons").EnumerateArray())
+        {
+            string id = icon.GetProperty("id").GetString()!;
+            foreach (JsonElement layer in icon.GetProperty("layers").EnumerateArray())
+            {
+                string path = layer.GetProperty("path").GetString()!;
+                foreach (string token in path.Split([' ', ','], StringSplitOptions.RemoveEmptyEntries))
+                {
+                    if (token is "M" or "L" or "C" or "Z")
+                    {
+                        continue;
+                    }
+
+                    double value = double.Parse(token, CultureInfo.InvariantCulture);
+                    token.ShouldBe(
+                        value.ToString(CultureInfo.InvariantCulture),
+                        $"'{id}' spells {token} with a zero that changes nothing it draws");
+                }
+            }
+        }
+    }
+
     // ---- Refusals ------------------------------------------------------------------------
 
     [Theory]
@@ -415,6 +488,19 @@ public sealed class CfIconAssetTests
         thrown.Message.ShouldContain(expected);
         thrown.Message.ShouldContain("probe", Case.Sensitive);
     }
+
+    /// <summary>The one icon the probe document declares, as JSON.</summary>
+    private const string Icon0 =
+        """{ "id": "a", "layers": [{ "fillRgba": "#000000ff", "path": "M 0 0 L 1 0 L 1 1 Z" }] }""";
+
+    /// <summary>The one set the probe document declares, as JSON.</summary>
+    private const string Set0 = """{ "name": "S", "icons": ["a"] }""";
+
+    /// <summary>FS-04 §5.10's 1×1 view box, as JSON.</summary>
+    private const string ViewBox0 = """{ "w": 1, "h": 1 }""";
+
+    private const string Icons0 = $"[{Icon0}]";
+    private const string Sets0 = $"[{Set0}]";
 
     public static TheoryData<string, string> MalformedAssets()
     {
@@ -458,6 +544,22 @@ public sealed class CfIconAssetTests
             { Asset0(sets: """{ "name": "S", "icons": ["a"] }, { "name": "S", "icons": ["a"] }"""), "which an earlier set already uses" },
             { Asset0(sets: ""), "'sets' is empty" },
             { Asset0(icons: ""), "'icons' is empty" },
+
+            // Each of the four root members, absent and then present with the wrong JSON type.
+            // Asset0 cannot express either shape — it always writes all four members and always
+            // wraps `icons` and `sets` in an array — so these guards are the part of the reader
+            // nothing above reaches. An absent member is the likelier of the two in a hand-edited
+            // asset: it is what a deleted line leaves behind, and every one of them would
+            // otherwise be a NullReferenceException or a silently empty table much later.
+            { Root0(assetVersion: null), "the root.assetVersion is missing or is not a 32-bit integer" },
+            { Root0(assetVersion: "\"1\""), "the root.assetVersion is missing or is not a 32-bit integer" },
+            { Root0(assetVersion: "1.5"), "the root.assetVersion is missing or is not a 32-bit integer" },
+            { Root0(viewBox: null), "'viewBox' is missing or is not an object" },
+            { Root0(viewBox: "1"), "'viewBox' is missing or is not an object" },
+            { Root0(icons: null), "'icons' is missing or is not an array" },
+            { Root0(icons: Icon0), "'icons' is missing or is not an array" },
+            { Root0(sets: null), "'sets' is missing or is not an array" },
+            { Root0(sets: Set0), "'sets' is missing or is not an array" },
         };
     }
 
@@ -468,16 +570,44 @@ public sealed class CfIconAssetTests
     /// </summary>
     private static string Asset0(
         int version = 1,
-        string viewBox = """{ "w": 1, "h": 1 }""",
+        string viewBox = ViewBox0,
         string? icons = null,
         string? sets = null,
         string extra = "")
     {
-        icons ??= """{ "id": "a", "layers": [{ "fillRgba": "#000000ff", "path": "M 0 0 L 1 0 L 1 1 Z" }] }""";
-        sets ??= """{ "name": "S", "icons": ["a"] }""";
+        icons ??= Icon0;
+        sets ??= Set0;
         return $$"""
             { "assetVersion": {{version}}, "viewBox": {{viewBox}}, "icons": [{{icons}}], "sets": [{{sets}}]{{extra}} }
             """;
+    }
+
+    /// <summary>
+    /// The same document <see cref="Asset0"/> writes, composed one root member at a time. A member
+    /// given <see langword="null"/> is left out of the document entirely, and each one is a raw JSON
+    /// value rather than a typed argument — so a case can omit a member or give it the wrong type,
+    /// neither of which <see cref="Asset0"/> can express. Still exactly one defect per case: the
+    /// other three members are what the accepted document has.
+    /// </summary>
+    private static string Root0(
+        string? assetVersion = "1",
+        string? viewBox = ViewBox0,
+        string? icons = Icons0,
+        string? sets = Sets0)
+    {
+        (string Name, string? Value)[] members =
+        [
+            ("assetVersion", assetVersion),
+            ("viewBox", viewBox),
+            ("icons", icons),
+            ("sets", sets),
+        ];
+
+        return "{ " + string.Join(
+            ", ",
+            members.Where(static member => member.Value is not null)
+                   .Select(static member => $"\"{member.Name}\": {member.Value}"))
+            + " }";
     }
 
     [Fact]
@@ -491,6 +621,35 @@ public sealed class CfIconAssetTests
         parsed.Sets.Length.ShouldBe(1);
         parsed.TryGetSet("S", out CfIconSet? set).ShouldBeTrue();
         set!.Icons[0].Id.ShouldBe("a");
+    }
+
+    [Fact]
+    public void The_member_wise_probe_document_is_the_same_asset_as_the_minimal_one()
+    {
+        // The control arm for the nine root-member cases, and the tie between the two builders: if
+        // Root0's defaults ever drifted from Asset0's, those cases would be refusing a document
+        // that was already malformed for a second reason and would say so about the wrong member.
+        // Compared as parsed assets rather than as text, because the two spell their whitespace
+        // differently and none of the reader's rules is about whitespace.
+        Describe(CfIconAsset.Parse(Encoding.UTF8.GetBytes(Root0()), "probe"))
+            .ShouldBe(Describe(CfIconAsset.Parse(Encoding.UTF8.GetBytes(Asset0()), "probe")));
+    }
+
+    [Fact]
+    public void Nesting_deeper_than_the_readers_depth_limit_is_refused_at_the_JSON_parse()
+    {
+        // MaxJsonDepth is the third narrowing the reader makes on purpose and the only one left
+        // unexecuted. Pinned as the SAME defect at two depths rather than against the BCL's wording
+        // for a depth overflow, which is not this repo's string to hold: shallow, the extra member
+        // survives JsonDocument and is refused for what it is; deep, JsonDocument stops first. Raise
+        // the limit back to System.Text.Json's default 64 and the second row reads like the first.
+        string shallow = Asset0(extra: """, "deep": [[[1]]]""");
+        string deep = Asset0(extra: """, "deep": [[[[[[[[[[1]]]]]]]]]]""");
+
+        Should.Throw<InvalidOperationException>(() => CfIconAsset.Parse(Encoding.UTF8.GetBytes(shallow), "probe"))
+            .Message.ShouldContain("unknown member 'deep'");
+        Should.Throw<InvalidOperationException>(() => CfIconAsset.Parse(Encoding.UTF8.GetBytes(deep), "probe"))
+            .Message.ShouldContain("it is not well-formed JSON");
     }
 
     // ---- Helpers -------------------------------------------------------------------------
