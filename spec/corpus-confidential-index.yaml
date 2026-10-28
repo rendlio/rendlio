@@ -1,0 +1,44 @@
+# Rendlio Sheets — REDACTED index of the confidential corpus tier.
+# Read by `harness coverage` (tests/Rendlio.Harness.Cli). Normative source: docs/FS/FS-13 §1.2, §1.6.
+#
+# WHY THIS FILE EXISTS. The confidential corpus lives in the Azure Blob container
+# `corpus-confidential`, reachable only from the confidential runner and at most three named
+# maintainers (§1.6). Coverage accounting (§1.7) has to count both tiers, and the corpus-size targets
+# count both — so a gate that could only see the public tier would report a corpus smaller than it
+# is, and a gate that read the container would need that container's access on every runner. This is
+# the third answer: counts, committed, redacted.
+#
+# WHAT MAY BE IN HERE, AND NOTHING ELSE. §1.2 fixes the shape: `id`, `sizeClass`, `locale`,
+# `features` — "no source, no names". The reader refuses any other key, because the whole value of
+# this file is that its shape is known to be safe, and a key that got in without being declared is a
+# key nobody decided was safe to commit. In particular there is NO `title` (a contributor's name would
+# land in a repo that goes public at M2), NO `sha256` (it identifies the exact bytes to anyone who
+# already holds a copy), NO `source`, NO `notes` and NO `addedDate`.
+#
+# THE PUBLIC TIER ALONE SATISFIES M1. §1.7's M1 rule is judged on public-tier files only, so nothing
+# in this file can turn a coverage gap into a pass. What the counts here do is describe the corpus
+# honestly in the report beside that verdict.
+#
+# SCHEMA
+#   version: 1
+#   entries:
+#     - id: CNF-0001          # ^CNF-\d{4}$, unique; the same id the blob prefix uses
+#       sizeClass: M          # S | M | L | XL (§1.4)
+#       locale: de-DE         # BCP-47
+#       features:             # feature ids from spec/features.yaml
+#         - F-NUM-locale
+#         - F-LAY-titles
+#
+# EMPTY, AND THAT IS THE HONEST STATE. M1 onboards no confidential file at all: FS-13 OPEN-5's
+# storage-hardening sign-off (key management, audit alerting, runner network policy) has to complete
+# before the first one is accepted, and no shortcut exists for a friendly contributor. `harness
+# intake` enforces the same rule from the other side — a per-file row naming a CNF- id aborts the run
+# under HRN008 (§1.6).
+#
+# BEFORE YOU ADD A ROW. The file it describes carries the KILL clause and the re-consent clause of
+# §1.6; both are recorded in docs/CORPUS-INTAKE.md and in legal/permissions/README.md, and the
+# deletion record they eventually produce belongs in legal/deletions/.
+
+version: 1
+
+entries: []

@@ -11,12 +11,16 @@
     which is also why every tool under tools/ is a `tools/X` + `tools/X.Tests` pair rather than one
     project holding both. `dotnet test tests/Rendlio.Harness` keeps working untouched.
 
-    CLUSTER: FAMILY-SHARED HARNESS. Everything here is format-agnostic measurement machinery. No
-    Excel specifics, no COM, and no compile-time dependency on the Excel-rig cluster
-    (`Rendlio.Harness.OracleRunner`, FS-13 §2.2) — ever. The dependency runs the other way: when
-    the rig runner needs the sidecar records or the HRN table, that is the point at which they are
-    lifted into a `Rendlio.Harness.<Part>` library, with its requirements in hand rather than
-    guessed at now.
+    CLUSTER: FAMILY-SHARED HARNESS. No COM, no Excel automation, and no compile-time dependency on
+    the Excel-rig cluster (`Rendlio.Harness.OracleRunner`, FS-13 §2.2) — ever. The dependency runs
+    the other way: when the rig runner needs the sidecar records or the HRN table, that is the point
+    at which they are lifted into a `Rendlio.Harness.<Part>` library, with its requirements in hand
+    rather than guessed at now.
+
+    The one thing this project is not is format-agnostic, and FS-13 is where that was decided, not
+    here: §1.5 step 2's intake screen "runs Rendlio.Ooxml guarded parse with default limits", and §3
+    step 4's probe regions load the workbook "in-process through Rendlio.Ooxml + Rendlio.Layout".
+    See the ProjectReference below for what that edge is and is not.
 
     Not under src/, so the RENDLIO001-005 analyzers do not see it. It MUST behave as if they did:
     no network, no Process.Start, no clock, no randomness. Determinism is what lets two runs over
@@ -53,6 +57,18 @@
          project's own reader rather than a second one, so a profile the harness thought was
          verified and the gate thought was not cannot both be true. -->
     <ProjectReference Include="..\..\tools\font-profiles\font-profiles.csproj" />
+    <!-- FS-13 §1.5 step 2: the intake screen "runs Rendlio.Ooxml guarded parse with default limits".
+         The engine's own guards, under ResourceLimits.Defaults — not a screen with limits of its
+         own, which would admit files the engine then refuses and refuse files it reads. RENDLIO005
+         makes the point structural: there is one OOXML reader in this repo and a second one is a
+         build error, so "call the engine's parser" is the only thing this could have meant.
+
+         What the edge is NOT: this project still constructs no ReportBuilder and emits no W-code.
+         Rendlio.Report is now reachable transitively (Rendlio.Ooxml -> Rendlio.Report), so that
+         separation stopped being a property of the reference graph the moment this line landed —
+         which is why HrnTableTests asserts it instead, over the assembly references the compiler
+         actually emitted. -->
+    <ProjectReference Include="..\..\src\Rendlio.Ooxml\Rendlio.Ooxml.csproj" />
   </ItemGroup>
 
   <ItemGroup>

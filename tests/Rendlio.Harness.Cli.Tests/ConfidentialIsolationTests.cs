@@ -1,0 +1,208 @@
+using System.Globalization;
+using System.Text;
+
+namespace Rendlio.Harness.Cli.Tests;
+
+/// <summary>
+/// FS-13 §1.6's isolation: a <c>CNF-</c> id or a <c>confidential/</c> path may not reach a verdict or
+/// an artefact, and the attempt aborts the run under HRN008.
+/// </summary>
+/// <remarks>
+/// <para>Everything here is driven with <strong>synthetic</strong> ids in a temp tree. There is no
+/// confidential corpus to test against — M1 onboards none, and FS-13 <c>OPEN-5</c>'s storage
+/// hardening has to be signed off before the first one is accepted — and a suite that reached for a
+/// real one to prove the guard would be committing the breach it is asserting.</para>
+/// <para>The one case deliberately <em>not</em> guarded is a diagnostic on stderr. FS-13 §1.3
+/// requires a failing sidecar to be named, including one in the confidential tier, which is the only
+/// way a broken confidential entry can be fixed at all — and HRN008's own message template names the
+/// offending id. That split is FS-13 <c>OPEN-14</c> and it is asserted below, so a later change that
+/// tightened or loosened it has to say so.</para>
+/// </remarks>
+public sealed class ConfidentialIsolationTests
+{
+    [Fact]
+    public void An_intake_run_over_a_tree_with_a_confidential_entry_aborts_under_hrn008()
+    {
+        using var corpus = new TestCorpus();
+        corpus.WriteValidPublicEntry("PUB-0001", HostileFileFactory.BuildBenign());
+        byte[] workbook = Encoding.UTF8.GetBytes("a synthetic confidential workbook");
+        corpus.Write(
+            CorpusScanner.ConfidentialTierDirectory,
+            "CNF-0001",
+            TestCorpus.ValidSidecar("CNF-0001", TestCorpus.Hash(workbook)),
+            workbook);
+
+        ToolRun run = corpus.Intake();
+
+        run.ExitCode.ShouldBe(Program.ExitGateFailure);
+        run.Codes.ShouldContain("HRN008");
+        run.Stderr.ShouldContain("Confidential file CNF-0001 referenced outside confidential runner paths");
+
+        // Nothing written, not even the rows that came before the offending one: the whole verdict is
+        // checked before any of it goes out.
+        run.Stdout.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void The_abort_names_where_the_reference_was_about_to_go()
+    {
+        using var corpus = new TestCorpus();
+        byte[] workbook = Encoding.UTF8.GetBytes("a synthetic confidential workbook");
+        corpus.Write(
+            CorpusScanner.ConfidentialTierDirectory,
+            "CNF-0001",
+            TestCorpus.ValidSidecar("CNF-0001", TestCorpus.Hash(workbook)),
+            workbook);
+
+        ToolRun run = corpus.Intake("--report", corpus.ReportPath);
+
+        run.ExitCode.ShouldBe(Program.ExitGateFailure);
+        run.Stderr.ShouldContain("the run stopped before writing " + ConfidentialIsolation.Verdict);
+        File.Exists(corpus.ReportPath).ShouldBeFalse(
+            "the run stopped at the verdict, so no artefact should exist either.");
+    }
+
+    [Fact]
+    public void A_would_be_public_artefact_carrying_a_confidential_id_is_never_written()
+    {
+        string path = Path.Combine(
+            Path.GetTempPath(),
+            "rh-report-" + Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture) + ".json");
+
+        ConfidentialIsolationException thrown = Should.Throw<ConfidentialIsolationException>(
+            () => HarnessReports.Write(path, "{ \"corpusId\": \"CNF-0042\" }\n"));
+
+        thrown.Reference.ShouldBe("CNF-0042");
+        thrown.Destination.ShouldContain("the report at ");
+        File.Exists(path).ShouldBeFalse("the guard runs before a byte reaches the disk.");
+    }
+
+    [Theory]
+    [InlineData("CNF-0001", "CNF-0001")]
+    [InlineData("scored CNF-9999 at band A", "CNF-9999")]
+    [InlineData("runs/1.0.0/ms-fonts/CNF-0007/score.json", "CNF-0007")]
+    [InlineData("confidential/CNF-0001", "CNF-0001")]
+    [InlineData("confidential/stray-notes.txt", "confidential/")]
+    [InlineData("confidential\\stray-notes.txt", "confidential/")]
+    public void A_confidential_reference_is_found_by_shape(string text, string expected)
+    {
+        // By shape and not by a list of known ids: the harness has no list — that is what the
+        // redacted index is for — and a guard that had to be told which ids are confidential would
+        // fail open on the first one nobody told it about.
+        ConfidentialIsolation.Find(text).ShouldBe(expected);
+    }
+
+    [Theory]
+    [InlineData("PUB-0001")]
+    [InlineData("CNF-abc1")]
+    [InlineData("CNF-")]
+    [InlineData("CNF-12")]
+    [InlineData("a confidentiality notice")]
+    [InlineData("")]
+    public void Text_that_carries_no_confidential_reference_passes(string text)
+    {
+        ConfidentialIsolation.Find(text).ShouldBeNull();
+        Should.NotThrow(() => ConfidentialIsolation.Assert(text, "somewhere"));
+    }
+
+    [Fact]
+    public void A_diagnostic_may_still_name_a_confidential_entry()
+    {
+        // FS-13 OPEN-14's documented fallback, asserted so that changing it is a decision rather than
+        // a side effect: §1.3 requires the failing entry to be named, and this is the only route by
+        // which a broken confidential sidecar can be fixed.
+        using var corpus = new TestCorpus();
+        corpus.WriteValidPublicEntry("PUB-0001");
+        corpus.Write(CorpusScanner.ConfidentialTierDirectory, "CNF-0001", sidecar: null, workbook: [1, 2, 3]);
+
+        ToolRun run = corpus.Validate();
+
+        run.ExitCode.ShouldBe(Program.ExitGateFailure);
+        run.Stderr.ShouldContain("confidential/CNF-0001");
+        run.Codes.ShouldNotContain("HRN008");
+    }
+
+    [Fact]
+    public void The_committed_index_is_empty_and_valid()
+    {
+        ConfidentialIndex.Result index = ConfidentialIndex.Load(TestCorpus.RepoRoot);
+
+        index.Findings.ShouldBeEmpty();
+        index.Entries.ShouldNotBeNull();
+        index.Entries.ShouldBeEmpty(
+            "M1 onboards no confidential file: FS-13 OPEN-5's storage-hardening sign-off has to "
+                + "complete before the first one is accepted.");
+    }
+
+    [Fact]
+    public void The_index_reads_the_four_fields_fs13_allows_it()
+    {
+        ConfidentialIndex.Result index = ConfidentialIndex.Read(
+            """
+            version: 1
+            entries:
+              - id: CNF-0001
+                sizeClass: L
+                locale: ja-JP
+                features:
+                  - F-NUM-locale
+                  - F-LAY-titles
+            """);
+
+        index.Findings.ShouldBeEmpty();
+        index.Entries.ShouldNotBeNull();
+        ConfidentialIndexEntry entry = index.Entries.ShouldHaveSingleItem();
+        entry.Id.ShouldBe("CNF-0001");
+        entry.SizeClass.ShouldBe(SizeClass.L);
+        entry.Locale.ShouldBe("ja-JP");
+        entry.Features.ShouldBe(["F-NUM-locale", "F-LAY-titles"]);
+    }
+
+    [Theory]
+    [InlineData("title: quarterly-invoice", "declares 'entries[1].title'")]
+    [InlineData("sha256: deadbeef", "declares 'entries[1].sha256'")]
+    [InlineData("source: contributed", "declares 'entries[1].source'")]
+    public void A_field_fs13_does_not_allow_the_index_is_refused(string extra, string expected)
+    {
+        // The whole value of this file is that its shape is known to be safe. A key that got in
+        // without being declared is a key nobody decided was safe to commit — a contributor's name in a
+        // title, or a hash that identifies the exact bytes to anyone who already holds a copy.
+        ConfidentialIndex.Result index = ConfidentialIndex.Read(
+            "version: 1\nentries:\n  - id: CNF-0001\n    sizeClass: S\n    locale: en-GB\n"
+                + "    features: []\n    " + extra + "\n");
+
+        index.Entries.ShouldBeNull();
+        index.Findings.ShouldContain(finding => finding.Contains(expected, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_public_id_in_the_confidential_index_is_refused()
+    {
+        ConfidentialIndex.Result index = ConfidentialIndex.Read(
+            "version: 1\nentries:\n  - id: PUB-0001\n    sizeClass: S\n    locale: en-GB\n"
+                + "    features: []\n");
+
+        index.Entries.ShouldBeNull();
+        index.Findings.ShouldContain(finding =>
+            finding.Contains("is not a confidential id", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void An_index_that_declares_no_entries_is_refused_rather_than_read_as_empty()
+    {
+        // `entries:` with nothing after it is YAML's null, which says "this field was not filled in"
+        // — a different statement from `entries: []`, and one a coverage run must not silently read
+        // as "the confidential tier is empty".
+        ConfidentialIndex.Result index = ConfidentialIndex.Read("version: 1\nentries:\n");
+
+        index.Entries.ShouldBeNull();
+        index.Findings.ShouldContain(finding =>
+            finding.Contains("an empty index writes 'entries: []'", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void An_index_of_another_schema_version_is_refused()
+    {
+        ConfidentialIndex.Read("version: 2\nentries: []\n").Entries.ShouldBeNull();
+    }
+}

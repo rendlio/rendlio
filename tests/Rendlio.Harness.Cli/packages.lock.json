@@ -16,6 +16,23 @@
         "dependencies": {
           "YamlDotNet": "[16.3.0, )"
         }
+      },
+      "rendlio.model": {
+        "type": "Project"
+      },
+      "rendlio.numberformats": {
+        "type": "Project"
+      },
+      "rendlio.ooxml": {
+        "type": "Project",
+        "dependencies": {
+          "Rendlio.Model": "[1.0.0, )",
+          "Rendlio.NumberFormats": "[1.0.0, )",
+          "Rendlio.Report": "[1.0.0, )"
+        }
+      },
+      "rendlio.report": {
+        "type": "Project"
       }
     }
   }

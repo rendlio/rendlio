@@ -10,9 +10,10 @@ namespace Rendlio.Harness.Cli.Tests;
 /// disagree, either the generated file is stale or the loader changed meaning, and a corpus tag
 /// rejected for either reason would send whoever read the diagnostic looking in the wrong file.
 /// <para>
-/// The reference to <c>Rendlio.Report</c> is test-only and exists for this one assertion. Nothing in
-/// the tool references it, which is what keeps an HRN code structurally unable to reach a compat
-/// report.
+/// The reference to <c>Rendlio.Report</c> is test-only and exists for this one assertion. The tool
+/// binds no type from it — <c>HrnTableTests</c> reads the tool assembly's own reference list to say
+/// so, which is what keeps an HRN code unable to reach a compat report now that
+/// <c>Rendlio.Ooxml</c> puts that assembly within transitive reach.
 /// </para>
 /// </remarks>
 public sealed class FeatureRegistryTests

@@ -1,0 +1,137 @@
+# Corpus intake — the operator's procedure
+
+FS-13 §1.5 is the requirement; this file is how it is carried out, and what `harness intake` does
+and does not do on your behalf. `docs/FS/FS-13-corpus-oracle-harness.md` wins wherever the two
+disagree.
+
+```
+dotnet run --project tests/Rendlio.Harness.Cli -- intake
+dotnet run --project tests/Rendlio.Harness.Cli -- intake --staging <dir> --report intake.json
+```
+
+## 1. What the tool does, and what stays yours
+
+| Step (FS-13 §1.5) | The tool | You |
+|---|---|---|
+| 1. Permission evidence | Checks that the document a `permissionRef` names exists under `legal/permissions/`, or that a public-licence file carries a URL and an approved SPDX licence. Refuses the file otherwise. | Obtain the permission. Scan it into `legal/permissions/`. |
+| 2. Hostile-file screen | Runs `Rendlio.Ooxml`'s guarded parse under the FS-12 §5 **default** limits over the whole package, and rejects anything that trips one. | Decide what happens to a rejected file. |
+| 3. Strip nothing | Hashes the bytes before and after the screen and rejects the file if they moved. | Keep the file byte-for-byte as received. Redaction is the contributor's job, done **before** contributing. |
+| 4. `meta.yaml` + `harness validate` | Runs the §1.3 rules over the whole tree, and admits nothing from a tree that does not pass. | Author the sidecar. Allocate the id. Tag the features. |
+| 5. Queue the oracle export | Lists every admitted id with no baseline under the pinned build. | Run the rig (FS-13 §2). |
+
+**No evidence, no intake — absolute.** Step 1 has no override and no warning form. The tool never
+writes into `legal/permissions/`, never edits a workbook, never copies one anywhere, and never
+authors a `spec/fixtures/SEC/` fixture. Each of those is a decision, and a tool that made it would be
+manufacturing the record that the decision was made.
+
+## 2. Exit codes and what they mean here
+
+FS-13 §4.2, unchanged: `0` every candidate was admitted, `1` at least one was refused or rejected,
+`2` nothing was screened — no corpus, no staging tree, no candidate in it, or a configuration that
+would not load. A run that judged nothing never exits 0.
+
+## 3. A file that trips a limit
+
+Step 2's screen reports the engine warning code the guard raised (`W8004`, `W8013`, `W8005`, …) and
+a recommendation, and the file is **never admitted**. FS-13 §1.5 step 2 gives it two possible fates,
+and both are somebody's call:
+
+- **Refuse it.** Nothing further to do; the corpus does not carry it.
+- **Keep it as a limits fixture** under `spec/fixtures/SEC/`. That is the FS-12 front's decision, not
+  intake's: a SEC fixture is a row in FS-12's Fixtures table, a row in `spec/excel-verdicts.json` and
+  a `README.md`, none of which intake is entitled to author. Take the recommendation there.
+
+What must never happen is the third thing — a limit-tripper quietly sitting in the corpus. It would
+fail every nightly run for a reason nobody recorded, and it would break the honest-flagging criterion
+the scoreboard rests on.
+
+## 4. The operator staging sweep
+
+`harness intake --staging <dir>` triages a directory of files awaiting intake. It is the same five
+steps over a different input shape, and it exists because the operator's own files arrive as a folder
+rather than as a corpus tree.
+
+The directory carries a **`NOTES.md`** with one block per file. Everything before the first `##` is
+preamble and is ignored:
+
+```markdown
+Files pulled off the old invoicing box, 2026-08.
+
+## quarterly-invoice-fr.xlsx
+origin: ACME SA sample pack, operator's own copy
+permissionRef: legal/permissions/2026-10-operator-self.md
+publishable: yes
+locale: fr-FR
+visual: three sheets, fr-FR grouping with NBSP, data bars on column G
+
+## payroll-2025.xlsx
+origin: operator's own records
+permissionRef: legal/permissions/2026-10-operator-self.md
+publishable: no
+locale: de-CH
+visual: merged header band, negative currency in red
+```
+
+- Every key is required except `visual`. `publishable` is exactly `yes` or `no`.
+- The shape is closed: an undeclared key is a finding, because a block carrying `publishible: yes`
+  would be a file that quietly became a hold.
+- One fact per line. A wrapped sentence is a finding rather than a continuation — a reader that
+  guessed at continuations would swallow a mistyped key.
+- File names are matched **ordinally**, so one staging tree gets one verdict on Windows and on Linux
+  alike. A block naming a file that is not there is reported; the usual cause is a rename.
+
+### What the sweep concludes
+
+| `publishable` | Outcome |
+|---|---|
+| `yes` | **corpus-public candidate.** The public tier is published as a separate repository at M5 and must alone satisfy FS-13 §1.7's M1 coverage rule, so only files you may genuinely publish go here. |
+| `no` | **confidential hold — parked.** M1 onboards no confidential file at all: FS-13 `OPEN-5`'s storage-hardening sign-off has to complete before the first one is accepted, and there is no shortcut for a friendly contributor. |
+
+A hold is still screened. A hostile file is worth knowing about whichever tier it was headed for.
+
+### What the sweep sets aside
+
+Anything that is not an `.xlsx` or `.xlsm` is listed under `setAside` in the report and is never
+screened and never scored. That includes the hand-exported **`*.reference.pdf`** companions: they are
+human context, and an oracle baseline is something else entirely — FS-13 §2.2 and §2.3 pin one to a
+recorded Excel build and an `oracle.json` sidecar, and scoring against anything else is `HRN003`.
+A PDF somebody exported by hand has neither and can never be stored or scored as one.
+
+### After a sweep
+
+The report carries what the tool measured — the SHA-256, the §1.4 size class, the locale, the
+`source.kind: contributed` and the `permissionRef`. What it cannot supply is the id (you allocate
+those), the feature tags (`visual` is prose; the tags are `spec/features.yaml` ids), `title`, `smoke`
+and `addedDate` — the harness contains no clock, deliberately, so it cannot date anything. Write the
+sidecar, upload the bytes to the blob container, and run `harness validate` and then `harness intake`
+over the corpus tree.
+
+## 5. Confidential files
+
+Everything in FS-13 §1.6 applies, and two clauses in it are promises made to a contributor at the
+moment they grant permission:
+
+- **KILL clause** — on a kill, every confidential file is destroyed within 30 calendar days (blob,
+  oracle PDFs, run artefacts) and the deletion record goes to `legal/deletions/`, unless the
+  contributor re-consents in writing to continued retention.
+- **Re-consent** — contributors are re-contacted at each milestone gate that materially changes
+  usage; first use in competitor benchmarking requires explicit consent.
+
+Mechanically, the harness enforces the isolation on the way out: a `CNF-` id or a `confidential/`
+path about to reach a verdict or a report aborts the run under `HRN008`. Since M1 onboards none, an
+intake run over a tree that has a confidential entry stops rather than describing it. That is the
+isolation working.
+
+## 6. Coverage
+
+`harness coverage` answers FS-13 §1.7's M1 row: every `milestone: M1` feature in
+`spec/features.yaml` must be tagged by **at least 3 public-tier corpus files**. The confidential tier
+is counted through `spec/corpus-confidential-index.yaml` and reported beside the verdict, never as
+part of it — the scoreboard has to be reproducible from public data.
+
+```
+dotnet run --project tests/Rendlio.Harness.Cli -- coverage --report coverage.json
+```
+
+Exit 1 on any gap. The gap report is what the corpus-growth work reads to decide which workbooks to
+go and find.

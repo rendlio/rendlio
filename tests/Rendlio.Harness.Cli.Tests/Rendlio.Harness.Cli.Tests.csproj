@@ -12,8 +12,18 @@
     asserted against the document that states it, or the code quietly becomes the source of truth.
 
     The reference to src/Rendlio.Report is test-only and exists for exactly one assertion: that the
-    harness's view of spec/features.yaml equals the engine's generated Features.All. Nothing in the
-    tool references it, which is what keeps HRN codes structurally unable to reach a compat report.
+    harness's view of spec/features.yaml equals the engine's generated Features.All. The tool binds
+    no type from it — HrnTableTests reads the tool assembly's own reference list to say so, which is
+    what keeps HRN codes unable to reach a compat report now that Rendlio.Ooxml puts that assembly
+    within transitive reach.
+
+    HostileFileFactory and its two collaborators are COMPILED IN rather than referenced, which is
+    what tests/Rendlio.Ooxml.Tests, tests/Rendlio.NumberFormats.Tests and tests/Rendlio.Text.Tests
+    already do with the same files: tests/Rendlio.Harness is an xUnit assembly with a test floor of
+    its own in spec/test-assemblies.json, and a ProjectReference to it would put its tests inside a
+    second assembly's build graph for the sake of three source files. IntakeTests uses the factory
+    for exactly what FS-13 §1.5 step 2 needs — hostile BYTES in a temp tree, never a new
+    spec/fixtures/SEC/ fixture, which is the FS-12 front's to author.
   -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -37,11 +47,18 @@
   <ItemGroup>
     <Using Include="Xunit" />
     <Using Include="Shouldly" />
+    <Using Include="Rendlio.Harness" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Rendlio.Harness.Cli\Rendlio.Harness.Cli.csproj" />
     <ProjectReference Include="..\..\src\Rendlio.Report\Rendlio.Report.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Rendlio.Harness\DeflateBomb.cs" />
+    <Compile Include="..\Rendlio.Harness\HostileFileFactory.cs" />
+    <Compile Include="..\Rendlio.Harness\ZipBuilder.cs" />
   </ItemGroup>
 
 </Project>
