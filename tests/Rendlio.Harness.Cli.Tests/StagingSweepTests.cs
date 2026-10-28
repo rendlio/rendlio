@@ -301,6 +301,62 @@ public sealed class StagingSweepTests
     }
 
     [Fact]
+    public void A_workbook_in_a_subdirectory_is_named_with_forward_slashes_on_both_platforms()
+    {
+        // An operator's staging folder is a folder, so it has folders in it — and Path.GetRelativePath
+        // answers with the host's separator. The sweep normalises to '/' before anything compares,
+        // reports or writes a name, so one staging tree does not become '2026-Q1\quarterly.xlsx' here
+        // and '2026-Q1/quarterly.xlsx' on the Linux leg (docs/DEVELOPMENT.md §6 checklist row 2).
+        // Both ends of that normalisation matter: the note lookup is keyed on the same string, so a
+        // host that spelled it the other way would un-triage every nested file it holds.
+        using var corpus = new TestCorpus();
+        corpus.Stage("2026-Q1/quarterly.xlsx", HostileFileFactory.BuildBenign());
+        corpus.StageNotes(
+            "## 2026-Q1/quarterly.xlsx\norigin: the operator's own copy\npermissionRef: "
+                + EvidenceOnRecord + "\npublishable: yes\nlocale: en-GB\n");
+
+        ToolRun run = corpus.Sweep("--report", corpus.ReportPath);
+
+        run.ExitCode.ShouldBe(Program.ExitPass);
+        run.Stdout.ShouldContain("admit 2026-Q1/quarterly.xlsx");
+        run.Stdout.ShouldContain("1 candidate screened against FS-13 §1.5 — 1 admitted");
+
+        string report = corpus.Report();
+        report.ShouldContain("\"candidate\": \"2026-Q1/quarterly.xlsx\"");
+
+        // A separator that reached the artefact would be escaped, so this is what the Windows
+        // spelling looks like in the document another gate reads.
+        report.ShouldNotContain("""2026-Q1\\quarterly.xlsx""");
+    }
+
+    [Fact]
+    public void A_note_heading_spelled_with_a_backslash_names_no_staged_file()
+    {
+        // The counterpart: the sweep normalises the tree's names and does not normalise the notes'.
+        // A heading written the Windows way therefore matches nothing — on Windows too, which is the
+        // point. The NOTES.md grammar is one grammar (FS-13 OPEN-13, docs/CORPUS-INTAKE.md §4)
+        // rather than whichever one the operator's machine happens to speak, and a heading that
+        // matched here and not on the Linux leg would give one tree two reports again.
+        using var corpus = new TestCorpus();
+        corpus.Stage("2026-Q1/quarterly.xlsx", HostileFileFactory.BuildBenign());
+        corpus.StageNotes(
+            """## 2026-Q1\quarterly.xlsx""" + "\norigin: the operator's own copy\npermissionRef: "
+                + EvidenceOnRecord + "\npublishable: yes\nlocale: en-GB\n");
+
+        ToolRun run = corpus.Sweep("--report", corpus.ReportPath);
+
+        // Both rows and the count, not just the first: a run that reported only the un-triaged file
+        // would read the same under either matching rule, which is how the host-dependent match hid
+        // behind a passing test once already.
+        run.ExitCode.ShouldBe(Program.ExitGateFailure);
+        run.Stdout.ShouldContain("refuse 2026-Q1/quarterly.xlsx");
+        run.Stdout.ShouldContain("NOTES.md says nothing about it");
+        run.Stdout.ShouldContain("which is not in the staging tree");
+        run.Stdout.ShouldContain("2 candidates screened against FS-13 §1.5 — 0 admitted, 2 refused");
+        corpus.Report().ShouldContain("\"candidates\": 2");
+    }
+
+    [Fact]
     public void A_run_given_both_roots_says_which_one_it_did_not_read()
     {
         // --corpus is global and --staging chooses the other input shape entirely, so a line carrying
