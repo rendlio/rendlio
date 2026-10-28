@@ -144,7 +144,7 @@ public sealed class Fs04FixtureWiringTests
     }
 
     [Fact]
-    public void FS_04s_open_decision_13_records_the_unpaired_operator_and_operand_count()
+    public void FS_04s_open_decision_16_records_the_unpaired_operator_and_operand_count()
     {
         // The row §5.1's arity gap earned. It is pinned for the reason Open 12's is: the
         // alternative to raising it was shipping an unmeasured answer silently, and a row that
@@ -153,8 +153,8 @@ public sealed class Fs04FixtureWiringTests
         // what makes the row a defect rather than a hypothetical.
         string row = Array.Find(
                 LayoutRepoPaths.Doc(Fs04).Split('\n'),
-                static line => line.StartsWith("| 13 |", StringComparison.Ordinal))
-            ?? throw new InvalidOperationException("FS-04 has no open-decision row 13.");
+                static line => line.StartsWith("| 16 |", StringComparison.Ordinal))
+            ?? throw new InvalidOperationException("FS-04 has no open-decision row 16.");
 
         row.ShouldContain("@operator", Case.Sensitive);
         row.ShouldContain("PARSE/cf-blocks-parse", Case.Sensitive);
@@ -250,7 +250,7 @@ public sealed class Fs04FixtureWiringTests
         ];
 
         ids.ShouldBeUnique();
-        ids.Length.ShouldBe(15);
+        ids.Length.ShouldBe(16);
     }
 
     /// <summary>The single open-decision number a document cites after a marker.</summary>
