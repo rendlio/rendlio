@@ -1,123 +1,7 @@
-using System.Security.Cryptography;
-using System.Text.Json.Nodes;
 using Rendlio.Model;
-using Rendlio.Ooxml;
 using Rendlio.Report;
 
 namespace Rendlio.Layout.Tests;
-
-/// <summary>What one LAY fixture's parse-then-measure produced.</summary>
-/// <param name="Sheet">The sheet, as FS-01 §4.1 built it from the committed bytes.</param>
-/// <param name="Grid">The FS-03 §2/§3.1 grid over that sheet.</param>
-internal sealed record LayGridRunResult(Sheet Sheet, SheetGrid Grid);
-
-/// <summary>
-/// Parses a committed LAY fixture through the real FS-01 front and hands the sheet to FS-03 §2/§3.1.
-/// </summary>
-/// <remarks>
-/// <para>The stages are the engine's, in the engine's order (FS-00 §3), and are
-/// <c>CfRun</c>'s — one committed workbook is opened the same way whichever front consumes it. It is
-/// spelled out again rather than shared because the two runners end at different stages, and
-/// because <c>CfRun</c> composes FS-04's message table, whose codes cannot be raised here; the same
-/// split, for the same reason, as <c>Rendlio.Ooxml.Tests.WorksheetRun</c>.</para>
-/// <para>One sheet per fixture, so the runner takes the first worksheet part rather than threading
-/// the <c>r:id</c> that binds a sheet to its part — again <c>CfRun</c>'s shortcut and
-/// <c>WorksheetRun</c>'s.</para>
-/// </remarks>
-internal static class LayGridRun
-{
-    /// <summary>The Normal font every LAY fixture declares (FS-03 §2.1 step 2's one M1 row).</summary>
-    /// <remarks>
-    /// That every committed package really declares it is not assumed here: it is pinned per fixture
-    /// by <c>Rendlio.Ooxml.Tests.LayoutFixtureTests</c>, which reads <c>cellStyles</c> through to
-    /// font 0. This constant is the other end of that pin.
-    /// </remarks>
-    internal const string NormalFamily = "Calibri";
-
-    /// <summary>The Normal size every LAY fixture declares, in points.</summary>
-    internal const double NormalSizePt = 11.0;
-
-    /// <summary>
-    /// The message tables a parse of these workbooks can raise: FS-12's guards, FS-01's parse and
-    /// style codes, and FS-02's (FS-01 §6.3 can raise W2103 on ordinary input).
-    /// </summary>
-    internal static WarningMessageTable Messages { get; } = SecurityWarnings.Messages
-        .Combine(ParseWarnings.Messages)
-        .Combine(NumberFormatMessages.Messages);
-
-    /// <summary>Parses a fixture and measures its grid.</summary>
-    /// <param name="fixture">The <c>AREA/name</c> id.</param>
-    /// <param name="columns">Width of the rectangle to describe, from column 1.</param>
-    /// <param name="rows">Height of the rectangle to describe, from row 1.</param>
-    /// <returns>The outcome.</returns>
-    internal static LayGridRunResult Of(string fixture, int columns, int rows)
-    {
-        string path = LayoutRepoPaths.FixtureInput(fixture);
-        var builder = new ReportBuilder(Messages);
-
-        using var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None);
-        using var package = GuardedPackage.Open(path, governor);
-
-        var graph = OpcPartGraph.Build(package, governor, builder);
-        WorkbookModel workbook = WorkbookReader.Read(package, graph, governor, builder);
-        ResolvedTheme? theme = ThemeReader.Read(package, graph, governor, builder);
-        _ = StyleTableReader.Read(package, graph, governor, builder, theme);
-
-        var strings = new RichTextReader(builder, theme, IndexedPalette.Default);
-        IReadOnlyList<RichText> table = SharedStringReader.Read(package, graph, governor, builder, strings);
-
-        OpcPart part = graph.OfRole(PartRole.Worksheet)
-            .Select(static entry => entry.Part)
-            .OfType<OpcPart>()
-            .ToList()
-            .ShouldHaveSingleItem();
-
-        Sheet sheet = WorksheetReader.Read(
-            package,
-            graph,
-            governor,
-            builder,
-            UsedRangeBudget.For(ResourceLimits.Defaults),
-            workbook.Sheets.ToList().ShouldHaveSingleItem(),
-            part,
-            theme,
-            palette: null,
-            table,
-            strings,
-            workbook.DateSystem);
-
-        // The resolved face is handed in rather than resolved from the parsed styles because
-        // SheetGridBuilder takes it as a parameter: FS-06 owns resolution and FS-03 §2.1 consumes
-        // the result. Carlito is what FS-06 §3 substitutes for Calibri, and it is the face every
-        // measured expectation in this project is taken over (MdwCalibrationTests).
-        SheetGrid grid = SheetGridBuilder.Build(
-            sheet,
-            new CellRange(new CellRef(1, 1), new CellRef(rows, columns)),
-            MdwCalibrationTests.Font(requested: NormalFamily, used: "Carlito"),
-            NormalSizePt,
-            builder);
-
-        return new LayGridRunResult(sheet, grid);
-    }
-
-    /// <summary>Seals a report, so a run can assert on what the parse and the measure recorded.</summary>
-    /// <param name="builder">The accumulator.</param>
-    /// <param name="container">The bytes the run opened.</param>
-    /// <returns>The sealed report.</returns>
-    internal static CompatibilityReport Seal(ReportBuilder builder, byte[] container) =>
-        builder.Build(new ReportEnvelope(
-            new EngineInfo("0.0.0", "1970-01-01"),
-            new InputInfo(
-                Convert.ToHexString(SHA256.HashData(container)).ToLowerInvariant(),
-                container.Length,
-                "input.xlsx"),
-            new JsonObject { ["deterministic"] = true },
-            ReportMode.Diagnose,
-            PageCount: 0,
-            new FormulaReport(0, 0, RecalcMode.Off, null),
-            Timings.Zero,
-            TerminalCondition.None));
-}
 
 /// <summary>
 /// The five committed <c>spec/fixtures/LAY/</c> workbooks measured end to end — bytes through
@@ -141,6 +25,16 @@ internal static class LayGridRun
 /// right, with no hand-written model in between.
 /// </para>
 /// <para>
+/// <b>The parse is <see cref="LayoutFixtureRun"/>'s</b>, FS-03 §5's own fixture runner, which
+/// already opens a committed workbook through the container guards and the part graph and streams
+/// its sheets through <c>WorksheetReader</c> — which is the whole of what a §2/§3.1 case needs from
+/// the file. One runner rather than two: a second copy would restate the same stage order and the
+/// same three message tables and would then drift from this one silently. What is composed here is
+/// only what §2/§3.1 adds to a parsed sheet — the resolved Normal face, the range, and a report
+/// builder of its own, for the reason that runner's remarks give: the parse's own faithful entries
+/// must not reach an assertion about what the measure recorded.
+/// </para>
+/// <para>
 /// It could not be written until this project referenced <c>Rendlio.Ooxml</c> — FS-04 §3's
 /// evaluation front added that edge for the CF fixtures, which is what makes the composition
 /// reachable from here. The <see cref="SheetGridBuilder"/> half comes through the
@@ -154,6 +48,17 @@ internal static class LayGridRun
 /// </remarks>
 public sealed class LayFixtureGridTests
 {
+    /// <summary>The Normal font every LAY fixture declares (FS-03 §2.1 step 2's one M1 row).</summary>
+    /// <remarks>
+    /// That every committed package really declares it is not assumed here: it is pinned per fixture
+    /// by <c>Rendlio.Ooxml.Tests.LayoutFixtureTests</c>, which reads <c>cellStyles</c> through to
+    /// font 0. This constant is the other end of that pin.
+    /// </remarks>
+    private const string NormalFamily = "Calibri";
+
+    /// <summary>The Normal size every LAY fixture declares, in points.</summary>
+    private const double NormalSizePt = 11.0;
+
     /// <summary>Excel's MDW for (Calibri, 11, regular) — FS-03 §2.1 step 2's one M1 row.</summary>
     private const int MdwPx = 7;
 
@@ -166,7 +71,7 @@ public sealed class LayFixtureGridTests
         // §2.2's worked example, end to end: the stored width 10.7109375 is read off the package by
         // WorksheetReader and lands as 75 px → 56.25 pt. Column B states nothing, so it takes
         // §2.3 branch 2's derived default in the same grid.
-        SheetGrid grid = LayGridRun.Of("LAY/col-width-mdw", columns: 2, rows: 1).Grid;
+        SheetGrid grid = Measure("LAY/col-width-mdw", columns: 2, rows: 1).Grid;
 
         grid.MdwPx.ShouldBe(MdwPx);
         grid.DefaultColWidthPt.ShouldBe(DerivedDefaultWidthPt);
@@ -182,7 +87,7 @@ public sealed class LayFixtureGridTests
         // §2.3 branch 2, end to end. The fixture is two absences — no @defaultColWidth, no
         // @baseColWidth — so what is being measured is that the reader hands the builder a
         // SheetFormat with BOTH of them null, not merely that the arithmetic is right.
-        SheetGrid grid = LayGridRun.Of("LAY/col-default-base", columns: 2, rows: 1).Grid;
+        SheetGrid grid = Measure("LAY/col-default-base", columns: 2, rows: 1).Grid;
 
         grid.DefaultColWidthPt.ShouldBe(DerivedDefaultWidthPt);
         grid.Cols.ShouldBe([
@@ -198,7 +103,7 @@ public sealed class LayFixtureGridTests
         // the +5 padding nor the rounding to a multiple of 8 that branch 2 applies. 48 and 52.5
         // are the two branches' answers, and this fixture and the one above separate them across
         // the whole chain rather than only inside the arithmetic.
-        SheetGrid grid = LayGridRun.Of("LAY/col-default-explicit", columns: 2, rows: 1).Grid;
+        SheetGrid grid = Measure("LAY/col-default-explicit", columns: 2, rows: 1).Grid;
 
         grid.DefaultColWidthPt.ShouldBe(52.5);
         grid.Cols.ShouldBe([
@@ -215,7 +120,7 @@ public sealed class LayFixtureGridTests
         // narrower spans, one per column, that must win; a reader that sorted or de-duplicated the
         // spans would give column 6 the width 1338.75 pt instead of 63 pt, and column 5 a width
         // instead of 0. That is exactly what a hand-built model cannot catch.
-        SheetGrid grid = LayGridRun.Of("LAY/col-hidden-outline", columns: 6, rows: 1).Grid;
+        SheetGrid grid = Measure("LAY/col-hidden-outline", columns: 6, rows: 1).Grid;
 
         grid.Cols.ShouldBe([
             new ColMetric(1, 63.0, Hidden: false),
@@ -238,10 +143,10 @@ public sealed class LayFixtureGridTests
         // to have carried the flag off sheetFormatPr and to have left the two rows sparse. Row 5
         // states @ht="40" and @hidden="1" together, so the height it does not get is the evidence
         // that @hidden was read.
-        LayGridRunResult run = LayGridRun.Of("LAY/row-heights", columns: 1, rows: 6);
+        (Sheet sheet, SheetGrid grid) = Measure("LAY/row-heights", columns: 1, rows: 6);
 
-        run.Grid.DefaultRowHeightPt.ShouldBe(15.0);
-        run.Grid.Rows.ShouldBe([
+        grid.DefaultRowHeightPt.ShouldBe(15.0);
+        grid.Rows.ShouldBe([
             new RowMetric(1, 30.0, Hidden: false, AutoGrown: false),
             new RowMetric(2, 24.0, Hidden: false, AutoGrown: false),
             new RowMetric(3, 15.0, Hidden: false, AutoGrown: false),
@@ -252,9 +157,35 @@ public sealed class LayFixtureGridTests
 
         // The sparseness the three zero-height rows rest on: rows 4 and 6 must be absent from the
         // model the reader produced, or their heights would be an entry's rather than @zeroHeight's.
-        run.Sheet.Rows.Select(static row => row.Index1).ShouldBe([1, 2, 3, 5]);
+        sheet.Rows.Select(static row => row.Index1).ShouldBe([1, 2, 3, 5]);
 
         // §3.2's seam is still open: nothing in §3.1 grows a row.
-        run.Grid.Rows.ShouldAllBe(row => !row.AutoGrown);
+        grid.Rows.ShouldAllBe(row => !row.AutoGrown);
+    }
+
+    /// <summary>Parses a committed LAY fixture through the real FS-01 front and measures its grid.</summary>
+    /// <param name="fixture">The <c>AREA/name</c> id.</param>
+    /// <param name="columns">Width of the rectangle to describe, from column 1.</param>
+    /// <param name="rows">Height of the rectangle to describe, from row 1.</param>
+    /// <returns>The sheet FS-01 §4.1 built from the committed bytes, and the grid over it.</returns>
+    private static (Sheet Sheet, SheetGrid Grid) Measure(string fixture, int columns, int rows)
+    {
+        // One sheet per fixture, stated rather than assumed: every expectation below names columns
+        // and rows of *the* sheet, and a fixture that grew a second one would otherwise measure the
+        // first silently.
+        Sheet sheet = LayoutFixtureRun.Read(fixture).Workbook.Sheets.ShouldHaveSingleItem();
+
+        // The resolved face is handed in rather than resolved from the parsed styles because
+        // SheetGridBuilder takes it as a parameter: FS-06 owns resolution and FS-03 §2.1 consumes
+        // the result. Carlito is what FS-06 §3 substitutes for Calibri, and it is the face every
+        // measured expectation in this project is taken over (MdwCalibrationTests).
+        SheetGrid grid = SheetGridBuilder.Build(
+            sheet,
+            new CellRange(new CellRef(1, 1), new CellRef(rows, columns)),
+            MdwCalibrationTests.Font(requested: NormalFamily, used: "Carlito"),
+            NormalSizePt,
+            new ReportBuilder(WarningMessageTable.Empty));
+
+        return (sheet, grid);
     }
 }
