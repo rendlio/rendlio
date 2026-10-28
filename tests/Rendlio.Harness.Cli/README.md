@@ -226,8 +226,16 @@ fixture under `spec/fixtures/SEC/` — and the second is the FS-12 front's call,
 is an FS-12 §Fixtures row, a `spec/excel-verdicts.json` row and a README. The report carries the code
 and a recommendation; it authors nothing.
 
+**A part no parser can read is `OPEN-12`.** A sound container holding one malformed part trips no
+limit and is not structurally hostile either, so neither of step 2's two outcomes covers it. It is
+rejected at step 2 **naming the part** and the parse error, and carrying no engine code — no guard
+fired, the reader simply ran out of document. The part name is the actionable half: `XmlException`
+reports a line and a position, and a corpus workbook has tens of parts.
+
 **Step 4 gates the tree, not the entry.** Rule 1's uniqueness half spans both tiers, so no entry can
-be validated alone. A sound file beside a broken one is still held.
+be validated alone. A sound file beside a broken one is still held. A sidecar that is missing or does
+not parse is found by the screen and again by step 4, in the same words; the second copy is dropped,
+because stderr is where a consumer counts HRN codes.
 
 **Step 5 while the oracle is unpinned.** `spec/harness-config.yaml` pins no build yet and says at
 length why. `HRN002`'s message names a build, so none is emitted — rendering it with an invented
@@ -250,6 +258,12 @@ which are human context and can never be stored or scored as oracle baselines (�
 The sweep reports what it measured — SHA-256, size class, locale, `source.kind: contributed`, the
 `permissionRef`. It cannot supply the id (the operator allocates those), the feature tags (`visual`
 is prose), or `addedDate` — this project has no clock.
+
+File names are matched **ordinally**, against the names the sweep's own enumeration produced rather
+than by asking the filesystem: a note heading differing only in case would otherwise match on Windows
+and not on Linux, and one staging tree would get two different reports (`docs/DEVELOPMENT.md` §6
+checklist row 2). `--corpus` is a global option while `--staging` chooses the other input shape
+entirely, so a run given both sweeps the staging tree and says on stderr which root it did not read.
 
 ## 6. `harness coverage` — FS-13 §1.7
 
@@ -289,6 +303,13 @@ goes out.
 - **Matched by shape, not by a list.** The harness has no list of confidential ids; that is what the
   redacted index is for. A guard that had to be told which ids are confidential would fail open on
   the first one nobody told it about.
+- **The abort is *after* the screen, and this is the honest limit of it.** In corpus mode step 2 has
+  already inflated and hashed a `CNF-` entry's workbook in memory by the time the write-time guard
+  fires. Nothing leaves the run — no verdict, no report, no line naming the entry's contents — but
+  §1.6's "processed only on the dedicated confidential runner" is about the processing too, and that
+  half is not something a guard inside a run already pointed at the tree can establish. It is what
+  `OPEN-5`'s storage-hardening sign-off and the runner itself are for; until then the guarantee this
+  build makes is the output side, which is the side that is checkable from here.
 - `spec/corpus-confidential-index.yaml` carries `id`, `sizeClass`, `locale`, `features` and nothing
   else. An undeclared key is refused: the whole value of that file is that its shape is known to be
   safe. It is empty today, and that is the honest state.

@@ -185,6 +185,33 @@ public sealed class IntakeTests
     }
 
     [Fact]
+    public void A_part_that_is_not_well_formed_xml_is_rejected_and_the_rejection_names_the_part()
+    {
+        // FS-13 OPEN-12's documented fallback, both halves of it. A sound container holding one part
+        // no parser can read trips no limit and is not structurally hostile either, so neither of
+        // step 2's two outcomes covers it — and the FS row says the rejection names the part and
+        // carries no warning code. The name is the whole of what an operator can act on:
+        // XmlException.Message is a line and a position, and a corpus workbook has tens of parts.
+        using var corpus = new TestCorpus();
+        corpus.WriteValidPublicEntry(
+            "PUB-0001",
+            HostileFileFactory.BuildWithSheet("<worksheet><sheetData>"));
+
+        ToolRun run = corpus.Intake("--report", corpus.ReportPath);
+
+        run.ExitCode.ShouldBe(Program.ExitGateFailure);
+        run.Stdout.ShouldContain("reject public/PUB-0001");
+        run.Stdout.ShouldContain("part 'xl/worksheets/sheet1.xml' is not well-formed XML");
+        run.Stdout.ShouldContain("FS-13 OPEN-12");
+
+        // No engine warning code and no SEC-fixture recommendation: no guard fired here, the reader
+        // simply ran out of document, and a file no parser can read is not a limits candidate.
+        string report = corpus.Report();
+        report.ShouldContain("\"code\": null");
+        report.ShouldContain("\"recommendation\": null");
+    }
+
+    [Fact]
     public void A_tree_that_does_not_validate_admits_nothing_from_it()
     {
         // Step 4 is a verdict about the tree, not about an entry: ids are unique across both tiers,
@@ -205,6 +232,28 @@ public sealed class IntakeTests
         run.Stdout.ShouldContain("0 admitted");
         run.Codes.ShouldContain("HRN005");
         corpus.Report().ShouldContain("\"sidecarsValidate\": false");
+    }
+
+    [Fact]
+    public void A_sidecar_that_is_not_there_is_reported_once_and_not_by_the_screen_and_step_four_both()
+    {
+        // The screen has to read the sidecar for the entry's own row, and step 4 validates the whole
+        // tree; one missing meta.yaml is found by both, in the same words. stderr is where a consumer
+        // counts HRN codes, so the same line twice is an occurrence that never happened.
+        using var corpus = new TestCorpus();
+        corpus.Write(
+            CorpusScanner.PublicTierDirectory,
+            "PUB-0001",
+            sidecar: null,
+            HostileFileFactory.BuildBenign());
+
+        ToolRun run = corpus.Intake();
+
+        run.ExitCode.ShouldBe(Program.ExitGateFailure);
+        run.Codes.ShouldContain("HRN005");
+        run.StderrLines
+            .Count(line => line.Contains("meta.yaml is missing", StringComparison.Ordinal))
+            .ShouldBe(1);
     }
 
     [Fact]
