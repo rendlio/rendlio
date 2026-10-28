@@ -14,11 +14,15 @@ namespace Rendlio.Ooxml.Tests;
 /// attributes that only ever get a default on the <c>x14:dataBar</c> element can be observed on a
 /// classic <c>dataBar</c> that has no x14 twin. See
 /// <c>docs/internal/oracle-probes/FS-04-open-9.md</c> for the run and the readings.</para>
-/// <para>The other four are <b>evaluation</b> fixtures for FS-04 §3, §5.3 and the detection rows
-/// of §5 and §Scope. Their expectations live in <c>tests/Rendlio.Layout.Tests</c>, not here — FS-04
-/// owns what these workbooks are <em>for</em>, and this project owns only how a package is put
+/// <para>The other seven are <b>evaluation</b> fixtures for FS-04 §3, §5.1, §5.3 and the detection
+/// rows of §5 and §Scope. Their expectations live in <c>tests/Rendlio.Layout.Tests</c>, not here —
+/// FS-04 owns what these workbooks are <em>for</em>, and this project owns only how a package is put
 /// together. Same split, and the same reason, as <see cref="TextFixtures"/> and
 /// <c>tests/Rendlio.Text.Tests</c>.</para>
+/// <para><b>One workbook per directory, with one exception.</b> <see cref="CellIsCellRef"/> holds
+/// two, because FS-12 §5's used-range cap forbids §5.1's two wraps sharing a sheet — see
+/// <see cref="CellIsRowWrapFile"/>. <see cref="Files"/> is what the regeneration walks; use it
+/// rather than assuming <c>input.xlsx</c>.</para>
 /// <para><b>No theme part in any of them.</b> None references a theme colour or a scheme font, so a
 /// theme would be a part nothing reads — and a hand-written theme is the single most expensive
 /// mistake this tree has made (<c>spec/fixtures/README.md</c> §3). <see cref="DataBarClassicDefaults"/>
@@ -675,14 +679,14 @@ internal static class CfFixtures
     /// The operand <see cref="CellIsOperators"/> uses for FS-04 §5.1's whole-rule refusal — a
     /// function, which the grammar does not admit and which W2501 quotes verbatim.
     /// </summary>
-    internal const string ExpressionOperand = "SUM(A1:A2)";
+    private const string ExpressionOperand = "SUM(A1:A2)";
 
     /// <summary>FS-04 §5.1's eight operators, in the order the section lists them.</summary>
     /// <remarks>
     /// The XML spellings, not the enum names: <c>@operator</c> is <c>ST_ConditionalFormattingOperator</c>
     /// and a fixture that wrote a C# name would be testing the reader against itself.
     /// </remarks>
-    internal static IReadOnlyList<string> OperatorNames =>
+    private static IReadOnlyList<string> OperatorNames =>
     [
         "lessThan",
         "lessThanOrEqual",
