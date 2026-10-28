@@ -164,7 +164,7 @@ public sealed class Fs04FixtureWiringTests
         ];
 
         ids.ShouldBeUnique();
-        ids.Length.ShouldBe(14);
+        ids.Length.ShouldBe(15);
     }
 
     /// <summary>The open-decisions row with a given number.</summary>
