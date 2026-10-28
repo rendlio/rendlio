@@ -1,14 +1,21 @@
 namespace Rendlio.Layout.Tests;
 
 /// <summary>
-/// Locates the repo files these tests treat as oracles — FS-03 itself, and the project files whose
-/// shape FS-00 §4's dependency rule is a claim about. Walks up from the test assembly rather than
-/// using compile-time source paths, which the deterministic-source-path rewriting on CI would break.
+/// Locates the repo files these tests treat as oracles — FS-03 itself, FS-04 §5.10's committed
+/// glyph asset, and the project files whose shape FS-00 §4's dependency rule is a claim about.
+/// Walks up from the test assembly rather than using compile-time source paths, which the
+/// deterministic-source-path rewriting on CI would break.
 /// </summary>
 internal static class RepoPaths
 {
     /// <summary>The repo root, identified by <c>rendlio.sln</c>.</summary>
     internal static string Root { get; } = Locate();
+
+    /// <summary>The normative CF icon asset FS-04 §5.10 names.</summary>
+    internal static string CfIconAsset => File("spec/icons/cf-icons.json");
+
+    /// <summary>Where generated inspection artefacts go. Gitignored.</summary>
+    internal static string Artifacts => File("artifacts");
 
     /// <summary>Absolute path of a repo-relative file.</summary>
     internal static string File(string relative) =>
