@@ -156,7 +156,7 @@ public sealed class CfIconAssetTests
     public void The_asset_paints_from_one_small_named_palette()
     {
         // Every colour in spec/icons/README.md's table, and nothing else. The point is not the
-        // particular values — FS-04 states none, which is what OPEN-13 records — but that a glyph
+        // particular values — FS-04 states none, which is what OPEN-15 records — but that a glyph
         // cannot acquire a fifty-third near-red that reads as a different signal at 12 pt.
         uint[] palette =
         [

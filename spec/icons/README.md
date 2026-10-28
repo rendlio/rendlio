@@ -21,7 +21,7 @@ third-party components that ship, and this is not one.
 
 The artwork is therefore *our* rendering of each id, not a reproduction of Excel's. FS-04 states no
 glyph shapes and no glyph colours anywhere, so nothing here is inferred from Excel behaviour — but
-the gap is real and is recorded rather than left implicit: **FS-04 OPEN-13** carries the
+the gap is real and is recorded rather than left implicit: **FS-04 OPEN-15** carries the
 shape-and-colour calibration task, alongside Open 7's size and placement calibration, for the FS-13
 oracle rig.
 
@@ -79,7 +79,7 @@ the other CF rules made it, so an outline would be a hole onto an unknown colour
 ## Palette
 
 The asset's own sRGB constants, chosen so each glyph reads as its name at 12 pt. These are not
-Excel's values and are not claimed to be (see OPEN-13 above). `CfIconAssetTests` pins the list, so a
+Excel's values and are not claimed to be (see OPEN-15 above). `CfIconAssetTests` pins the list, so a
 fifty-second near-red cannot appear without the palette being reconsidered.
 
 | token | sRGB | `fillRgba` | used by |
