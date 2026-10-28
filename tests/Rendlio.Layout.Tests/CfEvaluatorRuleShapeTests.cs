@@ -246,14 +246,14 @@ public sealed class CfEvaluatorRuleShapeTests
         // B2 holds 5, so a rule that read only the first operand would match and claim here.
         evaluator.Evaluate(A1.Parse("B2")).IsEmpty.ShouldBeTrue();
 
-        CompatibilityReport sealed_ = report.Build(Envelope());
-        sealed_.Features
+        CompatibilityReport built = report.Build(Envelope());
+        built.Features
             .Where(entry => string.Equals(entry.Id, featureId, StringComparison.Ordinal))
             .ToList()
             .ShouldHaveSingleItem()
             .Detail.ShouldBe(detail);
 
-        sealed_.Warnings.Count(static warning =>
+        built.Warnings.Count(static warning =>
                 string.Equals(warning.Code, CfWarnings.OperandNotLiteralOrCellRef, StringComparison.Ordinal))
             .ShouldBe(computed ? 1 : 0);
     }

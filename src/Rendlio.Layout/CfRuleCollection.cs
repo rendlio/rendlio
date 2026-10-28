@@ -191,9 +191,12 @@ internal static class CfRuleCollection
     /// <c>cellIs</c> rules that did not run for that reason — the same reading W2513's row gives
     /// <c>F-CF-pivot</c>.</para>
     /// <para><b>The grammar failure wins when a rule has both.</b> A rule whose operand is a
-    /// function <em>and</em> whose operator takes two operands it did not state is one refusal, and
-    /// the quoted operand is the cause a reader can act on — Open 15's arity gap is only interesting
-    /// on a rule whose operands are otherwise fine.</para>
+    /// function <em>and</em> whose operand count its operator does not take — in either direction,
+    /// §5.1 reads "do not pair" symmetrically — is one refusal, and the quoted operand is the cause
+    /// a reader can act on. §5.1 says so: the grammar is stated over the rule's operands and is not
+    /// bounded by the arity, so a computed <c>&lt;formula&gt;</c> is W2501's subject wherever it
+    /// sits, and it is the more specific of the two facts. Open 15's arity gap is what the report
+    /// falls back to when the operands are otherwise fine.</para>
     /// <para><b>A well-formed rule is reported by nobody here.</b> §5.1's applied rules are
     /// <c>rendered</c> occurrences, and FS-04 §7's pipeline child owns the point at which a rule is
     /// known to have rendered something; recording one at collection would claim a cell was
