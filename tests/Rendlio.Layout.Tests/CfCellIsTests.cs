@@ -361,6 +361,48 @@ public sealed class CfCellIsTests
         CfCellIs.Matches(rule, new CellValue.Number(1), new CellRef(1, 1), values).ShouldBeFalse();
     }
 
+    [Theory]
+    [InlineData(CfOperator.Between, 0)]
+    [InlineData(CfOperator.NotBetween, 0)]
+    [InlineData(CfOperator.Between, 1)]
+    [InlineData(CfOperator.NotBetween, 1)]
+    public void An_error_referenced_bound_stops_the_rule_matching_including_notBetween(
+        CfOperator op,
+        int errorAt)
+    {
+        // §5.1 says "Error → rule does not match C" — about the RULE, not about the leg the
+        // operand sits in. So an error-valued bound refuses `notBetween` too, and it refuses it
+        // whichever of the two bounds carries the error. Resolving the bounds lazily and letting a
+        // failed leg fall into the comparison would make this come back true by negation, which is
+        // the opposite of what the section says; both are resolved before either is compared.
+        // C1 holds the error and is the bound in both arrangements; the other bound is a literal
+        // chosen so that 5 is *inside* the pair on the sound reading — 0…5 and 5…9 both contain it
+        // — which is what stops `between` passing for the wrong reason and makes `notBetween`'s
+        // answer turn on the error alone.
+        CfSheetValues values = Values(("C1", new CellValue.Error(CellError.Ref)));
+        CfOperand bound = Reference(1, 3);
+        CfRule rule = errorAt == 0 ? Rule(op, bound, Number(9)) : Rule(op, Number(0), bound);
+
+        CfCellIs.Matches(rule, new CellValue.Number(5), new CellRef(1, 1), values).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void A_sound_pair_of_referenced_bounds_still_answers_both_ways()
+    {
+        // The control for the theory above: with neither bound in error the pair behaves normally,
+        // so the refusal there is the error's doing and not "a referenced bound never matches".
+        CfSheetValues values = Values(("C1", new CellValue.Number(1)), ("C2", new CellValue.Number(9)));
+        CfOperand low = Reference(1, 3);
+        CfOperand high = Reference(2, 3);
+
+        CfCellIs.Matches(Rule(CfOperator.Between, low, high), new CellValue.Number(5), new CellRef(1, 1), values)
+            .ShouldBeTrue();
+        CfCellIs.Matches(Rule(CfOperator.NotBetween, low, high), new CellValue.Number(5), new CellRef(1, 1), values)
+            .ShouldBeFalse();
+        CfCellIs.Matches(Rule(CfOperator.NotBetween, low, high), new CellValue.Number(99), new CellRef(1, 1), values)
+            .ShouldBeTrue();
+    }
+
     [Fact]
     public void A_text_or_boolean_referenced_cell_keeps_its_own_class()
     {
