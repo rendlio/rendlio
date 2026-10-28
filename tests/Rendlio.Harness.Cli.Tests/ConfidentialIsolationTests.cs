@@ -16,7 +16,7 @@ namespace Rendlio.Harness.Cli.Tests;
 /// <para>The one case deliberately <em>not</em> guarded is a diagnostic on stderr. FS-13 §1.3
 /// requires a failing sidecar to be named, including one in the confidential tier, which is the only
 /// way a broken confidential entry can be fixed at all — and HRN008's own message template names the
-/// offending id. That split is FS-13 <c>OPEN-14</c> and it is asserted below, so a later change that
+/// offending id. That split is FS-13 <c>OPEN-15</c> and it is asserted below, so a later change that
 /// tightened or loosened it has to say so.</para>
 /// </remarks>
 public sealed class ConfidentialIsolationTests
@@ -109,7 +109,7 @@ public sealed class ConfidentialIsolationTests
     [Fact]
     public void A_diagnostic_may_still_name_a_confidential_entry()
     {
-        // FS-13 OPEN-14's documented fallback, asserted so that changing it is a decision rather than
+        // FS-13 OPEN-15's documented fallback, asserted so that changing it is a decision rather than
         // a side effect: §1.3 requires the failing entry to be named, and this is the only route by
         // which a broken confidential sidecar can be fixed.
         using var corpus = new TestCorpus();
@@ -300,7 +300,7 @@ public sealed class ConfidentialIsolationTests
         run.Codes.ShouldNotContain("HRN008");
         run.Stdout.ShouldContain("over 1 public and 2 confidential");
 
-        // HRN006 on stderr may name the entry that carried the tag — that split is OPEN-14.
+        // HRN006 on stderr may name the entry that carried the tag — that split is OPEN-15.
         run.Codes.ShouldContain("HRN006");
         run.Stderr.ShouldContain("F-BOGUS-nope");
 

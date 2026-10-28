@@ -226,7 +226,7 @@ fixture under `spec/fixtures/SEC/` — and the second is the FS-12 front's call,
 is an FS-12 §Fixtures row, a `spec/excel-verdicts.json` row and a README. The report carries the code
 and a recommendation; it authors nothing.
 
-**A part no parser can read is `OPEN-12`.** A sound container holding one malformed part trips no
+**A part no parser can read is `OPEN-13`.** A sound container holding one malformed part trips no
 limit and is not structurally hostile either, so neither of step 2's two outcomes covers it. It is
 rejected at step 2 **naming the part** and the parse error, and carrying no engine code — no guard
 fired, the reader simply ran out of document. The part name is the actionable half: `XmlException`
@@ -245,7 +245,7 @@ token would put a build number in a log that no rig ever produced. The queue is 
 
 `--staging <dir>` reads the tree's `NOTES.md`, one `## <file>` block per file carrying `origin`,
 `permissionRef`, `publishable` (`yes`/`no`), `locale` and optional `visual`. The grammar is FS-13
-`OPEN-13` — the amendment of 2026-10-07 states the facts and not the spelling, and the
+`OPEN-14` — the amendment of 2026-10-07 states the facts and not the spelling, and the
 operator's folder did not exist when this was built — and it is documented in full in
 `docs/CORPUS-INTAKE.md` §4.
 
@@ -297,7 +297,7 @@ goes out.
   yet (`OPEN-5`), so there is nothing to tell it apart from a public one and the guard is
   unconditional. In practice that means an `intake` run over a tree holding a confidential entry
   stops rather than describing it — which is the isolation working, since M1 onboards none.
-- **Diagnostics on stderr are exempt, and that is `OPEN-14`.** §1.3 requires a failing sidecar to be
+- **Diagnostics on stderr are exempt, and that is `OPEN-15`.** §1.3 requires a failing sidecar to be
   named, including one in the confidential tier — the only way a broken confidential entry can be
   fixed — and `HRN008`'s own template names the offending id.
 - **Matched by shape, not by a list.** The harness has no list of confidential ids; that is what the
