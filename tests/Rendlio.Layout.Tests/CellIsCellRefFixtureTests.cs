@@ -28,11 +28,11 @@ public sealed class CellIsCellRefFixtureTests
 
         run.Rules.Select(static rule => (rule.Priority, rule.Type, rule.Operator)).ShouldBe(
         [
-            .. Enumerable.Range(1, 7).Select(static priority =>
+            .. Enumerable.Range(1, 9).Select(static priority =>
                 (priority, CfRuleType.CellIs, (CfOperator?)CfOperator.Equal)),
         ]);
 
-        // Every one of the eight operands is a Reference — the shape §5.1 shifts. A `$` spelling
+        // Every one of the nine operands is a Reference — the shape §5.1 shifts. A `$` spelling
         // that failed the A1 grammar would arrive as an Expression instead and W2501 would fire.
         run.Rules.SelectMany(static rule => rule.Operands)
             .Select(static operand => operand.Kind)
@@ -45,7 +45,7 @@ public sealed class CellIsCellRefFixtureTests
     public void The_parse_keeps_each_operands_own_dollar_markers()
     {
         // FS-04 §2's two flags, read off the committed bytes: `C2`, `E$2`, `$F2`, `$J$2` and the
-        // three unmarked wrap/blank/error operands. Asserted before any evaluation, because a
+        // five unmarked wrap/blank/error operands. Asserted before any evaluation, because a
         // matcher can only hold a part fixed if the parse told it which part carries a marker.
         Run().Rules
             .SelectMany(static rule => rule.Operands)
@@ -59,6 +59,8 @@ public sealed class CellIsCellRefFixtureTests
                 (false, false),   // XFD1
                 (false, false),   // S2
                 (false, false),   // U2
+                (false, false),   // A1, backwards sqref
+                (false, false),   // A1, backwards sqref control
             ]);
     }
 
@@ -117,6 +119,47 @@ public sealed class CellIsCellRefFixtureTests
         Run().MatchedPriorities(reference).ShouldBe([5], customMessage: why);
     }
 
+    [Theory]
+    [InlineData("W1", 8, true, "the anchor's own Δ 0, so A1 — which holds 444")]
+    [InlineData("V1", 8, true, "one column LEFT of the anchor, so A1 wraps back to XFD1 and holds 333")]
+    [InlineData("Y1", 9, true, "the control's own Δ 0, also A1")]
+    public void A_negative_column_delta_wraps_to_the_last_column(
+        string reference,
+        int priority,
+        bool matched,
+        string why)
+    {
+        // §5.1's "(mod result non-negative)", reached from a workbook. The sqref of both blocks is
+        // written backwards — `W1 V1` — and §5.1 anchors on "the top-left cell of the FIRST range",
+        // which §1 makes a list nothing sorts. So V1 evaluates at Δc −1, the relative A1 operand
+        // addresses column 0, and only the non-negative correction turns that into XFD.
+        Run().MatchedPriorities(reference).ShouldBe(matched ? [priority] : [], customMessage: why);
+    }
+
+    [Fact]
+    public void X1_is_the_control_that_would_match_only_without_the_non_negative_correction()
+    {
+        // X1 holds 0, which is what column 0 — the address C#'s own `%` produces for Δc −1 at an
+        // operand in column A — resolves to under §5.1's "Blank → Number 0". So X1 matching is the
+        // signature of the correction being absent, and it must not match.
+        Run().MatchedPriorities("X1").ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void The_backwards_sqrefs_really_are_backwards_in_the_parsed_model()
+    {
+        // Otherwise the two assertions above would be about an ordinary shift. Read off the parsed
+        // rules rather than the generator: the first range is what §5.1 anchors on, and a reader
+        // that sorted the list would quietly delete this whole branch.
+        foreach (int priority in new[] { 8, 9 })
+        {
+            IReadOnlyList<CellRange> ranges = Run().Rules.Single(rule => rule.Priority == priority).Ranges;
+
+            ranges.Count.ShouldBe(2, "the block states two ranges");
+            ranges[0].From.Col1.ShouldBeGreaterThan(ranges[1].From.Col1, "the FIRST range is to the right");
+        }
+    }
+
     [Fact]
     public void The_column_wrap_target_really_is_at_the_sheets_last_column()
     {
@@ -137,6 +180,26 @@ public sealed class CellIsCellRefFixtureTests
         // §5's used-range cap forbids a sheet holding both a cell at XFD and a cell at row
         // 1 048 576, so the two wraps cannot share one.
         RowWrap().MatchedPriorities(reference).ShouldBe([priority], customMessage: why);
+    }
+
+    [Theory]
+    [InlineData("D3", 3, "the anchor's own Δ 0, so E1 — which holds 555")]
+    [InlineData("D2", 3, "one row ABOVE the anchor, so E1 wraps back to E1048576 and holds 777")]
+    [InlineData("F3", 4, "the control's own Δ 0, also E1")]
+    public void A_negative_row_delta_wraps_to_the_last_row(string reference, int priority, string why)
+    {
+        // The row half of §5.1's "(mod result non-negative)", by the same construction as the
+        // column half in `input.xlsx`: `D3 D2` anchors at D3, so D2 evaluates at Δr −1 and the
+        // relative E1 operand addresses row 0. Only the correction turns that into row 1 048 576.
+        RowWrap().MatchedPriorities(reference).ShouldBe([priority], customMessage: why);
+    }
+
+    [Fact]
+    public void F2_is_the_control_that_would_match_only_without_the_non_negative_correction()
+    {
+        // F2 holds 0, which is what row 0 resolves to under "Blank → Number 0". Matching here is
+        // the signature of C#'s own `%` having been used unadjusted.
+        RowWrap().MatchedPriorities("F2").ShouldBeEmpty();
     }
 
     [Fact]

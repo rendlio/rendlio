@@ -11,18 +11,18 @@
     },
     {
       "path": "spec/fixtures/CF/cellis-cellref/input.xlsx",
-      "sha256": "a95bd35cfb443482fd75987938e2f774403a4f12abcc3c467fdfdd94b6763b79",
+      "sha256": "7dd36da717d4edeee9080b20be053f1064682f854491bc284224535c4c13b2fb",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/CF/cellis-cellref/README.md §\"Excel verdict\" — the FS-04 §5.1 cell-reference operand workbook: seven equal cellIs rules over the four `$` spellings, the column wrap at XFD, and the blank- and error-referenced cells. Nothing in it is meant to be refused; a cell at XFD is an ordinary address and #DIV/0! is one of the seven cached t=\"e\" literals this Excel loads (spec/fixtures/CF/blanks-errors/README.md records the two it does not). Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
+      "evidence": "spec/fixtures/CF/cellis-cellref/README.md §\"Excel verdict\" — the FS-04 §5.1 cell-reference operand workbook: nine equal cellIs rules over the four `$` spellings, the column wrap at XFD in both directions, and the blank- and error-referenced cells. Two of the nine state their `@sqref` ranges out of order (`W1 V1`, `Y1 X1`), which is how a workbook reaches §5.1's non-negative mod — §5.1 anchors on the FIRST range and §1 makes `@sqref` a list nothing sorts — and Excel loads that shape without complaint. Nothing in it is meant to be refused; a cell at XFD is an ordinary address and #DIV/0! is one of the seven cached t=\"e\" literals this Excel loads (spec/fixtures/CF/blanks-errors/README.md records the two it does not). Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
       "excelBuild": "16.0.20326"
     },
     {
       "path": "spec/fixtures/CF/cellis-cellref/row-wrap.xlsx",
-      "sha256": "a049d5767f24b805ba5c2511ea7ccc8f722fdba7e8045c3a07672fd0fd65faef",
+      "sha256": "6c515834220e4a2f1c7dbce8f896d50b366050aa96faf98634d5ad45f1e69dcd",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/CF/cellis-cellref/README.md §\"Two workbooks, and the reason is a product limit\" — the second workbook of that fixture, carrying FS-04 §5.1's row wrap at row 1 048 576. It is a separate file because FS-12 §5 caps a used range at 50 000 000 cells and a sheet holding both a cell at XFD and one at row 1 048 576 spans 17 179 869 184, which the engine refuses before FS-04 sees it. Nothing in it is meant to be refused. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
+      "evidence": "spec/fixtures/CF/cellis-cellref/README.md §\"Two workbooks, and the reason is a product limit\" — the second workbook of that fixture, carrying FS-04 §5.1's row wrap at row 1 048 576 in both directions: two blocks past the last row and two more, with their `@sqref` ranges stated out of order, past the first. It is a separate file because FS-12 §5 caps a used range at 50 000 000 cells and a sheet holding both a cell at XFD and one at row 1 048 576 spans 17 179 869 184, which the engine refuses before FS-04 sees it. Nothing in it is meant to be refused. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
       "excelBuild": "16.0.20326"
     },
     {

@@ -63,7 +63,7 @@ internal static class CfCellIs
 {
     /// <summary>FS-09 §3 detail for a rule §5.1 cannot evaluate at all (FS-04 Open 15).</summary>
     internal const string ArityDetail =
-        "a cellIs rule states no @operator, or fewer formula operands than its operator takes "
+        "a cellIs rule states no @operator, or a formula-operand count its operator does not take "
         + "(FS-04 §5.1, Open 15); the rule is not applied";
 
     /// <summary>FS-09 §3 detail for a computed operand (§5.1, FS-04 Scope's M4 row).</summary>
@@ -78,9 +78,18 @@ internal static class CfCellIs
     /// <returns>The operand W2501 quotes, or <see langword="null"/> when every one is admissible.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="rule"/> is null.</exception>
     /// <remarks>
-    /// <b>The first, and only the first.</b> §5.1 fixes W2501's cadence on this branch at once per
-    /// rule: "rule not applied" is a fact about the rule, settled before any cell is read, so a
-    /// rule stating two refused operands is one refusal with one cause to quote.
+    /// <para><b>The first, and only the first.</b> §5.1 fixes W2501's cadence on this branch at once
+    /// per rule: "rule not applied" is a fact about the rule, settled before any cell is read, so a
+    /// rule stating two refused operands is one refusal with one cause to quote.</para>
+    /// <para><b>Every operand, not only the ones the operator reads.</b> §5.1 states the operand
+    /// grammar over a <c>cellIs</c> rule's operands and does not scope it to the arity, so a
+    /// <c>&lt;formula&gt;</c> holding a function or a sheet-qualified reference is W2501's subject
+    /// wherever it sits. That can only matter on a rule whose count already fails
+    /// <see cref="IsApplicable"/> — a surplus operand is a refusal on its own terms (§5.1 reads "do
+    /// not pair" symmetrically), so there is no shape in which a <c>&lt;formula&gt;</c> is ignored
+    /// here and fatal there. What it decides is which of two true things the report says about a
+    /// doubly-broken rule, and §5.1 picks the computed operand: it is the more specific fact, the
+    /// actionable one, and the one M4's recalc front has to answer for.</para>
     /// </remarks>
     internal static CfOperand? RefusedOperand(CfRule rule)
     {
@@ -98,7 +107,7 @@ internal static class CfCellIs
     }
 
     /// <summary>
-    /// Whether §5.1 can evaluate the rule at all: it names an operator, states at least as many
+    /// Whether §5.1 can evaluate the rule at all: it names an operator, states exactly as many
     /// operands as that operator takes, and states no operand the grammar refuses.
     /// </summary>
     /// <param name="rule">The rule.</param>
@@ -114,16 +123,21 @@ internal static class CfCellIs
     /// <c>stopIfTrue</c> truncation — because a missing operand has no value that could be compared
     /// and inventing one (an empty string, a zero) would be this module deciding an Excel question
     /// nobody has measured.</para>
-    /// <para><b>A surplus operand is not a refusal.</b> §5.1's operator takes the first N in
-    /// document order, and §5 already gives a <c>&lt;formula&gt;</c> child no rule reads the same
-    /// disposition ("are IGNORED"). Open 15's probe covers the three-operand shape too.</para>
+    /// <para><b>Exactly, not at least — §5.1 reads "do not pair" symmetrically.</b> A rule stating
+    /// <em>more</em> operands than its operator takes is refused on the same terms as one stating
+    /// fewer. "The operator reads the first N and the rest are ignored" is the cheap reading and it
+    /// is an inference: §5.1 states an arity and nothing else about the count, and §5's "any
+    /// <c>&lt;formula&gt;</c> children … are IGNORED" is <b>not</b> authority for it, being scoped
+    /// "For types other than <c>cellIs</c> and <c>expression</c>". Open 15's probe lists the
+    /// three-<c>formula</c> shape as one of the four still to be measured, so painting on that
+    /// reading would be this module answering the question the row exists to ask.</para>
     /// </remarks>
     internal static bool IsApplicable(CfRule rule)
     {
         ArgumentNullException.ThrowIfNull(rule);
 
         return rule.Operator is CfOperator op
-            && rule.Operands.Count >= OperandCount(op)
+            && rule.Operands.Count == OperandCount(op)
             && RefusedOperand(rule) is null;
     }
 
@@ -148,11 +162,15 @@ internal static class CfCellIs
     /// modulo sheet bounds: <c>row' = ((row−1+Δr) mod 1048576) + 1</c>,
     /// <c>col' = ((col−1+Δc) mod 16384) + 1</c> (mod result non-negative)."</para>
     /// <para><b>The non-negative mod is the whole of why this is not one expression.</b> C#'s
-    /// <c>%</c> takes the sign of its left operand, so a reference above its anchor — the ordinary
-    /// case for a rule whose operand points at a header row — would land on a negative row without
-    /// the correction. The arithmetic runs in <see cref="long"/> so that an address outside the
-    /// grid, which <see cref="CellRef"/> is a plain struct and cannot forbid, wraps by this
-    /// section's rule instead of by <see cref="int"/> overflow.</para>
+    /// <c>%</c> takes the sign of its left operand, so <c>(part − 1 + Δ)</c> below zero would land
+    /// on row or column 0. It goes below zero when Δ is <em>negative</em> and the operand's part is
+    /// near 1 — not merely when the operand sits above its anchor, which at Δ ≥ 0 is fine. A
+    /// negative Δ needs an evaluated cell above or left of the anchor, and the anchor is the
+    /// <em>first</em> range's top-left, so it takes a multi-range <c>@sqref</c> whose first range is
+    /// below or right of a later one — which <c>CF/cellis-cellref</c> now carries. The arithmetic
+    /// runs in <see cref="long"/> so that an address outside the grid, which <see cref="CellRef"/>
+    /// is a plain struct and cannot forbid, wraps by this section's rule instead of by
+    /// <see cref="int"/> overflow.</para>
     /// </remarks>
     internal static CellRef Shift(CfOperand operand, CellRef anchor, CellRef cell)
     {

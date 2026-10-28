@@ -207,6 +207,57 @@ public sealed class CfEvaluatorRuleShapeTests
         Over(run, cellIs).Evaluate(A1.Parse("B2")).Matched.Count.ShouldBe(1);
     }
 
+    [Theory]
+    [InlineData(false, Features.F_CF_Cellis, CfCellIs.ArityDetail)]
+    [InlineData(true, Features.F_CF_CellisExpr, CfCellIs.ExpressionOperandDetail)]
+    public void A_surplus_operand_refuses_the_rule_and_says_which_of_the_two_facts_it_is(
+        bool computed,
+        string featureId,
+        string detail)
+    {
+        // §5.1 refuses a `cellIs` rule whose operator and operand count do not pair, in either
+        // direction, so a second operand on an `equal` rule is not applied whatever it holds — no
+        // match, no claim, and nothing painted. What the two shapes differ in is the report entry:
+        // a computed operand is W2501's subject wherever it sits, and §5.1 picks it over the count
+        // for a doubly-broken rule because it is the more specific and the more actionable fact.
+        //
+        // Pinned together because they used to disagree about more than the entry: while a surplus
+        // literal was ignored, the same rule with a function in the same position was dropped.
+        CfRunResult run = Run();
+        var report = new ReportBuilder(CfWarnings.Messages);
+        CfOperand second = computed
+            ? new CfOperand(CfOperandKind.Expression, null, "SUM(A1:A2)", null, null, false, false)
+            : new CfOperand(CfOperandKind.Number, 7, null, null, null, false, false);
+
+        CfRule surplus = At(1, Bars(run)[0] with
+        {
+            Type = CfRuleType.CellIs,
+            DataBar = null,
+            DxfId = 0,
+            Operator = CfOperator.Equal,
+            Operands = [new CfOperand(CfOperandKind.Number, 5, null, null, null, false, false), second],
+        });
+
+        var evaluator = CfEvaluator.Create(
+            run.Sheet with { ConditionalFormatting = [Block(surplus)] },
+            run.Styles,
+            report);
+
+        // B2 holds 5, so a rule that read only the first operand would match and claim here.
+        evaluator.Evaluate(A1.Parse("B2")).IsEmpty.ShouldBeTrue();
+
+        CompatibilityReport sealed_ = report.Build(Envelope());
+        sealed_.Features
+            .Where(entry => string.Equals(entry.Id, featureId, StringComparison.Ordinal))
+            .ToList()
+            .ShouldHaveSingleItem()
+            .Detail.ShouldBe(detail);
+
+        sealed_.Warnings.Count(static warning =>
+                string.Equals(warning.Code, CfWarnings.OperandNotLiteralOrCellRef, StringComparison.Ordinal))
+            .ShouldBe(computed ? 1 : 0);
+    }
+
     private static CfRunResult Run() => CfRun.Of(CfFixtureNames.PriorityStop);
 
     private static IReadOnlyList<CfRule> Bars(CfRunResult run) =>
@@ -239,14 +290,17 @@ public sealed class CfEvaluatorRuleShapeTests
     private static IReadOnlyList<(CfFacet Facet, int Priority)> Claims(CfResolvedFacets resolved) =>
         [.. resolved.Claims.Select(static claim => (claim.Facet, claim.Priority))];
 
-    private static IReadOnlyList<ReportWarning> Seal(ReportBuilder report) => report.Build(
-        new ReportEnvelope(
-            new EngineInfo("0.0.0", "1970-01-01"),
-            new InputInfo(new string('0', 64), 0, "input.xlsx"),
-            new System.Text.Json.Nodes.JsonObject(),
-            ReportMode.Diagnose,
-            PageCount: 0,
-            new FormulaReport(0, 0, RecalcMode.Off, null),
-            Timings.Zero,
-            TerminalCondition.None)).Warnings;
+    private static IReadOnlyList<ReportWarning> Seal(ReportBuilder report) => report.Build(Envelope()).Warnings;
+
+    /// <summary>The envelope these shape tests seal against — <c>Diagnose</c>, so FS-09 §3's
+    /// convert-mode filter drops nothing a rule recorded.</summary>
+    private static ReportEnvelope Envelope() => new(
+        new EngineInfo("0.0.0", "1970-01-01"),
+        new InputInfo(new string('0', 64), 0, "input.xlsx"),
+        new System.Text.Json.Nodes.JsonObject(),
+        ReportMode.Diagnose,
+        PageCount: 0,
+        new FormulaReport(0, 0, RecalcMode.Off, null),
+        Timings.Zero,
+        TerminalCondition.None);
 }

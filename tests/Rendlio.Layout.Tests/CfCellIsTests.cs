@@ -513,21 +513,47 @@ public sealed class CfCellIsTests
     }
 
     [Fact]
-    public void A_surplus_operand_is_ignored_rather_than_refusing_the_rule()
+    public void A_surplus_operand_refuses_the_rule_on_the_same_terms_as_a_missing_one()
     {
-        // §5.1: the operator takes the first N in document order. §5 already gives a <formula>
-        // child no rule reads the same disposition ("are IGNORED"), so a third operand on a
-        // `between` cannot quietly change which cells the rule matches.
+        // §5.1 reads "do not pair" symmetrically. "The operator takes the first N and the rest are
+        // ignored" is the cheap reading, and it is an inference: the section states an arity and
+        // nothing else about the count, and §5's "any <formula> children … are IGNORED" is scoped
+        // "For types other than cellIs and expression", so it is no authority here. Open 15's probe
+        // lists the three-formula shape as one of the four still to be measured — painting on the
+        // cheap reading would answer the question that row exists to ask.
         CfRule surplus = Rule(CfOperator.Between, Number(1), Number(5), Number(99));
 
-        CfCellIs.IsApplicable(surplus).ShouldBeTrue();
-        Match(surplus, new CellValue.Number(3)).ShouldBeTrue();
+        CfCellIs.IsApplicable(surplus).ShouldBeFalse();
+        Match(surplus, new CellValue.Number(3)).ShouldBeFalse();
         Match(surplus, new CellValue.Number(50)).ShouldBeFalse();
 
         CfRule single = Rule(CfOperator.Equal, Number(1), Number(2));
 
-        Match(single, new CellValue.Number(1)).ShouldBeTrue();
-        Match(single, new CellValue.Number(2)).ShouldBeFalse();
+        CfCellIs.IsApplicable(single).ShouldBeFalse();
+        Match(single, new CellValue.Number(1)).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void A_surplus_operand_answers_the_same_whether_it_is_a_literal_or_a_function()
+    {
+        // The shape that made the two dispositions visibly disagree while a surplus literal was
+        // ignored: `RefusedOperand` walks every operand, so a surplus *Expression* refused the rule
+        // while a surplus *literal* was applied — eighteen lines from a comment saying a surplus
+        // operand is not a refusal. Under the symmetric rule neither is applied, so a <formula> is
+        // never ignored in one shape and fatal in another.
+        CfRule literal = Rule(CfOperator.Equal, Number(5), Number(7));
+        CfRule function = Rule(CfOperator.Equal, Number(5), Expression("SUM(A1:A2)"));
+
+        CfCellIs.IsApplicable(literal).ShouldBeFalse();
+        CfCellIs.IsApplicable(function).ShouldBeFalse();
+        Match(literal, new CellValue.Number(5)).ShouldBeFalse();
+        Match(function, new CellValue.Number(5)).ShouldBeFalse();
+
+        // They differ only in which of two true things the report says. §5.1 picks the computed
+        // operand for a doubly-broken rule: the more specific fact, and the one M4 has to answer
+        // for. So the grammar refusal still has an operand to quote and the arity one does not.
+        CfCellIs.RefusedOperand(literal).ShouldBeNull();
+        CfCellIs.RefusedOperand(function).ShouldNotBeNull().Str.ShouldBe("SUM(A1:A2)");
     }
 
     [Fact]
