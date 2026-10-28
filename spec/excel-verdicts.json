@@ -130,6 +130,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/LAY/print-area-multi/input.xlsx",
+      "sha256": "17db2fcf6038d3a4f3c3d4aee0da622473c8ddccd82f785c1dd5438d0261cef0",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/print-area-multi/README.md §\"Excel verdict\" — one ordinary worksheet of three cells and a sheet-scoped `_xlnm.Print_Area` carrying a comma-separated union of two $-anchored rectangles, in CT_Workbook's own sequence position (definedNames after sheets). Observed opening in desktop Excel by a tools/fixture-verdicts probe run on the build named below, which is what makes the fixture's subject a name a spreadsheet could really contain; the expected rectangles come from FS-03 §4.1, not from Excel.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/LAY/row-heights/input.xlsx",
       "sha256": "eb07762162aefbd4fdfadada784c44de38adb3805f25c99b1f585eafdc4f8dbb",
       "verdict": "opens",
@@ -143,6 +151,14 @@
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/LAY/scale-clamp/README.md §Ground truth — three sheets state a pageSetup/@scale outside the 10-400 range Excel's own UI offers (500, 5, 500). CT_PageSetup/@scale is an xsd:unsignedInt with no facets, so the bytes stay schema-valid, and Excel 16.0.20326 opens the package with no repair prompt: the range is an application constraint, not a schema one.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/LAY/used-range-trim/input.xlsx",
+      "sha256": "210dad3cfd9e92087eb68bf22f5cca72b8ae1c85c816935b6c40b95a6a9264d7",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/used-range-trim/README.md §\"Excel verdict\" — one ordinary worksheet: a cols span with a @style, a row with @customFormat, inline strings (one of them empty), styled cells with no value, one mergeCells, and a styleSheet whose groups and CT_Border sides are both in sequence. Observed opening in desktop Excel by a tools/fixture-verdicts probe run on the build named below, which is what settles that the two constructs a reader would doubt — an empty <t/> inside an <is>, and a <c> element with a style and no value — really load, since those are what FS-03 §4.2(a) and §4.2(b) are asserted against; the expected rectangle comes from §4.2, not from Excel.",
       "excelBuild": "16.0.20326"
     },
     {

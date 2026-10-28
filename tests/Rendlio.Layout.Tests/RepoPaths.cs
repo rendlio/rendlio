@@ -31,6 +31,19 @@ internal static class RepoPaths
     internal static string Relative(string absolute) =>
         Path.GetRelativePath(Root, absolute).Replace(Path.DirectorySeparatorChar, '/');
 
+    /// <summary>Absolute path of a fixture directory named <c>AREA/name</c>.</summary>
+    /// <param name="areaAndName">The fixture id, forward-slashed.</param>
+    /// <returns>The absolute path.</returns>
+    internal static string Fixture(string areaAndName) =>
+        File("spec/fixtures/" + areaAndName);
+
+    /// <summary>Absolute path of one file inside a fixture directory.</summary>
+    /// <param name="areaAndName">The fixture id, forward-slashed.</param>
+    /// <param name="relative">The path within the fixture, forward-slashed.</param>
+    /// <returns>The absolute path.</returns>
+    internal static string FixtureFile(string areaAndName, string relative) =>
+        File("spec/fixtures/" + areaAndName + "/" + relative);
+
     /// <summary>Every <c>*.cs</c> under a repo-relative directory, build output excluded.</summary>
     internal static IEnumerable<string> Sources(string relativeDirectory)
     {

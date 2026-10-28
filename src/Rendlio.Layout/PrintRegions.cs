@@ -1,0 +1,523 @@
+using Rendlio.Model;
+using Rendlio.Report;
+
+namespace Rendlio.Layout;
+
+/// <summary>
+/// Which of FS-03 §4's rules produced a sheet's print rectangles — the one fact about them that
+/// their coordinates cannot state.
+/// </summary>
+/// <remarks>
+/// It is not decoration: §4.1's areas are <b>never trimmed</b> and §4.2's rectangle is trimmed on
+/// all four sides, so two runs that happen to agree on the coordinates still did different things,
+/// and only this says which. §6.1's print titles and §6.4's page order are both stated per area,
+/// so the child that paginates reads it too.
+/// </remarks>
+internal enum PrintRegionSource
+{
+    /// <summary>
+    /// Nothing is printed: a sheet with no significant cell (§4.2), or one this milestone does not
+    /// render at all (§4.3). The default, so a value that was never assigned means "no pages"
+    /// rather than a page of something.
+    /// </summary>
+    None,
+
+    /// <summary>
+    /// §4.1 — the sheet's <c>_xlnm.Print_Area</c>, clamped and otherwise verbatim. Several
+    /// rectangles is a union the name declared, each paginated separately in the order listed.
+    /// </summary>
+    PrintArea,
+
+    /// <summary>
+    /// §4.2 — one rectangle, the tight bounding box of the sheet's significant cells, trimmed on
+    /// all four sides. Also what §4.1's W3006 path falls back to.
+    /// </summary>
+    UsedRange,
+}
+
+/// <summary>
+/// What FS-03 §4 decides for one sheet: the ordered rectangles the pagination of §6 runs over, or
+/// none.
+/// </summary>
+/// <param name="Areas">
+/// The rectangles, in the order §4.1's name listed them — §6.4 concatenates their pages in this
+/// order, so it is part of the output and not an implementation detail. Exactly one entry for a
+/// §4.2 used range, and empty for a sheet that prints nothing.
+/// </param>
+/// <param name="Source">Which of §4's rules produced them.</param>
+internal sealed record SheetPrintRegions(IReadOnlyList<CellRange> Areas, PrintRegionSource Source)
+{
+    /// <summary>
+    /// A sheet that contributes no pages — §4.2's "no significant cells" and §4.3's chartsheet.
+    /// </summary>
+    internal static SheetPrintRegions None { get; } = new([], PrintRegionSource.None);
+
+    /// <summary>
+    /// Whether the sheet contributes pages — FS-09's <c>sheets[].printed</c> and FS-03 §13's
+    /// <see cref="SheetPageMap.Printed"/>.
+    /// </summary>
+    /// <remarks>
+    /// Derived rather than stored, so the two can never disagree. Every rectangle covers at least
+    /// one cell, so a non-empty <see cref="Areas"/> paginates to at least one page — including an
+    /// explicit area over an empty block, which §4.1 prints as blank pages on purpose.
+    /// </remarks>
+    internal bool Printed => Areas.Count > 0;
+}
+
+/// <summary>
+/// FS-03 §4 — "What gets printed": per sheet, the ordered list of print rectangles, decided before
+/// anything is paginated.
+/// </summary>
+/// <remarks>
+/// <para>
+/// A pure function of its arguments (FS-03 §1): no clock, no locale, no randomness, and the model
+/// is walked in its own stored order — rows ascending, cells ascending within a row, merges and
+/// print-area rectangles in document order — so the result is the same on every run and every host.
+/// </para>
+/// <para>
+/// <b>It takes the style table as an argument rather than reading it off the model.</b> §4.2(b) is
+/// stated over a resolved <c>@s</c>, and <c>WorkbookModel</c> does not carry a
+/// <see cref="StyleTable"/> yet — FS-01 §4.1 lists the member and the model omits it "until the
+/// styles front lands them", deliberately, rather than stubbing a type every consumer would then
+/// compile against. Passing it in is what lets this child land now and costs the caller one
+/// argument when it arrives.
+/// </para>
+/// </remarks>
+internal static class PrintRegions
+{
+    /// <summary>
+    /// The detail FS-09 §2 publishes beside every <c>F-LAY-chartsheet</c> occurrence (§4.3).
+    /// </summary>
+    /// <remarks>
+    /// One sentence for the whole conversion: <c>ReportBuilder</c> keeps the first non-null detail
+    /// of an aggregate, so a stage that varied the wording per sheet would publish whichever sheet
+    /// it happened to reach first. The sheet each occurrence is about travels as its location.
+    /// </remarks>
+    internal const string ChartsheetDetail =
+        "Chartsheet printing is not implemented at this milestone; the sheet contributes no pages.";
+
+    /// <summary>The detail beside a <c>F-LAY-print-area</c> occurrence that fell back (§4.1).</summary>
+    internal const string PrintAreaFallbackDetail =
+        "The sheet's print area could not be read; its used range was printed instead.";
+
+    /// <summary>
+    /// Decides what one sheet prints (§4.1, §4.2, §4.3).
+    /// </summary>
+    /// <param name="sheet">The sheet, as FS-10's selection handed it over.</param>
+    /// <param name="definedNames">
+    /// The workbook's defined names (<c>WorkbookModel.DefinedNames</c>). Resolved through
+    /// <see cref="PrintNames.For"/>, which is FS-01 §4.6's own reader — nothing here re-parses a
+    /// reference union.
+    /// </param>
+    /// <param name="styles">The workbook's style tables, for §4.2(b)'s fills and borders.</param>
+    /// <param name="facets">
+    /// §4.2(d)'s conditional-formatting contribution. Pass
+    /// <see cref="NoConditionalFormatFacets.Instance"/> until FS-04's evaluation is wired in.
+    /// </param>
+    /// <param name="report">The accumulator, written to at the moment each decision is made.</param>
+    /// <returns>The sheet's print rectangles, or <see cref="SheetPrintRegions.None"/>.</returns>
+    /// <exception cref="ArgumentNullException">Any argument is <see langword="null"/>.</exception>
+    internal static SheetPrintRegions For(
+        Sheet sheet,
+        IReadOnlyList<DefinedName> definedNames,
+        StyleTable styles,
+        IConditionalFormatFacets facets,
+        ReportBuilder report)
+    {
+        ArgumentNullException.ThrowIfNull(sheet);
+        ArgumentNullException.ThrowIfNull(definedNames);
+        ArgumentNullException.ThrowIfNull(styles);
+        ArgumentNullException.ThrowIfNull(facets);
+        ArgumentNullException.ThrowIfNull(report);
+
+        if (sheet.Kind != SheetKind.Worksheet)
+        {
+            return NotAWorksheet(sheet, report);
+        }
+
+        var names = PrintNames.For(definedNames, sheet.Index);
+
+        if (names.AreaUnresolved)
+        {
+            // §4.1: "Unresolvable/#REF!/malformed value → W3006, fall back to §4.2". Which of the
+            // two states the sheet is in is PrintNames' to say — FS-01 §4.6 carries the flag for
+            // exactly this — and only the {ref} hole is read back off the name list, because
+            // PrintNames carries the areas a name produced and not the text they came from.
+            report.Warn(
+                LayoutWarnings.PrintAreaInvalid,
+                WarningSeverity.Warn,
+                [DeclaredPrintAreaText(definedNames, sheet.Index)],
+                ReportLocation.ForSheet(sheet.Name));
+
+            // FS-03 states no status for this row, so it is FS-09 §3's definitions applied to what
+            // happened: the sheet still prints, over a rectangle the file did not ask for, and the
+            // detail says which — `approximated`. It changes no exit code (the warning above
+            // already reaches 1); what it changes is that F-LAY-print-area is not silent on a sheet
+            // where the print area decided something.
+            report.Add(
+                Features.F_LAY_PrintArea,
+                FeatureStatus.Approximated,
+                ReportLocation.ForSheet(sheet.Name),
+                PrintAreaFallbackDetail);
+        }
+        else if (names.Area.Count > 0)
+        {
+            return ExplicitAreas(sheet, names.Area, report);
+        }
+
+        return UsedRange(sheet, styles, facets, report);
+    }
+
+    /// <summary>§4.3 — a sheet of a kind this milestone puts no page in the document.</summary>
+    private static SheetPrintRegions NotAWorksheet(Sheet sheet, ReportBuilder report)
+    {
+        if (sheet.Kind == SheetKind.Chartsheet)
+        {
+            // §4.3's chartsheet is one full page of its chart at M1S. Until then it is present in
+            // the file and not rendered, which is FS-09 §3's `unsupported` exactly. FS-03's warning
+            // table has no row for it and a code invented here would be one no document states —
+            // the occurrence is the whole report entry, and honest flagging is what G1 asks of an
+            // M1S feature (FEATURE-REGISTRY-TOOLING §6.3).
+            report.Add(
+                Features.F_LAY_Chartsheet,
+                FeatureStatus.Unsupported,
+                ReportLocation.ForSheet(sheet.Name),
+                ChartsheetDetail);
+        }
+
+        // A dialog or macro sheet reaches this only out of contract: §4.3 takes the sheet list from
+        // FS-10, whose default is "all visible worksheets", and FS-01 §4.9 has already detected and
+        // reported the other two kinds (W1024). FS-03 states nothing about them, so nothing is
+        // stated here either — no second report entry, and no W3021, whose template is §4.2's claim
+        // about a worksheet's contents and not about a sheet that has no cells to have.
+        return SheetPrintRegions.None;
+    }
+
+    /// <summary>§4.1 — the sheet's own print area, clamped, in the order the name listed.</summary>
+    private static SheetPrintRegions ExplicitAreas(
+        Sheet sheet,
+        IReadOnlyList<NameArea> declared,
+        ReportBuilder report)
+    {
+        List<CellRange> areas = new(declared.Count);
+        foreach (NameArea area in declared)
+        {
+            // "Ranges are clamped to sheet limits (XFD / 1048576)." FS-01 §4.6 already applies the
+            // clamp when it builds a NameArea — a row range spans columns 1..16 384 and a column
+            // range rows 1..1 048 576 — so this is idempotent for every area a parse produces. It
+            // is here because §4.1 asks this module for it, and because a NameArea can also be
+            // constructed by a caller that is not the parser.
+            //
+            // Nothing else is done to them: "Explicit print areas are not trimmed", so an area over
+            // empty cells keeps its full extent and pages out blank, and a union that repeats or
+            // overlaps a rectangle keeps both — §4.1 paginates each separately.
+            CellRange clamped = Clamp(area.Range);
+            areas.Add(clamped);
+            report.Add(
+                Features.F_LAY_PrintArea,
+                FeatureStatus.Rendered,
+                ReportLocation.ForCell(sheet.Name, Describe(clamped)));
+        }
+
+        return new SheetPrintRegions(areas, PrintRegionSource.PrintArea);
+    }
+
+    /// <summary>§4.2 — the tight bounding rectangle of the sheet's significant cells.</summary>
+    private static SheetPrintRegions UsedRange(
+        Sheet sheet,
+        StyleTable styles,
+        IConditionalFormatFacets facets,
+        ReportBuilder report)
+    {
+        CellRange? bounds = SignificantBounds(sheet, styles);
+
+        // (d) "an evaluated CF rule (FS-04, from cached values) currently applies a fill, border,
+        // icon, or data bar to it". Empty at this milestone — see IConditionalFormatFacets, which
+        // also records why the emptiness is a fixed point rather than a gap.
+        Extend(ref bounds, facets.PaintedBounds(sheet));
+
+        // (e) "(M1S) a drawing anchor rectangle (FS-05) intersects it" — the no-op branch, and the
+        // place the branch goes. Nothing on the model can answer it yet: FS-01 §2.1 records that a
+        // sheet has drawings and carries no anchors, and the anchor → rectangle maths is FS-03 §14,
+        // which is M1S. When it lands, its bounds join this union exactly as (d)'s do; until then
+        // there is no rectangle to add rather than a rectangle being dropped.
+        if (bounds is not { } used)
+        {
+            // "No significant cells → the sheet emits zero pages, sheets[].printed=false, W3021."
+            report.Warn(
+                LayoutWarnings.SheetHasNoPrintableContent,
+                WarningSeverity.Info,
+                [sheet.Name],
+                ReportLocation.ForSheet(sheet.Name));
+            report.Add(
+                Features.F_LAY_UsedRange,
+                FeatureStatus.Rendered,
+                ReportLocation.ForSheet(sheet.Name));
+
+            return SheetPrintRegions.None;
+        }
+
+        // `rendered` in both arms: the trimming is faithful either way, and an empty sheet printing
+        // nothing is what the file says rather than a deviation from it. The warning above is what
+        // makes the skipped sheet visible; the status says the rule was applied as FS-03 states it.
+        report.Add(
+            Features.F_LAY_UsedRange,
+            FeatureStatus.Rendered,
+            ReportLocation.ForCell(sheet.Name, Describe(used)));
+
+        return new SheetPrintRegions([used], PrintRegionSource.UsedRange);
+    }
+
+    /// <summary>
+    /// The bounding rectangle of every cell significant under §4.2 (a), (b) and (c), or
+    /// <see langword="null"/> when the sheet has none.
+    /// </summary>
+    private static CellRange? SignificantBounds(Sheet sheet, StyleTable styles)
+    {
+        CellRange? bounds = null;
+
+        foreach (Row row in sheet.Rows)
+        {
+            foreach (Cell cell in row.Cells)
+            {
+                if (IsSignificant(cell, styles))
+                {
+                    Extend(ref bounds, new CellRange(cell.Ref, cell.Ref));
+                }
+            }
+        }
+
+        // (c) "it lies inside a merged range that contains a cell significant under (a) or (b)" —
+        // so the whole merged rectangle joins the union, which is how a merge anchored inside the
+        // data block but running past it extends the range. (d) and (e) are deliberately not part
+        // of the test: §4.2 names (a) and (b) and no more.
+        foreach (CellRange merge in sheet.Merges)
+        {
+            if (ContainsSignificant(sheet, styles, merge))
+            {
+                Extend(ref bounds, merge);
+            }
+        }
+
+        return bounds;
+    }
+
+    /// <summary>Whether any cell inside <paramref name="merge"/> is significant under (a) or (b).</summary>
+    /// <remarks>
+    /// Both walks start from a binary search rather than from the front of the list, because
+    /// FS-12 §5 admits 150 000 merged ranges on a sheet that may hold a million cells and a scan
+    /// from the front per merge would be quadratic on input the engine is required to survive.
+    /// FS-01 §4.1 states the two orderings this leans on — rows ascending by
+    /// <see cref="Row.Index1"/>, cells ascending by column — and §3 normalises a file that arrives
+    /// otherwise (W1030).
+    /// </remarks>
+    private static bool ContainsSignificant(Sheet sheet, StyleTable styles, CellRange merge)
+    {
+        for (int index = FirstAtOrAfter(sheet.Rows, merge.From.Row1, static row => row.Index1);
+            index < sheet.Rows.Count && sheet.Rows[index].Index1 <= merge.To.Row1;
+            index++)
+        {
+            IReadOnlyList<Cell> cells = sheet.Rows[index].Cells;
+            for (int at = FirstAtOrAfter(cells, merge.From.Col1, static cell => cell.Ref.Col1);
+                at < cells.Count && cells[at].Ref.Col1 <= merge.To.Col1;
+                at++)
+            {
+                if (IsSignificant(cells[at], styles))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>§4.2 (a) and (b) for one cell that exists in <c>sheetData</c>.</summary>
+    private static bool IsSignificant(Cell cell, StyleTable styles) =>
+        HasContent(cell.Value) || StatesPaintedStyle(cell, styles);
+
+    /// <summary>
+    /// §4.2(a): "it exists in <c>sheetData</c> with a cached value, inline string, or non-empty
+    /// rich text (whitespace-only counts)".
+    /// </summary>
+    private static bool HasContent(CellValue value) => value switch
+    {
+        // A cached value, however the cell came by it — a literal or a formula's cached result are
+        // the same fact to §4.2, which asks only whether one is there.
+        CellValue.Number or CellValue.Boolean or CellValue.Error => true,
+
+        // A shared string, an inline string or a formula's cached string, all of which reach the
+        // model as text (FS-01 §4.3). "Whitespace-only counts", so the test is for characters and
+        // not for content: only text with no characters at all fails it, which is what an empty
+        // `<t/>` and a shared-string entry of "" are.
+        CellValue.Text text => text.Value.Runs.Any(static run => run.Text.Length > 0),
+
+        // Blank — an empty `c` element, a shared-string index out of range (W1017), or a formula
+        // whose cached value is missing (§4.5 rule 3). (b) may still make the cell significant.
+        _ => false,
+    };
+
+    /// <summary>
+    /// §4.2(b): "its cell-level <c>@s</c> style resolves to fill patternType ≠ none, or any of its
+    /// four borders ≠ none (font-only or number-format-only styling does not count)".
+    /// </summary>
+    /// <remarks>
+    /// <b>The cell's own <c>@s</c>, and nothing else.</b> Not
+    /// <see cref="StyleTable.StyleIndexFor"/>, which would fall back to the row's <c>@s</c> and
+    /// then to the column's <c>@style</c> — §4.2's carve-out is normative and says so in its own
+    /// words: "Row/column default styles (<c>col/@style</c>, <c>row/@s</c> with
+    /// <c>customFormat</c>) do NOT make their cells significant — otherwise fully-styled columns
+    /// would explode the range". <see cref="Cell.XfIndex"/> is nullable precisely because FS-01
+    /// §6.2's <c>s(cell)</c> turns on presence, so "cell-level <c>@s</c>" is exactly a non-null one.
+    /// </remarks>
+    private static bool StatesPaintedStyle(Cell cell, StyleTable styles)
+    {
+        if (cell.XfIndex is not int xf)
+        {
+            return false;
+        }
+
+        CellFormat format = styles.Resolve(xf);
+        return StatesAFill(styles, format.FillId) || DrawsAnEdge(styles.ResolveBorder(format.BorderId));
+    }
+
+    /// <summary>Whether the fill an <c>xf</c>'s <c>@fillId</c> names makes its cell significant.</summary>
+    /// <remarks>
+    /// <para>
+    /// The range check is here rather than on <see cref="StyleTable"/>, which publishes
+    /// <see cref="StyleTable.Fills"/> as a list and a <see cref="StyleTable.TryResolveBorder"/> for
+    /// borders but no counterpart for fills. An id past the table names no <c>fills/fill</c> record,
+    /// and the reading taken is the one the model itself takes for the sibling tables — the record
+    /// that states nothing, <see cref="Fill.None"/>. FS-01 §6.5 gives that case no warning code
+    /// (the same silence §6.2 leaves for a style index past <c>cellXfs</c>), and it is the
+    /// conservative side of §4.2(b): a cell whose only claim to significance is a fill slot that
+    /// does not exist does not extend the printed range.
+    /// </para>
+    /// <para>
+    /// <b>FS-03 OPEN-16 — a <c>gradientFill</c>.</b> §4.2(b) is stated over <c>patternType</c> and a
+    /// gradient states none, so the section neither includes nor excludes one; the reading
+    /// implemented is that a fill which paints something makes its cell significant. For a
+    /// <c>patternFill</c> that is §4.2(b) verbatim — FS-01 §6.5 gives every pattern but
+    /// <c>none</c> an <see cref="Fill.M1Solid"/> and gives <c>none</c> nothing — and for a gradient
+    /// it keeps the cell whose colour would otherwise be trimmed away. Both directions are wrong
+    /// for some file and only one of them loses paint. The row's discovery task is in FS-03's
+    /// Open-decisions table.
+    /// </para>
+    /// </remarks>
+    private static bool StatesAFill(StyleTable styles, int fillId)
+    {
+        if (fillId < 0 || fillId >= styles.Fills.Count)
+        {
+            return false;
+        }
+
+        return styles.Fills[fillId] switch
+        {
+            Fill.Pattern pattern => pattern.Type != PatternType.None,
+            Fill.Gradient gradient => gradient.M1Solid is not null,
+            _ => false,
+        };
+    }
+
+    /// <summary>Whether a border record draws any of §4.2(b)'s <b>four</b> edges.</summary>
+    /// <remarks>
+    /// Not <see cref="BorderRecord.IsDrawn"/>, which counts the diagonal as a fifth side. §4.2(b)
+    /// says "any of its four borders", and the difference is a real cell: one carrying nothing but
+    /// a diagonal stroke is not significant under this rule.
+    /// </remarks>
+    private static bool DrawsAnEdge(BorderRecord border) =>
+        border.Left.IsDrawn || border.Right.IsDrawn || border.Top.IsDrawn || border.Bottom.IsDrawn;
+
+    /// <summary>
+    /// The text of the sheet-scoped <c>_xlnm.Print_Area</c>, for W3006's <c>{ref}</c> hole.
+    /// </summary>
+    /// <remarks>
+    /// The same rule <see cref="PrintNames.For"/> selects the name by — sheet-scoped, matched on
+    /// <c>@localSheetId</c>, first in document order — because it has to be the same name the flag
+    /// was raised about. The empty string is unreachable from the one call site: it asks only when
+    /// <see cref="PrintNames.AreaUnresolved"/> is true, which is true only when that very name is
+    /// on the list.
+    /// </remarks>
+    private static string DeclaredPrintAreaText(IReadOnlyList<DefinedName> names, int sheetIndex)
+    {
+        foreach (DefinedName name in names)
+        {
+            if (name.LocalSheetId == sheetIndex
+                && string.Equals(name.Name, DefinedName.PrintArea, StringComparison.Ordinal))
+            {
+                return name.Text;
+            }
+        }
+
+        return string.Empty;
+    }
+
+    /// <summary>§4.1's clamp: every corner inside the sheet's addressable range.</summary>
+    private static CellRange Clamp(CellRange range) => new(
+        new CellRef(
+            Math.Clamp(range.From.Row1, 1, CellRef.MaxRow),
+            Math.Clamp(range.From.Col1, 1, CellRef.MaxColumn)),
+        new CellRef(
+            Math.Clamp(range.To.Row1, 1, CellRef.MaxRow),
+            Math.Clamp(range.To.Col1, 1, CellRef.MaxColumn)));
+
+    /// <summary>Unions one rectangle into a running bounding box.</summary>
+    /// <remarks>
+    /// Both operands carry ordered corners — FS-01 §4.6 and §4.7 order theirs, a single cell is
+    /// trivially ordered, and <see cref="IConditionalFormatFacets.PaintedBounds"/> is declared to
+    /// return a bounding rectangle — so the union is a min of the tops and a max of the bottoms
+    /// rather than a sort. Normalising here instead would hide a provider that answered with a
+    /// rectangle inside out.
+    /// </remarks>
+    private static void Extend(ref CellRange? bounds, CellRange? addition)
+    {
+        if (addition is not { } add)
+        {
+            return;
+        }
+
+        bounds = bounds is not { } current
+            ? add
+            : new CellRange(
+                new CellRef(
+                    Math.Min(current.From.Row1, add.From.Row1),
+                    Math.Min(current.From.Col1, add.From.Col1)),
+                new CellRef(
+                    Math.Max(current.To.Row1, add.To.Row1),
+                    Math.Max(current.To.Col1, add.To.Col1)));
+    }
+
+    /// <summary>A rectangle as FS-09 §2's <c>ref</c> — <c>B7</c> for one cell, <c>A1:C30</c> otherwise.</summary>
+    private static string Describe(CellRange range) => range.From == range.To
+        ? range.From.ToA1()
+        : range.From.ToA1() + ":" + range.To.ToA1();
+
+    /// <summary>
+    /// The index of the first item whose key is at or after <paramref name="key"/>, or the list's
+    /// length when there is none.
+    /// </summary>
+    /// <remarks>
+    /// A plain binary search over an ascending key. <see cref="IReadOnlyList{T}"/> carries none of
+    /// its own, and the two lists this runs over are the model's — copying them into a
+    /// <see cref="List{T}"/> per merge to borrow one would cost more than the scan it replaces.
+    /// </remarks>
+    private static int FirstAtOrAfter<T>(IReadOnlyList<T> items, int key, Func<T, int> keyOf)
+    {
+        int low = 0;
+        int high = items.Count;
+        while (low < high)
+        {
+            int middle = low + ((high - low) / 2);
+            if (keyOf(items[middle]) < key)
+            {
+                low = middle + 1;
+            }
+            else
+            {
+                high = middle;
+            }
+        }
+
+        return low;
+    }
+}

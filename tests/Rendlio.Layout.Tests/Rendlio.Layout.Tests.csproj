@@ -37,6 +37,16 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The LAY fixture workbooks are raw OPC packages, and the raw ZIP writer that builds every
+         other generated fixture in the tree belongs to Rendlio.Harness — which deliberately
+         references no engine project, so a fixture's bytes cannot follow the code under test.
+         Compiled in by source rather than referenced because the harness is a test project of its
+         own: the same reason and the same pattern as tests/Rendlio.Text.Tests and
+         tests/Rendlio.Ooxml.Tests. -->
+    <Compile Include="..\Rendlio.Harness\ZipBuilder.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\Rendlio.Layout\Rendlio.Layout.csproj" />
     <!-- The CF fixtures are workbooks, and FS-04 §3 evaluates the model FS-01 §3 produces — so
          the expectations have to read the committed bytes through the real parse rather than
