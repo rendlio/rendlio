@@ -214,41 +214,37 @@ internal static class CfCellIs
             return false;
         }
 
-        return op switch
+        // Every operand the operator takes is resolved BEFORE any of them is compared, and one
+        // that cannot be refuses the whole rule for this cell. §5.1's cell-reference paragraph
+        // says "Error → rule does not match C" — about the rule, not about the leg the operand
+        // sits in — so resolving lazily and letting a failed leg fall into the comparison would
+        // make `notBetween` over an error-valued bound come back *true* by negation, which is the
+        // opposite of what the section says. The same no-match answer covers an operand whose
+        // payload does not match its kind, which the parse front cannot produce and a hand-built
+        // record can.
+        if (Resolve(rule.Operands[0], rule, cell, values) is not CfComparand first)
         {
-            // §5.1: "between: matches when a ≥ op1 AND a ≤ op2 (no operand swap — see Open 2)".
-            // Two legs, each its own cmp(a, b), so each coerces a blank cell by *its* operand's
-            // class and each answers the mixed-class row on its own. That is also what produces
-            // the table's between→false / notBetween→true for a mixed pair, with no separate case.
-            CfOperator.Between => Between(rule, value, cell, values),
-            CfOperator.NotBetween => !Between(rule, value, cell, values),
-            _ => Leg(op, rule, value, cell, values, rule.Operands[0]),
-        };
-    }
-
-    /// <summary>§5.1's <c>between</c>, which <c>notBetween</c> negates exactly.</summary>
-    private static bool Between(CfRule rule, CellValue value, CellRef cell, CfSheetValues values) =>
-        Leg(CfOperator.GreaterThanOrEqual, rule, value, cell, values, rule.Operands[0])
-        && Leg(CfOperator.LessThanOrEqual, rule, value, cell, values, rule.Operands[1]);
-
-    /// <summary>One <c>cmp(a, b)</c>: the cell coerced by this operand's class, then compared.</summary>
-    private static bool Leg(
-        CfOperator op,
-        CfRule rule,
-        CellValue value,
-        CellRef cell,
-        CfSheetValues values,
-        CfOperand operand)
-    {
-        if (Resolve(operand, rule, cell, values) is not CfComparand right)
-        {
-            // §5.1's cell-reference paragraph: "Error → the rule does not match C". The same
-            // no-match answer covers an operand whose payload does not match its kind, which the
-            // parse front cannot produce and a hand-built record can.
             return false;
         }
 
-        return Compare(op, Coerce(value, right.Class), right);
+        if (op is not (CfOperator.Between or CfOperator.NotBetween))
+        {
+            return Compare(op, Coerce(value, first.Class), first);
+        }
+
+        if (Resolve(rule.Operands[1], rule, cell, values) is not CfComparand second)
+        {
+            return false;
+        }
+
+        // §5.1: "between: matches when a ≥ op1 AND a ≤ op2 (no operand swap — see Open 2)". Two
+        // legs, each its own cmp(a, b), so each coerces a blank cell by *its* operand's class and
+        // each answers the mixed-class row on its own — which is also what produces the table's
+        // between→false / notBetween→true for a mixed pair, with no separate case.
+        bool between = Compare(CfOperator.GreaterThanOrEqual, Coerce(value, first.Class), first)
+            && Compare(CfOperator.LessThanOrEqual, Coerce(value, second.Class), second);
+
+        return op == CfOperator.Between ? between : !between;
     }
 
     /// <summary>
