@@ -17,6 +17,7 @@ namespace Rendlio.Layout.Tests;
 public sealed class Fs04FixtureWiringTests
 {
     private const string Fs04 = "docs/FS/FS-04-conditional-formatting.md";
+    private const string IconsReadme = "spec/icons/README.md";
     private const string Registry = "spec/features.yaml";
 
     [Theory]
@@ -150,6 +151,37 @@ public sealed class Fs04FixtureWiringTests
     }
 
     [Fact]
+    public void FS_04s_open_decision_15_records_that_5_10s_artwork_is_the_assets_own()
+    {
+        // §5.10 makes `spec/icons/cf-icons.json` normative for geometry and states no shape for any
+        // of its ids and no colour anywhere, so the committed glyphs are original artwork read off
+        // each id's name rather than a reading of anything Excel draws. That gap is the row's whole
+        // subject: without it the asset would be tacitly claiming a fidelity nothing has measured,
+        // which is the "never guess Excel behaviour" rule in its quietest form.
+        OpenRow(15).ShouldContain("spec/icons/cf-icons.json", Case.Sensitive);
+        OpenRow(15).ShouldContain("clean room", Case.Sensitive);
+    }
+
+    [Fact]
+    public void The_glyph_rows_number_is_the_one_every_document_citing_it_prints()
+    {
+        // That row has been renumbered twice already, both times because two branches off one base
+        // each picked "the next number" and git merged both rows with no conflict — after which the
+        // pins above began reading the other branch's question. The row above catches the collision;
+        // this one catches its aftermath, which is the half a renumber misses: §5.10's prose and
+        // `spec/icons/README.md` cite the number twice over, and a citation left behind points a
+        // reader at somebody else's open question while every other assertion here stays green.
+        // Both sides are read out of the documents, so the next renumber passes and only a
+        // half-finished one reddens.
+        int inFs = CitedNumber(LayoutRepoPaths.Doc(Fs04), "the oracle rig is **Open ");
+        int[] inReadme = [.. CitedNumbers(LayoutRepoPaths.Doc(IconsReadme), "OPEN-")];
+
+        inReadme.Length.ShouldBe(2, $"{IconsReadme} cites the row twice — its provenance and its palette");
+        inReadme.ShouldAllBe(number => number == inFs);
+        OpenRow(inFs).ShouldContain("spec/icons/cf-icons.json", Case.Sensitive);
+    }
+
+    [Fact]
     public void Every_open_decision_row_of_FS_04_carries_a_number_no_other_row_carries()
     {
         // Two branches off one base both pick "the next number" and git merges both rows with no
@@ -165,6 +197,40 @@ public sealed class Fs04FixtureWiringTests
 
         ids.ShouldBeUnique();
         ids.Length.ShouldBe(15);
+    }
+
+    /// <summary>The single open-decision number a document cites after a marker.</summary>
+    /// <param name="document">The document's text.</param>
+    /// <param name="marker">The words the number follows.</param>
+    /// <returns>The number cited.</returns>
+    private static int CitedNumber(string document, string marker)
+    {
+        int[] numbers = [.. CitedNumbers(document, marker)];
+
+        numbers.Length.ShouldBe(1, $"'{marker}' should be written exactly once, and carry the row's number");
+        return numbers[0];
+    }
+
+    /// <summary>Every open-decision number a document cites after a marker, in reading order.</summary>
+    /// <param name="document">The document's text.</param>
+    /// <param name="marker">The words each number follows.</param>
+    /// <returns>The numbers cited.</returns>
+    private static IEnumerable<int> CitedNumbers(string document, string marker)
+    {
+        for (int at = document.IndexOf(marker, StringComparison.Ordinal);
+            at >= 0;
+            at = document.IndexOf(marker, at + marker.Length, StringComparison.Ordinal))
+        {
+            int start = at + marker.Length;
+            int end = start;
+            while (end < document.Length && char.IsAsciiDigit(document[end]))
+            {
+                end++;
+            }
+
+            end.ShouldBeGreaterThan(start, $"'{marker}' is written without a row number after it");
+            yield return int.Parse(document[start..end], CultureInfo.InvariantCulture);
+        }
     }
 
     /// <summary>The open-decisions row with a given number.</summary>
