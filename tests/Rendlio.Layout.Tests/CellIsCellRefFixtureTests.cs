@@ -120,20 +120,17 @@ public sealed class CellIsCellRefFixtureTests
     }
 
     [Theory]
-    [InlineData("W1", 8, true, "the anchor's own Δ 0, so A1 — which holds 444")]
-    [InlineData("V1", 8, true, "one column LEFT of the anchor, so A1 wraps back to XFD1 and holds 333")]
-    [InlineData("Y1", 9, true, "the control's own Δ 0, also A1")]
-    public void A_negative_column_delta_wraps_to_the_last_column(
-        string reference,
-        int priority,
-        bool matched,
-        string why)
+    [InlineData("W1", 8, "the anchor's own Δ 0, so A1 — which holds 444")]
+    [InlineData("V1", 8, "one column LEFT of the anchor, so A1 wraps back to XFD1 and holds 333")]
+    [InlineData("Y1", 9, "the control's own Δ 0, also A1")]
+    public void A_negative_column_delta_wraps_to_the_last_column(string reference, int priority, string why)
     {
         // §5.1's "(mod result non-negative)", reached from a workbook. The sqref of both blocks is
         // written backwards — `W1 V1` — and §5.1 anchors on "the top-left cell of the FIRST range",
         // which §1 makes a list nothing sorts. So V1 evaluates at Δc −1, the relative A1 operand
-        // addresses column 0, and only the non-negative correction turns that into XFD.
-        Run().MatchedPriorities(reference).ShouldBe(matched ? [priority] : [], customMessage: why);
+        // addresses column 0, and only the non-negative correction turns that into XFD. The cell
+        // that must NOT match is X1, which has its own Fact below.
+        Run().MatchedPriorities(reference).ShouldBe([priority], customMessage: why);
     }
 
     [Fact]
