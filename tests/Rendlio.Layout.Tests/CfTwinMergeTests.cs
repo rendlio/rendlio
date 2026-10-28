@@ -540,9 +540,13 @@ public sealed class CfTwinMergeTests
         // the merge stands in for it with nothing rather than with a colour.
         merged.NegativeBorderColor.ShouldBeNull();
 
-        // The unmatchable twin, both of its reports, and no more of either code.
+        // The unmatchable twin and both of its reports. W2501's count is three, not one: the merge
+        // raises exactly one — the unmatchable twin's unread content — and §5.1 raises two more,
+        // because this fixture's nine cellIs rules include a function call and a sheet-qualified
+        // reference, both CfOperandKind.Expression, which CfRuleCollection refuses whole-rule. Both
+        // codes stay pinned to an exact count, so neither path can start over-reporting unnoticed.
         run.Count(CfWarnings.UnmatchableTwin).ShouldBe(1);
-        run.Count(CfWarnings.OperandNotLiteralOrCellRef).ShouldBe(1);
+        run.Count(CfWarnings.OperandNotLiteralOrCellRef).ShouldBe(3);
         run.Warning(CfWarnings.UnmatchableTwin).Message.ShouldContain(
             "no classic rule states this id",
             Case.Sensitive);
