@@ -56,11 +56,36 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- FS-04 §5.10's normative glyph asset. Embedded rather than copied beside the assembly for
+         the reason FS-00 §3 R3 gives: no stage between PARSE and EMIT performs I/O, so an asset the
+         paint side reads at render time cannot be a file. Embedding also removes path resolution
+         entirely — there is no icons-directory option, no probing order and no deployment in which
+         the glyphs are missing or have been edited.
+
+         Included from spec/ rather than copied into this project because FS-04 §5.10 names
+         `spec/icons/cf-icons.json` as the normative artefact: a copy under src/ would be a second
+         one, and the copy that drifts is always the one nobody is looking at.
+
+         LogicalName is stated rather than left to the SDK's default. For a file outside the project
+         cone that default is derived from the link path, which is exactly the kind of thing an
+         unrelated directory move would change silently; CfIcons.ResourceName and
+         CfIconAssetTests both spell this string out, so a rename is a red build. -->
+    <EmbeddedResource Include="..\..\spec\icons\cf-icons.json"
+                      LogicalName="Rendlio.Layout.cf-icons.json" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- LayoutConstants is internal and stays internal: every value in it is provisional under an
          FS-03 OPEN-n row, and a provisional number on a public surface is a number that cannot
          move without being a breaking change. Its only consumers are the sibling FS-03 children
          inside this assembly. The grant is what lets the values be pinned against the FS text
-         that states them — the same reason and the same shape as src/Rendlio.Text. -->
+         that states them — the same reason and the same shape as src/Rendlio.Text.
+
+         The FS-04 §5.10 asset loader is internal for the same reason: its consumer is this
+         assembly's own CF paint pass (FS-00 §4 puts "CF paint" in Rendlio.Layout) and FS-14 owns
+         the public surface. The grant is what lets the loader's refusals be pinned — a malformed
+         asset must fail loudly at the parse, and there is no public path to a rejected path
+         string. -->
     <InternalsVisibleTo Include="Rendlio.Layout.Tests" />
   </ItemGroup>
 

@@ -52,6 +52,10 @@
          the fixture's input can be read the way the engine will read it, rather than re-implemented
          here from the XML. -->
     <ProjectReference Include="..\..\src\Rendlio.Ooxml\Rendlio.Ooxml.csproj" />
+    <!-- The asset's paths are IrPathSeg lists and its layers become IrFillPathOps, so the tests
+         that hold them to FS-08 §3.1 need the IR's own validator rather than a second opinion
+         about the same grammar. -->
+    <ProjectReference Include="..\..\src\Rendlio.Ir\Rendlio.Ir.csproj" />
   </ItemGroup>
 
 </Project>
