@@ -85,17 +85,6 @@ internal sealed record SheetPrintRegions(IReadOnlyList<CellRange> Areas, PrintRe
 /// </remarks>
 internal static class PrintRegions
 {
-    /// <summary>
-    /// The detail FS-09 §2 publishes beside every <c>F-LAY-chartsheet</c> occurrence (§4.3).
-    /// </summary>
-    /// <remarks>
-    /// One sentence for the whole conversion: <c>ReportBuilder</c> keeps the first non-null detail
-    /// of an aggregate, so a stage that varied the wording per sheet would publish whichever sheet
-    /// it happened to reach first. The sheet each occurrence is about travels as its location.
-    /// </remarks>
-    internal const string ChartsheetDetail =
-        "Chartsheet printing is not implemented at this milestone; the sheet contributes no pages.";
-
     /// <summary>The detail beside a <c>F-LAY-print-area</c> occurrence that fell back (§4.1).</summary>
     internal const string PrintAreaFallbackDetail =
         "The sheet's print area could not be read; its used range was printed instead.";
@@ -132,7 +121,24 @@ internal static class PrintRegions
 
         if (sheet.Kind != SheetKind.Worksheet)
         {
-            return NotAWorksheet(sheet, report);
+            // §4.3 at M1. A chartsheet's one full page of chart is M1S, so it contributes none
+            // here; a dialog or macro sheet reaches this only out of contract, because §4.3 takes
+            // the sheet list from FS-10 and its default is "all visible worksheets". Zero pages and
+            // `printed=false` is the whole of §4's answer for all three kinds.
+            //
+            // Nothing is reported, deliberately. FS-01 §4.9 owns the flag for every one of the
+            // three and has already raised it against this very selection — Rendlio.Ooxml's
+            // UnrenderedSheets records (F-LAY-chartsheet, unsupported) at ReportLocation.ForSheet
+            // for a chartsheet that is IN the print selection, which is exactly the set of
+            // chartsheets that reach this method. A second occurrence under the same id, status and
+            // location would not be additive: ReportBuilder's feature accumulator does not dedupe,
+            // so the sheet would publish `"count": 2` naming itself twice, and a detail written
+            // here would be dropped anyway because the first non-null one wins and the parse stage
+            // records first. §4.3's honest flag for G1 criterion 2 is that occurrence.
+            //
+            // No W3021 either: its template is §4.2's claim about a worksheet's contents, not about
+            // a sheet that has no cells to have.
+            return SheetPrintRegions.None;
         }
 
         var names = PrintNames.For(definedNames, sheet.Index);
@@ -168,31 +174,6 @@ internal static class PrintRegions
         return UsedRange(sheet, styles, facets, report);
     }
 
-    /// <summary>§4.3 — a sheet of a kind this milestone puts no page in the document.</summary>
-    private static SheetPrintRegions NotAWorksheet(Sheet sheet, ReportBuilder report)
-    {
-        if (sheet.Kind == SheetKind.Chartsheet)
-        {
-            // §4.3's chartsheet is one full page of its chart at M1S. Until then it is present in
-            // the file and not rendered, which is FS-09 §3's `unsupported` exactly. FS-03's warning
-            // table has no row for it and a code invented here would be one no document states —
-            // the occurrence is the whole report entry, and honest flagging is what G1 asks of an
-            // M1S feature (FEATURE-REGISTRY-TOOLING §6.3).
-            report.Add(
-                Features.F_LAY_Chartsheet,
-                FeatureStatus.Unsupported,
-                ReportLocation.ForSheet(sheet.Name),
-                ChartsheetDetail);
-        }
-
-        // A dialog or macro sheet reaches this only out of contract: §4.3 takes the sheet list from
-        // FS-10, whose default is "all visible worksheets", and FS-01 §4.9 has already detected and
-        // reported the other two kinds (W1024). FS-03 states nothing about them, so nothing is
-        // stated here either — no second report entry, and no W3021, whose template is §4.2's claim
-        // about a worksheet's contents and not about a sheet that has no cells to have.
-        return SheetPrintRegions.None;
-    }
-
     /// <summary>§4.1 — the sheet's own print area, clamped, in the order the name listed.</summary>
     private static SheetPrintRegions ExplicitAreas(
         Sheet sheet,
@@ -211,6 +192,15 @@ internal static class PrintRegions
             // Nothing else is done to them: "Explicit print areas are not trimmed", so an area over
             // empty cells keeps its full extent and pages out blank, and a union that repeats or
             // overlaps a rectangle keeps both — §4.1 paginates each separately.
+            //
+            // FS-03 OPEN-17 — NameArea.Sheet is not read. FS-01 §4.6 parses the sheet qualifier and
+            // declines to match it ("resolution belongs to the module that consumes the name",
+            // DefinedName's own doc comment), and this is that module; §4.1 selects the name by
+            // @localSheetId and states nothing about a ref that then names a different sheet. The
+            // reading implemented is that the qualifier is ignored, so 'Other'!$A$1:$B$2 on this
+            // sheet's Print_Area is applied to this sheet's grid — which prints something rather
+            // than nothing, and is the only arm that needs no rule §4.1 does not state. The row's
+            // discovery task is in FS-03's Open-decisions table.
             CellRange clamped = Clamp(area.Range);
             areas.Add(clamped);
             report.Add(
@@ -340,6 +330,16 @@ internal static class PrintRegions
     /// §4.2(a): "it exists in <c>sheetData</c> with a cached value, inline string, or non-empty
     /// rich text (whitespace-only counts)".
     /// </summary>
+    /// <remarks>
+    /// <b>FS-03 OPEN-18 — a cached <em>empty</em> string.</b> §4.2(a) is three items and hangs
+    /// "non-empty" on the third, so a cached value with no characters is inside the first item's
+    /// words and outside the third's. The model cannot separate them — <c>CellValue.Text</c> is
+    /// what a shared string, an inline string and a formula's cached string all reach it as (FS-01
+    /// §4.3) — so one reading has to cover all three, and the one implemented applies "non-empty"
+    /// to every text cell. It decides a case real producers write constantly:
+    /// <c>=IF(A1="","",…)</c> caches <c>t="str"</c> with an empty <c>&lt;v&gt;</c>. The row's
+    /// discovery task is in FS-03's Open-decisions table.
+    /// </remarks>
     private static bool HasContent(CellValue value) => value switch
     {
         // A cached value, however the cell came by it — a literal or a formula's cached result are
@@ -349,7 +349,7 @@ internal static class PrintRegions
         // A shared string, an inline string or a formula's cached string, all of which reach the
         // model as text (FS-01 §4.3). "Whitespace-only counts", so the test is for characters and
         // not for content: only text with no characters at all fails it, which is what an empty
-        // `<t/>` and a shared-string entry of "" are.
+        // `<t/>` and a shared-string entry of "" are — OPEN-18 above.
         CellValue.Text text => text.Value.Runs.Any(static run => run.Text.Length > 0),
 
         // Blank — an empty `c` element, a shared-string index out of range (W1017), or a formula
