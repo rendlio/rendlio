@@ -97,6 +97,13 @@ public sealed class LayoutSeamRecordTests
         // without compiler-generated equality has. And narrowing cannot make this census vacuous —
         // a filter that matched nothing would leave `published` empty against a Records table that
         // is not, and fail here naming all thirteen.
+        //
+        // A static class is one of the shapes the filter drops, and §4's LayoutWarnings — the
+        // module's published warning table (FS-09 §6) — is one of them rather than a name in
+        // `excluded`: the sweep constructs an instance, perturbs one member and compares, and a
+        // type with no instance has none of that to answer. It is not thereby unpinned. Its rows
+        // are checked against FS-03's own markdown by Fs03WarningTableTests, which is the gate an
+        // entry in `excluded` would have quietly replaced with nothing.
         string[] excluded = [nameof(LayoutResult), nameof(RenderOptions)];
 
         string[] published =
