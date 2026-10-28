@@ -1,3 +1,4 @@
+using System.Reflection;
 using Rendlio.Layout;
 using Rendlio.Ooxml;
 using Rendlio.Report;
@@ -266,6 +267,82 @@ public sealed class ConversionEngineTests
 
         EngineWarnings.Messages.Contains("W0000").ShouldBeFalse(
             "a table that answered yes to everything would make the assertions above vacuous.");
+    }
+
+    [Fact]
+    public void Every_warning_code_a_module_declares_is_one_the_composed_table_can_spell()
+    {
+        // EngineWarnings' own remarks state the rule — a module that gains a table joins that
+        // expression in the same change — and until this test nothing enforced it. It has now been
+        // missed twice: FS-03's table, and FS-04's W25xx, which shipped complete and was composed
+        // only into a test helper of its own (Rendlio.Layout.Tests.CfRun). Both compiled, and both
+        // left every module's own suite green, because a module's tests build a ReportBuilder over
+        // that module's own table. What fails is the first Warn on a run that reached the stage —
+        // the one place FS-12 §10.4 does not allow a warning to be lost. The test above pins the
+        // codes two named modules raise; this one censuses the modules instead, so a table added
+        // tomorrow and left out fails on the day it is added rather than the day it first warns.
+        //
+        // The sweep is over the module assemblies beside the test binary — exactly the set
+        // Rendlio.Engine references — and over `public const string` fields shaped like a code,
+        // which is how every module in the tree declares one. Keying on the constants rather than
+        // on the tables is deliberate: FS-02 declares its codes in Rendlio.NumberFormats while
+        // NumberFormatMessages builds its table in Rendlio.Ooxml, so a census of table-owning
+        // types alone would skip that range without saying so.
+        var declared = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        var swept = new List<string>();
+        string self = typeof(ConversionEngineTests).Assembly.GetName().Name ?? string.Empty;
+
+        foreach (string path in Directory
+            .EnumerateFiles(AppContext.BaseDirectory, "Rendlio.*.dll")
+            .OrderBy(static path => path, StringComparer.Ordinal))
+        {
+            var module = Assembly.LoadFrom(path);
+            string name = module.GetName().Name ?? string.Empty;
+
+            if (string.Equals(name, self, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            swept.Add(name);
+
+            foreach (Type type in module.GetExportedTypes())
+            {
+                foreach (FieldInfo field in type.GetFields(BindingFlags.Public | BindingFlags.Static))
+                {
+                    if (!field.IsLiteral
+                        || field.FieldType != typeof(string)
+                        || field.GetRawConstantValue() is not string code
+                        || !WarningMessageTable.CodePattern().IsMatch(code))
+                    {
+                        continue;
+                    }
+
+                    declared[code] = $"{name}.{type.Name}.{field.Name}";
+                }
+            }
+        }
+
+        // A sweep that reached nothing would satisfy the census below having asserted nothing, so
+        // the modules that publish a range today are named, and the count is floored.
+        foreach (string module in
+            new[] { "Rendlio.Layout", "Rendlio.NumberFormats", "Rendlio.Ooxml", "Rendlio.Recalc", "Rendlio.Text" })
+        {
+            swept.ShouldContain(module);
+        }
+
+        declared.Count.ShouldBeGreaterThan(100, "the modules together declare well over a hundred codes.");
+
+        string[] unspellable =
+        [
+            .. declared
+                .Where(static entry => !EngineWarnings.Messages.Contains(entry.Key))
+                .Select(static entry => $"{entry.Key} ({entry.Value})"),
+        ];
+
+        unspellable.ShouldBeEmpty(
+            "every code a module declares has to be one the run's composed table can spell, or the "
+            + "first Warn reaching it throws instead of recording: " + string.Join(", ", unspellable));
     }
 
     [Fact]

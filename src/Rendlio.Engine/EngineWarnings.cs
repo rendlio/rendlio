@@ -19,12 +19,17 @@ namespace Rendlio.Engine;
 /// them once, here, is what makes that impossible to get wrong per call site.
 /// </para>
 /// <para>
-/// The set is the tables that exist. <c>Rendlio.Charts</c> and the two emitters have no code yet
-/// and so no table; <c>Rendlio.Licensing</c>'s W9001–W9007 arrive with the FS-15 verification core.
+/// The set is the tables that exist, and it is one per FS module rather than one per project:
+/// <c>Rendlio.Layout</c> publishes two, FS-03's <see cref="LayoutWarnings"/> and FS-04's
+/// <see cref="CfWarnings"/>. <c>Rendlio.Charts</c> and the two emitters have no code yet and so no
+/// table; <c>Rendlio.Licensing</c>'s W9001–W9007 arrive with the FS-15 verification core.
 /// <b>A module that gains a table joins this expression in the same change</b> —
 /// <see cref="WarningMessageTable.Combine"/> throws on a duplicate code, so two modules claiming
 /// one code fails the build's own tests rather than resolving silently, and a module left out of it
-/// fails at the first <c>Warn</c> its own stage reaches.
+/// fails at the first <c>Warn</c> its own stage reaches. That second half is no longer left to
+/// whoever remembers it: <c>ConversionEngineTests</c> censuses every warning-code constant the
+/// module assemblies declare against this table, so a table that is added and not joined fails on
+/// the day it is added rather than the day it first warns.
 /// </para>
 /// </remarks>
 public static class EngineWarnings
@@ -35,5 +40,6 @@ public static class EngineWarnings
         .Combine(SecurityWarnings.Messages)
         .Combine(TextWarnings.Messages)
         .Combine(RecalcWarnings.Messages)
-        .Combine(LayoutWarnings.Messages);
+        .Combine(LayoutWarnings.Messages)
+        .Combine(CfWarnings.Messages);
 }
