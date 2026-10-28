@@ -1267,6 +1267,17 @@ internal static class ParseFixtures
             """<cfRule type="cellIs" priority="5" operator="notBetween"><formula>TRUE</formula><formula>false</formula></cfRule>""");
         xml.Append(
             """<cfRule type="cellIs" priority="2" operator="greaterThan"><formula>$B$7</formula></cfRule>""");
+
+        // The other three `$` spellings of that same address. FS-04 §5.1 shifts the parts carrying no
+        // marker by the evaluated cell's Δ and holds the parts carrying one, so all four have to reach
+        // the model distinguishably — which is what FS-01 §4.2 was amended for. Before that, every
+        // one of the four arrived as the same bare CellRef and nothing here could tell.
+        xml.Append(
+            """<cfRule type="cellIs" priority="8" operator="greaterThan"><formula>B7</formula></cfRule>""");
+        xml.Append(
+            """<cfRule type="cellIs" priority="11" operator="greaterThan"><formula>$B7</formula></cfRule>""");
+        xml.Append(
+            """<cfRule type="cellIs" priority="12" operator="greaterThan"><formula>B$7</formula></cfRule>""");
         xml.Append(
             """<cfRule type="cellIs" priority="6" operator="lessThan"><formula>SUM(A1:A2)</formula></cfRule>""");
 

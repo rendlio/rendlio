@@ -68,6 +68,30 @@ internal static class CfFixtures
     internal const string PivotDetectSheet = "Pivot";
 
     /// <summary>
+    /// FS-04 §5.1 — all eight operators against number, string and boolean literals, plus the
+    /// function operand §5.1's grammar refuses whole-rule.
+    /// </summary>
+    internal const string CellIsOperators = "CF/cellis-operators";
+
+    /// <summary>The sheet name <see cref="CellIsOperators"/> declares.</summary>
+    internal const string CellIsOperatorsSheet = "Ops";
+
+    /// <summary>
+    /// FS-04 §5.1 — cell-reference operands: the Δ shift, the four <c>$</c> spellings, the wrap at
+    /// row 1 048 576 and column XFD, and the blank- and error-referenced cells.
+    /// </summary>
+    internal const string CellIsCellRef = "CF/cellis-cellref";
+
+    /// <summary>The sheet name <see cref="CellIsCellRef"/> declares.</summary>
+    internal const string CellIsCellRefSheet = "Refs";
+
+    /// <summary>FS-04 §5.1 — the mixed-class and blank-coercion matrix.</summary>
+    internal const string CellIsMixedTypes = "CF/cellis-mixed-types";
+
+    /// <summary>The sheet name <see cref="CellIsMixedTypes"/> declares.</summary>
+    internal const string CellIsMixedTypesSheet = "Mixed";
+
+    /// <summary>
     /// The fill every one of the four rules states, as an ARGB <c>@rgb</c>. Pure blue is picked so
     /// the three colours the probe has to tell apart are unmistakable in a PDF content stream:
     /// the fill is <c>0 0 1 rg</c>, FS-04 §5.9's negative-bar fallback sRGB(255,0,0) is
@@ -123,10 +147,37 @@ internal static class CfFixtures
 
     /// <summary>Every fixture this generator can produce.</summary>
     internal static IReadOnlyList<string> All =>
-        [DataBarClassicDefaults, PriorityStop, BlanksErrors, ExpressionDetect, PivotDetect];
+    [
+        DataBarClassicDefaults,
+        PriorityStop,
+        BlanksErrors,
+        ExpressionDetect,
+        PivotDetect,
+        CellIsOperators,
+        CellIsCellRef,
+        CellIsMixedTypes,
+    ];
 
     /// <summary>The four blocks' labels, in document order — what the write-up's tables key on.</summary>
     internal static IReadOnlyList<string> BlockLabels => [.. Blocks.Select(static block => block.Label)];
+
+    /// <summary>
+    /// Every workbook a fixture's directory holds, by file name — one entry for all but
+    /// <see cref="CellIsCellRef"/>, which needs two for the reason
+    /// <see cref="CellIsRowWrapFile"/> gives.
+    /// </summary>
+    /// <param name="fixture">The <c>AREA/name</c> id of one of <see cref="All"/>.</param>
+    /// <returns>The files, in the order they are written.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The id is not one this generator knows.</exception>
+    internal static IReadOnlyList<(string FileName, byte[] Bytes)> Files(string fixture) => fixture switch
+    {
+        CellIsCellRef =>
+        [
+            ("input.xlsx", Build(fixture)),
+            (CellIsRowWrapFile, BuildCellIsRowWrap()),
+        ],
+        _ => [("input.xlsx", Build(fixture))],
+    };
 
     /// <summary>Builds a fixture's <c>input.xlsx</c>.</summary>
     /// <param name="fixture">The <c>AREA/name</c> id of one of <see cref="All"/>.</param>
@@ -139,6 +190,9 @@ internal static class CfFixtures
         BlanksErrors => BuildBlanksErrors(),
         ExpressionDetect => BuildExpressionDetect(),
         PivotDetect => BuildPivotDetect(),
+        CellIsOperators => BuildCellIsOperators(),
+        CellIsCellRef => BuildCellIsCellRef(),
+        CellIsMixedTypes => BuildCellIsMixedTypes(),
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, "Unknown CF fixture."),
     };
 
@@ -555,6 +609,330 @@ internal static class CfFixtures
         xml.Append("</worksheet>");
         return Package(PivotDetectSheet, xml.ToString(), MinimalStyles(FacetDxfs));
     }
+
+    /// <summary>
+    /// <see cref="CellIsOperators"/> — FS-04 §5.1's eight operators, once per operand class, plus
+    /// the function operand the grammar refuses.
+    /// </summary>
+    /// <remarks>
+    /// <para>One column per operand class and one rule per operator, none of them carrying
+    /// <c>stopIfTrue</c>: every cell runs the whole block, so the list of priorities that matched
+    /// it is the answer to all eight questions at once and an operator wired to its neighbour is a
+    /// diff rather than eight near-misses. Priorities are blocked (1–8, 11–18, 21–28, 31–32) so a
+    /// matched list names its own column.</para>
+    /// <para><b>The string column carries <c>BANANA</c> beside <c>banana</c></b>, which is the
+    /// case-fold evidence: §5.1 compares text "after Unicode simple case folding", so those two
+    /// rows must match identically — and <c>B5</c> is an empty inline string, the smallest value
+    /// the ordering operators have anything to say about.</para>
+    /// <para><b>Column D is Gate G1's second criterion.</b> The <c>SUM(A1:A2)</c> operand sits at
+    /// priority 31 with a dxf claiming <c>font.bold</c> and <c>fill</c>, ahead of an ordinary rule
+    /// at 32 claiming <c>font.italic</c> and <c>font.color</c>. An implementation that evaluated
+    /// the function would claim first and the second rule would get nothing; one that dropped the
+    /// rule silently would produce this exact claim set and no warning. Both are visible.</para>
+    /// </remarks>
+    private static byte[] BuildCellIsOperators()
+    {
+        var xml = new StringBuilder();
+        xml.Append(SheetOpen("A1:D7"));
+        xml.Append("<sheetData>");
+        xml.Append(
+            """<row r="1"><c r="A1"><v>1</v></c><c r="B1" t="inlineStr"><is><t>apple</t></is></c><c r="C1" t="b"><v>0</v></c><c r="D1"><v>1</v></c></row>""");
+        xml.Append(
+            """<row r="2"><c r="A2"><v>2</v></c><c r="B2" t="inlineStr"><is><t>banana</t></is></c><c r="C2" t="b"><v>1</v></c><c r="D2"><v>2</v></c></row>""");
+        xml.Append(
+            """<row r="3"><c r="A3"><v>3</v></c><c r="B3" t="inlineStr"><is><t>cherry</t></is></c><c r="D3"><v>3</v></c></row>""");
+        xml.Append("""<row r="4"><c r="A4"><v>4</v></c><c r="B4" t="inlineStr"><is><t>BANANA</t></is></c></row>""");
+        xml.Append(
+            """<row r="5"><c r="A5"><v>5</v></c><c r="B5" t="inlineStr"><is><t xml:space="preserve"></t></is></c></row>""");
+        xml.Append("""<row r="6"><c r="A6"><v>6</v></c></row>""");
+        xml.Append("""<row r="7"><c r="A7"><v>7</v></c></row>""");
+        xml.Append("</sheetData>");
+
+        // Numbers: the pivot is 4, and `between`'s bounds are 3 and 5, so every operator splits
+        // the column somewhere different and no two of the eight agree on all seven cells.
+        xml.Append(OperatorBlock("A1:A7", 1, "4", "3", "5"));
+
+        // Strings: `banana` and, for the pair, `apple`…`banana`. Ordinal after the fold puts
+        // "" < apple < banana = BANANA < cherry.
+        xml.Append(OperatorBlock("B1:B5", 11, "\"banana\"", "\"apple\"", "\"banana\""));
+
+        // Booleans: TRUE, and FALSE…TRUE for the pair. §5.1 orders FALSE(0) < TRUE(1).
+        xml.Append(OperatorBlock("C1:C2", 21, "TRUE", "FALSE", "TRUE"));
+
+        xml.Append("""<conditionalFormatting sqref="D1:D3">""");
+        xml.Append(
+            CultureInfo.InvariantCulture,
+            $"""<cfRule type="cellIs" dxfId="0" priority="31" operator="greaterThan"><formula>{ExpressionOperand}</formula></cfRule>""");
+        xml.Append(
+            """<cfRule type="cellIs" dxfId="2" priority="32" operator="greaterThanOrEqual"><formula>1</formula></cfRule>""");
+        xml.Append("</conditionalFormatting>");
+
+        xml.Append("</worksheet>");
+        return Package(CellIsOperatorsSheet, xml.ToString(), MinimalStyles(FacetDxfs));
+    }
+
+    /// <summary>
+    /// The operand <see cref="CellIsOperators"/> uses for FS-04 §5.1's whole-rule refusal — a
+    /// function, which the grammar does not admit and which W2501 quotes verbatim.
+    /// </summary>
+    internal const string ExpressionOperand = "SUM(A1:A2)";
+
+    /// <summary>FS-04 §5.1's eight operators, in the order the section lists them.</summary>
+    /// <remarks>
+    /// The XML spellings, not the enum names: <c>@operator</c> is <c>ST_ConditionalFormattingOperator</c>
+    /// and a fixture that wrote a C# name would be testing the reader against itself.
+    /// </remarks>
+    internal static IReadOnlyList<string> OperatorNames =>
+    [
+        "lessThan",
+        "lessThanOrEqual",
+        "equal",
+        "notEqual",
+        "greaterThanOrEqual",
+        "greaterThan",
+        "between",
+        "notBetween",
+    ];
+
+    /// <summary>
+    /// One block of eight <c>cellIs</c> rules over <paramref name="sqref"/>, priorities running up
+    /// from <paramref name="firstPriority"/> in <see cref="OperatorNames"/> order.
+    /// </summary>
+    /// <remarks>
+    /// The <c>@dxfId</c>s cycle through <see cref="FacetDxfs"/> so a block claims several facets
+    /// without a sixth differential format; which one a cell ends up with is decided by §6 step 2's
+    /// first-claim-wins over the matched list, which is what the assertions read.
+    /// </remarks>
+    private static string OperatorBlock(string sqref, int firstPriority, string operand, string low, string high)
+    {
+        var xml = new StringBuilder();
+        xml.Append(CultureInfo.InvariantCulture, $"""<conditionalFormatting sqref="{sqref}">""");
+
+        for (int index = 0; index < OperatorNames.Count; index++)
+        {
+            string name = OperatorNames[index];
+            string formulas = name is "between" or "notBetween"
+                ? string.Create(CultureInfo.InvariantCulture, $"<formula>{low}</formula><formula>{high}</formula>")
+                : string.Create(CultureInfo.InvariantCulture, $"<formula>{operand}</formula>");
+
+            xml.Append(
+                CultureInfo.InvariantCulture,
+                $"""<cfRule type="cellIs" dxfId="{index % FacetDxfs.Length}" priority="{firstPriority + index}" operator="{name}">{formulas}</cfRule>""");
+        }
+
+        xml.Append("</conditionalFormatting>");
+        return xml.ToString();
+    }
+
+    /// <summary>
+    /// <see cref="CellIsCellRef"/> — FS-04 §5.1's cell-reference operands: the Δ shift, the four
+    /// <c>$</c> spellings, the wrap at both sheet bounds, and the two referenced-value rules.
+    /// </summary>
+    /// <remarks>
+    /// <para>Every block is built so that the <em>wrong</em> reading is visible, not merely
+    /// unasserted. The absolute-row block's second cell would resolve to an empty <c>E3</c> if the
+    /// row shifted; the absolute-column block's second cell would resolve to <c>G2</c>, which holds
+    /// a different number; the fully-absolute block's second row would resolve to an empty
+    /// <c>J3</c>. All three therefore stop matching if the <c>$</c> markers are discarded — which
+    /// is the state of the tree before this change, and the reason FS-01 §4.2 had to be
+    /// amended.</para>
+    /// <para><b>The column wrap is the section's arithmetic.</b> <c>Q1</c>'s operand is the
+    /// relative <c>XFD1</c> one column right, which §5.1 wraps to <c>A1</c>; without the wrap it
+    /// addresses column 16 385, which no sheet holds, so the cell stops matching. The row wrap is
+    /// the same shape at the other bound and is <see cref="CellIsRowWrapFile"/>'s, for the reason
+    /// that file's own remarks give. The non-negative half of the mod is not reachable from a
+    /// workbook at all and is pinned in <c>CfCellIsTests</c>.</para>
+    /// <para><b>The last two blocks are §5.1's two sentences about the referenced cell.</b>
+    /// <c>R2</c>'s operand resolves to an empty <c>S2</c> — "Blank → Number 0" — and <c>R2</c>
+    /// holds 0, so it matches while <c>R3</c> (holding 1 against the same 0) does not. <c>T2</c>'s
+    /// resolves to a <c>#DIV/0!</c> — "Error → rule does not match C" — while <c>T3</c>, one row
+    /// down, resolves to an ordinary 1 and matches. One rule, two cells, opposite answers.</para>
+    /// </remarks>
+    private static byte[] BuildCellIsCellRef()
+    {
+        var xml = new StringBuilder();
+
+        // Four rows by the whole width, because the column-wrap operand's target is XFD.
+        xml.Append(SheetOpen("A1:XFD4"));
+        xml.Append("<sheetData>");
+        xml.Append(
+            """<row r="1"><c r="A1"><v>444</v></c><c r="P1"><v>333</v></c><c r="Q1"><v>444</v></c><c r="XFD1"><v>333</v></c></row>""");
+        xml.Append(
+            """<row r="2"><c r="B2"><v>10</v></c><c r="C2"><v>10</v></c><c r="D2"><v>5</v></c><c r="E2"><v>5</v></c><c r="F2"><v>1</v></c><c r="G2"><v>2</v></c><c r="H2"><v>1</v></c><c r="I2"><v>1</v></c><c r="J2"><v>4</v></c><c r="K2"><v>4</v></c><c r="L2"><v>4</v></c><c r="R2"><v>0</v></c><c r="T2"><v>1</v></c><c r="U2" t="e"><v>#DIV/0!</v></c></row>""");
+        xml.Append(
+            """<row r="3"><c r="B3"><v>20</v></c><c r="C3"><v>99</v></c><c r="D3"><v>5</v></c><c r="K3"><v>4</v></c><c r="L3"><v>4</v></c><c r="R3"><v>1</v></c><c r="T3"><v>1</v></c><c r="U3"><v>1</v></c></row>""");
+        xml.Append(
+            """<row r="4"><c r="B4"><v>30</v></c><c r="C4"><v>30</v></c><c r="D4"><v>6</v></c></row>""");
+        xml.Append("</sheetData>");
+        xml.Append(EqualRules(CellRefRules));
+        xml.Append("</worksheet>");
+        return Package(CellIsCellRefSheet, xml.ToString(), MinimalStyles(FacetDxfs));
+    }
+
+    /// <summary>
+    /// <see cref="CellIsCellRef"/>'s seven blocks: the sqref, the priority, and the operand as
+    /// written — the four <c>$</c> spellings, the column wrap, and the blank and error references.
+    /// </summary>
+    /// <remarks>
+    /// The first range of each sqref is the rule's anchor (§5.1), so each block's first cell
+    /// resolves at Δ 0 and its later cells are the shift.
+    /// </remarks>
+    private static readonly (string Sqref, int Priority, string Operand)[] CellRefRules =
+    [
+        ("B2:B4", 1, "C2"),
+        ("D2:D4", 2, "E$2"),
+        ("H2:I2", 3, "$F2"),
+        ("K2:L3", 4, "$J$2"),
+        ("P1:Q1", 5, "XFD1"),
+        ("R2:R3", 6, "S2"),
+        ("T2:T3", 7, "U2"),
+    ];
+
+    /// <summary>
+    /// The second workbook of <see cref="CellIsCellRef"/>: FS-04 §5.1's row wrap, at the sheet's
+    /// last row.
+    /// </summary>
+    /// <remarks>
+    /// <b>Its own file, and the reason is a product limit rather than taste.</b> FS-12 §5 caps a
+    /// used range at 50 000 000 cells and the reader measures the bounding box of the cells a sheet
+    /// actually states. A workbook demonstrating the column wrap holds a cell at XFD, one
+    /// demonstrating the row wrap holds a cell at row 1 048 576, and one holding both spans the
+    /// whole grid — 17 179 869 184 cells, three orders of magnitude over the cap, so the engine
+    /// refuses the file before FS-04 sees it. Each wrap is cheap on its own (4 × 16 384 here's
+    /// sibling, 1 048 576 × 3 here) and neither can be given up: §5.1 states both bounds.
+    /// </remarks>
+    internal const string CellIsRowWrapFile = "row-wrap.xlsx";
+
+    /// <summary>The sheet name <see cref="CellIsRowWrapFile"/> declares.</summary>
+    internal const string CellIsRowWrapSheet = "RowWrap";
+
+    /// <summary>
+    /// <see cref="CellIsRowWrapFile"/> — one operand at the sheet's last row, evaluated one row
+    /// past it.
+    /// </summary>
+    /// <remarks>
+    /// <para>Block <c>B1:B2</c> is anchored at B1 and its operand is the relative
+    /// <c>A1048576</c>. B1 resolves at Δ 0 to A1048576 (111); B2 is one row further, which §5.1
+    /// wraps to A1 (222). Both cells hold what their operand resolves to, so both match — and
+    /// without the wrap B2's operand addresses row 1 048 577, which no sheet holds.</para>
+    /// <para>Block <c>C1:C2</c> is the negative control for exactly that reading. It states the
+    /// same operand, and C2 holds <b>0</b> — which is what an unwrapped, unaddressable operand
+    /// would resolve to under §5.1's "Blank → Number 0". So an implementation that dropped the wrap
+    /// would make C2 match, and one that applies it must not.</para>
+    /// </remarks>
+    private static byte[] BuildCellIsRowWrap()
+    {
+        var xml = new StringBuilder();
+        xml.Append(SheetOpen("A1:C1048576"));
+        xml.Append("<sheetData>");
+        xml.Append(
+            """<row r="1"><c r="A1"><v>222</v></c><c r="B1"><v>111</v></c><c r="C1"><v>111</v></c></row>""");
+        xml.Append("""<row r="2"><c r="B2"><v>222</v></c><c r="C2"><v>0</v></c></row>""");
+        xml.Append("""<row r="1048576"><c r="A1048576"><v>111</v></c></row>""");
+        xml.Append("</sheetData>");
+        xml.Append(EqualRules(
+        [
+            ("B1:B2", 1, "A1048576"),
+            ("C1:C2", 2, "A1048576"),
+        ]));
+        xml.Append("</worksheet>");
+        return Package(CellIsRowWrapSheet, xml.ToString(), MinimalStyles(FacetDxfs));
+    }
+
+    /// <summary>
+    /// One single-rule <c>conditionalFormatting</c> block per entry, each an <c>equal</c>
+    /// <c>cellIs</c> over the stated operand.
+    /// </summary>
+    private static string EqualRules((string Sqref, int Priority, string Operand)[] rules)
+    {
+        var xml = new StringBuilder();
+        foreach ((string sqref, int priority, string operand) in rules)
+        {
+            xml.Append(CultureInfo.InvariantCulture, $"""<conditionalFormatting sqref="{sqref}">""");
+            xml.Append(
+                CultureInfo.InvariantCulture,
+                $"""<cfRule type="cellIs" dxfId="{(priority - 1) % FacetDxfs.Length}" priority="{priority}" operator="equal"><formula>{operand}</formula></cfRule>""");
+            xml.Append("</conditionalFormatting>");
+        }
+
+        return xml.ToString();
+    }
+
+    /// <summary>
+    /// <see cref="CellIsMixedTypes"/> — FS-04 §5.1's mixed-class row and its blank coercions, as
+    /// one matrix.
+    /// </summary>
+    /// <remarks>
+    /// <para>One column holding every value class the section distinguishes, and one block of
+    /// fourteen rules over it: four operators against a Number operand, four against a Text
+    /// operand, four against a Boolean operand, and the pair <c>between</c>/<c>notBetween</c> over
+    /// two Numbers. None carries <c>stopIfTrue</c>, so a cell's matched priorities are its whole
+    /// row of the matrix.</para>
+    /// <para><b>A1 is deliberately absent.</b> It is the only cell whose class depends on the
+    /// operand it is being compared with — §5.1's "Blank cell: coerces to Number 0 when b is
+    /// Number; to "" when b is Text; to FALSE when b is Boolean" — so it matches the
+    /// <c>lessThan</c> of all three operand classes, which no other cell here does.</para>
+    /// <para><b>A8 is an error and must match nothing at all</b>, including the two
+    /// <c>notEqual</c>s and the <c>notBetween</c> — "Error in cell: never matches (all operators
+    /// false)" is the one rule that overrides a negation.</para>
+    /// </remarks>
+    private static byte[] BuildCellIsMixedTypes()
+    {
+        var xml = new StringBuilder();
+        xml.Append(SheetOpen("A1:A8"));
+        xml.Append("<sheetData>");
+
+        // A1 absent: FS-01 §4.1 makes a cell that is not there Blank.
+        xml.Append("""<row r="2"><c r="A2"><v>1</v></c></row>""");
+        xml.Append("""<row r="3"><c r="A3"><v>0</v></c></row>""");
+        xml.Append("""<row r="4"><c r="A4" t="inlineStr"><is><t>1</t></is></c></row>""");
+        xml.Append(
+            """<row r="5"><c r="A5" t="inlineStr"><is><t xml:space="preserve"></t></is></c></row>""");
+        xml.Append("""<row r="6"><c r="A6" t="b"><v>1</v></c></row>""");
+        xml.Append("""<row r="7"><c r="A7" t="b"><v>0</v></c></row>""");
+        xml.Append("""<row r="8"><c r="A8" t="e"><v>#DIV/0!</v></c></row>""");
+        xml.Append("</sheetData>");
+
+        xml.Append("""<conditionalFormatting sqref="A1:A8">""");
+
+        // The same four operators against one operand of each class, at 1/11/21 — so a matched
+        // priority's tens digit says which class the comparison was made in.
+        foreach ((int first, string operand) in MixedOperands)
+        {
+            for (int index = 0; index < MixedOperators.Count; index++)
+            {
+                xml.Append(
+                    CultureInfo.InvariantCulture,
+                    $"""<cfRule type="cellIs" dxfId="{index % FacetDxfs.Length}" priority="{first + index}" operator="{MixedOperators[index]}"><formula>{operand}</formula></cfRule>""");
+            }
+        }
+
+        // …and the pair, over two Numbers, so §5.1's between→false / notBetween→true cells of the
+        // mixed row are reachable from a Text or Boolean cell.
+        xml.Append(
+            """<cfRule type="cellIs" dxfId="3" priority="31" operator="between"><formula>0</formula><formula>2</formula></cfRule>""");
+        xml.Append(
+            """<cfRule type="cellIs" dxfId="4" priority="32" operator="notBetween"><formula>0</formula><formula>2</formula></cfRule>""");
+        xml.Append("</conditionalFormatting>");
+
+        xml.Append("</worksheet>");
+        return Package(CellIsMixedTypesSheet, xml.ToString(), MinimalStyles(FacetDxfs));
+    }
+
+    /// <summary>The four single-operand operators <see cref="CellIsMixedTypes"/> repeats per class.</summary>
+    private static IReadOnlyList<string> MixedOperators => ["equal", "notEqual", "lessThan", "greaterThan"];
+
+    /// <summary>
+    /// <see cref="CellIsMixedTypes"/>' three operand classes and the first priority of each — the
+    /// Number 1, the Text "1" and the Boolean TRUE, chosen so that every pair of them is a mixed
+    /// comparison that a matcher comparing by *display* would call equal.
+    /// </summary>
+    private static readonly (int FirstPriority, string Operand)[] MixedOperands =
+    [
+        (1, "1"),
+        (11, "\"1\""),
+        (21, "TRUE"),
+    ];
 
     /// <summary>
     /// The prologue every evaluation fixture's sheet shares: the root element and the three

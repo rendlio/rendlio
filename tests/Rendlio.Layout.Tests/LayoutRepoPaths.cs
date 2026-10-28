@@ -20,7 +20,14 @@ internal static class LayoutRepoPaths
     /// <summary>Absolute path of a fixture's <c>input.xlsx</c>.</summary>
     /// <param name="areaAndName">The fixture id, forward-slashed.</param>
     /// <returns>The absolute path.</returns>
-    internal static string FixtureInput(string areaAndName) => Path.Combine(Fixture(areaAndName), "input.xlsx");
+    internal static string FixtureInput(string areaAndName) => FixtureFile(areaAndName, "input.xlsx");
+
+    /// <summary>Absolute path of one workbook of a fixture that holds several.</summary>
+    /// <param name="areaAndName">The fixture id, forward-slashed.</param>
+    /// <param name="fileName">The workbook's file name.</param>
+    /// <returns>The absolute path.</returns>
+    internal static string FixtureFile(string areaAndName, string fileName) =>
+        Path.Combine(Fixture(areaAndName), fileName);
 
     /// <summary>The text of a repo-relative document.</summary>
     /// <param name="relative">The path, forward-slashed.</param>

@@ -85,10 +85,15 @@ internal static class CfRun
     /// <summary>Parses a fixture and builds its evaluator.</summary>
     /// <param name="fixture">The <c>AREA/name</c> id.</param>
     /// <param name="twinMerge">FS-04 §1's pre-pass; <see cref="CfTwinMerge"/> when omitted.</param>
+    /// <param name="file">
+    /// The workbook inside the fixture's directory. <c>input.xlsx</c> for all but
+    /// <c>CF/cellis-cellref</c>, which holds a second one because FS-12 §5's used-range cap forbids
+    /// §5.1's two wraps sharing a sheet.
+    /// </param>
     /// <returns>The outcome.</returns>
-    internal static CfRunResult Of(string fixture, ICfTwinMerge? twinMerge = null)
+    internal static CfRunResult Of(string fixture, ICfTwinMerge? twinMerge = null, string file = "input.xlsx")
     {
-        string path = LayoutRepoPaths.FixtureInput(fixture);
+        string path = LayoutRepoPaths.FixtureFile(fixture, file);
         byte[] container = File.ReadAllBytes(path);
         var builder = new ReportBuilder(Messages);
 

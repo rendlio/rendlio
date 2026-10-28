@@ -207,7 +207,9 @@ public sealed record CellFormula(FormulaKind Kind, bool HasCachedValue, string? 
 
 ### 4.2 Cell references
 
-A1 parsing algorithm: column letters `L1..Ln` (A–Z, at most 3) → `col = Σ (value(Li) × 26^(n−i))` with `value(A)=1`; row digits → `row`. Valid ranges: `1 ≤ row ≤ 1 048 576`, `1 ≤ col ≤ 16 384` (XFD). A reference outside these limits → the cell is skipped with **W1016** (warn). `$` markers are accepted and discarded (absoluteness is irrelevant to cached rendering).
+A1 parsing algorithm: column letters `L1..Ln` (A–Z, at most 3) → `col = Σ (value(Li) × 26^(n−i))` with `value(A)=1`; row digits → `row`. Valid ranges: `1 ≤ row ≤ 1 048 576`, `1 ≤ col ≤ 16 384` (XFD). A reference outside these limits → the cell is skipped with **W1016** (warn).
+
+`$` markers are **accepted, and each one is a fact about the reference this grammar surfaces**: a `$` before the column letters makes the column absolute, one before the row digits makes the row absolute. **Every reference this module itself resolves discards them** — a cell address, a merged range, a hyperlink target and a conditional-formatting `@sqref` range each name a *fixed area*, and a fixed area does not move, so absoluteness cannot change what it addresses. They are retained only where a reference is **shifted** rather than resolved, which at M1 is one place: FS-04 §5.1 shifts a `cellIs` cell-reference operand by Δ per evaluated cell and holds `$`-absolute parts fixed, so FS-04 §2's `CfOperand` carries both markers and the CF parse front reads them off this grammar. This supersedes the earlier blanket "`$` markers are accepted and discarded (absoluteness is irrelevant to cached rendering)", which was true of every consumer §4.2 had when it was written and false of §5.1's — a reconciliation across two FS modules, filed under FS-00's conflict rule rather than decided in FS-04 alone.
 
 ### 4.3 Cell values by `c/@t`
 

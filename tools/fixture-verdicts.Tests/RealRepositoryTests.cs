@@ -168,7 +168,10 @@ public sealed class RealRepositoryTests
         VerdictRow row = LoadLedger()
             .Single(row => row.Path == "spec/fixtures/PARSE/cf-blocks-parse/input.xlsx");
 
-        row.Sha256.ShouldBe("297ddf2b7838407bda37bf4e9b688d41806f9467b73a3ffa1e579c99f435ba48");
+        // Moved once since: RE-629 added the other three `$` spellings of the fixture's cellIs
+        // reference operand, and the package was re-probed rather than re-hashed — `opens`, same
+        // build, recorded in §5.1 of that document.
+        row.Sha256.ShouldBe("fb2147a060a1630cee243931df7fe9607de693e1c5b09365bacaf7cc5e038793");
         row.Verdict.ShouldBe(Verdict.Opens);
         row.ExcelBuild.ShouldBe("16.0.20326");
         row.Remediation.ShouldBeNull("a row that behaves as declared owns no fix (XLV018)");

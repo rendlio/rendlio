@@ -26,11 +26,13 @@ public sealed class CfEvaluator
 {
     private readonly Sheet _sheet;
     private readonly IReadOnlyList<CfCompiledRule> _rules;
+    private readonly CfSheetValues _values;
 
     private CfEvaluator(Sheet sheet, IReadOnlyList<CfCompiledRule> rules)
     {
         _sheet = sheet;
         _rules = rules;
+        _values = new CfSheetValues(sheet.Rows);
         Rules = [.. rules.Select(static compiled => compiled.Rule)];
     }
 
@@ -109,7 +111,9 @@ public sealed class CfEvaluator
         foreach (CfCompiledRule compiled in _rules)
         {
             CfRule rule = compiled.Rule;
-            if (!CfRanges.Contains(rule.Ranges, cell) || !CfMatcher.Matches(rule, value))
+            // §5.1 measures its Δ from the evaluated cell, not from the merge anchor `value` came
+            // from: §3 substitutes the cached value there and nothing else.
+            if (!CfRanges.Contains(rule.Ranges, cell) || !CfMatcher.Matches(rule, value, cell, _values))
             {
                 continue;
             }
@@ -238,48 +242,8 @@ public sealed class CfEvaluator
     /// cell — which FS-01 §4.1 makes the same thing as an empty one.
     /// </summary>
     /// <remarks>
-    /// Binary search over the sparse ascending rows and their sparse ascending cells (FS-01 §4.1),
-    /// rather than a dictionary built per sheet: FS-12 §5 caps a used range at four million cells,
-    /// and an index of that size would be paid for by every sheet whether or not it carries a
-    /// single CF rule.
+    /// The lookup itself is <see cref="CfSheetValues"/>, because §5.1's operand references read the
+    /// same grid at a different address.
     /// </remarks>
-    private CellValue ValueAt(CellRef cell)
-    {
-        int at = BinarySearch(_sheet.Rows.Count, index => _sheet.Rows[index].Index1.CompareTo(cell.Row1));
-        if (at < 0)
-        {
-            return CellValue.Blank.Instance;
-        }
-
-        IReadOnlyList<Cell> cells = _sheet.Rows[at].Cells;
-        int column = BinarySearch(cells.Count, index => cells[index].Ref.Col1.CompareTo(cell.Col1));
-        return column < 0 ? CellValue.Blank.Instance : cells[column].Value;
-    }
-
-    /// <summary>Index of the entry <paramref name="compare"/> reports as equal, or −1.</summary>
-    private static int BinarySearch(int count, Func<int, int> compare)
-    {
-        int low = 0;
-        int high = count - 1;
-        while (low <= high)
-        {
-            int middle = low + ((high - low) / 2);
-            int order = compare(middle);
-            if (order == 0)
-            {
-                return middle;
-            }
-
-            if (order < 0)
-            {
-                low = middle + 1;
-            }
-            else
-            {
-                high = middle - 1;
-            }
-        }
-
-        return -1;
-    }
+    private CellValue ValueAt(CellRef cell) => _values.At(cell);
 }

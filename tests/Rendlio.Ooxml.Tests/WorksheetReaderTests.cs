@@ -61,8 +61,9 @@ public sealed class WorksheetReaderTests
     [Fact]
     public void Dollar_markers_in_a_cell_reference_are_accepted_and_discarded()
     {
-        // §4.2: "$ markers are accepted and discarded (absoluteness is irrelevant to cached
-        // rendering)".
+        // §4.2: a cell address names a *fixed area*, and a fixed area does not move, so the
+        // markers are accepted and discarded here. The section keeps them only on the one
+        // reference it calls *shifted* — FS-04 §5.1's cellIs operand.
         WorksheetRunResult run = Run("""<sheetData><row r="2"><c r="$B$2"><v>1</v></c></row></sheetData>""");
 
         Columns(run, 2).ShouldBe([2]);

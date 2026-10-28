@@ -101,6 +101,11 @@ public sealed class CfEvaluatorTests
         {
             Describe(CfRun.Of(fixture)).ShouldBe(Describe(CfRun.Of(fixture)), fixture);
         }
+
+        // CF/cellis-cellref's second workbook is not reached by the id alone (§5.1's row wrap is
+        // its own file, for the used-range reason CfFixtureNames.CellIsRowWrapFile gives), so it
+        // takes its own line here rather than sitting outside every determinism assertion.
+        Describe(RowWrap()).ShouldBe(Describe(RowWrap()), CfFixtureNames.CellIsRowWrapFile);
     }
 
     [Fact]
@@ -111,7 +116,13 @@ public sealed class CfEvaluatorTests
             CompatibilityReportSerializer.ToJson(CfRun.Of(fixture).Report)
                 .ShouldBe(CompatibilityReportSerializer.ToJson(CfRun.Of(fixture).Report), fixture);
         }
+
+        CompatibilityReportSerializer.ToJson(RowWrap().Report)
+            .ShouldBe(CompatibilityReportSerializer.ToJson(RowWrap().Report), CfFixtureNames.CellIsRowWrapFile);
     }
+
+    private static CfRunResult RowWrap() =>
+        CfRun.Of(CfFixtureNames.CellIsCellRef, file: CfFixtureNames.CellIsRowWrapFile);
 
     [Theory]
     [InlineData("de-DE")]
@@ -122,12 +133,27 @@ public sealed class CfEvaluatorTests
         // FS-00 §3 R4 again, against the host rather than against the clock. de-DE reads a decimal
         // comma, tr-TR changes what a culture-sensitive Equals does to `dataBar` and `iconSet`, and
         // ar-SA can select Arabic-Indic digits — all three would show up in this description.
-        string invariant = Describe(CfRun.Of(CfFixtureNames.PriorityStop));
+        //
+        // The three fixtures, not one. FS-04 §5.1's cellIs comparisons are where a culture has the
+        // most to move: tr-TR's dotted and dotless i against the text operands of CF/cellis-operators,
+        // and de-DE's decimal comma against the number operands and blank coercions of
+        // CF/cellis-mixed-types. Both go through CfTextFold's ordinal fold and invariant parsing,
+        // and that is the claim this sweep is for.
+        string[] fixtures =
+        [
+            CfFixtureNames.PriorityStop,
+            CfFixtureNames.CellIsOperators,
+            CfFixtureNames.CellIsMixedTypes,
+        ];
+        string[] invariant = [.. fixtures.Select(static fixture => Describe(CfRun.Of(fixture)))];
         CultureInfo previous = CultureInfo.CurrentCulture;
         try
         {
             CultureInfo.CurrentCulture = new CultureInfo(culture);
-            Describe(CfRun.Of(CfFixtureNames.PriorityStop)).ShouldBe(invariant);
+            for (int index = 0; index < fixtures.Length; index++)
+            {
+                Describe(CfRun.Of(fixtures[index])).ShouldBe(invariant[index], fixtures[index]);
+            }
         }
         finally
         {
@@ -189,9 +215,13 @@ public sealed class CfEvaluatorTests
             text.Append(CultureInfo.InvariantCulture, $"stop={rule.StopIfTrue} dxf={rule.DxfId}\n");
         }
 
+        // The window is the union of every CF fixture's rule ranges, not a round number: the
+        // widest is CF/cellis-cellref, whose blocks run out to column 21 (U). A scan that stopped
+        // short would leave the cells it missed out of the determinism and culture comparisons
+        // while both still read as passing.
         for (int row = 1; row <= 25; row++)
         {
-            for (int column = 1; column <= 8; column++)
+            for (int column = 1; column <= 21; column++)
             {
                 CfResolvedFacets resolved = run.Evaluator.Evaluate(new CellRef(row, column));
                 if (resolved.IsEmpty)

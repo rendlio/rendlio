@@ -150,19 +150,81 @@ internal static class CfRuleCollection
     }
 
     /// <summary>
-    /// The rule kinds FS-04 detects and does not evaluate. Reported here rather than per matching
-    /// cell, because the rule's own type is what makes it unsupported — and because a rule whose
+    /// The rules FS-04 refuses on their own account. Reported here rather than per matching cell,
+    /// because what makes them unsupported is a fact about the rule — and because a rule whose
     /// range covers no rendered cell must still be reported (FS-00 §7: "silence is a defect").
     /// </summary>
     private static void ReportDetectOnly(string sheetName, CfRule rule, ReportBuilder report)
     {
-        if (rule.Type != CfRuleType.Expression)
+        switch (rule.Type)
         {
-            return;
-        }
+            case CfRuleType.Expression:
+                ReportExpressionRule(sheetName, rule, report);
+                break;
 
+            case CfRuleType.CellIs:
+                ReportCellIsRule(sheetName, rule, report);
+                break;
+
+            default:
+                break;
+        }
+    }
+
+    /// <summary>§5: an <c>expression</c> rule needs recalculation (M4) and is not applied.</summary>
+    private static void ReportExpressionRule(string sheetName, CfRule rule, ReportBuilder report)
+    {
         ReportLocation location = CfRanges.Locate(sheetName, rule.Ranges);
         CfWarnings.Warn(report, CfWarnings.ExpressionNeedsRecalc, [], location);
         report.Add(Features.F_CF_Expression, FeatureStatus.Unsupported, location, ExpressionDetail);
+    }
+
+    /// <summary>
+    /// §5.1's two whole-rule refusals: an operand outside the operand grammar, and an operator and
+    /// operand count that do not pair (Open 15).
+    /// </summary>
+    /// <remarks>
+    /// <para><b>W2501 once per rule, quoting the first refused operand in document order</b>, which
+    /// is the cadence §5.1 states and the one §3 step 6 and §5 already use for W2504 and W2502: it
+    /// is settled before any cell is looked at, so a rule covering ten thousand cells owes the
+    /// report one entry. The occurrence count of <c>F-CF-cellis-expr</c> is therefore the number of
+    /// <c>cellIs</c> rules that did not run for that reason — the same reading W2513's row gives
+    /// <c>F-CF-pivot</c>.</para>
+    /// <para><b>The grammar failure wins when a rule has both.</b> A rule whose operand is a
+    /// function <em>and</em> whose operator takes two operands it did not state is one refusal, and
+    /// the quoted operand is the cause a reader can act on — Open 15's arity gap is only interesting
+    /// on a rule whose operands are otherwise fine.</para>
+    /// <para><b>A well-formed rule is reported by nobody here.</b> §5.1's applied rules are
+    /// <c>rendered</c> occurrences, and FS-04 §7's pipeline child owns the point at which a rule is
+    /// known to have rendered something; recording one at collection would claim a cell was
+    /// formatted before any cell had been looked at.</para>
+    /// </remarks>
+    private static void ReportCellIsRule(string sheetName, CfRule rule, ReportBuilder report)
+    {
+        ReportLocation location = CfRanges.Locate(sheetName, rule.Ranges);
+
+        if (CfCellIs.RefusedOperand(rule) is CfOperand refused)
+        {
+            CfWarnings.Warn(
+                report,
+                CfWarnings.OperandNotLiteralOrCellRef,
+                [refused.Str ?? string.Empty],
+                location);
+            report.Add(
+                Features.F_CF_CellisExpr,
+                FeatureStatus.Unsupported,
+                location,
+                CfCellIs.ExpressionOperandDetail);
+            return;
+        }
+
+        if (!CfCellIs.IsApplicable(rule))
+        {
+            // Open 15's documented fallback. No warning code: FS-04's table has none for this
+            // shape and inventing a W25xx is banned, so the report carries the feature occurrence
+            // — which is still a ReportBuilder entry at the moment of decision (FS-09), and still
+            // moves the run to exit 2.
+            report.Add(Features.F_CF_Cellis, FeatureStatus.Unsupported, location, CfCellIs.ArityDetail);
+        }
     }
 }

@@ -30,8 +30,9 @@ FS-04 §1 names, so a single forward read has to get all of them right at once.
 | markup | what it pins |
 |---|---|
 | block 1 `sqref="A1:B10 D2:D20"` | §1: "`@sqref` is a space-separated list of A1 ranges" — two, order-bearing |
-| block 1 priorities `3,1,5,2,6,7,4,9` | §1/§3: document order is recorded; the ascending sort is **FS-04 §3 step 2's** |
-| 6 × `cellIs` | §5.1's operand grammar: number (sign, decimal, exponent), quoted string with `""`, `TRUE`/`false`, `$B$7`, a function call, and a sheet-qualified reference |
+| block 1 priorities `3,1,5,2,8,11,12,6,7,4,9` | §1/§3: document order is recorded; the ascending sort is **FS-04 §3 step 2's** |
+| 9 × `cellIs` | §5.1's operand grammar: number (sign, decimal, exponent), quoted string with `""`, `TRUE`/`false`, a cell reference, a function call, and a sheet-qualified reference |
+| the four `$` spellings `$B$7`, `B7`, `$B7`, `B$7` | FS-04 §2's `CfOperand.ColAbsolute`/`.RowAbsolute`. §5.1 shifts an operand's row/column parts that carry **no** `$` by the evaluated cell's Δ and holds the parts that carry one, so all four spellings of one address have to reach the model distinguishably. **FS-01 §4.2 was amended for this**: its old blanket "`$` markers are accepted and discarded" made all four arrive as the same bare `CellRef`, and §5.1 was unimplementable from the record. §4.2 now states the discriminator instead — a reference naming a *fixed area* (a cell address, a merge, a hyperlink target, this sheet's own `@sqref`) discards them; the one reference that is *shifted* keeps them |
 | `cfRule/@dxfId`, `@stopIfTrue` | §1's attributes, recorded verbatim — the reader stores the id and resolves nothing, so `xl/styles.xml` supplying the two `dxf`s changes what it records not at all. A *missing* dxf is §3 step 6's W2504 and belongs to a fixture of FS-04's, not to this one (§Provenance) |
 | block 1 `colorScale` | §1: "2–3 cfvo + equal count color"; the three colours reach `@rgb`, `@theme` and `@indexed` |
 | block 2 `sqref="C1:C10"` `dataBar` | `@minLength`/`@maxLength`/`@showValue` all **omitted**, so §1's 10/90/1 must be produced |
