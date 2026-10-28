@@ -121,9 +121,13 @@ internal static class CfIconPathParser
 
     /// <summary>
     /// Reads one coordinate: an optional <c>'-'</c>, then digits, then optionally <c>'.'</c> and more
-    /// digits. No exponent, no leading <c>'+'</c>, and no elided integer part (<c>".5"</c>) — the
-    /// three spellings that make two textually different assets produce the same geometry, which is
-    /// the one property a normative asset must not have.
+    /// digits. No exponent, no leading <c>'+'</c>, and no elided integer part (<c>".5"</c>) — three
+    /// ways two textually different assets could produce the same geometry, and three fewer forms a
+    /// reader of the asset has to hold in their head. They are not all of them: redundant zeros
+    /// (<c>"0.50"</c>, <c>"00.5"</c>) are the same digits-then-fraction shape this grammar already
+    /// accepts, so they parse. One spelling per number is therefore a property of the bundled asset
+    /// rather than of this parser, and it is pinned as one — by
+    /// <c>CfIconAssetTests.Every_coordinate_in_the_asset_is_written_in_exactly_one_spelling</c>.
     /// </summary>
     private static bool TryReadNumber(string text, ref int i, out double value, out string error)
     {

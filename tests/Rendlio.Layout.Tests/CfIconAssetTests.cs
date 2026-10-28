@@ -247,6 +247,51 @@ public sealed class CfIconAssetTests
     }
 
     [Fact]
+    public void No_curve_in_the_asset_reaches_past_the_shape_it_draws()
+    {
+        // The two bounds above measure the control hull, and a cubic normally stays strictly inside
+        // its own control points — so a glyph could satisfy "spans more than 0.7 of its box" with
+        // control points the curve itself never comes near. Nothing here does, and this row is what
+        // keeps that so: the asset's curves are circle quadrants, whose control points sit ON the
+        // arc's own bounding box rather than outside it. Solved from the derivative rather than
+        // sampled, so it is exact and not an argument about tolerance. A glyph that bulges reddens
+        // here, and the repair is to make Extent() exact — not to lower the bound it feeds.
+        int cubics = 0;
+
+        foreach (CfIcon icon in Asset.Icons)
+        {
+            foreach (CfIconLayer layer in icon.Layers)
+            {
+                double x = 0;
+                double y = 0;
+                double startX = 0;
+                double startY = 0;
+
+                foreach (IrPathSeg segment in layer.Path)
+                {
+                    if (segment.Cmd == 'C')
+                    {
+                        cubics++;
+                        HullIsTheCurvesOwnRange(icon.Id, 'x', x, segment.Args[0], segment.Args[2], segment.Args[4]);
+                        HullIsTheCurvesOwnRange(icon.Id, 'y', y, segment.Args[1], segment.Args[3], segment.Args[5]);
+                    }
+
+                    (x, y) = segment.Cmd == 'Z' ? (startX, startY) : (segment.Args[^2], segment.Args[^1]);
+
+                    if (segment.Cmd == 'M')
+                    {
+                        (startX, startY) = (x, y);
+                    }
+                }
+            }
+        }
+
+        cubics.ShouldBe(
+            94,
+            "the number of cubics the Extent() docstring quotes — if the artwork moved, re-read it");
+    }
+
+    [Fact]
     public void Placing_a_glyph_maps_the_unit_box_onto_the_square_it_is_given()
     {
         Asset.TryGetIcon("dash-yellow", out CfIcon? dash).ShouldBeTrue();
@@ -656,14 +701,79 @@ public sealed class CfIconAssetTests
 
     /// <summary>
     /// How much of its 1×1 box one glyph spans, as the bounding box of every coordinate in every
-    /// layer. Curve control points are included, so for a curved glyph this is an over-estimate —
-    /// which is the safe direction for a lower-bound check.
+    /// layer, curve control points included. Counting them can read larger than what is drawn, which
+    /// is the conservative direction for the under-0.5 thin list above (a glyph this call calls thin
+    /// really is one) and the permissive direction for the over-0.7 bound (control points a curve
+    /// stays inside could in principle satisfy it on their own). For this asset the gap is nil, and
+    /// measured rather than assumed: solving the derivative of each of its 94 cubics gives back the
+    /// control hull exactly, in both axes, for all 51 glyphs — the curves here are circle quadrants,
+    /// whose control points sit on the arc's own bounding box. That is not left as an observation:
+    /// <c>No_curve_in_the_asset_reaches_past_the_shape_it_draws</c> holds all 94 of them to it, so a
+    /// glyph that bulges reddens there rather than quietly weakening the bound here.
     /// </summary>
     private static (double Width, double Height) Extent(CfIcon icon)
     {
         double[] xs = [.. Coordinates(icon, even: true)];
         double[] ys = [.. Coordinates(icon, even: false)];
         return (xs.Max() - xs.Min(), ys.Max() - ys.Min());
+    }
+
+    /// <summary>
+    /// Asserts, for one axis of one cubic, that the interval its four control values span is the
+    /// interval the curve itself covers. B(t) is a cubic in t, so its extremes over [0,1] are the
+    /// two endpoints plus whichever roots of the quadratic B'(t) fall strictly inside — closed
+    /// form, so the only slack is the last bit or two of two orders of the same arithmetic.
+    /// </summary>
+    private static void HullIsTheCurvesOwnRange(string id, char axis, double p0, double p1, double p2, double p3)
+    {
+        double[] hull = [p0, p1, p2, p3];
+        double low = Math.Min(p0, p3);
+        double high = Math.Max(p0, p3);
+
+        // B'(t) written as a·t² + b·t + c.
+        double a = 3 * (-p0 + (3 * p1) - (3 * p2) + p3);
+        double b = 6 * (p0 - (2 * p1) + p2);
+        double c = 3 * (p1 - p0);
+
+        foreach (double t in StationaryPoints(a, b, c))
+        {
+            if (t is <= 0 or >= 1)
+            {
+                continue;
+            }
+
+            double u = 1 - t;
+            double at = (u * u * u * p0) + (3 * u * u * t * p1) + (3 * u * t * t * p2) + (t * t * t * p3);
+            low = Math.Min(low, at);
+            high = Math.Max(high, at);
+        }
+
+        low.ShouldBe(hull.Min(), 1e-12, $"'{id}' has a cubic reaching further in -{axis} than it draws");
+        high.ShouldBe(hull.Max(), 1e-12, $"'{id}' has a cubic reaching further in +{axis} than it draws");
+    }
+
+    /// <summary>The real roots of <c>a·t² + b·t + c</c>, the degenerate cases included.</summary>
+    private static IEnumerable<double> StationaryPoints(double a, double b, double c)
+    {
+        if (Math.Abs(a) < 1e-12)
+        {
+            if (Math.Abs(b) >= 1e-12)
+            {
+                yield return -c / b;
+            }
+
+            yield break;
+        }
+
+        double discriminant = (b * b) - (4 * a * c);
+        if (discriminant < 0)
+        {
+            yield break;
+        }
+
+        double root = Math.Sqrt(discriminant);
+        yield return (-b + root) / (2 * a);
+        yield return (-b - root) / (2 * a);
     }
 
     /// <summary>Every x (or y) coordinate of every layer of one glyph.</summary>
