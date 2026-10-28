@@ -12,6 +12,8 @@ namespace Rendlio.Layout.Tests;
 /// </summary>
 public sealed class CfIconAssetTests
 {
+    private const string Fs04 = "docs/FS/FS-04-conditional-formatting.md";
+
     private static CfIconAsset Asset => CfIcons.Asset;
 
     // ---- FS-04 §5.10's table -------------------------------------------------------------
@@ -42,6 +44,53 @@ public sealed class CfIconAssetTests
         // over a built-in set.
         Asset.Sets.Length.ShouldBe(Fs0410Table.SetCount);
         Asset.Sets.Select(set => set.Name).ShouldBe(Fs0410Table.Rows.Select(row => row.Set));
+    }
+
+    [Fact]
+    public void The_transcribed_table_is_the_one_FS_04_5_10_actually_prints()
+    {
+        // Every set assertion in this class is held against Fs0410Table, which is a hand copy of
+        // §5.10's table — so an edit to the FS (a set renamed, an id changed, a row added or taken
+        // away) leaves all of them green while the asset quietly stops matching the text that IS the
+        // requirement. This reads the table back out of the document and holds the copy to it. The
+        // two rows §5.10 tabulates as "same shapes, gray" are expanded by the substitution its own
+        // prose states, which is the one place the transcription is allowed to differ from the cells.
+        string[] lines = RepoPaths.Lines(Fs04);
+
+        int heading = Array.FindIndex(
+            lines,
+            static line => line.StartsWith("### 5.10 iconSet", StringComparison.Ordinal));
+        heading.ShouldBeGreaterThanOrEqualTo(0, $"{Fs04} has no '### 5.10 iconSet' heading to read a table under");
+
+        int separator = Array.FindIndex(lines, heading, static line => line.StartsWith("|---", StringComparison.Ordinal));
+        separator.ShouldBeGreaterThan(heading, "§5.10's built-in-sets table is gone");
+
+        List<(string Set, string[] Icons)> printed = [];
+        for (int i = separator + 1; i < lines.Length && lines[i].StartsWith('|'); i++)
+        {
+            string[] cells = lines[i].Split('|');
+            cells.Length.ShouldBe(4, $"{Fs04}:{i + 1} is not a two-column row of §5.10's table");
+
+            string set = cells[1].Trim();
+            if (set.EndsWith(" (x14)", StringComparison.Ordinal))
+            {
+                // The three x14 sets are marked as such in the Set column; the name Excel writes,
+                // and the name the asset and `@iconSet` carry, is the part before the marker.
+                set = set[..^" (x14)".Length];
+            }
+
+            printed.Add((set, Fs0410Ids(cells[2].Trim(), set, printed)));
+        }
+
+        printed.Count.ShouldBe(Fs0410Table.SetCount);
+        printed.Select(static row => row.Set).ShouldBe(Fs0410Table.Rows.Select(static row => row.Set));
+
+        for (int i = 0; i < printed.Count; i++)
+        {
+            printed[i].Icons.ShouldBe(
+                Fs0410Table.Rows[i].Icons,
+                $"Fs0410Table's '{printed[i].Set}' row is not the one FS-04 §5.10 prints");
+        }
     }
 
     [Fact]
@@ -698,6 +747,74 @@ public sealed class CfIconAssetTests
     }
 
     // ---- Helpers -------------------------------------------------------------------------
+
+    /// <summary>
+    /// The icon ids one row of FS-04 §5.10's table names: the comma-separated list it prints, or —
+    /// for a row tabulated by reference as "same shapes, gray" — the ids of the coloured row above
+    /// it with §5.10's stated colour substitution applied. Anything else in a cell fails the id
+    /// shape below rather than being quietly accepted, so a shorthand this reader does not know is
+    /// a red row and not a silently empty one.
+    /// </summary>
+    /// <param name="cell">The row's second column, trimmed.</param>
+    /// <param name="set">The row's set name, the <c>(x14)</c> marker already removed.</param>
+    /// <param name="earlier">The rows read so far, which a by-reference row refers back into.</param>
+    /// <returns>The row's ids, lowest → highest.</returns>
+    private static string[] Fs0410Ids(string cell, string set, List<(string Set, string[] Icons)> earlier)
+    {
+        if (cell == "same shapes, gray")
+        {
+            set.EndsWith("Gray", StringComparison.Ordinal).ShouldBeTrue(
+                $"§5.10 tabulates '{set}' by reference, and only a '…Gray' row has a row to refer to");
+
+            string coloured = set[..^"Gray".Length];
+            int source = earlier.FindIndex(row => string.Equals(row.Set, coloured, StringComparison.Ordinal));
+            source.ShouldBeGreaterThanOrEqualTo(
+                0,
+                $"§5.10's '{set}' is 'same shapes, gray' as '{coloured}', which is not tabulated above it");
+
+            return [.. earlier[source].Icons.Select(Grayed)];
+        }
+
+        string[] ids = [.. cell.Split(',').Select(static entry => WithoutAside(entry.Trim()))];
+        foreach (string id in ids)
+        {
+            id.ShouldNotBeEmpty($"'{set}' has an empty icon id in §5.10");
+            id.All(static c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-').ShouldBeTrue(
+                $"'{id}' is not an icon id — §5.10's cell for '{set}' says something this reader does not understand");
+        }
+
+        return ids;
+    }
+
+    /// <summary>
+    /// §5.10's stated substitution for its two by-reference rows: the <c>-red</c>/<c>-yellow</c>/
+    /// <c>-green</c> suffix replaced by <c>-gray</c>, exactly as <c>3ArrowsGray</c> spells out
+    /// against <c>3Arrows</c>.
+    /// </summary>
+    /// <param name="id">A coloured icon id.</param>
+    /// <returns>The gray id.</returns>
+    private static string Grayed(string id)
+    {
+        int dash = id.LastIndexOf('-');
+        string colour = dash < 0 ? id : id[dash..];
+
+        return colour is "-red" or "-yellow" or "-green"
+            ? string.Concat(id.AsSpan(0, dash), "-gray")
+            : throw new InvalidOperationException(
+                $"'{id}' has no -red/-yellow/-green suffix for FS-04 §5.10's substitution to replace.");
+    }
+
+    /// <summary>
+    /// One §5.10 cell entry without its parenthetical aside — <c>light-green (rimmed)</c> describes
+    /// the glyph, and the id is the part before it.
+    /// </summary>
+    /// <param name="entry">One comma-separated entry, trimmed.</param>
+    /// <returns>The id alone.</returns>
+    private static string WithoutAside(string entry)
+    {
+        int aside = entry.IndexOf(" (", StringComparison.Ordinal);
+        return aside < 0 ? entry : entry[..aside];
+    }
 
     /// <summary>
     /// How much of its 1×1 box one glyph spans, as the bounding box of every coordinate in every
