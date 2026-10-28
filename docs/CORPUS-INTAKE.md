@@ -79,6 +79,12 @@ visual: merged header band, negative currency in red
   guessed at continuations would swallow a mistyped key.
 - File names are matched **ordinally**, so one staging tree gets one verdict on Windows and on Linux
   alike. A block naming a file that is not there is reported; the usual cause is a rename.
+- A heading names its file **relative to the staging root and forward-slashed** —
+  `## 2026-Q1/quarterly.xlsx`, never `## 2026-Q1\quarterly.xlsx`. The sweep normalises the names it
+  reads off the tree and deliberately does not normalise the ones it reads out of `NOTES.md`, so the
+  Windows spelling matches nothing on Windows either: the grammar is one grammar rather than
+  whichever one the operator's machine happens to speak. A run that meets it says so twice over —
+  the file is reported as un-triaged, and the heading as naming nothing.
 
 ### What the sweep concludes
 
