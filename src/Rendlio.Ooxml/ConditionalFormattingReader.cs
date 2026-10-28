@@ -760,11 +760,18 @@ internal sealed class ConditionalFormattingReader
     /// One <c>formula</c> child, classified against FS-04 §5.1's operand grammar.
     /// </summary>
     /// <remarks>
-    /// Anything the grammar does not admit — a function call, arithmetic, or a sheet-qualified
-    /// reference, which <see cref="CellRef"/> cannot hold and which §5.1 puts out of scope at M1
-    /// (FS-04 Open 10 (b), resolved) — comes back as <see cref="CfOperandKind.Expression"/> with
-    /// the text verbatim, which is what §5.1's W2501 quotes. It coerces nothing: dropping a sheet
-    /// name to make the reference fit would silently retarget it at this sheet's own cell.
+    /// <para>Anything the grammar does not admit — a function call, arithmetic, or a
+    /// sheet-qualified reference, which <see cref="CellRef"/> cannot hold and which §5.1 puts out
+    /// of scope at M1 (FS-04 Open 10 (b), resolved) — comes back as
+    /// <see cref="CfOperandKind.Expression"/> with the text verbatim, which is what §5.1's W2501
+    /// quotes. It coerces nothing: dropping a sheet name to make the reference fit would silently
+    /// retarget it at this sheet's own cell.</para>
+    /// <para><b>A <c>cellref</c> keeps its <c>$</c> markers</b>, unlike every other reference this
+    /// reader parses. §5.1 shifts an operand's row/column parts by the evaluated cell's Δ from the
+    /// rule's anchor and holds the <c>$</c>-marked parts fixed, so absoluteness decides whether the
+    /// reference moves — which is why FS-01 §4.2's blanket "accepted and discarded" was amended in
+    /// the same change and why this is the one call site taking
+    /// <see cref="A1Reference"/>'s five-out overload.</para>
     /// </remarks>
     private static CfOperand ReadOperand(XmlReader reader)
     {
@@ -773,27 +780,35 @@ internal sealed class ConditionalFormattingReader
 
         if (Number(token) is double number)
         {
-            return new CfOperand(CfOperandKind.Number, number, null, null, null);
+            return new CfOperand(CfOperandKind.Number, number, null, null, null, false, false);
         }
 
         if (TryReadStringLiteral(token, out string? literal))
         {
-            return new CfOperand(CfOperandKind.Text, null, literal, null, null);
+            return new CfOperand(CfOperandKind.Text, null, literal, null, null, false, false);
         }
 
         if (token.Equals("TRUE", StringComparison.OrdinalIgnoreCase))
         {
-            return new CfOperand(CfOperandKind.Boolean, null, null, true, null);
+            return new CfOperand(CfOperandKind.Boolean, null, null, true, null, false, false);
         }
 
         if (token.Equals("FALSE", StringComparison.OrdinalIgnoreCase))
         {
-            return new CfOperand(CfOperandKind.Boolean, null, null, false, null);
+            return new CfOperand(CfOperandKind.Boolean, null, null, false, null, false, false);
         }
 
-        return A1Reference.TryParse(token, out int column, out int row) == A1TokenKind.Cell
-            ? new CfOperand(CfOperandKind.Reference, null, null, null, new CellRef(row, column))
-            : new CfOperand(CfOperandKind.Expression, null, formula, null, null);
+        return A1Reference.TryParse(token, out int column, out int row, out bool columnAbsolute, out bool rowAbsolute)
+            == A1TokenKind.Cell
+                ? new CfOperand(
+                    CfOperandKind.Reference,
+                    null,
+                    null,
+                    null,
+                    new CellRef(row, column),
+                    columnAbsolute,
+                    rowAbsolute)
+                : new CfOperand(CfOperandKind.Expression, null, formula, null, null, false, false);
     }
 
     /// <summary>
@@ -913,10 +928,15 @@ internal sealed class ConditionalFormattingReader
     /// FS-04 §1's <c>@sqref</c>: a whitespace-separated list of A1 ranges, in document order.
     /// </summary>
     /// <remarks>
-    /// §1's "A1 ranges", with <c>$</c> markers accepted and discarded (FS-01 §4.2): a cell
-    /// (<c>A1</c>), a rectangle (<c>A1:B10</c>), and the two whole-band forms <c>A:C</c> and
-    /// <c>1:3</c>, expanded per FS-01 §4.6 — see <see cref="TryReadRange"/>. A token that is none
-    /// of those names no cell at all, and is reported rather than repaired.
+    /// §1's "A1 ranges": a cell (<c>A1</c>), a rectangle (<c>A1:B10</c>), and the two whole-band
+    /// forms <c>A:C</c> and <c>1:3</c>, expanded per FS-01 §4.6 — see <see cref="TryReadRange"/>.
+    /// A token that is none of those names no cell at all, and is reported rather than repaired.
+    /// <para><c>$</c> markers are accepted and <b>discarded here</b>, which is FS-01 §4.2's rule
+    /// for a reference naming a <em>fixed area</em>: a range does not move, so <c>$A$1:$B$3</c> and
+    /// <c>A1:B3</c> are the same set of cells. The markers are kept only on the one reference §4.2
+    /// calls <em>shifted</em> — FS-04 §5.1's <c>cellIs</c> operand, read by
+    /// <see cref="ReadOperand"/> a few hundred lines up. Two rules, one section, and this is the
+    /// side of it that discards.</para>
     /// </remarks>
     private List<CellRange> ReadSqref(string? value, ReportLocation location)
     {

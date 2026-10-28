@@ -25,6 +25,9 @@ public sealed class Fs04FixtureWiringTests
     [InlineData(CfFixtureNames.BlanksErrors)]
     [InlineData(CfFixtureNames.ExpressionDetect)]
     [InlineData(CfFixtureNames.PivotDetect)]
+    [InlineData(CfFixtureNames.CellIsOperators)]
+    [InlineData(CfFixtureNames.CellIsCellRef)]
+    [InlineData(CfFixtureNames.CellIsMixedTypes)]
     public void Each_fixture_is_a_directory_with_an_input_and_a_README(string fixture)
     {
         // FS-00 §11's layout. The README is where a fixture's intent and its Excel verdict are
@@ -34,17 +37,40 @@ public sealed class Fs04FixtureWiringTests
         new FileInfo(LayoutRepoPaths.FixtureInput(fixture)).Length.ShouldBeLessThan(200 * 1024, fixture);
     }
 
+    [Fact]
+    public void The_cell_reference_fixture_carries_its_second_workbook_and_says_why()
+    {
+        // FS-04 §5.1 states a wrap at both sheet bounds and FS-12 §5's used-range cap forbids one
+        // sheet holding a cell at XFD *and* one at row 1 048 576 — 17 179 869 184 cells against a
+        // 50 000 000 limit. So the row wrap is a second workbook, and the README has to explain
+        // that rather than leave a reader wondering which file is the fixture.
+        string second = LayoutRepoPaths.FixtureFile(CfFixtureNames.CellIsCellRef, CfFixtureNames.CellIsRowWrapFile);
+
+        File.Exists(second).ShouldBeTrue(second);
+        new FileInfo(second).Length.ShouldBeLessThan(200 * 1024);
+
+        string readme = File.ReadAllText(
+            Path.Combine(LayoutRepoPaths.Fixture(CfFixtureNames.CellIsCellRef), "README.md"));
+
+        readme.ShouldContain(CfFixtureNames.CellIsRowWrapFile, Case.Sensitive);
+        readme.ShouldContain("FS-12 §5", Case.Sensitive);
+    }
+
     [Theory]
     [InlineData(Features.F_CF_Blanks, CfFixtureNames.BlanksErrors)]
     [InlineData(Features.F_CF_Errors, CfFixtureNames.BlanksErrors)]
     [InlineData(Features.F_CF_Expression, CfFixtureNames.ExpressionDetect)]
     [InlineData(Features.F_CF_Pivot, CfFixtureNames.PivotDetect)]
     [InlineData(Features.F_CF_Dxf, CfFixtureNames.PriorityStop)]
+    [InlineData(Features.F_CF_Cellis, CfFixtureNames.CellIsOperators)]
+    [InlineData(Features.F_CF_Cellis, CfFixtureNames.CellIsCellRef)]
+    [InlineData(Features.F_CF_Cellis, CfFixtureNames.CellIsMixedTypes)]
+    [InlineData(Features.F_CF_CellisExpr, CfFixtureNames.CellIsOperators)]
     public void The_registry_entry_that_owns_a_fixture_lists_it(string featureId, string fixture)
     {
         // REG006 only asks that *some* entry list a fixture, so a fixture attached to the wrong
-        // feature passes the tool and tells a reader the wrong thing. These five pairs are the
-        // mapping this child intends.
+        // feature passes the tool and tells a reader the wrong thing. These pairs are the mapping
+        // this front intends.
         string entry = LayoutRepoPaths.Doc(Registry).Split('\n')
             .SingleOrDefault(line => line.Contains("id: " + featureId + ",", StringComparison.Ordinal))
             ?? throw new InvalidOperationException($"{Registry} has no entry for {featureId}.");
@@ -58,6 +84,9 @@ public sealed class Fs04FixtureWiringTests
     [InlineData(CfFixtureNames.BlanksErrors)]
     [InlineData(CfFixtureNames.ExpressionDetect)]
     [InlineData(CfFixtureNames.PivotDetect)]
+    [InlineData(CfFixtureNames.CellIsOperators)]
+    [InlineData(CfFixtureNames.CellIsCellRef)]
+    [InlineData(CfFixtureNames.CellIsMixedTypes)]
     public void FS_04s_own_Fixtures_table_names_each_one(string fixture)
     {
         // The FS is the requirement, and its Fixtures table is where a reader looks for what a
@@ -84,6 +113,13 @@ public sealed class Fs04FixtureWiringTests
         {
             ledger.ShouldContain("spec/fixtures/" + fixture + "/input.xlsx", Case.Sensitive);
         }
+
+        // The ledger is per *workbook*, not per fixture directory, so the second one needs its own
+        // row — and `fixture-verdicts check` would say so (XLV030) rather than let it ship
+        // unobserved.
+        ledger.ShouldContain(
+            "spec/fixtures/" + CfFixtureNames.CellIsCellRef + "/" + CfFixtureNames.CellIsRowWrapFile,
+            Case.Sensitive);
     }
 
     [Fact]
@@ -105,6 +141,24 @@ public sealed class Fs04FixtureWiringTests
                 LayoutRepoPaths.Root,
                 "docs", "internal", "oracle-probes", "FS-04-cf-evaluation-fixture-load.md"))
             .ShouldBeTrue();
+    }
+
+    [Fact]
+    public void FS_04s_open_decision_13_records_the_unpaired_operator_and_operand_count()
+    {
+        // The row §5.1's arity gap earned. It is pinned for the reason Open 12's is: the
+        // alternative to raising it was shipping an unmeasured answer silently, and a row that
+        // quietly disappears would leave `CfCellIs.IsApplicable` refusing rules with nothing in the
+        // FS saying why. `PARSE/cf-blocks-parse` is named because a live example of the shape is
+        // what makes the row a defect rather than a hypothetical.
+        string row = Array.Find(
+                LayoutRepoPaths.Doc(Fs04).Split('\n'),
+                static line => line.StartsWith("| 13 |", StringComparison.Ordinal))
+            ?? throw new InvalidOperationException("FS-04 has no open-decision row 13.");
+
+        row.ShouldContain("@operator", Case.Sensitive);
+        row.ShouldContain("PARSE/cf-blocks-parse", Case.Sensitive);
+        row.ShouldContain("F-CF-cellis", Case.Sensitive);
     }
 
     [Fact]

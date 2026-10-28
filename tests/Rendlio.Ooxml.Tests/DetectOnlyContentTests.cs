@@ -365,8 +365,9 @@ public sealed class DetectOnlyContentTests
     [Fact]
     public void A_hyperlink_ref_with_reversed_corners_and_dollar_markers_is_ordered()
     {
-        // Two claims §4.8's ST_Ref production makes that no other reader reaches: §4.2's "$
-        // markers are accepted and discarded", and that "$D$4:$B$2" names the rectangle "B2:D4"
+        // Two claims §4.8's ST_Ref production makes that no other reader reaches: §4.2's rule
+        // for a reference naming a fixed area — a hyperlink target does not move, so its `$`
+        // markers are discarded — and that "$D$4:$B$2" names the rectangle "B2:D4"
         // names. Ordering the corners once, here, is what keeps every consumer from having to
         // cope with a From below its To — and §4.7's mergeCell/@ref, the only other two-corner
         // production, has no front yet to pin it from.

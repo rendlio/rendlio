@@ -132,8 +132,8 @@ features:
   # --- CF (FS-04) ---
   - { id: F-CF-above-avg,    area: CF, title: "aboveAverage all variants",                          milestone: M1, fs: FS-04 }
   - { id: F-CF-blanks,       area: CF, title: "containsBlanks/notContainsBlanks",                   milestone: M1, fs: FS-04, fixtures: [CF/blanks-errors] }
-  - { id: F-CF-cellis,       area: CF, title: "cellIs rules, literal/cell-ref operands",            milestone: M1, fs: FS-04 }
-  - { id: F-CF-cellis-expr,  area: CF, title: "cellIs with computed operands (recalc)",             milestone: M4, fs: FS-04 }
+  - { id: F-CF-cellis,       area: CF, title: "cellIs rules, literal/cell-ref operands",            milestone: M1, fs: FS-04, fixtures: [CF/cellis-operators, CF/cellis-cellref, CF/cellis-mixed-types] }
+  - { id: F-CF-cellis-expr,  area: CF, title: "cellIs with computed operands (recalc)",             milestone: M4, fs: FS-04, fixtures: [CF/cellis-operators] }
   - { id: F-CF-color-scale,  area: CF, title: "2-/3-colour scales",                                 milestone: M1, fs: FS-04 }
   - { id: F-CF-data-bar,     area: CF, title: "data bars incl. x14 attributes",                     milestone: M1, fs: FS-04, fixtures: [CF/data-bar-classic-defaults] }
   - { id: F-CF-dup-unique,   area: CF, title: "duplicateValues/uniqueValues",                       milestone: M1, fs: FS-04 }

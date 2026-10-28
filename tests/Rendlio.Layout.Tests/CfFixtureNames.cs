@@ -36,6 +36,44 @@ internal static class CfFixtureNames
     /// <summary>The sheet <see cref="PivotDetect"/> declares.</summary>
     internal const string PivotDetectSheet = "Pivot";
 
+    /// <summary>FS-04 §5.1 — the eight operators over number, string and boolean literals.</summary>
+    internal const string CellIsOperators = "CF/cellis-operators";
+
+    /// <summary>The sheet <see cref="CellIsOperators"/> declares.</summary>
+    internal const string CellIsOperatorsSheet = "Ops";
+
+    /// <summary>FS-04 §5.1 — cell-reference operands: the Δ shift, the four `$` shapes, the wrap.</summary>
+    internal const string CellIsCellRef = "CF/cellis-cellref";
+
+    /// <summary>The sheet <see cref="CellIsCellRef"/> declares.</summary>
+    internal const string CellIsCellRefSheet = "Refs";
+
+    /// <summary>
+    /// The second workbook of <see cref="CellIsCellRef"/>, holding §5.1's row wrap.
+    /// </summary>
+    /// <remarks>
+    /// Its own file because FS-12 §5 caps a used range at 50 000 000 cells and the reader measures
+    /// the bounding box of the cells a sheet states: a sheet holding both the column wrap's cell at
+    /// XFD and the row wrap's at row 1 048 576 spans the whole grid, which the engine refuses
+    /// before FS-04 sees it. Neither bound can be given up — §5.1 states both.
+    /// </remarks>
+    internal const string CellIsRowWrapFile = "row-wrap.xlsx";
+
+    /// <summary>FS-04 §5.1 — the mixed-class and blank-coercion matrix.</summary>
+    internal const string CellIsMixedTypes = "CF/cellis-mixed-types";
+
+    /// <summary>The sheet <see cref="CellIsMixedTypes"/> declares.</summary>
+    internal const string CellIsMixedTypesSheet = "Mixed";
+
     /// <summary>Every fixture FS-04's evaluation front asserts against.</summary>
-    internal static IReadOnlyList<string> All => [PriorityStop, BlanksErrors, ExpressionDetect, PivotDetect];
+    internal static IReadOnlyList<string> All =>
+    [
+        PriorityStop,
+        BlanksErrors,
+        ExpressionDetect,
+        PivotDetect,
+        CellIsOperators,
+        CellIsCellRef,
+        CellIsMixedTypes,
+    ];
 }

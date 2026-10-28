@@ -85,15 +85,23 @@ public sealed class FixtureRegeneration
             static fixture => File.WriteAllBytes(RepoPaths.FixtureInput(fixture), ImageFixtures.Build(fixture)));
 
     /// <summary>
-    /// The same opt-in for the FS-04 CF fixtures. One workbook per directory, like the PARSE
-    /// generator.
+    /// The same opt-in for the FS-04 CF fixtures. Like the STY ones, a directory here may hold more
+    /// than one workbook — <c>CF/cellis-cellref</c> needs a second for the row wrap, which FS-12
+    /// §5's used-range cap forbids sharing a sheet with the column wrap — so the writer walks the
+    /// generator's file list.
     /// </summary>
     [Fact]
     public void Rewrites_the_CF_fixtures_only_when_asked() =>
         Rewrite(
             CfFixtures.All,
             CfFixtures.All,
-            static fixture => File.WriteAllBytes(RepoPaths.FixtureInput(fixture), CfFixtures.Build(fixture)));
+            static fixture =>
+            {
+                foreach ((string fileName, byte[] bytes) in CfFixtures.Files(fixture))
+                {
+                    File.WriteAllBytes(Path.Combine(RepoPaths.Fixture(fixture), fileName), bytes);
+                }
+            });
 
     /// <summary>
     /// The same opt-in for the FS-06 TXT fixtures. One workbook per directory, like the PARSE

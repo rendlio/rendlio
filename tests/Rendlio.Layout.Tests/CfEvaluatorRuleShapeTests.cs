@@ -168,22 +168,43 @@ public sealed class CfEvaluatorRuleShapeTests
     [Fact]
     public void A_candidate_of_a_type_a_sibling_owns_is_thrown_for_rather_than_skipped()
     {
-        // CfMatcher declines ten of FS-04 §5's eighteen types with a NotSupportedException naming
-        // the section that owns each. The evaluator must let it out: a catch in the per-cell loop
-        // — the reflex when a throw turns up inside one — would turn "this rule type is not
-        // implemented yet" into "this rule did not match", which is the silent approximation
-        // FS-00 §3 exists to forbid and which no report entry would stand behind.
+        // CfMatcher declines the FS-04 §5 types whose sections have not landed with a
+        // NotSupportedException naming the section that owns each. The evaluator must let it out: a
+        // catch in the per-cell loop — the reflex when a throw turns up inside one — would turn
+        // "this rule type is not implemented yet" into "this rule did not match", which is the
+        // silent approximation FS-00 §3 exists to forbid and which no report entry would stand
+        // behind. §5.2's containsText is the example rather than §5.1's cellIs, which used to be
+        // and now answers.
         CfRunResult run = Run();
-        CfRule cellIs = At(1, Bars(run)[0] with { Type = CfRuleType.CellIs, DataBar = null });
+        CfRule text = At(1, Bars(run)[0] with { Type = CfRuleType.ContainsText, DataBar = null });
 
         // Collection is unaffected: everything §3 steps 1–2 and step 6 decide about a rule is
         // decided without asking whether it matches, so the sheet still compiles to one rule.
-        CfEvaluator evaluator = Over(run, cellIs);
+        CfEvaluator evaluator = Over(run, text);
         evaluator.Rules.Count.ShouldBe(1);
         evaluator.Candidates(A1.Parse("B2")).Count.ShouldBe(1);
 
         Should.Throw<NotSupportedException>(() => evaluator.Evaluate(A1.Parse("B2")))
-            .Message.ShouldContain("§5.1");
+            .Message.ShouldContain("§5.2");
+    }
+
+    [Fact]
+    public void A_cellIs_candidate_is_evaluated_rather_than_thrown_for()
+    {
+        // The other side of the same rule, and what changed when §5.1 landed: a `cellIs` rule
+        // reaches the comparison instead of the throw. The rule below states an operator and one
+        // operand and B2 holds 5, so §5.1 answers `5 > 1` — a real answer, from the evaluator's own
+        // per-cell path.
+        CfRunResult run = Run();
+        CfRule cellIs = At(1, Bars(run)[0] with
+        {
+            Type = CfRuleType.CellIs,
+            DataBar = null,
+            Operator = CfOperator.GreaterThan,
+            Operands = [new CfOperand(CfOperandKind.Number, 1, null, null, null, false, false)],
+        });
+
+        Over(run, cellIs).Evaluate(A1.Parse("B2")).Matched.Count.ShouldBe(1);
     }
 
     private static CfRunResult Run() => CfRun.Of(CfFixtureNames.PriorityStop);

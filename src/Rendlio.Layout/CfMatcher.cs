@@ -10,30 +10,42 @@ namespace Rendlio.Layout;
 /// FS-04 §5's disposition put every computed operand behind M4's recalc adapter. An
 /// <c>expression</c> rule is detected, reported (W2502) and never matched, which is why it also
 /// never truncates a cell's candidate list.</para>
-/// <para><b>What this child owns and what it declines.</b> §5.3's four blank/error types are
-/// implemented; the three visual kinds are dispatched on §5's own numeric predicate (see
-/// <see cref="MatchesVisual"/>); every remaining type belongs to a sibling of the FS-04 front and
-/// throws, naming it. The throws are unreachable in production until the §7 pipeline child wires a
-/// live conversion, because that child depends on every matcher.</para>
+/// <para><b>What this child owns and what it declines.</b> §5.1's <c>cellIs</c> and §5.3's four
+/// blank/error types are implemented; the three visual kinds are dispatched on §5's own numeric
+/// predicate (see <see cref="MatchesVisual"/>); every remaining type belongs to a sibling of the
+/// FS-04 front and throws, naming it. The throws are unreachable in production until the §7
+/// pipeline child wires a live conversion, because that child depends on every matcher.</para>
+/// <para><b>Why the address and the sheet's values are parameters.</b> §5.1 is the one section
+/// whose answer is not a function of the rule and the cell's own value alone: a cell-reference
+/// operand is shifted by the evaluated cell's Δ from the rule's anchor and then read off the grid.
+/// Every other section here ignores both, and they are still required rather than defaulted so
+/// that a caller cannot reach §5.1 without them.</para>
 /// </remarks>
 internal static class CfMatcher
 {
     /// <summary>Whether <paramref name="rule"/> matches a cell holding <paramref name="value"/>.</summary>
     /// <param name="rule">The rule.</param>
     /// <param name="value">The cell's cached value — the anchor cell's, for a merged region (§3).</param>
+    /// <param name="cell">The evaluated cell C, which §5.1 measures its Δ from.</param>
+    /// <param name="values">The sheet's cached values, for §5.1's cell-reference operands.</param>
     /// <returns>Whether it matches.</returns>
-    /// <exception cref="ArgumentNullException">Either argument is null.</exception>
+    /// <exception cref="ArgumentNullException">Any argument is null.</exception>
     /// <exception cref="NotSupportedException">
     /// The rule's type belongs to a sibling of the FS-04 front that has not landed. The message
     /// names the section that owns it.
     /// </exception>
-    internal static bool Matches(CfRule rule, CellValue value)
+    internal static bool Matches(CfRule rule, CellValue value, CellRef cell, CfSheetValues values)
     {
         ArgumentNullException.ThrowIfNull(rule);
         ArgumentNullException.ThrowIfNull(value);
+        ArgumentNullException.ThrowIfNull(values);
 
         return rule.Type switch
         {
+            // §5.1, this child's: the eight operators, the four literal operand shapes and the
+            // cell-reference one, with its Δ shift and its wrap. See CfCellIs.
+            CfRuleType.CellIs => CfCellIs.Matches(rule, value, cell, values),
+
             // §5.3, this child's: the four blank/error types, with the `not…` variants as exact
             // negations. An Error cell IS matched by notContainsBlanks — §5.3 says so in the same
             // breath, and it is the one place where reading "not blank" as "has content a user
@@ -53,7 +65,6 @@ internal static class CfMatcher
             // the maths after it is a sibling's. See MatchesVisual.
             CfRuleType.ColorScale or CfRuleType.DataBar or CfRuleType.IconSet => MatchesVisual(value),
 
-            CfRuleType.CellIs => throw NotLanded(rule.Type, "§5.1 (cellIs operand grammar and comparison)"),
             CfRuleType.ContainsText
                 or CfRuleType.NotContainsText
                 or CfRuleType.BeginsWith
@@ -135,6 +146,28 @@ internal static class CfMatcher
     /// <returns>The number, or <see langword="null"/>.</returns>
     internal static double? AsNumber(CellValue value) =>
         value is CellValue.Number number ? number.Value : null;
+
+    /// <summary>A cell's text as one string — the runs concatenated in document order.</summary>
+    /// <param name="text">The rich text (FS-01 §5).</param>
+    /// <returns>The characters.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="text"/> is null.</exception>
+    /// <remarks>
+    /// §5.1 compares "the two strings", §5.2 searches one and §5.4 keys on one, and none of the
+    /// three distinguishes runs — a cell whose formatting splits <c>"abc"</c> into <c>"a"</c> +
+    /// <c>"bc"</c> holds the same text as one that does not, and reading it otherwise would make a
+    /// match depend on where a producer happened to break a run.
+    /// </remarks>
+    internal static string PlainText(RichText text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+
+        return text.Runs.Count switch
+        {
+            0 => string.Empty,
+            1 => text.Runs[0].Text,
+            _ => string.Concat(text.Runs.Select(static run => run.Text)),
+        };
+    }
 
     private static bool IsSpacesOnly(RichText text)
     {

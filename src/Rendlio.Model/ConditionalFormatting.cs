@@ -182,7 +182,9 @@ public enum CfOperandKind
 
     /// <summary>
     /// §5.1's <c>cellref</c> production — an address on the rule's own sheet, in
-    /// <see cref="CfOperand.Ref"/>. A <em>sheet-qualified</em> reference is not this kind:
+    /// <see cref="CfOperand.Ref"/>, with its two <c>$</c> markers on
+    /// <see cref="CfOperand.ColAbsolute"/> and <see cref="CfOperand.RowAbsolute"/>.
+    /// A <em>sheet-qualified</em> reference is not this kind:
     /// §5.1 puts one out of scope at M1 and refuses the whole rule, so it arrives as
     /// <see cref="Expression"/> with its text verbatim (FS-04 Open 10 (b), resolved — §5.1's
     /// last paragraph).
@@ -254,10 +256,38 @@ public sealed record Cfvo(CfvoType Type, double? Val, bool Gte);
 /// <param name="Ref">
 /// The address, when <paramref name="Kind"/> is <see cref="CfOperandKind.Reference"/> — always
 /// on the rule's own sheet, which is §5.1's decision and not this record's silence. §5.1 shifts
-/// it per evaluated cell; the parse stores it as written, <c>$</c> markers discarded
-/// (FS-01 §4.2).
+/// it per evaluated cell; the parse stores it as written, with the <c>$</c> markers
+/// <b>preserved</b> on the two flags below (FS-01 §4.2).
 /// </param>
-public sealed record CfOperand(CfOperandKind Kind, double? Number, string? Str, bool? Bool, CellRef? Ref);
+/// <param name="ColAbsolute">
+/// Whether the <c>cellref</c> wrote a <c>$</c> before its column letters. <see langword="false"/>
+/// on every kind but <see cref="CfOperandKind.Reference"/>.
+/// </param>
+/// <param name="RowAbsolute">
+/// Whether the <c>cellref</c> wrote a <c>$</c> before its row digits. <see langword="false"/> on
+/// every kind but <see cref="CfOperandKind.Reference"/>.
+/// </param>
+/// <remarks>
+/// <b>The two markers are kept, and FS-01 §4.2 was amended to say so.</b> §5.1 shifts the
+/// row/column parts that carry no <c>$</c> by the evaluated cell's Δ from the rule's anchor and
+/// holds the parts that do carry one fixed, so absoluteness is exactly what decides whether an
+/// operand reference moves — a record that dropped it would make §5.1 unimplementable rather than
+/// merely under-specified. That is why this doc no longer cites §4.2's old "<c>$</c> markers are
+/// accepted and discarded (absoluteness is irrelevant to cached rendering)": that sentence was
+/// true of every consumer §4.2 had when it was written and false of §5.1's, and its replacement
+/// states the discriminator instead — a reference naming a <em>fixed area</em> (a cell address, a
+/// merge, a hyperlink target, a CF <c>@sqref</c> range) discards the markers because a fixed area
+/// does not move, and a reference that is <em>shifted</em> keeps them. FS-04 §2 carries the same
+/// reconciliation from its own side.
+/// </remarks>
+public sealed record CfOperand(
+    CfOperandKind Kind,
+    double? Number,
+    string? Str,
+    bool? Bool,
+    CellRef? Ref,
+    bool ColAbsolute,
+    bool RowAbsolute);
 
 /// <summary>
 /// A <c>colorScale</c> child (FS-04 §1, §2): two or three <c>cfvo</c> and an equal count of

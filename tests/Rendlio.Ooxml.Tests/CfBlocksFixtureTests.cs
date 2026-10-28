@@ -48,7 +48,7 @@ public sealed class CfBlocksFixtureTests
         // priorities out of order on purpose. A reader that sorted here would come back
         // 1, 2, 3, 4, 5, 6, 7, 9 and look tidy while destroying the tie-break §1 defines
         // ("duplicates broken by document order").
-        Block(0).Rules.Select(static rule => rule.Priority).ShouldBe([3, 1, 5, 2, 6, 7, 4, 9]);
+        Block(0).Rules.Select(static rule => rule.Priority).ShouldBe([3, 1, 5, 2, 8, 11, 12, 6, 7, 4, 9]);
     }
 
     [Fact]
@@ -90,8 +90,8 @@ public sealed class CfBlocksFixtureTests
             TwinId: null));
 
         rule.Operands.ShouldBe([
-            new CfOperand(CfOperandKind.Number, -2.5, null, null, null),
-            new CfOperand(CfOperandKind.Number, 1000, null, null, null),
+            new CfOperand(CfOperandKind.Number, -2.5, null, null, null, false, false),
+            new CfOperand(CfOperandKind.Number, 1000, null, null, null, false, false),
         ]);
     }
 
@@ -115,8 +115,14 @@ public sealed class CfBlocksFixtureTests
                 "Boolean=True",
                 "Boolean=False",
 
-                // `$` markers accepted and discarded (FS-01 §4.2).
-                "Reference=R7C2",
+                // The four `$` spellings of one address, in the order the fixture writes them.
+                // FS-01 §4.2 keeps the markers on this reference and only on this reference:
+                // §5.1 shifts the parts that carry none, so discarding them — which §4.2 said to
+                // do before it was amended — would collapse all four of these rows into one.
+                "Reference=R7C2 col$=True row$=True",
+                "Reference=R7C2 col$=False row$=False",
+                "Reference=R7C2 col$=True row$=False",
+                "Reference=R7C2 col$=False row$=True",
 
                 // Not a literal and not a single cell reference: M4 recalc territory, kept
                 // verbatim for the W2501 FS-04 raises.
@@ -582,7 +588,10 @@ public sealed class CfBlocksFixtureTests
         CfOperandKind.Boolean => "Boolean=" + operand.Bool,
         CfOperandKind.Reference => string.Create(
             CultureInfo.InvariantCulture,
-            $"Reference=R{operand.Ref?.Row1}C{operand.Ref?.Col1}"),
+
+            // The two markers ride in the description because FS-04 §5.1 shifts the parts without
+            // one, so a Reference that lost them would read here exactly like one that kept them.
+            $"Reference=R{operand.Ref?.Row1}C{operand.Ref?.Col1} col$={operand.ColAbsolute} row$={operand.RowAbsolute}"),
         _ => "Expression=" + operand.Str,
     };
 

@@ -354,6 +354,83 @@ public sealed class ConditionalFormattingReaderTests
         operand.Number.ShouldBeNull();
     }
 
+    [Theory]
+    [InlineData("B7", false, false)]
+    [InlineData("$B7", true, false)]
+    [InlineData("B$7", false, true)]
+    [InlineData("$B$7", true, true)]
+    public void A_cellref_operand_keeps_its_own_dollar_markers(string formula, bool column, bool row)
+    {
+        // FS-04 §2's ColAbsolute/RowAbsolute, and the one place FS-01 §4.2 keeps the markers
+        // rather than discarding them: §5.1 shifts an operand's row/column parts by the evaluated
+        // cell's Δ and holds the `$`-marked parts fixed, so absoluteness is what decides whether
+        // the reference moves. All four spellings name the same address, so before the amendment
+        // all four arrived here identical and §5.1 was unimplementable from the record.
+        WorksheetRunResult run = Run(string.Create(
+            CultureInfo.InvariantCulture,
+            $"""<conditionalFormatting sqref="A1:A2"><cfRule type="cellIs" priority="1" operator="greaterThan"><formula>{formula}</formula></cfRule></conditionalFormatting>"""));
+
+        Blocks(run).ShouldHaveSingleItem().Rules.ShouldHaveSingleItem().Operands.ShouldHaveSingleItem()
+            .ShouldBe(new CfOperand(
+                CfOperandKind.Reference,
+                null,
+                null,
+                null,
+                new CellRef(7, 2),
+                column,
+                row));
+    }
+
+    [Theory]
+    [InlineData("1")]
+    [InlineData("\"a\"")]
+    [InlineData("TRUE")]
+    [InlineData("SUM(A1:A2)")]
+    public void Only_a_cellref_operand_carries_absoluteness(string formula)
+    {
+        // FS-04 §2: the two flags are false on every kind but Reference. A literal has no row or
+        // column to mark, so a reader that let a stray flag through would be describing a `$` the
+        // file never wrote — and §5.1 would then hold a part fixed that has no part.
+        WorksheetRunResult run = Run(string.Create(
+            CultureInfo.InvariantCulture,
+            $"""<conditionalFormatting sqref="A1:A2"><cfRule type="cellIs" priority="1" operator="equal"><formula>{formula}</formula></cfRule></conditionalFormatting>"""));
+
+        CfOperand operand = Blocks(run).ShouldHaveSingleItem().Rules.ShouldHaveSingleItem()
+            .Operands.ShouldHaveSingleItem();
+
+        operand.Kind.ShouldNotBe(CfOperandKind.Reference);
+        operand.ColAbsolute.ShouldBeFalse();
+        operand.RowAbsolute.ShouldBeFalse();
+    }
+
+    [Theory]
+
+    // A `$` introducing nothing — the row half of A1Reference's own refusal.
+    [InlineData("$B$")]
+    [InlineData("B$")]
+
+    // Past the addressable grid (FS-01 §4.2), which the operand grammar does not repair.
+    [InlineData("$XFE$1")]
+    [InlineData("$B$1048577")]
+    public void A_dollar_spelling_the_A1_grammar_refuses_is_an_expression_and_not_a_reference(string formula)
+    {
+        // Keeping the markers widened what the operand grammar *reports*, not what it *admits*:
+        // a token §4.2 refuses is still §5.1's whole-rule refusal, kept verbatim for W2501 rather
+        // than repaired into an address the file never wrote.
+        WorksheetRunResult run = Run(string.Create(
+            CultureInfo.InvariantCulture,
+            $"""<conditionalFormatting sqref="A1:A2"><cfRule type="cellIs" priority="1" operator="equal"><formula>{formula}</formula></cfRule></conditionalFormatting>"""));
+
+        CfOperand operand = Blocks(run).ShouldHaveSingleItem().Rules.ShouldHaveSingleItem()
+            .Operands.ShouldHaveSingleItem();
+
+        operand.Kind.ShouldBe(CfOperandKind.Expression);
+        operand.Str.ShouldBe(formula);
+        operand.Ref.ShouldBeNull();
+        operand.ColAbsolute.ShouldBeFalse();
+        operand.RowAbsolute.ShouldBeFalse();
+    }
+
     [Fact]
     public void A_string_operand_with_an_unescaped_quote_is_not_a_string_literal()
     {
@@ -379,7 +456,7 @@ public sealed class ConditionalFormattingReaderTests
             """<conditionalFormatting sqref="A1:A2"><cfRule type="cellIs" priority="1" operator="equal"><formula>""</formula></cfRule></conditionalFormatting>""");
 
         Blocks(run).ShouldHaveSingleItem().Rules.ShouldHaveSingleItem().Operands.ShouldHaveSingleItem()
-            .ShouldBe(new CfOperand(CfOperandKind.Text, null, string.Empty, null, null));
+            .ShouldBe(new CfOperand(CfOperandKind.Text, null, string.Empty, null, null, false, false));
     }
 
     [Fact]
@@ -392,7 +469,7 @@ public sealed class ConditionalFormattingReaderTests
             """<conditionalFormatting sqref="A1:A2"><cfRule type="expression" priority="1"><formula>NOT(ISERROR(A1))</formula></cfRule></conditionalFormatting>""");
 
         Blocks(run).ShouldHaveSingleItem().Rules.ShouldHaveSingleItem().Operands.ShouldHaveSingleItem()
-            .ShouldBe(new CfOperand(CfOperandKind.Expression, null, "NOT(ISERROR(A1))", null, null));
+            .ShouldBe(new CfOperand(CfOperandKind.Expression, null, "NOT(ISERROR(A1))", null, null, false, false));
     }
 
     [Fact]
@@ -587,9 +664,11 @@ public sealed class ConditionalFormattingReaderTests
     [Fact]
     public void An_sqref_keeps_no_trace_of_FS_01_4_2s_absolute_markers()
     {
-        // §4.2: the `$` markers are "accepted and discarded (absoluteness is irrelevant)". A CF
-        // range is a set of cells, so `$A$1:$B$3` and `A1:B3` are the same set — and a reader that
-        // refused the marked spelling would drop the whole block on a hand-authored producer.
+        // §4.2 discards the `$` markers on a reference naming a *fixed area*, and a CF range is
+        // one: it is a set of cells, so `$A$1:$B$3` and `A1:B3` are the same set — and a reader
+        // that refused the marked spelling would drop the whole block on a hand-authored producer.
+        // The markers are kept only on FS-04 §5.1's cellIs operand, which §5.1 *shifts*; the
+        // assertions on ReadOperand a few hundred lines up are the other side of that rule.
         WorksheetRunResult run = Run(
             """<conditionalFormatting sqref="$A$1:$B$3 $D$2"><cfRule type="cellIs" priority="1" operator="equal"><formula>1</formula></cfRule></conditionalFormatting>""");
 

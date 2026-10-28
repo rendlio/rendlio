@@ -85,8 +85,8 @@ public sealed class CfMatcherTests
         // a boolean, or a zero — fails here whatever the case is.
         foreach (CellValue value in EveryValueClass())
         {
-            CfMatcher.Matches(Rule(positive), value)
-                .ShouldBe(!CfMatcher.Matches(Rule(negative), value), value.ToString());
+            Match(Rule(positive), value)
+                .ShouldBe(!Match(Rule(negative), value), value.ToString());
         }
     }
 
@@ -97,7 +97,7 @@ public sealed class CfMatcherTests
         // matched could claim a facet or — carrying stopIfTrue — truncate the cell's candidates.
         foreach (CellValue value in EveryValueClass())
         {
-            CfMatcher.Matches(Rule(CfRuleType.Expression), value).ShouldBeFalse(value.ToString());
+            Match(Rule(CfRuleType.Expression), value).ShouldBeFalse(value.ToString());
         }
     }
 
@@ -112,12 +112,11 @@ public sealed class CfMatcherTests
         // the maths after it belongs to those sections' own children.
         foreach (CellValue value in EveryValueClass())
         {
-            CfMatcher.Matches(Rule(type), value).ShouldBe(value is CellValue.Number, value.ToString());
+            Match(Rule(type), value).ShouldBe(value is CellValue.Number, value.ToString());
         }
     }
 
     [Theory]
-    [InlineData(CfRuleType.CellIs, "§5.1")]
     [InlineData(CfRuleType.ContainsText, "§5.2")]
     [InlineData(CfRuleType.NotContainsText, "§5.2")]
     [InlineData(CfRuleType.BeginsWith, "§5.2")]
@@ -134,7 +133,7 @@ public sealed class CfMatcherTests
         // production until the §7 pipeline child wires a live conversion, because that child
         // depends on every matcher.
         NotSupportedException thrown = Should.Throw<NotSupportedException>(
-            () => CfMatcher.Matches(Rule(type), new CellValue.Number(1)));
+            () => Match(Rule(type), new CellValue.Number(1)));
 
         thrown.Message.ShouldContain(section);
         thrown.Message.ShouldContain("FS-04");
@@ -150,7 +149,7 @@ public sealed class CfMatcherTests
         {
             try
             {
-                CfMatcher.Matches(Rule(type), new CellValue.Number(1));
+                Match(Rule(type), new CellValue.Number(1));
             }
             catch (NotSupportedException)
             {
@@ -162,13 +161,40 @@ public sealed class CfMatcherTests
     }
 
     [Fact]
+    public void A_cellIs_rule_FS_04_5_1_cannot_evaluate_matches_nothing()
+    {
+        // FS-04 Open 15's documented fallback, from the dispatch's own side: Rule() states no
+        // @operator, which §5.1 pairs every operand count against, so the rule is not applied —
+        // no match, and therefore no claim and no stopIfTrue truncation. The refusal is reported
+        // once per rule by CfRuleCollection, not here (CfRuleCollection reports it as
+        // F-CF-cellis unsupported).
+        foreach (CellValue value in EveryValueClass())
+        {
+            Match(Rule(CfRuleType.CellIs), value).ShouldBeFalse(value.ToString());
+        }
+    }
+
+    [Fact]
     public void Null_arguments_are_refused()
     {
-        Should.Throw<ArgumentNullException>(static () => CfMatcher.Matches(null!, CellValue.Blank.Instance));
-        Should.Throw<ArgumentNullException>(static () => CfMatcher.Matches(Rule(CfRuleType.ContainsBlanks), null!));
+        Should.Throw<ArgumentNullException>(static () => Match(null!, CellValue.Blank.Instance));
+        Should.Throw<ArgumentNullException>(static () => Match(Rule(CfRuleType.ContainsBlanks), null!));
+        Should.Throw<ArgumentNullException>(static () => CfMatcher.Matches(
+            Rule(CfRuleType.ContainsBlanks),
+            CellValue.Blank.Instance,
+            new CellRef(1, 1),
+            null!));
         Should.Throw<ArgumentNullException>(static () => CfMatcher.IsBlank(null!));
         Should.Throw<ArgumentNullException>(static () => CfMatcher.IsError(null!));
+        Should.Throw<ArgumentNullException>(static () => CfMatcher.PlainText(null!));
     }
+
+    /// <summary>
+    /// §5's dispatch at one address of an empty grid — everything but §5.1 ignores both, and §5.1
+    /// has its own tests (<see cref="CfCellIsTests"/>) for the two it does not.
+    /// </summary>
+    private static bool Match(CfRule rule, CellValue value) =>
+        CfMatcher.Matches(rule, value, new CellRef(1, 1), CfSheetValues.Empty);
 
     /// <summary>One value of every class FS-01 §4.3 admits, plus the edges §5.3 turns on.</summary>
     private static IEnumerable<CellValue> EveryValueClass() =>

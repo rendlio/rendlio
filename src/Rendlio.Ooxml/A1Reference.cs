@@ -23,10 +23,21 @@ internal enum A1TokenKind
 
 /// <summary>
 /// A1 reference parsing per FS-01 §4.2: column letters to a 1-based index, row digits to a
-/// 1-based index, and the <c>$</c> markers accepted and discarded ("absoluteness is irrelevant
-/// to cached rendering").
+/// 1-based index, and the <c>$</c> markers accepted — surfaced by
+/// <see cref="TryParse(ReadOnlySpan{char}, out int, out int, out bool, out bool)"/> and dropped by
+/// every other entry point here.
 /// </summary>
 /// <remarks>
+/// <para><b>Accepted, not discarded — §4.2 was amended.</b> The sentence this summary used to
+/// quote ("the <c>$</c> markers accepted and discarded (absoluteness is irrelevant to cached
+/// rendering)") is superseded: §4.2 now states the discriminator instead, which is whether the
+/// reference names a <em>fixed area</em> or is <em>shifted</em>. Every consumer in this file's own
+/// neighbourhood — a cell address, a merge, a hyperlink target, a CF <c>@sqref</c> range — names a
+/// fixed area, and a fixed area does not move, so they still discard the markers and still take
+/// the three-out overload. The one shifted reference in the engine at M1 is FS-04 §5.1's
+/// <c>cellIs</c> operand, whose Δ shift moves the parts with no marker and holds the parts with
+/// one, so <c>ConditionalFormattingReader</c> takes the five-out overload and FS-04 §2's
+/// <c>CfOperand</c> carries what it reports.</para>
 /// <para>Internal on purpose. §4.2's own rule — a reference outside the addressable range makes
 /// the <em>cell</em> skipped with W1016 — belongs to the worksheet reader, which does not exist
 /// yet; publishing a shape now would fix it before the module that has to live with it has an
@@ -58,7 +69,44 @@ internal static class A1Reference
     /// outside the sheet's range (§4.2).
     /// </returns>
     internal static A1TokenKind TryParse(ReadOnlySpan<char> token, out int column, out int row) =>
-        Scan(token, clip: false, out column, out row);
+        Scan(token, clip: false, out column, out row, out _, out _);
+
+    /// <summary>
+    /// The same token grammar, also reporting the two <c>$</c> markers — FS-04 §5.1's
+    /// <c>cellref</c> operand, the one reference at M1 that is shifted rather than resolved.
+    /// </summary>
+    /// <param name="token">The token, with no surrounding whitespace.</param>
+    /// <param name="column">The 1-based column, or 0 when the token names none.</param>
+    /// <param name="row">The 1-based row, or 0 when the token names none.</param>
+    /// <param name="columnAbsolute">Whether a <c>$</c> preceded the column letters.</param>
+    /// <param name="rowAbsolute">Whether a <c>$</c> preceded the row digits.</param>
+    /// <returns>
+    /// The shape, or <see cref="A1TokenKind.None"/> when the token is malformed or addresses
+    /// outside the sheet's range (§4.2).
+    /// </returns>
+    /// <remarks>
+    /// Both flags are <see langword="false"/> on a refused token, so a caller that ignores the
+    /// return value cannot read absoluteness out of a reference that was never parsed. On a
+    /// <see cref="A1TokenKind.Column"/> or <see cref="A1TokenKind.Row"/> token the flag for the
+    /// part the token does not state is <see langword="false"/> too — there is no marker on a part
+    /// that is not there.
+    /// </remarks>
+    internal static A1TokenKind TryParse(
+        ReadOnlySpan<char> token,
+        out int column,
+        out int row,
+        out bool columnAbsolute,
+        out bool rowAbsolute)
+    {
+        A1TokenKind kind = Scan(token, clip: false, out column, out row, out columnAbsolute, out rowAbsolute);
+        if (kind == A1TokenKind.None)
+        {
+            columnAbsolute = false;
+            rowAbsolute = false;
+        }
+
+        return kind;
+    }
 
     /// <summary>
     /// The same token grammar with FS-01 §4.7's clip applied: a column or row past the grid's edge
@@ -75,14 +123,21 @@ internal static class A1Reference
     /// naming the out-of-grid corner still parses. Hence one scanner and two edge rules rather than
     /// two grammars.</para>
     /// <para>What is <b>not</b> clipped is a token that names no column at all: four or more
-    /// letters still fails, here as in <see cref="TryParse"/>. §4.7 clips a range to the grid; it
+    /// letters still fails, here as in
+    /// <see cref="TryParse(ReadOnlySpan{char}, out int, out int)"/>. §4.7 clips a range to the grid; it
     /// does not repair a reference, and reading <c>AAAA1</c> as <c>XFD1</c> would be inventing a
     /// corner the file never wrote.</para>
     /// </remarks>
     internal static A1TokenKind TryParseClipped(ReadOnlySpan<char> token, out int column, out int row) =>
-        Scan(token, clip: true, out column, out row);
+        Scan(token, clip: true, out column, out row, out _, out _);
 
-    private static A1TokenKind Scan(ReadOnlySpan<char> token, bool clip, out int column, out int row)
+    private static A1TokenKind Scan(
+        ReadOnlySpan<char> token,
+        bool clip,
+        out int column,
+        out int row,
+        out bool columnAbsolute,
+        out bool rowAbsolute)
     {
         column = 0;
         row = 0;
@@ -98,6 +153,9 @@ internal static class A1Reference
 
         letters = index - letters;
         bool dollarBeforeDigits = Consume(token, ref index, '$');
+
+        columnAbsolute = false;
+        rowAbsolute = false;
 
         int digits = index;
         while (index < token.Length && token[index] is >= '0' and <= '9')
@@ -124,8 +182,14 @@ internal static class A1Reference
             return A1TokenKind.None;
         }
 
+        // A marker belongs to the part it introduces, and is reported only once that part is known
+        // to be there — so the flags are set per shape rather than off the two scan positions. A
+        // bare row is the case that separates them: "$1" leaves its only '$' in the *letters* slot
+        // because there are no letters for it to precede, and it is still an absolute row.
         if (letters > 0 && digits > 0)
         {
+            columnAbsolute = dollarBeforeLetters;
+            rowAbsolute = dollarBeforeDigits;
             return A1TokenKind.Cell;
         }
 
@@ -133,12 +197,24 @@ internal static class A1Reference
         // "$$1" — is markup no producer writes and no rule interprets.
         if (letters > 0)
         {
-            return dollarBeforeDigits ? A1TokenKind.None : A1TokenKind.Column;
+            if (dollarBeforeDigits)
+            {
+                return A1TokenKind.None;
+            }
+
+            columnAbsolute = dollarBeforeLetters;
+            return A1TokenKind.Column;
         }
 
         if (digits > 0)
         {
-            return dollarBeforeLetters && dollarBeforeDigits ? A1TokenKind.None : A1TokenKind.Row;
+            if (dollarBeforeLetters && dollarBeforeDigits)
+            {
+                return A1TokenKind.None;
+            }
+
+            rowAbsolute = dollarBeforeLetters || dollarBeforeDigits;
+            return A1TokenKind.Row;
         }
 
         return A1TokenKind.None;

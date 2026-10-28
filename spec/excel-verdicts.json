@@ -10,6 +10,38 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/CF/cellis-cellref/input.xlsx",
+      "sha256": "a95bd35cfb443482fd75987938e2f774403a4f12abcc3c467fdfdd94b6763b79",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/CF/cellis-cellref/README.md §\"Excel verdict\" — the FS-04 §5.1 cell-reference operand workbook: seven equal cellIs rules over the four `$` spellings, the column wrap at XFD, and the blank- and error-referenced cells. Nothing in it is meant to be refused; a cell at XFD is an ordinary address and #DIV/0! is one of the seven cached t=\"e\" literals this Excel loads (spec/fixtures/CF/blanks-errors/README.md records the two it does not). Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/CF/cellis-cellref/row-wrap.xlsx",
+      "sha256": "a049d5767f24b805ba5c2511ea7ccc8f722fdba7e8045c3a07672fd0fd65faef",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/CF/cellis-cellref/README.md §\"Two workbooks, and the reason is a product limit\" — the second workbook of that fixture, carrying FS-04 §5.1's row wrap at row 1 048 576. It is a separate file because FS-12 §5 caps a used range at 50 000 000 cells and a sheet holding both a cell at XFD and one at row 1 048 576 spans 17 179 869 184, which the engine refuses before FS-04 sees it. Nothing in it is meant to be refused. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/CF/cellis-mixed-types/input.xlsx",
+      "sha256": "e5ec971523e34aab8ed1c16c5cee1ac99c8270770b1c70c1500deeae328cf925",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/CF/cellis-mixed-types/README.md §\"Excel verdict\" — one column holding every value class FS-04 §5.1 distinguishes under fourteen ordinary cellIs rules. Nothing in it is meant to be refused: every rule states a @type, a @priority and an @operator, every @dxfId addresses a record the styles part supplies, and #DIV/0! is one of the seven cached t=\"e\" literals this Excel loads. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/CF/cellis-operators/input.xlsx",
+      "sha256": "f383da9d1e50d80fc78f59798098905be3a6701d4853dec919877c9e8382ddd8",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/CF/cellis-operators/README.md §\"Excel verdict\" — an ordinary hand-authored workbook of FS-04 §5.1 cellIs rules: every rule states a @type, a @priority and an @operator (the one cellIs construct docs/internal/oracle-probes/cf-blocks-parse-refusal.md §4.3 measured Excel refusing a package over), every @dxfId addresses a record the styles part supplies, and the SUM(A1:A2) operand of column D is ordinary Excel markup — unsupported by Rendlio Sheets at M1, not by Excel. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/CF/data-bar-classic-defaults/input.xlsx",
       "sha256": "bf213bdba325dc663e75d995ff5d60e5bb897a28cee6c6f73b0583803a922fd0",
       "verdict": "opens",
@@ -299,7 +331,7 @@
     },
     {
       "path": "spec/fixtures/PARSE/cf-blocks-parse/input.xlsx",
-      "sha256": "297ddf2b7838407bda37bf4e9b688d41806f9467b73a3ffa1e579c99f435ba48",
+      "sha256": "fb2147a060a1630cee243931df7fe9607de693e1c5b09365bacaf7cc5e038793",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/PARSE/cf-blocks-parse/README.md §Provenance records the observation and names the bisect behind it: the first cut of this package refused, over four independent constructs — xl/theme/theme1.xml omitting a:ea/a:cs and leaving a:fmtScheme empty, two cfRule/@dxfId naming dxfs no part supplied, a cellIs rule stating no @operator, and an empty x14:sparklineGroups — each of which Excel refuses on its own. Full per-construct tables in docs/internal/oracle-probes/cf-blocks-parse-refusal.md. No expectation in the fixture is measured from Excel; §\"Ground truth\" derives them all from FS-04 §1–§2 and FS-01 §3/§4.2/§6.7.",
