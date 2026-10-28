@@ -6,9 +6,10 @@ FS-04 §5.1's eight `cellIs` operators — `lessThan`, `lessThanOrEqual`, `equal
 `greaterThanOrEqual`, `greaterThan`, `between`, `notBetween` — once against each of the three
 literal operand classes the section's grammar admits, plus the operand class it refuses.
 
-Four blocks, each stating all eight operators and **none of them carrying `stopIfTrue`**, so every
-cell runs its block's whole list and the set of priorities that matched it is the answer to all
-eight questions at once. Priorities are blocked by column, so a matched list names its own column:
+Four blocks. The first three each state all eight operators; the fourth is the refusal case and
+states two rules. **No rule anywhere carries `stopIfTrue`**, so every cell runs its block's whole
+list and the set of priorities that matched it is the answer to all eight questions at once.
+Priorities are blocked by column, so a matched list names its own column:
 
 | block | cells | operand | priorities |
 |---|---|---|---|
