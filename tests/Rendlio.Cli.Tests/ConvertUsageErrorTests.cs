@@ -1,3 +1,5 @@
+using Rendlio.Ooxml;
+
 namespace Rendlio.Cli.Tests;
 
 /// <summary>
@@ -198,6 +200,81 @@ public sealed class ConvertUsageErrorTests
         run.Diagnostics.ShouldContain("cannot read 'in.xlsx'");
         run.Diagnostics.ShouldNotContain("not available in this build");
     }
+
+    [Fact]
+    public void A_timeout_flag_the_limits_cannot_read_names_the_flag_its_unit_and_the_way_out()
+    {
+        // FS-10 §7's "flag > environment > default" is only a precedence if `convert` hands the
+        // flag to the FS-12 §5 registry at all. The grammar's own row accepts `--timeout <value>`
+        // either way, and this command line is exit 3 either way — the ladder input below is
+        // refused on its own bytes — so the wiring is asserted by WHICH refusal comes back.
+        // Dropping the resolver call leaves W1001 here, and nothing else in this assembly passes
+        // this flag.
+        var run = CliRun.Of(
+            "sheets",
+            "convert",
+            LadderInput,
+            "-o",
+            Unwritten,
+            ResourceLimits.TimeoutFlag,
+            "0");
+
+        run.ExitCode.ShouldBe(InvalidUsage);
+
+        run.Diagnostics.ShouldContain(
+            ResourceLimits.TimeoutFlag,
+            Case.Sensitive,
+            "FS-10 §4's exit-3 row wants the message to say exactly what is wrong, and what is "
+            + "wrong is the flag the operator typed — not the file behind it.");
+
+        run.Diagnostics.ShouldContain(
+            "seconds",
+            Case.Sensitive,
+            "the unit is the half of a limit's usage error that stops an operator retrying the "
+            + "same value in the wrong scale. LimitOverrideException.UnitOf owns the row.");
+
+        run.Diagnostics.ShouldContain(
+            ConvertCommand.Remedy.Override,
+            Case.Sensitive,
+            "an unreadable override is its own row of FS-10 §4, so the remedy is how to spell the "
+            + "value or how to drop it — not the .xlsx advice a refused input gets.");
+
+        run.Diagnostics.ShouldNotContain(
+            ParseWarnings.NotAZipArchive,
+            Case.Sensitive,
+            "FS-12 §5 makes an unreadable limit a usage error rather than a run that proceeds "
+            + "uncapped, so the input is never opened and its own refusal never happens.");
+    }
+
+    [Fact]
+    public void Interim_a_convert_reading_stdin_is_refused_as_the_stream_and_not_as_a_missing_path()
+    {
+        // FS-10 §2's `-` arrives with the streaming command. Until then it is refused — and it has
+        // to be refused as the stream it names, because the fallthrough is a path lookup that
+        // reports a file called "-" is missing. Both are exit 3, so only the message tells a user
+        // whether piping is unsupported or mistyped.
+        var run = CliRun.Of("sheets", "convert", CliGrammar.StreamToken, "-o", "out.pdf");
+
+        run.ExitCode.ShouldBe(InvalidUsage);
+        run.Diagnostics.ShouldContain("standard input", Case.Sensitive);
+        run.Diagnostics.ShouldContain("not available in this build", Case.Sensitive);
+
+        run.Diagnostics.ShouldNotContain(
+            "cannot read",
+            Case.Sensitive,
+            $"'{CliGrammar.StreamToken}' is not a path and must not be reported as one.");
+    }
+
+    /// <summary>The ladder fixture's exit-3 input — bytes this engine refuses, on any platform.</summary>
+    private static string LadderInput { get; } = Path.Combine(
+        CliTestPaths.Root, "spec", "fixtures", "PARSE", "cli-exitcodes-ladder", "input.xlsx");
+
+    /// <summary>
+    /// A destination no test here writes to, under the temp directory rather than the worktree so
+    /// that a regression writes somewhere harmless rather than into a tree the censuses read.
+    /// </summary>
+    private static string Unwritten { get; } =
+        Path.Combine(Path.GetTempPath(), "rendlio-usage-error.pdf");
 
     [Theory]
     [InlineData("diagnose")]
