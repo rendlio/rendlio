@@ -87,6 +87,26 @@ public sealed class PrintRegionsTests
     }
 
     [Fact]
+    public void Rich_text_is_non_empty_when_any_run_carries_a_character()
+    {
+        // §4.2(a) says "non-empty rich text", and rich text is a SEQUENCE of runs (FS-01 §5) — so
+        // the predicate is over all of them, not over the first. Every other case on this class
+        // spells its text with one run, which is the one length at which "read run 0", "read the
+        // last run" and "read them all" are the same function.
+        Box(Of([PlainRow(2, RichCell("B2", string.Empty, "x"))]))
+            .ShouldBe(Range("B2", "B2"), "the characters are in a later run");
+        Box(Of([PlainRow(2, RichCell("B2", "x", string.Empty))]))
+            .ShouldBe(Range("B2", "B2"), "the characters are in the first run");
+        Box(Of([PlainRow(2, RichCell("B2", string.Empty, " "))]))
+            .ShouldBe(Range("B2", "B2"), "whitespace-only counts wherever it sits");
+
+        // The control, without which every assertion above would pass on a predicate that says
+        // "yes" to any text cell: runs are present, and not one of them has a character.
+        Box(Of([PlainRow(2, RichCell("B2", string.Empty, string.Empty, string.Empty))]))
+            .ShouldBeNull("no run carries a character");
+    }
+
+    [Fact]
     public void A_number_of_zero_and_a_false_boolean_are_still_cached_values()
     {
         // The two values a predicate written as "is there anything here" gets wrong: §4.2(a) asks
@@ -312,6 +332,41 @@ public sealed class PrintRegionsTests
         entry.Count.ShouldBe(2);
         report.Feature(Features.F_LAY_UsedRange, FeatureStatus.Rendered).ShouldBeNull();
         report.Warnings.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_union_that_repeats_a_rectangle_keeps_both_copies()
+    {
+        // §4.1 paginates each range in the union separately, so two identical rectangles are two
+        // runs of pages and not one. The case above lists two DIFFERENT rectangles, which a
+        // collapse to a distinct set survives; this is the one shape that separates them.
+        DefinedName[] names =
+        [
+            new DefinedName(
+                DefinedName.PrintArea,
+                LocalSheetId: 0,
+                "Sheet1!$A$1:$B$2,Sheet1!$A$1:$B$2",
+                [
+                    new NameArea("Sheet1", NameAreaKind.Rectangle, Range("A1", "B2")),
+                    new NameArea("Sheet1", NameAreaKind.Rectangle, Range("A1", "B2")),
+                ]),
+        ];
+
+        ReportBuilder builder = LayoutReport.Builder();
+        SheetPrintRegions regions = Run(Of([PlainRow(1, Text("A1", "x"))]), builder, names);
+
+        regions.Areas.ShouldBe([Range("A1", "B2"), Range("A1", "B2")]);
+
+        // And the report says two as well: FS-09 §6 aggregates by (id, status) with the location
+        // appended, so a rectangle counted once would show here even if the areas list did not.
+        FeatureEntry entry = LayoutReport.Seal(builder)
+            .Feature(Features.F_LAY_PrintArea, FeatureStatus.Rendered).ShouldNotBeNull();
+        entry.Count.ShouldBe(2);
+        entry.Locations.ShouldBe(
+        [
+            ReportLocation.ForCell("Sheet1", "A1:B2"),
+            ReportLocation.ForCell("Sheet1", "A1:B2"),
+        ]);
     }
 
     [Fact]

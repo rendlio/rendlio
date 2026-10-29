@@ -93,6 +93,24 @@ internal static class TestSheets
     internal static Cell Text(string a1, string text, int? style = null) =>
         new(Ref(a1), new CellValue.Text(RichText.Plain(text)), style, Formula: null);
 
+    /// <summary>
+    /// A cell carrying text as several runs — the shape <see cref="Text"/> cannot state, because
+    /// <see cref="RichText.Plain"/> is one run by definition.
+    /// </summary>
+    /// <param name="a1">Where it is.</param>
+    /// <param name="runs">The runs' characters, in document order; each may be empty.</param>
+    /// <returns>The cell.</returns>
+    /// <remarks>
+    /// FS-01 §5's other half: a <c>si</c> with several <c>r</c> children reaches the model as a
+    /// <see cref="RichText"/> of that many runs, and FS-03 §4.2(a)'s "non-empty rich text" is a
+    /// statement about the sequence rather than about any one of them.
+    /// </remarks>
+    internal static Cell RichCell(string a1, params string[] runs) => new(
+        Ref(a1),
+        new CellValue.Text(new RichText([.. runs.Select(static run => new RichRun(run, null))])),
+        XfIndex: null,
+        Formula: null);
+
     /// <summary>A cell carrying a number.</summary>
     /// <param name="a1">Where it is.</param>
     /// <param name="value">Its value.</param>
