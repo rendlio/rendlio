@@ -13,10 +13,24 @@ namespace Rendlio.Ir.Tests;
 /// a puzzling rasteriser failure months later. These tests are the half of the contract the
 /// registry validator deliberately does not own.
 /// </para>
+/// <para>
+/// The kind-wide checks run over the inputs <em>discovered</em> under <c>spec/fixtures/</c> rather
+/// than over a list. FS-07's Fixtures table names thirteen more rows than this tree has, every one
+/// of them an emitter fixture, and each has to inherit this contract without its author
+/// remembering to add itself here — the kind is keyed on the filename, so the filename is what
+/// finds them. <see cref="Inputs_AreDiscovered_AndIncludeTheWorkedExample"/> is what stops that
+/// discovery from quietly finding nothing.
+/// </para>
 /// </summary>
 public sealed class EmitterFixtureInputTests
 {
-    private const string DpiScalingInput = "PNG/dpi-scaling/input.ir.json";
+    /// <summary>The filename that declares the emitter kind and fills its REG004 slot (§6.5).</summary>
+    private const string EmitterInputFileName = "input.ir.json";
+
+    /// <summary>The worked example FS-07's other thirteen rows will be copied from.</summary>
+    private const string DpiScaling = "PNG/dpi-scaling";
+
+    private const string DpiScalingInput = DpiScaling + "/" + EmitterInputFileName;
 
     /// <summary>The page whose sides are whole inches, so FS-07 §10.1's ceil never fires.</summary>
     private const int ExactPage = 0;
@@ -24,37 +38,81 @@ public sealed class EmitterFixtureInputTests
     /// <summary>The page whose sides are not, so at these dpi values both sides round up.</summary>
     private const int CeilPage = 1;
 
-    [Fact]
-    public void Input_IsAValidIrDocument()
+    /// <summary>Every emitter fixture input under <c>spec/fixtures/</c>, forward-slashed and ordinal.</summary>
+    public static TheoryData<string> Inputs
     {
-        DocumentIr document = IrJson.ReadUtf8(Goldens.ReadAllBytes(DpiScalingInput));
+        get
+        {
+            TheoryData<string> data = [];
+            foreach (string input in Discover())
+            {
+                data.Add(input);
+            }
+
+            return data;
+        }
+    }
+
+    [Fact]
+    public void Inputs_AreDiscovered_AndIncludeTheWorkedExample()
+    {
+        // The self-check the theories below depend on: a moved fixtures root or a renamed input
+        // slot would leave every one of them running over an empty set and reporting a clean pass.
+        string[] discovered = Discover();
+
+        Assert.NotEmpty(discovered);
+        Assert.Contains(DpiScalingInput, discovered);
+    }
+
+    [Theory]
+    [MemberData(nameof(Inputs))]
+    public void Input_IsAValidIrDocument(string relativePath)
+    {
+        DocumentIr document = IrJson.ReadUtf8(Goldens.ReadAllBytes(relativePath));
 
         IrValidationResult result = IrValidator.Validate(document);
 
         Assert.True(result.IsValid, string.Join('\n', result.Errors));
     }
 
-    [Fact]
-    public void Input_IsItsOwnCanonicalForm()
+    [Theory]
+    [MemberData(nameof(Inputs))]
+    public void Input_IsItsOwnCanonicalForm(string relativePath)
     {
         // FS-08 §6 is what makes a committed display list reviewable: one document, one form. A
         // hand-edited input that no longer round-trips is the first sign it was edited by hand
         // into something the producers could never emit.
-        byte[] committed = Goldens.ReadAllBytes(DpiScalingInput);
+        byte[] committed = Goldens.ReadAllBytes(relativePath);
 
         byte[] rewritten = IrJson.WriteUtf8(IrJson.ReadUtf8(committed));
 
-        Goldens.AssertBytesEqual(committed, rewritten, DpiScalingInput);
+        Goldens.AssertBytesEqual(committed, rewritten, relativePath);
     }
 
-    [Fact]
-    public void Input_IsCommittedWithLfEndingsAndNoBom()
+    [Theory]
+    [MemberData(nameof(Inputs))]
+    public void Input_IsCommittedWithLfEndingsAndNoBom(string relativePath)
     {
-        byte[] bytes = Goldens.ReadAllBytes(DpiScalingInput);
+        byte[] bytes = Goldens.ReadAllBytes(relativePath);
 
         Assert.False(bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF);
         Assert.DoesNotContain<byte>((byte)'\r', bytes);
         Assert.Equal((byte)'\n', bytes[^1]);
+    }
+
+    [Theory]
+    [MemberData(nameof(Inputs))]
+    public void Input_CarriesPagesThatCarryOps(string relativePath)
+    {
+        // What an emitter fixture is *for* is what the emitter does with a known display list, so
+        // an input with no pages, or with a page holding no ops, has lost its subject while
+        // staying a perfectly valid fixture directory: an empty page is valid IR (IrValidator has
+        // nothing to object to) and is trivially its own canonical form, so neither check above
+        // would notice. This is the one that does.
+        DocumentIr document = IrJson.ReadUtf8(Goldens.ReadAllBytes(relativePath));
+
+        Assert.NotEmpty(document.Pages);
+        Assert.All(document.Pages, page => Assert.NotEmpty(page.Ops));
     }
 
     [Theory]
@@ -88,6 +146,71 @@ public sealed class EmitterFixtureInputTests
         Assert.False(IsWholePixels(rounded.HeightPt, dpi), $"page 2 height is whole at {dpi} dpi");
         Assert.Equal(ceilWidthPx, Pixels(rounded.WidthPt, dpi));
         Assert.Equal(ceilHeightPx, Pixels(rounded.HeightPt, dpi));
+    }
+
+    [Fact]
+    public void Input_CarriesTheGeometryItsReadmeDescribes()
+    {
+        // The README's "Inside the page": an opaque white background (PNG has no intrinsic one —
+        // FS-07 §10.2), one filled rectangle, and one 1 pt rule across the middle, so that a raster
+        // can be compared on something other than its pixel dimensions. Those ops are the half of
+        // the fixture the dpi theory above does not describe, and the rasteriser's own assertions
+        // will be written against them, so they are pinned before it exists rather than after.
+        DocumentIr document = IrJson.ReadUtf8(Goldens.ReadAllBytes(DpiScalingInput));
+
+        // Page 1's inset is half an inch on both axes; page 2's is fractional at 96 dpi.
+        AssertPageGeometry(document.Pages[ExactPage], new IrRect(36.0, 36.0, 144.0, 72.0));
+        AssertPageGeometry(document.Pages[CeilPage], new IrRect(30.0, 25.0, 140.0, 50.0));
+    }
+
+    [Fact]
+    public void Input_CarriesThePinnedProvenanceItsReadmeClaims()
+    {
+        // The README's "Provenance". `engineVersion` matters most: it is pinned to 0.0.0 so the
+        // committed input does not churn on every release (FS-08 OPEN-4), and a regeneration that
+        // stamped a real version would put this fixture — and the thirteen FS-07 rows copied from
+        // it — into the diff of every release from then on.
+        DocumentIr document = IrJson.ReadUtf8(Goldens.ReadAllBytes(DpiScalingInput));
+
+        Assert.Equal("0.0.0", document.Meta.EngineVersion);
+        Assert.Equal(IrFixtures.EmptyInputSha256, document.Meta.SourceSha256);
+        Assert.True(document.Meta.Deterministic);
+        Assert.Empty(document.Fonts);
+        Assert.Empty(document.Images);
+    }
+
+    /// <summary>Asserts the three ops the README describes, against the page's own dimensions.</summary>
+    /// <param name="page">The page to check.</param>
+    /// <param name="inset">The filled rectangle the README places inside it.</param>
+    private static void AssertPageGeometry(IrPage page, IrRect inset)
+    {
+        Assert.Equal(3, page.Ops.Count);
+
+        IrFillRectOp background = Assert.IsType<IrFillRectOp>(page.Ops[0]);
+        Assert.Equal(new IrRect(0.0, 0.0, page.WidthPt, page.HeightPt), background.Rect);
+        Assert.Equal(0xFFFFFFFFu, background.Rgba);
+
+        IrFillRectOp rectangle = Assert.IsType<IrFillRectOp>(page.Ops[1]);
+        Assert.Equal(inset, rectangle.Rect);
+        Assert.Equal(0x4472C4FFu, rectangle.Rgba);
+
+        IrLineOp rule = Assert.IsType<IrLineOp>(page.Ops[2]);
+        double middle = page.HeightPt / 2.0;
+        Assert.Equal(new IrLineOp(0.0, middle, page.WidthPt, middle, 0x000000FFu, 1.0), rule);
+    }
+
+    /// <summary>Every emitter fixture input in the tree, so a new one inherits the checks above.</summary>
+    /// <returns>Paths under <c>spec/fixtures/</c>, forward-slashed, in ordinal order.</returns>
+    private static string[] Discover()
+    {
+        string root = Goldens.ResolveRepositoryPath("spec/fixtures");
+
+        return
+        [
+            .. Directory.EnumerateFiles(root, EmitterInputFileName, SearchOption.AllDirectories)
+                .Select(path => Path.GetRelativePath(root, path).Replace(Path.DirectorySeparatorChar, '/'))
+                .OrderBy(path => path, StringComparer.Ordinal),
+        ];
     }
 
     /// <summary>FS-07 §10.1's formula, written here only to describe the fixture — the rasteriser owns its own.</summary>
