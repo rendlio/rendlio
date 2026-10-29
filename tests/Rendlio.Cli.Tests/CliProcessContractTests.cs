@@ -1,7 +1,4 @@
 using System.Collections.Concurrent;
-using System.ComponentModel;
-using System.Diagnostics;
-using System.Globalization;
 using System.Text;
 
 namespace Rendlio.Cli.Tests;
@@ -44,13 +41,6 @@ public sealed class CliProcessContractTests
     /// <summary>Exit 3 — FS-10 §4's invalid usage.</summary>
     private const int InvalidUsage = 3;
 
-    /// <summary>
-    /// How long one invocation may take before it is a hang rather than a slow box. Same name and
-    /// same ceiling as <c>PlatformSensitivityGateTests</c> and <c>ReleaseDateStampPlumbingTests</c>,
-    /// which spawn children from this same project; printing a usage block costs milliseconds.
-    /// </summary>
-    private const int PatienceMilliseconds = 120_000;
-
     /// <summary>The last character of ASCII (<c>docs/DEVELOPMENT.md</c> §6 row 5).</summary>
     private const byte LastAscii = 0x7F;
 
@@ -59,8 +49,11 @@ public sealed class CliProcessContractTests
     /// file: the banner both ways, each class of usage error, and an interim refusal.
     /// </summary>
     /// <remarks>
-    /// None of these reads or writes anything — <c>convert</c> refuses before it opens its input —
-    /// so the set is safe to run inside <c>dotnet test</c>.
+    /// The one <c>convert</c> line that gets past the grammar names an input that is not there, so
+    /// the whole set still writes nothing and reads nothing but a directory entry: safe to run
+    /// inside <c>dotnet test</c>. The rows that do reach a conversion are
+    /// <c>CliExitCodeLadderTests</c>', where the fixture says which file and the assertions say
+    /// what must not be left behind.
     /// </remarks>
     public static TheoryData<string[]> Invocations { get; } = new()
     {
@@ -72,14 +65,10 @@ public sealed class CliProcessContractTests
         new[] { "convert", "in.xlsx" },
         new[] { "sheets", "convert", "in.xlsx", "-o", "out.pdf" },
         new[] { "sheets", "convert", "in.xlsx", "-o", "out.pdf", "--nope" },
+        new[] { "sheets", "convert", "-", "-o", "out.pdf" },
+        new[] { "sheets", "convert", "in.xlsx", "-o", "out.pdf", "--max-memory", "0" },
+        new[] { "sheets", "convert", "in.xlsx", "-o", "out.pdf", "--timeout", "nope" },
     };
-
-    /// <summary>
-    /// The muxer that launched this test host, for the fallback path below. Same resolution as
-    /// <c>ReleaseDateStampPlumbingTests</c>, so both spawn under the <c>global.json</c>-pinned SDK.
-    /// </summary>
-    private static string DotnetHost { get; } =
-        Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") is { Length: > 0 } host ? host : "dotnet";
 
     /// <summary>
     /// One run per distinct command line. Spawning is the expensive part of these assertions and
@@ -174,165 +163,9 @@ public sealed class CliProcessContractTests
 
     /// <summary>The run for one command line, spawned once and remembered.</summary>
     private static BinaryRun Run(string[] args) =>
-        Runs.GetOrAdd(string.Join(' ', args), _ => Spawn(args));
-
-    private static BinaryRun Spawn(string[] args)
-    {
-        string binary = Binary();
-        var startInfo = new ProcessStartInfo(binary)
-        {
-            WorkingDirectory = CliTestPaths.Root,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-        };
-
-        if (string.Equals(binary, DotnetHost, StringComparison.Ordinal))
-        {
-            // The app host runs its own assembly; the muxer has to be told which one. Handing the
-            // path to the app host instead would make it the command line's first argument, which
-            // is an unknown-argument usage error — one this file's own assertions caught.
-            startInfo.ArgumentList.Add(AssemblyPath());
-        }
-
-        foreach (string arg in args)
-        {
-            startInfo.ArgumentList.Add(arg);
-        }
-
-        // Nothing the host itself might print may reach the streams under test.
-        startInfo.Environment["DOTNET_NOLOGO"] = "1";
-        startInfo.Environment["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
-        startInfo.Environment["DOTNET_SKIP_FIRST_TIME_EXPERIENCE"] = "1";
-
-        Process process;
-        try
-        {
-            process = Process.Start(startInfo)
-                ?? throw new InvalidOperationException($"Could not start '{binary}'.");
-        }
-        catch (Win32Exception exception)
-        {
-            throw new InvalidOperationException(
-                $"'{binary}' could not be executed. It is this repo's own build output, so a "
-                + "failure here is a build-layout change rather than a missing tool.",
-                exception);
-        }
-
-        using (process)
-        {
-            using var standardOutput = new MemoryStream();
-            using var standardError = new MemoryStream();
-
-            // Both pipes go to a reader BEFORE the wait, and the wait is bounded. Draining them in
-            // turn — one to the end, then the other, then an unbounded WaitForExit() — is the
-            // redirect-deadlock shape: a child that fills the second pipe while this thread sits in
-            // the first never exits, so the first never closes and neither read returns. A child
-            // that hangs hangs the TEST HOST, and a stopped host is TRN003/004/005 — a
-            // whole-solution re-run that carries no verdict at all (CONTRIBUTING.md,
-            // tools/test-gate/README.md §"Why a host stops"). Bounded, the same wedge is one red
-            // row naming this test and the process it could not finish. Same shape as
-            // PlatformSensitivityGateTests.Translate, which spawns from this same project.
-            Task outDrain = process.StandardOutput.BaseStream.CopyToAsync(standardOutput);
-            Task errDrain = process.StandardError.BaseStream.CopyToAsync(standardError);
-
-            if (!process.WaitForExit(PatienceMilliseconds))
-            {
-                process.Kill(entireProcessTree: true);
-                Assert.Fail(
-                    $"'{binary} {string.Join(' ', args)}' did not exit within "
-                    + PatienceMilliseconds.ToString(CultureInfo.InvariantCulture)
-                    + " ms and was killed. Printing a usage block costs milliseconds, so the "
-                    + "ceiling is a diagnosis and not a measurement of anything.");
-            }
-
-            outDrain.GetAwaiter().GetResult();
-            errDrain.GetAwaiter().GetResult();
-
-            return new BinaryRun(process.ExitCode, standardOutput.ToArray(), standardError.ToArray());
-        }
-    }
-
-    /// <summary>
-    /// The binary to run: this repo's app host when the build produced one, else the muxer with
-    /// the assembly as its first argument.
-    /// </summary>
-    private static string Binary()
-    {
-        string appHost = Path.Combine(
-            OutputDirectory(),
-            OperatingSystem.IsWindows() ? "Rendlio.Cli.exe" : "Rendlio.Cli");
-
-        return File.Exists(appHost) ? appHost : DotnetHost;
-    }
-
-    /// <summary>The built assembly, for the muxer path.</summary>
-    private static string AssemblyPath()
-    {
-        string assembly = Path.Combine(OutputDirectory(), "Rendlio.Cli.dll");
-        File.Exists(assembly).ShouldBeTrue(
-            $"'{assembly}' is missing. This project references Rendlio.Cli, so any build that "
-            + "produced these tests produced it too.");
-
-        return assembly;
-    }
-
-    /// <summary>
-    /// The CLI's output directory for the configuration this test assembly was built in.
-    /// </summary>
-    /// <remarks>
-    /// Derived from this assembly's own location rather than hard-coded, so the Debug run on this
-    /// box and the Release run in the Linux container each find their own build.
-    /// <c>RepoBuildConfigurationTests</c> pins the <c>bin/&lt;Configuration&gt;/&lt;TFM&gt;/</c>
-    /// layout this reads, and the TFM is resolved rather than assumed because the CLI and this
-    /// project are free to move apart.
-    /// </remarks>
-    private static string OutputDirectory()
-    {
-        string[] segments = Path.GetRelativePath(CliTestPaths.Root, AppContext.BaseDirectory).Split(
-            [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar],
-            StringSplitOptions.RemoveEmptyEntries);
-
-        int bin = Array.FindLastIndex(
-            segments,
-            static segment => string.Equals(segment, "bin", StringComparison.OrdinalIgnoreCase));
-        Assert.True(bin >= 0 && bin + 1 < segments.Length, $"'{AppContext.BaseDirectory}' is not a bin/ path.");
-
-        string built = Path.Combine(CliTestPaths.Root, "src", "Rendlio.Cli", "bin", segments[bin + 1]);
-        Directory.Exists(built).ShouldBeTrue(
-            $"'{built}' does not exist, so this configuration's CLI was never built.");
-
-        string[] frameworks = [.. Directory.EnumerateDirectories(built)];
-        string wanted = bin + 2 < segments.Length ? segments[bin + 2] : string.Empty;
-
-        string? sameFramework = frameworks.FirstOrDefault(candidate => string.Equals(
-            Path.GetFileName(candidate),
-            wanted,
-            StringComparison.OrdinalIgnoreCase));
-
-        return sameFramework
-            ?? (frameworks.Length == 1
-                ? frameworks[0]
-                : throw new InvalidOperationException(
-                    $"'{built}' holds {frameworks.Length} framework directories and none is "
-                    + $"'{wanted}', so which build to run is ambiguous."));
-    }
+        Runs.GetOrAdd(string.Join(' ', args), _ => CliBinary.Spawn(args));
 
     /// <summary>The first bytes of a stream, for a failure message.</summary>
     private static string Preview(byte[] bytes) =>
         bytes.Length == 0 ? "<empty>" : $"'{Encoding.UTF8.GetString(bytes[..Math.Min(bytes.Length, 200)])}'";
-
-    /// <summary>
-    /// One invocation of the built binary: what it returned, and every byte it wrote to each
-    /// stream.
-    /// </summary>
-    /// <param name="ExitCode">The process exit code.</param>
-    /// <param name="StandardOutput">Standard output, raw — the stream FS-10 §1 reserves.</param>
-    /// <param name="StandardError">Standard error, raw.</param>
-    private sealed record BinaryRun(int ExitCode, byte[] StandardOutput, byte[] StandardError)
-    {
-        /// <summary>Standard error as text, newlines normalised to LF as <c>CliRun</c> does.</summary>
-        internal string Diagnostics =>
-            Encoding.UTF8.GetString(StandardError).Replace("\r\n", "\n", StringComparison.Ordinal);
-    }
 }

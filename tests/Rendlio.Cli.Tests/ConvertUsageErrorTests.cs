@@ -9,8 +9,9 @@ namespace Rendlio.Cli.Tests;
 /// </para>
 /// <para>
 /// <b>The tests named <c>Interim_</c> are placeholders for behaviour that is scheduled to change.</b>
-/// <c>convert</c>, <c>diagnose</c>, <c>license</c> and <c>fonts</c> parse and then refuse, because
-/// the pipeline stages after MODEL do not exist yet; FS-10 §2 sets the precedent with
+/// <c>diagnose</c>, <c>license</c> and <c>fonts</c> parse and then refuse; <c>convert</c> reads its
+/// input, answers for it, and then refuses if the input was one it accepts — because the pipeline
+/// stages after MODEL do not exist yet. FS-10 §2 sets the precedent with
 /// <c>--recalculate strict-v1</c>, which is exit 3 "not available in this build" until the recalc
 /// engine ships. They are pinned so that the child implementing each command has to delete a named
 /// test rather than discover that a refusal is still there.
@@ -165,15 +166,37 @@ public sealed class ConvertUsageErrorTests
     }
 
     [Fact]
-    public void Interim_a_well_formed_convert_is_refused_as_not_available_in_this_build()
+    public void Interim_a_convert_of_an_accepted_workbook_is_refused_as_not_available_in_this_build()
     {
-        var run = CliRun.Of("sheets", "convert", "in.xlsx", "-o", "out.pdf");
+        // Narrower than it was: `convert` now reads its input before it refuses, so the blanket
+        // refusal only survives for a workbook the engine ACCEPTS — everything else is answered by
+        // the engine's own W-code and its own exit code (CliExitCodeLadderTests). This is the
+        // remainder, and it is the part that needs a layout stage and an emitter.
+        var run = CliRun.Of(
+            "sheets",
+            "convert",
+            Path.Combine(CliTestPaths.Root, "spec", "fixtures", "PARSE", "workbook-sheets", "input.xlsx"),
+            "-o",
+            Path.Combine(Path.GetTempPath(), "rendlio-interim-refusal.pdf"));
 
         run.ExitCode.ShouldBe(InvalidUsage);
         run.Diagnostics.ShouldContain("'sheets convert' is not available in this build");
 
         // Nothing the user typed was wrong, so the usage block is not the remedy and is not printed.
         run.Diagnostics.ShouldNotContain("usage: rendlio");
+    }
+
+    [Fact]
+    public void Interim_a_convert_whose_input_is_not_there_is_refused_by_the_path_and_not_by_the_build()
+    {
+        // The half that stopped being interim. FS-10 §4's exit-3 row wants the message to say
+        // exactly what is wrong, and "this build cannot convert" is not what is wrong with a path
+        // that names nothing.
+        var run = CliRun.Of("sheets", "convert", "in.xlsx", "-o", "out.pdf");
+
+        run.ExitCode.ShouldBe(InvalidUsage);
+        run.Diagnostics.ShouldContain("cannot read 'in.xlsx'");
+        run.Diagnostics.ShouldNotContain("not available in this build");
     }
 
     [Theory]

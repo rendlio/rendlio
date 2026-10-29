@@ -35,10 +35,32 @@ public sealed class StreamDisciplineTests
         "Console.SetOut",
     ];
 
+    /// <summary>An input the engine refuses: the FS-10 §4 exit-3 row of the ladder fixture.</summary>
+    private static string Refused { get; } = Fixture("PARSE", "cli-exitcodes-ladder");
+
+    /// <summary>An input the engine accepts, which this build still cannot render.</summary>
+    private static string Accepted { get; } = Fixture("PARSE", "workbook-sheets");
+
     /// <summary>
-    /// Command lines covering every branch that prints: the banner, each class of usage error, and
-    /// each interim refusal.
+    /// A destination neither of the two above writes to, under the temp directory rather than the
+    /// worktree so that a regression writes somewhere harmless rather than into the repo.
     /// </summary>
+    private static string Unwritten { get; } =
+        Path.Combine(Path.GetTempPath(), "rendlio-stream-discipline.pdf");
+
+    private static string Fixture(string area, string name) =>
+        Path.Combine(CliTestPaths.Root, "spec", "fixtures", area, name, "input.xlsx");
+
+    /// <summary>
+    /// Command lines covering every branch that prints: the banner, each class of usage error, each
+    /// interim refusal, and — since <c>convert</c> reads its input — each way a conversion can end.
+    /// </summary>
+    /// <remarks>
+    /// The last three rows are the ones a <see cref="StringWriter"/> can see and a fixture cannot
+    /// cover cheaply: an input the engine refuses, an input it accepts, and an FS-12 §5 override it
+    /// cannot read. Their exit codes are <c>CliExitCodeLadderTests</c>'; what is asserted here is
+    /// that whatever they print is ASCII and is not empty.
+    /// </remarks>
     public static TheoryData<string[]> PrintingInvocations { get; } = new()
     {
         new[] { "--version" },
@@ -51,6 +73,10 @@ public sealed class StreamDisciplineTests
         new[] { "sheets", "convert", "in.xlsx", "-o", "out.pdf", "--nope" },
         new[] { "sheets", "convert", "in.xlsx", "-o" },
         new[] { "sheets", "convert", "-o", "out.pdf" },
+        new[] { "sheets", "convert", "-", "-o", "out.pdf" },
+        new[] { "sheets", "convert", "in.xlsx", "-o", "out.pdf", "--max-memory", "0" },
+        new[] { "sheets", "convert", Refused, "-o", Unwritten },
+        new[] { "sheets", "convert", Accepted, "-o", Unwritten },
         new[] { "sheets", "diagnose", "in.xlsx" },
         new[] { "sheets", "fonts", "list" },
         new[] { "sheets", "license", "info" },

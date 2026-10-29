@@ -4,6 +4,14 @@
     <ProjectReference Include="..\Rendlio.Engine\Rendlio.Engine.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- FS-10 §4 makes the process exit code and the report's own result.exitCode one value.
+         Asserting that they are requires reading the report a convert run produced, which is
+         internal because nothing outside this binary has any business with it: the published
+         surface is argv in, exit code out. Same grant, same reason, as Rendlio.Engine's. -->
+    <InternalsVisibleTo Include="Rendlio.Cli.Tests" />
+  </ItemGroup>
+
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <!-- Opts OUT of the src/ multi-target default (src/Directory.Build.props).

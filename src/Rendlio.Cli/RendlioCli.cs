@@ -21,9 +21,10 @@ namespace Rendlio.Cli;
 /// typed into this file. The same ladder will carry a conversion's own verdict out.
 /// </para>
 /// <para>
-/// <b>What this build does not do yet.</b> <c>convert</c>, <c>diagnose</c>, <c>license</c> and
-/// <c>fonts</c> parse and then refuse: the pipeline stages after MODEL do not exist, and FS-10 §2
-/// already sets the precedent for an option a build cannot honour — <c>--recalculate strict-v1</c>
+/// <b>What this build does not do yet.</b> <c>diagnose</c>, <c>license</c> and <c>fonts</c> parse
+/// and then refuse; <c>convert</c> gets as far as accepting or refusing its input and then refuses
+/// too (<see cref="ConvertCommand"/>), because the pipeline stages after MODEL do not exist. FS-10
+/// §2 sets the precedent for a surface a build cannot carry — <c>--recalculate strict-v1</c>
 /// "before M4/gate → exit 3 'not available in this build'". The refusals are pinned by tests marked
 /// interim so the children that implement each command replace them deliberately rather than by
 /// noticing.
@@ -154,7 +155,9 @@ public static class RendlioCli
                 ShowConvertOptions: true));
         }
 
-        return NotInThisBuild(diagnostics, CliGrammar.Convert);
+        // Past the grammar. What the command line asked for is now the run's business, and the
+        // exit code comes back from FS-09 §4's ladder applied to that run — not from this file.
+        return ConvertCommand.Run(diagnostics, commandLine).ExitCode;
     }
 
     /// <summary>
