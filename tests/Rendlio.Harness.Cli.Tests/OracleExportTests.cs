@@ -151,6 +151,49 @@ public sealed class OracleExportTests
         run.Stdout.ShouldNotContain("CNF-0007");
     }
 
+    [Theory]
+    [InlineData("cnf-0007")]
+    [InlineData("Cnf-0007")]
+    [InlineData("cNf-0007")]
+    public void The_confidential_id_arm_is_not_defeated_by_a_shift_key(string id)
+    {
+        // Ordinal, the round-1 defect survived in case-variant form: `cnf-0007` under public/ was
+        // queued, exported, and its PDF written into the tree §1.2 places in container
+        // corpus-public — the same incident as `CNF-0007`, reached by a lower-case id.
+        //
+        // `harness validate` does catch it (§1.3 rule 1 pins ^(PUB|CNF)-\d{4}$), and that is exactly
+        // the argument this arm exists to reject: this verb does not validate, and §7.2 exports with
+        // no validate in front of it.
+        using var repo = new TestOracleRepo();
+        repo.WithEntry("public", "PUB-0001").WithEntry("public", id);
+
+        ToolRun run = repo.Export();
+
+        run.ExitCode.ShouldBe(1);
+        run.Codes.ShouldContain("HRN008");
+        run.StderrLines.ShouldContain(
+            "HRN008: Confidential file " + id + " referenced outside confidential runner paths");
+        run.Stdout.ShouldNotContain(id);
+    }
+
+    [Theory]
+    [InlineData("PUB-0001")]
+    [InlineData("PUB-9999")]
+    public void The_case_insensitive_arm_still_cannot_over_refuse_a_public_id(string id)
+    {
+        // The control for the theory above, and the reason case-insensitivity is safe here: a
+        // legitimate public id is ^PUB-\d{4}$ (§1.3 rule 1), so no id this verb should queue starts
+        // with any case-variant of "cnf". Widening the match must not widen the refusal.
+        using var repo = new TestOracleRepo();
+        repo.WithEntry("public", id);
+
+        ToolRun run = repo.Export();
+
+        run.ExitCode.ShouldBe(0);
+        run.Codes.ShouldBe(["HRN002"]);
+        run.Stdout.ShouldContain("public/" + id);
+    }
+
     [Fact]
     public void A_public_id_misfiled_under_the_confidential_tier_stays_refused()
     {

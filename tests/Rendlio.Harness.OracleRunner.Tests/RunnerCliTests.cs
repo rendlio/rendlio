@@ -152,6 +152,26 @@ public sealed class RunnerCliTests
     }
 
     [Fact]
+    public void A_lower_case_confidential_id_is_never_exported_either()
+    {
+        // The runner is the end of the line — §7.2 runs plan then export on the rig with no
+        // `harness validate` in front of either — so a case-variant that reached the queue would be
+        // exported. Measured against the built binary before the fix: `plan` listed
+        // "public/cnf-0007 -> cnf-0007.pdf", exit 0, no HRN008.
+        using var repo = new TestRepo();
+        repo.WithEntry("public", "PUB-0001").WithEntry("public", "cnf-0007");
+
+        using var rig = new FakeRig(TestRepo.State, ScriptedAttempt.Exported);
+        RunnerRun run = repo.Run(Rig(rig), null, "export");
+
+        run.ExitCode.ShouldBe(Program.ExitGateFailure);
+        run.Codes.ShouldBe(["HRN008"]);
+        rig.Calls.ShouldBe(["export PUB-0001", "dispose"]);
+        File.Exists(Path.Combine(repo.Tree, "cnf-0007.pdf")).ShouldBeFalse();
+        File.Exists(Path.Combine(repo.Tree, "cnf-0007.oracle.json")).ShouldBeFalse();
+    }
+
+    [Fact]
     public void Plan_also_fails_on_a_confidential_entry_rather_than_quietly_omitting_it()
     {
         using var repo = new TestRepo();

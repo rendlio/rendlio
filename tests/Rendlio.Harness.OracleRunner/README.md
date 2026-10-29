@@ -136,7 +136,8 @@ output derived from a permissioned customer file into the public container.
 
 **Confidential is decided by the tier OR the id.** §1.6's sentence and HRN008's template are both
 about the *file*, so the case that matters is a `CNF-` id misfiled under `public/`: keyed on the
-directory alone it is queued, exported, and its PDF written into the public container. `harness
+directory alone — or matched in one case only — it is queued, exported, and its PDF written into the
+public container. `harness
 validate` reports the same entry as a rule-1 breach — but `oracle-export` documents that it does not
 validate, and `docs/ops/oracle-rig.md` §7.2 runs `plan` then `export` on the rig with no `validate`
 in front of either. A refusal that depends on a different verb having been run first is not a
