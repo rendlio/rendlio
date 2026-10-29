@@ -13,7 +13,7 @@ namespace Rendlio.Ooxml.Tests;
 /// can only be re-derived against the bytes they were taken from. This class protects that pairing,
 /// on the model <see cref="Fs04Open9ProbeEvidenceTests"/> established for open decision 9.
 /// </para>
-/// <para>Four kinds of drift would each leave the FS citing evidence about something else:</para>
+/// <para>Five kinds of drift would each leave the FS citing evidence about something else:</para>
 /// <list type="bullet">
 /// <item>an input regenerated or edited, so a recorded SHA-256 describes other bytes;</item>
 /// <item>a constant edited in FS-04 without the record, or in the record without FS-04, so the
@@ -22,7 +22,10 @@ namespace Rendlio.Ooxml.Tests;
 /// settled;</item>
 /// <item>a row that is <b>queued to the FS-13 rig</b> quietly acquiring a dev-box answer — the one
 /// failure the RE-34 precedent exists to prevent, and the one nothing else in the tree would
-/// notice.</item>
+/// notice;</item>
+/// <item><b>FS-03 being reworded underneath §5.10 and Open 16</b>, which quote it verbatim to say
+/// which of two modules an implementer follows — the only drift here whose cause lies in another
+/// module's document, and so the only one no edit to this front would ever reveal.</item>
 /// </list>
 /// </summary>
 public sealed class Fs04ProbeEvidenceTests
@@ -32,6 +35,40 @@ public sealed class Fs04ProbeEvidenceTests
     private const string Fs04 = "docs/FS/FS-04-conditional-formatting.md";
 
     private const string Driver = "tools/oracle-probe/fs04-open-1-8.ps1";
+
+    private const string Fs03 = "docs/FS/FS-03-layout-print.md";
+
+    /// <summary>
+    /// The FS-03 wording §5.10's closing paragraph and Open 16 rest on: the FS-03 section FS-04
+    /// names, the sentence as FS-03 writes it, and the fragment as FS-04 quotes it.
+    /// </summary>
+    /// <remarks>
+    /// Open 16 does not ask what Excel does — §8.3 of the record measured that. It asks which of two
+    /// FS modules an implementer follows for a glyph that overhangs its cell, and it answers by
+    /// quoting FS-03 and reading the quotes narrowly: both are about <i>text</i>, so neither clips an
+    /// icon. That reading is the whole justification for §5.10's instruction to follow §5.10 and
+    /// raise the conflict rather than pick a side. Reword any of these four in FS-03 and the argument
+    /// silently describes a document that no longer exists, while every other assertion in this file
+    /// stays green — FS-03 is another front's file and nothing on this one would be touched.
+    /// <para>
+    /// Both spellings are pinned because they legitimately differ: FS-04 quotes two of them
+    /// mid-sentence, lower-casing an initial capital and dropping list punctuation and bold. Holding
+    /// FS-04 to FS-03's exact bytes would fail on a faithful quotation; holding it to nothing would
+    /// let either side drift. So each side is pinned to its own spelling, and a reword of either
+    /// fails.
+    /// </para>
+    /// </remarks>
+    private static readonly (string Section, string InFs03, string InFs04)[] Fs03Citations =
+    [
+        ("12", "CF icons, in row-major cell order; per-cell clip wrappers per §8.10",
+            "per-cell clip wrappers per §8.10"),
+        ("8.10", "text wider/taller than its allowed rect",
+            "text wider/taller than its allowed rect"),
+        ("8.8", "Vertically, content is always clipped to the cell rect",
+            "vertically, content is always clipped to the cell rect"),
+        ("8.8", "Applies only to: FS-02-classified **text**",
+            "applies only to FS-02-classified text"),
+    ];
 
     /// <summary>The Excel build every reading in the probe record is stated against.</summary>
     private const string ObservedBuild = "16.0.20326.20100";
@@ -216,10 +253,7 @@ public sealed class Fs04ProbeEvidenceTests
     {
         (string _, string _, string[] constants) = Array.Find(Settled, entry => entry.Row == row);
 
-        // The Open-decisions table removed, so what is left is the prose the rule is stated in.
-        string normative = Flat(string.Join(
-            '\n',
-            Doc(Fs04).Split('\n').Where(static line => !OpenDecisionRow.IsMatch(line))));
+        string normative = NormativeProse(Doc(Fs04));
 
         foreach (string constant in constants)
         {
@@ -229,6 +263,41 @@ public sealed class Fs04ProbeEvidenceTests
                 $"FS-04 must state row {row}'s constant in the section that owns the rule, "
                     + $"not only in its Open-decisions row: {constant}");
         }
+    }
+
+    [Theory]
+    [MemberData(nameof(Fs03CitationRows))]
+    public void Every_FS_03_wording_Open_16_rests_on_is_still_FS_03s_wording(
+        string section, string inFs03, string inFs04)
+    {
+        // Scoped to the cited section, not the whole document, for the reason
+        // `Every_settled_rows_constant_is_stated_by_both_the_FS_and_the_record` scopes to the
+        // record's §N: "FS-03 §12 lists CF icons in layer 6" is a claim about WHERE, and a sentence
+        // that survived a reorganisation into a neighbouring section would keep a whole-document
+        // match green while the citation an implementer follows pointed at the wrong place.
+        NumberedSection(Doc(Fs03), section).ShouldContain(
+            inFs03,
+            Case.Sensitive,
+            $"FS-04 §5.10 and Open 16 quote this out of FS-03 §{section}; FS-03 no longer says it "
+                + "there, so the reconciliation those two state is now about a document that does "
+                + "not exist. Re-read FS-03 and restate both sides — do not edit this table to match.");
+
+        // FS-04 writes each of these twice — once in §5.10's closing paragraph, which is what an
+        // implementer reads, and once in Open 16's row, which is what the open-question list is read from — so both are
+        // asserted separately. A whole-document match would be satisfied by either copy alone, which
+        // is the same defect `Every_settled_rows_constant_is_stated_outside_the_open_decisions_table`
+        // exists to cover for the constants; measured here too, on the first draft of this test:
+        // rewriting only §5.10's copy left all 34 tests in this file green.
+        NormativeProse(Doc(Fs04)).ShouldContain(
+            inFs04,
+            Case.Sensitive,
+            $"FS-04 §5.10 must keep quoting FS-03 §{section} in the prose an implementer follows, "
+                + $"not only in Open 16's row: {inFs04}");
+
+        Flat(Row("16")).ShouldContain(
+            inFs04,
+            Case.Sensitive,
+            $"Open 16 must keep quoting FS-03 §{section} for its reconciliation to be readable: {inFs04}");
     }
 
     [Fact]
@@ -241,9 +310,17 @@ public sealed class Fs04ProbeEvidenceTests
         //
         // Row 13 is here even though it has no workbook of its own — it extends Open 4's — because
         // it is a rig row for the same reason rows 3 and 11 are, and a row nobody guards is the one
-        // a later probe answers on a dev box without noticing. Rows 14 and 15 are open too and are
-        // deliberately NOT here: both are dev-box-eligible, so settling either the way this probe
-        // settled 1-8 is correct rather than a violation.
+        // a later probe answers on a dev box without noticing.
+        //
+        // The other four open rows are deliberately NOT here, and each for a reason that is not
+        // "nobody got to it": 14 and 15 are dev-box-eligible CF questions, so settling either the
+        // way this probe settled 1-8 is correct rather than a violation; 16 is a reconciliation
+        // between two FS modules that its own row says needs no oracle probe, and is pinned instead
+        // by `Every_FS_03_wording_Open_16_rests_on_is_still_FS_03s_wording`; 12 belongs to another
+        // front (the §5.1/§5.2/§5.4 case-folding divergence) and is guarded by its own owner's test
+        // in `Rendlio.Layout.Tests`. Enumerated rather than left implicit because this list is the
+        // only place the exclusions are justified, and a row that quietly joins the table with no
+        // entry here reads exactly like one that was considered.
         foreach (string row in new[] { "3", "11", "13" })
         {
             string text = Row(row);
@@ -340,6 +417,20 @@ public sealed class Fs04ProbeEvidenceTests
 
     public static TheoryData<string> SettledRows => [.. Settled.Select(static entry => entry.Row)];
 
+    public static TheoryData<string, string, string> Fs03CitationRows
+    {
+        get
+        {
+            TheoryData<string, string, string> rows = [];
+            foreach ((string section, string inFs03, string inFs04) in Fs03Citations)
+            {
+                rows.Add(section, inFs03, inFs04);
+            }
+
+            return rows;
+        }
+    }
+
     /// <summary>A top-level numbered list item — one read-out path in the record's §1.1.</summary>
     private static readonly Regex NumberedPath = new(@"^\d+\. \*\*", RegexOptions.Multiline);
 
@@ -374,6 +465,73 @@ public sealed class Fs04ProbeEvidenceTests
         int end = document.IndexOf(to, start, StringComparison.Ordinal);
         end.ShouldBeGreaterThan(start, $"marker not found after '{from}': {to}");
         return document[start..end];
+    }
+
+    /// <summary>
+    /// A document with its Open-decisions table removed, so what is left is the prose the rules are
+    /// stated in. Shared by the two assertions that need it, because they need the SAME rule: a
+    /// phrase written both in a normative section and in the row reporting it is pinned by neither
+    /// if the two tests disagree about what counts as a row.
+    /// </summary>
+    private static string NormativeProse(string document) => Flat(string.Join(
+        '\n',
+        document.Split('\n').Where(static line => !OpenDecisionRow.IsMatch(line))));
+
+    /// <summary>
+    /// The body of one numbered FS section — its heading, and everything up to the next heading at
+    /// the same or a shallower level. Sliced by heading level rather than by a named "next" marker
+    /// like <see cref="Section"/>, because FS-03 §8.8 and §12 are cited here at two different depths
+    /// and a section that gains a subsection must not silently truncate the span; and it throws on a
+    /// missing heading so a renumbered FS-03 fails loudly rather than making the assertion vacuous.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The document has no such numbered heading.</exception>
+    private static string NumberedSection(string document, string number)
+    {
+        string[] lines = document.Split('\n');
+        int start = Array.FindIndex(lines, line => IsHeadingFor(line, number));
+        if (start < 0)
+        {
+            throw new InvalidOperationException($"no section {number} — its heading is gone.");
+        }
+
+        int level = HeadingLevel(lines[start]);
+        int end = Array.FindIndex(
+            lines, start + 1, line => HeadingLevel(line) is > 0 and int found && found <= level);
+
+        return string.Join('\n', lines[start..(end < 0 ? lines.Length : end)]);
+    }
+
+    /// <summary>
+    /// The <c>#</c> depth of an ATX heading, or 0 for any other line. The trailing space is required,
+    /// so a numbered list item (<c>6. Cell content…</c>) is never mistaken for a heading.
+    /// </summary>
+    private static int HeadingLevel(string line)
+    {
+        int hashes = 0;
+        while (hashes < line.Length && line[hashes] == '#')
+        {
+            hashes++;
+        }
+
+        return hashes > 0 && hashes < line.Length && line[hashes] == ' ' ? hashes : 0;
+    }
+
+    /// <summary>
+    /// Whether a line is the heading for <paramref name="number"/>. Both FS spellings count — the
+    /// top-level <c>## 12. Title</c> and the subsection <c>### 8.8 Title</c> — and the trailing
+    /// separator is what keeps <c>8.1</c> from matching <c>8.10</c>.
+    /// </summary>
+    private static bool IsHeadingFor(string line, string number)
+    {
+        int level = HeadingLevel(line);
+        if (level == 0)
+        {
+            return false;
+        }
+
+        string title = line[(level + 1)..];
+        return title.StartsWith($"{number} ", StringComparison.Ordinal)
+            || title.StartsWith($"{number}. ", StringComparison.Ordinal);
     }
 
     /// <summary>Any run of whitespace, including the newlines Markdown wraps prose at.</summary>
