@@ -150,7 +150,7 @@ internal static class PrintRegions
             // exactly this — and only the {ref} hole is read back off the name list, because
             // PrintNames carries the areas a name produced and not the text they came from.
             report.Warn(
-                LayoutWarnings.PrintAreaInvalid,
+                LayoutWarnings.InvalidPrintArea,
                 WarningSeverity.Warn,
                 [DeclaredPrintAreaText(definedNames, sheet.Index)],
                 ReportLocation.ForSheet(sheet.Name));
@@ -193,7 +193,7 @@ internal static class PrintRegions
             // empty cells keeps its full extent and pages out blank, and a union that repeats or
             // overlaps a rectangle keeps both — §4.1 paginates each separately.
             //
-            // FS-03 OPEN-17 — NameArea.Sheet is not read. FS-01 §4.6 parses the sheet qualifier and
+            // FS-03 OPEN-21 — NameArea.Sheet is not read. FS-01 §4.6 parses the sheet qualifier and
             // declines to match it ("resolution belongs to the module that consumes the name",
             // DefinedName's own doc comment), and this is that module; §4.1 selects the name by
             // @localSheetId and states nothing about a ref that then names a different sheet. The
@@ -331,7 +331,7 @@ internal static class PrintRegions
     /// rich text (whitespace-only counts)".
     /// </summary>
     /// <remarks>
-    /// <b>FS-03 OPEN-18 — a cached <em>empty</em> string.</b> §4.2(a) is three items and hangs
+    /// <b>FS-03 OPEN-22 — a cached <em>empty</em> string.</b> §4.2(a) is three items and hangs
     /// "non-empty" on the third, so a cached value with no characters is inside the first item's
     /// words and outside the third's. The model cannot separate them — <c>CellValue.Text</c> is
     /// what a shared string, an inline string and a formula's cached string all reach it as (FS-01
@@ -349,7 +349,7 @@ internal static class PrintRegions
         // A shared string, an inline string or a formula's cached string, all of which reach the
         // model as text (FS-01 §4.3). "Whitespace-only counts", so the test is for characters and
         // not for content: only text with no characters at all fails it, which is what an empty
-        // `<t/>` and a shared-string entry of "" are — OPEN-18 above.
+        // `<t/>` and a shared-string entry of "" are — OPEN-22 above.
         CellValue.Text text => text.Value.Runs.Any(static run => run.Text.Length > 0),
 
         // Blank — an empty `c` element, a shared-string index out of range (W1017), or a formula
@@ -394,7 +394,7 @@ internal static class PrintRegions
     /// does not exist does not extend the printed range.
     /// </para>
     /// <para>
-    /// <b>FS-03 OPEN-16 — a <c>gradientFill</c>.</b> §4.2(b) is stated over <c>patternType</c> and a
+    /// <b>FS-03 OPEN-20 — a <c>gradientFill</c>.</b> §4.2(b) is stated over <c>patternType</c> and a
     /// gradient states none, so the section neither includes nor excludes one; the reading
     /// implemented is that a fill which paints something makes its cell significant. For a
     /// <c>patternFill</c> that is §4.2(b) verbatim — FS-01 §6.5 gives every pattern but

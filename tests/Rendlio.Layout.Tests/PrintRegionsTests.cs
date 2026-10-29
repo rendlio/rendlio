@@ -240,7 +240,7 @@ public sealed class PrintRegionsTests
         regions.Areas.ShouldBe([Range("C3", "C3")]);
 
         CompatibilityReport report = LayoutReport.Seal(builder);
-        ReportWarning warning = report.Warnings(LayoutWarnings.PrintAreaInvalid).ShouldHaveSingleItem();
+        ReportWarning warning = report.Warnings(LayoutWarnings.InvalidPrintArea).ShouldHaveSingleItem();
         warning.Severity.ShouldBe(WarningSeverity.Warn);
         warning.Message.ShouldBe($"Print area '{AreaText}' invalid; used range substituted");
 
@@ -272,7 +272,7 @@ public sealed class PrintRegionsTests
 
         regions.Source.ShouldBe(PrintRegionSource.UsedRange);
         regions.Areas.ShouldBe([Range("C3", "C3")]);
-        LayoutReport.Seal(builder).Warnings(LayoutWarnings.PrintAreaInvalid).ShouldBeEmpty();
+        LayoutReport.Seal(builder).Warnings(LayoutWarnings.InvalidPrintArea).ShouldBeEmpty();
     }
 
     [Fact]
@@ -429,7 +429,7 @@ public sealed class PrintRegionsTests
     [Fact]
     public void A_gradient_fill_makes_its_cell_significant_and_a_stopless_one_does_not()
     {
-        // FS-03 OPEN-16's implemented reading: §4.2(b) is stated over patternType and a
+        // FS-03 OPEN-20's implemented reading: §4.2(b) is stated over patternType and a
         // gradientFill states none, so the rule is applied as "the fill paints something at M1".
         // FS-01 §6.5 gives a gradient with no usable stop no M1Solid at all, which is the one
         // gradient that paints nothing.
@@ -567,7 +567,7 @@ public sealed class PrintRegionsTests
         regions.Source.ShouldBe(PrintRegionSource.UsedRange);
 
         ReportWarning warning = LayoutReport.Seal(builder)
-            .Warnings(LayoutWarnings.PrintAreaInvalid).ShouldHaveSingleItem();
+            .Warnings(LayoutWarnings.InvalidPrintArea).ShouldHaveSingleItem();
         warning.Message.ShouldBe("Print area 'Second!$B$2:#REF!' invalid; used range substituted");
         warning.Location.ShouldBe(ReportLocation.ForSheet("Second"));
     }
@@ -596,7 +596,7 @@ public sealed class PrintRegionsTests
         regions.Source.ShouldBe(PrintRegionSource.UsedRange);
         regions.Areas.ShouldBe([Range("C3", "C3")]);
 
-        LayoutReport.Seal(builder).Warnings(LayoutWarnings.PrintAreaInvalid).ShouldHaveSingleItem()
+        LayoutReport.Seal(builder).Warnings(LayoutWarnings.InvalidPrintArea).ShouldHaveSingleItem()
             .Message.ShouldBe("Print area 'Sheet1!#REF!' invalid; used range substituted");
     }
 

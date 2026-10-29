@@ -62,7 +62,7 @@ sheet. What desktop Excel does with the bytes is recorded separately in
 [`spec/excel-verdicts.json`](../../../excel-verdicts.json).
 
 The one place §4.2 is silent is a `gradientFill`, whose element states no `patternType` at all:
-that is **FS-03 OPEN-16**, and it is not exercised here — this workbook's only painting fill is a
+that is **FS-03 OPEN-20**, and it is not exercised here — this workbook's only painting fill is a
 `solid` pattern, which (b) names outright.
 
 ## Excel verdict

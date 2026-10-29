@@ -48,7 +48,7 @@ public sealed partial class Fs03WarningTableTests
     /// <summary>The codes FS-03 §4 raises, each with a drive that reaches its emit site.</summary>
     public static TheoryData<string> EmittedCodes =>
     [
-        LayoutWarnings.PrintAreaInvalid,
+        LayoutWarnings.InvalidPrintArea,
         LayoutWarnings.SheetHasNoPrintableContent,
     ];
 
@@ -139,7 +139,7 @@ public sealed partial class Fs03WarningTableTests
         Sheet sheet = code switch
         {
             // A sheet with one cell of text, so the fallback has a used range to fall back to.
-            LayoutWarnings.PrintAreaInvalid => Of([PlainRow(3, Text("C3", "x"))]),
+            LayoutWarnings.InvalidPrintArea => Of([PlainRow(3, Text("C3", "x"))]),
 
             // A sheet whose only cell states a style that paints nothing.
             LayoutWarnings.SheetHasNoPrintableContent => Of([PlainRow(3, Blank("C3", 0))]),
@@ -149,7 +149,7 @@ public sealed partial class Fs03WarningTableTests
         };
 
         IReadOnlyList<DefinedName> names =
-            string.Equals(code, LayoutWarnings.PrintAreaInvalid, StringComparison.Ordinal)
+            string.Equals(code, LayoutWarnings.InvalidPrintArea, StringComparison.Ordinal)
                 ? [new DefinedName(DefinedName.PrintArea, LocalSheetId: 0, "Sheet1!#REF!", Areas: [])]
                 : [];
 
