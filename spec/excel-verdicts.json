@@ -59,7 +59,7 @@
     },
     {
       "path": "spec/fixtures/CF/open-1-mixed-type-ordering/input.xlsx",
-      "sha256": "d210828dd9740f51f5ccf0a5110d71fc115326e102b1f143b8561d1db5a119be",
+      "sha256": "4504904ee634dcc83446e1b5d6d4ec4e88b12d8bfa6339cbd36f66e2140c2d9b",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "docs/internal/oracle-probes/FS-04-open-1-8.md §3 — the FS-04 Open 1 probe opened this workbook in desktop Excel and read Range.DisplayFormat.Interior for all 35 cells of its seven cellIs rules, which is only possible on a workbook it loaded. Openability is load-bearing rather than incidental here: a file Excel refuses is not an oracle input at all. Declared in spec/fixtures/CF/open-1-mixed-type-ordering/README.md § How ground truth is obtained; driver tools/oracle-probe/fs04-open-1-8.ps1.",
@@ -67,7 +67,7 @@
     },
     {
       "path": "spec/fixtures/CF/open-11-negative-border-color-absent/input.xlsx",
-      "sha256": "d80d788b72edf9fc8ff5014f4e2f161d1a81c5d7638e783b61bcf01c4ccb0f81",
+      "sha256": "a398bbd72ebf986594f9d4eb403ea7ea7d13e92486694411b03a2c6f97cec378",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "docs/internal/oracle-probes/FS-04-open-1-8.md §2 — observed by the probe driver's verdicts verb, which opens all nine FS-04 probe inputs under the FS-13 §2.2 settings. This workbook's own reading is NOT taken: FS-04 Open 11's own row names the FS-13 rig for its export, so this row is a statement about the bytes and not an answer to the open decision. Declared in spec/fixtures/CF/open-11-negative-border-color-absent/README.md § How ground truth will be obtained; driver tools/oracle-probe/fs04-open-1-8.ps1.",
@@ -75,7 +75,7 @@
     },
     {
       "path": "spec/fixtures/CF/open-2-reversed-between/input.xlsx",
-      "sha256": "81980a9ea20655cfb31d9ac11a5d02777a3a12d433808dfe64c5da83bef0c5d3",
+      "sha256": "81867e4d7e7622981837ca7cf3627250fb7ca836da346116f9e0d047ca5ba184",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "docs/internal/oracle-probes/FS-04-open-1-8.md §4 — the FS-04 Open 2 probe opened this workbook in desktop Excel and read Range.DisplayFormat.Interior for the reversed between rule and its correctly-ordered control, which is only possible on a workbook it loaded. Openability is load-bearing rather than incidental here: a file Excel refuses is not an oracle input at all. Declared in spec/fixtures/CF/open-2-reversed-between/README.md § How ground truth is obtained; driver tools/oracle-probe/fs04-open-1-8.ps1.",
@@ -83,7 +83,7 @@
     },
     {
       "path": "spec/fixtures/CF/open-3-text-rule-numeric-serialization/input.xlsx",
-      "sha256": "47e16833b6fe36eb5b91bb2b9c119092750e24d08c1ace58bd987402cf7bf7dd",
+      "sha256": "8a812a2670c5acd00d66faf20ea45cfd188d6d17de74a1a51d34463390c01e70",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "docs/internal/oracle-probes/FS-04-open-1-8.md §2 — observed by the probe driver's verdicts verb, which opens all nine FS-04 probe inputs under the FS-13 §2.2 settings. This workbook's own reading is NOT taken: FS-04 Open 3 is queued to the FS-13 oracle rig because both candidate answers carry a locale surface, so this row is a statement about the bytes and not an answer to the open decision. Declared in spec/fixtures/CF/open-3-text-rule-numeric-serialization/README.md § How ground truth will be obtained; driver tools/oracle-probe/fs04-open-1-8.ps1.",
@@ -91,7 +91,7 @@
     },
     {
       "path": "spec/fixtures/CF/open-4-duplicate-keying/input.xlsx",
-      "sha256": "a7f94fbb9503e5d798285daa7332f612e7898703a87460722aa0360d10f844b2",
+      "sha256": "1d577ba8727399fdb4568edbeac679ea4b9738db5f1c1c145c18181faf2d62d5",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "docs/internal/oracle-probes/FS-04-open-1-8.md §5 — the FS-04 Open 4 probe opened this workbook in desktop Excel and read Range.DisplayFormat.Interior for its nine duplicateValues/uniqueValues rules, which is only possible on a workbook it loaded. Openability is load-bearing rather than incidental here: a file Excel refuses is not an oracle input at all. Declared in spec/fixtures/CF/open-4-duplicate-keying/README.md § How ground truth is obtained; driver tools/oracle-probe/fs04-open-1-8.ps1.",
@@ -99,7 +99,7 @@
     },
     {
       "path": "spec/fixtures/CF/open-5-top10-percent-rounding/input.xlsx",
-      "sha256": "eaf427728b263072cb3ae8cfbb8d71c15213f3f0f9eed8116b2651493af4e2f1",
+      "sha256": "feb4e7af7a5e77ef89d45fc1201b37ff852e7e2a708279328c063393192fa3bb",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "docs/internal/oracle-probes/FS-04-open-1-8.md §6 — the FS-04 Open 5 probe opened this workbook in desktop Excel and read Range.DisplayFormat.Interior for its thirteen top10 rules, which is only possible on a workbook it loaded. Openability is load-bearing rather than incidental here: a file Excel refuses is not an oracle input at all. Declared in spec/fixtures/CF/open-5-top10-percent-rounding/README.md § How ground truth is obtained; driver tools/oracle-probe/fs04-open-1-8.ps1.",
@@ -107,7 +107,7 @@
     },
     {
       "path": "spec/fixtures/CF/open-6-data-bar-automatic-axis/input.xlsx",
-      "sha256": "c557d96c3940dc1f722138ce8c4979dfd4a8281e6e51e43e977007c6b693d75b",
+      "sha256": "f2b94e65976b9d825b45d341eb93a580f50baa575043c2f4c318c552441bf1c0",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "docs/internal/oracle-probes/FS-04-open-1-8.md §7 — the FS-04 Open 6 probe opened this workbook in desktop Excel and exported it to PDF, then measured the data-bar axis off the page content stream, which is only possible on a workbook it loaded. Openability is load-bearing rather than incidental here: a file Excel refuses is not an oracle input at all. Declared in spec/fixtures/CF/open-6-data-bar-automatic-axis/README.md § How ground truth is obtained; driver tools/oracle-probe/fs04-open-1-8.ps1.",
@@ -115,7 +115,7 @@
     },
     {
       "path": "spec/fixtures/CF/open-7-icon-glyph-metrics/input.xlsx",
-      "sha256": "fc5710586cf431ff649bbf9fb5429ee1c560f0ee69e879813528c2ec8edb9079",
+      "sha256": "dc0b776af7e97d993627c2aaad37f30a015145efe931df4b7fe1b515dd5f208f",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "docs/internal/oracle-probes/FS-04-open-1-8.md §8 — the FS-04 Open 7 probe opened this workbook in desktop Excel and exported it to PDF, then measured the icon glyph boxes off the page content stream and the image XObjects, which is only possible on a workbook it loaded. Openability is load-bearing rather than incidental here: a file Excel refuses is not an oracle input at all. Declared in spec/fixtures/CF/open-7-icon-glyph-metrics/README.md § How ground truth is obtained; driver tools/oracle-probe/fs04-open-1-8.ps1.",
@@ -123,7 +123,7 @@
     },
     {
       "path": "spec/fixtures/CF/open-8-color-scale-degenerate/input.xlsx",
-      "sha256": "d5ce0fee19111341549b05950b0293fed12fda9aee8cde84cc3f6aecbcbfe25e",
+      "sha256": "93d7b165a9c60262b54c3a2c4353b2aa859a3e993b0040a5b8e3c74751954cf3",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "docs/internal/oracle-probes/FS-04-open-1-8.md §9 — the FS-04 Open 8 probe opened this workbook in desktop Excel and read Range.DisplayFormat.Interior for its two constant columns and their two spread controls, which is only possible on a workbook it loaded. Openability is load-bearing rather than incidental here: a file Excel refuses is not an oracle input at all. Declared in spec/fixtures/CF/open-8-color-scale-degenerate/README.md § How ground truth is obtained; driver tools/oracle-probe/fs04-open-1-8.ps1.",
