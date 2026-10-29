@@ -347,7 +347,7 @@ the rest. FS-13 §7 carries the same split. The runner is `tests/Rendlio.Harness
 |---|---|---|
 | an entry with no `<id>.pdf`, or no `<id>.oracle.json`, or a sidecar that will not parse, names another id, or records another build | `HRN002` (warn) | 0 — a backlog is work to do, not a gate failure |
 | a `--build` that is not the pinned one | `HRN003` | 1 |
-| a `confidential/` entry | `HRN008` | 1 |
+| a `confidential/` entry, or a `CNF-` id filed under `public/` | `HRN008` | 1 |
 | no pin in `spec/harness-config.yaml`, a `--build` that is not `<build>-<channelCode>`, no corpus, or a corpus with no entries | — | 2 |
 
 Four things FS-13 delegates, decided here:
@@ -360,10 +360,14 @@ Four things FS-13 delegates, decided here:
   §2.3 keys the baseline on the build it records, so a PDF whose sidecar will not parse cannot be
   tied to a build and is not something a score may be measured against. Re-exporting costs one file;
   publishing a fidelity number against an unattributable one costs the number.
-- **A confidential entry is refused, never queued.** §1.2 places the `oracle/` tree in blob container
-  `corpus-public` and §1.6 aborts any invocation that would copy a `CNF-` file outside the
-  confidential paths. Queuing one would instruct the rig to write real Excel output derived from a
-  permissioned customer file into the public container. FS-13 states no confidential oracle tree at
+- **A confidential entry is refused, never queued — and confidential means the tier OR the id.**
+  §1.2 places the `oracle/` tree in blob container `corpus-public` and §1.6 aborts any invocation
+  that would copy a `CNF-` file outside the confidential paths. Queuing one would instruct the rig
+  to write real Excel output derived from a permissioned user file into the public container.
+  §1.6's sentence and HRN008's template are both about the FILE, so a `CNF-` id misfiled under
+  `public/` is refused too: `validate` reports it as a rule-1 breach, but this verb does not
+  validate and `docs/ops/oracle-rig.md` §7.2 exports with no `validate` in front of it. FS-13
+  states no confidential oracle tree at
   all — that gap is its **OPEN-16** — and the refusal is the only behaviour that cannot cause the
   incident.
 - **It does not validate.** A sidecar's rules are `validate`'s, and running them here would give one

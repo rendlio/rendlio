@@ -132,11 +132,10 @@ internal sealed class ExcelOracleRig : IOracleRig
         RigState state;
         try
         {
-            state = new RigState(
-                build!,
-                Environment.MachineName,
-                OracleHashes.FontList(InstalledFontFamilies()),
-                OracleHashes.ResolvedPalette(ResolvedPalette()));
+            // The same reader `oracle-runner rig-state` prints from, so §1's registration rows and
+            // this sidecar's fields cannot disagree for a reason that is not a machine change —
+            // which is the whole of what docs/ops/oracle-rig.md §7.2 step 4 compares.
+            state = new RigState(WindowsMachineState.Read());
         }
         catch (Exception ex) when (ex is ArgumentException
             or InvalidOperationException
@@ -146,7 +145,7 @@ internal sealed class ExcelOracleRig : IOracleRig
         {
             // A machine whose fonts or system colours cannot be read cannot produce a sidecar that
             // ties an export to it, and FS-13 §2.1 makes both a registration field. Refused here
-            // rather than recorded as an empty hash — see OracleHashes.
+            // rather than recorded as an empty hash.
             Kill(instance, graceful: true);
             failure = "oracle-runner: the rig's machine state could not be read — " + OneLine(ex.Message);
             return null;
@@ -397,109 +396,6 @@ internal sealed class ExcelOracleRig : IOracleRig
         {
             Reap(pid, graceful);
         }
-    }
-
-    /// <summary>
-    /// The installed font families, for FS-13 §2.5's font-list hash. Read from the per-machine and
-    /// per-user font registries rather than from a graphics stack, so the reading needs no
-    /// desktop-drawing dependency and covers a font installed for the run profile alone.
-    /// </summary>
-    private static List<string> InstalledFontFamilies()
-    {
-        var families = new List<string>();
-
-        foreach ((RegistryKey root, string path) in new[]
-        {
-            (Registry.LocalMachine, @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts"),
-            (Registry.CurrentUser, @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts"),
-        })
-        {
-            using RegistryKey? key = root.OpenSubKey(path);
-            if (key is null)
-            {
-                continue;
-            }
-
-            families.AddRange(key.GetValueNames());
-        }
-
-        return families;
-    }
-
-    /// <summary>
-    /// The live system colours behind FS-01 §6.7.2's 14 pinned <c>a:sysClr</c> constants, for the
-    /// resolved-palette hash FS-13 §2.1 asks each sidecar to carry.
-    /// </summary>
-    /// <remarks>
-    /// <c>HKCU\Control Panel\Colors</c> holds them as <c>"R G B"</c> decimal triples, which is the
-    /// same store the classic <c>GetSysColor</c> surface is backed by and needs no desktop
-    /// dependency. The mapping from FS-01's `a:sysClr` names to the entry names is stated here rather
-    /// than derived: the two vocabularies are different (`btnFace` is `ButtonFace`, `3dDkShadow` is
-    /// `ButtonDkShadow`), and guessing at a mapping is exactly what would make a theme drift
-    /// invisible.
-    /// </remarks>
-    private static Dictionary<string, string> ResolvedPalette()
-    {
-        (string SysClr, string Entry)[] mapping =
-        [
-            ("3dDkShadow", "ButtonDkShadow"),
-            ("appWorkspace", "AppWorkspace"),
-            ("btnFace", "ButtonFace"),
-            ("btnShadow", "ButtonShadow"),
-            ("captionText", "TitleText"),
-            ("grayText", "GrayText"),
-            ("highlight", "Hilight"),
-            ("hotLight", "HotTrackingColor"),
-            ("infoBk", "InfoWindow"),
-            ("infoText", "InfoText"),
-            ("menuHighlight", "MenuHilight"),
-            ("menuText", "MenuText"),
-            ("window", "Window"),
-            ("windowText", "WindowText"),
-        ];
-
-        using RegistryKey? colors = Registry.CurrentUser.OpenSubKey(@"Control Panel\Colors");
-        var palette = new Dictionary<string, string>(StringComparer.Ordinal);
-
-        foreach ((string sysClr, string entry) in mapping)
-        {
-            string? triple = colors?.GetValue(entry) as string;
-            palette[sysClr] = Rgb(triple)
-                ?? throw new InvalidOperationException(
-                    $"HKCU\\Control Panel\\Colors carries no readable '{entry}', so the resolved "
-                        + $"palette has no value for FS-01 §6.7.2's '{sysClr}'. A partial reading "
-                        + "would hash as a different machine (FS-13 §2.1).");
-        }
-
-        return palette;
-    }
-
-    /// <summary>Turns a <c>"R G B"</c> decimal triple into <c>RRGGBB</c>, or null when it is not one.</summary>
-    private static string? Rgb(string? triple)
-    {
-        if (triple is null)
-        {
-            return null;
-        }
-
-        string[] channels = triple.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (channels.Length != 3)
-        {
-            return null;
-        }
-
-        char[] hex = new char[6];
-        for (int index = 0; index < 3; index++)
-        {
-            if (!byte.TryParse(channels[index], NumberStyles.None, CultureInfo.InvariantCulture, out byte value))
-            {
-                return null;
-            }
-
-            value.TryFormat(hex.AsSpan(index * 2, 2), out _, "X2", CultureInfo.InvariantCulture);
-        }
-
-        return new string(hex);
     }
 
     private static string? ClickToRun(string value)

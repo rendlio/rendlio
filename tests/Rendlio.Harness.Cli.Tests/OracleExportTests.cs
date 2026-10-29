@@ -63,7 +63,7 @@ public sealed class OracleExportTests
 
         run.ExitCode.ShouldBe(0);
         run.Codes.ShouldBeEmpty();
-        run.Stdout.ShouldContain("0 of 1 corpus entry have no oracle");
+        run.Stdout.ShouldContain("0 of 1 corpus entry has no oracle");
         run.Stdout.ShouldContain("Nothing to export.");
     }
 
@@ -101,7 +101,7 @@ public sealed class OracleExportTests
         ToolRun run = repo.Export();
 
         run.Codes.ShouldBe(["HRN002"], damage);
-        run.Stdout.ShouldContain("1 of 1 corpus entry have no oracle");
+        run.Stdout.ShouldContain("1 of 1 corpus entry has no oracle");
     }
 
     [Fact]
@@ -122,6 +122,65 @@ public sealed class OracleExportTests
         run.StderrLines.ShouldContain(
             "HRN008: Confidential file CNF-0001 referenced outside confidential runner paths");
         run.Stdout.ShouldNotContain("CNF-0001");
+    }
+
+    [Fact]
+    public void A_confidential_id_misfiled_under_the_public_tier_is_HRN008_too()
+    {
+        // The case the tier check alone lets through, and the one a human filing a corpus entry is
+        // most likely to reach: §1.6 and HRN008's template are both about the FILE, so a CNF- id is
+        // a confidential file wherever it sits. Queued, it would be exported and its PDF written
+        // into the tree §1.2 places in container corpus-public.
+        //
+        // `harness validate` reports the same entry as a rule-1 breach — but this verb documents
+        // that it does not validate, and docs/ops/oracle-rig.md §7.2 runs the export with no
+        // validate in front of it. A refusal that needs another verb to have been run is not one.
+        using var repo = new TestOracleRepo();
+        repo.WithEntry("public", "PUB-0001").WithEntry("public", "CNF-0007");
+
+        ToolRun run = repo.Export();
+
+        run.ExitCode.ShouldBe(1);
+
+        // HRN008 first: entries are reported ordinal by id within a tier, and "CNF-0007" sorts
+        // before "PUB-0001". The order is asserted rather than ignored because it is the property
+        // that makes two runs over one corpus produce identical bytes.
+        run.Codes.ShouldBe(["HRN008", "HRN002"]);
+        run.StderrLines.ShouldContain(
+            "HRN008: Confidential file CNF-0007 referenced outside confidential runner paths");
+        run.Stdout.ShouldNotContain("CNF-0007");
+    }
+
+    [Fact]
+    public void A_public_id_misfiled_under_the_confidential_tier_stays_refused()
+    {
+        // The mirror case, refused by the tier arm: a file the confidential tier holds is a
+        // confidential file whatever its id claims. Both directions are a corpus fault and both
+        // cost one re-file; only one of them can cause the incident, and neither is queued.
+        using var repo = new TestOracleRepo();
+        repo.WithEntry("confidential", "PUB-0009");
+
+        ToolRun run = repo.Export();
+
+        run.ExitCode.ShouldBe(1);
+        run.Codes.ShouldBe(["HRN008"]);
+        run.Stdout.ShouldNotContain("PUB-0009");
+    }
+
+    [Fact]
+    public void A_well_filed_public_entry_is_still_queued()
+    {
+        // The control for the pair above. A refusal keyed too widely would take the ordinary case
+        // with it, and every other assertion in this class would still pass — they are about ids
+        // that are already PUB- under public/, which is the shape this must NOT refuse.
+        using var repo = new TestOracleRepo();
+        repo.WithEntry("public", "PUB-0001");
+
+        ToolRun run = repo.Export();
+
+        run.ExitCode.ShouldBe(0);
+        run.Codes.ShouldBe(["HRN002"]);
+        run.Stdout.ShouldContain("public/PUB-0001");
     }
 
     [Fact]

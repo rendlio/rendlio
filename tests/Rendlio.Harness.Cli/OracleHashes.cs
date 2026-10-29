@@ -1,11 +1,11 @@
 using System.Security.Cryptography;
 using System.Text;
+using Rendlio.Tools.FontProfiles;
 
 namespace Rendlio.Harness.Cli;
 
 /// <summary>
-/// The two machine-state hashes an <see cref="OracleRecord"/> carries, and the canonical text each
-/// is taken over.
+/// The two machine-state hashes an <see cref="OracleRecord"/> carries.
 /// </summary>
 /// <remarks>
 /// <para><strong>A hash is only evidence if both ends agree on the bytes.</strong> FS-13 §2.5 says
@@ -14,17 +14,24 @@ namespace Rendlio.Harness.Cli;
 /// cross-check failure rather than a re-baseline nobody noticed". Neither states the canonical form,
 /// and an unstated one is not a cross-check at all: the rig writes a hash, the registration record
 /// (<c>docs/ops/oracle-rig.md</c> §1) holds another taken some other way, and they disagree forever
-/// for reasons nobody can see. The forms below are therefore stated here, tested, and cited from
-/// FS-13 §2.2 — one definition, two readers.</para>
-/// <para><strong>Sorted, not as enumerated.</strong> Windows enumerates installed fonts in an order
-/// that is not specified and that a font install perturbs; the registry hands back the system colours
-/// in whatever order they are asked for. Sorting ordinally makes the hash a function of the SET,
-/// which is what "did the machine change" actually asks — and ordinal rather than culture-aware,
-/// because the two operating systems this repo gates on carry different ICU builds
-/// (<c>docs/DEVELOPMENT.md</c> §6 checklist row 3).</para>
-/// <para><strong>No clock, no I/O.</strong> Both take the values they are given. Reading the font
-/// list off a machine and the palette out of the registry is the Windows-only rig runner's job; this
-/// project never touches either, which is what lets the canonical form be tested on Linux.</para>
+/// for reasons nobody can see.</para>
+/// <para><strong>The font list is <em>not</em> defined here.</strong> It is
+/// <see cref="FontListHash"/> in <c>tools/font-profiles</c>, whose own remarks say why: "One helper,
+/// so the rig runner and the profile machinery cannot compute it two ways." That project owns FS-13
+/// §2.5, it already reaches this one through a project reference, and its
+/// <see cref="FontListHash.OfDirectory"/> is documented as the rig side of that section. This class
+/// delegates, and <see cref="FontList"/> is the one line that does it — a second form here would be
+/// the exact drift the value exists to detect, showing up as a machine change nobody made.</para>
+/// <para><strong>The palette hash <em>is</em> defined here</strong>, because nothing else computes
+/// it: it is FS-13 §2.1's, over FS-01 §6.7.2's 14 pinned <c>a:sysClr</c> names, and the registry
+/// hands those back in whatever order they are asked for. Sorting ordinally makes the digest a
+/// function of the SET, which is what "did the machine change" actually asks — and ordinal rather
+/// than culture-aware, because the two operating systems this repo gates on carry different ICU
+/// builds (<c>docs/DEVELOPMENT.md</c> §6 checklist row 3).</para>
+/// <para><strong>Reading the machine is the rig runner's job, not this project's.</strong>
+/// <see cref="ResolvedPalette"/> takes the values it is given; <see cref="FontList"/> takes a
+/// directory, because that is the shape <c>tools/font-profiles</c> reads and the shape
+/// <c>font-profiles hash-list --dir</c> gives an operator. Neither touches the registry.</para>
 /// </remarks>
 internal static class OracleHashes
 {
@@ -61,43 +68,34 @@ internal static class OracleHashes
     ];
 
     /// <summary>
-    /// The FS-13 §2.5 font-list hash: SHA-256 over the installed family names, trimmed, de-duplicated,
-    /// ordinal-sorted, one per line, LF-separated, UTF-8, with a trailing newline.
+    /// The FS-13 §2.5 font-list hash of a font directory as it is on disk — <em>the</em> form, which
+    /// is <c>tools/font-profiles</c>'.
     /// </summary>
-    /// <param name="families">The family names installed on the rig, in any order.</param>
+    /// <param name="directory">
+    /// The directory whose fonts are hashed: on the rig, the machine's installed font directory.
+    /// A directory that does not exist lists as empty, which
+    /// <see cref="FontListHash.OfDirectory"/> hashes as the empty string.
+    /// </param>
     /// <returns>The 64-character lower-case hex digest.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="families"/> is null.</exception>
-    /// <exception cref="ArgumentException">No family name survives trimming.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="directory"/> is null.</exception>
+    /// <exception cref="IOException">A font file could not be read.</exception>
     /// <remarks>
-    /// The trailing newline is stated so that the text is a whole number of lines: without it, a
-    /// one-family machine and the same machine described by a tool that appends one would hash
-    /// differently. Empty is refused rather than hashed — the SHA-256 of the empty string is a
-    /// perfectly good-looking hash, and a rig that reported no fonts at all would record it and
-    /// cross-check clean against the next machine that also failed to enumerate.
+    /// <para>One line per FILE — <c>family TAB file TAB sha256</c>, whole lines ordinal-sorted, UTF-8
+    /// without a BOM — because that is what <c>tools/font-profiles</c> defines and what
+    /// <c>font-profiles hash-list --dir</c> prints. This method is the delegation and nothing more.
+    /// An earlier revision of this file hashed <em>family names</em> instead, which agreed with that
+    /// helper on no machine holding more than one file per family — that is every machine — while
+    /// both were documented as "the FS-13 §2.5 font-list hash".</para>
+    /// <para>It reads the directory rather than the Windows font registry for the same reason. The
+    /// registry's value names are per-face display names (<c>Calibri Bold Italic (TrueType)</c>), so
+    /// a hash over them is neither the family list it would claim to be nor anything the profile
+    /// machinery can reproduce. The directory is the artefact both sides can see.</para>
     /// </remarks>
-    internal static string FontList(IEnumerable<string> families)
+    internal static string FontList(string directory)
     {
-        ArgumentNullException.ThrowIfNull(families);
+        ArgumentNullException.ThrowIfNull(directory);
 
-        string[] canonical =
-        [
-            .. families
-                .Where(static family => family is not null)
-                .Select(static family => family.Trim())
-                .Where(static family => family.Length > 0)
-                .Distinct(StringComparer.Ordinal)
-                .Order(StringComparer.Ordinal),
-        ];
-
-        if (canonical.Length == 0)
-        {
-            throw new ArgumentException(
-                "A font-list hash over no families would be the hash of the empty string, which is "
-                    + "indistinguishable from a rig that failed to enumerate its fonts (FS-13 §2.5).",
-                nameof(families));
-        }
-
-        return Hash(string.Join('\n', canonical) + "\n");
+        return FontListHash.OfDirectory(FontDirectory.List(directory));
     }
 
     /// <summary>

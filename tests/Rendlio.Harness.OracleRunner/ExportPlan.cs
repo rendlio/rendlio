@@ -53,10 +53,10 @@ internal static class RunnerCommandLine
         }
 
         string verb = args[0];
-        if (verb != Program.PlanVerb && verb != Program.ExportVerb)
+        if (verb != Program.PlanVerb && verb != Program.ExportVerb && verb != Program.RigStateVerb)
         {
             usageError = "usage: unknown verb '" + verb + "' — oracle-runner takes "
-                + Program.PlanVerb + " or " + Program.ExportVerb;
+                + Program.PlanVerb + ", " + Program.ExportVerb + " or " + Program.RigStateVerb;
             return false;
         }
 
@@ -64,6 +64,17 @@ internal static class RunnerCommandLine
         for (int index = 1; index < args.Length; index++)
         {
             string option = args[index];
+
+            // rig-state reads the machine, not the repo — it is run at commissioning before the
+            // config pins anything. Accepting --build there and ignoring it would answer an operator
+            // who thinks they scoped the reading, and the reading has no scope to give.
+            if (string.Equals(verb, Program.RigStateVerb, StringComparison.Ordinal))
+            {
+                usageError = "usage: '" + Program.RigStateVerb + "' takes no option '" + option
+                    + "' — it reads this machine, not a corpus";
+                return false;
+            }
+
             if (option != BuildOption && option != CorpusOption && option != RepoRootOption)
             {
                 usageError = "usage: unknown option '" + option + "'";

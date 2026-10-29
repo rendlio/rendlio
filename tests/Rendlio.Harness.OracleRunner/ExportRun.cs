@@ -197,7 +197,7 @@ internal static class ExportRun
                 baseline.Build,
                 baseline.Channel,
                 clock.GetUtcNow(),
-                state.Machine,
+                state.MachineName,
                 Sha256(item.PdfPath),
                 state.FontListHash,
                 state.ResolvedPaletteHash);

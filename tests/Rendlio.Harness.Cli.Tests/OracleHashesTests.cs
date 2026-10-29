@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using Rendlio.Tools.FontProfiles;
 
 namespace Rendlio.Harness.Cli.Tests;
 
@@ -8,65 +9,86 @@ namespace Rendlio.Harness.Cli.Tests;
 /// font list and §2.1's resolved palette.
 /// </summary>
 /// <remarks>
-/// FS-13 asks for both hashes and states neither form, and an unstated canonical form is not a
+/// <para>FS-13 asks for both hashes and states neither form, and an unstated canonical form is not a
 /// cross-check at all: the rig writes one digest, <c>docs/ops/oracle-rig.md</c> §1 records another
-/// taken some other way, and they disagree forever for a reason nobody can see. These tests are what
-/// make the form a contract rather than an implementation detail — the font-profiles work (§2.5) has
-/// to hash a font list the same way, and this is the definition it adopts.
+/// taken some other way, and they disagree forever for a reason nobody can see.</para>
+/// <para>The two are held differently on purpose. The font list is <c>tools/font-profiles</c>' form
+/// and these tests assert the DELEGATION — that this project computes what that one does — because
+/// the form itself is that project's suite's to pin. The palette hash has no other implementation,
+/// so its canonical bytes are stated here and computed independently of the code under test.</para>
 /// </remarks>
 public sealed class OracleHashesTests
 {
     [Fact]
-    public void A_font_list_hashes_its_set_and_not_its_enumeration_order()
+    public void The_font_list_hash_is_tools_font_profiles_form_and_not_a_second_one()
     {
-        // Windows enumerates installed fonts in an order that is not specified and that a font
-        // install perturbs. A hash that moved with the order would report a re-baseline event on
-        // every run.
-        string ordered = OracleHashes.FontList(["Aptos", "Calibri", "Cambria"]);
-        string shuffled = OracleHashes.FontList(["Cambria", "Aptos", "Calibri"]);
+        // The whole point of the delegation. tools/font-profiles owns FS-13 §2.5 and its own
+        // FontListHash says why: "One helper, so the rig runner and the profile machinery cannot
+        // compute it two ways." Computed here through the helper's own entry point rather than
+        // through OracleHashes, so this asserts that the two AGREE rather than that one calls the
+        // other — a delegation asserted by inspection is not asserted.
+        using var fonts = new TempDirectory();
+        WriteFont(fonts.Path, "a.ttf", "not a real font, and OpenTypeNames says so");
+        WriteFont(fonts.Path, "b.otf", "nor is this one");
 
-        shuffled.ShouldBe(ordered);
+        OracleHashes.FontList(fonts.Path)
+            .ShouldBe(FontListHash.OfDirectory(FontDirectory.List(fonts.Path)));
     }
 
     [Fact]
-    public void A_font_list_is_the_named_families_sorted_ordinally_one_per_line()
+    public void The_font_list_hash_is_over_files_so_a_second_face_of_one_family_moves_it()
     {
-        // The form, stated as bytes: trimmed, de-duplicated, ordinal-sorted, LF-separated, UTF-8,
-        // trailing newline. Computed here independently of the implementation so the assertion is
-        // about the DEFINITION rather than about the code agreeing with itself.
-        string expected = Convert.ToHexStringLower(
-            SHA256.HashData(Encoding.UTF8.GetBytes("Aptos\nCalibri\nCambria\n")));
+        // The reading the earlier revision got wrong. It hashed FAMILY names, which agreed with
+        // tools/font-profiles on no machine holding more than one file per family — that is every
+        // machine — while both were documented as "the FS-13 §2.5 font-list hash". Installing one
+        // more face IS a change to the machine's font set, and the digest has to move.
+        using var one = new TempDirectory();
+        using var two = new TempDirectory();
+        WriteFont(one.Path, "Calibri.ttf", "regular");
+        WriteFont(two.Path, "Calibri.ttf", "regular");
+        WriteFont(two.Path, "Calibrib.ttf", "bold");
 
-        OracleHashes.FontList(["Cambria", "Calibri", "Aptos"]).ShouldBe(expected);
+        OracleHashes.FontList(two.Path).ShouldNotBe(OracleHashes.FontList(one.Path));
     }
 
     [Fact]
-    public void A_font_list_trims_and_de_duplicates_before_hashing()
+    public void The_font_list_hash_is_a_function_of_the_bytes_not_of_the_listing_order()
     {
-        OracleHashes.FontList(["  Aptos  ", "Aptos", "", "   ", "Calibri"])
-            .ShouldBe(OracleHashes.FontList(["Aptos", "Calibri"]));
+        // Two directories with the same files hash alike whatever order the filesystem lists them
+        // in; one file's bytes changing moves the digest, because the per-file sha256 is in the
+        // canonical line.
+        using var left = new TempDirectory();
+        using var right = new TempDirectory();
+        WriteFont(left.Path, "b.ttf", "beta");
+        WriteFont(left.Path, "a.ttf", "alpha");
+        WriteFont(right.Path, "a.ttf", "alpha");
+        WriteFont(right.Path, "b.ttf", "beta");
+
+        OracleHashes.FontList(right.Path).ShouldBe(OracleHashes.FontList(left.Path));
+
+        using var changed = new TempDirectory();
+        WriteFont(changed.Path, "a.ttf", "alpha");
+        WriteFont(changed.Path, "b.ttf", "BETA");
+
+        OracleHashes.FontList(changed.Path).ShouldNotBe(OracleHashes.FontList(left.Path));
     }
 
     [Fact]
-    public void Sorting_is_ordinal_so_the_two_operating_systems_agree()
+    public void A_directory_that_is_not_there_hashes_as_an_empty_set()
     {
-        // Culture-aware ordering differs between this box's ICU and the runner's
-        // (docs/DEVELOPMENT.md §6 checklist row 3). "Segoe UI" vs "SegoeUI" is the classic pair:
-        // a culture-aware sort ignores the space, ordinal does not.
-        string expected = Convert.ToHexStringLower(
-            SHA256.HashData(Encoding.UTF8.GetBytes("Segoe UI\nSegoeUI\n")));
+        // FontDirectory.List returns empty for a missing directory and FontListHash hashes the
+        // empty string, which is tools/font-profiles' decision rather than this project's. Pinned
+        // here because the rig's failure mode — a font directory that cannot be read — must not
+        // silently produce a plausible digest, and this records that today it does: it is
+        // WindowsMachineState's caller, not this helper, that has to notice.
+        string missing = Path.Combine(Path.GetTempPath(), "no-such-" + Guid.NewGuid().ToString("N"));
 
-        OracleHashes.FontList(["SegoeUI", "Segoe UI"]).ShouldBe(expected);
+        OracleHashes.FontList(missing).ShouldBe(FontListHash.OfDirectory([]));
     }
 
     [Fact]
-    public void A_font_list_with_nothing_in_it_is_refused_rather_than_hashed()
+    public void A_null_directory_throws()
     {
-        // The SHA-256 of the empty string is a perfectly good-looking hash. A rig that failed to
-        // enumerate its fonts would record it, and cross-check clean against the next machine that
-        // also failed.
-        Should.Throw<ArgumentException>(() => OracleHashes.FontList([]));
-        Should.Throw<ArgumentException>(() => OracleHashes.FontList(["", "   "]));
         Should.Throw<ArgumentNullException>(() => OracleHashes.FontList(null!));
     }
 
@@ -169,6 +191,19 @@ public sealed class OracleHashesTests
         OracleHashes.IsHash(candidate).ShouldBe(expected);
         OracleHashes.HashLength.ShouldBe(64);
     }
+
+    /// <summary>
+    /// Writes a file with a font extension. The bytes are not a font and do not need to be: FS-13
+    /// §2.5's hash is over <c>family TAB file TAB sha256</c>, and <c>tools/font-profiles</c>
+    /// contributes the empty family for a file whose names it cannot read — "a font the machine has
+    /// is part of the machine's font list whether or not this reader can name it". Real font bytes
+    /// would test <c>OpenTypeNames</c>, which is that project's suite's job.
+    /// </summary>
+    /// <param name="directory">Where to write it.</param>
+    /// <param name="name">The leaf name, which must carry a font extension to be listed.</param>
+    /// <param name="content">The bytes, as text.</param>
+    private static void WriteFont(string directory, string name, string content) =>
+        File.WriteAllBytes(Path.Combine(directory, name), Encoding.UTF8.GetBytes(content));
 
     /// <summary>FS-01 §6.7.2's 14 pinned constants — the Windows 11 light-theme palette.</summary>
     private static Dictionary<string, string> LightTheme() => new(StringComparer.Ordinal)

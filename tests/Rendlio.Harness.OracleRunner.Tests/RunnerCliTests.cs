@@ -132,6 +132,26 @@ public sealed class RunnerCliTests
     }
 
     [Fact]
+    public void A_confidential_id_misfiled_under_the_public_tier_is_never_exported()
+    {
+        // The runner is the end of the line: `plan` and `export` are what docs/ops/oracle-rig.md
+        // §7.2 has the operator run on the rig, with no `harness validate` in front of either. A
+        // CNF- id under public/ keyed on the directory would be exported here and its PDF written
+        // into the tree §1.2 places in container corpus-public.
+        using var repo = new TestRepo();
+        repo.WithEntry("public", "PUB-0001").WithEntry("public", "CNF-0007");
+
+        using var rig = new FakeRig(TestRepo.State, ScriptedAttempt.Exported);
+        RunnerRun run = repo.Run(Rig(rig), null, "export");
+
+        run.ExitCode.ShouldBe(Program.ExitGateFailure);
+        run.Codes.ShouldBe(["HRN008"]);
+        rig.Calls.ShouldBe(["export PUB-0001", "dispose"]);
+        File.Exists(Path.Combine(repo.Tree, "CNF-0007.pdf")).ShouldBeFalse();
+        File.Exists(Path.Combine(repo.Tree, "CNF-0007.oracle.json")).ShouldBeFalse();
+    }
+
+    [Fact]
     public void Plan_also_fails_on_a_confidential_entry_rather_than_quietly_omitting_it()
     {
         using var repo = new TestRepo();
@@ -315,6 +335,150 @@ public sealed class RunnerCliTests
 
         run.ExitCode.ShouldBe(Program.ExitGateFailure);
         run.Codes.ShouldBe(["HRN003"]);
+    }
+
+    [Fact]
+    public void Rig_state_prints_the_four_values_the_registration_record_holds()
+    {
+        // The producer for §1's side of the cross-check docs/ops/oracle-rig.md §7.2 step 4 performs.
+        // Without it the operator hand-rolls a digest — which disagrees for a reason that is not
+        // drift — or fills §1 by copying a sidecar, which makes the cross-check tautological.
+        using var stdout = new StringWriter();
+        using var stderr = new StringWriter();
+
+        int exit = Program.Run(
+            ["rig-state"],
+            stdout,
+            stderr,
+            Path.GetTempPath(),
+            UnusedRig,
+            null,
+            () => new RigMachineState("RIG-01", @"C:\Windows\Fonts", "aa", "bb"));
+
+        exit.ShouldBe(Program.ExitPass);
+        stderr.ToString().ShouldBeEmpty();
+        stdout.ToString().Replace("\r\n", "\n", StringComparison.Ordinal).ShouldBe(
+            "machine\tRIG-01\nfontDirectory\tC:\\Windows\\Fonts\nfontListHash\taa\n"
+                + "resolvedPaletteHash\tbb\n");
+    }
+
+    [Fact]
+    public void Rig_state_needs_no_repo_and_no_pinned_build()
+    {
+        // Commissioning items 6 and 7 run BEFORE item 4 pins a build, so a rig-state that built a
+        // plan first would answer "pins no oracle build" to the one command whose output goes into
+        // the record that pin is copied from. Driven from a temp directory that is not a repo at
+        // all: no rendlio.sln above it, no config anywhere.
+        using var stdout = new StringWriter();
+        using var stderr = new StringWriter();
+
+        int exit = Program.Run(
+            ["rig-state"],
+            stdout,
+            stderr,
+            Path.GetTempPath(),
+            UnusedRig,
+            null,
+            () => new RigMachineState("RIG-01", "F", "aa", "bb"));
+
+        exit.ShouldBe(Program.ExitPass);
+        stderr.ToString().ShouldNotContain("repo root");
+        stderr.ToString().ShouldNotContain("pins no oracle build");
+    }
+
+    [Fact]
+    public void Rig_state_reports_a_machine_it_cannot_read_rather_than_a_partial_reading()
+    {
+        // The same refusal ExcelOracleRig.Start makes. A partial reading recorded as though it were
+        // whole is precisely the failure these two hashes exist to catch.
+        using var stdout = new StringWriter();
+        using var stderr = new StringWriter();
+
+        int exit = Program.Run(
+            ["rig-state"],
+            stdout,
+            stderr,
+            Path.GetTempPath(),
+            UnusedRig,
+            null,
+            () => throw new InvalidOperationException("HKCU\\Control Panel\\Colors carries no readable 'Hilight'"));
+
+        exit.ShouldBe(Program.ExitInfrastructure);
+        stdout.ToString().ShouldBeEmpty();
+        stderr.ToString().ShouldContain("could not be read");
+        stderr.ToString().ShouldContain("Hilight");
+    }
+
+    [Theory]
+    [InlineData("--build", "16.0.19029.20144-MEC")]
+    [InlineData("--corpus", "somewhere")]
+    [InlineData("--repo-root", "somewhere")]
+    public void Rig_state_takes_no_options(string option, string value)
+    {
+        // Accepting one and ignoring it would answer an operator who thinks they scoped the
+        // reading; the reading has no scope to give.
+        using var stdout = new StringWriter();
+        using var stderr = new StringWriter();
+
+        int exit = Program.Run(["rig-state", option, value], stdout, stderr, Path.GetTempPath(), UnusedRig, null);
+
+        exit.ShouldBe(Program.ExitInfrastructure);
+        stderr.ToString().ShouldContain("'rig-state' takes no option '" + option + "'");
+    }
+
+    [Fact]
+    public void Rig_state_is_in_the_grammar_and_in_the_usage()
+    {
+        using var stdout = new StringWriter();
+        using var stderr = new StringWriter();
+
+        Program.Run(["--help"], stdout, stderr, Path.GetTempPath(), UnusedRig, null).ShouldBe(Program.ExitPass);
+        stdout.ToString().ShouldContain("oracle-runner rig-state");
+
+        using var unknownOut = new StringWriter();
+        using var unknownErr = new StringWriter();
+        Program.Run(["rigstate"], unknownOut, unknownErr, Path.GetTempPath(), UnusedRig, null)
+            .ShouldBe(Program.ExitInfrastructure);
+        unknownErr.ToString().ShouldContain("plan, export or rig-state");
+    }
+
+    [Fact]
+    public void Export_with_no_injected_rig_refuses_on_a_machine_that_is_not_windows()
+    {
+        // The one branch in Program that no test supplying a factory can reach. It fires only where
+        // OperatingSystem.IsWindows() is false, so the Linux leg is what covers it —
+        // `pwsh -File tools/linux-gate/linux-gate.ps1 engine` runs this assembly.
+        //
+        // On Windows it returns early, and that is a deliberate refusal rather than laziness: with
+        // no factory the run reaches ExcelOracleRig.Start, which on a machine that HAS a licensed
+        // Excel — this repo's operator box is the rig — creates a real out-of-process COM server and
+        // then reaps it. Measured here: 5 s, and an exit code of 1 rather than 2, because Excel
+        // started, reported its build, and disagreed with this temp repo's fictional pin (HRN003).
+        // A suite that launches Excel as a side effect of asserting a Linux-only branch is a suite
+        // that leaks processes on every developer box that runs it.
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var repo = new TestRepo();
+        repo.WithEntry("public", "PUB-0001");
+
+        using var stdout = new StringWriter();
+        using var stderr = new StringWriter();
+
+        int exit = Program.Run(
+            ["export", "--repo-root", repo.Root],
+            stdout,
+            stderr,
+            repo.Root,
+            rig: null,
+            clock: null);
+
+        exit.ShouldBe(Program.ExitInfrastructure);
+        stderr.ToString().ShouldContain("the rig is a Windows machine");
+        stderr.ToString().ShouldContain("oracle-runner plan");
+        stdout.ToString().ShouldBeEmpty();
     }
 
     private static RigFactory Rig(IOracleRig rig) =>

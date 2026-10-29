@@ -1,5 +1,3 @@
-using Rendlio.Harness.Cli;
-
 namespace Rendlio.Harness.OracleRunner;
 
 /// <summary>What one export attempt did.</summary>
@@ -30,21 +28,29 @@ internal sealed record ExportAttempt(ExportOutcome Outcome, string Detail)
 /// <summary>
 /// The machine facts every <c>oracle.json</c> sidecar records — read once per run, not once per file.
 /// </summary>
-/// <param name="Build">The Excel build the exports are attributed to (FS-13 §2.2 rule 3).</param>
-/// <param name="Machine">The rig, as <c>docs/ops/oracle-rig.md</c> §1 registers it.</param>
-/// <param name="FontListHash"><see cref="OracleHashes.FontList"/> over the installed families (§2.5).</param>
-/// <param name="ResolvedPaletteHash"><see cref="OracleHashes.ResolvedPalette"/> over the live system colours (§2.1).</param>
+/// <param name="Machine">The machine, as <see cref="WindowsMachineState.Read"/> read it.</param>
 /// <remarks>
-/// Once per run because these are properties of the machine, and a rig whose fonts or theme changed
-/// mid-run has invalidated the run rather than produced two kinds of baseline. §2.1's run profile
-/// forbids anyone touching the machine while a run executes; this record is the shape of that
-/// assumption.
+/// <para>Once per run because these are properties of the machine, and a rig whose fonts or theme
+/// changed mid-run has invalidated the run rather than produced two kinds of baseline. §2.1's run
+/// profile forbids anyone touching the machine while a run executes; this record is the shape of
+/// that assumption.</para>
+/// <para><strong>It does not carry the Excel build.</strong> An earlier revision did, and nothing
+/// read it: the build a sidecar records is the pinned one (<see cref="ExportRun"/> takes it from the
+/// baseline), and <see cref="ExcelOracleRig.Start"/> refuses to hand back a rig whose own reading
+/// disagrees with that pin. A second copy of the build here would be a field a later reader could
+/// mistake for the authority, differing from it only in the case that has already been refused.</para>
 /// </remarks>
-internal sealed record RigState(
-    string Build,
-    string Machine,
-    string FontListHash,
-    string ResolvedPaletteHash);
+internal sealed record RigState(RigMachineState Machine)
+{
+    /// <summary>The rig, as <c>docs/ops/oracle-rig.md</c> §1 registers it.</summary>
+    internal string MachineName => Machine.Machine;
+
+    /// <summary>FS-13 §2.5's font-list hash — <c>tools/font-profiles</c>' form.</summary>
+    internal string FontListHash => Machine.FontListHash;
+
+    /// <summary>FS-13 §2.1's hash of the live system colours.</summary>
+    internal string ResolvedPaletteHash => Machine.ResolvedPaletteHash;
+}
 
 /// <summary>
 /// The whole Excel edge of FS-13 §2.2, behind one seam.

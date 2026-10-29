@@ -50,7 +50,7 @@ public sealed class ExportRunTests : IDisposable
         record.CorpusId.ShouldBe("PUB-0001");
         record.ExcelBuild.ShouldBe(TestRepo.PinnedBuild);
         record.Channel.ShouldBe(TestRepo.PinnedChannel);
-        record.Machine.ShouldBe(TestRepo.State.Machine);
+        record.Machine.ShouldBe(TestRepo.State.MachineName);
         record.FontListHash.ShouldBe(TestRepo.State.FontListHash);
         record.ResolvedPaletteHash.ShouldBe(TestRepo.State.ResolvedPaletteHash);
         record.ExportedAtUtc.ShouldBe(new DateTimeOffset(2026, 8, 29, 12, 34, 56, TimeSpan.Zero));

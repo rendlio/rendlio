@@ -179,12 +179,21 @@ internal sealed class TestRepo : IDisposable
     /// <summary>The pinned baseline.</summary>
     internal static OracleBaseline Baseline { get; } = new(PinnedBuild, PinnedChannel);
 
-    /// <summary>The machine facts a fake rig reports; each hash is a real, well-formed digest.</summary>
-    internal static RigState State { get; } = new(
-        PinnedBuild,
+    /// <summary>
+    /// The machine facts a fake rig reports.
+    /// </summary>
+    /// <remarks>
+    /// The palette hash is computed, because this project owns that form. The font-list hash is a
+    /// literal: its form is <c>tools/font-profiles</c>' and is taken over a DIRECTORY of font files,
+    /// which a fake rig has no business creating — <c>OracleHashesTests</c> pins the delegation and
+    /// <c>font-profiles.Tests</c> pins the form itself. What the sidecar assertions here need is a
+    /// well-formed digest, and that is what this is.
+    /// </remarks>
+    internal static RigState State { get; } = new(new RigMachineState(
         "RIG-01",
-        OracleHashes.FontList(["Aptos", "Calibri", "Cambria", "Arial", "Times New Roman", "Segoe UI"]),
-        OracleHashes.ResolvedPalette(LightThemePalette()));
+        @"C:\Windows\Fonts",
+        "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        OracleHashes.ResolvedPalette(LightThemePalette())));
 
     /// <summary>FS-01 §6.7.2's 14 pinned constants, which are the Windows 11 light-theme palette.</summary>
     /// <returns>Every name of <see cref="OracleHashes.PalettePins"/> mapped to its sRGB.</returns>
@@ -239,7 +248,7 @@ internal sealed class TestRepo : IDisposable
             target.Build,
             target.Channel,
             new DateTimeOffset(2026, 8, 29, 10, 0, 0, TimeSpan.Zero),
-            State.Machine,
+            State.MachineName,
             Sha256(pdf),
             State.FontListHash,
             State.ResolvedPaletteHash);

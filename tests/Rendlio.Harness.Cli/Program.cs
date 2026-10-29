@@ -629,7 +629,8 @@ internal static class Program
         stdout.WriteLine(
             RepoLocator.Display(repoRoot, Path.Combine(oracleRoot, target.Directory)) + ": "
                 + queued.Length.ToString(CultureInfo.InvariantCulture) + " of "
-                + Count(backlog.Count) + " have no oracle under " + target.Directory + ".");
+                + Count(backlog.Count) + (backlog.Count == 1 ? " has" : " have")
+                + " no oracle under " + target.Directory + ".");
 
         foreach (OracleBacklogEntry entry in queued)
         {
