@@ -260,7 +260,7 @@ public sealed class ConversionEngineTests
         // fails is the first Warn on a run that reached that stage — the one place FS-12 §10.4 does
         // not allow a warning to be lost. These are the two codes FS-03 §4 raises.
         foreach (string code in
-            new[] { LayoutWarnings.PrintAreaInvalid, LayoutWarnings.SheetHasNoPrintableContent })
+            new[] { LayoutWarnings.InvalidPrintArea, LayoutWarnings.SheetHasNoPrintableContent })
         {
             EngineWarnings.Messages.Contains(code).ShouldBeTrue(code);
         }

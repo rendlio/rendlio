@@ -110,14 +110,14 @@ Height 0; they are kept in the range (harmless), contribute nothing to paginatio
 - Each range is paginated **separately, in the order listed**; the resulting pages are concatenated. Ranges are clamped to sheet limits (XFD / 1048576).
 - Explicit print areas are **not trimmed** — an explicit area that is mostly empty still produces its full page grid (pages may be blank).
 - Unresolvable/#REF!/malformed value → `W3006`, fall back to §4.2.
-- The name is selected by `@localSheetId`, and this clause states no rule for a value whose own sheet qualifier then names a *different* sheet (`'Other'!$A$1:$B$2` stored against this sheet) — **OPEN-17**, implemented as "the qualifier is ignored and the rectangle is applied to this sheet's grid".
+- The name is selected by `@localSheetId`, and this clause states no rule for a value whose own sheet qualifier then names a *different* sheet (`'Other'!$A$1:$B$2` stored against this sheet) — **OPEN-21**, implemented as "the qualifier is ignored and the rectangle is applied to this sheet's grid".
 
 ### 4.2 Used-range trimming (no print area)
 
 A cell is **significant** iff any of:
 
-a. it exists in `sheetData` with a cached value, inline string, or non-empty rich text (whitespace-only counts). "Non-empty" is written on the third item alone, so a cached *empty* string is inside the first item's words and outside the third's — **OPEN-18**, implemented as "non-empty applies to every text cell", because a shared string, an inline string and a formula's cached string all reach the model as one type (FS-01 §4.3) and one reading therefore has to cover all three;
-b. its cell-level `@s` style resolves to fill patternType ≠ none, or any of its four borders ≠ none (font-only or number-format-only styling does **not** count). A `gradientFill` states no `patternType` at all, so this clause neither includes nor excludes one — **OPEN-16**, implemented as "a fill that paints anything at M1", which is this clause verbatim for a `patternFill`;
+a. it exists in `sheetData` with a cached value, inline string, or non-empty rich text (whitespace-only counts). "Non-empty" is written on the third item alone, so a cached *empty* string is inside the first item's words and outside the third's — **OPEN-22**, implemented as "non-empty applies to every text cell", because a shared string, an inline string and a formula's cached string all reach the model as one type (FS-01 §4.3) and one reading therefore has to cover all three;
+b. its cell-level `@s` style resolves to fill patternType ≠ none, or any of its four borders ≠ none (font-only or number-format-only styling does **not** count). A `gradientFill` states no `patternType` at all, so this clause neither includes nor excludes one — **OPEN-20**, implemented as "a fill that paints anything at M1", which is this clause verbatim for a `patternFill`;
 c. it lies inside a merged range that contains a cell significant under (a) or (b);
 d. an evaluated CF rule (FS-04, from cached values) currently applies a fill, border, icon, or data bar to it;
 e. (M1S) a drawing anchor rectangle (FS-05) intersects it.
