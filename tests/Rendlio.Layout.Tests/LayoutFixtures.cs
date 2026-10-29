@@ -329,7 +329,7 @@ internal static class LayoutFixtures
         // accident.
         Rows:
         [
-            PlainRow(1, Text("A1", "Left block"), Text("H1", "Right block")),
+            PlainRow(1, TestSheets.Text("A1", "Left block"), TestSheets.Text("H1", "Right block")),
             PlainRow(2, Number("B2", 7)),
         ],
         Merges: [],
@@ -372,7 +372,7 @@ internal static class LayoutFixtures
                 Blank("K3", style: null)),
 
             // (a). The first significant row, and the answer's top edge.
-            PlainRow(4, Text("D4", "Alpha"), Number("E4", 42)),
+            PlainRow(4, TestSheets.Text("D4", "Alpha"), Number("E4", 42)),
 
             // (b), fill: a cell with no value at all whose own `@s` paints a solid fill. It owns
             // the answer's left edge, which is FS-03's own key assertion for this fixture — "style
@@ -384,16 +384,16 @@ internal static class LayoutFixtures
             PlainRow(6, Blank("G6", BottomBorderXf)),
 
             // (a), "whitespace-only counts": one space, and nothing else.
-            PlainRow(7, Text("E7", " ")),
+            PlainRow(7, TestSheets.Text("E7", " ")),
 
             // Neither, and both outside the right edge so that counting either would move it: text
             // with no characters at all, and a border record that draws only a diagonal — which
             // §4.2(b)'s "four borders" excludes.
-            PlainRow(8, Text("H8", string.Empty), Blank("J8", DiagonalOnlyXf)),
+            PlainRow(8, TestSheets.Text("H8", string.Empty), Blank("J8", DiagonalOnlyXf)),
 
             // (c): the anchor is significant under (a) and the merge runs a row past it, which is
             // what puts the answer's bottom edge on row 10.
-            PlainRow(9, Text("D9", "Merged")),
+            PlainRow(9, TestSheets.Text("D9", "Merged")),
         ],
         Merges: [Range("D9", "E10")],
         Hyperlinks: [],

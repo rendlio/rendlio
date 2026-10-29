@@ -80,9 +80,9 @@ public sealed class PrintRegionsTests
         // §4.2(a). The four kinds a `c` element can arrive as, and the two texts that separate
         // "non-empty rich text (whitespace-only counts)" from a cell holding no characters at all.
         Box(Of([PlainRow(2, Number("B2", 0))])).ShouldBe(Range("B2", "B2"));
-        Box(Of([PlainRow(2, Text("B2", "x"))])).ShouldBe(Range("B2", "B2"));
-        Box(Of([PlainRow(2, Text("B2", "   "))])).ShouldBe(Range("B2", "B2"), "whitespace-only counts");
-        Box(Of([PlainRow(2, Text("B2", string.Empty))])).ShouldBeNull("text with no characters");
+        Box(Of([PlainRow(2, TestSheets.Text("B2", "x"))])).ShouldBe(Range("B2", "B2"));
+        Box(Of([PlainRow(2, TestSheets.Text("B2", "   "))])).ShouldBe(Range("B2", "B2"), "whitespace-only counts");
+        Box(Of([PlainRow(2, TestSheets.Text("B2", string.Empty))])).ShouldBeNull("text with no characters");
         Box(Of([PlainRow(2, Blank("B2", style: null))])).ShouldBeNull("an empty c element");
     }
 
@@ -177,14 +177,14 @@ public sealed class PrintRegionsTests
     public void A_merge_extends_the_range_only_when_it_holds_a_significant_cell()
     {
         // §4.2(c). Both sheets carry the same merge; only one of them has anything inside it.
-        Box(Of([PlainRow(2, Text("B2", "x"))], merges: [Range("B2", "D4")]))
+        Box(Of([PlainRow(2, TestSheets.Text("B2", "x"))], merges: [Range("B2", "D4")]))
             .ShouldBe(Range("B2", "D4"));
-        Box(Of([PlainRow(6, Text("A6", "x"))], merges: [Range("B2", "D4")]))
+        Box(Of([PlainRow(6, TestSheets.Text("A6", "x"))], merges: [Range("B2", "D4")]))
             .ShouldBe(Range("A6", "A6"));
 
         // A merge whose only occupant is insignificant does not qualify either — the test is
         // (a)/(b) inside the rectangle, not "the rectangle was declared".
-        Box(Of([PlainRow(2, Text("B2", string.Empty)), PlainRow(6, Text("A6", "x"))], merges: [Range("B2", "D4")]))
+        Box(Of([PlainRow(2, TestSheets.Text("B2", string.Empty)), PlainRow(6, TestSheets.Text("A6", "x"))], merges: [Range("B2", "D4")]))
             .ShouldBe(Range("A6", "A6"));
     }
 
@@ -195,7 +195,7 @@ public sealed class PrintRegionsTests
         // stating: the first row, the last row, the first column and the last column all count.
         foreach (string reference in (string[])["B2", "D2", "B4", "D4", "C3"])
         {
-            Box(Of([PlainRow(Ref(reference).Row1, Text(reference, "x"))], merges: [Range("B2", "D4")]))
+            Box(Of([PlainRow(Ref(reference).Row1, TestSheets.Text(reference, "x"))], merges: [Range("B2", "D4")]))
                 .ShouldBe(Range("B2", "D4"), reference);
         }
 
@@ -203,7 +203,7 @@ public sealed class PrintRegionsTests
         // nothing and the box is the cell alone.
         foreach (string reference in (string[])["A2", "E2", "B1", "B5"])
         {
-            Box(Of([PlainRow(Ref(reference).Row1, Text(reference, "x"))], merges: [Range("B2", "D4")]))
+            Box(Of([PlainRow(Ref(reference).Row1, TestSheets.Text(reference, "x"))], merges: [Range("B2", "D4")]))
                 .ShouldBe(Range(reference, reference), reference);
         }
     }
@@ -215,8 +215,8 @@ public sealed class PrintRegionsTests
         // leading empty rows/cols are excluded too)".
         Sheet sheet = Of(
         [
-            PlainRow(4, Text("C4", "x")),
-            PlainRow(9, Text("H9", "x")),
+            PlainRow(4, TestSheets.Text("C4", "x")),
+            PlainRow(9, TestSheets.Text("H9", "x")),
         ]);
 
         Box(sheet).ShouldBe(Range("C4", "H9"));
@@ -228,7 +228,7 @@ public sealed class PrintRegionsTests
         // "No significant cells → the sheet emits zero pages, sheets[].printed=false, W3021."
         ReportBuilder builder = LayoutReport.Builder();
         SheetPrintRegions regions = Run(
-            Of([PlainRow(2, Blank("B2", FontOnlyXf), Text("C2", string.Empty))], name: "Empty"),
+            Of([PlainRow(2, Blank("B2", FontOnlyXf), TestSheets.Text("C2", string.Empty))], name: "Empty"),
             builder);
 
         regions.Areas.ShouldBeEmpty();
@@ -262,7 +262,7 @@ public sealed class PrintRegionsTests
         ];
 
         ReportBuilder builder = LayoutReport.Builder();
-        SheetPrintRegions regions = Run(Of([PlainRow(3, Text("C3", "x"))]), builder, names);
+        SheetPrintRegions regions = Run(Of([PlainRow(3, TestSheets.Text("C3", "x"))]), builder, names);
 
         regions.Source.ShouldBe(PrintRegionSource.UsedRange);
         regions.Areas.ShouldBe([Range("C3", "C3")]);
@@ -296,7 +296,7 @@ public sealed class PrintRegionsTests
         ];
 
         ReportBuilder builder = LayoutReport.Builder();
-        SheetPrintRegions regions = Run(Of([PlainRow(3, Text("C3", "x"))]), builder, names);
+        SheetPrintRegions regions = Run(Of([PlainRow(3, TestSheets.Text("C3", "x"))]), builder, names);
 
         regions.Source.ShouldBe(PrintRegionSource.UsedRange);
         regions.Areas.ShouldBe([Range("C3", "C3")]);
@@ -321,7 +321,7 @@ public sealed class PrintRegionsTests
         ];
 
         ReportBuilder builder = LayoutReport.Builder();
-        SheetPrintRegions regions = Run(Of([PlainRow(1, Text("A1", "x"))]), builder, names);
+        SheetPrintRegions regions = Run(Of([PlainRow(1, TestSheets.Text("A1", "x"))]), builder, names);
 
         regions.Source.ShouldBe(PrintRegionSource.PrintArea);
         regions.Printed.ShouldBeTrue();
@@ -353,7 +353,7 @@ public sealed class PrintRegionsTests
         ];
 
         ReportBuilder builder = LayoutReport.Builder();
-        SheetPrintRegions regions = Run(Of([PlainRow(1, Text("A1", "x"))]), builder, names);
+        SheetPrintRegions regions = Run(Of([PlainRow(1, TestSheets.Text("A1", "x"))]), builder, names);
 
         regions.Areas.ShouldBe([Range("A1", "B2"), Range("A1", "B2")]);
 
@@ -388,7 +388,7 @@ public sealed class PrintRegionsTests
                 [new NameArea("Sheet1", NameAreaKind.Rectangle, beyond)]),
         ];
 
-        SheetPrintRegions regions = Run(Of([PlainRow(1, Text("A1", "x"))]), LayoutReport.Builder(), names);
+        SheetPrintRegions regions = Run(Of([PlainRow(1, TestSheets.Text("A1", "x"))]), LayoutReport.Builder(), names);
 
         regions.Areas.ShouldBe(
         [
@@ -407,7 +407,7 @@ public sealed class PrintRegionsTests
         // time against this same selection. The drive below shows the pair publishes exactly one.
         ReportBuilder builder = LayoutReport.Builder();
         SheetPrintRegions regions = Run(
-            Of([PlainRow(1, Text("A1", "x"))], kind: SheetKind.Chartsheet, name: "Chart1"),
+            Of([PlainRow(1, TestSheets.Text("A1", "x"))], kind: SheetKind.Chartsheet, name: "Chart1"),
             builder);
 
         regions.Areas.ShouldBeEmpty();
@@ -428,7 +428,7 @@ public sealed class PrintRegionsTests
         // (FS-09 §6) and the feature accumulator does not dedupe, so a second Add would publish
         // `"count": 2` naming the sheet twice — and would lose its own detail, because the first
         // non-null one wins and the parse stage records first.
-        Sheet chart = Of([PlainRow(1, Text("A1", "x"))], kind: SheetKind.Chartsheet, name: "Chart1");
+        Sheet chart = Of([PlainRow(1, TestSheets.Text("A1", "x"))], kind: SheetKind.Chartsheet, name: "Chart1");
 
         // Not LayoutReport.Builder(): W1024 is FS-01's row and this accumulator has to spell both
         // modules' codes, which is the pair of terms these two stages contribute to the run's own
@@ -463,7 +463,7 @@ public sealed class PrintRegionsTests
         foreach (SheetKind kind in (SheetKind[])[SheetKind.DialogSheet, SheetKind.MacroSheet])
         {
             ReportBuilder builder = LayoutReport.Builder();
-            SheetPrintRegions regions = Run(Of([PlainRow(1, Text("A1", "x"))], kind: kind), builder);
+            SheetPrintRegions regions = Run(Of([PlainRow(1, TestSheets.Text("A1", "x"))], kind: kind), builder);
             regions.Areas.ShouldBeEmpty(kind.ToString());
             regions.Source.ShouldBe(PrintRegionSource.None, kind.ToString());
 
@@ -479,7 +479,7 @@ public sealed class PrintRegionsTests
         // §4.2(d) ships against an empty facet set, so what has to be shown is that the seam is
         // wired rather than that it is empty: the same sheet, twice, with the only difference a
         // provider that paints one cell outside the (a)/(b) box.
-        Sheet sheet = Of([PlainRow(4, Text("C4", "x"))]);
+        Sheet sheet = Of([PlainRow(4, TestSheets.Text("C4", "x"))]);
 
         Box(sheet).ShouldBe(Range("C4", "C4"));
         Box(sheet, new PaintedRange(Range("A1", "A1"))).ShouldBe(Range("A1", "C4"));
@@ -529,7 +529,7 @@ public sealed class PrintRegionsTests
         // StyleTable.Resolve answers, and an xf's own `@fillId` past `fills`, which this module
         // range-checks itself because StyleTable publishes no TryResolveFill.
         Box(Of([PlainRow(2, Blank("B2", 99))])).ShouldBeNull("an @s past cellXfs");
-        Box(Of([PlainRow(2, Text("B2", "x", style: 99))])).ShouldBe(Range("B2", "B2"));
+        Box(Of([PlainRow(2, TestSheets.Text("B2", "x", style: 99))])).ShouldBe(Range("B2", "B2"));
 
         StyleTable danglingFill = Styles([Xf(fillId: 5)], [Fill.None]);
         Box(Of([PlainRow(2, Blank("B2", 0))]), danglingFill).ShouldBeNull("a @fillId past fills");
@@ -599,14 +599,14 @@ public sealed class PrintRegionsTests
                 [new NameArea("Second", NameAreaKind.Rectangle, Range("D4", "F9"))]),
         ];
 
-        Run(Of([PlainRow(1, Text("A1", "x"))], name: "First"), LayoutReport.Builder(), names)
+        Run(Of([PlainRow(1, TestSheets.Text("A1", "x"))], name: "First"), LayoutReport.Builder(), names)
             .Areas.ShouldBe([Range("A1", "B2")]);
-        Run(Of([PlainRow(1, Text("A1", "x"))], name: "Second", index: 1), LayoutReport.Builder(), names)
+        Run(Of([PlainRow(1, TestSheets.Text("A1", "x"))], name: "Second", index: 1), LayoutReport.Builder(), names)
             .Areas.ShouldBe([Range("D4", "F9")]);
 
         // A sheet the list says nothing about does not borrow a neighbour's: it falls to §4.2.
         SheetPrintRegions third = Run(
-            Of([PlainRow(3, Text("C3", "x"))], name: "Third", index: 2), LayoutReport.Builder(), names);
+            Of([PlainRow(3, TestSheets.Text("C3", "x"))], name: "Third", index: 2), LayoutReport.Builder(), names);
         third.Source.ShouldBe(PrintRegionSource.UsedRange);
         third.Areas.ShouldBe([Range("C3", "C3")]);
     }
@@ -625,7 +625,7 @@ public sealed class PrintRegionsTests
 
         ReportBuilder builder = LayoutReport.Builder();
         SheetPrintRegions regions = Run(
-            Of([PlainRow(3, Text("C3", "x"))], name: "Second", index: 1), builder, names);
+            Of([PlainRow(3, TestSheets.Text("C3", "x"))], name: "Second", index: 1), builder, names);
 
         regions.Source.ShouldBe(PrintRegionSource.UsedRange);
 
@@ -653,7 +653,7 @@ public sealed class PrintRegionsTests
         ];
 
         ReportBuilder builder = LayoutReport.Builder();
-        SheetPrintRegions regions = Run(Of([PlainRow(3, Text("C3", "x"))]), builder, names);
+        SheetPrintRegions regions = Run(Of([PlainRow(3, TestSheets.Text("C3", "x"))]), builder, names);
 
         // The first name won, so the sheet fell back rather than printing the second's rectangle.
         regions.Source.ShouldBe(PrintRegionSource.UsedRange);
@@ -702,13 +702,13 @@ public sealed class PrintRegionsTests
         // a location back off a one-cell rectangle, and both committed fixtures are wide — so a
         // Describe that always wrote the colon form would satisfy every other assertion we have.
         ReportBuilder one = LayoutReport.Builder();
-        Run(Of([PlainRow(7, Text("B7", "x"))]), one);
+        Run(Of([PlainRow(7, TestSheets.Text("B7", "x"))]), one);
         LayoutReport.Seal(one).Feature(Features.F_LAY_UsedRange, FeatureStatus.Rendered).ShouldNotBeNull()
             .Locations.ShouldBe([ReportLocation.ForCell("Sheet1", "B7")]);
 
         // The A/B: one more cell, and the same helper writes the range form.
         ReportBuilder two = LayoutReport.Builder();
-        Run(Of([PlainRow(7, Text("B7", "x")), PlainRow(9, Text("C9", "x"))]), two);
+        Run(Of([PlainRow(7, TestSheets.Text("B7", "x")), PlainRow(9, TestSheets.Text("C9", "x"))]), two);
         LayoutReport.Seal(two).Feature(Features.F_LAY_UsedRange, FeatureStatus.Rendered).ShouldNotBeNull()
             .Locations.ShouldBe([ReportLocation.ForCell("Sheet1", "B7:C9")]);
 
@@ -723,7 +723,7 @@ public sealed class PrintRegionsTests
         ];
 
         ReportBuilder area = LayoutReport.Builder();
-        Run(Of([PlainRow(7, Text("B7", "x"))]), area, names);
+        Run(Of([PlainRow(7, TestSheets.Text("B7", "x"))]), area, names);
         LayoutReport.Seal(area).Feature(Features.F_LAY_PrintArea, FeatureStatus.Rendered).ShouldNotBeNull()
             .Locations.ShouldBe([ReportLocation.ForCell("Sheet1", "K3")]);
     }
@@ -790,7 +790,7 @@ public sealed class PrintRegionsTests
             {
                 string a1 = new CellRef(row1, column1).ToA1();
                 cells[column1 - 1] = string.Equals(a1, significant, StringComparison.Ordinal)
-                    ? Text(a1, "x")
+                    ? TestSheets.Text(a1, "x")
                     : Blank(a1, 0);
             }
 
@@ -833,7 +833,7 @@ public sealed class PrintRegionsTests
             new DefinedName(DefinedName.PrintArea, LocalSheetId: 0, "Sheet1!#REF!", Areas: []),
         ];
 
-        Run(Of([PlainRow(CellRef.MaxRow, Text("XFD1048576", "x"))]), report, broken);
+        Run(Of([PlainRow(CellRef.MaxRow, TestSheets.Text("XFD1048576", "x"))]), report, broken);
 
         return string.Join("\n", decided)
             + "\n"
