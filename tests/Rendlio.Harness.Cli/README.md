@@ -365,7 +365,8 @@ Four things FS-13 delegates, decided here:
   that would copy a `CNF-` file outside the confidential paths. Queuing one would instruct the rig
   to write real Excel output derived from a permissioned user file into the public container.
   §1.6's sentence and HRN008's template are both about the FILE, so a `CNF-` id misfiled under
-  `public/` is refused too: `validate` reports it as a rule-1 breach, but this verb does not
+  `public/` is refused too, in any case (`cnf-0007` is the same file and the same incident):
+  `validate` reports it as a rule-1 breach, but this verb does not
   validate and `docs/ops/oracle-rig.md` §7.2 exports with no `validate` in front of it. FS-13
   states no confidential oracle tree at
   all — that gap is its **OPEN-16** — and the refusal is the only behaviour that cannot cause the

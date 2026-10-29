@@ -55,13 +55,16 @@ internal sealed record OracleBacklogEntry(
 /// exported, and its PDF written into the public container. It is a corpus fault that
 /// <c>harness validate</c> reports as a rule-1 breach — but this verb documents that it does not
 /// validate, and <c>docs/ops/oracle-rig.md</c> §7.2 runs the export with no validate in front of it.
-/// A refusal that depends on a different verb having been run first is not a refusal.</para>
+/// A refusal that depends on a different verb having been run first is not a refusal. The id match is
+/// case-insensitive for the same reason it exists at all: <c>cnf-0007</c> is the same file and the
+/// same incident.</para>
 /// </remarks>
 internal static class OracleBacklog
 {
     /// <summary>
     /// The id prefix FS-13 §1.2 gives the confidential tier. A file carrying it is a confidential
-    /// file wherever it is filed, which is what §1.6 and HRN008 are written about.
+    /// file wherever it is filed, and in whatever case it is spelled, which is what §1.6 and HRN008
+    /// are written about.
     /// </summary>
     internal const string ConfidentialIdPrefix = "CNF";
 
@@ -157,7 +160,14 @@ internal static class OracleBacklog
                     + "confidential file into it is the copy §1.6 forbids");
         }
 
-        if (id.StartsWith(ConfidentialIdPrefix, StringComparison.Ordinal))
+        // Case-INSENSITIVE, and that is the whole of the arm's reach. Ordinal, `cnf-0007` slips
+        // through and is exported — the same incident as a `CNF-` id, reached by a lower-case shift
+        // key. It cannot over-refuse: a legitimate public id is `^PUB-\d{4}$` (§1.3 rule 1), so no
+        // id this verb should queue starts with any case-variant of `cnf`. Ordinal comparison is
+        // this repo's default for a reason (one verdict on both operating systems), and the
+        // exception is deliberate: what is being matched here is a marker in an id, not a path or a
+        // sort key, and matching it in one case only would be a refusal a typo defeats.
+        if (id.StartsWith(ConfidentialIdPrefix, StringComparison.OrdinalIgnoreCase))
         {
             return new OracleBacklogEntry(
                 id,
