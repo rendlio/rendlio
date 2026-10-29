@@ -20,11 +20,19 @@ namespace Rendlio.Harness.Cli.Tests;
 /// Nothing in the exit ladder ever says so.</para>
 /// <para><strong><c>exportedAtUtc</c> is not a hypothetical.</strong> Its format is
 /// <c>yyyy-MM-ddTHH:mm:ssZ</c>, and in a custom date format string <c>:</c> is not a literal colon —
-/// it is the placeholder for <see cref="DateTimeFormatInfo.TimeSeparator"/>, substituted on the way
-/// out and matched on the way back in. The <c>-</c> and the <c>T</c> and the <c>Z</c> are literals;
-/// the colons are the culture's. <see cref="OracleRecord"/> passes
-/// <see cref="CultureInfo.InvariantCulture"/> at both ends, and these are the assertions that say so
-/// out loud.</para>
+/// it is the placeholder for <see cref="DateTimeFormatInfo.TimeSeparator"/>. The <c>-</c> and the
+/// <c>T</c> and the <c>Z</c> are literals; the colons are the culture's.
+/// <see cref="OracleRecord"/> passes <see cref="CultureInfo.InvariantCulture"/> at both ends, and
+/// these are the assertions that say so out loud.</para>
+/// <para><strong>The two ends are not equally exposed, and it is worth knowing which is which.</strong>
+/// Measured rather than assumed: <c>ToString</c> substitutes the separator strictly, so a write that
+/// lost its provider emits <c>12.34.56</c> — that half is live, and the three assertions over
+/// <see cref="OracleRecord.Timestamp"/> and <see cref="OracleRecord.ToJson"/> below all fail when it
+/// is taken away. <c>TryParseExact</c>, by contrast, accepts the literal <c>:</c> as well as the
+/// culture's separator, so a read that lost its provider still parses an invariant sidecar today.
+/// The two read-direction assertions are therefore forward guards rather than tests that fail on the
+/// current parser: they hold the shape of the round trip if the format ever gains a component —
+/// a month name, a designator — where that leniency does not apply.</para>
 /// <para><strong>A synthetic culture rather than a named one.</strong> A clone of the invariant
 /// culture with its separators overridden needs no ICU data, so this reads identically on the two
 /// operating systems this repo gates on — <c>docs/DEVELOPMENT.md</c> §6 checklist row 3 is the
@@ -106,35 +114,25 @@ public sealed class OracleCultureInvarianceTests
     }
 
     [Fact]
-    public void The_resolved_palette_digest_does_not_move_with_the_ambient_culture()
+    public void Two_channel_codes_differing_only_in_case_order_by_the_bytes_and_not_the_collation()
     {
-        // FS-13 §2.1's whole claim for this field is that it moves when the MACHINE changes. A
-        // digest that also moved with the operator's locale would make every cross-check at
-        // docs/ops/oracle-rig.md §7.2 step 4 a coin toss.
-        string invariant = OracleHashes.ResolvedPalette(LightThemePalette());
+        // What consumes this order is §2.4 step 2's retention, which is a DELETE decision over real
+        // Excel output that cost a corpus export to produce. The existing tie-break test uses `CC`
+        // against `MEC`, which every collation on earth orders alike; a pair differing only in case
+        // is the one where an ordinal comparison and a culture-aware one disagree — most collations
+        // put `mec` first, the bytes put `MEC` first. Two such trees can sit side by side on Linux
+        // (on Windows they are one directory), and a machine that ordered them by its own collation
+        // would keep a different tree from the machine that wrote them.
+        OracleBaseline.CompareNewestFirst(
+                new OracleBaseline("16.0.19029.20144", "MEC"),
+                new OracleBaseline("16.0.19029.20144", "mec"))
+            .ShouldBeLessThan(0);
 
-        InHostileCulture(() => OracleHashes.ResolvedPalette(LightThemePalette())).ShouldBe(invariant);
+        OracleBaseline.Retain(
+                [new OracleBaseline("16.0.19029.20144", "mec"), new OracleBaseline("16.0.19029.20144", "MEC")],
+                keep: 1)
+            .Retained.Single().Channel.ShouldBe("MEC");
     }
-
-    /// <summary>FS-01 §6.7.2's 14 pinned constants, which are the Windows 11 light-theme palette.</summary>
-    /// <returns>Every name of <see cref="OracleHashes.PalettePins"/> mapped to its sRGB.</returns>
-    private static Dictionary<string, string> LightThemePalette() => new(StringComparer.Ordinal)
-    {
-        ["window"] = "FFFFFF",
-        ["windowText"] = "000000",
-        ["btnFace"] = "F0F0F0",
-        ["btnShadow"] = "A0A0A0",
-        ["highlight"] = "0078D4",
-        ["grayText"] = "6D6D6D",
-        ["infoBk"] = "FFFFE1",
-        ["infoText"] = "000000",
-        ["menuText"] = "000000",
-        ["3dDkShadow"] = "696969",
-        ["hotLight"] = "0066CC",
-        ["captionText"] = "000000",
-        ["menuHighlight"] = "0078D4",
-        ["appWorkspace"] = "ABABAB",
-    };
 
     private static OracleRecord Sample() => new(
         "PUB-0113",

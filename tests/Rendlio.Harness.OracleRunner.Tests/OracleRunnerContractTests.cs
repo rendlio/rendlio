@@ -66,7 +66,9 @@ public sealed class OracleRunnerContractTests : IDisposable
     {
         // The re-export case §2.4 step 2 creates: the same corpus goes through the rig again, and
         // the only field allowed to move is the timestamp — which is why the clock is injected.
-        // Anything else moving would make step 3's oracle-vs-oracle diff unreadable.
+        // Anything else moving would make step 3's oracle-vs-oracle diff unreadable. A forward
+        // guard rather than a test the current code can fail: nothing in Record reads the host
+        // today, and this is what says it has to stay that way.
         ExportOnce();
         byte[] first = Sidecar();
 
@@ -97,7 +99,10 @@ public sealed class OracleRunnerContractTests : IDisposable
         // Environment.MachineName is whatever the operator named the box, and docs/ops/oracle-rig.md
         // §1 registers that name verbatim. Mangling it would break the one field tying an export to
         // a registered rig, and would do it on exactly the machines least like the one this was
-        // written on.
+        // written on. Green today under every single-token change to the write, because
+        // Utf8JsonWriter's default encoder escapes non-ASCII before the bytes are chosen: this holds
+        // the round trip across a later change to either the encoder or the encoding, which is where
+        // it would actually break.
         const string Machine = "RÍG-ØÎ-日本";
         var state = new RigState(new RigMachineState(
             Machine,
