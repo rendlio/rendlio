@@ -66,6 +66,11 @@ public sealed class LimitOverrideException : Exception
         // A message that named the wrong one would send an operator to multiply by 1,048,576
         // again after already having done it.
         ResourceLimits.MaxMemoryFlag => "megabytes",
+
+        // --timeout and RENDLIO_TIMEOUT do agree on their unit, so this row adds no conversion —
+        // it adds the flag spelling, which the switch above matches on. Without it an operator who
+        // mistyped the flag is told to pass "a positive whole number of units".
+        ResourceLimits.TimeoutFlag => "seconds",
         _ => "units",
     };
 }

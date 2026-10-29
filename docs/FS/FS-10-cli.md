@@ -176,12 +176,20 @@ None owned here (surfaces other modules' codes).
 
 ## Fixtures
 
-| fixture | exercises | key assertions |
-|---|---|---|
-| CLI/exitcodes-ladder | one input per exit code 0–4 | exact codes; partial-output deletion on 4 |
-| CLI/stdin-stdout | piped bytes both directions | byte-identical to file-based run (deterministic mode) |
-| CLI/options-echo | many flags set | `report.options` canonical echo matches |
-| CLI/spec-snapshot | cli-spec.json | snapshot equality |
+`CLI` is not one of the thirteen registry areas FS-00 §7 fixes, and `gen-features validate`
+rejects a fixture directory that is not one (REG013). These fixtures therefore live under
+`PARSE`, the area of the features this module registers, one-for-one as
+**`CLI/<name>` → `PARSE/cli-<name>`** — the precedent FS-09 OPEN-4 set when its own table named a
+`REPORT/` area, and its `REPORT/` rows became `PARSE/report-*`. The names below are this
+contract's; the directories are the registry's. Whether a fourteenth area for cross-cutting
+engine behaviour is worth having is FS-09 OPEN-4's open half and belongs to the FS-00 owner.
+
+| fixture | directory | exercises | key assertions |
+|---|---|---|---|
+| CLI/exitcodes-ladder | `spec/fixtures/PARSE/cli-exitcodes-ladder` | one input per exit code 0–4 | exact codes; partial-output deletion on 4 |
+| CLI/stdin-stdout | `spec/fixtures/PARSE/cli-stdin-stdout` | piped bytes both directions | byte-identical to file-based run (deterministic mode) |
+| CLI/options-echo | `spec/fixtures/PARSE/cli-options-echo` | many flags set | `report.options` canonical echo matches |
+| CLI/spec-snapshot | `spec/fixtures/PARSE/cli-spec-snapshot` | cli-spec.json | snapshot equality |
 
 ## Traceability
 

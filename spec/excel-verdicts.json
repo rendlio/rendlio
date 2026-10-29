@@ -354,6 +354,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/PARSE/cli-exitcodes-ladder/input.xlsx",
+      "sha256": "fb9d042d390d82012bc81e27714ac4ae5ed2d3089cce89001ca65e23ef387419",
+      "verdict": "refuses-by-design",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/PARSE/cli-exitcodes-ladder/README.md §Intent — 75 bytes of ASCII prose, named .xlsx on purpose (docs/FEATURE-REGISTRY-TOOLING.md §6.5: the filename is an input contract, not a validity claim). It is the exit-3 row of the FS-10 §4 ladder and its whole job is to be refused: the first eight bytes are neither ZIP signature nor compound-file magic, so FS-01 §1.1's sniff ends the run with W1001. Probed 2026-10-27 and refused with \"the file format or file extension is not valid\", which is the fixture working as designed; verdict promoted from the probe's refuses-undeclared by hand, as tools/fixture-verdicts/README.md §2 requires — only a README declares intent. Same shape and same reasoning as spec/fixtures/SEC/not-a-zip, whose subject is the engine where this one's is the CLI.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/PARSE/date-1900-serial60/input.xlsx",
       "sha256": "41c231920b8f482e00380d790daac90a96763c0c1c9b63550e4b40c645620c76",
       "verdict": "opens",

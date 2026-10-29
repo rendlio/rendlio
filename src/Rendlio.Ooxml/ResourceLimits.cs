@@ -247,6 +247,65 @@ public sealed record ResourceLimits(
         return this with { MaxMemoryBytes = value * BytesPerMegabyte };
     }
 
+    /// <summary>
+    /// The <c>--timeout</c> flag, spelled as FS-10 §2 spells it. Same reason
+    /// <see cref="MaxMemoryFlag"/> is a constant: the parser's row, a usage error's text and this
+    /// resolver name one string.
+    /// </summary>
+    public const string TimeoutFlag = "--timeout";
+
+    /// <summary>
+    /// Applies the <c>--timeout</c> flag over this registry — the strongest of FS-12 §5's three
+    /// precedence levels, so a host calls this on what
+    /// <see cref="FromEnvironment(Func{string, string?})"/> returned and gets
+    /// "flag &gt; environment &gt; default" by construction, exactly as
+    /// <see cref="WithMaxMemoryFlag(string?)"/> does for the other row FS-10 §2 gives a flag.
+    /// </summary>
+    /// <param name="seconds">
+    /// The flag's argument exactly as the command line carried it, or <see langword="null"/> when
+    /// the flag was not passed. Read by FS-12 §5's rule: ASCII digits only, invariant culture,
+    /// strictly positive, no sign, no separators, no radix prefix.
+    /// </param>
+    /// <returns>
+    /// This registry with the flag applied, or this registry unchanged when the flag was absent.
+    /// </returns>
+    /// <exception cref="LimitOverrideException">
+    /// The argument is not a positive whole number of seconds, or is larger than
+    /// <see cref="MaxTimeoutSeconds"/>. FS-12 §5 makes that a usage error, exit 3.
+    /// </exception>
+    /// <remarks>
+    /// The empty string is a usage error here where it means "unset" for <c>RENDLIO_TIMEOUT</c>,
+    /// for the reason <see cref="WithMaxMemoryFlag(string?)"/> sets out at length: §5's carve-out
+    /// is about a variable a host clears, and argv distinguishes a flag that was not passed from
+    /// one passed with nothing after it.
+    /// </remarks>
+    public ResourceLimits WithTimeoutFlag(string? seconds)
+    {
+        if (seconds is null)
+        {
+            return this;
+        }
+
+        if (!long.TryParse(seconds, NumberStyles.None, CultureInfo.InvariantCulture, out long value)
+            || value <= 0)
+        {
+            throw LimitOverrideException.Unparseable(TimeoutFlag, seconds);
+        }
+
+        // The same ceiling the environment route enforces, and for the same reason: above it the
+        // value is not a longer deadline but a watchdog that cannot be constructed. Enforced here
+        // rather than left to TimeSpan.FromSeconds so both routes reach one verdict.
+        if (value > MaxTimeoutSeconds)
+        {
+            throw LimitOverrideException.OutOfRange(
+                TimeoutFlag,
+                value.ToString(CultureInfo.InvariantCulture),
+                MaxTimeoutSeconds);
+        }
+
+        return this with { Timeout = TimeSpan.FromSeconds(value) };
+    }
+
     /// <summary>The value of one limit as a count, for the rows a caller wants to read generically.</summary>
     /// <param name="kind">The limit.</param>
     /// <returns>The configured value; the timeout in whole seconds, and 0 when the memory cap is unset.</returns>
