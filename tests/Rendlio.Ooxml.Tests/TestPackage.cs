@@ -66,6 +66,33 @@ internal static class TestPackage
         ZipBuilder.Build([.. parts.Select(static part => ZipEntrySpec.Text(part.Name, part.Content))]);
 
     /// <summary>
+    /// The same parts as <see cref="Of"/>, <b>stored</b> rather than deflated — so the container
+    /// bytes are a function of the content alone.
+    /// </summary>
+    /// <param name="parts">Part name and content, in the order they should appear.</param>
+    /// <returns>The container bytes.</returns>
+    /// <remarks>
+    /// <para>
+    /// <see cref="Of"/>'s bytes are not: deflate output depends on the runtime that produced it,
+    /// and .NET 8 and .NET 10 disagree. Measured on this repository — the same
+    /// <c>xl/worksheets/sheet1.xml</c>, byte-identical at 5 782 bytes, deflates to 1 004 bytes
+    /// under net10.0 and 1 003 under net8.0 at <c>CompressionLevel.SmallestSize</c>. Small parts
+    /// happen to agree, which is why this has stayed invisible.
+    /// </para>
+    /// <para>
+    /// That matters wherever a fixture's bytes are themselves the evidence: this project's test
+    /// projects multi-target, so a "the committed bytes still match the generator" assertion runs
+    /// under both runtimes and **cannot** be satisfied by any single file once a part crosses the
+    /// size where the two implementations diverge. Storing removes the runtime from the answer.
+    /// Use it for a fixture whose exact bytes are cited somewhere — an oracle probe input, whose
+    /// SHA-256 appears in a probe record, a README and <c>spec/excel-verdicts.json</c>.
+    /// </para>
+    /// </remarks>
+    internal static byte[] Stored(params (string Name, string Content)[] parts) =>
+        ZipBuilder.Build(
+            [.. parts.Select(static part => ZipEntrySpec.Text(part.Name, part.Content, ZipMethod.Stored))]);
+
+    /// <summary>
     /// The ordinary five-part package: content types, package rels, workbook, workbook rels and
     /// one worksheet — with the workbook's own relationships replaced by
     /// <paramref name="workbookRels"/>.

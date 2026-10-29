@@ -892,8 +892,13 @@ internal static class CfProbeFixtures
     // Package assembly.
     // ---------------------------------------------------------------------------------------
 
+    /// <summary>
+    /// The five-part probe package. <b>Stored, not deflated</b> — see
+    /// <see cref="TestPackage.Stored"/>: these nine workbooks' SHA-256s are quoted as evidence in
+    /// three places each, and a deflated container's bytes depend on which runtime packed it.
+    /// </summary>
     private static byte[] Package(string sheet, string styles) =>
-        TestPackage.Of(
+        TestPackage.Stored(
         [
             ("[Content_Types].xml", TestPackage.ContentTypes(
                 ("/xl/workbook.xml", TestPackage.WorkbookType),
