@@ -223,6 +223,14 @@ After `EndDoc`, if the PDF byte length exceeds 50 MB (52,428,800 bytes) emit W70
 | PNG/pattern-naming | §10.4 | {stem}-{page} names; missing {page} multi-page → exit 3 |
 | PNG/pdf-raster-agreement | shared GlyphPlacement | PNG at 600 dpi vs rasterised PDF page: pixel diff below harness threshold |
 
+**These are *emitter* fixtures, and their input is not a workbook.** §1 states the PDF emitter's
+contract over a `DocumentIr` and §10 rasterises PNG from the same one, never from the PDF, so every
+row above except `PDF/size-budget` carries a hand-authored display list as `input.ir.json`,
+canonical per FS-08 §6 — the fixture kind, its REG004 slot and the decision behind both are
+`docs/FEATURE-REGISTRY-TOOLING.md` §6.5 and §13. `PDF/size-budget` is the exception: a 51 MB
+synthetic output is a *generated* fixture and carries `gen.json` (FS-12 §Fixtures). The worked
+example is `spec/fixtures/PNG/dpi-scaling/`.
+
 ## Traceability
 
 | URS requirement | Covered by |

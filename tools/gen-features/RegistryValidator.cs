@@ -14,10 +14,12 @@ internal sealed class RegistryValidator
 
     private const string FixturesRoot = "spec/fixtures";
 
-    // Three fixture kinds, one required-file rule each (§6.5). A workbook fixture's input is
+    // Four fixture kinds, one required-file rule each (§6.5). A workbook fixture's input is
     // input.xlsx; an IR fixture's input IS its IR (FS-08 §Fixtures, resolving FS-08 OPEN-3), so
     // expected.ir.json takes that slot; a generated fixture's input is the gen.json that
-    // reproduces it (FS-12 §Fixtures). README.md is required of all three.
+    // reproduces it (FS-12 §Fixtures); an emitter fixture's input is a hand-authored display list
+    // it plays back, so input.ir.json takes the slot (FS-07 §1, §10). README.md is required of all
+    // four.
     private const string ReadmeFile = "README.md";
 
     private const string WorkbookInputFile = "input.xlsx";
@@ -25,6 +27,11 @@ internal sealed class RegistryValidator
     private const string IrInputFile = "expected.ir.json";
 
     private const string GeneratedInputFile = "gen.json";
+
+    private const string EmitterInputFile = "input.ir.json";
+
+    /// <summary>The input slot outside <c>IR/</c>, in the order REG004 offers the alternatives.</summary>
+    private static readonly string[] AreaInputFiles = [WorkbookInputFile, GeneratedInputFile, EmitterInputFile];
 
     private readonly string _repoRoot;
     private readonly Registry _registry;
@@ -289,15 +296,17 @@ internal sealed class RegistryValidator
             return;
         }
 
-        // A generated fixture declares itself by carrying gen.json where a workbook fixture
-        // carries input.xlsx (FS-12 §Fixtures: inputs too large or too dangerous to commit are
-        // produced at test run instead). Keying on the file rather than on an area keeps the
-        // carve-out from being blanket, exactly as the IR kind's is not: a directory with
-        // neither input is still incomplete, and the finding names both ways to complete it.
-        if (!File.Exists(Path.Combine(absolutePath, WorkbookInputFile))
-            && !File.Exists(Path.Combine(absolutePath, GeneratedInputFile)))
+        // Two kinds declare themselves by the file they carry where a workbook fixture carries
+        // input.xlsx: gen.json for a generated fixture (FS-12 §Fixtures — an input too large or
+        // too dangerous to commit, produced at test run instead), and input.ir.json for an
+        // emitter fixture (FS-07 §1, §10 — an input that is a hand-authored display list, because
+        // the emitters play back a DocumentIr and land before any producer of one). Keying on the
+        // file rather than on an area keeps either carve-out from being blanket, exactly as the IR
+        // kind's is not: a directory with none of them is still incomplete, and the finding names
+        // every way to complete it.
+        if (!AreaInputFiles.Any(input => File.Exists(Path.Combine(absolutePath, input))))
         {
-            AddIncompleteFixture(fixture, WorkbookInputFile + " or " + GeneratedInputFile);
+            AddIncompleteFixture(fixture, Message.Alternatives(AreaInputFiles));
         }
     }
 
