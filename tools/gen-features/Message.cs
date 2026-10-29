@@ -85,6 +85,21 @@ internal static class Message
     internal static string Reg004(string path, string fileName) =>
         $"REG004: spec/fixtures/{path}/ is missing {fileName}";
 
+    /// <summary>
+    /// Renders the alternatives of a REG004 input slot as `a`, `a or b`, `a, b or c` — every way
+    /// to complete the directory, because any one of them would satisfy the check (§6.5). Derived
+    /// from the list rather than written out, so a fifth fixture kind cannot leave the message
+    /// naming four.
+    /// </summary>
+    /// <param name="fileNames">The accepted input filenames, in the order the message offers them.</param>
+    /// <returns>The filename phrase REG004 reports as missing.</returns>
+    internal static string Alternatives(IReadOnlyList<string> fileNames) => fileNames.Count switch
+    {
+        0 => string.Empty,
+        1 => fileNames[0],
+        _ => string.Join(", ", fileNames.Take(fileNames.Count - 1)) + " or " + fileNames[^1],
+    };
+
     internal static string Reg005(string path, string gate) =>
         $"REG005: spec/fixtures/{path}/ has no expected.ir.json and is not referenced by any test under tests/ — "
         + $"gate {gate} requires an executable expectation";

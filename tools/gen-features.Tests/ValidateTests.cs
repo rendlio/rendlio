@@ -174,7 +174,8 @@ public sealed class ValidateTests
         ToolRun run = repo.Run("validate");
 
         run.ExitCode.ShouldBe(1);
-        run.Findings.ShouldContain("REG004: spec/fixtures/LAY/fit-basic/ is missing input.xlsx or gen.json");
+        run.Findings.ShouldContain(
+            "REG004: spec/fixtures/LAY/fit-basic/ is missing input.xlsx, gen.json or input.ir.json");
         run.Findings.ShouldContain("REG004: spec/fixtures/LAY/fit-basic/ is missing README.md");
     }
 
@@ -264,12 +265,14 @@ public sealed class ValidateTests
         // `Findings` is a string[], so this compares whole findings: it has to name the generic
         // message exactly as emitted, or it asserts nothing.
         run.Findings.ShouldNotContain(
-            "REG004: spec/fixtures/IR/roundtrip-minimal/ is missing input.xlsx or gen.json");
+            "REG004: spec/fixtures/IR/roundtrip-minimal/ is missing input.xlsx, gen.json or input.ir.json");
     }
 
     [Fact]
     public void A_workbook_fixture_is_not_let_off_by_the_IR_carve_out()
     {
+        // Also the one that separates the two IR filenames: expected.ir.json outside IR/ is a
+        // golden that arrived early, not an emitter fixture's input, so it fills no input slot.
         using TestRepo repo = Repo(WithFixture);
         repo.Write("spec/fixtures/LAY/fit-basic/README.md", "# intent\n");
         repo.Write("spec/fixtures/LAY/fit-basic/expected.ir.json", "{}\n");
@@ -277,7 +280,8 @@ public sealed class ValidateTests
         ToolRun run = repo.Run("validate");
 
         run.ExitCode.ShouldBe(1);
-        run.Findings.ShouldContain("REG004: spec/fixtures/LAY/fit-basic/ is missing input.xlsx or gen.json");
+        run.Findings.ShouldContain(
+            "REG004: spec/fixtures/LAY/fit-basic/ is missing input.xlsx, gen.json or input.ir.json");
     }
 
     [Fact]
@@ -298,19 +302,101 @@ public sealed class ValidateTests
         repo.Exists("spec/fixtures/LAY/fit-basic/input.xlsx").ShouldBeFalse();
     }
 
+    [Theory]
+    [InlineData(new[] { "input.xlsx" }, "input.xlsx")]
+    [InlineData(new[] { "input.xlsx", "gen.json" }, "input.xlsx or gen.json")]
+    [InlineData(new[] { "input.xlsx", "gen.json", "input.ir.json" }, "input.xlsx, gen.json or input.ir.json")]
+    public void REG004_offers_every_alternative_however_many_the_input_slot_grows(string[] fileNames, string expected)
+    {
+        // The message is derived from the accepted-filename list rather than written out, so the
+        // day a fifth kind is added the finding cannot keep naming four. Covered directly because
+        // the tool exercises only the three-name form.
+        Rendlio.Tools.GenFeatures.Message.Alternatives(fileNames).ShouldBe(expected);
+    }
+
+    [Fact]
+    public void An_emitter_fixture_needs_input_ir_json_and_a_readme_but_no_workbook()
+    {
+        // FS-07 §1 and §10: the PDF emitter's contract is stated over a DocumentIr and the PNG
+        // rasteriser works from the same one, never from a workbook — so an emitter fixture's
+        // input is a hand-authored display list, committed as input.ir.json. The directory here is
+        // LAY/, not PDF/ or PNG/: the kind is keyed on the file, so any area may carry one.
+        using TestRepo repo = Repo(WithFixture);
+        repo.Write("spec/fixtures/LAY/fit-basic/README.md", "# intent\n");
+        repo.Write("spec/fixtures/LAY/fit-basic/input.ir.json", "{}\n");
+        repo.Write("tests/Rendlio.Layout.Tests/FitTests.cs", "// covers LAY/fit-basic\n");
+
+        ToolRun run = repo.Run("validate", "--gate", "G1");
+
+        run.Stderr.ShouldBeEmpty();
+        run.ExitCode.ShouldBe(0);
+        repo.Exists("spec/fixtures/LAY/fit-basic/input.xlsx").ShouldBeFalse();
+    }
+
+    [Fact]
+    public void An_emitter_fixture_still_owes_its_readme()
+    {
+        using TestRepo repo = Repo(WithFixture);
+        repo.Write("spec/fixtures/LAY/fit-basic/input.ir.json", "{}\n");
+
+        ToolRun run = repo.Run("validate");
+
+        run.ExitCode.ShouldBe(1);
+        run.Findings.ShouldContain("REG004: spec/fixtures/LAY/fit-basic/ is missing README.md");
+        run.Findings.ShouldNotContain(
+            "REG004: spec/fixtures/LAY/fit-basic/ is missing input.xlsx, gen.json or input.ir.json");
+    }
+
+    [Fact]
+    public void An_input_ir_json_does_not_stand_in_for_an_IR_fixtures_golden()
+    {
+        // The two files are both canonical IR and are not interchangeable: expected.ir.json is the
+        // golden an IR fixture is checked against, input.ir.json is the input an emitter fixture is
+        // fed. The IR branch returns before the area one, so an IR directory is never offered it.
+        using TestRepo repo = Repo(IrEntry);
+        repo.Write("spec/fixtures/IR/roundtrip-minimal/README.md", "# intent\n");
+        repo.Write("spec/fixtures/IR/roundtrip-minimal/input.ir.json", "{}\n");
+
+        ToolRun run = repo.Run("validate");
+
+        run.ExitCode.ShouldBe(1);
+        run.Findings.ShouldContain("REG004: spec/fixtures/IR/roundtrip-minimal/ is missing expected.ir.json");
+        run.Findings.ShouldNotContain(
+            "REG004: spec/fixtures/IR/roundtrip-minimal/ is missing input.xlsx, gen.json or input.ir.json");
+    }
+
+    [Fact]
+    public void An_emitter_fixture_is_not_also_exempt_from_REG005()
+    {
+        // input.ir.json fills the *input* slot and nothing else — and unlike a golden it is not an
+        // expectation, so it can never be the thing REG005 accepts in place of a test. An emitter
+        // fixture at a gate that requires an executable expectation owes a test that names it.
+        using TestRepo repo = Repo(WithFixture);
+        repo.Write("spec/fixtures/LAY/fit-basic/README.md", "# intent\n");
+        repo.Write("spec/fixtures/LAY/fit-basic/input.ir.json", "{}\n");
+
+        ToolRun run = repo.Run("validate", "--gate", "G1");
+
+        run.ExitCode.ShouldBe(1);
+        run.Findings.ShouldContain(
+            "REG005: spec/fixtures/LAY/fit-basic/ has no expected.ir.json and is not referenced by any test "
+            + "under tests/ — gate G1 requires an executable expectation");
+    }
+
     [Fact]
     public void A_fixture_with_neither_input_is_still_REG004()
     {
-        // The carve-out is keyed on gen.json being there, not on the area or the directory, so a
-        // directory that declares nothing is incomplete exactly as it was before — and the
-        // finding names both ways to complete it.
+        // The carve-outs are keyed on gen.json and input.ir.json being there, not on the area or
+        // the directory, so a directory that declares nothing is incomplete exactly as it was
+        // before — and the finding names every way to complete it, all three of them.
         using TestRepo repo = Repo(WithFixture);
         repo.Write("spec/fixtures/LAY/fit-basic/README.md", "# intent\n");
 
         ToolRun run = repo.Run("validate");
 
         run.ExitCode.ShouldBe(1);
-        run.Findings.ShouldContain("REG004: spec/fixtures/LAY/fit-basic/ is missing input.xlsx or gen.json");
+        run.Findings.ShouldContain(
+            "REG004: spec/fixtures/LAY/fit-basic/ is missing input.xlsx, gen.json or input.ir.json");
     }
 
     [Fact]
@@ -323,7 +409,8 @@ public sealed class ValidateTests
 
         run.ExitCode.ShouldBe(1);
         run.Findings.ShouldContain("REG004: spec/fixtures/LAY/fit-basic/ is missing README.md");
-        run.Findings.ShouldNotContain("REG004: spec/fixtures/LAY/fit-basic/ is missing input.xlsx or gen.json");
+        run.Findings.ShouldNotContain(
+            "REG004: spec/fixtures/LAY/fit-basic/ is missing input.xlsx, gen.json or input.ir.json");
     }
 
     [Fact]
