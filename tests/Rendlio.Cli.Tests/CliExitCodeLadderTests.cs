@@ -19,10 +19,21 @@ namespace Rendlio.Cli.Tests;
 /// table against the tree so neither can move without the other.
 /// </para>
 /// <para>
-/// Spawned rather than driven in process, for two reasons that are the whole point of a ladder
-/// fixture: the code asserted has to be the one the operating system saw, and the exit-4 row sets
-/// <c>RENDLIO_MAX_MEMORY</c>, which an in-process run cannot do for one test without doing it for
-/// every test sharing the host.
+/// Spawned rather than driven in process, for the reason that is the whole point of a ladder
+/// fixture: the code asserted has to be the one the operating system saw. The exit-4 row's
+/// <c>RENDLIO_MAX_MEMORY</c> goes into the child's own environment, and must: this project sets no
+/// <c>CollectionBehavior</c>, so xUnit gives every class its own collection and runs collections in
+/// parallel, and <see cref="Environment.SetEnvironmentVariable(string, string?)"/> is process
+/// scope. A cap written here would reach <see cref="ConvertUsageErrorTests"/> and
+/// <see cref="StreamDisciplineTests"/> — both of which drive <see cref="ConvertCommand.Run"/>
+/// through <see cref="ResourceLimits.FromProcessEnvironment"/> — and hand them exit 4 for an
+/// expected 3.
+/// </para>
+/// <para>
+/// <see cref="The_process_exit_code_is_the_reports_own_result_exitCode"/> is the one row that has
+/// to run in process, and it reaches the same FS-12 §7 cap through <c>--max-memory</c>: argv is
+/// per-invocation state, so it cannot be seen by a test running beside it, and FS-10 §7's
+/// flag-beats-environment precedence gets asserted for free.
 /// </para>
 /// </remarks>
 public sealed class CliExitCodeLadderTests
@@ -45,6 +56,15 @@ public sealed class CliExitCodeLadderTests
     /// doing — the reason the row uses a cap and not a deadline.
     /// </summary>
     private const string OneByteCap = "1";
+
+    /// <summary>
+    /// The same row reached from argv instead. <c>--max-memory</c> counts <em>megabytes</em> where
+    /// the variable counts bytes (FS-10 §2 against FS-12 §5), so one here is 1 MiB — and FS-12 §7's
+    /// sampler is <see cref="Environment.WorkingSet"/>, which for a .NET host is tens of MiB before
+    /// a checkpoint is reached at all. Load-independent for the same reason the byte cap is: the
+    /// margin is a factor, not a race.
+    /// </summary>
+    private const string OneMegabyteCap = "1";
 
     [Fact]
     public void The_exit_3_row_returns_3_and_says_what_and_the_remedy()
@@ -131,7 +151,7 @@ public sealed class CliExitCodeLadderTests
 
     [Theory]
     [InlineData(null, InvalidInput)]
-    [InlineData(OneByteCap, ResourceLimit)]
+    [InlineData(OneMegabyteCap, ResourceLimit)]
     public void The_process_exit_code_is_the_reports_own_result_exitCode(string? cap, int expected)
     {
         using var output = new LadderOutput();
@@ -140,12 +160,9 @@ public sealed class CliExitCodeLadderTests
         // In process, because the claim is about the report object and not about a stream: FS-09
         // §2's result.exitCode, FS-10 §4's process exit code and FS-09 §4's ladder are one value,
         // and a `--report` consumer reading a code the process did not return is the whole reason
-        // that matters. The env row is set for this thread only.
-        ConvertOutcome outcome = WithMemoryCap(cap, () =>
-        {
-            ParsedCommandLine commandLine = Parse(output);
-            return ConvertCommand.Run(diagnostics, commandLine);
-        });
+        // that matters. The cap arrives on the command line rather than in the environment — see
+        // the class remarks for why that is not a preference.
+        ConvertOutcome outcome = ConvertCommand.Run(diagnostics, Parse(output, cap: cap));
 
         outcome.ExitCode.ShouldBe(expected);
         outcome.Report.ShouldNotBeNull(
@@ -237,36 +254,22 @@ public sealed class CliExitCodeLadderTests
         });
 
     /// <summary>The same command line, parsed, for the in-process assertions.</summary>
-    private static ParsedCommandLine Parse(LadderOutput output, string? input = null)
+    /// <param name="output">Where the run is told to write.</param>
+    /// <param name="input">The input to name, or null for the fixture's own.</param>
+    /// <param name="cap">A <c>--max-memory</c> value in megabytes, or null to pass no flag.</param>
+    private static ParsedCommandLine Parse(LadderOutput output, string? input = null, string? cap = null)
     {
+        string[] argv = cap is null
+            ? [input ?? InputPath, CliGrammar.ShortOutputOption, output.Path]
+            : [input ?? InputPath, CliGrammar.ShortOutputOption, output.Path, ResourceLimits.MaxMemoryFlag, cap];
+
         CommandLineParser.TryParse(
             CliGrammar.ConvertOptionTable,
-            [input ?? InputPath, CliGrammar.ShortOutputOption, output.Path],
+            argv,
             out ParsedCommandLine? commandLine,
             out UsageError? error).ShouldBeTrue(error?.Message);
 
         return commandLine!;
-    }
-
-    /// <summary>Runs <paramref name="body"/> with the memory cap set for this process.</summary>
-    /// <remarks>
-    /// Restored in a <c>finally</c>, and the tests that use it are the only ones in this project
-    /// that read the variable — xUnit runs one collection's tests sequentially, and this class is
-    /// the whole collection.
-    /// </remarks>
-    private static T WithMemoryCap<T>(string? cap, Func<T> body)
-    {
-        string variable = ResourceLimitRegistry.For(LimitKind.Memory).EnvironmentVariable;
-        string? restore = Environment.GetEnvironmentVariable(variable);
-        Environment.SetEnvironmentVariable(variable, cap);
-        try
-        {
-            return body();
-        }
-        finally
-        {
-            Environment.SetEnvironmentVariable(variable, restore);
-        }
     }
 
     private static string InputPath { get; } = Path.Combine(

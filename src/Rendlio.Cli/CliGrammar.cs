@@ -190,7 +190,7 @@ public static class CliGrammar
         },
         new()
         {
-            Name = "--timeout",
+            Name = ResourceLimits.TimeoutFlag,
             Value = OptionValue.Number,
             Default = ResourceLimits.Defaults.Timeout.TotalSeconds.ToString(Invariant),
             Help = "wall-clock budget in seconds",

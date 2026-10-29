@@ -51,8 +51,8 @@ that is one flag: `--license <path>` on that row's command line and nothing else
 `RENDLIO_MAX_MEMORY=1` is one byte, so `ResourceGovernor.CheckMemory` forces its compacting Gen2
 collection, re-samples, and throws at **the first checkpoint of the first stage** — before the
 input file is opened. The row is therefore load-independent and identical whichever input it names,
-which is exactly why the WI specifies an environment cap rather than a timing trigger: a
-timing-based trigger flakes under load.
+which is why it is written as a cap and not as a deadline: a timing-based trigger would be a race
+against whatever else the machine is doing, and it flakes under load.
 
 Naming this input rather than a clean workbook makes the row assert one thing more: the same bytes
 exit **3** without the cap and **4** with it, which is FS-09 §4's ladder putting `resource-limit`
@@ -98,9 +98,13 @@ the code asserted is the one the operating system saw:
 - `The_exit_4_row_leaves_no_output_and_no_partial_file` — neither the output path nor its
   `.rendlio-partial` sibling exists afterwards. The deletion mechanics themselves are pinned by
   `tests/Rendlio.Engine.Tests/PartialOutputScopeTests`; this asserts the observable absence.
-- `The_process_exit_code_is_the_reports_own_result_exitCode` — in process, for both live rows.
-- `The_pending_rows_are_the_ones_this_build_cannot_write` — the table above is held against the
-  tree, so a row stops being "pending" only when someone edits both.
+- `The_process_exit_code_is_the_reports_own_result_exitCode` — in process, for both live rows. Its
+  exit-4 arm reaches the same FS-12 §7 cap through `--max-memory 1` rather than through the
+  variable: `Environment.SetEnvironmentVariable` is process-wide, xUnit runs this class beside the
+  others in its assembly, and a cap written here would hand them exit 4 for an expected 3. The
+  spawned rows keep the variable, where a child process is the only thing that sees it.
+- `The_pending_rows_are_exactly_the_ones_this_build_cannot_write` — the table above is held against
+  the tree, so a row stops being "pending" only when someone edits both.
 
 ## Excel verdict
 

@@ -46,8 +46,18 @@ internal sealed record ConvertOutcome(int ExitCode, CompatibilityReport? Report)
 /// limits — <c>--timeout</c> and <c>--max-memory</c> — together with the <c>RENDLIO_*</c>
 /// variables behind them, because those are the only rows that can change the answer to "is this
 /// an input this engine accepts". Every other row selects or shapes a document, and this build
-/// writes none; nothing is silently approximated by not reading them, because the invocation
-/// refuses either way.
+/// writes none; no <em>document</em> is silently approximated by not reading them, because the
+/// invocation refuses either way.
+/// </para>
+/// <para>
+/// <b>What that costs the report, and what the next front must not inherit.</b> The request is
+/// built without an <see cref="ConversionRequest.Options"/> value, so the FS-10 §7.1 echo a
+/// terminal run seals is <see cref="ConvertOptions"/>' defaults whatever the command line said:
+/// <c>convert bad.xlsx -o out.png --format png --dpi 300</c> reports <c>format: pdf</c> and
+/// <c>dpi: 150</c>. Only <c>maxMemoryBytes</c> and <c>timeoutSeconds</c> are the run's own, being
+/// the two rows resolved above. Nothing can observe that today — <c>--report</c> is unwired and
+/// no echo reaches stderr — but the front that wires <c>--report</c> has to carry the parsed
+/// options into the request in the same change, or the echo starts lying with nothing to catch it.
 /// </para>
 /// </remarks>
 internal static class ConvertCommand
@@ -104,7 +114,11 @@ internal static class ConvertCommand
             return Refused(Refuse(diagnostics, $"cannot read '{input}': {exception.Message}", Remedy.Path));
         }
 
-        CompatibilityReport? unrendered = null;
+        // The report is not emitted anywhere: `--report` is unwired, and the FS-12 §10.4 report of
+        // a run that ends in a terminal condition leaves on the outcome, where Describe reads it.
+        // Ignoring it here is what ConversionEngine's `emitReport` documents for "the host only
+        // wants the stderr summary", and it is what keeps the accepted-input branch below from
+        // publishing a report for a run that wrote nothing.
         ConversionOutcome outcome = ConversionEngine.ConvertFromConsole(
             new ConversionRequest
             {
@@ -112,13 +126,11 @@ internal static class ConvertCommand
                 Limits = limits,
             },
             (context, _) => AcceptInput(input, context),
-            report => unrendered = report);
+            static _ => { });
 
         if (outcome.Failure is null)
         {
             // The input is one this engine accepts, and there is still no renderer behind it.
-            // `unrendered` is dropped rather than emitted anywhere — see the type's remarks.
-            _ = unrendered;
             return Refused(NotInThisBuild(
                 diagnostics,
                 $"'{CliGrammar.ProductSegment} {CliGrammar.Convert}'",
@@ -192,18 +204,32 @@ internal static class ConvertCommand
     /// FS-10 §4's message for a run that ended in a terminal condition: what happened, and the
     /// remedy.
     /// </summary>
+    /// <param name="diagnostics">Where every human line goes (FS-10 §1: stderr).</param>
+    /// <param name="outcome">The run, as <see cref="OutputProtocol"/> classified it.</param>
     /// <remarks>
+    /// <para>
     /// The <em>what</em> is the report's own entry for the cause, so the CLI and the report cannot
-    /// describe one failure two ways. The <em>remedy</em> is chosen from the run's FS-09 §4 status
-    /// — one line per row of the FS-10 §4 table this build can reach — rather than per warning
-    /// code, which would be a table FS-10 does not state.
+    /// describe one failure two ways. The cause is
+    /// <see cref="ConversionOutcome.FailureCode"/> rather than anything re-derived from the
+    /// exception: FS-12 §8's deadline and §9's cancellation are one exception type and two codes,
+    /// and only the protocol that classified them knows which.
+    /// </para>
+    /// <para>
+    /// The <em>remedy</em> is chosen from the run's FS-09 §4 status — one line per row of the
+    /// FS-10 §4 table this build can reach — with one exception, and it is the reason the cause is
+    /// read here as well. §4's exit-4 row is written for a limit ("names the limit and the
+    /// override env/flag"), and FS-12 §9 puts a second condition on that row that has no limit at
+    /// all: a host cancellation is exit 4 with an informational W8111. One status, two remedies;
+    /// every other row is one to one.
+    /// </para>
     /// </remarks>
-    private static void Describe(TextWriter diagnostics, ConversionOutcome outcome)
+    internal static void Describe(TextWriter diagnostics, ConversionOutcome outcome)
     {
-        // A guard names its own cause, which is the exact entry to print: a run refused by a
+        // The protocol names its own cause, which is the exact entry to print: a run refused by a
         // limit can also carry unrelated warnings recorded before the breach, and the one the user
-        // needs is the one that ended the run.
-        string? cause = (outcome.Failure as ContainerGuardException)?.Fault.Code;
+        // needs is the one that ended the run. Severity is not the filter — W8111 is Info — so a
+        // cause that is known is matched by code and only an unclassified failure falls back.
+        string? cause = outcome.FailureCode;
 
         IReadOnlyList<ReportWarning> named =
         [
@@ -227,10 +253,11 @@ internal static class ConvertCommand
                 + $"({outcome.Failure?.GetType().Name}).");
         }
 
-        diagnostics.WriteLine("  " + outcome.Status switch
+        diagnostics.WriteLine("  " + (outcome.Status, cause) switch
         {
-            ReportStatus.InvalidInput => Remedy.Input,
-            ReportStatus.ResourceLimit => Remedy.Limit,
+            (ReportStatus.InvalidInput, _) => Remedy.Input,
+            (ReportStatus.ResourceLimit, SecurityWarnings.Cancelled) => Remedy.Cancelled,
+            (ReportStatus.ResourceLimit, _) => Remedy.Limit,
             _ => Remedy.Bug,
         });
     }
@@ -259,7 +286,7 @@ internal static class ConvertCommand
     /// One remedy line per row of the FS-10 §4 table this build can reach. ASCII only, for the
     /// reason <see cref="CliOption.Help"/> gives.
     /// </summary>
-    private static class Remedy
+    internal static class Remedy
     {
         /// <summary>
         /// Exit 3, the engine refused the input — "Message says exactly what and the remedy".
@@ -278,14 +305,31 @@ internal static class ConvertCommand
             "Check the path, and that the file exists and is readable, then run the command again.";
 
         /// <summary>Exit 3, an FS-12 §5 limit override could not be read.</summary>
+        /// <remarks>
+        /// Four settings reach this line — <c>--timeout</c>, <c>--max-memory</c>, and the
+        /// <c>RENDLIO_*</c> variables behind them — and it deliberately names no default, because
+        /// theirs differ in kind: dropping <c>--max-memory</c> leaves the run with no cap at all,
+        /// dropping <c>--timeout</c> leaves it with FS-12 §5's 300 seconds. The message above
+        /// already names the setting, its value and its unit, and "remove the override" is the one
+        /// instruction true of a flag and of a variable alike.
+        /// </remarks>
         internal const string Override =
-            "Pass a positive whole number, or drop the option to run without that cap.";
+            "Pass a positive whole number, or remove the override to use this limit's default.";
 
         /// <summary>Exit 4 — "message names the limit and the override env/flag".</summary>
         internal const string Limit =
             "The limit is named above. Raise it with that limit's RENDLIO_MAX_* variable, or with "
             + ResourceLimits.MaxMemoryFlag + " / " + ResourceLimits.TimeoutFlag
             + ", or convert a smaller workbook.";
+
+        /// <summary>
+        /// Exit 4 reached through FS-12 §9 rather than §5 — the host asked the run to stop, so
+        /// nothing was breached, no limit is named above and there is nothing to raise. W8111's own
+        /// entry is the whole diagnosis; this is the remedy FS-10 §4 wants beside it.
+        /// </summary>
+        internal const string Cancelled =
+            "The run was stopped on request, so no document was written. Run the command again to "
+            + "convert the workbook.";
 
         /// <summary>Exit 5 — "Message asks to file an issue".</summary>
         internal const string Bug =
