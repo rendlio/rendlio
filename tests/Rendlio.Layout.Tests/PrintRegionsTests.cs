@@ -1,3 +1,4 @@
+using System.Globalization;
 using Rendlio.Model;
 using Rendlio.Ooxml;
 using Rendlio.Report;
@@ -513,6 +514,267 @@ public sealed class PrintRegionsTests
         Should.Throw<ArgumentNullException>(() =>
             PrintRegions.For(sheet, [], Table, NoConditionalFormatFacets.Instance, null!));
         Should.Throw<ArgumentNullException>(() => NoConditionalFormatFacets.Instance.PaintedBounds(null!));
+    }
+
+    [Fact]
+    public void The_print_area_read_is_the_one_scoped_to_this_sheet()
+    {
+        // §4.1 selects the name "with matching @localSheetId". Every other test on this class runs
+        // sheet 0, where "this sheet's name" and "the first name on the list" are the same object —
+        // so none of them can tell a lookup keyed on the sheet from one keyed on nothing.
+        DefinedName[] names =
+        [
+            new DefinedName(
+                DefinedName.PrintArea,
+                LocalSheetId: 0,
+                "First!$A$1:$B$2",
+                [new NameArea("First", NameAreaKind.Rectangle, Range("A1", "B2"))]),
+            new DefinedName(
+                DefinedName.PrintArea,
+                LocalSheetId: 1,
+                "Second!$D$4:$F$9",
+                [new NameArea("Second", NameAreaKind.Rectangle, Range("D4", "F9"))]),
+        ];
+
+        Run(Of([PlainRow(1, Text("A1", "x"))], name: "First"), LayoutReport.Builder(), names)
+            .Areas.ShouldBe([Range("A1", "B2")]);
+        Run(Of([PlainRow(1, Text("A1", "x"))], name: "Second", index: 1), LayoutReport.Builder(), names)
+            .Areas.ShouldBe([Range("D4", "F9")]);
+
+        // A sheet the list says nothing about does not borrow a neighbour's: it falls to §4.2.
+        SheetPrintRegions third = Run(
+            Of([PlainRow(3, Text("C3", "x"))], name: "Third", index: 2), LayoutReport.Builder(), names);
+        third.Source.ShouldBe(PrintRegionSource.UsedRange);
+        third.Areas.ShouldBe([Range("C3", "C3")]);
+    }
+
+    [Fact]
+    public void W3006_quotes_the_declaration_of_the_sheet_it_is_raised_against()
+    {
+        // The {ref} hole is read back off the name list by a second walk, so it has its own chance
+        // to quote the wrong name. Two sheets, each with an area Rendlio could not read — FS-01
+        // §4.6 leaves such a name on the model with its text intact and no areas.
+        DefinedName[] names =
+        [
+            new DefinedName(DefinedName.PrintArea, LocalSheetId: 0, "First!#REF!", Areas: []),
+            new DefinedName(DefinedName.PrintArea, LocalSheetId: 1, "Second!$B$2:#REF!", Areas: []),
+        ];
+
+        ReportBuilder builder = LayoutReport.Builder();
+        SheetPrintRegions regions = Run(
+            Of([PlainRow(3, Text("C3", "x"))], name: "Second", index: 1), builder, names);
+
+        regions.Source.ShouldBe(PrintRegionSource.UsedRange);
+
+        ReportWarning warning = LayoutReport.Seal(builder)
+            .Warnings(LayoutWarnings.PrintAreaInvalid).ShouldHaveSingleItem();
+        warning.Message.ShouldBe("Print area 'Second!$B$2:#REF!' invalid; used range substituted");
+        warning.Location.ShouldBe(ReportLocation.ForSheet("Second"));
+    }
+
+    [Fact]
+    public void Where_a_sheet_carries_two_print_areas_the_flag_and_its_text_name_the_same_one()
+    {
+        // "the first in document order wins" — PrintNames' rule for a sheet the format admits one
+        // name on. Resolution and W3006's {ref} are two separate walks of that list, and this is
+        // the shape that can tell them apart: the first name is unreadable and the second is not,
+        // so a {ref} that took the last would quote a declaration that resolved perfectly well.
+        DefinedName[] names =
+        [
+            new DefinedName(DefinedName.PrintArea, LocalSheetId: 0, "Sheet1!#REF!", Areas: []),
+            new DefinedName(
+                DefinedName.PrintArea,
+                LocalSheetId: 0,
+                "Sheet1!$A$1:$B$2",
+                [new NameArea("Sheet1", NameAreaKind.Rectangle, Range("A1", "B2"))]),
+        ];
+
+        ReportBuilder builder = LayoutReport.Builder();
+        SheetPrintRegions regions = Run(Of([PlainRow(3, Text("C3", "x"))]), builder, names);
+
+        // The first name won, so the sheet fell back rather than printing the second's rectangle.
+        regions.Source.ShouldBe(PrintRegionSource.UsedRange);
+        regions.Areas.ShouldBe([Range("C3", "C3")]);
+
+        LayoutReport.Seal(builder).Warnings(LayoutWarnings.PrintAreaInvalid).ShouldHaveSingleItem()
+            .Message.ShouldBe("Print area 'Sheet1!#REF!' invalid; used range substituted");
+    }
+
+    [Fact]
+    public void An_explicit_area_over_a_sheet_with_nothing_on_it_still_prints()
+    {
+        // §4.1: "an explicit area that is mostly empty still produces its full page grid (pages may
+        // be blank)", at the limit where "mostly" is "entirely". Every other §4.1 test here puts a
+        // cell on the sheet, so none of them shows that §4.2's zero-page arm is never reached.
+        DefinedName[] names =
+        [
+            new DefinedName(
+                DefinedName.PrintArea,
+                LocalSheetId: 0,
+                "Sheet1!$A$1:$F$40",
+                [new NameArea("Sheet1", NameAreaKind.Rectangle, Range("A1", "F40"))]),
+        ];
+
+        ReportBuilder builder = LayoutReport.Builder();
+        SheetPrintRegions regions = Run(Of([]), builder, names);
+
+        regions.Source.ShouldBe(PrintRegionSource.PrintArea);
+        regions.Printed.ShouldBeTrue("blank pages are faithful");
+        regions.Areas.ShouldBe([Range("A1", "F40")]);
+
+        CompatibilityReport report = LayoutReport.Seal(builder);
+        report.Warnings.ShouldBeEmpty("W3021 is §4.2's, and §4.2 was not reached");
+        report.Feature(Features.F_LAY_UsedRange, FeatureStatus.Rendered).ShouldBeNull();
+
+        // The control: the same empty sheet with the name taken away is §4.2's zero-page arm.
+        ReportBuilder bare = LayoutReport.Builder();
+        Run(Of([]), bare).Printed.ShouldBeFalse();
+        LayoutReport.Seal(bare).Warnings(LayoutWarnings.SheetHasNoPrintableContent).ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public void A_one_cell_rectangle_is_reported_as_a_single_reference()
+    {
+        // FS-09 §2's `ref`: `B7` for one cell, `A1:C30` otherwise. Nothing else on this class reads
+        // a location back off a one-cell rectangle, and both committed fixtures are wide — so a
+        // Describe that always wrote the colon form would satisfy every other assertion we have.
+        ReportBuilder one = LayoutReport.Builder();
+        Run(Of([PlainRow(7, Text("B7", "x"))]), one);
+        LayoutReport.Seal(one).Feature(Features.F_LAY_UsedRange, FeatureStatus.Rendered).ShouldNotBeNull()
+            .Locations.ShouldBe([ReportLocation.ForCell("Sheet1", "B7")]);
+
+        // The A/B: one more cell, and the same helper writes the range form.
+        ReportBuilder two = LayoutReport.Builder();
+        Run(Of([PlainRow(7, Text("B7", "x")), PlainRow(9, Text("C9", "x"))]), two);
+        LayoutReport.Seal(two).Feature(Features.F_LAY_UsedRange, FeatureStatus.Rendered).ShouldNotBeNull()
+            .Locations.ShouldBe([ReportLocation.ForCell("Sheet1", "B7:C9")]);
+
+        // And a one-cell explicit area, which reaches the same helper down §4.1's arm.
+        DefinedName[] names =
+        [
+            new DefinedName(
+                DefinedName.PrintArea,
+                LocalSheetId: 0,
+                "Sheet1!$K$3",
+                [new NameArea("Sheet1", NameAreaKind.Rectangle, Range("K3", "K3"))]),
+        ];
+
+        ReportBuilder area = LayoutReport.Builder();
+        Run(Of([PlainRow(7, Text("B7", "x"))]), area, names);
+        LayoutReport.Seal(area).Feature(Features.F_LAY_PrintArea, FeatureStatus.Rendered).ShouldNotBeNull()
+            .Locations.ShouldBe([ReportLocation.ForCell("Sheet1", "K3")]);
+    }
+
+    [Fact]
+    public void A_merge_reads_only_the_cells_inside_it_on_a_sheet_big_enough_to_search()
+    {
+        // §4.2(c) on the shape ContainsSignificant is written for. It enters both axes through a
+        // binary search, and every other merge test here puts one cell on one row — where a search
+        // over a single-element list is right whatever it does. Nine rows of nine cells, all
+        // present and unstyled but one, and the merge is E5:G7.
+        //
+        // The two negative arms are what a search that undershoots gets wrong: it would begin the
+        // scan before the merge's first row or first column, and the loop that follows bounds only
+        // the far edge — so a significant cell one step OUTSIDE the rectangle would qualify it.
+        Box(Of(Grid("D6"), merges: [Range("E5", "G7")]))
+            .ShouldBe(Range("D6", "D6"), "one column left of the merge");
+        Box(Of(Grid("F4"), merges: [Range("E5", "G7")]))
+            .ShouldBe(Range("F4", "F4"), "one row above the merge");
+
+        // The positive arm, so neither assertion above can pass on a merge that never qualifies.
+        Box(Of(Grid("F6"), merges: [Range("E5", "G7")]))
+            .ShouldBe(Range("E5", "G7"), "inside the merge");
+    }
+
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("tr-TR")]
+    [InlineData("ar-SA")]
+    public void Deciding_under_any_current_culture_changes_nothing(string culture)
+    {
+        // FS-03 §1's "no locale" (RENDLIO002), against the host rather than the clock — the sibling
+        // of the double-run diff above. Both places this module turns something into a string are
+        // pinned to the invariant culture at their source (CellRef.ToA1, WarningMessageTable.
+        // Format), so this holds them there rather than reporting a defect: de-DE groups digits
+        // with a stop, ar-SA can select Arabic-Indic ones, and tr-TR is what a name match that
+        // stopped being ordinal would fail under.
+        string invariant = Decide();
+
+        CultureInfo previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo(culture);
+            Decide().ShouldBe(invariant);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
+    }
+
+    /// <summary>
+    /// Rows 1–9 over columns A–I, every cell present and none significant but the one named.
+    /// </summary>
+    /// <param name="significant">The A1 address of the one cell that carries characters.</param>
+    /// <returns>The rows.</returns>
+    private static List<Row> Grid(string significant)
+    {
+        List<Row> rows = new(9);
+        for (int row1 = 1; row1 <= 9; row1++)
+        {
+            var cells = new Cell[9];
+            for (int column1 = 1; column1 <= 9; column1++)
+            {
+                string a1 = new CellRef(row1, column1).ToA1();
+                cells[column1 - 1] = string.Equals(a1, significant, StringComparison.Ordinal)
+                    ? Text(a1, "x")
+                    : Blank(a1, 0);
+            }
+
+            rows.Add(PlainRow(row1, cells));
+        }
+
+        return rows;
+    }
+
+    /// <summary>
+    /// Every arm of §4 with something to print, as one string: the rectangles decided and the
+    /// report written, over both committed fixtures and the W3006 fallback.
+    /// </summary>
+    /// <remarks>
+    /// The last sheet is one cell at <c>XFD1048576</c> — the largest reference the grid has — so
+    /// the row number the location carries is wide enough for a thousands separator to show in it.
+    /// </remarks>
+    /// <returns>The description.</returns>
+    private static string Decide()
+    {
+        ReportBuilder report = LayoutReport.Builder();
+        List<string> decided = [];
+
+        foreach (string fixture in LayoutFixtures.All)
+        {
+            SheetPrintRegions regions = PrintRegions.For(
+                LayoutFixtures.Worksheet(fixture),
+                LayoutFixtures.DefinedNames(fixture),
+                LayoutFixtures.Styles(),
+                NoConditionalFormatFacets.Instance,
+                report);
+
+            decided.Add($"{fixture} {regions.Source} " + string.Join(
+                ",",
+                regions.Areas.Select(static area => area.From.ToA1() + ":" + area.To.ToA1())));
+        }
+
+        DefinedName[] broken =
+        [
+            new DefinedName(DefinedName.PrintArea, LocalSheetId: 0, "Sheet1!#REF!", Areas: []),
+        ];
+
+        Run(Of([PlainRow(CellRef.MaxRow, Text("XFD1048576", "x"))]), report, broken);
+
+        return string.Join("\n", decided)
+            + "\n"
+            + CompatibilityReportSerializer.ToJson(LayoutReport.Seal(report));
     }
 
     /// <summary>The §4.2 rectangle for a sheet, or <see langword="null"/> when it prints nothing.</summary>
