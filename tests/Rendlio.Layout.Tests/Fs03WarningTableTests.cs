@@ -139,7 +139,7 @@ public sealed partial class Fs03WarningTableTests
         Sheet sheet = code switch
         {
             // A sheet with one cell of text, so the fallback has a used range to fall back to.
-            LayoutWarnings.InvalidPrintArea => Of([PlainRow(3, Text("C3", "x"))]),
+            LayoutWarnings.InvalidPrintArea => Of([PlainRow(3, TestSheets.Text("C3", "x"))]),
 
             // A sheet whose only cell states a style that paints nothing.
             LayoutWarnings.SheetHasNoPrintableContent => Of([PlainRow(3, Blank("C3", 0))]),
