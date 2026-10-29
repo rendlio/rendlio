@@ -104,6 +104,19 @@ public sealed class FixtureRegeneration
             });
 
     /// <summary>
+    /// The same opt-in for the FS-04 open-decision probe inputs. A second CF entry point rather
+    /// than more ids on <see cref="CfFixtures"/>: those workbooks answer open decisions and are
+    /// never render fixtures, and keeping the two generators apart is what stops a probe input
+    /// drifting into the parse suite's expectations.
+    /// </summary>
+    [Fact]
+    public void Rewrites_the_CF_probe_inputs_only_when_asked() =>
+        Rewrite(
+            CfProbeFixtures.All,
+            CfProbeFixtures.All,
+            static fixture => File.WriteAllBytes(RepoPaths.FixtureInput(fixture), CfProbeFixtures.Build(fixture)));
+
+    /// <summary>
     /// The same opt-in for the FS-06 TXT fixtures. One workbook per directory, like the PARSE
     /// generator. Their expectations live in <c>tests/Rendlio.Text.Tests</c> — FS-06 owns what the
     /// workbooks are for; this project owns only how a package is put together.

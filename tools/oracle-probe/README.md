@@ -10,6 +10,12 @@ re-derive that output instead of trusting it.
 2026-10-07) — record: [`docs/internal/oracle-probes/FS-04-open-9.md`](../../docs/internal/oracle-probes/FS-04-open-9.md).
 FS-06 **OPEN-2** (default-row-height padding across Normal-font sizes, measured 2026-10-20, **still
 open**) — record: [`docs/internal/oracle-probes/FS-06-open-2-row-padding.md`](../../docs/internal/oracle-probes/FS-06-open-2-row-padding.md).
+FS-04 **OPEN-1, 2, 4, 5, 6, 7, 8** (mixed-class ordering, reversed `between`, duplicate keying,
+`top10` percent rounding, the automatic data-bar axis, icon glyph metrics, a degenerate colour
+scale — all seven resolved 2026-10-20) — record:
+[`docs/internal/oracle-probes/FS-04-open-1-8.md`](../../docs/internal/oracle-probes/FS-04-open-1-8.md).
+FS-04 **OPEN-3** and **OPEN-11** have inputs in that family and are deliberately **not** measured
+here: both are queued to the FS-13 rig, and the driver's `display`/`export` verbs skip them.
 
 ## 1. Why PowerShell scripts and not a `rendlio.sln` project
 
@@ -37,7 +43,23 @@ pwsh -File tools/oracle-probe/fs04-open-9.ps1 -Verb all
 | script | decision | verbs |
 |---|---|---|
 | `fs04-open-9.ps1` | FS-04 OPEN-9 — the five `DataBarSpec` members a classic-only `dataBar` has no stated value for | `export`, `model`, `calibrate`, `all` |
+| `fs04-open-1-8.ps1` | FS-04 OPEN-1, 2, 4, 5, 6, 7, 8 — matching semantics and data-bar/icon geometry, over nine committed probe inputs | `verdicts`, `display`, `export`, `all` |
 | `fs06-open-2.ps1` | FS-06 OPEN-2 — what Excel stores as `sheetFormatPr/@defaultRowHeight` across Normal-style font sizes | `author`, `read`, `fonts`, `all` |
+
+`fs04-open-1-8.ps1` adds two read-out mechanics the other two do not have, both worth borrowing:
+
+- **`Range.DisplayFormat.Interior`** for anything whose answer is "which cells did this rule match".
+  It is Excel's own *resolved* formatting with conditional formatting applied, and `Interior.Pattern`
+  separates *no fill* from *a white fill* — which no raster can, and which several of those readings
+  turn on.
+- **A content-stream walk that reports rectangles and placed images in points**, CTM applied and y
+  flipped to run downward from the page top (FS-00 §6's origin). Deliberately not a regex over `re`:
+  a rectangle's numbers mean nothing until the graphics state that painted it is known, and an
+  *unpainted* `re` is a clipping path, which Excel emits around every cell.
+
+Its `verdicts` verb also covers the two inputs whose decisions are **queued to the FS-13 rig**
+(OPEN-3, OPEN-11): "Excel loads these bytes" is a file-level fact the verdict ledger needs, and it is
+not an answer to an open decision. `display` and `export` skip them on purpose.
 
 `fs06-open-2.ps1` is the exception to "read the committed fixture bytes": the thing being measured
 *is* a workbook Excel authored, so `author` writes the eight and `read` re-derives the whole
