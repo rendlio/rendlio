@@ -197,6 +197,40 @@ public sealed class Fs04ProbeEvidenceTests
         }
     }
 
+    /// <summary>
+    /// The same constant again, in the FS text an implementer follows — not only in the struck row
+    /// that reports it was measured.
+    /// </summary>
+    /// <remarks>
+    /// Five of the nine constants are written twice in FS-04: once in the section that states the
+    /// rule, and once inside the Open-decisions row recording the amendment. A whole-document match
+    /// is satisfied by either copy, so an edit to the normative section alone leaves the rest of
+    /// this trail green while FS-04 and the record disagree — the second of the four drifts this
+    /// class names, and the one its other assertions turn out not to cover. Measured rather than
+    /// supposed: rewriting §5.10's <c>0.36 pt above the cell's top edge</c> to <c>0.99</c> and
+    /// leaving Open 15's copy of the phrase alone passes every other test in this file.
+    /// </remarks>
+    [Theory]
+    [MemberData(nameof(SettledRows))]
+    public void Every_settled_rows_constant_is_stated_outside_the_open_decisions_table(string row)
+    {
+        (string _, string _, string[] constants) = Array.Find(Settled, entry => entry.Row == row);
+
+        // The Open-decisions table removed, so what is left is the prose the rule is stated in.
+        string normative = Flat(string.Join(
+            '\n',
+            Doc(Fs04).Split('\n').Where(static line => !OpenDecisionRow.IsMatch(line))));
+
+        foreach (string constant in constants)
+        {
+            normative.ShouldContain(
+                constant,
+                Case.Sensitive,
+                $"FS-04 must state row {row}'s constant in the section that owns the rule, "
+                    + $"not only in its Open-decisions row: {constant}");
+        }
+    }
+
     [Fact]
     public void The_two_queued_rows_stay_open_and_say_where_they_are_queued_to()
     {
@@ -308,6 +342,12 @@ public sealed class Fs04ProbeEvidenceTests
 
     /// <summary>A top-level numbered list item — one read-out path in the record's §1.1.</summary>
     private static readonly Regex NumberedPath = new(@"^\d+\. \*\*", RegexOptions.Multiline);
+
+    /// <summary>
+    /// Any row of the Open-decisions table, open (<c>| 3 |</c>) or struck (<c>| ~~3~~ |</c>) —
+    /// deliberately broader than <see cref="Row"/>, which resolves one row by its number.
+    /// </summary>
+    private static readonly Regex OpenDecisionRow = new(@"^\|\s*(?:~~)?\d+(?:~~)?\s*\|", RegexOptions.None);
 
     /// <summary>
     /// One row of FS-04's Open-decisions table, by its number. Matches both the open spelling
