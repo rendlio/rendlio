@@ -10,8 +10,9 @@ internal enum OracleState
     Queued,
 
     /// <summary>
-    /// A confidential entry. FS-13 §1.6 forbids it leaving the confidential paths and §1.2 puts the
-    /// oracle tree in the <em>public</em> container, so it is refused rather than queued — HRN008.
+    /// A confidential file — by its tier or by its id. FS-13 §1.6 forbids it leaving the confidential
+    /// paths and §1.2 puts the oracle tree in the <em>public</em> container, so it is refused rather
+    /// than queued — HRN008.
     /// </summary>
     Refused,
 }
@@ -48,9 +49,22 @@ internal sealed record OracleBacklogEntry(
 /// instructing the rig to write real Excel output derived from a permissioned customer file into the
 /// public container. FS-13 states no confidential oracle tree — that gap is its own open decision —
 /// and until it does, the refusal is the only behaviour that cannot cause the incident.</para>
+/// <para><strong>And "confidential" is decided by the tier OR the id, not the tier alone.</strong>
+/// §1.6's sentence and HRN008's template are both about the <em>file</em>, so a <c>CNF-</c> entry
+/// misfiled under <c>public/</c> is the case that matters: keyed on the directory it would be queued,
+/// exported, and its PDF written into the public container. It is a corpus fault that
+/// <c>harness validate</c> reports as a rule-1 breach — but this verb documents that it does not
+/// validate, and <c>docs/ops/oracle-rig.md</c> §7.2 runs the export with no validate in front of it.
+/// A refusal that depends on a different verb having been run first is not a refusal.</para>
 /// </remarks>
 internal static class OracleBacklog
 {
+    /// <summary>
+    /// The id prefix FS-13 §1.2 gives the confidential tier. A file carrying it is a confidential
+    /// file wherever it is filed, which is what §1.6 and HRN008 are written about.
+    /// </summary>
+    internal const string ConfidentialIdPrefix = "CNF";
+
     /// <summary>
     /// Computes the backlog for one baseline.
     /// </summary>
@@ -117,6 +131,22 @@ internal static class OracleBacklog
     {
         string id = entry.DirectoryName;
 
+        // The tier OR the id. FS-13 §1.6 is written about the FILE — "any harness invocation that
+        // would copy a CNF- file outside the confidential paths aborts with HRN008" — and HRN008's
+        // own template names {id}, so the id is the subject of the rule. Keyed on the tier alone, a
+        // CNF- entry misfiled under public/ is queued, exported, and its PDF written into the tree
+        // §1.2 places in container corpus-public: exactly the copy this code exists to prevent, and
+        // reached by the one mistake a human filing a corpus entry is most likely to make.
+        //
+        // `harness validate` does enforce the coupling (rule 1, via RequiredIdPrefix) and would
+        // catch the misfiling — but oracle-export documents that it does not validate, and
+        // docs/ops/oracle-rig.md §7.2 runs plan then export on the rig with no validate in front of
+        // either. A refusal that depends on a different verb having been run is not a refusal.
+        //
+        // The mirror case (PUB- under confidential/) stays refused too, and by the tier arm: a file
+        // the confidential tier holds is a confidential file whatever its id claims. Both directions
+        // are a corpus fault; refusing costs one re-file and is the only branch that cannot cause
+        // the incident.
         if (entry.Tier == CorpusTier.Confidential)
         {
             return new OracleBacklogEntry(
@@ -125,6 +155,19 @@ internal static class OracleBacklog
                 OracleState.Refused,
                 "FS-13 §1.2 puts the oracle tree in blob container corpus-public, so exporting a "
                     + "confidential file into it is the copy §1.6 forbids");
+        }
+
+        if (id.StartsWith(ConfidentialIdPrefix, StringComparison.Ordinal))
+        {
+            return new OracleBacklogEntry(
+                id,
+                entry.RelativePath,
+                OracleState.Refused,
+                "'" + id + "' carries the confidential id prefix while filed under "
+                    + CorpusScanner.PublicTierDirectory + "/, so exporting it would put a "
+                    + ConfidentialIdPrefix + "- file in the tree FS-13 §1.2 places in container "
+                    + "corpus-public — the copy §1.6 forbids. `harness validate` names it as a rule-1"
+                    + " breach; this refuses it whether or not validate has been run");
         }
 
         string pdf = Path.Combine(tree, id + OracleRecord.PdfSuffix);

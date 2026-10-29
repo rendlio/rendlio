@@ -5,25 +5,30 @@ measured against ([FS-13 §2.2](../../docs/FS/FS-13-corpus-oracle-harness.md)). 
 this file is the build contract and the record of the choices it delegates.
 
 ```
-dotnet run --project tests/Rendlio.Harness.OracleRunner -- plan      # any OS, no Excel
-dotnet run --project tests/Rendlio.Harness.OracleRunner -- export    # the rig only
+dotnet run --project tests/Rendlio.Harness.OracleRunner -- plan       # any OS, no Excel
+dotnet run --project tests/Rendlio.Harness.OracleRunner -- export     # the rig only
+dotnet run --project tests/Rendlio.Harness.OracleRunner -- rig-state  # the rig, no Excel
 dotnet run --project tests/Rendlio.Harness.OracleRunner -- --help
 ```
 
 Assembly name is `oracle-runner`.
 
-## 1. Two verbs with very different reach
+## 1. Three verbs with very different reach
 
 The split `tools/fixture-verdicts` established between its `check` and `probe` verbs, and the one
-[ADR-013](../../docs/adr/013-excel-com-interop.md) requires of any project carrying the COM path:
+[ADR-013](../../docs/adr/013-excel-com-interop.md) requires of any project carrying the COM path — only
+`export` needs Excel:
 
 | Verb | Needs | Effect |
 |---|---|---|
 | `plan` | nothing | Which corpus files lack an oracle under the pinned build, and where each would be written. Never starts Excel. |
 | `export` | Windows, a licensed Excel, an interactive desktop session (§2.1) | Exports them, writes `<id>.pdf` and `<id>.oracle.json` into `oracle/<build>-<channelCode>/`. |
+| `rig-state` | Windows | Prints this machine's name, font directory and the two hashes every `oracle.json` carries — the values `docs/ops/oracle-rig.md` §1 registers. No Excel, no repo, no pinned build. |
 
-Both take `--build <b>` (the `<build>-<channelCode>` of §2.3, defaulting to the config pin),
-`--corpus <dir>` and `--repo-root <dir>`. `--help` anywhere on the line prints the grammar and exits
+`plan` and `export` take `--build <b>` (the `<build>-<channelCode>` of §2.3, defaulting to the
+config pin), `--corpus <dir>` and `--repo-root <dir>`. `rig-state` takes none and says so if given
+one: it reads this machine, not a corpus, and accepting an option it then ignored would answer an
+operator who thinks they scoped the reading. `--help` anywhere on the line prints the grammar and exits
 0.
 
 Exit codes are the harness's (FS-13 §4.2) and **not** the engine's of FS-10 §4: `0` pass, `1` gate
@@ -47,7 +52,8 @@ Inside this project the line runs again, at `IOracleRig`:
   (`PinnedExportSettings`), the build cross-check (`ExcelBuildIdentity`), the plan
   (`ExportPlan`) — is ordinary code, tested against a fake on either operating system.
 - **On the far side** — `ExcelOracleRig` — is late-bound COM against a licensed Excel. CI cannot run
-  it and neither can a development worktree.
+  it and neither can a development worktree. `WindowsMachineState` sits beside it: also Windows-only,
+  but no Excel, which is why `rig-state` can be a verb at all.
 
 The line is drawn as far out as it will go, so that the only thing which has to wait for the rig is
 "does Excel print this workbook", which no amount of structure could have answered anyway.
@@ -128,9 +134,42 @@ Composed, those settle what this runner must do: a `CNF-` entry is never queued,
 `export`, and takes HRN008 against the entry. Queuing one would be an instruction to write real Excel
 output derived from a permissioned customer file into the public container.
 
+**Confidential is decided by the tier OR the id.** §1.6's sentence and HRN008's template are both
+about the *file*, so the case that matters is a `CNF-` id misfiled under `public/`: keyed on the
+directory alone it is queued, exported, and its PDF written into the public container. `harness
+validate` reports the same entry as a rule-1 breach — but `oracle-export` documents that it does not
+validate, and `docs/ops/oracle-rig.md` §7.2 runs `plan` then `export` on the rig with no `validate`
+in front of either. A refusal that depends on a different verb having been run first is not a
+refusal. The mirror case (a `PUB-` id under `confidential/`) stays refused by the tier arm: a file
+the confidential tier holds is a confidential file whatever its id claims.
+
 FS-13 states no confidential oracle tree at all, which is **OPEN-16** in its own table. The refusal
 is the only behaviour that cannot cause the incident; it is not a claim that confidential files
 should go unscored.
+
+## 6a. The two machine hashes, and who computes them
+
+Every sidecar carries `fontListHash` and `resolvedPaletteHash`, and `docs/ops/oracle-rig.md` §1
+registers both for the machine so the two can be compared (§7.2 step 4). That comparison is only
+worth making if both sides come from the same code, which is what `rig-state` is for: it and the
+export path call one reader, `WindowsMachineState.Read`.
+
+| | Form defined in | Read from |
+|---|---|---|
+| `fontListHash` | `tools/font-profiles/FontListHash.cs` — one line per FILE, `family` TAB `file` TAB `sha256` | the machine's font directory (`Environment.SpecialFolder.Fonts`) |
+| `resolvedPaletteHash` | `tests/Rendlio.Harness.Cli/OracleHashes.cs` — `name=RRGGBB` for FS-01 §6.7.2's 14 pinned `sysClr` names | `HKCU\Control Panel\Colors` |
+
+**The font-list form is not this project's and not the harness's** — `OracleHashes.FontList`
+delegates to `tools/font-profiles` and does nothing else. That project owns FS-13 §2.5 and its own
+helper says why: "One helper, so the rig runner and the profile machinery cannot compute it two
+ways." The two were briefly written twice, over family names on one side and files on the other,
+agreeing on no machine that holds more than one file per family; that is every machine, and the
+disagreement would have read as the drift the hash exists to detect.
+
+It reads the font **directory**, not `HKLM\…\Fonts`, whose value names are per-face display names
+(`Calibri Bold Italic (TrueType)`) that no other reader reproduces. Only the machine-wide directory:
+FS-13 §2.1 requires a dedicated run profile with nothing else installed in it, and naming one
+directory keeps the reading identical to `font-profiles hash-list --dir`, which takes exactly one.
 
 ## 7. Process hygiene
 
@@ -164,10 +203,17 @@ quits gracefully first, and even that is on a 15-second budget.
 
 ## 8. Testing, and the one thing that cannot be tested
 
-`tests/Rendlio.Harness.OracleRunner.Tests` drives `Program.Run` in-process with a fake rig, so
-everything in §4, §5 and §6 above is exercised on Windows and on Linux alike. One test reads the
-committed repo and asserts what an operator meets today: `spec/harness-config.yaml` pins no build,
-because FS-13 §2.1's rig is not registered, so `plan` stops and says so.
+`tests/Rendlio.Harness.OracleRunner.Tests` drives `Program.Run` in-process with a fake rig — and, for
+`rig-state`, a fake machine reader — so everything in §4, §5, §6 and §6a above is exercised on
+Windows and on Linux alike. One test reads the committed repo and asserts what an operator meets
+today: `spec/harness-config.yaml` pins no build, because FS-13 §2.1's rig is not registered, so
+`plan` stops and says so.
+
+One test returns early on Windows, deliberately: the `factory is null && !OperatingSystem.IsWindows()`
+refusal in `Export` fires only where that is false, so the Linux leg covers it. Running the real path
+on Windows would start a licensed Excel as a side effect of asserting a Linux-only branch — measured
+on the operator's box, that takes 5 s and leaves a COM server to be reaped, on every developer
+machine that has Office.
 
 **No export has ever been produced.** `ExcelOracleRig` is code-complete and has never met a licensed
 Excel: the rig is the operator's own Windows machine (§2.1), which CI does not have and no

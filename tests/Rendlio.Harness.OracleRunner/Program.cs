@@ -48,6 +48,12 @@ internal static class Program
     /// <summary>Runs the exports. Windows, licensed Excel, operator-run.</summary>
     internal const string ExportVerb = "export";
 
+    /// <summary>
+    /// Prints the machine facts <c>docs/ops/oracle-rig.md</c> §1 registers. Windows, no Excel, and
+    /// no repo — it is run at commissioning items 6 and 7, before the config pins anything.
+    /// </summary>
+    internal const string RigStateVerb = "rig-state";
+
     private static int Main(string[] args)
     {
         try
@@ -74,6 +80,7 @@ internal static class Program
     /// <param name="currentDirectory">Starting point for the repo-root walk.</param>
     /// <param name="rig">How the Excel edge is started; the real one by default.</param>
     /// <param name="clock">Where <c>exportedAtUtc</c> comes from; the system clock by default.</param>
+    /// <param name="machineState">How the machine is read; the Windows reader by default.</param>
     /// <returns>The process exit code: 0, 1 or 2.</returns>
     /// <exception cref="ArgumentNullException">Any of the first four arguments is null.</exception>
     internal static int Run(
@@ -82,7 +89,8 @@ internal static class Program
         TextWriter stderr,
         string currentDirectory,
         RigFactory? rig = null,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        MachineStateReader? machineState = null)
     {
         ArgumentNullException.ThrowIfNull(args);
         ArgumentNullException.ThrowIfNull(stdout);
@@ -91,7 +99,14 @@ internal static class Program
 
         try
         {
-            return Dispatch(args, stdout, stderr, currentDirectory, rig, clock ?? TimeProvider.System);
+            return Dispatch(
+                args,
+                stdout,
+                stderr,
+                currentDirectory,
+                rig,
+                clock ?? TimeProvider.System,
+                machineState);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
@@ -106,7 +121,8 @@ internal static class Program
         TextWriter stderr,
         string currentDirectory,
         RigFactory? rig,
-        TimeProvider clock)
+        TimeProvider clock,
+        MachineStateReader? machineState)
     {
         if (args.Contains("--help", StringComparer.Ordinal) || args.Contains("-h", StringComparer.Ordinal))
         {
@@ -121,7 +137,16 @@ internal static class Program
             return ExitInfrastructure;
         }
 
-        ExportPlan.Result planned = ExportPlan.Build(invocation!, currentDirectory);
+        // Before the plan, and that ordering is the point: rig-state is run at commissioning items 6
+        // and 7, which come BEFORE the config pins a build (item 4 records it, §2.3 copies it in).
+        // Building a plan first would answer "pins no oracle build" to the one command whose job is
+        // to produce a value that goes into that record.
+        if (string.Equals(invocation!.Verb, RigStateVerb, StringComparison.Ordinal))
+        {
+            return WriteRigState(machineState, stdout, stderr);
+        }
+
+        ExportPlan.Result planned = ExportPlan.Build(invocation, currentDirectory);
         if (planned.Plan is null)
         {
             foreach (string finding in planned.Findings)
@@ -138,11 +163,80 @@ internal static class Program
             stderr.WriteLine(finding);
         }
 
-        return invocation!.Verb switch
+        return invocation.Verb switch
         {
             PlanVerb => WritePlan(plan, planned.Refused, stdout),
             _ => Export(plan, planned.Refused, rig, clock, stdout, stderr),
         };
+    }
+
+    /// <summary>
+    /// Prints the machine facts <c>docs/ops/oracle-rig.md</c> §1 registers — the producer for the
+    /// registration side of the cross-check §7.2 step 4 performs.
+    /// </summary>
+    /// <remarks>
+    /// <para><strong>Why this verb exists.</strong> Every <c>oracle.json</c> carries
+    /// <c>fontListHash</c> and <c>resolvedPaletteHash</c>, and §7.2 step 4 has the operator compare
+    /// them to §1's rows — telling them that a disagreement means the machine changed. Without a
+    /// command that produces §1's side, the operator either hand-rolls a digest (which will disagree
+    /// for a reason that is not drift, sending them hunting a machine change that never happened) or
+    /// fills §1 by copying a sidecar afterwards, which makes the cross-check tautological. This is
+    /// the one command that cannot disagree with the sidecar by construction: it and
+    /// <see cref="ExcelOracleRig.Start"/> call the same reader.</para>
+    /// <para>Key and value, one per line, tab-separated: an operator is copying four values into a
+    /// markdown table, and a fixed-width layout would put spaces inside a hash a reader then has to
+    /// trim back out.</para>
+    /// </remarks>
+    private static int WriteRigState(
+        MachineStateReader? machineState,
+        TextWriter stdout,
+        TextWriter stderr)
+    {
+        if (machineState is null && !OperatingSystem.IsWindows())
+        {
+            stderr.WriteLine(
+                "oracle-runner " + RigStateVerb + ": the rig is a Windows machine (FS-13 §2.1); a "
+                    + "font directory and a system palette are not values another OS can answer for "
+                    + "it.");
+            return ExitInfrastructure;
+        }
+
+        MachineStateReader reader = machineState ?? WindowsReader;
+
+        RigMachineState state;
+        try
+        {
+            state = reader();
+        }
+        catch (Exception ex) when (ex is IOException
+            or UnauthorizedAccessException
+            or InvalidOperationException
+            or System.Security.SecurityException)
+        {
+            // The same refusal ExcelOracleRig.Start makes, for the same reason: a machine whose
+            // fonts or system colours cannot be read has no state to register, and a partial
+            // reading recorded as though it were whole is the failure the hashes exist to catch.
+            stderr.WriteLine(
+                "oracle-runner " + RigStateVerb + ": the rig's machine state could not be read — "
+                    + ex.Message);
+            return ExitInfrastructure;
+        }
+
+        stdout.WriteLine("machine\t" + state.Machine);
+        stdout.WriteLine("fontDirectory\t" + state.FontDirectory);
+        stdout.WriteLine("fontListHash\t" + state.FontListHash);
+        stdout.WriteLine("resolvedPaletteHash\t" + state.ResolvedPaletteHash);
+        return ExitPass;
+    }
+
+    private static RigMachineState WindowsReader()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            throw new InvalidOperationException("not a Windows machine (FS-13 §2.1)");
+        }
+
+        return WindowsMachineState.Read();
     }
 
     private static int WritePlan(ExportPlan plan, int refused, TextWriter stdout)
@@ -213,7 +307,7 @@ internal static class Program
 
             stdout.WriteLine(
                 plan.BaselineDirectory + ": " + Count(result.Exported.Count) + " exported, "
-                    + Count(result.Failed.Count) + " failed, on " + rig.State.Machine + ".");
+                    + Count(result.Failed.Count) + " failed, on " + rig.State.MachineName + ".");
 
             return result.Failed.Count > 0 || refused > 0 ? ExitGateFailure : ExitPass;
         }
@@ -246,8 +340,14 @@ internal static class Program
         writer.WriteLine(
             "      Export them through desktop Excel with the FS-13 §2.2 pinned settings. Windows,");
         writer.WriteLine("      a licensed Excel and an interactive session only (FS-13 §2.1).");
+        writer.WriteLine("  oracle-runner " + RigStateVerb);
+        writer.WriteLine(
+            "      Print this machine's name, font directory and the two hashes every oracle.json");
+        writer.WriteLine(
+            "      carries — the values docs/ops/oracle-rig.md §1 registers. Windows, no Excel, and");
+        writer.WriteLine("      no repo: it is run before the config pins a build.");
         writer.WriteLine();
-        writer.WriteLine("Options, both verbs:");
+        writer.WriteLine("Options, " + PlanVerb + " and " + ExportVerb + " only:");
         writer.WriteLine(
             "  " + RunnerCommandLine.BuildOption + " <b>       the <build>-<channelCode> of FS-13 §2.3;"
                 + " default the config pin");

@@ -45,8 +45,9 @@ buy or assign. What has to be written down is what identifies a baseline.
 | Desktop theme | | Must read `Windows 11 light, AppsUseLightTheme = 1, high contrast off`. See §2, rule 8 — this is the other half of the `sysClr` pin and it is as load-bearing as the Windows version. |
 | Excel build + channel | | Format is FS-13 §2.3's `<build>-<channelCode>`, e.g. `16.0.19029.20144-MEC`. This names the baseline tree `oracle/<build>-<channelCode>/`, and scoring against any other build is **HRN003**. |
 | Update channel, in full | | The channel name spelled out beside its code, so the code is legible without a lookup. See §5 for how the channel is chosen. |
-| Font-list hash | | FS-13 §2.5 hashes the installed font list into each `oracle.json`. The oracle is always desktop Excel with the stock Microsoft font set; the hash is what makes a font install a detectable event rather than a silent re-baseline. |
-| Resolved system palette hash | | The 14 `sysClr` values as the live OS resolves them, hashed. Recorded by the export runner (FS-13 §2.1, §2.2); this row is where the registered value lives so a sidecar has something to disagree with. |
+| Font directory | | Which directory the row below was taken over — the `fontDirectory` line of `oracle-runner rig-state`. Normally `C:\WINDOWS\Fonts`. A hash with no directory beside it cannot be re-taken. |
+| Font-list hash | | FS-13 §2.5 hashes the installed font list into each `oracle.json`. The oracle is always desktop Excel with the stock Microsoft font set; the hash is what makes a font install a detectable event rather than a silent re-baseline. **Filled from `oracle-runner rig-state`, never by hand** — §3 item 6. |
+| Resolved system palette hash | | The 14 `sysClr` values as the live OS resolves them, hashed. Recorded by the export runner (FS-13 §2.1, §2.2); this row is where the registered value lives so a sidecar has something to disagree with. **Filled from the same `rig-state` output** — §3 item 7. |
 | Office display languages / proofing packs | | The locales the rig can export under. See §3, item 5. |
 | Operator | | The person accountable for the machine. A name, not contact details — nothing here needs more. |
 | Registered on | | ISO date. |
@@ -114,8 +115,17 @@ Work top to bottom. Nothing below may be ticked from memory or from another mach
       and RE-34 carries it. A missing pack is a commissioning blocker, not a run-time fallback: an
       export attempted under a locale Excel cannot display is not a CJK reading, it is a reading of
       whatever Excel substituted.
-- [ ] **6. Font list captured and hashed** (FS-13 §2.5), recorded in §1.
-- [ ] **7. Resolved system palette captured and hashed**, recorded in §1.
+- [ ] **6. Font list captured and hashed** (FS-13 §2.5), recorded in §1. Run
+      `dotnet run --project tests/Rendlio.Harness.OracleRunner -- rig-state` and copy the
+      `fontListHash` line. **Do not compute this by hand or with another tool.** §7.2 step 4 has you
+      compare this value against the one in a sidecar and treat a disagreement as a machine change;
+      a digest taken any other way disagrees for a reason that is not a machine change, and sends
+      you hunting one that never happened. `rig-state` needs no Excel and no pinned build, which is
+      why it can run at this point in the list.
+- [ ] **7. Resolved system palette captured and hashed**, recorded in §1 — the
+      `resolvedPaletteHash` line of the same `rig-state` output, and the same rule about not
+      computing it another way. Record the `machine` and `fontDirectory` lines in §1 too: they say
+      which machine and which directory the two digests were taken on.
 - [ ] **8. Registration record (§1) filled in and committed.**
 - [ ] **9. OPEN-8 soak run** (§4) — 72 hours, results recorded in §4.4.
 - [ ] **10. Channel pin decided and recorded** (§5).
@@ -296,11 +306,17 @@ beside it describes the machine §1 registers. **No result below may be filled i
 ### 7.1 Preconditions
 
 - §3 items 1–8 complete and §1 filled in and committed. In particular items 4, 6 and 7: this step is
-  what turns those three values from typed-in numbers into numbers a sidecar agrees with.
+  what turns those three values from typed-in numbers into numbers a sidecar agrees with — and items
+  6 and 7 must have been filled from `oracle-runner rig-state`, or step 4 below compares two
+  measurements rather than one machine against itself.
+- A corpus root with at least one `public/<id>/workbook.xlsx` in it (FS-13 §1.2), and **every entry
+  filed under the tier its id names**. `harness validate` is the check for that; the runner refuses a
+  `CNF-` id under `public/` outright (HRN008), so a misfiled entry stops the smoke rather than
+  exporting a permissioned file into the public tree.
 - `spec/harness-config.yaml` pins the build and channel from §1, in `<build>-<channelCode>` form
   (FS-13 §2.3). Until it does, both commands below stop with "pins no oracle build" and say so.
-- A corpus root with at least one `public/<id>/workbook.xlsx` in it (FS-13 §1.2). One file is enough
-  and one file is the point — a smoke that exported a hundred would bury the reading.
+  One file is enough and one file is the point — a smoke that exported a hundred would bury the
+  reading.
 - Nothing else running in the run profile, per §2. An export races anything that steals focus.
 
 ### 7.2 Procedure
@@ -344,6 +360,14 @@ beside it describes the machine §1 registers. **No result below may be filled i
    filled in, or §1 was filled in from somewhere that is not this machine. Resolve which before
    exporting anything else — a corpus exported under a drifted font list or a drifted theme is a
    corpus that has to be exported again.
+
+   **This comparison is only meaningful because both sides come from the same reader.** §1's two
+   hash rows are filled from `oracle-runner rig-state` (§3 items 6 and 7) and the sidecar's are
+   written by the export path, and those two call the same code over the same directory and the same
+   registry. If §1 was filled by hand, or with another tool, or by copying an earlier sidecar, this
+   step tells you nothing: the first two disagree for a reason that is not drift, and the third
+   agrees by construction. Re-run `rig-state` and re-fill §1 before reading anything into a
+   mismatch.
 
 5. **Re-run `export`.** It must report nothing to export: the backlog now sees a complete oracle.
    That is what makes an interrupted overnight run resumable rather than restartable, and it is one

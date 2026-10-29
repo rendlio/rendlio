@@ -1,5 +1,3 @@
-using System.Globalization;
-
 namespace Rendlio.Harness.Cli.Tests;
 
 /// <summary>
@@ -206,35 +204,4 @@ public sealed class OracleBaselineTests
                     TestCorpus.RepoRoot,
                     RepoLocator.ConfigRelativePath.Replace('/', Path.DirectorySeparatorChar)))
             .Replace("\r\n", "\n", StringComparison.Ordinal);
-
-    /// <summary>
-    /// A throwaway directory. The name carries a GUID because <c>/tmp</c> is shared between several
-    /// runs and several test hosts at once.
-    /// </summary>
-    private sealed class TempDirectory : IDisposable
-    {
-        internal TempDirectory()
-        {
-            Path = System.IO.Path.Combine(
-                System.IO.Path.GetTempPath(),
-                "orb-" + Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture));
-            Directory.CreateDirectory(Path);
-        }
-
-        internal string Path { get; }
-
-        public void Dispose()
-        {
-            try
-            {
-                Directory.Delete(Path, recursive: true);
-            }
-            catch (IOException)
-            {
-            }
-            catch (UnauthorizedAccessException)
-            {
-            }
-        }
-    }
 }
