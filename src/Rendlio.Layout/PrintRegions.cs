@@ -149,9 +149,9 @@ internal static class PrintRegions
             // two states the sheet is in is PrintNames' to say — FS-01 §4.6 carries the flag for
             // exactly this — and only the {ref} hole is read back off the name list, because
             // PrintNames carries the areas a name produced and not the text they came from.
-            report.Warn(
+            Warn(
+                report,
                 LayoutWarnings.InvalidPrintArea,
-                WarningSeverity.Warn,
                 [DeclaredPrintAreaText(definedNames, sheet.Index)],
                 ReportLocation.ForSheet(sheet.Name));
 
@@ -234,9 +234,9 @@ internal static class PrintRegions
         if (bounds is not { } used)
         {
             // "No significant cells → the sheet emits zero pages, sheets[].printed=false, W3021."
-            report.Warn(
+            Warn(
+                report,
                 LayoutWarnings.SheetHasNoPrintableContent,
-                WarningSeverity.Info,
                 [sheet.Name],
                 ReportLocation.ForSheet(sheet.Name));
             report.Add(
@@ -350,12 +350,32 @@ internal static class PrintRegions
         // model as text (FS-01 §4.3). "Whitespace-only counts", so the test is for characters and
         // not for content: only text with no characters at all fails it, which is what an empty
         // `<t/>` and a shared-string entry of "" are — OPEN-22 above.
-        CellValue.Text text => text.Value.Runs.Any(static run => run.Text.Length > 0),
+        CellValue.Text text => HasCharacters(text.Value.Runs),
 
         // Blank — an empty `c` element, a shared-string index out of range (W1017), or a formula
         // whose cached value is missing (§4.5 rule 3). (b) may still make the cell significant.
         _ => false,
     };
+
+    /// <summary>Whether any run carries a character.</summary>
+    /// <remarks>
+    /// Indexed rather than <see cref="Enumerable.Any{TSource}(IEnumerable{TSource}, Func{TSource, bool})"/>
+    /// or <c>foreach</c>, both of which ask an <see cref="IReadOnlyList{T}"/> for an enumerator and
+    /// so allocate once per text cell. This is the pass FS-12 §5 sizes at a million cells, and
+    /// <see cref="RichText.Runs"/> is an interface, so there is no struct enumerator to be had.
+    /// </remarks>
+    private static bool HasCharacters(IReadOnlyList<RichRun> runs)
+    {
+        for (int index = 0; index < runs.Count; index++)
+        {
+            if (runs[index].Text.Length > 0)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// §4.2(b): "its cell-level <c>@s</c> style resolves to fill patternType ≠ none, or any of its
@@ -520,4 +540,24 @@ internal static class PrintRegions
 
         return low;
     }
+
+    /// <summary>Raises a W3xxx at the severity FS-03's own table assigns it.</summary>
+    /// <remarks>
+    /// Deliberately the same helper <c>PageSetupResolver</c> carries, for the reason
+    /// <see cref="LayoutWarnings"/> states on the row type itself: FS-03's table owns the severity
+    /// column, so a <see cref="WarningSeverity"/> spelled beside a <see cref="ReportBuilder.Warn"/>
+    /// call would be a second, unversioned copy of it. Copied rather than shared because the
+    /// sibling's is private to the other §5 emitter, and widening it into assembly surface to save
+    /// eight lines would be a change to another child's file for no behavioural gain.
+    /// </remarks>
+    /// <param name="report">The run accumulator.</param>
+    /// <param name="code">The code.</param>
+    /// <param name="messageArgs">The template's arguments, in FS order.</param>
+    /// <param name="location">The sheet.</param>
+    private static void Warn(
+        ReportBuilder report,
+        string code,
+        IReadOnlyList<object?> messageArgs,
+        ReportLocation location) =>
+        report.Warn(code, LayoutWarnings.Severity(code), messageArgs, location);
 }

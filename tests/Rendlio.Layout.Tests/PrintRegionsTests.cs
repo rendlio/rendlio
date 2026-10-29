@@ -220,6 +220,14 @@ public sealed class PrintRegionsTests
         warning.Severity.ShouldBe(WarningSeverity.Info);
         warning.Message.ShouldBe("Sheet 'Empty' has no printable content; skipped");
         warning.Location.ShouldBe(ReportLocation.ForSheet("Empty"));
+
+        // The occurrence this arm records, and the only case that can pin it: §4.2 ran and its
+        // answer was "nothing", which is `rendered` at the sheet rather than at a rectangle there
+        // is none of. Every other assertion naming F_LAY_UsedRange sits on a sheet that prints, so
+        // without this one the entry could be dropped or doubled with the suite still green.
+        FeatureEntry entry = report.Feature(Features.F_LAY_UsedRange, FeatureStatus.Rendered).ShouldNotBeNull();
+        entry.Count.ShouldBe(1);
+        entry.Locations.ShouldBe([ReportLocation.ForSheet("Empty")]);
     }
 
     [Fact]
