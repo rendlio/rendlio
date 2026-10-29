@@ -1,0 +1,398 @@
+using System.Globalization;
+using System.Text;
+
+namespace Rendlio.Harness.Cli.Tests;
+
+/// <summary>
+/// <c>harness oracle-export</c> — FS-13 §7's row, which is §2.2's export queue.
+/// </summary>
+/// <remarks>
+/// <para><strong>The verb builds the queue; it does not start Excel.</strong> §7's cell reads "drive
+/// the rig runner", and this project cannot drive anything: it is held to no <c>Process.Start</c> and
+/// no clock so that two runs over one corpus write identical bytes, and the rig is a licensed Windows
+/// machine with an interactive desktop session (§2.1). The half that IS a pure function of the corpus
+/// and the pin is here; <c>oracle-runner export</c> does the rest, and the last line of stdout names
+/// it. The deviation is stated in the README rather than papered over.</para>
+/// <para>A temp repo rather than the committed one for everything except the last test: the
+/// committed <c>spec/harness-config.yaml</c> pins no oracle build, because FS-13 §2.1's rig is not
+/// registered.</para>
+/// </remarks>
+public sealed class OracleExportTests
+{
+    [Fact]
+    public void The_queue_is_every_entry_with_no_oracle_under_the_pinned_build()
+    {
+        using var repo = new TestOracleRepo();
+        repo.WithEntry("public", "PUB-0001")
+            .WithEntry("public", "PUB-0002")
+            .WithEntry("public", "PUB-0003")
+            .WithOracle("PUB-0002");
+
+        ToolRun run = repo.Export();
+
+        run.ExitCode.ShouldBe(0);
+        run.Codes.ShouldBe(["HRN002", "HRN002"]);
+        run.StderrLines.ShouldContain(
+            "HRN002: Oracle baseline missing for PUB-0001 under build 16.0.19029.20144-MEC; queued");
+        run.Stdout.ShouldContain("2 of 3 corpus entries have no oracle under 16.0.19029.20144-MEC.");
+        run.Stdout.ShouldContain("public/PUB-0001 — no PUB-0001.pdf in 16.0.19029.20144-MEC");
+        run.Stdout.ShouldNotContain("public/PUB-0002 —");
+    }
+
+    [Fact]
+    public void A_full_backlog_is_reported_rather_than_failed()
+    {
+        // HRN002 is warn-severity in FS-13's table, and the table is the contract: a corpus with no
+        // oracles yet is the normal state before the rig is commissioned, not a gate failure.
+        using var repo = new TestOracleRepo();
+        repo.WithEntry("public", "PUB-0001");
+
+        ToolRun run = repo.Export();
+
+        run.ExitCode.ShouldBe(0);
+        run.Codes.ShouldBe(["HRN002"]);
+    }
+
+    [Fact]
+    public void An_exported_corpus_has_an_empty_queue_and_says_so()
+    {
+        using var repo = new TestOracleRepo();
+        repo.WithEntry("public", "PUB-0001").WithOracle("PUB-0001");
+
+        ToolRun run = repo.Export();
+
+        run.ExitCode.ShouldBe(0);
+        run.Codes.ShouldBeEmpty();
+        run.Stdout.ShouldContain("0 of 1 corpus entry have no oracle");
+        run.Stdout.ShouldContain("Nothing to export.");
+    }
+
+    [Fact]
+    public void The_queue_names_the_runner_invocation_rather_than_starting_one()
+    {
+        // The stated deviation, asserted: §7 says "drive the rig runner" and this verb names it.
+        // Without the sentence an operator reads an empty-looking success and waits for exports
+        // that were never going to happen.
+        using var repo = new TestOracleRepo();
+        repo.WithEntry("public", "PUB-0001");
+
+        ToolRun run = repo.Export();
+
+        run.Stdout.ShouldContain("oracle-runner export --build 16.0.19029.20144-MEC");
+        run.Stdout.ShouldContain("never starts Excel");
+    }
+
+    [Theory]
+    [InlineData("no-pdf")]
+    [InlineData("no-sidecar")]
+    [InlineData("unreadable-sidecar")]
+    [InlineData("wrong-id")]
+    [InlineData("wrong-build")]
+    public void Half_an_export_is_queued_again_rather_than_counted_as_a_baseline(string damage)
+    {
+        // FS-13 §2.2 rule 3 makes the sidecar part of the export, and §2.3 keys the baseline on the
+        // build it records. A PDF whose sidecar will not parse cannot be tied to a build, so it is
+        // not something a score may be measured against — and re-exporting it costs one file, while
+        // publishing a fidelity number against an unattributable one costs the number.
+        using var repo = new TestOracleRepo();
+        repo.WithEntry("public", "PUB-0001").WithOracle("PUB-0001");
+        repo.Damage("PUB-0001", damage);
+
+        ToolRun run = repo.Export();
+
+        run.Codes.ShouldBe(["HRN002"], damage);
+        run.Stdout.ShouldContain("1 of 1 corpus entry have no oracle");
+    }
+
+    [Fact]
+    public void A_confidential_entry_is_HRN008_and_fails_the_run()
+    {
+        // FS-13 §1.2 puts the oracle tree in blob container corpus-public; §1.6 says any harness
+        // invocation that would copy a CNF- file outside the confidential paths aborts with HRN008.
+        // Queuing one would be an instruction to write real Excel output derived from a permissioned
+        // user file into the public container. FS-13 states no confidential oracle tree —
+        // OPEN-16 — and until it does, refusing is the only behaviour that cannot cause the incident.
+        using var repo = new TestOracleRepo();
+        repo.WithEntry("public", "PUB-0001").WithEntry("confidential", "CNF-0001");
+
+        ToolRun run = repo.Export();
+
+        run.ExitCode.ShouldBe(1);
+        run.Codes.ShouldBe(["HRN002", "HRN008"]);
+        run.StderrLines.ShouldContain(
+            "HRN008: Confidential file CNF-0001 referenced outside confidential runner paths");
+        run.Stdout.ShouldNotContain("CNF-0001");
+    }
+
+    [Fact]
+    public void A_build_other_than_the_pinned_one_is_HRN003()
+    {
+        using var repo = new TestOracleRepo();
+        repo.WithEntry("public", "PUB-0001");
+
+        ToolRun run = repo.Export("--build", "16.0.20228.20190-MEC");
+
+        run.ExitCode.ShouldBe(1);
+        run.StderrLines.ShouldBe(
+            ["HRN003: Excel build 16.0.20228.20190-MEC does not match pinned baseline 16.0.19029.20144-MEC"]);
+        run.Stdout.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void The_pinned_build_may_be_named_explicitly()
+    {
+        using var repo = new TestOracleRepo();
+        repo.WithEntry("public", "PUB-0001").WithOracle("PUB-0001");
+
+        ToolRun run = repo.Export("--build", "16.0.19029.20144-MEC");
+
+        run.ExitCode.ShouldBe(0);
+        run.Codes.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("16.0.19029.20144")]
+    [InlineData("MEC")]
+    [InlineData("16.0.19029.20144-MEC-x")]
+    public void A_build_that_is_not_a_build_and_channel_pair_is_an_infrastructure_error(string build)
+    {
+        using var repo = new TestOracleRepo();
+        repo.WithEntry("public", "PUB-0001");
+
+        ToolRun run = repo.Export("--build", build);
+
+        run.ExitCode.ShouldBe(2);
+        run.Stderr.ShouldContain("<build>-<channelCode>");
+    }
+
+    [Fact]
+    public void An_unpinned_config_is_an_infrastructure_error_and_not_HRN003()
+    {
+        // HRN003's template names the baseline a run does not match, and an unregistered rig has
+        // none. FS-13 §4.2: everything upstream of the corpus having spoken is a 2.
+        using var repo = new TestOracleRepo(build: null, channel: null);
+        repo.WithEntry("public", "PUB-0001");
+
+        ToolRun run = repo.Export();
+
+        run.ExitCode.ShouldBe(2);
+        run.Codes.ShouldBeEmpty();
+        run.Stderr.ShouldContain("pins no oracle build");
+        run.Stderr.ShouldContain("docs/ops/oracle-rig.md");
+    }
+
+    [Fact]
+    public void An_empty_corpus_tree_is_an_infrastructure_error_and_never_a_clean_pass()
+    {
+        // The same rule `validate` follows and tools/test-gate exists for: a run that looked at
+        // nothing must not print the line a fully-exported corpus prints.
+        using var repo = new TestOracleRepo();
+        Directory.CreateDirectory(Path.Combine(repo.CorpusRoot, "public"));
+
+        ToolRun run = repo.Export();
+
+        run.ExitCode.ShouldBe(2);
+        run.Stderr.ShouldContain("no export queue could be built");
+    }
+
+    [Fact]
+    public void A_missing_corpus_is_an_infrastructure_error()
+    {
+        using var repo = new TestOracleRepo();
+
+        ToolRun run = repo.Export();
+
+        run.ExitCode.ShouldBe(2);
+        run.Stderr.ShouldContain("no corpus at");
+    }
+
+    [Fact]
+    public void An_oracle_root_that_does_not_exist_yet_queues_everything()
+    {
+        // The oracle tree is git-ignored working storage the runner creates. Before the first export
+        // there is no directory at all, and that is a full backlog rather than a configuration
+        // problem.
+        using var repo = new TestOracleRepo();
+        repo.WithEntry("public", "PUB-0001");
+        Directory.Exists(repo.OracleRoot).ShouldBeFalse();
+
+        ToolRun run = repo.Export();
+
+        run.ExitCode.ShouldBe(0);
+        run.Codes.ShouldBe(["HRN002"]);
+    }
+
+    [Fact]
+    public void The_verb_is_implemented_and_routes_to_the_queue()
+    {
+        Verbs.Find("oracle-export")!.Implemented.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void The_committed_repo_pins_no_build_today_so_the_verb_says_so()
+    {
+        // The one test here that reads the real repo, and the message an operator meets today.
+        // When the rig IS registered this changes to assert a queue.
+        ToolRun run = TestCorpus.Run("oracle-export", "--repo-root", TestCorpus.RepoRoot);
+
+        run.ExitCode.ShouldBe(2);
+        run.Stderr.ShouldContain("pins no oracle build");
+    }
+}
+
+/// <summary>
+/// A throwaway repo whose <c>spec/harness-config.yaml</c> pins an oracle build, plus a corpus and an
+/// oracle tree in the FS-13 §1.2 shape.
+/// </summary>
+/// <remarks>
+/// <see cref="TestCorpus"/> runs against the REAL repo, which is right for <c>validate</c> — those
+/// tests exercise the committed pins. It cannot serve <c>oracle-export</c>, because the committed
+/// config deliberately pins nothing (FS-13 §2.1: the rig is not registered), and every queue
+/// assertion needs a build to key a tree on.
+/// </remarks>
+internal sealed class TestOracleRepo : IDisposable
+{
+    internal const string PinnedBuild = "16.0.19029.20144";
+    internal const string PinnedChannel = "MEC";
+
+    private const string ConfigTemplate = """
+        version: 1
+        oracle:
+          build: {BUILD}
+          channel: {CHANNEL}
+        fontProfiles:
+          - ms-fonts
+          - ofl-only
+        paths:
+          corpus: corpus
+          oracle: oracle
+          runs: runs
+        referenceDate: 2000-01-01
+        rubric:
+          version: 1.0.0
+          signedDate: null
+        """;
+
+    private const string Hash =
+        "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+    internal TestOracleRepo(string? build = PinnedBuild, string? channel = PinnedChannel)
+    {
+        Root = Path.Combine(
+            Path.GetTempPath(),
+            "hox-" + Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture));
+        Directory.CreateDirectory(Path.Combine(Root, "spec"));
+        Write(Path.Combine(Root, "rendlio.sln"), "Microsoft Visual Studio Solution File\n");
+        Write(
+            Path.Combine(Root, "spec", "harness-config.yaml"),
+            ConfigTemplate
+                    .Replace("{BUILD}", build ?? "null", StringComparison.Ordinal)
+                    .Replace("{CHANNEL}", channel ?? "null", StringComparison.Ordinal)
+                + "\n");
+    }
+
+    internal string Root { get; }
+
+    internal string CorpusRoot => Path.Combine(Root, "corpus");
+
+    internal string OracleRoot => Path.Combine(Root, "oracle");
+
+    internal string Tree => Path.Combine(OracleRoot, PinnedBuild + "-" + PinnedChannel);
+
+    /// <summary>Writes one corpus entry. No sidecar: <c>oracle-export</c> does not read one.</summary>
+    /// <param name="tier"><c>public</c> or <c>confidential</c>.</param>
+    /// <param name="id">The corpus id, which FS-13 §1.1 makes the directory name.</param>
+    /// <returns>This, so calls chain.</returns>
+    internal TestOracleRepo WithEntry(string tier, string id)
+    {
+        string directory = Path.Combine(CorpusRoot, tier, id);
+        Directory.CreateDirectory(directory);
+        File.WriteAllBytes(
+            Path.Combine(directory, "workbook.xlsx"),
+            Encoding.UTF8.GetBytes("workbook bytes for " + id));
+        return this;
+    }
+
+    /// <summary>Writes a complete oracle for an id under the pinned build.</summary>
+    /// <param name="id">The corpus id.</param>
+    /// <returns>This, so calls chain.</returns>
+    internal TestOracleRepo WithOracle(string id)
+    {
+        Directory.CreateDirectory(Tree);
+        File.WriteAllBytes(Path.Combine(Tree, id + ".pdf"), Encoding.UTF8.GetBytes("%PDF-1.7 " + id));
+        Write(Path.Combine(Tree, id + ".oracle.json"), Record(id, PinnedBuild).ToJson());
+        return this;
+    }
+
+    /// <summary>Breaks one half of an existing oracle, in one of the ways a run can find it.</summary>
+    /// <param name="id">The corpus id.</param>
+    /// <param name="damage">Which half, and how.</param>
+    /// <returns>This, so calls chain.</returns>
+    internal TestOracleRepo Damage(string id, string damage)
+    {
+        string pdf = Path.Combine(Tree, id + ".pdf");
+        string sidecar = Path.Combine(Tree, id + ".oracle.json");
+
+        switch (damage)
+        {
+            case "no-pdf":
+                File.Delete(pdf);
+                break;
+
+            case "no-sidecar":
+                File.Delete(sidecar);
+                break;
+
+            case "unreadable-sidecar":
+                Write(sidecar, "{ this is not json");
+                break;
+
+            case "wrong-id":
+                Write(sidecar, Record("PUB-9999", PinnedBuild).ToJson());
+                break;
+
+            default:
+                Write(sidecar, Record(id, "16.0.20228.20190").ToJson());
+                break;
+        }
+
+        return this;
+    }
+
+    /// <summary>Runs <c>harness oracle-export</c> over this repo.</summary>
+    /// <param name="args">Extra arguments after the verb.</param>
+    /// <returns>The exit code and the bytes.</returns>
+    internal ToolRun Export(params string[] args) =>
+        TestCorpus.Run(["oracle-export", .. args, "--repo-root", Root]);
+
+    public void Dispose()
+    {
+        try
+        {
+            Directory.Delete(Root, recursive: true);
+        }
+        catch (IOException)
+        {
+        }
+        catch (UnauthorizedAccessException)
+        {
+        }
+    }
+
+    private static OracleRecord Record(string id, string build) => new(
+        id,
+        Hash,
+        build,
+        PinnedChannel,
+        new DateTimeOffset(2026, 8, 29, 10, 0, 0, TimeSpan.Zero),
+        "RIG-01",
+        Hash,
+        Hash,
+        Hash);
+
+    private static void Write(string path, string text) =>
+        File.WriteAllBytes(
+            path,
+            new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)
+                .GetBytes(text.Replace("\r\n", "\n", StringComparison.Ordinal)));
+}

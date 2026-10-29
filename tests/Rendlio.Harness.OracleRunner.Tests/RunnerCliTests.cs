@@ -1,0 +1,349 @@
+using Rendlio.Harness.Cli;
+
+namespace Rendlio.Harness.OracleRunner.Tests;
+
+/// <summary>
+/// <c>oracle-runner &lt;verb&gt;</c> end to end, in-process, over a temp repo and a fake rig.
+/// </summary>
+/// <remarks>
+/// The exit ladder under test is FS-13 §4.2's — 0 pass, 1 gate failure, 2 infrastructure error — and
+/// not the engine's of FS-10 §4, which collides with it on both non-zero codes with different
+/// meanings. A workflow reading a 2 here as "unsupported content" would treat a missing corpus as a
+/// fidelity result.
+/// </remarks>
+public sealed class RunnerCliTests
+{
+    /// <summary>
+    /// A rig factory that refuses to produce a rig. Every path that must not start Excel is asserted
+    /// with this one: had it been a working fake, "the rig was never started" would have had to be
+    /// checked by reading the fake's call log afterwards, and a path that started one would fail on
+    /// the log rather than at the moment it did the thing.
+    /// </summary>
+    private static readonly RigFactory UnusedRig = (OracleBaseline pin, out string? failure) =>
+    {
+        failure = "oracle-runner: this invocation must not start a rig at all.";
+        return null;
+    };
+
+    [Fact]
+    public void Plan_lists_the_files_with_no_oracle_under_the_pinned_build()
+    {
+        using var repo = new TestRepo();
+        repo.WithEntry("public", "PUB-0001").WithEntry("public", "PUB-0002").WithOracle("PUB-0001");
+
+        RunnerRun run = repo.Run(UnusedRig, null, "plan");
+
+        run.ExitCode.ShouldBe(Program.ExitPass);
+        run.Stdout.ShouldContain("1 file to export of 2 files in the corpus.");
+        run.Stdout.ShouldContain("public/PUB-0002 -> PUB-0002.pdf");
+        run.Stdout.ShouldNotContain("PUB-0001 ->");
+    }
+
+    [Fact]
+    public void Plan_never_starts_a_rig_so_it_needs_no_excel_and_no_windows()
+    {
+        // ADR-013's scope limit, asserted rather than asserted about: "Any project carrying [the COM
+        // path] keeps a non-Excel verb that builds and runs everywhere, as tools/fixture-verdicts
+        // check does." UnusedRig cannot produce a rig, so a `plan` that tried would exit 2 here —
+        // and this test runs on the Linux leg, where there is no Excel to fall back on.
+        using var repo = new TestRepo();
+        repo.WithEntry("public", "PUB-0001");
+
+        RunnerRun run = repo.Run(UnusedRig, null, "plan");
+
+        run.ExitCode.ShouldBe(Program.ExitPass);
+        run.Stderr.ShouldNotContain("must not start a rig");
+    }
+
+    [Fact]
+    public void Export_writes_a_pdf_and_a_sidecar_for_every_queued_file()
+    {
+        using var repo = new TestRepo();
+        repo.WithEntry("public", "PUB-0001").WithEntry("public", "PUB-0002");
+
+        using var rig = new FakeRig(TestRepo.State, ScriptedAttempt.Exported, ScriptedAttempt.Exported);
+        RunnerRun run = repo.Run(Rig(rig), null, "export");
+
+        run.ExitCode.ShouldBe(Program.ExitPass);
+        run.Stdout.ShouldContain("2 files exported, 0 files failed, on RIG-01.");
+        File.Exists(Path.Combine(repo.Tree, "PUB-0001.oracle.json")).ShouldBeTrue();
+        File.Exists(Path.Combine(repo.Tree, "PUB-0002.pdf")).ShouldBeTrue();
+
+        // The rig is reaped whatever happened: an Excel left holding a workbook handle blocks the
+        // next run, and in a git worktree blocks the worktree being removed at all.
+        rig.Calls[^1].ShouldBe("dispose");
+    }
+
+    [Fact]
+    public void Export_re_running_after_a_clean_pass_has_nothing_left_to_do()
+    {
+        // The backlog is what makes an interrupted overnight run resumable, which is the property
+        // §2.4's re-baseline procedure leans on: a full-corpus re-export that dies at file 300 is
+        // resumed rather than restarted.
+        using var repo = new TestRepo();
+        repo.WithEntry("public", "PUB-0001");
+
+        using (var first = new FakeRig(TestRepo.State, ScriptedAttempt.Exported))
+        {
+            repo.Run(Rig(first), null, "export").ExitCode.ShouldBe(Program.ExitPass);
+        }
+
+        // A rig that cannot start: an empty queue must not reach the factory at all.
+        RunnerRun run = repo.Run(UnusedRig, null, "export");
+
+        run.ExitCode.ShouldBe(Program.ExitPass);
+        run.Stdout.ShouldContain("nothing to export");
+    }
+
+    [Fact]
+    public void A_failed_export_is_HRN001_and_a_gate_failure()
+    {
+        using var repo = new TestRepo();
+        repo.WithEntry("public", "PUB-0001").WithEntry("public", "PUB-0002");
+
+        using var rig = new FakeRig(
+            TestRepo.State,
+            ScriptedAttempt.Failed("refused"),
+            ScriptedAttempt.Exported);
+        RunnerRun run = repo.Run(Rig(rig), null, "export");
+
+        run.ExitCode.ShouldBe(Program.ExitGateFailure);
+        run.Codes.ShouldBe(["HRN001"]);
+        run.Stdout.ShouldContain("1 file exported, 1 file failed");
+    }
+
+    [Fact]
+    public void A_confidential_entry_is_HRN008_and_is_never_queued()
+    {
+        // FS-13 §1.2 puts the oracle tree in blob container corpus-public and §1.6 says any
+        // invocation that would copy a CNF- file outside the confidential paths aborts with HRN008.
+        // Queuing one would instruct the rig to write real Excel output derived from a permissioned
+        // user file into the public container.
+        using var repo = new TestRepo();
+        repo.WithEntry("public", "PUB-0001").WithEntry("confidential", "CNF-0001");
+
+        using var rig = new FakeRig(TestRepo.State, ScriptedAttempt.Exported);
+        RunnerRun run = repo.Run(Rig(rig), null, "export");
+
+        run.ExitCode.ShouldBe(Program.ExitGateFailure);
+        run.Codes.ShouldBe(["HRN008"]);
+        rig.Calls.ShouldBe(["export PUB-0001", "dispose"]);
+        File.Exists(Path.Combine(repo.Tree, "CNF-0001.pdf")).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Plan_also_fails_on_a_confidential_entry_rather_than_quietly_omitting_it()
+    {
+        using var repo = new TestRepo();
+        repo.WithEntry("confidential", "CNF-0001");
+
+        RunnerRun run = repo.Run(UnusedRig, null, "plan");
+
+        run.ExitCode.ShouldBe(Program.ExitGateFailure);
+        run.Codes.ShouldBe(["HRN008"]);
+    }
+
+    [Fact]
+    public void A_build_other_than_the_pinned_one_is_HRN003_before_anything_is_opened()
+    {
+        // §2.3: the config pins exactly one current build and scoring against any other is HRN003.
+        // Checked before Excel is started, because starting it holds an interactive session and has
+        // to be reaped — every reason an invocation cannot proceed is worth finding for free. The
+        // rig factory below would fail the run if it were reached.
+        using var repo = new TestRepo();
+        repo.WithEntry("public", "PUB-0001");
+
+        RunnerRun run = repo.Run(UnusedRig, null, "export", "--build", "16.0.20228.20190-MEC");
+
+        run.ExitCode.ShouldBe(Program.ExitGateFailure);
+        run.StderrLines.ShouldBe(
+            ["HRN003: Excel build 16.0.20228.20190-MEC does not match pinned baseline 16.0.19029.20144-MEC"]);
+    }
+
+    [Fact]
+    public void The_pinned_build_may_be_named_explicitly()
+    {
+        using var repo = new TestRepo();
+        repo.WithEntry("public", "PUB-0001");
+
+        RunnerRun run = repo.Run(UnusedRig, null, "plan", "--build", "16.0.19029.20144-MEC");
+
+        run.ExitCode.ShouldBe(Program.ExitPass);
+        run.Codes.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void An_unpinned_config_is_an_infrastructure_error_and_not_HRN003()
+    {
+        // HRN003's template names the baseline the run does not match, and an unregistered rig has
+        // none. FS-13 §4.2 puts everything upstream of the corpus having spoken at exit 2.
+        using var repo = new TestRepo(build: null, channel: null);
+        repo.WithEntry("public", "PUB-0001");
+
+        RunnerRun run = repo.Run(UnusedRig, null, "plan");
+
+        run.ExitCode.ShouldBe(Program.ExitInfrastructure);
+        run.Codes.ShouldBeEmpty();
+        run.Stderr.ShouldContain("pins no oracle build");
+        run.Stderr.ShouldContain("docs/ops/oracle-rig.md");
+    }
+
+    [Fact]
+    public void The_committed_repo_pins_no_build_today_so_the_runner_says_so()
+    {
+        // The one test here that reads the real repo. spec/harness-config.yaml deliberately pins
+        // nothing because FS-13 §2.1's rig is not registered, and this is the message an operator
+        // actually meets today. When the rig IS registered this test changes to assert a queue.
+        using var stdout = new StringWriter();
+        using var stderr = new StringWriter();
+
+        int exit = Program.Run(["plan"], stdout, stderr, RealRepoRoot(), UnusedRig, null);
+
+        exit.ShouldBe(Program.ExitInfrastructure);
+        stderr.ToString().ShouldContain("pins no oracle build");
+    }
+
+    [Fact]
+    public void A_missing_corpus_is_an_infrastructure_error()
+    {
+        using var repo = new TestRepo();
+
+        RunnerRun run = repo.Run(UnusedRig, null, "plan");
+
+        run.ExitCode.ShouldBe(Program.ExitInfrastructure);
+        run.Stderr.ShouldContain("no corpus at");
+    }
+
+    [Fact]
+    public void An_empty_corpus_tree_is_an_infrastructure_error_and_never_a_clean_pass()
+    {
+        // A run that looked at nothing must not report that nothing is outstanding: an empty corpus
+        // and a fully-exported one would otherwise print the same reassuring line. The same rule
+        // tools/test-gate exists for.
+        using var repo = new TestRepo();
+        Directory.CreateDirectory(Path.Combine(repo.CorpusRoot, "public"));
+
+        RunnerRun run = repo.Run(UnusedRig, null, "plan");
+
+        run.ExitCode.ShouldBe(Program.ExitInfrastructure);
+        run.Stderr.ShouldContain("no export queue could be built");
+    }
+
+    [Theory]
+    [InlineData("16.0.19029.20144")]
+    [InlineData("MEC")]
+    [InlineData("16.0.19029.20144-MEC-x")]
+    [InlineData("-MEC")]
+    public void A_build_that_is_not_a_build_and_channel_pair_is_a_usage_error(string build)
+    {
+        using var repo = new TestRepo();
+        repo.WithEntry("public", "PUB-0001");
+
+        RunnerRun run = repo.Run(UnusedRig, null, "plan", "--build", build);
+
+        run.ExitCode.ShouldBe(Program.ExitInfrastructure);
+        run.Stderr.ShouldContain("<build>-<channelCode>");
+    }
+
+    [Theory]
+    [InlineData(new string[0], "no verb given")]
+    [InlineData(new[] { "exprot" }, "unknown verb")]
+    [InlineData(new[] { "plan", "--nope" }, "unknown option")]
+    [InlineData(new[] { "plan", "--build" }, "requires a value")]
+    [InlineData(new[] { "plan", "--build", "--corpus" }, "the next argument is")]
+    [InlineData(new[] { "plan", "--build", "a-b", "--build", "c-d" }, "given twice")]
+    public void A_line_that_does_not_parse_is_an_infrastructure_error_with_the_grammar(
+        string[] args,
+        string expected)
+    {
+        using var stdout = new StringWriter();
+        using var stderr = new StringWriter();
+
+        int exit = Program.Run(args, stdout, stderr, Path.GetTempPath(), UnusedRig, null);
+
+        exit.ShouldBe(Program.ExitInfrastructure);
+        stderr.ToString().ShouldContain(expected);
+        stderr.ToString().ShouldContain("usage: oracle-runner <verb> [options]");
+    }
+
+    [Theory]
+    [InlineData("--help")]
+    [InlineData("-h")]
+    public void Help_is_answered_before_anything_is_parsed(string flag)
+    {
+        // Anywhere on the line and before the verb, the same rule `harness` follows: a usage request
+        // typed after a failure has to be answered rather than parsed.
+        using var stdout = new StringWriter();
+        using var stderr = new StringWriter();
+
+        int exit = Program.Run(["export", flag], stdout, stderr, Path.GetTempPath(), UnusedRig, null);
+
+        exit.ShouldBe(Program.ExitPass);
+        stdout.ToString().ShouldContain("oracle-runner plan");
+        stdout.ToString().ShouldContain("oracle-runner export");
+        stdout.ToString().ShouldContain("0 pass, 1 gate failure, 2 infrastructure error");
+        stderr.ToString().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_rig_that_will_not_start_is_an_infrastructure_error()
+    {
+        using var repo = new TestRepo();
+        repo.WithEntry("public", "PUB-0001");
+
+        RunnerRun run = repo.Run(
+            Failing("oracle-runner: Excel would not start — no ProgID"),
+            null,
+            "export");
+
+        run.ExitCode.ShouldBe(Program.ExitInfrastructure);
+        run.Stderr.ShouldContain("Excel would not start");
+    }
+
+    [Fact]
+    public void A_rig_whose_build_disagrees_with_the_pin_is_a_gate_failure()
+    {
+        // The rig raised the HRN itself: the machine spoke and disagreed with the pin, which is a
+        // corpus-level verdict rather than a broken tool. §2.2 rule 3 and §2.3 together.
+        using var repo = new TestRepo();
+        repo.WithEntry("public", "PUB-0001");
+
+        RunnerRun run = repo.Run(
+            Failing(Hrn.BuildNotPinned("16.0.20228.20190", "16.0.19029.20144").Line),
+            null,
+            "export");
+
+        run.ExitCode.ShouldBe(Program.ExitGateFailure);
+        run.Codes.ShouldBe(["HRN003"]);
+    }
+
+    private static RigFactory Rig(IOracleRig rig) =>
+        (OracleBaseline pin, out string? failure) =>
+        {
+            failure = null;
+            return rig;
+        };
+
+    private static RigFactory Failing(string message) =>
+        (OracleBaseline pin, out string? failure) =>
+        {
+            failure = message;
+            return null;
+        };
+
+    private static string RealRepoRoot()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null)
+        {
+            if (File.Exists(Path.Combine(directory.FullName, "rendlio.sln")))
+            {
+                return directory.FullName;
+            }
+
+            directory = directory.Parent;
+        }
+
+        throw new InvalidOperationException($"Could not find rendlio.sln above '{AppContext.BaseDirectory}'.");
+    }
+}

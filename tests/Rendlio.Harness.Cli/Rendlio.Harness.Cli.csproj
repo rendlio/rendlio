@@ -73,6 +73,16 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Rendlio.Harness.Cli.Tests" />
+    <!-- The rig runner (FS-13 §2.2) reads §2.3's tree, the oracle.json record, the corpus scanner
+         and the HRN table from here. This is the lift the comment above anticipated, taken at the
+         point it was reserved for — the runner references this project, never the reverse. Made
+         visible rather than public: nothing in this repo packs, and widening a surface so that one
+         known consumer can reach it would be a change to a contract that has no other reader.
+         `oracle-runner` is that project's AssemblyName, not its project name — this attribute names
+         the consuming ASSEMBLY, and the project-name spelling compiles into an attribute that grants
+         access to nothing at all. -->
+    <InternalsVisibleTo Include="oracle-runner" />
+    <InternalsVisibleTo Include="Rendlio.Harness.OracleRunner.Tests" />
   </ItemGroup>
 
 </Project>

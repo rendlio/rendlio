@@ -42,6 +42,7 @@ public sealed class Fs13OpenRowTests
         ("OPEN-13", MalformedPart, "HostileFileScreen.cs"),
         ("OPEN-14", "The grammar of the operator staging tree's NOTES.md", "StagingNotes.cs"),
         ("OPEN-15", "appearing in a public CI log", "ConfidentialIsolation.cs"),
+        ("OPEN-16", "nowhere to be exported to", "README.md"),
     ];
 
     /// <summary>One row of FS-13's Open-decisions table.</summary>
