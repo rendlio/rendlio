@@ -39,12 +39,17 @@ produced them, are in
 
 **Excel verdict: opens.** Load-bearing rather than incidental — a file Excel refuses to open cannot
 be an oracle input at all. These bytes are the ones measured (SHA-256
-`0af7daf691bb6d1af4e6d628e6ff85829ecd03d72afcc40669c648893ee38d36`).
+`eaf427728b263072cb3ae8cfbb8d71c15213f3f0f9eed8116b2651493af4e2f1`).
 
 ## Layout
 
-Nine columns, rows 2 to 8, each holding the same seven values `10, 20, 30, 40, 50, 60, 70` (so
-n = 7) and carrying one `top10` rule.
+**Two blocks, over two different scope sizes.** The narrow one asks the rounding question, which
+n = 7 answers; the wide one asks what a stated `@rank="0"` means, which n = 7 cannot.
+
+### The narrow block — nine columns, rows 2 to 8
+
+Each holds the same seven values `10, 20, 30, 40, 50, 60, 70` (so n = 7) and carries one `top10`
+rule.
 
 | column | rule | `n × rank / 100` | floor | round | ceiling |
 |---|---|---|---|---|---|
@@ -58,6 +63,18 @@ n = 7) and carrying one `top10` rule.
 | H | `rank=0 percent` | 0 | 0 | 0 | 0 |
 | I | `rank=0` *(not percent)* | — | 0 | 0 | 0 |
 
+### The wide block — four columns, rows 2 to 21
+
+Each holds the same twenty values `10, 20, … 200` (so n = 20). Two zero-rank rules and the two
+explicit `rank=10` rules they are compared against.
+
+| column | rule | substituted default predicts | zero taken literally predicts |
+|---|---|---|---|
+| J | `rank=0 percent` | 2 | 1 |
+| K | `rank=0` *(not percent)* | 10 | 20 |
+| L | `rank=10 percent` *(control)* | 2 | 2 |
+| M | `rank=10` *(not percent, control)* | 10 | 10 |
+
 ### Why nine ranks and not the row's one
 
 A single rank can **refute** floor without identifying what replaced it, and §5.5 has to state a
@@ -69,6 +86,21 @@ the other end; G is §5.5's `k ≥ n` clause.
 is the only input that can reach. Column D is the plain-rank control: a rule form whose count the FS
 does not leave open, so an empty percent column is distinguishable from a `top10` the read-out never
 saw.
+
+### Why a second block, and why twenty
+
+H and I say the `k ≤ 0` clause is not what happens, but at n = 7 they cannot say what does. Two
+models fit both counts: `@rank="0"` replaced by the attribute's default of 10 before either branch
+runs, or the zero taken literally — the percent branch's own `max(1, floor)` giving H, and a plain
+`k = 0` matching every numeric cell giving I. The two diverge once `floor(n × 10 / 100) ≥ 2`, so
+twenty is the smallest round scope that separates them, and it separates them **on both branches at
+once** rather than resting the answer on one column.
+
+**L and M are why the reading is admissible.** They state `rank="10"` explicitly over the same
+twenty cells, so they produce exactly the counts a substituted default predicts for J and K. Without
+them, "J highlighted one cell" would be consistent with a column the driver mis-scoped; with them,
+the same workbook and the same read-out path demonstrably produce 2 and 10 when the rank really is
+10.
 
 ## Expectation at this milestone
 

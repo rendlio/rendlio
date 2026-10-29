@@ -69,8 +69,15 @@ internal static class CfProbeFixtures
     /// </summary>
     internal const double ProbeColumnWidth = 18d;
 
-    /// <summary>The three row heights Open 7 measures an icon at, in points, shortest first.</summary>
-    internal static IReadOnlyList<double> IconRowHeights => [9d, 15d, 60d];
+    /// <summary>
+    /// The four row heights Open 7 measures an icon at, in points, shortest first. The first three
+    /// are the size bands — 9 and 12 pt are the two where §5.10's clamp is active, and it takes both
+    /// of them to identify the constant it subtracts rather than merely refute one; 15 pt is the
+    /// shortest that does not clamp. The last is the placement band, tall enough that four vertical
+    /// alignments put four glyphs in four different places. <see cref="BuildIconGlyphMetrics"/>
+    /// reads its bands from here, so this list and the workbook cannot drift apart.
+    /// </summary>
+    internal static IReadOnlyList<double> IconRowHeights => [9d, 12d, 15d, 60d];
 
     // --- Highlight colours. Deliberately far apart in sRGB: every matching-semantics probe reads
     // its answer off `Range.DisplayFormat.Interior.Color`, which returns one packed integer per
@@ -85,6 +92,10 @@ internal static class CfProbeFixtures
     private const string Pink = "FFFF66CC";
     private const string Olive = "FF808000";
     private const string Maroon = "FF993300";
+    private const string Navy = "FF002060";
+    private const string Lime = "FF92D050";
+    private const string Orange = "FFED7D31";
+    private const string Slate = "FF595959";
 
     // --- Data-bar colours for the geometry probes, chosen so each candidate answer is a distinct
     // PDF operand triple.
@@ -167,8 +178,8 @@ internal static class CfProbeFixtures
     /// </summary>
     /// <remarks>
     /// <para>
-    /// One rule per column over six identical copies of the data, rather than six rules over one
-    /// column. Overlapping matches on a single column would compose by §6's facet rules and
+    /// One rule per column over seven identical copies of the data, rather than seven rules over
+    /// one column. Overlapping matches on a single column would compose by §6's facet rules and
     /// priority, so a cell's resolved fill would no longer say which rule matched it — and the
     /// question is per rule.
     /// </para>
@@ -378,13 +389,15 @@ internal static class CfProbeFixtures
     // ---------------------------------------------------------------------------------------
 
     /// <summary>
-    /// FS-04 §5.5's <c>k = floor(n × rank / 100)</c>, asked at three ranks over the Open 5 row's
-    /// seven values so floor, round and ceiling each predict a different count.
+    /// FS-04 §5.5's <c>k = floor(n × rank / 100)</c>, asked at six percent ranks over the Open 5
+    /// row's seven values so floor, round and ceiling each predict a different count — and then, in
+    /// a second block of twenty, at the two <c>@rank="0"</c> forms those seven cannot tell apart.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// n = 7, and the six percent ranks are chosen so that no two candidate rules agree across all
-    /// of them — a single rank can refute <c>floor</c> without identifying what replaced it:
+    /// In the narrow block, columns A–I, n = 7 and the six percent ranks are chosen so that no two
+    /// candidate rules agree across all of them — a single rank can refute <c>floor</c> without
+    /// identifying what replaced it:
     /// </para>
     /// <list type="bullet">
     /// <item>rank 10 → 0.7: floor 0 (no highlight at all), round 1, ceiling 1;</item>
@@ -398,19 +411,48 @@ internal static class CfProbeFixtures
     /// <item>rank 100 → 7: every candidate says all seven, which is §5.5's <c>k ≥ n</c> clause.</item>
     /// </list>
     /// <para>
-    /// Column H states <c>rank="0"</c>, the one input for which every candidate rule gives 0 and so
-    /// the only direct test of the "k ≤ 0 → no matches" clause. Column D states a plain
-    /// <c>@rank</c> of 3 — a rule form whose count the FS does not leave open, so an empty percent
-    /// column is distinguishable from a <c>top10</c> the read-out never saw.
+    /// Columns H and I state <c>rank="0"</c> — H through the percent branch, I through the plain
+    /// one — which is the only input that can reach §5.5's "k ≤ 0 → no matches" clause at all.
+    /// Column D states a plain <c>@rank</c> of 3, a rule form whose count the FS does not leave
+    /// open, so an empty percent column is distinguishable from a <c>top10</c> the read-out never
+    /// saw.
     /// </para>
+    /// <para>
+    /// <b>The wide block, columns J–M over twenty values, exists because n = 7 cannot say what
+    /// <c>@rank="0"</c> means.</b> Two models fit H = 1 and I = 7 equally: a substitution of the
+    /// attribute's default 10 before either branch runs, and no substitution at all — the percent
+    /// branch's own <c>max(1, floor)</c> giving H, and a plain branch that treats <c>k ≤ 0</c> as
+    /// "every numeric cell" giving I. At n = 20 they separate on both branches at once, and each of
+    /// the four outcomes names one model rather than merely refuting one:
+    /// </para>
+    /// <list type="bullet">
+    /// <item><b>J</b> — <c>rank=0 percent</c>: 2 under substitution (<c>floor(20 × 10 / 100)</c>),
+    /// 1 without it (<c>max(1, floor(0))</c>).</item>
+    /// <item><b>K</b> — plain <c>rank=0</c>: 10 under substitution, all 20 without it.</item>
+    /// <item><b>L</b>, <b>M</b> — the same two rules with <c>rank="10"</c> stated explicitly. They
+    /// are the controls, and they are load-bearing twice over: they are what a substitution would
+    /// make J and K byte-identical to, and 2 and 10 are small counts that a misread column could
+    /// otherwise produce by accident.</item>
+    /// </list>
     /// </remarks>
     private static byte[] BuildTop10PercentRounding()
     {
+        // Both blocks read 10 × (row − 1), so a value's rank within its block is its row and no
+        // read-out has to sort anything. The narrow block stops at row 8; the wide one runs on.
+        const int Narrow = 7;
+        const int Wide = 20;
+
+        static ProbeCell[] WideCells(int offset) =>
+            [.. Enumerable.Range(10, 4).Select(column => Number(column, 10 * (offset + 1)))];
+
         ProbeRow[] rows =
         [
-            .. Enumerable.Range(0, 7).Select(offset => Row(
+            .. Enumerable.Range(0, Narrow).Select(offset => Row(
                 2 + offset,
-                [.. Copies(9, column => Number(column, 10 * (offset + 1)))])),
+                [.. Copies(9, column => Number(column, 10 * (offset + 1))), .. WideCells(offset)])),
+            .. Enumerable.Range(Narrow, Wide - Narrow).Select(offset => Row(
+                2 + offset,
+                WideCells(offset))),
         ];
 
         ProbeBlock[] blocks =
@@ -428,11 +470,22 @@ internal static class CfProbeFixtures
             // written once for both. H reaches that clause through the percent branch; this column
             // is the only way to reach it through the other one.
             new("I2:I8", Top10(8, 9, rank: 0, percent: false)),
+
+            // The wide block: the same two zero-rank rules over twenty values, each beside the
+            // explicit rank-10 rule a substitution would make it identical to.
+            new("J2:J21", Top10(9, 10, rank: 0, percent: true)),
+            new("K2:K21", Top10(10, 11, rank: 0, percent: false)),
+            new("L2:L21", Top10(11, 12, rank: 10, percent: true)),
+            new("M2:M21", Top10(12, 13, rank: 10, percent: false)),
         ];
 
         return Package(
-            Sheet("A2:I8", 1, 9, rows, blocks),
-            Styles(dxfFills: [Red, Green, Blue, Amber, Purple, Teal, Pink, Olive, Maroon]));
+            Sheet("A2:M21", 1, 13, rows, blocks),
+            Styles(dxfFills:
+            [
+                Red, Green, Blue, Amber, Purple, Teal, Pink, Olive, Maroon,
+                Navy, Lime, Orange, Slate,
+            ]));
     }
 
     // ---------------------------------------------------------------------------------------
@@ -512,7 +565,7 @@ internal static class CfProbeFixtures
 
     /// <summary>
     /// FS-04 §5.10's "icon square side = min(12 pt, cellHeight − 1.5 pt), vertically centred,
-    /// leading inset 1.5 pt", asked at the Open 7 row's three row heights.
+    /// leading inset 1.5 pt", asked at <see cref="IconRowHeights"/>' four row heights.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -550,35 +603,54 @@ internal static class CfProbeFixtures
         // bands, so every block draws all three glyphs and a size reading is never taken from a
         // single icon.
         double[] values = [10, 50, 90];
-        (int First, double Height)[] heights = [(2, 9d), (6, 12d), (10, 15d)];
+
+        // Three rows per size band, so the bands start at rows 2, 6 and 10 — and they ARE
+        // `IconRowHeights` minus its last entry, which is the placement band below. Deriving them
+        // here is what keeps that member from becoming a second, drifting statement of the same
+        // four numbers.
+        (int First, double Height)[] sizeBands =
+        [
+            .. IconRowHeights
+                .SkipLast(1)
+                .Select(static (height, band) => (First: 2 + (4 * band), Height: height)),
+        ];
+
+        // Three rows and a blank one per size band, so the placement band starts below the last of
+        // them wherever that is. Stating 14 here instead would put a fourth size band's rows on top
+        // of the placement band's, and a workbook with two `<row r="14">` elements is a probe input
+        // whose reading is nobody's answer.
+        int placementFirst = 2 + (4 * sizeBands.Length);
 
         ProbeRow[] rows =
         [
-            .. heights.SelectMany(band => Enumerable.Range(0, 3).Select(offset => Row(
+            .. sizeBands.SelectMany(band => Enumerable.Range(0, 3).Select(offset => Row(
                 band.First + offset,
                 [Number(1, values[offset], 1)],
                 band.Height))),
 
             // The placement band: one row height, four vertical alignments, cellXf 1 through 4.
             .. Enumerable.Range(0, 3).Select(offset => Row(
-                14 + offset,
+                placementFirst + offset,
                 [.. Copies(4, column => Number(column, values[offset], column))],
-                60d)),
+                IconRowHeights[^1])),
         ];
 
+        // One icon rule over each band's three rows: the size bands down column A, then the
+        // placement band once per alignment column. Priorities run 1..7 in that order.
         ProbeBlock[] blocks =
         [
-            new("A2:A4", IconSet(1)),
-            new("A6:A8", IconSet(2)),
-            new("A10:A12", IconSet(3)),
-            new("A14:A16", IconSet(4)),
-            new("B14:B16", IconSet(5)),
-            new("C14:C16", IconSet(6)),
-            new("D14:D16", IconSet(7)),
+            .. sizeBands.Select(static (band, index) => IconBand(1, band.First, index + 1)),
+            .. Enumerable.Range(1, 4).Select(column =>
+                IconBand(column, placementFirst, sizeBands.Length + column)),
         ];
 
         return Package(
-            Sheet("A2:D16", 1, 4, rows, blocks),
+            Sheet(
+                string.Create(CultureInfo.InvariantCulture, $"A2:D{placementFirst + 2}"),
+                1,
+                4,
+                rows,
+                blocks),
             Styles(
                 cellFills: [RulerGrey],
                 cellFormats:
@@ -737,6 +809,18 @@ internal static class CfProbeFixtures
         string.Create(
             CultureInfo.InvariantCulture,
             $"""<cfRule type="iconSet" priority="{priority}"><iconSet iconSet="3TrafficLights1" showValue="0"><cfvo type="percent" val="0"/><cfvo type="percent" val="33"/><cfvo type="percent" val="67"/></iconSet></cfRule>""");
+
+    /// <summary>
+    /// One Open 7 band: an <see cref="IconSet"/> rule over the three rows of one column, written as
+    /// the <c>sqref</c> that names them. Both bands are three rows tall — a size band because its
+    /// three cells put one value in each of the rule's three percent bands, a placement band for
+    /// the same reason — so a band is a column and a first row.
+    /// </summary>
+    private static ProbeBlock IconBand(int column, int first, int priority) => new(
+        string.Create(
+            CultureInfo.InvariantCulture,
+            $"{ColumnName(column)}{first}:{ColumnName(column)}{first + 2}"),
+        IconSet(priority));
 
     /// <summary>
     /// The classic half of a twinned data bar: <c>minLength</c>/<c>maxLength</c> stated as 0/100 so
