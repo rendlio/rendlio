@@ -1,0 +1,53 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    tests/Rendlio.Harness.OracleRunner — the FS-13 §2.2 export runner. Contract: README.md.
+
+    CLUSTER: EXCEL-ORACLE RIG. This is the per-format seam and the ONLY project in the repo that
+    drives desktop Excel to produce a PDF. Everything Excel-specific stops here; everything about
+    what a baseline IS — the §2.3 build+channel-keyed tree, the oracle.json shape, the backlog —
+    lives in tests/Rendlio.Harness.Cli, which is family-shared, and is read from there. The
+    dependency runs one way and is stated on both ends: that project's csproj says it takes no
+    compile-time dependency on this one, ever.
+
+    WHY IT IS IN rendlio.sln AND BUILDS ON LINUX. ADR-013: Excel is reached by LATE-BOUND COM —
+    Type.GetTypeFromProgID + Type.InvokeMember over IDispatch — with no Microsoft.Office.Interop.*
+    reference of any kind (spec/dependency-policy.json bans the pattern outright). So there is
+    nothing in the compile that needs Windows: the COM edge is one [SupportedOSPlatform("windows")]
+    class, and `oracle-runner plan` runs anywhere with no Excel installed. tools/fixture-verdicts
+    is the committed precedent for exactly this shape, and its `check` verb is the same non-Excel
+    half. Never add a PackageReference to reach Excel — that is DEP006 before the build, by design.
+
+    NO PackageReference OF ITS OWN. The transitive graph is whatever Rendlio.Harness.Cli carries
+    (YamlDotNet, via the meta.yaml sidecars) and nothing else; System.Text.Json and
+    System.Security.Cryptography ship in the framework.
+
+    Not under src/, so the RENDLIO001-005 analyzers do not see it — and here that is load-bearing
+    rather than incidental, exactly as it is for tools/fixture-verdicts: an oracle export creates an
+    out-of-process COM server, reaps it through System.Diagnostics.Process, and stamps a UTC
+    timestamp into every sidecar. RENDLIO001/002 forbid the engine all three. The rules that still
+    hold verbatim: no network, no randomness, and no output whose bytes depend on the host beyond
+    the machine facts a sidecar deliberately records.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Rendlio.Harness.OracleRunner</RootNamespace>
+    <AssemblyName>oracle-runner</AssemblyName>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The family-shared harness: FS-13 §2.3's tree, the oracle.json record, the corpus scanner,
+         the config pins and the HRN table. Read, never duplicated — a second spelling of
+         `<build>-<channelCode>` is a rig that writes into a directory the scorer does not look in. -->
+    <ProjectReference Include="..\Rendlio.Harness.Cli\Rendlio.Harness.Cli.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Rendlio.Harness.OracleRunner.Tests" />
+  </ItemGroup>
+
+</Project>

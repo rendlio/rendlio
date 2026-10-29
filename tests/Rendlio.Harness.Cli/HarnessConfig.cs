@@ -22,10 +22,13 @@ internal sealed record OraclePin(string? Build, string? Channel)
     /// <summary>Whether a build has been pinned at all.</summary>
     internal bool IsPinned => Build is not null && Channel is not null;
 
+    /// <summary>The pinned baseline, or null while unpinned.</summary>
+    internal OracleBaseline? Baseline => IsPinned ? new OracleBaseline(Build!, Channel!) : null;
+
     /// <summary>
     /// The <c>&lt;build&gt;-&lt;channelCode&gt;</c> directory of §2.3, or null while unpinned.
     /// </summary>
-    internal string? BaselineDirectory => IsPinned ? Build + "-" + Channel : null;
+    internal string? BaselineDirectory => Baseline?.Directory;
 }
 
 /// <summary>The working directories of FS-13 §1.2, relative to the repo root unless rooted.</summary>
@@ -265,6 +268,24 @@ internal static class HarnessConfigReader
             findings.Add(Finding(
                 "pins only half the oracle: build '" + (build ?? "null") + "', channel '"
                     + (channel ?? "null") + "'. FS-13 §2.3 keys a baseline on both."));
+        }
+
+        // And each half has a shape, checked here rather than where a directory is first spelled.
+        // §2.3's tree is `<build>-<channelCode>`, so a build carrying a dash or a channel carrying a
+        // dot produces a name that cannot be read back as the pin that wrote it — and the reader is
+        // where a pin nobody can act on has to fail, not the one verb that happens to act on it.
+        if (build is not null && !OracleBaseline.IsBuild(build))
+        {
+            findings.Add(Finding(
+                "pins oracle.build '" + build + "', which is not a build number — FS-13 §2.3 writes"
+                    + " them as dot-separated digits, e.g. 16.0.19029.20144."));
+        }
+
+        if (channel is not null && !OracleBaseline.IsChannel(channel))
+        {
+            findings.Add(Finding(
+                "pins oracle.channel '" + channel + "', which is not a channel code — FS-13 §2.3"
+                    + " writes them as letters and digits, e.g. MEC."));
         }
 
         return new OraclePin(build, channel);

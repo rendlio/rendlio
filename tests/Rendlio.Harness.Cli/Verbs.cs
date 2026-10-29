@@ -79,6 +79,13 @@ internal static class Verbs
     /// <summary>The operator staging tree <c>intake</c> sweeps instead of a corpus root.</summary>
     internal const string StagingOption = "--staging";
 
+    /// <summary>
+    /// <c>oracle-export</c>'s baseline override — the <c>&lt;build&gt;-&lt;channelCode&gt;</c> of
+    /// FS-13 §2.3, not a bare build number. §2.3 keys a tree on both halves, and §2.4 moves the two
+    /// together; a value naming only the build could not name a directory.
+    /// </summary>
+    internal const string BuildOption = "--build";
+
     /// <summary>FS-13 §1.3's sidecar and tier rules over a corpus tree.</summary>
     internal const string ValidateVerb = "validate";
 
@@ -87,6 +94,9 @@ internal static class Verbs
 
     /// <summary>FS-13 §1.7's feature-tag coverage matrix.</summary>
     internal const string CoverageVerb = "coverage";
+
+    /// <summary>FS-13 §2.2's export queue.</summary>
+    internal const string OracleExportVerb = "oracle-export";
 
     /// <summary>Every verb of FS-13 §7, in the FS's order.</summary>
     internal static readonly IReadOnlyList<Verb> All =
@@ -110,10 +120,10 @@ internal static class Verbs
             "Feature-tag coverage matrix + gap report (FS-13 §1.7).",
             Implemented: true),
         new(
-            "oracle-export",
-            [new("--build", OptionArity.Single, Required: false)],
+            OracleExportVerb,
+            [new(BuildOption, OptionArity.Single, Required: false)],
             "Drive the rig runner for files lacking oracles under the pinned build (FS-13 §2.2).",
-            Implemented: false),
+            Implemented: true),
         new(
             "rebaseline",
             [

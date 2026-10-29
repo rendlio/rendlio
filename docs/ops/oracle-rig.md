@@ -119,12 +119,17 @@ Work top to bottom. Nothing below may be ticked from memory or from another mach
 - [ ] **8. Registration record (§1) filled in and committed.**
 - [ ] **9. OPEN-8 soak run** (§4) — 72 hours, results recorded in §4.4.
 - [ ] **10. Channel pin decided and recorded** (§5).
-- [ ] **11. RE-33 probe re-run** (§6), once `Rendlio.Harness.OracleRunner` (FS-13 §2.2) exists —
-      including §6 step 4, the three-state theme reading FS-13 OPEN-12 asks for.
+- [ ] **11. First oracle export** (§7) — the export runner's manual smoke, on one workbook, on this
+      machine. It is the step that turns items 4, 6 and 7 from values typed into §1 into values a
+      sidecar agrees with, and nothing downstream may run before it passes.
+- [ ] **12. RE-33 probe re-run** (§6) — including §6 step 4, the three-state theme reading FS-13
+      OPEN-12 asks for. §6 feeds all nine probe inputs *through the runner*, so item 11 comes first:
+      a disagreement found there would otherwise be read as a finding about Excel rather than about
+      the rig.
 
-Items 9 and 11 are the two that cannot be completed in a single sitting: item 9 takes three days of
-wall-clock, and item 11 waits on a component that does not exist yet. Both are still commissioning
-steps — a rig that has not passed them is registered, not qualified.
+Items 9 and 12 are the two that cannot be completed in a single sitting: item 9 takes three days of
+wall-clock, and item 12 is nine exports plus a three-state theme reading. Both are still
+commissioning steps — a rig that has not passed them is registered, not qualified.
 
 ## 4. OPEN-8 — the 72-hour interactive-session soak
 
@@ -228,10 +233,11 @@ The FS-01 rows that RE-33 resolved each carry a build-stability caveat: they sta
 Excel did **at build 16.0.20228.20190 on a dev workstation**, because no pinned rig existed to
 produce them on. Dropping that caveat is a re-run, not an edit — it is the second half of RE-44.
 
-**Do this once `Rendlio.Harness.OracleRunner` (FS-13 §2.2) exists**, and not before. The soak in §4
-tolerates a stand-in driver because it measures the session; this step does not, because what it
-certifies is that the pinned rig reproduces the recorded tables through the runner that will produce
-every future baseline.
+**Do this once §3 item 11 has passed**, and not before. `Rendlio.Harness.OracleRunner` (FS-13 §2.2)
+now exists; what this step still waits on is a rig that has produced one correct export through it.
+The soak in §4 tolerates a stand-in driver because it measures the session; this step does not,
+because what it certifies is that the pinned rig reproduces the recorded tables through the runner
+that will produce every future baseline.
 
 The nine committed probe inputs. This table is a **copy** — the source is the probe record FS-01
 §6.7.2 cites, and `Fs13OracleRigContractTests` holds the two in agreement so the copy cannot drift
@@ -278,3 +284,85 @@ Two things this step needs that do not exist yet, both tracked:
   identifies how a baseline was produced. So this is re-authoring tooling, not re-discovering
   behaviour.
 - **RE-44** carries this re-run and the caveat removal.
+
+## 7. First oracle export — the runner's commissioning smoke
+
+§3 item 11. One workbook, one export, on this machine, read with your own eyes. Everything in FS-13
+§2.2 that a test can check without Excel is already checked in CI — the pinned argument ordinals, the
+retry loop, the sidecar's shape and its two hashes. What no test anywhere can check is the one thing
+this rig exists for: that this Excel, on this machine, prints a PDF, and that the sidecar written
+beside it describes the machine §1 registers. **No result below may be filled in from expectation.**
+
+### 7.1 Preconditions
+
+- §3 items 1–8 complete and §1 filled in and committed. In particular items 4, 6 and 7: this step is
+  what turns those three values from typed-in numbers into numbers a sidecar agrees with.
+- `spec/harness-config.yaml` pins the build and channel from §1, in `<build>-<channelCode>` form
+  (FS-13 §2.3). Until it does, both commands below stop with "pins no oracle build" and say so.
+- A corpus root with at least one `public/<id>/workbook.xlsx` in it (FS-13 §1.2). One file is enough
+  and one file is the point — a smoke that exported a hundred would bury the reading.
+- Nothing else running in the run profile, per §2. An export races anything that steals focus.
+
+### 7.2 Procedure
+
+1. **See the queue before exporting anything.** From the repo root:
+
+   ```
+   dotnet run --project tests/Rendlio.Harness.OracleRunner -- plan
+   ```
+
+   It reports which files have no oracle under the pinned build and where each would be written. No
+   Excel starts. A `plan` that reports nothing to export means the tree already holds oracles — check
+   the build in the directory name before going further.
+
+2. **Export.**
+
+   ```
+   dotnet run --project tests/Rendlio.Harness.OracleRunner -- export
+   ```
+
+   Watch it: an Excel window must not appear, and nothing must prompt. A prompt means a setting from
+   §2.2 did not take, which is a rig fault and not a workbook finding.
+
+3. **Read the PDF.** Open `oracle/<build>-<channelCode>/<id>.pdf` and look at it against the
+   workbook. Page count, page order, and that the printed ranges are the ones the workbook's print
+   areas define — `IgnorePrintAreas` is pinned `false` and this is where a wrong argument ordinal
+   would first be visible.
+
+4. **Read the sidecar.** `oracle/<build>-<channelCode>/<id>.oracle.json` carries nine fields
+   (FS-13 §2.2 rule 3). Check four of them against §1 by eye, because this is the only moment at
+   which a disagreement is cheap:
+
+   | Field | Must equal |
+   |---|---|
+   | `excelBuild` + `channel` | §1's "Excel build + channel" row, split at the `-` |
+   | `machine` | §1's "Machine name" row |
+   | `fontListHash` | §1's "Font-list hash" row |
+   | `resolvedPaletteHash` | §1's "Resolved system palette hash" row |
+
+   A disagreement on either hash is the cross-check working: the machine has changed since §1 was
+   filled in, or §1 was filled in from somewhere that is not this machine. Resolve which before
+   exporting anything else — a corpus exported under a drifted font list or a drifted theme is a
+   corpus that has to be exported again.
+
+5. **Re-run `export`.** It must report nothing to export: the backlog now sees a complete oracle.
+   That is what makes an interrupted overnight run resumable rather than restartable, and it is one
+   command to confirm.
+
+6. **Record the result in §7.3**, including a failure. A failed first export is a finding about the
+   rig and is worth more written down than repeated.
+
+### 7.3 Result
+
+**Not yet run.** No export has been produced on any rig; the runner has never met a licensed Excel.
+Fill this in at commissioning, from the machine, in the same commit that ticks §3 item 11.
+
+| Field | Value |
+|---|---|
+| Corpus id exported | |
+| Baseline tree written | |
+| PDF page count, and whether it matched the workbook | |
+| Sidecar agreed with §1 on all four fields | |
+| Re-run reported nothing to export | |
+| Operator | |
+| Date | |

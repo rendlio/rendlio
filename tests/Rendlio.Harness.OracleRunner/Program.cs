@@ -1,0 +1,264 @@
+using System.Globalization;
+using System.Text;
+using Rendlio.Harness.Cli;
+
+namespace Rendlio.Harness.OracleRunner;
+
+/// <summary>Starts the Excel edge, or says why it could not be started.</summary>
+/// <param name="pin">The baseline the config pins.</param>
+/// <param name="failure">When null is returned: the reason, ready for stderr.</param>
+/// <returns>The rig, or null.</returns>
+/// <remarks>
+/// A delegate rather than a direct call so the acceptance suite can drive <c>export</c> end to end
+/// against a fake rig, on either operating system: everything between the queue and the sidecar is
+/// ordinary code, and the only part that genuinely needs the licensed machine is what happens inside
+/// <see cref="IOracleRig.Export"/>.
+/// </remarks>
+internal delegate IOracleRig? RigFactory(OracleBaseline pin, out string? failure);
+
+/// <summary>
+/// Entry point for <c>oracle-runner &lt;verb&gt;</c> — the FS-13 §2.2 export runner. Contract:
+/// <c>tests/Rendlio.Harness.OracleRunner/README.md</c>.
+/// </summary>
+/// <remarks>
+/// <para><strong>Two verbs with very different reach</strong>, the split
+/// <c>tools/fixture-verdicts</c> established and ADR-013 requires of anything carrying the COM path:
+/// <c>plan</c> is a pure function of the corpus, the config and the oracle tree and runs anywhere;
+/// <c>export</c> needs Windows, a licensed Excel and an interactive desktop session (§2.1) and is
+/// never a CI step.</para>
+/// <para><strong>The exit ladder is the harness's</strong> (FS-13 §4.2): 0 pass, 1 gate failure, 2
+/// infrastructure error — not the engine's of FS-10 §4. A missing corpus, an unloadable config and an
+/// Excel that will not start are all 2: nothing was measured. An HRN001 or a confidential file in the
+/// queue is a 1.</para>
+/// </remarks>
+internal static class Program
+{
+    /// <summary>FS-13 §4.2 — the run passed.</summary>
+    internal const int ExitPass = 0;
+
+    /// <summary>FS-13 §4.2 — gate failure.</summary>
+    internal const int ExitGateFailure = 1;
+
+    /// <summary>FS-13 §4.2 — infrastructure error: nothing was exported and nothing was judged.</summary>
+    internal const int ExitInfrastructure = 2;
+
+    /// <summary>Builds the queue and prints it. No Excel, any operating system.</summary>
+    internal const string PlanVerb = "plan";
+
+    /// <summary>Runs the exports. Windows, licensed Excel, operator-run.</summary>
+    internal const string ExportVerb = "export";
+
+    private static int Main(string[] args)
+    {
+        try
+        {
+            // Diagnostics carry section signs and em dashes; without this a Windows console
+            // transliterates them and a log stops matching the text the README documents.
+            Console.OutputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        {
+            // Redirected or closed stream. The bytes written are still UTF-8, and an escape from
+            // here would leave the process with an exit code that is none of §4.2's three.
+        }
+
+        return Run(args, Console.Out, Console.Error, Directory.GetCurrentDirectory());
+    }
+
+    /// <summary>
+    /// Runs one invocation. Exposed so the suite can drive it in-process and see the exact bytes.
+    /// </summary>
+    /// <param name="args">The command line.</param>
+    /// <param name="stdout">Where a verdict goes.</param>
+    /// <param name="stderr">Where diagnostics and usage errors go.</param>
+    /// <param name="currentDirectory">Starting point for the repo-root walk.</param>
+    /// <param name="rig">How the Excel edge is started; the real one by default.</param>
+    /// <param name="clock">Where <c>exportedAtUtc</c> comes from; the system clock by default.</param>
+    /// <returns>The process exit code: 0, 1 or 2.</returns>
+    /// <exception cref="ArgumentNullException">Any of the first four arguments is null.</exception>
+    internal static int Run(
+        string[] args,
+        TextWriter stdout,
+        TextWriter stderr,
+        string currentDirectory,
+        RigFactory? rig = null,
+        TimeProvider? clock = null)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+        ArgumentNullException.ThrowIfNull(stdout);
+        ArgumentNullException.ThrowIfNull(stderr);
+        ArgumentNullException.ThrowIfNull(currentDirectory);
+
+        try
+        {
+            return Dispatch(args, stdout, stderr, currentDirectory, rig, clock ?? TimeProvider.System);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        {
+            stderr.WriteLine(ex.ToString());
+            return ExitInfrastructure;
+        }
+    }
+
+    private static int Dispatch(
+        string[] args,
+        TextWriter stdout,
+        TextWriter stderr,
+        string currentDirectory,
+        RigFactory? rig,
+        TimeProvider clock)
+    {
+        if (args.Contains("--help", StringComparer.Ordinal) || args.Contains("-h", StringComparer.Ordinal))
+        {
+            WriteUsage(stdout);
+            return ExitPass;
+        }
+
+        if (!RunnerCommandLine.TryParse(args, out RunnerInvocation? invocation, out string? usageError))
+        {
+            stderr.WriteLine(usageError);
+            WriteUsage(stderr);
+            return ExitInfrastructure;
+        }
+
+        ExportPlan.Result planned = ExportPlan.Build(invocation!, currentDirectory);
+        if (planned.Plan is null)
+        {
+            foreach (string finding in planned.Findings)
+            {
+                stderr.WriteLine(finding);
+            }
+
+            return planned.ExitCode;
+        }
+
+        ExportPlan plan = planned.Plan;
+        foreach (string finding in planned.Findings)
+        {
+            stderr.WriteLine(finding);
+        }
+
+        return invocation!.Verb switch
+        {
+            PlanVerb => WritePlan(plan, planned.Refused, stdout),
+            _ => Export(plan, planned.Refused, rig, clock, stdout, stderr),
+        };
+    }
+
+    private static int WritePlan(ExportPlan plan, int refused, TextWriter stdout)
+    {
+        stdout.WriteLine(
+            plan.BaselineDirectory + ": " + Count(plan.Queue.Count) + " to export of "
+                + Count(plan.CorpusEntries) + " in the corpus.");
+
+        foreach (ExportItem item in plan.Queue)
+        {
+            stdout.WriteLine("  " + item.RelativePath + " -> " + Path.GetFileName(item.PdfPath));
+        }
+
+        // A refused confidential entry is HRN008, which is error-severity: `plan` reports the queue
+        // it could build AND fails, rather than printing a queue that quietly left a file out.
+        return refused > 0 ? ExitGateFailure : ExitPass;
+    }
+
+    private static int Export(
+        ExportPlan plan,
+        int refused,
+        RigFactory? factory,
+        TimeProvider clock,
+        TextWriter stdout,
+        TextWriter stderr)
+    {
+        if (factory is null && !OperatingSystem.IsWindows())
+        {
+            stderr.WriteLine(
+                "oracle-runner export: the rig is a Windows machine with a licensed desktop Excel "
+                    + "and an interactive session (FS-13 §2.1). Use `oracle-runner " + PlanVerb
+                    + "` to see the queue anywhere.");
+            return ExitInfrastructure;
+        }
+
+        if (plan.Queue.Count == 0)
+        {
+            stdout.WriteLine(plan.BaselineDirectory + ": nothing to export.");
+            return refused > 0 ? ExitGateFailure : ExitPass;
+        }
+
+        RigFactory start = factory ?? WindowsRig;
+        IOracleRig? rig = start(plan.Baseline, out string? failure);
+        if (rig is null)
+        {
+            stderr.WriteLine(failure ?? "oracle-runner export: the rig could not be started.");
+
+            // An HRN the rig itself raised — the build cross-check of §2.2 rule 3 — is a gate
+            // failure: the machine spoke and disagreed with the pin. Anything else is a 2.
+            return failure?.StartsWith("HRN", StringComparison.Ordinal) == true
+                ? ExitGateFailure
+                : ExitInfrastructure;
+        }
+
+        using (rig)
+        {
+            ExportRunResult result = ExportRun.Execute(
+                plan.Queue,
+                rig,
+                plan.Baseline,
+                clock,
+                PinnedExportSettings.Timeout);
+
+            foreach (HarnessDiagnostic diagnostic in result.Diagnostics)
+            {
+                stderr.WriteLine(diagnostic.Line);
+            }
+
+            stdout.WriteLine(
+                plan.BaselineDirectory + ": " + Count(result.Exported.Count) + " exported, "
+                    + Count(result.Failed.Count) + " failed, on " + rig.State.Machine + ".");
+
+            return result.Failed.Count > 0 || refused > 0 ? ExitGateFailure : ExitPass;
+        }
+    }
+
+    private static IOracleRig? WindowsRig(OracleBaseline pin, out string? failure)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            failure = "oracle-runner export: not a Windows machine (FS-13 §2.1).";
+            return null;
+        }
+
+        return ExcelOracleRig.Start(pin, out failure);
+    }
+
+    private static string Count(int items) =>
+        items == 1 ? "1 file" : items.ToString(CultureInfo.InvariantCulture) + " files";
+
+    private static void WriteUsage(TextWriter writer)
+    {
+        writer.WriteLine("usage: oracle-runner <verb> [options]");
+        writer.WriteLine();
+        writer.WriteLine("Verbs:");
+        writer.WriteLine("  oracle-runner " + PlanVerb);
+        writer.WriteLine(
+            "      Which corpus files lack an oracle under the pinned build (FS-13 §2.2). No Excel;");
+        writer.WriteLine("      runs on any operating system.");
+        writer.WriteLine("  oracle-runner " + ExportVerb);
+        writer.WriteLine(
+            "      Export them through desktop Excel with the FS-13 §2.2 pinned settings. Windows,");
+        writer.WriteLine("      a licensed Excel and an interactive session only (FS-13 §2.1).");
+        writer.WriteLine();
+        writer.WriteLine("Options, both verbs:");
+        writer.WriteLine(
+            "  " + RunnerCommandLine.BuildOption + " <b>       the <build>-<channelCode> of FS-13 §2.3;"
+                + " default the config pin");
+        writer.WriteLine(
+            "  " + RunnerCommandLine.CorpusOption + " <dir>    the corpus root; default paths.corpus from "
+                + RepoLocator.ConfigRelativePath);
+        writer.WriteLine(
+            "  " + RunnerCommandLine.RepoRootOption + " <dir> the repo root; default the nearest ancestor with "
+                + RepoLocator.Marker);
+        writer.WriteLine();
+        writer.WriteLine("Exit codes (FS-13 §4.2): 0 pass, 1 gate failure, 2 infrastructure error.");
+        writer.WriteLine("Contract: tests/Rendlio.Harness.OracleRunner/README.md.");
+    }
+}

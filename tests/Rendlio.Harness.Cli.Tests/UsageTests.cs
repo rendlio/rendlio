@@ -3,7 +3,7 @@ using System.Globalization;
 namespace Rendlio.Harness.Cli.Tests;
 
 /// <summary>
-/// The FS-13 §7 grammar and the FS-13 §4.2 exit codes: all nine verbs parse and route, the six
+/// The FS-13 §7 grammar and the FS-13 §4.2 exit codes: all nine verbs parse and route, the five
 /// that are not implemented say so under exit 2, and no invocation that judged nothing exits 0.
 /// </summary>
 public sealed class UsageTests
@@ -37,12 +37,10 @@ public sealed class UsageTests
         }
     }
 
-    /// <summary>The six §7 verbs no build carries out yet, with a satisfying command line each.</summary>
+    /// <summary>The five §7 verbs no build carries out yet, with a satisfying command line each.</summary>
     public static TheoryData<string, string[]> UnimplementedVerbs =>
         new()
         {
-            { "oracle-export", ["oracle-export"] },
-            { "oracle-export", ["oracle-export", "--build", "16.0.19029.20144"] },
             { "rebaseline", ["rebaseline", "--old", "16.0.1-MEC", "--new", "16.0.2-MEC"] },
             { "score", ["score", "--profile", "ms-fonts"] },
             { "score", ["score", "--profile", "ofl-only", "--ids", "PUB-0001", "PUB-0002"] },
@@ -113,12 +111,28 @@ public sealed class UsageTests
     }
 
     [Fact]
-    public void Three_verbs_are_implemented_in_this_build()
+    public void Four_verbs_are_implemented_in_this_build()
     {
-        // Named rather than counted: which three is the fact a reader wants, and a count would stay
-        // green while a verb quietly swapped places with another.
+        // Named rather than counted: which four is the fact a reader wants, and a count would stay
+        // green while a verb quietly swapped places with another. Asserted rather than derived, so
+        // that flipping `Implemented` is a diff a reviewer sees.
         Verbs.All.Where(verb => verb.Implemented).Select(verb => verb.Name)
-            .ShouldBe(["validate", "intake", "coverage"], ignoreOrder: false);
+            .ShouldBe(["validate", "intake", "coverage", "oracle-export"], ignoreOrder: false);
+    }
+
+    [Fact]
+    public void Every_verb_is_either_implemented_or_routed_and_never_both_lists()
+    {
+        // Self-check for the pair above: UnimplementedVerbs is hand-written theory data, so a verb
+        // that gained an implementation without leaving that list would be asserted to exit 2 while
+        // doing its job — and one dropped from both lists would be asserted nowhere at all.
+        string[] routed = [.. UnimplementedVerbs.Select(row => (string)row[0]).Distinct(StringComparer.Ordinal)];
+        string[] implemented = [.. Verbs.All.Where(verb => verb.Implemented).Select(verb => verb.Name)];
+
+        routed.Intersect(implemented, StringComparer.Ordinal).ShouldBeEmpty();
+        routed.Concat(implemented).Order(StringComparer.Ordinal).ShouldBe(
+            [.. Fs13VerbOrder.Order(StringComparer.Ordinal)],
+            ignoreOrder: false);
     }
 
     [Fact]
@@ -144,7 +158,7 @@ public sealed class UsageTests
     [InlineData("run --nightly --help")]
     public void Help_is_answered_wherever_it_appears_on_the_line(string commandLine)
     {
-        // `harness rebaseline --help` is the first thing typed after one of the seven routing verbs
+        // `harness rebaseline --help` is the first thing typed after one of the six routing verbs
         // exits 2 pointing at the grammar. Parsed as an option of the verb it comes back as "takes
         // no option '--help'" under exit 2, which reads exactly like a typo — and `rebaseline
         // --help` would additionally be told it is missing --old and --new, neither of which the

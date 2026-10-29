@@ -1,0 +1,184 @@
+# `oracle-runner` — the FS-13 §2.2 Excel oracle export runner
+
+Drives desktop Excel over COM to produce the ground-truth PDFs every Rendlio Sheets fidelity score is
+measured against ([FS-13 §2.2](../../docs/FS/FS-13-corpus-oracle-harness.md)). FS-13 is the contract;
+this file is the build contract and the record of the choices it delegates.
+
+```
+dotnet run --project tests/Rendlio.Harness.OracleRunner -- plan      # any OS, no Excel
+dotnet run --project tests/Rendlio.Harness.OracleRunner -- export    # the rig only
+dotnet run --project tests/Rendlio.Harness.OracleRunner -- --help
+```
+
+Assembly name is `oracle-runner`.
+
+## 1. Two verbs with very different reach
+
+The split `tools/fixture-verdicts` established between its `check` and `probe` verbs, and the one
+[ADR-013](../../docs/adr/013-excel-com-interop.md) requires of any project carrying the COM path:
+
+| Verb | Needs | Effect |
+|---|---|---|
+| `plan` | nothing | Which corpus files lack an oracle under the pinned build, and where each would be written. Never starts Excel. |
+| `export` | Windows, a licensed Excel, an interactive desktop session (§2.1) | Exports them, writes `<id>.pdf` and `<id>.oracle.json` into `oracle/<build>-<channelCode>/`. |
+
+Both take `--build <b>` (the `<build>-<channelCode>` of §2.3, defaulting to the config pin),
+`--corpus <dir>` and `--repo-root <dir>`. `--help` anywhere on the line prints the grammar and exits
+0.
+
+Exit codes are the harness's (FS-13 §4.2) and **not** the engine's of FS-10 §4: `0` pass, `1` gate
+failure, `2` infrastructure error. An HRN001 or a refused confidential entry is a `1`. A missing
+corpus, an unloadable config, an unpinned build and an Excel that will not start are all `2` —
+nothing was exported and nothing was judged.
+
+## 2. Where the line between this project and the harness runs
+
+**This project is the Excel edge and nothing else.** Everything about what a baseline *is* — §2.3's
+`<build>-<channelCode>` tree, the `oracle.json` record and its two hashes, the backlog, the HRN
+table, the config pins, the corpus scanner — lives in `tests/Rendlio.Harness.Cli`, which is
+format-agnostic and family-shared, and is read from there. The dependency runs one way and is stated
+on both ends: that project's csproj records that it takes no compile-time dependency on this one,
+ever. A second spelling of `<build>-<channelCode>` would be a rig writing into a directory the scorer
+does not look in, with no error anywhere.
+
+Inside this project the line runs again, at `IOracleRig`:
+
+- **On this side** — the retry state machine (`ExportRun`), the pinned settings and their ordinals
+  (`PinnedExportSettings`), the build cross-check (`ExcelBuildIdentity`), the plan
+  (`ExportPlan`) — is ordinary code, tested against a fake on either operating system.
+- **On the far side** — `ExcelOracleRig` — is late-bound COM against a licensed Excel. CI cannot run
+  it and neither can a development worktree.
+
+The line is drawn as far out as it will go, so that the only thing which has to wait for the rig is
+"does Excel print this workbook", which no amount of structure could have answered anyway.
+
+## 3. Why it builds on Linux, and why it is in `rendlio.sln`
+
+ADR-013: Excel is reached by **late-bound IDispatch** — `Type.GetTypeFromProgID` plus
+`Type.InvokeMember` — with no `Microsoft.Office.Interop.*` reference of any kind.
+`spec/dependency-policy.json` bans that pattern outright, so adding one is `DEP006` in seconds,
+before the build. Nothing in the compile needs Windows: the COM edge is one
+`[SupportedOSPlatform("windows")]` class, and `plan` runs on a machine that has never had Office
+installed. `dotnet build rendlio.sln` and `pwsh -File tools/linux-gate/linux-gate.ps1 engine` both
+cover this project, and its suite has a row in `spec/test-assemblies.json`.
+
+The project takes **no `PackageReference` of its own**. Its resolved graph is whatever
+`Rendlio.Harness.Cli` carries (`YamlDotNet`, for the `meta.yaml` sidecars) and nothing else.
+
+What late binding costs is recorded in ADR-013 and is why `PinnedExportSettings` exists: IDispatch
+has no named arguments, so `Workbooks.Open`'s fifteen parameters and `ExportAsFixedFormat`'s nine are
+passed by ordinal with `Type.Missing` in the gaps, and a miscounted slot is a silent wrong argument
+rather than a red build. Holding the values and the ordinals as data lets `PinnedExportSettingsTests`
+assert FS-13 §2.2's "these exact values, never varied" without a licensed Excel anywhere near it.
+
+## 4. FS-13 §2.2 rule 1, clause by clause
+
+> One workbook at a time per VM; 300 s timeout per file; on timeout kill `EXCEL.EXE`, retry once,
+> then record HRN001 and continue.
+
+| Clause | Where | Held by |
+|---|---|---|
+| one workbook at a time | `ExportRun.Execute` iterates the queue | `One_workbook_at_a_time_in_corpus_order` |
+| 300 s per file | `PinnedExportSettings.Timeout` | `The_pinned_timeout_is_the_three_hundred_seconds_the_FS_states` |
+| on timeout, kill and retry **once** | `ExportRun.ExportOne` | `A_timeout_restarts_excel_and_retries_exactly_once` |
+| then HRN001 | second timeout, or any COM failure | `A_second_timeout_records_HRN001_and_kills_the_host_again` |
+| and **continue** | the loop does not stop | `A_failed_file_does_not_stop_the_run` |
+
+Two readings this section fixes, because the FS states them by implication rather than in terms:
+
+- **A refusal is not retried.** The retry is attached to a *timeout*, and HRN001's own "When" column
+  reads "throws **or times out twice**". A workbook Excel refuses to open refuses identically the
+  second time; retrying would spend another 300 s per file across a corpus to learn nothing.
+- **An export that wrote no file is a failure, not a baseline.** Excel can return without throwing
+  and without having written anything. Recording it as an export would produce a sidecar whose
+  `sha256OfPdf` is the hash of a file that is not there, and a backlog that reports the id as done
+  forever. The destination is also cleared before each attempt, so a partial file from an export
+  that died mid-write cannot be hashed as a whole one.
+
+## 5. The build cross-check (§2.2 rule 3)
+
+> `excelBuild` is read from `excel.Build` cross-checked against registry
+> `ProductReleaseIds`/`VersionToReport`.
+
+The two readings are not the same shape. `Application.Version` + `Application.Build` give three
+components — `tools/fixture-verdicts` joins them and documents the result as "e.g. `16.0.20326`" —
+while Click-to-Run's `VersionToReport` carries four. So **agreement is a component-wise prefix**, and
+the registry value is what a sidecar records, because it is the one §2.3 can key a tree on. Requiring
+equality would refuse every real rig; ignoring the COM pair would leave the registry value
+unchecked, which is the whole of what rule 3 asks for. The comparison is component-wise rather than
+`StartsWith`, because as text `16.0.2` is a prefix of `16.0.20228.20190` and those are builds from
+different servicing branches.
+
+`ProductReleaseIds` is required to be present and is named in the disagreement message: it is what
+says the configuration key being read belongs to an installed Office rather than to an uninstall's
+leftovers.
+
+**The channel is not derived from any of this.** FS-13 OPEN-2 has not chosen one, and §2.1 registers
+it by hand in `docs/ops/oracle-rig.md`, whence §2.3 copies it into `spec/harness-config.yaml`.
+Reading a channel out of a Click-to-Run key would be inventing a derivation the FS does not state,
+for a value the FS says is registered.
+
+A build that disagrees with the pin is **HRN003** and the run stops before a workbook is opened.
+
+## 6. Confidential entries are refused, not exported
+
+FS-13 §1.2 places the `oracle/` tree in blob container `corpus-public`; §1.6 says any harness
+invocation that would copy a `CNF-` file outside the confidential paths aborts with **HRN008**.
+Composed, those settle what this runner must do: a `CNF-` entry is never queued, by `plan` or by
+`export`, and takes HRN008 against the entry. Queuing one would be an instruction to write real Excel
+output derived from a permissioned customer file into the public container.
+
+FS-13 states no confidential oracle tree at all, which is **OPEN-16** in its own table. The refusal
+is the only behaviour that cannot cause the incident; it is not a claim that confidential files
+should go unscored.
+
+## 7. Process hygiene
+
+An Excel left holding a workbook handle blocks the next run and, in a git worktree, blocks the
+worktree being removed. The three conditions `tools/fixture-verdicts` established are kept verbatim:
+the session asks Excel which process it is (`Application.Hwnd` is the automation instance's own
+top-level window and exists with `Visible = false`), that PID must not have been running before this
+session created it, and at the kill site the process must still call itself `EXCEL` — Windows may
+reissue a PID the moment `Quit()` succeeds. An Excel that will not name its own window is left alone:
+leaking one hidden Excel is an annoyance, killing somebody's open spreadsheet is not.
+
+**One STA apartment owns the Excel object for its whole life** — `ComApartment`. Excel's automation
+objects are apartment-threaded, and creating one on an MTA thread to call it from somewhere else
+works only through cross-apartment marshalling, whose correctness rests on a message pump no console
+app runs deliberately. Excel under automation is exactly where that surfaces as intermittent
+`RPC_E_*` failures rather than as a clean error, so every call — the create, the settings, the build
+read, the export and the quit — is made from that one thread. The cost is one thread.
+
+The per-file timeout is that apartment's bounded wait rather than a cancellation token, because a
+hung COM call does not observe cancellation; that is what makes it a hang. When the wait expires the
+apartment is *abandoned* rather than aborted — .NET has no thread abort, and one would not reach a
+call blocked in another process — and killing the server is what actually releases it. The abandoned
+apartment refuses further work, so a hung call can never interleave with the fresh one's, and its
+thread is a background thread that dies with the process. That is why `IOracleRig.Restart` exists
+rather than the caller simply disposing and reconstructing.
+
+**A hung Excel is killed, never asked.** `Restart` goes straight to the process: the instance it is
+replacing is by definition one that did not answer, so `Application.Quit` would be another call into
+the same stuck server — and it would hang the caller too. Only `Dispose`, the ordinary end of a run,
+quits gracefully first, and even that is on a 15-second budget.
+
+## 8. Testing, and the one thing that cannot be tested
+
+`tests/Rendlio.Harness.OracleRunner.Tests` drives `Program.Run` in-process with a fake rig, so
+everything in §4, §5 and §6 above is exercised on Windows and on Linux alike. One test reads the
+committed repo and asserts what an operator meets today: `spec/harness-config.yaml` pins no build,
+because FS-13 §2.1's rig is not registered, so `plan` stops and says so.
+
+**No export has ever been produced.** `ExcelOracleRig` is code-complete and has never met a licensed
+Excel: the rig is the operator's own Windows machine (§2.1), which CI does not have and no
+development worktree does either. The first real export is a commissioning step —
+`docs/ops/oracle-rig.md` §7, a manual smoke on one workbook whose result is recorded there — and it
+runs before §6's nine-probe re-run, which feeds its inputs through this runner.
+
+## 9. Definition of done for a change here
+
+Per `CONTRIBUTING.md`, with FS-13's two adaptations: the PR names its `H-*` id (FS-13 contributes no `F-*`
+ids, so there is no `spec/features.yaml` entry), and "report coverage" means HRN-table coverage —
+every diagnostic comes from `Rendlio.Harness.Cli.Hrn`, whose table is asserted against FS-13's own by
+`tests/Rendlio.Harness.Cli.Tests/HrnTableTests.cs`. A change to the COM edge additionally goes
+through `docs/ops/oracle-rig.md` §7: it is the only procedure that can find a fault in it.

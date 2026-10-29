@@ -7,6 +7,7 @@ the contract; this file is the build contract and the record of the choices FS-1
 dotnet run --project tests/Rendlio.Harness.Cli -- validate
 dotnet run --project tests/Rendlio.Harness.Cli -- intake --report intake.json
 dotnet run --project tests/Rendlio.Harness.Cli -- coverage --report coverage.json
+dotnet run --project tests/Rendlio.Harness.Cli -- oracle-export
 dotnet run --project tests/Rendlio.Harness.Cli -- --help
 ```
 
@@ -44,9 +45,13 @@ is untouched, and its 93-test floor in `spec/test-assemblies.json` is unchanged.
 ### Cluster: FAMILY-SHARED HARNESS
 
 No COM, no Excel automation, and **no compile-time dependency on the Excel-rig cluster**
-(`Rendlio.Harness.OracleRunner`, FS-13 §2.2) — ever. The dependency runs the other way. When the rig
-runner needs `CorpusMeta` or the HRN table, that is the point at which they are lifted into a
-`Rendlio.Harness.<Part>` library, with its requirements in hand rather than guessed at now.
+(`Rendlio.Harness.OracleRunner`, FS-13 §2.2) — ever. The dependency runs the other way, and now
+does: the rig runner references this project for the §2.3 baseline tree, the `oracle.json` record,
+the corpus scanner, the config pins and the HRN table, reached through `InternalsVisibleTo`. What
+that anticipated — lifting them into a separate `Rendlio.Harness.<Part>` library — was not needed,
+because the runner is the only consumer and a third project would have been indirection with one
+caller. If a second consumer appears that cannot reference an executable, that is the point at which
+the lift is worth its own change.
 
 The one thing this project is not is format-agnostic, and FS-13 decided that rather than this file:
 §1.5 step 2's screen "runs `Rendlio.Ooxml` guarded parse with default limits", and §3 step 4's probe
@@ -56,6 +61,10 @@ regions load the workbook "in-process through `Rendlio.Ooxml` + `Rendlio.Layout`
 end up in a user's compat report stopped being a property of the reference graph. It is asserted
 instead: nothing here binds a `Rendlio.Report` type, so the compiler emits no assembly reference to
 it, and `HrnTableTests` reads that reference list back.
+
+Nothing here knows what Excel is. §2.3's tree is keyed by plain build and channel strings
+(`OracleBaseline`), which is what lets the scorer, the re-baseline diff and the rig runner all read
+one definition of where a baseline lives.
 
 ### Determinism
 
@@ -73,7 +82,7 @@ a `W8109` limit trip — rather than silently.
 
 ## 2. Verbs
 
-All nine verbs of FS-13 §7 parse and route. Three are implemented; the other six exit `2` naming
+All nine verbs of FS-13 §7 parse and route. Four are implemented; the other five exit `2` naming
 themselves and their FS section.
 
 | Verb | Status |
@@ -81,7 +90,7 @@ themselves and their FS section.
 | `harness validate` | implemented |
 | `harness intake [--staging <dir>] [--report <path>]` | implemented |
 | `harness coverage [--report <path>]` | implemented |
-| `harness oracle-export [--build <b>]` | routes, exit 2 |
+| `harness oracle-export [--build <b>]` | implemented |
 | `harness rebaseline --old <b1> --new <b2>` | routes, exit 2 |
 | `harness score --profile <p> [--ids …]` | routes, exit 2 |
 | `harness run --nightly` | routes, exit 2 |
@@ -314,7 +323,68 @@ goes out.
   else. An undeclared key is refused: the whole value of that file is that its shape is known to be
   safe. It is empty today, and that is the honest state.
 
-## 8. `spec/harness-config.yaml`
+## 8. `harness oracle-export` — FS-13 §2.2, §2.3
+
+Which corpus files have no oracle under the pinned build, and what to run to get them.
+
+```
+oracle/16.0.19029.20144-MEC: 2 of 3 corpus entries have no oracle under 16.0.19029.20144-MEC.
+  public/PUB-0001 — no PUB-0001.pdf in 16.0.19029.20144-MEC
+  public/PUB-0003 — no PUB-0003.oracle.json beside the PDF, so the export cannot be tied to a build (FS-13 §2.2 rule 3)
+Export them with `oracle-runner export --build 16.0.19029.20144-MEC` on the rig (FS-13 §2.1). This verb computes the queue and never starts Excel.
+```
+
+**It builds the queue; it does not start Excel — and that is a stated deviation from §7's wording.**
+§7's cell reads "drive the rig runner", and this project cannot drive anything: it holds itself to no
+`Process.Start`, no clock and no Excel, so that two runs over one corpus write identical bytes and
+the whole of it builds and runs on Linux CI. The rig is a licensed Windows machine with an
+interactive desktop session (§2.1), which no workflow and no development worktree has. So the verb
+does the half that is a pure function of the corpus and the pin, and names the invocation that does
+the rest. FS-13 §7 carries the same split. The runner is `tests/Rendlio.Harness.OracleRunner`
+(assembly `oracle-runner`); it recomputes this queue from this code.
+
+| Situation | Code | Exit |
+|---|---|---|
+| an entry with no `<id>.pdf`, or no `<id>.oracle.json`, or a sidecar that will not parse, names another id, or records another build | `HRN002` (warn) | 0 — a backlog is work to do, not a gate failure |
+| a `--build` that is not the pinned one | `HRN003` | 1 |
+| a `confidential/` entry | `HRN008` | 1 |
+| no pin in `spec/harness-config.yaml`, a `--build` that is not `<build>-<channelCode>`, no corpus, or a corpus with no entries | — | 2 |
+
+Four things FS-13 delegates, decided here:
+
+- **`--build` takes the `<build>-<channelCode>` pair**, not a bare build number. §2.3 keys a tree on
+  both halves and §2.4 moves them together; a value naming only the build could not name a
+  directory. A pin whose halves are not that shape is a config error, raised by the reader rather
+  than by this verb — see `OracleBaseline.IsBuild` / `IsChannel`.
+- **Both artefacts, or it is queued again.** §2.2 rule 3 makes the sidecar part of the export and
+  §2.3 keys the baseline on the build it records, so a PDF whose sidecar will not parse cannot be
+  tied to a build and is not something a score may be measured against. Re-exporting costs one file;
+  publishing a fidelity number against an unattributable one costs the number.
+- **A confidential entry is refused, never queued.** §1.2 places the `oracle/` tree in blob container
+  `corpus-public` and §1.6 aborts any invocation that would copy a `CNF-` file outside the
+  confidential paths. Queuing one would instruct the rig to write real Excel output derived from a
+  permissioned customer file into the public container. FS-13 states no confidential oracle tree at
+  all — that gap is its **OPEN-16** — and the refusal is the only behaviour that cannot cause the
+  incident.
+- **It does not validate.** A sidecar's rules are `validate`'s, and running them here would give one
+  corpus problem two codes. The id comes from the entry directory, which §1.1 makes authoritative.
+
+An unpinned config is exit 2 and **not** HRN003: that code's template names the baseline a run does
+not match, and an unregistered rig has none. Today's committed config is exactly that case, so the
+verb's answer in this repo right now is "`spec/harness-config.yaml` pins no oracle build".
+
+### Two pieces of §2.4 with no caller yet
+
+`OracleBaseline.Retain` (§2.4 step 2's "keep the last 2 builds") and `OracleBacklog.Trees` (the
+baseline trees on disk, newest first) are the retention rule and its input. Nothing calls them: the
+consumer is `harness rebaseline`, which has not landed. They are here, and tested, because §2.3's
+tree layout and §2.4's ordering over it are one piece of reasoning — the ordering has to be numeric
+per component, or the newest tree sorts below one with fewer digits and the rule deletes the baseline
+every published score is measured against. `Retain` reports what *may* go and never that anything
+must: an oracle tree costs a full corpus export to produce, so the decision is §2.4's review step and
+the caller's, and a caller that has pinned a build must check the pin is among the retained.
+
+## 9. `spec/harness-config.yaml`
 
 The pins a run may not choose for itself: the §2.3 oracle build and channel, the §2.5 font profiles,
 the §1.2 paths, the `--reference-date` candidate renders are anchored to, and the rubric attestation.
@@ -329,7 +399,7 @@ signature rows and no scoring output may exist before the signatures.
 **No secret ever goes in that file** — not a storage key, not a SAS token, not a connection string.
 The corpus containers are reached with the nightly workflow's federated OIDC identity.
 
-## 9. Fixtures
+## 10. Fixtures
 
 `spec/fixtures/HARNESS/harness-meta-invalid` is FS-13's §Fixtures row 11: a broken sidecar, `HRN005`,
 run fails. The fixture directory *is* a corpus root, so the whole fixture is one invocation. Its
@@ -340,7 +410,7 @@ run fails. The fixture directory *is* a corpus root, so the whole fixture is one
 Do not add a required-files rule for the tree — `gen-features` has a test asserting an empty
 directory under it validates clean.
 
-## 10. Definition of done for a change here
+## 11. Definition of done for a change here
 
 Per `CONTRIBUTING.md`, with FS-13's two adaptations: the PR names its `H-*` id (FS-13 contributes no `F-*`
 ids, so there is no `spec/features.yaml` entry), and "report coverage" means HRN-table coverage —

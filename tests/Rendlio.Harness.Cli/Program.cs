@@ -101,7 +101,7 @@ internal static class Program
     private static int Dispatch(string[] args, TextWriter stdout, TextWriter stderr, string currentDirectory)
     {
         // Anywhere on the line, not only as the whole of it. `harness validate --help` is the first
-        // thing typed after one of the seven routing verbs exits 2 pointing at the grammar, and
+        // thing typed after one of the six routing verbs exits 2 pointing at the grammar, and
         // answering it with "'validate' takes no option '--help'" sends the reader looking for a
         // typo. A usage request is answered rather than parsed, so it never reaches the verb.
         if (args.Contains("--help", StringComparer.Ordinal) || args.Contains("-h", StringComparer.Ordinal))
@@ -153,11 +153,15 @@ internal static class Program
             return ExitInfrastructure;
         }
 
+        // Routed by name rather than by a delegate hung off the Verb row: Verbs.All is the grammar —
+        // the usage text and the tests read it as data — and giving a row an implementation would
+        // make that table a compile-time dependency of everything any verb touches.
         return invocation.Verb.Name switch
         {
             Verbs.ValidateVerb => Validate(invocation, repoRoot, config.Config, stdout, stderr),
             Verbs.IntakeVerb => Intake(invocation, repoRoot, config.Config, stdout, stderr),
             Verbs.CoverageVerb => Coverage(invocation, repoRoot, config.Config, stdout, stderr),
+            Verbs.OracleExportVerb => OracleExport(invocation, repoRoot, config.Config, stdout, stderr),
 
             // Unreachable: the Implemented gate above answers every other verb of the table. Kept
             // rather than defaulted to one of the three, because a verb that quietly ran a different
@@ -499,6 +503,156 @@ internal static class Program
 
     private static string Features(int count) =>
         count == 1 ? "1 feature" : count.ToString(CultureInfo.InvariantCulture) + " features";
+
+    /// <summary>
+    /// FS-13 §7's <c>oracle-export</c>: which corpus files lack an oracle under the pinned build.
+    /// </summary>
+    /// <remarks>
+    /// <para><strong>It builds the queue; it does not start Excel.</strong> §7's cell reads "drive
+    /// the rig runner", and this project cannot: the rig is a licensed Windows machine with an
+    /// interactive desktop session (§2.1), and this assembly is held to no <c>Process.Start</c> and
+    /// no clock so that two runs over one corpus write identical bytes. What it does is the half that
+    /// is a pure function of the corpus and the pin — the queue, HRN002 per file, HRN003 when the
+    /// build asked for is not the pinned one — and it names the invocation that does the rest. The
+    /// deviation is stated rather than papered over: FS-13 §7 carries it, and so does this project's
+    /// README under "harness oracle-export".</para>
+    /// <para><strong>It does not validate.</strong> A sidecar's rules are <c>harness validate</c>'s,
+    /// and running them here would give one corpus problem two codes. The id comes from the entry
+    /// directory, which §1.1 makes authoritative.</para>
+    /// </remarks>
+    private static int OracleExport(
+        Invocation invocation,
+        string repoRoot,
+        HarnessConfig config,
+        TextWriter stdout,
+        TextWriter stderr)
+    {
+        OracleBaseline? pinned = config.Oracle.Baseline;
+        string? requested = invocation.Value(Verbs.BuildOption);
+        OracleBaseline? target;
+
+        if (requested is not null)
+        {
+            if (!OracleBaseline.TryParse(requested, out target))
+            {
+                stderr.WriteLine(
+                    "harness oracle-export: " + Verbs.BuildOption + " '" + requested + "' is not a"
+                        + " <build>-<channelCode> (FS-13 §2.3), e.g. 16.0.19029.20144-MEC.");
+                return ExitInfrastructure;
+            }
+        }
+        else
+        {
+            target = pinned;
+        }
+
+        if (pinned is null)
+        {
+            // Not HRN003: that code's template names the baseline the run does not match, and there
+            // is none. An unregistered rig is a configuration state, and everything upstream of the
+            // corpus having spoken is an infrastructure error (§4.2).
+            stderr.WriteLine(
+                "harness oracle-export: " + RepoLocator.ConfigRelativePath + " pins no oracle build,"
+                    + " so there is no tree to export into. FS-13 §2.1 registers the rig in"
+                    + " docs/ops/oracle-rig.md and §2.3 copies its build and channel into the config.");
+            return ExitInfrastructure;
+        }
+
+        if (target != pinned)
+        {
+            // §2.3: the config pins exactly one current build, and any other is HRN003. Reported for
+            // the export queue as well as for scoring — exporting into an unpinned tree produces
+            // baselines nothing will ever be measured against.
+            stderr.WriteLine(Hrn.BuildNotPinned(target!.Directory, pinned.Directory).Line);
+            return ExitGateFailure;
+        }
+
+        string corpusRoot = CorpusRoot(invocation, repoRoot, config);
+        string corpusName = RepoLocator.Display(repoRoot, corpusRoot);
+
+        if (!Directory.Exists(corpusRoot))
+        {
+            stderr.WriteLine(
+                "harness oracle-export: no corpus at '" + corpusName + "'. The corpus is not in this"
+                    + " repo (FS-13 §1.1); fetch it or pass " + Verbs.CorpusOption + ".");
+            return ExitInfrastructure;
+        }
+
+        CorpusScanner.Result scanned = CorpusScanner.Scan(corpusRoot);
+        if (scanned.Entries.Count == 0)
+        {
+            // Same rule as validate: a run that looked at nothing must not report that nothing is
+            // outstanding. An empty queue and an empty corpus print the same reassuring line.
+            stderr.WriteLine(
+                "harness oracle-export: '" + corpusName + "' holds no "
+                    + CorpusScanner.PublicTierDirectory + "/<id>/ or "
+                    + CorpusScanner.ConfidentialTierDirectory + "/<id>/ entry, so no export queue"
+                    + " could be built.");
+            return ExitInfrastructure;
+        }
+
+        string oracleRoot = RepoLocator.Absolute(repoRoot, config.Paths.Oracle);
+        IReadOnlyList<OracleBacklogEntry> backlog =
+            OracleBacklog.Compute(scanned.Entries, target!, oracleRoot);
+
+        foreach (OracleBacklogEntry entry in backlog)
+        {
+            switch (entry.State)
+            {
+                case OracleState.Queued:
+                    stderr.WriteLine(Hrn.BaselineMissing(entry.Id, target.Directory).Line);
+                    break;
+
+                case OracleState.Refused:
+                    stderr.WriteLine(Hrn.ConfidentialBreach(entry.Id).Line);
+                    break;
+
+                case OracleState.Exported:
+                default:
+                    break;
+            }
+        }
+
+        return WriteQueue(backlog, target, repoRoot, oracleRoot, stdout);
+    }
+
+    private static int WriteQueue(
+        IReadOnlyList<OracleBacklogEntry> backlog,
+        OracleBaseline target,
+        string repoRoot,
+        string oracleRoot,
+        TextWriter stdout)
+    {
+        OracleBacklogEntry[] queued = [.. backlog.Where(entry => entry.State == OracleState.Queued)];
+        int refused = backlog.Count(entry => entry.State == OracleState.Refused);
+
+        stdout.WriteLine(
+            RepoLocator.Display(repoRoot, Path.Combine(oracleRoot, target.Directory)) + ": "
+                + queued.Length.ToString(CultureInfo.InvariantCulture) + " of "
+                + Count(backlog.Count) + " have no oracle under " + target.Directory + ".");
+
+        foreach (OracleBacklogEntry entry in queued)
+        {
+            stdout.WriteLine("  " + entry.RelativePath + " — " + entry.Reason);
+        }
+
+        // Named, not launched. The runner is a separate binary because it is the only part of FS-13
+        // §2 that needs Windows, a licensed Excel and an interactive session (§2.1).
+        stdout.WriteLine(
+            queued.Length == 0
+                ? "Nothing to export. This verb computes the queue; the export itself is"
+                    + " `oracle-runner export` on the rig (FS-13 §2.1)."
+                : "Export them with `oracle-runner export " + Verbs.BuildOption + " "
+                    + target.Directory + "` on the rig (FS-13 §2.1). This verb computes the queue and"
+                    + " never starts Excel.");
+
+        return refused > 0 ? ExitGateFailure : ExitPass;
+    }
+
+    private static string CorpusRoot(Invocation invocation, string repoRoot, HarnessConfig config) =>
+        invocation.CorpusOverride is null
+            ? RepoLocator.Absolute(repoRoot, config.Paths.Corpus)
+            : Path.GetFullPath(invocation.CorpusOverride);
 
     private static string Count(int entries) =>
         entries == 1

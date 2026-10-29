@@ -175,6 +175,33 @@ internal static class Hrn
         HonestFlaggingFailure,
     ];
 
+    /// <summary>HRN001 — an export that threw, or timed out twice (FS-13 §2.2 rule 1).</summary>
+    /// <param name="id">The corpus id whose export failed.</param>
+    /// <param name="comError">What Excel said, on one line.</param>
+    /// <returns>The diagnostic.</returns>
+    internal static HarnessDiagnostic ExportFailed(string id, string comError) =>
+        new(OracleExportFailed, OracleExportFailed.Format(id, comError));
+
+    /// <summary>HRN002 — no oracle for this id under the build being scored or exported (§2.3).</summary>
+    /// <param name="id">The corpus id.</param>
+    /// <param name="build">The baseline directory, <c>&lt;build&gt;-&lt;channelCode&gt;</c>.</param>
+    /// <returns>The diagnostic.</returns>
+    internal static HarnessDiagnostic BaselineMissing(string id, string build) =>
+        new(OracleBaselineMissing, OracleBaselineMissing.Format(id, build));
+
+    /// <summary>HRN003 — a build other than the one the config pins (§2.3).</summary>
+    /// <param name="actual">The build asked for, or the one the rig reported.</param>
+    /// <param name="expected">The pinned baseline.</param>
+    /// <returns>The diagnostic.</returns>
+    internal static HarnessDiagnostic BuildNotPinned(string actual, string expected) =>
+        new(OracleBuildNotPinned, OracleBuildNotPinned.Format(actual, expected));
+
+    /// <summary>HRN008 — a confidential file about to leave the confidential paths (§1.6).</summary>
+    /// <param name="id">The corpus id.</param>
+    /// <returns>The diagnostic.</returns>
+    internal static HarnessDiagnostic ConfidentialBreach(string id) =>
+        new(ConfidentialIsolationBreach, ConfidentialIsolationBreach.Format(id));
+
     /// <summary>HRN005 — a sidecar that is missing, unreadable, or violates a §1.3 rule.</summary>
     /// <param name="path">The entry, named relative to the corpus root.</param>
     /// <param name="reason">What is wrong, in one clause.</param>

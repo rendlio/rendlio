@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Suite for tests/Rendlio.Harness.OracleRunner. The runner is driven in-process (Program.Run) with
+    a fake IOracleRig, so every rule of FS-13 §2.2 except "what PDF does Excel print" is exercised
+    here — on Windows and on Linux alike, with no Office anywhere near the machine. That split is
+    the reason the seam exists; see the interface's own remarks.
+
+    Temp trees stand in for both the repo and the corpus. The corpus is not in this repo and never
+    will be (FS-13 §1.1), and the committed spec/harness-config.yaml pins NO oracle build because
+    the rig is not registered (§2.1) — so a suite that could only read the real repo could not test
+    a single exported file. One test does read the committed config, deliberately: that today's
+    repo answers `plan` with "no build is pinned" is a fact about this repo worth pinning.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="Shouldly" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <Using Include="Shouldly" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Rendlio.Harness.OracleRunner\Rendlio.Harness.OracleRunner.csproj" />
+  </ItemGroup>
+
+</Project>
