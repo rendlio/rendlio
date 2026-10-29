@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 
@@ -36,19 +37,27 @@ public sealed class Fs04ProbeEvidenceTests
     private const string ObservedBuild = "16.0.20326.20100";
 
     /// <summary>
-    /// The open rows this probe settled, and for each the constant its amendment turns on. Both
-    /// sides of the pair are asserted against one literal, in the FS section that states it and in
+    /// The open rows this probe settled, and for each the constants its amendment turns on. Both
+    /// sides of a pair are asserted against one literal, in the FS section that states it and in
     /// the record section that measured it, so editing either alone fails.
     /// </summary>
-    private static readonly (string Row, string Section, string Constant)[] Settled =
+    /// <remarks>
+    /// Two rows carry two constants, because the probe settled two things about each. Row 5's
+    /// workbook cannot ask the rounding question without stating a rank of zero, so it measured the
+    /// <c>k ≤ 0</c> clause whether or not the row asked; row 7's two surviving constants turn out
+    /// not to fit inside a short row, which is a rule about clipping and not a detail about either
+    /// constant. A row whose second reading went unpinned is a reading with nothing holding it to
+    /// its evidence — which is the failure this whole class exists to prevent.
+    /// </remarks>
+    private static readonly (string Row, string Section, string[] Constants)[] Settled =
     [
-        ("1", "3", "Number < Text < Boolean"),
-        ("2", "4", "normalises a reversed pair"),
-        ("4", "5", "parses as a number under the invariant culture"),
-        ("5", "6", "max(1, floor(n × rank / 100))"),
-        ("6", "7", "99.02 %"),
-        ("7", "8", "min(12 pt, cellHeight − 0.72 pt)"),
-        ("8", "9", "the **maximum** colour"),
+        ("1", "3", ["Number < Text < Boolean"]),
+        ("2", "4", ["normalises a reversed pair"]),
+        ("4", "5", ["parses as a number under the invariant culture"]),
+        ("5", "6", ["max(1, floor(n × rank / 100))", "matches every numeric cell in scope"]),
+        ("6", "7", ["99.02 %"]),
+        ("7", "8", ["min(12 pt, cellHeight − 0.72 pt)", "0.36 pt above the cell's top edge"]),
+        ("8", "9", ["the **maximum** colour"]),
     ];
 
     /// <summary>
@@ -166,12 +175,26 @@ public sealed class Fs04ProbeEvidenceTests
         // implementer reads, the record is the only reason it says what it says, and a constant
         // that appears in one and not the other is a value with no evidence or evidence with no
         // value.
-        (string _, string section, string constant) =
+        (string _, string section, string[] constants) =
             Array.Find(Settled, entry => entry.Row == row);
 
-        Doc(Fs04).ShouldContain(constant, Case.Sensitive, $"FS-04 must state row {row}'s constant");
-        Doc(ProbeRecord).ShouldContain(
-            constant, Case.Sensitive, $"the record's §{section} must state row {row}'s constant");
+        // Scoped to the record section this row's evidence lives in, because the message promises
+        // that and a whole-document match does not deliver it: a constant that drifted into a
+        // neighbouring section would keep this green under a message naming §{section}.
+        string next = (int.Parse(section, CultureInfo.InvariantCulture) + 1)
+            .ToString(CultureInfo.InvariantCulture);
+        string evidence = Flat(Section(Doc(ProbeRecord), $"## {section}. ", $"## {next}. "));
+        string specification = Flat(Doc(Fs04));
+
+        foreach (string constant in constants)
+        {
+            specification.ShouldContain(
+                constant, Case.Sensitive, $"FS-04 must state row {row}'s constant: {constant}");
+            evidence.ShouldContain(
+                constant,
+                Case.Sensitive,
+                $"the record's §{section} must state row {row}'s constant: {constant}");
+        }
     }
 
     [Fact]
@@ -179,14 +202,20 @@ public sealed class Fs04ProbeEvidenceTests
     {
         // The failure this class exists for. A dev-box answer quietly landing on a locale-variant
         // or pinned-provenance row is exactly what the RE-34 precedent forbids, and nothing else in
-        // the tree would see it: these rows have workbooks, a driver that can open them, and six
-        // sibling rows that were settled the same afternoon.
-        foreach (string row in new[] { "3", "11" })
+        // the tree would see it: two of these rows have workbooks, a driver that can open them, and
+        // six sibling rows that were settled the same afternoon.
+        //
+        // Row 12 is here even though it has no workbook of its own — it extends Open 4's — because
+        // it is a rig row for the same reason rows 3 and 11 are, and a row nobody guards is the one
+        // a later probe answers on a dev box without noticing. Rows 13 and 14 are open too and are
+        // deliberately NOT here: both are dev-box-eligible, so settling either the way this probe
+        // settled 1-8 is correct rather than a violation.
+        foreach (string row in new[] { "3", "11", "12" })
         {
             string text = Row(row);
 
             text.ShouldNotContain("**Resolved**", Case.Sensitive, $"row {row} is queued, not settled");
-            text.ShouldContain("QUEUED", Case.Sensitive);
+            text.ShouldContain("queued", Case.Insensitive, $"row {row} must say it is queued");
             text.ShouldContain("FS-13", Case.Sensitive);
         }
 
@@ -306,6 +335,17 @@ public sealed class Fs04ProbeEvidenceTests
         end.ShouldBeGreaterThan(start, $"marker not found after '{from}': {to}");
         return document[start..end];
     }
+
+    /// <summary>Any run of whitespace, including the newlines Markdown wraps prose at.</summary>
+    private static readonly Regex Whitespace = new(@"\s+", RegexOptions.None);
+
+    /// <summary>
+    /// A document with every run of whitespace collapsed to a single space. The two documents in
+    /// this trail wrap at different widths — FS-04 puts a whole section on one line, the record
+    /// wraps at the column — so a phrase both must state is one line in one and two in the other.
+    /// Matching the raw text would make a pin on the phrase a pin on the line width instead.
+    /// </summary>
+    private static string Flat(string document) => Whitespace.Replace(document, " ");
 
     private static Dictionary<string, string> RecordedHashes()
     {

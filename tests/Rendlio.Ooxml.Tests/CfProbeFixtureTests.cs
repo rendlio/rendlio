@@ -227,12 +227,14 @@ public sealed class CfProbeFixtureTests
     }
 
     [Fact]
-    public void Open_5_asks_six_percent_ranks_no_two_candidate_rules_agree_across()
+    public void Open_5_asks_six_percent_ranks_and_both_zero_ranks_at_two_scope_sizes()
     {
+        IReadOnlyList<CfBlock> blocks = Blocks(CfProbeFixtures.Top10PercentRounding);
+
         // The ranks ARE the discrimination. Drop rank 80 and `max(1, floor)` becomes
         // indistinguishable from a round-half-down; drop rank 1 or the two zeroes and the
         // `k ≤ 0` clause goes unmeasured. §5.5's amendment states a rule, so it needs all of them.
-        Rules(CfProbeFixtures.Top10PercentRounding)
+        blocks.SelectMany(static block => block.Rules)
             .Select(static rule => (rule.Rank, rule.Percent))
             .ShouldBe(
             [
@@ -240,7 +242,36 @@ public sealed class CfProbeFixtureTests
                 (3, false),
                 (80, true), (1, true), (100, true), (0, true),
                 (0, false),
+
+                // The wide block: the same two zero ranks again, then the explicit rank-10 rules a
+                // substitution of the attribute's default would make them identical to.
+                (0, true), (0, false), (10, true), (10, false),
             ]);
+
+        // The wide block's SCOPE is half of what it asks, and no projection to (rank, percent) can
+        // see it. At n = 7 a substituted default and a branch-asymmetric reading of `@rank="0"`
+        // predict the same two counts; only a larger n separates them, so shrinking J–M back to
+        // seven rows would leave the assertion above green over a workbook that settles nothing.
+        blocks
+            .Select(static block => $"{block.Ranges[0].From.ToA1()}:{block.Ranges[0].To.ToA1()}")
+            .ShouldBe(
+            [
+                "A2:A8", "B2:B8", "C2:C8", "D2:D8", "E2:E8", "F2:F8", "G2:G8", "H2:H8", "I2:I8",
+                "J2:J21", "K2:K21", "L2:L21", "M2:M21",
+            ]);
+
+        // Twenty NUMERIC cells, not twenty rows: n is the count of numeric cells in scope (§4), so
+        // a blank anywhere in J–M would make both models predict counts neither column shows.
+        string sheet = Part(CfProbeFixtures.Top10PercentRounding, "xl/worksheets/sheet1.xml");
+        foreach (int row in Enumerable.Range(2, 20))
+        {
+            foreach (char column in "JKLM")
+            {
+                sheet.ShouldContain(
+                    string.Create(CultureInfo.InvariantCulture, $"<c r=\"{column}{row}\"><v>"),
+                    Case.Sensitive);
+            }
+        }
     }
 
     [Fact]
@@ -289,11 +320,21 @@ public sealed class CfProbeFixtureTests
         rules.Select(static rule => rule.IconSet!.SetName)
             .ShouldAllBe(name => name == "3TrafficLights1");
 
+        // The bands, which the generator derives from IconRowHeights rather than writing out:
+        // three size bands down column A, then the placement band's four alignment columns. This
+        // is the shape the record's §8.1 table reports a reading per row of.
+        Blocks(CfProbeFixtures.IconGlyphMetrics)
+            .Select(static block => $"{block.Ranges[0].From.ToA1()}:{block.Ranges[0].To.ToA1()}")
+            .ShouldBe(["A2:A4", "A6:A8", "A10:A12", "A14:A16", "B14:B16", "C14:C16", "D14:D16"]);
+
         string sheet = Part(CfProbeFixtures.IconGlyphMetrics, "xl/worksheets/sheet1.xml");
 
         // Four heights, not three: one clamped height can only refute a value of §5.10's constant,
-        // and 9 pt with 12 pt identify it. The two tall ones confirm the 12 pt ceiling.
-        foreach (double height in new[] { 9d, 12d, 15d, 60d })
+        // and 9 pt with 12 pt identify it. The two tall ones confirm the 12 pt ceiling. Asserted
+        // through the generator's own list, because that is where the workbook takes them from —
+        // a literal here would be a second statement of the same four numbers, free to drift.
+        CfProbeFixtures.IconRowHeights.ShouldBe([9d, 12d, 15d, 60d]);
+        foreach (double height in CfProbeFixtures.IconRowHeights)
         {
             sheet.ShouldContain(
                 string.Create(CultureInfo.InvariantCulture, $"ht=\"{height}\""),

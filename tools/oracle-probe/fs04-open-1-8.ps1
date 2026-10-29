@@ -76,7 +76,10 @@ $Probes = @(
     @{ Open = '2'; Fixture = 'CF/open-2-reversed-between'; Kind = 'display'; Cells = (Block 'ABCD' 2 8) }
     @{ Open = '3'; Fixture = 'CF/open-3-text-rule-numeric-serialization'; Kind = 'queued'; Cells = @() }
     @{ Open = '4'; Fixture = 'CF/open-4-duplicate-keying'; Kind = 'display'; Cells = (Block 'ABCDEFGHI' 2 4) }
-    @{ Open = '5'; Fixture = 'CF/open-5-top10-percent-rounding'; Kind = 'display'; Cells = (Block 'ABCDEFGHI' 2 8) }
+    # Two blocks, and the second one is not more of the same: A-I ask the rounding question at
+    # n = 7, J-M ask what `@rank="0"` means at n = 20, which is the smallest scope where the two
+    # candidate models predict different counts on both branches.
+    @{ Open = '5'; Fixture = 'CF/open-5-top10-percent-rounding'; Kind = 'display'; Cells = (Block 'ABCDEFGHI' 2 8) + (Block 'JKLM' 2 21) }
     @{ Open = '6'; Fixture = 'CF/open-6-data-bar-automatic-axis'; Kind = 'export'; Cells = @() }
     @{ Open = '7'; Fixture = 'CF/open-7-icon-glyph-metrics'; Kind = 'export'; Cells = @() }
     @{ Open = '8'; Fixture = 'CF/open-8-color-scale-degenerate'; Kind = 'display'; Cells = (Block 'ABCD' 2 6) }
