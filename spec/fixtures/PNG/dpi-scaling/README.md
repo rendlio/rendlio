@@ -9,13 +9,13 @@ and the `--dpi` 96–600 range.
 
 Two pages, chosen so that the `ceil` in the formula is load-bearing on one of them and a no-op on
 the other. A rasteriser that divided and truncated, or that rounded to nearest, agrees with page 1
-at every dpi and disagrees with page 2 at all three of the dpi values below — so the pair separates
+at every dpi and disagrees with page 2 at all four of the dpi values below — so the pair separates
 the formula from its near-misses, which one page cannot.
 
 | page | size | why |
 |---|---|---|
 | 1 | 216 × 144 pt | 3 in × 2 in. Whole inches, so `widthPt × dpi / 72` is an integer at **every** dpi in range and `ceil` never fires. |
-| 2 | 200 × 100 pt | Not whole inches. At 96, 150 and 300 dpi both sides land on a fraction and `ceil` rounds each of them up. |
+| 2 | 200 × 100 pt | Not whole inches. At 96, 150, 300 and 600 dpi both sides land on a fraction and `ceil` rounds each of them up. |
 
 The arithmetic the fixture pins, at the range ends and at the default:
 
@@ -71,14 +71,30 @@ the arithmetic above.
 ## Assertions
 
 `tests/Rendlio.Ir.Tests/EmitterFixtureInputTests.cs` — the input contract, which is all that can be
-checked before the rasteriser exists (FS-07 §10 lands at M1):
+checked before the rasteriser exists (FS-07 §10 lands at M1).
+
+Four of them are the *kind's* contract and run over every `input.ir.json` discovered under
+`spec/fixtures/`, not over a list, so the other thirteen FS-07 rows inherit them the moment they
+land:
 
 - `Input_IsAValidIrDocument` — `IrJson` reads it and `IrValidator` reports nothing.
 - `Input_IsItsOwnCanonicalForm` — read → write reproduces the file byte for byte, so the committed
   input cannot drift into a shape FS-08 §6 would not produce.
 - `Input_IsCommittedWithLfEndingsAndNoBom` — LF, no BOM, one trailing newline.
+- `Input_CarriesPagesThatCarryOps` — at least one page, and no page empty of ops. An emptied page is
+  valid IR *and* trivially its own canonical form, so nothing above would notice it.
+- `Inputs_AreDiscovered_AndIncludeTheWorkedExample` — the discovery finds a non-empty set and finds
+  this fixture in it, so a renamed input slot reddens instead of quietly emptying the four theories.
+
+The rest are this fixture's own:
+
 - `Input_CarriesOneExactPageAndOneThatRoundsUp` — the two pages still separate the `ceil` case from
-  the exact one at 96, 150 and 300 dpi. Without it the sizes could be edited to two exact pages and
-  the fixture would keep its name while losing its subject.
+  the exact one at 96, 150, 300 and 600 dpi. Without it the sizes could be edited to two exact pages
+  and the fixture would keep its name while losing its subject.
+- `Input_CarriesTheGeometryItsReadmeDescribes` — the three ops of "Inside the page", per page, with
+  the coordinates and colours stated there. The rasteriser's own assertions will be written against
+  them, so they are pinned before it exists rather than after.
+- `Input_CarriesThePinnedProvenanceItsReadmeClaims` — the Provenance section above: `engineVersion`
+  still `0.0.0`, `sourceSha256` still the empty-input digest, no fonts, no images.
 
 The pixel-dimension and exit-code assertions of FS-07 §Fixtures land with the rasteriser itself.
