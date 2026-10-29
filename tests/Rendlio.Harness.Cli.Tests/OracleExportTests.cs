@@ -267,6 +267,7 @@ internal sealed class TestOracleRepo : IDisposable
           corpus: corpus
           oracle: oracle
           runs: runs
+          fonts: fonts
         referenceDate: 2000-01-01
         rubric:
           version: 1.0.0

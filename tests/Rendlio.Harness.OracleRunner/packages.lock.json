@@ -2,6 +2,9 @@
   "version": 2,
   "dependencies": {
     "net10.0": {
+      "font-profiles": {
+        "type": "Project"
+      },
       "gen-features": {
         "type": "Project",
         "dependencies": {
@@ -12,6 +15,7 @@
         "type": "Project",
         "dependencies": {
           "YamlDotNet": "[16.3.0, )",
+          "font-profiles": "[1.0.0, )",
           "gen-features": "[1.0.0, )"
         }
       },
