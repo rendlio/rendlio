@@ -15,10 +15,24 @@ namespace Rendlio.Engine;
 /// host can print the diagnostic FS-10 §4's exit-5 row promises; the run's verdict is already
 /// in <see cref="Report"/>, so nothing about the failure is lost by not rethrowing.
 /// </param>
+/// <param name="FailureCode">
+/// The W-code this protocol classified <c>Failure</c> as — the entry of
+/// <see cref="CompatibilityReport.Warnings"/> that ended the run — or <see langword="null"/>
+/// when the run succeeded or ended in an internal error, which FS-12 §10.3 gives no code of its
+/// own.
+/// <para>
+/// Published because the code is <em>not</em> recoverable from the exception. A §9 host
+/// cancellation and a §8 deadline noticed between checkpoints both arrive as a plain
+/// <see cref="OperationCanceledException"/>; which of W8111 and W8109 they are is decided here
+/// and nowhere else. A host that re-derived the cause from the exception type would get it
+/// right for <see cref="ContainerGuardException"/> and wrong for both of those.
+/// </para>
+/// </param>
 public sealed record ConversionOutcome(
     CompatibilityReport Report,
     IReadOnlyList<string> Outputs,
-    Exception? Failure)
+    Exception? Failure,
+    string? FailureCode)
 {
     /// <summary>The run's verdict (FS-09 §4).</summary>
     public ReportStatus Status => Report.Result.Status;
@@ -208,7 +222,7 @@ public static class OutputProtocol
             ExceptionDispatchInfo.Capture(unreportableFault).Throw();
         }
 
-        return new ConversionOutcome(report, outputs, failure);
+        return new ConversionOutcome(report, outputs, failure, fault?.Code);
     }
 
     /// <summary>

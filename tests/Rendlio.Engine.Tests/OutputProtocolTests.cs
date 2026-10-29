@@ -189,6 +189,53 @@ public sealed class OutputProtocolTests
     }
 
     [Fact]
+    public void The_outcome_publishes_the_code_the_failure_was_classified_as()
+    {
+        // The one thing about a failed run a host cannot re-derive. FS-12 §5's two refusals arrive
+        // as an exception carrying its own fault, but §8's deadline and §9's cancellation arrive
+        // as the same OperationCanceledException and are told apart here and nowhere else — so a
+        // host reading the exception type gets a limit's remedy for a Ctrl-C, or W8111's for a
+        // deadline.
+        Cause(static _ => OutputFixtures.Envelope()).ShouldBeNull(
+            "a successful run failed at nothing, so there is no code to name.");
+
+        Cause(static _ => throw new InvalidOperationException("a bug in a stage")).ShouldBeNull(
+            "FS-12 §10.3's internal error is the row that carries no W-code of its own, and a "
+            + "code invented for it would be one FS-09 §6 does not define.");
+
+        Cause(static _ => throw new ResourceLimitException(LimitKind.Memory, 1L))
+            .ShouldBe(SecurityWarnings.MemoryCapExceeded);
+
+        Cause(static _ => throw InvalidContainerException.Security(
+            SecurityWarnings.DuplicatePartName,
+            "xl/styles.xml")).ShouldBe(SecurityWarnings.DuplicatePartName);
+
+        Cause(static _ => throw new OperationCanceledException()).ShouldBe(
+            SecurityWarnings.Cancelled,
+            "with no governor there is no deadline it could have been, so §9's host request is "
+            + "the only cause left.");
+
+        using ResourceGovernor expired =
+            OutputFixtures.Governor(ResourceLimits.Defaults with { Timeout = TimeSpan.Zero });
+
+        Cause(static _ => throw new OperationCanceledException(), expired).ShouldBe(
+            SecurityWarnings.TimeoutExceeded,
+            "the same exception past the deadline is §8's timeout, and the outcome has to publish "
+            + "the code the report was given rather than the one the type suggests.");
+    }
+
+    /// <summary>The code one run's failure was classified as, or null when it had none.</summary>
+    private static string? Cause(
+        Func<PartialOutputScope, ReportEnvelope> body,
+        ResourceGovernor? governor = null) =>
+        OutputProtocol.Run(
+            OutputFixtures.Builder(),
+            OutputFixtures.Envelope(),
+            body,
+            static _ => { },
+            governor).FailureCode;
+
+    [Fact]
     public void The_timeout_fault_is_the_governors_own_and_not_a_second_spelling()
     {
         // W8109's seconds argument now has exactly one spelling —
