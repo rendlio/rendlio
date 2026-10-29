@@ -208,7 +208,7 @@ public sealed class Fs04ProbeEvidenceTests
     /// this trail green while FS-04 and the record disagree — the second of the four drifts this
     /// class names, and the one its other assertions turn out not to cover. Measured rather than
     /// supposed: rewriting §5.10's <c>0.36 pt above the cell's top edge</c> to <c>0.99</c> and
-    /// leaving Open 15's copy of the phrase alone passes every other test in this file.
+    /// leaving Open 16's copy of the phrase alone passes every other test in this file.
     /// </remarks>
     [Theory]
     [MemberData(nameof(SettledRows))]
@@ -239,12 +239,12 @@ public sealed class Fs04ProbeEvidenceTests
         // the tree would see it: two of these rows have workbooks, a driver that can open them, and
         // six sibling rows that were settled the same afternoon.
         //
-        // Row 12 is here even though it has no workbook of its own — it extends Open 4's — because
+        // Row 13 is here even though it has no workbook of its own — it extends Open 4's — because
         // it is a rig row for the same reason rows 3 and 11 are, and a row nobody guards is the one
-        // a later probe answers on a dev box without noticing. Rows 13 and 14 are open too and are
+        // a later probe answers on a dev box without noticing. Rows 14 and 15 are open too and are
         // deliberately NOT here: both are dev-box-eligible, so settling either the way this probe
         // settled 1-8 is correct rather than a violation.
-        foreach (string row in new[] { "3", "11", "12" })
+        foreach (string row in new[] { "3", "11", "13" })
         {
             string text = Row(row);
 
