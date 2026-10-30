@@ -38,7 +38,7 @@ public sealed class CfReferenceDateTests
         CfReferenceDate.Resolve(referenceDate: null, deterministic: true, HostToday)
             .ShouldBe(new DateOnly(2000, 1, 1));
 
-        CfReferenceDate.Deterministic.ShouldBe(new DateOnly(2000, 1, 1));
+        CfReferenceDate.DeterministicReferenceDate.ShouldBe(new DateOnly(2000, 1, 1));
     }
 
     [Fact]

@@ -92,7 +92,7 @@ internal static class CfRun
     /// <em>is</em> about §5.7 pins its own and says which.
     /// </remarks>
     internal static CfEvaluationContext Context { get; } =
-        new(CfReferenceDate.Deterministic, DateSystem.Date1900);
+        new(CfReferenceDate.DeterministicReferenceDate, DateSystem.Date1900);
 
     /// <summary>Parses a fixture and builds its evaluator.</summary>
     /// <param name="fixture">The <c>AREA/name</c> id.</param>
@@ -103,7 +103,7 @@ internal static class CfRun
     /// §5.1's two wraps sharing a sheet.
     /// </param>
     /// <param name="referenceDate">
-    /// FS-04 §5.7's <b>R</b>. Omitted takes <see cref="CfReferenceDate.Deterministic"/>, which is
+    /// FS-04 §5.7's <b>R</b>. Omitted takes <see cref="CfReferenceDate.DeterministicReferenceDate"/>, which is
     /// what §5.7 gives a <c>--deterministic</c> run — the mode this runner's envelope already
     /// declares. Only the <c>timePeriod</c> fixture cares, and it states its own.
     /// </param>
@@ -153,7 +153,7 @@ internal static class CfRun
         // itself declares — read off WorkbookModel rather than assumed, so a 1904 fixture would be
         // evaluated as one.
         var context = new CfEvaluationContext(
-            referenceDate ?? CfReferenceDate.Deterministic,
+            referenceDate ?? CfReferenceDate.DeterministicReferenceDate,
             workbook.DateSystem);
 
         var evaluator = CfEvaluator.Create(sheet, styles, builder, context, twinMerge);

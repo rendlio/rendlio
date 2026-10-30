@@ -79,7 +79,7 @@ internal static class CfFixtureNames
     /// assembly — and stated as a literal rather than derived from anything, because the whole point
     /// of the fixture is that R is pinned. §5.7 resolves R from the run's options, so it is not in
     /// the workbook: every test that reads this fixture passes it in, and a test that forgot to
-    /// would silently be asserting against <see cref="CfReferenceDate.Deterministic"/>.</para>
+    /// would silently be asserting against <see cref="CfReferenceDate.DeterministicReferenceDate"/>.</para>
     /// <para>Its three properties, and why each one is load-bearing, are in the fixture's README and
     /// in the generator's own remarks.</para>
     /// </remarks>

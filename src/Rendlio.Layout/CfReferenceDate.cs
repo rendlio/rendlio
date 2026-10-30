@@ -7,10 +7,25 @@ namespace Rendlio.Layout;
 /// The two per-run facts FS-04 §5.7 needs before a <c>timePeriod</c> rule can be evaluated: the
 /// reference date the run resolved to, and the date system the workbook's serials count from.
 /// </summary>
+/// <remarks>
+/// <para><b>This assembly already carries a run date, and it is not this one.</b>
+/// <see cref="RenderOptions.ReferenceDateTime"/> is FS-03 §11.2's <c>&amp;D</c>/<c>&amp;T</c> source
+/// and FS-11's <c>TODAY()</c>/<c>NOW()</c> source, and <see cref="RenderOptions.Deterministic"/> sits
+/// beside it — so the two ingredients §5.7's precedence takes <em>are</em> present in
+/// <c>Rendlio.Layout</c>, and this type is a second run-date channel next to the first. That is
+/// deliberate and it is not free; <b>FS-04 Open 16</b> is where the cost is recorded, and it names two
+/// divergences that are real today. The short version: §5.7 wants a <see cref="DateOnly"/> resolved by
+/// <em>its own</em> three-branch precedence, and <see cref="RenderOptions"/> cannot supply one —
+/// FS-10 §5 has the host fold "stated date" and "today UTC" into <see cref="RenderOptions.ReferenceDateTime"/>
+/// before the engine is called, so that one value cannot tell §5.7's first branch from its third,
+/// and FS-03 §11.2 makes <see cref="RenderOptions.Deterministic"/> mean something §5.7 disagrees
+/// with. Reading the options here would therefore be picking a side in an unrecorded conflict.</para>
+/// <para>Whoever wires this at the §7 pipeline reads Open 16 first, not this paragraph.</para>
+/// </remarks>
 /// <param name="ReferenceDate">
-/// §5.7's <b>R</b>, already resolved by <see cref="CfReferenceDate.Resolve"/>. Resolved rather than
-/// resolvable, so nothing downstream of this type can re-derive it — and so no part of the engine
-/// holds the ingredients (a flag and a host date) that would let it.
+/// §5.7's <b>R</b>, already resolved by <see cref="CfReferenceDate.Resolve"/> — resolved rather than
+/// resolvable, so that nothing downstream of this type re-derives it and gets a different answer
+/// from the one W2503 printed.
 /// </param>
 /// <param name="DateSystem">
 /// The workbook's date system (FS-01 §4.4). It lives on <c>WorkbookModel</c> and not on
@@ -47,6 +62,14 @@ public sealed record CfEvaluationContext(DateOnly ReferenceDate, DateSystem Date
 /// <para><b>Options parsing is not here.</b> FS-10 owns <c>--reference-date</c> and
 /// <c>--deterministic</c>; this takes their already-parsed values, so the precedence is testable
 /// without a command line and states its rule in one place.</para>
+/// <para><b>It does not read <see cref="RenderOptions"/>, and that is a recorded choice.</b> The two
+/// values this function takes are already on that type —
+/// <see cref="RenderOptions.ReferenceDateTime"/> and <see cref="RenderOptions.Deterministic"/> — so a
+/// reader is entitled to ask why they are not simply read. Two reasons, both in
+/// <b>FS-04 Open 16</b>: FS-10 §5 has the host fold "the stated date" and "today UTC" into that one
+/// property before the engine is called, so it cannot separate §5.7's first branch from its third;
+/// and FS-03 §11.2 gives <c>--deterministic</c> a meaning §5.7's precedence contradicts. Neither is
+/// this front's to settle, so the conflict is filed and §5.7 is implemented verbatim.</para>
 /// </remarks>
 public static class CfReferenceDate
 {
@@ -60,16 +83,25 @@ public static class CfReferenceDate
     /// §5.7's reference date in <c>--deterministic</c> mode: <b>2000-01-01</b>.
     /// </summary>
     /// <remarks>
-    /// A fixed date rather than a fixed <em>offset</em> from anything, which is what makes a
-    /// deterministic run's <c>timePeriod</c> output byte-identical tomorrow (FS-00 §3 R4).
+    /// <para>A fixed date rather than a fixed <em>offset</em> from anything, which is what makes a
+    /// deterministic run's <c>timePeriod</c> output byte-identical tomorrow (FS-00 §3 R4).</para>
+    /// <para>Named for the date and not for the mode, because
+    /// <see cref="RenderOptions.Deterministic"/> is one namespace away and is a
+    /// <see cref="bool"/> — and <see cref="Resolve"/>'s body puts the two spellings on one line.</para>
     /// </remarks>
-    public static DateOnly Deterministic { get; } = new(2000, 1, 1);
+    public static DateOnly DeterministicReferenceDate { get; } = new(2000, 1, 1);
 
     /// <summary>
     /// Which date §5.7 evaluates this run's <c>timePeriod</c> rules against.
     /// </summary>
     /// <param name="referenceDate">
     /// <c>--reference-date</c>, or <see langword="null"/> when the run did not state one.
+    /// <b>Expect it to be non-null at the real call site:</b> FS-10 §5 resolves that option's
+    /// "default = today UTC" <em>in the host, before the engine is called</em>, and calls a null in a
+    /// completed conversion's report a defect. Null is therefore the shape of a caller that has not
+    /// resolved it yet, not of an ordinary run — which makes the other two branches of this function
+    /// reachable mostly from tests. FS-04 Open 16 records that, because it is a fact about FS-10 and
+    /// not something §5.7 says.
     /// </param>
     /// <param name="deterministic">Whether the run is in <c>--deterministic</c> mode.</param>
     /// <param name="hostTodayUtc">
@@ -82,7 +114,9 @@ public static class CfReferenceDate
     /// The order is §5.7's own and is a precedence, not a set of cases: an explicit
     /// <c>--reference-date</c> wins <em>including</em> in deterministic mode, because §5.7 puts it
     /// first and a run that pinned a date has already said what it wants to be reproducible against.
+    /// FS-03 §11.2 reads <c>--deterministic</c> the other way for its own field codes — that
+    /// divergence is FS-04 Open 16's first half, and it is filed rather than reconciled here.
     /// </remarks>
     public static DateOnly Resolve(DateOnly? referenceDate, bool deterministic, DateOnly hostTodayUtc) =>
-        referenceDate ?? (deterministic ? Deterministic : hostTodayUtc);
+        referenceDate ?? (deterministic ? DeterministicReferenceDate : hostTodayUtc);
 }
