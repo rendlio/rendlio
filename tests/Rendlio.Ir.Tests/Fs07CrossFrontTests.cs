@@ -37,20 +37,19 @@ public sealed class Fs07CrossFrontTests
     private const string ZOrderStandard = "IR/zorder-standard/expected.ir.json";
 
     /// <summary>A long option as it is written in prose: <c>--format</c>, <c>--png-pattern</c>.</summary>
-    private static readonly Regex Flag = new(@"--[a-z][a-z0-9-]*", RegexOptions.None, TimeSpan.FromSeconds(5));
+    private static readonly Regex Flag = new(@"--[a-z][a-z0-9-]*");
 
     /// <summary>A row of FS-10 §2's option tables: the flag is the first cell, backticked.</summary>
     private static readonly Regex OptionRow = new(
-        @"^\|\s*`(?<flag>--[a-z][a-z0-9-]*)`", RegexOptions.Multiline, TimeSpan.FromSeconds(5));
+        @"^\|\s*`(?<flag>--[a-z][a-z0-9-]*)`", RegexOptions.Multiline);
 
     /// <summary>A row of FS-07's Open-decisions table: <c>| OPEN-n | decision | owner | state | task |</c>.</summary>
     private static readonly Regex OpenRow = new(
         @"^\|\s*(?<id>OPEN-(?<number>[0-9]+))\s*\|(?<decision>[^|]*)\|(?<owner>[^|]*)\|(?<state>[^|]*)\|(?<task>.*)\|\s*$",
-        RegexOptions.Multiline,
-        TimeSpan.FromSeconds(5));
+        RegexOptions.Multiline);
 
     /// <summary>A tracked item id as FS-07 cites one.</summary>
-    private static readonly Regex FiledId = new(@"RE-[0-9]{3,}", RegexOptions.None, TimeSpan.FromSeconds(5));
+    private static readonly Regex FiledId = new(@"RE-[0-9]{3,}");
 
     /// <summary>
     /// The two flag names RE-661 retired from FS-07. They stay in the text — a name is retired
@@ -456,7 +455,7 @@ public sealed class Fs07CrossFrontTests
         // FS-07 justifies rules by pointing at code — a csproj's own reasons, the write site, the
         // canonicaliser, the fixture carrying an `image` op. A citation that has been renamed
         // reads exactly like one that has not.
-        var citation = new Regex(@"`(?<path>(?:src|tests|tools|spec|docs)/[A-Za-z0-9._/-]+)`", RegexOptions.None, TimeSpan.FromSeconds(5));
+        var citation = new Regex(@"`(?<path>(?:src|tests|tools|spec|docs)/[A-Za-z0-9._/-]+)`");
         string[] cited = [.. citation.Matches(Doc(Fs07)).Select(match => match.Groups["path"].Value).Distinct().Order(StringComparer.Ordinal)];
 
         Assert.NotEmpty(cited);
