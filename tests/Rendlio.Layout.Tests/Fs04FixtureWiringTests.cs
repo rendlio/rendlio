@@ -17,6 +17,7 @@ namespace Rendlio.Layout.Tests;
 public sealed class Fs04FixtureWiringTests
 {
     private const string Fs04 = "docs/FS/FS-04-conditional-formatting.md";
+    private const string Fs10 = "docs/FS/FS-10-cli.md";
     private const string IconsReadme = "spec/icons/README.md";
     private const string Registry = "spec/features.yaml";
 
@@ -260,7 +261,7 @@ public sealed class Fs04FixtureWiringTests
     public void FS_04s_open_decision_17_records_the_conflict_5_7s_precedence_is_in()
     {
         // §5.7's precedence is implemented verbatim and disagrees with FS-03 §11.2 about what
-        // `--deterministic` does to a stated reference date, while FS-10 §5 folds two of its three
+        // `--deterministic` does to a stated reference date, while FS-10 §7.1 folds two of its three
         // branches into one value before the engine is called. FS-00 governs a cross-module conflict
         // and says to file it; this row is the filing, and it is what keeps `CfReferenceDate` from
         // being read as a module that simply overlooked `RenderOptions`.
@@ -268,7 +269,33 @@ public sealed class Fs04FixtureWiringTests
 
         row.ShouldContain("RenderOptions", Case.Sensitive);
         row.ShouldContain("FS-03 §11.2", Case.Sensitive);
-        row.ShouldContain("FS-10 §5", Case.Sensitive);
+        row.ShouldContain("FS-10 §7.1", Case.Sensitive);
+    }
+
+    [Fact]
+    public void The_FS_10_sections_open_decision_16_cites_are_the_ones_that_carry_its_rules()
+    {
+        // A section number is worth only the heading it lands on. This row first cited `FS-10 §5`
+        // for the host-resolves-the-default rule, which is "Licence resolution (with FS-15)" and
+        // says nothing about dates — the rule is in §7.1's canonical-options table, which nests
+        // under §7 "Environment variables" and is easy to mis-number from memory. `FS-10 §5` also
+        // already means licence discovery tree-wide, pinned from the other side by
+        // `Fs15FilenameContractTests`, so a wrong number here is not a typo: it is one string
+        // denoting two sections, with a test enforcing each reading. Both of Open 16's FS-10
+        // citations are therefore held against FS-10's own text.
+        string row = OpenRow(16);
+
+        // §2's flags table: the option's default, and this feature named as its consumer.
+        string flagsTable = Fs10Section("## 2. ");
+        row.ShouldContain("FS-10 §2", Case.Sensitive);
+        flagsTable.ShouldContain("default = today UTC", Case.Sensitive);
+        flagsTable.ShouldContain("Anchors timePeriod CF (FS-04)", Case.Sensitive);
+
+        // §7.1: the sentence divergence (b) rests on — one value reaches the engine, so it cannot
+        // tell §5.7's first branch from its third.
+        string canonicalForm = Fs10Section("### 7.1 ");
+        row.ShouldContain("FS-10 §7.1", Case.Sensitive);
+        canonicalForm.ShouldContain("before the form is built", Case.Sensitive);
     }
 
     [Fact]
@@ -343,6 +370,24 @@ public sealed class Fs04FixtureWiringTests
             end.ShouldBeGreaterThan(start, $"'{marker}' is written without a row number after it");
             yield return int.Parse(document[start..end], CultureInfo.InvariantCulture);
         }
+    }
+
+    /// <summary>An FS-10 section, from its heading to the next <c>##</c> one.</summary>
+    /// <param name="heading">The start of the heading line, e.g. <c>"### 7.1 "</c>.</param>
+    /// <returns>The section text, heading included.</returns>
+    private static string Fs10Section(string heading)
+    {
+        string[] lines = LayoutRepoPaths.Doc(Fs10).Split('\n');
+        int start = Array.FindIndex(lines, line => line.StartsWith(heading, StringComparison.Ordinal));
+        if (start < 0)
+        {
+            throw new InvalidOperationException($"FS-10 has no heading starting '{heading}'.");
+        }
+
+        int next = Array.FindIndex(
+            lines, start + 1, static line => line.StartsWith("## ", StringComparison.Ordinal));
+
+        return string.Join('\n', lines[start..(next < 0 ? lines.Length : next)]);
     }
 
     /// <summary>The open-decisions row with a given number.</summary>
