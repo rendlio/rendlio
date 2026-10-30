@@ -756,30 +756,45 @@ public sealed class Fs04ProbeEvidenceTests
 
     /// <summary>
     /// The settings the driver's call to <paramref name="member"/> actually makes, by parameter
-    /// name. Both shapes a late-bound PowerShell call can take are read: a positional argument list,
-    /// mapped through <paramref name="parameters"/>, and an <c>InvokeMember</c> call carrying its
-    /// own names. An argument left as <see cref="Missing"/> is not a setting — it is the parameter
-    /// being left alone, which is what "§2.2 does not pin it" looks like inside a positional call.
+    /// name. All three shapes a late-bound PowerShell call can take are read: a bare positional
+    /// argument list, an <c>InvokeMember</c> passing one positionally — both mapped through
+    /// <paramref name="parameters"/> by ordinal — and an <c>InvokeMember</c> carrying its own names.
+    /// An argument left as <see cref="Missing"/> is not a setting — it is the parameter being left
+    /// alone, which is what "§2.2 does not pin it" looks like inside a positional call.
     /// </summary>
+    /// <remarks>
+    /// The ordinal mapping is the same one in both positional shapes, on purpose: mis-slotting is
+    /// the defect this whole pin exists for, so the reader must reproduce the binder's own rule
+    /// rather than a friendlier one. What the driver's choice of shape changes is which parameters
+    /// it can reach at all — PowerShell's COM adapter refuses a fifteen-argument
+    /// <c>Workbooks.Open</c>, so <c>CorruptLoad</c> is reachable only through
+    /// <c>Type.InvokeMember</c> — and not which settings count as made.
+    /// </remarks>
     private static Dictionary<string, string> DriverSettings(string member, string[] parameters)
     {
         string driver = Doc(Driver);
-        var settings = new Dictionary<string, string>(StringComparer.Ordinal);
 
-        // The named shape is looked for FIRST, because it is the only route to a parameter this
-        // binder refuses to reach positionally, and because a driver that has one may still spell
-        // the positional call in a comment. Its two array literals are InvokeMember's fifth and
-        // eighth arguments and line up element for element.
+        // An InvokeMember call is looked for FIRST, because it is the only route to a parameter
+        // this binder refuses to reach through `$excel.Workbooks.Open(...)`, and because a driver
+        // that uses one may still spell the plain positional call in a comment — this one does.
         // InvokeMember names the method alone, where a positional call spells the object with it.
         string method = member[(member.LastIndexOf('.') + 1)..];
         foreach (string[] invoke in Calls(driver, "InvokeMember"))
         {
-            if (invoke.Length < 8 || invoke[0].Trim('\'') != method)
+            if (invoke.Length < 5 || invoke[0].Trim('\'') != method)
             {
                 continue;
             }
 
+            // Its arguments are the reflection call's own: the values are the fifth. An eighth
+            // array literal is the optional namedParameters, which lines up with the values element
+            // for element; without one the values are ordinal, exactly like the bare call below.
             string[] values = Elements(invoke[4]);
+            if (invoke.Length < 8 || !invoke[7].StartsWith('@'))
+            {
+                return Mapped(values, parameters);
+            }
+
             string[] names = Elements(invoke[7]);
             names.Length.ShouldBe(
                 values.Length,
@@ -787,31 +802,28 @@ public sealed class Fs04ProbeEvidenceTests
                     + $"{member}; a named call whose arrays differ in length is one whose settings "
                     + "cannot be read off it.");
 
-            for (int index = 0; index < names.Length; index++)
+            return Mapped(values, [.. names.Select(static name => name.Trim('\''))]);
+        }
+
+        return Mapped(Arguments(driver, member), parameters);
+
+        Dictionary<string, string> Mapped(string[] values, string[] names)
+        {
+            values.Length.ShouldBeLessThanOrEqualTo(
+                names.Length,
+                $"{Driver} passes more arguments to {member} than the object model declares.");
+
+            var settings = new Dictionary<string, string>(StringComparer.Ordinal);
+            for (int position = 0; position < values.Length; position++)
             {
-                if (values[index] != Missing)
+                if (values[position] != Missing)
                 {
-                    settings.Add(names[index].Trim('\''), values[index]);
+                    settings.Add(names[position], values[position]);
                 }
             }
 
             return settings;
         }
-
-        string[] passed = Arguments(driver, member);
-        passed.Length.ShouldBeLessThanOrEqualTo(
-            parameters.Length,
-            $"{Driver} passes more arguments to {member} than the object model declares.");
-
-        for (int position = 0; position < passed.Length; position++)
-        {
-            if (passed[position] != Missing)
-            {
-                settings.Add(parameters[position], passed[position]);
-            }
-        }
-
-        return settings;
     }
 
     /// <summary>The elements of a PowerShell array literal, <c>@(a, b, c)</c>.</summary>

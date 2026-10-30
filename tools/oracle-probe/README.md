@@ -80,6 +80,15 @@ from a remembered constant table.
 - **Apply the FS-13 §2.2 pinned settings verbatim** — `AutomationSecurity =
   msoAutomationSecurityForceDisable` above all, so a macro in a probe input can never run — and
   put them in the script rather than paraphrasing them in prose.
+- **Open through `Type.InvokeMember`, and count the arguments out to fifteen.** `Workbooks.Open`
+  declares fifteen parameters and `CorruptLoad` is the last of them, so a positional call that stops
+  at fourteen puts `CorruptLoad`'s value in `Local` and never sets `CorruptLoad` at all. Nothing
+  reports it: both defaults happen to be what a probe means, so the readings are unaffected and only
+  the record's method section is wrong. `$excel.Workbooks.Open(…)` cannot be the fix — PowerShell's
+  own COM adapter refuses a fifteen-argument call with `Missing parameter does not have a default
+  value`, whether `Local` holds `[Type]::Missing` or `$false` — so pass the array through
+  `Type.InvokeMember`, which is ADR-013's shape and `ExcelProbe.cs`'s. `fs04-open-1-8.ps1` has the
+  ordinal list in a comment beside the call; borrow it. Measured on RE-620, where it was a defect.
 - **Read the committed fixture bytes**, never a file built on the fly. The record's SHA-256 has to
   identify what was measured.
 - **Write only under `oracle-output/`**, which `.gitignore` keeps out of the tree: oracle output is
