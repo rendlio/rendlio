@@ -26,7 +26,7 @@ namespace Rendlio.Text;
 /// The reason FS-06 §3's "Reason" column gives this row, which fixes both the
 /// <c>fonts.substitutions[].reason</c> token and the W5xxx code (FS-06 §1's reporting contract).
 /// </param>
-internal sealed record MetricSubstitutionRow(
+public sealed record MetricSubstitutionRow(
     ImmutableArray<string> RequestedFamilies,
     string UsedFamily,
     FontSubstitutionReason Reason);
@@ -117,6 +117,18 @@ public sealed class MetricSubstitutionTable : IMetricSubstitutionTable
     /// the pipeline rather than as an option a host may decline.
     /// </summary>
     public static MetricSubstitutionTable Instance { get; } = new();
+
+    /// <summary>
+    /// FS-06 §3's six rows, in the order the FS prints them — the "metric-substitute mapping"
+    /// half of the table FS-10 §3's <c>rendlio sheets fonts list</c> prints.
+    /// </summary>
+    /// <remarks>
+    /// A read-only view of <see cref="Rows"/> rather than a second copy, so the table a user is
+    /// shown and the table <see cref="Map"/> answers from cannot disagree. Published because §3's
+    /// mapping is part of a shipped command's output; <see cref="Map"/> stays the way anything
+    /// <em>resolves</em> through it.
+    /// </remarks>
+    public static IReadOnlyList<MetricSubstitutionRow> Published => Rows;
 
     /// <summary>
     /// Maps a requested family onto FS-06 §3's substitute, or declines.

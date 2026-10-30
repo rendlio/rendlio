@@ -149,6 +149,7 @@ public sealed class CommandLineParserTests
     public void An_unparseable_line_yields_an_error_and_no_parse()
     {
         bool parsed = CommandLineParser.TryParse(
+            CliGrammar.Convert,
             CliGrammar.ConvertOptionTable,
             ["in.xlsx", "--nope"],
             out ParsedCommandLine? commandLine,
@@ -158,8 +159,10 @@ public sealed class CommandLineParserTests
         commandLine.ShouldBeNull();
         error.ShouldNotBeNull();
         error.Message.ShouldContain("--nope");
-        error.ShowConvertOptions.ShouldBeTrue(
-            "the remedy for an unknown option is the option table (FS-10 §4).");
+        error.OptionsFor.ShouldBe(
+            CliGrammar.Convert,
+            "the remedy for an unknown option is the option table of the command it was typed "
+            + "against (FS-10 §4).");
     }
 
     [Fact]
@@ -177,14 +180,23 @@ public sealed class CommandLineParserTests
     public void Null_arguments_are_refused()
     {
         Should.Throw<ArgumentNullException>(() => CommandLineParser.TryParse(
+            CliGrammar.Convert,
             null!,
             [],
             out ParsedCommandLine? _,
             out UsageError? _));
 
         Should.Throw<ArgumentNullException>(() => CommandLineParser.TryParse(
+            CliGrammar.Convert,
             CliGrammar.ConvertOptionTable,
             null!,
+            out ParsedCommandLine? _,
+            out UsageError? _));
+
+        Should.Throw<ArgumentNullException>(() => CommandLineParser.TryParse(
+            null!,
+            CliGrammar.ConvertOptionTable,
+            [],
             out ParsedCommandLine? _,
             out UsageError? _));
 
@@ -204,6 +216,7 @@ public sealed class CommandLineParserTests
     private static ParsedCommandLine Parse(params string[] tokens)
     {
         CommandLineParser.TryParse(
+                CliGrammar.Convert,
                 CliGrammar.ConvertOptionTable,
                 tokens,
                 out ParsedCommandLine? parsed,

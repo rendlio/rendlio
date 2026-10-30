@@ -35,9 +35,15 @@ internal sealed class FontCandidate
     private byte[]? _bytes;
     private string? _sha256;
 
-    private FontCandidate(string name, Func<byte[]> read, SfntNames names, SfntFaceFlags flags)
+    private FontCandidate(
+        string name,
+        string location,
+        Func<byte[]> read,
+        SfntNames names,
+        SfntFaceFlags flags)
     {
         Name = name;
+        Location = location;
         _read = read;
         Names = names;
         Flags = flags;
@@ -49,11 +55,32 @@ internal sealed class FontCandidate
     /// </summary>
     internal string Name { get; }
 
+    /// <summary>
+    /// Where the face is, as <c>rendlio sheets fonts list</c> prints it — the full path for a file
+    /// in a fonts directory, the manifest resource name for a bundled face. Display only: nothing
+    /// in FS-06 §1 matches, sorts or reports on it.
+    /// </summary>
+    internal string Location { get; }
+
     /// <summary>The family names FS-06 §1 matches against.</summary>
     internal SfntNames Names { get; }
 
     /// <summary>The style and embedding bits FS-06 §1 reads.</summary>
     internal SfntFaceFlags Flags { get; }
+
+    /// <summary>
+    /// The family this face is listed under by <c>rendlio sheets fonts list</c>: FS-06 §1's own
+    /// preference — <c>name</c> ID 16 before ID 1 — and <see cref="Name"/> for a face declaring
+    /// neither.
+    /// </summary>
+    /// <remarks>
+    /// A display string built from the same two ids <see cref="MatchesFamily"/> compares, so the
+    /// table names a family a user can then type into a workbook. It is not a fourth answer to
+    /// "which family is this": a face carrying several spellings matches on all of them and is
+    /// listed under the first, which is what §1's "IDs 16 then 1" orders.
+    /// </remarks>
+    internal string DisplayFamily =>
+        FirstNonEmpty(Names.TypographicFamilies) ?? FirstNonEmpty(Names.Families) ?? Name;
 
     /// <summary>The complete font file, once <see cref="Materialise"/> has read it.</summary>
     /// <exception cref="InvalidOperationException">The face has not been materialised.</exception>
@@ -71,6 +98,10 @@ internal sealed class FontCandidate
     /// Reads the complete font file. Called once here and once more if a resolution chooses this
     /// face; may throw, and FS-06 §1 step 1 turns a failure into W5007 and skips the file.
     /// </param>
+    /// <param name="location">
+    /// Where the face is, for <see cref="Location"/>. <see langword="null"/> means
+    /// <paramref name="name"/> already says it, which is true of a bundled face's resource name.
+    /// </param>
     /// <returns>The candidate, not yet materialised.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="read"/> is <see langword="null"/>.</exception>
     /// <exception cref="SfntFormatException">
@@ -78,11 +109,16 @@ internal sealed class FontCandidate
     /// <c>ttcf</c> collection (FS-06 OPEN-7). FS-06 §1 step 1 turns this into W5007 and skips the
     /// file.
     /// </exception>
-    internal static FontCandidate Read(string name, Func<byte[]> read)
+    internal static FontCandidate Read(string name, Func<byte[]> read, string? location = null)
     {
         ArgumentNullException.ThrowIfNull(read);
         var font = SfntFont.Read(read());
-        return new FontCandidate(name, read, SfntNames.Read(font), SfntFaceFlags.Read(font));
+        return new FontCandidate(
+            name,
+            location ?? name,
+            read,
+            SfntNames.Read(font),
+            SfntFaceFlags.Read(font));
     }
 
     /// <summary>
@@ -159,6 +195,19 @@ internal sealed class FontCandidate
         }
 
         return false;
+    }
+
+    private static string? FirstNonEmpty(IReadOnlyList<string> names)
+    {
+        foreach (string name in names)
+        {
+            if (name.Trim() is { Length: > 0 } trimmed)
+            {
+                return trimmed;
+            }
+        }
+
+        return null;
     }
 
     private static InvalidOperationException NotMaterialised() =>

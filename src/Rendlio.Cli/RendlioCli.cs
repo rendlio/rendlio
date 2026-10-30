@@ -1,3 +1,4 @@
+using Rendlio.Ooxml;
 using Rendlio.Report;
 
 namespace Rendlio.Cli;
@@ -9,7 +10,8 @@ namespace Rendlio.Cli;
 /// <remarks>
 /// <para>
 /// <b>Stream discipline (FS-10 §1).</b> Every human and diagnostic line goes to the writer
-/// <see cref="Run"/> is handed — stderr in the real process — and stdout stays byte-silent,
+/// <see cref="Run(IReadOnlyList{string}, TextWriter)"/> is handed — stderr in the real process —
+/// and stdout stays byte-silent,
 /// because stdout is reserved for document bytes under <c>-o -</c>. Nothing in this project reaches
 /// standard output at all, which <c>StreamDisciplineTests</c> asserts at the source level:
 /// a behavioural test can only show that stdout was silent for the cases it thought to try.
@@ -21,13 +23,14 @@ namespace Rendlio.Cli;
 /// typed into this file. The same ladder will carry a conversion's own verdict out.
 /// </para>
 /// <para>
-/// <b>What this build does not do yet.</b> <c>diagnose</c>, <c>license</c> and <c>fonts</c> parse
-/// and then refuse; <c>convert</c> gets as far as accepting or refusing its input and then refuses
-/// too (<see cref="ConvertCommand"/>), because the pipeline stages after MODEL do not exist. FS-10
+/// <b>What this build does not do yet.</b> <c>license</c> parses and then refuses, and
+/// <c>convert</c> gets as far as accepting or refusing its input and then refuses too
+/// (<see cref="ConvertCommand"/>), because the pipeline stages after MODEL do not exist. FS-10
 /// §2 sets the precedent for a surface a build cannot carry — <c>--recalculate strict-v1</c>
 /// "before M4/gate → exit 3 'not available in this build'". The refusals are pinned by tests marked
 /// interim so the children that implement each command replace them deliberately rather than by
-/// noticing.
+/// noticing. <c>diagnose</c>, <c>fonts list</c> and <c>version</c> are served in full: none of the
+/// three needs a stage after MODEL.
 /// </para>
 /// </remarks>
 public static class RendlioCli
@@ -39,11 +42,55 @@ public static class RendlioCli
     /// <param name="diagnostics">Where every human and diagnostic line goes (stderr).</param>
     /// <returns>The process exit code, from the FS-09 §4 ladder.</returns>
     /// <exception cref="ArgumentNullException">Either argument is null.</exception>
-    public static int Run(IReadOnlyList<string> args, TextWriter diagnostics)
+    public static int Run(IReadOnlyList<string> args, TextWriter diagnostics) =>
+        Run(args, diagnostics, SandboxPolicy.Current, DateOnly.FromDateTime(DateTime.UtcNow));
+
+    /// <summary>
+    /// Runs the binary with the two host-resolved values supplied.
+    /// </summary>
+    /// <param name="args">The process arguments, without the executable name.</param>
+    /// <param name="diagnostics">Where every human and diagnostic line goes (stderr).</param>
+    /// <param name="sandbox">
+    /// The FS-12 §16 policy for this process — <see cref="SandboxPolicy.Current"/> in the real one.
+    /// </param>
+    /// <param name="today">
+    /// Today's date in UTC, which FS-10 §2 makes <c>--reference-date</c>'s default.
+    /// </param>
+    /// <returns>The process exit code, from the FS-09 §4 ladder.</returns>
+    /// <exception cref="ArgumentNullException">Any reference argument is null.</exception>
+    /// <remarks>
+    /// The two boundary reads — the environment and the clock — are the host's, and this overload
+    /// is where they arrive as values. FS-00 §3 R4 keeps both out of the engine; keeping them out
+    /// of the routing as well is what lets a test drive a sandboxed run, or a run on a stated date,
+    /// without setting a process-wide variable that every other test in the assembly would then see.
+    /// </remarks>
+    public static int Run(
+        IReadOnlyList<string> args,
+        TextWriter diagnostics,
+        SandboxPolicy sandbox,
+        DateOnly today)
     {
         ArgumentNullException.ThrowIfNull(args);
         ArgumentNullException.ThrowIfNull(diagnostics);
+        ArgumentNullException.ThrowIfNull(sandbox);
 
+        // Everything below writes through the fold, so the ASCII promise is a property of the one
+        // way out rather than of every string in the project — which stopped being enough the
+        // moment the FS-10 §6 summary began printing other modules' prose. See AsciiWriter.
+        //
+        // Disposed although it owns nothing: TextWriter is IDisposable and CA2000 is an error in
+        // this repo. AsciiWriter does not close the writer it wraps, so the stream this process was
+        // handed is still open when Main returns.
+        using var folded = new AsciiWriter(diagnostics);
+        return Route(args, folded, sandbox, today);
+    }
+
+    private static int Route(
+        IReadOnlyList<string> args,
+        TextWriter diagnostics,
+        SandboxPolicy sandbox,
+        DateOnly today)
+    {
         if (args.Count == 0)
         {
             return Refuse(diagnostics, new UsageError("no command given"));
@@ -85,29 +132,51 @@ public static class RendlioCli
         {
             CliGrammar.Version => Version(diagnostics, rest),
             CliGrammar.Convert => Convert(diagnostics, rest),
-            CliGrammar.Diagnose or CliGrammar.License or CliGrammar.Fonts =>
-                NotInThisBuild(diagnostics, command),
+            CliGrammar.Diagnose => DiagnoseCommand.Run(diagnostics, rest, sandbox, today),
+            CliGrammar.Fonts => FontsCommand.Run(diagnostics, rest, sandbox),
+            CliGrammar.License => NotInThisBuild(diagnostics, command),
             _ => Refuse(diagnostics, new UsageError($"unknown command '{command}'")),
         };
     }
 
     /// <summary>The exit code FS-09 §4 gives an invalid input or an invalid usage.</summary>
-    private static int InvalidUsage => ReportStatus.InvalidInput.ToExitCode();
+    private static int InvalidUsage => CliDiagnostics.InvalidUsage;
 
     private static int Version(TextWriter diagnostics, IReadOnlyList<string> rest)
     {
-        if (rest.Count == 0)
+        if (!CommandLineParser.TryParse(
+                CliGrammar.Version,
+                CliGrammar.VersionOptionTable,
+                rest,
+                out ParsedCommandLine? commandLine,
+                out UsageError? error))
         {
-            return Banner(diagnostics);
+            return Refuse(diagnostics, error);
         }
 
-        // FS-10 §3 gives `version` a `--json` variant, `irVersion` and `reportSchemaVersion`; all
-        // three arrive with that command's own work. Naming the argument rather than calling it
-        // unknown is the difference between "you typed something wrong" and "this build does not
-        // have it yet", and only one of those is true.
-        return Refuse(diagnostics, new UsageError(
-            $"'{CliGrammar.ProductSegment} {CliGrammar.Version}' takes no arguments in this build, "
-            + $"so '{rest[0]}' is not accepted"));
+        if (commandLine.Arguments.Count > 0)
+        {
+            return Refuse(diagnostics, new UsageError(
+                $"unexpected argument '{commandLine.Arguments[0]}'; "
+                + $"'{CliGrammar.ProductSegment} {CliGrammar.Version}' takes options only",
+                CliGrammar.Version));
+        }
+
+        // FS-10 §3: the banner, `irVersion` and `reportSchemaVersion`, or the same facts as one
+        // JSON object. Both shapes are VersionBanner's, so `rendlio --version` and
+        // `rendlio sheets version` cannot come to disagree about what this build is.
+        if (commandLine.Has(CliGrammar.JsonOption))
+        {
+            diagnostics.WriteLine(VersionBanner.Json());
+            return ReportStatus.Success.ToExitCode();
+        }
+
+        foreach (string line in VersionBanner.Lines)
+        {
+            diagnostics.WriteLine(line);
+        }
+
+        return ReportStatus.Success.ToExitCode();
     }
 
     private static int Banner(TextWriter diagnostics)
@@ -119,6 +188,7 @@ public static class RendlioCli
     private static int Convert(TextWriter diagnostics, IReadOnlyList<string> rest)
     {
         if (!CommandLineParser.TryParse(
+                CliGrammar.Convert,
                 CliGrammar.ConvertOptionTable,
                 rest,
                 out ParsedCommandLine? commandLine,
@@ -135,7 +205,7 @@ public static class RendlioCli
             return Refuse(diagnostics, new UsageError(
                 $"'{CliGrammar.Convert}' requires an input: a path to an .xlsx or .xlsm file, or "
                 + $"'{CliGrammar.StreamToken}' to read stdin",
-                ShowConvertOptions: true));
+                CliGrammar.Convert));
         }
 
         if (commandLine.Arguments.Count > 1)
@@ -143,7 +213,7 @@ public static class RendlioCli
             return Refuse(diagnostics, new UsageError(
                 $"unexpected argument '{commandLine.Arguments[1]}'; "
                 + $"'{CliGrammar.Convert}' takes one input",
-                ShowConvertOptions: true));
+                CliGrammar.Convert));
         }
 
         if (!commandLine.Has(CliGrammar.OutputOption))
@@ -152,7 +222,7 @@ public static class RendlioCli
                 $"'{CliGrammar.Convert}' requires an output: "
                 + $"'{CliGrammar.ShortOutputOption} <path>', or "
                 + $"'{CliGrammar.ShortOutputOption} {CliGrammar.StreamToken}' to write stdout",
-                ShowConvertOptions: true));
+                CliGrammar.Convert));
         }
 
         // Past the grammar. What the command line asked for is now the run's business, and the
@@ -180,10 +250,6 @@ public static class RendlioCli
         return InvalidUsage;
     }
 
-    private static int Refuse(TextWriter diagnostics, UsageError error)
-    {
-        diagnostics.WriteLine($"{CliGrammar.Binary}: {error.Message}");
-        Usage.Write(diagnostics, error.ShowConvertOptions);
-        return InvalidUsage;
-    }
+    private static int Refuse(TextWriter diagnostics, UsageError error) =>
+        CliDiagnostics.Refuse(diagnostics, error);
 }

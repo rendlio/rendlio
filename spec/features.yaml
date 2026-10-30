@@ -23,7 +23,7 @@ features:
   - { id: F-PARSE-data-validation,      area: PARSE, title: "data-validation UI (never prints)",                           milestone: OUT, fs: FS-01, fixtures: [PARSE/detect-only-parts] }
   - { id: F-PARSE-date-systems,         area: PARSE, title: "1900/1904 serial mapping incl. serial-60 and day-zero rules", milestone: M1,  fs: FS-01, fixtures: [PARSE/date-1900-serial60, PARSE/date-1904] }
   - { id: F-PARSE-defined-names,        area: PARSE, title: "Print_Area / Print_Titles / defined-name model",              milestone: M1,  fs: FS-01, fixtures: [PARSE/defined-names-print] }
-  - { id: F-PARSE-diagnose,             area: PARSE, title: "structure-only diagnose mode",                                milestone: M1,  fs: FS-09 }
+  - { id: F-PARSE-diagnose,             area: PARSE, title: "structure-only diagnose mode",                                milestone: M1,  fs: FS-09, fixtures: [PARSE/cli-diagnose] }
   - { id: F-PARSE-embedded-objects,     area: PARSE, title: "embedded OLE objects (cached image render)",                  milestone: M4,  fs: FS-01 }
   - { id: F-PARSE-encrypted-detect,     area: PARSE, title: "OLE/CFB detection (encrypted or legacy .xls) → friendly invalid-input", milestone: M1,  fs: FS-01, fixtures: [PARSE/encrypted-cfb, PARSE/legacy-xls-cfb, SEC/encrypted-cfb] }
   - { id: F-PARSE-external-links-detect,  area: PARSE, title: "External links detected; skipped/unsupported reporting (W1011)",    milestone: M1,  fs: FS-01, fixtures: [PARSE/detect-only-parts] }

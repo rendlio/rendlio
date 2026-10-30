@@ -64,6 +64,27 @@ public static class CliGrammar
     /// <summary>FS-10 §2's <c>-o</c>, the one short alias the option table carries.</summary>
     public const string ShortOutputOption = "-o";
 
+    /// <summary>FS-10 §2's <c>--report</c>, which §3 also gives <c>diagnose</c>.</summary>
+    public const string ReportOption = "--report";
+
+    /// <summary>FS-10 §2's <c>--culture</c>, which §3 also gives <c>diagnose</c>.</summary>
+    public const string CultureOption = "--culture";
+
+    /// <summary>FS-10 §2's <c>--fonts-dir</c>, which §3 also gives <c>fonts list</c>.</summary>
+    public const string FontsDirOption = "--fonts-dir";
+
+    /// <summary>
+    /// FS-10 §2's <c>--use-system-fonts</c> — the only route to the <c>system</c> source §3's font
+    /// table names (FS-06 §1 step 2). See FS-10 <b>OPEN-7</b>.
+    /// </summary>
+    public const string UseSystemFontsOption = "--use-system-fonts";
+
+    /// <summary>FS-10 §3's <c>--json</c> variant of <c>version</c>. §3 owns it; §2 does not.</summary>
+    public const string JsonOption = "--json";
+
+    /// <summary>The one subcommand of <c>fonts</c> FS-10 §3 defines.</summary>
+    public const string ListSubcommand = "list";
+
     /// <summary>The five commands, in FS-10 §1's order.</summary>
     public static IReadOnlyList<CliCommand> CommandTable { get; } =
     [
@@ -240,6 +261,46 @@ public static class CliGrammar
     ];
 
     /// <summary>
+    /// FS-10 §3's option list for <c>diagnose</c>: <c>diagnose &lt;input&gt; [--report
+    /// &lt;path|-&gt;] [--culture …]</c>, and nothing else.
+    /// </summary>
+    /// <remarks>
+    /// The two rows are §2's own objects, not copies of them: §3 names the same two flags, and a
+    /// second <see cref="CliOption"/> with the same name would be a second place to describe them
+    /// and a second thing for the FS-10 §8 spec to render.
+    /// </remarks>
+    public static IReadOnlyList<CliOption> DiagnoseOptionTable => Section3.Diagnose;
+
+    /// <summary>
+    /// What <c>diagnose</c> <b>parses</b>: <see cref="DiagnoseOptionTable"/> plus §2's
+    /// <c>-o, --output</c>, which §3 does not give it.
+    /// </summary>
+    /// <remarks>
+    /// The extra row is not an option this command accepts — it is refused, with FS-10 §3's own
+    /// reason (<see cref="DiagnoseCommand.OutputRefusal"/>). Parsing it anyway is what makes
+    /// <c>-o out.pdf</c> read as "you asked a diagnose to write a document" instead of "unknown
+    /// option '-o'" and then "unexpected argument 'out.pdf'". The usage block a refusal prints
+    /// still comes from <see cref="OptionTableFor"/>, so the row is never advertised.
+    /// </remarks>
+    public static IReadOnlyList<CliOption> DiagnoseParseTable => Section3.DiagnoseParse;
+
+    /// <summary>
+    /// FS-10 §3's option list for <c>fonts list</c>.
+    /// </summary>
+    /// <remarks>
+    /// §3 writes <c>fonts list [--fonts-dir …]</c> and then asks the table to name a
+    /// <c>bundled/user/<b>system</b></c> source. FS-06 §1 step 2 admits the platform's fonts only
+    /// behind <c>--use-system-fonts</c>, so without that flag §3's third source is unreachable and
+    /// its own sentence unsatisfiable — which is why the row is here. The reading, and the
+    /// alternative (enumerate the platform set unconditionally, since listing fonts renders
+    /// nothing and cannot cost determinism), is FS-10 <b>OPEN-7</b>.
+    /// </remarks>
+    public static IReadOnlyList<CliOption> FontsListOptionTable => Section3.FontsList;
+
+    /// <summary>FS-10 §3's option list for <c>version</c>: the <c>--json</c> variant.</summary>
+    public static IReadOnlyList<CliOption> VersionOptionTable => Section3.Version;
+
+    /// <summary>
     /// The option a command-line token names, or <see langword="null"/> when no row does.
     /// </summary>
     /// <param name="token">A token from argv.</param>
@@ -251,6 +312,23 @@ public static class CliGrammar
         return ConvertOptionTable.FirstOrDefault(option => option.Matches(token));
     }
 
+    /// <summary>
+    /// The option table one FS-10 §1 command accepts, or an empty list for a command this build
+    /// gives none.
+    /// </summary>
+    /// <param name="command">The verb, compared ordinally.</param>
+    /// <returns>The command's rows.</returns>
+    public static IReadOnlyList<CliOption> OptionTableFor(string? command) => command switch
+    {
+        Convert => ConvertOptionTable,
+        Diagnose => DiagnoseOptionTable,
+        Fonts => FontsListOptionTable,
+        Version => VersionOptionTable,
+
+        // `license` is the one command this build does not serve, so it has no table to print.
+        _ => [],
+    };
+
     /// <summary>Whether a token is one of the five FS-10 §1 commands.</summary>
     /// <param name="token">A token from argv, compared ordinally.</param>
     /// <returns>Whether it names a command.</returns>
@@ -258,9 +336,65 @@ public static class CliGrammar
         token is not null
         && CommandTable.Any(command => string.Equals(command.Name, token, StringComparison.Ordinal));
 
+    /// <summary>
+    /// The FS-10 §2 row with this name, which §3 reuses for one of its own commands.
+    /// </summary>
+    /// <remarks>
+    /// Throws rather than returning null: the four names below are §2's, held against §2 by
+    /// <c>CliGrammarContractTests</c>, so a miss here means a row was renamed on one side only —
+    /// and it is a type initialiser, so it fails on the first use of the grammar rather than
+    /// silently handing a command an empty option table.
+    /// </remarks>
+    private static CliOption Section2Row(string name) =>
+        ConvertOptionTable.FirstOrDefault(option => string.Equals(option.Name, name, StringComparison.Ordinal))
+        ?? throw new InvalidOperationException(
+            $"FS-10 §2's option table carries no '{name}', which §3 reuses for one of its commands.");
+
     // Every numeric default above is rendered from the value the engine actually applies rather
     // than typed as a literal, so a usage error cannot advertise a default the run does not use.
     // Invariant because CA1305 is an error in this repo and because a usage line has to read the
     // same on every host.
     private static CultureInfo Invariant => CultureInfo.InvariantCulture;
+
+    /// <summary>
+    /// FS-10 §3's three option tables, built once on first use.
+    /// </summary>
+    /// <remarks>
+    /// A nested type rather than three sibling initialisers on <see cref="CliGrammar"/>, for the
+    /// reason <c>RendlioBuild.Stamp</c> gives: two of them read
+    /// <see cref="CliGrammar.ConvertOptionTable"/>, and static initialisers run in declaration
+    /// order — so as siblings they would silently depend on staying below it in this file. A
+    /// nested type is initialised on first <em>use</em>, by which time the outer type's
+    /// initialiser has finished, whatever order it was written in.
+    /// </remarks>
+    private static class Section3
+    {
+        internal static readonly IReadOnlyList<CliOption> Diagnose =
+        [
+            Section2Row(ReportOption),
+            Section2Row(CultureOption),
+        ];
+
+        internal static readonly IReadOnlyList<CliOption> DiagnoseParse =
+        [
+            .. Diagnose,
+            Section2Row(OutputOption),
+        ];
+
+        internal static readonly IReadOnlyList<CliOption> FontsList =
+        [
+            Section2Row(FontsDirOption),
+            Section2Row(UseSystemFontsOption),
+        ];
+
+        internal static readonly IReadOnlyList<CliOption> Version =
+        [
+            new CliOption
+            {
+                Name = JsonOption,
+                Value = OptionValue.None,
+                Help = "print the same facts as one JSON object",
+            },
+        ];
+    }
 }
