@@ -239,6 +239,39 @@ public sealed class Fs04FixtureWiringTests
     }
 
     [Fact]
+    public void The_number_5_7s_own_row_takes_is_the_one_every_document_citing_it_prints()
+    {
+        // The row above pins what §5.7 leaves unstated; this one pins the number it is filed under.
+        // It was written as 15 and became 16 at the rebase, because `main` landed §5.10's row
+        // against the same base and git merges two "next number" rows with no conflict at all. A
+        // renumber then has to reach every document that cites it, and one site was in fact left
+        // behind — caught only because it happened to sit inside a test method's *name*, which no
+        // prose-citation pattern matches. The citations of row 17 are held from both sides by
+        // `The_two_run_date_channels…`; these six were held by nothing, so a stale `OPEN 15` in the
+        // matcher would send a reader to §5.10's artwork question with the whole suite still green.
+        // The number is read out of the row rather than written here, so a finished renumber passes
+        // and only a half-finished one reddens; the counts are pinned because dropping one stale
+        // site out of four is the shape this failed in, and that leaves the other three green.
+        int inFs = OpenRowNumberNaming("CfTimePeriod");
+
+        foreach ((string document, int citations) in new[]
+        {
+            ("src/Rendlio.Layout/CfTimePeriod.cs", 4),
+            ("tests/Rendlio.Layout.Tests/CfTimePeriodTests.cs", 5),
+            ("tests/Rendlio.Ooxml.Tests/CfFixtures.cs", 1),
+            ("spec/fixtures/CF/time-period/README.md", 3),
+            ("spec/excel-verdicts.json", 1),
+            ("docs/internal/oracle-probes/FS-04-cf-evaluation-fixture-load.md", 2),
+        })
+        {
+            // `CfFixtures.cs` also cites Open 9, which is a different row and stays its own number,
+            // so this counts the row's own citations rather than requiring every one to be it.
+            RowNumbersCited(LayoutRepoPaths.Doc(document)).Count(number => number == inFs)
+                .ShouldBe(citations, $"{document} cites §5.7's open row {citations}×");
+        }
+    }
+
+    [Fact]
     public void The_glyph_rows_number_is_the_one_every_document_citing_it_prints()
     {
         // That row has been renumbered twice already, both times because two branches off one base
@@ -336,6 +369,54 @@ public sealed class Fs04FixtureWiringTests
 
         ids.ShouldBeUnique();
         ids.Length.ShouldBe(22);
+    }
+
+    /// <summary>The number of the open-decisions row whose text names a marker.</summary>
+    /// <param name="marker">Text carried by exactly one row.</param>
+    /// <returns>That row's number.</returns>
+    private static int OpenRowNumberNaming(string marker)
+    {
+        int[] numbers =
+        [
+            .. LayoutRepoPaths.Doc(Fs04).Split('\n')
+                .Where(line => line.StartsWith("| ", StringComparison.Ordinal)
+                    && line.Contains(marker, StringComparison.Ordinal))
+                .Select(static line => line.Split('|')[1].Trim().Trim('~'))
+                .Where(static cell => cell.Length > 0 && cell.All(char.IsAsciiDigit))
+                .Select(static cell => int.Parse(cell, CultureInfo.InvariantCulture)),
+        ];
+
+        numbers.Length.ShouldBe(1, $"exactly one open-decision row should name '{marker}'");
+        return numbers[0];
+    }
+
+    /// <summary>Every open-decision row number a text cites, in either spelling.</summary>
+    /// <param name="text">The text to read.</param>
+    /// <returns>
+    /// The numbers cited. Only the form these documents use for a citation — <c>Open</c> or
+    /// <c>OPEN</c>, a space, digits — counts, so prose about opening a workbook is not one.
+    /// </returns>
+    private static IEnumerable<int> RowNumbersCited(string text)
+    {
+        foreach (string spelling in new[] { "Open ", "OPEN " })
+        {
+            for (int at = text.IndexOf(spelling, StringComparison.Ordinal);
+                at >= 0;
+                at = text.IndexOf(spelling, at + spelling.Length, StringComparison.Ordinal))
+            {
+                int start = at + spelling.Length;
+                int end = start;
+                while (end < text.Length && char.IsAsciiDigit(text[end]))
+                {
+                    end++;
+                }
+
+                if (end > start)
+                {
+                    yield return int.Parse(text[start..end], CultureInfo.InvariantCulture);
+                }
+            }
+        }
     }
 
     /// <summary>The single open-decision number a document cites after a marker.</summary>
