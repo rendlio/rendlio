@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Rendlio.Report;
 
 namespace Rendlio.Cli.Tests;
@@ -209,11 +210,68 @@ public sealed class CliDiagnoseFixtureTests : IDisposable
         Read("culture.json").GetProperty("options").GetProperty("culture").GetString().ShouldBe("de-DE");
     }
 
+    [Fact]
+    public void Two_runs_of_one_workbook_produce_the_same_report_apart_from_its_timings()
+    {
+        // FS-00 §3 R4 makes determinism a product feature, and `Timings`' own remark names itself
+        // as "the one part of the report that varies between runs of the same input". Both halves
+        // are asserted here: everything else is identical, and the exception is scoped to the
+        // block that documents it rather than to whatever happens to differ.
+        CliRun.Of("sheets", "diagnose", _input, "--report", Path.Combine(_scratch, "first.json"));
+        CliRun.Of("sheets", "diagnose", _input, "--report", Path.Combine(_scratch, "second.json"));
+
+        JsonNode first = Parse("first.json");
+        JsonNode second = Parse("second.json");
+
+        first["timings"].ShouldNotBeNull("the block the comparison below excludes has to be there.");
+        first["timings"] = new JsonObject();
+        second["timings"] = new JsonObject();
+
+        second.ToJsonString().ShouldBe(
+            first.ToJsonString(),
+            "two diagnose runs of one workbook disagreed about something that is not a timing.");
+    }
+
+    [Fact]
+    public void The_run_ends_with_the_FS10_section_6_summary_on_stderr()
+    {
+        // HumanSummaryTests pins what each line of the summary says, from a report built in
+        // process. This is the other half: that a real run prints it at all, last, and names the
+        // report file it just wrote. Without it the two could drift apart silently.
+        string reportPath = Path.Combine(_scratch, "summary.json");
+        var run = CliRun.Of("sheets", "diagnose", _input, "--report", reportPath);
+
+        string[] lines = run.Diagnostics.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+
+        lines[^1].ShouldBe(
+            $"  exit {UnsupportedContent} | full report: {reportPath} | docs: {HumanSummary.DocsLink}");
+
+        // The headline, up to the one component that legitimately varies. The engine version is
+        // read back off the report rather than retyped, so this asserts the two agree.
+        string version = Read("summary.json").GetProperty("engine").GetProperty("version").GetString()!;
+
+        lines[0].ShouldStartWith(
+            $"{EngineInfo.Name} {version} diagnose input.xlsx (6 sheet(s), ",
+            Case.Sensitive,
+            "the headline names the build, the input's file NAME (never its path) and the sheets.");
+        lines[0].ShouldEndWith(" ms)");
+    }
+
     /// <summary>Runs the command with <c>--report</c> and returns the report it wrote.</summary>
     private JsonElement Report(string name)
     {
         CliRun.Of("sheets", "diagnose", _input, "--report", Path.Combine(_scratch, name));
         return Read(name);
+    }
+
+    /// <summary>A report the run wrote, as a mutable tree.</summary>
+    private JsonNode Parse(string name)
+    {
+        string path = Path.Combine(_scratch, name);
+        File.Exists(path).ShouldBeTrue(path);
+
+        return JsonNode.Parse(File.ReadAllText(path))
+            ?? throw new InvalidOperationException($"{name} is JSON null.");
     }
 
     private JsonElement Read(string name)
