@@ -264,6 +264,7 @@ public sealed class CliExitCodeLadderTests
             : [input ?? InputPath, CliGrammar.ShortOutputOption, output.Path, ResourceLimits.MaxMemoryFlag, cap];
 
         CommandLineParser.TryParse(
+            CliGrammar.Convert,
             CliGrammar.ConvertOptionTable,
             argv,
             out ParsedCommandLine? commandLine,

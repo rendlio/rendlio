@@ -23,7 +23,7 @@ internal sealed record BinaryRun(int ExitCode, byte[] StandardOutput, byte[] Sta
 /// </summary>
 /// <remarks>
 /// <para>
-/// Every other kind of test in this project drives <see cref="RendlioCli.Run"/> in process with a
+/// Every other kind of test in this project drives <see cref="RendlioCli.Run(IReadOnlyList{string}, TextWriter)"/> in process with a
 /// <see cref="StringWriter"/>, which is the right place to assert routing and is blind to exactly
 /// two things: the exit code the <em>process</em> returns, and the <em>bytes</em> on each stream.
 /// <c>CliProcessContractTests</c> sets out why both matter. This type is the spawning half, in one
