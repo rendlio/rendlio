@@ -5,10 +5,16 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- FS-10 §4 makes the process exit code and the report's own result.exitCode one value.
-         Asserting that they are requires reading the report a convert run produced, which is
-         internal because nothing outside this binary has any business with it: the published
-         surface is argv in, exit code out. Same grant, same reason, as Rendlio.Engine's. -->
+    <!-- Three things this binary decides are internal because no caller outside it has any
+         business asking, and every one of them decides an FS-10 §4 exit code. The process exit
+         code and the report's own result.exitCode are one value, and asserting that requires
+         reading the report a convert run produced. The other two are classifications: which
+         failures of opening the input are the caller's fault (exit 3) rather than a bug (exit 5),
+         and how a bug that escaped every handler is reported. The platforms this repo gates on
+         cannot both produce the causes behind the first of those — an exclusive lock refuses on
+         Windows and is advisory on Linux — so it has to be assertable directly or it is asserted
+         on one platform only. The published surface stays argv in, exit code out. Same grant, and
+         the same reason, as Rendlio.Engine's. -->
     <InternalsVisibleTo Include="Rendlio.Cli.Tests" />
   </ItemGroup>
 

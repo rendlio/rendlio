@@ -26,34 +26,40 @@ public static class DiagnoseCommand
 {
     /// <summary>The refusal FS-10 §3 implies for an output flag, in the stub CLI's own words.</summary>
     /// <remarks>
-    /// Verbatim from <c>apps/stub-cli</c>, which the CLI-conformance suite runs against this
-    /// binary's contract (row T13): the two binaries have to refuse the same thing the same way, or
-    /// swap day is a diff in a message rather than a passing suite.
+    /// <para>
+    /// The same string <c>apps/stub-cli</c> refuses with, character for character, and
+    /// <c>DiagnoseCommandTests.The_output_refusal_is_the_string_the_stub_CLI_refuses_with</c> pins
+    /// the two together: the CLI-conformance suite runs one contract against both binaries, and
+    /// swap day should not turn on a message somebody reworded.
+    /// </para>
+    /// <para>
+    /// <b>The printed bytes still differ, deliberately.</b> This binary folds <c>§</c> to
+    /// <c>section </c> on the way out (<see cref="AsciiWriter"/>) and the stub does not, so stderr
+    /// reads <c>(FS-10 section 3)</c> here and <c>(FS-10 §3)</c> there. No conformance row turns on
+    /// it — T13 asks for "usage/message on stderr; no output; no report required", and standing
+    /// assertion 1 exempts it — and folding is what keeps the line legible on a Windows console.
+    /// </para>
     /// </remarks>
-    public const string OutputRefusal = "diagnose never writes documents (FS-10 section 3)";
+    public const string OutputRefusal = "diagnose never writes documents (FS-10 §3)";
 
     /// <summary>
     /// Runs <c>diagnose</c>.
     /// </summary>
     /// <param name="diagnostics">Where human text goes — stderr, per FS-10 §1.</param>
     /// <param name="rest">The tokens after <c>diagnose</c>.</param>
-    /// <param name="sandbox">The run's FS-12 §16 policy.</param>
-    /// <param name="today">
-    /// The date FS-10 §2 makes <c>--reference-date</c>'s default, "today UTC". Resolved by the
-    /// host and passed in, because engine code may not read a clock (FS-00 §3 R4) and FS-10 §7.1
-    /// requires the options echo to carry an effective value rather than a null.
+    /// <param name="host">
+    /// What this run reads from outside its arguments: the FS-12 §16 policy, the date FS-10 §2
+    /// makes <c>--reference-date</c>'s default, and the environment FS-12 §5's registry resolves
+    /// through. All three are the host's because engine code may not read ambient state
+    /// (FS-00 §3 R4), and FS-10 §7.1 requires the options echo to carry effective values.
     /// </param>
     /// <returns>The FS-09 §4 exit code for the run, or the usage code when it never started.</returns>
-    /// <exception cref="ArgumentNullException">Any reference argument is null.</exception>
-    public static int Run(
-        TextWriter diagnostics,
-        IReadOnlyList<string> rest,
-        SandboxPolicy sandbox,
-        DateOnly today)
+    /// <exception cref="ArgumentNullException">Any argument is null.</exception>
+    public static int Run(TextWriter diagnostics, IReadOnlyList<string> rest, CliHost host)
     {
         ArgumentNullException.ThrowIfNull(diagnostics);
         ArgumentNullException.ThrowIfNull(rest);
-        ArgumentNullException.ThrowIfNull(sandbox);
+        ArgumentNullException.ThrowIfNull(host);
 
         // Parsed against §3's two rows plus §2's output row, which §3 does not give this command.
         // Including it is what lets `-o out.pdf` be refused for what it is rather than reported as
@@ -126,34 +132,63 @@ public static class DiagnoseCommand
             return CliDiagnostics.Refuse(diagnostics, refusal);
         }
 
-        return Inspect(diagnostics, input, reportPath, commandLine, sandbox, today);
+        // FS-12 §5's registry after the environment, which is the one boundary read FS-12 gives the
+        // host — so RENDLIO_TIMEOUT and the RENDLIO_MAX_* ceilings govern a diagnose exactly as they
+        // govern a conversion. It is also the first thing here that can refuse the run before it
+        // starts: §5 makes an unparseable override "a usage error, exit 3", and
+        // LimitOverrideException's message already names the variable and its unit, which is FS-10
+        // §4's "exactly what and the remedy" written for us.
+        ResourceLimits limits;
+        try
+        {
+            limits = host.Limits();
+        }
+        catch (LimitOverrideException failure)
+        {
+            return CliDiagnostics.Refuse(diagnostics, new UsageError(failure.Message));
+        }
+
+        // The first time this command opens the file, and a different question from the one
+        // File.Exists answered above: a path can be there and still be unreadable — held exclusively
+        // by another process, denied by an ACE or a mode, or gone in the moment between the two
+        // calls. FS-00 §10 forbids all three surfacing as an unhandled crash, and none of them is a
+        // fault of the workbook, so each is exit 3 naming the path.
+        InputInfo identity;
+        try
+        {
+            identity = Identify(input);
+        }
+        catch (Exception failure) when (IsUnreadableInput(failure))
+        {
+            return CliDiagnostics.Refuse(diagnostics, new UsageError(
+                $"'{input}' could not be read: {failure.Message}"));
+        }
+
+        return Inspect(
+            diagnostics,
+            input,
+            reportPath,
+            new ConversionRequest
+            {
+                Input = identity,
+                Mode = ReportMode.Diagnose,
+                Limits = limits,
+                Options = new ConvertOptions
+                {
+                    Culture = commandLine.ValueOf(CliGrammar.CultureOption)
+                        ?? ConvertOptions.DefaultCulture,
+                    ReferenceDate = host.Today,
+                    Sandbox = host.Sandbox.IsEnabled,
+                },
+            });
     }
 
     private static int Inspect(
         TextWriter diagnostics,
         string input,
         string? reportPath,
-        ParsedCommandLine commandLine,
-        SandboxPolicy sandbox,
-        DateOnly today)
+        ConversionRequest request)
     {
-        var request = new ConversionRequest
-        {
-            Input = Identify(input),
-            Mode = ReportMode.Diagnose,
-
-            // FS-12 §5's registry after the environment, which is the one boundary read FS-12
-            // gives the host — so RENDLIO_TIMEOUT and the RENDLIO_MAX_* ceilings govern a diagnose
-            // exactly as they govern a conversion.
-            Limits = ResourceLimits.FromProcessEnvironment(),
-            Options = new ConvertOptions
-            {
-                Culture = commandLine.ValueOf(CliGrammar.CultureOption) ?? ConvertOptions.DefaultCulture,
-                ReferenceDate = today,
-                Sandbox = sandbox.IsEnabled,
-            },
-        };
-
         CompatibilityReport? emitted = null;
         ConversionOutcome outcome;
 
@@ -188,16 +223,39 @@ public static class DiagnoseCommand
 
         if (outcome.Failure is { } bug && outcome.Status == ReportStatus.Error)
         {
-            // FS-10 §4's exit-5 row: "Message asks to file an issue with --verbose log; never
-            // silently swallowed." The type and message, not the stack: a stack on stderr is not a
-            // remedy, and the report beside it carries the verdict.
-            diagnostics.WriteLine(
-                $"{CliGrammar.Binary}: internal error ({bug.GetType().Name}: {bug.Message}). "
-                + "Please file an issue at rendlio.com/docs with the input that produced it.");
+            // FS-10 §4's exit-5 row, for a failure the engine classified rather than one that
+            // escaped — same message either way, so an operator cannot tell the two apart and does
+            // not have to. The exit code is the outcome's, which is already 5.
+            RendlioCli.Crash(diagnostics, bug);
         }
 
         return outcome.ExitCode;
     }
+
+    /// <summary>
+    /// Whether a failure is one of opening the input rather than of reading the workbook inside it.
+    /// </summary>
+    /// <param name="failure">The exception <see cref="Identify"/> raised.</param>
+    /// <returns>Whether it names a file this process could not open.</returns>
+    /// <remarks>
+    /// <para>
+    /// The two types <see cref="File.OpenRead(string)"/> raises for the three causes that are
+    /// reachable after <see cref="File.Exists(string)"/> has already said yes: an exclusive lock and
+    /// the check-then-open race are <see cref="IOException"/> (which
+    /// <see cref="FileNotFoundException"/> derives from), and a denied read is
+    /// <see cref="UnauthorizedAccessException"/>, which does not.
+    /// </para>
+    /// <para>
+    /// Named rather than written inline in the <c>when</c> clause because the two platforms this
+    /// repo gates on cannot both produce the same cause: an exclusive lock refuses on Windows and
+    /// is advisory on Linux (<c>docs/DEVELOPMENT.md</c> §6 row 4), and the Linux gate runs as
+    /// root, so a mode of <c>000</c> does not bite there either. The end-to-end refusal is
+    /// therefore asserted where a cause exists, and this predicate — which is the whole of the
+    /// classification — is asserted everywhere.
+    /// </para>
+    /// </remarks>
+    internal static bool IsUnreadableInput(Exception failure) =>
+        failure is IOException or UnauthorizedAccessException;
 
     /// <summary>
     /// The input's identity for FS-09 §2: SHA-256 of the bytes, their length, and the file name.

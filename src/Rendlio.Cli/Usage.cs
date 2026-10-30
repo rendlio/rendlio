@@ -22,6 +22,9 @@ namespace Rendlio.Cli;
 /// </remarks>
 public static class Usage
 {
+    /// <summary>Where a usage block, and FS-10 §4's exit-5 message, send a reader.</summary>
+    public const string DocsLink = "rendlio.com/docs";
+
     /// <summary>The number of columns the command and option lists align their help text at.</summary>
     private const int HelpColumn = 42;
 
@@ -59,7 +62,7 @@ public static class Usage
         }
 
         diagnostics.WriteLine();
-        diagnostics.WriteLine("docs: rendlio.com/docs");
+        diagnostics.WriteLine($"docs: {DocsLink}");
     }
 
     /// <summary>The option's help, with its default appended when it has one.</summary>
