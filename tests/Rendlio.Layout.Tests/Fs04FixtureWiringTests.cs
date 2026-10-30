@@ -281,7 +281,7 @@ public sealed class Fs04FixtureWiringTests
         // under §7 "Environment variables" and is easy to mis-number from memory. `FS-10 §5` also
         // already means licence discovery tree-wide, pinned from the other side by
         // `Fs15FilenameContractTests`, so a wrong number here is not a typo: it is one string
-        // denoting two sections, with a test enforcing each reading. Both of Open 16's FS-10
+        // denoting two sections, with a test enforcing each reading. Both of Open 17's FS-10
         // citations are therefore held against FS-10's own text.
         string row = OpenRow(16);
 
