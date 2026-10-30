@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace Rendlio.Ooxml.Tests;
@@ -37,6 +38,44 @@ public sealed class Fs04ProbeEvidenceTests
     private const string Driver = "tools/oracle-probe/fs04-open-1-8.ps1";
 
     private const string Fs03 = "docs/FS/FS-03-layout-print.md";
+
+    private const string Fs13 = "docs/FS/FS-13-corpus-oracle-harness.md";
+
+    /// <summary>The value a late-bound PowerShell call passes for a parameter it leaves alone.</summary>
+    private const string Missing = "[Type]::Missing";
+
+    /// <summary>
+    /// <c>Workbooks.Open</c>'s parameters, in declaration order, as the Excel object model on the
+    /// box this probe ran on states them.
+    /// </summary>
+    /// <remarks>
+    /// Read out of Excel itself rather than recalled — <c>IDispatch::GetTypeInfo</c> →
+    /// <c>ITypeInfo::GetNames</c> against build 16.0.20326.20100, the build §1 of the record names;
+    /// the reading is in the internal test notes § "The fourteenth
+    /// argument". The tail is the whole point: <c>Local</c> is 14 and <c>CorruptLoad</c> is 15, so a
+    /// call that stops at fourteen positional arguments sets <c>Local</c> with the value it means for
+    /// <c>CorruptLoad</c> and never reaches <c>CorruptLoad</c> at all. Both parameters' defaults
+    /// happen to be what the driver intends, so no reading moves and nothing else in the tree would
+    /// ever report it.
+    /// </remarks>
+    private static readonly string[] WorkbooksOpenParameters =
+    [
+        "Filename", "UpdateLinks", "ReadOnly", "Format", "Password", "WriteResPassword",
+        "IgnoreReadOnlyRecommended", "Origin", "Delimiter", "Editable", "Notify", "Converter",
+        "AddToMru", "Local", "CorruptLoad",
+    ];
+
+    /// <summary>
+    /// <c>Workbook.ExportAsFixedFormat</c>'s parameters, in declaration order, from the same
+    /// type-library reading as <see cref="WorkbooksOpenParameters"/>. This is the geometry rows'
+    /// read-out path (record §§7–8, FS-04 Opens 6 and 7), so its argument positions carry two
+    /// normative constants.
+    /// </summary>
+    private static readonly string[] ExportAsFixedFormatParameters =
+    [
+        "Type", "Filename", "Quality", "IncludeDocProperties", "IgnorePrintAreas", "From", "To",
+        "OpenAfterPublish", "FixedFormatExtClassPtr", "WorkIdentity",
+    ];
 
     /// <summary>
     /// The FS-03 wording §5.10's closing paragraph and Open 16 rest on: the FS-03 section FS-04
@@ -384,6 +423,69 @@ public sealed class Fs04ProbeEvidenceTests
     }
 
     [Fact]
+    public void The_driver_opens_its_inputs_with_every_setting_FS_13_pins()
+    {
+        // The record's rig table says the settings are "FS-13 §2.2 verbatim, in the script rather
+        // than paraphrased here", which makes the script the claim and §2.2 the standard. Neither
+        // side of that sentence was gated: the script's Open call is late-bound and POSITIONAL, so
+        // a setting lands wherever the count puts it, and a parameter that is never reached keeps
+        // its default silently.
+        AssertPinnedSettings("Workbooks.Open", WorkbooksOpenParameters, "inputPath");
+    }
+
+    [Fact]
+    public void The_driver_exports_with_every_setting_FS_13_pins()
+    {
+        // The same pin on the other read-out path, and it is the one FS-04 has normative constants
+        // riding on: §§7–8 of the record measured Opens 6 and 7 off this PDF. Green when written —
+        // included because a class that only asserts the broken call cannot show that the shape of
+        // the assertion is what catches it.
+        AssertPinnedSettings("ExportAsFixedFormat", ExportAsFixedFormatParameters, "outputPath");
+    }
+
+    [Fact]
+    public void The_records_rig_table_claims_only_the_settings_FS_13_pins()
+    {
+        // "Verbatim" is a claim about another document, so it is checked against that document.
+        // Restating §2.2 by hand is how a setting nobody made ends up described as one that was:
+        // the reader of an evidence trail cannot tell an observed setting from a remembered one.
+        string settings = SettingsRow();
+        string exportRunner = NumberedSection(Doc(Fs13), "2.2");
+
+        settings.ShouldContain(
+            "FS-13 §2.2 verbatim",
+            Case.Sensitive,
+            "the rig table's settings row is what pins this probe's method to the rig's; drop the "
+                + "claim and the record describes settings nothing holds it to.");
+
+        Dictionary<string, string> claimed = NamedArguments(settings, "Workbooks.Open");
+        Dictionary<string, string> pinned = NamedArguments(exportRunner, "Workbooks.Open");
+
+        claimed.Keys.Order().ShouldBe(
+            pinned.Keys.Order(),
+            "the record calls its settings FS-13 §2.2 verbatim, so it must name exactly the "
+                + $"settings §2.2 pins. Record: {string.Join(", ", claimed.Keys.Order())}. §2.2: "
+                + $"{string.Join(", ", pinned.Keys.Order())}.");
+
+        foreach ((string parameter, string value) in claimed)
+        {
+            Enumerated(value).ShouldBe(
+                Enumerated(pinned[parameter]),
+                $"the record states {parameter}: {value}; FS-13 §2.2 pins {pinned[parameter]}.");
+        }
+
+        // The three Application-level settings, which are assignments rather than arguments and so
+        // cannot be read out of a call. All three have to be in all three places for the row's
+        // "verbatim" to mean anything.
+        foreach (string setting in new[] { "AutomationSecurity", "DisplayAlerts", "AskToUpdateLinks" })
+        {
+            settings.ShouldContain(setting, Case.Sensitive, "the record's settings row must name it");
+            exportRunner.ShouldContain($"excel.{setting} =", Case.Sensitive, "FS-13 §2.2 must pin it");
+            Doc(Driver).ShouldContain($"$excel.{setting} =", Case.Sensitive, "the driver must set it");
+        }
+    }
+
+    [Fact]
     public void The_record_claims_exactly_the_two_read_out_paths_it_has()
     {
         // The count is the shape of claim `Fs04Open9ProbeEvidenceTests` was written to protect
@@ -555,6 +657,181 @@ public sealed class Fs04ProbeEvidenceTests
 
         return hashes;
     }
+
+    /// <summary>
+    /// Asserts the driver's call to <paramref name="member"/> makes every setting FS-13 §2.2 pins,
+    /// in the parameter the object model says carries it, and makes no other.
+    /// </summary>
+    /// <remarks>
+    /// Both halves are load-bearing. The first catches a pinned setting the call never reaches; the
+    /// second catches the same defect from the other side — a value sitting in an unpinned parameter
+    /// is what an argument list that stops one short of the parameter it means looks like from here.
+    /// </remarks>
+    /// <param name="member">The COM member both documents state the call on.</param>
+    /// <param name="parameters">That member's parameters, in the object model's declaration order.</param>
+    /// <param name="input">
+    /// FS-13's name for the parameter carrying the file itself. It is an input, not a setting, so
+    /// the driver's own spelling is whatever local it reads there and only its presence is asserted.
+    /// </param>
+    private static void AssertPinnedSettings(string member, string[] parameters, string input)
+    {
+        Dictionary<string, string> pinned = NamedArguments(NumberedSection(Doc(Fs13), "2.2"), member);
+        pinned.ShouldNotBeEmpty($"FS-13 §2.2 no longer pins any setting on {member}.");
+
+        string[] passed = Arguments(Doc(Driver), member);
+        passed.Length.ShouldBeLessThanOrEqualTo(
+            parameters.Length,
+            $"{Driver} passes more arguments to {member} than the object model declares.");
+
+        foreach ((string parameter, string value) in pinned)
+        {
+            int position = Array.IndexOf(parameters, parameter) + 1;
+            position.ShouldBeGreaterThan(
+                0,
+                $"FS-13 §2.2 pins {member}'s '{parameter}', which this table has no parameter for. "
+                    + "Re-read the type library before changing either side.");
+
+            passed.Length.ShouldBeGreaterThanOrEqualTo(
+                position,
+                $"{Driver} passes {passed.Length} positional arguments to {member}, so it never "
+                    + $"reaches '{parameter}' at position {position}: the setting FS-13 §2.2 pins as "
+                    + $"{parameter}: {value} is left at whatever Excel defaults it to.");
+
+            if (value == input)
+            {
+                passed[position - 1].ShouldNotBe(
+                    Missing,
+                    $"{member}'s '{parameter}' carries the file this probe reads or writes.");
+                continue;
+            }
+
+            passed[position - 1].ShouldBe(
+                Spelling(value),
+                $"FS-13 §2.2 pins {member}'s {parameter}: {value}, which position {position} must "
+                    + $"carry; the driver passes '{passed[position - 1]}' there.");
+        }
+
+        for (int position = 1; position <= passed.Length; position++)
+        {
+            if (pinned.ContainsKey(parameters[position - 1]))
+            {
+                continue;
+            }
+
+            passed[position - 1].ShouldBe(
+                Missing,
+                $"{Driver} passes '{passed[position - 1]}' as {member}'s "
+                    + $"'{parameters[position - 1]}' (position {position}), which FS-13 §2.2 does "
+                    + "not pin. A value in an unpinned parameter is a setting the record's rig "
+                    + "table does not describe.");
+        }
+    }
+
+    /// <summary>
+    /// The arguments of the first call to <paramref name="member"/>, in order, each flattened onto
+    /// one line. Read to the matching close parenthesis with a depth counter, so a bracketed value
+    /// (<c>[Type]::Missing</c>) or a nested call cannot truncate the list; and it throws when the
+    /// call is absent, because assertions over an empty list would pass for a driver that no longer
+    /// opens anything at all.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The text has no such call, or it is unclosed.</exception>
+    private static string[] Arguments(string text, string member)
+    {
+        int start = text.IndexOf($"{member}(", StringComparison.Ordinal);
+        if (start < 0)
+        {
+            throw new InvalidOperationException($"no call to {member}( — what this rests on is gone.");
+        }
+
+        var arguments = new List<string>();
+        var current = new StringBuilder();
+        int depth = 1;
+        int cursor = start + member.Length + 1;
+        while (cursor < text.Length && depth > 0)
+        {
+            char character = text[cursor++];
+            switch (character)
+            {
+                case '(' or '[':
+                    depth++;
+                    current.Append(character);
+                    break;
+                case ')' or ']':
+                    depth--;
+                    if (depth > 0)
+                    {
+                        current.Append(character);
+                    }
+
+                    break;
+                case ',' when depth == 1:
+                    arguments.Add(Flat(current.ToString()).Trim());
+                    current.Clear();
+                    break;
+                default:
+                    current.Append(character);
+                    break;
+            }
+        }
+
+        if (depth > 0)
+        {
+            throw new InvalidOperationException($"the call to {member}( is never closed.");
+        }
+
+        arguments.Add(Flat(current.ToString()).Trim());
+        return [.. arguments];
+    }
+
+    /// <summary>
+    /// The <c>Name: value</c> arguments of a call, by parameter name. Positional arguments are
+    /// skipped — FS-13 §2.2 passes the path that way, and the file a call opens is not a setting.
+    /// </summary>
+    private static Dictionary<string, string> NamedArguments(string text, string member)
+    {
+        var named = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (string argument in Arguments(text, member))
+        {
+            int colon = argument.IndexOf(':', StringComparison.Ordinal);
+            if (colon > 0 && !argument.Contains("::", StringComparison.Ordinal))
+            {
+                named.Add(argument[..colon].Trim(), argument[(colon + 1)..].Trim());
+            }
+        }
+
+        return named;
+    }
+
+    /// <summary>The record's rig table row stating the settings the probe ran under.</summary>
+    /// <exception cref="InvalidOperationException">The rig table has no settings row.</exception>
+    private static string SettingsRow() =>
+        Array.Find(Doc(ProbeRecord).Split('\n'), line => line.StartsWith("| Settings |", StringComparison.Ordinal))
+        ?? throw new InvalidOperationException("the record's §1 rig table no longer states its settings.");
+
+    /// <summary>
+    /// An enumeration constant without its type, so FS-13's C# <c>XlCorruptLoad.xlNormalLoad</c> and
+    /// the record's prose <c>xlNormalLoad</c> compare as the one value they both mean.
+    /// </summary>
+    private static string Enumerated(string value) => value[(value.LastIndexOf('.') + 1)..];
+
+    /// <summary>
+    /// How FS-13 §2.2's C# spelling of a pinned value reads in the driver's late-bound PowerShell.
+    /// A spelling this table does not have throws rather than passing: a setting §2.2 starts pinning
+    /// that nothing here can read is a new pin nothing checks, which is the state this test exists
+    /// to end.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">FS-13 pins a value with no spelling here.</exception>
+    private static string Spelling(string csharp) => csharp switch
+    {
+        "0" => "0",
+        "true" => "$true",
+        "false" => "$false",
+        "XlCorruptLoad.xlNormalLoad" => "$XlNormalLoad",
+        "XlFixedFormatType.xlTypePDF" => "$XlTypePDF",
+        "XlFixedFormatQuality.xlQualityStandard" => "$XlQualityStandard",
+        _ => throw new InvalidOperationException(
+            $"FS-13 §2.2 pins a value this test cannot read in PowerShell: {csharp}."),
+    };
 
     private static string RepoFile(string relative) =>
         Path.Combine(RepoPaths.Root, relative.Replace('/', Path.DirectorySeparatorChar));
