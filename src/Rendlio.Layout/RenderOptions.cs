@@ -97,6 +97,16 @@ public sealed record RenderOptions
     /// FS gives. §11.2's <c>&amp;D</c> renders it through FS-02's short-date pattern for
     /// <see cref="Culture"/>; the time component is what <c>&amp;T</c> shows.
     /// </para>
+    /// <para>
+    /// <b>FS-04 §5.7's <c>timePeriod</c> reference date is deliberately NOT this property</b>, even
+    /// though FS-10's row for <c>--reference-date</c> names that feature as its consumer. It resolves
+    /// its own <see cref="DateOnly"/> through <see cref="CfReferenceDate.Resolve"/> into
+    /// <see cref="CfEvaluationContext"/>, because §5.7's three-branch precedence needs to tell "the
+    /// user stated a date" from "the host defaulted to today UTC" and FS-10 §5 folds both into this
+    /// one value before the engine is called — and because §5.7 and <see cref="Deterministic"/>'s
+    /// §11.2 meaning disagree about which wins. Both divergences are recorded as <b>FS-04 Open 16</b>;
+    /// whoever reconciles them decides whether this property becomes §5.7's source too.
+    /// </para>
     /// </remarks>
     public DateTime ReferenceDateTime { get; }
 

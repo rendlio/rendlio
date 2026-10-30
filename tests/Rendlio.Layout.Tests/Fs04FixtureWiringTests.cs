@@ -257,6 +257,43 @@ public sealed class Fs04FixtureWiringTests
     }
 
     [Fact]
+    public void FS_04s_open_decision_17_records_the_conflict_5_7s_precedence_is_in()
+    {
+        // §5.7's precedence is implemented verbatim and disagrees with FS-03 §11.2 about what
+        // `--deterministic` does to a stated reference date, while FS-10 §5 folds two of its three
+        // branches into one value before the engine is called. FS-00 governs a cross-module conflict
+        // and says to file it; this row is the filing, and it is what keeps `CfReferenceDate` from
+        // being read as a module that simply overlooked `RenderOptions`.
+        string row = OpenRow(17);
+
+        row.ShouldContain("RenderOptions", Case.Sensitive);
+        row.ShouldContain("FS-03 §11.2", Case.Sensitive);
+        row.ShouldContain("FS-10 §5", Case.Sensitive);
+    }
+
+    [Fact]
+    public void The_two_run_date_channels_name_each_other_and_FS_04s_open_row()
+    {
+        // The finding this pins is that `Rendlio.Layout` now holds two injected run-date channels —
+        // `RenderOptions.ReferenceDateTime` and `CfEvaluationContext.ReferenceDate` — and that the
+        // second was added without the first being mentioned anywhere. A reader arriving at either
+        // one must meet the other, so the cross-reference is asserted from both sides rather than
+        // left as prose that can rot: delete either mention and this fails.
+        foreach (string source in new[] { "CfReferenceDate.cs", "RenderOptions.cs" })
+        {
+            string text = File.ReadAllText(
+                Path.Combine(LayoutRepoPaths.Root, "src", "Rendlio.Layout", source));
+
+            text.ShouldContain("Open 17", Case.Sensitive, source);
+        }
+
+        LayoutRepoPaths.Doc("src/Rendlio.Layout/CfReferenceDate.cs")
+            .ShouldContain("RenderOptions.ReferenceDateTime", Case.Sensitive);
+        LayoutRepoPaths.Doc("src/Rendlio.Layout/RenderOptions.cs")
+            .ShouldContain("CfReferenceDate.Resolve", Case.Sensitive);
+    }
+
+    [Fact]
     public void Every_open_decision_row_of_FS_04_carries_a_number_no_other_row_carries()
     {
         // Two branches off one base both pick "the next number" and git merges both rows with no
@@ -271,7 +308,7 @@ public sealed class Fs04FixtureWiringTests
         ];
 
         ids.ShouldBeUnique();
-        ids.Length.ShouldBe(20);
+        ids.Length.ShouldBe(22);
     }
 
     /// <summary>The single open-decision number a document cites after a marker.</summary>

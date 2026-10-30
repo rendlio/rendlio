@@ -5,7 +5,8 @@
 FS-04 §5.7's ten `timePeriod` windows, and the section's standing verdict on all of them: "always
 status=approximated, W2503".
 
-One sheet, `Dates`. Column A holds twenty-seven cells; one `conditionalFormatting` block over
+One sheet, `Dates`. Column A spans twenty-seven rows and holds twenty-six cells — row 27 carries
+none, on purpose. One `conditionalFormatting` block over
 `A1:A27` states ten `timePeriod` rules at **priorities 1–10, in §5.7's own table order** —
 
 | priority | `@timePeriod` | priority | `@timePeriod` |
