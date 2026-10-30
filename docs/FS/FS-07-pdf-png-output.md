@@ -4,6 +4,8 @@
 
 Defines how the frozen display-list IR (FS-08) becomes final artefacts: PDF 1.7, PDF/A-2b and PNG. Specifies the `IPdfEmitter` contract that isolates the engine from any PDF library, records ADR-001 (PdfSharp 6.2 at M1 with explicit swap criteria), and pins the determinism, conformance and metadata rules. Implemented in `Rendlio.Render.Pdf` and `Rendlio.Render.Png`.
 
+**Ownership.** This front owns exactly one thing: IR → bytes. That is the `IPdfEmitter` implementation behind §1 and the PNG rasteriser of §10–§11, and nothing else. The options record, the pipeline entry point and the FS-12 §10 write protocol live in `src/Rendlio.Engine` and are **FS-10's**. Three consequences run through the sections below, and each is stated again where it bites: this module names no CLI flag (§7, §9), computes no options digest (§8.2), and opens no `FileStream` (§10, §12). Where a claim here and another module's normative text disagree, the reconciliation is filed rather than settled locally — FS-00's preamble governs — and the "Filed to other fronts" table under Open decisions lists the ones outstanding.
+
 ## Scope
 
 | Area | M1 | M1S | M4 | M5 | OUT |
@@ -85,12 +87,14 @@ IR: origin top-left, +y down, points. PDF: origin bottom-left, +y up. Every page
 | ClipRect | `x y w h re W n` | intersects current clip; always inside a Save/Restore pair per FS-08 |
 | FillRect | `[gs] r g b rg  x y w h re f` | `gs` only when alpha < 255 (§5) |
 | FillPath | `[gs] rg` + `m/l/c/h` path construction + `f` (nonzero) or `f*` (evenodd) | cubic Béziers only; FS-08 paths carry no arcs |
-| StrokePath | `[gs] R G B RG  w w  [d…] 0 d  0 J 0 j 10 M` + path + `S` | butt caps, miter joins, miter limit 10 — fixed |
+| StrokePath | `[gs] R G B RG  w w  [d…] 0 d  0 J 0 j 10 M` + path + `S` | butt caps, miter joins, miter limit 10 — fixed, and **narrower than the IR**: FS-08 §3.1 admits three caps and three joins (OPEN-5) |
 | Line | same paint state + `x1 y1 m x2 y2 l S` | |
 | TextRun | `BT  /F<id> size Tf  [gs] rg  1 0 0 -1 x y Tm  <gids…> Tj … ET` | see below |
 | Image | `q  w 0 0 -h x y+h cm  /Im<id> Do  Q` | §6 |
 
 **TextRun glyph emission.** Fonts are embedded as Type0/CIDFontType2 with `Identity-H` encoding, so the hex string bytes are the 16-bit gids directly. Glyph absolute positions come from the shared function `GlyphPlacement.Resolve(TextRun) → (xAbs, yAbs)[]` — `xAbs_k = x + Σ_{i<k} adv_i + dx_k`, `yAbs_k = y + dy_k` — used identically by the PDF and PNG paths so vector and raster agree exactly. Runs where all `dy = 0` are emitted as one `TJ` array whose numeric adjustments encode `(nominalAdvance − adv_k) × 1000 / size`; any glyph with `dy ≠ 0` starts a fresh `Tm` at its absolute position. `W` arrays in the CIDFont record actual advances so extraction geometry is truthful.
+
+`nominalAdvance` is the **font's** own advance for the gid — the width a viewer applies by itself from the CIDFont's `/W` (or `/DW`) — because that is the only quantity a `TJ` adjustment corrects; read as `adv_k` it makes every adjustment identically zero and the rule vacuous. **Nothing hands that number over** (OPEN-6): FS-06 §11.6's handoff is four members and §1's `EmbedFont` takes exactly those four. Until OPEN-6 is settled the documented fallback is the one that needs no font metric — every glyph is positioned from `GlyphPlacement.Resolve`, which is exact, and no `TJ` compaction is attempted.
 
 **ToUnicode.** Every Type0 font gets a ToUnicode CMap built from FS-06's `gidToUnicode` map (`bfchar` entries; multi-char cluster strings supported), guaranteeing text extraction. Verified in CI by extracting fixture pages with PdfPig (harness-only dependency) and comparing to source strings.
 
@@ -99,6 +103,8 @@ IR: origin top-left, +y down, points. PDF: origin bottom-left, +y up. Every page
 All IR colours are already sRGB RGBA (FS-08). Emission: `DeviceRGB` operands (component = value/255, 4 decimal places, invariant culture) made device-independent by a single sRGB OutputIntent (§7 row 3) present in **both** profiles. Alpha: for each distinct alpha value < 255 used in the document, one shared `ExtGState {ca: a/255, CA: a/255}` object, named `/GS1…/GSn` in ascending alpha order (deterministic); applied via `gs` before the paint op. Blend mode is always Normal; no transparency groups, no soft masks except image alpha SMasks (§6). All of this is PDF/A-2-legal (transparency is permitted in PDF/A-2, unlike A-1).
 
 ## 6. Images (M1S stretch, GA at M4)
+
+**At M1 this table is unreachable and the `image` op is not.** `image` is one of FS-08 §3.1's frozen ops — `spec/fixtures/IR/zorder-standard` already carries one — so an M1 emitter meets it before any row below exists. It is not drawn, and it is not silently skipped: the occurrence is recorded through `ReportBuilder` at the moment of decision as `unsupported` for `F-PDF-images` with `count ≥ 1`, which is exit 2 per FS-10 §4. Both back-ends do the same thing, and `RegisterImage` (§1) is still called for every `images[]` entry so the count is truthful. OPEN-7 carries this until F-PDF-images lands at M1S.
 
 | Source payload | XObject encoding | Rule |
 |---|---|---|
@@ -110,7 +116,7 @@ All IR colours are already sRGB RGBA (FS-08). Emission: `DeviceRGB` operands (co
 
 ## 7. PDF/A-2b conformance checklist
 
-Profile selected by CLI `--pdf-profile pdf-1.7|pdf-a-2b` (default pdf-1.7; flag naming owned by FS-10).
+Profile selected by FS-10 §2's `--format`: `pdf` (the default) → `PdfProfile.Pdf17`, `pdfa` → `PdfProfile.PdfA2b`; `png` selects the §10 rasteriser instead and reaches no `PdfProfile` at all. FS-10 §2's option table is the canonical surface and **this front names no flag of its own**. `--pdf-profile pdf-1.7|pdf-a-2b`, which an earlier draft of this line named, has never existed on any FS-10 surface and is retired here rather than reconciled — a third spelling of a flag is not a thing to invent. The `PdfProfile` enum of §1 is what reaches the emitter.
 
 | # | Requirement | Implementation | Acceptance |
 |---|---|---|---|
@@ -132,7 +138,7 @@ CI gate: veraPDF (approved, CI only) runs on every PdfA2b fixture and on the cor
 With `--deterministic`:
 
 1. `CreationDate = ModDate = 2000-01-01T00:00:00Z` in DocInfo (`D:20000101000000Z`) and XMP.
-2. `DocumentId` = first 16 bytes of `SHA-256(inputBytes ∥ canonicalizedOptionsJson)` (canonicalization per FS-10); both entries of the PDF `/ID` array are identical; XMP `xmpMM:DocumentID` is a UUID formed from the same 16 bytes with RFC 4122 version/variant bits forced.
+2. `DocumentId` = first 16 bytes of `SHA-256(inputBytes ∥ canonicalizedOptionsJson)`; both entries of the PDF `/ID` array are identical; XMP `xmpMM:DocumentID` is a UUID formed from the same 16 bytes with RFC 4122 version/variant bits forced. **This front neither computes that digest nor needs its definition.** `PdfDocMeta` (§1) is *handed* `byte[] DocumentId /*16 bytes*/`, so the emitter writes the bytes it is given and derives the XMP UUID from them; the formula above is a constraint on its caller. The canonicalization belongs to FS-10, which builds the options record, and it is **undefined today**: FS-10 §2's `--deterministic` row says only "canonical options" and FS-09 §2 only "exact echo of FS-10 flag values incl. defaults", neither of which fixes key order, value spelling or path handling. Filed as RE-763. The split is stated rather than left implicit because it is what keeps every determinism child of this module free of a dependency on that answer.
 3. Object numbers assigned in a fixed traversal order: catalog, XMP metadata, OutputIntent + ICC stream, ExtGStates (§5 order), fonts in `fonts[]` order (font descriptor, font file, CIDSet, ToUnicode adjacent), images in `images[]` order, then per page: page object, content stream. xref written in object-number order; no free-list reuse; single xref section, no incremental updates.
 4. All streams compressed with a managed Flate implementation pinned in-tree (level 6, default strategy) — identical bytes across OS/architecture.
 5. Subset tags are content-derived (FS-06 §11.5); no randomness anywhere.
@@ -144,10 +150,12 @@ Acceptance: every fixture is emitted twice in CI and byte-compared; the corpus s
 
 | Field | Value |
 |---|---|
-| Title | input filename stem (extension stripped) unless `--title <text>`; omitted when input is stdin and no `--title` |
+| Title | `IrMeta.Title` verbatim when non-null; `null` means the input filename stem, extension stripped (FS-08 §3); omitted when the input is stdin, where there is no stem (OPEN-4) |
 | Producer | `Rendlio Sheets <semver>` (e.g. `Rendlio Sheets 1.0.0`) |
 | Creator | `Rendlio Sheets` |
 | Subject, Keywords, Author | never emitted |
+
+**The IR carries the Title; no flag reaches the emitter.** `IrMeta.Title` is already `string?` with "null means use the filename stem" in FS-08 §3, so the value arrives through the IR and whoever fills it is upstream of this front. `--title <text>`, which an earlier draft of the Title row named, exists on no FS-10 surface — FS-10 §2's `convert` table has no such option — and is filed as RE-762; if it lands, it lands as an FS-10 row that feeds `IrMeta.Title`, and this row does not change. Producer and Creator are `Rendlio Sheets` per FS-00 §2, never the bare brand.
 
 ## 10. PNG output
 
@@ -158,6 +166,8 @@ Rasterised from the **same** `DocumentIr` via SkiaSharp — never from the PDF.
 3. **Encoding.** `SKPngEncoderOptions`: zlib level 6, all standard filters enabled; no `tEXt`/`tIME`/timestamp chunks. Byte-stability is guaranteed by the pinned SkiaSharp version and verified by the CI double-run and cross-OS comparisons of §8.
 4. **Naming.** One file per printed page. `--png-pattern` accepts tokens `{stem}` (input filename stem), `{page}` (1-based page number), `{pages}` (total page count); default pattern `{stem}-{page}.png` (canonical surface: FS-10 §2). A pattern lacking `{page}` with a multi-page document → invalid input, exit 3.
 
+**Who writes the files — not this front.** `EndDoc()` returns `byte[]`, and the rasteriser likewise yields encoded bytes per page. FS-12 §10 makes `PartialOutputScope`/`OutputProtocol` in `src/Rendlio.Engine` the **single write site**, with the `.rendlio-partial` temp-then-rename protocol, the `CommitAll` that makes multi-page PNG output all-or-nothing, and the cleanup in the top-level `finally`. **No emitter opens a `FileStream`.** An emitter that wrote its own pages would defeat that protocol exactly: a set promoted page by page is the partial output FS-12 §10 exists to forbid. Item 4 above says what each page is called; it does not say who creates it.
+
 ## 11. Op → Skia mapping
 
 | IR op | SkiaSharp call | Notes |
@@ -167,14 +177,18 @@ Rasterised from the **same** `DocumentIr` via SkiaSharp — never from the PDF.
 | ClipRect | `canvas.ClipRect(rect, SKClipOperation.Intersect, antialias: true)` | |
 | FillRect | `canvas.DrawRect(rect, fillPaint)` | paint: `IsAntialias=true`, color = rgba |
 | FillPath | `SKPath` (`FillType = Winding` or `EvenOdd`) → `canvas.DrawPath` | |
-| StrokePath | stroke paint: `StrokeWidth=widthPt`, `SKStrokeCap.Butt`, `SKStrokeJoin.Miter`, `StrokeMiter=10`, `SKPathEffect.CreateDash(dash, 0)` → `DrawPath` | constants must equal §4's PDF stroke state |
+| StrokePath | stroke paint: `StrokeWidth=widthPt`, `SKStrokeCap.Butt`, `SKStrokeJoin.Miter`, `StrokeMiter=10`, `SKPathEffect.CreateDash(dash, 0)` → `DrawPath` | constants must equal §4's PDF stroke state — including its narrowing, and its report entry (OPEN-5) |
 | Line | `canvas.DrawLine` with the same stroke paint rules | |
-| TextRun | `SKFont(typefaceFromFontId, sizePt)` with `Hinting=None`, `Subpixel=true`, `Edging=Antialias`; positions from the shared `GlyphPlacement.Resolve` (§4); `SKTextBlobBuilder.AllocRunPos` with raw gids → `canvas.DrawTextBlob` | hinting off keeps glyph geometry identical to the PDF outlines |
-| Image | `canvas.DrawImage(img, destRect, new SKSamplingOptions(SKCubicResampler.Mitchell))` | decoded once, cached per imageId |
+| TextRun | `SKFont` over the face for the run's `fontId` at `sizePt`, with `Hinting=None`, `Subpixel=true`, `Edging=Antialias`; positions from the shared `GlyphPlacement.Resolve` (§4); `SKTextBlobBuilder.AllocRunPos` with raw gids → `canvas.DrawTextBlob` | hinting off keeps glyph geometry identical to the PDF outlines; the face lookup is defined below the table |
+| Image | `canvas.DrawImage(img, destRect, new SKSamplingOptions(SKCubicResampler.Mitchell))` | decoded once, cached per imageId; unreachable at M1 — §6 |
+
+**The `fontId` → face lookup.** `FontResolver.GetFace(int irFontId)` in `Rendlio.Text` is the accessor: it returns the `ResolvedFont` whose `FontBytes` the `SKTypeface` is built from (FS-06 §11). An earlier draft of the table above called it `typefaceFromFontId` and defined it nowhere; that name is retired.
+
+**The rasteriser does not take a project reference to reach it.** `Rendlio.Text` references `Rendlio.Model` and `Rendlio.Ooxml` — `src/Rendlio.Text/Rendlio.Text.csproj` states why for each — so a reference from `Rendlio.Render.Png` would hand the rasteriser a transitive path to the spreadsheet model, and FS-00 §3 R1 is that emitters know nothing about spreadsheets. The lookup is therefore taken as an **injected delegate or interface**, declared by this front over the font id and the bytes alone, and the Engine wires the resolver into it. The PDF emitter needs no equivalent: §1's `EmbedFont` already hands it the subset bytes, for the same reason.
 
 ## 12. Size budget
 
-After `EndDoc`, if the PDF byte length exceeds 50 MB (52,428,800 bytes) emit W7001 (warn, once) with the actual size; the file is still written (exit code unaffected — warnings map to exit 1 per the shared contract only via the normal warning rules).
+After `EndDoc`, if the PDF byte length exceeds 50 MB (52,428,800 bytes) emit W7001 (warn, once) with the actual size; the file is still written (exit code unaffected — warnings map to exit 1 per the shared contract only via the normal warning rules). The measurement is over the `byte[]` `EndDoc` returned, and "still written" is FS-12 §10's `PartialOutputScope` promoting it — this front hands over bytes and writes no file (§10). The budget is a report entry, never a refusal to emit.
 
 ## Feature registry entries
 
@@ -247,10 +261,26 @@ Exact URS clause numbers are bound in the FS-00 traceability matrix; IDs above u
 
 ## Open decisions
 
-| # | Decision | Discovery task |
-|---|---|---|
-| OPEN-1 | Can PdfSharp 6.2 host our no-renumber subset + content-hash tag contract byte-exactly? | One-week spike: embed FS-06 fixture subsets through PdfSharp, byte-diff double runs; feeds ADR-001 criteria 2–3. |
-| OPEN-2 | PNG colour signalling: `sRGB` chunk vs embedded `iCCP` profile | Encode both; verify rendering in Chrome, Firefox, Windows Photos, macOS Preview; pick the variant with consistent colour and smaller size; pin in §10.3. |
-| OPEN-3 | CMYK JPEG handling: transcode (current rule) vs DCT passthrough with /Decode inversion | Survey corpus for CMYK JPEG frequency; test Adobe APP14 variants in Acrobat/Chrome; keep transcode if frequency <1% or passthrough proves ambiguous. |
-| OPEN-4 | Title fallback for stdin input (currently omitted) | Confirm downstream tooling (indexers, DMS) behaviour with absent Title; if problematic, define constant fallback and update §9. |
+Every row carries an **owner** and a **state**. The owner is the front — and, where one is filed, the tracked item — that answers it; a row left un-owned is the defect, not a row left open. A row in **documented-fallback** state has a rule this module already follows, so no child is blocked on it; the fallback is marked as one and is never the answer.
+
+| # | Decision | Owner | State | Discovery task |
+|---|---|---|---|---|
+| OPEN-1 | Can PdfSharp 6.2 host our no-renumber subset + content-hash tag contract byte-exactly? | This front — the ADR-001 spike | **Open**, and it gates the §2 review checkpoint: it feeds ADR-001 criteria 2–3, whose outcome is recorded at the end of M2 as an ADR-001 addendum. | One-week spike: embed FS-06 fixture subsets through PdfSharp, byte-diff double runs; feeds ADR-001 criteria 2–3. |
+| OPEN-2 | PNG colour signalling: `sRGB` chunk vs embedded `iCCP` profile | This front — the PNG-encoding child | **Provisional.** §10.3 pins the encoder options and deliberately pins neither variant, so an encoder ships one by omission. **It must not be closed by observing whichever the encoder happens to emit** — only the discovery evidence in the next column closes it. | Encode both; verify rendering in Chrome, Firefox, Windows Photos, macOS Preview; pick the variant with consistent colour and smaller size; pin in §10.3. |
+| OPEN-3 | CMYK JPEG handling: transcode (current rule) vs DCT passthrough with /Decode inversion | This front — the images child | **Dormant** while images are out of M1. §6 row 2's transcode rule stands and no M1 code path reaches it (OPEN-7); the row wakes with F-PDF-images at M1S. | Survey corpus for CMYK JPEG frequency; test Adobe APP14 variants in Acrobat/Chrome; keep transcode if frequency <1% or passthrough proves ambiguous. |
+| OPEN-4 | Title fallback for stdin input (currently omitted) | This front — the metadata child; the flag half is FS-10's, filed as RE-762 | **Open.** §9's row omits the Title for stdin meanwhile. The two halves separate cleanly: what the fallback should be is this front's, whether a `--title` flag exists at all is FS-10's, and neither answer forces the other. | Confirm downstream tooling (indexers, DMS) behaviour with absent Title; if problematic, define constant fallback and update §9. |
+| OPEN-5 | Line caps and joins. FS-08 §3.1 admits `cap ∈ {butt, round, square}` and `join ∈ {miter, round, bevel}`, and `Rendlio.Ir` ships all six (`IrLineCap`/`IrLineJoin`, round-tripped by the canonical writer whenever non-default) — yet §4 and §11 fix butt, miter and miter limit 10 for **both** back-ends. Do the emitters honour all six, or is the narrowing stated and reported? | This front — both emitter children together, since §11's constants are required to equal §4's; filed as RE-764 | **Open, documented fallback in force:** the §4/§11 constants stand **and** any `strokePath` carrying a non-default `cap` or `join` is a `ReportBuilder` `approximated` entry at the moment of decision. Reporting is not the undecided part — FS-00 §10 forbids the silent narrowing whichever way the design goes — so the fallback removes the silence without pre-empting the choice. The W7xxx code lands with the emitter that raises it, not here. | Not an Excel question; it is settled by choosing. Either §4 emits `J`/`j` from the op and §11 the matching `SKStrokeCap`/`SKStrokeJoin`, with `PDF/dash-strokes` and `PNG/pdf-raster-agreement` grown to cover all six; or §4 and §11 keep the constants, FS-07 states the narrowing in prose, and the W7xxx is allocated. **FS-08's op table is frozen and is not the thing that moves.** |
+| OPEN-6 | §4's `TJ` rule and the CIDFont `/W` array both need the font's own advance per gid, and no handoff carries it. FS-06 §11.6 hands over exactly four members — subset bytes, tag, used gids, `gid → unicode` — and §1's `EmbedFont` takes exactly those. | FS-06 — it owns what §11.6 hands over, the same argument §11.6 already makes for the subset tag; filed as RE-765 | **Open, documented fallback in force:** every glyph is positioned from `GlyphPlacement.Resolve`, which is exact and needs no font metric; the `TJ` compaction and the `/W` values wait, because both need the same number. | FS-06's answer, not this front's. Three candidates: (a) a fifth handoff member — `gid → advance` plus `unitsPerEm` — which widens §1's `EmbedFont`; (b) `InternalsVisibleTo` from `Rendlio.Text` to `Rendlio.Render.Pdf`, which contradicts that csproj's own stated reason for keeping the sfnt reader internal; (c) the emitter parses `hmtx`/`head` itself, which puts a second sfnt reader in the tree. The bytes are present either way — §11.2 retains `head`, `hhea` and `hmtx` — so this is a question about the seam, not about the data. |
+| OPEN-7 | What does an M1 emitter do when it meets an `image` op? Images are M1S, yet `image` is one of FS-08 §3.1's frozen ops and `spec/fixtures/IR/zorder-standard` already carries one. | This front — the M1 emitter children now, the M1S images child at closure | **Open, documented fallback in force** (§6): the op is not drawn, and the occurrence is recorded through `ReportBuilder` at the moment of decision as `unsupported` for `F-PDF-images` with `count ≥ 1`, which is exit 2 per FS-10 §4. Neither an invented behaviour nor a silent skip. | Closed by F-PDF-images landing at M1S, when §6's table becomes reachable and the fallback is replaced by the real path. Until then the only thing left to decide is the W7xxx code for the report entry, which lands with the emitter that raises it. |
+
+### Filed to other fronts
+
+Four questions in this reconciliation are not this module's to answer, and none of them blocks a child of this module: each has a rule in force meanwhile, recorded where it applies.
+
+| Item | Owner front | The claim it reconciles | Where this module records it |
+|---|---|---|---|
+| RE-762 | FS-10 | §9's Title row named `--title <text>`; FS-10 §2's `convert` table has no such option | §9 — the row now reads off `IrMeta.Title` — and OPEN-4 |
+| RE-763 | FS-10 | §8.2 defers `canonicalizedOptionsJson` to FS-10; FS-10 §2 says only "canonical options" and FS-09 §2 only "exact echo of FS-10 flag values incl. defaults" | §8.2, which also records why this front does not need the answer |
+| RE-764 | FS-07 (this module) | §4 and §11 fix butt caps and miter joins; FS-08 §3.1 admits three of each | OPEN-5 |
+| RE-765 | FS-06 | §4's `nominalAdvance` has no source in FS-06 §11.6's four-member handoff | OPEN-6 |
 </content>

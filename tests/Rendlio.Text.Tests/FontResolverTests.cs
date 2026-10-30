@@ -1000,7 +1000,7 @@ public sealed class FontResolverTests
         var run = new ResolverRun(TestOptions.Default);
         ResolvedFont resolved = run.Resolve(FontResolver.LastResortFamily, bold: true);
 
-        // The accessor FS-07 §11 calls typefaceFromFontId: an IR TextRun's fontId back to bytes.
+        // The accessor FS-07 §11 names for the fontId lookup: an IR TextRun's fontId back to bytes.
         ResolvedFont face = run.Resolver.GetFace(resolved.IrFontId);
         face.ShouldBeSameAs(resolved);
         face.FontBytes.ShouldBeSameAs(resolved.FontBytes);
