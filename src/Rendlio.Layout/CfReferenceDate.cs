@@ -13,14 +13,14 @@ namespace Rendlio.Layout;
 /// and FS-11's <c>TODAY()</c>/<c>NOW()</c> source, and <see cref="RenderOptions.Deterministic"/> sits
 /// beside it — so the two ingredients §5.7's precedence takes <em>are</em> present in
 /// <c>Rendlio.Layout</c>, and this type is a second run-date channel next to the first. That is
-/// deliberate and it is not free; <b>FS-04 Open 18</b> is where the cost is recorded, and it names two
+/// deliberate and it is not free; <b>FS-04 Open 22</b> is where the cost is recorded, and it names two
 /// divergences that are real today. The short version: §5.7 wants a <see cref="DateOnly"/> resolved by
 /// <em>its own</em> three-branch precedence, and <see cref="RenderOptions"/> cannot supply one —
 /// FS-10 §7.1 has the host fold "stated date" and "today UTC" into <see cref="RenderOptions.ReferenceDateTime"/>
 /// before the engine is called, so that one value cannot tell §5.7's first branch from its third,
 /// and FS-03 §11.2 makes <see cref="RenderOptions.Deterministic"/> mean something §5.7 disagrees
 /// with. Reading the options here would therefore be picking a side in an unrecorded conflict.</para>
-/// <para>Whoever wires this at the §7 pipeline reads Open 18 first, not this paragraph.</para>
+/// <para>Whoever wires this at the §7 pipeline reads Open 22 first, not this paragraph.</para>
 /// </remarks>
 /// <param name="ReferenceDate">
 /// §5.7's <b>R</b>, already resolved by <see cref="CfReferenceDate.Resolve"/> — resolved rather than
@@ -66,7 +66,7 @@ public sealed record CfEvaluationContext(DateOnly ReferenceDate, DateSystem Date
 /// values this function takes are already on that type —
 /// <see cref="RenderOptions.ReferenceDateTime"/> and <see cref="RenderOptions.Deterministic"/> — so a
 /// reader is entitled to ask why they are not simply read. Two reasons, both in
-/// <b>FS-04 Open 18</b>: FS-10 §7.1 has the host fold "the stated date" and "today UTC" into that one
+/// <b>FS-04 Open 22</b>: FS-10 §7.1 has the host fold "the stated date" and "today UTC" into that one
 /// property before the engine is called, so it cannot separate §5.7's first branch from its third;
 /// and FS-03 §11.2 gives <c>--deterministic</c> a meaning §5.7's precedence contradicts. Neither is
 /// this front's to settle, so the conflict is filed and §5.7 is implemented verbatim.</para>
@@ -100,7 +100,7 @@ public static class CfReferenceDate
     /// "default = today UTC" <em>in the host, before the engine is called</em>, and calls a null in a
     /// completed conversion's report a defect. Null is therefore the shape of a caller that has not
     /// resolved it yet, not of an ordinary run — which makes the other two branches of this function
-    /// reachable mostly from tests. FS-04 Open 18 records that, because it is a fact about FS-10 and
+    /// reachable mostly from tests. FS-04 Open 22 records that, because it is a fact about FS-10 and
     /// not something §5.7 says.
     /// </param>
     /// <param name="deterministic">Whether the run is in <c>--deterministic</c> mode.</param>
@@ -115,7 +115,7 @@ public static class CfReferenceDate
     /// <c>--reference-date</c> wins <em>including</em> in deterministic mode, because §5.7 puts it
     /// first and a run that pinned a date has already said what it wants to be reproducible against.
     /// FS-03 §11.2 reads <c>--deterministic</c> the other way for its own field codes — that
-    /// divergence is FS-04 Open 18's first half, and it is filed rather than reconciled here.
+    /// divergence is FS-04 Open 22's first half, and it is filed rather than reconciled here.
     /// </remarks>
     public static DateOnly Resolve(DateOnly? referenceDate, bool deterministic, DateOnly hostTodayUtc) =>
         referenceDate ?? (deterministic ? DeterministicReferenceDate : hostTodayUtc);
