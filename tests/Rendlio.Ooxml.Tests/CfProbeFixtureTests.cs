@@ -297,7 +297,7 @@ public sealed class CfProbeFixtureTests
         {
             twin.MinLength.ShouldBe(0);
             twin.MaxLength.ShouldBe(100);
-            twin.Gradient.ShouldBeFalse();
+            twin.Gradient.ShouldBe(false);
             bar.MinLength.ShouldBe(0);
             bar.MaxLength.ShouldBe(100);
         }
@@ -387,7 +387,7 @@ public sealed class CfProbeFixtureTests
         bars.Length.ShouldBe(2);
         foreach ((DataBarSpec _, CfDataBarExtension twin) in bars)
         {
-            twin.Border.ShouldBeTrue();
+            twin.Border.ShouldBe(true);
             twin.NegativeBarBorderColorSameAsPositive.ShouldBeFalse();
             twin.BorderColor.ShouldNotBeNull();
             twin.NegativeFillColor.ShouldNotBeNull();

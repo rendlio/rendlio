@@ -250,7 +250,7 @@ public sealed class Fs04FixtureWiringTests
         ];
 
         ids.ShouldBeUnique();
-        ids.Length.ShouldBe(16);
+        ids.Length.ShouldBe(20);
     }
 
     /// <summary>The single open-decision number a document cites after a marker.</summary>
