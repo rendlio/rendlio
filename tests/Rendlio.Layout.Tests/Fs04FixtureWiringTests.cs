@@ -252,12 +252,20 @@ public sealed class Fs04FixtureWiringTests
         // The number is read out of the row rather than written here, so a finished renumber passes
         // and only a half-finished one reddens; the counts are pinned because dropping one stale
         // site out of four is the shape this failed in, and that leaves the other three green.
+        //
+        // The documents below are a censused list, not a walk of the tree: they are every file in
+        // the repository citing this row at the time of writing, less FS-04 itself and the
+        // per-round records under `docs/internal/`, which are deliberately left in the numbering
+        // each round ran under. A new document citing the row therefore has to be added here, and
+        // that is the list's one weakness — the general form of it, across every FS module, is
+        // filed off RE-630 rather than solved here.
         int inFs = OpenRowNumberNaming("CfTimePeriod");
 
         foreach ((string document, int citations) in new[]
         {
             ("src/Rendlio.Layout/CfTimePeriod.cs", 4),
             ("tests/Rendlio.Layout.Tests/CfTimePeriodTests.cs", 5),
+            ("tests/Rendlio.Layout.Tests/TimePeriodFixtureTests.cs", 1),
             ("tests/Rendlio.Ooxml.Tests/CfFixtures.cs", 1),
             ("spec/fixtures/CF/time-period/README.md", 3),
             ("spec/excel-verdicts.json", 1),
