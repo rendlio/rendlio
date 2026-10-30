@@ -24,7 +24,7 @@ namespace Rendlio.Ooxml.Tests;
 /// <item>a row that is <b>queued to the FS-13 rig</b> quietly acquiring a dev-box answer — the one
 /// failure the RE-34 precedent exists to prevent, and the one nothing else in the tree would
 /// notice;</item>
-/// <item><b>FS-03 being reworded underneath §5.10 and Open 19</b>, which quote it verbatim to say
+/// <item><b>FS-03 being reworded underneath §5.10 and Open 20</b>, which quote it verbatim to say
 /// which of two modules an implementer follows — the only drift here whose cause lies in another
 /// module's document, and so the only one no edit to this front would ever reveal.</item>
 /// </list>
@@ -77,11 +77,11 @@ public sealed class Fs04ProbeEvidenceTests
     ];
 
     /// <summary>
-    /// The FS-03 wording §5.10's closing paragraph and Open 19 rest on: the FS-03 section FS-04
+    /// The FS-03 wording §5.10's closing paragraph and Open 20 rest on: the FS-03 section FS-04
     /// names, the sentence as FS-03 writes it, and the fragment as FS-04 quotes it.
     /// </summary>
     /// <remarks>
-    /// Open 19 does not ask what Excel does — §8.3 of the record measured that. It asks which of two
+    /// Open 20 does not ask what Excel does — §8.3 of the record measured that. It asks which of two
     /// FS modules an implementer follows for a glyph that overhangs its cell, and it answers by
     /// quoting FS-03 and reading the quotes narrowly: both are about <i>text</i>, so neither clips an
     /// icon. That reading is the whole justification for §5.10's instruction to follow §5.10 and
@@ -283,7 +283,7 @@ public sealed class Fs04ProbeEvidenceTests
     /// this trail green while FS-04 and the record disagree — the second of the four drifts this
     /// class names, and the one its other assertions turn out not to cover. Measured rather than
     /// supposed: rewriting §5.10's <c>0.36 pt above the cell's top edge</c> to <c>0.99</c> and
-    /// leaving Open 19's copy of the phrase alone passes every other test in this file.
+    /// leaving Open 20's copy of the phrase alone passes every other test in this file.
     /// </remarks>
     [Theory]
     [MemberData(nameof(SettledRows))]
@@ -305,7 +305,7 @@ public sealed class Fs04ProbeEvidenceTests
 
     [Theory]
     [MemberData(nameof(Fs03CitationRows))]
-    public void Every_FS_03_wording_Open_19_rests_on_is_still_FS_03s_wording(
+    public void Every_FS_03_wording_Open_20_rests_on_is_still_FS_03s_wording(
         string section, string inFs03, string inFs04)
     {
         // Scoped to the cited section, not the whole document, for the reason
@@ -316,12 +316,12 @@ public sealed class Fs04ProbeEvidenceTests
         NumberedSection(Doc(Fs03), section).ShouldContain(
             inFs03,
             Case.Sensitive,
-            $"FS-04 §5.10 and Open 19 quote this out of FS-03 §{section}; FS-03 no longer says it "
+            $"FS-04 §5.10 and Open 20 quote this out of FS-03 §{section}; FS-03 no longer says it "
                 + "there, so the reconciliation those two state is now about a document that does "
                 + "not exist. Re-read FS-03 and restate both sides — do not edit this table to match.");
 
         // FS-04 writes each of these twice — once in §5.10's closing paragraph, which is what an
-        // implementer reads, and once in Open 19's row, which is what the open-question list is read from — so both are
+        // implementer reads, and once in Open 20's row, which is what the open-question list is read from — so both are
         // asserted separately. A whole-document match would be satisfied by either copy alone, which
         // is the same defect `Every_settled_rows_constant_is_stated_outside_the_open_decisions_table`
         // exists to cover for the constants; measured here too, on the first draft of this test:
@@ -330,12 +330,12 @@ public sealed class Fs04ProbeEvidenceTests
             inFs04,
             Case.Sensitive,
             $"FS-04 §5.10 must keep quoting FS-03 §{section} in the prose an implementer follows, "
-                + $"not only in Open 19's row: {inFs04}");
+                + $"not only in Open 20's row: {inFs04}");
 
-        Flat(Row("19")).ShouldContain(
+        Flat(Row("20")).ShouldContain(
             inFs04,
             Case.Sensitive,
-            $"Open 19 must keep quoting FS-03 §{section} for its reconciliation to be readable: {inFs04}");
+            $"Open 20 must keep quoting FS-03 §{section} for its reconciliation to be readable: {inFs04}");
     }
 
     [Fact]
@@ -346,23 +346,24 @@ public sealed class Fs04ProbeEvidenceTests
         // the tree would see it: two of these rows have workbooks, a driver that can open them, and
         // six sibling rows that were settled the same afternoon.
         //
-        // Row 16 is here even though it has no workbook of its own — it extends Open 4's — because
+        // Row 17 is here even though it has no workbook of its own — it extends Open 4's — because
         // it is a rig row for the same reason rows 3 and 11 are, and a row nobody guards is the one
         // a later probe answers on a dev box without noticing.
         //
-        // The other seven open rows are deliberately NOT here, and each for a reason that is not
-        // "nobody got to it": 17 and 18 are dev-box-eligible CF questions, so settling either the
-        // way this probe settled 1-8 is correct rather than a violation; 19 is a reconciliation
+        // The other eight open rows are deliberately NOT here, and each for a reason that is not
+        // "nobody got to it": 18 and 19 are dev-box-eligible CF questions, so settling either the
+        // way this probe settled 1-8 is correct rather than a violation; 20 is a reconciliation
         // between two FS modules that its own row says needs no oracle probe, and is pinned instead
-        // by `Every_FS_03_wording_Open_19_rests_on_is_still_FS_03s_wording`; 12 belongs to another
+        // by `Every_FS_03_wording_Open_20_rests_on_is_still_FS_03s_wording`; 12 belongs to another
         // front (the §5.1/§5.2/§5.4 case-folding divergence) and is guarded by its own owner's test
-        // in `Rendlio.Layout.Tests`; 13 and 14 are §1's twin-merge front's, landed while this
-        // branch was in flight and theirs to guard; 15 is the glyph asset's own, raised by the
-        // front that authored it and worded to join Open 7 on the rig, not as a row queued in
-        // its own right. Enumerated rather than left implicit because this list is the only place
-        // the exclusions are justified, and a row that quietly joins the table with no entry here
-        // reads exactly like one that was considered.
-        foreach (string row in new[] { "3", "11", "16" })
+        // in `Rendlio.Layout.Tests`; 16 is §5.1's arity gap, which landed on the base while this
+        // branch was in flight and is guarded by its own front's row test there; 13 and 14 are
+        // §1's twin-merge front's, landed while this branch was in flight and theirs to guard; 15
+        // is the glyph asset's own, raised by the front that authored it and worded to join Open 7
+        // on the rig, not as a row queued in its own right. Enumerated rather than left implicit
+        // because this list is the only place the exclusions are justified, and a row that quietly
+        // joins the table with no entry here reads exactly like one that was considered.
+        foreach (string row in new[] { "3", "11", "17" })
         {
             string text = Row(row);
 
