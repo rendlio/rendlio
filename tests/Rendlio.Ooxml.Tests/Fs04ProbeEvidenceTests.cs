@@ -386,6 +386,43 @@ public sealed class Fs04ProbeEvidenceTests
     }
 
     [Fact]
+    public void Every_open_decision_row_states_an_id_no_other_row_states()
+    {
+        // The failure mode this table has, three times on this branch alone: two fronts each take
+        // "the next number", their rows are not adjacent, and git merges both with no conflict at
+        // all. Nothing reported it — every assertion here resolves a row through `Row`, which takes
+        // the FIRST line whose id matches, so a duplicate silently rebinds this file's questions to
+        // another front's. It was caught by hand each time, which is not a gate.
+        //
+        // Gaplessness is asserted with uniqueness because they fail together: the repair for a
+        // collision is a renumber, and a renumber that misses a citation leaves a hole where the
+        // moved row used to be.
+        string[] ids =
+        [
+            .. Doc(Fs04).Split('\n')
+                .Select(static line => OpenDecisionId.Match(line))
+                .Where(static match => match.Success)
+                .Select(static match => match.Groups["id"].Value),
+        ];
+
+        ids.ShouldNotBeEmpty("FS-04's Open-decisions table no longer has rows this can read.");
+
+        string[] repeated = [.. ids.GroupBy(static id => id, StringComparer.Ordinal)
+            .Where(static group => group.Count() > 1)
+            .Select(static group => group.Key)];
+
+        repeated.ShouldBeEmpty(
+            $"FS-04 states {string.Join(", ", repeated)} more than once. Two fronts each took the "
+                + "next free number and the merge was clean, which is what this looks like every "
+                + "time. Renumber the later arrival — in the table, in the record that cites it, "
+                + "and in this file's row lists.");
+
+        ids.Select(static id => int.Parse(id, CultureInfo.InvariantCulture)).Order().ShouldBe(
+            Enumerable.Range(1, ids.Length),
+            "FS-04's Open-decision ids must run 1..n with no gap.");
+    }
+
+    [Fact]
     public void The_record_states_the_same_observed_build_as_every_document_that_cites_it()
     {
         // No pinned-channel re-baseline has been run (FS-13 §2.4), so every claim here is
@@ -542,6 +579,14 @@ public sealed class Fs04ProbeEvidenceTests
     /// deliberately broader than <see cref="Row"/>, which resolves one row by its number.
     /// </summary>
     private static readonly Regex OpenDecisionRow = new(@"^\|\s*(?:~~)?\d+(?:~~)?\s*\|", RegexOptions.None);
+
+    /// <summary>
+    /// The same row, with its id captured. Kept beside <see cref="OpenDecisionRow"/> rather than
+    /// replacing it: the two are used for opposite purposes — one to remove rows from the prose, one
+    /// to enumerate them — and a single regex serving both is one edit away from making the removal
+    /// and the enumeration disagree about what a row is.
+    /// </summary>
+    private static readonly Regex OpenDecisionId = new(@"^\|\s*(?:~~)?(?<id>\d+)(?:~~)?\s*\|", RegexOptions.None);
 
     /// <summary>
     /// One row of FS-04's Open-decisions table, by its number. Matches both the open spelling
