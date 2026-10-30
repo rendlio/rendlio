@@ -214,8 +214,8 @@ public sealed class FontResolver
     }
 
     /// <summary>
-    /// The face behind one <c>IrFontId</c> — the accessor FS-07 §11 calls
-    /// <c>typefaceFromFontId</c>, so the PNG rasteriser can turn an IR <c>TextRun</c>'s
+    /// The face behind one <c>IrFontId</c> — the accessor FS-07 §11 names for the
+    /// <c>fontId</c> lookup, so the PNG rasteriser can turn an IR <c>TextRun</c>'s
     /// <c>fontId</c> back into bytes to build an <c>SKTypeface</c> from.
     /// </summary>
     /// <remarks>
