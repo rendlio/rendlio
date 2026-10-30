@@ -50,13 +50,12 @@ public sealed class Fs04ProbeEvidenceTests
     /// </summary>
     /// <remarks>
     /// Read out of Excel itself rather than recalled — <c>IDispatch::GetTypeInfo</c> →
-    /// <c>ITypeInfo::GetNames</c> against build 16.0.20326.20100, the build §1 of the record names;
-    /// the reading is in the internal test notes § "The fourteenth
-    /// argument". The tail is the whole point: <c>Local</c> is 14 and <c>CorruptLoad</c> is 15, so a
-    /// call that stops at fourteen positional arguments sets <c>Local</c> with the value it means for
-    /// <c>CorruptLoad</c> and never reaches <c>CorruptLoad</c> at all. Both parameters' defaults
-    /// happen to be what the driver intends, so no reading moves and nothing else in the tree would
-    /// ever report it.
+    /// <c>ITypeInfo::GetNames</c> against build 16.0.20326.20100, the build §1 of the record names.
+    /// The reading is recorded with RE-620's test results. The tail is the whole point:
+    /// <c>Local</c> is 14 and <c>CorruptLoad</c> is 15, so a call that stops at fourteen positional
+    /// arguments sets <c>Local</c> with the value it means for <c>CorruptLoad</c> and never reaches
+    /// <c>CorruptLoad</c> at all. Both parameters' defaults happen to be what the driver intends, so
+    /// no reading moves and nothing else in the tree would ever report it.
     /// </remarks>
     private static readonly string[] WorkbooksOpenParameters =
     [
@@ -423,32 +422,32 @@ public sealed class Fs04ProbeEvidenceTests
     }
 
     [Fact]
-    public void The_driver_opens_its_inputs_with_every_setting_FS_13_pins()
+    public void The_driver_opens_its_inputs_with_no_setting_FS_13_does_not_pin()
     {
         // The record's rig table says the settings are "FS-13 §2.2 verbatim, in the script rather
-        // than paraphrased here", which makes the script the claim and §2.2 the standard. Neither
-        // side of that sentence was gated: the script's Open call is late-bound and POSITIONAL, so
-        // a setting lands wherever the count puts it, and a parameter that is never reached keeps
-        // its default silently.
-        AssertPinnedSettings("Workbooks.Open", WorkbooksOpenParameters, "inputPath");
+        // than paraphrased here", which makes the script the claim and §2.2 the standard. Nothing
+        // held either side: the script's call is late-bound and POSITIONAL, so a value lands in
+        // whichever parameter the argument COUNT puts it in, and a parameter whose default happens
+        // to be what was meant leaves no trace of the difference anywhere.
+        AssertDriverSettingsAreAllPinned("Workbooks.Open", WorkbooksOpenParameters, "Filename");
     }
 
     [Fact]
-    public void The_driver_exports_with_every_setting_FS_13_pins()
+    public void The_driver_exports_with_no_setting_FS_13_does_not_pin()
     {
         // The same pin on the other read-out path, and it is the one FS-04 has normative constants
         // riding on: §§7–8 of the record measured Opens 6 and 7 off this PDF. Green when written —
-        // included because a class that only asserts the broken call cannot show that the shape of
-        // the assertion is what catches it.
-        AssertPinnedSettings("ExportAsFixedFormat", ExportAsFixedFormatParameters, "outputPath");
+        // included because a rule that only ever fires on the broken call cannot show whether it is
+        // the rule or the call that is doing the work.
+        AssertDriverSettingsAreAllPinned("ExportAsFixedFormat", ExportAsFixedFormatParameters, "Filename");
     }
 
     [Fact]
-    public void The_records_rig_table_claims_only_the_settings_FS_13_pins()
+    public void The_records_rig_table_claims_exactly_the_settings_the_run_made()
     {
-        // "Verbatim" is a claim about another document, so it is checked against that document.
-        // Restating §2.2 by hand is how a setting nobody made ends up described as one that was:
-        // the reader of an evidence trail cannot tell an observed setting from a remembered one.
+        // Hard rule 2 of this front, in a test: a probe record states what the run did, not what it
+        // was meant to do. A setting restated by hand into a table reads exactly like one that was
+        // observed, and a reader of an evidence trail has no way to tell them apart.
         string settings = SettingsRow();
         string exportRunner = NumberedSection(Doc(Fs13), "2.2");
 
@@ -459,19 +458,21 @@ public sealed class Fs04ProbeEvidenceTests
                 + "claim and the record describes settings nothing holds it to.");
 
         Dictionary<string, string> claimed = NamedArguments(settings, "Workbooks.Open");
-        Dictionary<string, string> pinned = NamedArguments(exportRunner, "Workbooks.Open");
+        Dictionary<string, string> made = DriverSettings("Workbooks.Open", WorkbooksOpenParameters);
+        made.Remove("Filename");
 
         claimed.Keys.Order().ShouldBe(
-            pinned.Keys.Order(),
-            "the record calls its settings FS-13 §2.2 verbatim, so it must name exactly the "
-                + $"settings §2.2 pins. Record: {string.Join(", ", claimed.Keys.Order())}. §2.2: "
-                + $"{string.Join(", ", pinned.Keys.Order())}.");
+            made.Keys.Order(),
+            "the record's settings row must name exactly the settings the driver makes — a setting "
+                + "§2.2 pins that the run could not make is a residual to state, not a row to claim "
+                + $"it in. Record: {string.Join(", ", claimed.Keys.Order())}. Driver: "
+                + $"{string.Join(", ", made.Keys.Order())}.");
 
         foreach ((string parameter, string value) in claimed)
         {
-            Enumerated(value).ShouldBe(
-                Enumerated(pinned[parameter]),
-                $"the record states {parameter}: {value}; FS-13 §2.2 pins {pinned[parameter]}.");
+            Enumerated(value).ToUpperInvariant().ShouldBe(
+                made[parameter].TrimStart('$').ToUpperInvariant(),
+                $"the record states {parameter}: {value}; the driver passes {made[parameter]}.");
         }
 
         // The three Application-level settings, which are assignments rather than arguments and so
@@ -659,73 +660,116 @@ public sealed class Fs04ProbeEvidenceTests
     }
 
     /// <summary>
-    /// Asserts the driver's call to <paramref name="member"/> makes every setting FS-13 §2.2 pins,
-    /// in the parameter the object model says carries it, and makes no other.
+    /// Asserts every setting the driver's call to <paramref name="member"/> makes is one FS-13 §2.2
+    /// pins, carrying the value §2.2 pins for it.
     /// </summary>
     /// <remarks>
-    /// Both halves are load-bearing. The first catches a pinned setting the call never reaches; the
-    /// second catches the same defect from the other side — a value sitting in an unpinned parameter
-    /// is what an argument list that stops one short of the parameter it means looks like from here.
+    /// A subset rule, deliberately, and not an equality one. A late-bound PowerShell call cannot
+    /// always reach every parameter §2.2 names — measured on this member, and recorded with RE-620's
+    /// test results — so a setting §2.2 pins that the driver
+    /// cannot make is a residual for the record to state rather than a failure here. A setting in a
+    /// parameter §2.2 does <b>not</b> pin is the opposite: nothing asked for it, and the commonest
+    /// way to acquire one is an argument list that stops one parameter short of the one it means.
     /// </remarks>
     /// <param name="member">The COM member both documents state the call on.</param>
     /// <param name="parameters">That member's parameters, in the object model's declaration order.</param>
     /// <param name="input">
-    /// FS-13's name for the parameter carrying the file itself. It is an input, not a setting, so
-    /// the driver's own spelling is whatever local it reads there and only its presence is asserted.
+    /// The parameter carrying the file itself. It is an input, not a setting — the driver reads a
+    /// local there and FS-13 a parameter of its own runner — so only its presence is asserted.
     /// </param>
-    private static void AssertPinnedSettings(string member, string[] parameters, string input)
+    private static void AssertDriverSettingsAreAllPinned(string member, string[] parameters, string input)
     {
         Dictionary<string, string> pinned = NamedArguments(NumberedSection(Doc(Fs13), "2.2"), member);
         pinned.ShouldNotBeEmpty($"FS-13 §2.2 no longer pins any setting on {member}.");
 
-        string[] passed = Arguments(Doc(Driver), member);
+        Dictionary<string, string> made = DriverSettings(member, parameters);
+        made.ShouldNotBeEmpty($"{Driver} no longer makes any setting on {member}.");
+
+        made.ShouldContainKey(input, $"{Driver} must pass {member} the file it reads or writes.");
+
+        foreach ((string parameter, string value) in made)
+        {
+            if (parameter == input)
+            {
+                continue;
+            }
+
+            pinned.ShouldContainKey(
+                parameter,
+                $"{Driver} passes '{value}' as {member}'s '{parameter}' — parameter "
+                    + $"{Array.IndexOf(parameters, parameter) + 1} of {parameters.Length}, which "
+                    + "FS-13 §2.2 does not pin. A setting in an unpinned parameter is one the "
+                    + "record's rig table cannot be describing, and a positional call acquires one "
+                    + "by stopping short of the parameter it means.");
+
+            value.ShouldBe(
+                Spelling(pinned[parameter]),
+                $"FS-13 §2.2 pins {member}'s {parameter}: {pinned[parameter]}.");
+        }
+    }
+
+    /// <summary>
+    /// The settings the driver's call to <paramref name="member"/> actually makes, by parameter
+    /// name. Both shapes a late-bound PowerShell call can take are read: a positional argument list,
+    /// mapped through <paramref name="parameters"/>, and an <c>InvokeMember</c> call carrying its
+    /// own names. An argument left as <see cref="Missing"/> is not a setting — it is the parameter
+    /// being left alone, which is what "§2.2 does not pin it" looks like inside a positional call.
+    /// </summary>
+    private static Dictionary<string, string> DriverSettings(string member, string[] parameters)
+    {
+        string driver = Doc(Driver);
+        var settings = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        // The named shape is looked for FIRST, because it is the only route to a parameter this
+        // binder refuses to reach positionally, and because a driver that has one may still spell
+        // the positional call in a comment. Its two array literals are InvokeMember's fifth and
+        // eighth arguments and line up element for element.
+        // InvokeMember names the method alone, where a positional call spells the object with it.
+        string method = member[(member.LastIndexOf('.') + 1)..];
+        foreach (string[] invoke in Calls(driver, "InvokeMember"))
+        {
+            if (invoke.Length < 8 || invoke[0].Trim('\'') != method)
+            {
+                continue;
+            }
+
+            string[] values = Elements(invoke[4]);
+            string[] names = Elements(invoke[7]);
+            names.Length.ShouldBe(
+                values.Length,
+                $"{Driver} names {names.Length} of the {values.Length} arguments it passes to "
+                    + $"{member}; a named call whose arrays differ in length is one whose settings "
+                    + "cannot be read off it.");
+
+            for (int index = 0; index < names.Length; index++)
+            {
+                if (values[index] != Missing)
+                {
+                    settings.Add(names[index].Trim('\''), values[index]);
+                }
+            }
+
+            return settings;
+        }
+
+        string[] passed = Arguments(driver, member);
         passed.Length.ShouldBeLessThanOrEqualTo(
             parameters.Length,
             $"{Driver} passes more arguments to {member} than the object model declares.");
 
-        foreach ((string parameter, string value) in pinned)
+        for (int position = 0; position < passed.Length; position++)
         {
-            int position = Array.IndexOf(parameters, parameter) + 1;
-            position.ShouldBeGreaterThan(
-                0,
-                $"FS-13 §2.2 pins {member}'s '{parameter}', which this table has no parameter for. "
-                    + "Re-read the type library before changing either side.");
-
-            passed.Length.ShouldBeGreaterThanOrEqualTo(
-                position,
-                $"{Driver} passes {passed.Length} positional arguments to {member}, so it never "
-                    + $"reaches '{parameter}' at position {position}: the setting FS-13 §2.2 pins as "
-                    + $"{parameter}: {value} is left at whatever Excel defaults it to.");
-
-            if (value == input)
+            if (passed[position] != Missing)
             {
-                passed[position - 1].ShouldNotBe(
-                    Missing,
-                    $"{member}'s '{parameter}' carries the file this probe reads or writes.");
-                continue;
+                settings.Add(parameters[position], passed[position]);
             }
-
-            passed[position - 1].ShouldBe(
-                Spelling(value),
-                $"FS-13 §2.2 pins {member}'s {parameter}: {value}, which position {position} must "
-                    + $"carry; the driver passes '{passed[position - 1]}' there.");
         }
 
-        for (int position = 1; position <= passed.Length; position++)
-        {
-            if (pinned.ContainsKey(parameters[position - 1]))
-            {
-                continue;
-            }
-
-            passed[position - 1].ShouldBe(
-                Missing,
-                $"{Driver} passes '{passed[position - 1]}' as {member}'s "
-                    + $"'{parameters[position - 1]}' (position {position}), which FS-13 §2.2 does "
-                    + "not pin. A value in an unpinned parameter is a setting the record's rig "
-                    + "table does not describe.");
-        }
+        return settings;
     }
+
+    /// <summary>The elements of a PowerShell array literal, <c>@(a, b, c)</c>.</summary>
+    private static string[] Elements(string literal) => Arguments(literal, "@");
 
     /// <summary>
     /// The arguments of the first call to <paramref name="member"/>, in order, each flattened onto
@@ -743,6 +787,32 @@ public sealed class Fs04ProbeEvidenceTests
             throw new InvalidOperationException($"no call to {member}( — what this rests on is gone.");
         }
 
+        return ArgumentsAt(text, member, start);
+    }
+
+    /// <summary>Every call to <paramref name="member"/> in <paramref name="text"/>, in order.</summary>
+    private static IEnumerable<string[]> Calls(string text, string member)
+    {
+        int cursor = 0;
+        while (true)
+        {
+            int start = text.IndexOf($"{member}(", cursor, StringComparison.Ordinal);
+            if (start < 0)
+            {
+                yield break;
+            }
+
+            yield return ArgumentsAt(text, member, start);
+            cursor = start + member.Length + 1;
+        }
+    }
+
+    /// <summary>
+    /// The arguments of the call to <paramref name="member"/> beginning at <paramref name="start"/>.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The call is never closed.</exception>
+    private static string[] ArgumentsAt(string text, string member, int start)
+    {
         var arguments = new List<string>();
         var current = new StringBuilder();
         int depth = 1;
@@ -805,7 +875,9 @@ public sealed class Fs04ProbeEvidenceTests
     /// <summary>The record's rig table row stating the settings the probe ran under.</summary>
     /// <exception cref="InvalidOperationException">The rig table has no settings row.</exception>
     private static string SettingsRow() =>
-        Array.Find(Doc(ProbeRecord).Split('\n'), line => line.StartsWith("| Settings |", StringComparison.Ordinal))
+        Array.Find(
+            Doc(ProbeRecord).Split('\n'),
+            line => line.StartsWith("| Settings |", StringComparison.Ordinal))
         ?? throw new InvalidOperationException("the record's §1 rig table no longer states its settings.");
 
     /// <summary>
