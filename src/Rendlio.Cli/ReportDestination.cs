@@ -126,11 +126,16 @@ public static class ReportDestination
     /// <param name="failure">The exception.</param>
     /// <returns>Whether it names an I/O or access failure at the destination.</returns>
     /// <remarks>
-    /// The three <see cref="OutputProtocol.WriteReportFile"/> documents, and no wider: a broader
-    /// catch would swallow a bug in the run and report it as a bad path.
+    /// The two <see cref="OutputProtocol.WriteReportFile"/> can raise <em>at a destination</em>, and
+    /// no wider. <c>ArgumentException</c> is deliberately not among them although that method
+    /// documents it for an unusable path: <see cref="Refuse"/> has already rejected those, and the
+    /// type is what <c>ConversionEngine.Convert</c> raises for an undeclared format and what
+    /// <c>OutputProtocol.Run</c> re-raises for a W-code its message table cannot spell. Catching it
+    /// here would report either of those as "the report could not be written to ''" — a bug
+    /// disguised as a bad path, with a null destination in the message.
     /// </remarks>
     public static bool IsWriteFailure(Exception failure) =>
-        failure is IOException or UnauthorizedAccessException or ArgumentException;
+        failure is IOException or UnauthorizedAccessException;
 
     /// <summary>UTF-8 without a BOM — how the serializer wrote the bytes being decoded back.</summary>
     private static UTF8Encoding Utf8 { get; } = new(encoderShouldEmitUTF8Identifier: false);

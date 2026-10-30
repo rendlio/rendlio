@@ -1,4 +1,3 @@
-using Rendlio.Ooxml;
 using Rendlio.Report;
 
 namespace Rendlio.Cli;
@@ -43,36 +42,27 @@ public static class RendlioCli
     /// <returns>The process exit code, from the FS-09 §4 ladder.</returns>
     /// <exception cref="ArgumentNullException">Either argument is null.</exception>
     public static int Run(IReadOnlyList<string> args, TextWriter diagnostics) =>
-        Run(args, diagnostics, SandboxPolicy.Current, DateOnly.FromDateTime(DateTime.UtcNow));
+        Run(args, diagnostics, CliHost.Process());
 
     /// <summary>
-    /// Runs the binary with the two host-resolved values supplied.
+    /// Runs the binary against a stated host context.
     /// </summary>
     /// <param name="args">The process arguments, without the executable name.</param>
     /// <param name="diagnostics">Where every human and diagnostic line goes (stderr).</param>
-    /// <param name="sandbox">
-    /// The FS-12 §16 policy for this process — <see cref="SandboxPolicy.Current"/> in the real one.
-    /// </param>
-    /// <param name="today">
-    /// Today's date in UTC, which FS-10 §2 makes <c>--reference-date</c>'s default.
+    /// <param name="host">
+    /// What this run reads from outside its arguments — <see cref="CliHost.Process"/> in the real
+    /// process. FS-00 §3 R4 keeps ambient state out of the engine; keeping it out of the routing as
+    /// well is what lets a test drive a sandboxed run, a run on a stated date, or a run whose
+    /// environment holds a malformed FS-12 §5 override, without setting a process-wide variable
+    /// every other test in the assembly would then see.
     /// </param>
     /// <returns>The process exit code, from the FS-09 §4 ladder.</returns>
-    /// <exception cref="ArgumentNullException">Any reference argument is null.</exception>
-    /// <remarks>
-    /// The two boundary reads — the environment and the clock — are the host's, and this overload
-    /// is where they arrive as values. FS-00 §3 R4 keeps both out of the engine; keeping them out
-    /// of the routing as well is what lets a test drive a sandboxed run, or a run on a stated date,
-    /// without setting a process-wide variable that every other test in the assembly would then see.
-    /// </remarks>
-    public static int Run(
-        IReadOnlyList<string> args,
-        TextWriter diagnostics,
-        SandboxPolicy sandbox,
-        DateOnly today)
+    /// <exception cref="ArgumentNullException">Any argument is null.</exception>
+    public static int Run(IReadOnlyList<string> args, TextWriter diagnostics, CliHost host)
     {
         ArgumentNullException.ThrowIfNull(args);
         ArgumentNullException.ThrowIfNull(diagnostics);
-        ArgumentNullException.ThrowIfNull(sandbox);
+        ArgumentNullException.ThrowIfNull(host);
 
         // Everything below writes through the fold, so the ASCII promise is a property of the one
         // way out rather than of every string in the project — which stopped being enough the
@@ -82,14 +72,42 @@ public static class RendlioCli
         // this repo. AsciiWriter does not close the writer it wraps, so the stream this process was
         // handed is still open when Main returns.
         using var folded = new AsciiWriter(diagnostics);
-        return Route(args, folded, sandbox, today);
+
+        try
+        {
+            return Route(args, folded, host);
+        }
+        catch (Exception bug)
+        {
+            // FS-10 §4's exit-5 row, as a last resort: "Bug. Message asks to file an issue with
+            // --verbose log; never silently swallowed." FS-00 §10 is the rule behind it — a bug
+            // surfaces as exit 5, not as an unhandled crash, which on .NET means a stack trace on
+            // stderr and process exit 0xE0434352, a number that is none of §4's six.
+            //
+            // Deliberately blanket, and deliberately last. Every failure a command can *predict* is
+            // refused where it happens, with the code §4 gives it: this is for the one nobody
+            // predicted, and a filtered catch here would let exactly that one through. It cannot
+            // hide a failing test either — the exit code is 5 and the message names the type.
+            return Crash(folded, bug);
+        }
     }
 
-    private static int Route(
-        IReadOnlyList<string> args,
-        TextWriter diagnostics,
-        SandboxPolicy sandbox,
-        DateOnly today)
+    /// <summary>Reports an unhandled failure as FS-10 §4's exit 5.</summary>
+    /// <remarks>
+    /// The type and the message, never the stack: FS-10 §4 asks the message to request an issue
+    /// with a <c>--verbose</c> log, and a stack trace on stderr is not a remedy — it is what the
+    /// log the message asks for is for. Shared with the diagnose path, which reports the same way
+    /// for a failure the engine classified rather than one that escaped.
+    /// </remarks>
+    internal static int Crash(TextWriter diagnostics, Exception bug)
+    {
+        diagnostics.WriteLine(
+            $"{CliGrammar.Binary}: internal error ({bug.GetType().Name}: {bug.Message}). "
+            + $"Please file an issue at {Usage.DocsLink} with the input that produced it.");
+        return ReportStatus.Error.ToExitCode();
+    }
+
+    private static int Route(IReadOnlyList<string> args, TextWriter diagnostics, CliHost host)
     {
         if (args.Count == 0)
         {
@@ -132,8 +150,8 @@ public static class RendlioCli
         {
             CliGrammar.Version => Version(diagnostics, rest),
             CliGrammar.Convert => Convert(diagnostics, rest),
-            CliGrammar.Diagnose => DiagnoseCommand.Run(diagnostics, rest, sandbox, today),
-            CliGrammar.Fonts => FontsCommand.Run(diagnostics, rest, sandbox),
+            CliGrammar.Diagnose => DiagnoseCommand.Run(diagnostics, rest, host),
+            CliGrammar.Fonts => FontsCommand.Run(diagnostics, rest, host.Sandbox),
             CliGrammar.License => NotInThisBuild(diagnostics, command),
             _ => Refuse(diagnostics, new UsageError($"unknown command '{command}'")),
         };

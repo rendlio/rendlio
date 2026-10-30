@@ -1,3 +1,4 @@
+using System.Text;
 using Rendlio.Report;
 
 namespace Rendlio.Cli.Tests;
@@ -24,15 +25,39 @@ public sealed class DiagnoseCommandTests
     [Fact]
     public void An_output_flag_is_refused_with_FS10_section_3s_reason()
     {
-        // FS-10 §3: "never writes documents". The message is the stub CLI's, verbatim, because the
-        // CLI-conformance suite (row T13) runs the same vector against both binaries.
+        // Asserted against the FOLDED reason, not the constant: this binary writes through
+        // AsciiWriter, so the `§` in the constant reaches stderr as `section `. That is the one
+        // difference between the two binaries' bytes here, and stating it is what keeps the pin
+        // below honest.
         foreach (string flag in new[] { "-o", "--output" })
         {
             var run = CliRun.Of("sheets", "diagnose", "in.xlsx", flag, "out.pdf");
 
             run.ExitCode.ShouldBe(InvalidUsage, flag);
-            run.Diagnostics.ShouldContain(DiagnoseCommand.OutputRefusal, Case.Sensitive, flag);
+            run.Diagnostics.ShouldContain(
+                AsciiWriter.Fold(DiagnoseCommand.OutputRefusal),
+                Case.Sensitive,
+                flag);
         }
+    }
+
+    [Fact]
+    public void The_output_refusal_is_the_string_the_stub_CLI_refuses_with()
+    {
+        // apps/cli-conformance runs one contract against both binaries (row T13), so the two should
+        // not come to refuse the same thing in two wordings. Pinned by reading the stub's source
+        // rather than by a shared constant: the two live in different solutions, and the apps lane
+        // owns its own tree. Same shape as Rfc0002ProductNamePinTests.
+        string stub = File.ReadAllText(
+            Path.Combine(CliTestPaths.Root, "apps", "stub-cli", "Program.cs"),
+            Encoding.UTF8);
+
+        stub.ShouldContain(
+            $"Usage(\"{DiagnoseCommand.OutputRefusal}\")",
+            Case.Sensitive,
+            "apps/stub-cli/Program.cs and DiagnoseCommand.OutputRefusal have to be the same string. "
+            + "If the stub's wording moved, move this constant with it — the printed bytes still "
+            + "differ, because this binary folds the section sign and the stub does not.");
     }
 
     [Fact]
@@ -152,6 +177,149 @@ public sealed class DiagnoseCommandTests
 
         run.ExitCode.ShouldBe(InvalidUsage);
         run.Diagnostics.ShouldContain("is a directory");
+    }
+
+    [Theory]
+    [InlineData("RENDLIO_TIMEOUT", "abc")]
+    [InlineData("RENDLIO_TIMEOUT", "30s")]
+    [InlineData("RENDLIO_MAX_MEMORY", "lots")]
+    [InlineData("RENDLIO_MAX_SHEETS", "-1")]
+    public void A_malformed_FS12_section_5_override_is_a_usage_error_and_not_a_crash(
+        string variable,
+        string value)
+    {
+        // FS-12 §5 is normative: "An unparseable override value is a usage error, exit 3", which is
+        // also what LimitOverrideException's own summary says. Before this was caught, the exception
+        // escaped `Main` and the process exited 0xE0434352 — a number that is none of FS-09 §4's
+        // six — with a stack trace where the remedy should be. `RENDLIO_TIMEOUT=30s` is the shape an
+        // operator actually types into a compose file.
+        var run = CliRun.With(
+            CliRun.Host with
+            {
+                Environment = name => string.Equals(name, variable, StringComparison.Ordinal)
+                    ? value
+                    : null,
+            },
+            "sheets",
+            "diagnose",
+            Workbook);
+
+        run.ExitCode.ShouldBe(InvalidUsage);
+        run.Diagnostics.ShouldContain(variable, Case.Sensitive);
+        run.Diagnostics.ShouldContain(value, Case.Sensitive, "the message names the value it read.");
+    }
+
+    [Fact]
+    public void A_well_formed_override_reaches_the_run_rather_than_being_refused()
+    {
+        // The other half: the refusal above must not be reachable by any override at all, or it
+        // would refuse the runs FS-12 §5 exists to configure.
+        var run = CliRun.With(
+            CliRun.Host with
+            {
+                Environment = static name =>
+                    string.Equals(name, "RENDLIO_TIMEOUT", StringComparison.Ordinal) ? "45" : null,
+            },
+            "sheets",
+            "diagnose",
+            Workbook);
+
+        run.ExitCode.ShouldBe(ReportStatus.UnsupportedContent.ToExitCode());
+    }
+
+    [Fact]
+    public void An_input_that_exists_but_cannot_be_opened_is_a_usage_error_and_not_a_crash()
+    {
+        // File.Exists answers a different question from File.OpenRead: a path can be there and still
+        // be unreadable — held exclusively by another process, denied by an ACE or a mode, or gone in
+        // the moment between the two calls. FS-00 §10 forbids all three surfacing as an unhandled
+        // crash (exit 0xE0434352, which is none of FS-09 §4's six), and FS-12 §10.4 would otherwise
+        // leave `--report` naming a file nothing ever wrote.
+        //
+        // Windows only, and not by preference: an exclusive lock is the one cause a test can create
+        // on demand, and it is advisory on Linux (docs/DEVELOPMENT.md §6 row 4) — while the Linux
+        // gate runs as root, so a mode of 000 does not bite there either. The classification the
+        // refusal turns on is asserted on both platforms by the test below this one.
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        string path = Path.Combine(
+            Path.GetTempPath(),
+            "rendlio-locked-" + Guid.NewGuid().ToString("N") + ".xlsx");
+        File.WriteAllBytes(path, File.ReadAllBytes(Workbook));
+
+        try
+        {
+            using FileStream exclusive = new(path, FileMode.Open, FileAccess.Read, FileShare.None);
+
+            var run = CliRun.Of("sheets", "diagnose", path);
+
+            run.ExitCode.ShouldBe(InvalidUsage);
+            run.Diagnostics.ShouldContain($"'{path}' could not be read", Case.Sensitive);
+            run.Diagnostics.ShouldNotContain(
+                "internal error",
+                Case.Sensitive,
+                "an input this process cannot open is the caller's problem, not a bug (FS-10 §4).");
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void The_unreadable_input_classification_is_the_two_types_OpenRead_raises()
+    {
+        // The whole of what the refusal above turns on, asserted where every platform can see it.
+        // FileNotFoundException is the check-then-open race and derives from IOException;
+        // UnauthorizedAccessException does not, which is why both are named.
+        DiagnoseCommand.IsUnreadableInput(new IOException()).ShouldBeTrue();
+        DiagnoseCommand.IsUnreadableInput(new FileNotFoundException()).ShouldBeTrue();
+        DiagnoseCommand.IsUnreadableInput(new UnauthorizedAccessException()).ShouldBeTrue();
+
+        // Not a failure to open anything — a bug, and FS-10 §4 gives a bug exit 5, not exit 3.
+        DiagnoseCommand.IsUnreadableInput(new InvalidOperationException()).ShouldBeFalse();
+        DiagnoseCommand.IsUnreadableInput(new ArgumentOutOfRangeException()).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void A_report_write_failure_is_the_two_types_a_destination_can_raise()
+    {
+        // ArgumentException is deliberately absent: ReportDestination.Refuse has already rejected an
+        // unusable path, and the type is what ConversionEngine.Convert raises for an undeclared
+        // format and what OutputProtocol.Run re-raises for a W-code its table cannot spell. Catching
+        // it would report a bug as "the report could not be written to ''", with a null destination.
+        ReportDestination.IsWriteFailure(new IOException()).ShouldBeTrue();
+        ReportDestination.IsWriteFailure(new UnauthorizedAccessException()).ShouldBeTrue();
+        ReportDestination.IsWriteFailure(new ArgumentException()).ShouldBeFalse();
+        ReportDestination.IsWriteFailure(new ArgumentOutOfRangeException()).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void A_failure_nobody_predicted_is_FS10_section_4s_exit_5_and_not_an_unhandled_crash()
+    {
+        // FS-00 §10 and FS-10 §4's exit-5 row. The trigger is an environment lookup that throws
+        // something that is NOT a LimitOverrideException, so it goes straight past the refusal above
+        // and out through the last-resort handler in RendlioCli.Run — which is exactly the shape of
+        // the two defects this round fixed, and the net that catches the next one.
+        var run = CliRun.With(
+            CliRun.Host with
+            {
+                Environment = static _ => throw new InvalidOperationException("the unforeseen"),
+            },
+            "sheets",
+            "diagnose",
+            Workbook);
+
+        run.ExitCode.ShouldBe(ReportStatus.Error.ToExitCode());
+        run.Diagnostics.ShouldContain("internal error (InvalidOperationException: the unforeseen)");
+        run.Diagnostics.ShouldContain(Usage.DocsLink, Case.Sensitive);
+        run.Diagnostics.ShouldNotContain(
+            "   at ",
+            Case.Sensitive,
+            "FS-10 §4 asks for an issue with a --verbose log, not for a stack trace on stderr.");
     }
 
     [Fact]

@@ -287,20 +287,50 @@ public sealed class ConvertUsageErrorTests
         run.Diagnostics.ShouldContain($"'sheets {command}' is not available in this build");
     }
 
+    /// <summary>
+    /// One command line per verb that reaches that verb's <em>implementation</em> rather than its
+    /// own arity check.
+    /// </summary>
+    /// <remarks>
+    /// The distinction is the whole point of the population check below. Probing every verb with
+    /// the same <c>sheets &lt;verb&gt; in.xlsx</c> shape would exclude <c>convert</c> for the wrong
+    /// reason — it is refused for the missing <c>-o</c> before <c>NotInThisBuild</c> is reached —
+    /// so the assertion would read "only `license` has not landed", which is not true and not what
+    /// the shape was measuring. <c>diagnose</c> gets a real workbook for the same reason.
+    /// </remarks>
+    private static (string Verb, string[] Args)[] ReachingInvocations { get; } =
+    [
+        (CliGrammar.Convert, ["sheets", "convert", "in.xlsx", "-o", "out.pdf"]),
+        (CliGrammar.Diagnose, ["sheets", "diagnose", CliTestPaths.FixtureInput("PARSE/cli-diagnose")]),
+        (CliGrammar.License, ["sheets", "license", "info"]),
+        (CliGrammar.Fonts, ["sheets", "fonts", "list"]),
+        (CliGrammar.Version, ["sheets", "version"]),
+    ];
+
     [Fact]
-    public void The_interim_refusal_covers_only_the_command_this_build_does_not_serve()
+    public void The_interim_refusal_covers_only_the_commands_this_build_does_not_serve()
     {
-        // The population check for the theory above, which on its own would still pass if every
-        // row were deleted. FS-10 §1 lists five commands; `license` is the one whose work has not
-        // landed, and the day it does this test and its neighbour go together.
+        // The population check for the theory above, which on its own would still pass if every row
+        // were deleted. FS-10 §1 lists five commands; two of them have no implementation yet, and
+        // the day either lands this test and its neighbour move together.
         string[] refused =
         [
-            .. CliGrammar.CommandTable
-                .Select(static command => command.Name)
-                .Where(static command => CliRun.Of("sheets", command, "in.xlsx").Diagnostics
-                    .Contains("is not available in this build", StringComparison.Ordinal)),
+            .. ReachingInvocations
+                .Where(static row => CliRun.Of(row.Args).Diagnostics
+                    .Contains("is not available in this build", StringComparison.Ordinal))
+                .Select(static row => row.Verb),
         ];
 
-        refused.ShouldBe([CliGrammar.License]);
+        refused.ShouldBe([CliGrammar.Convert, CliGrammar.License]);
+    }
+
+    [Fact]
+    public void Every_command_is_probed_by_the_population_check()
+    {
+        // Which is what makes the assertion above a population rather than a sample: a sixth verb
+        // added to FS-10 §1 has to be given a reaching invocation before this suite is green again.
+        ReachingInvocations
+            .Select(static row => row.Verb)
+            .ShouldBe([.. CliGrammar.CommandTable.Select(static command => command.Name)]);
     }
 }

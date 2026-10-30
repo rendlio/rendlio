@@ -37,10 +37,20 @@ internal sealed record CliRun(int ExitCode, string Diagnostics)
     /// </remarks>
     internal static DateOnly Today { get; } = new(2026, 8, 19);
 
+    /// <summary>
+    /// The host context these runs use: outside the sandbox, on <see cref="Today"/>, with an
+    /// environment that holds nothing.
+    /// </summary>
+    /// <remarks>
+    /// An empty environment rather than the process's, so an FS-12 §5 override set on the machine
+    /// running the suite — or by a sibling test — cannot change what these assertions measure.
+    /// </remarks>
+    internal static CliHost Host { get; } = new(SandboxPolicy.Off, Today, static _ => null);
+
     /// <summary>Runs the binary with the given arguments, outside the sandbox.</summary>
     /// <param name="args">The arguments, without the executable name.</param>
     /// <returns>The run.</returns>
-    internal static CliRun Of(params string[] args) => With(SandboxPolicy.Off, args);
+    internal static CliRun Of(params string[] args) => With(Host, args);
 
     /// <summary>Runs the binary under a stated sandbox policy.</summary>
     /// <param name="sandbox">The FS-12 §16 policy for the run.</param>
@@ -51,10 +61,17 @@ internal sealed record CliRun(int ExitCode, string Diagnostics)
     /// read once per process (FS-12 §16), so a test that set the variable would decide the mode for
     /// every other test in the assembly and for whichever of them happened to run first.
     /// </remarks>
-    internal static CliRun With(SandboxPolicy sandbox, params string[] args)
+    internal static CliRun With(SandboxPolicy sandbox, params string[] args) =>
+        With(Host with { Sandbox = sandbox }, args);
+
+    /// <summary>Runs the binary against a stated host context.</summary>
+    /// <param name="host">What the run reads from outside its arguments.</param>
+    /// <param name="args">The arguments, without the executable name.</param>
+    /// <returns>The run.</returns>
+    internal static CliRun With(CliHost host, params string[] args)
     {
         using var diagnostics = new StringWriter();
-        int exitCode = RendlioCli.Run(args, diagnostics, sandbox, Today);
+        int exitCode = RendlioCli.Run(args, diagnostics, host);
 
         // Normalised because StringWriter uses the host's line ending and these assertions are read
         // on both platforms this repo gates on.

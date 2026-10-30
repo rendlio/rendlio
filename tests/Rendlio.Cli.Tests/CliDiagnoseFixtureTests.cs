@@ -156,7 +156,11 @@ public sealed class CliDiagnoseFixtureTests : IDisposable
         var run = CliRun.Of("sheets", "diagnose", _input, "-o", Path.Combine(_scratch, "out.pdf"));
 
         run.ExitCode.ShouldBe(InvalidUsage);
-        run.Diagnostics.ShouldContain(DiagnoseCommand.OutputRefusal);
+
+        // The folded reason, because this binary writes through AsciiWriter — see
+        // DiagnoseCommandTests, which pins the constant against the stub CLI's own string and
+        // states why the two binaries' bytes differ here.
+        run.Diagnostics.ShouldContain(AsciiWriter.Fold(DiagnoseCommand.OutputRefusal));
         Scratch().ShouldBe(["input.xlsx"]);
     }
 
