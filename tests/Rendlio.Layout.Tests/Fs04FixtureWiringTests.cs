@@ -273,7 +273,7 @@ public sealed class Fs04FixtureWiringTests
     }
 
     [Fact]
-    public void The_FS_10_sections_open_decision_16_cites_are_the_ones_that_carry_its_rules()
+    public void The_FS_10_sections_open_decision_17_cites_are_the_ones_that_carry_its_rules()
     {
         // A section number is worth only the heading it lands on. This row first cited `FS-10 §5`
         // for the host-resolves-the-default rule, which is "Licence resolution (with FS-15)" and
@@ -283,7 +283,7 @@ public sealed class Fs04FixtureWiringTests
         // `Fs15FilenameContractTests`, so a wrong number here is not a typo: it is one string
         // denoting two sections, with a test enforcing each reading. Both of Open 17's FS-10
         // citations are therefore held against FS-10's own text.
-        string row = OpenRow(16);
+        string row = OpenRow(17);
 
         // §2's flags table: the option's default, and this feature named as its consumer.
         string flagsTable = Fs10Section("## 2. ");
