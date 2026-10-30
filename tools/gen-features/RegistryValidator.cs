@@ -14,12 +14,12 @@ internal sealed class RegistryValidator
 
     private const string FixturesRoot = "spec/fixtures";
 
-    // Four fixture kinds, one required-file rule each (§6.5). A workbook fixture's input is
+    // Five fixture kinds, one required-file rule each (§6.5). A workbook fixture's input is
     // input.xlsx; an IR fixture's input IS its IR (FS-08 §Fixtures, resolving FS-08 OPEN-3), so
     // expected.ir.json takes that slot; a generated fixture's input is the gen.json that
     // reproduces it (FS-12 §Fixtures); an emitter fixture's input is a hand-authored display list
-    // it plays back, so input.ir.json takes the slot (FS-07 §1, §10). README.md is required of all
-    // four.
+    // it plays back, so input.ir.json takes that slot (FS-07 §1, §10); the CLI spec snapshot's slot
+    // the licence text itself (FS-15 §15). README.md is required of all five.
     private const string ReadmeFile = "README.md";
 
     private const string WorkbookInputFile = "input.xlsx";
@@ -29,6 +29,8 @@ internal sealed class RegistryValidator
     private const string GeneratedInputFile = "gen.json";
 
     private const string EmitterInputFile = "input.ir.json";
+
+    private const string LicenceInputFile = "input.license";
 
     /// <summary>The input slot outside <c>IR/</c>, in the order REG004 offers the alternatives.</summary>
     private static readonly string[] AreaInputFiles = [WorkbookInputFile, GeneratedInputFile, EmitterInputFile];
@@ -296,17 +298,29 @@ internal sealed class RegistryValidator
             return;
         }
 
-        // Two kinds declare themselves by the file they carry where a workbook fixture carries
+        // Three kinds declare themselves by the file they carry where a workbook fixture carries
         // input.xlsx: gen.json for a generated fixture (FS-12 §Fixtures — an input too large or
-        // too dangerous to commit, produced at test run instead), and input.ir.json for an
-        // emitter fixture (FS-07 §1, §10 — an input that is a hand-authored display list, because
-        // the emitters play back a DocumentIr and land before any producer of one). Keying on the
-        // file rather than on an area keeps either carve-out from being blanket, exactly as the IR
-        // kind's is not: a directory with none of them is still incomplete, and the finding names
-        // every way to complete it.
-        if (!AreaInputFiles.Any(input => File.Exists(Path.Combine(absolutePath, input))))
+        // too dangerous to commit, produced at test run instead), input.ir.json for an emitter
+        // fixture (FS-07 §1, §10 — an input that is a hand-authored display list, because the
+        // emitters play back a DocumentIr and land before any producer of one), and input.license
+        // for a licence vector (FS-15 §15 — an input that is the licence text itself). Keying on
+        // the file rather than on an area keeps each carve-out from being blanket, exactly as the
+        // IR kind's is not: a directory with none of them is still incomplete, and the finding
+        // names every way to complete it.
+        //
+        // The licence slot alone is keyed on the file AND the area, which is the one asymmetry
+        // here worth stating. gen.json and input.ir.json are area-agnostic because any area might
+        // need a fixture too large to commit, or a display list to play back; a licence is the
+        // subject of LIC and of nowhere else, so input.license outside LIC/ would let, say, a
+        // PARSE fixture that had lost its workbook be "completed" with a licence file. LIC/ cannot
+        // be a reserved directory in the way IR/ is either — FS-15 §15 puts watermark workbook
+        // fixtures there too — so within it the licence text is a fourth alternative rather than
+        // an exemption, and the finding names all four.
+        bool licenceArea = fixture.StartsWith(RegistryAreas.LicenceArea + "/", StringComparison.Ordinal);
+        string[] accepted = licenceArea ? [.. AreaInputFiles, LicenceInputFile] : AreaInputFiles;
+        if (!accepted.Any(input => File.Exists(Path.Combine(absolutePath, input))))
         {
-            AddIncompleteFixture(fixture, Message.Alternatives(AreaInputFiles));
+            AddIncompleteFixture(fixture, Message.Alternatives(accepted));
         }
     }
 

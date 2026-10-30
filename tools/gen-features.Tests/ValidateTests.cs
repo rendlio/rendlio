@@ -811,3 +811,183 @@ public sealed class ValidateTests
         repo.Write($"spec/fixtures/{fixture}/README.md", "# intent\n");
     }
 }
+
+/// <summary>
+/// The licence-vector fixture kind of §6.5 — <c>input.license</c> under <c>spec/fixtures/LIC/</c>.
+/// </summary>
+/// <remarks>
+/// Its own class because the kind is keyed on two things where the others are keyed on one, and the
+/// pair of negatives is what states the rule: <c>input.license</c> fills the slot inside
+/// <c>LIC/</c> and nowhere else, and inside <c>LIC/</c> it is an alternative rather than an
+/// exemption, so a workbook fixture there still owes its <c>input.xlsx</c>.
+/// </remarks>
+public sealed class LicenceFixtureKindTests
+{
+    private const string LicenceEntry =
+        """
+        version: 1
+        features:
+          - { id: F-LAY-fit, area: LAY, title: "fit", milestone: M1, fs: FS-03, fixtures: [ LIC/valid-professional ] }
+        """;
+
+    private const string WorkbookUnderLic =
+        """
+        version: 1
+        features:
+          - { id: F-LAY-fit, area: LAY, title: "fit", milestone: M1, fs: FS-03, fixtures: [ LIC/watermark-evaluation ] }
+        """;
+
+    private const string LayFixture =
+        """
+        version: 1
+        features:
+          - { id: F-LAY-fit, area: LAY, title: "fit", milestone: M1, fs: FS-03, fixtures: [ LAY/fit-basic ] }
+        """;
+
+    private const string FsModule =
+        """
+        # FS-03 — Layout
+
+        ## 10. Feature registry entries
+
+        | id | title | milestone |
+        |---|---|---|
+        | F-LAY-fit | fit | M1 |
+
+        ## 11. Next section
+        """;
+
+    /// <summary>The constant REG004 keys the kind on is one of the FS-00 §7 areas, not a new one.</summary>
+    /// <remarks>
+    /// <c>LIC</c> is an ordinary feature area and stays one: no <c>REG013</c> entry is added, the
+    /// I3 id pattern is unchanged, and no feature is <c>F-LIC-*</c> by virtue of this kind that was
+    /// not already. The only thing the constant buys is that REG004 knows what a <c>LIC/</c>
+    /// directory may carry.
+    /// </remarks>
+    [Fact]
+    public void The_licence_area_is_one_of_the_registry_areas() =>
+        Rendlio.Tools.GenFeatures.RegistryAreas.All.ShouldContain(
+            Rendlio.Tools.GenFeatures.RegistryAreas.LicenceArea);
+
+    [Fact]
+    public void A_licence_vector_needs_input_license_and_a_readme_but_no_workbook()
+    {
+        // FS-15 §15: a licence vector's input is a licence — one ASCII line of compact JWS — so
+        // input.license takes the slot input.xlsx holds for a workbook fixture.
+        using TestRepo repo = Repo(LicenceEntry);
+        repo.Write("spec/fixtures/LIC/valid-professional/README.md", "# intent\n");
+        repo.Write("spec/fixtures/LIC/valid-professional/input.license", "aaa.bbb.ccc\n");
+        repo.Write("tests/Rendlio.Licensing.Tests/LicenseVectors.cs", "// covers LIC/valid-professional\n");
+
+        ToolRun run = repo.Run("validate", "--gate", "G1");
+
+        run.Stderr.ShouldBeEmpty();
+        run.ExitCode.ShouldBe(0);
+        repo.Exists("spec/fixtures/LIC/valid-professional/input.xlsx").ShouldBeFalse();
+    }
+
+    [Fact]
+    public void A_licence_vector_missing_its_licence_text_is_REG004()
+    {
+        using TestRepo repo = Repo(LicenceEntry);
+        repo.Write("spec/fixtures/LIC/valid-professional/README.md", "# intent\n");
+
+        ToolRun run = repo.Run("validate");
+
+        run.ExitCode.ShouldBe(1);
+        run.Findings.ShouldContain(
+            "REG004: spec/fixtures/LIC/valid-professional/ is missing input.xlsx, gen.json, input.ir.json or input.license");
+    }
+
+    [Fact]
+    public void A_licence_vector_still_owes_its_readme()
+    {
+        using TestRepo repo = Repo(LicenceEntry);
+        repo.Write("spec/fixtures/LIC/valid-professional/input.license", "aaa.bbb.ccc\n");
+
+        ToolRun run = repo.Run("validate");
+
+        run.ExitCode.ShouldBe(1);
+        run.Findings.ShouldContain("REG004: spec/fixtures/LIC/valid-professional/ is missing README.md");
+        run.Findings.ShouldNotContain(
+            "REG004: spec/fixtures/LIC/valid-professional/ is missing input.xlsx, gen.json, input.ir.json or input.license");
+    }
+
+    [Fact]
+    public void An_input_license_outside_LIC_fills_nothing()
+    {
+        // The half of the rule that keeps the kind from being blanket. A licence is the subject of
+        // LIC and of nowhere else, so a LAY directory that had lost its workbook must not be able
+        // to complete itself with one — and the finding it gets must not advertise that it could.
+        using TestRepo repo = Repo(LayFixture);
+        repo.Write("spec/fixtures/LAY/fit-basic/README.md", "# intent\n");
+        repo.Write("spec/fixtures/LAY/fit-basic/input.license", "aaa.bbb.ccc\n");
+
+        ToolRun run = repo.Run("validate");
+
+        run.ExitCode.ShouldBe(1);
+        run.Findings.ShouldContain(
+            "REG004: spec/fixtures/LAY/fit-basic/ is missing input.xlsx, gen.json or input.ir.json");
+        run.Findings.ShouldNotContain(
+            "REG004: spec/fixtures/LAY/fit-basic/ is missing input.xlsx, gen.json, input.ir.json or input.license");
+    }
+
+    [Fact]
+    public void A_workbook_fixture_under_LIC_is_not_let_off_by_the_licence_kind()
+    {
+        // The other half. FS-15 §15 puts watermark workbook fixtures under LIC/ beside the text
+        // vectors, so LIC/ cannot be a reserved directory the way IR/ is: a LIC workbook fixture
+        // that lost its input.xlsx is still incomplete.
+        using TestRepo repo = Repo(WorkbookUnderLic);
+        repo.Write("spec/fixtures/LIC/watermark-evaluation/README.md", "# intent\n");
+        repo.Write("spec/fixtures/LIC/watermark-evaluation/expected.ir.json", "{}\n");
+
+        ToolRun run = repo.Run("validate");
+
+        run.ExitCode.ShouldBe(1);
+        run.Findings.ShouldContain(
+            "REG004: spec/fixtures/LIC/watermark-evaluation/ is missing input.xlsx, gen.json, input.ir.json or input.license");
+    }
+
+    [Fact]
+    public void A_workbook_under_LIC_validates_on_its_own_input()
+    {
+        using TestRepo repo = Repo(WorkbookUnderLic);
+        repo.Write("spec/fixtures/LIC/watermark-evaluation/README.md", "# intent\n");
+        repo.Write("spec/fixtures/LIC/watermark-evaluation/input.xlsx", "not a real workbook");
+        repo.Write("tests/Rendlio.Layout.Tests/WatermarkTests.cs", "// covers LIC/watermark-evaluation\n");
+
+        ToolRun run = repo.Run("validate", "--gate", "G1");
+
+        run.Stderr.ShouldBeEmpty();
+        run.ExitCode.ShouldBe(0);
+    }
+
+    [Fact]
+    public void An_input_license_does_not_stand_in_for_an_IR_fixtures_golden()
+    {
+        // The IR branch returns before the licence one, so a golden is still the only slot an IR
+        // directory will accept — the same argument that keeps a gen.json out of it.
+        using TestRepo repo = Repo(
+            """
+            version: 1
+            features:
+              - { id: F-LAY-fit, area: LAY, title: "fit", milestone: M1, fs: FS-03, fixtures: [ IR/roundtrip-minimal ] }
+            """);
+        repo.Write("spec/fixtures/IR/roundtrip-minimal/README.md", "# intent\n");
+        repo.Write("spec/fixtures/IR/roundtrip-minimal/input.license", "aaa.bbb.ccc\n");
+
+        ToolRun run = repo.Run("validate");
+
+        run.ExitCode.ShouldBe(1);
+        run.Findings.ShouldContain("REG004: spec/fixtures/IR/roundtrip-minimal/ is missing expected.ir.json");
+    }
+
+    private static TestRepo Repo(string yaml)
+    {
+        var repo = TestRepo.WithRegistry(yaml);
+        repo.Write("spec/gate.current", "none\n");
+        repo.Write("docs/FS/FS-03-layout-print.md", FsModule);
+        return repo;
+    }
+}
