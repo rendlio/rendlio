@@ -772,11 +772,10 @@ public sealed class Fs04ProbeEvidenceTests
     /// </remarks>
     private static Dictionary<string, string> DriverSettings(string member, string[] parameters)
     {
-        string driver = Doc(Driver);
+        string driver = Code(Doc(Driver));
 
         // An InvokeMember call is looked for FIRST, because it is the only route to a parameter
-        // this binder refuses to reach through `$excel.Workbooks.Open(...)`, and because a driver
-        // that uses one may still spell the plain positional call in a comment — this one does.
+        // this binder refuses to reach through a bare `Workbooks.Open` call.
         // InvokeMember names the method alone, where a positional call spells the object with it.
         string method = member[(member.LastIndexOf('.') + 1)..];
         foreach (string[] invoke in Calls(driver, "InvokeMember"))
@@ -968,6 +967,29 @@ public sealed class Fs04ProbeEvidenceTests
 
     private static string Doc(string relative) => File.ReadAllText(RepoFile(relative));
 
+    /// <summary>
+    /// A PowerShell script with its comments removed, so that a call spelled in prose beside the
+    /// code can never be read as the call.
+    /// </summary>
+    /// <remarks>
+    /// Measured, not precautionary. The driver comments the ordinal list and names the shape it does
+    /// <b>not</b> use, and reading the raw file made
+    /// <see cref="The_driver_opens_its_inputs_with_no_setting_FS_13_does_not_pin"/> pass against the
+    /// real fourteen-argument defect: with no <c>InvokeMember</c> in the file the reader fell back to
+    /// the first <c>Workbooks.Open(</c> in it, which was the one in the comment, whose sole "argument"
+    /// is an ellipsis and reads as the filename. Only whole-line comments and <c>&lt;# … #&gt;</c>
+    /// blocks go: a trailing <c>#</c> cannot be stripped safely, because this driver's own output
+    /// strings spell colours as <c>#RRGGBB</c>.
+    /// </remarks>
+    private static string Code(string powershell) =>
+        WholeLineComment.Replace(BlockComment.Replace(powershell, string.Empty), string.Empty);
+
     private static string Sha256(string path) =>
         Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))).ToLowerInvariant();
+
+    /// <summary>A PowerShell block comment, <c>&lt;# … #&gt;</c>.</summary>
+    private static readonly Regex BlockComment = new("<#.*?#>", RegexOptions.Singleline);
+
+    /// <summary>A line that is nothing but a PowerShell comment.</summary>
+    private static readonly Regex WholeLineComment = new(@"^[ \t]*#.*$", RegexOptions.Multiline);
 }
