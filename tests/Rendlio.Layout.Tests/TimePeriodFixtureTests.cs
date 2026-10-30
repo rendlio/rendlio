@@ -124,7 +124,7 @@ public sealed class TimePeriodFixtureTests
     public void The_rows_no_window_can_hold_match_nothing(string cell, string what)
     {
         // Two different reasons, both ending in silence. A24–A27 are §5.7's "when it is numeric":
-        // a cell a human reads as a date is still not a serial. A21–A23 are FS-04 OPEN 16's three
+        // a cell a human reads as a date is still not a serial. A21–A23 are FS-04 OPEN 17's three
         // shapes, which CfTimePeriodTests pins one by one against a reference date that could have
         // reached them; here they are simply on none of the ten windows R = 2024-01-17 opens.
         Run().MatchedPriorities(cell).ShouldBeEmpty(what);
