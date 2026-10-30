@@ -36,7 +36,7 @@ internal static class CfTimePeriod
         ArgumentNullException.ThrowIfNull(value);
         ArgumentNullException.ThrowIfNull(context);
 
-        // FS-04 OPEN 17 (c): a `timePeriod` rule whose @timePeriod is absent, or outside
+        // FS-04 OPEN 21 (c): a `timePeriod` rule whose @timePeriod is absent, or outside
         // ST_TimePeriod's ten values, reaches the model as null (FS-01's parse reports the second
         // as W2010 and keeps the rule). §5.7's table is keyed on that attribute and names no
         // default, so the rule states no window and matches nothing. W2503 is still raised for it,
@@ -57,7 +57,7 @@ internal static class CfTimePeriod
         // part, so this is the FS sentence made visible rather than a second truncation.
         if (DateSerial.SerialToDateParts(Math.Floor(serial), context.DateSystem) is not DateParts date)
         {
-            // FS-04 OPEN 17 (a): §4.4's InvalidDate — a negative serial, or one past 9999-12-31.
+            // FS-04 OPEN 21 (a): §4.4's InvalidDate — a negative serial, or one past 9999-12-31.
             // §5.7 presumes a d and states no rule for a serial that has none, so the documented
             // fallback is that the rule does not match this cell.
             return false;
@@ -67,12 +67,12 @@ internal static class CfTimePeriod
         {
             // §5.7's three month rows compare calendar months, and every DateParts §4.4 produces
             // names one — including the two that are not Gregorian dates. So these are answered
-            // from the parts directly, which is also FS-04 OPEN 17 (b)'s documented reading.
+            // from the parts directly, which is also FS-04 OPEN 21 (b)'s documented reading.
             TimePeriod.ThisMonth => InMonth(date, context.ReferenceDate, offset: 0),
             TimePeriod.LastMonth => InMonth(date, context.ReferenceDate, offset: -1),
             TimePeriod.NextMonth => InMonth(date, context.ReferenceDate, offset: 1),
 
-            // The other seven are windows of consecutive calendar days. OPEN 17 (b) again: §4.4's
+            // The other seven are windows of consecutive calendar days. OPEN 21 (b) again: §4.4's
             // day zero and its fictitious 1900 leap day are on no such window, because every day
             // of one is a date the Gregorian calendar has and neither of those two is.
             _ => Gregorian(date) is DateOnly day && InDayWindow(window, context.ReferenceDate, day),

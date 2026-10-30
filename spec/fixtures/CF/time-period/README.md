@@ -80,10 +80,10 @@ inside each of its ends and a row just outside it.
 
 A11 carries a time of day: it is the same day as A10 only because §5.7 reads `d = floor(serial)`.
 
-A21–A23 are FS-04 **Open 17**'s three serial shapes — §4.4's day zero, its fictitious 1900 leap day
+A21–A23 are FS-04 **Open 21**'s three serial shapes — §4.4's day zero, its fictitious 1900 leap day
 and an `InvalidDate` — and A24–A27 are the value classes §5.7's "when it is numeric" excludes. The
 text in A24 is spelt as a date on purpose: a cell a human reads as 17 January 2024 still carries no
-serial. Open 17's reasoning is pinned case by case in `CfTimePeriodTests`, against reference dates
+serial. Open 21's reasoning is pinned case by case in `CfTimePeriodTests`, against reference dates
 that could have reached it; here the three simply fall on none of the ten windows R opens.
 
 ## The derived formulas
@@ -101,7 +101,7 @@ the ten copies being identical.
 
 FS-04 §5.7's table, W2503's row in the Warning-codes table, and the `F-CF-time-period` registry
 entry. Targeted assertions in `tests/Rendlio.Layout.Tests/TimePeriodFixtureTests.cs`; the
-boundaries, the calendar ends and Open 17's three shapes are in
+boundaries, the calendar ends and Open 21's three shapes are in
 `tests/Rendlio.Layout.Tests/CfTimePeriodTests.cs`.
 
 **Gate G1's second criterion reaches this fixture too** — URS §2 requires the compat report to flag

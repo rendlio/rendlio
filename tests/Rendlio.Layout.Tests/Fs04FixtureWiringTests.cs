@@ -221,14 +221,14 @@ public sealed class Fs04FixtureWiringTests
     }
 
     [Fact]
-    public void FS_04s_open_decision_17_records_what_5_7_states_no_rule_for()
+    public void FS_04s_open_decision_21_records_what_5_7_states_no_rule_for()
     {
         // §5.7's table is keyed on a `d` and on a `@timePeriod`, and three shapes reach the matcher
         // with neither of those: FS-01 §4.4's InvalidDate, its two dates the Gregorian calendar does
         // not have, and a rule stating no window. CfTimePeriod implements the documented fallback —
         // no match — and this row is what says so out loud rather than leaving the matcher quietly
         // answering an open question.
-        string row = OpenRow(17);
+        string row = OpenRow(21);
 
         row.ShouldContain("CfTimePeriod", Case.Sensitive);
         row.ShouldContain("InvalidDate", Case.Sensitive);
@@ -246,7 +246,7 @@ public sealed class Fs04FixtureWiringTests
         // against the same base and git merges two "next number" rows with no conflict at all. A
         // renumber then has to reach every document that cites it, and one site was in fact left
         // behind — caught only because it happened to sit inside a test method's *name*, which no
-        // prose-citation pattern matches. The citations of row 18 are held from both sides by
+        // prose-citation pattern matches. The citations of row 22 are held from both sides by
         // `The_two_run_date_channels…`; these six were held by nothing, so a stale `OPEN 15` in the
         // matcher would send a reader to §5.10's artwork question with the whole suite still green.
         // The number is read out of the row rather than written here, so a finished renumber passes
@@ -299,14 +299,14 @@ public sealed class Fs04FixtureWiringTests
     }
 
     [Fact]
-    public void FS_04s_open_decision_18_records_the_conflict_5_7s_precedence_is_in()
+    public void FS_04s_open_decision_22_records_the_conflict_5_7s_precedence_is_in()
     {
         // §5.7's precedence is implemented verbatim and disagrees with FS-03 §11.2 about what
         // `--deterministic` does to a stated reference date, while FS-10 §7.1 folds two of its three
         // branches into one value before the engine is called. FS-00 governs a cross-module conflict
         // and says to file it; this row is the filing, and it is what keeps `CfReferenceDate` from
         // being read as a module that simply overlooked `RenderOptions`.
-        string row = OpenRow(18);
+        string row = OpenRow(22);
 
         row.ShouldContain("RenderOptions", Case.Sensitive);
         row.ShouldContain("FS-03 §11.2", Case.Sensitive);
@@ -314,17 +314,14 @@ public sealed class Fs04FixtureWiringTests
     }
 
     [Fact]
-    public void The_FS_10_sections_open_decision_18_cites_are_the_ones_that_carry_its_rules()
+    public void The_FS_10_sections_open_decision_22_cites_are_the_ones_that_carry_its_rules()
     {
         // A section number is worth only the heading it lands on. This row first cited `FS-10 §5`
-        // for the host-resolves-the-default rule, which is "Licence resolution (with FS-15)" and
-        // says nothing about dates — the rule is in §7.1's canonical-options table, which nests
-        // under §7 "Environment variables" and is easy to mis-number from memory. `FS-10 §5` also
-        // already means licence discovery tree-wide, pinned from the other side by
-        // `Fs15FilenameContractTests`, so a wrong number here is not a typo: it is one string
-        // denoting two sections, with a test enforcing each reading. Both of Open 18's FS-10
-        // citations are therefore held against FS-10's own text.
-        string row = OpenRow(18);
+        // for the host-resolves-the-default rule, which says nothing about dates — the rule is in
+        // §7.1's canonical-options table, which nests under §7 "Environment variables" and is easy
+        // to mis-number from memory. Both of Open 22's FS-10 citations are therefore held against
+        // FS-10's own text.
+        string row = OpenRow(22);
 
         // §2's flags table: the option's default, and this feature named as its consumer.
         string flagsTable = Fs10Section("## 2. ");
@@ -352,7 +349,7 @@ public sealed class Fs04FixtureWiringTests
             string text = File.ReadAllText(
                 Path.Combine(LayoutRepoPaths.Root, "src", "Rendlio.Layout", source));
 
-            text.ShouldContain("Open 18", Case.Sensitive, source);
+            text.ShouldContain("Open 22", Case.Sensitive, source);
         }
 
         LayoutRepoPaths.Doc("src/Rendlio.Layout/CfReferenceDate.cs")
