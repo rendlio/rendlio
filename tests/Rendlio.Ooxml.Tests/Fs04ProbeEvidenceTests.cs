@@ -531,7 +531,7 @@ public sealed class Fs04ProbeEvidenceTests
     public void The_record_claims_exactly_the_two_read_out_paths_it_has()
     {
         // The count is the shape of claim `Fs04Open9ProbeEvidenceTests` was written to protect
-        // after a review found that record claiming three paths when the third produced blank
+        // after RE-119 found that record claiming three paths when the third produced blank
         // images. The artefacts live under gitignored `oracle-output/`, so no gate can ever see
         // them; pinning the number is what can be gated.
         string record = Doc(ProbeRecord);
