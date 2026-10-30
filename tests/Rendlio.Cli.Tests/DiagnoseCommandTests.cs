@@ -228,18 +228,57 @@ public sealed class DiagnoseCommandTests
     }
 
     [Fact]
-    public void An_input_that_exists_but_cannot_be_opened_is_a_usage_error_and_not_a_crash()
+    public void An_input_that_goes_away_after_the_existence_check_is_a_usage_error_and_not_a_crash()
     {
-        // File.Exists answers a different question from File.OpenRead: a path can be there and still
-        // be unreadable — held exclusively by another process, denied by an ACE or a mode, or gone in
-        // the moment between the two calls. FS-00 §10 forbids all three surfacing as an unhandled
-        // crash (exit 0xE0434352, which is none of FS-09 §4's six), and FS-12 §10.4 would otherwise
+        // `File.Exists` answers a different question from `File.OpenRead`: a path can be there and
+        // still be unopenable — held exclusively by another process, denied by an ACE or a mode, or
+        // gone in the moment between the two calls. FS-00 §10 forbids all three surfacing as an
+        // unhandled crash (exit 0xE0434352, none of FS-09 §4's six), and FS-12 §10.4 would otherwise
         // leave `--report` naming a file nothing ever wrote.
         //
-        // Windows only, and not by preference: an exclusive lock is the one cause a test can create
-        // on demand, and it is advisory on Linux (docs/DEVELOPMENT.md §6 row 4) — while the Linux
-        // gate runs as root, so a mode of 000 does not bite there either. The classification the
-        // refusal turns on is asserted on both platforms by the test below this one.
+        // The check-then-open race is the one of the three a test can create on EITHER platform, so
+        // it is the one asserted here — the other two are Windows-scoped below. It is created
+        // through the environment lookup because the command reads FS-12 §5's registry between the
+        // existence check and the open; a lookup with a side effect is a blunt instrument, and it is
+        // the only hand on the clock between those two lines. If the two reads are ever reordered
+        // this test stops reproducing a race and starts reproducing nothing, so it says so here.
+        string path = Path.Combine(
+            Path.GetTempPath(),
+            "rendlio-vanishing-" + Guid.NewGuid().ToString("N") + ".xlsx");
+        File.WriteAllBytes(path, File.ReadAllBytes(Workbook));
+
+        var run = CliRun.With(
+            CliRun.Host with
+            {
+                Environment = name =>
+                {
+                    File.Delete(path);
+                    return null;
+                },
+            },
+            "sheets",
+            "diagnose",
+            path);
+
+        File.Exists(path).ShouldBeFalse("the lookup is what makes this a race and it has to have run.");
+        run.ExitCode.ShouldBe(InvalidUsage);
+        run.Diagnostics.ShouldContain($"'{path}' could not be read", Case.Sensitive);
+        run.Diagnostics.ShouldNotContain(
+            "internal error",
+            Case.Sensitive,
+            "an input this process cannot open is the caller's problem, not a bug (FS-10 §4).");
+    }
+
+    [Fact]
+    public void An_input_another_process_holds_exclusively_is_a_usage_error_on_Windows()
+    {
+        // The commonest real cause, and the one this repo's two platforms disagree about: an
+        // exclusive lock refuses on Windows and is advisory on Linux (docs/DEVELOPMENT.md §6
+        // row 4), and the Linux gate runs as root, so a mode of 000 does not bite there either.
+        // xunit v2 has no runtime skip, so the guard is a return — and the name carries the
+        // platform, so a green row in a Linux TRX is not read as a claim that this ran. What the
+        // Linux leg does cover is the whole of the contract: the race above reproduces it there,
+        // and the classification the refusal turns on is asserted below.
         if (!OperatingSystem.IsWindows())
         {
             return;
@@ -258,10 +297,6 @@ public sealed class DiagnoseCommandTests
 
             run.ExitCode.ShouldBe(InvalidUsage);
             run.Diagnostics.ShouldContain($"'{path}' could not be read", Case.Sensitive);
-            run.Diagnostics.ShouldNotContain(
-                "internal error",
-                Case.Sensitive,
-                "an input this process cannot open is the caller's problem, not a bug (FS-10 §4).");
         }
         finally
         {
