@@ -123,8 +123,9 @@ function New-Excel {
 # Invoked through `Type.InvokeMember` rather than `$excel.Workbooks.Open(...)`. That is ADR-013's
 # shape — "passed by ordinal with `Type.Missing` in the gaps", the way `ExcelProbe.cs` under
 # `tools/fixture-verdicts` does it — and here it is the only route to parameter 15: PowerShell's COM
-# adapter refuses a fifteen-argument call outright, with `Missing parameter does not have a default
-# value`, whether Local holds `[Type]::Missing` or `$false`. A fourteen-argument call is accepted,
+# adapter refuses the fifteen-argument call in EVERY form measured, with `Missing parameter does not
+# have a default value` for `[Type]::Missing` or `$false` in Local, and `Unable to get the Open
+# property of the Workbooks class` with every slot filled. A fourteen-argument call is accepted,
 # and silently puts CorruptLoad's value in Local. Measured, with RE-620's test results; the reading
 # that the value does land in CorruptLoad is the same call with `xlExtractData` (2), which opens the
 # workbook with its conditional formatting stripped where `xlNormalLoad` keeps all seven rules.

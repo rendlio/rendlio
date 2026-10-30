@@ -84,9 +84,11 @@ from a remembered constant table.
   declares fifteen parameters and `CorruptLoad` is the last of them, so a positional call that stops
   at fourteen puts `CorruptLoad`'s value in `Local` and never sets `CorruptLoad` at all. Nothing
   reports it: both defaults happen to be what a probe means, so the readings are unaffected and only
-  the record's method section is wrong. `$excel.Workbooks.Open(…)` cannot be the fix — PowerShell's
-  own COM adapter refuses a fifteen-argument call with `Missing parameter does not have a default
-  value`, whether `Local` holds `[Type]::Missing` or `$false` — so pass the array through
+  the record's method section is wrong. `$excel.Workbooks.Open(…)` cannot be the fix, and filling in
+  the missing argument is not what is wrong with it: PowerShell's own COM adapter refuses the
+  fifteen-argument call in **every** form measured — `Missing parameter does not have a default
+  value` with `[Type]::Missing` or `$false` in `Local`, and `Unable to get the Open property of the
+  Workbooks class` with every slot filled and no `Missing` at all. So pass the array through
   `Type.InvokeMember`, which is ADR-013's shape and `ExcelProbe.cs`'s. `fs04-open-1-8.ps1` has the
   ordinal list in a comment beside the call; borrow it. Measured on RE-620, where it was a defect.
 - **Read the committed fixture bytes**, never a file built on the fly. The record's SHA-256 has to
