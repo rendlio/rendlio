@@ -90,6 +90,11 @@ One row per committed workbook under `spec/` — fixtures **and** `spec/fuzz-see
 `spec/` root rather than under `spec/fixtures/` because it covers both trees, beside
 `spec/fuzz-crashes.json` and `spec/dependency-policy.json`.
 
+**A fixture whose input is not a workbook owes no row, and that is not an exemption.** The ledger
+answers one question — what desktop Excel does with these bytes — and for an `IR/` display list there
+is no such question to ask: no version of Excel has an opinion about it. `FEATURE-REGISTRY-TOOLING.md` §6.5 is where a fixture's kind, and therefore whether it
+carries an `input.xlsx` at all, is decided.
+
 ```json
 {
   "path": "spec/fixtures/SEC/duplicate-part/input.xlsx",

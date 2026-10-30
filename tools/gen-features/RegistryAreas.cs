@@ -18,6 +18,10 @@ namespace Rendlio.Tools.GenFeatures;
 /// the file they carry where a workbook fixture carries `input.xlsx` — `gen.json` and
 /// `input.ir.json` respectively. Both are keyed on that file rather than on a directory because any
 /// area may need one — see RegistryValidator's REG004 check and FEATURE-REGISTRY-TOOLING.md §6.5.</para>
+/// <para>The fifth is keyed on both: a *licence vector* (FS-15 §15) carries `input.license` and is
+/// admitted only under `LIC/`, because a licence is that area's subject and nowhere else's. `LIC/`
+/// is not a reserved directory like `IR/` — FS-15 §15 puts watermark workbook fixtures there too —
+/// so the slot is an alternative within the area rather than an exemption from it.</para>
 /// </remarks>
 internal static partial class RegistryAreas
 {
@@ -36,6 +40,14 @@ internal static partial class RegistryAreas
     /// fixture check still applies to them.
     /// </summary>
     internal const string IrDirectory = "IR";
+
+    /// <summary>
+    /// The feature area whose fixtures may be licence vectors (FS-15 §15) rather than workbooks.
+    /// An ordinary area token, not a reserved directory: it appears in <see cref="All"/> like the
+    /// other twelve, and the only thing this constant adds is that REG004 knows a `LIC/` directory
+    /// may fill its input slot with `input.license`.
+    /// </summary>
+    internal const string LicenceArea = "LIC";
 
     /// <summary>Directory names accepted directly under spec/fixtures/ (REG013), excluding HARNESS.</summary>
     internal static readonly FrozenSet<string> FixtureDirectorySet =
