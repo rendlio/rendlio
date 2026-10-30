@@ -1068,7 +1068,7 @@ internal static class CfFixtures
     /// and the same reason, as <see cref="BuildBlanksErrors"/>.</para>
     /// <para>Rows 21–27 are the tail §5.7 does not reach: serial 0 and serial 60 are FS-01 §4.4's
     /// two non-Gregorian dates, −5 is its <c>InvalidDate</c>, and a text, a boolean, an error and an
-    /// absent cell are the value classes §5.7's "when it is numeric" excludes. FS-04 Open 16 is the
+    /// absent cell are the value classes §5.7's "when it is numeric" excludes. FS-04 Open 17 is the
     /// row that records what the first three answer and why.</para>
     /// </remarks>
     private static byte[] BuildTimePeriod()

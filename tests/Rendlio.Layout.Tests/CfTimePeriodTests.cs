@@ -164,7 +164,7 @@ public sealed class CfTimePeriodTests
     [Fact]
     public void A_rule_stating_no_window_matches_nothing()
     {
-        // FS-04 OPEN 16 (c). An absent @timePeriod, and one outside ST_TimePeriod's ten values,
+        // FS-04 OPEN 17 (c). An absent @timePeriod, and one outside ST_TimePeriod's ten values,
         // both reach the model as null (FS-01's parse reports the second as W2010). §5.7's table is
         // keyed on that attribute and names no default, so the rule states no window — and the
         // documented fallback is that it matches nothing. It is still reported: W2503 fires for
@@ -184,7 +184,7 @@ public sealed class CfTimePeriodTests
     [InlineData(double.NegativeInfinity)]
     public void A_serial_with_no_calendar_date_at_all_matches_nothing(double serial)
     {
-        // FS-04 OPEN 16 (a): FS-01 §4.4's InvalidDate. §5.7 presumes a d and states no rule for a
+        // FS-04 OPEN 17 (a): FS-01 §4.4's InvalidDate. §5.7 presumes a d and states no rule for a
         // serial that has none, so the documented fallback is that the rule does not match — and it
         // has to be all ten windows, because "no date" cannot be inside any of them.
         foreach (DateSystem system in Enum.GetValues<DateSystem>())
@@ -201,7 +201,7 @@ public sealed class CfTimePeriodTests
     [InlineData(DateSystem.Date1904, DateSerial.MaxDays1904)]
     public void The_last_serial_each_system_maps_matches_and_the_next_one_does_not(DateSystem system, int last)
     {
-        // The other end of OPEN 16 (a), and the sharper half: the boundary is a real one, so the
+        // The other end of OPEN 17 (a), and the sharper half: the boundary is a real one, so the
         // cell one serial below it is an ordinary match. 9999-12-31 is what both of these name.
         var end = new DateOnly(9999, 12, 31);
 
@@ -213,7 +213,7 @@ public sealed class CfTimePeriodTests
     [Fact]
     public void FS_01s_day_zero_is_in_January_1900_and_on_no_run_of_days()
     {
-        // FS-04 OPEN 16 (b), first half. FS-01 §4.4 maps 1900-system serial 0 to "day zero" of
+        // FS-04 OPEN 17 (b), first half. FS-01 §4.4 maps 1900-system serial 0 to "day zero" of
         // January 1900 — a DateParts whose Day is 0 and which the Gregorian calendar does not have.
         // §5.7's three month rows compare calendar months and this serial has one, so they answer
         // from it; its seven day rows are runs of Gregorian dates and this is not one of those, so
@@ -238,7 +238,7 @@ public sealed class CfTimePeriodTests
     [Fact]
     public void FS_01s_fictitious_1900_leap_day_is_in_February_1900_and_on_no_run_of_days()
     {
-        // OPEN 16 (b), second half — the same reading applied to the other anomaly. 1900-system
+        // OPEN 17 (b), second half — the same reading applied to the other anomaly. 1900-system
         // serial 60 is 29 February 1900, which §4.4 calls "a date that never existed"; the real
         // calendar's 1900 has no leap day, so 1900-02-28 is serial 59 and 1900-03-01 is serial 61.
         MatchesSerial(TimePeriod.ThisMonth, 60, DateSystem.Date1900, Date("1900-02-15")).ShouldBeTrue();

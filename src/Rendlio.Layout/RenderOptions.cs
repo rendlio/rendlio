@@ -104,7 +104,7 @@ public sealed record RenderOptions
     /// <see cref="CfEvaluationContext"/>, because §5.7's three-branch precedence needs to tell "the
     /// user stated a date" from "the host defaulted to today UTC" and FS-10 §7.1 folds both into this
     /// one value before the engine is called — and because §5.7 and <see cref="Deterministic"/>'s
-    /// §11.2 meaning disagree about which wins. Both divergences are recorded as <b>FS-04 Open 17</b>;
+    /// §11.2 meaning disagree about which wins. Both divergences are recorded as <b>FS-04 Open 18</b>;
     /// whoever reconciles them decides whether this property becomes §5.7's source too.
     /// </para>
     /// </remarks>
