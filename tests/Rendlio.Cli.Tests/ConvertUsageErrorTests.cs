@@ -294,13 +294,15 @@ public sealed class ConvertUsageErrorTests
     /// <remarks>
     /// The distinction is the whole point of the population check below. Probing every verb with
     /// the same <c>sheets &lt;verb&gt; in.xlsx</c> shape would exclude <c>convert</c> for the wrong
-    /// reason — it is refused for the missing <c>-o</c> before <c>NotInThisBuild</c> is reached —
-    /// so the assertion would read "only `license` has not landed", which is not true and not what
-    /// the shape was measuring. <c>diagnose</c> gets a real workbook for the same reason.
+    /// reason — it is refused for the missing <c>-o</c>, and then for an input path that names
+    /// nothing, before <c>NotInThisBuild</c> is reached — so the assertion would read "only
+    /// `license` has not landed", which is not true and not what the shape was measuring.
+    /// <c>convert</c> and <c>diagnose</c> both get a real workbook for that reason.
     /// </remarks>
     private static (string Verb, string[] Args)[] ReachingInvocations { get; } =
     [
-        (CliGrammar.Convert, ["sheets", "convert", "in.xlsx", "-o", "out.pdf"]),
+        (CliGrammar.Convert,
+            ["sheets", "convert", CliTestPaths.FixtureInput("PARSE/cli-diagnose"), "-o", Unwritten]),
         (CliGrammar.Diagnose, ["sheets", "diagnose", CliTestPaths.FixtureInput("PARSE/cli-diagnose")]),
         (CliGrammar.License, ["sheets", "license", "info"]),
         (CliGrammar.Fonts, ["sheets", "fonts", "list"]),
