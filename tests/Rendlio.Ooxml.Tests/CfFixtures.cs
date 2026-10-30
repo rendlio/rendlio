@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Rendlio.Model;
 
 namespace Rendlio.Ooxml.Tests;
 
@@ -96,6 +97,15 @@ internal static class CfFixtures
     internal const string CellIsMixedTypesSheet = "Mixed";
 
     /// <summary>
+    /// FS-04 §5.7 — all ten <c>timePeriod</c> windows over one column of serials chosen around
+    /// <see cref="TimePeriodReference"/>.
+    /// </summary>
+    internal const string TimePeriod = "CF/time-period";
+
+    /// <summary>The sheet name <see cref="TimePeriod"/> declares.</summary>
+    internal const string TimePeriodSheet = "Dates";
+
+    /// <summary>
     /// The fill every one of the four rules states, as an ARGB <c>@rgb</c>. Pure blue is picked so
     /// the three colours the probe has to tell apart are unmistakable in a PDF content stream:
     /// the fill is <c>0 0 1 rg</c>, FS-04 §5.9's negative-bar fallback sRGB(255,0,0) is
@@ -160,6 +170,7 @@ internal static class CfFixtures
         CellIsOperators,
         CellIsCellRef,
         CellIsMixedTypes,
+        TimePeriod,
     ];
 
     /// <summary>The four blocks' labels, in document order — what the write-up's tables key on.</summary>
@@ -197,6 +208,7 @@ internal static class CfFixtures
         CellIsOperators => BuildCellIsOperators(),
         CellIsCellRef => BuildCellIsCellRef(),
         CellIsMixedTypes => BuildCellIsMixedTypes(),
+        TimePeriod => BuildTimePeriod(),
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, "Unknown CF fixture."),
     };
 
@@ -964,6 +976,150 @@ internal static class CfFixtures
         (11, "\"1\""),
         (21, "TRUE"),
     ];
+
+    /// <summary>
+    /// The reference date <see cref="TimePeriod"/> is built around — FS-04 §5.7's <b>R</b>, pinned
+    /// so the fixture's ten windows are fixed geometry rather than a moving target.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>Wednesday 17 January 2024.</b> Three properties earn the choice. A midweek day makes
+    /// <c>weekStart(R)</c> a real subtraction — <c>dow = 3</c>, so the Sunday-start week begins on
+    /// the 14th and a matcher that took Monday as the week start, or that anchored the week at the
+    /// cell's own weekday, moves the boundary. January makes <c>lastMonth</c> December
+    /// <em>2023</em>, so the month rows roll over a year end. And the neighbouring month is
+    /// February of a leap year, which puts a real 29 February in <c>nextMonth</c>.</para>
+    /// <para><b>It is not in the file.</b> §5.7 resolves R from the run's options, so the workbook
+    /// carries only the serials; the tests that read this fixture pass the date in, and the
+    /// fixture's README states it. That is deliberate — a fixture whose expected output depended on
+    /// an unpinned R would flap between two runs on different days.</para>
+    /// </remarks>
+    internal static DateOnly TimePeriodReference { get; } = new(2024, 1, 17);
+
+    /// <summary>
+    /// The ten <c>@timePeriod</c> values of FS-04 §5.7's table, in the order the section lists them
+    /// — which is also the order the fixture's rules take, so priority <c>n</c> is row <c>n</c> of
+    /// that table.
+    /// </summary>
+    internal static IReadOnlyList<string> TimePeriodWindows =>
+        ["today", "yesterday", "tomorrow", "last7Days", "thisWeek", "lastWeek", "nextWeek", "thisMonth", "lastMonth", "nextMonth"];
+
+    /// <summary>
+    /// The dates column A carries, one per row from row 1 — chosen so that every window in
+    /// <see cref="TimePeriodWindows"/> has a cell just inside each end of it and a cell just
+    /// outside.
+    /// </summary>
+    /// <remarks>
+    /// Written as calendar dates and converted by FS-01 §4.4's own mapping rather than as serial
+    /// literals, so the fixture states what it means and a reader never has to trust a hand-computed
+    /// epoch. Row 11 carries a time of day as well: §5.7's <c>d = floor(serial)</c> is the only
+    /// reason it lands on the same day as row 10.
+    /// </remarks>
+    private static readonly DateTime[] TimePeriodDates =
+    [
+        new(2023, 12, 1),               // 1  — lastMonth, well inside
+        new(2023, 12, 31),              // 2  — lastMonth's last day
+        new(2024, 1, 6),                // 3  — thisMonth only; the day before lastWeek opens
+        new(2024, 1, 7),                // 4  — lastWeek's first day (a Sunday)
+        new(2024, 1, 10),               // 5  — inside lastWeek, before last7Days opens
+        new(2024, 1, 11),               // 6  — last7Days' first day (R − 6)
+        new(2024, 1, 13),               // 7  — lastWeek's last day (a Saturday)
+        new(2024, 1, 14),               // 8  — thisWeek's first day (a Sunday)
+        new(2024, 1, 16),               // 9  — yesterday
+        new(2024, 1, 17),               // 10 — R itself: today
+        new(2024, 1, 17, 13, 45, 0),    // 11 — R with a time of day; floor(serial) is still today
+        new(2024, 1, 18),               // 12 — tomorrow, and outside last7Days, which ends at R
+        new(2024, 1, 20),               // 13 — thisWeek's last day (a Saturday)
+        new(2024, 1, 21),               // 14 — nextWeek's first day (a Sunday)
+        new(2024, 1, 27),               // 15 — nextWeek's last day (a Saturday)
+        new(2024, 1, 28),               // 16 — thisMonth only; the day after nextWeek closes
+        new(2024, 1, 31),               // 17 — thisMonth's last day
+        new(2024, 2, 1),                // 18 — nextMonth's first day
+        new(2024, 2, 29),               // 19 — a real leap day, inside nextMonth
+        new(2024, 3, 1),                // 20 — past nextMonth: no window at all
+    ];
+
+    /// <summary>The first row of <see cref="TimePeriod"/>'s "no window can hold this" block.</summary>
+    internal const int FirstUnwindowedRow = 21;
+
+    /// <summary>The row of <see cref="TimePeriod"/> that carries no cell at all.</summary>
+    internal const int TimePeriodBlankRow = 27;
+
+    /// <summary>
+    /// The derived formula every one of the ten rules states — the same text on all ten.
+    /// </summary>
+    /// <remarks>
+    /// FS-04 §5: "For types other than <c>cellIs</c> and <c>expression</c>, any <c>formula</c>
+    /// children … are IGNORED; semantics come from attributes only." One identical formula across
+    /// all ten rules is what makes that falsifiable here: a matcher that read it would give the same
+    /// answer for every rule, and the fixture's expectation is ten different answers. It is
+    /// hand-authored to occupy the slot ECMA-376 admits, and is <b>not</b> a transcription of what
+    /// any producer writes — nothing in this tree asserts that it is.
+    /// </remarks>
+    private const string TimePeriodFormula = "FLOOR(A1,1)=TODAY()";
+
+    /// <summary>
+    /// <see cref="TimePeriod"/> — FS-04 §5.7's ten windows over one column, plus the values §5.7's
+    /// table can hold no answer for.
+    /// </summary>
+    /// <remarks>
+    /// <para>Ten rules over <c>A1:A27</c>, at priorities 1–10 in §5.7's own table order and none of
+    /// them carrying <c>stopIfTrue</c>. Every cell therefore runs the whole list, and the set of
+    /// priorities that matched a row is the answer to all ten questions at once — the same shape,
+    /// and the same reason, as <see cref="BuildBlanksErrors"/>.</para>
+    /// <para>Rows 21–27 are the tail §5.7 does not reach: serial 0 and serial 60 are FS-01 §4.4's
+    /// two non-Gregorian dates, −5 is its <c>InvalidDate</c>, and a text, a boolean, an error and an
+    /// absent cell are the value classes §5.7's "when it is numeric" excludes. FS-04 Open 15 is the
+    /// row that records what the first three answer and why.</para>
+    /// </remarks>
+    private static byte[] BuildTimePeriod()
+    {
+        var xml = new StringBuilder();
+        xml.Append(SheetOpen("A1:A27"));
+        xml.Append("<sheetData>");
+
+        for (int index = 0; index < TimePeriodDates.Length; index++)
+        {
+            DateTime date = TimePeriodDates[index];
+            double serial = DateSerial.SerialFrom(date, DateSystem.Date1900)
+                ?? throw new InvalidOperationException(string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"{date:O} precedes the 1900 epoch and has no serial."));
+
+            xml.Append(NumberRow(index + 1, serial));
+        }
+
+        // FS-01 §4.4's two anomalies and its InvalidDate, as raw serials — they have no calendar
+        // date to be written as, which is the point of them.
+        xml.Append(NumberRow(FirstUnwindowedRow, 0));
+        xml.Append(NumberRow(FirstUnwindowedRow + 1, 60));
+        xml.Append(NumberRow(FirstUnwindowedRow + 2, -5));
+
+        // The non-numeric classes. The text is spelt as a date on purpose: §5.7 matches numbers, and
+        // a cell a human reads as 17 January 2024 is still not one.
+        xml.Append("""<row r="24"><c r="A24" t="inlineStr"><is><t>2024-01-17</t></is></c></row>""");
+        xml.Append("""<row r="25"><c r="A25" t="b"><v>1</v></c></row>""");
+        xml.Append("""<row r="26"><c r="A26" t="e"><v>#N/A</v></c></row>""");
+
+        // Row 27 carries no cell: FS-01 §4.1 makes an absent cell Blank, and the rules' sqref
+        // reaches it.
+        xml.Append("</sheetData>");
+
+        xml.Append("""<conditionalFormatting sqref="A1:A27">""");
+        for (int index = 0; index < TimePeriodWindows.Count; index++)
+        {
+            xml.Append(CultureInfo.InvariantCulture, $"""<cfRule type="timePeriod" dxfId="{index % FacetDxfs.Length}" priority="{index + 1}" timePeriod="{TimePeriodWindows[index]}"><formula>{TimePeriodFormula}</formula></cfRule>""");
+        }
+
+        xml.Append("</conditionalFormatting>");
+
+        xml.Append("</worksheet>");
+        return Package(TimePeriodSheet, xml.ToString(), MinimalStyles(FacetDxfs));
+    }
+
+    /// <summary>One row holding a single numeric cell in column A.</summary>
+    private static string NumberRow(int row, double value) => string.Create(
+        CultureInfo.InvariantCulture,
+        $"""<row r="{row}"><c r="A{row}"><v>{value.ToString("R", CultureInfo.InvariantCulture)}</v></c></row>""");
 
     /// <summary>
     /// The prologue every evaluation fixture's sheet shares: the root element and the three

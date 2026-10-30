@@ -31,12 +31,39 @@ internal static class CfRuleCollection
         + "(FS-04 §Scope); the block's rules are skipped";
 
     /// <summary>
+    /// FS-09 §3 detail for a <c>timePeriod</c> rule — §5.7's deviation, named at the moment it is
+    /// decided (FS-00 §7).
+    /// </summary>
+    /// <param name="context">The run's reference date and date system.</param>
+    /// <returns>The detail text, with the resolved reference date in it.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="context"/> is null.</exception>
+    /// <remarks>
+    /// Concatenated rather than interpolated through a format provider: the only hole is
+    /// <see cref="CfEvaluationContext.ReferenceDateText"/>, which is already a culture-invariant
+    /// string, and routing it through a second formatter is where an ambient culture would get a
+    /// say (FS-00 §3 R4).
+    /// </remarks>
+    internal static string TimePeriodDetail(CfEvaluationContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+
+        return "timePeriod conditional formatting was evaluated against reference date "
+            + context.ReferenceDateText
+            + " (FS-04 §5.7); a run anchored at another date can highlight different cells";
+    }
+
+    /// <summary>
     /// Collects, merges and sorts the sheet's rules, reporting everything §3 and §5 decide about a
     /// rule on its own.
     /// </summary>
     /// <param name="sheet">The sheet.</param>
     /// <param name="styles">The workbook's style table, for §3 step 6's <c>@dxfId</c> resolution.</param>
     /// <param name="report">The run accumulator.</param>
+    /// <param name="context">
+    /// The run's reference date and date system — §5.7's R reaches the report through W2503's
+    /// <c>{date}</c> hole and the feature entry's detail, so it is needed here and not only when a
+    /// cell is evaluated.
+    /// </param>
     /// <param name="twinMerge">FS-04 §1's pre-pass; see <see cref="ICfTwinMerge"/>.</param>
     /// <returns>The rules to evaluate, ascending by priority and stable in document order.</returns>
     /// <exception cref="ArgumentNullException">Any argument is null.</exception>
@@ -44,11 +71,13 @@ internal static class CfRuleCollection
         Sheet sheet,
         StyleTable styles,
         ReportBuilder report,
+        CfEvaluationContext context,
         ICfTwinMerge twinMerge)
     {
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(styles);
         ArgumentNullException.ThrowIfNull(report);
+        ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(twinMerge);
 
         // §3 step 1: "collect every cfRule from all conditionalFormatting blocks of the sheet into
@@ -91,7 +120,7 @@ internal static class CfRuleCollection
         // recorded order for anything that ties, so this is what makes that tail deterministic.
         foreach (CfCompiledRule compiled in sorted)
         {
-            ReportDetectOnly(sheet.Name, compiled.Rule, report);
+            ReportPerRule(sheet.Name, compiled.Rule, report, context);
         }
 
         return sorted;
@@ -150,11 +179,24 @@ internal static class CfRuleCollection
     }
 
     /// <summary>
-    /// The rules FS-04 refuses on their own account. Reported here rather than per matching cell,
-    /// because what makes them unsupported is a fact about the rule — and because a rule whose
-    /// range covers no rendered cell must still be reported (FS-00 §7: "silence is a defect").
+    /// The rule kinds FS-04 reports from the rule's own type. Reported here rather than per
+    /// matching cell, because the type is what decides them — and because a rule whose range covers
+    /// no rendered cell must still be reported (FS-00 §7: "silence is a defect").
     /// </summary>
-    private static void ReportDetectOnly(string sheetName, CfRule rule, ReportBuilder report)
+    /// <remarks>
+    /// Three kinds, and each is once per rule. An <c>expression</c> rule is <em>not applied</em>
+    /// and says so; §5.1's two whole-rule refusals are settled from the rule alone (see
+    /// <see cref="ReportCellIsRule"/>); a <c>timePeriod</c> rule <em>is</em> applied and is
+    /// approximated whatever it matches, because §5.7 makes the answer depend on a date that is not
+    /// in the file. §5.7's own cadence for W2503 is "every timePeriod rule" — so a rule matching
+    /// nothing is reported, a rule matching ten thousand cells is reported once, and the feature's
+    /// occurrence count is the number of rules rather than the number of highlights.
+    /// </remarks>
+    private static void ReportPerRule(
+        string sheetName,
+        CfRule rule,
+        ReportBuilder report,
+        CfEvaluationContext context)
     {
         switch (rule.Type)
         {
@@ -164,6 +206,10 @@ internal static class CfRuleCollection
 
             case CfRuleType.CellIs:
                 ReportCellIsRule(sheetName, rule, report);
+                break;
+
+            case CfRuleType.TimePeriod:
+                ReportTimePeriodRule(sheetName, rule, report, context);
                 break;
 
             default:
@@ -177,6 +223,25 @@ internal static class CfRuleCollection
         ReportLocation location = CfRanges.Locate(sheetName, rule.Ranges);
         CfWarnings.Warn(report, CfWarnings.ExpressionNeedsRecalc, [], location);
         report.Add(Features.F_CF_Expression, FeatureStatus.Unsupported, location, ExpressionDetail);
+    }
+
+    /// <summary>
+    /// §5.7: a <c>timePeriod</c> rule <em>is</em> applied and is always approximated, whatever it
+    /// matched, because the window it names is anchored at a date the file does not carry.
+    /// </summary>
+    private static void ReportTimePeriodRule(
+        string sheetName,
+        CfRule rule,
+        ReportBuilder report,
+        CfEvaluationContext context)
+    {
+        ReportLocation location = CfRanges.Locate(sheetName, rule.Ranges);
+        CfWarnings.Warn(report, CfWarnings.TimePeriodReferenceDate, [context.ReferenceDateText], location);
+        report.Add(
+            Features.F_CF_TimePeriod,
+            FeatureStatus.Approximated,
+            location,
+            TimePeriodDetail(context));
     }
 
     /// <summary>

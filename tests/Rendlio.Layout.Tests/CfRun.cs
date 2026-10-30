@@ -82,6 +82,18 @@ internal static class CfRun
         .Combine(NumberFormatMessages.Messages)
         .Combine(CfWarnings.Messages);
 
+    /// <summary>
+    /// The FS-04 §5.7 context a test that is not about <c>timePeriod</c> evaluates under: the
+    /// reference date a <c>--deterministic</c> run resolves to, and the 1900 date system every
+    /// committed CF workbook declares by saying nothing.
+    /// </summary>
+    /// <remarks>
+    /// Shared so those tests state it once and none of them has to invent a date; a test that
+    /// <em>is</em> about §5.7 pins its own and says which.
+    /// </remarks>
+    internal static CfEvaluationContext Context { get; } =
+        new(CfReferenceDate.Deterministic, DateSystem.Date1900);
+
     /// <summary>Parses a fixture and builds its evaluator.</summary>
     /// <param name="fixture">The <c>AREA/name</c> id.</param>
     /// <param name="twinMerge">FS-04 §1's pre-pass; <see cref="CfTwinMerge"/> when omitted.</param>
@@ -90,8 +102,17 @@ internal static class CfRun
     /// <c>CF/cellis-cellref</c>, which holds a second one because FS-12 §5's used-range cap forbids
     /// §5.1's two wraps sharing a sheet.
     /// </param>
+    /// <param name="referenceDate">
+    /// FS-04 §5.7's <b>R</b>. Omitted takes <see cref="CfReferenceDate.Deterministic"/>, which is
+    /// what §5.7 gives a <c>--deterministic</c> run — the mode this runner's envelope already
+    /// declares. Only the <c>timePeriod</c> fixture cares, and it states its own.
+    /// </param>
     /// <returns>The outcome.</returns>
-    internal static CfRunResult Of(string fixture, ICfTwinMerge? twinMerge = null, string file = "input.xlsx")
+    internal static CfRunResult Of(
+        string fixture,
+        ICfTwinMerge? twinMerge = null,
+        string file = "input.xlsx",
+        DateOnly? referenceDate = null)
     {
         string path = LayoutRepoPaths.FixtureFile(fixture, file);
         byte[] container = File.ReadAllBytes(path);
@@ -128,7 +149,14 @@ internal static class CfRun
             strings,
             workbook.DateSystem);
 
-        var evaluator = CfEvaluator.Create(sheet, styles, builder, twinMerge);
+        // §5.7's context: the reference date the caller pinned, and the date system the workbook
+        // itself declares — read off WorkbookModel rather than assumed, so a 1904 fixture would be
+        // evaluated as one.
+        var context = new CfEvaluationContext(
+            referenceDate ?? CfReferenceDate.Deterministic,
+            workbook.DateSystem);
+
+        var evaluator = CfEvaluator.Create(sheet, styles, builder, context, twinMerge);
         return new CfRunResult(sheet, styles, evaluator, builder.Build(Envelope(container)));
     }
 

@@ -125,7 +125,6 @@ public sealed class CfMatcherTests
     [InlineData(CfRuleType.UniqueValues, "§5.4")]
     [InlineData(CfRuleType.Top10, "§5.5")]
     [InlineData(CfRuleType.AboveAverage, "§5.6")]
-    [InlineData(CfRuleType.TimePeriod, "§5.7")]
     public void A_rule_type_a_sibling_owns_throws_and_names_the_section(CfRuleType type, string section)
     {
         // Rather than answering false, which would be a silent "this rule never matches" — the
@@ -183,6 +182,13 @@ public sealed class CfMatcherTests
             Rule(CfRuleType.ContainsBlanks),
             CellValue.Blank.Instance,
             new CellRef(1, 1),
+            null!,
+            CfRun.Context));
+        Should.Throw<ArgumentNullException>(static () => CfMatcher.Matches(
+            Rule(CfRuleType.ContainsBlanks),
+            CellValue.Blank.Instance,
+            new CellRef(1, 1),
+            CfSheetValues.Empty,
             null!));
         Should.Throw<ArgumentNullException>(static () => CfMatcher.IsBlank(null!));
         Should.Throw<ArgumentNullException>(static () => CfMatcher.IsError(null!));
@@ -190,11 +196,12 @@ public sealed class CfMatcherTests
     }
 
     /// <summary>
-    /// §5's dispatch at one address of an empty grid — everything but §5.1 ignores both, and §5.1
-    /// has its own tests (<see cref="CfCellIsTests"/>) for the two it does not.
+    /// §5's dispatch at one address of an empty grid, against <see cref="CfRun.Context"/>'s
+    /// reference date — everything but §5.1 ignores the address and the grid, and §5.1 has its
+    /// own tests (<see cref="CfCellIsTests"/>) for the two it does not.
     /// </summary>
     private static bool Match(CfRule rule, CellValue value) =>
-        CfMatcher.Matches(rule, value, new CellRef(1, 1), CfSheetValues.Empty);
+        CfMatcher.Matches(rule, value, new CellRef(1, 1), CfSheetValues.Empty, CfRun.Context);
 
     /// <summary>One value of every class FS-01 §4.3 admits, plus the edges §5.3 turns on.</summary>
     private static IEnumerable<CellValue> EveryValueClass() =>

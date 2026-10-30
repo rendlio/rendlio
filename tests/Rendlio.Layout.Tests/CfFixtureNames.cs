@@ -65,6 +65,26 @@ internal static class CfFixtureNames
     /// <summary>The sheet <see cref="CellIsMixedTypes"/> declares.</summary>
     internal const string CellIsMixedTypesSheet = "Mixed";
 
+    /// <summary>FS-04 §5.7 — all ten <c>timePeriod</c> windows against a pinned reference date.</summary>
+    internal const string TimePeriod = "CF/time-period";
+
+    /// <summary>The sheet <see cref="TimePeriod"/> declares.</summary>
+    internal const string TimePeriodSheet = "Dates";
+
+    /// <summary>
+    /// FS-04 §5.7's <b>R</b> for <see cref="TimePeriod"/>: <b>2024-01-17</b>, a Wednesday.
+    /// </summary>
+    /// <remarks>
+    /// <para>Restated here rather than shared with the generator, which is <c>internal</c> to its own
+    /// assembly — and stated as a literal rather than derived from anything, because the whole point
+    /// of the fixture is that R is pinned. §5.7 resolves R from the run's options, so it is not in
+    /// the workbook: every test that reads this fixture passes it in, and a test that forgot to
+    /// would silently be asserting against <see cref="CfReferenceDate.Deterministic"/>.</para>
+    /// <para>Its three properties, and why each one is load-bearing, are in the fixture's README and
+    /// in the generator's own remarks.</para>
+    /// </remarks>
+    internal static DateOnly TimePeriodReference { get; } = new(2024, 1, 17);
+
     /// <summary>Every fixture FS-04's evaluation front asserts against.</summary>
     internal static IReadOnlyList<string> All =>
     [
@@ -75,5 +95,6 @@ internal static class CfFixtureNames
         CellIsOperators,
         CellIsCellRef,
         CellIsMixedTypes,
+        TimePeriod,
     ];
 }

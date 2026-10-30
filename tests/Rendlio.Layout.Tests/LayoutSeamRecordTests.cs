@@ -23,8 +23,8 @@ public sealed class LayoutSeamRecordTests
 
     /// <summary>
     /// Every record this assembly exports, with a canonical argument vector — §13's eight, and the
-    /// five FS-04 §3's evaluation module publishes into the same assembly. The vectors are written
-    /// out rather than generated so that the perturbation sweep below reads as data: each one is one
+    /// six FS-04's evaluation module publishes into the same assembly. The vectors are written out
+    /// rather than generated so that the perturbation sweep below reads as data: each one is one
     /// plausible instance, and no value coincides with another of the same type in the same vector
     /// (which would make a transposition invisible).
     /// </summary>
@@ -58,9 +58,13 @@ public sealed class LayoutSeamRecordTests
             HeaderFooterSpec.Defaults,
         ]),
 
-        // FS-04 §3's records. FS-00 §4 puts conditional-format evaluation in LAYOUT, so they are
+        // FS-04's records. FS-00 §4 puts conditional-format evaluation in LAYOUT, so they are
         // exported from this assembly and are swept by the same three tests as §13's own.
         (typeof(CfWarning), ["W2599", WarningSeverity.Error, "a template with one hole: {0}"]),
+
+        // §5.7's per-run context. Not the 1900 default, and not the deterministic reference date:
+        // a vector built from either would pass a constructor that ignored its arguments.
+        (typeof(CfEvaluationContext), [new DateOnly(2024, 1, 17), DateSystem.Date1904]),
         (typeof(CfFacetClaim), [CfFacet.Fill, Rule(2), DxfRecord.None]),
         (typeof(CfDataBarPlan), [Rule(3), Bar(), 12.5]),
         (typeof(CfIconPlan), [Rule(4), Icons(), 13.5]),
@@ -96,7 +100,7 @@ public sealed class LayoutSeamRecordTests
         // exported type with no exclusions at all, which is the half of this contract a type
         // without compiler-generated equality has. And narrowing cannot make this census vacuous —
         // a filter that matched nothing would leave `published` empty against a Records table that
-        // is not, and fail here naming all thirteen.
+        // is not, and fail here naming every row of it.
         //
         // A static class is one of the shapes the filter drops, and §4's LayoutWarnings — the
         // module's published warning table (FS-09 §6) — is one of them rather than a name in
@@ -196,8 +200,8 @@ public sealed class LayoutSeamRecordTests
     public void The_record_filter_matches_every_record_shape_and_no_hand_written_one()
     {
         // `IsRecord` is the whole width of what the census above is allowed to skip, and this
-        // assembly cannot exercise it: all fifteen of its exported records are `sealed record`
-        // CLASSES, so each arm of the predicate covers for the other. Measured — disabling either
+        // assembly cannot exercise it: every one of its exported records is a `sealed record`
+        // CLASS, so each arm of the predicate covers for the other. Measured — disabling either
         // arm on its own, one at a time, leaves the assembly at 220/220. The shapes are therefore
         // written out here, so the arm that only a record struct reaches has something that
         // reaches it before the first record struct is declared rather than after.
@@ -689,6 +693,7 @@ public sealed class LayoutSeamRecordTests
         double number => number + 1.0,
         bool flag => !flag,
         string text => text + "-perturbed",
+        DateOnly date => date.AddDays(1),
         MarginsPt margins => margins with { Left = margins.Left + 1.0 },
         HeaderFooterSpec header => header with { OddHeader = header.OddHeader + "-perturbed" },
         ColMetric[] => new ColMetric[] { new(99, 1.0, true) },

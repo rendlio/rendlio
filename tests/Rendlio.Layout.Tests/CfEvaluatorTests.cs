@@ -85,6 +85,7 @@ public sealed class CfEvaluatorTests
             run.Sheet with { ConditionalFormattingExtensions = [twin] },
             run.Styles,
             new ReportBuilder(CfWarnings.Messages),
+            CfRun.Context,
             spy);
 
         spy.Twins.ShouldBe([twin]);
@@ -170,7 +171,7 @@ public sealed class CfEvaluatorTests
         Sheet bare = run.Sheet with { ConditionalFormatting = [] };
 
         var report = new ReportBuilder(CfWarnings.Messages);
-        var evaluator = CfEvaluator.Create(bare, run.Styles, report);
+        var evaluator = CfEvaluator.Create(bare, run.Styles, report, CfRun.Context);
 
         evaluator.Rules.ShouldBeEmpty();
         evaluator.Evaluate(new CellRef(1, 1)).IsEmpty.ShouldBeTrue();
@@ -196,9 +197,10 @@ public sealed class CfEvaluatorTests
         CfRunResult run = CfRun.Of(CfFixtureNames.PivotDetect);
         var report = new ReportBuilder(CfWarnings.Messages);
 
-        Should.Throw<ArgumentNullException>(() => CfEvaluator.Create(null!, run.Styles, report));
-        Should.Throw<ArgumentNullException>(() => CfEvaluator.Create(run.Sheet, null!, report));
-        Should.Throw<ArgumentNullException>(() => CfEvaluator.Create(run.Sheet, run.Styles, null!));
+        Should.Throw<ArgumentNullException>(() => CfEvaluator.Create(null!, run.Styles, report, CfRun.Context));
+        Should.Throw<ArgumentNullException>(() => CfEvaluator.Create(run.Sheet, null!, report, CfRun.Context));
+        Should.Throw<ArgumentNullException>(() => CfEvaluator.Create(run.Sheet, run.Styles, null!, CfRun.Context));
+        Should.Throw<ArgumentNullException>(() => CfEvaluator.Create(run.Sheet, run.Styles, report, null!));
     }
 
     /// <summary>
