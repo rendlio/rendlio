@@ -192,6 +192,23 @@ public sealed class CfEvaluatorTests
     }
 
     [Fact]
+    public void The_evaluator_publishes_the_very_context_it_was_built_against()
+    {
+        // §5.7's reference date is the one input to evaluation that is not in the file, so an
+        // evaluator has to be able to say which date it answered against — two runs of one workbook
+        // differ by nothing else, and the caller that resolved R is not the caller that reads the
+        // cells. Asserted here because nothing else reads the property: `Evaluate` consumes the same
+        // value through it, so a getter handing back an equal-but-rebuilt context would change no
+        // answer and fail no other test, and one built from a *different* date would still leave
+        // every fixture green if the matcher kept using the constructor argument.
+        CfRunResult run = CfRun.Of(CfFixtureNames.PivotDetect);
+        var context = new CfEvaluationContext(new DateOnly(2024, 1, 17), DateSystem.Date1904);
+
+        CfEvaluator.Create(run.Sheet, run.Styles, new ReportBuilder(CfWarnings.Messages), context)
+            .Context.ShouldBeSameAs(context);
+    }
+
+    [Fact]
     public void Null_arguments_are_refused()
     {
         CfRunResult run = CfRun.Of(CfFixtureNames.PivotDetect);

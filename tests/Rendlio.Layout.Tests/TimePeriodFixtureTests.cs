@@ -254,6 +254,66 @@ public sealed class TimePeriodFixtureTests
             .ShouldBe(CompatibilityReportSerializer.ToJson(Run().Report));
     }
 
+    [Fact]
+    public void A_matched_timePeriod_rule_truncates_the_cell_when_it_carries_stopIfTrue()
+    {
+        // §3 step 4: "When a rule matches and has stopIfTrue=1, evaluation for C stops after that
+        // rule (no later rule may match or claim facets)." §5.7's heading is "always
+        // status=approximated", not unsupported — the rule *is* applied — so a timePeriod rule is an
+        // ordinary claimant of step 4, unlike §5's `expression`, which is detected, never matches,
+        // and therefore can never truncate anything (CfTwinMergeEffectTests pins that side).
+        // Nothing else pins this side: the fixture's own ten rules all carry stopIfTrue=0, so the
+        // whole of §5.7's evidence so far comes from cells that ran the entire list.
+        CfRunResult run = Run();
+
+        // A10 is R itself, which four of the ten windows hold — [1, 4, 5, 8] above. Stopping at the
+        // first of them has to leave exactly one, and drop the three facet claims with it.
+        CfResolvedFacets resolved =
+            Over(run, Stop(Window(run, TimePeriod.Today), 1), Free(Window(run, TimePeriod.Last7Days), 2))
+                .Evaluate(A1.Parse("A10"));
+
+        resolved.Matched.Select(static rule => rule.Priority).ShouldBe([1]);
+        resolved.Claims.Select(static claim => claim.Priority).Distinct().ShouldBe([1]);
+    }
+
+    [Fact]
+    public void A_timePeriod_rule_whose_window_missed_the_cell_truncates_nothing()
+    {
+        // The control, and it is the half that carries the claim: without it the test above would
+        // also pass an evaluator that truncated on the first *candidate* rather than on the first
+        // *match*. Same two rules, same cell, same stopIfTrue — only the window on the stopping rule
+        // changes, and `yesterday` does not hold R.
+        CfRunResult run = Run();
+
+        Over(run, Stop(Window(run, TimePeriod.Yesterday), 1), Free(Window(run, TimePeriod.Today), 2))
+            .Evaluate(A1.Parse("A10"))
+            .Matched.Select(static rule => rule.Priority)
+            .ShouldBe([2]);
+    }
+
     private static CfRunResult Run() =>
         CfRun.Of(CfFixtureNames.TimePeriod, referenceDate: CfFixtureNames.TimePeriodReference);
+
+    /// <summary>The fixture's own rule for one of §5.7's ten windows.</summary>
+    /// <remarks>
+    /// Taken from the parsed fixture rather than constructed, so the shape under test is one FS-01
+    /// actually produced from the committed bytes — including the derived formula all ten carry.
+    /// </remarks>
+    private static CfRule Window(CfRunResult run, TimePeriod window) =>
+        run.Rules.Single(rule => rule.TimePeriod == window);
+
+    /// <summary>The rule at one priority, with §3 step 4 out of play.</summary>
+    private static CfRule Free(CfRule rule, int priority) =>
+        rule with { Priority = priority, StopIfTrue = false };
+
+    /// <summary>The rule at one priority, carrying §3 step 4's flag.</summary>
+    private static CfRule Stop(CfRule rule, int priority) =>
+        rule with { Priority = priority, StopIfTrue = true };
+
+    /// <summary>An evaluator over the fixture's sheet carrying only the rules given, at the pinned R.</summary>
+    private static CfEvaluator Over(CfRunResult run, params CfRule[] rules) => CfEvaluator.Create(
+        run.Sheet with { ConditionalFormatting = [new CfBlock(rules[0].Ranges, rules, Pivot: false)] },
+        run.Styles,
+        new ReportBuilder(CfWarnings.Messages),
+        new CfEvaluationContext(CfFixtureNames.TimePeriodReference, DateSystem.Date1900));
 }
