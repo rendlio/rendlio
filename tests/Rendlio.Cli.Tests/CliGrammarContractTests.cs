@@ -221,6 +221,16 @@ internal static class CliTestPaths
     /// </remarks>
     internal static string Root { get; } = Locate();
 
+    /// <summary>The committed <c>input.xlsx</c> of a fixture.</summary>
+    /// <param name="fixture">The <c>AREA/name</c> id, e.g. <c>PARSE/cli-diagnose</c>.</param>
+    /// <returns>The absolute path.</returns>
+    internal static string FixtureInput(string fixture) => Path.Combine(
+        Root,
+        "spec",
+        "fixtures",
+        fixture.Replace('/', Path.DirectorySeparatorChar),
+        "input.xlsx");
+
     /// <summary>Every line of FS-10.</summary>
     /// <returns>The lines.</returns>
     internal static string[] Fs10Lines() => File.ReadAllLines(

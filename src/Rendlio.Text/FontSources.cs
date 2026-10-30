@@ -41,15 +41,41 @@ public sealed class FontFileHandle
     /// <exception cref="ArgumentException"><paramref name="name"/> is null or empty.</exception>
     /// <exception cref="ArgumentNullException"><paramref name="read"/> is <see langword="null"/>.</exception>
     public FontFileHandle(string name, Func<byte[]> read)
+        : this(name, name, read)
+    {
+    }
+
+    /// <summary>Creates a handle whose displayable location differs from its name.</summary>
+    /// <param name="name">
+    /// How the file is named to a user within its source — see the other constructor. This is the
+    /// value FS-06 §1 step 1 sorts on and W5007 quotes, so it stays the file name and nothing
+    /// wider.
+    /// </param>
+    /// <param name="location">
+    /// Where the file is, as <c>rendlio sheets fonts list</c> prints it (FS-10 §3's <c>path</c>
+    /// column): the full filesystem path for a fonts directory, the manifest resource name for a
+    /// bundled face, the platform's own handle for a system face. Never compared and never sorted
+    /// on — it is a display string, which is why it is carried beside <paramref name="name"/>
+    /// rather than replacing it.
+    /// </param>
+    /// <param name="read">Reads the complete font file — see the other constructor.</param>
+    /// <exception cref="ArgumentException">Either string is null or empty.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="read"/> is <see langword="null"/>.</exception>
+    public FontFileHandle(string name, string location, Func<byte[]> read)
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
+        ArgumentException.ThrowIfNullOrEmpty(location);
         ArgumentNullException.ThrowIfNull(read);
         Name = name;
+        Location = location;
         _read = read;
     }
 
     /// <summary>The file's name within its source.</summary>
     public string Name { get; }
+
+    /// <summary>Where the file is, for display only. <see cref="Name"/> when none was given.</summary>
+    public string Location { get; }
 
     /// <summary>Reads the complete font file.</summary>
     /// <returns>The bytes.</returns>

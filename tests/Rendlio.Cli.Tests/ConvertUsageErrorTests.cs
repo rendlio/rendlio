@@ -11,12 +11,13 @@ namespace Rendlio.Cli.Tests;
 /// </para>
 /// <para>
 /// <b>The tests named <c>Interim_</c> are placeholders for behaviour that is scheduled to change.</b>
-/// <c>diagnose</c>, <c>license</c> and <c>fonts</c> parse and then refuse; <c>convert</c> reads its
-/// input, answers for it, and then refuses if the input was one it accepts — because the pipeline
-/// stages after MODEL do not exist yet. FS-10 §2 sets the precedent with
-/// <c>--recalculate strict-v1</c>, which is exit 3 "not available in this build" until the recalc
-/// engine ships. They are pinned so that the child implementing each command has to delete a named
-/// test rather than discover that a refusal is still there.
+/// <c>license</c> parses and then refuses; <c>convert</c> reads its input, answers for it, and
+/// then refuses if the input was one it accepts — because the pipeline stages after MODEL do not
+/// exist yet. FS-10 §2 sets the precedent with <c>--recalculate strict-v1</c>, which is exit 3
+/// "not available in this build" until the recalc engine ships. They are pinned so that the child
+/// implementing each command has to delete a named test rather than discover that a refusal is
+/// still there. <c>diagnose</c>, <c>fonts list</c> and <c>version</c> have landed and their
+/// placeholders are gone.
 /// </para>
 /// </summary>
 public sealed class ConvertUsageErrorTests
@@ -277,9 +278,7 @@ public sealed class ConvertUsageErrorTests
         Path.Combine(Path.GetTempPath(), "rendlio-usage-error.pdf");
 
     [Theory]
-    [InlineData("diagnose")]
     [InlineData("license")]
-    [InlineData("fonts")]
     public void Interim_the_commands_whose_implementations_have_not_landed_refuse_with_exit_3(string command)
     {
         var run = CliRun.Of("sheets", command, "in.xlsx");
@@ -289,14 +288,19 @@ public sealed class ConvertUsageErrorTests
     }
 
     [Fact]
-    public void Interim_the_version_command_takes_no_arguments_yet()
+    public void The_interim_refusal_covers_only_the_command_this_build_does_not_serve()
     {
-        // FS-10 §3 gives `version` a `--json` variant; the message says which of the two is true —
-        // that this build has not got it, not that the user mistyped.
-        var run = CliRun.Of("sheets", "version", "--json");
+        // The population check for the theory above, which on its own would still pass if every
+        // row were deleted. FS-10 §1 lists five commands; `license` is the one whose work has not
+        // landed, and the day it does this test and its neighbour go together.
+        string[] refused =
+        [
+            .. CliGrammar.CommandTable
+                .Select(static command => command.Name)
+                .Where(static command => CliRun.Of("sheets", command, "in.xlsx").Diagnostics
+                    .Contains("is not available in this build", StringComparison.Ordinal)),
+        ];
 
-        run.ExitCode.ShouldBe(InvalidUsage);
-        run.Diagnostics.ShouldContain("takes no arguments in this build");
-        run.Diagnostics.ShouldContain("--json");
+        refused.ShouldBe([CliGrammar.License]);
     }
 }

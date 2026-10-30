@@ -7,7 +7,7 @@ namespace Rendlio.Cli.Tests;
 /// FS-10 §1's stream discipline and FS-10 §4's exit codes, observed on the built binary — a real
 /// process, its real exit status, and the bytes it actually put on each stream.
 /// <para>
-/// Every other test in this project drives <see cref="RendlioCli.Run"/> in process with a
+/// Every other test in this project drives <see cref="RendlioCli.Run(IReadOnlyList{string}, TextWriter)"/> in process with a
 /// <see cref="StringWriter"/>, which is the right place to assert routing and is blind to exactly
 /// two things:
 /// </para>

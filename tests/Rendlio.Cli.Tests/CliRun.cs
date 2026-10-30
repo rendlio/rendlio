@@ -1,3 +1,5 @@
+using Rendlio.Ooxml;
+
 namespace Rendlio.Cli.Tests;
 
 /// <summary>
@@ -9,7 +11,7 @@ namespace Rendlio.Cli.Tests;
 /// In process and not as a spawned executable, deliberately. FS-10 §1 splits the two streams by
 /// purpose — every human line to stderr, stdout reserved for document bytes under <c>-o -</c> — and
 /// what a test can observe of that split from outside is limited by which invocations it thought to
-/// try. Driving <see cref="RendlioCli.Run"/> with a writer of its own asserts the routing directly,
+/// try. Driving <see cref="RendlioCli.Run(IReadOnlyList{string}, TextWriter)"/> with a writer of its own asserts the routing directly,
 /// and <c>StreamDisciplineTests</c> asserts the other half at the source level, where "nothing in
 /// this project touches standard output" is a statement about the whole project rather than about a
 /// sample of it.
@@ -25,13 +27,34 @@ namespace Rendlio.Cli.Tests;
 /// <param name="Diagnostics">Everything written to the diagnostics writer, newlines normalised to LF.</param>
 internal sealed record CliRun(int ExitCode, string Diagnostics)
 {
-    /// <summary>Runs the binary with the given arguments.</summary>
+    /// <summary>
+    /// The date the runs below use for FS-10 §2's <c>--reference-date</c> default, "today UTC".
+    /// </summary>
+    /// <remarks>
+    /// Fixed, so a report's <c>options.referenceDate</c> is an assertable value rather than
+    /// whatever day the suite happened to run on — which is the whole reason
+    /// <c>RendlioCli.Run</c> takes the date as an argument.
+    /// </remarks>
+    internal static DateOnly Today { get; } = new(2026, 8, 19);
+
+    /// <summary>Runs the binary with the given arguments, outside the sandbox.</summary>
     /// <param name="args">The arguments, without the executable name.</param>
     /// <returns>The run.</returns>
-    internal static CliRun Of(params string[] args)
+    internal static CliRun Of(params string[] args) => With(SandboxPolicy.Off, args);
+
+    /// <summary>Runs the binary under a stated sandbox policy.</summary>
+    /// <param name="sandbox">The FS-12 §16 policy for the run.</param>
+    /// <param name="args">The arguments, without the executable name.</param>
+    /// <returns>The run.</returns>
+    /// <remarks>
+    /// A value rather than <c>RENDLIO_SANDBOX</c> in the process environment: the real policy is
+    /// read once per process (FS-12 §16), so a test that set the variable would decide the mode for
+    /// every other test in the assembly and for whichever of them happened to run first.
+    /// </remarks>
+    internal static CliRun With(SandboxPolicy sandbox, params string[] args)
     {
         using var diagnostics = new StringWriter();
-        int exitCode = RendlioCli.Run(args, diagnostics);
+        int exitCode = RendlioCli.Run(args, diagnostics, sandbox, Today);
 
         // Normalised because StringWriter uses the host's line ending and these assertions are read
         // on both platforms this repo gates on.

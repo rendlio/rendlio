@@ -1,0 +1,240 @@
+using System.Text.Json;
+using Rendlio.Report;
+
+namespace Rendlio.Cli.Tests;
+
+/// <summary>
+/// <c>spec/fixtures/PARSE/cli-diagnose/</c>, driven through the command: the ten assertions that
+/// fixture's README states, which together are FS-10 §3's <c>diagnose</c> and FS-09 §5's diagnose
+/// report.
+/// </summary>
+/// <remarks>
+/// Every run happens in a scratch directory holding a copy of the fixture and nothing else, so
+/// "writes no document anywhere" is checkable by listing it afterwards rather than by knowing where
+/// a document would have gone.
+/// </remarks>
+public sealed class CliDiagnoseFixtureTests : IDisposable
+{
+    private const string Fixture = "PARSE/cli-diagnose";
+    private const string Source = "PARSE/workbook-sheets";
+
+    private static readonly int UnsupportedContent = ReportStatus.UnsupportedContent.ToExitCode();
+    private static readonly int InvalidUsage = ReportStatus.InvalidInput.ToExitCode();
+
+    private readonly string _scratch;
+    private readonly string _input;
+
+    public CliDiagnoseFixtureTests()
+    {
+        _scratch = Path.Combine(
+            Path.GetTempPath(),
+            "rendlio-cli-diagnose-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(_scratch);
+
+        _input = Path.Combine(_scratch, "input.xlsx");
+        File.Copy(CliTestPaths.FixtureInput(Fixture), _input);
+    }
+
+    public void Dispose() => Directory.Delete(_scratch, recursive: true);
+
+    [Fact]
+    public void The_fixture_is_the_workbook_sheets_bytes()
+    {
+        // README §Provenance. The copy is deliberate — a fixture is a directory with an input and a
+        // README (FEATURE-REGISTRY-TOOLING.md §6.5) — and this is what keeps the two from drifting:
+        // regenerate one and this fails, which is the signal to re-copy and re-hash the ledger row.
+        File.ReadAllBytes(CliTestPaths.FixtureInput(Fixture))
+            .ShouldBe(
+                File.ReadAllBytes(CliTestPaths.FixtureInput(Source)),
+                $"{Fixture} is byte-for-byte {Source}; spec/excel-verdicts.json records the same "
+                + "sha256 twice and inherits the verdict with it.");
+    }
+
+    [Fact]
+    public void The_run_exits_2_with_the_ladders_status()
+    {
+        var run = CliRun.Of("sheets", "diagnose", _input);
+
+        run.ExitCode.ShouldBe(UnsupportedContent);
+
+        JsonElement report = Report("report.json");
+        report.GetProperty("result").GetProperty("status").GetString()
+            .ShouldBe(ReportStatus.UnsupportedContent.ToToken());
+        report.GetProperty("result").GetProperty("exitCode").GetInt32().ShouldBe(run.ExitCode);
+    }
+
+    [Fact]
+    public void The_report_is_the_diagnose_shape()
+    {
+        JsonElement report = Report("report.json");
+
+        report.GetProperty("mode").GetString().ShouldBe(ReportMode.Diagnose.ToToken());
+        report.GetProperty("pages").GetProperty("count").GetInt32().ShouldBe(
+            0,
+            "FS-09 §5: a diagnose run paginates nothing.");
+    }
+
+    [Fact]
+    public void Rendered_entries_are_present_because_this_is_diagnose_mode()
+    {
+        // FS-09 §3 records `rendered` entries in diagnose mode only, so their presence is the
+        // observable difference between the two report modes.
+        IReadOnlyList<string> rendered = Ids(Report("report.json"), FeatureStatus.Rendered);
+
+        rendered.ShouldContain(Features.F_PARSE_Diagnose);
+        rendered.ShouldContain(Features.F_PARSE_Worksheet);
+        rendered.ShouldContain(Features.F_PARSE_Workbook);
+    }
+
+    [Fact]
+    public void The_unsupported_entries_are_the_sheets_this_milestone_does_not_render()
+    {
+        IReadOnlyList<string> unsupported = Ids(Report("report.json"), FeatureStatus.Unsupported);
+
+        unsupported.ShouldNotBeEmpty("exit 2 means the report lists unsupported entries (FS-09 §4).");
+        unsupported.ShouldContain(
+            Features.F_LAY_Chartsheet,
+            "the workbook's chart sheet is content Rendlio Sheets would not fully render "
+            + "(FS-01 §4.9).");
+    }
+
+    [Fact]
+    public void Every_sheet_is_reported_and_none_of_them_prints()
+    {
+        JsonElement report = Report("report.json");
+        JsonElement[] sheets = [.. report.GetProperty("sheets").EnumerateArray()];
+
+        sheets.Select(static sheet => sheet.GetProperty("name").GetString())
+            .ShouldBe(["Alpha", "Beta", "Gamma", "Chart", "Dialog", "Macro4"]);
+
+        // FS-09 OPEN-6: `printed` is a visible worksheet carrying at least one row, and every sheet
+        // part in this workbook is a stub.
+        sheets.ShouldAllBe(sheet => !sheet.GetProperty("printed").GetBoolean());
+    }
+
+    [Fact]
+    public void Nothing_is_written_when_no_report_is_asked_for()
+    {
+        // FS-10 §3: "writes no file unless --report" — and never a document, whatever is asked for.
+        CliRun.Of("sheets", "diagnose", _input).ExitCode.ShouldBe(UnsupportedContent);
+
+        Scratch().ShouldBe(
+            ["input.xlsx"],
+            "a diagnose run put something in the directory it was pointed at.");
+    }
+
+    [Fact]
+    public void The_report_flag_writes_exactly_one_file()
+    {
+        Report("only.json");
+
+        Scratch().ShouldBe(["input.xlsx", "only.json"]);
+    }
+
+    [Fact]
+    public void The_stream_token_puts_the_report_on_stderr_and_creates_no_file()
+    {
+        var run = CliRun.Of("sheets", "diagnose", _input, "--report", CliGrammar.StreamToken);
+
+        run.ExitCode.ShouldBe(UnsupportedContent);
+        Scratch().ShouldBe(["input.xlsx"]);
+
+        // The same document, on the stream FS-10 §2's row sends it to. The report is written first
+        // and the FS-10 §6 summary after it, so the JSON is everything up to the first line that is
+        // exactly "}" — the serializer indents, so nothing nested closes at column 0.
+        string[] lines = run.Diagnostics.Split('\n');
+        int close = Array.IndexOf(lines, "}");
+        close.ShouldBeGreaterThan(0, $"no report on stderr: {run.Diagnostics}");
+
+        using var onStderr = JsonDocument.Parse(string.Join('\n', lines[..(close + 1)]));
+        onStderr.RootElement.GetProperty("mode").GetString().ShouldBe(ReportMode.Diagnose.ToToken());
+    }
+
+    [Fact]
+    public void An_output_flag_writes_nothing_at_all()
+    {
+        var run = CliRun.Of("sheets", "diagnose", _input, "-o", Path.Combine(_scratch, "out.pdf"));
+
+        run.ExitCode.ShouldBe(InvalidUsage);
+        run.Diagnostics.ShouldContain(DiagnoseCommand.OutputRefusal);
+        Scratch().ShouldBe(["input.xlsx"]);
+    }
+
+    [Fact]
+    public void No_cell_contents_reach_the_report_or_the_summary()
+    {
+        // ENG-12 / FS-09 §5. This workbook has no cells at all, so the check is exact rather than
+        // a sample: every string in the report is an identifier, a sheet name, a part name or the
+        // FS's own prose. The sentinel leak test over a workbook that DOES have cells is the
+        // PARSE/report-diagnose-privacy fixture's, not this one's.
+        var run = CliRun.Of("sheets", "diagnose", _input, "--report", Path.Combine(_scratch, "r.json"));
+
+        string report = File.ReadAllText(Path.Combine(_scratch, "r.json"));
+        foreach (string cellish in new[] { "<v>", "sheetData", "inlineStr" })
+        {
+            report.ShouldNotContain(cellish, Case.Sensitive);
+            run.Diagnostics.ShouldNotContain(cellish, Case.Sensitive);
+        }
+    }
+
+    [Fact]
+    public void The_options_echo_carries_the_hosts_reference_date_and_the_default_culture()
+    {
+        // FS-10 §7.1: every key present, effective values, and `referenceDate` never null in the
+        // report of a completed run. The date is the host's, which is why RendlioCli.Run takes it.
+        JsonElement options = Report("report.json").GetProperty("options");
+
+        options.GetProperty("referenceDate").GetString().ShouldBe("2026-08-19");
+        options.GetProperty("culture").GetString().ShouldBe("en-US");
+        options.GetProperty("sandbox").GetBoolean().ShouldBeFalse();
+    }
+
+    [Fact]
+    public void The_culture_flag_reaches_the_options_echo()
+    {
+        var run = CliRun.Of(
+            "sheets",
+            "diagnose",
+            _input,
+            "--culture",
+            "de-DE",
+            "--report",
+            Path.Combine(_scratch, "culture.json"));
+
+        run.ExitCode.ShouldBe(UnsupportedContent);
+        Read("culture.json").GetProperty("options").GetProperty("culture").GetString().ShouldBe("de-DE");
+    }
+
+    /// <summary>Runs the command with <c>--report</c> and returns the report it wrote.</summary>
+    private JsonElement Report(string name)
+    {
+        CliRun.Of("sheets", "diagnose", _input, "--report", Path.Combine(_scratch, name));
+        return Read(name);
+    }
+
+    private JsonElement Read(string name)
+    {
+        string path = Path.Combine(_scratch, name);
+        File.Exists(path).ShouldBeTrue(path);
+
+        // Cloned, so the document can be disposed and the element still read — the alternative is
+        // a using in every caller for a file this small.
+        using var document = JsonDocument.Parse(File.ReadAllText(path));
+        return document.RootElement.Clone();
+    }
+
+    private static IReadOnlyList<string> Ids(JsonElement report, FeatureStatus status) =>
+    [
+        .. report.GetProperty("features")
+            .EnumerateArray()
+            .Where(entry => string.Equals(
+                entry.GetProperty("status").GetString(),
+                status.ToToken(),
+                StringComparison.Ordinal))
+            .Select(static entry => entry.GetProperty("id").GetString())
+            .OfType<string>(),
+    ];
+
+    private string[] Scratch() =>
+        [.. Directory.EnumerateFileSystemEntries(_scratch).Select(Path.GetFileName).OfType<string>().Order(StringComparer.Ordinal)];
+}

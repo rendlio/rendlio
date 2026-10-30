@@ -27,13 +27,14 @@ public static class Usage
 
     /// <summary>Writes the usage block.</summary>
     /// <param name="diagnostics">Where human text goes — stderr, per FS-10 §1.</param>
-    /// <param name="includeConvertOptions">
-    /// Whether to list the FS-10 §2 option table as well. True when the failure was inside
-    /// <c>convert</c>, where the remedy is a flag the user has not seen; false for a top-level or
-    /// verb-level failure, where twenty option rows would bury the one line that matters.
+    /// <param name="optionsFor">
+    /// The command whose option table to list as well, or <see langword="null"/> for none. Set
+    /// when the failure was inside a command, where the remedy is a flag the user has not seen;
+    /// null for a top-level or verb-level failure, where twenty option rows would bury the one
+    /// line that matters.
     /// </param>
     /// <exception cref="ArgumentNullException"><paramref name="diagnostics"/> is null.</exception>
-    public static void Write(TextWriter diagnostics, bool includeConvertOptions = false)
+    public static void Write(TextWriter diagnostics, string? optionsFor = null)
     {
         ArgumentNullException.ThrowIfNull(diagnostics);
 
@@ -47,11 +48,11 @@ public static class Usage
             WriteRow(diagnostics, command.Syntax, command.Help);
         }
 
-        if (includeConvertOptions)
+        if (optionsFor is not null && CliGrammar.OptionTableFor(optionsFor) is { Count: > 0 } options)
         {
             diagnostics.WriteLine();
-            diagnostics.WriteLine($"{CliGrammar.Convert} options:");
-            foreach (CliOption option in CliGrammar.ConvertOptionTable)
+            diagnostics.WriteLine($"{optionsFor} options:");
+            foreach (CliOption option in options)
             {
                 WriteRow(diagnostics, option.Syntax, Describe(option));
             }

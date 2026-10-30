@@ -434,6 +434,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/PARSE/cli-diagnose/input.xlsx",
+      "sha256": "fc2c056f548f0c009983aa76f4b053917ddd9faab3e518a71f3019d530fc92a7",
+      "verdict": "refuses-by-design",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/PARSE/cli-diagnose/README.md §Provenance — byte-for-byte spec/fixtures/PARSE/workbook-sheets/input.xlsx (same sha256), whose own row carries the declaration and the bisect: a chart sheet with no drawing and a macro sheet in a macro-free package, measured against these bytes in docs/internal/oracle-probes/RE-141-fixture-refusals.md §4. The same shape as the spec/fuzz-seeds rows, which also record a second path over one workbook's bytes.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/PARSE/cli-exitcodes-ladder/input.xlsx",
       "sha256": "fb9d042d390d82012bc81e27714ac4ae5ed2d3089cce89001ca65e23ef387419",
       "verdict": "refuses-by-design",

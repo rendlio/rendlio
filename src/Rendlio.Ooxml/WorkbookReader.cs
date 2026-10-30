@@ -6,6 +6,18 @@ using Rendlio.Report;
 namespace Rendlio.Ooxml;
 
 /// <summary>
+/// One read of <c>xl/workbook.xml</c>: the model, and the part each sheet's <c>r:id</c> addressed.
+/// </summary>
+/// <param name="Workbook">The workbook model (FS-01 §4.1).</param>
+/// <param name="SheetParts">
+/// The part for each sheet, keyed by <see cref="Sheet.Index"/> — the sheet's own position in
+/// <c>workbook.xml</c>, not its position in <see cref="WorkbookModel.Sheets"/>, which FS-01
+/// OPEN-20's dropped entry makes a different number. Total over the model's sheets: a sheet whose
+/// relationship the package cannot satisfy is W1003 and ends the read.
+/// </param>
+public sealed record WorkbookParts(WorkbookModel Workbook, IReadOnlyDictionary<int, OpcPart> SheetParts);
+
+/// <summary>
 /// Reads <c>xl/workbook.xml</c> into the workbook model: the sheet list in workbook order, the
 /// date system, the calculation flags, and the defined names (FS-01 §4.1, §4.5 rule 4, §4.6).
 /// </summary>
@@ -51,6 +63,34 @@ public static class WorkbookReader
         GuardedPackage package,
         OpcPartGraph graph,
         ResourceGovernor governor,
+        ReportBuilder report) => ReadWithParts(package, graph, governor, report).Workbook;
+
+    /// <summary>
+    /// The same read, also returning which part each sheet's <c>r:id</c> addressed — what a caller
+    /// needs to hand <see cref="WorksheetReader.Read"/> the right part for a sheet.
+    /// </summary>
+    /// <param name="package">The container, already validated by the FS-12 §3 walk.</param>
+    /// <param name="graph">The part graph, from <see cref="OpcPartGraph.Build"/>.</param>
+    /// <param name="governor">The run's governor.</param>
+    /// <param name="report">The run accumulator.</param>
+    /// <returns>The model, and the sheet-position → part map.</returns>
+    /// <exception cref="ArgumentNullException">Any argument is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="graph"/> has no workbook part.</exception>
+    /// <exception cref="InvalidContainerException">See <see cref="Read"/>.</exception>
+    /// <exception cref="ResourceLimitException">See <see cref="Read"/>.</exception>
+    /// <remarks>
+    /// The binding lives in <c>workbook.xml</c>'s <c>sheet/@r:id</c> and FS-01 §4.1 gives the model
+    /// no member for it (FS-01 <b>OPEN-22</b> carries the same gap for the drawing relationships),
+    /// so a caller that needed it had to guess — pairing sheets with worksheet parts by position
+    /// among the relationships, which is right for every workbook whose two orders happen to agree
+    /// and silently wrong for one whose do not. Returning the map the resolution already built
+    /// costs nothing and removes the guess; <see cref="Read"/> stays the surface for a caller that
+    /// only wants the model.
+    /// </remarks>
+    public static WorkbookParts ReadWithParts(
+        GuardedPackage package,
+        OpcPartGraph graph,
+        ResourceGovernor governor,
         ReportBuilder report)
     {
         ArgumentNullException.ThrowIfNull(package);
@@ -83,7 +123,8 @@ public static class WorkbookReader
             throw new ResourceLimitException(LimitKind.Sheets, content.DeclaredSheetCount, maxSheets);
         }
 
-        IReadOnlyList<Sheet> sheets = ResolveSheets(graph, part.Name, content.Sheets);
+        Dictionary<int, OpcPart> sheetParts = [];
+        IReadOnlyList<Sheet> sheets = ResolveSheets(graph, part.Name, content.Sheets, sheetParts);
         IReadOnlyList<DefinedName> names = ResolveDefinedNames(report, sheets, content.DefinedNames);
 
         // §4.1's "workbook.xml: sheet list, date system, calcPr, properties" read faithfully.
@@ -95,20 +136,22 @@ public static class WorkbookReader
             FeatureStatus.Rendered,
             ReportLocation.ForObject(null, part.Name));
 
-        return new WorkbookModel(
-            content.Date1904 ? DateSystem.Date1904 : DateSystem.Date1900,
-            sheets,
-            names,
-            graph.Properties.IsEmpty ? null : graph.Properties,
-            new WorkbookDetections(
-                VbaProject: graph.OfRole(PartRole.VbaProject).Any(),
-                ExternalLinks: graph.OfRole(PartRole.ExternalLink).Any(),
-                Connections: graph.OfRole(PartRole.Connections).Any(),
-                PivotCaches: graph.OfRole(PartRole.PivotCacheDefinition).Any(),
-                CustomXml: graph.OfRole(PartRole.CustomXml).Any(),
-                StrictNamespace: graph.StrictNamespace,
-                ManualCalculation: content.ManualCalculation,
-                FullCalcOnLoad: content.FullCalcOnLoad));
+        return new WorkbookParts(
+            new WorkbookModel(
+                content.Date1904 ? DateSystem.Date1904 : DateSystem.Date1900,
+                sheets,
+                names,
+                graph.Properties.IsEmpty ? null : graph.Properties,
+                new WorkbookDetections(
+                    VbaProject: graph.OfRole(PartRole.VbaProject).Any(),
+                    ExternalLinks: graph.OfRole(PartRole.ExternalLink).Any(),
+                    Connections: graph.OfRole(PartRole.Connections).Any(),
+                    PivotCaches: graph.OfRole(PartRole.PivotCacheDefinition).Any(),
+                    CustomXml: graph.OfRole(PartRole.CustomXml).Any(),
+                    StrictNamespace: graph.StrictNamespace,
+                    ManualCalculation: content.ManualCalculation,
+                    FullCalcOnLoad: content.FullCalcOnLoad)),
+            sheetParts);
     }
 
     /// <summary>
@@ -289,7 +332,8 @@ public static class WorkbookReader
     private static List<Sheet> ResolveSheets(
         OpcPartGraph graph,
         string workbookPart,
-        IReadOnlyList<SheetEntry> entries)
+        IReadOnlyList<SheetEntry> entries,
+        Dictionary<int, OpcPart> parts)
     {
         var sheets = new List<Sheet>(entries.Count);
         foreach (SheetEntry entry in entries)
@@ -324,6 +368,11 @@ public static class WorkbookReader
                 ConditionalFormattingExtensions: [],
                 Print: null,
                 SheetDetections.None));
+
+            // Keyed on the sheet's own workbook position, which is what Sheet.Index carries and
+            // what a caller matches on — never a position in this list, which FS-01 OPEN-20's
+            // dropped entry makes a different number.
+            parts[entry.Index] = target.Part;
         }
 
         return sheets;

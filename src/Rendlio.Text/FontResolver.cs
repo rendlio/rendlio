@@ -248,6 +248,63 @@ public sealed class FontResolver
     }
 
     /// <summary>
+    /// Every face this run's sources offer, in FS-06 §1's own step and scan order — the table
+    /// <c>rendlio sheets fonts list</c> prints (FS-10 §3).
+    /// </summary>
+    /// <returns>
+    /// The listing: step 1's directories in the order they were given, then step 2's platform set
+    /// when <c>--use-system-fonts</c> was passed, then step 3's bundled eight. Empty only if the
+    /// bundled set is.
+    /// </returns>
+    /// <remarks>
+    /// <para>
+    /// <b>Enumeration, not resolution.</b> Nothing here answers a <see cref="FontKey"/>, so nothing
+    /// here reports: no substitution, no W5008, no <c>fonts.substitutions[]</c> row. Steps 4–6 —
+    /// the FS-06 §3 table, the script fallback and the last resort — are not enumerable at all,
+    /// because each of them answers a request rather than offering faces; §3's table is a separate
+    /// half of the printed output and comes from <see cref="MetricSubstitutionTable"/> directly.
+    /// </para>
+    /// <para>
+    /// <b>The same sources, the same order, the same gates.</b> It walks the three memoised scans
+    /// <see cref="Resolve"/> walks, behind the same two sandbox capabilities (FS-12 §16.1–2), so a
+    /// face that appears here is a face a request could reach and a face that does not, could not.
+    /// The one thing it does differently is the fsType gate: a restricted face is <em>listed</em>
+    /// and flagged (<see cref="FontFaceListing.EmbeddingRestricted"/>) rather than omitted,
+    /// because §3 makes this command a support tool — "run it and paste the output" — and a font
+    /// silently missing from the table is the one answer that tool must not give. The gate itself
+    /// is unchanged: the flag is the same <c>OS/2.fsType</c> bit, read on the same steps 1–2 and
+    /// never on the bundled set, that makes <see cref="Select"/> skip the face.
+    /// </para>
+    /// <para>
+    /// A file the scan cannot read is not here either — it never became a candidate — and it has
+    /// already produced its W5007 through the same ledger a conversion uses.
+    /// </para>
+    /// </remarks>
+    public IReadOnlyList<FontFaceListing> Inventory()
+    {
+        lock (_gate)
+        {
+            List<FontFaceListing> listing = [];
+
+            // Step 1, and the sandbox capability rather than the option: RENDLIO_FONTS_DIR arrives
+            // from the environment, so an option-level check alone would leave a route to a
+            // non-bundled font open (FS-12 §16.1). Exactly the test ResolveUncached makes.
+            if (_options.Sandbox.AllowsUserFontDirectories)
+            {
+                List(listing, UserDirectoryFaces(), FontSource.UserDir, StepRules.UserDirectory);
+            }
+
+            if (_options.UseSystemFonts && _options.Sandbox.AllowsSystemFonts)
+            {
+                List(listing, SystemFaces(), FontSource.System, StepRules.SystemFonts);
+            }
+
+            List(listing, BundledFaces(), FontSource.Bundled, StepRules.Bundled);
+            return listing;
+        }
+    }
+
+    /// <summary>
     /// Every resolved face as an IR font record, in id order — the IR's <c>fonts[]</c> (FS-08 §3).
     /// </summary>
     /// <returns>The records.</returns>
@@ -937,6 +994,25 @@ public sealed class FontResolver
         return resolved;
     }
 
+    /// <summary>One step's faces, appended to the listing in that step's own scan order.</summary>
+    private static void List(
+        List<FontFaceListing> listing,
+        IReadOnlyList<FontCandidate> faces,
+        FontSource source,
+        StepRules rules)
+    {
+        foreach (FontCandidate face in faces)
+        {
+            listing.Add(new FontFaceListing(
+                face.DisplayFamily,
+                face.Flags.Bold,
+                face.Flags.Italic,
+                source,
+                face.Location,
+                rules.GateEmbedding && face.Flags.EmbeddingRestricted));
+        }
+    }
+
     private IReadOnlyList<FontCandidate> UserDirectoryFaces() =>
         _userDirectoryFaces ??= Scan(UserDirectoryHandles(), reportUnreadable: true);
 
@@ -1024,7 +1100,10 @@ public sealed class FontResolver
                 }
 
                 string file = path;
-                handles.Add(new FontFileHandle(Path.GetFileName(path), () => File.ReadAllBytes(file)));
+                handles.Add(new FontFileHandle(
+                    Path.GetFileName(path),
+                    file,
+                    () => File.ReadAllBytes(file)));
             }
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
@@ -1081,7 +1160,7 @@ public sealed class FontResolver
         {
             try
             {
-                faces.Add(FontCandidate.Read(handle.Name, handle.Read));
+                faces.Add(FontCandidate.Read(handle.Name, handle.Read, handle.Location));
             }
             catch (Exception failure) when (failure is IOException
                 or UnauthorizedAccessException

@@ -51,11 +51,13 @@ public sealed record ParsedCommandLine(
 /// <param name="Message">
 /// One line, ASCII, without the program name — <c>RendlioCli</c> prefixes that.
 /// </param>
-/// <param name="ShowConvertOptions">
-/// Whether the usage block should list the FS-10 §2 option table as well as the commands. True for
-/// a failure inside <c>convert</c>, where the remedy is a flag the user has not seen.
+/// <param name="OptionsFor">
+/// The command whose option table the usage block should list as well as the commands, or
+/// <see langword="null"/> for none. Set for a failure inside a command, where the remedy is a flag
+/// the user has not seen; null for a top-level or verb-level failure, where a table would bury the
+/// one line that matters.
 /// </param>
-public sealed record UsageError(string Message, bool ShowConvertOptions = false);
+public sealed record UsageError(string Message, string? OptionsFor = null);
 
 /// <summary>
 /// Reads argv against an FS-10 §2 option table. Arity and option identity only: this is where
@@ -75,18 +77,23 @@ public static class CommandLineParser
     /// <summary>
     /// Parses the tokens after a command name.
     /// </summary>
-    /// <param name="table">The command's FS-10 §2 option rows.</param>
+    /// <param name="command">
+    /// The command being parsed, so a usage error can name the table whose rows are its remedy.
+    /// </param>
+    /// <param name="table">The command's FS-10 §2 or §3 option rows.</param>
     /// <param name="tokens">The tokens after the command name, in order.</param>
     /// <param name="commandLine">The parse, when the tokens matched the grammar.</param>
     /// <param name="error">The usage error, when they did not.</param>
     /// <returns>Whether the tokens matched the grammar.</returns>
-    /// <exception cref="ArgumentNullException">Either collection is null.</exception>
+    /// <exception cref="ArgumentNullException">Any of the first three arguments is null.</exception>
     public static bool TryParse(
+        string command,
         IReadOnlyList<CliOption> table,
         IReadOnlyList<string> tokens,
         [NotNullWhen(true)] out ParsedCommandLine? commandLine,
         [NotNullWhen(false)] out UsageError? error)
     {
+        ArgumentNullException.ThrowIfNull(command);
         ArgumentNullException.ThrowIfNull(table);
         ArgumentNullException.ThrowIfNull(tokens);
 
@@ -110,7 +117,7 @@ public static class CommandLineParser
                     commandLine = null;
                     error = new UsageError(
                         $"option '{token}' requires a value: {row.Syntax}",
-                        ShowConvertOptions: true);
+                        command);
                     return false;
                 }
 
@@ -129,7 +136,7 @@ public static class CommandLineParser
             }
 
             commandLine = null;
-            error = UnknownOption(table, token);
+            error = UnknownOption(command, table, token);
             return false;
         }
 
@@ -142,7 +149,7 @@ public static class CommandLineParser
     /// The message for a token that named no row — with the remedy FS-10 §4 asks for when the token
     /// is a real option written in a form the grammar does not accept.
     /// </summary>
-    private static UsageError UnknownOption(IReadOnlyList<CliOption> table, string token)
+    private static UsageError UnknownOption(string command, IReadOnlyList<CliOption> table, string token)
     {
         // `--format=pdf` is the near miss worth naming. FS-10 §2 writes every option and its value
         // as two tokens and defines no `=` form, so this token really is unknown — but "unknown
@@ -154,9 +161,9 @@ public static class CommandLineParser
         {
             return new UsageError(
                 $"option '{row.Name}' takes its value as the next argument: {row.Syntax}",
-                ShowConvertOptions: true);
+                command);
         }
 
-        return new UsageError($"unknown option '{token}'", ShowConvertOptions: true);
+        return new UsageError($"unknown option '{token}'", command);
     }
 }

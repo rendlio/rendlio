@@ -107,10 +107,14 @@ public sealed class CliGrammarTests
     [Fact]
     public void The_version_command_prints_the_same_banner_line()
     {
-        // FS-10 §3 says the two print the same line, so they share one renderer. `--json`,
-        // `irVersion` and `reportSchemaVersion` extend this line with the command's own work.
-        CliRun.Of("sheets", "version").Diagnostics
-            .ShouldBe(CliRun.Of("--version").Diagnostics);
+        // FS-10 §3 says the two print the same banner *line*, so they share one renderer —
+        // `sheets version` then adds `irVersion` and `reportSchemaVersion` below it, which is why
+        // this compares the first line and not the whole of what each printed.
+        string command = CliRun.Of("sheets", "version").Diagnostics;
+        string flag = CliRun.Of("--version").Diagnostics;
+
+        command.Split('\n')[0].ShouldBe(flag.Split('\n')[0]);
+        flag.Trim().ShouldBe(VersionBanner.Line);
     }
 
     [Fact]
