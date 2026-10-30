@@ -1,0 +1,520 @@
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace Rendlio.Ir.Tests;
+
+/// <summary>
+/// FS-07's cross-front claims, checked against the fronts they name (RE-661).
+/// <para>
+/// FS-07 is the one module whose subject — IR → bytes — is owned end to end by nobody else, so
+/// almost every rule it states is stated <em>about</em> another front: a flag FS-10 publishes, a
+/// value set FS-08 admits, a handoff FS-06 makes, a write site FS-12 owns, an accessor
+/// <c>Rendlio.Text</c> exposes. RE-661 found nine such claims naming a flag, a seam or an owner
+/// that did not exist, and fixed or filed each. Nothing in the build stops them going stale the
+/// same way again: they are Markdown pointing at Markdown and at code, and the emitters they
+/// bind do not exist yet, so no compiler and no fixture would notice.
+/// </para>
+/// <para>
+/// These tests are that noticing. Each one re-runs the census RE-661 ran by hand, so the failure
+/// mode they catch is not "the prose was edited" but "FS-07 and the thing it quotes now
+/// disagree" — a flag renamed in FS-10 §2, a fourth cap admitted by FS-08 §3.1, an accessor
+/// renamed in <c>FontResolver</c>, an <c>OPEN-n</c> row added without an owner. Modelled on
+/// <see cref="EmitterFixtureInputTests"/>, which owns the other half of FS-07 that is checkable
+/// before an emitter exists, and on <c>Fs12OpenDecisionTests</c>, which does this job for FS-12's
+/// own register.
+/// </para>
+/// </summary>
+public sealed class Fs07CrossFrontTests
+{
+    private const string Fs06 = "docs/FS/FS-06-fonts-text.md";
+    private const string Fs07 = "docs/FS/FS-07-pdf-png-output.md";
+    private const string Fs08 = "docs/FS/FS-08-layout-ir.md";
+    private const string Fs09 = "docs/FS/FS-09-compat-report.md";
+    private const string Fs10 = "docs/FS/FS-10-cli.md";
+    private const string Fs12 = "docs/FS/FS-12-security-hostile-files.md";
+
+    /// <summary>The fixture FS-07 §6 names as the one already carrying the op it cannot draw at M1.</summary>
+    private const string ZOrderStandard = "IR/zorder-standard/expected.ir.json";
+
+    /// <summary>A long option as it is written in prose: <c>--format</c>, <c>--png-pattern</c>.</summary>
+    private static readonly Regex Flag = new(@"--[a-z][a-z0-9-]*", RegexOptions.None, TimeSpan.FromSeconds(5));
+
+    /// <summary>A row of FS-10 §2's option tables: the flag is the first cell, backticked.</summary>
+    private static readonly Regex OptionRow = new(
+        @"^\|\s*`(?<flag>--[a-z][a-z0-9-]*)`", RegexOptions.Multiline, TimeSpan.FromSeconds(5));
+
+    /// <summary>A row of FS-07's Open-decisions table: <c>| OPEN-n | decision | owner | state | task |</c>.</summary>
+    private static readonly Regex OpenRow = new(
+        @"^\|\s*(?<id>OPEN-(?<number>[0-9]+))\s*\|(?<decision>[^|]*)\|(?<owner>[^|]*)\|(?<state>[^|]*)\|(?<task>.*)\|\s*$",
+        RegexOptions.Multiline,
+        TimeSpan.FromSeconds(5));
+
+    /// <summary>A tracked item id as FS-07 cites one.</summary>
+    private static readonly Regex FiledId = new(@"RE-[0-9]{3,}", RegexOptions.None, TimeSpan.FromSeconds(5));
+
+    /// <summary>
+    /// The two flag names RE-661 retired from FS-07. They stay in the text — a name is retired
+    /// visibly or it comes back — but only inside a sentence that says so.
+    /// </summary>
+    private static readonly string[] RetiredFlags = ["--pdf-profile", "--title"];
+
+    /// <summary>What a line naming a retired flag has to carry to be the sentence retiring it.</summary>
+    private static readonly string[] RetirementMarkers =
+    [
+        "retired",
+        "no such option",
+        "never existed",
+        "exists on no FS-10 surface",
+        "RE-762",
+    ];
+
+    /// <summary>
+    /// The state vocabulary FS-07's Open table declares above itself. A row whose state is none of
+    /// these is a row whose reader has to guess whether a child may act on it.
+    /// </summary>
+    private static readonly string[] DeclaredStates = ["Open", "Provisional", "Dormant"];
+
+    /// <summary>FS-10 §2's <c>--format</c> values, which §7 maps onto the §1 profile enum.</summary>
+    private static readonly string[] FormatValues = ["pdf", "pdfa", "png"];
+
+    /// <summary>The cap set FS-08 §3.1 admits and <c>Rendlio.Ir</c> ships, in declaration order.</summary>
+    private static readonly string[] Caps = ["Butt", "Round", "Square"];
+
+    /// <summary>The join set FS-08 §3.1 admits and <c>Rendlio.Ir</c> ships, in declaration order.</summary>
+    private static readonly string[] Joins = ["Miter", "Round", "Bevel"];
+
+    /// <summary>The two emitter projects FS-07 §11 keeps free of a <c>Rendlio.Text</c> reference.</summary>
+    private static readonly string[] EmitterProjects =
+    [
+        "src/Rendlio.Render.Png/Rendlio.Render.Png.csproj",
+        "src/Rendlio.Render.Pdf/Rendlio.Render.Pdf.csproj",
+    ];
+
+    [Fact]
+    public void FS07_names_no_CLI_flag_beyond_the_ones_FS10_publishes_and_the_two_it_retires()
+    {
+        // RE-661 items 1 and 2. FS-07 owns IR → bytes and no CLI surface, so every flag it names
+        // is a deferral to FS-10 §2 — and a flag that is in neither FS-10's table nor FS-07's own
+        // retirement sentences is the exact defect this WI existed to remove: `--pdf-profile`
+        // was written here, owned nowhere, and read as real for as long as it stood.
+        IReadOnlyCollection<string> published = PublishedOptions();
+        Assert.Contains("--format", published);
+        Assert.True(published.Count >= 15, $"FS-10 §2 parsed as {published.Count} options — the table moved.");
+
+        string[] named = [.. Flag.Matches(Doc(Fs07)).Select(match => match.Value).Distinct().Order(StringComparer.Ordinal)];
+        Assert.NotEmpty(named);
+
+        string[] unaccounted = [.. named.Where(flag => !published.Contains(flag) && !RetiredFlags.Contains(flag))];
+
+        Assert.True(
+            unaccounted.Length == 0,
+            $"FS-07 names {string.Join(", ", unaccounted)}, which FS-10 §2 does not publish. "
+            + "FS-07 names no flag of its own — either FS-10 §2 grows the row or FS-07 stops naming it.");
+    }
+
+    [Theory]
+    [InlineData("--pdf-profile")]
+    [InlineData("--title")]
+    public void A_retired_flag_appears_only_on_a_line_that_retires_it(string flag)
+    {
+        // The other half of the census above: keeping the retired names in the text is deliberate
+        // (a silent deletion is how one gets reinvented), but a bare mention re-establishes it.
+        string[] lines = [.. Lines(Fs07).Where(line => line.Contains(flag, StringComparison.Ordinal))];
+
+        Assert.NotEmpty(lines);
+        foreach (string line in lines)
+        {
+            Assert.True(
+                RetirementMarkers.Any(marker => line.Contains(marker, StringComparison.Ordinal)),
+                $"FS-07 names {flag} on a line that does not retire or file it: {line.Trim()}");
+        }
+    }
+
+    [Fact]
+    public void The_retirement_marker_is_not_a_predicate_every_line_satisfies()
+    {
+        // The firing control for the theory above. `--dpi` and `--png-pattern` are named in §10 as
+        // plain deferrals to FS-10 §2 and carry none of the markers; if they did, the theory would
+        // be asserting nothing and would keep passing over a reinstated `--pdf-profile`.
+        string[] deferrals =
+        [
+            .. Lines(Fs07).Where(line =>
+                (line.Contains("--dpi", StringComparison.Ordinal) || line.Contains("--png-pattern", StringComparison.Ordinal))
+                && !line.Contains("--title", StringComparison.Ordinal)),
+        ];
+
+        Assert.NotEmpty(deferrals);
+        Assert.Contains(
+            deferrals,
+            line => !RetirementMarkers.Any(marker => line.Contains(marker, StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void Section_7_selects_the_profile_with_the_format_values_FS10_actually_publishes()
+    {
+        // RE-661 item 1's replacement. §7 no longer names a flag; it maps FS-10 §2's `--format`
+        // values onto the §1 enum. That mapping is only true while FS-10 spells the values this
+        // way, and FS-10 is free to respell them — this is the line that would notice.
+        string section = Section(Fs07, "## 7.");
+        string formatRow = Single(
+            LinesOf(Section(Fs10, "## 2.")).Where(line => line.TrimStart().StartsWith("| `--format`", StringComparison.Ordinal)),
+            "FS-10 §2 `--format` row");
+
+        foreach (string value in FormatValues)
+        {
+            Assert.Contains($"`{value}`", formatRow, StringComparison.Ordinal);
+            Assert.Contains($"`{value}`", section, StringComparison.Ordinal);
+        }
+
+        Assert.Contains("PdfProfile.Pdf17", section, StringComparison.Ordinal);
+        Assert.Contains("PdfProfile.PdfA2b", section, StringComparison.Ordinal);
+        Assert.Contains("public enum PdfProfile { Pdf17, PdfA2b }", Section(Fs07, "## 1."), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Section_9_reads_the_Title_off_the_IR_and_keeps_the_product_name_FS00_fixed()
+    {
+        // RE-661 item 2. The Title row reads `IrMeta.Title`, so no flag reaches the emitter at all
+        // and RE-762's outcome cannot move this row. The Producer/Creator half is the task description's
+        // explicit non-item, pinned here because a reader with a stale copy would "fix" it toward
+        // the bare brand — CONTRIBUTING.md and FS-00 §2 say the product is Rendlio Sheets.
+        string section = Section(Fs07, "## 9.");
+
+        Assert.Contains("IrMeta.Title", section, StringComparison.Ordinal);
+        Assert.Contains("Rendlio Sheets <semver>", section, StringComparison.Ordinal);
+        Assert.DoesNotContain("`Rendlio <semver>`", section, StringComparison.Ordinal);
+
+        string titleRow = Single(
+            Lines(Fs07).Where(line => line.TrimStart().StartsWith("| Title |", StringComparison.Ordinal)),
+            "FS-07 §9 Title row");
+        Assert.DoesNotContain("--title", titleRow, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_narrowing_FS07_states_is_over_the_value_sets_FS08_admits_and_the_IR_ships()
+    {
+        // RE-661 item 4. §4 and §11 fix butt/miter for both back-ends; that is only a *narrowing*
+        // while FS-08 §3.1 admits more, and only the narrowing this size while it admits exactly
+        // three of each. A fourth cap in FS-08 or in `Rendlio.Ir` would make §4's paragraph
+        // understate what it silently drops.
+        string strokeRow = Single(
+            Lines(Fs08).Where(line => line.TrimStart().StartsWith("| `strokePath`", StringComparison.Ordinal)),
+            "FS-08 §3.1 `strokePath` row");
+
+        Assert.Contains("cap ∈ {butt, round, square}", strokeRow, StringComparison.Ordinal);
+        Assert.Contains("join ∈ {miter, round, bevel}", strokeRow, StringComparison.Ordinal);
+
+        Assert.Equal(Caps, Enum.GetNames<IrLineCap>());
+        Assert.Equal(Joins, Enum.GetNames<IrLineJoin>());
+
+        Assert.Contains("three caps and three joins", Section(Fs07, "## 4."), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_line_op_FS07_excludes_from_the_narrowing_really_carries_neither_cap_nor_join()
+    {
+        // §4's closing sentence and OPEN-5 both rest on this, and it is FS-08's fact, not FS-07's:
+        // if `line` ever grew a cap, §4 would be exempting an op that had started to narrow.
+        string lineRow = Single(
+            Lines(Fs08).Where(line => line.TrimStart().StartsWith("| `line`", StringComparison.Ordinal)),
+            "FS-08 §3.1 `line` row");
+
+        Assert.DoesNotContain("cap", lineRow, StringComparison.Ordinal);
+        Assert.DoesNotContain("join", lineRow, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_stroke_narrowing_is_reported_under_the_FS09_rule_that_binds_its_detail()
+    {
+        // FS-00 §10 and FS-09's "nothing is ever silently approximated" make the report entry
+        // non-optional whichever way OPEN-5 goes, so it is stated in §4 — the section an emitter
+        // implementer reads for op behaviour — and not only in the decision row. The `detail`
+        // clause is FS-09 §6's, quoted here so that a change there cannot leave §4 prescribing a
+        // detail the report format forbids.
+        string section = Section(Fs07, "## 4.");
+
+        Assert.Contains("approximated", section, StringComparison.Ordinal);
+        Assert.Contains("FS-09 §6", section, StringComparison.Ordinal);
+        Assert.Contains("names the rule, not the occurrence", section, StringComparison.Ordinal);
+        Assert.Contains("(featureId, status)", section, StringComparison.Ordinal);
+
+        string fs09 = Section(Fs09, "## 6.");
+        Assert.Contains("the detail describes the *rule* that fired, not the occurrence", fs09, StringComparison.Ordinal);
+        Assert.Contains("same `(featureId, status)` aggregates `count`", fs09, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_StrokePath_declaration_OPEN5_prices_is_the_one_section_1_publishes()
+    {
+        // OPEN-5's cost — "honouring all six widens the seam before it touches either emitter" —
+        // is an argument about a signature, so it quotes one. A quote that drifts from §1 prices
+        // the wrong branch.
+        string declared = Single(
+            Lines(Fs07).Where(line => line.TrimStart().StartsWith("void StrokePath(", StringComparison.Ordinal)),
+            "FS-07 §1 StrokePath declaration").Trim().TrimEnd(';');
+
+        Assert.Equal("void StrokePath(PathPt p, Rgba c, double widthPt, IReadOnlyList<double> dash)", declared);
+        Assert.Contains($"`{declared}`", OpenRows()["OPEN-5"].Value, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Section_8_2_defers_the_options_digest_to_the_front_that_defines_it()
+    {
+        // RE-661 item 3, and the round-1 finding behind it: the operand looked undefined and was
+        // not. The value of the section is the split — this front is *handed* the 16 bytes — and
+        // the citation, because a second spelling of `canonicalizedOptionsJson` is a second
+        // document ID. Both halves are pinned, including that FS-10 §7.1 and its implementation
+        // are still where §8.2 sends the reader.
+        string section = Section(Fs07, "## 8.");
+
+        Assert.Contains("FS-10 §7.1", section, StringComparison.Ordinal);
+        Assert.Contains("src/Rendlio.Engine/CanonicalOptions.cs", section, StringComparison.Ordinal);
+        Assert.Contains("byte[] DocumentId /*16 bytes*/", section, StringComparison.Ordinal);
+        Assert.Contains("byte[] DocumentId /*16 bytes*/", Section(Fs07, "## 1."), StringComparison.Ordinal);
+
+        Assert.Contains(
+            "### 7.1 Canonical options form — `canonicalizedOptionsJson`",
+            Doc(Fs10),
+            StringComparison.Ordinal);
+        Assert.True(File.Exists(Repo("src/Rendlio.Engine/CanonicalOptions.cs")));
+    }
+
+    [Fact]
+    public void Sections_10_and_12_hand_the_bytes_to_the_single_write_site_FS12_owns()
+    {
+        // RE-661 item 7. `EndDoc()` returns `byte[]`; an emitter that opened a FileStream would
+        // defeat FS-12 §10's temp-then-rename protocol exactly — a multi-page PNG set promoted
+        // page by page is the partial output that protocol exists to forbid.
+        string png = Section(Fs07, "## 10.");
+        string budget = Section(Fs07, "## 12.");
+
+        Assert.Contains("PartialOutputScope", png, StringComparison.Ordinal);
+        Assert.Contains("OutputProtocol", png, StringComparison.Ordinal);
+        Assert.Contains(".rendlio-partial", png, StringComparison.Ordinal);
+        Assert.Contains("FS-12 §10", png, StringComparison.Ordinal);
+        Assert.Contains("FS-12 §10", budget, StringComparison.Ordinal);
+        Assert.Contains("byte[] EndDoc();", Section(Fs07, "## 1."), StringComparison.Ordinal);
+
+        string fs12 = Doc(Fs12);
+        Assert.Contains("public sealed class PartialOutputScope", fs12, StringComparison.Ordinal);
+        Assert.Contains("public static class OutputProtocol", fs12, StringComparison.Ordinal);
+        Assert.True(File.Exists(Repo("src/Rendlio.Engine/PartialOutputScope.cs")));
+        Assert.True(File.Exists(Repo("src/Rendlio.Engine/OutputProtocol.cs")));
+    }
+
+    [Fact]
+    public void The_ownership_paragraph_gives_the_engine_half_away_by_name()
+    {
+        // RE-661 item 8. The three consequences the module then repeats — names no flag of its
+        // own, computes no digest, opens no FileStream — are only derivable from a stated
+        // ownership line, and this is it.
+        string purpose = Section(Fs07, "## Purpose");
+
+        Assert.Contains("src/Rendlio.Engine", purpose, StringComparison.Ordinal);
+        Assert.Contains("FS-10's", purpose, StringComparison.Ordinal);
+        Assert.Contains("IPdfEmitter", purpose, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Section_11_names_a_font_accessor_that_exists_with_that_signature()
+    {
+        // RE-661 item 6. The table used to call it `typefaceFromFontId` and define it nowhere.
+        // This is the pin that makes renaming `GetFace` a red test rather than a stale FS.
+        string section = Section(Fs07, "## 11.");
+
+        Assert.Contains("FontResolver.GetFace(int irFontId)", section, StringComparison.Ordinal);
+        Assert.Contains("public ResolvedFont GetFace(int irFontId)", RepoText("src/Rendlio.Text/FontResolver.cs"), StringComparison.Ordinal);
+        Assert.Contains("FontResolver.GetFace(int irFontId)", Doc(Fs06), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_retired_accessor_name_survives_only_in_the_sentence_retiring_it()
+    {
+        // Same discipline as the retired flags: named once, as retired, and nowhere else in the
+        // normative tree.
+        string[] hits = [.. Lines(Fs07).Where(line => line.Contains("typefaceFromFontId", StringComparison.Ordinal))];
+
+        Assert.Single(hits);
+        Assert.Contains("retired", hits[0], StringComparison.Ordinal);
+        Assert.DoesNotContain("typefaceFromFontId", Doc(Fs06), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_rasteriser_reaches_the_face_without_a_reference_that_would_break_FS00_R1()
+    {
+        // RE-661 item 6's direction, and the reason it is a rule rather than a note: the obvious
+        // implementation — reference `Rendlio.Text` from `Rendlio.Render.Png` — hands the
+        // rasteriser a transitive path to the spreadsheet model. The premise is the two references
+        // below; the pin is that the emitter projects still have none.
+        string section = Section(Fs07, "## 11.");
+
+        Assert.Contains("FS-00 §3 R1", section, StringComparison.Ordinal);
+        Assert.Contains("injected delegate", section, StringComparison.Ordinal);
+
+        string text = RepoText("src/Rendlio.Text/Rendlio.Text.csproj");
+        Assert.Contains("Rendlio.Model.csproj", text, StringComparison.Ordinal);
+        Assert.Contains("Rendlio.Ooxml.csproj", text, StringComparison.Ordinal);
+
+        foreach (string emitter in EmitterProjects)
+        {
+            Assert.DoesNotContain("Rendlio.Text.csproj", RepoText(emitter), StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void The_M1_image_fallback_names_a_registered_feature_and_a_fixture_that_carries_the_op()
+    {
+        // RE-661 item 10. `image` is one of FS-08's frozen nine and an M1 emitter meets it before
+        // §6's table is reachable, so the documented fallback is a report entry — which needs a
+        // registered id to attach to, and is justified by a fixture that really does carry the op.
+        string section = Section(Fs07, "## 6.");
+
+        Assert.Contains("F-PDF-images", section, StringComparison.Ordinal);
+        Assert.Contains("unsupported", section, StringComparison.Ordinal);
+        Assert.Contains("spec/fixtures/IR/zorder-standard", section, StringComparison.Ordinal);
+
+        string registry = RepoText("spec/features.yaml");
+        Assert.Contains(registry.Split('\n').Where(line => line.Contains("F-PDF-images", StringComparison.Ordinal)), line => line.Contains("fs: FS-07", StringComparison.Ordinal));
+
+        string fixture = Encoding.UTF8.GetString(Goldens.ReadAllBytes(ZOrderStandard));
+        Assert.Contains("\"op\": \"image\"", fixture, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Every_open_decision_names_an_owner_and_a_state_from_the_declared_vocabulary()
+    {
+        // RE-661 item 9, and the property FS-12's register is already held to: a row left
+        // un-owned is the defect, not a row left open. An owner and a state are what let a child
+        // lane tell "waiting on a spike" from "shipping a fallback you must not close".
+        Dictionary<string, Match> rows = OpenRows();
+
+        Assert.True(rows.Count >= 7, $"FS-07's Open table parsed as {rows.Count} rows — the column shape moved.");
+        for (int number = 1; number <= rows.Count; number++)
+        {
+            Assert.True(rows.ContainsKey($"OPEN-{number}"), $"FS-07's Open table skips OPEN-{number}.");
+        }
+
+        foreach ((string id, Match row) in rows)
+        {
+            string owner = row.Groups["owner"].Value.Trim();
+            string state = row.Groups["state"].Value.Trim();
+
+            Assert.False(owner.Length == 0 || owner == "—", $"{id} has no owner.");
+            Assert.False(state.Length == 0 || state == "—", $"{id} has no state.");
+            Assert.True(
+                DeclaredStates.Any(declared => state.Contains(declared, StringComparison.Ordinal)),
+                $"{id}'s state is '{state}', none of {string.Join(" / ", DeclaredStates)}.");
+        }
+    }
+
+    [Fact]
+    public void The_open_table_header_declares_the_columns_the_row_regex_reads()
+    {
+        // The row regex above reads owner from cell 3 and state from cell 4. Swapping the columns
+        // would leave every row still matching and every assertion still passing, on the wrong
+        // cells — this is what stops that.
+        string header = Single(
+            Lines(Fs07).Where(line => line.StartsWith("| # | Decision |", StringComparison.Ordinal)),
+            "FS-07 Open-decisions header");
+
+        Assert.Equal("| # | Decision | Owner | State | Discovery task |", header.Trim());
+    }
+
+    [Fact]
+    public void Every_item_FS07_filed_to_another_front_is_cited_in_both_of_its_tables()
+    {
+        // The done-when the task description set: the filed ids are written back into FS-07's Open table.
+        // Either table alone is half a record — an OPEN row naming an id nobody can look up, or a
+        // filed row no open decision points at.
+        string filedSection = Section(Fs07, "### Filed to other fronts");
+        string[] openRowLines = [.. OpenRows().Values.Select(match => match.Value)];
+
+        string[] cited = [.. openRowLines.SelectMany(row => FiledId.Matches(row).Select(match => match.Value)).Distinct().Order(StringComparer.Ordinal)];
+        string[] tabled =
+        [
+            .. LinesOf(filedSection)
+                .Where(line => line.StartsWith("| RE-", StringComparison.Ordinal))
+                .Select(line => FiledId.Match(line).Value)
+                .Distinct()
+                .Order(StringComparer.Ordinal),
+        ];
+
+        Assert.NotEmpty(cited);
+        Assert.Equal(cited, tabled);
+
+        // RE-763 is the outcome a reconciliation has to be able to reach: the gap was not one.
+        // It is recorded by id in the section's prose and is deliberately not a row — a row would
+        // read as outstanding, and the id is quoted in this branch's history either way.
+        Assert.DoesNotContain("RE-763", string.Join(", ", tabled), StringComparison.Ordinal);
+        Assert.Contains("RE-763", filedSection, StringComparison.Ordinal);
+        Assert.Contains("cancelled", filedSection, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Every_repo_path_FS07_cites_exists()
+    {
+        // FS-07 justifies rules by pointing at code — a csproj's own reasons, the write site, the
+        // canonicaliser, the fixture carrying an `image` op. A citation that has been renamed
+        // reads exactly like one that has not.
+        var citation = new Regex(@"`(?<path>(?:src|tests|tools|spec|docs)/[A-Za-z0-9._/-]+)`", RegexOptions.None, TimeSpan.FromSeconds(5));
+        string[] cited = [.. citation.Matches(Doc(Fs07)).Select(match => match.Groups["path"].Value).Distinct().Order(StringComparer.Ordinal)];
+
+        Assert.NotEmpty(cited);
+        foreach (string path in cited)
+        {
+            string absolute = Repo(path);
+            Assert.True(File.Exists(absolute) || Directory.Exists(absolute), $"FS-07 cites {path}, which does not exist.");
+        }
+    }
+
+    [Fact]
+    public void FS06_mirrors_the_second_handoff_without_restating_FS07s_rule()
+    {
+        // RE-661 item 6's mirror line, and the task description's constraint on it: FS-06 records that the
+        // handoff exists and names its own side of it; *how* the rasteriser reaches it is FS-07
+        // §11's rule and is stated there once. Two normative statements of one seam is how the
+        // seam ends up with two answers.
+        string section = Section(Fs06, "## 11.");
+
+        Assert.Contains("FontResolver.GetFace(int irFontId)", section, StringComparison.Ordinal);
+        Assert.Contains("FS-07 §11", section, StringComparison.Ordinal);
+        Assert.DoesNotContain("injected delegate", section, StringComparison.Ordinal);
+    }
+
+    private static Dictionary<string, Match> OpenRows() =>
+        OpenRow.Matches(Doc(Fs07)).ToDictionary(match => match.Groups["id"].Value, match => match, StringComparer.Ordinal);
+
+    private static IReadOnlyCollection<string> PublishedOptions() =>
+        [.. OptionRow.Matches(Doc(Fs10)).Select(match => match.Groups["flag"].Value).Distinct(StringComparer.Ordinal)];
+
+    /// <summary>The text from a heading to the next heading of the same or a shallower level.</summary>
+    private static string Section(string document, string heading)
+    {
+        string[] lines = Lines(document);
+        int start = Array.FindIndex(lines, line => line.StartsWith(heading, StringComparison.Ordinal));
+        Assert.True(start >= 0, $"{document} has no heading starting '{heading}'.");
+
+        int depth = heading.TakeWhile(character => character == '#').Count();
+        string next = new string('#', depth) + " ";
+        int end = Array.FindIndex(lines, start + 1, line => line.StartsWith(next, StringComparison.Ordinal) || (depth > 2 && line.StartsWith("## ", StringComparison.Ordinal)));
+
+        return string.Join('\n', lines[start..(end < 0 ? lines.Length : end)]);
+    }
+
+    private static string Single(IEnumerable<string> matches, string what)
+    {
+        string[] found = [.. matches];
+        Assert.True(found.Length == 1, $"{what}: expected exactly one line, found {found.Length}.");
+        return found[0];
+    }
+
+    private static string[] Lines(string document) => LinesOf(Doc(document));
+
+    private static string[] LinesOf(string text) => text.Split('\n');
+
+    private static string Doc(string relative) => RepoText(relative);
+
+    private static string RepoText(string relative) => File.ReadAllText(Repo(relative));
+
+    private static string Repo(string relative) => Goldens.ResolveRepositoryPath(relative);
+}
