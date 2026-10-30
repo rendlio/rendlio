@@ -110,13 +110,32 @@ function New-Excel {
     return $excel
 }
 
+# FS-13 §2.2 pins four settings on this call and the driver makes exactly those four; every other
+# parameter is `[Type]::Missing`, so the object model's own default stands wherever §2.2 pins
+# nothing. The ordinals matter more than they look, because CorruptLoad is the LAST of fifteen:
+#
+#   1 Filename          6 WriteResPassword           11 Notify
+#   2 UpdateLinks       7 IgnoreReadOnlyRecommended   12 Converter
+#   3 ReadOnly          8 Origin                      13 AddToMru
+#   4 Format            9 Delimiter                   14 Local
+#   5 Password         10 Editable                    15 CorruptLoad
+#
+# Invoked through `Type.InvokeMember` rather than `$excel.Workbooks.Open(...)`. That is ADR-013's
+# shape — "passed by ordinal with `Type.Missing` in the gaps", the way `ExcelProbe.cs` under
+# `tools/fixture-verdicts` does it — and here it is the only route to parameter 15: PowerShell's COM
+# adapter refuses a fifteen-argument call outright, with `Missing parameter does not have a default
+# value`, whether Local holds `[Type]::Missing` or `$false`. A fourteen-argument call is accepted,
+# and silently puts CorruptLoad's value in Local. Measured, with RE-620's test results; the reading
+# that the value does land in CorruptLoad is the same call with `xlExtractData` (2), which opens the
+# workbook with its conditional formatting stripped where `xlNormalLoad` keeps all seven rules.
 function Open-Probe([object] $excel, [string] $path) {
-    # UpdateLinks 0, ReadOnly, IgnoreReadOnlyRecommended, CorruptLoad xlNormalLoad — FS-13 §2.2.
-    return $excel.Workbooks.Open(
-        $path, 0, $true,
-        [Type]::Missing, [Type]::Missing, [Type]::Missing, $true,
-        [Type]::Missing, [Type]::Missing, [Type]::Missing, [Type]::Missing,
-        [Type]::Missing, [Type]::Missing, $XlNormalLoad)
+    $books = $excel.Workbooks
+    return $books.GetType().InvokeMember(
+        'Open', [System.Reflection.BindingFlags]::InvokeMethod, $null, $books,
+        @($path, 0, $true,
+            [Type]::Missing, [Type]::Missing, [Type]::Missing, $true,
+            [Type]::Missing, [Type]::Missing, [Type]::Missing, [Type]::Missing,
+            [Type]::Missing, [Type]::Missing, [Type]::Missing, $XlNormalLoad))
 }
 
 function Stop-Excel([object] $workbook, [object] $excel) {
