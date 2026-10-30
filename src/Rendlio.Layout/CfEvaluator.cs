@@ -14,8 +14,10 @@ namespace Rendlio.Layout;
 /// reads and never reports. That is also what keeps the report's counts equal to the number of
 /// <em>rules</em> in the file rather than to the number of cells they cover.</para>
 /// <para><b>Cached values only</b> (ADR-002). Nothing here recalculates, and no clock, network or
-/// random source is reachable from it (FS-00 §3 R3/R4, RENDLIO001/002) — the same sheet and style
-/// table give the same answer every time.</para>
+/// random source is reachable from it (FS-00 §3 R3/R4, RENDLIO001/002) — the same sheet, style
+/// table and <see cref="CfEvaluationContext"/> give the same answer every time. §5.7's reference
+/// date is the one input that is not in the file, which is why it arrives resolved
+/// (<see cref="CfReferenceDate.Resolve"/>) rather than as the flags it is resolved from.</para>
 /// <para><b>Which cells to ask about is not this type's question.</b> FS-04 §7 iterates the
 /// sheet's <c>RenderedCells</c> — "cells on any printed page", which FS-03 §4 decides — and hidden
 /// rows and columns are excluded from rendering while their values still count in §4's statistics.
@@ -28,11 +30,12 @@ public sealed class CfEvaluator
     private readonly IReadOnlyList<CfCompiledRule> _rules;
     private readonly CfSheetValues _values;
 
-    private CfEvaluator(Sheet sheet, IReadOnlyList<CfCompiledRule> rules)
+    private CfEvaluator(Sheet sheet, IReadOnlyList<CfCompiledRule> rules, CfEvaluationContext context)
     {
         _sheet = sheet;
         _rules = rules;
         _values = new CfSheetValues(sheet.Rows);
+        Context = context;
         Rules = [.. rules.Select(static compiled => compiled.Rule)];
     }
 
@@ -42,35 +45,48 @@ public sealed class CfEvaluator
     /// </summary>
     public IReadOnlyList<CfRule> Rules { get; }
 
+    /// <summary>The reference date and date system this evaluator was built against (§5.7).</summary>
+    public CfEvaluationContext Context { get; }
+
     /// <summary>Builds the evaluator for one sheet.</summary>
     /// <param name="sheet">The sheet, from the FS-01 §4.1 model.</param>
     /// <param name="styles">The workbook's style table, for §3 step 6's <c>@dxfId</c> resolution.</param>
-    /// <param name="report">The run accumulator; W2502, W2504 and W2513 land here.</param>
+    /// <param name="report">The run accumulator; W2502, W2503, W2504 and W2513 land here.</param>
+    /// <param name="context">
+    /// §5.7's resolved reference date and the workbook's date system. Required rather than
+    /// defaulted: the date a <c>timePeriod</c> rule is evaluated against is not in the file, and a
+    /// default here would silently pick one — the deviation FS-00 §7 forbids leaving unsaid. Build
+    /// it from <see cref="CfReferenceDate.Resolve"/> and <c>WorkbookModel.DateSystem</c>.
+    /// </param>
     /// <param name="twinMerge">
     /// FS-04 §1's twin-merge pre-pass. <see langword="null"/> takes <see cref="CfTwinMerge"/>,
     /// which is §1's merge; the parameter stays so a test can watch or stand in for it.
     /// </param>
     /// <returns>The evaluator.</returns>
     /// <exception cref="ArgumentNullException">
-    /// <paramref name="sheet"/>, <paramref name="styles"/> or <paramref name="report"/> is null.
+    /// <paramref name="sheet"/>, <paramref name="styles"/>, <paramref name="report"/> or
+    /// <paramref name="context"/> is null.
     /// </exception>
     public static CfEvaluator Create(
         Sheet sheet,
         StyleTable styles,
         ReportBuilder report,
+        CfEvaluationContext context,
         ICfTwinMerge? twinMerge = null)
     {
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(styles);
         ArgumentNullException.ThrowIfNull(report);
+        ArgumentNullException.ThrowIfNull(context);
 
         IReadOnlyList<CfCompiledRule> rules = CfRuleCollection.Collect(
             sheet,
             styles,
             report,
+            context,
             twinMerge ?? CfTwinMerge.Instance);
 
-        return new CfEvaluator(sheet, rules);
+        return new CfEvaluator(sheet, rules, context);
     }
 
     /// <summary>
@@ -113,7 +129,8 @@ public sealed class CfEvaluator
             CfRule rule = compiled.Rule;
             // §5.1 measures its Δ from the evaluated cell, not from the merge anchor `value` came
             // from: §3 substitutes the cached value there and nothing else.
-            if (!CfRanges.Contains(rule.Ranges, cell) || !CfMatcher.Matches(rule, value, cell, _values))
+            if (!CfRanges.Contains(rule.Ranges, cell)
+                || !CfMatcher.Matches(rule, value, cell, _values, Context))
             {
                 continue;
             }

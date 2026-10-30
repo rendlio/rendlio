@@ -144,7 +144,7 @@ features:
   - { id: F-CF-icon-set,     area: CF, title: "built-in icon sets",                                 milestone: M1, fs: FS-04, fixtures: [CF/open-7-icon-glyph-metrics] }
   - { id: F-CF-pivot,        area: CF, title: "pivot-table conditional formatting",                 milestone: M6, fs: FS-04, fixtures: [CF/pivot-detect] }
   - { id: F-CF-text-match,   area: CF, title: "containsText/notContainsText/beginsWith/endsWith",   milestone: M1, fs: FS-04, fixtures: [CF/open-3-text-rule-numeric-serialization] }
-  - { id: F-CF-time-period,  area: CF, title: "timePeriod rules (approximated)",                    milestone: M1, fs: FS-04 }
+  - { id: F-CF-time-period,  area: CF, title: "timePeriod rules (approximated)",                    milestone: M1, fs: FS-04, fixtures: [CF/time-period] }
   - { id: F-CF-top10,        area: CF, title: "top10 rank/percent/bottom",                          milestone: M1, fs: FS-04, fixtures: [CF/open-5-top10-percent-rounding] }
 
   # --- CHT (FS-05) ---

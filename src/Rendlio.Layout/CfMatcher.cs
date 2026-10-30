@@ -10,11 +10,12 @@ namespace Rendlio.Layout;
 /// FS-04 §5's disposition put every computed operand behind M4's recalc adapter. An
 /// <c>expression</c> rule is detected, reported (W2502) and never matched, which is why it also
 /// never truncates a cell's candidate list.</para>
-/// <para><b>What this child owns and what it declines.</b> §5.1's <c>cellIs</c> and §5.3's four
-/// blank/error types are implemented; the three visual kinds are dispatched on §5's own numeric
-/// predicate (see <see cref="MatchesVisual"/>); every remaining type belongs to a sibling of the
-/// FS-04 front and throws, naming it. The throws are unreachable in production until the §7
-/// pipeline child wires a live conversion, because that child depends on every matcher.</para>
+/// <para><b>What this child owns and what it declines.</b> §5.1's <c>cellIs</c>, §5.3's four
+/// blank/error types and §5.7's ten <c>timePeriod</c> windows are implemented; the three visual
+/// kinds are dispatched on §5's own numeric predicate (see <see cref="MatchesVisual"/>); every
+/// remaining type belongs to a sibling of the FS-04 front and throws, naming it. The throws are
+/// unreachable in production until the §7 pipeline child wires a live conversion, because that
+/// child depends on every matcher.</para>
 /// <para><b>Why the address and the sheet's values are parameters.</b> §5.1 is the one section
 /// whose answer is not a function of the rule and the cell's own value alone: a cell-reference
 /// operand is shifted by the evaluated cell's Δ from the rule's anchor and then read off the grid.
@@ -28,17 +29,28 @@ internal static class CfMatcher
     /// <param name="value">The cell's cached value — the anchor cell's, for a merged region (§3).</param>
     /// <param name="cell">The evaluated cell C, which §5.1 measures its Δ from.</param>
     /// <param name="values">The sheet's cached values, for §5.1's cell-reference operands.</param>
+    /// <param name="context">
+    /// The run's reference date and date system, which §5.7 evaluates a <c>timePeriod</c> rule
+    /// against. Required for every rule rather than only that one, because which rules a sheet
+    /// carries is not a fact the call site should have to inspect before it can ask.
+    /// </param>
     /// <returns>Whether it matches.</returns>
     /// <exception cref="ArgumentNullException">Any argument is null.</exception>
     /// <exception cref="NotSupportedException">
     /// The rule's type belongs to a sibling of the FS-04 front that has not landed. The message
     /// names the section that owns it.
     /// </exception>
-    internal static bool Matches(CfRule rule, CellValue value, CellRef cell, CfSheetValues values)
+    internal static bool Matches(
+        CfRule rule,
+        CellValue value,
+        CellRef cell,
+        CfSheetValues values,
+        CfEvaluationContext context)
     {
         ArgumentNullException.ThrowIfNull(rule);
         ArgumentNullException.ThrowIfNull(value);
         ArgumentNullException.ThrowIfNull(values);
+        ArgumentNullException.ThrowIfNull(context);
 
         return rule.Type switch
         {
@@ -54,6 +66,12 @@ internal static class CfMatcher
             CfRuleType.NotContainsBlanks => !IsBlank(value),
             CfRuleType.ContainsErrors => IsError(value),
             CfRuleType.NotContainsErrors => !IsError(value),
+
+            // §5.7, this child's: the ten windows of its table, anchored at the run's reference
+            // date. The rule is *always* reported approximated with W2503 whatever it answers here
+            // — that happens once, when the sheet's rules are collected (CfRuleCollection), for the
+            // same reason W2504 does: it is a fact about the rule and not about a cell.
+            CfRuleType.TimePeriod => CfTimePeriod.Matches(rule.TimePeriod, value, context),
 
             // §5: "expression = M4 (unsupported + W2502 at M1, still detected and reported)". The
             // rule stays in the sheet's sorted list and never matches, so it can neither claim a
@@ -73,7 +91,6 @@ internal static class CfMatcher
                 throw NotLanded(rule.Type, "§5.4 (duplicateValues/uniqueValues)"),
             CfRuleType.Top10 => throw NotLanded(rule.Type, "§5.5 (top10)"),
             CfRuleType.AboveAverage => throw NotLanded(rule.Type, "§5.6 (aboveAverage)"),
-            CfRuleType.TimePeriod => throw NotLanded(rule.Type, "§5.7 (timePeriod)"),
             _ => throw new ArgumentOutOfRangeException(nameof(rule), rule.Type, "Not an FS-04 §5 rule type."),
         };
     }

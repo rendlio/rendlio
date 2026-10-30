@@ -80,7 +80,8 @@ public sealed class CfMergedCellIsTests
                 ConditionalFormattingExtensions = [],
             },
             run.Styles,
-            new ReportBuilder(CfWarnings.Messages));
+            new ReportBuilder(CfWarnings.Messages),
+            CfRun.Context);
     }
 
     /// <summary>

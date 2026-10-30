@@ -28,6 +28,7 @@ public sealed class Fs04FixtureWiringTests
     [InlineData(CfFixtureNames.CellIsOperators)]
     [InlineData(CfFixtureNames.CellIsCellRef)]
     [InlineData(CfFixtureNames.CellIsMixedTypes)]
+    [InlineData(CfFixtureNames.TimePeriod)]
     public void Each_fixture_is_a_directory_with_an_input_and_a_README(string fixture)
     {
         // FS-00 §11's layout. The README is where a fixture's intent and its Excel verdict are
@@ -66,6 +67,7 @@ public sealed class Fs04FixtureWiringTests
     [InlineData(Features.F_CF_Cellis, CfFixtureNames.CellIsCellRef)]
     [InlineData(Features.F_CF_Cellis, CfFixtureNames.CellIsMixedTypes)]
     [InlineData(Features.F_CF_CellisExpr, CfFixtureNames.CellIsOperators)]
+    [InlineData(Features.F_CF_TimePeriod, CfFixtureNames.TimePeriod)]
     public void The_registry_entry_that_owns_a_fixture_lists_it(string featureId, string fixture)
     {
         // REG006 only asks that *some* entry list a fixture, so a fixture attached to the wrong
@@ -87,6 +89,7 @@ public sealed class Fs04FixtureWiringTests
     [InlineData(CfFixtureNames.CellIsOperators)]
     [InlineData(CfFixtureNames.CellIsCellRef)]
     [InlineData(CfFixtureNames.CellIsMixedTypes)]
+    [InlineData(CfFixtureNames.TimePeriod)]
     public void FS_04s_own_Fixtures_table_names_each_one(string fixture)
     {
         // The FS is the requirement, and its Fixtures table is where a reader looks for what a
@@ -214,6 +217,24 @@ public sealed class Fs04FixtureWiringTests
         // which is the "never guess Excel behaviour" rule in its quietest form.
         OpenRow(15).ShouldContain("spec/icons/cf-icons.json", Case.Sensitive);
         OpenRow(15).ShouldContain("clean room", Case.Sensitive);
+    }
+
+    [Fact]
+    public void FS_04s_open_decision_16_records_what_5_7_states_no_rule_for()
+    {
+        // §5.7's table is keyed on a `d` and on a `@timePeriod`, and three shapes reach the matcher
+        // with neither of those: FS-01 §4.4's InvalidDate, its two dates the Gregorian calendar does
+        // not have, and a rule stating no window. CfTimePeriod implements the documented fallback —
+        // no match — and this row is what says so out loud rather than leaving the matcher quietly
+        // answering an open question.
+        string row = OpenRow(16);
+
+        row.ShouldContain("CfTimePeriod", Case.Sensitive);
+        row.ShouldContain("InvalidDate", Case.Sensitive);
+        foreach (string shape in new[] { "(a)", "(b)", "(c)" })
+        {
+            row.ShouldContain(shape, Case.Sensitive);
+        }
     }
 
     [Fact]
