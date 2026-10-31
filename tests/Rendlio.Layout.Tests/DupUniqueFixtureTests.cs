@@ -155,6 +155,43 @@ public sealed class DupUniqueFixtureTests
     }
 
     [Fact]
+    public void The_file_declines_nothing_and_lands_at_FS_09_4s_success_verdict()
+    {
+        // The control for the text fixture's `unsupported-content`: §5.4 is implemented whole, so a
+        // workbook that exercises it owes `rendered` occurrences and nothing else — no warning, no
+        // unsupported, exit 0. Without this row, "the text fixture reaches exit 2" would not
+        // distinguish a module that declines an absent needle from one that declines a whole
+        // section, because every CF run would land at 2.
+        ConversionResult result = Run().Report.Result;
+
+        result.Status.ShouldBe(ReportStatus.Success);
+        result.ExitCode.ShouldBe(0);
+    }
+
+    [Fact]
+    public void One_evaluator_answers_the_scope_the_same_from_every_thread()
+    {
+        // §5.4's counts are published through a Lazy precisely so that "however many threads share
+        // an evaluator" (CfDuplicateKeys' own remark) is a claim and not a hope: the index is built
+        // on the FIRST cell that asks, so that ask is a write every later reader depends on. A map
+        // published unsafely — or a Lazy narrowed to LazyThreadSafetyMode.None, which is a one-word
+        // edit — hands some thread a half-built dictionary, and the cell it was asking about comes
+        // back unique. Every thread starts on an evaluator whose index has not been built yet,
+        // which is the only window in which that can happen.
+        string[] scope = [.. Scope()];
+        IReadOnlyList<int>[] expected = [.. scope.Select(Run().MatchedPriorities)];
+
+        CfRunResult shared = Run();
+        var concurrent = new IReadOnlyList<int>[scope.Length];
+        Parallel.For(0, scope.Length, index => concurrent[index] = shared.MatchedPriorities(scope[index]));
+
+        for (int index = 0; index < scope.Length; index++)
+        {
+            concurrent[index].ShouldBe(expected[index], customMessage: scope[index]);
+        }
+    }
+
+    [Fact]
     public void The_same_sheet_evaluates_the_same_way_twice()
     {
         // FS-00 §3 R4, and it is not a formality here: §5.4's counts are built lazily on the first

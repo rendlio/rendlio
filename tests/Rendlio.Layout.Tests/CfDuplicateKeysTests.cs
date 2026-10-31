@@ -1,3 +1,4 @@
+using System.Globalization;
 using Rendlio.Model;
 
 namespace Rendlio.Layout.Tests;
@@ -71,6 +72,56 @@ public sealed class CfDuplicateKeysTests
     public void The_number_key_is_G15_in_the_invariant_culture(double value, string key) =>
         CfDuplicateKeys.KeyOf(new CellValue.Number(value)).ShouldBe(key);
 
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("tr-TR")]
+    public void The_number_key_never_reads_the_current_culture(string culture)
+    {
+        // §5.4 pins the conversion to the invariant culture, and this is the call site where a
+        // miss would hide longest: a key taken under a decimal comma still groups 0.1+0.2 with 0.3,
+        // so every assertion about duplicate detection would keep passing while the key itself had
+        // become a fact about the host. FS-00 §3 R4 is about the key as much as about the verdict.
+        CultureInfo previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo(culture);
+
+            // The control: taken the obvious way, G15 really does move under this host.
+            (0.1 + 0.2).ToString("G15", CultureInfo.CurrentCulture).ShouldBe("0,3");
+
+            CfDuplicateKeys.KeyOf(new CellValue.Number(0.1 + 0.2)).ShouldBe("N:0.3");
+            CfDuplicateKeys.KeyOf(new CellValue.Number(-1234.5)).ShouldBe("N:-1234.5");
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
+    }
+
+    [Fact]
+    public void A_cell_the_union_covers_twice_is_counted_once()
+    {
+        // §5.4's scope is the rule's range UNION, and `@sqref` is a space-separated list that may
+        // overlap — `"A1:A8 A1:A4"` is a shape a producer can write and Excel does not normalise.
+        // Counting per range instead of per cell doubles every cell of the overlap, which turns
+        // `uniqueValues` OFF for a cell that is genuinely alone and `duplicateValues` ON for it:
+        // the opposite answer on both types, from a file that is not malformed. No fixture cell can
+        // show this — the committed workbook's two ranges are disjoint — so it is pinned here.
+        Sheet sheet = CfRun.Of(CfFixtureNames.DupUnique).Sheet;
+        var disjoint = new CfDuplicateKeys(sheet, [Range("A1", "A8")]);
+        var overlapping = new CfDuplicateKeys(
+            sheet,
+            [Range("A1", "A8"), Range("A1", "A4"), Range("A2", "A3")]);
+
+        // A1 holds `alpha` and lies in two of the three ranges; A2 holds the number 1 and lies in
+        // all three. A per-range count would answer 2 and 3.
+        disjoint.CountOf(Text("alpha")).ShouldBe(1);
+        overlapping.CountOf(Text("alpha")).ShouldBe(1);
+
+        disjoint.CountOf(new CellValue.Number(1)).ShouldBe(1);
+        overlapping.CountOf(new CellValue.Number(1)).ShouldBe(1);
+    }
+
     [Fact]
     public void Null_arguments_are_refused()
     {
@@ -78,7 +129,11 @@ public sealed class CfDuplicateKeysTests
         Should.Throw<ArgumentNullException>(static () => new CfDuplicateKeys(null!, []));
         Should.Throw<ArgumentNullException>(static () =>
             new CfDuplicateKeys(CfRun.Of(CfFixtureNames.DupUnique).Sheet, null!));
+        Should.Throw<ArgumentNullException>(static () =>
+            new CfDuplicateKeys(CfRun.Of(CfFixtureNames.DupUnique).Sheet, []).CountOf(null!));
     }
+
+    private static CellRange Range(string from, string to) => new(A1.Parse(from), A1.Parse(to));
 
     private static CellValue.Text Text(string text) => new(RichText.Plain(text));
 }

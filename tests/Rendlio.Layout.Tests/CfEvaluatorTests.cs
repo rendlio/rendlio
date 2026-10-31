@@ -135,25 +135,26 @@ public sealed class CfEvaluatorTests
         // comma, tr-TR changes what a culture-sensitive Equals does to `dataBar` and `iconSet`, and
         // ar-SA can select Arabic-Indic digits — all three would show up in this description.
         //
-        // The three fixtures, not one. FS-04 §5.1's cellIs comparisons are where a culture has the
-        // most to move: tr-TR's dotted and dotless i against the text operands of CF/cellis-operators,
-        // and de-DE's decimal comma against the number operands and blank coercions of
-        // CF/cellis-mixed-types. Both go through CfTextFold's ordinal fold and invariant parsing,
-        // and that is the claim this sweep is for.
-        string[] fixtures =
-        [
-            CfFixtureNames.PriorityStop,
-            CfFixtureNames.CellIsOperators,
-            CfFixtureNames.CellIsMixedTypes,
-        ];
-        string[] invariant = [.. fixtures.Select(static fixture => Describe(CfRun.Of(fixture)))];
+        // Every fixture, not a chosen few — CfFixtureNames.All is a superset of the three a
+        // culture has the most to move. §5.1's cellIs comparisons are two of them: tr-TR's dotted
+        // and dotless i against the text operands of CF/cellis-operators, and de-DE's decimal comma
+        // against the number operands and blank coercions of CF/cellis-mixed-types. §5.2 turns a
+        // number into the characters a needle is compared against and §5.4 keys duplicate detection
+        // on `G15`, so the text and duplicate workbooks are where a decimal comma finally has
+        // somewhere to land. All of it goes through CfTextFold's ordinal fold and invariant
+        // parsing, and that is the claim this sweep is for.
+        var invariant = CfFixtureNames.All.ToDictionary(
+            static fixture => fixture,
+            static fixture => Describe(CfRun.Of(fixture)),
+            StringComparer.Ordinal);
+
         CultureInfo previous = CultureInfo.CurrentCulture;
         try
         {
             CultureInfo.CurrentCulture = new CultureInfo(culture);
-            for (int index = 0; index < fixtures.Length; index++)
+            foreach (string fixture in CfFixtureNames.All)
             {
-                Describe(CfRun.Of(fixtures[index])).ShouldBe(invariant[index], fixtures[index]);
+                Describe(CfRun.Of(fixture)).ShouldBe(invariant[fixture], fixture);
             }
         }
         finally

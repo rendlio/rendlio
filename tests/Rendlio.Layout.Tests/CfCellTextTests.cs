@@ -1,3 +1,4 @@
+using System.Globalization;
 using Rendlio.Model;
 using Rendlio.NumberFormats;
 using EngineValue = Rendlio.NumberFormats.CellValue;
@@ -152,6 +153,56 @@ public sealed class CfCellTextTests
             .Segments.ShouldBe([new OutText("2024,5")]);
 
         new CfCellText().Of(new ModelValue.Number(2024.5)).ShouldBe("2024.5");
+    }
+
+    [Theory]
+    [InlineData(1234567, "1234567")]
+    [InlineData(-1234567.5, "-1234567.5")]
+    [InlineData(1000, "1000")]
+    public void The_General_derivation_never_groups_a_number(double value, string expected)
+    {
+        // The claim the culture constant rests on — "only CultureSpec.DecimalSep can reach a
+        // General rendering", so the group separator that culture carries is unreachable. Asserted
+        // rather than assumed, because the separator is genuinely THERE: this culture takes EnUs'
+        // arrays whole so a future caller compiling some other code with it gets a well-formed one,
+        // and a General that grouped would write `1,234,567`. Every `containsText ","` rule in a
+        // file would then start matching every large number in it, which is a match §5.2 does not
+        // license and no fixture cell would show.
+        CfCellText.Culture.GroupSep.ShouldNotBeNullOrEmpty();
+
+        new CfCellText().Of(new ModelValue.Number(value)).ShouldBe(expected);
+    }
+
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("tr-TR")]
+    public void The_derivation_never_reads_the_current_culture(string culture)
+    {
+        // §5.2's "invariant locale" is a property of the derivation, not of the host it runs on.
+        // FS-02 §1 says the engine reads no ambient state and this is the call site that would
+        // notice first if it did: a decimal comma changes the characters a needle is compared
+        // against, so the same workbook would match differently on a German desktop and on an
+        // American one — the exact failure FS-00 §3 R4 exists to rule out.
+        CultureInfo previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo(culture);
+
+            // The control, in the same block: taken the obvious way the number really does move
+            // under this host, so the three assertions below are a claim rather than something the
+            // runtime makes true for free. (Under InvariantGlobalization it would not move at all,
+            // which is why this project opts out — see Rendlio.Layout.Tests.csproj.)
+            2024.5.ToString(CultureInfo.CurrentCulture).ShouldBe("2024,5");
+
+            var text = new CfCellText();
+            text.Of(new ModelValue.Number(2024.5)).ShouldBe("2024.5");
+            text.Of(new ModelValue.Number(1234567)).ShouldBe("1234567");
+            text.Of(new ModelValue.Boolean(true)).ShouldBe("TRUE");
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
     }
 
     [Fact]
