@@ -24,6 +24,8 @@ public sealed class Fs04FixtureWiringTests
     [Theory]
     [InlineData(CfFixtureNames.PriorityStop)]
     [InlineData(CfFixtureNames.BlanksErrors)]
+    [InlineData(CfFixtureNames.TextRules)]
+    [InlineData(CfFixtureNames.DupUnique)]
     [InlineData(CfFixtureNames.ExpressionDetect)]
     [InlineData(CfFixtureNames.PivotDetect)]
     [InlineData(CfFixtureNames.CellIsOperators)]
@@ -61,6 +63,8 @@ public sealed class Fs04FixtureWiringTests
     [Theory]
     [InlineData(Features.F_CF_Blanks, CfFixtureNames.BlanksErrors)]
     [InlineData(Features.F_CF_Errors, CfFixtureNames.BlanksErrors)]
+    [InlineData(Features.F_CF_TextMatch, CfFixtureNames.TextRules)]
+    [InlineData(Features.F_CF_DupUnique, CfFixtureNames.DupUnique)]
     [InlineData(Features.F_CF_Expression, CfFixtureNames.ExpressionDetect)]
     [InlineData(Features.F_CF_Pivot, CfFixtureNames.PivotDetect)]
     [InlineData(Features.F_CF_Dxf, CfFixtureNames.PriorityStop)]
@@ -85,6 +89,8 @@ public sealed class Fs04FixtureWiringTests
     [Theory]
     [InlineData(CfFixtureNames.PriorityStop)]
     [InlineData(CfFixtureNames.BlanksErrors)]
+    [InlineData(CfFixtureNames.TextRules)]
+    [InlineData(CfFixtureNames.DupUnique)]
     [InlineData(CfFixtureNames.ExpressionDetect)]
     [InlineData(CfFixtureNames.PivotDetect)]
     [InlineData(CfFixtureNames.CellIsOperators)]
@@ -373,7 +379,40 @@ public sealed class Fs04FixtureWiringTests
         ];
 
         ids.ShouldBeUnique();
-        ids.Length.ShouldBe(22);
+        ids.Length.ShouldBe(23);
+    }
+
+    [Fact]
+    public void FS_04s_open_decision_for_an_absent_text_attribute_records_it()
+    {
+        // §5.2 says T = @text and what an EMPTY T does, and says nothing about an absent one. The
+        // code refuses such a rule outright (CfMatcher.MatchesText) and reports it unsupported,
+        // which is a documented fallback only while this row is here to document it — a row that
+        // quietly disappeared would leave a refusal with no question attached to it. The row also
+        // names the fixture that carries the shape, which is what makes it answerable by opening a
+        // committed workbook rather than by authoring one.
+        //
+        // Found by the marker its own text carries rather than by its number, using the helper
+        // §5.7 landed for the same job. Open-decision ids are picked by appending "the next
+        // number", so this row has been renumbered six times by siblings reaching `main` first —
+        // 13, 15, 16, 17, 21, and now 23 — and every one of those was a chance to leave an
+        // assertion addressing whichever row took the old id. OpenRowNumberNaming carries the
+        // duplicate guard too: it requires exactly one row to name the marker.
+        int number = OpenRowNumberNaming("MatchesText");
+        string row = Array.Find(
+                LayoutRepoPaths.Doc(Fs04).Split('\n'),
+                line => line.StartsWith($"| {number} |", StringComparison.Ordinal))
+            ?? throw new InvalidOperationException($"FS-04 has no open-decision row {number}.");
+
+        row.ShouldContain("not applied", Case.Sensitive);
+        row.ShouldContain(CfFixtureNames.TextRules, Case.Sensitive);
+
+        // One row, not two. Two branches off one base both choose the same id and git merges both
+        // rows with no conflict — and an assertion addressing a row BY id would then read whichever
+        // copy came first.
+        LayoutRepoPaths.Doc(Fs04).Split('\n')
+            .Count(line => line.StartsWith($"| {number} |", StringComparison.Ordinal))
+            .ShouldBe(1);
     }
 
     /// <summary>The number of the open-decisions row whose text names a marker.</summary>
