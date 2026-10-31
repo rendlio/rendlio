@@ -123,6 +123,44 @@ public sealed class CfDuplicateKeysTests
     }
 
     [Fact]
+    public void A_hidden_row_is_counted_exactly_as_a_visible_one()
+    {
+        // §5.4's scope sentence ends "hidden cells included", and §3 says the same of what a hidden
+        // row carries. The scan consults `Row.Hidden` nowhere, and that IS the rule — pinned here
+        // because skipping hidden rows reads as an obvious optimisation of a whole-sheet walk, and
+        // taking it would change which cells a rule highlights on any workbook that has one: a
+        // value whose only partner sits on a hidden row stops being a duplicate and comes back
+        // unique, the opposite answer on both of §5.4's types, from a file that is not malformed.
+        // No committed workbook can show it — the fixture states no hidden row, which is asserted
+        // so that the sheet built below is a real change from the one beside it.
+        Sheet visible = CfRun.Of(CfFixtureNames.DupUnique).Sheet;
+        visible.Rows.ShouldAllBe(row => !row.Hidden);
+
+        Sheet hidden = visible with
+        {
+            Rows = [.. visible.Rows.Select(static row => row with { Hidden = true })],
+        };
+
+        hidden.Rows.ShouldAllBe(row => row.Hidden);
+        hidden.Rows.Count.ShouldBe(visible.Rows.Count);
+
+        // The union the fixture's own duplicateValues rule states.
+        CellRange[] union = [Range("A1", "A8"), Range("C1", "C4")];
+        var shown = new CfDuplicateKeys(visible, union);
+        var concealed = new CfDuplicateKeys(hidden, union);
+
+        // The anchor: `alpha` at A1 pairs with `ALPHA` at C1 across the union, so the comparison
+        // below runs over a scope that holds a duplicate rather than over two columns of zeroes.
+        shown.CountOf(Text("alpha")).ShouldBe(2);
+
+        foreach (Cell cell in visible.Rows.SelectMany(static row => row.Cells))
+        {
+            concealed.CountOf(cell.Value)
+                .ShouldBe(shown.CountOf(cell.Value), customMessage: cell.Ref.ToString());
+        }
+    }
+
+    [Fact]
     public void Null_arguments_are_refused()
     {
         Should.Throw<ArgumentNullException>(static () => CfDuplicateKeys.KeyOf(null!));
