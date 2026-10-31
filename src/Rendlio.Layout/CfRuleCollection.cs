@@ -13,7 +13,14 @@ namespace Rendlio.Layout;
 /// formatting", already reported as W2504. One null for both, because a rule that claims no dxf
 /// and a rule whose dxf is missing claim exactly the same set of facets: none.
 /// </param>
-internal sealed record CfCompiledRule(CfRule Rule, DxfRecord? Dxf);
+/// <param name="Duplicates">
+/// §5.4's key counts over this rule's own range union, or <see langword="null"/> for every rule
+/// type that does not ask for them. Non-null for exactly <see cref="CfRuleType.DuplicateValues"/>
+/// and <see cref="CfRuleType.UniqueValues"/> — §5.4's scope is per rule, so the counts cannot be
+/// shared, and the scan behind them is <see cref="CfDuplicateKeys">lazy</see>, so a rule whose
+/// range covers no rendered cell never pays for it.
+/// </param>
+internal sealed record CfCompiledRule(CfRule Rule, DxfRecord? Dxf, CfDuplicateKeys? Duplicates);
 
 /// <summary>
 /// FS-04 §3 steps 1 and 2: every <c>cfRule</c> of the sheet in one list, sorted by priority — plus
@@ -29,6 +36,11 @@ internal static class CfRuleCollection
     internal const string PivotDetail =
         "pivot-table conditional formatting (conditionalFormatting/@pivot) is out of scope until M6 "
         + "(FS-04 §Scope); the block's rules are skipped";
+
+    /// <summary>FS-09 §3 detail for a text rule that states no <c>@text</c> at all.</summary>
+    internal const string NeedleAbsentDetail =
+        "a text conditional-format rule states no @text, and FS-04 §5.2 defines the needle as that "
+        + "attribute (OPEN-23); the rule is not applied";
 
     /// <summary>
     /// FS-09 §3 detail for a <c>timePeriod</c> rule — §5.7's deviation, named at the moment it is
@@ -112,7 +124,10 @@ internal static class CfRuleCollection
         [
             .. merged
                 .OrderBy(static rule => rule.Priority)
-                .Select(rule => new CfCompiledRule(rule, ResolveDxf(rule, styles, sheet.Name, report))),
+                .Select(rule => new CfCompiledRule(
+                    rule,
+                    ResolveDxf(rule, styles, sheet.Name, report),
+                    DuplicateKeys(rule, sheet))),
         ];
 
         // Reported after the sort so the accumulator sees the rules in the order the module will
@@ -125,6 +140,20 @@ internal static class CfRuleCollection
 
         return sorted;
     }
+
+    /// <summary>
+    /// §5.4's key index for a rule, for the two types that read one and nothing else.
+    /// </summary>
+    /// <remarks>
+    /// Constructed here rather than at the first cell because the scope is the rule's, and decided
+    /// on the rule's type because that is what <see cref="CfMatcher"/> dispatches on — the two are
+    /// the same test written once each, which is why the matcher treats a missing index as a
+    /// contradiction rather than as "no duplicates".
+    /// </remarks>
+    private static CfDuplicateKeys? DuplicateKeys(CfRule rule, Sheet sheet) =>
+        rule.Type is CfRuleType.DuplicateValues or CfRuleType.UniqueValues
+            ? new CfDuplicateKeys(sheet, rule.Ranges)
+            : null;
 
     /// <summary>
     /// §3 step 6: a <c>@dxfId</c> that addresses no record leaves the rule evaluated and applying
@@ -179,18 +208,32 @@ internal static class CfRuleCollection
     }
 
     /// <summary>
-    /// The rule kinds FS-04 reports from the rule's own type. Reported here rather than per
-    /// matching cell, because the type is what decides them — and because a rule whose range covers
-    /// no rendered cell must still be reported (FS-00 §7: "silence is a defect").
+    /// What FS-09 owes the report about a rule on the strength of its type alone: the rules
+    /// FS-04 refuses on their own account, and the kinds it renders faithfully. Reported here
+    /// rather than per matching cell, because what makes a rule unsupported is a fact about the
+    /// rule — and because a rule whose range covers no rendered cell must still be reported
+    /// (FS-00 §7: "silence is a defect").
     /// </summary>
     /// <remarks>
-    /// Three kinds, and each is once per rule. An <c>expression</c> rule is <em>not applied</em>
-    /// and says so; §5.1's two whole-rule refusals are settled from the rule alone (see
-    /// <see cref="ReportCellIsRule"/>); a <c>timePeriod</c> rule <em>is</em> applied and is
-    /// approximated whatever it matches, because §5.7 makes the answer depend on a date that is not
-    /// in the file. §5.7's own cadence for W2503 is "every timePeriod rule" — so a rule matching
-    /// nothing is reported, a rule matching ten thousand cells is reported once, and the feature's
-    /// occurrence count is the number of rules rather than the number of highlights.
+    /// <para><b>Once per rule, not once per matching cell.</b> The rule's own type is what decides
+    /// its status, so the occurrence count is the number of <em>rules</em> in the file — the cadence
+    /// §3 step 6 and W2503 already use. It is also why a rule whose range covers no rendered cell is
+    /// still reported: FS-00 §7 makes silence a defect, and a rule that ran and matched nothing is
+    /// not the same fact as a rule that was never looked at.</para>
+    /// <para><b>Only the types a landed child of the FS-04 front implements appear here.</b> A type
+    /// whose §5 section has not landed records nothing, because this module cannot yet claim it is
+    /// rendered — <see cref="CfMatcher.Matches"/> throws for those rather than answering, so no
+    /// conversion reaches them. Each sibling adds its own arm as it lands.</para>
+    /// <para><b>Applied and approximated is a third answer, not a second.</b> An <c>expression</c>
+    /// rule is <em>not applied</em> and says so; §5.1's two whole-rule refusals are settled from the
+    /// rule alone (see <see cref="ReportCellIsRule"/>); §5.2's needle-less rule is refused on the
+    /// same footing (see <see cref="ReportTextRule"/>); but a <c>timePeriod</c> rule <em>is</em>
+    /// applied and is approximated whatever it matches, because §5.7 makes the answer depend on a
+    /// date that is not in the file.</para>
+    /// <para><b>The <c>rendered</c> entries carry no detail</b> (FS-09 §3): a detail says which
+    /// documented deviation applies, and there is none — the rule is rendered per FS-04 §5.2 or
+    /// §5.4. They also appear in <c>diagnose</c> mode only, which is that section's reporting rule
+    /// and not this call site's business.</para>
     /// </remarks>
     private static void ReportPerRule(
         string sheetName,
@@ -208,6 +251,17 @@ internal static class CfRuleCollection
                 ReportCellIsRule(sheetName, rule, report);
                 break;
 
+            case CfRuleType.ContainsText
+                or CfRuleType.NotContainsText
+                or CfRuleType.BeginsWith
+                or CfRuleType.EndsWith:
+                ReportTextRule(sheetName, rule, report);
+                break;
+
+            case CfRuleType.DuplicateValues or CfRuleType.UniqueValues:
+                ReportDupUniqueRule(sheetName, rule, report);
+                break;
+
             case CfRuleType.TimePeriod:
                 ReportTimePeriodRule(sheetName, rule, report, context);
                 break;
@@ -223,6 +277,35 @@ internal static class CfRuleCollection
         ReportLocation location = CfRanges.Locate(sheetName, rule.Ranges);
         CfWarnings.Warn(report, CfWarnings.ExpressionNeedsRecalc, [], location);
         report.Add(Features.F_CF_Expression, FeatureStatus.Unsupported, location, ExpressionDetail);
+    }
+
+    /// <summary>§5.2's four text types, rendered unless the rule states no needle.</summary>
+    /// <remarks>
+    /// §5.2's four types. Rendered per that section — unless the rule states no @text at all,
+    /// which §5.2 gives no rule for and OPEN-23 refuses: that rule is present in the file and
+    /// not applied, which is what FS-09 §3 calls `unsupported`, and reporting it `rendered`
+    /// because of its type would be this module saying it had honoured a rule it had declined.
+    /// The needle is a fact about the rule, so the split belongs here with the rest of what §3
+    /// decides before any cell is looked at.
+    /// </remarks>
+    private static void ReportTextRule(string sheetName, CfRule rule, ReportBuilder report)
+    {
+        ReportLocation location = CfRanges.Locate(sheetName, rule.Ranges);
+
+        if (rule.Text is null)
+        {
+            report.Add(Features.F_CF_TextMatch, FeatureStatus.Unsupported, location, NeedleAbsentDetail);
+            return;
+        }
+
+        report.Add(Features.F_CF_TextMatch, FeatureStatus.Rendered, location);
+    }
+
+    /// <summary>§5.4's two duplicate types, rendered on the strength of the type alone.</summary>
+    private static void ReportDupUniqueRule(string sheetName, CfRule rule, ReportBuilder report)
+    {
+        ReportLocation location = CfRanges.Locate(sheetName, rule.Ranges);
+        report.Add(Features.F_CF_DupUnique, FeatureStatus.Rendered, location);
     }
 
     /// <summary>

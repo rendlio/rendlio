@@ -57,6 +57,24 @@ internal static class CfFixtures
     /// <summary>The sheet name <see cref="BlanksErrors"/> declares.</summary>
     internal const string BlanksErrorsSheet = "Cells";
 
+    /// <summary>
+    /// FS-04 §5.2 — the four text rule types: the case fold, the needle positions, the empty needle,
+    /// and the cell text every value class derives, numbers through the General format.
+    /// </summary>
+    internal const string TextRules = "CF/text-rules";
+
+    /// <summary>The sheet name <see cref="TextRules"/> declares.</summary>
+    internal const string TextRulesSheet = "Text";
+
+    /// <summary>
+    /// FS-04 §5.4 — <c>duplicateValues</c>/<c>uniqueValues</c> over a two-range union, with the
+    /// text-versus-number keying and the 15-significant-digit numeric equality.
+    /// </summary>
+    internal const string DupUnique = "CF/dup-unique";
+
+    /// <summary>The sheet name <see cref="DupUnique"/> declares.</summary>
+    internal const string DupUniqueSheet = "Dups";
+
     /// <summary>FS-04 §5 — an <c>expression</c> rule, detected and reported rather than evaluated.</summary>
     internal const string ExpressionDetect = "CF/expression-detect";
 
@@ -165,6 +183,8 @@ internal static class CfFixtures
         DataBarClassicDefaults,
         PriorityStop,
         BlanksErrors,
+        TextRules,
+        DupUnique,
         ExpressionDetect,
         PivotDetect,
         CellIsOperators,
@@ -203,6 +223,8 @@ internal static class CfFixtures
         DataBarClassicDefaults => BuildDataBarClassicDefaults(),
         PriorityStop => BuildPriorityStop(),
         BlanksErrors => BuildBlanksErrors(),
+        TextRules => BuildTextRules(),
+        DupUnique => BuildDupUnique(),
         ExpressionDetect => BuildExpressionDetect(),
         PivotDetect => BuildPivotDetect(),
         CellIsOperators => BuildCellIsOperators(),
@@ -355,13 +377,40 @@ internal static class CfFixtures
     }
 
     /// <summary>
-    /// The smallest <c>styles.xml</c> desktop Excel accepts without repairing: one font, the two
-    /// fills its writer always emits (<c>none</c> then <c>gray125</c>), one border, and the
-    /// <c>Normal</c> style at <c>xfId</c> 0. No colour here is referenced by anything — the bars'
-    /// fill is stated on the rules as <c>@rgb</c>, so the package needs no theme part and the
-    /// readings cannot depend on theme resolution.
+    /// <see cref="Styles"/> with the one General <c>cellXf</c> six of these seven fixtures need. No
+    /// colour in it is referenced by anything — the bars' fill is stated on the rules as
+    /// <c>@rgb</c>, so the package needs no theme part and the readings cannot depend on theme
+    /// resolution.
     /// </summary>
-    private static string MinimalStyles(params string[] differentialFormats)
+    /// <param name="differentialFormats">The <c>dxfs</c> entries, in index order.</param>
+    /// <returns>The part's text.</returns>
+    private static string MinimalStyles(params string[] differentialFormats) =>
+        Styles([GeneralCellXf], differentialFormats);
+
+    /// <summary>The only <c>cellXf</c> most of these fixtures need: General, at index 0.</summary>
+    private const string GeneralCellXf = """<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>""";
+
+    /// <summary>
+    /// A second <c>cellXf</c>, at index 1, applying built-in <c>numFmtId</c> 14 — the short date.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="TextRules"/>'s alone, and its subject: FS-04 §5.2 derives a numeric cell's text
+    /// through <b>General</b>, not through the format the cell displays, so a date-formatted serial
+    /// is where the two readings of FS-04 Open 3 disagree. 14 is one of FS-01 §6.3's built-in ids,
+    /// so it needs no <c>numFmts</c> record of its own.
+    /// </remarks>
+    private const string ShortDateCellXf =
+        """<xf numFmtId="14" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>""";
+
+    /// <summary>
+    /// The smallest <c>styles.xml</c> desktop Excel accepts without repairing, with a chosen
+    /// <c>cellXfs</c> table: one font, the two fills its writer always emits (<c>none</c> then
+    /// <c>gray125</c>), one border, and the <c>Normal</c> style at <c>xfId</c> 0.
+    /// </summary>
+    /// <param name="cellFormats">The <c>cellXfs</c> entries, in index order.</param>
+    /// <param name="differentialFormats">The <c>dxfs</c> entries, in index order.</param>
+    /// <returns>The part's text.</returns>
+    private static string Styles(string[] cellFormats, string[] differentialFormats)
     {
         // CT_Stylesheet's sequence puts `dxfs` after `cellStyles`, which is what a desktop Excel
         // schema check enforces and Rendlio's own depth-keyed walk does not — so the order is
@@ -372,9 +421,13 @@ internal static class CfFixtures
                 CultureInfo.InvariantCulture,
                 $"""<dxfs count="{differentialFormats.Length}">{string.Concat(differentialFormats)}</dxfs>""");
 
+        string xfs = string.Create(
+            CultureInfo.InvariantCulture,
+            $"""<cellXfs count="{cellFormats.Length}">{string.Concat(cellFormats)}</cellXfs>""");
+
         return string.Create(
             CultureInfo.InvariantCulture,
-            $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="{Main}"><fonts count="1"><font><sz val="11"/><name val="Calibri"/><family val="2"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>{dxfs}</styleSheet>""");
+            $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="{Main}"><fonts count="1"><font><sz val="11"/><name val="Calibri"/><family val="2"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>{xfs}<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>{dxfs}</styleSheet>""");
     }
 
     /// <summary>
@@ -571,6 +624,239 @@ internal static class CfFixtures
     /// </summary>
     internal static IReadOnlyList<string> ErrorLiterals =>
         ["#DIV/0!", "#N/A", "#NAME?", "#NULL!", "#NUM!", "#REF!", "#VALUE!", "#SPILL!", "#CALC!"];
+
+    /// <summary>The needle the <see cref="TextRules"/> column-A block states, as <c>@text</c>.</summary>
+    /// <remarks>
+    /// Two characters, and chosen so that every value class §5.2 names can reach a verdict on it:
+    /// <c>FALSE</c> holds it and <c>TRUE</c> does not, <c>#VALUE!</c> holds it and <c>#DIV/0!</c>
+    /// does not. A needle only text cells could match would leave the Boolean and Error rows of
+    /// §5.2's table asserted by a set of cells that all answer "no".
+    /// </remarks>
+    internal const string TextNeedle = "AL";
+
+    /// <summary>The needle <see cref="TextRules"/>' column-B block states — FS-04 Open 3's own.</summary>
+    internal const string YearNeedle = "2024";
+
+    /// <summary>
+    /// The needle <see cref="TextRules"/>' second column-B rule states: the decimal point.
+    /// </summary>
+    /// <remarks>
+    /// §5.2's "invariant locale" in one cell. <c>B6</c> is <c>2024.5</c>, whose General rendering
+    /// holds this needle under the invariant locale and does not under any comma-decimal culture —
+    /// so a derivation that reached for the render culture stops matching here.
+    /// </remarks>
+    internal const string DecimalNeedle = "4.5";
+
+    /// <summary>The serial <see cref="TextRules"/> puts under <see cref="ShortDateCellXf"/>.</summary>
+    /// <remarks>
+    /// 1 January 2024 in the 1900 date system. Its General rendering is <c>45292</c>, which does not
+    /// hold <see cref="YearNeedle"/>, while the date it displays as does — which is the whole of FS-04
+    /// Open 3's discovery task, in one cell.
+    /// </remarks>
+    internal const int DateSerial2024 = 45292;
+
+    /// <summary>
+    /// <see cref="TextRules"/> — FS-04 §5.2 in three blocks: the fold and the needle positions
+    /// (column A), the General derivation of a numeric cell (column B), and the empty needle
+    /// (column C).
+    /// </summary>
+    /// <remarks>
+    /// <para><b>A</b> states all four types at priorities 1–4 over one column and <b>none of them
+    /// carries <c>stopIfTrue</c></b>, so every cell runs the whole list and its matched set answers
+    /// all four questions at once — the same shape, and the same reason, as
+    /// <see cref="BuildBlanksErrors"/>. Its rows cover the needle at the start, at the end, in the
+    /// middle and nowhere; the same needle in the other case; and every value class §5.2's table
+    /// names, with a matching and a non-matching cell for the Boolean and Error rows so neither is
+    /// asserted only by a "no".</para>
+    /// <para><b>B</b> is the Number row on its own, because it is the row §5.2 derives rather than
+    /// reads: <c>containsText "2024"</c> over plain numeric cells, and over a serial carrying
+    /// <see cref="ShortDateCellXf"/> whose <em>display</em> holds the needle and whose General
+    /// rendering does not (Open 3). Its second rule, <c>containsText "4.5"</c>, is the invariant
+    /// locale: only <c>B6</c> can match it, and only while the decimal point is a point.</para>
+    /// <para><b>C</b> is the empty needle, which §5.2 gives a sentence of its own: all four types
+    /// again, each with <c>text=""</c>, over a blank, a text, a number and an error — so "match
+    /// every cell including Blank" and "notContainsText matches none" are both falsifiable.</para>
+    /// </remarks>
+    private static byte[] BuildTextRules()
+    {
+        var xml = new StringBuilder();
+        xml.Append(SheetOpen("A1:D13"));
+        xml.Append("<sheetData>");
+
+        // A1, C1 and D1 are absent: FS-01 §4.1 makes a cell that is not there Blank, and §5.2's
+        // Blank row — "" for S, and the cell the empty needle still has to match — is about that
+        // cell.
+        xml.Append("""<row r="1"><c r="B1"><v>2024</v></c></row>""");
+        xml.Append(
+            """<row r="2"><c r="A2" t="inlineStr"><is><t>AL</t></is></c><c r="B2"><v>20241</v></c><c r="C2" t="inlineStr"><is><t>x</t></is></c><c r="D2" t="inlineStr"><is><t>x</t></is></c></row>""");
+        xml.Append(
+            """<row r="3"><c r="A3" t="inlineStr"><is><t>al</t></is></c><c r="B3"><v>12024</v></c><c r="C3"><v>5</v></c><c r="D3"><v>5</v></c></row>""");
+        xml.Append(
+            """<row r="4"><c r="A4" t="inlineStr"><is><t>ALPHA</t></is></c><c r="B4"><v>2023</v></c><c r="C4" t="e"><v>#N/A</v></c><c r="D4" t="e"><v>#N/A</v></c></row>""");
+
+        // B5 is the Open 3 cell: a 2024 serial under the short-date cellXf. Its display holds the
+        // needle; its General rendering, 45292, does not.
+        xml.Append(
+            CultureInfo.InvariantCulture,
+            $"""<row r="5"><c r="A5" t="inlineStr"><is><t>REAL</t></is></c><c r="B5" s="1"><v>{DateSerial2024}</v></c></row>""");
+        xml.Append(
+            """<row r="6"><c r="A6" t="inlineStr"><is><t>hALo</t></is></c><c r="B6"><v>2024.5</v></c></row>""");
+        xml.Append("""<row r="7"><c r="A7" t="inlineStr"><is><t xml:space="preserve">A L</t></is></c></row>""");
+        xml.Append("""<row r="8"><c r="A8" t="inlineStr"><is><t xml:space="preserve"></t></is></c></row>""");
+        xml.Append("""<row r="9"><c r="A9"><v>12</v></c></row>""");
+        xml.Append("""<row r="10"><c r="A10" t="b"><v>0</v></c></row>""");
+        xml.Append("""<row r="11"><c r="A11" t="b"><v>1</v></c></row>""");
+        xml.Append("""<row r="12"><c r="A12" t="e"><v>#VALUE!</v></c></row>""");
+        xml.Append("""<row r="13"><c r="A13" t="e"><v>#DIV/0!</v></c></row>""");
+        xml.Append("</sheetData>");
+
+        // Block A — the four types, in §5.2's own order, one priority and one dxf each.
+        xml.Append("""<conditionalFormatting sqref="A1:A13">""");
+        xml.Append(TextRule("containsText", TextNeedle, dxfId: 0, priority: 1));
+        xml.Append(TextRule("notContainsText", TextNeedle, dxfId: 1, priority: 2));
+        xml.Append(TextRule("beginsWith", TextNeedle, dxfId: 2, priority: 3));
+        xml.Append(TextRule("endsWith", TextNeedle, dxfId: 4, priority: 4));
+        xml.Append("</conditionalFormatting>");
+
+        // Block B — the Number row: the year needle over plain serials and over the date-formatted
+        // one, then the decimal point that only the invariant locale writes.
+        xml.Append("""<conditionalFormatting sqref="B1:B6">""");
+        xml.Append(TextRule("containsText", YearNeedle, dxfId: 0, priority: 10));
+        xml.Append(TextRule("containsText", DecimalNeedle, dxfId: 1, priority: 11));
+        xml.Append("</conditionalFormatting>");
+
+        // Block C — the empty needle, all four types again.
+        xml.Append("""<conditionalFormatting sqref="C1:C4">""");
+        xml.Append(TextRule("containsText", string.Empty, dxfId: 0, priority: 20));
+        xml.Append(TextRule("notContainsText", string.Empty, dxfId: 1, priority: 21));
+        xml.Append(TextRule("beginsWith", string.Empty, dxfId: 2, priority: 22));
+        xml.Append(TextRule("endsWith", string.Empty, dxfId: 4, priority: 23));
+        xml.Append("</conditionalFormatting>");
+
+        // Block D — FS-04 OPEN-23: the same four types over the same values as block C, with no
+        // @text attribute at all. Excel writes the attribute for every text rule it authors, so
+        // this is the row's own hand-authored shape, and the two blocks side by side are what makes
+        // the answer readable in one glance: whatever Excel highlights in D and not in C — or the
+        // reverse — is the difference between an absent needle and an empty one.
+        xml.Append("""<conditionalFormatting sqref="D1:D4">""");
+        xml.Append(TextRule("containsText", needle: null, dxfId: 0, priority: 30));
+        xml.Append(TextRule("notContainsText", needle: null, dxfId: 1, priority: 31));
+        xml.Append(TextRule("beginsWith", needle: null, dxfId: 2, priority: 32));
+        xml.Append(TextRule("endsWith", needle: null, dxfId: 4, priority: 33));
+        xml.Append("</conditionalFormatting>");
+
+        xml.Append("</worksheet>");
+        return Package(TextRulesSheet, xml.ToString(), Styles([GeneralCellXf, ShortDateCellXf], FacetDxfs));
+    }
+
+    /// <summary>One §5.2 <c>cfRule</c>, with its needle on <c>@text</c>.</summary>
+    /// <param name="type">The <c>ST_CfType</c> value.</param>
+    /// <param name="needle">
+    /// The needle; the empty string writes <c>text=""</c> and <see langword="null"/> writes no
+    /// <c>@text</c> attribute at all, which is FS-04 OPEN-23's shape.
+    /// </param>
+    /// <param name="dxfId">The <see cref="FacetDxfs"/> index it claims through.</param>
+    /// <param name="priority">Its <c>@priority</c>.</param>
+    /// <returns>The element's text.</returns>
+    /// <remarks>
+    /// No <c>&lt;formula&gt;</c> child, though Excel writes a derived one
+    /// (<c>NOT(ISERROR(SEARCH(…)))</c>) beside every text rule it authors. §5 ignores those children
+    /// for every type but <c>cellIs</c> and <c>expression</c>, so their absence changes nothing this
+    /// fixture asserts — and their presence would make the file's semantics depend on a child §5
+    /// says is not read.
+    /// </remarks>
+    private static string TextRule(string type, string? needle, int dxfId, int priority) => string.Create(
+        CultureInfo.InvariantCulture,
+        $"""<cfRule type="{type}" dxfId="{dxfId}" priority="{priority}"{Needle(needle)}/>""");
+
+    /// <summary>A rule's <c>@text</c> as attribute text, or nothing at all when it states none.</summary>
+    /// <remarks>
+    /// Escaped rather than a raw string: the fragment ends on a quote character, which a
+    /// single-line raw string cannot carry as content. Same shape as <see cref="RowHeight"/>.
+    /// </remarks>
+    private static string Needle(string? needle) => needle is null
+        ? string.Empty
+        : string.Create(CultureInfo.InvariantCulture, $" text=\"{needle}\"");
+
+    /// <summary>
+    /// The two ranges <see cref="DupUnique"/>'s first block states, as one space-separated
+    /// <c>@sqref</c>.
+    /// </summary>
+    internal const string DupUnionSqref = "A1:A8 C1:C4";
+
+    /// <summary>The one range <see cref="DupUnique"/>'s second block states.</summary>
+    internal const string DupColumnSqref = "A1:A8";
+
+    /// <summary>
+    /// The value <see cref="DupUnique"/> writes at <c>A4</c>, as the file's <c>&lt;v&gt;</c> text —
+    /// the double <c>0.1 + 0.2</c> is, round-tripped.
+    /// </summary>
+    /// <remarks>
+    /// Written as a literal rather than computed, so the committed bytes do not depend on how a
+    /// runtime formats a <c>double</c>; that it really is <c>0.1 + 0.2</c> is asserted from the
+    /// parse, where a drift would be a fact about the fixture rather than about the generator.
+    /// FS-04 §5.4 keys it <c>N:0.3</c> under <c>G15</c>, which is what makes it a duplicate of
+    /// <c>A5</c>.
+    /// </remarks>
+    internal const string SumOfTenthsLiteral = "0.30000000000000004";
+
+    /// <summary>
+    /// <see cref="DupUnique"/> — FS-04 §5.4 over a two-range union, with a one-range rule beside it
+    /// so the scope is per rule rather than per sheet.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>The union is the subject.</b> <c>A1</c> holds <c>alpha</c> and <c>C1</c> holds
+    /// <c>ALPHA</c>: one duplicate pair that exists only because the two ranges are one scope and
+    /// only because §5.4 groups case-insensitively. <c>A8</c> and <c>C3</c> are the same pair for
+    /// the Boolean key, and <c>C4</c>'s <c>FALSE</c> is the unique one beside them, so
+    /// <c>B:TRUE</c> and <c>B:FALSE</c> cannot both be read off one cell.</para>
+    /// <para><b><c>B1</c> is outside every rule and holds <c>1</c>, which <c>A2</c> also holds.</b>
+    /// A scope taken as "the sheet" rather than "the rule's range union" turns <c>A2</c> from
+    /// unique into a duplicate, so the control fails the fixture in the direction a used-range
+    /// optimisation would drift.</para>
+    /// <para><b>The second block re-asks the first block's question with a smaller scope.</b> Its
+    /// <c>duplicateValues</c> covers <c>A1:A8</c> alone, where <c>alpha</c> and <c>TRUE</c> each
+    /// occur once and the two thirds do not — so <c>A1</c> and <c>A8</c> match the union's rule and
+    /// not this one, which is "the rule's own range union" stated as a difference rather than as
+    /// an agreement.</para>
+    /// <para><b>Blank and Error are here twice over.</b> <c>A6</c> is absent and <c>A7</c>/<c>C2</c>
+    /// both hold <c>#N/A</c> — the same literal in the same scope, so "never counted and never
+    /// match" is falsifiable in the way that matters: a keying that counted errors would make them
+    /// a duplicate pair.</para>
+    /// </remarks>
+    private static byte[] BuildDupUnique()
+    {
+        var xml = new StringBuilder();
+        xml.Append(SheetOpen("A1:C8"));
+        xml.Append("<sheetData>");
+        xml.Append(
+            """<row r="1"><c r="A1" t="inlineStr"><is><t>alpha</t></is></c><c r="B1"><v>1</v></c><c r="C1" t="inlineStr"><is><t>ALPHA</t></is></c></row>""");
+        xml.Append("""<row r="2"><c r="A2"><v>1</v></c><c r="C2" t="e"><v>#N/A</v></c></row>""");
+        xml.Append(
+            """<row r="3"><c r="A3" t="inlineStr"><is><t>1</t></is></c><c r="C3" t="b"><v>1</v></c></row>""");
+        xml.Append(
+            CultureInfo.InvariantCulture,
+            $"""<row r="4"><c r="A4"><v>{SumOfTenthsLiteral}</v></c><c r="C4" t="b"><v>0</v></c></row>""");
+        xml.Append("""<row r="5"><c r="A5"><v>0.3</v></c></row>""");
+
+        // Row 6 is absent altogether: A6 is §5.4's Blank cell, and FS-01 §4.1 makes an absent cell
+        // and an empty one the same thing.
+        xml.Append("""<row r="7"><c r="A7" t="e"><v>#N/A</v></c></row>""");
+        xml.Append("""<row r="8"><c r="A8" t="b"><v>1</v></c></row>""");
+        xml.Append("</sheetData>");
+
+        xml.Append(CultureInfo.InvariantCulture, $"""<conditionalFormatting sqref="{DupUnionSqref}">""");
+        xml.Append("""<cfRule type="duplicateValues" dxfId="0" priority="1"/>""");
+        xml.Append("""<cfRule type="uniqueValues" dxfId="1" priority="2"/>""");
+        xml.Append("</conditionalFormatting>");
+
+        xml.Append(CultureInfo.InvariantCulture, $"""<conditionalFormatting sqref="{DupColumnSqref}">""");
+        xml.Append("""<cfRule type="duplicateValues" dxfId="2" priority="3"/>""");
+        xml.Append("</conditionalFormatting>");
+
+        xml.Append("</worksheet>");
+        return Package(DupUniqueSheet, xml.ToString(), MinimalStyles(FacetDxfs));
+    }
 
     /// <summary>
     /// <see cref="ExpressionDetect"/> — one <c>expression</c> rule and one ordinary rule over the

@@ -3,6 +3,31 @@ using Rendlio.Model;
 namespace Rendlio.Layout;
 
 /// <summary>
+/// Everything FS-04 §5 needs about the sheet under evaluation that is neither the rule nor the
+/// evaluated cell's own value.
+/// </summary>
+/// <param name="Values">The sheet's cached values, for §5.1's cell-reference operands.</param>
+/// <param name="Text">§5.2's cell-text derivation, built once per sheet.</param>
+/// <param name="Evaluation">
+/// The run's reference date and date system, which §5.7 evaluates a <c>timePeriod</c> rule against.
+/// The public record <see cref="CfEvaluationContext"/> unchanged, carried rather than restated: it
+/// is on this assembly's published surface and a caller composes it from
+/// <c>RenderOptions.ReferenceDateTime</c>.
+/// </param>
+/// <remarks>
+/// One object rather than one parameter each, because the sections that share this dispatch keep
+/// asking for more of the same kind, and a positional parameter per section changes this signature
+/// once per sibling. §5.7 is the first section to prove it: its reference date joined as a member,
+/// and no call site's arity moved. Per-<em>rule</em> precomputation is not this type's: it goes on
+/// <see cref="CfCompiledRule"/>, where §5.4's <see cref="CfDuplicateKeys"/> already sits, and where
+/// §5.5's and §5.6's range statistics belong when they land.
+/// </remarks>
+internal sealed record CfMatchContext(
+    CfSheetValues Values,
+    CfCellText Text,
+    CfEvaluationContext Evaluation);
+
+/// <summary>
 /// FS-04 §5's dispatch: does one rule match one cell's cached value?
 /// </summary>
 /// <remarks>
@@ -10,29 +35,36 @@ namespace Rendlio.Layout;
 /// FS-04 §5's disposition put every computed operand behind M4's recalc adapter. An
 /// <c>expression</c> rule is detected, reported (W2502) and never matched, which is why it also
 /// never truncates a cell's candidate list.</para>
-/// <para><b>What this child owns and what it declines.</b> §5.1's <c>cellIs</c>, §5.3's four
-/// blank/error types and §5.7's ten <c>timePeriod</c> windows are implemented; the three visual
-/// kinds are dispatched on §5's own numeric predicate (see <see cref="MatchesVisual"/>); every
-/// remaining type belongs to a sibling of the FS-04 front and throws, naming it. The throws are
-/// unreachable in production until the §7 pipeline child wires a live conversion, because that
-/// child depends on every matcher.</para>
-/// <para><b>Why the address and the sheet's values are parameters.</b> §5.1 is the one section
+/// <para><b>What this dispatch owns and what it declines.</b> §5.1's <c>cellIs</c>, §5.2's four
+/// text types, §5.3's four blank/error types, §5.4's two duplicate types and §5.7's ten
+/// <c>timePeriod</c> windows are implemented; the three visual kinds are dispatched on §5's own
+/// numeric predicate (see <see cref="MatchesVisual"/>); every remaining type belongs to a sibling of
+/// the FS-04 front and throws, naming it. The throws are unreachable in production until the §7
+/// pipeline child wires a live conversion, because that child depends on every matcher.</para>
+/// <para><b>Why the address and the sheet's context are parameters.</b> §5.1 is the one section
 /// whose answer is not a function of the rule and the cell's own value alone: a cell-reference
 /// operand is shifted by the evaluated cell's Δ from the rule's anchor and then read off the grid.
-/// Every other section here ignores both, and they are still required rather than defaulted so
-/// that a caller cannot reach §5.1 without them.</para>
+/// §5.2 reads the sheet's cell-text derivation from the same context, and §5.7 reads the run's
+/// reference date from it — FS-00 §3 R4 bars reading a clock here, so a caller supplies it. All are
+/// required rather than defaulted so that a caller cannot reach any of those sections without
+/// them.</para>
+/// <para><b>§5's global rule holds for every type here except <c>cellIs</c>.</b> "For types other
+/// than <c>cellIs</c> and <c>expression</c>, any <c>&lt;formula&gt;</c> children … are IGNORED;
+/// semantics come from attributes only" — so no section below other than §5.1 reads
+/// <see cref="CfRule.Operands"/>, and the derived <c>NOT(ISERROR(SEARCH(…)))</c> Excel writes beside
+/// a <c>containsText</c> rule cannot change what it matches.</para>
 /// </remarks>
 internal static class CfMatcher
 {
     /// <summary>Whether <paramref name="rule"/> matches a cell holding <paramref name="value"/>.</summary>
-    /// <param name="rule">The rule.</param>
+    /// <param name="rule">The rule, with everything §3 and §5 decide about it before any cell.</param>
     /// <param name="value">The cell's cached value — the anchor cell's, for a merged region (§3).</param>
     /// <param name="cell">The evaluated cell C, which §5.1 measures its Δ from.</param>
-    /// <param name="values">The sheet's cached values, for §5.1's cell-reference operands.</param>
     /// <param name="context">
-    /// The run's reference date and date system, which §5.7 evaluates a <c>timePeriod</c> rule
-    /// against. Required for every rule rather than only that one, because which rules a sheet
-    /// carries is not a fact the call site should have to inspect before it can ask.
+    /// The sheet's cached values (§5.1), its cell-text derivation (§5.2), and the run's reference
+    /// date and date system (§5.7). Required for every rule rather than only the ones that read a
+    /// given member, because which rules a sheet carries is not a fact the call site should have to
+    /// inspect before it can ask.
     /// </param>
     /// <returns>Whether it matches.</returns>
     /// <exception cref="ArgumentNullException">Any argument is null.</exception>
@@ -41,22 +73,20 @@ internal static class CfMatcher
     /// names the section that owns it.
     /// </exception>
     internal static bool Matches(
-        CfRule rule,
+        CfCompiledRule rule,
         CellValue value,
         CellRef cell,
-        CfSheetValues values,
-        CfEvaluationContext context)
+        CfMatchContext context)
     {
         ArgumentNullException.ThrowIfNull(rule);
         ArgumentNullException.ThrowIfNull(value);
-        ArgumentNullException.ThrowIfNull(values);
         ArgumentNullException.ThrowIfNull(context);
 
-        return rule.Type switch
+        return rule.Rule.Type switch
         {
             // §5.1, this child's: the eight operators, the four literal operand shapes and the
             // cell-reference one, with its Δ shift and its wrap. See CfCellIs.
-            CfRuleType.CellIs => CfCellIs.Matches(rule, value, cell, values),
+            CfRuleType.CellIs => CfCellIs.Matches(rule.Rule, value, cell, context.Values),
 
             // §5.3, this child's: the four blank/error types, with the `not…` variants as exact
             // negations. An Error cell IS matched by notContainsBlanks — §5.3 says so in the same
@@ -71,7 +101,7 @@ internal static class CfMatcher
             // date. The rule is *always* reported approximated with W2503 whatever it answers here
             // — that happens once, when the sheet's rules are collected (CfRuleCollection), for the
             // same reason W2504 does: it is a fact about the rule and not about a cell.
-            CfRuleType.TimePeriod => CfTimePeriod.Matches(rule.TimePeriod, value, context),
+            CfRuleType.TimePeriod => CfTimePeriod.Matches(rule.Rule.TimePeriod, value, context.Evaluation),
 
             // §5: "expression = M4 (unsupported + W2502 at M1, still detected and reported)". The
             // rule stays in the sheet's sorted list and never matches, so it can neither claim a
@@ -83,16 +113,93 @@ internal static class CfMatcher
             // the maths after it is a sibling's. See MatchesVisual.
             CfRuleType.ColorScale or CfRuleType.DataBar or CfRuleType.IconSet => MatchesVisual(value),
 
+            // §5.2, this child's: the needle against the cell's text, both folded. See MatchesText.
             CfRuleType.ContainsText
                 or CfRuleType.NotContainsText
                 or CfRuleType.BeginsWith
-                or CfRuleType.EndsWith => throw NotLanded(rule.Type, "§5.2 (text rules)"),
-            CfRuleType.DuplicateValues or CfRuleType.UniqueValues =>
-                throw NotLanded(rule.Type, "§5.4 (duplicateValues/uniqueValues)"),
-            CfRuleType.Top10 => throw NotLanded(rule.Type, "§5.5 (top10)"),
-            CfRuleType.AboveAverage => throw NotLanded(rule.Type, "§5.6 (aboveAverage)"),
-            _ => throw new ArgumentOutOfRangeException(nameof(rule), rule.Type, "Not an FS-04 §5 rule type."),
+                or CfRuleType.EndsWith => MatchesText(rule.Rule, value, context.Text),
+
+            // §5.4, this child's: the cell's key counted over the rule's own range union. See
+            // MatchesDuplicate.
+            CfRuleType.DuplicateValues or CfRuleType.UniqueValues => MatchesDuplicate(rule, value),
+
+            CfRuleType.Top10 => throw NotLanded(rule.Rule.Type, "§5.5 (top10)"),
+            CfRuleType.AboveAverage => throw NotLanded(rule.Rule.Type, "§5.6 (aboveAverage)"),
+            _ => throw new ArgumentOutOfRangeException(
+                nameof(rule),
+                rule.Rule.Type,
+                "Not an FS-04 §5 rule type."),
         };
+    }
+
+    /// <summary>
+    /// §5.2's four text types: the cell's text <c>S</c> against the rule's needle <c>T</c>, both
+    /// case-folded, compared ordinally.
+    /// </summary>
+    /// <param name="rule">The rule; its <c>@text</c> is <c>T</c>.</param>
+    /// <param name="value">The cell's cached value.</param>
+    /// <param name="text">The sheet's cell-text derivation.</param>
+    /// <returns>Whether the rule matches.</returns>
+    /// <remarks>
+    /// <para><b>The empty needle needs no arm of its own.</b> §5.2: "empty T:
+    /// contains/beginsWith/endsWith match every cell including Blank; notContainsText matches
+    /// none". Every string — a Blank cell's <c>""</c> included — contains, starts with and ends
+    /// with the empty string, so the three positives answer true and the negation answers false
+    /// without a special case. A special case is how those four sentences would come to disagree
+    /// with the three below.</para>
+    /// <para><b>An <em>absent</em> <c>@text</c> is a different thing from an empty one, and §5.2
+    /// does not say what it means — FS-04 OPEN-23.</b> The attribute is optional in ECMA-376's
+    /// <c>CT_CfRule</c>, so a producer can write a <c>containsText</c> rule that states no needle
+    /// at all, and FS-01's reader keeps the two apart: absent reaches
+    /// <see cref="CfRule.Text"/> as null, <c>text=""</c> as the empty string. §5.2 defines
+    /// <c>T = @text</c> and then says only what an empty <c>T</c> does, so reading the absent case
+    /// as empty — which would make such a rule match every cell of its range — is an inference
+    /// this module is not allowed to make. The documented fallback is the row's: the rule is not
+    /// applied, so it matches nothing, and <c>notContainsText</c> matches nothing either, since
+    /// "not applied" is not the same as "its negation fired". It is not silent — the rule is
+    /// counted <c>unsupported</c> against <c>F-CF-text-match</c> when the sheet's rules are
+    /// collected, with a detail naming the row — but no FS-04 <em>warning</em> code covers the
+    /// shape, and whether one is owed is part of OPEN-23's discovery task.</para>
+    /// </remarks>
+    private static bool MatchesText(CfRule rule, CellValue value, CfCellText text)
+    {
+        if (rule.Text is not string needle)
+        {
+            return false;
+        }
+
+        string cell = text.Of(value);
+        return rule.Type switch
+        {
+            CfRuleType.ContainsText => CfTextFold.Contains(cell, needle),
+            CfRuleType.NotContainsText => !CfTextFold.Contains(cell, needle),
+            CfRuleType.BeginsWith => CfTextFold.StartsWith(cell, needle),
+            CfRuleType.EndsWith => CfTextFold.EndsWith(cell, needle),
+            _ => throw new ArgumentOutOfRangeException(nameof(rule), rule.Type, "Not an FS-04 §5.2 rule type."),
+        };
+    }
+
+    /// <summary>
+    /// §5.4's two types: <c>duplicateValues</c> matches a key occurring at least twice in the
+    /// rule's own range union, <c>uniqueValues</c> a key occurring exactly once.
+    /// </summary>
+    /// <param name="rule">The rule, carrying the key index the collector built for it.</param>
+    /// <param name="value">The cell's cached value.</param>
+    /// <returns>Whether the rule matches.</returns>
+    /// <remarks>
+    /// A Blank or Error cell keys to nothing and so counts zero, which answers false for both types
+    /// — §5.4's "never counted and never match", with no arm of its own here for the same reason
+    /// the empty needle has none above.
+    /// </remarks>
+    private static bool MatchesDuplicate(CfCompiledRule rule, CellValue value)
+    {
+        CfDuplicateKeys keys = rule.Duplicates ?? throw new InvalidOperationException(
+            $"A '{rule.Rule.Type}' rule reached FS-04 §5.4's matcher with no key index. "
+            + "CfRuleCollection builds one for exactly these two types, so the two decisions are "
+            + "the same test and cannot disagree.");
+
+        int count = keys.CountOf(value);
+        return rule.Rule.Type == CfRuleType.DuplicateValues ? count >= 2 : count == 1;
     }
 
     /// <summary>

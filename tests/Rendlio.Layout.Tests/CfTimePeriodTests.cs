@@ -370,10 +370,19 @@ public sealed class CfTimePeriodTests
 
     /// <summary>
     /// §5's dispatch at one address of an empty grid — §5.7 reads neither the address nor the
-    /// grid, which are §5.1's alone (<see cref="CfCellIsTests"/>).
+    /// grid, which are §5.1's alone (<see cref="CfCellIsTests"/>), and not §5.2's cell text either.
     /// </summary>
+    /// <remarks>
+    /// The per-sheet services became one <see cref="CfMatchContext"/> when §5.2 landed beside §5.7,
+    /// so this seam composes one where it used to pass two arguments. Every call site below is
+    /// unchanged: the merge moved the helper, not the tests that read it.
+    /// </remarks>
     private static bool Match(CfRule rule, CellValue value) =>
-        CfMatcher.Matches(rule, value, new CellRef(1, 1), CfSheetValues.Empty, Context());
+        CfMatcher.Matches(
+            new CfCompiledRule(rule, Dxf: null, Duplicates: null),
+            value,
+            new CellRef(1, 1),
+            new CfMatchContext(CfSheetValues.Empty, new CfCellText(), Context()));
 
     private static CfRule TimePeriodRule(TimePeriod window) => new(
         Priority: 1,

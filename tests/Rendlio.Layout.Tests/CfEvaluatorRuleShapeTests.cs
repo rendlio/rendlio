@@ -174,19 +174,21 @@ public sealed class CfEvaluatorRuleShapeTests
         // catch in the per-cell loop — the reflex when a throw turns up inside one — would turn
         // "this rule type is not implemented yet" into "this rule did not match", which is the
         // silent approximation FS-00 §3 exists to forbid and which no report entry would stand
-        // behind. §5.2's containsText is the example rather than §5.1's cellIs, which used to be
-        // and now answers.
+        // behind. §5.5's top10 is the example: §5.1's cellIs used to be, then §5.2's containsText,
+        // then §5.7's timePeriod, and all three now answer — so the example has to be a section
+        // still to land, and moving it is part of landing one. §5.6's aboveAverage is the only
+        // other one left.
         CfRunResult run = Run();
-        CfRule text = At(1, Bars(run)[0] with { Type = CfRuleType.ContainsText, DataBar = null });
+        CfRule unlanded = At(1, Bars(run)[0] with { Type = CfRuleType.Top10, DataBar = null });
 
         // Collection is unaffected: everything §3 steps 1–2 and step 6 decide about a rule is
         // decided without asking whether it matches, so the sheet still compiles to one rule.
-        CfEvaluator evaluator = Over(run, text);
+        CfEvaluator evaluator = Over(run, unlanded);
         evaluator.Rules.Count.ShouldBe(1);
         evaluator.Candidates(A1.Parse("B2")).Count.ShouldBe(1);
 
         Should.Throw<NotSupportedException>(() => evaluator.Evaluate(A1.Parse("B2")))
-            .Message.ShouldContain("§5.2");
+            .Message.ShouldContain("§5.5");
     }
 
     [Fact]

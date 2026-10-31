@@ -29,13 +29,23 @@ public sealed class CfEvaluator
     private readonly Sheet _sheet;
     private readonly IReadOnlyList<CfCompiledRule> _rules;
     private readonly CfSheetValues _values;
+    private readonly CfMatchContext _context;
 
-    private CfEvaluator(Sheet sheet, IReadOnlyList<CfCompiledRule> rules, CfEvaluationContext context)
+    private CfEvaluator(
+        Sheet sheet,
+        IReadOnlyList<CfCompiledRule> rules,
+        CfCellText text,
+        CfEvaluationContext context)
     {
         _sheet = sheet;
         _rules = rules;
         _values = new CfSheetValues(sheet.Rows);
         Context = context;
+
+        // The three per-sheet services §5 dispatches on, composed once here rather than at each
+        // cell: §5.1's grid, §5.2's cell text, and §5.7's reference date. `Context` stays a property
+        // of its own because it is this type's published surface and a caller reads it back.
+        _context = new CfMatchContext(_values, text, context);
         Rules = [.. rules.Select(static compiled => compiled.Rule)];
     }
 
@@ -86,7 +96,10 @@ public sealed class CfEvaluator
             context,
             twinMerge ?? CfTwinMerge.Instance);
 
-        return new CfEvaluator(sheet, rules, context);
+        // §5.2's cell text, built once per sheet: it compiles the General program the section's
+        // Number row goes through, and FS-02 §5's memo then lives for this evaluation and no
+        // longer.
+        return new CfEvaluator(sheet, rules, new CfCellText(), context);
     }
 
     /// <summary>
@@ -129,8 +142,7 @@ public sealed class CfEvaluator
             CfRule rule = compiled.Rule;
             // §5.1 measures its Δ from the evaluated cell, not from the merge anchor `value` came
             // from: §3 substitutes the cached value there and nothing else.
-            if (!CfRanges.Contains(rule.Ranges, cell)
-                || !CfMatcher.Matches(rule, value, cell, _values, Context))
+            if (!CfRanges.Contains(rule.Ranges, cell) || !CfMatcher.Matches(compiled, value, cell, _context))
             {
                 continue;
             }

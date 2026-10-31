@@ -50,6 +50,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/CF/dup-unique/input.xlsx",
+      "sha256": "30d9fbcbc82bdbdae8df31ed13dc06dac3305d0412b2ea4874ea5ec1fedbe7e3",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "the unpublished oracle-probe record FS-04-cf-evaluation-fixture-load §7 and spec/fixtures/CF/dup-unique/README.md §\"Excel verdict\" — an ordinary hand-authored workbook for FS-04 §5.4: two duplicateValues rules and a uniqueValues rule over a space-separated @sqref. Nothing in it is meant to be refused, and Excel loads it without a repair prompt. Every construct it carries beyond the two CF fixtures that already open was shown innocent one at a time by §4 of that record — inline strings, cached booleans, and t=\"e\" cells holding only literals from its opening seven (#N/A) — and the multi-range @sqref is the shape PARSE/cf-blocks-parse already carries.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/CF/expression-detect/input.xlsx",
       "sha256": "a86a8f848ccab6dc2baf6fa7ffe534cf9257bed0f1d711a2a0d05386d942b8d2",
       "verdict": "opens",
@@ -143,6 +151,14 @@
       "verdict": "refuses-by-design",
       "unsafeToProbe": false,
       "evidence": "the unpublished oracle-probe record FS-04-cf-evaluation-fixture-load §3 and spec/fixtures/CF/priority-stop/README.md §\"Excel verdict\" — leave-one-out over every construct in the package isolates one cause in both directions: the cfRule/@dxfId=99 that addresses no dxfs record. Correcting the index opens the file and removing the dxfs table opens it too, while removing the merged region, the tied priority, the dataBar/iconSet/colorScale rules, the expression rule, the error cell and the inline strings each leave the refusal standing. That index is FS-04 §3 step 6's own subject (W2504), so the refusal is declared rather than corrected.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/CF/text-rules/input.xlsx",
+      "sha256": "aa9c923fd780c638dc6defd79166b0249241cbc91c4a1a32ce2f60ae95a27561",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "the unpublished oracle-probe record FS-04-cf-evaluation-fixture-load §7 and spec/fixtures/CF/text-rules/README.md §\"Excel verdict\" — an ordinary hand-authored workbook for FS-04 §5.2: fourteen text rules over four columns. Nothing in it is meant to be refused, and Excel loads it without a repair prompt. Three constructs in it are new to the CF fixtures and all three load — a second cellXf applying built-in numFmtId 14, which is the date-formatted serial FS-04 Open 3 turns on; cfRule/@text=\"\", the empty needle §5.2 gives a sentence of its own; and a cfRule of a text type with no @text attribute at all, which is Open 23's own shape and which Excel writes for no rule it authors.",
       "excelBuild": "16.0.20326"
     },
     {

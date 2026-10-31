@@ -24,6 +24,18 @@ internal static class CfFixtureNames
     /// <summary>The sheet <see cref="BlanksErrors"/> declares.</summary>
     internal const string BlanksErrorsSheet = "Cells";
 
+    /// <summary>FS-04 §5.2 — the four text rule types, the fold, the General derivation, the empty needle.</summary>
+    internal const string TextRules = "CF/text-rules";
+
+    /// <summary>The sheet <see cref="TextRules"/> declares.</summary>
+    internal const string TextRulesSheet = "Text";
+
+    /// <summary>FS-04 §5.4 — <c>duplicateValues</c>/<c>uniqueValues</c> over a two-range union.</summary>
+    internal const string DupUnique = "CF/dup-unique";
+
+    /// <summary>The sheet <see cref="DupUnique"/> declares.</summary>
+    internal const string DupUniqueSheet = "Dups";
+
     /// <summary>FS-04 §5 — an <c>expression</c> rule, detected and reported.</summary>
     internal const string ExpressionDetect = "CF/expression-detect";
 
@@ -90,6 +102,8 @@ internal static class CfFixtureNames
     [
         PriorityStop,
         BlanksErrors,
+        TextRules,
+        DupUnique,
         ExpressionDetect,
         PivotDetect,
         CellIsOperators,

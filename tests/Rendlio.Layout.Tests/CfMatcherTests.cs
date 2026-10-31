@@ -102,6 +102,80 @@ public sealed class CfMatcherTests
     }
 
     [Theory]
+    [InlineData(CfRuleType.ContainsText)]
+    [InlineData(CfRuleType.BeginsWith)]
+    [InlineData(CfRuleType.EndsWith)]
+    public void An_empty_needle_matches_every_cell_including_Blank(CfRuleType type)
+    {
+        // §5.2: "empty T: contains/beginsWith/endsWith match every cell including Blank". Blank is
+        // the case worth stating — its S is "", so the sentence is only true if the three
+        // comparisons are made rather than short-circuited on an empty cell.
+        foreach (CellValue value in EveryValueClass())
+        {
+            Match(Compiled(type, needle: string.Empty), value)
+                .ShouldBeTrue(value.ToString());
+        }
+    }
+
+    [Fact]
+    public void An_empty_needle_leaves_notContainsText_matching_none()
+    {
+        // The other half of the same sentence, and the one a negation implemented as anything but
+        // `!contains` gets wrong.
+        foreach (CellValue value in EveryValueClass())
+        {
+            Match(Compiled(CfRuleType.NotContainsText, needle: string.Empty), value)
+                .ShouldBeFalse(value.ToString());
+        }
+    }
+
+    [Theory]
+    [InlineData(CfRuleType.ContainsText)]
+    [InlineData(CfRuleType.NotContainsText)]
+    [InlineData(CfRuleType.BeginsWith)]
+    [InlineData(CfRuleType.EndsWith)]
+    public void A_text_rule_stating_no_needle_at_all_is_not_applied(CfRuleType type)
+    {
+        // FS-04 OPEN-23's documented fallback. `@text` is optional in ECMA-376's CT_CfRule, so
+        // CfRule.Text can be null, and §5.2 says only what an EMPTY needle does — which is the
+        // opposite answer on every cell, since an empty needle matches all of them. All four types
+        // answer false, `notContainsText` included: the rule is not applied, which is not the same
+        // as its negation firing.
+        foreach (CellValue value in EveryValueClass())
+        {
+            Match(Compiled(type, needle: null), value).ShouldBeFalse(value.ToString());
+        }
+    }
+
+    [Fact]
+    public void The_text_comparison_is_folded_and_ordinal_on_both_sides()
+    {
+        // §5.2: "both S and T are Unicode-simple-case-folded; containsText = S contains T
+        // (ordinal)". Asserted at the unit because the fixture's needle is upper-case throughout,
+        // so a fold applied to one side only would still pass there.
+        CellValue lower = Text("half a loaf");
+
+        Match(Compiled(CfRuleType.ContainsText, "A LOAF"), lower).ShouldBeTrue();
+        Match(Compiled(CfRuleType.BeginsWith, "HALF"), lower).ShouldBeTrue();
+        Match(Compiled(CfRuleType.EndsWith, "LOAF"), lower).ShouldBeTrue();
+        Match(Compiled(CfRuleType.ContainsText, "halfa"), lower).ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData(CfRuleType.DuplicateValues)]
+    [InlineData(CfRuleType.UniqueValues)]
+    public void A_duplicate_rule_reaching_the_matcher_with_no_key_index_says_so(CfRuleType type)
+    {
+        // The collector builds an index for exactly these two types and the matcher dispatches on
+        // exactly these two types, so the two decisions are one test written twice. Answering
+        // "count 0" instead would make a wiring mistake read as "nothing is a duplicate" — a whole
+        // rule silently not applying, which is what FS-00 §3 forbids being silent about.
+        Should.Throw<InvalidOperationException>(
+                () => Match(Compiled(type), new CellValue.Number(1)))
+            .Message.ShouldContain("§5.4");
+    }
+
+    [Theory]
     [InlineData(CfRuleType.ColorScale)]
     [InlineData(CfRuleType.DataBar)]
     [InlineData(CfRuleType.IconSet)]
@@ -117,12 +191,6 @@ public sealed class CfMatcherTests
     }
 
     [Theory]
-    [InlineData(CfRuleType.ContainsText, "§5.2")]
-    [InlineData(CfRuleType.NotContainsText, "§5.2")]
-    [InlineData(CfRuleType.BeginsWith, "§5.2")]
-    [InlineData(CfRuleType.EndsWith, "§5.2")]
-    [InlineData(CfRuleType.DuplicateValues, "§5.4")]
-    [InlineData(CfRuleType.UniqueValues, "§5.4")]
     [InlineData(CfRuleType.Top10, "§5.5")]
     [InlineData(CfRuleType.AboveAverage, "§5.6")]
     public void A_rule_type_a_sibling_owns_throws_and_names_the_section(CfRuleType type, string section)
@@ -148,7 +216,7 @@ public sealed class CfMatcherTests
         {
             try
             {
-                Match(Rule(type), new CellValue.Number(1));
+                Match(Compiled(type, needle: string.Empty, EmptyScope), new CellValue.Number(1));
             }
             catch (NotSupportedException)
             {
@@ -176,32 +244,49 @@ public sealed class CfMatcherTests
     [Fact]
     public void Null_arguments_are_refused()
     {
-        Should.Throw<ArgumentNullException>(static () => Match(null!, CellValue.Blank.Instance));
+        Should.Throw<ArgumentNullException>(static () =>
+            Match((CfCompiledRule)null!, CellValue.Blank.Instance));
         Should.Throw<ArgumentNullException>(static () => Match(Rule(CfRuleType.ContainsBlanks), null!));
+
+        // The sheet's grid (§5.1) and the run's reference date (§5.7) were two required parameters
+        // of their own before §5.2 folded the per-sheet services into CfMatchContext. They are now
+        // members of one required record, so "the grid is missing" is not a call this signature
+        // admits: the record's own constructor takes all three positionally. What survives of both
+        // guards is this — the context itself is required.
         Should.Throw<ArgumentNullException>(static () => CfMatcher.Matches(
-            Rule(CfRuleType.ContainsBlanks),
+            Compiled(CfRuleType.ContainsBlanks),
             CellValue.Blank.Instance,
             new CellRef(1, 1),
-            null!,
-            CfRun.Context));
-        Should.Throw<ArgumentNullException>(static () => CfMatcher.Matches(
-            Rule(CfRuleType.ContainsBlanks),
-            CellValue.Blank.Instance,
-            new CellRef(1, 1),
-            CfSheetValues.Empty,
             null!));
+
+        // And where a member genuinely can go missing — a context built by hand around a null — the
+        // section that reads it still refuses rather than treating it as an empty grid. That is
+        // §5.1's own guard, at the place the merge moved it to.
+        Should.Throw<ArgumentNullException>(static () => CfMatcher.Matches(
+            Compiled(CfRuleType.CellIs),
+            CellValue.Blank.Instance,
+            new CellRef(1, 1),
+            new CfMatchContext(null!, CellText, CfRun.Context)));
         Should.Throw<ArgumentNullException>(static () => CfMatcher.IsBlank(null!));
         Should.Throw<ArgumentNullException>(static () => CfMatcher.IsError(null!));
         Should.Throw<ArgumentNullException>(static () => CfMatcher.PlainText(null!));
     }
 
     /// <summary>
-    /// §5's dispatch at one address of an empty grid, against <see cref="CfRun.Context"/>'s
-    /// reference date — everything but §5.1 ignores the address and the grid, and §5.1 has its
-    /// own tests (<see cref="CfCellIsTests"/>) for the two it does not.
+    /// §5's dispatch at one address of an empty grid, with §5.2's cell-text derivation and against
+    /// <see cref="CfRun.Context"/>'s reference date — everything but §5.1 ignores the address and
+    /// the grid, and §5.1 has its own tests (<see cref="CfCellIsTests"/>) for the two it does not.
     /// </summary>
+    private static bool Match(CfCompiledRule rule, CellValue value) =>
+        CfMatcher.Matches(
+            rule,
+            value,
+            new CellRef(1, 1),
+            new CfMatchContext(CfSheetValues.Empty, CellText, CfRun.Context));
+
+    /// <summary>The same, for a rule no §5 section needs collector-side precomputation for.</summary>
     private static bool Match(CfRule rule, CellValue value) =>
-        CfMatcher.Matches(rule, value, new CellRef(1, 1), CfSheetValues.Empty, CfRun.Context);
+        Match(new CfCompiledRule(rule, Dxf: null, Duplicates: null), value);
 
     /// <summary>One value of every class FS-01 §4.3 admits, plus the edges §5.3 turns on.</summary>
     private static IEnumerable<CellValue> EveryValueClass() =>
@@ -224,6 +309,26 @@ public sealed class CfMatcherTests
 
     private static CellValue.Text Runs(params string[] runs) =>
         new(new RichText([.. runs.Select(static run => new RichRun(run, null))]));
+
+    /// <summary>§5.2's cell-text derivation, shared by every case here — it holds no per-sheet state.</summary>
+    private static readonly CfCellText CellText = new();
+
+    /// <summary>
+    /// A §5.4 key index over an empty scope, for the census alone: every count is zero, so both
+    /// duplicate types answer false and neither throws.
+    /// </summary>
+    private static readonly CfDuplicateKeys EmptyScope =
+        new(CfRun.Of(CfFixtureNames.DupUnique).Sheet, []);
+
+    /// <summary>One rule as the collector would hand it to the matcher.</summary>
+    /// <param name="type">The rule type.</param>
+    /// <param name="needle">Its <c>@text</c>; null is the absent attribute OPEN-23 is about.</param>
+    /// <param name="duplicates">§5.4's key index, for the two types that read one.</param>
+    /// <returns>The compiled rule.</returns>
+    private static CfCompiledRule Compiled(
+        CfRuleType type,
+        string? needle = null,
+        CfDuplicateKeys? duplicates = null) => new(Rule(type) with { Text = needle }, Dxf: null, duplicates);
 
     private static CfRule Rule(CfRuleType type) => new(
         Priority: 1,
