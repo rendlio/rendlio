@@ -8,10 +8,12 @@ namespace Rendlio.Layout.Tests;
 /// containment, and FS-09 §2's location for a report entry) at the unit.
 /// </summary>
 /// <remarks>
-/// Every one of the four committed workbooks states a single, well-ordered <c>@sqref</c> range per
-/// block, so the fixtures exercise one shape of union and one shape of location. The three the
-/// type's own remarks single out — an inverted range, a union whose match is not its first entry,
-/// and a rule with no range at all — have no workbook and are asserted here instead. Two of them
+/// Every one of the six committed workbooks states well-ordered <c>@sqref</c> ranges, and exactly
+/// one block among them states more than one range: <c>CF/dup-unique</c>'s first, over the union
+/// <c>A1:A8 C1:C4</c>. Of the three shapes the type's own remarks single out — an inverted
+/// range, a union whose match is not its first entry, and a rule with no range at all — that
+/// workbook reaches the middle one, and no fixture assertion reads a <em>location</em> off a union
+/// of several ranges. The other two shapes have no workbook and are asserted here instead. Both
 /// are unreachable from FS-01's parse today, which is the reason they need a test rather than the
 /// reason they do not: nothing else in the tree would notice if either stopped working, and both
 /// are reachable through <see cref="CfEvaluator.Create"/>'s public <see cref="Sheet"/> argument.

@@ -67,7 +67,7 @@ public sealed class CfEvaluatorTests
         // The other half of the seam's contract. FS-01 §3 parses the x14 side into
         // Sheet.ConditionalFormattingExtensions and hands it over unmerged, and §1's twin key is
         // read off those carriers — so a Collect that passed an empty list would leave the merge
-        // child with nothing to match and no call site to blame. None of the four committed
+        // child with nothing to match and no call site to blame. None of the six committed
         // workbooks carries an extLst (asserted below, so this is not a test of an empty list
         // against an empty list), which is why the carrier here is hand-built.
         CfRunResult run = CfRun.Of(CfFixtureNames.PriorityStop);

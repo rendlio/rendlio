@@ -12,7 +12,7 @@ namespace Rendlio.Layout.Tests;
 /// <remarks>
 /// <para><b>The gap this file closes.</b>
 /// <c>CfEvaluatorTests.Evaluating_under_any_current_culture_changes_nothing</c> runs over
-/// <see cref="CfFixtureNames.All"/>, and none of those four workbooks carries an <c>extLst</c> —
+/// <see cref="CfFixtureNames.All"/>, and none of those six workbooks carries an <c>extLst</c> —
 /// so §1's ASCII case fold, its tile decomposition and W2514's two counted message holes are
 /// reached by no culture-scoped test at all. The one committed workbook with an x14 half is
 /// <c>PARSE/cf-blocks-parse</c>, which belongs to FS-01's area and is not in that list.</para>
