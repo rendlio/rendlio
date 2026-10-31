@@ -286,7 +286,7 @@ public sealed class TextRulesFixtureTests
     [Fact]
     public void The_file_carrying_a_needleless_rule_lands_at_FS_09_4s_unsupported_content_verdict()
     {
-        // The consequence §5.2 states for OPEN-13's fallback, asserted where a caller can see it:
+        // The consequence §5.2 states for OPEN-15's fallback, asserted where a caller can see it:
         // "a file carrying the shape reaches FS-09 §4's unsupported-content verdict rather than
         // being silently ignored". The feature-entry assertion above cannot show that — the ladder
         // is what turns an occurrence into an exit code, and exit 2 is the whole difference between
