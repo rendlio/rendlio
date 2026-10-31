@@ -415,6 +415,30 @@ public sealed class Fs04FixtureWiringTests
             .ShouldBe(1);
     }
 
+    [Fact]
+    public void The_absent_needle_rows_number_is_the_one_every_document_citing_it_prints()
+    {
+        // The row above pins the row; this pins its aftermath, which is the half a renumber misses.
+        // This row has been renumbered twice — authored 13, moved to 15, then to 16 — each time
+        // because another FS-04 front appended "the next number" to the same base and reached `main`
+        // first. Each time a citation was left behind, because a marker conflict only covers the
+        // commit that raises it and the rest replay clean; the second time one survived to HEAD,
+        // where §7's Fixtures table still read `(Open 15)` — by then §5.10's glyph question, so the
+        // sentence sent a reader to a row about artwork. Every number below is read out of the thing
+        // that prints it, so a renumber that moves all four passes and a half-finished one reddens.
+        int inSection = CitedNumber(LayoutRepoPaths.Doc(Fs04), "this section states no rule for it (Open ");
+        int inFixtureTable = CitedNumber(LayoutRepoPaths.Doc(Fs04), "counted `unsupported` (Open ");
+        int inReadme = CitedNumber(
+            File.ReadAllText(Path.Combine(LayoutRepoPaths.Fixture(CfFixtureNames.TextRules), "README.md")),
+            "the absent needle — FS-04 Open ");
+        int inReport = CitedNumber(CfRuleCollection.NeedleAbsentDetail, "(OPEN-");
+
+        inFixtureTable.ShouldBe(inSection, "FS-04 §7's Fixtures table cites the row §5.2 raises");
+        inReadme.ShouldBe(inSection, "the fixture README's column D cites the row its rules carry");
+        inReport.ShouldBe(inSection, "the report detail is where a reader meets the row at runtime");
+        OpenRow(inSection).ShouldContain("MatchesText", Case.Sensitive);
+    }
+
     /// <summary>The number of the open-decisions row whose text names a marker.</summary>
     /// <param name="marker">Text carried by exactly one row.</param>
     /// <returns>That row's number.</returns>

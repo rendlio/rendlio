@@ -246,10 +246,15 @@ public sealed class TextRulesFixtureTests
         // is FS-09 §3's `unsupported` — four rules, four occurrences — and the detail names the open
         // row so a reader of the report can find out why. That status also puts the file at FS-09
         // §4's `unsupported-content`, which is the honest verdict for content Rendlio declined.
+        //
+        // Asserted against the constant, as §5's other two declined arms are. The row NUMBER inside
+        // it is deliberately not re-spelled here: a literal here and a literal in the constant move
+        // as a pair, so a renumber missing both would leave the report citing somebody else's row
+        // with this still green. `Fs04FixtureWiringTests` pins that number against FS-04 instead.
         FeatureEntry entry = Run().Feature(Features.F_CF_TextMatch, FeatureStatus.Unsupported);
 
         entry.Count.ShouldBe(4);
-        entry.Detail.ShouldNotBeNull().ShouldContain("OPEN-23");
+        entry.Detail.ShouldBe(CfRuleCollection.NeedleAbsentDetail);
     }
 
     [Fact]
