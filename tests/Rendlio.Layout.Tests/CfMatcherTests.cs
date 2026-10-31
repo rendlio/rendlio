@@ -162,6 +162,62 @@ public sealed class CfMatcherTests
     }
 
     [Theory]
+    [MemberData(
+        nameof(CfTextFoldTests.DivergesFromSimpleFolding),
+        MemberType = typeof(CfTextFoldTests))]
+    public void A_text_rule_folds_through_the_shared_helper_where_it_diverges(
+        string symbol,
+        string letter,
+        string name)
+    {
+        // "Both S and T are folded with the shared CfTextFold" — asserted AGAINST that helper
+        // rather than against a literal, which is what keeps the two from drifting. A matcher that
+        // spelt a StringComparison of its own would answer exactly this today and would stop
+        // tracking the helper the day FS-04 OPEN-12 is settled with a real folding table. The
+        // needle sits at both ends of the cell text, so all four types have something to say.
+        string cell = symbol + "x" + symbol;
+
+        foreach ((CfRuleType type, bool expected) in new[]
+        {
+            (CfRuleType.ContainsText, CfTextFold.Contains(cell, letter)),
+            (CfRuleType.NotContainsText, !CfTextFold.Contains(cell, letter)),
+            (CfRuleType.BeginsWith, CfTextFold.StartsWith(cell, letter)),
+            (CfRuleType.EndsWith, CfTextFold.EndsWith(cell, letter)),
+        })
+        {
+            Match(Compiled(type, letter), Text(cell))
+                .ShouldBe(expected, $"{name} / {type}");
+        }
+    }
+
+    [Theory]
+
+    // The pairs §5.1 names and OPEN-12 records as AGREEING with simple case folding: the three
+    // sigmas, the Turkish dotless i, ß against ss, and an ordinary accented letter.
+    [InlineData("Σίσυφος", "σ", true)]
+    [InlineData("ςίσυφος", "Σ", true)]
+    [InlineData("ırmak", "i", false)]
+    [InlineData("Straße", "STRAßE", true)]
+    [InlineData("Straße", "STRASSE", false)]
+    [InlineData("café", "É", true)]
+    public void A_text_rule_folds_through_the_shared_helper_where_it_agrees(
+        string cell,
+        string needle,
+        bool matches)
+    {
+        // Both halves in one assertion: the literal answer, so the row is falsifiable on its own,
+        // and the helper's answer beside it, so §5.2 and §5.1 cannot come to disagree about the
+        // same pair. `Straße`/`STRAßE` is the row an ordinal comparison gets wrong and
+        // `Straße`/`STRASSE` the row a FULL fold would get wrong — §5.2 asks for neither.
+        CfTextFold.Contains(cell, needle).ShouldBe(matches, "the shared helper");
+
+        Match(Compiled(CfRuleType.ContainsText, needle), Text(cell))
+            .ShouldBe(matches);
+        Match(Compiled(CfRuleType.NotContainsText, needle), Text(cell))
+            .ShouldBe(!matches);
+    }
+
+    [Theory]
     [InlineData(CfRuleType.DuplicateValues)]
     [InlineData(CfRuleType.UniqueValues)]
     public void A_duplicate_rule_reaching_the_matcher_with_no_key_index_says_so(CfRuleType type)

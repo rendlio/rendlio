@@ -284,6 +284,21 @@ public sealed class TextRulesFixtureTests
     }
 
     [Fact]
+    public void The_file_carrying_a_needleless_rule_lands_at_FS_09_4s_unsupported_content_verdict()
+    {
+        // The consequence §5.2 states for OPEN-13's fallback, asserted where a caller can see it:
+        // "a file carrying the shape reaches FS-09 §4's unsupported-content verdict rather than
+        // being silently ignored". The feature-entry assertion above cannot show that — the ladder
+        // is what turns an occurrence into an exit code, and exit 2 is the whole difference between
+        // "declined and said so" and "quietly did nothing". The dup-unique fixture is the control:
+        // §5.4 declines nothing and that run lands at `success`.
+        ConversionResult result = Run().Report.Result;
+
+        result.Status.ShouldBe(ReportStatus.UnsupportedContent);
+        result.ExitCode.ShouldBe(2);
+    }
+
+    [Fact]
     public void The_same_sheet_evaluates_the_same_way_twice()
     {
         // FS-00 §3 R4. §5.2's derivation compiles a program and memoises it, so "the second cell
