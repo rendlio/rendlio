@@ -44,6 +44,13 @@ public sealed class Fs01Open4And10ProbeEvidenceTests
 
     private const string ProbeReadme = "tools/oracle-probe/README.md";
 
+    /// <summary>
+    /// The fixture whose cells the id sweep ran on. It is the one document in the trail that states
+    /// both an oracle rendering and a pinned one in the same sentence, and it owns the golden the
+    /// pinned half has to equal.
+    /// </summary>
+    private const string FixtureReadme = "spec/fixtures/NUM/builtins/README.md";
+
     /// <summary>The Excel build every reading in the probe record is stated against.</summary>
     private const string ObservedBuild = "16.0.20326.20100";
 
@@ -95,6 +102,30 @@ public sealed class Fs01Open4And10ProbeEvidenceTests
     private static readonly Regex ReservedTimeRow = new(
         @"^\|\s*\*\*32–35\*\*\s*\|[^|]*\|\s*\*\*`(?<observed>[^`]*)`\*\*\s*\|",
         RegexOptions.Multiline);
+
+    /// <summary>
+    /// The same §3.1 row read to its last column — what those ids actually <i>printed</i>, as
+    /// against <see cref="ReservedTimeRow"/>'s code. The fixture README quotes this string, so the
+    /// two documents have to agree on it.
+    /// </summary>
+    private static readonly Regex ReservedRenderedRow = new(
+        @"^\|\s*\*\*32–35\*\*\s*\|[^|]*\|[^|]*\|[^|]*\|\s*`(?<value>[^`]*)`\s*\|",
+        RegexOptions.Multiline);
+
+    /// <summary>The fixture README's claim about what Excel printed for the reserved time ids.</summary>
+    private static readonly Regex OracleRendering = new(
+        @"where Excel prints the time `(?<value>[^`]*)`",
+        RegexOptions.None);
+
+    /// <summary>…and its claim about what §16's pinned code renders instead.</summary>
+    private static readonly Regex PinnedRendering = new(
+        @"`(?<value>[^`]*)` is what §16's \*pinned\* `h:mm:ss` for id 21 renders",
+        RegexOptions.None);
+
+    /// <summary>…and the date the reserved-block fallback prints, the other half of the contrast.</summary>
+    private static readonly Regex FallbackRendering = new(
+        @"reserved-block fallback has them printing the date `(?<value>[^`]*)`",
+        RegexOptions.None);
 
     /// <summary>
     /// The ids the record's §6 lever sweep watches — its own prose's "every one of the 24 watched
@@ -267,6 +298,58 @@ public sealed class Fs01Open4And10ProbeEvidenceTests
     }
 
     [Fact]
+    public void The_fixture_readme_quotes_each_rendering_from_the_source_it_claims()
+    {
+        // One sentence in the fixture README states an oracle rendering and a pinned one, and the
+        // whole finding lives in the difference between them: `08:42:27` is what id 21's
+        // MACHINE-COMPOSED code printed on the probe box, which is what the record measured for
+        // 32-35; `8:42:27` is what §16's PINNED `h:mm:ss` renders, and is this fixture's own golden
+        // for A22. Drop the leading zero and the sentence says the oracle agreed with the pinned
+        // string — the opposite of the finding, and the erasure of the only visible evidence in
+        // this file that 32-35's code is machine-composed.
+        //
+        // That is not hypothetical: it is exactly what this README said until the missing zero was
+        // caught by eye, and the whole solution — 29 assemblies — passes with the zero removed
+        // again. Nothing else in the tree reads this paragraph.
+        //
+        // A ShouldContain cannot hold it. Since the correction the README states `08:42:27` TWICE,
+        // so losing it from the first quotation leaves the second satisfying any substring check.
+        // What has to survive is each quotation still matching the source it claims to come from,
+        // so each is read from that source rather than restated here: the oracle string from the
+        // record's §3.1 row, the pinned string and the fallback date from this README's own golden
+        // table.
+        string readme = Prose(FixtureReadme);
+
+        Match rendered = ReservedRenderedRow.Match(Section("### 3.1 ", "### 3.2 "));
+        rendered.Success.ShouldBeTrue($"{ProbeRecord} §3.1 no longer carries a rendering for ids 32–35");
+
+        Quoted(readme, OracleRendering, "what Excel printed").ShouldBe(
+            rendered.Groups["value"].Value,
+            "the README quotes a different string for what Excel printed than the record measured "
+                + "for ids 32–35. The leading zero is the evidence, not a typo: `8:42:27` is §16's "
+                + "pinned code rendering, `08:42:27` is the machine-composed one the probe box "
+                + "produced, and OPEN-25 (c) turns on their being different.");
+
+        Quoted(readme, PinnedRendering, "what §16's pinned code renders").ShouldBe(
+            Golden(readme, "`A22`"),
+            "the README's pinned-code rendering is no longer its own golden for A22 — which is what "
+                + "makes that string the pinned one rather than a second measured one.");
+
+        Quoted(readme, FallbackRendering, "what the reserved-block fallback prints").ShouldBe(
+            Golden(readme, "`A28`–`A37`"),
+            "the README's reserved-block date is no longer its own golden for A28–A37, so the "
+                + "date-versus-time contrast is drawn against a string this fixture does not emit.");
+
+        // Non-vacuity, and the reason the paragraph exists: the two time strings are not the same
+        // string. An edit that reconciles them leaves every assertion above still parsing a
+        // sentence that has stopped saying anything.
+        Quoted(readme, OracleRendering, "what Excel printed").ShouldNotBe(
+            Quoted(readme, PinnedRendering, "what §16's pinned code renders"),
+            "the README's oracle rendering and its pinned rendering are now the same string, which "
+                + "is the contrast this paragraph is made of collapsing.");
+    }
+
+    [Fact]
     public void Both_modules_state_the_1904_delta_and_neither_has_moved_its_rule()
     {
         // OPEN-10's task requires that a contradiction of FS-01 §4.4's boundary be stated for BOTH
@@ -353,6 +436,37 @@ public sealed class Fs01Open4And10ProbeEvidenceTests
     /// </summary>
     private static string Prose(string relative) =>
         WhitespaceRun.Replace(Doc(relative), " ");
+
+    /// <summary>
+    /// One backticked value the fixture README quotes, by the claim it attaches it to. The claim is
+    /// matched rather than the value, so a reworded sentence fails here — loudly, naming which
+    /// claim went missing — instead of silently taking a different string from further along.
+    /// </summary>
+    private static string Quoted(string readme, Regex claim, string what)
+    {
+        Match match = claim.Match(readme);
+        match.Success.ShouldBeTrue(
+            $"{FixtureReadme} no longer states {what} in a form this test can read. The claim was "
+                + "reworded; re-point the regex at it rather than deleting the assertion.");
+
+        return match.Groups["value"].Value;
+    }
+
+    /// <summary>
+    /// The rendering the fixture README's own cell table gives for a cell or cell range — the
+    /// golden this fixture asserts, which is what makes a string quoted in its prose "pinned"
+    /// rather than measured.
+    /// </summary>
+    private static string Golden(string readme, string cells)
+    {
+        var row = new Regex(
+            @"\| " + Regex.Escape(cells) + @" \|[^|]*\|[^|]*\|[^|]*\| `(?<value>[^`]*)` \|");
+
+        Match match = row.Match(readme);
+        match.Success.ShouldBeTrue($"{FixtureReadme} has no golden row for {cells}");
+
+        return match.Groups["value"].Value;
+    }
 
     /// <summary>A list of built-in ids as one comparable, readable string.</summary>
     private static string Ids(IEnumerable<int> ids) =>
