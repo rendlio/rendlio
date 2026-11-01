@@ -94,6 +94,75 @@ public sealed class RunnerCliTests
     }
 
     [Fact]
+    public void An_entry_holding_both_workbook_spellings_is_HRN005_and_is_never_exported()
+    {
+        // FS-13 §1.2: both names at once is HRN005, because the sidecar records one sha256 and one
+        // sizeClass and neither says which of the two files it describes — "a run that picked one
+        // would score a file nobody chose". This is the verb that has to refuse it: `oracle-export`
+        // documents that it does not validate, and docs/ops/oracle-rig.md §7 runs plan then export
+        // with no validate between them.
+        //
+        // Measured against this tree with the fallback put back: the queue resolved to §1.2's .xlsx
+        // spelling, which in this state EXISTS, so PUB-0002 was exported — exit 0, no HRN on stderr,
+        // and a PUB-0002.pdf holding "%PDF-1.7 workbook.xlsx". The rig is scripted for both entries
+        // deliberately: with one attempt the second export fails as HRN001 for want of a script, and
+        // this would red on the wrong reason.
+        using var repo = new TestRepo();
+        repo.WithEntry("public", "PUB-0001")
+            .WithEntry("public", "PUB-0002")
+            .WithEntry("public", "PUB-0002", CorpusScanner.MacroWorkbookFileName);
+
+        using var rig = new FakeRig(TestRepo.State, ScriptedAttempt.Exported, ScriptedAttempt.Exported);
+        RunnerRun run = repo.Run(Rig(rig), null, "export");
+
+        run.ExitCode.ShouldBe(Program.ExitGateFailure);
+        run.Codes.ShouldBe(["HRN005"]);
+        rig.Calls.ShouldBe(["export PUB-0001", "dispose"]);
+        File.Exists(Path.Combine(repo.Tree, "PUB-0002.pdf")).ShouldBeFalse();
+        File.Exists(Path.Combine(repo.Tree, "PUB-0002.oracle.json")).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Plan_also_fails_on_an_entry_holding_both_spellings_rather_than_picking_one()
+    {
+        using var repo = new TestRepo();
+        repo.WithEntry("public", "PUB-0001")
+            .WithEntry("public", "PUB-0001", CorpusScanner.MacroWorkbookFileName);
+
+        RunnerRun run = repo.Run(UnusedRig, null, "plan");
+
+        run.ExitCode.ShouldBe(Program.ExitGateFailure);
+        run.Codes.ShouldBe(["HRN005"]);
+
+        // The reason names the state that happened, not the pair it belongs to: the operator's next
+        // move is to delete one of two files, and which one is not a thing a diagnostic can guess.
+        run.Stderr.ShouldContain("holds both workbook.xlsx / workbook.xlsm");
+        run.Stdout.ShouldNotContain("PUB-0001.pdf");
+    }
+
+    [Fact]
+    public void An_entry_with_no_workbook_at_all_is_HRN005_and_is_never_queued()
+    {
+        // FS-13 OPEN-9's documented fallback — HRN005, the entry excluded and the run failed. The
+        // distinction is when: measured with the fallback put back, PUB-0002 was queued, the rig WAS
+        // asked to export it, and the run failed as HRN001 only afterwards, out of Record() hashing
+        // a workbook that is not there. So the plan's count claimed an export that could not happen
+        // and Excel was started for it before anything said so. The rig is scripted for both entries
+        // for the reason given above.
+        using var repo = new TestRepo();
+        repo.WithEntry("public", "PUB-0001");
+        Directory.CreateDirectory(Path.Combine(repo.CorpusRoot, "public", "PUB-0002"));
+
+        using var rig = new FakeRig(TestRepo.State, ScriptedAttempt.Exported, ScriptedAttempt.Exported);
+        RunnerRun run = repo.Run(Rig(rig), null, "export");
+
+        run.ExitCode.ShouldBe(Program.ExitGateFailure);
+        run.Codes.ShouldBe(["HRN005"]);
+        run.Stderr.ShouldContain("neither workbook.xlsx / workbook.xlsm is there");
+        rig.Calls.ShouldBe(["export PUB-0001", "dispose"]);
+    }
+
+    [Fact]
     public void Export_re_running_after_a_clean_pass_has_nothing_left_to_do()
     {
         // The backlog is what makes an interrupted overnight run resumable, which is the property

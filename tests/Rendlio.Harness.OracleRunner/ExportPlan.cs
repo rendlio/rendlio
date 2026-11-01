@@ -146,15 +146,18 @@ internal sealed record ExportPlan(
     /// <summary>What one attempt to build a plan produced.</summary>
     /// <param name="Plan">The plan, or null.</param>
     /// <param name="Findings">Lines for stderr — HRN diagnostics, or the reason there is no plan.</param>
-    /// <param name="Refused">
-    /// How many entries were refused under HRN008 (FS-13 §1.6). Carried separately from the queue
-    /// because they are the run's verdict without being any of its work.
+    /// <param name="Excluded">
+    /// How many backlog entries an error-severity finding kept out of the queue: a confidential
+    /// entry under HRN008 (FS-13 §1.6), or an entry with no one workbook under HRN005 (§1.2, and
+    /// OPEN-9 for the mirror case). Carried separately from the queue because they are the run's
+    /// verdict without being any of its work — §1.3 gives an excluded entry a failing run, and a
+    /// queue is not somewhere a failure can be seen.
     /// </param>
     /// <param name="ExitCode">The code to exit with when <paramref name="Plan"/> is null.</param>
     internal sealed record Result(
         ExportPlan? Plan,
         IReadOnlyList<string> Findings,
-        int Refused,
+        int Excluded,
         int ExitCode);
 
     /// <summary>
@@ -253,10 +256,15 @@ internal sealed record ExportPlan(
 
         var findings = new List<string>();
         var queue = new List<ExportItem>();
+        int excluded = 0;
 
         // The workbook file name is the entry's own: FS-13 §1.2 writes workbook.xlsx and §2.2 rule 2
         // writes workbook.xlsm, and the runner has to open the one that is there. Resolved from the
         // scan rather than assumed, so a macro-enabled entry is exported rather than reported missing.
+        //
+        // Indexed, not probed: OracleBacklog.Compute returns one row per scanned entry carrying that
+        // entry's own RelativePath, so every backlog row has a location here. A TryGetValue with a
+        // fallback would be a branch no input can reach, standing where the two states below are.
         var workbooks = scanned.Entries.ToDictionary(
             entry => entry.RelativePath,
             entry => entry.LocateWorkbook(),
@@ -264,25 +272,41 @@ internal sealed record ExportPlan(
 
         foreach (OracleBacklogEntry entry in backlog)
         {
+            WorkbookLocation located = workbooks[entry.RelativePath];
+
             switch (entry.State)
             {
                 case OracleState.Refused:
                     findings.Add(Hrn.ConfidentialBreach(entry.Id).Line);
+                    excluded++;
                     break;
 
                 case OracleState.Queued:
-                    queue.Add(new ExportItem(
-                        entry.Id,
-                        entry.RelativePath,
-                        workbooks.TryGetValue(entry.RelativePath, out WorkbookLocation? located)
-                            && located.Path is not null
-                                ? located.Path
-                                : Path.Combine(
-                                    corpusRoot,
-                                    Native(entry.RelativePath),
-                                    CorpusScanner.WorkbookFileName),
-                        Path.Combine(tree, entry.Id + OracleRecord.PdfSuffix),
-                        Path.Combine(tree, entry.Id + OracleRecord.FileSuffix)));
+                    if (located.Path is null)
+                    {
+                        // Neither spelling, or both of them; §1.2 gives an entry exactly one
+                        // workbook. Excluded rather than resolved to §1.2's .xlsx spelling, because
+                        // in the both-present state that file EXISTS: a fallback would open it, and
+                        // ExportRun would write a PDF and an OracleRecord under an id whose sidecar
+                        // records one sha256 for bytes nobody chose, with nothing said. §1.2 calls
+                        // that outcome by name — "a run that picked one would score a file nobody
+                        // chose" — and this is the verb that has to refuse it: `oracle-export`
+                        // documents that it does not validate, and docs/ops/oracle-rig.md §7 runs
+                        // plan then export with no validate between them, so a refusal that waits
+                        // for a different verb is not a refusal.
+                        findings.Add(Hrn.Sidecar(entry.RelativePath, NoSingleWorkbook(located)).Line);
+                        excluded++;
+                    }
+                    else
+                    {
+                        queue.Add(new ExportItem(
+                            entry.Id,
+                            entry.RelativePath,
+                            located.Path,
+                            Path.Combine(tree, entry.Id + OracleRecord.PdfSuffix),
+                            Path.Combine(tree, entry.Id + OracleRecord.FileSuffix)));
+                    }
+
                     break;
 
                 case OracleState.Exported:
@@ -299,16 +323,22 @@ internal sealed record ExportPlan(
                 backlog.Count,
                 queue),
             findings,
-            backlog.Count(entry => entry.State == OracleState.Refused),
+            excluded,
             Program.ExitPass);
     }
 
     /// <summary>
-    /// The forward-slashed <c>&lt;tier&gt;/&lt;id&gt;</c> a diagnostic carries, as this platform
-    /// spells a path.
+    /// Why an entry has no one workbook to export — §1.2's two failure states told apart, so the
+    /// diagnostic names the one that happened rather than the pair it belongs to.
     /// </summary>
-    private static string Native(string relativePath) =>
-        relativePath.Replace('/', Path.DirectorySeparatorChar);
+    /// <param name="located">A location whose <see cref="WorkbookLocation.Path"/> is null.</param>
+    /// <returns>The reason clause, for <see cref="Hrn.Sidecar"/>.</returns>
+    private static string NoSingleWorkbook(WorkbookLocation located) =>
+        located.Missing
+            ? "neither " + CorpusScanner.WorkbookFileNameList
+                + " is there, so there is nothing to export (FS-13 OPEN-9)"
+            : "the entry holds both " + CorpusScanner.WorkbookFileNameList
+                + ", so no one file is the workbook to export (FS-13 §1.2)";
 
     private static Result Failed(string finding) =>
         new(null, [finding], 0, Program.ExitInfrastructure);
