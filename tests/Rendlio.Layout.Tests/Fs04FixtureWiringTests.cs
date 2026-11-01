@@ -172,15 +172,44 @@ public sealed class Fs04FixtureWiringTests
     }
 
     [Fact]
+    public void FS_04s_open_decision_17_records_the_percentile_domain_and_its_refusal()
+    {
+        // §4 states percentile(V, p) as an index into the sorted values and states no range for p,
+        // which is a silence rather than a licence: outside 0–100 the index addresses no element.
+        // The row is what keeps the refusal a documented fallback instead of an implementation
+        // detail — without it the module would be quietly narrower than the section it implements.
+        string row = OpenRow(17);
+
+        row.ShouldContain("percentile", Case.Sensitive);
+        row.ShouldContain("W2505", Case.Sensitive);
+        row.ShouldContain("CfCfvoTests", Case.Sensitive);
+
+        // The other half of the reading, which is what makes the refusal narrow: `percent` states
+        // the same p and is resolved, because its expression indexes nothing.
+        row.ShouldContain("`percent`", Case.Sensitive);
+    }
+
+    [Fact]
+    public void FS_04s_section_4_names_the_used_range_it_intersects_with()
+    {
+        // Two used ranges are in play — FS-01 §3's, computed from the sheet's actual cells, and
+        // FS-03 §4.2's trimmed print range, whose clause (d) is a function of evaluated CF. §4
+        // originally named neither, and the module cannot pick by inference: the second would make
+        // a rule's statistics domain depend on the rule's own output.
+        string section = Section("\n## 4. Range statistics", "\n## 5.");
+
+        section.ShouldContain("FS-01 §3", Case.Sensitive);
+        section.ShouldContain("used range computed from actual cells", Case.Sensitive);
+        section.ShouldContain("FS-03 §4.2", Case.Sensitive);
+    }
+
+    [Fact]
     public void FS_04s_open_decision_12_records_the_case_folding_divergence()
     {
         // The row CfTextFold's measurement earned. Pinned because the alternative to raising it was
         // shipping a bespoke folding table silently, and a row that quietly disappears would leave
         // the code diverging from §5.1's wording with nothing saying so.
-        string row = Array.Find(
-                LayoutRepoPaths.Doc(Fs04).Split('\n'),
-                static line => line.StartsWith("| 12 |", StringComparison.Ordinal))
-            ?? throw new InvalidOperationException("FS-04 has no open-decision row 12.");
+        string row = OpenRow(12);
 
         row.ShouldContain("CfTextFold", Case.Sensitive);
         foreach (string code in new[] { "U+212A", "U+212B", "U+1E9E", "U+03F4", "U+2126" })
@@ -548,5 +577,17 @@ public sealed class Fs04FixtureWiringTests
                 LayoutRepoPaths.Doc(Fs04).Split('\n'),
                 line => line.StartsWith(prefix, StringComparison.Ordinal))
             ?? throw new InvalidOperationException($"FS-04 has no open-decision row {number}.");
+    }
+
+    /// <summary>One section of FS-04, bounded by the heading that follows it.</summary>
+    private static string Section(string from, string to)
+    {
+        string document = LayoutRepoPaths.Doc(Fs04);
+
+        int start = document.IndexOf(from, StringComparison.Ordinal);
+        start.ShouldBeGreaterThanOrEqualTo(0, from);
+
+        int end = document.IndexOf(to, start + from.Length, StringComparison.Ordinal);
+        return end < 0 ? document[start..] : document[start..end];
     }
 }
