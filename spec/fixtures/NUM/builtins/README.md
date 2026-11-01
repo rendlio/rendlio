@@ -161,7 +161,13 @@ which:
   (`General`, so `A24`–`A27` match), 27–31/36/50 onto id **14**, and **32–35 onto id 21** — the
   long-**time** id. Those four ids are cells `A33`–`A36`, inside the `A28`–`A37` row above, and §16's
   reserved-block fallback has them printing the date `1/1/2023` where Excel prints the time
-  `8:42:27`. FS-02 **OPEN-25** carries that correction and those four cells move with it. The same
+  `08:42:27`. The leading zero is not a slip, and it is the one clue in this file worth keeping:
+  `8:42:27` is what §16's *pinned* `h:mm:ss` for id 21 renders — this fixture's own golden for
+  `A22` — whereas `08:42:27` is what id 21's **machine-composed** code printed on the probe box. So
+  the settled half is the *kind*, a time and not a date; which time string §16 should pin is a
+  second question, because the regional sweep that separates a pinned string from a machine-composed
+  one never covered 32–35. FS-02 **OPEN-25** carries both — its task (c) says not to answer the
+  second by alias — and those four cells move when it lands. The same
   row also carries **37–40 and 47**, whose §16 strings Excel contradicts with no locale involved:
   `_)` where the table prints a literal space (`A38`–`A41`), and `mm:ss.0` where it prints `mmss.0`,
   so Excel shows `42:48.6` for `A48` where this fixture expects `4248.6`. Ids 51–57 are reached by no
