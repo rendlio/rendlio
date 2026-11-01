@@ -540,17 +540,39 @@ public sealed class CfTwinMergeTests
         // the merge stands in for it with nothing rather than with a colour.
         merged.NegativeBorderColor.ShouldBeNull();
 
-        // The unmatchable twin and both of its reports. W2501's count is three, not one: the merge
-        // raises exactly one — the unmatchable twin's unread content — and §5.1 raises two more,
-        // because this fixture's nine cellIs rules include a function call and a sheet-qualified
-        // reference, both CfOperandKind.Expression, which CfRuleCollection refuses whole-rule. Both
-        // codes stay pinned to an exact count, so neither path can start over-reporting unnoticed.
+        // The unmatchable twin and both of its reports. W2501 is pinned just below, by subject
+        // rather than by a bare count, because three separate paths raise it on this workbook.
         run.Count(CfWarnings.UnmatchableTwin).ShouldBe(1);
-        run.Count(CfWarnings.OperandNotLiteralOrCellRef).ShouldBe(3);
         run.Warning(CfWarnings.UnmatchableTwin).Message.ShouldContain(
             "no classic rule states this id",
             Case.Sensitive);
         run.Warning(CfWarnings.UnmatchableTwin).Location.ShouldNotBeNull().Ref.ShouldBe("E1:E5");
+
+        // W2501 is raised four times on this workbook and only one of them is the merge's. §4
+        // refuses a `formula` cfvo whose @val is not a bare numeric literal, and the H1:H5 colour
+        // scale states `val="A1+1"` — so the second is that rule's, not a second report of this
+        // twin. §5.1 raises the other two, because this fixture's nine cellIs rules include a
+        // function call and a sheet-qualified reference, both CfOperandKind.Expression, which
+        // CfRuleCollection refuses whole-rule. Asserted by subject and location rather than by
+        // count alone: a merge that started raising a second W2501 of its own would still be
+        // caught here, which a bare 4 would let through.
+        IReadOnlyList<ReportWarning> operands =
+        [
+            .. run.Warnings.Where(static warning => string.Equals(
+                warning.Code,
+                CfWarnings.OperandNotLiteralOrCellRef,
+                StringComparison.Ordinal)),
+        ];
+
+        operands.Count.ShouldBe(4);
+
+        ReportWarning twin = operands.Single(static warning =>
+            warning.Message.Contains(CfTwinMerge.UnreadContentSubject, StringComparison.Ordinal));
+        twin.Location.ShouldNotBeNull().Ref.ShouldBe("E1:E5");
+
+        ReportWarning cfvo = operands.Single(static warning =>
+            warning.Message.Contains("cfvo 2 (formula)", StringComparison.Ordinal));
+        cfvo.Location.ShouldNotBeNull().Ref.ShouldBe("H1:H5");
     }
 
     [Fact]
