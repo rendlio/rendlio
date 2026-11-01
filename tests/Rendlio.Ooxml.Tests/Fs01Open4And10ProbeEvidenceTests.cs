@@ -66,6 +66,19 @@ public sealed class Fs01Open4And10ProbeEvidenceTests
     private static readonly Regex WhitespaceRun = new(@"\s+", RegexOptions.None);
 
     /// <summary>
+    /// The reserved-id renumbering §4 of the record read out of Excel's own saved file: each group
+    /// of reserved ids, and the built-in id Excel rewrote it to. The id is spelled with whatever
+    /// emphasis the three documents give it — bolded for 0 and 14, plain for 21 — because the
+    /// assertion runs over raw markdown and a bare digit would match far too much.
+    /// </summary>
+    private static readonly (string Group, string Id)[] Renumbering =
+    [
+        ("23–26", "**0**"),
+        ("27–31/36/50", "**14**"),
+        ("32–35", "21"),
+    ];
+
+    /// <summary>
     /// The two committed workbooks the probe ran on, as the record's §2 names them.
     /// </summary>
     private static readonly string[] Inputs =
@@ -143,18 +156,29 @@ public sealed class Fs01Open4And10ProbeEvidenceTests
         // something weaker: Excel's own writer renumbers the reserved ids onto three built-in ones,
         // and 32-35 land on a TIME id where FS-02 §16 still says the whole 27-36 block is dates.
         // Stated in three documents; all three have to say the same three groups.
+        //
+        // Asserted as a PAIRING, not as five substrings. Five independent ShouldContains would hold
+        // every token this claim is made of and still pass with the groups permuted — swap which
+        // group lands on id 0 and which on id 14 and the document says the opposite thing out of
+        // exactly the same words. What has to survive an edit is group -> id, so that is what each
+        // regex spells.
         foreach (string document in (string[])[ProbeRecord, Fs01, Fs02])
         {
             string text = Prose(document);
 
-            text.ShouldContain("23–26", Case.Sensitive, document);
-            text.ShouldContain("32–35", Case.Sensitive, document);
+            foreach ((string group, string id) in Renumbering)
+            {
+                // The two connectors the three documents use — FS-01's OPEN-4 row writes "→" and
+                // FS-02, FS-01's OPEN-37 and the record write "onto". Both are the same claim, and
+                // pinning one spelling would make a reflow into a failure.
+                var pairing = new Regex(
+                    $@"{Regex.Escape(group)}\s*(?:→|onto)\s*id {Regex.Escape(id)}");
 
-            // The id each group lands on. Asserted as the bolded token the three documents use, so
-            // a bare "0", "14" or "21" elsewhere in the prose cannot satisfy it.
-            text.ShouldContain("id **0**", Case.Sensitive, $"{document}: 23-26 no longer land on id 0");
-            text.ShouldContain("id **14**", Case.Sensitive, $"{document}: 27-31/36/50 no longer land on id 14");
-            text.ShouldContain("id 21", Case.Sensitive, $"{document}: 32-35 no longer land on id 21");
+                pairing.IsMatch(text).ShouldBeTrue(
+                    $"{document} no longer pairs {group} with id {id.Replace("*", "", StringComparison.Ordinal)}. "
+                        + "Either the group moved to another id, or the sentence was reworded past "
+                        + "the point where it still says which id this group lands on.");
+            }
         }
     }
 
@@ -209,8 +233,11 @@ public sealed class Fs01Open4And10ProbeEvidenceTests
         string readme = Prose(ProbeReadme);
         foreach (string verb in verbs)
         {
+            // Backticked on both sides. A bare `verb` is near-vacuous for "codes", which both
+            // documents contain as an ordinary English word for unrelated reasons — so the plain
+            // form would keep passing after that verb had been renamed out of the script.
             record.ShouldContain($"`{verb}`", Case.Sensitive, $"the record does not name the {verb} verb");
-            readme.ShouldContain(verb, Case.Sensitive, $"the README does not name the {verb} verb");
+            readme.ShouldContain($"`{verb}`", Case.Sensitive, $"the README does not name the {verb} verb");
         }
     }
 

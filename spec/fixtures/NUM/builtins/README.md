@@ -152,11 +152,23 @@ which:
   is the test that stops a later edit quietly supplying one. When OPEN-12 lands, those four rows and
   that test are what move.
 - **The reserved codes are M1's, not per-locale truth.** §16's fallback maps 23–26 to `General` and
-  27–36/50–58 to `m/d/yyyy` and says "M5 replaces this with real CJK data". The effective per-locale
-  codes are what **FS-01 OPEN-4** — *"built-in numFmt ids 23–36 and locale variants of
-  5–8/14/22/37–44 (joint with FS-02) … encode FS-02 locale overlay table"* — will pin post-rig, and
-  **RE-34** owns that probe. Until then this fixture asserts the FS's current fallback text and
-  nothing about any locale.
+  27–36/50–58 to `m/d/yyyy` and says "M5 replaces this with real CJK data". **RE-34's probe has since
+  run** on this very workbook, at Excel 16.0.20326.20100
+  (`docs/internal/oracle-probes/FS-01-open-4-10.md` §§3–6), so FS-01 **OPEN-4** is measured and
+  closed and it is **OPEN-37** that now holds the unrun half — the CJK-locale reading and ids 51–57,
+  which need a rig with the language packs. What the probe settled on an `en-US` box, and what this
+  fixture therefore now asserts *against a known deviation*: Excel renumbers 23–26 onto id **0**
+  (`General`, so `A24`–`A27` match), 27–31/36/50 onto id **14**, and **32–35 onto id 21** — the
+  long-**time** id. Those four ids are cells `A33`–`A36`, inside the `A28`–`A37` row above, and §16's
+  reserved-block fallback has them printing the date `1/1/2023` where Excel prints the time
+  `8:42:27`. FS-02 **OPEN-25** carries that correction and those four cells move with it. The same
+  row also carries **37–40 and 47**, whose §16 strings Excel contradicts with no locale involved:
+  `_)` where the table prints a literal space (`A38`–`A41`), and `mm:ss.0` where it prints `mmss.0`,
+  so Excel shows `42:48.6` for `A48` where this fixture expects `4248.6`. Ids 51–57 are reached by no
+  cell here at all — this workbook carries 50 and 58 and nothing between — which is one of the two
+  gaps OPEN-37 names. Until OPEN-25 and OPEN-12 land, this fixture asserts the FS's current text —
+  which is the point of a fixture — and the deviations are named here rather than left to be
+  rediscovered.
 
   **Read that citation carefully: it is FS-01's OPEN-4, not FS-02's.** Both modules number an
   OPEN-4 and RE-34 owns a probe for each, so an unqualified "OPEN-4" in an FS-02 fixture is a trap.
@@ -165,8 +177,11 @@ which:
   (`NUM/general-11char/README.md`, `NUM/invalid-formats/README.md`,
   `src/Rendlio.NumberFormats/NumberFormatLimits.cs`) means that, and it has nothing to say about
   locales. FS-01 §6.3 is also where the ownership pointer lives: FS-01 does the id plumbing and
-  hands the reserved/CJK fallbacks to FS-02 §16. FS-02's §16 carries no locale-overlay OPEN row of
-  its own; that gap is pre-existing and filed as tier-2 `4f7825a1`, not opened here.
+  hands the reserved/CJK fallbacks to FS-02 §16. **§16 now carries its own row for this**: FS-02
+  **OPEN-25**, opened by RE-34, holds the thirteen machine-dependent ids' report coverage together
+  with the 32–35/37–40/47 corrections above. The gap this bullet used to describe as unfiled is
+  therefore filed, in §16's own table where it belongs; the tier-2 item `4f7825a1` raised for it is
+  likely redundant now, and whoever picks that item up should read OPEN-25 first.
 - **Id 47 is a §10.3 case, not a number.** `mmss.0` has no separator, and the `mm` run is minutes
   because "the nearest date-field token after it is a seconds token" — so `4248.6` is 42 minutes,
   48 seconds and six tenths, and a reader who took `mm` for a month would expect `0148.6`.
