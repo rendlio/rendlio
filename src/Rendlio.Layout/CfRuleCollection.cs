@@ -20,7 +20,23 @@ namespace Rendlio.Layout;
 /// shared, and the scan behind them is <see cref="CfDuplicateKeys">lazy</see>, so a rule whose
 /// range covers no rendered cell never pays for it.
 /// </param>
-internal sealed record CfCompiledRule(CfRule Rule, DxfRecord? Dxf, CfDuplicateKeys? Duplicates);
+/// <param name="Refused">
+/// Whether §4 refused one of the rule's <c>cfvo</c> outright — "the whole rule is unsupported"
+/// (W2501) or "rule not applied" (W2505), already reported. A refused rule matches no cell at all,
+/// which is stronger than claiming no facet: it does not take §3 step 5's one-bar/one-icon slot
+/// either, so a well-formed rule of the same kind below it still wins the cell.
+/// </param>
+/// <param name="Statistics">
+/// FS-04 §7's per-rule slot — <c>r.Stats = Lazy(ComputeStats(r))</c>. Lazy is §4's word ("computed
+/// once"), read as: at most once, and only if a matcher asks. The four rule types that need no
+/// statistics (§5.1–§5.4, §5.7) never force it, so a sheet of them walks no cell twice.
+/// </param>
+internal sealed record CfCompiledRule(
+    CfRule Rule,
+    DxfRecord? Dxf,
+    CfDuplicateKeys? Duplicates,
+    bool Refused,
+    Lazy<CfRangeStatistics> Statistics);
 
 /// <summary>
 /// FS-04 §3 steps 1 and 2: every <c>cfRule</c> of the sheet in one list, sorted by priority — plus
@@ -127,15 +143,27 @@ internal static class CfRuleCollection
                 .Select(rule => new CfCompiledRule(
                     rule,
                     ResolveDxf(rule, styles, sheet.Name, report),
-                    DuplicateKeys(rule, sheet))),
+                    DuplicateKeys(rule, sheet),
+                    Refused: false,
+
+                    // §7: "for r in rules: r.Stats = Lazy(ComputeStats(r))". Nothing is walked
+                    // here — the closure holds the sheet and the rule's own range union, and the
+                    // walk happens the first time a matcher forces it.
+                    new Lazy<CfRangeStatistics>(() => CfRangeStatistics.Compute(sheet, rule.Ranges)))),
         ];
 
         // Reported after the sort so the accumulator sees the rules in the order the module will
         // evaluate them; ReportBuilder orders warnings by (severity, code, location) and keeps the
         // recorded order for anything that ties, so this is what makes that tail deterministic.
-        foreach (CfCompiledRule compiled in sorted)
+        for (int at = 0; at < sorted.Count; at++)
         {
-            ReportPerRule(sheet.Name, compiled.Rule, report, context);
+            CfRule rule = sorted[at].Rule;
+            ReportPerRule(sheet.Name, rule, report, context);
+
+            if (ReportMalformedValueObjects(sheet.Name, rule, report))
+            {
+                sorted[at] = sorted[at] with { Refused = true };
+            }
         }
 
         return sorted;
@@ -204,6 +232,106 @@ internal static class CfRuleCollection
         {
             CfWarnings.Warn(report, CfWarnings.PivotUnsupported, [], location);
             report.Add(Features.F_CF_Pivot, FeatureStatus.Unsupported, location, PivotDetail);
+        }
+    }
+
+    /// <summary>
+    /// FS-04 §4's cfvo refusals: W2501 for a <c>formula</c> that is not a bare numeric literal,
+    /// W2505 for a value object that states no usable <c>@val</c>. Either way the rule is not
+    /// applied.
+    /// </summary>
+    /// <param name="sheetName">The sheet the rule is on.</param>
+    /// <param name="rule">The rule.</param>
+    /// <param name="report">The run accumulator.</param>
+    /// <returns>Whether the rule was refused.</returns>
+    /// <remarks>
+    /// <para><b>Decided before any cell, like §3 step 6's.</b> Whether a cfvo states a number is a
+    /// fact about the rule, true before the first cell is looked at and unable to become false at
+    /// one — so a rule covering ten thousand cells owes the report one entry per malformed value
+    /// object, not ten thousand. It also needs no statistics, which is what lets §7's lazy slot stay
+    /// unforced for a rule that is not going to be applied.</para>
+    /// <para><b>One warning per malformed cfvo, one feature occurrence per rule.</b> The warning is
+    /// the file's defect and W2505's <c>{detail}</c> hole exists to say which value object it is, so
+    /// suppressing the second would tell an operator the rule has one problem where it has two. The
+    /// occurrence is the rendering consequence, and there is one of those however many cfvos caused
+    /// it — the cadence W2513 already sets, where "the F-CF-pivot occurrence count is the number of
+    /// rules that did not run".</para>
+    /// </remarks>
+    private static bool ReportMalformedValueObjects(string sheetName, CfRule rule, ReportBuilder report)
+    {
+        IReadOnlyList<Cfvo> cfvos = CfCfvo.Of(rule);
+        string? detail = null;
+        ReportLocation? location = null;
+
+        for (int at = 0; at < cfvos.Count; at++)
+        {
+            if (CfCfvo.Refusal(cfvos[at], at + 1) is not CfCfvoRefusal refusal)
+            {
+                continue;
+            }
+
+            location ??= CfRanges.Locate(sheetName, rule.Ranges);
+            CfWarnings.Warn(report, refusal.Code, [refusal.MessageArgument], location);
+
+            // The first refusal is the one the occurrence's detail describes: the rule stops being
+            // applied at that point, and a second cfvo's fault changes nothing about the outcome.
+            detail ??= Detail(refusal.Code);
+        }
+
+        if (location is null || detail is null)
+        {
+            return false;
+        }
+
+        ReportRefused(rule.Type, location, detail, report);
+        return true;
+    }
+
+    /// <summary>The FS-09 §3 detail a refusal reports, by the code it was refused with.</summary>
+    private static string Detail(string code) => string.Equals(
+        code,
+        CfWarnings.OperandNotLiteralOrCellRef,
+        StringComparison.Ordinal)
+            ? CfCfvo.FormulaDetail
+            : CfCfvo.MalformedDetail;
+
+    /// <summary>
+    /// The occurrence a refused rule owes the report, under its own kind's feature.
+    /// </summary>
+    /// <remarks>
+    /// FS-09 §3's <c>unsupported</c>: "present in the file, not rendered". This child registers no
+    /// feature of its own, so a colour scale refused for a malformed threshold is counted against
+    /// <c>F-CF-color-scale</c> rather than against some separate cfvo feature no registry row stands
+    /// behind. Spelled as three calls rather than as one over a looked-up id because RENDLIO003
+    /// admits only a <c>Features.*</c> constant at the call site — which is the point of the rule:
+    /// a registry entry deleted or renamed breaks these three lines at the next build.
+    /// </remarks>
+    private static void ReportRefused(
+        CfRuleType type,
+        ReportLocation location,
+        string detail,
+        ReportBuilder report)
+    {
+        switch (type)
+        {
+            case CfRuleType.ColorScale:
+                report.Add(Features.F_CF_ColorScale, FeatureStatus.Unsupported, location, detail);
+                break;
+
+            case CfRuleType.DataBar:
+                report.Add(Features.F_CF_DataBar, FeatureStatus.Unsupported, location, detail);
+                break;
+
+            case CfRuleType.IconSet:
+                report.Add(Features.F_CF_IconSet, FeatureStatus.Unsupported, location, detail);
+                break;
+
+            default:
+                throw new ArgumentOutOfRangeException(
+                    nameof(type),
+                    type,
+                    "Only FS-04 §5.8–§5.10's rule types state a cfvo, so no other type reaches §4's "
+                    + "refusal.");
         }
     }
 

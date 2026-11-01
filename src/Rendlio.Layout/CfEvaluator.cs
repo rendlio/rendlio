@@ -107,6 +107,12 @@ public sealed class CfEvaluator
     /// </summary>
     /// <param name="cell">The address.</param>
     /// <returns>The candidates, in priority order. Empty when no rule covers the cell.</returns>
+    /// <remarks>
+    /// Containment and nothing else, which is all step 3 states — so a rule §4 refused for a
+    /// malformed <c>cfvo</c> is still listed here, the same way an <c>expression</c> rule is. What
+    /// a rule <em>does</em> to a cell is <see cref="Evaluate"/>'s answer, and that is where "rule
+    /// not applied" is applied.
+    /// </remarks>
     public IReadOnlyList<CfRule> Candidates(CellRef cell) =>
         [.. _rules.Where(compiled => CfRanges.Contains(compiled.Rule.Ranges, cell))
             .Select(static compiled => compiled.Rule)];
@@ -140,9 +146,17 @@ public sealed class CfEvaluator
         foreach (CfCompiledRule compiled in _rules)
         {
             CfRule rule = compiled.Rule;
+
+            // §4's "the whole rule is unsupported" / "rule not applied", already reported as W2501
+            // or W2505 when the sheet's rules were collected. Skipped before the match rather than
+            // after it, so the rule claims no facet, takes no §3 step 5 slot and truncates nothing —
+            // which is what makes a well-formed rule of the same kind below it still able to win.
+            //
             // §5.1 measures its Δ from the evaluated cell, not from the merge anchor `value` came
             // from: §3 substitutes the cached value there and nothing else.
-            if (!CfRanges.Contains(rule.Ranges, cell) || !CfMatcher.Matches(compiled, value, cell, _context))
+            if (compiled.Refused
+                || !CfRanges.Contains(rule.Ranges, cell)
+                || !CfMatcher.Matches(compiled, value, cell, _context))
             {
                 continue;
             }
@@ -221,6 +235,48 @@ public sealed class CfEvaluator
 
         return new CfResolvedFacets(matched, claims ?? (IReadOnlyList<CfFacetClaim>)[], bar, icon, suppressText);
     }
+
+    /// <summary>
+    /// FS-04 §4's statistics for one of this sheet's rules — computed at most once per rule, and
+    /// only when something asks.
+    /// </summary>
+    /// <param name="rule">One of <see cref="Rules"/>.</param>
+    /// <returns>The rule's statistics over its own range union.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="rule"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="rule"/> is not one of this sheet's.</exception>
+    /// <remarks>
+    /// <para>§7's <c>r.Stats</c>, reached by the rule rather than by an index: the statistics are a
+    /// property of the rule's ranges, and the caller that needs them — a matcher for §5.5 or §5.6,
+    /// or a threshold resolution for §5.8–§5.10 — already holds the rule and not its position.</para>
+    /// <para><b>Identity, not equality.</b> <see cref="CfRule"/> is a record, so two rules of a
+    /// sheet that state the same everything compare equal while covering the same cells through
+    /// different <c>@sqref</c> — and the lookup matches on reference so that each keeps its own
+    /// slot. Every rule this can be asked about came out of <see cref="Rules"/>, which hands out the
+    /// instances themselves.</para>
+    /// </remarks>
+    public CfRangeStatistics StatisticsFor(CfRule rule)
+    {
+        ArgumentNullException.ThrowIfNull(rule);
+
+        foreach (CfCompiledRule compiled in _rules)
+        {
+            if (ReferenceEquals(compiled.Rule, rule))
+            {
+                return compiled.Statistics.Value;
+            }
+        }
+
+        throw new ArgumentException(
+            "The rule is not one this evaluator's sheet declares; FS-04 §4's statistics are "
+            + "computed over the sheet a rule was collected from.",
+            nameof(rule));
+    }
+
+    /// <summary>
+    /// The sheet's rules with everything decided about them before any cell — the view the module's
+    /// own children read, and the only one that can see an unforced statistics slot.
+    /// </summary>
+    internal IReadOnlyList<CfCompiledRule> Compiled => _rules;
 
     /// <summary>Whether §3.4 ignores <c>stopIfTrue</c> on this rule type.</summary>
     private static bool IsVisualKind(CfRuleType type) =>

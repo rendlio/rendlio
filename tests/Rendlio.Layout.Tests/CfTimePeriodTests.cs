@@ -379,10 +379,17 @@ public sealed class CfTimePeriodTests
     /// </remarks>
     private static bool Match(CfRule rule, CellValue value) =>
         CfMatcher.Matches(
-            new CfCompiledRule(rule, Dxf: null, Duplicates: null),
+            new CfCompiledRule(rule, Dxf: null, Duplicates: null, Refused: false, NoStatistics()),
             value,
             new CellRef(1, 1),
             new CfMatchContext(CfSheetValues.Empty, new CfCellText(), Context()));
+
+    /// <summary>
+    /// The §7 slot for a rule handed straight to the matcher. Neither section here reads a
+    /// statistic, so it is never forced, and the rules below state no range, so it is empty.
+    /// </summary>
+    private static Lazy<CfRangeStatistics> NoStatistics() =>
+        new(() => CfRangeStatistics.Compute(CfSheet.Of(), []));
 
     private static CfRule TimePeriodRule(TimePeriod window) => new(
         Priority: 1,

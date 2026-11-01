@@ -342,7 +342,14 @@ public sealed class CfMatcherTests
 
     /// <summary>The same, for a rule no §5 section needs collector-side precomputation for.</summary>
     private static bool Match(CfRule rule, CellValue value) =>
-        Match(new CfCompiledRule(rule, Dxf: null, Duplicates: null), value);
+        Match(new CfCompiledRule(rule, Dxf: null, Duplicates: null, Refused: false, NoStatistics()), value);
+
+    /// <summary>
+    /// The §7 slot for a rule handed straight to the matcher. No section exercised here reads a
+    /// statistic, so it is never forced, and these rules state no range, so it is empty.
+    /// </summary>
+    private static Lazy<CfRangeStatistics> NoStatistics() =>
+        new(() => CfRangeStatistics.Compute(CfSheet.Of(), []));
 
     /// <summary>One value of every class FS-01 §4.3 admits, plus the edges §5.3 turns on.</summary>
     private static IEnumerable<CellValue> EveryValueClass() =>
@@ -384,7 +391,12 @@ public sealed class CfMatcherTests
     private static CfCompiledRule Compiled(
         CfRuleType type,
         string? needle = null,
-        CfDuplicateKeys? duplicates = null) => new(Rule(type) with { Text = needle }, Dxf: null, duplicates);
+        CfDuplicateKeys? duplicates = null) => new(
+            Rule(type) with { Text = needle },
+            Dxf: null,
+            duplicates,
+            Refused: false,
+            NoStatistics());
 
     private static CfRule Rule(CfRuleType type) => new(
         Priority: 1,

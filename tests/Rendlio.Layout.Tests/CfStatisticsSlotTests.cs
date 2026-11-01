@@ -1,0 +1,169 @@
+using Rendlio.Model;
+using Rendlio.Report;
+
+namespace Rendlio.Layout.Tests;
+
+/// <summary>
+/// FS-04 §7's per-rule statistics slot — <c>for r in rules: r.Stats = Lazy(ComputeStats(r))</c> — as
+/// <see cref="CfEvaluator"/> holds it: at most once per rule, and only when something asks.
+/// </summary>
+/// <remarks>
+/// §4 says the statistics are "computed once", and §7 says how: a lazy slot per rule. Both halves
+/// are load-bearing and neither is visible in an answer — a walk repeated per cell and a walk done
+/// eagerly for every rule of a sheet both give the same numbers — so the slot itself is what these
+/// assert, through the module's own internal view of its compiled rules.
+/// </remarks>
+public sealed class CfStatisticsSlotTests
+{
+    /// <summary>B1:B3 of the fixture sheet, which holds the numbers 0, 5 and 10.</summary>
+    private static readonly CellRange Column = new(new CellRef(1, 2), new CellRef(3, 2));
+
+    [Fact]
+    public void Collecting_a_sheets_rules_walks_no_cell_for_statistics()
+    {
+        // Everything §3 decides about a rule — the sort, the @dxfId resolution, §5's detect-only
+        // reporting and §4's own cfvo refusal — is decided without a statistic, which is what lets
+        // a workbook of rules that need none be collected without touching a cell twice.
+        CfRunResult run = CfRun.Of(CfFixtureNames.PriorityStop);
+
+        run.Evaluator.Compiled.ShouldNotBeEmpty();
+        run.Evaluator.Compiled.ShouldAllBe(static compiled => !compiled.Statistics.IsValueCreated);
+    }
+
+    [Fact]
+    public void Evaluating_every_cell_of_the_sheet_forces_no_slot()
+    {
+        // §4's "only when a matcher needs it". None of the matchers this front has landed reads a
+        // statistic — §5.3's four are per-cell predicates and §5.8–§5.10's is "the value is a
+        // number" — so a full sweep of the sheet must leave every slot cold. A slot forced here
+        // would be a walk of the sheet per rule that nothing asked for.
+        CfRunResult run = CfRun.Of(CfFixtureNames.PriorityStop);
+
+        for (int row = 1; row <= 6; row++)
+        {
+            for (int column = 1; column <= 7; column++)
+            {
+                run.Evaluator.Evaluate(new CellRef(row, column));
+            }
+        }
+
+        run.Evaluator.Compiled.ShouldAllBe(static compiled => !compiled.Statistics.IsValueCreated);
+    }
+
+    [Fact]
+    public void Asking_forces_one_slot_and_leaves_the_others_cold()
+    {
+        CfRunResult run = CfRun.Of(CfFixtureNames.PriorityStop);
+        CfRule bar = run.Rules.First(static rule => rule.Type == CfRuleType.DataBar);
+
+        run.Evaluator.StatisticsFor(bar);
+
+        run.Evaluator.Compiled
+            .Count(static compiled => compiled.Statistics.IsValueCreated)
+            .ShouldBe(1);
+    }
+
+    [Fact]
+    public void A_rules_statistics_are_the_same_object_however_often_they_are_asked_for()
+    {
+        // "Computed once", read as: the second caller gets the first walk's answer rather than an
+        // equal one. §5.5, §5.6 and §5.8–§5.10 can all want a statistic for the same rule, and on a
+        // four-million-cell domain the difference between one walk and four is the conversion.
+        CfRunResult run = CfRun.Of(CfFixtureNames.PriorityStop);
+        CfRule bar = run.Rules.First(static rule => rule.Type == CfRuleType.DataBar);
+
+        run.Evaluator.StatisticsFor(bar).ShouldBeSameAs(run.Evaluator.StatisticsFor(bar));
+    }
+
+    [Fact]
+    public void A_slot_holds_the_statistics_of_its_own_rules_range_union()
+    {
+        // The slot is per rule and the ranges are the rule's, so the numbers have to be its own.
+        // The fixture's data bars cover B1:B4 — three numbers, 0, 5 and 10, and a fourth cell that
+        // holds none — which distinguishes the rule's domain from the sheet's on both members.
+        CfRunResult run = CfRun.Of(CfFixtureNames.PriorityStop);
+        CfRule bar = run.Rules.First(static rule => rule.Type == CfRuleType.DataBar);
+
+        CfRangeStatistics statistics = run.Evaluator.StatisticsFor(bar);
+
+        statistics.DomainCells.ShouldBe(4);
+        statistics.Count.ShouldBe(3);
+        statistics.Min.ShouldBe(0);
+        statistics.Max.ShouldBe(10);
+        statistics.Mean.ShouldBe(5);
+
+        // Σ(v−5)² = 25 + 0 + 25 = 50 over n−1 = 2, so §4's sample stddev is exactly 5.
+        statistics.StandardDeviation.ShouldBe(5);
+    }
+
+    [Fact]
+    public void A_refused_rule_is_not_a_reason_to_walk_the_sheet()
+    {
+        // §4's refusal needs no statistic — it is decided from the cfvo alone — and the rule it
+        // refuses is not applied, so forcing its slot would be a walk done for a rule that will
+        // never format a cell.
+        CfRunResult run = CfRun.Of(CfFixtureNames.PriorityStop);
+        CfRule scale = run.Rules.First(static rule => rule.Type == CfRuleType.ColorScale);
+        ColorScaleSpec spec = scale.ColorScale.ShouldNotBeNull();
+
+        CfEvaluator evaluator = Over(
+            run,
+            scale with
+            {
+                ColorScale = spec with
+                {
+                    Cfvos = [new Cfvo(CfvoType.Num, null, true), spec.Cfvos[1]],
+                },
+            });
+
+        evaluator.Compiled.ShouldHaveSingleItem().Refused.ShouldBeTrue();
+        evaluator.Evaluate(A1.Parse("B2"));
+        evaluator.Compiled.ShouldAllBe(static compiled => !compiled.Statistics.IsValueCreated);
+    }
+
+    [Fact]
+    public void Two_rules_that_compare_equal_keep_slots_of_their_own()
+    {
+        // CfRule is a record, so two rules of a sheet that state the same everything — and share
+        // the range list §2 gives them — compare equal while being different rules. The lookup
+        // matches on reference for that reason: an equality lookup would hand both callers the
+        // first rule's slot, which is right for the numbers and wrong the moment §8's caps child
+        // meters a domain per rule.
+        CfRunResult run = CfRun.Of(CfFixtureNames.PriorityStop);
+        CfRule first = run.Rules.First(static rule => rule.Type == CfRuleType.DataBar) with
+        {
+            Priority = 1,
+            Ranges = [Column],
+        };
+
+        CfRule second = first with { };
+
+        second.ShouldBe(first);
+        ReferenceEquals(first, second).ShouldBeFalse();
+
+        CfEvaluator evaluator = Over(run, first, second);
+        evaluator.StatisticsFor(second);
+
+        evaluator.Compiled[0].Statistics.IsValueCreated.ShouldBeFalse();
+        evaluator.Compiled[1].Statistics.IsValueCreated.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Statistics_are_refused_for_a_rule_the_sheet_does_not_declare()
+    {
+        // The statistics are computed over the sheet the rule was collected from, so a rule from
+        // somewhere else has no domain here — and answering with a walk over this sheet's cells
+        // would be a number about the wrong workbook.
+        CfRunResult run = CfRun.Of(CfFixtureNames.PriorityStop);
+        CfRule foreign = run.Rules[0] with { Priority = 9999 };
+
+        Should.Throw<ArgumentNullException>(() => run.Evaluator.StatisticsFor(null!));
+        Should.Throw<ArgumentException>(() => run.Evaluator.StatisticsFor(foreign));
+    }
+
+    private static CfEvaluator Over(CfRunResult run, params CfRule[] rules) => CfEvaluator.Create(
+        run.Sheet with { ConditionalFormatting = [new CfBlock([Column], rules, Pivot: false)] },
+        run.Styles,
+        new ReportBuilder(CfWarnings.Messages),
+        CfRun.Context);
+}
