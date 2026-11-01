@@ -110,11 +110,18 @@ Work top to bottom. Nothing below may be ticked from memory or from another mach
       against registry `ProductReleaseIds` / `VersionToReport`, exactly as FS-13 §2.2 rule 3
       requires of every sidecar. Record both in §1 in `<build>-<channelCode>` form.
 - [ ] **5. Office language and proofing packs installed for every locale the corpus exports
-      under** — at minimum **ja-JP**, because FS-01 OPEN-4's discovery task ("save fixtures under
-      en-US, de-DE, ja-JP Excel; harvest effective codes from rendered output") runs on this rig,
-      and RE-34 carries it. A missing pack is a commissioning blocker, not a run-time fallback: an
+      under** — at minimum **ja-JP**, because FS-01 OPEN-37's discovery task ("save probe fixtures
+      under en-US, de-DE and ja-JP Excel and harvest the effective codes from rendered output")
+      runs on this rig. A missing pack is a commissioning blocker, not a run-time fallback: an
       export attempted under a locale Excel cannot display is not a CJK reading, it is a reading of
       whatever Excel substituted.
+
+      **The id this item cites moved on 2026-10-27, and the reason is worth one line.** RE-34 ran
+      the OPEN-4 probe on a box with en-US and de-DE but no ja-JP, and resolved everything that
+      did not need one. What it could not reach — the CJK ids under a CJK locale — was split into
+      **OPEN-37**, so this item is a precondition for that row now rather than for OPEN-4. The
+      requirement is unchanged and the reason it is a blocker is unchanged; only the row carrying
+      the unrun half is new.
 - [ ] **6. Font list captured and hashed** (FS-13 §2.5), recorded in §1. Run
       `dotnet run --project tests/Rendlio.Harness.OracleRunner -- rig-state` and copy the
       `fontListHash` line. **Do not compute this by hand or with another tool.** §7.2 step 4 has you

@@ -16,6 +16,9 @@ scale — all seven resolved 2026-10-20) — record:
 [`docs/internal/oracle-probes/FS-04-open-1-8.md`](../../docs/internal/oracle-probes/FS-04-open-1-8.md).
 FS-04 **OPEN-3** and **OPEN-11** have inputs in that family and are deliberately **not** measured
 here: both are queued to the FS-13 rig, and the driver's `display`/`export` verbs skip them.
+FS-01 **OPEN-4** and **OPEN-10** (the built-in `numFmtId` space, and negative serials in both date
+systems, measured 2026-10-27) — record:
+[`docs/internal/oracle-probes/FS-01-open-4-10.md`](../../docs/internal/oracle-probes/FS-01-open-4-10.md).
 
 ## 1. Why PowerShell scripts and not a `rendlio.sln` project
 
@@ -45,6 +48,18 @@ pwsh -File tools/oracle-probe/fs04-open-9.ps1 -Verb all
 | `fs04-open-9.ps1` | FS-04 OPEN-9 — the five `DataBarSpec` members a classic-only `dataBar` has no stated value for | `export`, `model`, `calibrate`, `all` |
 | `fs04-open-1-8.ps1` | FS-04 OPEN-1, 2, 4, 5, 6, 7, 8 — matching semantics and data-bar/icon geometry, over nine committed probe inputs | `verdicts`, `display`, `export`, `all` |
 | `fs06-open-2.ps1` | FS-06 OPEN-2 — what Excel stores as `sheetFormatPr/@defaultRowHeight` across Normal-style font sizes | `author`, `read`, `fonts`, `all` |
+| `fs01-open-4-10.ps1` | FS-01 OPEN-4 — the built-in `numFmtId` space; FS-01 OPEN-10 — negative serials in both date systems | `builtins`, `resave`, `codes`, `regional`, `serials`, `all` |
+
+`fs01-open-4-10.ps1` is the only driver here that **writes to the machine**, and it is worth knowing
+before you run it. Its `regional` verb varies four `HKCU\Control Panel\International` values —
+because whether the built-in id table is a function of them *is* the measurement — and puts them
+back. It is built to be safe to interrupt: the originals are printed and written to
+`oracle-output/` before anything changes, the restore runs in a `finally` and is verified by
+read-back, and a third reading pass has to reproduce the first or the run declares itself
+discarded. Its other four verbs touch nothing. Two of them are worth borrowing: `resave` asks what
+Excel's own XML *writer* does with a construct rather than what its renderer shows, which for the
+reserved id block turned out to be the sharpest evidence available, and `codes` runs the same
+question backwards. Where a reading exists on only one path, the record says so.
 
 `fs04-open-1-8.ps1` adds two read-out mechanics the other two do not have, both worth borrowing:
 
