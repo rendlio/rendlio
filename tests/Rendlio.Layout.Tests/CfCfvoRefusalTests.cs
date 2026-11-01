@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json.Nodes;
 using Rendlio.Model;
 using Rendlio.Report;
@@ -95,6 +96,39 @@ public sealed class CfCfvoRefusalTests
             .ShouldBe("Malformed cfvo (cfvo 1 (percentile) states @val 150, outside 0-100); rule not applied");
 
         evaluator.Evaluate(A1.Parse("B2")).Matched.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("tr-TR")]
+    [InlineData("ar-SA")]
+    public void A_percentile_refusal_states_its_value_the_same_way_under_any_current_culture(
+        string culture)
+    {
+        // FS-00 §3 R4 reaches the report's prose and not only the IR, and W2505's {detail} is the
+        // one place this child prints a number the file states. A decimal comma from de-DE or an
+        // Arabic-Indic digit from ar-SA there would make the message a function of the host the
+        // conversion ran on. Every @val the rest of this file states is a whole number, which the
+        // invariant culture and de-DE format identically — the fraction is what gives this test
+        // something to fail on, and tr-TR is here because it is the culture that also changes what
+        // a culture-sensitive comparison does to the type's own spelling.
+        const string Expected =
+            "Malformed cfvo (cfvo 1 (percentile) states @val 150.5, outside 0-100); rule not applied";
+
+        CultureInfo previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo(culture);
+
+            (CompatibilityReport report, CfEvaluator evaluator) = Run(Scale(CfvoType.Percentile, 150.5));
+
+            Warnings(report, CfWarnings.MalformedCfvo).ShouldHaveSingleItem().Message.ShouldBe(Expected);
+            evaluator.Evaluate(A1.Parse("B2")).Matched.ShouldBeEmpty();
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
     }
 
     [Fact]
