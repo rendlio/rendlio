@@ -63,6 +63,18 @@ normative one.
 `A3`'s treatment is the documented fallback §10.1 rule 6 ships while **OPEN-19** is owed; if that
 probe finds Excel prints something else, this pair of cases moves with rule 6.
 
+**That probe has now run for `A3`, and it found something else.** RE-34 opened this very workbook in
+desktop Excel at build 16.0.20326.20100: `A3` (`-1` under `m/d/yyyy`) prints **`-1/2/1904`** — a
+signed date, not a hash fill — while a 1900 control hash-filled every negative serial it was given.
+Record: `docs/internal/oracle-probes/FS-01-open-4-10.md` §7. So `A3`'s golden is a **known deviation
+from measured Excel output**, not an unmeasured one, and it is stated here because this README is the
+document that promised to carry it. The golden does not move with the measurement, deliberately: rule
+6 is normative and engine-implemented, the correction is a two-module change spanning FS-01 §4.4's
+`InvalidDate` boundary as well, and **FS-01 OPEN-10** carries it. Nothing is silent meanwhile — the
+deviation renders with **W2111**, which is the report entry FS-00 §3 requires for exactly this. `A2`
+(`-1.5` under `[h]:mm` → `-36:00`) was measured in the same run and is **confirmed**, so §10.5 rule
+4's 1904 arm needs no change at all.
+
 ## Provenance
 
 `input.xlsx` is written by `tests/Rendlio.Harness/NumFixtures.cs`, whose project deliberately
@@ -89,5 +101,7 @@ a value a cell may hold whatever the format does with it. `spec/excel-verdicts.j
 observation and the Excel build that made it.
 
 That the file opens is **not** a claim that Excel renders these cells the way
-`expected-strings.json` says — and for the two negative-serial cells it is explicitly not: what Excel
-prints for them is OPEN-19's probe, unmeasured. The verdict says only that the bytes are a workbook.
+`expected-strings.json` says — and for the two negative-serial cells it is explicitly not. What Excel
+prints for them is no longer unmeasured: RE-34's probe read both back (`A2` → `-36:00`, matching;
+`A3` → `-1/2/1904`, where this fixture's golden hash-fills), and "Ground truth" above says what each
+means. The verdict says only that the bytes are a workbook.

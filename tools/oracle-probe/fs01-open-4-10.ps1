@@ -54,7 +54,7 @@
 
     **ja-JP is not installed on this box** (`UISnapshotLanguages = de-de;en-us;ro-ro`), so the
     three-locale overlay P-1 designs cannot be completed here. What this driver measures is the
-    en-US column; the record's §7 says which questions that leaves open and the FS rows name the
+    en-US column; the record's §8 says which questions that leaves open and the FS rows name the
     OPEN row carrying them.
 
     Not a member of `rendlio.sln`: it is a COM driver, and the numbers in the record were produced
@@ -123,7 +123,7 @@ function Stop-Excel([object] $excel) {
     # A leaked EXCEL.EXE holds a handle on the worktree and blocks the next run there, so a survivor of
     # Quit() has to go. Scoped to the processes this driver created: killing every EXCEL.EXE would
     # take the operator's unsaved workbooks with it, force-closed with no prompt and no recovery
-    # dialog — and re-running this probe is invited by the record's §8.
+    # dialog — and re-running this probe is invited by the record's §9.
     Get-Process EXCEL -ErrorAction SilentlyContinue |
         Where-Object { $_.Id -notin $script:PreexistingExcel } |
         Stop-Process -Force -ErrorAction SilentlyContinue
