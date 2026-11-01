@@ -218,13 +218,17 @@ internal sealed class TestRepo : IDisposable
     /// <summary>Writes one corpus entry with a workbook in it.</summary>
     /// <param name="tier"><c>public</c> or <c>confidential</c>.</param>
     /// <param name="id">The corpus id, which is also the directory name.</param>
+    /// <param name="workbookName">
+    /// Which of FS-13's two workbook spellings to write — <c>workbook.xlsx</c> (§1.2's layout block)
+    /// or <c>workbook.xlsm</c> (§2.2 rule 2). Defaults to the former.
+    /// </param>
     /// <returns>This, so calls chain.</returns>
-    internal TestRepo WithEntry(string tier, string id)
+    internal TestRepo WithEntry(string tier, string id, string? workbookName = null)
     {
         string directory = Path.Combine(CorpusRoot, tier, id);
         Directory.CreateDirectory(directory);
         File.WriteAllBytes(
-            Path.Combine(directory, "workbook.xlsx"),
+            Path.Combine(directory, workbookName ?? CorpusScanner.WorkbookFileName),
             Encoding.UTF8.GetBytes("not a real workbook, and nothing here parses one: " + id));
         return this;
     }

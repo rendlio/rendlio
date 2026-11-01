@@ -104,9 +104,18 @@ internal sealed class TestCorpus : IDisposable
     /// <param name="tier">The tier directory, <c>public</c> or <c>confidential</c>.</param>
     /// <param name="directoryName">The entry directory's name — normally the id.</param>
     /// <param name="sidecar">The <c>meta.yaml</c> text, or null to write none.</param>
-    /// <param name="workbook">The <c>workbook.xlsx</c> bytes, or null to write none.</param>
+    /// <param name="workbook">The workbook bytes, or null to write none.</param>
+    /// <param name="workbookName">
+    /// Which of FS-13's two workbook spellings to write it as — <c>workbook.xlsx</c> (§1.2's layout
+    /// block) or <c>workbook.xlsm</c> (§2.2 rule 2). Defaults to the former.
+    /// </param>
     /// <returns>This, so calls chain.</returns>
-    internal TestCorpus Write(string tier, string directoryName, string? sidecar, byte[]? workbook)
+    internal TestCorpus Write(
+        string tier,
+        string directoryName,
+        string? sidecar,
+        byte[]? workbook,
+        string? workbookName = null)
     {
         string directory = Path.Combine(Root, tier, directoryName);
         Directory.CreateDirectory(directory);
@@ -123,7 +132,9 @@ internal sealed class TestCorpus : IDisposable
 
         if (workbook is not null)
         {
-            File.WriteAllBytes(Path.Combine(directory, "workbook.xlsx"), workbook);
+            File.WriteAllBytes(
+                Path.Combine(directory, workbookName ?? CorpusScanner.WorkbookFileName),
+                workbook);
         }
 
         return this;

@@ -158,7 +158,7 @@ it produces exactly one `HRN005` and the entry is excluded, which is §1.3's own
 | Rule | Checked | Code |
 |---|---|---|
 | 1 | `id` matches `^(PUB\|CNF)-\d{4}$`; the prefix matches the tier; the id matches its directory (§1.1 makes the blob prefix the id); the id is unique across both tiers | `HRN005` |
-| 2 | `sha256` is 64 hex characters and equals the SHA-256 of `workbook.xlsx` | `HRN005` |
+| 2 | `sha256` is 64 hex characters and equals the SHA-256 of the entry's workbook — `workbook.xlsx`, or `workbook.xlsm` when the workbook is macro-enabled (§1.2, §2.2 rule 2); neither present, or both, is a violation of its own | `HRN005` |
 | 3 | every `features` entry exists in `spec/features.yaml` | `HRN006` |
 | 4 | `permissionRef` present, and the document exists, for `kind: contributed`; present for `kind: confidential` | `HRN005` |
 | 5 | `kind: public-licence` carries `url` and an SPDX `licence` from the approved redistribution list | `HRN005` |
@@ -201,9 +201,10 @@ that passes by pretending.
 They are `OPEN-9`, `OPEN-10` and `OPEN-11` in FS-13's Open-decisions table, implemented here as the
 fallback each row documents, and all three fail the run under `HRN005` rather than passing quietly:
 
-- **A sidecar with no `workbook.xlsx`.** §1.3 covers the mirror case (a workbook with no sidecar) and
+- **A sidecar with no workbook.** §1.3 covers the mirror case (a workbook with no sidecar) and
   not this one. Rule 2 cannot be evaluated without the bytes, so the sidecar is not valid *for that
-  entry*.
+  entry*. The reason names both of §1.2's spellings, `workbook.xlsx / workbook.xlsm`, because the
+  case is that neither is there.
 - **A declared `sizeClass` that disagrees with the bytes.** §1.4 defines the bands; §1.3's rule list
   does not say who checks the declaration against them. Unchecked, the field is decoration — and it
   is the field a run budget is planned from.

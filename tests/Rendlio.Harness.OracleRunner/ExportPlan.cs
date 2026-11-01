@@ -254,6 +254,14 @@ internal sealed record ExportPlan(
         var findings = new List<string>();
         var queue = new List<ExportItem>();
 
+        // The workbook file name is the entry's own: FS-13 §1.2 writes workbook.xlsx and §2.2 rule 2
+        // writes workbook.xlsm, and the runner has to open the one that is there. Resolved from the
+        // scan rather than assumed, so a macro-enabled entry is exported rather than reported missing.
+        var workbooks = scanned.Entries.ToDictionary(
+            entry => entry.RelativePath,
+            entry => entry.LocateWorkbook(),
+            StringComparer.Ordinal);
+
         foreach (OracleBacklogEntry entry in backlog)
         {
             switch (entry.State)
@@ -266,7 +274,13 @@ internal sealed record ExportPlan(
                     queue.Add(new ExportItem(
                         entry.Id,
                         entry.RelativePath,
-                        Path.Combine(corpusRoot, Native(entry.RelativePath), CorpusScanner.WorkbookFileName),
+                        workbooks.TryGetValue(entry.RelativePath, out WorkbookLocation? located)
+                            && located.Path is not null
+                                ? located.Path
+                                : Path.Combine(
+                                    corpusRoot,
+                                    Native(entry.RelativePath),
+                                    CorpusScanner.WorkbookFileName),
                         Path.Combine(tree, entry.Id + OracleRecord.PdfSuffix),
                         Path.Combine(tree, entry.Id + OracleRecord.FileSuffix)));
                     break;

@@ -1,3 +1,4 @@
+using System.Text;
 using Rendlio.Harness.Cli;
 
 namespace Rendlio.Harness.OracleRunner.Tests;
@@ -72,6 +73,24 @@ public sealed class RunnerCliTests
         // The rig is reaped whatever happened: an Excel left holding a workbook handle blocks the
         // next run, and in a git worktree blocks the worktree being removed at all.
         rig.Calls[^1].ShouldBe("dispose");
+    }
+
+    [Fact]
+    public void Export_opens_the_macro_enabled_workbook_an_entry_actually_holds()
+    {
+        // FS-13 §2.2 rule 2 is about exactly this file — "workbook.xlsm files are opened with macros
+        // force-disabled" — so a queue that hardcoded §1.2's .xlsx spelling would hand Excel a path
+        // that is not there for every macro-enabled entry. The fake rig writes the file name it was
+        // given into the PDF, which is how the path reaches an assertion.
+        using var repo = new TestRepo();
+        repo.WithEntry("public", "PUB-0001", CorpusScanner.MacroWorkbookFileName);
+
+        using var rig = new FakeRig(TestRepo.State, ScriptedAttempt.Exported);
+        RunnerRun run = repo.Run(Rig(rig), null, "export");
+
+        run.ExitCode.ShouldBe(Program.ExitPass);
+        Encoding.UTF8.GetString(File.ReadAllBytes(Path.Combine(repo.Tree, "PUB-0001.pdf")))
+            .ShouldBe("%PDF-1.7 " + CorpusScanner.MacroWorkbookFileName);
     }
 
     [Fact]

@@ -41,6 +41,54 @@ public sealed class IntakeTests
     }
 
     [Fact]
+    public void A_macro_enabled_entry_is_screened_and_admitted()
+    {
+        // The first real intake batch (RE-663) carried 14 .xlsm candidates. FS-13 §2.2 rule 2 names
+        // workbook.xlsm and the §Scope table has .xlsm in scope, so the screen has to open the
+        // spelling that is there rather than the one §1.2's layout block happens to illustrate.
+        byte[] workbook = HostileFileFactory.BuildBenign();
+        using var corpus = new TestCorpus();
+        corpus.Write(
+            CorpusScanner.PublicTierDirectory,
+            "PUB-0001",
+            TestCorpus.ValidSidecar("PUB-0001", TestCorpus.Hash(workbook)),
+            workbook,
+            CorpusScanner.MacroWorkbookFileName);
+
+        ToolRun run = corpus.Intake();
+
+        run.ExitCode.ShouldBe(Program.ExitPass);
+        run.Stdout.ShouldContain("admit public/PUB-0001");
+        run.Stdout.ShouldContain("guarded parse clean over");
+    }
+
+    [Fact]
+    public void An_entry_holding_both_workbook_spellings_is_refused_before_the_screen()
+    {
+        // There is no one file to screen, so step 2 never runs and the row says so. Step 4 reports
+        // the same entry against §1.2, which is where the tree-level verdict belongs.
+        byte[] workbook = HostileFileFactory.BuildBenign();
+        using var corpus = new TestCorpus();
+        corpus.Write(
+            CorpusScanner.PublicTierDirectory,
+            "PUB-0001",
+            TestCorpus.ValidSidecar("PUB-0001", TestCorpus.Hash(workbook)),
+            workbook);
+        corpus.Write(
+            CorpusScanner.PublicTierDirectory,
+            "PUB-0001",
+            sidecar: null,
+            workbook,
+            CorpusScanner.MacroWorkbookFileName);
+
+        ToolRun run = corpus.Intake();
+
+        run.ExitCode.ShouldBe(Program.ExitGateFailure);
+        run.Stdout.ShouldContain("holds both workbook.xlsx / workbook.xlsm");
+        run.Stdout.ShouldContain("0 admitted");
+    }
+
+    [Fact]
     public void A_file_with_no_permission_evidence_is_refused()
     {
         using var corpus = new TestCorpus();
