@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 
@@ -13,7 +14,7 @@ namespace Rendlio.Ooxml.Tests;
 /// others, not less — a document that records "Excel does X, and we still do Y" is one careless
 /// edit away from claiming either half alone.
 /// </para>
-/// <para>Four kinds of drift would each leave the FS citing evidence about something else:</para>
+/// <para>Five kinds of drift would each leave the FS citing evidence about something else:</para>
 /// <list type="bullet">
 /// <item>a probe input regenerated, so the recorded SHA-256s describe other bytes;</item>
 /// <item>the recorded build edited in one document and not the others, so two readings taken at
@@ -21,7 +22,9 @@ namespace Rendlio.Ooxml.Tests;
 /// <item>the reserved-id renumbering — the sharpest single finding — restated differently in the
 /// record than in the FS rows that cite it;</item>
 /// <item>one module's half of the 1904 delta removed, silently turning a statement both modules
-/// were required to carry into a statement one of them makes.</item>
+/// were required to carry into a statement one of them makes;</item>
+/// <item>the regional sweep's watch list quietly gaining or losing an id, which moves the line
+/// between what this run measured and what an FS row may claim it did.</item>
 /// </list>
 /// <para>
 /// Same model as <see cref="Fs01ProbeEvidenceTests"/> and <see cref="Fs04Open9ProbeEvidenceTests"/>.
@@ -76,6 +79,32 @@ public sealed class Fs01Open4And10ProbeEvidenceTests
         ("23–26", "**0**"),
         ("27–31/36/50", "**14**"),
         ("32–35", "21"),
+    ];
+
+    /// <summary>
+    /// A row of the record's §6 lever sweep: the watched id, the code it carried in pass 1, and —
+    /// after the pass-2 cell, which is not read here — whether the lever moved it.
+    /// </summary>
+    private static readonly Regex SweepRow = new(
+        @"^\|\s*(?<id>[0-9]+)\s*\|\s*`(?<pass1>[^`]*)`\s*\|[^|]*\|(?<moved>[^|]*)\|",
+        RegexOptions.Multiline);
+
+    /// <summary>
+    /// §3.1's row for ids 32–35: the effective code Excel reported for them, and what it rendered.
+    /// </summary>
+    private static readonly Regex ReservedTimeRow = new(
+        @"^\|\s*\*\*32–35\*\*\s*\|[^|]*\|\s*\*\*`(?<observed>[^`]*)`\*\*\s*\|",
+        RegexOptions.Multiline);
+
+    /// <summary>
+    /// The ids the record's §6 lever sweep watches — its own prose's "every one of the 24 watched
+    /// ids", made checkable. 32–35 are absent on purpose; the test that reads this says why.
+    /// </summary>
+    private static readonly int[] WatchedIds =
+    [
+        5, 6, 7, 8,
+        14, 15, 16, 17, 18, 19, 20, 21, 22,
+        37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47,
     ];
 
     /// <summary>
@@ -183,6 +212,61 @@ public sealed class Fs01Open4And10ProbeEvidenceTests
     }
 
     [Fact]
+    public void The_regional_sweep_never_watched_32_to_35_and_the_record_still_says_so()
+    {
+        // Where this run's evidence stops — a line an FS row has already been widened past once.
+        // §6's lever is the only thing separating "§16 pins one machine's answer" from "§16
+        // disagrees with Excel outright", and it swept 24 ids, of which 32-35 are none. What
+        // settles 32-35 is §4 instead: Excel's own writer renumbering them onto id 21. That fixes
+        // their KIND — a time, not a date — and settles nothing about the string, because the
+        // string they produced is id 21's machine-composed pass-1 value and id 21 is one of the
+        // ids the lever DOES move. FS-02 OPEN-25 (c) turns on exactly that, and an implementer who
+        // reads it as settled pins four more of the silent strings its own (a) exists to remove.
+        //
+        // Three separate ways to lose the reading, so three assertions: the sweep grows a row for
+        // 32-35 that no pass produced; id 21 stops being recorded as moving; or §8's statement of
+        // the gap goes while the sweep still lacks them.
+        Dictionary<int, string> pass1 = [];
+        Dictionary<int, string> moved = [];
+        foreach (Match row in SweepRow.Matches(Section("## 6. OPEN-4 (d)", "### 6.1 ")))
+        {
+            int id = int.Parse(row.Groups["id"].Value, CultureInfo.InvariantCulture);
+            pass1.Add(id, row.Groups["pass1"].Value);
+            moved.Add(id, row.Groups["moved"].Value);
+        }
+
+        // Joined rather than compared as sets, so a failure prints both watch lists side by side
+        // and the reader can see which id appeared or vanished without opening the record.
+        Ids(pass1.Keys.Order()).ShouldBe(
+            Ids(WatchedIds),
+            "§6's lever sweep no longer watches the 24 ids its own prose counts. If 32–35 were "
+                + "added to it, the run behind this record did not produce those rows — §8 and "
+                + "FS-02 OPEN-25 both state the gap, and both would now be wrong.");
+
+        // The coincidence the finding turns on, read off the two tables rather than restated as a
+        // literal: what §3.1 observed for 32-35 IS id 21's pass-1 code, and id 21 moves.
+        Match reserved = ReservedTimeRow.Match(Section("### 3.1 ", "### 3.2 "));
+        reserved.Success.ShouldBeTrue("§3.1 no longer carries a row for ids 32–35");
+        reserved.Groups["observed"].Value.ShouldBe(
+            pass1[21],
+            "§3.1's effective code for 32–35 is no longer id 21's §6 pass-1 value. The two being "
+                + "the same string is what makes 32–35's only measured code an alias of a "
+                + "machine-composed one rather than a code of their own, which is the whole "
+                + "reason OPEN-25 (c) may not pin it.");
+        moved[21].ShouldContain(
+            "yes",
+            Case.Sensitive,
+            "§6 no longer records id 21 as moving under the lever — the other half of the same "
+                + "claim. An id that does not move could be pinned, and 32–35 pinned with it.");
+
+        // …and the gap is stated where a re-run would go looking for it.
+        Prose(ProbeRecord).ShouldContain(
+            "32–35 are not among them",
+            Case.Sensitive,
+            "§8 no longer records that the regional sweep never covered ids 32–35");
+    }
+
+    [Fact]
     public void Both_modules_state_the_1904_delta_and_neither_has_moved_its_rule()
     {
         // OPEN-10's task requires that a contradiction of FS-01 §4.4's boundary be stated for BOTH
@@ -269,6 +353,28 @@ public sealed class Fs01Open4And10ProbeEvidenceTests
     /// </summary>
     private static string Prose(string relative) =>
         WhitespaceRun.Replace(Doc(relative), " ");
+
+    /// <summary>A list of built-in ids as one comparable, readable string.</summary>
+    private static string Ids(IEnumerable<int> ids) =>
+        string.Join(", ", ids.Select(static id => id.ToString(CultureInfo.InvariantCulture)));
+
+    /// <summary>
+    /// One span of the record, from one heading to the next named one. Both ends are given rather
+    /// than derived, and that is load-bearing: §3.1's table and §6's have the same row shape and
+    /// answer different questions — §3.1 reports what an id resolved to, §6 whether a setting moved
+    /// it — so a regex run over the whole document would read one as the other and never say so.
+    /// </summary>
+    private static string Section(string from, string to)
+    {
+        string record = Doc(ProbeRecord);
+        int start = record.IndexOf(from, StringComparison.Ordinal);
+        start.ShouldNotBe(-1, $"{ProbeRecord} no longer carries the heading '{from}'");
+
+        int end = record.IndexOf(to, StringComparison.Ordinal);
+        end.ShouldBeGreaterThan(start, $"{ProbeRecord} no longer carries '{to}' after '{from}'");
+
+        return record[start..end];
+    }
 
     private static Dictionary<string, string> RecordedHashes()
     {
