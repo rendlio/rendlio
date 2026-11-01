@@ -209,8 +209,20 @@ internal static class CorpusValidator
             return;
         }
 
-        var workbook = new FileInfo(entry.WorkbookPath);
-        if (!workbook.Exists)
+        WorkbookLocation location = entry.LocateWorkbook();
+        if (location.Ambiguous)
+        {
+            // §1.2 gives an entry one workbook and §1.3 gives it one sha256 and one sizeClass. With
+            // both spellings present neither field says which bytes it describes, and a run that
+            // picked one would score a file nobody chose.
+            diagnostics.Add(Hrn.Sidecar(
+                entry.RelativePath,
+                "rule 2: the entry holds both " + CorpusScanner.WorkbookFileNameList
+                    + ", so sha256 and sizeClass do not say which bytes they describe (FS-13 §1.2)"));
+            return;
+        }
+
+        if (location.Path is null)
         {
             // FS-13 OPEN-9's documented fallback. §1.3 states the consequence of a sidecar without a
             // workbook nowhere, and rule 2 cannot be evaluated at all without the bytes, so the
@@ -218,11 +230,12 @@ internal static class CorpusValidator
             // a corpus that quietly shrinks is the failure mode §1.3 exists to prevent.
             diagnostics.Add(Hrn.Sidecar(
                 entry.RelativePath,
-                "rule 2: " + CorpusScanner.WorkbookFileName
-                    + " is missing, so the recorded sha256 cannot be verified (FS-13 OPEN-9)"));
+                "rule 2: neither " + CorpusScanner.WorkbookFileNameList
+                    + " is there, so the recorded sha256 cannot be verified (FS-13 OPEN-9)"));
             return;
         }
 
+        var workbook = new FileInfo(location.Path);
         string actual;
         try
         {
@@ -233,14 +246,14 @@ internal static class CorpusValidator
         {
             diagnostics.Add(Hrn.Sidecar(
                 entry.RelativePath,
-                "rule 2: " + CorpusScanner.WorkbookFileName + " cannot be read — " + ex.Message));
+                "rule 2: " + location.Name + " cannot be read — " + ex.Message));
             return;
         }
         catch (UnauthorizedAccessException ex)
         {
             diagnostics.Add(Hrn.Sidecar(
                 entry.RelativePath,
-                "rule 2: " + CorpusScanner.WorkbookFileName + " cannot be read — " + ex.Message));
+                "rule 2: " + location.Name + " cannot be read — " + ex.Message));
             return;
         }
 
@@ -251,7 +264,7 @@ internal static class CorpusValidator
             diagnostics.Add(Hrn.Sidecar(
                 entry.RelativePath,
                 "rule 2: sha256 records " + meta.Sha256 + " but "
-                    + CorpusScanner.WorkbookFileName + " hashes to " + actual));
+                    + location.Name + " hashes to " + actual));
         }
 
         SizeClass measured = SizeClasses.Classify(workbook.Length);
@@ -263,7 +276,7 @@ internal static class CorpusValidator
             diagnostics.Add(Hrn.Sidecar(
                 entry.RelativePath,
                 "§1.4: sizeClass declares " + meta.SizeClass + " but "
-                    + CorpusScanner.WorkbookFileName + " is "
+                    + location.Name + " is "
                     + workbook.Length.ToString(CultureInfo.InvariantCulture) + " bytes, which is "
                     + measured + " (FS-13 OPEN-10)"));
         }

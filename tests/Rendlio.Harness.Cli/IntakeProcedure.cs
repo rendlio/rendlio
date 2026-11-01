@@ -282,8 +282,10 @@ internal static class IntakeProcedure
                 null);
         }
 
-        var file = new FileInfo(entry.WorkbookPath);
-        string? sizeClass = file.Exists ? SizeClasses.Classify(file.Length).ToString() : null;
+        WorkbookLocation location = entry.LocateWorkbook();
+        string? sizeClass = location.Path is null
+            ? null
+            : SizeClasses.Classify(new FileInfo(location.Path).Length).ToString();
 
         (bool ok, string detail) = Evidence(meta, repoRoot);
         if (!ok)
@@ -292,7 +294,29 @@ internal static class IntakeProcedure
                 entry.RelativePath, meta.Id, Refuse, "1", detail, null, null, null, sizeClass, meta.Locale, null);
         }
 
-        return Screen(entry.RelativePath, meta.Id, entry.WorkbookPath, sizeClass, meta.Locale, null, detail);
+        if (location.Path is null)
+        {
+            // Neither spelling, or both of them. Either way there is no one file to screen, and step
+            // 4 reports the same entry against §1.2 — this row says why step 2 never ran.
+            return new IntakeRow(
+                entry.RelativePath,
+                meta.Id,
+                Refuse,
+                "1",
+                location.Ambiguous
+                    ? "the entry holds both " + CorpusScanner.WorkbookFileNameList
+                        + ", so there is no one file to take in"
+                    : "neither " + CorpusScanner.WorkbookFileNameList
+                        + " is there, so there is nothing to take in",
+                null,
+                null,
+                null,
+                sizeClass,
+                meta.Locale,
+                null);
+        }
+
+        return Screen(entry.RelativePath, meta.Id, location.Path, sizeClass, meta.Locale, null, detail);
     }
 
     private static IntakeRow ScreenStagedFile(
@@ -400,7 +424,7 @@ internal static class IntakeProcedure
                 id,
                 Refuse,
                 "1",
-                CorpusScanner.WorkbookFileName + " is not there, so there is nothing to take in",
+                Path.GetFileName(workbookPath) + " is not there, so there is nothing to take in",
                 null,
                 null,
                 null,

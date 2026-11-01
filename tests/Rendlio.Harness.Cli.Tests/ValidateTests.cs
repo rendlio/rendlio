@@ -251,8 +251,53 @@ public sealed class ValidateTests
 
         run.ExitCode.ShouldBe(Program.ExitGateFailure);
         run.Codes.ShouldBe(["HRN005"]);
-        run.Stderr.ShouldContain("workbook.xlsx is missing");
+        run.Stderr.ShouldContain("neither workbook.xlsx / workbook.xlsm is there");
         run.Stderr.ShouldContain("FS-13 OPEN-9");
+    }
+
+    [Fact]
+    public void An_entry_whose_workbook_is_macro_enabled_validates()
+    {
+        // FS-13 §2.2 rule 2 names workbook.xlsm ("opened with macros force-disabled") and the §Scope
+        // table has .xlsm in scope, so an entry may carry that spelling. Until RE-663 the scanner
+        // knew one name and every macro-enabled entry took HRN005 for a workbook that was there.
+        using var corpus = new TestCorpus();
+        corpus.Write(
+            CorpusScanner.PublicTierDirectory,
+            "PUB-0001",
+            TestCorpus.ValidSidecar("PUB-0001", TestCorpus.Hash(Workbook)),
+            Workbook,
+            CorpusScanner.MacroWorkbookFileName);
+
+        ToolRun run = corpus.Validate();
+
+        run.ExitCode.ShouldBe(Program.ExitPass);
+        run.Codes.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void An_entry_holding_both_workbook_spellings_fails_rule_two()
+    {
+        // One sha256 and one sizeClass cannot describe two files, and a run that picked one would
+        // score bytes nobody chose. §1.2 gives an entry one workbook.
+        using var corpus = new TestCorpus();
+        corpus.Write(
+            CorpusScanner.PublicTierDirectory,
+            "PUB-0001",
+            TestCorpus.ValidSidecar("PUB-0001", TestCorpus.Hash(Workbook)),
+            Workbook);
+        corpus.Write(
+            CorpusScanner.PublicTierDirectory,
+            "PUB-0001",
+            sidecar: null,
+            Workbook,
+            CorpusScanner.MacroWorkbookFileName);
+
+        ToolRun run = corpus.Validate();
+
+        run.ExitCode.ShouldBe(Program.ExitGateFailure);
+        run.Codes.ShouldBe(["HRN005"]);
+        run.Stderr.ShouldContain("holds both workbook.xlsx / workbook.xlsm");
     }
 
     [Fact]

@@ -19,6 +19,14 @@ dotnet run --project tests/Rendlio.Harness.Cli -- intake --staging <dir> --repor
 | 4. `meta.yaml` + `harness validate` | Runs the §1.3 rules over the whole tree, and admits nothing from a tree that does not pass. | Author the sidecar. Allocate the id. Tag the features. |
 | 5. Queue the oracle export | Lists every admitted id with no baseline under the pinned build. | Run the rig (FS-13 §2). |
 
+**An entry holds one workbook, named `workbook.xlsx` or `workbook.xlsm`.** The macro-enabled spelling
+is FS-13 §2.2 rule 2's ("`workbook.xlsm` files are opened with macros force-disabled") and the §Scope
+table has `.xlsm` in scope, so a macro-enabled workbook keeps its own extension — renaming it would
+leave a package whose content type contradicts its name, which is step 3 broken at the file-name
+level. Put **exactly one** of the two in an entry directory: two candidate files and the sidecar's one
+`sha256` and one `sizeClass` no longer say which bytes they describe, so `validate` reports `HRN005`
+and `intake` refuses the entry before the screen.
+
 **No evidence, no intake — absolute.** Step 1 has no override and no warning form. The tool never
 writes into `legal/permissions/`, never edits a workbook, never copies one anywhere, and never
 authors a `spec/fixtures/SEC/` fixture. Each of those is a decision, and a tool that made it would be

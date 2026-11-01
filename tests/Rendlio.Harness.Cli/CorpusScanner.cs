@@ -40,11 +40,47 @@ internal sealed record CorpusEntry(
     /// <summary>Absolute path of the sidecar, whether or not it exists.</summary>
     internal string SidecarPath => Path.Combine(Directory, CorpusScanner.SidecarFileName);
 
-    /// <summary>Absolute path of the workbook, whether or not it exists.</summary>
-    internal string WorkbookPath => Path.Combine(Directory, CorpusScanner.WorkbookFileName);
-
     /// <summary>The sidecar, named the way a diagnostic names it.</summary>
     internal string SidecarRelativePath => RelativePath + "/" + CorpusScanner.SidecarFileName;
+
+    /// <summary>Which of §1.2's two workbook spellings this entry directory holds.</summary>
+    /// <returns>The one workbook, or the reason there is not exactly one.</returns>
+    internal WorkbookLocation LocateWorkbook()
+    {
+        string[] present = [.. CorpusScanner.WorkbookFileNames
+            .Where(name => File.Exists(Path.Combine(Directory, name)))];
+
+        return present.Length == 1
+            ? new WorkbookLocation(Path.Combine(Directory, present[0]), present[0], present)
+            : new WorkbookLocation(null, CorpusScanner.WorkbookFileNameList, present);
+    }
+}
+
+/// <summary>
+/// Which workbook file an entry directory holds — FS-13 §1.2's layout with §2.2 rule 2's
+/// macro-enabled spelling.
+/// </summary>
+/// <param name="Path">
+/// Absolute path of the one workbook, or <see langword="null"/> when the entry holds neither or
+/// both. A caller with a null here has nothing to hash and nothing to screen.
+/// </param>
+/// <param name="Name">
+/// The workbook's file name, or both spellings joined, so a diagnostic names what it looked for.
+/// </param>
+/// <param name="Present">The spellings the directory holds, in <see cref="CorpusScanner.WorkbookFileNames"/> order.</param>
+/// <remarks>
+/// §1.2's layout block writes <c>workbook.xlsx</c> and §2.2 rule 2 writes <c>workbook.xlsm</c>
+/// ("<c>workbook.xlsm</c> files are opened with macros force-disabled"), so both spellings are the
+/// FS's. <b>Both at once is a violation</b>: the sidecar records one <c>sha256</c> and one
+/// <c>sizeClass</c>, and with two candidate files neither field says which bytes it describes.
+/// </remarks>
+internal sealed record WorkbookLocation(string? Path, string Name, IReadOnlyList<string> Present)
+{
+    /// <summary>The entry holds neither spelling.</summary>
+    internal bool Missing => Present.Count == 0;
+
+    /// <summary>The entry holds both spellings, so no single file is the workbook.</summary>
+    internal bool Ambiguous => Present.Count > 1;
 }
 
 /// <summary>
@@ -72,8 +108,24 @@ internal static class CorpusScanner
     /// <summary>The sidecar file name (FS-13 §1.3).</summary>
     internal const string SidecarFileName = "meta.yaml";
 
-    /// <summary>The workbook file name (FS-13 §1.2).</summary>
+    /// <summary>The workbook file name of FS-13 §1.2's layout block.</summary>
     internal const string WorkbookFileName = "workbook.xlsx";
+
+    /// <summary>
+    /// The macro-enabled workbook file name. FS-13 §2.2 rule 2 names it — "<c>workbook.xlsm</c>
+    /// files are opened with macros force-disabled" — and the §Scope table has <c>.xlsm</c> in
+    /// scope, so an entry may carry this instead. It is not an alternative <em>encoding</em> of the
+    /// same file: renaming a macro-enabled workbook to <c>.xlsx</c> would leave a package whose
+    /// content type and <c>vbaProject.bin</c> part contradict its extension, which is exactly the
+    /// byte-for-byte-as-received rule of §1.5 step 3 broken at the file-name level.
+    /// </summary>
+    internal const string MacroWorkbookFileName = "workbook.xlsm";
+
+    /// <summary>The workbook file names an entry may hold, one of them, in report order.</summary>
+    internal static readonly string[] WorkbookFileNames = [WorkbookFileName, MacroWorkbookFileName];
+
+    /// <summary>The two spellings as a diagnostic names them.</summary>
+    internal static readonly string WorkbookFileNameList = string.Join(" / ", WorkbookFileNames);
 
     /// <summary>The tiers, in the order a run reports them.</summary>
     internal static readonly (CorpusTier Tier, string Directory)[] Tiers =
