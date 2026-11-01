@@ -143,6 +143,68 @@ public sealed class CfStatisticsTests
     }
 
     [Fact]
+    public void Every_rank_of_every_domain_size_lands_between_the_smallest_and_largest_value()
+    {
+        // §4's result reads v[i] and v[i+1], and i comes from p/100 × (n−1) — so at the top of the
+        // range the f=0 arm is the only thing keeping v[i+1] on the array, and the ranks worked out
+        // by hand above exercise that for n=5 alone. A sweep says it for every size a domain can
+        // have: n=1, where there is no v[i+1] to reach for at all, and every n where p=100 lands on
+        // the last element. Bounds and monotonicity rather than values, because the values are the
+        // hand-checked cases' subject and this is the shape of the function around them.
+        double[] ranks = [0, 0.5, 1, 12.5, 25, 33.3, 50, 66.7, 75, 87.5, 99, 99.5, 100];
+
+        for (int size = 1; size <= 12; size++)
+        {
+            double[] values = [.. Enumerable.Range(1, size).Select(static value => value * 1.5)];
+            CfRangeStatistics statistics = CfSheet.Over(CfSheet.OfColumn("A", values), "A1", "A99");
+            double previous = double.NegativeInfinity;
+
+            foreach (double rank in ranks)
+            {
+                string at = $"n={size}, p={rank}";
+                double answer = statistics.Percentile(rank).ShouldNotBeNull(at);
+
+                answer.ShouldBeGreaterThanOrEqualTo(values[0], at);
+                answer.ShouldBeLessThanOrEqualTo(values[size - 1], at);
+                answer.ShouldBeGreaterThanOrEqualTo(previous, at);
+                previous = answer;
+            }
+        }
+    }
+
+    [Fact]
+    public void Asking_for_a_percentile_leaves_every_other_member_exactly_as_it_was()
+    {
+        // §4 sorts V ascending for a percentile, and the buffer §8 sanctions is kept once rather
+        // than copied per call — so the sort is in place and the values a later reader would see
+        // are no longer in the model order the streaming pass consumed. Every member here is read
+        // off that pass and must therefore be unmoved by the sort; a member computed from the
+        // buffer afterwards would answer differently, and would answer differently only sometimes,
+        // which is the kind of drift no assertion on one number catches.
+        Sheet sheet = CfSheet.OfColumn("A", 1e16, 1, 2, 3, -1e16, 4);
+        CfRangeStatistics statistics = CfSheet.Over(sheet, "A1", "A99");
+
+        (long, long, long, long, int, long) Members() =>
+            (Bits(statistics.Min), Bits(statistics.Max), Bits(statistics.Mean),
+                Bits(statistics.StandardDeviation), statistics.Count, statistics.DomainCells);
+
+        (long, long, long, long, int, long) before = Members();
+
+        statistics.Percentile(50).ShouldNotBeNull();
+
+        Members().ShouldBe(before);
+
+        // Non-vacuity, and the reason the values above are the ones they are: §8 fixes the input
+        // order as the model order and a single-pass summation is a function of it, so the same
+        // six numbers in ascending order really do give a different mean — 1.25 against 1.5, which
+        // is a difference no tolerance hides. Should a later child ever make the summation
+        // order-insensitive this line is where to re-read §8, not a defect in it.
+        CfSheet.Over(CfSheet.OfColumn("A", -1e16, 1, 2, 3, 4, 1e16), "A1", "A99")
+            .Mean
+            .ShouldNotBe(statistics.Mean);
+    }
+
+    [Fact]
     public void The_values_are_sorted_for_a_percentile_whatever_order_the_sheet_states_them_in()
     {
         // §4 says "sort V ascending" and the model order is whatever the cells are in. Descending
@@ -343,4 +405,8 @@ public sealed class CfStatisticsTests
         statistics.Count.ShouldBe(0);
         statistics.Min.ShouldBeNull();
     }
+
+    /// <summary>A member's exact bits, so a comparison cannot pass on a rounded agreement.</summary>
+    private static long Bits(double? value) =>
+        value is double number ? BitConverter.DoubleToInt64Bits(number) : long.MinValue;
 }
