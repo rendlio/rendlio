@@ -32,9 +32,10 @@ operator who thinks they scoped the reading. `--help` anywhere on the line print
 0.
 
 Exit codes are the harness's (FS-13 §4.2) and **not** the engine's of FS-10 §4: `0` pass, `1` gate
-failure, `2` infrastructure error. An HRN001 or a refused confidential entry is a `1`. A missing
-corpus, an unloadable config, an unpinned build and an Excel that will not start are all `2` —
-nothing was exported and nothing was judged.
+failure, `2` infrastructure error. An HRN001, a refused confidential entry (HRN008, §6) and an entry
+with no one workbook (HRN005, §6b) are each a `1`. A missing corpus, an unloadable config, an
+unpinned build and an Excel that will not start are all `2` — nothing was exported and nothing was
+judged.
 
 ## 2. Where the line between this project and the harness runs
 
@@ -171,6 +172,27 @@ It reads the font **directory**, not `HKLM\…\Fonts`, whose value names are per
 (`Calibri Bold Italic (TrueType)`) that no other reader reproduces. Only the machine-wide directory:
 FS-13 §2.1 requires a dedicated run profile with nothing else installed in it, and naming one
 directory keeps the reading identical to `font-profiles hash-list --dir`, which takes exactly one.
+
+## 6b. An entry without exactly one workbook is refused too
+
+FS-13 §1.2 gives an entry one workbook under one of two names — `workbook.xlsx`, or `workbook.xlsm`
+when it is macro-enabled (§2.2 rule 2). **Neither present, or both present, is HRN005**, and §1.2
+says why for the second: the sidecar records one `sha256` and one `sizeClass`, so with two candidate
+files neither field says which bytes it describes, and "a run that picked one would score a file
+nobody chose". §1.3 and OPEN-9 give an excluded entry a failing run.
+
+So the entry is not queued, by `plan` or by `export`, and takes HRN005 against it. The state to keep
+in view is **both** present, because there the obvious fallback — resolve to §1.2's `.xlsx`
+spelling — finds a file that *exists*: Excel opens it, `ExportRun.Record` writes `<id>.pdf` and an
+`<id>.oracle.json` carrying that file's hash, and the run says nothing. The neither-present state is
+refused for a smaller reason: queued, it is an export against a path that is not there, so the plan's
+count claims work that cannot happen and the failure arrives only after Excel has been started for
+it.
+
+`harness validate` reports both states as a rule-2 breach, and that is not an answer here for the
+reason §6 already gives: `oracle-export` documents that it does not validate, and
+`docs/ops/oracle-rig.md` §7.2 runs `plan` then `export` on the rig with no `validate` in front of
+either.
 
 ## 7. Process hygiene
 

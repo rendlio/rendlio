@@ -165,8 +165,8 @@ internal static class Program
 
         return invocation.Verb switch
         {
-            PlanVerb => WritePlan(plan, planned.Refused, stdout),
-            _ => Export(plan, planned.Refused, rig, clock, stdout, stderr),
+            PlanVerb => WritePlan(plan, planned.Excluded, stdout),
+            _ => Export(plan, planned.Excluded, rig, clock, stdout, stderr),
         };
     }
 
@@ -239,7 +239,7 @@ internal static class Program
         return WindowsMachineState.Read();
     }
 
-    private static int WritePlan(ExportPlan plan, int refused, TextWriter stdout)
+    private static int WritePlan(ExportPlan plan, int excluded, TextWriter stdout)
     {
         stdout.WriteLine(
             plan.BaselineDirectory + ": " + Count(plan.Queue.Count) + " to export of "
@@ -250,14 +250,14 @@ internal static class Program
             stdout.WriteLine("  " + item.RelativePath + " -> " + Path.GetFileName(item.PdfPath));
         }
 
-        // A refused confidential entry is HRN008, which is error-severity: `plan` reports the queue
-        // it could build AND fails, rather than printing a queue that quietly left a file out.
-        return refused > 0 ? ExitGateFailure : ExitPass;
+        // An excluded entry is HRN008 or HRN005, both error-severity: `plan` reports the queue it
+        // could build AND fails, rather than printing a queue that quietly left a file out.
+        return excluded > 0 ? ExitGateFailure : ExitPass;
     }
 
     private static int Export(
         ExportPlan plan,
-        int refused,
+        int excluded,
         RigFactory? factory,
         TimeProvider clock,
         TextWriter stdout,
@@ -275,7 +275,7 @@ internal static class Program
         if (plan.Queue.Count == 0)
         {
             stdout.WriteLine(plan.BaselineDirectory + ": nothing to export.");
-            return refused > 0 ? ExitGateFailure : ExitPass;
+            return excluded > 0 ? ExitGateFailure : ExitPass;
         }
 
         RigFactory start = factory ?? WindowsRig;
@@ -309,7 +309,7 @@ internal static class Program
                 plan.BaselineDirectory + ": " + Count(result.Exported.Count) + " exported, "
                     + Count(result.Failed.Count) + " failed, on " + rig.State.MachineName + ".");
 
-            return result.Failed.Count > 0 || refused > 0 ? ExitGateFailure : ExitPass;
+            return result.Failed.Count > 0 || excluded > 0 ? ExitGateFailure : ExitPass;
         }
     }
 

@@ -314,6 +314,10 @@ beside it describes the machine §1 registers. **No result below may be filled i
   `CNF-` id under `public/` outright (HRN008, in any case), so a misfiled entry stops the smoke
   rather than exporting a permissioned file into the public tree. One file is enough and one file is
   the point — a smoke that exported a hundred would bury the reading.
+- **One workbook per entry, not two.** An entry holding both `workbook.xlsx` and `workbook.xlsm` is
+  HRN005 (§1.2) and the runner refuses it here too, for the same reason: nothing downstream says
+  which of the two the recorded `sha256` describes, so an export would attribute a build to bytes
+  nobody chose. Delete the spelling that is not the file, then re-run step 1.
 - `spec/harness-config.yaml` pins the build and channel from §1, in `<build>-<channelCode>` form
   (FS-13 §2.3). Until it does, both commands below stop with "pins no oracle build" and say so.
 - Nothing else running in the run profile, per §2. An export races anything that steals focus.
