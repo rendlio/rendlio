@@ -86,5 +86,16 @@ internal static class CfSheet
     /// <param name="to">The range's bottom-right reference.</param>
     /// <returns>The statistics.</returns>
     internal static CfRangeStatistics Over(Sheet sheet, string from, string to) =>
-        CfRangeStatistics.Compute(sheet, [Range(from, to)]);
+        Over(sheet, Range(from, to));
+
+    /// <summary>Statistics over a range union of a sheet.</summary>
+    /// <param name="sheet">The sheet.</param>
+    /// <param name="ranges">The union, in document order.</param>
+    /// <returns>The statistics.</returns>
+    /// <remarks>
+    /// Through a <see cref="CfDomain"/> of its own, which is what one rule of a sheet costs: the
+    /// used range §4 clips to is the sheet's and is derived by the first rule that asks for it.
+    /// </remarks>
+    internal static CfRangeStatistics Over(Sheet sheet, params CellRange[] ranges) =>
+        new CfDomain(sheet).StatisticsFor(ranges);
 }

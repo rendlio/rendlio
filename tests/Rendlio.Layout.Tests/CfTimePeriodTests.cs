@@ -389,7 +389,7 @@ public sealed class CfTimePeriodTests
     /// statistic, so it is never forced, and the rules below state no range, so it is empty.
     /// </summary>
     private static Lazy<CfRangeStatistics> NoStatistics() =>
-        new(() => CfRangeStatistics.Compute(CfSheet.Of(), []));
+        new(() => CfSheet.Over(CfSheet.Of()));
 
     private static CfRule TimePeriodRule(TimePeriod window) => new(
         Priority: 1,

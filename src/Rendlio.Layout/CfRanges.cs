@@ -4,8 +4,8 @@ using Rendlio.Report;
 namespace Rendlio.Layout;
 
 /// <summary>
-/// The two things FS-04 §3 asks of a rule's range union: whether it contains a cell (step 3), and
-/// how to name it in a report location (FS-09 §2).
+/// What FS-04 asks of a rule's range union: whether it contains a cell (§3 step 3), the rectangle
+/// that bounds it (§4's walk), and how to name it in a report location (FS-09 §2).
 /// </summary>
 internal static class CfRanges
 {
@@ -40,6 +40,44 @@ internal static class CfRanges
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// The smallest rectangle covering a whole range union, or <see langword="null"/> when the rule
+    /// states no range at all.
+    /// </summary>
+    /// <param name="ranges">The union, in document order.</param>
+    /// <returns>The rectangle, corners the right way round.</returns>
+    /// <remarks>
+    /// What bounds FS-04 §4's statistics walk: a cell outside this rectangle is outside every range
+    /// of the union, so a walk that starts and stops at its edges reads the cells the union covers
+    /// plus the gaps between its rectangles, and never the rest of the sheet. It is a superset of
+    /// the union and not the union, so <see cref="Contains(IReadOnlyList{CellRange}, CellRef)"/>
+    /// still decides each cell — this only says where to stop looking. Corners are read either way
+    /// round, for the reason <see cref="Contains(CellRange, CellRef)"/> compares them that way.
+    /// </remarks>
+    internal static CellRange? BoundingBox(IReadOnlyList<CellRange> ranges)
+    {
+        if (ranges.Count == 0)
+        {
+            return null;
+        }
+
+        int top = int.MaxValue;
+        int bottom = 0;
+        int left = int.MaxValue;
+        int right = 0;
+
+        for (int at = 0; at < ranges.Count; at++)
+        {
+            CellRange range = ranges[at];
+            top = Math.Min(top, Math.Min(range.From.Row1, range.To.Row1));
+            bottom = Math.Max(bottom, Math.Max(range.From.Row1, range.To.Row1));
+            left = Math.Min(left, Math.Min(range.From.Col1, range.To.Col1));
+            right = Math.Max(right, Math.Max(range.From.Col1, range.To.Col1));
+        }
+
+        return new CellRange(new CellRef(top, left), new CellRef(bottom, right));
     }
 
     /// <summary>A range as an A1 reference — <c>B7</c> for one cell, <c>A1:C30</c> otherwise.</summary>

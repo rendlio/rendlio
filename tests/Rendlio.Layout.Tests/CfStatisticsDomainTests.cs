@@ -18,7 +18,7 @@ namespace Rendlio.Layout.Tests;
 /// four CF workbooks each have a measured Excel verdict pinned to their bytes in
 /// <c>spec/excel-verdicts.json</c>, so changing one would leave a verdict standing for a file nobody
 /// opened. The workbook here needs no CF rules — §4's domain is a function of a range union and a
-/// sheet, and <see cref="CfRangeStatistics.Compute"/> takes exactly those two.</para>
+/// sheet, and <see cref="CfDomain"/> takes exactly those two.</para>
 /// </remarks>
 public sealed class CfStatisticsDomainTests
 {
@@ -55,9 +55,7 @@ public sealed class CfStatisticsDomainTests
         // "computed from actual cells" with `dimension` ignored. A whole-sheet @sqref therefore has
         // a domain of 36 — the four columns by nine rows the cells reach — rather than 147 456 from
         // the element, and rather than the 17 179 869 184 cells the range itself names.
-        var statistics = CfRangeStatistics.Compute(
-            Sheet(),
-            [CfSheet.Range("A1", "XFD1048576")]);
+        CfRangeStatistics statistics = CfSheet.Over(Sheet(), "A1", "XFD1048576");
 
         statistics.DomainCells.ShouldBe(UsedRangeCells);
         statistics.DomainCells.ShouldNotBe(147_456);
@@ -71,7 +69,7 @@ public sealed class CfStatisticsDomainTests
         // in all range statistics (§4)". Row 2 is the hidden one and holds 21 and 22, so a walk
         // that skipped hidden rows would answer 0 values here — and would silently move the mean of
         // the whole sheet, which is what §5.6 compares against.
-        var row = CfRangeStatistics.Compute(Sheet(), [CfSheet.Range("A2", "D2")]);
+        CfRangeStatistics row = CfSheet.Over(Sheet(), "A2", "D2");
 
         row.Count.ShouldBe(2);
         row.Min.ShouldBe(21);
@@ -86,7 +84,7 @@ public sealed class CfStatisticsDomainTests
         // The same rule on the other axis, which is a different member of the model:
         // ColumnSpan.Hidden rather than Row.Hidden. D9 = 49 is the sheet's largest value and its
         // only cell in the hidden span, so an exclusion here moves max(V) for the whole sheet.
-        var column = CfRangeStatistics.Compute(Sheet(), [CfSheet.Range("D1", "D1048576")]);
+        CfRangeStatistics column = CfSheet.Over(Sheet(), "D1", "D1048576");
 
         column.Count.ShouldBe(1);
         column.Min.ShouldBe(49);
@@ -101,9 +99,7 @@ public sealed class CfStatisticsDomainTests
         // whose sum is 273. Dropping the hidden row would give seven and 230; dropping the hidden
         // column would give eight and 224. Each of the three answers is distinguishable from the
         // other two in both members.
-        var statistics = CfRangeStatistics.Compute(
-            Sheet(),
-            [CfSheet.Range("A1", "XFD1048576")]);
+        CfRangeStatistics statistics = CfSheet.Over(Sheet(), "A1", "XFD1048576");
 
         statistics.Count.ShouldBe(Values);
         statistics.Min.ShouldBe(11);
@@ -118,8 +114,8 @@ public sealed class CfStatisticsDomainTests
         // used range to the right and below, and F5:H20 lies wholly outside it. FS-01 §3's used
         // range here starts at A1, so the leading edges cannot be told apart on this workbook —
         // CfStatisticsTests covers a sheet whose first cell is not A1.
-        var overhanging = CfRangeStatistics.Compute(Sheet(), [CfSheet.Range("A1", "H20")]);
-        var outside = CfRangeStatistics.Compute(Sheet(), [CfSheet.Range("F5", "H20")]);
+        CfRangeStatistics overhanging = CfSheet.Over(Sheet(), "A1", "H20");
+        CfRangeStatistics outside = CfSheet.Over(Sheet(), "F5", "H20");
 
         overhanging.DomainCells.ShouldBe(UsedRangeCells);
         outside.DomainCells.ShouldBe(0);

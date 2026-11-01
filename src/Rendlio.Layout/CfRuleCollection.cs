@@ -93,6 +93,10 @@ internal static class CfRuleCollection
     /// cell is evaluated.
     /// </param>
     /// <param name="twinMerge">FS-04 §1's pre-pass; see <see cref="ICfTwinMerge"/>.</param>
+    /// <param name="domain">
+    /// The sheet's §4 domain, shared by every rule — one used range for all of them, derived at
+    /// most once and only if a slot is forced (<see cref="CfDomain"/>).
+    /// </param>
     /// <returns>The rules to evaluate, ascending by priority and stable in document order.</returns>
     /// <exception cref="ArgumentNullException">Any argument is null.</exception>
     internal static IReadOnlyList<CfCompiledRule> Collect(
@@ -100,13 +104,15 @@ internal static class CfRuleCollection
         StyleTable styles,
         ReportBuilder report,
         CfEvaluationContext context,
-        ICfTwinMerge twinMerge)
+        ICfTwinMerge twinMerge,
+        CfDomain domain)
     {
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(styles);
         ArgumentNullException.ThrowIfNull(report);
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(twinMerge);
+        ArgumentNullException.ThrowIfNull(domain);
 
         // §3 step 1: "collect every cfRule from all conditionalFormatting blocks of the sheet into
         // one list" — document order, block by block, which is what step 2's tie-break is defined
@@ -147,9 +153,11 @@ internal static class CfRuleCollection
                     Refused: false,
 
                     // §7: "for r in rules: r.Stats = Lazy(ComputeStats(r))". Nothing is walked
-                    // here — the closure holds the sheet and the rule's own range union, and the
-                    // walk happens the first time a matcher forces it.
-                    new Lazy<CfRangeStatistics>(() => CfRangeStatistics.Compute(sheet, rule.Ranges)))),
+                    // here — the closure holds the sheet's domain and the rule's own range union,
+                    // and the walk happens the first time a matcher forces it. The domain is the
+                    // sheet's and is captured by every rule, so the used range §4 clips to is
+                    // derived once for the sheet rather than once per rule.
+                    new Lazy<CfRangeStatistics>(() => domain.StatisticsFor(rule.Ranges)))),
         ];
 
         // Reported after the sort so the accumulator sees the rules in the order the module will
