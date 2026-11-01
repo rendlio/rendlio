@@ -89,6 +89,32 @@ public sealed class IntakeTests
     }
 
     [Fact]
+    public void An_entry_whose_workbook_is_not_there_is_refused_with_step_two_s_own_reason()
+    {
+        // The other half of the state LocateWorkbook reports, and the half that reaches step 4 as
+        // well: validate raises HRN005 under OPEN-9 on stderr, and the intake row on stdout says why
+        // the screen never ran. The two consequence clauses are deliberately different — the screen
+        // cannot truthfully cite sha256 verification as its reason — so the full clause is asserted
+        // rather than the prefix the two messages share, which would pass on either one.
+        using var corpus = new TestCorpus();
+        corpus.Write(
+            CorpusScanner.PublicTierDirectory,
+            "PUB-0001",
+            TestCorpus.ValidSidecar("PUB-0001", TestCorpus.Hash(HostileFileFactory.BuildBenign())),
+            workbook: null);
+
+        ToolRun run = corpus.Intake();
+
+        run.ExitCode.ShouldBe(Program.ExitGateFailure);
+        run.Stdout.ShouldContain(
+            "refuse public/PUB-0001 — neither workbook.xlsx / workbook.xlsm is there,"
+                + " so there is nothing to take in");
+        run.Stdout.ShouldContain("0 admitted");
+        run.Codes.ShouldContain("HRN005");
+        run.Stderr.ShouldContain("so the recorded sha256 cannot be verified");
+    }
+
+    [Fact]
     public void A_file_with_no_permission_evidence_is_refused()
     {
         using var corpus = new TestCorpus();
