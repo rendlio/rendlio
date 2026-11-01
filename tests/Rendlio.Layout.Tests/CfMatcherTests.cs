@@ -349,7 +349,7 @@ public sealed class CfMatcherTests
     /// statistic, so it is never forced, and these rules state no range, so it is empty.
     /// </summary>
     private static Lazy<CfRangeStatistics> NoStatistics() =>
-        new(() => CfRangeStatistics.Compute(CfSheet.Of(), []));
+        new(() => CfSheet.Over(CfSheet.Of()));
 
     /// <summary>One value of every class FS-01 §4.3 admits, plus the edges §5.3 turns on.</summary>
     private static IEnumerable<CellValue> EveryValueClass() =>

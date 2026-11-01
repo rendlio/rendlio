@@ -27,17 +27,21 @@ namespace Rendlio.Layout;
 public sealed class CfEvaluator
 {
     private readonly Sheet _sheet;
+    private readonly CfDomain _domain;
     private readonly IReadOnlyList<CfCompiledRule> _rules;
     private readonly CfSheetValues _values;
     private readonly CfMatchContext _context;
+    private readonly Lazy<Dictionary<CfRule, CfCompiledRule>> _byRule;
 
     private CfEvaluator(
         Sheet sheet,
+        CfDomain domain,
         IReadOnlyList<CfCompiledRule> rules,
         CfCellText text,
         CfEvaluationContext context)
     {
         _sheet = sheet;
+        _domain = domain;
         _rules = rules;
         _values = new CfSheetValues(sheet.Rows);
         Context = context;
@@ -47,6 +51,24 @@ public sealed class CfEvaluator
         // of its own because it is this type's published surface and a caller reads it back.
         _context = new CfMatchContext(_values, text, context);
         Rules = [.. rules.Select(static compiled => compiled.Rule)];
+
+        // Lazy, because §8 admits 65 536 rules per sheet and a sheet whose rules need no statistic
+        // — every type but §5.5, §5.6 and §5.8–§5.10 — must not pay a map of that size to be told
+        // so. TryAdd rather than Add: if a sheet ever handed the same rule instance to two blocks,
+        // the first entry is the one the priority order reaches first, which is the answer a scan
+        // over the sorted list gave.
+        _byRule = new Lazy<Dictionary<CfRule, CfCompiledRule>>(() =>
+        {
+            Dictionary<CfRule, CfCompiledRule> byRule =
+                new(rules.Count, ReferenceEqualityComparer.Instance);
+
+            foreach (CfCompiledRule compiled in rules)
+            {
+                byRule.TryAdd(compiled.Rule, compiled);
+            }
+
+            return byRule;
+        });
     }
 
     /// <summary>
@@ -89,17 +111,19 @@ public sealed class CfEvaluator
         ArgumentNullException.ThrowIfNull(report);
         ArgumentNullException.ThrowIfNull(context);
 
+        var domain = new CfDomain(sheet);
         IReadOnlyList<CfCompiledRule> rules = CfRuleCollection.Collect(
             sheet,
             styles,
             report,
             context,
-            twinMerge ?? CfTwinMerge.Instance);
+            twinMerge ?? CfTwinMerge.Instance,
+            domain);
 
         // §5.2's cell text, built once per sheet: it compiles the General program the section's
         // Number row goes through, and FS-02 §5's memo then lives for this evaluation and no
         // longer.
-        return new CfEvaluator(sheet, rules, new CfCellText(), context);
+        return new CfEvaluator(sheet, domain, rules, new CfCellText(), context);
     }
 
     /// <summary>
@@ -253,23 +277,22 @@ public sealed class CfEvaluator
     /// different <c>@sqref</c> — and the lookup matches on reference so that each keeps its own
     /// slot. Every rule this can be asked about came out of <see cref="Rules"/>, which hands out the
     /// instances themselves.</para>
+    /// <para><b>By map, not by scan.</b> This is the public way in, and §5.5's and §5.6's matchers
+    /// and FS-03's paint call site are all per-cell callers — against §8's 65 536 rules a linear
+    /// scan would be that many reference compares per cell. The module's own children read
+    /// <see cref="Compiled"/> and never come through here; a consumer outside them has only this,
+    /// so it is the one that must not be linear.</para>
     /// </remarks>
     public CfRangeStatistics StatisticsFor(CfRule rule)
     {
         ArgumentNullException.ThrowIfNull(rule);
 
-        foreach (CfCompiledRule compiled in _rules)
-        {
-            if (ReferenceEquals(compiled.Rule, rule))
-            {
-                return compiled.Statistics.Value;
-            }
-        }
-
-        throw new ArgumentException(
-            "The rule is not one this evaluator's sheet declares; FS-04 §4's statistics are "
-            + "computed over the sheet a rule was collected from.",
-            nameof(rule));
+        return _byRule.Value.TryGetValue(rule, out CfCompiledRule? compiled)
+            ? compiled.Statistics.Value
+            : throw new ArgumentException(
+                "The rule is not one this evaluator's sheet declares; FS-04 §4's statistics are "
+                + "computed over the sheet a rule was collected from.",
+                nameof(rule));
     }
 
     /// <summary>
@@ -277,6 +300,12 @@ public sealed class CfEvaluator
     /// own children read, and the only one that can see an unforced statistics slot.
     /// </summary>
     internal IReadOnlyList<CfCompiledRule> Compiled => _rules;
+
+    /// <summary>
+    /// FS-04 §4's domain for this sheet — one used range for all its rules, and the size of any
+    /// rule's domain without walking a cell of it (§8's cap, metered before the walk).
+    /// </summary>
+    internal CfDomain Domain => _domain;
 
     /// <summary>Whether §3.4 ignores <c>stopIfTrue</c> on this rule type.</summary>
     private static bool IsVisualKind(CfRuleType type) =>
@@ -328,7 +357,8 @@ public sealed class CfEvaluator
     /// </summary>
     /// <remarks>
     /// The lookup itself is <see cref="CfSheetValues"/>, because §5.1's operand references read the
-    /// same grid at a different address.
+    /// same grid at a different address — and <see cref="CfSparseList"/> for why the module builds
+    /// no index at all.
     /// </remarks>
     private CellValue ValueAt(CellRef cell) => _values.At(cell);
 }

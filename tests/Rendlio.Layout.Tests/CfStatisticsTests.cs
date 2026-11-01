@@ -233,9 +233,10 @@ public sealed class CfStatisticsTests
         // for data whose mean is 2.5 either way, which is why n is asserted as well.
         Sheet sheet = CfSheet.OfNumbers(("A1", 1), ("B1", 2), ("B2", 3), ("C2", 4));
 
-        var statistics = CfRangeStatistics.Compute(
+        CfRangeStatistics statistics = CfSheet.Over(
             sheet,
-            [CfSheet.Range("A1", "B2"), CfSheet.Range("B1", "C2")]);
+            CfSheet.Range("A1", "B2"),
+            CfSheet.Range("B1", "C2"));
 
         statistics.DomainCells.ShouldBe(6);
         statistics.Count.ShouldBe(4);
@@ -249,8 +250,8 @@ public sealed class CfStatisticsTests
         Sheet sheet = CfSheet.OfColumn("A", 1, 2, 3);
         CellRange range = CfSheet.Range("A1", "A3");
 
-        CfRangeStatistics.Compute(sheet, [range, range]).DomainCells.ShouldBe(3);
-        CfRangeStatistics.Compute(sheet, [range, range]).Count.ShouldBe(3);
+        CfSheet.Over(sheet, range, range).DomainCells.ShouldBe(3);
+        CfSheet.Over(sheet, range, range).Count.ShouldBe(3);
     }
 
     [Fact]
@@ -260,7 +261,7 @@ public sealed class CfStatisticsTests
         // so the merge above cannot be over-merging. A1:A3 and C1:C3 are three cells each.
         Sheet sheet = CfSheet.OfNumbers(("A1", 1), ("A3", 2), ("C1", 3), ("C3", 4));
 
-        CfRangeStatistics.Compute(sheet, [CfSheet.Range("A1", "A3"), CfSheet.Range("C1", "C3")])
+        CfSheet.Over(sheet, CfSheet.Range("A1", "A3"), CfSheet.Range("C1", "C3"))
             .DomainCells
             .ShouldBe(6);
     }
@@ -268,14 +269,14 @@ public sealed class CfStatisticsTests
     [Fact]
     public void An_inverted_range_covers_the_same_cells_as_the_one_written_the_right_way_round()
     {
-        // CellRange is a public struct and CfRangeStatistics.Compute takes one directly, so a
-        // consumer can hand it corners in either order — the same reason CfRanges.Contains compares
-        // them both ways. A domain that read From as the smaller corner would report zero cells and
-        // no values for a rule that covers three of each.
+        // CellRange is a public struct and a rule's ranges arrive as they were parsed, so corners
+        // can be either way round — the same reason CfRanges.Contains compares them both ways. A
+        // domain that read From as the smaller corner would report zero cells and no values for a
+        // rule that covers three of each, and a walk bounded by such a rectangle would read none.
         Sheet sheet = CfSheet.OfColumn("A", 1, 2, 3);
         var inverted = new CellRange(A1.Parse("A3"), A1.Parse("A1"));
 
-        var statistics = CfRangeStatistics.Compute(sheet, [inverted]);
+        CfRangeStatistics statistics = CfSheet.Over(sheet, inverted);
 
         statistics.DomainCells.ShouldBe(3);
         statistics.Count.ShouldBe(3);
@@ -322,8 +323,24 @@ public sealed class CfStatisticsTests
     [Fact]
     public void Computing_statistics_refuses_a_null_sheet_or_a_null_range_union()
     {
-        Should.Throw<ArgumentNullException>(static () => CfRangeStatistics.Compute(null!, []));
+        Should.Throw<ArgumentNullException>(static () => new CfDomain(null!));
         Should.Throw<ArgumentNullException>(static () =>
-            CfRangeStatistics.Compute(CfSheet.OfColumn("A", 1), null!));
+            new CfDomain(CfSheet.OfColumn("A", 1)).StatisticsFor(null!));
+        Should.Throw<ArgumentNullException>(static () =>
+            new CfDomain(CfSheet.OfColumn("A", 1)).CellsFor(null!));
+    }
+
+    [Fact]
+    public void A_rule_stating_no_range_at_all_has_no_domain_and_no_values()
+    {
+        // FS-01 §4.2 can refuse every token of a @sqref, which leaves a rule whose range union is
+        // empty — the shape CfRanges.Locate already falls back to the sheet for. There is nothing
+        // to bound a walk with and nothing to intersect, so both quantities are zero rather than
+        // the whole sheet.
+        CfRangeStatistics statistics = CfSheet.Over(CfSheet.OfColumn("A", 1, 2, 3));
+
+        statistics.DomainCells.ShouldBe(0);
+        statistics.Count.ShouldBe(0);
+        statistics.Min.ShouldBeNull();
     }
 }

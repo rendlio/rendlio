@@ -10,16 +10,10 @@ namespace Rendlio.Layout;
 /// <para><b>One domain, computed once.</b> §4 opens "all statistics for a rule are computed once
 /// over the union of that rule's ranges, intersected with the sheet's used range, using numeric
 /// cached values only (Text/Boolean/Error/Blank excluded), hidden cells included". Every member
-/// below is read off that one walk, so a rule that needs both a mean and a percentile pays for the
-/// sheet once — which is what makes the per-rule slot in §7's pipeline
-/// (<c>r.Stats = Lazy(ComputeStats(r))</c>) worth having.</para>
-/// <para><b>The used range is FS-01 §3's, not FS-03 §4.2's.</b> §3 of the parse module makes
-/// <c>dimension</c> ignored and the used range "computed from actual cells", so it is the extent the
-/// sheet's cells span and nothing else: a <c>@sqref</c> naming a whole column has a domain the size
-/// of that column's slice of the extent rather than 1 048 576 cells. FS-03 §4.2's *trimmed* range is
-/// a different set — its clause (d) counts a cell as significant when an evaluated CF rule formats
-/// it, so a statistics domain defined against it would be defined in terms of its own output. §4
-/// cites neither by name; FS-01 §3's is the one that is a function of the input alone.</para>
+/// below is read off that one walk, so a rule that needs both a mean and a percentile pays for its
+/// domain once — which is what makes the per-rule slot in §7's pipeline
+/// (<c>r.Stats = Lazy(ComputeStats(r))</c>) worth having. Which cells the domain holds, and the used
+/// range it is clipped to, are <see cref="CfDomain"/>'s: one per sheet, shared by every rule.</para>
 /// <para><b>Hidden rows and columns are in.</b> Nothing here reads
 /// <see cref="Row.Hidden"/> or <see cref="ColumnSpan.Hidden"/>, which is FS-04 §3's rule stated
 /// once: "hidden cells are excluded from rendering but their cached values ARE included in all
@@ -28,8 +22,14 @@ namespace Rendlio.Layout;
 /// percentile/top10/duplicates, which may buffer at most the capped domain."
 /// <see cref="Mean"/> and <see cref="StandardDeviation"/> come off a Welford pass — one addition
 /// per value, no running sum to overflow on a domain of four million cells — and
-/// <see cref="Min"/>/<see cref="Max"/> off the same loop. <see cref="Percentile"/> is the stated
-/// exception and reads the one buffer this type keeps.</para>
+/// <see cref="Min"/>/<see cref="Max"/> off the same loop.</para>
+/// <para><b>The buffer is the domain's, not the percentile's.</b> The one list this type keeps holds
+/// the domain's values, which is the buffer §8's exception allows to all three of its named
+/// consumers: §4's <see cref="Percentile"/> here, and §5.4's duplicate/unique and §5.5's top10 in
+/// their own children, each of which needs the values themselves and not a summary of them. It is
+/// filled by the same pass and sorted only when a percentile is asked for, so a rule that reads only
+/// the streaming members never pays an <c>n log n</c> sort — it does still pay the buffer, which is
+/// the shape §8 sanctions rather than an oversight.</para>
 /// <para><b>Undefined is <see langword="null"/>, never <see cref="double.NaN"/>.</b> §4 makes the
 /// sample standard deviation "undefined for n&lt;2 → rule matches nothing", and a NaN returned in
 /// its place would flow through §5.6's comparison as a silent false rather than as a fact a caller
@@ -38,12 +38,12 @@ namespace Rendlio.Layout;
 /// </remarks>
 public sealed class CfRangeStatistics
 {
-    private readonly double[] _values;
-    private readonly Lazy<double[]> _ascending;
+    private readonly List<double> _values;
+    private readonly Lazy<List<double>> _ascending;
 
     private CfRangeStatistics(
         long domainCells,
-        double[] values,
+        List<double> values,
         double min,
         double max,
         double mean,
@@ -54,16 +54,16 @@ public sealed class CfRangeStatistics
 
         // Sorted in place. The model order §8 asks the streaming pass to consume has been consumed
         // by the time anything can ask for a percentile, and no member exposes the values in any
-        // order — so one buffer is kept rather than two, which is what "buffer at most the capped
-        // domain" allows. Lazy because a rule that needs only a mean (§5.6) must not pay an
-        // n log n sort over four million cells for a percentile nobody asks for.
-        _ascending = new Lazy<double[]>(() =>
+        // order — so the buffer is sorted rather than copied, which is what keeps "buffer at most
+        // the capped domain" to one buffer. Lazy because a rule that needs only a mean (§5.6) must
+        // not pay an n log n sort over four million cells for a percentile nobody asks for.
+        _ascending = new Lazy<List<double>>(() =>
         {
-            Array.Sort(values);
+            values.Sort();
             return values;
         });
 
-        if (values.Length == 0)
+        if (values.Count == 0)
         {
             return;
         }
@@ -71,7 +71,7 @@ public sealed class CfRangeStatistics
         Min = min;
         Max = max;
         Mean = mean;
-        StandardDeviation = values.Length >= 2 ? Math.Sqrt(sumOfSquares / (values.Length - 1)) : null;
+        StandardDeviation = values.Count >= 2 ? Math.Sqrt(sumOfSquares / (values.Count - 1)) : null;
     }
 
     /// <summary>
@@ -79,17 +79,16 @@ public sealed class CfRangeStatistics
     /// sheet's used range, counted once each however many ranges cover them.
     /// </summary>
     /// <remarks>
-    /// The quantity FS-04 §8 caps ("max 4 000 000 cells in one rule's statistics domain"), exposed
-    /// so the caps child can meter a rule without walking its ranges a second time. It counts
+    /// The quantity FS-04 §8 caps ("max 4 000 000 cells in one rule's statistics domain"). It counts
     /// <em>cells</em>, not values: a domain of forty cells holding two numbers is 40 here and 2 in
-    /// <see cref="Count"/>, which is the pair §8's cap and §5.5's <c>n</c> respectively need.
-    /// Overlapping <c>@sqref</c> tokens are a union rather than a sum — §4 says "the union of that
-    /// rule's ranges" — so a rule stating one range twice does not read as twice the domain.
+    /// <see cref="Count"/>, which is the pair §8's cap and §5.5's <c>n</c> respectively need. A caps
+    /// child metering a rule reads <see cref="CfDomain.CellsFor"/> instead — the same number, and
+    /// the point of it is that it is available before this object exists.
     /// </remarks>
     public long DomainCells { get; }
 
     /// <summary>§4's <c>n</c>: how many numeric cached values the domain holds.</summary>
-    public int Count => _values.Length;
+    public int Count => _values.Count;
 
     /// <summary>§4's <c>min(V)</c>, or <see langword="null"/> when the domain holds no number.</summary>
     public double? Min { get; }
@@ -110,96 +109,6 @@ public sealed class CfRangeStatistics
     /// cell, which a caller can only do if it is told rather than handed a number.
     /// </remarks>
     public double? StandardDeviation { get; }
-
-    /// <summary>
-    /// Computes a rule's statistics over one sheet.
-    /// </summary>
-    /// <param name="sheet">The sheet, from the FS-01 §4.1 model.</param>
-    /// <param name="ranges">The rule's range union, in document order (FS-04 §2).</param>
-    /// <returns>The statistics.</returns>
-    /// <exception cref="ArgumentNullException">
-    /// <paramref name="sheet"/> or <paramref name="ranges"/> is null.
-    /// </exception>
-    /// <remarks>
-    /// One pass over the sheet's cells, which does two things at once: it grows FS-01 §3's used
-    /// range over <em>every</em> cell, and it feeds the accumulators from the cells the ranges
-    /// cover. The intersection §4 states is therefore load-bearing for
-    /// <see cref="DomainCells"/> alone — a cell that holds a cached value is inside the used range
-    /// by construction, so intersecting cannot drop a value — and that is why it is applied to the
-    /// rectangle and not to the walk.
-    /// </remarks>
-    public static CfRangeStatistics Compute(Sheet sheet, IReadOnlyList<CellRange> ranges)
-    {
-        ArgumentNullException.ThrowIfNull(sheet);
-        ArgumentNullException.ThrowIfNull(ranges);
-
-        List<double> values = [];
-        int count = 0;
-        double min = 0;
-        double max = 0;
-        double mean = 0;
-        double sumOfSquares = 0;
-
-        bool anyCell = false;
-        int top = 0;
-        int bottom = 0;
-        int left = 0;
-        int right = 0;
-
-        // Model order — FS-01 §4.1 makes the rows sparse and ascending and each row's cells sparse
-        // and ascending by column — which is what makes the Welford result a function of the input
-        // bytes alone (FS-00 §3 R4). Summation in a different order would answer differently in the
-        // last bits.
-        foreach (Row row in sheet.Rows)
-        {
-            foreach (Cell cell in row.Cells)
-            {
-                CellRef reference = cell.Ref;
-                if (anyCell)
-                {
-                    top = Math.Min(top, reference.Row1);
-                    bottom = Math.Max(bottom, reference.Row1);
-                    left = Math.Min(left, reference.Col1);
-                    right = Math.Max(right, reference.Col1);
-                }
-                else
-                {
-                    top = bottom = reference.Row1;
-                    left = right = reference.Col1;
-                    anyCell = true;
-                }
-
-                // §4: "using numeric cached values only (Text/Boolean/Error/Blank excluded)".
-                if (cell.Value is not CellValue.Number number || !CfRanges.Contains(ranges, reference))
-                {
-                    continue;
-                }
-
-                double value = number.Value;
-                values.Add(value);
-
-                // IEEE-754 min/max, §4's own words. Every cached value is finite — FS-01 §4.3
-                // refuses a <v> that does not round-trip as one — so neither the NaN nor the
-                // infinity arm of the IEEE rules is reachable from a parsed workbook.
-                min = count == 0 ? value : Math.Min(min, value);
-                max = count == 0 ? value : Math.Max(max, value);
-
-                // Welford. `delta * (value - mean)` after the mean has moved is the update that
-                // keeps the accumulator non-negative and bounded by the data, where Σv and Σv²
-                // would both overflow well inside §8's four-million-cell cap.
-                count++;
-                double delta = value - mean;
-                mean += delta / count;
-                sumOfSquares += delta * (value - mean);
-            }
-        }
-
-        long domain = anyCell
-            ? UnionCells(ranges, new CellRange(new CellRef(top, left), new CellRef(bottom, right)))
-            : 0;
-
-        return new CfRangeStatistics(domain, [.. values], min, max, mean, sumOfSquares);
-    }
 
     /// <summary>
     /// §4's <c>percentile(V, p)</c> — <c>PERCENTILE.INC</c> — or <see langword="null"/> when the
@@ -231,13 +140,13 @@ public sealed class CfRangeStatistics
                 + "with W2505 rather than clamped.");
         }
 
-        double[] ascending = _ascending.Value;
-        if (ascending.Length == 0)
+        List<double> ascending = _ascending.Value;
+        if (ascending.Count == 0)
         {
             return null;
         }
 
-        double rank = percentile / 100d * (ascending.Length - 1);
+        double rank = percentile / 100d * (ascending.Count - 1);
         int index = (int)Math.Floor(rank);
         double fraction = rank - index;
 
@@ -247,92 +156,99 @@ public sealed class CfRangeStatistics
     }
 
     /// <summary>
-    /// How many cells the union of <paramref name="ranges"/> covers inside <paramref name="used"/>.
+    /// Computes a rule's statistics over one sheet.
     /// </summary>
+    /// <param name="sheet">The sheet, from the FS-01 §4.1 model.</param>
+    /// <param name="ranges">The rule's range union, in document order (FS-04 §2).</param>
+    /// <param name="domainCells">
+    /// The size of the rule's domain, already measured by <see cref="CfDomain.CellsFor"/> — the
+    /// number this reports as <see cref="DomainCells"/>.
+    /// </param>
+    /// <returns>The statistics.</returns>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="sheet"/> or <paramref name="ranges"/> is null.
+    /// </exception>
     /// <remarks>
-    /// A sweep over the row bands the clipped rectangles induce, merging each band's column spans —
-    /// so a cell two <c>@sqref</c> tokens both name is counted once, which is what makes this the
-    /// size of §4's <em>union</em> rather than the sum of its parts. Every count is a
-    /// <see cref="long"/>: a whole sheet is 17 179 869 184 cells and an <see cref="int"/> would
-    /// wrap on the way to §8's cap rather than trip it.
+    /// <para><b>One pass, bounded by the ranges.</b> The walk starts at the first row the union
+    /// reaches and stops at the last, and inside each row at the union's first and last column —
+    /// found by binary search over FS-01 §4.1's sparse ascending lists
+    /// (<see cref="CfSparseList.LowerBound"/>), the way §3's per-cell lookup already finds a value.
+    /// So a rule whose <c>@sqref</c> is one cell costs one cell and not a sheet, which is what makes
+    /// §8's caps hold for a file that states 65 536 rules of a one-cell domain over a four-million
+    /// cell sheet: each of those caps passes, and the walks behind them must not multiply.</para>
+    /// <para>The bounding rectangle is a superset of the union, so
+    /// <see cref="CfRanges.Contains(IReadOnlyList{CellRange}, CellRef)"/> still decides every cell —
+    /// the bound moves no value into or out of <c>V</c>, and the order the values arrive in is
+    /// unchanged.</para>
+    /// <para><b>The intersection with the used range is
+    /// <paramref name="domainCells"/>' business alone.</b> A cell that holds a cached value is
+    /// inside the used range by construction, so clipping cannot drop a value — which is why the
+    /// clip is applied to the rectangle by <see cref="CfDomain"/> and not to this walk.</para>
     /// </remarks>
-    private static long UnionCells(IReadOnlyList<CellRange> ranges, CellRange used)
+    internal static CfRangeStatistics Compute(
+        Sheet sheet,
+        IReadOnlyList<CellRange> ranges,
+        long domainCells)
     {
-        List<(int Top, int Bottom, int Left, int Right)> rectangles = [];
-        foreach (CellRange range in ranges)
-        {
-            // Corners either way round, for the reason CfRanges.Contains compares them that way:
-            // CellRange is a public struct a consumer can construct inverted, and a domain that
-            // read From as the smaller corner would silently report an empty one.
-            int top = Math.Max(Math.Min(range.From.Row1, range.To.Row1), used.From.Row1);
-            int bottom = Math.Min(Math.Max(range.From.Row1, range.To.Row1), used.To.Row1);
-            int left = Math.Max(Math.Min(range.From.Col1, range.To.Col1), used.From.Col1);
-            int right = Math.Min(Math.Max(range.From.Col1, range.To.Col1), used.To.Col1);
+        ArgumentNullException.ThrowIfNull(sheet);
+        ArgumentNullException.ThrowIfNull(ranges);
 
-            if (top <= bottom && left <= right)
+        List<double> values = [];
+        int count = 0;
+        double min = 0;
+        double max = 0;
+        double mean = 0;
+        double sumOfSquares = 0;
+
+        if (CfRanges.BoundingBox(ranges) is CellRange span)
+        {
+            // Model order — FS-01 §4.1 makes the rows sparse and ascending and each row's cells
+            // sparse and ascending by column — which is what makes the Welford result a function of
+            // the input bytes alone (FS-00 §3 R4). Summation in a different order would answer
+            // differently in the last bits.
+            IReadOnlyList<Row> rows = sheet.Rows;
+            int firstRow = CfSparseList.LowerBound(
+                rows.Count,
+                index => rows[index].Index1.CompareTo(span.From.Row1));
+
+            for (int at = firstRow; at < rows.Count && rows[at].Index1 <= span.To.Row1; at++)
             {
-                rectangles.Add((top, bottom, left, right));
+                IReadOnlyList<Cell> cells = rows[at].Cells;
+                int firstCell = CfSparseList.LowerBound(
+                    cells.Count,
+                    index => cells[index].Ref.Col1.CompareTo(span.From.Col1));
+
+                for (int on = firstCell; on < cells.Count && cells[on].Ref.Col1 <= span.To.Col1; on++)
+                {
+                    Cell cell = cells[on];
+
+                    // §4: "using numeric cached values only (Text/Boolean/Error/Blank excluded)".
+                    if (cell.Value is not CellValue.Number number
+                        || !CfRanges.Contains(ranges, cell.Ref))
+                    {
+                        continue;
+                    }
+
+                    double value = number.Value;
+                    values.Add(value);
+
+                    // IEEE-754 min/max, §4's own words. Every cached value is finite — FS-01 §4.3
+                    // refuses a <v> that does not round-trip as one — so neither the NaN nor the
+                    // infinity arm of the IEEE rules is reachable from a parsed workbook.
+                    min = count == 0 ? value : Math.Min(min, value);
+                    max = count == 0 ? value : Math.Max(max, value);
+
+                    // Welford. `delta * (value - mean)` after the mean has moved is the update that
+                    // keeps the accumulator non-negative and bounded by the data, where Σv and Σv²
+                    // would both overflow well inside §8's four-million-cell cap.
+                    count++;
+                    double delta = value - mean;
+                    mean += delta / count;
+                    sumOfSquares += delta * (value - mean);
+                }
             }
         }
 
-        if (rectangles.Count == 0)
-        {
-            return 0;
-        }
-
-        int[] bands =
-        [
-            .. rectangles.SelectMany(static rectangle => new[] { rectangle.Top, rectangle.Bottom + 1 })
-                .Distinct()
-                .Order(),
-        ];
-
-        long total = 0;
-        for (int at = 0; at + 1 < bands.Length; at++)
-        {
-            total += (bands[at + 1] - bands[at]) * CoveredColumns(rectangles, bands[at]);
-        }
-
-        return total;
-    }
-
-    /// <summary>How many columns of one row the rectangles covering it span between them.</summary>
-    private static long CoveredColumns(
-        List<(int Top, int Bottom, int Left, int Right)> rectangles,
-        int row)
-    {
-        List<(int Left, int Right)> spans =
-        [
-            .. rectangles.Where(rectangle => rectangle.Top <= row && row <= rectangle.Bottom)
-                .Select(static rectangle => (rectangle.Left, rectangle.Right))
-                .OrderBy(static span => span.Left),
-        ];
-
-        long covered = 0;
-        int openLeft = 0;
-        int openRight = 0;
-        bool open = false;
-
-        foreach ((int left, int right) in spans)
-        {
-            if (!open)
-            {
-                openLeft = left;
-                openRight = right;
-                open = true;
-            }
-            else if (left <= openRight + 1)
-            {
-                openRight = Math.Max(openRight, right);
-            }
-            else
-            {
-                covered += openRight - openLeft + 1;
-                openLeft = left;
-                openRight = right;
-            }
-        }
-
-        return open ? covered + openRight - openLeft + 1 : covered;
+        return new CfRangeStatistics(domainCells, values, min, max, mean, sumOfSquares);
     }
 }

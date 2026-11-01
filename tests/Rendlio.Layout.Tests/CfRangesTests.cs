@@ -4,8 +4,8 @@ using Rendlio.Report;
 namespace Rendlio.Layout.Tests;
 
 /// <summary>
-/// <see cref="CfRanges"/> — the two questions FS-04 §3 asks of a rule's range union (step 3's
-/// containment, and FS-09 §2's location for a report entry) at the unit.
+/// <see cref="CfRanges"/> — the questions FS-04 asks of a rule's range union (§3 step 3's
+/// containment, §4's bounding rectangle, and FS-09 §2's location for a report entry) at the unit.
 /// </summary>
 /// <remarks>
 /// Every one of the six committed workbooks states well-ordered <c>@sqref</c> ranges, and exactly
@@ -105,6 +105,52 @@ public sealed class CfRangesTests
         IReadOnlyList<CellRange> none = [];
 
         CfRanges.Locate("Rules", none).ShouldBe(ReportLocation.ForSheet("Rules"));
+    }
+
+    [Fact]
+    public void The_bounding_box_of_a_union_covers_every_range_in_it()
+    {
+        // What bounds §4's walk. Two disjoint rectangles in opposite corners: a box that took only
+        // the first, or only the extremes of one axis, would leave the walk short of cells the
+        // union covers — and a value dropped that way would move n, the mean and every threshold
+        // read off them, silently.
+        CfRanges.BoundingBox([Range("C5", "D6"), Range("A1", "A2")])
+            .ShouldBe(Range("A1", "D6"));
+
+        CfRanges.BoundingBox([Range("B7", "B7")]).ShouldBe(Range("B7", "B7"));
+    }
+
+    [Theory]
+    [InlineData(3, 3, 5, 5)]
+    [InlineData(5, 5, 3, 3)]
+    [InlineData(5, 3, 3, 5)]
+    [InlineData(3, 5, 5, 3)]
+    public void The_bounding_box_reads_corners_either_way_round(
+        int fromRow,
+        int fromColumn,
+        int toRow,
+        int toColumn)
+    {
+        // The same four shapes containment is asserted over. A box that trusted From to be the
+        // top-left would come out inverted for three of them, and a walk bounded by an inverted
+        // rectangle reads no row at all — the rule would report an empty domain for cells it covers.
+        var range = new CellRange(
+            new CellRef(fromRow, fromColumn),
+            new CellRef(toRow, toColumn));
+
+        CfRanges.BoundingBox([range])
+            .ShouldBe(new CellRange(new CellRef(3, 3), new CellRef(5, 5)));
+    }
+
+    [Fact]
+    public void A_union_with_no_range_in_it_bounds_nothing()
+    {
+        // The guard in front of the walk, and the same empty union Locate falls back to the sheet
+        // for: there is no rectangle to look inside, which is not the same as one covering the
+        // sheet.
+        IReadOnlyList<CellRange> none = [];
+
+        CfRanges.BoundingBox(none).ShouldBeNull();
     }
 
     private static CellRange Range(string from, string to) => new(A1.Parse(from), A1.Parse(to));

@@ -102,9 +102,7 @@ public sealed class CfCfvoTests
         // none either. Not a silent failure: §5.8, §5.9 and §5.10 each apply only to a numeric
         // cell, and a numeric cell a rule covers is by construction inside its own domain — so a
         // rule whose thresholds are null formats no cell.
-        var empty = CfRangeStatistics.Compute(
-            CfSheet.OfColumn("A"),
-            [CfSheet.Range("A1", "A9")]);
+        CfRangeStatistics empty = CfSheet.Over(CfSheet.OfColumn("A"), "A1", "A9");
 
         Resolve(CfvoType.Min, null, empty).ShouldBeNull();
         Resolve(CfvoType.Max, null, empty).ShouldBeNull();
@@ -241,7 +239,7 @@ public sealed class CfCfvoTests
     }
 
     private static CfRangeStatistics Over(params double[] values) =>
-        CfRangeStatistics.Compute(CfSheet.OfColumn("A", values), [CfSheet.Range("A1", "A9")]);
+        CfSheet.Over(CfSheet.OfColumn("A", values), "A1", "A9");
 
     private static double? Resolve(CfvoType type, double? value, CfRangeStatistics statistics) =>
         CfCfvo.Resolve(new Cfvo(type, value, true), statistics);
