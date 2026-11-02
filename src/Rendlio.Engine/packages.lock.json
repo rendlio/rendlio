@@ -34,6 +34,7 @@
           "Rendlio.Ir": "[1.0.0, )",
           "Rendlio.Model": "[1.0.0, )",
           "Rendlio.NumberFormats": "[1.0.0, )",
+          "Rendlio.Ooxml": "[1.0.0, )",
           "Rendlio.Report": "[1.0.0, )",
           "Rendlio.Text": "[1.0.0, )"
         }
@@ -141,6 +142,7 @@
           "Rendlio.Ir": "[1.0.0, )",
           "Rendlio.Model": "[1.0.0, )",
           "Rendlio.NumberFormats": "[1.0.0, )",
+          "Rendlio.Ooxml": "[1.0.0, )",
           "Rendlio.Report": "[1.0.0, )",
           "Rendlio.Text": "[1.0.0, )"
         }

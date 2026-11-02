@@ -630,6 +630,26 @@ public sealed class Fs04FixtureWiringTests
         OpenRow(24).ShouldContain("document order", Case.Sensitive);
     }
 
+    [Fact]
+    public void FS_04s_open_decision_17_says_where_the_ladders_substituted_codes_are_reported()
+    {
+        // The half of the row that is not a reading but a reporting decision, and the one a reader
+        // cannot infer: the id-only arm resolves through a ladder whose own contract is "the caller
+        // emits", so two of its four outcomes hand the cell a code the file did not write. §6 has
+        // no code for that and FS-02 §5's carrier row books the nearest one somewhere else, at
+        // another cadence — both divergences are the row's to state, because a sentence about the
+        // custom-over-built-in collision (which §6.3 really does make warning-free) does not cover
+        // them and an implementation left to be inferred from it would be reporting by accident.
+        OpenRow(17).ShouldContain("W2001", Case.Sensitive);
+        OpenRow(17).ShouldContain("W2103", Case.Sensitive);
+        OpenRow(17).ShouldContain("CfDxfReport", Case.Sensitive);
+        OpenRow(17).ShouldContain("once per **rule**", Case.Sensitive);
+
+        // And the arm that stays unreported, so "not reported" cannot quietly widen back over the
+        // other three: a numFmt stating neither attribute substituted nothing.
+        OpenRow(17).ShouldContain("That arm alone is unreported", Case.Sensitive);
+    }
+
     /// <summary>The single open-decision number a document cites after a marker.</summary>
     /// <param name="document">The document's text.</param>
     /// <param name="marker">The words the number follows.</param>

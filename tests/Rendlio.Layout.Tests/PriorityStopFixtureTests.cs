@@ -264,6 +264,15 @@ public sealed class PriorityStopFixtureTests
             .ShouldBe([CfWarnings.ExpressionNeedsRecalc, CfWarnings.MissingDxfId]);
         run.Feature(Features.F_CF_Expression, FeatureStatus.Unsupported).Count.ShouldBe(1);
         run.HasFeature(Features.F_CF_Pivot, FeatureStatus.Unsupported).ShouldBeFalse();
+
+        // §6's occurrence is one per rule whose dxf §7 composes and which states content — which is
+        // every rule this workbook resolves a dxf for, less the two §7 never reads one for: the
+        // @dxfId=99 rule above (no record, already W2504) and the expression rule at priority 1,
+        // which carries dxf 4 and is never applied. The number is spelt rather than derived,
+        // because a rule graded `rendered` for a composition that never happened is exactly what
+        // moves it, and a formula over Rules.Count would move with it.
+        run.Feature(Features.F_CF_Dxf, FeatureStatus.Rendered).Count.ShouldBe(11);
+        run.HasFeature(Features.F_CF_Dxf, FeatureStatus.Approximated).ShouldBeFalse();
     }
 
     private static CfRunResult Run() => CfRun.Of(CfFixtureNames.PriorityStop);

@@ -52,6 +52,21 @@ public sealed class ExpressionDetectFixtureTests
     }
 
     [Fact]
+    public void The_expression_rules_own_dxf_is_not_graded_rendered_beside_the_unsupported()
+    {
+        // Gate G1's criterion is about the report as a whole, and one rule may not appear in it
+        // twice saying opposite things. This rule carries `dxfId=0`, and §6 grading it `rendered`
+        // would vouch for a composition §7 never performs — at the same location as the
+        // F-CF-expression `unsupported` above, on the same rule. What is left is the ordinary rule
+        // at priority 2, whose dxf §7 really does compose.
+        CfRunResult run = Run();
+
+        run.Rules.Single(static rule => rule.Type == CfRuleType.Expression).DxfId.ShouldBe(0);
+        run.Feature(Features.F_CF_Dxf, FeatureStatus.Rendered).Count.ShouldBe(1);
+        run.HasFeature(Features.F_CF_Dxf, FeatureStatus.Approximated).ShouldBeFalse();
+    }
+
+    [Fact]
     public void The_rule_applies_nothing_and_truncates_nothing()
     {
         // §5: "rule not applied". It sits at priority 1 with a dxf that claims font.bold and fill,

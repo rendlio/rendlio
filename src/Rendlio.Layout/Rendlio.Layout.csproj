@@ -53,6 +53,28 @@
          It brings SkiaSharp and HarfBuzzSharp into this project's lock file transitively; both are
          already recorded in spec/dependency-policy.json, and neither is called from here. -->
     <ProjectReference Include="..\Rendlio.Text\Rendlio.Text.csproj" />
+
+    <!-- FS-04 §6, and the smallest edge in this file: two warning-table rows.
+
+         A dxf's `numFmt` may claim its facet by `@numFmtId` alone, which CfComposition.CodeOf
+         resolves through FS-01 §6.3's effective-id ladder. NumberFormatOrigin documents that
+         ladder's contract as "the caller emits" — FS-01's W2001 for an id no table names, FS-02
+         §16's W2103 for a reserved or unpinned one — and this module is the caller, because the
+         style read cannot tell a dxf a CF rule uses from one a table style uses (see
+         CfDxfReport.WarnSubstitutedNumberFormat). FS-01 publishes W2001's row in
+         Rendlio.Ooxml.ParseWarnings and FS-02's severity map in Rendlio.Ooxml.NumberFormatMessages,
+         so paying that debt without a second copy of either row means naming this project.
+
+         Declared rather than inherited, for the reason the four above are: Rendlio.Text already
+         references Rendlio.Ooxml, so the edge exists in this project's closure either way and the
+         only question is whether the file says so. Rendlio.Recalc.Staleness raises a ParseWarnings
+         code from outside Rendlio.Ooxml on the same footing.
+
+         FS-00 §4 puts OOXML at stage 1 and LAYOUT at stage 5, so the edge points downward like
+         every other one here, and Fs03SeamContractTests pins that it is not one of the stage-7
+         projects "layout knows nothing about". Nothing in this project opens a package or reads a
+         part: the two types used are static warning tables. -->
+    <ProjectReference Include="..\Rendlio.Ooxml\Rendlio.Ooxml.csproj" />
   </ItemGroup>
 
   <ItemGroup>
