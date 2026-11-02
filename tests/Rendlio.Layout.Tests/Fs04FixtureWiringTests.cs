@@ -190,6 +190,46 @@ public sealed class Fs04FixtureWiringTests
     }
 
     [Fact]
+    public void The_percentile_rows_number_is_the_one_every_source_citing_it_prints()
+    {
+        // The row above has been renumbered three times, each time because two branches off one
+        // base both picked "the next number" and git merged the two rows with no conflict. The
+        // uniqueness census below catches the collision; this catches its aftermath, which is the
+        // half a renumber misses — a citation left behind points a reader at somebody else's open
+        // question while every other assertion in this class stays green. Not hypothetical: the
+        // move onto row 17 carried the table, §4's prose and this class, and left all six source
+        // citations reading 16, by then main's unpaired-arity row and a different subject entirely.
+        // Both sides are read out of the documents, so a complete renumber passes and only a
+        // half-finished one reddens.
+        int inFs = CitedNumber(LayoutRepoPaths.Doc(Fs04), "is not applied — **Open ");
+
+        CitedNumber(LayoutRepoPaths.Doc(Fs04), "(§4, Open ").ShouldBe(inFs);
+        OpenRow(inFs).ShouldContain("percentile", Case.Sensitive);
+
+        // A bare `OPEN-` census over these five is only safe because they cite FS-04's row and no
+        // other module's. `Rendlio.Layout` also carries FS-03's OPEN-16 and OPEN-17 — the
+        // half-stated paper measure and the out-of-set enumerated attribute — in its page-setup
+        // files. Open-decision ids are numbered per FS module, so those must never move with this
+        // row, and a sweep matching on the number alone rewrites another front's files.
+        string[] sources =
+        [
+            "src/Rendlio.Layout/CfCfvo.cs",
+            "src/Rendlio.Layout/CfStatistics.cs",
+            "tests/Rendlio.Layout.Tests/CfCfvoRefusalTests.cs",
+            "tests/Rendlio.Layout.Tests/CfCfvoTests.cs",
+            "tests/Rendlio.Layout.Tests/CfStatisticsTests.cs",
+        ];
+
+        foreach (string source in sources)
+        {
+            int[] cited = [.. CitedNumbers(LayoutRepoPaths.Doc(source), "OPEN-")];
+
+            cited.Length.ShouldBeGreaterThan(0, source);
+            cited.ShouldAllBe(number => number == inFs, source);
+        }
+    }
+
+    [Fact]
     public void FS_04s_section_4_names_the_used_range_it_intersects_with()
     {
         // Two used ranges are in play — FS-01 §3's, computed from the sheet's actual cells, and

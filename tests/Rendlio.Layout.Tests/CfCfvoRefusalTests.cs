@@ -86,7 +86,7 @@ public sealed class CfCfvoRefusalTests
     [Fact]
     public void A_percentile_cfvo_outside_zero_to_a_hundred_is_W2505_naming_the_value()
     {
-        // FS-04 OPEN-16's documented fallback, end to end. The message carries the number the file
+        // FS-04 OPEN-17's documented fallback, end to end. The message carries the number the file
         // states so an operator can find it, which is what W2505's {detail} hole is for.
         (CompatibilityReport report, CfEvaluator evaluator) = Run(Scale(CfvoType.Percentile, 150));
 

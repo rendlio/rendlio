@@ -127,7 +127,7 @@ public sealed class CfRangeStatistics
     /// <para>The 0–100 domain is a precondition rather than a clamp. §4 states the arithmetic and
     /// no range for <c>p</c>, and outside 0–100 it indexes past the array on one side or the other
     /// — so the refusal is made where a <c>percentile</c> cfvo is read (<see cref="CfCfvo"/>,
-    /// FS-04 W2505 and OPEN-16) and this method is left total over what §4 defines.</para>
+    /// FS-04 W2505 and OPEN-17) and this method is left total over what §4 defines.</para>
     /// </remarks>
     public double? Percentile(double percentile)
     {
