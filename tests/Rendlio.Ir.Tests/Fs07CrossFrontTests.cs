@@ -293,6 +293,17 @@ public sealed class Fs07CrossFrontTests
             Doc(Fs10),
             StringComparison.Ordinal);
         Assert.True(File.Exists(Repo("src/Rendlio.Engine/CanonicalOptions.cs")));
+
+        // RE-667: §8.2 names BOTH `xmpMM` ids, and that is the half worth pinning. It named only
+        // `DocumentID` until the ADR-001 spike measured the packet PdfSharp writes and found two
+        // random uuids in it — at which point an emitter had to put *something* in `InstanceID`,
+        // the clause said nothing, and the addendum's fixup instruction cited §8.2 for a rule §8.2
+        // did not contain. A child would have implemented an inference believing it had read a
+        // requirement. Losing the sentence again would restore exactly that gap, silently.
+        foreach (string id in (string[])["xmpMM:DocumentID", "xmpMM:InstanceID"])
+        {
+            Assert.Contains($"`{id}`", section, StringComparison.Ordinal);
+        }
     }
 
     [Fact]
