@@ -6,9 +6,13 @@ namespace Rendlio.Layout;
 /// <remarks>
 /// The module's whole indexing strategy, which is to build none: FS-12 §5 caps a used range at four
 /// million cells, and a per-sheet address map of that size would be paid for by every sheet whether
-/// or not it carries a single CF rule. Both of the module's cell-reading paths ask this the same
-/// question — §3's per-cell value lookup in <see cref="CfEvaluator"/>, and the row and column bounds
-/// of §4's statistics walk in <see cref="CfRangeStatistics"/>.
+/// or not it carries a single CF rule. This is the search behind §4's statistics walk — the row and
+/// column bounds it starts each range at, in <see cref="CfRangeStatistics"/>.
+/// <para>It is not the module's only search, and nothing here is shared with the other one. §3's
+/// per-cell value lookup reads the same FS-01 §4.1 structure through <see cref="CfSheetValues"/>,
+/// which carries its own and answers a different question — an exact address rather than a bound,
+/// because §5.1's operand references must be able to tell a cell the sheet does not hold from one
+/// it does. So a change to this type moves the statistics walk and nothing else.</para>
 /// </remarks>
 internal static class CfSparseList
 {
@@ -24,10 +28,11 @@ internal static class CfSparseList
     /// The position, which is <paramref name="count"/> when every entry sorts before the key.
     /// </returns>
     /// <remarks>
-    /// A lower bound rather than an exact match, because the two callers want different things from
-    /// the same search: the walk wants somewhere to start whether or not the sheet holds that exact
-    /// row, and the value lookup wants an exact hit — which it gets by testing the entry this lands
-    /// on. One search, so a change to it cannot move one path and leave the other behind.
+    /// A lower bound rather than an exact match, because that is what the walk needs: somewhere to
+    /// start whether or not the sheet holds that exact row or column. An absent key answers with the
+    /// next entry rather than the previous one, and a key past the end answers with
+    /// <paramref name="count"/> — the two answers that keep the walk from starting a row early, or
+    /// from starting at all.
     /// </remarks>
     internal static int LowerBound(int count, Func<int, int> compare)
     {

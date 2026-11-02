@@ -172,10 +172,11 @@ public sealed class CfRangeStatistics
     /// <para><b>One pass, bounded by the ranges.</b> The walk starts at the first row the union
     /// reaches and stops at the last, and inside each row at the union's first and last column —
     /// found by binary search over FS-01 §4.1's sparse ascending lists
-    /// (<see cref="CfSparseList.LowerBound"/>), the way §3's per-cell lookup already finds a value.
-    /// So a rule whose <c>@sqref</c> is one cell costs one cell and not a sheet, which is what makes
-    /// §8's caps hold for a file that states 65 536 rules of a one-cell domain over a four-million
-    /// cell sheet: each of those caps passes, and the walks behind them must not multiply.</para>
+    /// (<see cref="CfSparseList.LowerBound"/>), which builds no index for a sheet that may carry no
+    /// rule at all. So a rule whose <c>@sqref</c> is one cell costs one cell and not a sheet, which
+    /// is what makes §8's caps hold for a file that states 65 536 rules of a one-cell domain over a
+    /// four-million cell sheet: each of those caps passes, and the walks behind them must not
+    /// multiply.</para>
     /// <para>The bounding rectangle is a superset of the union, so
     /// <see cref="CfRanges.Contains(IReadOnlyList{CellRange}, CellRef)"/> still decides every cell —
     /// the bound moves no value into or out of <c>V</c>, and the order the values arrive in is

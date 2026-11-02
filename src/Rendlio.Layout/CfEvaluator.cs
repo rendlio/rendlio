@@ -357,8 +357,8 @@ public sealed class CfEvaluator
     /// </summary>
     /// <remarks>
     /// The lookup itself is <see cref="CfSheetValues"/>, because §5.1's operand references read the
-    /// same grid at a different address — and <see cref="CfSparseList"/> for why the module builds
-    /// no index at all.
+    /// same grid at a different address; it carries its own binary search over FS-01 §4.1's sparse
+    /// lists and states there why no index is built for it.
     /// </remarks>
     private CellValue ValueAt(CellRef cell) => _values.At(cell);
 }

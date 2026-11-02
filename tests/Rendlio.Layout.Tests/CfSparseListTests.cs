@@ -1,16 +1,15 @@
 namespace Rendlio.Layout.Tests;
 
 /// <summary>
-/// <see cref="CfSparseList.LowerBound"/> — the one search the module makes into FS-01 §4.1's sparse
-/// ascending rows and cells.
+/// <see cref="CfSparseList.LowerBound"/> — the search §4's statistics walk makes into FS-01 §4.1's
+/// sparse ascending rows and cells.
 /// </summary>
 /// <remarks>
-/// Both callers rest on the same two answers and neither can reach all of them on its own: §3's
-/// value lookup only ever asks about an address it will compare for equality, and §4's walk only
-/// ever asks for a place to start. The cases below are the whole contract in one place — an absent
-/// key landing on the next entry rather than on the previous one is what keeps the walk from
-/// starting a row early, and a key past the end answering with the count is what stops it starting
-/// at all.
+/// The walk is this type's one production caller, and it only ever asks for a place to start — so
+/// the boundary answers a given sheet never happens to ask for are exactly the ones a change could
+/// break unnoticed. The cases below are the whole contract in one place: an absent key landing on
+/// the next entry rather than on the previous one is what keeps the walk from starting a row early,
+/// and a key past the end answering with the count is what stops it starting at all.
 /// </remarks>
 public sealed class CfSparseListTests
 {
@@ -67,5 +66,31 @@ public sealed class CfSparseListTests
             }).ShouldBe(997);
 
         asked.ShouldBeLessThanOrEqualTo(12);
+    }
+
+    [Fact]
+    public void The_statistics_walk_is_still_this_types_only_production_caller()
+    {
+        // Both this class's remarks and CfSparseList's own say the walk is the only thing that
+        // reaches LowerBound, and that §3's per-cell lookup uses CfSheetValues' own search instead.
+        // That was true when written and then quietly stopped being true: §3's lookup moved into
+        // CfSheetValues, and five passages went on describing one shared search across two paths —
+        // including the sentence that justifies this API returning a bound rather than an exact
+        // match. Nothing was red, because no gate reads a comment. This one does: a second caller
+        // is exactly when those remarks need rewriting, and it is the moment they are easiest to
+        // forget. If this fails, fix the prose in the same commit rather than the expectation.
+        string[] callers =
+        [
+            .. Directory
+                .EnumerateFiles(Path.Combine(LayoutRepoPaths.Root, "src", "Rendlio.Layout"), "*.cs")
+                .Where(static path => File.ReadAllText(path)
+                    .Contains("CfSparseList.LowerBound(", StringComparison.Ordinal))
+                .Select(static path => Path.GetFileName(path))
+                .Order(StringComparer.Ordinal),
+        ];
+
+        // The `(` is what makes this a census of calls rather than of `<see cref="…"/>` mentions,
+        // of which CfStatistics carries one more.
+        callers.ShouldBe(["CfStatistics.cs"]);
     }
 }
