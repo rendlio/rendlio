@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Security.Cryptography;
+using System.Text.RegularExpressions;
 using Rendlio.Report;
 
 namespace Rendlio.Text.Tests;
@@ -29,6 +31,18 @@ namespace Rendlio.Text.Tests;
 /// </remarks>
 public sealed class SubsetFixtureTests
 {
+    /// <summary>
+    /// The record of the FS-07 OPEN-1 spike, whose Addendum A measured ADR-001's criteria 2 and 3
+    /// on this fixture's subset and copied the payload's identity into its §A.1 table.
+    /// </summary>
+    private const string Adr001 = "docs/adr/001-pdf-emitter-pdfsharp.md";
+
+    /// <summary>
+    /// A space standing between a digit and a three-digit group, as the addendum's prose writes
+    /// <c>23 460</c> and no constant in this file does.
+    /// </summary>
+    private static readonly Regex DigitGroupSpace = new(@"(?<=[0-9]) (?=[0-9]{3}\b)");
+
     /// <summary>
     /// FS-06 §11.5's tag for the vendored Carlito Regular and this fixture's retained gid set.
     /// </summary>
@@ -90,6 +104,45 @@ public sealed class SubsetFixtureTests
             customMessage:
                 "The FS-06 §11.5 tag moved. §11.5 is the oracle and both its operands are pinned in "
                 + "it, so this is a G1 determinism failure rather than a constant to refresh.");
+    }
+
+    [Fact]
+    public void The_ADR001_addendum_names_the_payload_it_says_it_measured_FS07_OPEN1()
+    {
+        // ADR-001 Addendum A answers FS-07 OPEN-1 on this fixture's subset, and §A.1 says in as
+        // many words why the reading means anything: "The payload is not a stand-in." Its
+        // criterion-3 verdict — the subset bytes reach the PDF unchanged — is worth exactly what
+        // that sentence is worth, and the sentence is backed by four values copied out of this
+        // suite into a table. Nothing held them to the bytes. The README beside the fixture
+        // documents a regeneration switch and a re-vendored face would do it too: either moves the
+        // digest and the length, and the addendum would go on describing a payload the tree no
+        // longer produces, reading exactly like one describing a payload it does. That is the
+        // double entry `Fs06Open2ProbeEvidenceTests` keeps over the FS-06 OPEN-2 probe record, for
+        // the same reason and against the same failure.
+        //
+        // Asserted against the subset THIS RUN PRODUCED rather than against the constants above.
+        // Holding the addendum to a constant would let one edit refresh the pin and the record
+        // together — which is the drift, not the guard against it.
+        FontSubset subset = SubsetTheFixture();
+        string payloadTable = Ungrouped(Section(Adr001, "### A.1 "));
+
+        foreach ((string what, string value) in new[]
+        {
+            ("the subset's size", subset.SubsetBytes.Length.ToString(CultureInfo.InvariantCulture)),
+            ("the subset's SHA-256", $"`{Sha256(subset.SubsetBytes.ToArray())}`"),
+            ("the FS-06 §11.5 tag", $"`{subset.SubsetTag}`"),
+            ("the retained gid set", string.Join(", ", subset.UsedGids)),
+            ("the source face's maxp.numGlyphs", CarlitoTables.GlyphCount.ToString(CultureInfo.InvariantCulture)),
+        })
+        {
+            payloadTable.ShouldContain(
+                value,
+                customMessage:
+                    $"{Adr001} §A.1 no longer names {what} — {value} — of the subset it says it "
+                    + "measured, so its criterion-2 and criterion-3 verdicts describe a payload "
+                    + "this tree does not produce. Re-run the probe (§A.8) against the payload "
+                    + "that exists, or say in the addendum what moved and why the reading stands.");
+        }
     }
 
     [Fact]
@@ -314,4 +367,32 @@ public sealed class SubsetFixtureTests
     /// <returns>The digest.</returns>
     private static string Sha256(byte[] bytes) =>
         Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+
+    /// <summary>The text of a document from one heading to the next of the same level.</summary>
+    /// <param name="document">The repo-relative path.</param>
+    /// <param name="heading">The heading's opening, trailing space included.</param>
+    /// <returns>The section's text.</returns>
+    private static string Section(string document, string heading)
+    {
+        string text = TextRepoPaths.Doc(document);
+        int start = text.IndexOf(heading, StringComparison.Ordinal);
+        start.ShouldBeGreaterThanOrEqualTo(
+            0,
+            $"{document} has no heading '{heading.Trim()}'.");
+
+        int end = text.IndexOf(
+            '\n' + new string('#', heading.TakeWhile(static character => character == '#').Count()) + ' ',
+            start + heading.Length,
+            StringComparison.Ordinal);
+
+        return end < 0 ? text[start..] : text[start..end];
+    }
+
+    /// <summary>
+    /// The text with the space taken out of its digit groups, so a count written for a reader
+    /// compares against the same count written for a machine.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <returns>The text, ungrouped.</returns>
+    private static string Ungrouped(string text) => DigitGroupSpace.Replace(text, string.Empty);
 }

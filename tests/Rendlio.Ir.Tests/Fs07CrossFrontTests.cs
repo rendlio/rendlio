@@ -36,6 +36,22 @@ public sealed class Fs07CrossFrontTests
     /// <summary>The fixture FS-07 §6 names as the one already carrying the op it cannot draw at M1.</summary>
     private const string ZOrderStandard = "IR/zorder-standard/expected.ir.json";
 
+    /// <summary>
+    /// The decision record FS-07 §2's review checkpoint and its OPEN-1 row both send a reader to,
+    /// by the identifier "an ADR-001 addendum".
+    /// </summary>
+    private const string Adr001 = "docs/adr/001-pdf-emitter-pdfsharp.md";
+
+    /// <summary>A section of ADR-001's addendum as FS-07 cites one: <c>§A.6</c>.</summary>
+    private static readonly Regex AddendumAnchor = new(@"§(?<section>A\.[0-9]+)");
+
+    /// <summary>A numbered instruction of the addendum's §A.6, each of which opens in bold.</summary>
+    private static readonly Regex InstructionItem = new(@"^[0-9]+\. \*\*", RegexOptions.Multiline);
+
+    /// <summary>Small cardinals as FS-07 spells one in prose rather than in digits.</summary>
+    private static readonly string[] Cardinals =
+        ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
+
     /// <summary>A long option as it is written in prose: <c>--format</c>, <c>--png-pattern</c>.</summary>
     private static readonly Regex Flag = new(@"--[a-z][a-z0-9-]*");
 
@@ -501,6 +517,53 @@ public sealed class Fs07CrossFrontTests
             string absolute = Repo(path);
             Assert.True(File.Exists(absolute) || Directory.Exists(absolute), $"FS-07 cites {path}, which does not exist.");
         }
+    }
+
+    [Fact]
+    public void Every_ADR001_addendum_section_FS07_sends_a_child_to_resolves_there()
+    {
+        // RE-667 turned the ADR into a destination with parts. FS-07 §2 and the OPEN-1 row route an
+        // emitter child by section — read §A.6 before writing a line, read §A.7 before writing a
+        // `PackageReference` — and the sibling test above proves only that the file is there. A
+        // renumbered addendum leaves those pointers landing in the middle of an argument about
+        // something else, which reads exactly like landing on the rule they were sent for.
+        //
+        // `## Addendum A` is checked as an identifier rather than as a heading style: FS-07 §2's
+        // checkpoint says the outcome is "recorded as an ADR-001 addendum", so moving the addendum
+        // to an ADR number of its own would leave that phrase, and the OPEN-1 row that repeats it,
+        // pointing at nothing — which is the addendum's own stated reason for living in this file.
+        string adr = RepoText(Adr001);
+        Assert.Contains("## Addendum A", adr, StringComparison.Ordinal);
+
+        string[] anchors =
+        [
+            .. AddendumAnchor.Matches(Doc(Fs07))
+                .Select(match => match.Groups["section"].Value)
+                .Distinct(StringComparer.Ordinal)
+                .Order(StringComparer.Ordinal),
+        ];
+
+        Assert.NotEmpty(anchors);
+        foreach (string anchor in anchors)
+        {
+            Assert.Contains($"\n### {anchor} ", adr, StringComparison.Ordinal);
+        }
+
+        // The verdict that carries an obligation into the children rather than just a reading:
+        // §A.4's uuid fixup is what "with a named workaround" names, and §A.6 instruction 5 makes
+        // it non-optional. Spelled once, in both documents, or a child inherits whichever half it
+        // read and the two records disagree about whether criterion 2 fired.
+        const string Criterion2 = "pass with a named workaround in the emitter layer";
+        Assert.Contains(Criterion2, adr, StringComparison.Ordinal);
+        Assert.Contains(Criterion2, Doc(Fs07), StringComparison.Ordinal);
+
+        // FS-07 §2 counts the instructions — "its nine instructions are the conditions those two
+        // verdicts hold under". The count is read off §A.6 and the sentence next door has to spell
+        // it, so a tenth instruction cannot leave a cardinal behind: prose numbers are exactly what
+        // nothing else in the build notices.
+        int instructions = InstructionItem.Count(Section(Adr001, "### A.6"));
+        Assert.InRange(instructions, 1, Cardinals.Length - 1);
+        Assert.Contains($"{Cardinals[instructions]} instructions", Doc(Fs07), StringComparison.Ordinal);
     }
 
     [Fact]
