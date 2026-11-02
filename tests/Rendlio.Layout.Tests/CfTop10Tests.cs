@@ -128,6 +128,25 @@ public sealed class CfTop10Tests
     }
 
     [Fact]
+    public void At_k_equal_to_n_the_clause_answers_and_not_the_threshold_below_it()
+    {
+        // "k ≥ n → all numeric cells match" is unconditional in the value, and the row above cannot
+        // say so: it walks the domain, and over the domain's own values the general arm agrees with
+        // the clause at k = n (the n-th descending element is the minimum, so every value is ≥ it;
+        // the n-th ascending is the maximum, so every value is ≤ it). A value off the domain's span
+        // is what separates them — under @bottom the general arm would compare 1000 against the
+        // maximum 10 and refuse it, and §5.5 has the clause answer first. Reachable at this seam
+        // because §3 hands a merged region its ANCHOR's value, which the rule's own union need not
+        // hold.
+        Matches(Domain.Length, percent: false, bottom: true, 1000d).ShouldBeTrue("v above max");
+        Matches(Domain.Length, percent: false, bottom: false, -1000d).ShouldBeTrue("v below min");
+
+        // Past n the clause is the only arm there is, at the same two values.
+        Matches(Domain.Length + 1, percent: false, bottom: true, 1000d).ShouldBeTrue("k > n, v above max");
+        Matches(Domain.Length + 1, percent: false, bottom: false, -1000d).ShouldBeTrue("k > n, v below min");
+    }
+
+    [Fact]
     public void Over_distinct_values_a_rank_of_k_selects_exactly_k_cells_from_either_end()
     {
         // A property the fixture's fixed columns cannot state, over a domain with no ties so that
