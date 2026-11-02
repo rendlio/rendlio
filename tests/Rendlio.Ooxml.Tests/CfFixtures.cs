@@ -1459,7 +1459,8 @@ internal static class CfFixtures
         // 4 — column C: a gradientFill, which §6 folds to its first stop with W2511.
         """<dxf><fill><gradientFill degree="90"><stop position="0"><color rgb="FFFF0000"/></stop><stop position="1"><color rgb="FF0000FF"/></stop></gradientFill></fill></dxf>""",
 
-        // 5 — column D: three claimed facets beside every kind of content §6 ignores with W2510.
+        // 5 — column D: four claimed facets (font.bold, font.underline, font.color, border.left)
+        // beside every kind of content §6 ignores with W2510.
         """<dxf><font><b/><u val="double"/><vertAlign val="superscript"/><sz val="14"/><color rgb="FF002060"/><name val="Arial"/><family val="2"/><charset val="1"/><scheme val="minor"/></font><alignment horizontal="center"/><border><left style="thin"/><diagonal style="thin"/></border><protection locked="0"/></dxf>""",
     ];
 

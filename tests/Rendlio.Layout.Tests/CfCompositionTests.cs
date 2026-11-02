@@ -133,6 +133,31 @@ public sealed class CfCompositionTests
             .ShouldBe(@"yyyy\-mm\-dd");
     }
 
+    [Theory]
+    [InlineData(27, "m/d/yyyy", NumberFormatOrigin.Approximated)]
+    [InlineData(23, "General", NumberFormatOrigin.Approximated)]
+    [InlineData(41, "General", NumberFormatOrigin.Approximated)]
+    [InlineData(9999, "General", NumberFormatOrigin.Unknown)]
+    public void The_ladders_other_two_arms_substitute_a_code_and_are_reported_by_CfDxfReport(
+        int id,
+        string substituted,
+        NumberFormatOrigin origin)
+    {
+        // The two arms that reach past §6.3's own tables: a reserved or unpinned built-in id
+        // (FS-02 §16's two fallback blocks) and an id nothing declares at all. Both hand the cell a
+        // code the file did not ask for, which on the numFmt facet is a changed numeric token, so
+        // neither is silent — FS-04 Open 17 says where they are reported and CfDxfReport raises
+        // FS-01's W2001 and FS-02's W2103 at the rule's range. What is pinned HERE is the value,
+        // because a substituted code that this method resolved differently from the reporter would
+        // put a warning in the report about a code the cell never took.
+        BuiltInFormatCodes.Resolve(customFormats: null, id).Origin.ShouldBe(origin);
+        CfComposition.CodeOf(new DxfNumberFormat(id, Code: null), Styles()).ShouldBe(substituted);
+
+        // …and step 1 still wins over both of them, which is the arm that stays warning-free.
+        CfComposition.CodeOf(new DxfNumberFormat(id, Code: null), StylesRedefining(id, "0.0"))
+            .ShouldBe("0.0");
+    }
+
     [Fact]
     public void A_numFmt_stating_a_code_takes_it_verbatim_even_where_an_id_is_beside_it()
     {

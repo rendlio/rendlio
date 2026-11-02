@@ -1,12 +1,15 @@
 using Rendlio.Model;
+using Rendlio.NumberFormats;
+using Rendlio.Ooxml;
 using Rendlio.Report;
 
 namespace Rendlio.Layout;
 
 /// <summary>
 /// What FS-04 §6 owes the compat report about one rule's differential format: the content it does
-/// not compose (<b>W2510</b>), the gradient it folds to a solid (<b>W2511</b>), and the
-/// <c>F-CF-dxf</c> occurrence that grades the composition.
+/// not compose (<b>W2510</b>), the gradient it folds to a solid (<b>W2511</b>), the format code it
+/// claims by an id no table names (<b>W2001</b> / <b>W2103</b>), and the <c>F-CF-dxf</c> occurrence
+/// that grades the composition.
 /// </summary>
 /// <remarks>
 /// <para><b>Once per rule, not once per cell.</b> "This dxf carries an alignment" and "this dxf's
@@ -20,17 +23,26 @@ namespace Rendlio.Layout;
 /// about the other. Locations are what separate the occurrences (FS-09 §6), which is why the
 /// <c>approximated</c> detail below is one fixed sentence rather than a per-rule summary:
 /// <see cref="ReportBuilder.Add"/> keeps the first detail of an aggregate and drops the rest.</para>
+/// <para><b>Two of the four codes are not FS-04's.</b> A <c>numFmt</c> claiming a facet by
+/// <c>@numFmtId</c> alone is resolved through FS-01 §6.3's ladder (see
+/// <see cref="CfComposition.CodeOf"/>), and that ladder's own two reporting arms are FS-01's
+/// <b>W2001</b> and FS-02 §16's <b>W2103</b> — the codes
+/// <see cref="NumberFormatOrigin"/> names as "what the caller owes". FS-04's table has no row for
+/// a substituted format code and inventing one would be a second code for one fact; see
+/// <see cref="WarnSubstitutedNumberFormat"/> for why this front is the caller that pays.</para>
 /// </remarks>
 internal static class CfDxfReport
 {
     /// <summary>
-    /// FS-09 §3 detail for a dxf whose composition deviates from the file — §6's two admitted
-    /// deviations, named together because the entry aggregates over both.
+    /// FS-09 §3 detail for a dxf whose composition deviates from the file — §6's three admitted
+    /// deviations, named together because the entry aggregates over all of them.
     /// </summary>
     internal const string DeviationDetail =
         "conditional-format differential content FS-04 §6 does not compose faithfully: a dxf's "
-        + "gradientFill is painted as the solid colour of its first stop, and dxf content outside "
-        + "§6's eleven claimable facets is ignored; the W2510/W2511 warnings name which applied where";
+        + "gradientFill is painted as the solid colour of its first stop, dxf content outside "
+        + "§6's eleven claimable facets is ignored, and a numFmt claiming a format by an id no "
+        + "table names takes FS-01 §6.3's substituted code; the W2510/W2511/W2001/W2103 warnings "
+        + "name which applied where";
 
     /// <summary>
     /// The dxf font's <c>name</c> — §6's "font name". The names are spelt the way §6 spells the
@@ -153,7 +165,8 @@ internal static class CfDxfReport
 
     /// <summary>
     /// Reports one rule's differential format: W2510 per ignored facet, W2511 for a gradient fill,
-    /// and the <c>F-CF-dxf</c> occurrence that says whether §6 composed it faithfully.
+    /// W2001 or W2103 for a format code §6.3's ladder substituted, and the <c>F-CF-dxf</c>
+    /// occurrence that says whether §6 composed it faithfully.
     /// </summary>
     /// <param name="report">The run accumulator.</param>
     /// <param name="sheetName">The sheet the rule is on.</param>
@@ -162,24 +175,44 @@ internal static class CfDxfReport
     /// The format its <c>@dxfId</c> resolved to, or <see langword="null"/> when the rule claims
     /// none or the index addressed no record (§3 step 6, already W2504).
     /// </param>
-    /// <exception cref="ArgumentNullException"><paramref name="report"/> or <paramref name="rule"/> is null.</exception>
+    /// <param name="styles">
+    /// The workbook's style table, for the <c>numFmts</c> half of FS-01 §6.3's ladder — the same
+    /// table, and so the same answer, <see cref="CfComposition.CodeOf"/> takes the value from.
+    /// </param>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="report"/>, <paramref name="rule"/> or <paramref name="styles"/> is null.
+    /// </exception>
     /// <remarks>
-    /// <para><b>Only for the rule kinds whose dxf is read.</b> §7's pipeline claims dxf facets in
-    /// its <c>default</c> arm alone: a <c>colorScale</c>, a <c>dataBar</c> and an <c>iconSet</c>
-    /// each render from their own element and never consult a differential format, so a
-    /// <c>@dxfId</c> on one of them composes nothing and there is nothing for §6 to have
-    /// approximated. Grading such a rule <c>rendered</c> would vouch for a composition that never
-    /// happened.</para>
+    /// <para><b>Only for the rule kinds whose dxf §7 composes.</b> §7's pipeline claims dxf facets
+    /// in its <c>default</c> arm alone. A <c>colorScale</c>, a <c>dataBar</c> and an <c>iconSet</c>
+    /// each render from their own element and never consult a differential format; an
+    /// <c>expression</c> rule reaches no arm at all, because §5 disposes of it as "unsupported +
+    /// W2502 at M1 … rule not applied" and <see cref="CfMatcher.Matches"/> returns
+    /// <see langword="false"/> for it unconditionally. Either way a <c>@dxfId</c> on such a rule
+    /// composes nothing and there is nothing for §6 to have approximated: grading it
+    /// <c>rendered</c> would vouch for a composition that never happened, beside the
+    /// <c>F-CF-expression</c> <c>unsupported</c> the same run records about the same rule.</para>
+    /// <para><b>The test is the kind, and the kinds are all §5 refuses today.</b> §5.1's and
+    /// §5.4's per-<em>rule</em> refusals (W2501, W2505, W2508) do not belong in a predicate over
+    /// kinds — a <c>cellIs</c> whose operand §5.1 cannot read is refused while its neighbour of
+    /// the same kind is applied — so they land on the rule's own resolution when those matchers
+    /// arrive, not here.</para>
     /// <para><b>A dxf that states nothing is not an occurrence.</b> <c>&lt;dxf/&gt;</c>, and a
     /// <c>&lt;dxf&gt;&lt;font/&gt;&lt;/dxf&gt;</c> whose font claims no member, override nothing
     /// and ignore nothing; counting them would put a number in the report that no formatting
     /// stands behind. The test is content rather than <see cref="DxfRecord.ClaimsNothing"/>, which
     /// answers about the five child elements and not about what they said.</para>
     /// </remarks>
-    internal static void Report(ReportBuilder report, string sheetName, CfRule rule, DxfRecord? dxf)
+    internal static void Report(
+        ReportBuilder report,
+        string sheetName,
+        CfRule rule,
+        DxfRecord? dxf,
+        StyleTable styles)
     {
         ArgumentNullException.ThrowIfNull(report);
         ArgumentNullException.ThrowIfNull(rule);
+        ArgumentNullException.ThrowIfNull(styles);
 
         if (dxf is null || !ComposesADxf(rule.Type))
         {
@@ -201,14 +234,21 @@ internal static class CfDxfReport
             deviates = true;
         }
 
+        if (SubstitutedNumberFormat(dxf, styles) is EffectiveNumberFormat substituted)
+        {
+            WarnSubstitutedNumberFormat(report, substituted, location);
+            deviates = true;
+        }
+
         if (!deviates && !CfDxfFacets.Of(dxf).Any())
         {
             return;
         }
 
         // FS-09 §3: `approximated` is "rendered, but a documented deviation applies", which is what
-        // W2510 and W2511 each are — the dxf's own content did not reach the cell as written. A
-        // composition with neither is faithful per §6, so it is `rendered` and carries no detail.
+        // each of the three is — the dxf's own content did not reach the cell as written. A
+        // composition with none of them is faithful per §6, so it is `rendered` and carries no
+        // detail.
         report.Add(
             Features.F_CF_Dxf,
             deviates ? FeatureStatus.Approximated : FeatureStatus.Rendered,
@@ -216,7 +256,84 @@ internal static class CfDxfReport
             deviates ? DeviationDetail : null);
     }
 
-    /// <summary>Whether §7's pipeline claims dxf facets for a rule of this kind.</summary>
+    /// <summary>Whether §7's pipeline composes a dxf for a rule of this kind.</summary>
     private static bool ComposesADxf(CfRuleType type) =>
-        type is not (CfRuleType.ColorScale or CfRuleType.DataBar or CfRuleType.IconSet);
+        type is not (CfRuleType.ColorScale
+            or CfRuleType.DataBar
+            or CfRuleType.IconSet
+            or CfRuleType.Expression);
+
+    /// <summary>
+    /// The effective format for a <c>numFmt</c> claiming its code by <c>@numFmtId</c> alone, when
+    /// FS-01 §6.3's ladder answered with a code the file did not ask for — or
+    /// <see langword="null"/> when nothing was substituted.
+    /// </summary>
+    /// <param name="dxf">A differential format.</param>
+    /// <param name="styles">The workbook's style table.</param>
+    /// <returns>The substituted resolution, or <see langword="null"/>.</returns>
+    /// <remarks>
+    /// The guard is <see cref="CfComposition.CodeOf"/>'s, member for member: a stated
+    /// <c>@formatCode</c> wins over the id beside it, so an id the ladder would have substituted
+    /// for is not consulted and nothing was substituted. The two silent arms are the ladder's own:
+    /// <see cref="NumberFormatOrigin.Custom"/> is the workbook's table answering (§6.3 step 1,
+    /// valid per ECMA-376 and warning-free even where it redefines a built-in id) and
+    /// <see cref="NumberFormatOrigin.BuiltIn"/> is FS-02 §16's pinned code, which substitutes
+    /// nothing.
+    /// </remarks>
+    private static EffectiveNumberFormat? SubstitutedNumberFormat(DxfRecord dxf, StyleTable styles)
+    {
+        if (dxf.NumberFormat is not DxfNumberFormat numberFormat
+            || numberFormat.Code is not null
+            || numberFormat.Id is not int id)
+        {
+            return null;
+        }
+
+        EffectiveNumberFormat effective = BuiltInFormatCodes.Resolve(styles.NumberFormats, id);
+
+        return effective.Origin is NumberFormatOrigin.Approximated or NumberFormatOrigin.Unknown
+            ? effective
+            : null;
+    }
+
+    /// <summary>Raises the ladder's own code for a substituted <c>@numFmtId</c>.</summary>
+    /// <param name="report">The run accumulator.</param>
+    /// <param name="effective">A resolution whose origin substituted a code.</param>
+    /// <param name="location">The rule's range.</param>
+    /// <remarks>
+    /// <para><b>Why this front pays a debt FS-02 §5's carrier table books elsewhere.</b> That row
+    /// puts W2103's reserved-id half in <c>Rendlio.Ooxml</c>, "once per distinct
+    /// <c>numFmtId</c> per conversion", and <c>StyleTableReader</c> does exactly that — for the
+    /// ids <c>cellXfs</c> references. A dxf's id is not one of them and cannot become one: the
+    /// style read cannot tell a dxf a CF rule uses from a dxf a table style uses, and recording
+    /// every dxf's id there would warn about substitutions that never reach a cell, which is the
+    /// same argument that keeps <c>cellStyleXfs</c> out of that set. Only §6 knows, so §6 pays.
+    /// Recorded as FS-04 <b>Open 17</b>.</para>
+    /// <para><b>Per rule, which is the cadence that row does not give.</b> Two rules may share a
+    /// <c>@dxfId</c>, and each substitutes the same code over a different range; one entry between
+    /// them would name one range and say nothing about the other — the argument this type's own
+    /// remarks give for W2510 and W2511, and the reason a CF-side "once per id" would report less
+    /// than the style-table side does, not more.</para>
+    /// <para>The codes, the wording and the severities are the publishing modules' own —
+    /// <c>ParseWarnings</c> for FS-01's row and <c>NumberFormatMessages</c> for FS-02's — so this
+    /// call site holds no second copy of either table. W2001's severity is spelt here for the one
+    /// reason <c>StyleTableReader</c> spells it: FS-01's table is a document, not a type.</para>
+    /// </remarks>
+    private static void WarnSubstitutedNumberFormat(
+        ReportBuilder report,
+        EffectiveNumberFormat effective,
+        ReportLocation location)
+    {
+        if (effective.Origin == NumberFormatOrigin.Unknown)
+        {
+            report.Warn(ParseWarnings.UnknownNumberFormatId, WarningSeverity.Warn, [effective.Id], location);
+            return;
+        }
+
+        report.Warn(
+            NumberFormatWarnings.BuiltInApproximated,
+            NumberFormatMessages.Severity(NumberFormatWarnings.BuiltInApproximated),
+            [effective.Id, effective.Code],
+            location);
+    }
 }
