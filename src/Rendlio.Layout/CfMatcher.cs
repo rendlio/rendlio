@@ -19,8 +19,9 @@ namespace Rendlio.Layout;
 /// asking for more of the same kind, and a positional parameter per section changes this signature
 /// once per sibling. §5.7 is the first section to prove it: its reference date joined as a member,
 /// and no call site's arity moved. Per-<em>rule</em> precomputation is not this type's: it goes on
-/// <see cref="CfCompiledRule"/>, where §5.4's <see cref="CfDuplicateKeys"/> already sits, and where
-/// §5.5's and §5.6's range statistics belong when they land.
+/// <see cref="CfCompiledRule"/>, where §5.4's <see cref="CfDuplicateKeys"/> and the §7 statistics
+/// slot §5.5 and §5.6 read both sit — which is why neither of those two sections asks this record
+/// for anything.
 /// </remarks>
 internal sealed record CfMatchContext(
     CfSheetValues Values,
@@ -35,12 +36,12 @@ internal sealed record CfMatchContext(
 /// FS-04 §5's disposition put every computed operand behind M4's recalc adapter. An
 /// <c>expression</c> rule is detected, reported (W2502) and never matched, which is why it also
 /// never truncates a cell's candidate list.</para>
-/// <para><b>What this dispatch owns and what it declines.</b> §5.1's <c>cellIs</c>, §5.2's four
-/// text types, §5.3's four blank/error types, §5.4's two duplicate types and §5.7's ten
-/// <c>timePeriod</c> windows are implemented; the three visual kinds are dispatched on §5's own
-/// numeric predicate (see <see cref="MatchesVisual"/>); every remaining type belongs to a sibling of
-/// the FS-04 front and throws, naming it. The throws are unreachable in production until the §7
-/// pipeline child wires a live conversion, because that child depends on every matcher.</para>
+/// <para><b>What this dispatch owns.</b> §5.1's <c>cellIs</c>, §5.2's four text types, §5.3's four
+/// blank/error types, §5.4's two duplicate types, §5.5's <c>top10</c>, §5.6's <c>aboveAverage</c>
+/// and §5.7's ten <c>timePeriod</c> windows are implemented; the three visual kinds are dispatched
+/// on §5's own numeric predicate (see <see cref="MatchesVisual"/>), and the maths after that
+/// predicate belongs to §5.8–§5.10's own children. Every one of §5's eighteen types now answers
+/// here.</para>
 /// <para><b>Why the address and the sheet's context are parameters.</b> §5.1 is the one section
 /// whose answer is not a function of the rule and the cell's own value alone: a cell-reference
 /// operand is shifted by the evaluated cell's Δ from the rule's anchor and then read off the grid.
@@ -68,10 +69,6 @@ internal static class CfMatcher
     /// </param>
     /// <returns>Whether it matches.</returns>
     /// <exception cref="ArgumentNullException">Any argument is null.</exception>
-    /// <exception cref="NotSupportedException">
-    /// The rule's type belongs to a sibling of the FS-04 front that has not landed. The message
-    /// names the section that owns it.
-    /// </exception>
     internal static bool Matches(
         CfCompiledRule rule,
         CellValue value,
@@ -123,8 +120,14 @@ internal static class CfMatcher
             // MatchesDuplicate.
             CfRuleType.DuplicateValues or CfRuleType.UniqueValues => MatchesDuplicate(rule, value),
 
-            CfRuleType.Top10 => throw NotLanded(rule.Rule.Type, "§5.5 (top10)"),
-            CfRuleType.AboveAverage => throw NotLanded(rule.Rule.Type, "§5.6 (aboveAverage)"),
+            // §5.5, this child's: the k-th element of the rule's own §4 domain, sorted the way
+            // @bottom asks for, with the ties beyond k included. See CfTop10.
+            CfRuleType.Top10 => CfTop10.Matches(rule, value),
+
+            // §5.6, this child's: the mean of that same domain, and the sample standard deviation
+            // a @stdDev counts off it. See CfAboveAverage.
+            CfRuleType.AboveAverage => CfAboveAverage.Matches(rule, value),
+
             _ => throw new ArgumentOutOfRangeException(
                 nameof(rule),
                 rule.Rule.Type,
@@ -308,8 +311,4 @@ internal static class CfMatcher
 
         return true;
     }
-
-    private static NotSupportedException NotLanded(CfRuleType type, string owner) => new(
-        $"FS-04 {owner} owns the '{type}' matcher and has not landed. "
-        + "The §7 evaluation pipeline depends on every matcher, so no conversion reaches this.");
 }

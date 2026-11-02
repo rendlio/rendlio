@@ -44,6 +44,8 @@ public sealed class Fs04FixtureWiringTests
     [InlineData(CfFixtureNames.CellIsCellRef)]
     [InlineData(CfFixtureNames.CellIsMixedTypes)]
     [InlineData(CfFixtureNames.TimePeriod)]
+    [InlineData(CfFixtureNames.Top10Variants)]
+    [InlineData(CfFixtureNames.AboveAverage)]
     [InlineData(CfFixtureNames.DxfMerge)]
     public void Each_fixture_is_a_directory_with_an_input_and_a_README(string fixture)
     {
@@ -86,6 +88,8 @@ public sealed class Fs04FixtureWiringTests
     [InlineData(Features.F_CF_Cellis, CfFixtureNames.CellIsMixedTypes)]
     [InlineData(Features.F_CF_CellisExpr, CfFixtureNames.CellIsOperators)]
     [InlineData(Features.F_CF_TimePeriod, CfFixtureNames.TimePeriod)]
+    [InlineData(Features.F_CF_Top10, CfFixtureNames.Top10Variants)]
+    [InlineData(Features.F_CF_AboveAvg, CfFixtureNames.AboveAverage)]
     [InlineData(Features.F_CF_Dxf, CfFixtureNames.DxfMerge)]
     public void The_registry_entry_that_owns_a_fixture_lists_it(string featureId, string fixture)
     {
@@ -112,6 +116,8 @@ public sealed class Fs04FixtureWiringTests
     [InlineData(CfFixtureNames.CellIsCellRef)]
     [InlineData(CfFixtureNames.CellIsMixedTypes)]
     [InlineData(CfFixtureNames.TimePeriod)]
+    [InlineData(CfFixtureNames.Top10Variants)]
+    [InlineData(CfFixtureNames.AboveAverage)]
     [InlineData(CfFixtureNames.DxfMerge)]
     public void FS_04s_own_Fixtures_table_names_each_one(string fixture)
     {
@@ -501,7 +507,89 @@ public sealed class Fs04FixtureWiringTests
         ];
 
         ids.ShouldBeUnique();
-        ids.Length.ShouldBe(25);
+        ids.Length.ShouldBe(27);
+    }
+
+    [Fact]
+    public void FS_04s_open_decision_for_an_absent_rank_records_it()
+    {
+        // §5.5 defines k as @rank and says only what a STATED zero does — Open 5 measured that and
+        // says outright that the attribute carries no default. So an absent one is a silence, and
+        // the two readings a reader could fill it with differ on nearly every cell of the range.
+        // The code refuses such a rule (CfTop10.RankOf) and reports it unsupported, which is a
+        // documented fallback only while this row is here to document it. Found by the marker its
+        // own text carries rather than by its number, for the reason §5.2's row gives.
+        int number = OpenRowNumberNaming("CfTop10.RankOf");
+        string row = OpenRow(number);
+
+        row.ShouldContain("not applied", Case.Sensitive);
+        row.ShouldContain("F-CF-top10", Case.Sensitive);
+        row.ShouldContain(CfFixtureNames.Top10Variants, Case.Sensitive);
+
+        // One row, not two — two branches off one base both choose the same id and git merges the
+        // pair with no conflict.
+        LayoutRepoPaths.Doc(Fs04).Split('\n')
+            .Count(line => line.StartsWith($"| {number} |", StringComparison.Ordinal))
+            .ShouldBe(1);
+    }
+
+    [Fact]
+    public void The_absent_rank_rows_number_is_the_one_every_document_citing_it_prints()
+    {
+        // The row above pins the row; this pins its aftermath. Open-decision ids are picked by
+        // appending "the next number", so a sibling reaching `main` first renumbers this one and
+        // every citation left behind then points a reader at somebody else's question. Each number
+        // below is read out of the thing that prints it, so a complete renumber passes and a
+        // half-finished one reddens.
+        int inSection = CitedNumber(LayoutRepoPaths.Doc(Fs04), "no clause above reaches it (Open ");
+        int inFixtureTable = CitedNumber(LayoutRepoPaths.Doc(Fs04), "the rank-less rule of Open ");
+        int inReadme = CitedNumber(
+            File.ReadAllText(Path.Combine(LayoutRepoPaths.Fixture(CfFixtureNames.Top10Variants), "README.md")),
+            "— FS-04 **OPEN-");
+        int inReport = CitedNumber(CfRuleCollection.RankAbsentDetail, "(OPEN-");
+
+        inFixtureTable.ShouldBe(inSection, "FS-04's Fixtures table cites the row §5.5 raises");
+        inReadme.ShouldBe(inSection, "the fixture README cites the row its eleventh rule carries");
+        inReport.ShouldBe(inSection, "the report detail is where a reader meets the row at runtime");
+        OpenRow(inSection).ShouldContain("CfTop10.RankOf", Case.Sensitive);
+    }
+
+    [Fact]
+    public void FS_04s_open_decision_for_a_stdDev_outside_one_to_three_records_it()
+    {
+        // §5.6's branch condition is written "if @stdDev s present (1–3)", and whether the
+        // parenthetical guards the branch or describes the attribute is not stated. The module
+        // applies the section's arithmetic at whatever s the file carries, which is a documented
+        // fallback only while this row is here to say the other reading was seen and declined.
+        int number = OpenRowNumberNaming("CfAboveAverage.Matches");
+        string row = OpenRow(number);
+
+        row.ShouldContain("@stdDev", Case.Sensitive);
+        row.ShouldContain("total in `s`", Case.Sensitive);
+
+        LayoutRepoPaths.Doc(Fs04).Split('\n')
+            .Count(line => line.StartsWith($"| {number} |", StringComparison.Ordinal))
+            .ShouldBe(1);
+    }
+
+    [Fact]
+    public void The_stdDev_range_rows_number_is_the_one_every_document_citing_it_prints()
+    {
+        // Its aftermath, for the reason the row above this one gives. Three citations: the section
+        // that raises it, the source file that implements the fallback, and the README of the
+        // fixture that deliberately does NOT carry the shape — which is worth citing precisely
+        // because a reader looking for it there has to be told why it is absent.
+        int inSection = CitedNumber(LayoutRepoPaths.Doc(Fs04), "guard on the branch (**Open ");
+        int inSource = CitedNumber(
+            LayoutRepoPaths.Doc("src/Rendlio.Layout/CfAboveAverage.cs"),
+            "FS-04 OPEN-");
+        int inReadme = CitedNumber(
+            File.ReadAllText(Path.Combine(LayoutRepoPaths.Fixture(CfFixtureNames.AboveAverage), "README.md")),
+            "OPEN-");
+
+        inSource.ShouldBe(inSection, "the matcher's remark cites the row its branch condition is in");
+        inReadme.ShouldBe(inSection, "the fixture README says which row it declines to exercise");
+        OpenRow(inSection).ShouldContain("CfAboveAverage.Matches", Case.Sensitive);
     }
 
     [Fact]

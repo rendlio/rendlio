@@ -84,6 +84,24 @@ internal static class CfFixtureNames
     internal const string TimePeriodSheet = "Dates";
 
     /// <summary>
+    /// FS-04 §5.5 — <c>top10</c>'s two <c>k</c> branches, both sort directions, the ties beyond
+    /// <c>k</c>, the degenerate <c>k</c>s, and OPEN-26's rule that states no <c>@rank</c>.
+    /// </summary>
+    internal const string Top10Variants = "CF/top10-variants";
+
+    /// <summary>The sheet <see cref="Top10Variants"/> declares.</summary>
+    internal const string Top10VariantsSheet = "Ranks";
+
+    /// <summary>
+    /// FS-04 §5.6 — <c>aboveAverage</c>'s four attribute variants, <c>@stdDev</c> 1–3 on both
+    /// sides, and the two domains §4 leaves a mean or a standard deviation undefined for.
+    /// </summary>
+    internal const string AboveAverage = "CF/above-average";
+
+    /// <summary>The sheet <see cref="AboveAverage"/> declares.</summary>
+    internal const string AboveAverageSheet = "Averages";
+
+    /// <summary>
     /// FS-04 §5.7's <b>R</b> for <see cref="TimePeriod"/>: <b>2024-01-17</b>, a Wednesday.
     /// </summary>
     /// <remarks>
@@ -119,6 +137,8 @@ internal static class CfFixtureNames
         CellIsCellRef,
         CellIsMixedTypes,
         TimePeriod,
+        Top10Variants,
+        AboveAverage,
         DxfMerge,
     ];
 }

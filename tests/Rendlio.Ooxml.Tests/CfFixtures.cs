@@ -124,6 +124,25 @@ internal static class CfFixtures
     internal const string TimePeriodSheet = "Dates";
 
     /// <summary>
+    /// FS-04 §5.5 — <c>top10</c> across both <c>k</c> branches: rank and percent, top and bottom,
+    /// the ties beyond <c>k</c>, the two degenerate <c>k</c>s, and the rule that states no
+    /// <c>@rank</c> at all.
+    /// </summary>
+    internal const string Top10Variants = "CF/top10-variants";
+
+    /// <summary>The sheet name <see cref="Top10Variants"/> declares.</summary>
+    internal const string Top10VariantsSheet = "Ranks";
+
+    /// <summary>
+    /// FS-04 §5.6 — <c>aboveAverage</c>'s four attribute variants, its <c>@stdDev</c> 1–3 on both
+    /// sides, and the two domains where §4's mean or its sample standard deviation is undefined.
+    /// </summary>
+    internal const string AboveAverage = "CF/above-average";
+
+    /// <summary>The sheet name <see cref="AboveAverage"/> declares.</summary>
+    internal const string AboveAverageSheet = "Averages";
+
+    /// <summary>
     /// FS-04 §6 — facet values, composition over a loud base style, the <c>numFmt</c> facet, a
     /// <c>gradientFill</c> dxf (W2511) and dxf content outside the eleven facets (W2510).
     /// </summary>
@@ -200,6 +219,8 @@ internal static class CfFixtures
         CellIsCellRef,
         CellIsMixedTypes,
         TimePeriod,
+        Top10Variants,
+        AboveAverage,
         DxfMerge,
     ];
 
@@ -241,6 +262,8 @@ internal static class CfFixtures
         CellIsCellRef => BuildCellIsCellRef(),
         CellIsMixedTypes => BuildCellIsMixedTypes(),
         TimePeriod => BuildTimePeriod(),
+        Top10Variants => BuildTop10Variants(),
+        AboveAverage => BuildAboveAverage(),
         DxfMerge => BuildDxfMerge(),
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, "Unknown CF fixture."),
     };
@@ -1412,6 +1435,217 @@ internal static class CfFixtures
         xml.Append("</worksheet>");
         return Package(TimePeriodSheet, xml.ToString(), MinimalStyles(FacetDxfs));
     }
+
+    /// <summary>
+    /// <see cref="Top10Variants"/> — FS-04 §5.5's two <c>k</c> branches over one column, with a
+    /// second column that only a range union reaches.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>Column A is the subject and holds seven numbers</b> — <c>10 9 8 8 7 1 1</c> — chosen
+    /// so that every quantity §5.5 names is separable. The pair of <c>8</c>s sits at the threshold a
+    /// <c>@rank</c> of 3 selects, so "ties beyond <c>k</c> are INCLUDED" is four matching cells for
+    /// <c>k = 3</c> rather than three; the pair of <c>1</c>s does the same for <c>@bottom</c> at
+    /// <c>@rank</c> 1. Seven is also the <c>n</c> FS-04 Open 5's probe used, which is what lets the
+    /// percent branch's <c>max(1, ·)</c> be read off this fixture in the same shape the probe
+    /// measured it.</para>
+    /// <para><b>Four rules exist only to separate readings of <c>k</c> that agree elsewhere.</b>
+    /// <c>@rank="80" @percent="1"</c> is <c>floor(5.6) = 5</c>, where ceiling and round-to-nearest
+    /// both give 6 and a different threshold — so the FS's <c>floor</c> is falsifiable rather than
+    /// merely stated. <c>@rank="10" @percent="1"</c> is <c>floor(0.7) = 0</c> raised to 1: a plain
+    /// floor would make it match nothing, and it matches exactly the maximum. Beside it,
+    /// <c>@rank="0"</c> on each branch is Open 5's second correction — the plain one matches
+    /// <b>every</b> numeric cell and the percent one matches <b>one</b>, which is the pair a
+    /// substituted default would have made identical.</para>
+    /// <para><b><c>B1</c> is outside every rule and holds 1000.</b> A domain read as "the sheet"
+    /// rather than as the rule's own range union puts 1000 at the top of every descending sort, and
+    /// the rank-1 percent rule stops matching <c>A1</c> — so the control fails the fixture in the
+    /// direction an optimisation would drift. Column C, which only the union rule at priority 9 and
+    /// the C-only rule at priority 10 reach, is the same question asked the other way: its
+    /// <c>9.5</c> and <c>8.5</c> interleave with column A's values, so the union's threshold is one
+    /// neither column produces on its own.</para>
+    /// <para><b>Rows 8–11 are the classes §5.5 excludes.</b> The text is <c>12</c> — larger than
+    /// every number in the column, so a matcher that coerced it would put it above every threshold
+    /// — and the boolean is <c>TRUE</c>, which coerces to the <c>1</c> that ties at the bottom. Row
+    /// 11 carries no cell at all, which FS-01 §4.1 makes Blank. The rule at priority 6 matches every
+    /// numeric cell in scope, so those four are the only cells it can leave out.</para>
+    /// <para><b>The rule at priority 11 states no <c>@rank</c></b>, which is FS-04 OPEN-26's own
+    /// shape: §5.5 defines <c>k</c> as that attribute and states no rule for its absence. Excel
+    /// writes no such rule, and the ten rules above it are what make its silence read as "not
+    /// applied" rather than as CF having stopped working on the sheet.</para>
+    /// </remarks>
+    private static byte[] BuildTop10Variants()
+    {
+        var xml = new StringBuilder();
+        xml.Append(SheetOpen("A1:C10"));
+        xml.Append("<sheetData>");
+        xml.Append("""<row r="1"><c r="A1"><v>10</v></c><c r="B1"><v>1000</v></c><c r="C1"><v>9.5</v></c></row>""");
+        xml.Append("""<row r="2"><c r="A2"><v>9</v></c><c r="C2"><v>8.5</v></c></row>""");
+        xml.Append("""<row r="3"><c r="A3"><v>8</v></c><c r="C3"><v>0.5</v></c></row>""");
+        xml.Append("""<row r="4"><c r="A4"><v>8</v></c><c r="C4"><v>0.5</v></c></row>""");
+        xml.Append("""<row r="5"><c r="A5"><v>7</v></c></row>""");
+        xml.Append("""<row r="6"><c r="A6"><v>1</v></c></row>""");
+        xml.Append("""<row r="7"><c r="A7"><v>1</v></c></row>""");
+        xml.Append("""<row r="8"><c r="A8" t="inlineStr"><is><t>12</t></is></c></row>""");
+        xml.Append("""<row r="9"><c r="A9" t="b"><v>1</v></c></row>""");
+        xml.Append("""<row r="10"><c r="A10" t="e"><v>#N/A</v></c></row>""");
+
+        // Row 11 carries no cell: FS-01 §4.1 makes an absent cell Blank, and every rule's sqref
+        // reaches it.
+        xml.Append("</sheetData>");
+
+        xml.Append(CultureInfo.InvariantCulture, $"""<conditionalFormatting sqref="{Top10ColumnSqref}">""");
+        xml.Append("""<cfRule type="top10" dxfId="0" priority="1" rank="3"/>""");
+        xml.Append("""<cfRule type="top10" dxfId="0" priority="2" rank="1" bottom="1"/>""");
+        xml.Append("""<cfRule type="top10" dxfId="0" priority="3" rank="80" percent="1"/>""");
+        xml.Append("""<cfRule type="top10" dxfId="0" priority="4" rank="10" percent="1"/>""");
+        xml.Append("""<cfRule type="top10" dxfId="0" priority="5" rank="100"/>""");
+        xml.Append("""<cfRule type="top10" dxfId="0" priority="6" rank="0"/>""");
+        xml.Append("""<cfRule type="top10" dxfId="0" priority="7" rank="0" percent="1"/>""");
+        xml.Append("""<cfRule type="top10" dxfId="0" priority="8" rank="80" percent="1" bottom="1"/>""");
+        xml.Append("""<cfRule type="top10" dxfId="0" priority="11"/>""");
+        xml.Append("</conditionalFormatting>");
+
+        xml.Append(CultureInfo.InvariantCulture, $"""<conditionalFormatting sqref="{Top10UnionSqref}">""");
+        xml.Append("""<cfRule type="top10" dxfId="2" priority="9" rank="3"/>""");
+        xml.Append("</conditionalFormatting>");
+
+        xml.Append(CultureInfo.InvariantCulture, $"""<conditionalFormatting sqref="{Top10SecondColumnSqref}">""");
+        xml.Append("""<cfRule type="top10" dxfId="2" priority="10" rank="2"/>""");
+        xml.Append("</conditionalFormatting>");
+
+        xml.Append("</worksheet>");
+        return Package(Top10VariantsSheet, xml.ToString(), MinimalStyles(FacetDxfs));
+    }
+
+    /// <summary>The range <see cref="Top10Variants"/>'s nine single-column rules state.</summary>
+    /// <remarks>
+    /// It reaches <c>A11</c>, which carries no cell — §5.5's Blank is only in scope if the
+    /// <c>@sqref</c> extends past the last row the sheet writes.
+    /// </remarks>
+    internal const string Top10ColumnSqref = "A1:A11";
+
+    /// <summary>The two ranges <see cref="Top10Variants"/>'s union rule states.</summary>
+    internal const string Top10UnionSqref = "A1:A11 C1:C4";
+
+    /// <summary>The one range <see cref="Top10Variants"/>'s second-column rule states.</summary>
+    internal const string Top10SecondColumnSqref = "C1:C4";
+
+    /// <summary>
+    /// <see cref="AboveAverage"/> — FS-04 §5.6's four attribute variants and its <c>@stdDev</c>
+    /// 1–3 on both sides, over a column whose mean and sample standard deviation are exact.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>The column is the mean followed by symmetric pairs, and that is load-bearing.</b>
+    /// <c>A1</c> is 10 and rows 2–17 are the pairs <c>9/11</c> four times, <c>7/13</c> twice, then
+    /// <c>5/15</c> and <c>1/19</c> — seventeen values summing to 170, so <c>m = 10</c>, and
+    /// <c>Σ(v−m)² = 256</c> over <c>n−1 = 16</c>, so the sample standard deviation is <b>4</b>.
+    /// §4 computes the mean by a Welford pass in model order, and a pass that returns to the mean
+    /// after every pair lands on <c>10.0</c> <em>exactly</em> — the ascending spelling of the same
+    /// multiset gives <c>10.000000000000002</c>. That matters because <c>A1</c> holds the mean
+    /// itself, and <c>@equalAverage</c> is the difference between <c>v &gt; m</c> and
+    /// <c>v ≥ m</c> <em>at that cell and nowhere else</em>: a mean a fraction above 10 would make
+    /// both readings exclude it and leave the attribute untestable.</para>
+    /// <para><b>The <c>@stdDev</c> rules nest, on both sides.</b> With <c>m = 10</c> and
+    /// <c>s = 4</c> the thresholds are 14, 18 and 22 above and 6, 2 and −2 below, so
+    /// <c>@stdDev="1"</c> matches two cells, <c>"2"</c> matches one of those two, and <c>"3"</c>
+    /// matches none — three different answers from three rules that differ in one digit. The
+    /// eleventh rule is <c>@stdDev="1"</c> with <c>@equalAverage="1"</c> beside it, which §5.6 says
+    /// is ignored when a standard deviation is present: it must match the same two cells, and an
+    /// implementation that let the attribute through would answer with a fourth set.</para>
+    /// <para><b>Columns C and D are the two domains §4 leaves undefined.</b> <c>C1:C3</c> holds one
+    /// number, so the sample standard deviation is undefined and §5.6's <c>@stdDev</c> rule over it
+    /// matches nothing — beside a plain rule over the <em>same</em> range that matches <c>C1</c>,
+    /// which is what separates "the standard deviation is undefined" from "the rule was never
+    /// evaluated". <c>D1:D2</c> holds no number at all, so the mean is undefined too and every
+    /// variant is vacuous.</para>
+    /// <para><b>Rows 18–21 and <c>B1</c> are the controls.</b> The text is <c>100</c>, which would
+    /// move the mean from 10 to 15 if a matcher coerced it, and <c>B1</c>'s 1000 — outside every
+    /// rule — would move it to 65: both change every one of the fourteen answers rather than an
+    /// edge. The boolean and the error are the remaining classes §5.6 excludes, and row 21 carries
+    /// no cell.</para>
+    /// </remarks>
+    private static byte[] BuildAboveAverage()
+    {
+        var xml = new StringBuilder();
+        xml.Append(SheetOpen("A1:D20"));
+        xml.Append("<sheetData>");
+
+        // A1 is the mean; C and D open beside it, so row 1 is written by hand and the pairs follow.
+        xml.Append(
+            """<row r="1"><c r="A1"><v>10</v></c><c r="B1"><v>1000</v></c><c r="C1"><v>42</v></c><c r="D1" t="inlineStr"><is><t>y</t></is></c></row>""");
+        xml.Append(
+            """<row r="2"><c r="A2"><v>9</v></c><c r="C2" t="inlineStr"><is><t>x</t></is></c><c r="D2" t="e"><v>#N/A</v></c></row>""");
+
+        // Rows 3–17. The first two are above, because they share their rows with columns B, C and D.
+        for (int index = 2; index < AboveAverageColumn.Length; index++)
+        {
+            xml.Append(NumberRow(index + 1, AboveAverageColumn[index]));
+        }
+
+        xml.Append("""<row r="18"><c r="A18" t="inlineStr"><is><t>100</t></is></c></row>""");
+        xml.Append("""<row r="19"><c r="A19" t="b"><v>1</v></c></row>""");
+        xml.Append("""<row r="20"><c r="A20" t="e"><v>#DIV/0!</v></c></row>""");
+
+        // Row 21 carries no cell: FS-01 §4.1 makes an absent cell Blank, and the column's rules
+        // reach it.
+        xml.Append("</sheetData>");
+
+        xml.Append(CultureInfo.InvariantCulture, $"""<conditionalFormatting sqref="{AboveAverageColumnSqref}">""");
+
+        // The four attribute variants. The first states neither attribute, so §1's defaults —
+        // @aboveAverage 1, @equalAverage 0 — are what it is read under.
+        xml.Append("""<cfRule type="aboveAverage" dxfId="0" priority="1"/>""");
+        xml.Append("""<cfRule type="aboveAverage" dxfId="0" priority="2" equalAverage="1"/>""");
+        xml.Append("""<cfRule type="aboveAverage" dxfId="0" priority="3" aboveAverage="0"/>""");
+        xml.Append("""<cfRule type="aboveAverage" dxfId="0" priority="4" aboveAverage="0" equalAverage="1"/>""");
+
+        // @stdDev 1–3 above the mean, then the same three below it.
+        xml.Append("""<cfRule type="aboveAverage" dxfId="0" priority="5" stdDev="1"/>""");
+        xml.Append("""<cfRule type="aboveAverage" dxfId="0" priority="6" stdDev="2"/>""");
+        xml.Append("""<cfRule type="aboveAverage" dxfId="0" priority="7" stdDev="3"/>""");
+        xml.Append("""<cfRule type="aboveAverage" dxfId="0" priority="8" aboveAverage="0" stdDev="1"/>""");
+        xml.Append("""<cfRule type="aboveAverage" dxfId="0" priority="9" aboveAverage="0" stdDev="2"/>""");
+        xml.Append("""<cfRule type="aboveAverage" dxfId="0" priority="10" aboveAverage="0" stdDev="3"/>""");
+
+        // §5.6: "@equalAverage is ignored" when a standard deviation is present — the same answer
+        // as priority 5, from a rule that states the attribute priority 5 leaves out.
+        xml.Append("""<cfRule type="aboveAverage" dxfId="0" priority="11" stdDev="1" equalAverage="1"/>""");
+        xml.Append("</conditionalFormatting>");
+
+        xml.Append(CultureInfo.InvariantCulture, $"""<conditionalFormatting sqref="{AboveAverageSingleSqref}">""");
+        xml.Append("""<cfRule type="aboveAverage" dxfId="2" priority="12" stdDev="1"/>""");
+        xml.Append("""<cfRule type="aboveAverage" dxfId="2" priority="13" equalAverage="1"/>""");
+        xml.Append("</conditionalFormatting>");
+
+        xml.Append(CultureInfo.InvariantCulture, $"""<conditionalFormatting sqref="{AboveAverageEmptySqref}">""");
+        xml.Append("""<cfRule type="aboveAverage" dxfId="2" priority="14" equalAverage="1"/>""");
+        xml.Append("</conditionalFormatting>");
+
+        xml.Append("</worksheet>");
+        return Package(AboveAverageSheet, xml.ToString(), MinimalStyles(FacetDxfs));
+    }
+
+    /// <summary>
+    /// <see cref="AboveAverage"/>'s seventeen numbers, in the order the sheet writes them down
+    /// column A: the mean, then the symmetric pairs.
+    /// </summary>
+    /// <remarks>
+    /// The order is the fixture's subject and not a presentation choice — see
+    /// <see cref="BuildAboveAverage"/>. Stated as one array so the sum, the count and the pairing
+    /// are readable in one place; a value changed here changes <c>m</c> and every expectation that
+    /// depends on it.
+    /// </remarks>
+    private static readonly double[] AboveAverageColumn =
+        [10, 9, 11, 9, 11, 9, 11, 9, 11, 7, 13, 7, 13, 5, 15, 1, 19];
+
+    /// <summary>The range <see cref="AboveAverage"/>'s eleven column rules state.</summary>
+    internal const string AboveAverageColumnSqref = "A1:A21";
+
+    /// <summary>The range holding one number, where §4's sample standard deviation is undefined.</summary>
+    internal const string AboveAverageSingleSqref = "C1:C3";
+
+    /// <summary>The range holding no number at all, where §4's mean is undefined too.</summary>
+    internal const string AboveAverageEmptySqref = "D1:D2";
 
     /// <summary>One row holding a single numeric cell in column A.</summary>
     private static string NumberRow(int row, double value) => string.Create(

@@ -111,6 +111,24 @@ public sealed class CfRangeStatistics
     public double? StandardDeviation { get; }
 
     /// <summary>
+    /// §4's <c>V</c> sorted ascending — the buffer §8's exception allows, handed to the one section
+    /// that needs an order statistic rather than a summary.
+    /// </summary>
+    /// <remarks>
+    /// <para>§5.5's <c>top10</c> is the caller: its threshold is "the <c>k</c>-th element" of a
+    /// sorted <c>V</c>, which no member above can answer — and §8 names <c>top10</c> in the same
+    /// buffering exception as <see cref="Percentile"/>, so it is entitled to <em>this</em> buffer
+    /// and not to one of its own. Sorting is the <see cref="Lazy{T}"/> <see cref="Percentile"/>
+    /// forces, so a rule that asks both pays for one sort.</para>
+    /// <para><b>Sorted, not stable, and that is enough.</b> Every cached value is finite (FS-01
+    /// §4.3), so <c>double</c> is totally ordered here and the sorted <em>sequence</em> is a
+    /// function of the multiset alone — which is what FS-00 §3 R4 asks of it. Which cell a value
+    /// came from is not recorded and §5.5 never asks: its answer is a threshold, compared against
+    /// each cell's own value.</para>
+    /// </remarks>
+    internal IReadOnlyList<double> Ascending => _ascending.Value;
+
+    /// <summary>
     /// §4's <c>percentile(V, p)</c> — <c>PERCENTILE.INC</c> — or <see langword="null"/> when the
     /// domain holds no number.
     /// </summary>

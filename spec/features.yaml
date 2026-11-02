@@ -130,7 +130,7 @@ features:
   - { id: F-LAY-wrap,            area: LAY, title: "wrap text",                                         milestone: M1,  fs: FS-03 }
 
   # --- CF (FS-04) ---
-  - { id: F-CF-above-avg,    area: CF, title: "aboveAverage all variants",                          milestone: M1, fs: FS-04 }
+  - { id: F-CF-above-avg,    area: CF, title: "aboveAverage all variants",                          milestone: M1, fs: FS-04, fixtures: [CF/above-average] }
   - { id: F-CF-blanks,       area: CF, title: "containsBlanks/notContainsBlanks",                   milestone: M1, fs: FS-04, fixtures: [CF/blanks-errors] }
   - { id: F-CF-cellis,       area: CF, title: "cellIs rules, literal/cell-ref operands",            milestone: M1, fs: FS-04, fixtures: [CF/cellis-operators, CF/cellis-cellref, CF/cellis-mixed-types, CF/open-1-mixed-type-ordering, CF/open-2-reversed-between] }
   - { id: F-CF-cellis-expr,  area: CF, title: "cellIs with computed operands (recalc)",             milestone: M4, fs: FS-04, fixtures: [CF/cellis-operators] }
@@ -145,7 +145,7 @@ features:
   - { id: F-CF-pivot,        area: CF, title: "pivot-table conditional formatting",                 milestone: M6, fs: FS-04, fixtures: [CF/pivot-detect] }
   - { id: F-CF-text-match,   area: CF, title: "containsText/notContainsText/beginsWith/endsWith",   milestone: M1, fs: FS-04, fixtures: [CF/open-3-text-rule-numeric-serialization, CF/text-rules] }
   - { id: F-CF-time-period,  area: CF, title: "timePeriod rules (approximated)",                    milestone: M1, fs: FS-04, fixtures: [CF/time-period] }
-  - { id: F-CF-top10,        area: CF, title: "top10 rank/percent/bottom",                          milestone: M1, fs: FS-04, fixtures: [CF/open-5-top10-percent-rounding] }
+  - { id: F-CF-top10,        area: CF, title: "top10 rank/percent/bottom",                          milestone: M1, fs: FS-04, fixtures: [CF/open-5-top10-percent-rounding, CF/top10-variants] }
 
   # --- CHT (FS-05) ---
   - { id: F-CHT-area,              area: CHT, title: "area charts (standard grouping)",                 milestone: M1S, fs: FS-05 }
