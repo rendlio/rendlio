@@ -617,11 +617,13 @@ public sealed class Fs04FixtureWiringTests
         // implemented rather than refused, so this row is what says so out loud — a row that
         // quietly disappeared would leave CfComposition answering two open questions in silence.
         //
-        // Numbered 16 and not 15 because 15 was taken while this front was being written: §5.10's
-        // sibling landed the icon-set clean-room row on main first. Two branches both picking "the
-        // next number" is a merge git resolves with NO conflict, so the row above is what catches
-        // it — and taking the next free number against the observed main is what keeps this branch
-        // from needing it to.
+        // Numbered 24, and not any of 15…23, because every one of those was taken while this front
+        // was being written: §5.10's icon-set clean-room row landed on main as 15, §5.1's unpaired
+        // operator/operand row as 16, §5.4's, §5.10's and §5.7's six rows as 17–22, and §5.2's
+        // absent-@text row as 23, across the replays that moved this branch onto them. Two branches
+        // both picking "the next number" is a merge git resolves with NO conflict, so the row above
+        // is what catches it — and taking the next free number against the observed main is what
+        // keeps this branch from needing it to.
         OpenRow(24).ShouldContain("@formatCode", Case.Sensitive);
         OpenRow(24).ShouldContain("CfComposition", Case.Sensitive);
         OpenRow(24).ShouldContain("gradient stop", Case.Sensitive);
