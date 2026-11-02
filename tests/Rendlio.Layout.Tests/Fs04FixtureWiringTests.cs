@@ -21,6 +21,18 @@ public sealed class Fs04FixtureWiringTests
     private const string IconsReadme = "spec/icons/README.md";
     private const string Registry = "spec/features.yaml";
 
+    // Both fields below back the collision census in
+    // The_percentile_rows_number_is_the_one_every_source_citing_it_prints, and are fields rather
+    // than arguments written at the call site because CA1861 is on.
+
+    // Where this assembly's sources live. Both directories are flat, so a top-level enumeration is
+    // the whole of each — which is also what keeps `bin`/`obj` out of the census.
+    private static readonly string[] LayoutSourceDirectories =
+        ["src/Rendlio.Layout", "tests/Rendlio.Layout.Tests"];
+
+    // The files allowed to print FS-04's percentile row's number while meaning another module's.
+    private static readonly string[] CiteAnotherModulesRow = ["src/Rendlio.Layout/CfDomain.cs"];
+
     [Theory]
     [InlineData(CfFixtureNames.PriorityStop)]
     [InlineData(CfFixtureNames.BlanksErrors)]
@@ -202,7 +214,8 @@ public sealed class Fs04FixtureWiringTests
         // Both sides are read out of the documents, so a complete renumber passes and only a
         // half-finished one reddens.
         // The fourth move was the widest: one landing on the base branch took 17, 18, 19 and 20
-        // at once, so this row went to 21 rather than to the next number after its own.
+        // at once, so this row went to 21 rather than to the next number after its own. The fifth
+        // took 21 and 22 the same way and put it on 23.
         int inFs = CitedNumber(LayoutRepoPaths.Doc(Fs04), "is not applied — **Open ");
 
         CitedNumber(LayoutRepoPaths.Doc(Fs04), "(§4, Open ").ShouldBe(inFs);
@@ -229,6 +242,40 @@ public sealed class Fs04FixtureWiringTests
             cited.Length.ShouldBeGreaterThan(0, source);
             cited.ShouldAllBe(number => number == inFs, source);
         }
+
+        // The list above is by file, which is only safe while no *other* file of this assembly
+        // prints the same number. Since the move that put this row on its current one, exactly one
+        // does: `CfDomain.cs` — this work item's own file — cites FS-01's open row of the same
+        // number, the one settling which `row` element a cell belongs to. So the hazard the
+        // paragraph above describes with FS-03's page-setup rows is now live, one assembly and one
+        // number away, in a file this branch had just added and a sweeper would not have looked in.
+        //
+        // A subset rather than an exact set, deliberately: the collision is a coincidence of
+        // numbering, so when this row next moves the set empties on its own and this assertion
+        // goes quiet instead of reddening a correct renumber. What it does catch is the entrant —
+        // a sixth FS-04 citation landing outside `sources`, or another module's citation drifting
+        // onto this number — which is the case no other assertion in this class can see.
+        //
+        // No number is spelled out above, and this class's own file is left out of the census
+        // below, for one reason: its prose cites example row numbers to explain the hazard, and a
+        // census that counted those would read an illustration as a citation. The first version of
+        // this assertion did exactly that and failed on its own comment.
+        string[] alsoPrinting =
+        [
+            .. LayoutSourceDirectories
+                .SelectMany(directory => Directory
+                    .EnumerateFiles(
+                        Path.Combine(LayoutRepoPaths.Root, directory.Replace('/', Path.DirectorySeparatorChar)),
+                        "*.cs")
+                    .Select(path => $"{directory}/{Path.GetFileName(path)}"))
+                .Where(source => !sources.Contains(source, StringComparer.Ordinal))
+                .Where(source => !source.EndsWith(
+                    $"/{nameof(Fs04FixtureWiringTests)}.cs", StringComparison.Ordinal))
+                .Where(source => LayoutRepoPaths.Doc(source).Contains($"OPEN-{inFs}", StringComparison.Ordinal))
+                .Order(StringComparer.Ordinal),
+        ];
+
+        alsoPrinting.ShouldBeSubsetOf(CiteAnotherModulesRow);
     }
 
     [Fact]
