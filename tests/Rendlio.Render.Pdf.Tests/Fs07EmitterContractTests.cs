@@ -245,6 +245,15 @@ public class Fs07EmitterContractTests
 
         Assert.Throws<ArgumentException>(() => meta with { DocumentId = new byte[8] });
         Assert.Equal(PdfDocMeta.DocumentIdLength, (meta with { Title = "other" }).DocumentId.Length);
+
+        // The null branch of that same accessor, which nothing else reaches: construction's null
+        // check lives in the field initialiser, and a `with` clones the field rather than re-running
+        // it. Delete `value is null` from the init accessor and every other test in this assembly
+        // stays green, while `DocumentId = null` on a clone turns into a NullReferenceException
+        // out of the length test beside it instead of the documented ArgumentNullException.
+        Assert.Equal(
+            "DocumentId",
+            Assert.Throws<ArgumentNullException>(() => meta with { DocumentId = null! }).ParamName);
     }
 
     [Fact]
