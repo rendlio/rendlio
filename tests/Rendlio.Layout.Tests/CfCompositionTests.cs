@@ -118,7 +118,7 @@ public sealed class CfCompositionTests
     public void A_numFmt_stating_only_an_id_resolves_through_FS_01_6_3s_ladder()
     {
         // FS-04 §6 names the facet and never says what a numFmt without a @formatCode claims —
-        // FS-04 Open 15. The reading implemented is FS-01 §6.3's own effective-id ladder, which is
+        // FS-04 Open 17. The reading implemented is FS-01 §6.3's own effective-id ladder, which is
         // the section that turns a numFmtId into a code and whose id space this is: 14 is FS-02
         // §16's pinned m/d/yyyy.
         CfComposition.CodeOf(new DxfNumberFormat(Id: 14, Code: null), Styles())
@@ -150,7 +150,7 @@ public sealed class CfCompositionTests
     [Fact]
     public void A_numFmt_stating_neither_half_claims_no_code_and_the_base_format_stands()
     {
-        // The other half of Open 15, and the conservative arm: the alternative is to reset the cell
+        // The other half of Open 17, and the conservative arm: the alternative is to reset the cell
         // to General on the strength of an element that named nothing. The claim is still on the
         // resolved facets — a later rule's numFmt does not get the slot — which is §6 step 2's
         // decision and not this one's.
