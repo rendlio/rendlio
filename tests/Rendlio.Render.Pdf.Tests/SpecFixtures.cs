@@ -1,0 +1,131 @@
+using System.Globalization;
+using Rendlio.Ir;
+
+namespace Rendlio.Render.Pdf.Tests;
+
+/// <summary>
+/// Locates <c>spec/fixtures/</c> and builds the inputs the playback tests need.
+/// </summary>
+/// <remarks>
+/// This front creates no fixture of its own. FS-07's fixture table is thirteen emitter fixtures and
+/// one generated one, and every row belongs to a child that emits something; a contract and its
+/// driver are not a feature occurrence, and a <c>PDF/*</c> directory invented here would collide
+/// with the child that owns the row. The oracle is <c>spec/fixtures/IR/zorder-standard</c>, which
+/// already carries all nine ops of FS-08 §3.1 laid out in §5 z-order and is already listed against
+/// <c>F-PDF-ir-emit</c> — FS-00 §11's "targeted assertions" limb, over a golden that exists.
+/// </remarks>
+internal static class SpecFixtures
+{
+    /// <summary>The golden this front plays: all nine ops, in FS-08 §5 order.</summary>
+    internal const string ZOrderStandardGolden = "IR/zorder-standard/expected.ir.json";
+
+    private static readonly string RepositoryRoot = LocateRepositoryRoot();
+
+    private static readonly string FixturesRoot = Path.Combine(RepositoryRoot, "spec", "fixtures");
+
+    /// <summary>Reads a fixture file exactly as committed.</summary>
+    /// <param name="relativePath">Path under <c>spec/fixtures/</c>, forward-slashed.</param>
+    /// <returns>The file bytes.</returns>
+    internal static byte[] ReadAllBytes(string relativePath) =>
+        File.ReadAllBytes(Path.Combine(FixturesRoot, relativePath.Replace('/', Path.DirectorySeparatorChar)));
+
+    /// <summary>Resolves a path relative to the repository root.</summary>
+    /// <param name="relativePath">Path under the repository root, forward-slashed.</param>
+    /// <returns>The absolute path.</returns>
+    internal static string ResolveRepositoryPath(string relativePath) =>
+        Path.Combine(RepositoryRoot, relativePath.Replace('/', Path.DirectorySeparatorChar));
+
+    /// <summary>Reads a repository file as text.</summary>
+    /// <param name="relativePath">Path under the repository root, forward-slashed.</param>
+    /// <returns>The file text.</returns>
+    internal static string ReadRepositoryText(string relativePath) =>
+        File.ReadAllText(ResolveRepositoryPath(relativePath));
+
+    /// <summary>The <c>IR/zorder-standard</c> document, read through the canonical reader.</summary>
+    /// <returns>The parsed document.</returns>
+    internal static DocumentIr ZOrderStandard() => IrJson.ReadUtf8(ReadAllBytes(ZOrderStandardGolden));
+
+    /// <summary>
+    /// The <c>op</c> discriminators of a golden's single page, scanned out of the committed JSON
+    /// text rather than out of the parsed document.
+    /// </summary>
+    /// <remarks>
+    /// Reading the tokens independently is what makes the playback assertion an oracle instead of a
+    /// tautology: if the reader, the driver and the recorder all agreed on a wrong order, comparing
+    /// the recording with the parsed document would still pass. The committed bytes agree with
+    /// nothing in this repository.
+    /// </remarks>
+    /// <param name="relativePath">Path under <c>spec/fixtures/</c>, forward-slashed.</param>
+    /// <returns>The <c>op</c> values in file order.</returns>
+    internal static IReadOnlyList<string> GoldenOpTokens(string relativePath)
+    {
+        const string Key = "\"op\": \"";
+        List<string> tokens = [];
+
+        foreach (string line in System.Text.Encoding.UTF8.GetString(ReadAllBytes(relativePath)).Split('\n'))
+        {
+            string trimmed = line.Trim();
+            if (!trimmed.StartsWith(Key, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            int start = Key.Length;
+            int end = trimmed.IndexOf('"', start);
+            tokens.Add(trimmed[start..end]);
+        }
+
+        return tokens;
+    }
+
+    /// <summary>
+    /// One distinguishable <see cref="PdfFontPayload"/> per font the document declares, keyed by
+    /// <c>IrFont.Id</c> — what <c>Rendlio.Engine</c> wires from FS-06's subsets.
+    /// </summary>
+    /// <remarks>
+    /// The values are derived from the id so that a driver mixing two fonts up is visible: the tag
+    /// spells the id, the bytes are the id, and the gid map's one entry names it.
+    /// </remarks>
+    /// <param name="document">The document whose fonts need payloads.</param>
+    /// <returns>The payload lookup.</returns>
+    internal static IReadOnlyDictionary<int, PdfFontPayload> PayloadsFor(DocumentIr document)
+    {
+        Dictionary<int, PdfFontPayload> payloads = [];
+
+        foreach (IrFont font in document.Fonts)
+        {
+            payloads[font.Id] = PayloadFor(font.Id);
+        }
+
+        return payloads;
+    }
+
+    /// <summary>A payload whose every member spells the font id it belongs to.</summary>
+    /// <param name="fontId">The <c>IrFont.Id</c>.</param>
+    /// <returns>The payload.</returns>
+    internal static PdfFontPayload PayloadFor(int fontId) => new(
+        new byte[] { (byte)fontId, 0x00, 0x01, 0x00 },
+        "SUBSE" + (char)('A' + fontId),
+        [(ushort)0, (ushort)(fontId + 1)],
+        new Dictionary<ushort, string> { [(ushort)(fontId + 1)] = fontId.ToString(CultureInfo.InvariantCulture) });
+
+    private static string LocateRepositoryRoot()
+    {
+        // The repository root is the directory holding spec/features.yaml — the same recogniser
+        // tools/gen-features and tests/Rendlio.Ir.Tests/Goldens.cs use, so a moved test binary or a
+        // different output tree finds the same root or none at all.
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null)
+        {
+            if (File.Exists(Path.Combine(directory.FullName, "spec", "features.yaml")))
+            {
+                return directory.FullName;
+            }
+
+            directory = directory.Parent;
+        }
+
+        throw new InvalidOperationException(
+            "Could not locate the repository root: no spec/features.yaml above " + AppContext.BaseDirectory + ".");
+    }
+}

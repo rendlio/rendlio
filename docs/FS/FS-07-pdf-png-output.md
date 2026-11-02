@@ -38,22 +38,45 @@ public interface IPdfEmitter : IDisposable
     // One call per IR fonts[] entry, before any page. Bytes are the FS-06 §11 subset.
     void EmbedFont(int fontId, ReadOnlyMemory<byte> subsetBytes, string subsetTag,
                    IReadOnlyList<ushort> usedGids, IReadOnlyDictionary<ushort, string> gidToUnicode);
-    void RegisterImage(string imageId, ImagePayload payload); // codec, bytes, w, h, alpha?
+    void RegisterImage(IrImage payload);
     void BeginPage(double widthPt, double heightPt);
-    void Save(); void Restore();
-    void ClipRect(RectPt r);
-    void FillRect(RectPt r, Rgba c);
-    void FillPath(PathPt p, Rgba c, FillRule rule);
-    void StrokePath(PathPt p, Rgba c, double widthPt, IReadOnlyList<double> dash);
-    void Line(double x1, double y1, double x2, double y2, Rgba c, double widthPt, IReadOnlyList<double> dash);
-    void TextRun(TextRunIr run);
-    void Image(string imageId, RectPt rect);
+    void Save();
+    void Restore();
+    void ClipRect(IrRect rect);
+    void FillRect(IrRect rect, uint rgba);
+    void FillPath(IReadOnlyList<IrPathSeg> path, uint rgba, IrFillRule fillRule);
+    void StrokePath(IReadOnlyList<IrPathSeg> path, uint rgba, double widthPt,
+                    IReadOnlyList<double>? dash, IrLineCap cap, IrLineJoin join);
+    void Line(double x1, double y1, double x2, double y2, uint rgba, double widthPt,
+              IReadOnlyList<double>? dash);
+    void TextRun(IrTextOp run);
+    void Image(int imageId, IrRect rect);
     void EndPage();
     byte[] EndDoc();
 }
 ```
 
-Playback rules: `EmbedFont` for every `DocumentIr.fonts[]` entry in array order, then `RegisterImage` for `images[]` in array order, then pages in order; within a page, one emitter call per IR op in array order (paint order = array order, per FS-08). Op semantics are defined entirely by FS-08; the emitter performs no clipping, culling, or reordering.
+Playback rules: `EmbedFont` for every `DocumentIr.fonts[]` entry in array order, then `RegisterImage` for `images[]` in array order, then pages in order; within a page, one emitter call per IR op in array order (paint order = array order, per FS-08). Op semantics are defined entirely by FS-08; the emitter performs no clipping, culling, or reordering. `Rendlio.Render.Pdf.IrPlayback.Play` is that sequence as code, and it is the only thing in the engine that drives the seam.
+
+**The geometry, colour and text types are FS-08's, not FS-07's.** This clause used to name `RectPt`, `PathPt`, `Rgba`, `FillRule`, `TextRunIr` and `ImagePayload`, which were never declared anywhere. They are bound to the frozen IR declarations rather than restated:
+
+| Name this clause used | Declaration it binds to |
+|---|---|
+| `RectPt` | `IrRect` — FS-08 §3.1 supporting shapes |
+| `PathPt` | `IReadOnlyList<IrPathSeg>` — the M/L/C/Z subset of FS-08 §3.1 |
+| `Rgba` | `uint` 0xRRGGBBAA — FS-08 §4 |
+| `FillRule` | `IrFillRule` — FS-08 §3.1 |
+| `TextRunIr` | `IrTextOp` — FS-08 §3.1 |
+| `ImagePayload` | `IrImage` — FS-08 §3 |
+
+The alternative — FS-07-local shapes with a documented conversion — is rejected. A conversion is a place where two representations of one geometry can disagree, and FS-08 §2 rule 1 already says that a decision an emitter has to make means the IR is under-specified. §10 rasterises PNG from the same `DocumentIr`, so a second shape would need a second conversion and §11's PDF↔PNG pixel agreement would then rest on two translations staying identical. Binding to FS-08 also keeps the property ADR-001 (§2) exists to buy: because `Rendlio.Ir` is a leaf library (FS-00 §4), a second implementation of this interface is writable against nothing above stage 6 (FS-00 §3 R1). `Rendlio.Render.Pdf` therefore references exactly `Rendlio.Ir` and `Rendlio.Report`, and **never** `Rendlio.Text` — the font subsets `EmbedFont` takes arrive as a parameter payload wired by `Rendlio.Engine`, because `Rendlio.Text` references `Rendlio.Ooxml` and `Rendlio.Model` and naming it here would put stages 1 and 2 in every emitter's closure.
+
+Four consequences of that binding, each a change to what this clause said before:
+
+1. **Resource ids are `int`, not `string`.** FS-08 §3 makes font and image ids dense, 0-based indices, and this clause already typed the font id that way; the image id now matches.
+2. **`RegisterImage` takes one `IrImage`.** The `ImagePayload` this clause described carried no id, which is why the id was a separate argument; `IrImage` carries its own. Pixel dimensions and the presence of an alpha channel are inside the encoded bytes, and §6 makes reading them the emitter's job.
+3. **`dash` is nullable.** FS-08 §3.1 spells a solid stroke as an *absent* dash and FS-08 §7 makes a present-but-empty one a validation error, so the two states must stay distinguishable at the seam.
+4. **`StrokePath` carries `cap` and `join`.** FS-08 §3.1 puts both on the op and `IR/zorder-standard` uses `round`/`bevel`; this clause omitted them. What an emitter *writes* for a non-default value is §4's question — its stroke row pins butt caps and miter joins as fixed constants, and §11 pins the same for Skia — and that disagreement is filed to the cross-front reconciliation and stroke children rather than settled here. Carrying the values is what leaves every answer available, including "narrow it and warn".
 
 ## 2. ADR-001 (recorded inline): M1 emitter = PdfSharp 6.2
 
@@ -94,7 +117,11 @@ IR: origin top-left, +y down, points. PDF: origin bottom-left, +y up. Every page
 
 **Stroke caps and joins are narrowed, and the narrowing is never silent.** The stroke state above is fixed at `0 J 0 j 10 M`, so a `strokePath` whose `cap` or `join` is anything but FS-08 §3.1's defaults is drawn butt and miter. That is a deviation from faithful rendering, so it is a `ReportBuilder` `approximated` entry raised at the moment of decision — one `Add` per narrowed op, which FS-09 §6 deduplicates on `(featureId, status)` into a single entry carrying the aggregated `count` and the occurrences' locations — and it is required of **both** back-ends: §11's raster state is this state, so the two agree on the report as they do on the pixels. **Its `detail` names the rule, not the occurrence.** FS-09 §2 gives the envelope's shape, but FS-09 §6 binds what may go in it: the detail kept for an aggregated entry is the *first* one recorded under the key, so "a stage must vary the location and not the wording". A detail naming the requested value — `round`, `square`, `bevel` — would then be printed over a `count` that includes occurrences which asked for a different one, and the entry would misdescribe what it counted. The requested value is consequently not in the entry: it says that non-default caps or joins were narrowed to butt and miter, how many times, and at which locations. Naming the values individually means one feature row per narrowed value, which makes the wording invariant per row again — a choice for the emitter child that allocates the row, never a `detail` that varies. The obligation is normative here, in the section an emitter implementer reads for op behaviour, and not only in the decision row that tracks it. Two things about the entry are deliberately not fixed here and are allocated by the emitter child that raises it: the feature row it attaches to — no id is registered by this reconciliation — and its `W7xxx` code. Whether the narrowing survives at all is OPEN-5; that the narrowing is reported while it stands is not open (FS-00 §10, FS-09 "nothing is ever silently approximated"). The `line` op is unaffected: FS-08 §3.1 gives it no `cap` and no `join`, so the Line row's "same paint state" carries no narrowing to report.
 
-**TextRun glyph emission.** Fonts are embedded as Type0/CIDFontType2 with `Identity-H` encoding, so the hex string bytes are the 16-bit gids directly. Glyph absolute positions come from the shared function `GlyphPlacement.Resolve(TextRun) → (xAbs, yAbs)[]` — `xAbs_k = x + Σ_{i<k} adv_i + dx_k`, `yAbs_k = y + dy_k` — used identically by the PDF and PNG paths so vector and raster agree exactly. Runs where all `dy = 0` are emitted as one `TJ` array whose numeric adjustments encode `(nominalAdvance − adv_k) × 1000 / size`; any glyph with `dy ≠ 0` starts a fresh `Tm` at its absolute position. `W` arrays in the CIDFont record actual advances so extraction geometry is truthful.
+**TextRun glyph emission.** Fonts are embedded as Type0/CIDFontType2 with `Identity-H` encoding, so the hex string bytes are the 16-bit gids directly. Glyph absolute positions come from the shared function `GlyphPlacement.Resolve(TextRun) → (xAbs, yAbs)[]` — `xAbs_k = x + Σ_{i<k} adv_i + dx_k`, `yAbs_k = y + dy_k` — used identically by the PDF and PNG paths so vector and raster agree exactly.
+
+**Where `GlyphPlacement` lives: `Rendlio.Ir`.** "Shared" is not a property a type can have by being written twice — `PNG/pdf-raster-agreement` fails the moment the two paths compute their own — and `Rendlio.Render.Pdf` and `Rendlio.Render.Png` are siblings at stage 7 that must not reference each other (FS-00 §4). The home therefore has to be below both, and the two candidates are `Rendlio.Ir` and `Rendlio.Text`. `Rendlio.Text` is already needed for fonts, but it references `Rendlio.Ooxml` and `Rendlio.Model`, so siting it there puts stages 1 and 2 into both emitters' closures and breaks FS-00 §3 R1. `Rendlio.Ir` is a leaf, and the arithmetic is pure `IrTextOp`/`IrGlyph` — a run's own advances and offsets, nothing else. Note for review: `Rendlio.Ir` is a family-shared contract (FS-00 §14), but a non-serialized static helper is outside the FS-08 §2 rule 4 freeze, which covers the §3 type set, the §3.1 op table and the §6 canonical form; if that reading is wrong the answer is an IR change-control RFC, not a refactor. `Resolve` itself ships with the PNG text child that first needs it — only its home is settled here.
+
+Runs where all `dy = 0` are emitted as one `TJ` array whose numeric adjustments encode `(nominalAdvance − adv_k) × 1000 / size`; any glyph with `dy ≠ 0` starts a fresh `Tm` at its absolute position. `W` arrays in the CIDFont record actual advances so extraction geometry is truthful.
 
 `nominalAdvance` is the **font's** own advance for the gid — the width a viewer applies by itself from the CIDFont's `/W` (or `/DW`) — because that is the only quantity a `TJ` adjustment corrects; read as `adv_k` it makes every adjustment identically zero and the rule vacuous. **Nothing hands that number over** (OPEN-6): FS-06 §11.6's handoff is four members and §1's `EmbedFont` takes exactly those four. Until OPEN-6 is settled the documented fallback is the one that needs no font metric — every glyph is positioned from `GlyphPlacement.Resolve`, which is exact, and no `TJ` compaction is attempted.
 

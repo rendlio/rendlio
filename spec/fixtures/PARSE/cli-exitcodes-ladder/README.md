@@ -33,9 +33,10 @@ pin a code nothing is specified to produce.
 
 Rows 0, 1 and 2 all end "output written" (FS-10 §4), and this tree has nothing that writes one:
 `src/Rendlio.Layout` publishes `ILayoutEngine` with **no implementation**, and
-`src/Rendlio.Render.Pdf` holds no `.cs` files at all. Asserting them today would mean stubbing an
-emitter, which is the one thing a ladder fixture must not do — the code the row returns would then
-be a property of the stub. They arrive with the fronts that make them true, together with their
+`src/Rendlio.Render.Pdf` publishes FS-07 §1's `IPdfEmitter` and the `IrPlayback` driver that walks a
+`DocumentIr` into it — also with **no implementation** of the seam. Asserting them today would mean
+stubbing an emitter, which is the one thing a ladder fixture must not do — the code the row returns
+would then be a property of the stub. They arrive with the fronts that make them true, together with their
 inputs and those inputs' `spec/excel-verdicts.json` rows.
 
 Rows 3 and 4 terminate **before** layout and emit, in the guarded container walk and at the

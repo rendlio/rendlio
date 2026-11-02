@@ -64,7 +64,11 @@
         }
       },
       "rendlio.render.pdf": {
-        "type": "Project"
+        "type": "Project",
+        "dependencies": {
+          "Rendlio.Ir": "[1.0.0, )",
+          "Rendlio.Report": "[1.0.0, )"
+        }
       },
       "rendlio.render.png": {
         "type": "Project"
@@ -167,7 +171,11 @@
         }
       },
       "rendlio.render.pdf": {
-        "type": "Project"
+        "type": "Project",
+        "dependencies": {
+          "Rendlio.Ir": "[1.0.0, )",
+          "Rendlio.Report": "[1.0.0, )"
+        }
       },
       "rendlio.render.png": {
         "type": "Project"

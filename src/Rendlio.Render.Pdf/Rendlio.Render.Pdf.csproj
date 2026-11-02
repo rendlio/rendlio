@@ -5,4 +5,35 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <ItemGroup>
+    <!-- FS-00 §4 puts EMIT at stage 7 and makes Rendlio.Ir and Rendlio.Report leaf libraries with
+         no project references of their own, so both edges point downward and neither can cycle.
+
+         Rendlio.Ir     — FS-00 §3 R1: the IR is the ONLY interface the emitters see. Every
+                          geometry, colour and text argument of IPdfEmitter is an FS-08 type
+                          (IrRect, IrPathSeg, uint rgba, IrFillRule, IrTextOp, IrImage), which is
+                          what lets a second implementation of the interface be written against
+                          nothing above stage 6 — ADR-001's claim, made checkable. The reasoning
+                          for reusing those types instead of declaring FS-07-local shapes is in
+                          IPdfEmitter's remarks and in FS-07 §1.
+
+         Rendlio.Report — FS-00 §3 R2: every deviation an emitter decides is a ReportBuilder entry
+                          at the moment of decision, and FS-07 owns three W7xxx codes that are
+                          decided here and nowhere else (W7001 the 50 MB budget, W7002 the PDF/A-2b
+                          .notdef substitution, W7003 an image transcode). No code in this assembly
+                          writes one yet — the contract and its playback driver land before the
+                          PdfSharp adapter that raises them — so this edge is ahead of its first
+                          consumer by exactly one child, and it is declared now because the
+                          alternative is a project reference arriving in the same PR as the first
+                          warning, where it reads as incidental rather than as the rule it is.
+
+         NOT referenced, and the omissions are the point: Rendlio.Text, Rendlio.Model,
+         Rendlio.Ooxml and Rendlio.Layout. Rendlio.Text carries the font subsets EmbedFont takes,
+         but it references Ooxml and Model, so naming it here would put stages 1 and 2 in an
+         emitter's reference closure and break R1. The subsets arrive as PdfFontPayload, wired by
+         Rendlio.Engine. Pinned by tests/Rendlio.Render.Pdf.Tests/Fs07EmitterContractTests.cs. -->
+    <ProjectReference Include="..\Rendlio.Ir\Rendlio.Ir.csproj" />
+    <ProjectReference Include="..\Rendlio.Report\Rendlio.Report.csproj" />
+  </ItemGroup>
+
 </Project>

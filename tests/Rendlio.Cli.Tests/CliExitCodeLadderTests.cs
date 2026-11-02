@@ -218,7 +218,12 @@ public sealed class CliExitCodeLadderTests
         bool noLayoutEngine = !Sources(layout).Any(
             static file => File.ReadAllText(file, Encoding.UTF8).Contains(": ILayoutEngine", StringComparison.Ordinal));
 
-        bool noEmitter = !Sources(emit).Any();
+        // Symmetrical with the layout probe, and it has to be: `src/Rendlio.Render.Pdf` stopped
+        // being empty when FS-07 §1's contract and its playback driver landed, and neither writes
+        // a byte of PDF. What makes rows 0-2 assertable is an *implementation* of the seam, so the
+        // probe asks for one rather than for the presence of source.
+        bool noEmitter = !Sources(emit).Any(
+            static file => File.ReadAllText(file, Encoding.UTF8).Contains(": IPdfEmitter", StringComparison.Ordinal));
 
         string readme = File.ReadAllText(
             Path.Combine(CliTestPaths.Root, "spec", "fixtures", "PARSE", "cli-exitcodes-ladder", "README.md"),
