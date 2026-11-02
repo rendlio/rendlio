@@ -172,13 +172,13 @@ public sealed class Fs04FixtureWiringTests
     }
 
     [Fact]
-    public void FS_04s_open_decision_17_records_the_percentile_domain_and_its_refusal()
+    public void FS_04s_open_decision_21_records_the_percentile_domain_and_its_refusal()
     {
         // §4 states percentile(V, p) as an index into the sorted values and states no range for p,
         // which is a silence rather than a licence: outside 0–100 the index addresses no element.
         // The row is what keeps the refusal a documented fallback instead of an implementation
         // detail — without it the module would be quietly narrower than the section it implements.
-        string row = OpenRow(17);
+        string row = OpenRow(21);
 
         row.ShouldContain("percentile", Case.Sensitive);
         row.ShouldContain("W2505", Case.Sensitive);
@@ -192,7 +192,7 @@ public sealed class Fs04FixtureWiringTests
     [Fact]
     public void The_percentile_rows_number_is_the_one_every_source_citing_it_prints()
     {
-        // The row above has been renumbered three times, each time because two branches off one
+        // The row above has been renumbered four times, each time because two branches off one
         // base both picked "the next number" and git merged the two rows with no conflict. The
         // uniqueness census below catches the collision; this catches its aftermath, which is the
         // half a renumber misses — a citation left behind points a reader at somebody else's open
@@ -201,6 +201,8 @@ public sealed class Fs04FixtureWiringTests
         // citations reading 16, by then main's unpaired-arity row and a different subject entirely.
         // Both sides are read out of the documents, so a complete renumber passes and only a
         // half-finished one reddens.
+        // The fourth move was the widest: one landing on the base branch took 17, 18, 19 and 20
+        // at once, so this row went to 21 rather than to the next number after its own.
         int inFs = CitedNumber(LayoutRepoPaths.Doc(Fs04), "is not applied — **Open ");
 
         CitedNumber(LayoutRepoPaths.Doc(Fs04), "(§4, Open ").ShouldBe(inFs);

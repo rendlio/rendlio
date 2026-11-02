@@ -77,7 +77,7 @@ public sealed class CfCfvoTests
         // The asymmetry with `percentile`, asserted so it reads as deliberate. §4's percent
         // expression is total — it interpolates the span and indexes nothing — so 150 gives
         // 10 + 1.5 × 20 = 40 and there is no silence to fill. `percentile` at 150 has no value
-        // §4 defines, which is why that one is refused (OPEN-17) and this one is not.
+        // §4 defines, which is why that one is refused (OPEN-21) and this one is not.
         Resolve(CfvoType.Percent, 150, Positive).ShouldNotBeNull().ShouldBe(40, 1e-12);
         Resolve(CfvoType.Percent, -50, Positive).ShouldNotBeNull().ShouldBe(0, 1e-12);
     }
@@ -166,7 +166,7 @@ public sealed class CfCfvoTests
     [InlineData(150)]
     public void A_percentile_outside_zero_to_a_hundred_is_refused_with_the_value_it_states(double value)
     {
-        // FS-04 OPEN-17's documented fallback. §4's percentile(V, p) indexes the sorted values, and
+        // FS-04 OPEN-21's documented fallback. §4's percentile(V, p) indexes the sorted values, and
         // outside 0–100 the index it computes is off the array — so the file states a threshold §4
         // gives no meaning to, and the rule is not applied rather than the value being clamped into
         // range behind the operator's back.
