@@ -245,15 +245,23 @@ public sealed class Fs07CrossFrontTests
     [Fact]
     public void The_StrokePath_declaration_OPEN5_prices_is_the_one_section_1_publishes()
     {
-        // OPEN-5's cost — "honouring all six widens the seam before it touches either emitter" —
-        // is an argument about a signature, so it quotes one. A quote that drifts from §1 prices
-        // the wrong branch.
-        string declared = Single(
-            Lines(Fs07).Where(line => line.TrimStart().StartsWith("void StrokePath(", StringComparison.Ordinal)),
-            "FS-07 §1 StrokePath declaration").Trim().TrimEnd(';');
+        // OPEN-5's cost is an argument about a signature, so it quotes one, and a quote that
+        // drifts from §1 prices the wrong branch. That is not hypothetical: §1 grew `cap` and
+        // `join` (consequence 4, binding FS-08 §3.1's op), which paid the seam cost this row was
+        // still charging for — the row and the declaration were wrong together, and each moved
+        // once. What the row may no longer say is that honouring all six widens `IPdfEmitter`.
+        string declared = Declaration(Fs07, "void StrokePath(");
 
-        Assert.Equal("void StrokePath(PathPt p, Rgba c, double widthPt, IReadOnlyList<double> dash)", declared);
-        Assert.Contains($"`{declared}`", OpenRows()["OPEN-5"].Value, StringComparison.Ordinal);
+        Assert.Equal(
+            "void StrokePath(IReadOnlyList<IrPathSeg> path, uint rgba, double widthPt, "
+            + "IReadOnlyList<double>? dash, IrLineCap cap, IrLineJoin join)",
+            declared);
+        string open5 = OpenRows()["OPEN-5"].Value;
+        Assert.Contains($"`{declared}`", open5, StringComparison.Ordinal);
+        Assert.False(
+            open5.Contains("widens the seam", StringComparison.Ordinal),
+            "OPEN-5 still prices honouring all six as a widening of IPdfEmitter, which §1 consequence 4 "
+            + "has already paid for. Re-quoting the declaration without re-pricing the branch is half a fix.");
     }
 
     [Fact]
@@ -498,6 +506,32 @@ public sealed class Fs07CrossFrontTests
         int end = Array.FindIndex(lines, start + 1, line => line.StartsWith(next, StringComparison.Ordinal) || (depth > 2 && line.StartsWith("## ", StringComparison.Ordinal)));
 
         return string.Join('\n', lines[start..(end < 0 ? lines.Length : end)]);
+    }
+
+    /// <summary>
+    /// A declaration a fenced block spells, whitespace-normalised onto one line and stripped of
+    /// its terminating semicolon. §1 wraps its longer members — <c>PdfDocMeta</c>,
+    /// <c>EmbedFont</c>, <c>StrokePath</c>, <c>Line</c> — across two physical lines, and a
+    /// Markdown table cell cannot hold a newline, so the joined form is the only one a decision
+    /// row can quote. Joining here rather than unwrapping §1 is what keeps a re-wrap from reading
+    /// as a change to the contract; <c>Fs06SubsetContractTests.ParameterList</c> normalises the
+    /// same block for the same reason.
+    /// </summary>
+    private static string Declaration(string document, string member)
+    {
+        string[] lines = Lines(document);
+        string opening = Single(
+            lines.Where(line => line.TrimStart().StartsWith(member, StringComparison.Ordinal)),
+            $"{document} declaration starting '{member}'");
+
+        int start = Array.IndexOf(lines, opening);
+        int end = Array.FindIndex(lines, start, line => line.TrimEnd().EndsWith(';'));
+        Assert.True(end >= start, $"{document}'s '{member}' declaration is never terminated.");
+
+        return string.Join(
+            ' ',
+            string.Join('\n', lines[start..(end + 1)]).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+            .TrimEnd(';');
     }
 
     private static string Single(IEnumerable<string> matches, string what)
