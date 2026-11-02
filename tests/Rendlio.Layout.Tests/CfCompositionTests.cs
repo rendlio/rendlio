@@ -31,6 +31,23 @@ public sealed class CfCompositionTests
         new BorderEdge(BorderStyle.Medium, Rgba.FromRgb(0x00, 0x00, 0xFF)),
         "0.000");
 
+    /// <summary>
+    /// The eleven facets as every group's "states nothing" default composes them — FS-01 §6.1's
+    /// synthetic defaults read out one facet at a time.
+    /// </summary>
+    private static readonly CfCellFormat SchemaDefault = new(
+        Bold: false,
+        Italic: false,
+        Strike: false,
+        UnderlineKind.None,
+        FontColor: null,
+        Fill: null,
+        BorderEdge.None,
+        BorderEdge.None,
+        BorderEdge.None,
+        BorderEdge.None,
+        BuiltInFormatCodes.General);
+
     [Fact]
     public void A_claim_on_one_facet_replaces_that_facet_and_leaves_the_other_ten()
     {
@@ -272,20 +289,86 @@ public sealed class CfCompositionTests
         // past cellXfs resolves to CellFormat.Default, whose ids all address slot 0 of tables this
         // style table does not have either. FS-01 assigns those cases no warning code, so this
         // front records none — putting an FS-04 code on an FS-01 reading is what is being ruled out.
-        CfCellFormat @base = CfComposition.Base(Styles(), styleIndex: 4096);
+        CfComposition.Base(Styles(), styleIndex: 4096).ShouldBe(SchemaDefault);
+    }
 
-        @base.ShouldBe(new CfCellFormat(
+    [Fact]
+    public void The_base_of_a_style_whose_three_table_ids_address_nothing_is_the_schema_default_too()
+    {
+        // One level down from the test above, and the arm a real file reaches without an
+        // out-of-range `@s`: the style index resolves and its `@fontId`, `@fillId` and `@borderId`
+        // each name a record the workbook's tables do not have. FS-01's own resolvers answer for
+        // the font and the border; the fills table has no resolver, so `Base` guards that index
+        // itself, and it is the one of the three this front owns. The tables below each hold one
+        // LOUD record at slot 0, so a read that fell back to slot 0 rather than to the group's
+        // "states nothing" default fails here rather than agreeing by coincidence.
+        CfComposition.Base(LoudSlotZero(Format(fontId: 7, fillId: 7, borderId: 7)), styleIndex: 0)
+            .ShouldBe(SchemaDefault);
+
+        // …and the negative direction, which is what an `@fillId="-1"` parses to and which an
+        // unguarded `styles.Fills[id]` would throw on rather than degrade.
+        CfComposition.Base(LoudSlotZero(Format(fontId: -1, fillId: -1, borderId: -1)), styleIndex: 0)
+            .ShouldBe(SchemaDefault);
+    }
+
+    [Fact]
+    public void Every_facet_contested_at_once_still_takes_its_own_first_claim()
+    {
+        // The eleven contests run together rather than one at a time, because `Compose` settles
+        // first-claim-wins through a bit mask — `1 << (int)claim.Facet` — and a mask is only a set
+        // while every facet owns a bit no other facet owns. Two facets sharing one would make the
+        // second one's WINNING claim look already-applied and skip it, and no single-facet case can
+        // see that: each of those only ever lights one bit. Here all eleven are lit, and every
+        // facet is claimed twice.
+        List<CfFacetClaim> claims =
+        [
+            .. Claims().Select(static claim => new CfFacetClaim(claim.Facet, Rule(), claim.Dxf)),
+            .. Losers().Select(static loser => new CfFacetClaim(loser.Facet, Rule(), loser.Dxf)),
+        ];
+
+        Compose(claims).ShouldBe(new CfCellFormat(
             Bold: false,
             Italic: false,
             Strike: false,
-            UnderlineKind.None,
-            FontColor: null,
-            Fill: null,
-            BorderEdge.None,
-            BorderEdge.None,
-            BorderEdge.None,
-            BorderEdge.None,
-            BuiltInFormatCodes.General));
+            UnderlineKind.SingleAccounting,
+            Rgba.FromRgb(0x70, 0x30, 0xA0),
+            Rgba.FromRgb(0x70, 0x30, 0xA0),
+            ClaimedEdge,
+            ClaimedEdge,
+            ClaimedEdge,
+            ClaimedEdge,
+            "0%"));
+    }
+
+    [Fact]
+    public void Every_facet_owns_a_mask_bit_no_other_facet_owns()
+    {
+        // The same claim as the test above, stated over the enum rather than over one composition,
+        // because that is where it can be broken without touching §6: `1 << n` masks n to its low
+        // five bits, so a facet given an explicit value of 32 or more would silently share a bit
+        // with the one numbered 32 lower. Eleven contiguous facets fit; the day a twelfth arrives
+        // this says whether it still does.
+        CfFacet[] facets = Enum.GetValues<CfFacet>();
+
+        foreach (CfFacet facet in facets)
+        {
+            ((int)facet).ShouldBeGreaterThanOrEqualTo(0, facet.ToString());
+            ((int)facet).ShouldBeLessThan(32, facet.ToString());
+        }
+
+        facets.Select(static facet => 1 << (int)facet).ShouldBeUnique();
+    }
+
+    [Fact]
+    public void A_claim_naming_a_facet_FS_04_6_does_not_have_is_refused_rather_than_composed()
+    {
+        // Step 3's `_ =>` arm. Unreachable from an evaluated sheet — CfDxfFacets.Of only ever
+        // yields the eleven — and reachable by a caller building a claim, where a refusal is the
+        // honest answer: quietly returning the base would let a facet added to CfFacet without a
+        // case beside it compose as "no claim" for as long as nobody noticed.
+        var claim = new CfFacetClaim((CfFacet)Enum.GetValues<CfFacet>().Length, Rule(), DxfRecord.None);
+
+        Should.Throw<ArgumentOutOfRangeException>(() => Compose(claim, colorScaleFill: null));
     }
 
     [Fact]
@@ -295,6 +378,7 @@ public sealed class CfCompositionTests
         Should.Throw<ArgumentNullException>(() => CfComposition.Compose(CfResolvedFacets.None, null!, Styles()));
         Should.Throw<ArgumentNullException>(() => CfComposition.Compose(CfResolvedFacets.None, Loud, null!));
         Should.Throw<ArgumentNullException>(() => CfComposition.Base(null!, 0));
+        Should.Throw<ArgumentNullException>(() => CfComposition.SolidOf(null!));
     }
 
     /// <summary>
@@ -302,7 +386,7 @@ public sealed class CfCompositionTests
     /// </summary>
     private static IReadOnlyList<(CfFacet Facet, DxfRecord Dxf, CfCellFormat Expected)> Claims()
     {
-        var claimed = new BorderEdge(BorderStyle.Hair, Rgba.FromRgb(0xFF, 0x00, 0x00));
+        BorderEdge claimed = ClaimedEdge;
         var colour = Rgba.FromRgb(0x70, 0x30, 0xA0);
 
         return
@@ -327,11 +411,72 @@ public sealed class CfCompositionTests
         ];
     }
 
+    /// <summary>
+    /// A second claim per facet, every value different from <see cref="Claims"/>'s and from
+    /// <see cref="Loud"/>'s — the loser of each contest, so a winner that was skipped shows up as
+    /// either this value or the base and never as the expected one.
+    /// </summary>
+    private static IReadOnlyList<(CfFacet Facet, DxfRecord Dxf)> Losers()
+    {
+        var edge = new BorderEdge(BorderStyle.Dashed, Rgba.FromRgb(0x00, 0xFF, 0xFF));
+        var colour = Rgba.FromRgb(0x0A, 0x0B, 0x0C);
+
+        return
+        [
+            (CfFacet.FontBold, WithFont(DxfFont.None with { Bold = true })),
+            (CfFacet.FontItalic, WithFont(DxfFont.None with { Italic = true })),
+            (CfFacet.FontStrike, WithFont(DxfFont.None with { Strike = true })),
+            (CfFacet.FontUnderline, WithFont(DxfFont.None with { Underline = UnderlineKind.Single })),
+            (CfFacet.FontColor, WithFont(DxfFont.None with { Color = colour })),
+            (CfFacet.Fill, Dxf() with { Fill = new Fill.Pattern(PatternType.Solid, colour, Rgba.White) }),
+            (CfFacet.BorderLeft, WithBorder(DxfBorder.None with { Left = edge })),
+            (CfFacet.BorderRight, WithBorder(DxfBorder.None with { Right = edge })),
+            (CfFacet.BorderTop, WithBorder(DxfBorder.None with { Top = edge })),
+            (CfFacet.BorderBottom, WithBorder(DxfBorder.None with { Bottom = edge })),
+            (CfFacet.NumberFormat, Dxf() with { NumberFormat = new DxfNumberFormat(Id: null, Code: "#,##0") }),
+        ];
+    }
+
+    /// <summary>The edge every winning border claim of <see cref="Claims"/> states.</summary>
+    private static BorderEdge ClaimedEdge => new(BorderStyle.Hair, Rgba.FromRgb(0xFF, 0x00, 0x00));
+
     private static DxfRecord Dxf() => DxfRecord.None;
 
     private static DxfRecord WithFont(DxfFont font) => DxfRecord.None with { Font = font };
 
     private static DxfRecord WithBorder(DxfBorder border) => DxfRecord.None with { Border = border };
+
+    /// <summary>An <c>xf</c> naming a font, a fill and a border, and <c>General</c>.</summary>
+    private static CellFormat Format(int fontId, int fillId, int borderId) => new(
+        NumberFormatId: 0,
+        fontId,
+        fillId,
+        borderId,
+        CellAlignment.Default,
+        CellProtection.Default,
+        StyleXfId: null);
+
+    /// <summary>
+    /// A style table holding <paramref name="format"/> and, at slot 0 of each of the three
+    /// sibling tables, a record that states something — so a resolution that clamped an
+    /// out-of-range id to the first record is distinguishable from one that answered with the
+    /// group's default.
+    /// </summary>
+    private static StyleTable LoudSlotZero(CellFormat format) => new(
+        cellFormats: [format],
+        namedFormats: [],
+        namedStyles: [],
+        numberFormats: new Dictionary<int, string>(),
+        fonts: [FontRecord.Default with { Bold = true, Color = Rgba.White }],
+        fills: [new Fill.Pattern(PatternType.Solid, Rgba.Black, Rgba.White)],
+        borders:
+        [
+            new BorderRecord(
+                ClaimedEdge, ClaimedEdge, ClaimedEdge, ClaimedEdge, BorderEdge.None, DiagonalUp: false, DiagonalDown: false),
+        ],
+        differentialFormats: [],
+        tableStyleCount: 0,
+        IndexedPalette.Default);
 
     /// <summary>A rule of the shape a facet claim carries — only its priority is read.</summary>
     private static CfRule Rule() => new(
@@ -387,4 +532,15 @@ public sealed class CfCompositionTests
             Loud,
             Styles(),
             colorScaleFill);
+
+    private static CfCellFormat Compose(IReadOnlyList<CfFacetClaim> claims) =>
+        CfComposition.Compose(
+            new CfResolvedFacets(
+                [.. claims.Select(static claim => claim.Rule)],
+                claims,
+                DataBar: null,
+                Icon: null,
+                SuppressTextOps: false),
+            Loud,
+            Styles());
 }
