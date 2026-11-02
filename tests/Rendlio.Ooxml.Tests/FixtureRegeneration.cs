@@ -103,6 +103,35 @@ public sealed class FixtureRegeneration
                 }
             });
 
+    /// <summary>Every committed CF workbook is its generator's output, byte for byte.</summary>
+    /// <remarks>
+    /// <para>Without this the generator is a comment. The CF fixtures are declared as XML in
+    /// <see cref="CfFixtures"/> — priorities, <c>dxfs</c> content, cached values — and asserted
+    /// against the committed <em>bytes</em> in <c>Rendlio.Layout.Tests</c>, so a declaration edited
+    /// without a regeneration leaves the workbook describing a different fixture with every
+    /// assertion still green and the generator's own comments describing neither.</para>
+    /// <para>It is also what makes the <c>spec/excel-verdicts.json</c> hash-pin reachable from
+    /// here: that ledger says what desktop Excel did with these exact bytes, and
+    /// <c>fixture-verdicts check</c> only sees the half where the bytes move. The other half — the
+    /// generator moving and the bytes not — is this. Same test, same reason, as
+    /// <c>LayoutFixtureRegeneration.The_committed_bytes_are_what_the_generator_produces</c> and
+    /// <c>DataBarClassicDefaultsFixtureTests.The_committed_fixture_still_matches_its_generator</c>,
+    /// which this generalises to the whole CF set.</para>
+    /// </remarks>
+    [Fact]
+    public void The_committed_CF_bytes_are_what_the_generator_produces()
+    {
+        foreach (string fixture in CfFixtures.All)
+        {
+            foreach ((string fileName, byte[] bytes) in CfFixtures.Files(fixture))
+            {
+                string path = Path.Combine(RepoPaths.Fixture(fixture), fileName);
+                File.Exists(path).ShouldBeTrue(path);
+                File.ReadAllBytes(path).ShouldBe(bytes, $"{fixture}/{fileName}");
+            }
+        }
+    }
+
     /// <summary>
     /// The same opt-in for the FS-04 open-decision probe inputs. A second CF entry point rather
     /// than more ids on <see cref="CfFixtures"/>: those workbooks answer open decisions and are

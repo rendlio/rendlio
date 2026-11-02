@@ -196,7 +196,11 @@ public sealed class CfDxfReportTests
         warning.Code.ShouldBe(ParseWarnings.UnknownNumberFormatId);
         warning.Severity.ShouldBe(WarningSeverity.Warn);
         warning.Message.ShouldBe("Unknown numFmtId 9999; General used.");
-        warning.Location?.Ref.ShouldBe("A1:A9");
+
+        // ShouldNotBeNull() and not `Location?.Ref`: the null-conditional short-circuits the WHOLE
+        // chain, so a warning raised with no location at all would skip the ShouldBe and pass this
+        // line having asserted nothing. W2001's range is the one thing about it a reader acts on.
+        warning.Location.ShouldNotBeNull().Ref.ShouldBe("A1:A9");
 
         // The composition is graded on the same fact, and against the value the cell really takes.
         FeatureEntry entry = report.Features.ShouldHaveSingleItem();
