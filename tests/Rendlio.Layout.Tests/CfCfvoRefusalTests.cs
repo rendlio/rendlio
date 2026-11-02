@@ -206,6 +206,27 @@ public sealed class CfCfvoRefusalTests
         evaluator.Evaluate(A1.Parse("B2")).Icon.ShouldBeNull();
     }
 
+    [Fact]
+    public void A_refused_rule_is_still_one_of_the_sheets_rules_and_still_a_candidate()
+    {
+        // §3 step 3 is containment and nothing else, and Candidates is that step's public answer —
+        // so a refused rule is listed there the way a detect-only expression rule is, and the
+        // refusal lands one step later, in Evaluate. Filtering it out of both would read as
+        // tidying up an inconsistency, and it would cost a consumer the only way to tell the two
+        // apart: Candidates minus Matched is what says "a rule covers this cell and did nothing to
+        // it", and with both filtered those lists agree and the fact survives only in the report.
+        //
+        // Evaluate finding nothing is the control — it is what makes the rule a *refused* one
+        // rather than an ordinary rule that happens to be listed twice.
+        (CompatibilityReport report, CfEvaluator evaluator) = Run(Scale(CfvoType.Num, null));
+
+        Warnings(report, CfWarnings.MalformedCfvo).ShouldHaveSingleItem();
+
+        evaluator.Rules.ShouldHaveSingleItem();
+        evaluator.Candidates(A1.Parse("B2")).ShouldHaveSingleItem();
+        evaluator.Evaluate(A1.Parse("B2")).Matched.ShouldBeEmpty();
+    }
+
     [Theory]
     [InlineData(CfvoType.Min)]
     [InlineData(CfvoType.Max)]
