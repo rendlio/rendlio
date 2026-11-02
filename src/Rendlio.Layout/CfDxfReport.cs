@@ -308,7 +308,7 @@ internal static class CfDxfReport
     /// style read cannot tell a dxf a CF rule uses from a dxf a table style uses, and recording
     /// every dxf's id there would warn about substitutions that never reach a cell, which is the
     /// same argument that keeps <c>cellStyleXfs</c> out of that set. Only §6 knows, so §6 pays.
-    /// Recorded as FS-04 <b>Open 17</b>.</para>
+    /// Recorded as FS-04 <b>Open 24</b>.</para>
     /// <para><b>Per rule, which is the cadence that row does not give.</b> Two rules may share a
     /// <c>@dxfId</c>, and each substitutes the same code over a different range; one entry between
     /// them would name one range and say nothing about the other — the argument this type's own
