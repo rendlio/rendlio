@@ -85,7 +85,7 @@ internal static class CfCfvo
     /// <para>A <c>percentile</c> whose <c>@val</c> is outside 0–100 is refused here as well.
     /// §4's <c>percentile(V, p)</c> is defined by an index into the sorted values and steps off the
     /// array on either side of that range; the FS states no clamp, and clamping would be this
-    /// module inventing a threshold the file does not state. Recorded as FS-04 <b>OPEN-17</b>, with
+    /// module inventing a threshold the file does not state. Recorded as FS-04 <b>OPEN-21</b>, with
     /// W2505 — the row whose template already says "malformed cfvo … rule not applied" — as the
     /// documented fallback until an oracle probe says what Excel does with one.</para>
     /// </remarks>

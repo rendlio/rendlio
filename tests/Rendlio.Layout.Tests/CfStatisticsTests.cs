@@ -227,7 +227,7 @@ public sealed class CfStatisticsTests
         // §4 states the arithmetic and no range for p, and outside 0–100 the index it computes
         // steps off one end of the sorted array or the other. Clamping would be this module
         // inventing a threshold the file does not state, so the domain is a precondition here and
-        // the file-level refusal is CfCfvo's W2505 (FS-04 OPEN-17).
+        // the file-level refusal is CfCfvo's W2505 (FS-04 OPEN-21).
         Should.Throw<ArgumentOutOfRangeException>(
             () => CfSheet.Over(CfSheet.OfColumn("A", 1, 2, 3), "A1", "A9").Percentile(percentile));
     }
