@@ -93,7 +93,17 @@
           "xunit.extensibility.core": "[2.9.3]"
         }
       },
+      "rendlio.ir": {
+        "type": "Project"
+      },
       "rendlio.render.pdf": {
+        "type": "Project",
+        "dependencies": {
+          "Rendlio.Ir": "[1.0.0, )",
+          "Rendlio.Report": "[1.0.0, )"
+        }
+      },
+      "rendlio.report": {
         "type": "Project"
       }
     }

@@ -1,0 +1,259 @@
+using Rendlio.Ir;
+
+namespace Rendlio.Render.Pdf;
+
+/// <summary>
+/// The conformance profile one emission targets (FS-07 §7), selected by the CLI
+/// <c>--pdf-profile</c> flag (FS-10 §2).
+/// </summary>
+public enum PdfProfile
+{
+    /// <summary>PDF 1.7 — the default.</summary>
+    Pdf17,
+
+    /// <summary>
+    /// PDF/A-2b, ISO 19005-2 level B: the whole FS-07 §7 checklist applies, and the acceptance
+    /// bar is zero failed veraPDF rules.
+    /// </summary>
+    PdfA2b,
+}
+
+/// <summary>
+/// The document-level metadata of one emission (FS-07 §1, §8, §9).
+/// </summary>
+/// <remarks>
+/// <para>
+/// None of it comes from the IR, and that is deliberate. <see cref="Producer"/> and
+/// <see cref="Creator"/> are FS-07 §9 constants; the two dates and <see cref="DocumentId"/> are
+/// FS-07 §8's determinism rules, whose inputs — the input bytes and the canonicalized options
+/// JSON — are stage-1 and stage-0 facts the display list does not carry. The emitter is handed
+/// the finished values and computes none of them.
+/// </para>
+/// <para>
+/// <see cref="Title"/> is the resolved title, not the IR's. <c>IrMeta.Title</c> is
+/// <see langword="null"/> when the title is "the filename stem" (FS-08 §3); this one is
+/// <see langword="null"/> only when FS-07 §9 says to omit Title altogether — stdin input with no
+/// <c>--title</c>. The two nulls mean different things, so the resolution happens above the
+/// emitter and the result arrives here.
+/// </para>
+/// </remarks>
+/// <param name="Title">Document title, or <see langword="null"/> to omit it entirely (FS-07 §9).</param>
+/// <param name="Producer">The <c>Producer</c> string, <c>Rendlio Sheets &lt;semver&gt;</c> (FS-07 §9).</param>
+/// <param name="Creator">The <c>Creator</c> string, <c>Rendlio Sheets</c> (FS-07 §9).</param>
+/// <param name="CreationDate">DocInfo/XMP creation date; pinned to 2000-01-01T00:00:00Z in deterministic mode (FS-07 §8 item 1).</param>
+/// <param name="ModDate">DocInfo/XMP modification date; equal to <paramref name="CreationDate"/> in deterministic mode.</param>
+/// <param name="DocumentId">
+/// Exactly <see cref="DocumentIdLength"/> bytes: both entries of the PDF <c>/ID</c> array and the
+/// source of the XMP <c>xmpMM:DocumentID</c> UUID (FS-07 §8 item 2).
+/// </param>
+/// <exception cref="ArgumentNullException"><paramref name="DocumentId"/> is <see langword="null"/>.</exception>
+/// <exception cref="ArgumentException"><paramref name="DocumentId"/> is not <see cref="DocumentIdLength"/> bytes long.</exception>
+public sealed record PdfDocMeta(
+    string? Title,
+    string Producer,
+    string Creator,
+    DateTimeOffset CreationDate,
+    DateTimeOffset ModDate,
+    byte[] DocumentId)
+{
+    /// <summary>
+    /// The exact length of <see cref="DocumentId"/> in bytes. FS-07 §8 item 2 derives it as the
+    /// first 16 bytes of a SHA-256, and a PDF <c>/ID</c> entry is conventionally that long.
+    /// </summary>
+    public const int DocumentIdLength = 16;
+
+    /// <summary>
+    /// The document identifier, exactly <see cref="DocumentIdLength"/> bytes.
+    /// </summary>
+    /// <remarks>
+    /// The length is a stated invariant the type system cannot carry, and every consumer reads a
+    /// fixed number of bytes out of it — both entries of the <c>/ID</c> array, and the XMP UUID
+    /// with its RFC 4122 version and variant bits forced — so a short array would surface as a
+    /// truncated identifier or an index out of range deep inside an emitter rather than at the
+    /// call that built the wrong value. Checked on construction and on the <c>init</c> accessor,
+    /// because a <c>with</c> expression assigns the member directly and would otherwise walk past
+    /// a check written only in the constructor.
+    /// </remarks>
+    public byte[] DocumentId
+    {
+        get => _documentId;
+
+        init => _documentId = value is null
+            ? throw new ArgumentNullException(nameof(DocumentId))
+            : value.Length == DocumentIdLength
+                ? value
+                : throw new ArgumentException(WrongLength(value.Length), nameof(DocumentId));
+    }
+
+    private readonly byte[] _documentId = DocumentId is null
+        ? throw new ArgumentNullException(nameof(DocumentId))
+        : DocumentId.Length == DocumentIdLength
+            ? DocumentId
+            : throw new ArgumentException(WrongLength(DocumentId.Length), nameof(DocumentId));
+
+    /// <summary>Why a document id of the wrong size is refused.</summary>
+    /// <param name="actual">The length that arrived.</param>
+    /// <returns>The message.</returns>
+    private static string WrongLength(int actual) =>
+        $"FS-07 §8 item 2 makes the document id exactly {DocumentIdLength} bytes — the first "
+        + $"{DocumentIdLength} of a SHA-256, written to both entries of the PDF /ID array — and "
+        + $"this one is {actual}.";
+}
+
+/// <summary>
+/// The seam between the engine and any PDF writer (FS-07 §1). The layout/render pipeline never
+/// touches a PDF API directly: it plays one <see cref="DocumentIr"/> into this interface exactly
+/// once, in order, and <see cref="IrPlayback"/> is the code that does it.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>Everything this interface names comes from <c>Rendlio.Ir</c> or the BCL.</b> FS-07 §1 spells
+/// the geometry, colour and text arguments as <c>RectPt</c>, <c>PathPt</c>, <c>Rgba</c>,
+/// <c>FillRule</c>, <c>TextRunIr</c> and <c>ImagePayload</c>; those are the FS-08 types under their
+/// FS-07 names, and they are bound to the FS-08 declarations rather than restated here:
+/// </para>
+/// <list type="table">
+///   <listheader><term>FS-07 §1</term><description>FS-08 §3 / §3.1</description></listheader>
+///   <item><term><c>RectPt</c></term><description><see cref="IrRect"/></description></item>
+///   <item><term><c>PathPt</c></term><description><c>IReadOnlyList&lt;IrPathSeg&gt;</c></description></item>
+///   <item><term><c>Rgba</c></term><description><see langword="uint"/> 0xRRGGBBAA (FS-08 §4)</description></item>
+///   <item><term><c>FillRule</c></term><description><see cref="IrFillRule"/></description></item>
+///   <item><term><c>TextRunIr</c></term><description><see cref="IrTextOp"/></description></item>
+///   <item><term><c>ImagePayload</c></term><description><see cref="IrImage"/></description></item>
+/// </list>
+/// <para>
+/// The alternative — FS-07-local shapes plus a conversion — was rejected. A conversion is a place
+/// where the two representations can disagree, and FS-08 §2 rule 1 says that a decision an emitter
+/// has to make means the IR is under-specified; FS-07 §10 rasterises PNG from the same document, so
+/// a second shape would need a second conversion and §11's pixel agreement would then rest on two
+/// translations staying identical. Binding to FS-08 also satisfies the bar this contract exists to
+/// meet: a second implementation of this interface is writable against nothing above stage 6
+/// (FS-00 §3 R1), because <c>Rendlio.Ir</c> is a leaf library (FS-00 §4).
+/// </para>
+/// <para>
+/// <b>Where this differs from FS-07 §1's original block</b>, all four recorded in §1 itself:
+/// image ids are <see langword="int"/> rather than <c>string</c> (FS-08 §3 makes them dense 0-based
+/// indices, and §1 already typed the font id that way); <c>RegisterImage</c> takes one
+/// <see cref="IrImage"/> instead of an id plus a payload, because unlike §1's <c>ImagePayload</c>
+/// the IR record carries its own id; <c>dash</c> is nullable, because FS-08 §3.1 spells solid as an
+/// absent dash and FS-08 §7 makes an empty one a validation error, so the two states have to stay
+/// distinguishable at the seam; and <c>StrokePath</c> carries <c>cap</c> and <c>join</c>, which
+/// FS-08 §3.1 puts on the op and §1's block omitted. What an emitter *writes* for a non-default cap
+/// or join is a separate question — FS-07 §4 and §11 pin butt/miter as fixed constants — and it is
+/// filed to the FS-07 cross-front reconciliation and stroke children. Dropping the values here
+/// would foreclose that answer instead of carrying it.
+/// </para>
+/// <para>
+/// <b>Font bytes arrive as parameters, not through a project reference.</b> The five
+/// <see cref="EmbedFont"/> arguments are <c>Rendlio.Text.FontSubset</c>'s five members in order
+/// (FS-06 §11.6), but <c>Rendlio.Text</c> references <c>Rendlio.Ooxml</c> and <c>Rendlio.Model</c>,
+/// so an emitter that named the type would reach stages 1 and 2 and break FS-00 §3 R1. The engine
+/// — the one project that references everything — does the mapping.
+/// </para>
+/// <para>
+/// <b>Lifetime.</b> An emitter holds the document under construction, so it is
+/// <see cref="IDisposable"/> and the caller owns it. <see cref="IrPlayback.Play"/> never disposes
+/// one.
+/// </para>
+/// </remarks>
+public interface IPdfEmitter : IDisposable
+{
+    /// <summary>Opens the document. Called once, before everything else.</summary>
+    /// <param name="meta">DocInfo/XMP metadata (FS-07 §9).</param>
+    /// <param name="profile">The conformance profile to write (FS-07 §7).</param>
+    /// <param name="deterministic">
+    /// True when FS-07 §8's deterministic rules apply. <see cref="IrPlayback.Play"/> passes
+    /// <c>IrMeta.Deterministic</c>, so the bit has one source.
+    /// </param>
+    public void BeginDoc(PdfDocMeta meta, PdfProfile profile, bool deterministic);
+
+    /// <summary>
+    /// Embeds one font. Called once per <c>DocumentIr.Fonts</c> entry, in array order, before any
+    /// page (FS-07 §1). The arguments are FS-06 §11.6's per-font handoff, in its order.
+    /// </summary>
+    /// <param name="fontId">The <c>IrFont.Id</c> this subset belongs to; <c>IrTextOp.FontId</c> resolves to it.</param>
+    /// <param name="subsetBytes">The subset font file (FS-06 §11.2–§11.4).</param>
+    /// <param name="subsetTag">The six-letter subset tag, used as <c>TAG+Family</c> (FS-06 §11.5).</param>
+    /// <param name="usedGids">The retained gids, ascending; feeds the <c>/W</c> array and the PDF/A-2b <c>CIDSet</c>.</param>
+    /// <param name="gidToUnicode">Gid to cluster string, ascending by gid; feeds the <c>ToUnicode</c> CMap (FS-07 §4).</param>
+    public void EmbedFont(int fontId, ReadOnlyMemory<byte> subsetBytes, string subsetTag,
+                   IReadOnlyList<ushort> usedGids, IReadOnlyDictionary<ushort, string> gidToUnicode);
+
+    /// <summary>
+    /// Registers one image. Called once per <c>DocumentIr.Images</c> entry, in array order, after
+    /// the fonts and before any page (FS-07 §1).
+    /// </summary>
+    /// <param name="payload">
+    /// The IR image: its id, codec and encoded bytes (FS-08 §3). Pixel dimensions and the presence
+    /// of an alpha channel are inside those bytes, and reading them is the emitter's job — FS-07 §6
+    /// decides per codec whether the bytes pass through or are transcoded.
+    /// </param>
+    public void RegisterImage(IrImage payload);
+
+    /// <summary>Opens a page. Every op that follows belongs to it, until <see cref="EndPage"/>.</summary>
+    /// <param name="widthPt">Page width, pt.</param>
+    /// <param name="heightPt">Page height, pt.</param>
+    public void BeginPage(double widthPt, double heightPt);
+
+    /// <summary>Pushes graphics state — the clip, since the IR has no transforms (FS-08 §3.1).</summary>
+    public void Save();
+
+    /// <summary>Pops graphics state. Balances a <see cref="Save"/> within the page.</summary>
+    public void Restore();
+
+    /// <summary>Intersects the current clip with a rectangle.</summary>
+    /// <param name="rect">The clip rectangle, pt.</param>
+    public void ClipRect(IrRect rect);
+
+    /// <summary>Fills an axis-aligned rectangle.</summary>
+    /// <param name="rect">The rectangle, pt.</param>
+    /// <param name="rgba">Fill colour, 0xRRGGBBAA (FS-08 §4).</param>
+    public void FillRect(IrRect rect, uint rgba);
+
+    /// <summary>Fills a path.</summary>
+    /// <param name="path">Path segments in the FS-08 §3.1 SVG subset — only M, L, C and Z.</param>
+    /// <param name="rgba">Fill colour, 0xRRGGBBAA.</param>
+    /// <param name="fillRule">Winding rule.</param>
+    public void FillPath(IReadOnlyList<IrPathSeg> path, uint rgba, IrFillRule fillRule);
+
+    /// <summary>Strokes a path.</summary>
+    /// <param name="path">Path segments in the FS-08 §3.1 SVG subset.</param>
+    /// <param name="rgba">Stroke colour, 0xRRGGBBAA.</param>
+    /// <param name="widthPt">Stroke width, pt.</param>
+    /// <param name="dash">On/off dash lengths in pt, or <see langword="null"/> for a solid stroke.</param>
+    /// <param name="cap">End-cap style carried by the op (FS-08 §3.1).</param>
+    /// <param name="join">Join style carried by the op (FS-08 §3.1).</param>
+    public void StrokePath(IReadOnlyList<IrPathSeg> path, uint rgba, double widthPt,
+                    IReadOnlyList<double>? dash, IrLineCap cap, IrLineJoin join);
+
+    /// <summary>Strokes a single segment: borders and gridlines.</summary>
+    /// <param name="x1">Start x, pt.</param>
+    /// <param name="y1">Start y, pt.</param>
+    /// <param name="x2">End x, pt.</param>
+    /// <param name="y2">End y, pt.</param>
+    /// <param name="rgba">Stroke colour, 0xRRGGBBAA.</param>
+    /// <param name="widthPt">Stroke width, pt.</param>
+    /// <param name="dash">On/off dash lengths in pt, or <see langword="null"/> for a solid stroke.</param>
+    public void Line(double x1, double y1, double x2, double y2, uint rgba, double widthPt,
+              IReadOnlyList<double>? dash);
+
+    /// <summary>Draws one shaped run.</summary>
+    /// <param name="run">
+    /// The IR text op itself: font, size, colour, pen origin, direction, the logical-order string
+    /// and the visual-order glyphs. Glyph positions are FS-07 §4's shared
+    /// <c>GlyphPlacement.Resolve</c>, so the PDF and PNG paths place identically.
+    /// </param>
+    public void TextRun(IrTextOp run);
+
+    /// <summary>Draws a registered image into a rectangle.</summary>
+    /// <param name="imageId">The <c>IrImage.Id</c> passed to <see cref="RegisterImage"/>.</param>
+    /// <param name="rect">Destination rectangle, pt; aspect was handled upstream.</param>
+    public void Image(int imageId, IrRect rect);
+
+    /// <summary>Closes the current page.</summary>
+    public void EndPage();
+
+    /// <summary>Closes the document and returns its bytes.</summary>
+    /// <returns>The finished PDF.</returns>
+    public byte[] EndDoc();
+}
