@@ -610,28 +610,28 @@ public sealed class Fs04FixtureWiringTests
     }
 
     [Fact]
-    public void FS_04s_open_decision_24_records_the_two_facet_values_section_6_does_not_state()
+    public void FS_04s_open_decision_25_records_the_two_facet_values_section_6_does_not_state()
     {
         // §6 names the numFmt facet and never says what a dxf's `numFmt` claims when it writes no
         // @formatCode, and its "first gradient stop" does not say first by what. Both readings ship
         // implemented rather than refused, so this row is what says so out loud — a row that
         // quietly disappeared would leave CfComposition answering two open questions in silence.
         //
-        // Numbered 24, and not any of 15…23, because every one of those was taken while this front
+        // Numbered 25, and not any of 15…24, because every one of those was taken while this front
         // was being written: §5.10's icon-set clean-room row landed on main as 15, §5.1's unpaired
-        // operator/operand row as 16, §5.4's, §5.10's and §5.7's six rows as 17–22, and §5.2's
-        // absent-@text row as 23, across the replays that moved this branch onto them. Two branches
-        // both picking "the next number" is a merge git resolves with NO conflict, so the row above
-        // is what catches it — and taking the next free number against the observed main is what
-        // keeps this branch from needing it to.
-        OpenRow(24).ShouldContain("@formatCode", Case.Sensitive);
-        OpenRow(24).ShouldContain("CfComposition", Case.Sensitive);
-        OpenRow(24).ShouldContain("gradient stop", Case.Sensitive);
-        OpenRow(24).ShouldContain("document order", Case.Sensitive);
+        // operator/operand row as 16, §5.4's, §5.10's and §5.7's six rows as 17–22, §5.2's
+        // absent-@text row as 23 and §4's percentile-domain row as 24, across the replays that
+        // moved this branch onto them. Two branches both picking "the next number" is a merge git
+        // resolves with NO conflict, so the row above is what catches it — and taking the next
+        // free number against the observed main is what keeps this branch from needing it to.
+        OpenRow(25).ShouldContain("@formatCode", Case.Sensitive);
+        OpenRow(25).ShouldContain("CfComposition", Case.Sensitive);
+        OpenRow(25).ShouldContain("gradient stop", Case.Sensitive);
+        OpenRow(25).ShouldContain("document order", Case.Sensitive);
     }
 
     [Fact]
-    public void FS_04s_open_decision_24_says_where_the_ladders_substituted_codes_are_reported()
+    public void FS_04s_open_decision_25_says_where_the_ladders_substituted_codes_are_reported()
     {
         // The half of the row that is not a reading but a reporting decision, and the one a reader
         // cannot infer: the id-only arm resolves through a ladder whose own contract is "the caller
@@ -640,14 +640,14 @@ public sealed class Fs04FixtureWiringTests
         // another cadence — both divergences are the row's to state, because a sentence about the
         // custom-over-built-in collision (which §6.3 really does make warning-free) does not cover
         // them and an implementation left to be inferred from it would be reporting by accident.
-        OpenRow(24).ShouldContain("W2001", Case.Sensitive);
-        OpenRow(24).ShouldContain("W2103", Case.Sensitive);
-        OpenRow(24).ShouldContain("CfDxfReport", Case.Sensitive);
-        OpenRow(24).ShouldContain("once per **rule**", Case.Sensitive);
+        OpenRow(25).ShouldContain("W2001", Case.Sensitive);
+        OpenRow(25).ShouldContain("W2103", Case.Sensitive);
+        OpenRow(25).ShouldContain("CfDxfReport", Case.Sensitive);
+        OpenRow(25).ShouldContain("once per **rule**", Case.Sensitive);
 
         // And the arm that stays unreported, so "not reported" cannot quietly widen back over the
         // other three: a numFmt stating neither attribute substituted nothing.
-        OpenRow(24).ShouldContain("That arm alone is unreported", Case.Sensitive);
+        OpenRow(25).ShouldContain("That arm alone is unreported", Case.Sensitive);
     }
 
     /// <summary>The single open-decision number a document cites after a marker.</summary>

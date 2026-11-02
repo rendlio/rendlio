@@ -219,7 +219,7 @@ public static class CfComposition
     /// <returns>The code, or <see langword="null"/>.</returns>
     /// <remarks>
     /// <b>FS-04 §6 names the facet and never says what a <c>numFmt</c> without a
-    /// <c>@formatCode</c> claims</b> — recorded as FS-04 <b>Open 24</b>, with these two readings
+    /// <c>@formatCode</c> claims</b> — recorded as FS-04 <b>Open 25</b>, with these two readings
     /// implemented meanwhile. A stated <c>@formatCode</c> is the code, verbatim and including the
     /// empty string, because that is a code a file can legitimately write. A <c>numFmt</c> stating
     /// only a <c>@numFmtId</c> resolves through FS-01 §6.3's effective-id ladder, which is the one
