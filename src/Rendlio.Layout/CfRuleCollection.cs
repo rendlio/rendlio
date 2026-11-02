@@ -58,6 +58,11 @@ internal static class CfRuleCollection
         "a text conditional-format rule states no @text, and FS-04 §5.2 defines the needle as that "
         + "attribute (OPEN-23); the rule is not applied";
 
+    /// <summary>FS-09 §3 detail for a <c>top10</c> rule that states no usable <c>@rank</c>.</summary>
+    internal const string RankAbsentDetail =
+        "a top10 conditional-format rule states no usable @rank, and FS-04 §5.5 defines k as that "
+        + "attribute (OPEN-26); the rule is not applied";
+
     /// <summary>
     /// FS-09 §3 detail for a <c>timePeriod</c> rule — §5.7's deviation, named at the moment it is
     /// decided (FS-00 §7).
@@ -399,6 +404,14 @@ internal static class CfRuleCollection
                 ReportDupUniqueRule(sheetName, rule, report);
                 break;
 
+            case CfRuleType.Top10:
+                ReportTop10Rule(sheetName, rule, report);
+                break;
+
+            case CfRuleType.AboveAverage:
+                ReportAboveAverageRule(sheetName, rule, report);
+                break;
+
             case CfRuleType.TimePeriod:
                 ReportTimePeriodRule(sheetName, rule, report, context);
                 break;
@@ -443,6 +456,41 @@ internal static class CfRuleCollection
     {
         ReportLocation location = CfRanges.Locate(sheetName, rule.Ranges);
         report.Add(Features.F_CF_DupUnique, FeatureStatus.Rendered, location);
+    }
+
+    /// <summary>§5.5's <c>top10</c>, rendered unless the rule states no usable <c>@rank</c>.</summary>
+    /// <remarks>
+    /// The split is §5.2's, for the same reason: <c>@rank</c> is what §5.5 defines <c>k</c> as, a
+    /// rule stating none is present in the file and not applied — FS-09 §3's <c>unsupported</c> —
+    /// and reporting it <c>rendered</c> on the strength of its type would be this module claiming
+    /// it had honoured a rule it had declined. It is a fact about the rule, so it is settled here
+    /// with the rest of what §3 decides before any cell is looked at. FS-04 OPEN-26.
+    /// </remarks>
+    private static void ReportTop10Rule(string sheetName, CfRule rule, ReportBuilder report)
+    {
+        ReportLocation location = CfRanges.Locate(sheetName, rule.Ranges);
+
+        if (CfTop10.RankOf(rule) is null)
+        {
+            report.Add(Features.F_CF_Top10, FeatureStatus.Unsupported, location, RankAbsentDetail);
+            return;
+        }
+
+        report.Add(Features.F_CF_Top10, FeatureStatus.Rendered, location);
+    }
+
+    /// <summary>§5.6's <c>aboveAverage</c>, rendered on the strength of the type alone.</summary>
+    /// <remarks>
+    /// No split of its own, because §5.6 is total over the attributes §2 can carry: <c>@aboveAverage</c>
+    /// and <c>@equalAverage</c> have §1 defaults, and an absent <c>@stdDev</c> is the section's own
+    /// second branch rather than a gap in it. A domain where §4's mean or standard deviation is
+    /// undefined is not an unsupported <em>rule</em> either — §5.6 states the answer for both
+    /// ("matches nothing"), so the rule ran and rendered exactly what the section asks for.
+    /// </remarks>
+    private static void ReportAboveAverageRule(string sheetName, CfRule rule, ReportBuilder report)
+    {
+        ReportLocation location = CfRanges.Locate(sheetName, rule.Ranges);
+        report.Add(Features.F_CF_AboveAvg, FeatureStatus.Rendered, location);
     }
 
     /// <summary>

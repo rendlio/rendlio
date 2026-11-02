@@ -2,6 +2,14 @@
   "schemaVersion": 1,
   "workbooks": [
     {
+      "path": "spec/fixtures/CF/above-average/input.xlsx",
+      "sha256": "5eefb8d5449fd03008b6c84c6694b90b15b7e33097d63de85f5a325fb47d7692",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "the unpublished oracle-probe record FS-04-cf-evaluation-fixture-load §8 and spec/fixtures/CF/above-average/README.md §\"Excel verdict\" — an ordinary hand-authored workbook for FS-04 §5.6: fourteen aboveAverage cfRules over three scopes. Nothing in it is meant to be refused, and Excel loads it without a repair prompt. Its one #DIV/0! is from the seven cached t=\"e\" literals §4 of that record measured as loadable, and the constructs new to the CF tree are the aboveAverage attribute family (@stdDev, @equalAverage), probed in the same run.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/CF/blanks-errors/input.xlsx",
       "sha256": "a29d3e5b6ab7e54aee7f9cf5994ff49ee3ba3277ea246b5cda90fc6eabdcb886",
       "verdict": "refuses-by-design",
@@ -175,6 +183,14 @@
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "the unpublished oracle-probe record FS-04-cf-evaluation-fixture-load §5 and spec/fixtures/CF/time-period/README.md §\"Excel verdict\" — a second run of the same driver at the same build, --path scoped to this row alone: an ordinary hand-authored workbook of date serials with ten timePeriod cfRules over them, and Excel loads it without a repair prompt. Two constructs were measured rather than assumed: the three serials FS-01 §4.4 maps to no ordinary calendar date (0, 60, -5 — FS-04 Open 21's subject) load as ordinary cached numbers, and the single cached t=\"e\" cell holds #N/A, taken from the seven literals §4 measured as loadable rather than the two that refuse CF/blanks-errors. The probe says nothing about what Excel highlights: timePeriod is anchored at the machine date and this fixture's expectations at the pinned R its README states.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/CF/top10-variants/input.xlsx",
+      "sha256": "dc1ae79006ae7455f75ec8da75cb2ed1727cab0c4f9d8551383f5d7636957346",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "the unpublished oracle-probe record FS-04-cf-evaluation-fixture-load §8 and spec/fixtures/CF/top10-variants/README.md §\"Excel verdict\" — an ordinary hand-authored workbook for FS-04 §5.5: eleven top10 cfRules over three scopes. Nothing in it is meant to be refused, and Excel loads it without a repair prompt. It comes out of the same generator, package helper and styles.xml as the six CF fixtures already in that record, and the only constructs new to the CF tree are the top10 attribute family (@rank, @percent, @bottom) and one cfRule stating no @rank at all — FS-04 OPEN-26's own shape, which Excel's dialog cannot author and which this run measured a reader accepting.",
       "excelBuild": "16.0.20326"
     },
     {

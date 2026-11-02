@@ -247,37 +247,29 @@ public sealed class CfMatcherTests
     }
 
     [Theory]
-    [InlineData(CfRuleType.Top10, "§5.5")]
-    [InlineData(CfRuleType.AboveAverage, "§5.6")]
-    public void A_rule_type_a_sibling_owns_throws_and_names_the_section(CfRuleType type, string section)
+    [InlineData(CfRuleType.Top10)]
+    [InlineData(CfRuleType.AboveAverage)]
+    public void The_two_statistics_types_apply_to_numeric_cells_only(CfRuleType type)
     {
-        // Rather than answering false, which would be a silent "this rule never matches" — the
-        // shape FS-00 §3's no-silent-approximation rule exists to prevent. Unreachable in
-        // production until the §7 pipeline child wires a live conversion, because that child
-        // depends on every matcher.
-        NotSupportedException thrown = Should.Throw<NotSupportedException>(
-            () => Match(Rule(type), new CellValue.Number(1)));
-
-        thrown.Message.ShouldContain(section);
-        thrown.Message.ShouldContain("FS-04");
+        // §5.5 and §5.6 each close on "Non-numeric cells never match". Over the empty domain these
+        // rules state, §5.5 has no k-th element and §5.6 no mean, so every class answers false —
+        // which is the half this dispatch can see. Which numeric cells match is CfTop10Tests' and
+        // CfAboveAverageTests', over a domain that holds something.
+        foreach (CellValue value in EveryValueClass())
+        {
+            Match(Rule(type) with { Rank = 1 }, value).ShouldBeFalse(value.ToString());
+        }
     }
 
     [Fact]
     public void Every_one_of_FS_04_5s_eighteen_types_is_dispatched()
     {
-        // The census: §5 disposes of all eighteen ST_CfType values, so every one of them must
-        // either answer or name its owner. A type that fell through to the default arm would come
-        // back ArgumentOutOfRangeException, which is neither.
+        // The census: §5 disposes of all eighteen ST_CfType values and every one of them now
+        // answers here. A type that fell through to the default arm would come back
+        // ArgumentOutOfRangeException, which is not an answer.
         foreach (CfRuleType type in Enum.GetValues<CfRuleType>())
         {
-            try
-            {
-                Match(Compiled(type, needle: string.Empty, EmptyScope), new CellValue.Number(1));
-            }
-            catch (NotSupportedException)
-            {
-                // Declined, and the theory above pins which section it named.
-            }
+            Match(Compiled(type, needle: string.Empty, EmptyScope), new CellValue.Number(1));
         }
 
         Enum.GetValues<CfRuleType>().Length.ShouldBe(18);

@@ -4,9 +4,10 @@ using Rendlio.Report;
 namespace Rendlio.Layout.Tests;
 
 /// <summary>
-/// <see cref="CfEvaluator"/> against the two rule shapes no committed workbook states: a visual
-/// rule whose element of its own name is absent, and a rule of a type a sibling of the FS-04 front
-/// owns.
+/// <see cref="CfEvaluator"/> against the rule shapes no committed workbook states: a visual rule
+/// whose element of its own name is absent, a <c>cellIs</c> rule whose operand count its operator
+/// does not take, and the census that every one of FS-04 §5's eighteen types reaches an answer
+/// through the per-cell path.
 /// </summary>
 /// <remarks>
 /// <para><b>Both reach the evaluator from an ordinary parse.</b>
@@ -167,28 +168,49 @@ public sealed class CfEvaluatorRuleShapeTests
     }
 
     [Fact]
-    public void A_candidate_of_a_type_a_sibling_owns_is_thrown_for_rather_than_skipped()
+    public void Every_one_of_FS_04_5s_types_is_answered_by_the_per_cell_path()
     {
-        // CfMatcher declines the FS-04 §5 types whose sections have not landed with a
-        // NotSupportedException naming the section that owns each. The evaluator must let it out: a
-        // catch in the per-cell loop — the reflex when a throw turns up inside one — would turn
-        // "this rule type is not implemented yet" into "this rule did not match", which is the
-        // silent approximation FS-00 §3 exists to forbid and which no report entry would stand
-        // behind. §5.5's top10 is the example: §5.1's cellIs used to be, then §5.2's containsText,
-        // then §5.7's timePeriod, and all three now answer — so the example has to be a section
-        // still to land, and moving it is part of landing one. §5.6's aboveAverage is the only
-        // other one left.
+        // This test used to assert the opposite for whichever section had not landed: CfMatcher
+        // declined it with a NotSupportedException and the evaluator had to let that out rather
+        // than catch it, because a catch in the per-cell loop turns "this type is not implemented
+        // yet" into "this rule did not match" — the silent approximation FS-00 §3 forbids. The
+        // example moved as sections landed — §5.1's cellIs, then §5.2's text types, then §5.7's
+        // timePeriod, then §5.5's top10 — and with §5.6's aboveAverage there is no unlanded section
+        // left to name. What survives is the census, and it is the stronger statement: all eighteen
+        // of §5's types reach an answer through the evaluator's own per-cell path.
         CfRunResult run = Run();
-        CfRule unlanded = At(1, Bars(run)[0] with { Type = CfRuleType.Top10, DataBar = null });
 
-        // Collection is unaffected: everything §3 steps 1–2 and step 6 decide about a rule is
-        // decided without asking whether it matches, so the sheet still compiles to one rule.
-        CfEvaluator evaluator = Over(run, unlanded);
-        evaluator.Rules.Count.ShouldBe(1);
-        evaluator.Candidates(A1.Parse("B2")).Count.ShouldBe(1);
+        foreach (CfRuleType type in Enum.GetValues<CfRuleType>())
+        {
+            // Every attribute a section keys on, stated at once — the sweep is about the dispatch
+            // reaching an answer, not about which answer, so each type finds what it reads.
+            CfEvaluator evaluator = Over(run, At(1, Bars(run)[0] with
+            {
+                Type = type,
+                DataBar = null,
+                Rank = 1,
+                Text = string.Empty,
+                TimePeriod = Rendlio.Model.TimePeriod.Today,
+                Operator = CfOperator.GreaterThan,
+                Operands = [new CfOperand(CfOperandKind.Number, 1, null, null, null, false, false)],
+            }));
 
-        Should.Throw<NotSupportedException>(() => evaluator.Evaluate(A1.Parse("B2")))
-            .Message.ShouldContain("§5.5");
+            evaluator.Candidates(A1.Parse("B2")).Count.ShouldBe(1, type.ToString());
+            Should.NotThrow(() => evaluator.Evaluate(A1.Parse("B2")), type.ToString());
+        }
+    }
+
+    [Fact]
+    public void A_top10_candidate_is_evaluated_rather_than_thrown_for()
+    {
+        // The other side of the census, and what changed when §5.5 landed: a `top10` rule reaches
+        // the threshold instead of a throw. `@rank="1000"` is §5.5's "k ≥ n → all numeric cells
+        // match" over a three-cell column, so B2's cached 5 matches — a real answer, from the
+        // evaluator's own per-cell path, not merely the absence of an exception.
+        CfRunResult run = Run();
+        CfRule top10 = At(1, Bars(run)[0] with { Type = CfRuleType.Top10, DataBar = null, Rank = 1000 });
+
+        Over(run, top10).Evaluate(A1.Parse("B2")).Matched.Count.ShouldBe(1);
     }
 
     [Fact]

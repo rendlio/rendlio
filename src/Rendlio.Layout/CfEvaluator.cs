@@ -149,10 +149,6 @@ public sealed class CfEvaluator
     /// <returns>
     /// The resolved facets, or <see cref="CfResolvedFacets.None"/> when nothing matched.
     /// </returns>
-    /// <exception cref="NotSupportedException">
-    /// A candidate rule's type belongs to a sibling of the FS-04 front that has not landed
-    /// (<see cref="CfMatcher.Matches"/>).
-    /// </exception>
     public CfResolvedFacets Evaluate(CellRef cell)
     {
         // §3: "Merged cells: the rule is evaluated against the anchor cell's cached value" — the
