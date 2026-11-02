@@ -155,6 +155,33 @@ public sealed class CfAboveAverageTests
     }
 
     [Fact]
+    public void An_undefined_deviation_matches_nothing_at_a_value_the_mean_would_have_answered_for()
+    {
+        // "undefined for n<2 → rule matches nothing" is unconditional in the value, and the row
+        // above cannot say so: over the domain [42] it probes 42, where the section's answer (there
+        // is no threshold, so nothing matches) and the one alternative reading — falling through to
+        // the plain branch — are both false, because 42 > 42 and 42 < 42 are. A value off the mean
+        // separates them, and it is the separation §5.6's own text turns on: a rule stating a
+        // @stdDev that silently answered as though it had stated none would render a rule the file
+        // did not write. Reachable at this seam because §3 hands a merged region its ANCHOR's
+        // value, which the rule's own union need not hold.
+        Statistics([42]).StandardDeviation.ShouldBeNull();
+
+        foreach (int deviations in new[] { 1, 2, 3 })
+        {
+            Matches(50, above: true, equal: false, deviations, [42]).ShouldBeFalse($"s={deviations}");
+            Matches(50, above: true, equal: true, deviations, [42]).ShouldBeFalse($"s={deviations}");
+            Matches(30, above: false, equal: false, deviations, [42]).ShouldBeFalse($"s={deviations}");
+            Matches(30, above: false, equal: true, deviations, [42]).ShouldBeFalse($"s={deviations}");
+        }
+
+        // The control, and the whole reason the four rows above are about the deviation: with no
+        // @stdDev stated, the second branch answers for exactly those two values off the mean.
+        Matches(50, above: true, equal: false, stdDev: null, [42]).ShouldBeTrue();
+        Matches(30, above: false, equal: false, stdDev: null, [42]).ShouldBeTrue();
+    }
+
+    [Fact]
     public void A_domain_of_no_number_leaves_the_mean_undefined_and_every_variant_vacuous()
     {
         // n = 0. Unreachable from a cell inside the rule's own ranges, and answered rather than
