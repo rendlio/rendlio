@@ -44,6 +44,7 @@ public sealed class Fs04FixtureWiringTests
     [InlineData(CfFixtureNames.CellIsCellRef)]
     [InlineData(CfFixtureNames.CellIsMixedTypes)]
     [InlineData(CfFixtureNames.TimePeriod)]
+    [InlineData(CfFixtureNames.DxfMerge)]
     public void Each_fixture_is_a_directory_with_an_input_and_a_README(string fixture)
     {
         // FS-00 §11's layout. The README is where a fixture's intent and its Excel verdict are
@@ -85,11 +86,13 @@ public sealed class Fs04FixtureWiringTests
     [InlineData(Features.F_CF_Cellis, CfFixtureNames.CellIsMixedTypes)]
     [InlineData(Features.F_CF_CellisExpr, CfFixtureNames.CellIsOperators)]
     [InlineData(Features.F_CF_TimePeriod, CfFixtureNames.TimePeriod)]
+    [InlineData(Features.F_CF_Dxf, CfFixtureNames.DxfMerge)]
     public void The_registry_entry_that_owns_a_fixture_lists_it(string featureId, string fixture)
     {
         // REG006 only asks that *some* entry list a fixture, so a fixture attached to the wrong
-        // feature passes the tool and tells a reader the wrong thing. These pairs are the mapping
-        // this front intends.
+        // feature passes the tool and tells a reader the wrong thing. These pairs are the
+        // mapping the FS-04 front intends: CF/priority-stop is §3's claiming ORDER and
+        // CF/dxf-merge is §6's claimed VALUES, and both are F-CF-dxf's.
         string entry = LayoutRepoPaths.Doc(Registry).Split('\n')
             .SingleOrDefault(line => line.Contains("id: " + featureId + ",", StringComparison.Ordinal))
             ?? throw new InvalidOperationException($"{Registry} has no entry for {featureId}.");
@@ -109,6 +112,7 @@ public sealed class Fs04FixtureWiringTests
     [InlineData(CfFixtureNames.CellIsCellRef)]
     [InlineData(CfFixtureNames.CellIsMixedTypes)]
     [InlineData(CfFixtureNames.TimePeriod)]
+    [InlineData(CfFixtureNames.DxfMerge)]
     public void FS_04s_own_Fixtures_table_names_each_one(string fixture)
     {
         // The FS is the requirement, and its Fixtures table is where a reader looks for what a
@@ -603,6 +607,19 @@ public sealed class Fs04FixtureWiringTests
                 }
             }
         }
+    }
+
+    [Fact]
+    public void FS_04s_open_decision_15_records_the_two_facet_values_section_6_does_not_state()
+    {
+        // §6 names the numFmt facet and never says what a dxf's `numFmt` claims when it writes no
+        // @formatCode, and its "first gradient stop" does not say first by what. Both readings ship
+        // implemented rather than refused, so this row is what says so out loud — a row that
+        // quietly disappeared would leave CfComposition answering two open questions in silence.
+        OpenRow(15).ShouldContain("@formatCode", Case.Sensitive);
+        OpenRow(15).ShouldContain("CfComposition", Case.Sensitive);
+        OpenRow(15).ShouldContain("gradient stop", Case.Sensitive);
+        OpenRow(15).ShouldContain("document order", Case.Sensitive);
     }
 
     /// <summary>The single open-decision number a document cites after a marker.</summary>

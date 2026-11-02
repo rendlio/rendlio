@@ -167,6 +167,7 @@ internal static class CfRuleCollection
         {
             CfRule rule = sorted[at].Rule;
             ReportPerRule(sheet.Name, rule, report, context);
+            CfDxfReport.Report(report, sheet.Name, rule, sorted[at].Dxf);
 
             if (ReportMalformedValueObjects(sheet.Name, rule, report))
             {

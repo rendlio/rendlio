@@ -22,9 +22,10 @@ public sealed class LayoutSeamRecordTests
     private const string Fs03 = "docs/FS/FS-03-layout-print.md";
 
     /// <summary>
-    /// Every record this assembly exports, with a canonical argument vector — §13's eight, and the
-    /// six FS-04's evaluation module publishes into the same assembly. The vectors are written out
-    /// rather than generated so that the perturbation sweep below reads as data: each one is one
+    /// Every record this assembly exports, with a canonical argument vector — §13's eight, the six
+    /// FS-04 §3's evaluation module publishes into the same assembly, and §6's composed format.
+    /// The vectors are written
+    /// out rather than generated so that the perturbation sweep below reads as data: each one is one
     /// plausible instance, and no value coincides with another of the same type in the same vector
     /// (which would make a transposition invisible).
     /// </summary>
@@ -75,6 +76,26 @@ public sealed class LayoutSeamRecordTests
             new CfDataBarPlan(Rule(7), Bar(), 14.5),
             new CfIconPlan(Rule(8), Icons(), 15.5),
             true,
+        ]),
+
+        // FS-04 §6's composed format. Its eleven members are §6's eleven facets in CfFacet order,
+        // and eight of them come in same-typed groups — three booleans, two colours, four edges —
+        // which is exactly the shape a `with` expression can write into the wrong slot. No two
+        // members of a group share a value here, apart from the booleans, where only two values
+        // exist.
+        (typeof(CfCellFormat),
+        [
+            true,
+            false,
+            true,
+            UnderlineKind.SingleAccounting,
+            Rgba.FromRgb(0x11, 0x22, 0x33),
+            Rgba.FromRgb(0x44, 0x55, 0x66),
+            new BorderEdge(BorderStyle.Hair, Rgba.FromRgb(0x77, 0x88, 0x99)),
+            new BorderEdge(BorderStyle.Thin, Rgba.FromRgb(0xAA, 0xBB, 0xCC)),
+            new BorderEdge(BorderStyle.Medium, Rgba.FromRgb(0xDD, 0xEE, 0xFF)),
+            new BorderEdge(BorderStyle.Thick, null),
+            "0.000",
         ]),
     ];
 
@@ -706,6 +727,14 @@ public sealed class LayoutSeamRecordTests
         CfIconPlan plan => plan with { Value = plan.Value + 1.0 },
         CfRule[] => new CfRule[] { Rule(99) },
         CfFacetClaim[] => new CfFacetClaim[] { new(CfFacet.NumberFormat, Rule(99), DxfRecord.None) },
+
+        // A boxed Rgba reaches here for a nullable Rgba? member too, which is what both of
+        // CfCellFormat's colours are — flipping one channel is enough and keeps the value opaque.
+        Rgba colour => Rgba.FromRgb((byte)(colour.R ^ 0xFF), colour.G, colour.B),
+        BorderEdge edge => edge with
+        {
+            Style = edge.Style == BorderStyle.Double ? BorderStyle.Hair : BorderStyle.Double,
+        },
         _ when type.IsEnum => Enum.GetValues(type).Cast<object>().First(candidate => !candidate.Equals(value)),
         _ => throw new InvalidOperationException(
             $"No perturbation for '{type.Name}'. Add one rather than dropping the member from the "
