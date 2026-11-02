@@ -97,6 +97,35 @@ public sealed class CfStatisticsTests
         statistics.StandardDeviation.ShouldNotBeNull().ShouldBe(Math.Sqrt(32d / 7d), 1e-12);
     }
 
+    [Fact]
+    public void The_standard_deviation_of_a_domain_far_from_zero_is_still_section_4s_own_sum()
+    {
+        // §4 defines the deviation as sqrt(Σ(v−mean)²/(n−1)), and §8 asks only that the pass be
+        // streaming — which the textbook single-pass rearrangement Σv² − (Σv)²/n also is, while being
+        // a different computation in floating point. [1e9+4, 1e9+7, 1e9+13, 1e9+16] is where the two
+        // part company: mean = 1e9+10, Σ(v−mean)² = 36+9+9+36 = 90, so §4's answer is sqrt(90/3).
+        // The rearrangement subtracts two quantities near 4e18, where consecutive doubles are 512
+        // apart — it cannot resolve 90 at all, and answers zero or a negative radicand, which is the
+        // NaN this type's remarks say it never hands back.
+        //
+        // Every other deviation assertion in this class holds values of magnitude 9 or less, where
+        // the two computations agree to the last bit, so this is the case that pins Compute's
+        // Welford update to something more than its comment. Both the values and every Welford
+        // intermediate over them are exact doubles — the running mean lands on 1e9+4, 1e9+5.5,
+        // 1e9+8, 1e9+10 and the accumulator on 0, 4.5, 42, 90 — so the expectation is sqrt(30)
+        // itself rather than a neighbourhood of it.
+        CfRangeStatistics statistics = CfSheet.Over(
+            CfSheet.OfColumn("A", 1e9 + 4, 1e9 + 7, 1e9 + 13, 1e9 + 16),
+            "A1",
+            "A9");
+
+        statistics.Mean.ShouldNotBeNull().ShouldBe(1e9 + 10);
+
+        double deviation = statistics.StandardDeviation.ShouldNotBeNull();
+        double.IsNaN(deviation).ShouldBeFalse();
+        deviation.ShouldBe(Math.Sqrt(30d), 1e-12);
+    }
+
     [Theory]
 
     // §4: r = p/100 × (n−1); i = floor(r); f = r − i; v[i] + f × (v[i+1] − v[i]), f=0 → v[i].
