@@ -610,16 +610,22 @@ public sealed class Fs04FixtureWiringTests
     }
 
     [Fact]
-    public void FS_04s_open_decision_15_records_the_two_facet_values_section_6_does_not_state()
+    public void FS_04s_open_decision_24_records_the_two_facet_values_section_6_does_not_state()
     {
         // §6 names the numFmt facet and never says what a dxf's `numFmt` claims when it writes no
         // @formatCode, and its "first gradient stop" does not say first by what. Both readings ship
         // implemented rather than refused, so this row is what says so out loud — a row that
         // quietly disappeared would leave CfComposition answering two open questions in silence.
-        OpenRow(15).ShouldContain("@formatCode", Case.Sensitive);
-        OpenRow(15).ShouldContain("CfComposition", Case.Sensitive);
-        OpenRow(15).ShouldContain("gradient stop", Case.Sensitive);
-        OpenRow(15).ShouldContain("document order", Case.Sensitive);
+        //
+        // Numbered 16 and not 15 because 15 was taken while this front was being written: §5.10's
+        // sibling landed the icon-set clean-room row on main first. Two branches both picking "the
+        // next number" is a merge git resolves with NO conflict, so the row above is what catches
+        // it — and taking the next free number against the observed main is what keeps this branch
+        // from needing it to.
+        OpenRow(24).ShouldContain("@formatCode", Case.Sensitive);
+        OpenRow(24).ShouldContain("CfComposition", Case.Sensitive);
+        OpenRow(24).ShouldContain("gradient stop", Case.Sensitive);
+        OpenRow(24).ShouldContain("document order", Case.Sensitive);
     }
 
     /// <summary>The single open-decision number a document cites after a marker.</summary>
