@@ -164,6 +164,57 @@ public sealed class CfCfvoRefusalTests
         evaluator.Evaluate(A1.Parse("B2")).Matched.ShouldBeEmpty();
     }
 
+    [Theory]
+    [InlineData(CfvoType.Formula, CfvoType.Num, CfCfvo.FormulaDetail)]
+    [InlineData(CfvoType.Num, CfvoType.Formula, CfCfvo.MalformedDetail)]
+    public void A_rule_refused_by_both_codes_owes_each_warning_and_the_first_ones_detail(
+        CfvoType first,
+        CfvoType second,
+        string detail)
+    {
+        // §4 splits one null by cfvo type, so a single rule can state one of each: a `formula`
+        // whose @val is not a bare numeric literal ("the WHOLE rule is unsupported", W2501) beside
+        // a `num` that states no @val ("rule not applied", W2505). Both warnings are owed — the
+        // file has two defects and each names its own value object — while the rendering
+        // consequence is one occurrence, as it is for two faults of the same code.
+        //
+        // The detail is the FIRST refusal's: the rule stops being applied there, and the second
+        // cfvo changes nothing about the outcome. Stated in both orders, which is what makes "the
+        // first" a claim with content rather than a constant — swap the two cfvos and the detail
+        // must swap with them. The 1-based positions swap too, which no single-cfvo case can see.
+        CfRunResult run = CfRun.Of(CfFixtureNames.PriorityStop);
+        CfRule scale = Rule(run, CfRuleType.ColorScale);
+        ColorScaleSpec spec = scale.ColorScale.ShouldNotBeNull();
+
+        (CompatibilityReport report, CfEvaluator evaluator) = Run(
+            run,
+            scale with
+            {
+                ColorScale = spec with
+                {
+                    Cfvos = [new Cfvo(first, null, true), new Cfvo(second, null, true)],
+                },
+            });
+
+        int formulaAt = first == CfvoType.Formula ? 1 : 2;
+        int numAt = first == CfvoType.Num ? 1 : 2;
+
+        Warnings(report, CfWarnings.OperandNotLiteralOrCellRef)
+            .ShouldHaveSingleItem()
+            .Message
+            .ShouldBe(
+                $"CF rule operand 'cfvo {formulaAt} (formula)' is not a literal or a single-cell "
+                + "reference on the rule's own sheet; rule not applied");
+
+        Warnings(report, CfWarnings.MalformedCfvo)
+            .ShouldHaveSingleItem()
+            .Message
+            .ShouldBe($"Malformed cfvo (cfvo {numAt} (num) states no numeric @val); rule not applied");
+
+        Occurrence(report, Features.F_CF_ColorScale).Detail.ShouldBe(detail);
+        evaluator.Evaluate(A1.Parse("B2")).Matched.ShouldBeEmpty();
+    }
+
     [Fact]
     public void A_refused_data_bar_leaves_the_slot_to_the_rule_below_it()
     {

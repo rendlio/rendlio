@@ -117,6 +117,28 @@ public sealed class CfCfvoTests
     }
 
     [Theory]
+    [InlineData(CfvoType.Num)]
+    [InlineData(CfvoType.Formula)]
+    [InlineData(CfvoType.Percent)]
+    [InlineData(CfvoType.Percentile)]
+    public void A_cfvo_section_4_refused_resolves_to_nothing_rather_than_to_a_number(CfvoType type)
+    {
+        // The other half of the sentence Resolve's own remarks state: a refused cfvo resolves to
+        // null, and the guard against acting on it is the caller's — the rule is not applied at
+        // all. What must not happen is this method filling the hole itself.
+        //
+        // The domain is deliberately non-empty, which is what makes the null evidence about the
+        // absent @val rather than about V: over [10, 20, 30] a `percent` reading the missing value
+        // as zero answers 10 and a `num` answers 0 — plausible numbers, and a threshold a colour
+        // scale would paint from while the report says the rule was not applied. The refusal
+        // assertion is the control: it is what makes these four the types whose null @val §4
+        // refuses, as against the four above whose null is the shape of the element.
+        CfCfvo.Refusal(new Cfvo(type, null, true), 1).ShouldNotBeNull();
+
+        Resolve(type, null, Positive).ShouldBeNull();
+    }
+
+    [Theory]
     [InlineData(CfvoType.Min)]
     [InlineData(CfvoType.Max)]
     [InlineData(CfvoType.AutoMin)]
