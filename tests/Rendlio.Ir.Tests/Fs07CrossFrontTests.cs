@@ -71,7 +71,16 @@ public sealed class Fs07CrossFrontTests
     /// The state vocabulary FS-07's Open table declares above itself. A row whose state is none of
     /// these is a row whose reader has to guess whether a child may act on it.
     /// </summary>
-    private static readonly string[] DeclaredStates = ["Open", "Provisional", "Dormant"];
+    /// <remarks>
+    /// <c>Resolved</c> joined the other three when OPEN-1 got its answer: a row whose question has
+    /// been settled is not <c>Open</c>, and reusing one of the other three for it would tell a
+    /// child to wait for evidence that already exists. The list is no longer only this array —
+    /// <see cref="Every_open_decision_names_an_owner_and_a_state_from_the_declared_vocabulary"/>
+    /// also holds the section's own legend to it, so the two cannot drift apart the way a
+    /// hard-coded vocabulary and the prose above it otherwise do. FS-12's register is held the
+    /// same way, and its legend is where the <c>resolved</c> spelling comes from.
+    /// </remarks>
+    private static readonly string[] DeclaredStates = ["Open", "Provisional", "Dormant", "Resolved"];
 
     /// <summary>FS-10 §2's <c>--format</c> values, which §7 maps onto the §1 profile enum.</summary>
     private static readonly string[] FormatValues = ["pdf", "pdfa", "png"];
@@ -394,6 +403,15 @@ public sealed class Fs07CrossFrontTests
         // un-owned is the defect, not a row left open. An owner and a state are what let a child
         // lane tell "waiting on a spike" from "shipping a fallback you must not close".
         Dictionary<string, Match> rows = OpenRows();
+
+        // The vocabulary is the section's to declare, not this array's to invent: a word only this
+        // file knows is one a reader of the FS cannot look up, and one only the FS knows is one
+        // this assertion would reject. Both halves have to name all four.
+        string section = Section(Fs07, "## Open decisions");
+        foreach (string declared in DeclaredStates)
+        {
+            Assert.Contains($"`{declared}`", section, StringComparison.Ordinal);
+        }
 
         Assert.True(rows.Count >= 7, $"FS-07's Open table parsed as {rows.Count} rows — the column shape moved.");
         for (int number = 1; number <= rows.Count; number++)
