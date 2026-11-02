@@ -248,11 +248,22 @@ public sealed class CfCfvoRefusalTests
         // The regression guard on the other side: this child added a refusal path that runs for
         // every rule of every sheet, so a fixture quietly acquiring a W2501 or a W2505 would be
         // this code refusing rules it should resolve.
+        //
+        // W2501 is counted by subject and not by code alone, because two other paths raise it —
+        // §5.1's operand grammar and §1's unmatchable twin — and neither refusal is a cfvo's.
+        // CF/cellis-operators states a computed operand deliberately, which is what F-CF-cellis-expr
+        // is attached to it for. Only this child's subject names a cfvo, so that is what is pinned
+        // to zero; W2505 has no second producer and stays a plain count.
         foreach (string fixture in CfFixtureNames.All)
         {
             CfRunResult run = CfRun.Of(fixture);
 
-            run.Count(CfWarnings.OperandNotLiteralOrCellRef).ShouldBe(0, fixture);
+            run.Warnings.Count(warning => string.Equals(
+                    warning.Code,
+                    CfWarnings.OperandNotLiteralOrCellRef,
+                    StringComparison.Ordinal)
+                && warning.Message.Contains("cfvo ", StringComparison.Ordinal))
+                .ShouldBe(0, fixture);
             run.Count(CfWarnings.MalformedCfvo).ShouldBe(0, fixture);
         }
     }
