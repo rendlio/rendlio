@@ -58,6 +58,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/CF/dxf-merge/input.xlsx",
+      "sha256": "3e1a6136572ba85d79ecada6bdf97ffed8ab455f3ff5269fd07e345b9a144c60",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/CF/dxf-merge/README.md §\"Excel verdict\" — an ordinary hand-authored six-part package whose subject is what a dxf may claim; nothing in it is meant to be refused. Every construct is legal CT_Dxf content: a differential font stating <b val=\"0\"/> and <i val=\"0\"/> (FS-04 §6's \"claimed facets replace\" turns on a facet claimed false), a gradientFill inside a dxf (§6 folds it to its first stop, W2511), and a dxf carrying alignment, protection, a diagonal border and the six font members §6 ignores with W2510. Observed, not argued: tools/fixture-verdicts probe opened the committed bytes in desktop Excel 16.0.20326 under FS-13 §2.2's settings and the package loaded with no repair prompt, which is the whole of the opens verdict and the whole of what was measured — the composed facet values themselves were NOT read back out of Excel, and no assertion in this tree rests on Excel having agreed with them.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/CF/expression-detect/input.xlsx",
       "sha256": "a86a8f848ccab6dc2baf6fa7ffe534cf9257bed0f1d711a2a0d05386d942b8d2",
       "verdict": "opens",

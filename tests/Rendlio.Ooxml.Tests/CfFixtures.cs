@@ -124,6 +124,15 @@ internal static class CfFixtures
     internal const string TimePeriodSheet = "Dates";
 
     /// <summary>
+    /// FS-04 §6 — facet values, composition over a loud base style, the <c>numFmt</c> facet, a
+    /// <c>gradientFill</c> dxf (W2511) and dxf content outside the eleven facets (W2510).
+    /// </summary>
+    internal const string DxfMerge = "CF/dxf-merge";
+
+    /// <summary>The sheet name <see cref="DxfMerge"/> declares.</summary>
+    internal const string DxfMergeSheet = "Dxf";
+
+    /// <summary>
     /// The fill every one of the four rules states, as an ARGB <c>@rgb</c>. Pure blue is picked so
     /// the three colours the probe has to tell apart are unmistakable in a PDF content stream:
     /// the fill is <c>0 0 1 rg</c>, FS-04 §5.9's negative-bar fallback sRGB(255,0,0) is
@@ -191,6 +200,7 @@ internal static class CfFixtures
         CellIsCellRef,
         CellIsMixedTypes,
         TimePeriod,
+        DxfMerge,
     ];
 
     /// <summary>The four blocks' labels, in document order — what the write-up's tables key on.</summary>
@@ -231,6 +241,7 @@ internal static class CfFixtures
         CellIsCellRef => BuildCellIsCellRef(),
         CellIsMixedTypes => BuildCellIsMixedTypes(),
         TimePeriod => BuildTimePeriod(),
+        DxfMerge => BuildDxfMerge(),
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, "Unknown CF fixture."),
     };
 
@@ -1406,6 +1417,119 @@ internal static class CfFixtures
     private static string NumberRow(int row, double value) => string.Create(
         CultureInfo.InvariantCulture,
         $"""<row r="{row}"><c r="A{row}"><v>{value.ToString("R", CultureInfo.InvariantCulture)}</v></c></row>""");
+
+    /// <summary>
+    /// The six differential formats <see cref="DxfMerge"/> claims through, in <c>dxfs</c> index
+    /// order. The first three contest column A's facets; the last three each isolate one thing
+    /// FS-04 §6 decides on its own.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>0, 1 and 2 overlap on purpose.</b> Between them they claim seven of §6's eleven
+    /// facets and three of the seven are claimed <em>twice</em> — <c>font.bold</c> by 0 and 1,
+    /// <c>fill</c> by 1 and 2, <c>border.left</c> by 0 and 2 — at priorities that make the winner
+    /// the one a "last claim wins" or an "unordered" composition would get wrong. The four facets
+    /// none of them claims (<c>font.strike</c>, <c>font.underline</c>, <c>border.right</c>,
+    /// <c>border.top</c>) are the other half of §6 step 3, and column A's base style states all
+    /// four loudly so "unclaimed facets keep base values" is falsifiable rather than vacuous.</para>
+    /// <para><b>0 claims <c>false</c>, not <c>true</c>.</b> <c>&lt;b val="0"/&gt;</c> over a base
+    /// font that is bold is the shape that separates §6's "claimed facets replace" from an overlay
+    /// that only ever turns properties on.</para>
+    /// <para>3, 4 and 5 are the <c>numFmt</c> facet over a default base, a <c>gradientFill</c>
+    /// (W2511 — its first stop is pure red, while FS-01 §6.5's midpoint of the same two stops is
+    /// sRGB(128,0,128), so the two readings cannot be confused), and a dxf carrying every kind of
+    /// content §6 ignores (W2510). <c>CT_Dxf</c>'s sequence is font, numFmt, fill, alignment,
+    /// border, protection, stated in that order for the reason <see cref="MinimalStyles"/> gives.
+    /// </para>
+    /// </remarks>
+    private static readonly string[] MergeDxfs =
+    [
+        // 0 — priority 1 over column A: font.bold (cleared) + border.left.
+        """<dxf><font><b val="0"/></font><border><left style="thin"><color rgb="FFFF0000"/></left></border></dxf>""",
+
+        // 1 — priority 2: font.bold (loses) + font.color + fill.
+        """<dxf><font><b val="1"/><color rgb="FF7030A0"/></font><fill><patternFill patternType="solid"><fgColor rgb="FF00B0F0"/></patternFill></fill></dxf>""",
+
+        // 2 — priority 3: font.italic (cleared) + numFmt + fill (loses) + border.left (loses)
+        // + border.bottom.
+        """<dxf><font><i val="0"/></font><numFmt numFmtId="165" formatCode="#,##0.00"/><fill><patternFill patternType="solid"><fgColor rgb="FF00FF00"/></patternFill></fill><border><left style="thick"/><bottom style="dotted"/></border></dxf>""",
+
+        // 3 — column B: numFmt alone, over a cell whose base format is General.
+        """<dxf><numFmt numFmtId="166" formatCode="0.00%"/></dxf>""",
+
+        // 4 — column C: a gradientFill, which §6 folds to its first stop with W2511.
+        """<dxf><fill><gradientFill degree="90"><stop position="0"><color rgb="FFFF0000"/></stop><stop position="1"><color rgb="FF0000FF"/></stop></gradientFill></fill></dxf>""",
+
+        // 5 — column D: three claimed facets beside every kind of content §6 ignores with W2510.
+        """<dxf><font><b/><u val="double"/><vertAlign val="superscript"/><sz val="14"/><color rgb="FF002060"/><name val="Arial"/><family val="2"/><charset val="1"/><scheme val="minor"/></font><alignment horizontal="center"/><border><left style="thin"/><diagonal style="thin"/></border><protection locked="0"/></dxf>""",
+    ];
+
+    /// <summary>The <c>@numFmtId</c> column A's loud base style states, and its code.</summary>
+    internal const string BaseNumberFormatCode = "0.000";
+
+    /// <summary>
+    /// A <c>styles.xml</c> whose <c>cellXfs</c> entry 1 is loud in every group §6 composes over:
+    /// a font that is bold, italic, struck and double-underlined in green, a solid yellow fill,
+    /// four medium blue edges and a custom number format.
+    /// </summary>
+    /// <remarks>
+    /// Loud is the whole point. §6 step 3 has two halves — claimed facets replace and unclaimed
+    /// facets keep the base — and a default base makes the second half unfalsifiable: every
+    /// unclaimed facet would read as its schema default whether the composition consulted the base
+    /// or invented one. Entry 0 is left default so the same sheet also carries the ordinary case.
+    /// <c>CT_Stylesheet</c>'s sequence is numFmts, fonts, fills, borders, cellStyleXfs, cellXfs,
+    /// cellStyles, dxfs.
+    /// </remarks>
+    private static string DxfMergeStyles() => string.Create(
+        CultureInfo.InvariantCulture,
+        $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="{Main}"><numFmts count="1"><numFmt numFmtId="164" formatCode="{BaseNumberFormatCode}"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/><family val="2"/></font><font><b/><i/><strike/><u val="double"/><sz val="11"/><color rgb="FF008000"/><name val="Calibri"/><family val="2"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFFF00"/></patternFill></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="medium"><color rgb="FF0000FF"/></left><right style="medium"><color rgb="FF0000FF"/></right><top style="medium"><color rgb="FF0000FF"/></top><bottom style="medium"><color rgb="FF0000FF"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="164" fontId="1" fillId="2" borderId="1" xfId="0"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles><dxfs count="{MergeDxfs.Length}">{string.Concat(MergeDxfs)}</dxfs></styleSheet>""");
+
+    /// <summary>
+    /// <see cref="DxfMerge"/> — FS-04 §6, one column per thing the section decides.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>A</b> is the composition: three rules claim seven facets between them over a base
+    /// style loud in all eleven, so every facet of the composed cell is either a stated winner or a
+    /// stated base value. Their two blocks declare them in an order that is not priority order, so
+    /// a composition that walked document order would pick the wrong winner for all three contested
+    /// facets at once. <b>A2</b> is styled the same way and holds no value, which
+    /// <c>notContainsBlanks</c> does not match — the control that shows an unmatched cell keeps its
+    /// base whole.</para>
+    /// <para><b>B</b> is the <c>numFmt</c> facet over a cell whose base format is General: 1234.5
+    /// renders <c>1234.5</c> before the claim and <c>123450.00%</c> after it, which is a difference
+    /// no rounding or separator convention can produce by accident. <b>C</b> is the gradient dxf,
+    /// <b>D</b> the ignored content — each on its own cell so its warning count is exactly the
+    /// column's.</para>
+    /// </remarks>
+    private static byte[] BuildDxfMerge()
+    {
+        var xml = new StringBuilder();
+        xml.Append(SheetOpen("A1:D2"));
+        xml.Append("<sheetData>");
+        xml.Append(
+            """<row r="1"><c r="A1" s="1"><v>10</v></c><c r="B1"><v>1234.5</v></c><c r="C1"><v>1</v></c><c r="D1"><v>5</v></c></row>""");
+        xml.Append("""<row r="2"><c r="A2" s="1"/></row>""");
+        xml.Append("</sheetData>");
+
+        // Document order 3, 1, then 2 — so priority order and document order disagree on every
+        // pair, and the tie-break of §3 step 2 is never what decides a winner here.
+        xml.Append("""<conditionalFormatting sqref="A1:A2">""");
+        xml.Append("""<cfRule type="notContainsBlanks" dxfId="2" priority="3"/>""");
+        xml.Append("""<cfRule type="notContainsBlanks" dxfId="0" priority="1"/>""");
+        xml.Append("</conditionalFormatting>");
+        xml.Append("""<conditionalFormatting sqref="A1:A2">""");
+        xml.Append("""<cfRule type="notContainsBlanks" dxfId="1" priority="2"/>""");
+        xml.Append("</conditionalFormatting>");
+
+        xml.Append(
+            """<conditionalFormatting sqref="B1"><cfRule type="notContainsBlanks" dxfId="3" priority="10"/></conditionalFormatting>""");
+        xml.Append(
+            """<conditionalFormatting sqref="C1"><cfRule type="notContainsBlanks" dxfId="4" priority="20"/></conditionalFormatting>""");
+        xml.Append(
+            """<conditionalFormatting sqref="D1"><cfRule type="notContainsBlanks" dxfId="5" priority="30"/></conditionalFormatting>""");
+
+        xml.Append("</worksheet>");
+        return Package(DxfMergeSheet, xml.ToString(), DxfMergeStyles());
+    }
 
     /// <summary>
     /// The prologue every evaluation fixture's sheet shares: the root element and the three

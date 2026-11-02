@@ -38,6 +38,22 @@ internal sealed record CfRunResult(
     internal IReadOnlyList<(CfFacet Facet, int Priority)> ClaimedBy(string reference) =>
         [.. At(reference).Claims.Select(static claim => (claim.Facet, claim.Priority))];
 
+    /// <summary>
+    /// The cell's own values for FS-04 §6's eleven facets, before conditional formatting — its
+    /// style index selected by FS-01 §6.2's own rule rather than read off the cell's <c>@s</c>.
+    /// </summary>
+    internal CfCellFormat BaseAt(string reference)
+    {
+        CellRef at = A1.Parse(reference);
+        Row row = Sheet.Rows.Single(candidate => candidate.Index1 == at.Row1);
+        Cell cell = row.Cells.Single(candidate => candidate.Ref == at);
+        return CfComposition.Base(Styles, StyleTable.StyleIndexFor(cell, row, Sheet.Columns));
+    }
+
+    /// <summary>§6 step 3 for one cell: the claims of <see cref="At"/> over the base of <see cref="BaseAt"/>.</summary>
+    internal CfCellFormat ComposedAt(string reference, Rgba? colorScaleFill = null) =>
+        CfComposition.Compose(At(reference), BaseAt(reference), Styles, colorScaleFill);
+
     internal int Count(string code) =>
         Warnings.Count(warning => string.Equals(warning.Code, code, StringComparison.Ordinal));
 

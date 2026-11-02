@@ -97,6 +97,15 @@ internal static class CfFixtureNames
     /// </remarks>
     internal static DateOnly TimePeriodReference { get; } = new(2024, 1, 17);
 
+    /// <summary>
+    /// FS-04 §6 — facet values, composition over a loud base style, the <c>numFmt</c> facet, a
+    /// gradient dxf (W2511) and dxf content outside the eleven facets (W2510).
+    /// </summary>
+    internal const string DxfMerge = "CF/dxf-merge";
+
+    /// <summary>The sheet <see cref="DxfMerge"/> declares.</summary>
+    internal const string DxfMergeSheet = "Dxf";
+
     /// <summary>Every fixture FS-04's evaluation front asserts against.</summary>
     internal static IReadOnlyList<string> All =>
     [
@@ -110,5 +119,6 @@ internal static class CfFixtureNames
         CellIsCellRef,
         CellIsMixedTypes,
         TimePeriod,
+        DxfMerge,
     ];
 }
