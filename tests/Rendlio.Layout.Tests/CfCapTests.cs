@@ -63,7 +63,7 @@ public sealed class CfCapTests
     [Fact]
     public void A_rule_cut_mid_sheet_keeps_the_occurrence_its_type_already_earned()
     {
-        // The half §8 states no cadence for, and FS-04 Open 28 records: a rule the evaluation
+        // The half §8 states no cadence for, and FS-04 Open 29 records: a rule the evaluation
         // counter cuts has already been reported by its type, truthfully — it ran for the cells
         // before the breach. So it carries both entries, and the report says what happened rather
         // than choosing one of the two facts. Three rendered and two skipped over the same three

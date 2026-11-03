@@ -109,14 +109,14 @@ question: §8's cap is Rendlio's own resource limit, stated by the FS, and its s
   `warning` to `CfWarnings.LimitExceeded`. For a generated fixture the declaration *is* the
   fixture, so nothing in it is left as a literal a later retune could falsify in silence.
 
-## Exit code — FS-04 Open 28
+## Exit code — FS-04 Open 29
 
 §8's sentence ends "exit code ≥ 2". This run exits **1**, and that is a recorded conflict rather
 than a defect in the implementation: FS-09 §4 is normative that **severity is not an input to the
 ladder**, so a W2512 at `error` reaches `warnings` / 1, and exit 2 needs an `unsupported`
 occurrence where §8 says `skipped`. FS-09 §4 also settles the general case against the module ("no
 module exempts its own code from this"), so FS-04 cannot raise its own exit. The row is FS-04
-**Open 28**, and `A_capped_run_gets_the_verdict_FS_09s_ladder_gives_it` pins what the ladder returns
+**Open 29**, and `A_capped_run_gets_the_verdict_FS_09s_ladder_gives_it` pins what the ladder returns
 today for all three cap fixtures — so settling the row reddens that test rather than letting this
 README, the row and the code drift apart. Measured: making §8's status `unsupported` fails it, and
 so does changing what FS-09 §4's ladder maps `warnings` to.

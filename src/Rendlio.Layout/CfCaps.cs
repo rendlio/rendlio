@@ -244,7 +244,7 @@ internal sealed class CfCaps
     /// rule-level row of FS-04 uses, and <see cref="ReportBuilder"/> aggregates by
     /// <c>(id, status)</c> — so the entry's <c>count</c> is the number of rules that did not run,
     /// which is the number a reader wants, and 65 536 of them is still one entry with twenty
-    /// locations. <b>FS-04 Open 28</b> records what §8 leaves unsaid here, including the one case
+    /// locations. <b>FS-04 Open 29</b> records what §8 leaves unsaid here, including the one case
     /// this cadence does not settle: a rule the third cap cuts <em>mid-sheet</em> has already been
     /// reported by its own type, so it carries that occurrence as well as this one — truthfully, it
     /// ran for the cells before the breach and not for the cells after.</para>
