@@ -237,8 +237,16 @@ public sealed class CfCfvoRefusalTests
         // and the one that took the slot is `approximated` — FS-04 §5.9's banding, since both specs
         // carry §1's classic `Gradient`. A refusal that had swallowed the second rule would leave
         // only the first entry here, which is exactly the silent suppression this test is about.
-        Occurrences(report, Features.F_CF_DataBar).Select(static entry => entry.Status)
-            .ShouldBe([FeatureStatus.Approximated, FeatureStatus.Unsupported], ignoreOrder: true);
+        //
+        // The COUNTS carry the other half, and they are not decoration: entries aggregate by
+        // (id, status), so a refused rule reported `approximated` as well — which is what §3's
+        // collection pass does if it reports a visual rule before §4's refusal is known — moves this
+        // 1 to a 2 and changes no status. One rule owes the report one answer.
+        Occurrences(report, Features.F_CF_DataBar)
+            .Select(static entry => (entry.Status, entry.Count))
+            .ShouldBe(
+                [(FeatureStatus.Approximated, 1), (FeatureStatus.Unsupported, 1)],
+                ignoreOrder: true);
 
         CfResolvedFacets resolved = evaluator.Evaluate(A1.Parse("B2"));
         resolved.Matched.Select(static rule => rule.Priority).ShouldBe([2]);
