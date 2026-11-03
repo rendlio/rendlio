@@ -286,6 +286,7 @@ public sealed class PriorityStopFixtureTests
         // moves it, and a formula over Rules.Count would move with it.
         run.Feature(Features.F_CF_Dxf, FeatureStatus.Rendered).Count.ShouldBe(11);
         run.HasFeature(Features.F_CF_Dxf, FeatureStatus.Approximated).ShouldBeFalse();
+
         // Once per RULE, so two — the sheet's two dataBars — and not once per cell they cover, nor
         // once for the one that took a cell's slot. §3 step 5's "later rules of the same kind are
         // ignored for C" is a statement about a cell; both rules are in the file and both describe a
