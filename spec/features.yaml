@@ -236,13 +236,13 @@ features:
   - { id: F-LIC-api-license-objects,    area: LIC, title: "RendlioLicense factories incl. Community()",       milestone: M4, fs: FS-14 }
   - { id: F-LIC-cli-license-cmds,       area: LIC, title: "license info/validate commands",                   milestone: M2, fs: FS-10 }
   - { id: F-LIC-community-embedded,     area: LIC, title: "embedded generic community licence resource",      milestone: M4, fs: FS-15 }
-  - { id: F-LIC-discovery,              area: LIC, title: "flag/env/file discovery order",                    milestone: M1, fs: FS-15 }
-  - { id: F-LIC-enterprise-affiliates,  area: LIC, title: "affiliates claim validation + display",            milestone: M1, fs: FS-15 }
-  - { id: F-LIC-jws-verify,             area: LIC, title: "ES256 compact-JWS licence verification",           milestone: M1, fs: FS-15, fixtures: [LIC/valid-professional, LIC/bad-signature, LIC/tampered-payload, LIC/alg-substitution] }
+  - { id: F-LIC-discovery,              area: LIC, title: "flag/env/file discovery order",                    milestone: M1, fs: FS-15, fixtures: [LIC/env-raw-jws, LIC/env-path, LIC/discovered-invalid-file] }
+  - { id: F-LIC-enterprise-affiliates,  area: LIC, title: "affiliates claim validation + display",            milestone: M1, fs: FS-15, fixtures: [LIC/enterprise-affiliates, LIC/affiliates-on-professional] }
+  - { id: F-LIC-jws-verify,             area: LIC, title: "ES256 compact-JWS licence verification",           milestone: M1, fs: FS-15, fixtures: [LIC/valid-professional, LIC/bad-signature, LIC/tampered-payload, LIC/alg-substitution, LIC/aud-suite, LIC/aud-unknown] }
   - { id: F-LIC-key-table,              area: LIC, title: "embedded key table, rotation + compromise handling", milestone: M1, fs: FS-15, fixtures: [LIC/valid-professional, LIC/unknown-kid] }
   - { id: F-LIC-license-info,           area: LIC, title: "license info command",                           milestone: M1, fs: FS-15 }
-  - { id: F-LIC-release-date-rule,      area: LIC, title: "perpetual-fallback maintenance validation",        milestone: M1, fs: FS-15 }
-  - { id: F-LIC-trial-expiry,           area: LIC, title: "30-day trial rule on system UTC",                  milestone: M1, fs: FS-15 }
+  - { id: F-LIC-release-date-rule,      area: LIC, title: "perpetual-fallback maintenance validation",        milestone: M1, fs: FS-15, fixtures: [LIC/expired-maintenance, LIC/valid-professional] }
+  - { id: F-LIC-trial-expiry,           area: LIC, title: "30-day trial rule on system UTC",                  milestone: M1, fs: FS-15, fixtures: [LIC/trial-active, LIC/trial-expired] }
   - { id: F-LIC-watermark,              area: LIC, title: "evaluation watermark path emission",               milestone: M1, fs: FS-15 }
 
   # --- SEC (FS-12, FS-14) ---

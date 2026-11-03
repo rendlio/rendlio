@@ -58,6 +58,12 @@ internal sealed class CompatReport
     /// <param name="path">The <c>--report</c> path the invocation was given.</param>
     /// <param name="run">The invocation's outcome.</param>
     /// <param name="expectedMode">The verb — <c>convert</c> or <c>diagnose</c>.</param>
+    /// <param name="licensedRun">
+    /// Whether this run had a licence, which suspends assertion 5. Only
+    /// <c>PLAY_STUB_EXIT=0</c> ("simulate a licensed clean run", CONFORMANCE.md §3) ever sets it:
+    /// the playground is licence-less by design (FS-16 §1), so on every other row a convert that
+    /// produced a document owes a <c>W9001</c>.
+    /// </param>
     /// <returns>The parsed report.</returns>
     internal static CompatReport ReadAndAssertStandingAssertions(
         string path,

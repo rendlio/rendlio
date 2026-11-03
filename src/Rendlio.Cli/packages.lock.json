@@ -31,6 +31,7 @@
           "Rendlio.Charts": "[1.0.0, )",
           "Rendlio.Ir": "[1.0.0, )",
           "Rendlio.Layout": "[1.0.0, )",
+          "Rendlio.Licensing": "[1.0.0, )",
           "Rendlio.Model": "[1.0.0, )",
           "Rendlio.NumberFormats": "[1.0.0, )",
           "Rendlio.Ooxml": "[1.0.0, )",
@@ -56,7 +57,10 @@
         }
       },
       "rendlio.licensing": {
-        "type": "Project"
+        "type": "Project",
+        "dependencies": {
+          "Rendlio.Report": "[1.0.0, )"
+        }
       },
       "rendlio.model": {
         "type": "Project"
