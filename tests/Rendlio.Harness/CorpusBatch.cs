@@ -90,7 +90,7 @@ internal static class CorpusBatch
     internal static IReadOnlyList<CorpusBatchEntry> All { get; } = Build();
 
     /// <summary>
-    /// The FS-13 §4.1 smoke set over the whole public mirror — thirty files, at least one per
+    /// The FS-13 §4.1 smoke set over the whole public mirror — thirty-one files, at least one per
     /// feature area a corpus file can carry, every one size class S.
     /// </summary>
     /// <remarks>
@@ -98,9 +98,17 @@ internal static class CorpusBatch
     /// <c>PNG</c> name properties of the render rather than of any input, and <c>LIC</c> and
     /// <c>SEC</c> name engine options and runtime guards. §4.1's "one per feature area minimum" is
     /// met for the nine areas a workbook can select.</para>
-    /// <para>Twelve rows are real-world files from the Apache POI batch and eighteen are this
+    /// <para>Thirteen rows are real-world files from the Apache POI batch and eighteen are this
     /// batch's own. A smoke set drawn only from files we authored would never notice a regression
     /// on a shape we did not think to write.</para>
+    /// <para><strong>The <c>Area</c> a row claims is a claim about the file's tags, not about its
+    /// name.</strong> <c>PUB-0291</c> was picked for <c>IMG</c> off <c>picture-and-shape-same-size</c>
+    /// and carries no <c>F-IMG-*</c> id at all — its image-adjacent tags are <c>F-PDF-images</c> and
+    /// <c>F-SEC-image-guard</c>, two of the areas no workbook can select. That is the first batch's
+    /// own rule ("tags were not guessed from file names") broken in the curation rather than in the
+    /// tagging, and <c>CorpusSmokeSetTests.Every_smoke_pick_covers_the_area_it_claims</c> is what
+    /// now stops it. The row is relabelled to the area it actually carries, and <c>IMG</c>'s cover
+    /// is a real-world file that carries <c>F-IMG-metafile</c>.</para>
     /// </remarks>
     internal static IReadOnlyList<CorpusSmokePick> SmokeSet { get; } =
     [
@@ -115,8 +123,9 @@ internal static class CorpusBatch
         new("PUB-0151", "CF", "conditional formats over number formats, 8.2 KB"),
         new("PUB-0237", "CHT", "a real chart: line, markers, both axes, legend — 10.1 KB"),
         new("PUB-0030", "TXT", "zh-CN, 51 tags in 11 KB — the densest small file in the mirror"),
-        new("PUB-0291", "IMG", "es-ES picture and shape at the same size, 13.2 KB"),
+        new("PUB-0291", "LAY", "es-ES, 12 LAY tags in 13.2 KB, and the set's only non-chart worksheet drawing"),
         new("PUB-0297", "TXT", "ar-SA right-to-left, 14.5 KB — the widest text path a smoke run reaches"),
+        new("PUB-0029", "IMG", "the only real-world image cover available: F-IMG-metafile, 51 tags in 24.5 KB"),
 
         // --- This batch: the constructs the gap closure added, and the flagging population. ---
         new("PUB-0329", "CF", "the eight under-covered CF families at their first spelling"),
