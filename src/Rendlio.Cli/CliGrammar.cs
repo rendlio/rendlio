@@ -79,6 +79,19 @@ public static class CliGrammar
     /// </summary>
     public const string UseSystemFontsOption = "--use-system-fonts";
 
+    /// <summary>
+    /// FS-10 §2's <c>--recalculate</c> — the one row whose <em>value</em> decides whether this
+    /// build can serve the invocation at all (FS-11 §3.8, FS-12 §16.3).
+    /// </summary>
+    /// <remarks>
+    /// Named here rather than left as a literal in the two files that refuse it, so the refusal and
+    /// the option table cannot come to spell it differently. <c>SandboxPolicy</c>'s deny-list keeps
+    /// its own spelling deliberately — <c>Rendlio.Ooxml</c> cannot see this type, and FS-12 §16 is
+    /// engine-level so its table may not depend on a CLI one — and the two are held against each
+    /// other by test instead.
+    /// </remarks>
+    public const string RecalculateOption = "--recalculate";
+
     /// <summary>FS-10 §3's <c>--json</c> variant of <c>version</c>. §3 owns it; §2 does not.</summary>
     public const string JsonOption = "--json";
 
@@ -201,7 +214,7 @@ public static class CliGrammar
         },
         new()
         {
-            Name = "--recalculate",
+            Name = RecalculateOption,
             Value = OptionValue.Choice,
             Choices = ["off", SandboxPolicy.StrictV1],
             Default = "off",

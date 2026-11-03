@@ -1,6 +1,8 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Rendlio.Engine;
+using Rendlio.NumberFormats;
+using Rendlio.Report;
 
 namespace Rendlio.Cli;
 
@@ -21,11 +23,22 @@ namespace Rendlio.Cli;
 /// </para>
 /// <para>
 /// <b>Which rows this reads, and why the rest stay at their defaults.</b> The FS-10 §2 table is
-/// implemented by three fronts, one concern each. This one owns format and selection —
-/// <c>--format</c>, <c>--pages</c>, <c>--sheets</c>, <c>--dpi</c>, <c>--png-pattern</c> and
-/// <c>--title</c> — and reads exactly those. Every other row is left at
-/// <see cref="ConvertOptions"/>' default, which is what the FS-10 §7.1 echo then reports: not a
-/// lie, but not yet that run's own value either, and the front that lands each row wires it here.
+/// implemented by three fronts, one concern each, and two of them have landed here: format and
+/// selection — <c>--format</c>, <c>--pages</c>, <c>--sheets</c>, <c>--dpi</c>,
+/// <c>--png-pattern</c> and <c>--title</c> — and font, culture and recalculation —
+/// <c>--culture</c>, <c>--fonts-dir</c>, <c>--use-system-fonts</c>, <c>--recalculate</c> and
+/// <c>--reference-date</c>. Rows are read in §2's own table order, which is the order those two
+/// groups are written in above. Every other row is left at <see cref="ConvertOptions"/>' default,
+/// which is what the FS-10 §7.1 echo then reports: not a lie, but not yet that run's own value
+/// either, and the front that lands each row wires it here.
+/// </para>
+/// <para>
+/// <b>Two of the values are the host's, not argv's.</b> <c>--reference-date</c>'s default is FS-10
+/// §2's "today UTC" and <c>RENDLIO_SANDBOX</c> is FS-12 §16's mode, and both are ambient state
+/// FS-00 §3 R4 keeps out of the engine — so they arrive on <see cref="CliHost"/> as values and are
+/// carried into the options here rather than read. That is also what makes the §7.1 echo's
+/// <c>referenceDate</c> a date rather than a null for a run that never named one: §7.1 calls a null
+/// in a completed conversion's report a defect, because that run certainly used a reference date.
 /// </para>
 /// <para>
 /// <b>An option passed twice is validated twice.</b> FS-10 OPEN-5 has not settled what a repeated
@@ -35,6 +48,8 @@ namespace Rendlio.Cli;
 /// §10.1 refuses whichever occurrence a later ruling picks. Which of two <em>admissible</em>
 /// occurrences is used is <see cref="ParsedCommandLine.ValueOf"/>'s last-occurrence convenience,
 /// and OPEN-5 notes that whichever way it settles it is visible in the §7.1 echo.
+/// <c>--fonts-dir</c> is the one row §2 marks repeatable, so it is the one row that keeps them all
+/// (<see cref="TryReadDirectories"/>).
 /// </para>
 /// <para>
 /// <b>What it cannot decide, and does not pretend to.</b> Two of FS-10 §2's rules are functions of
@@ -57,16 +72,23 @@ public static class ConvertOptionsReader
     public const string PageToken = "{page}";
 
     // The §2 spellings, once. Every one is also a row of CliGrammar.ConvertOptionTable — which
-    // CliGrammarContractTests holds against FS-10 §2 itself — and ConvertOptionsReaderTests checks
-    // these six against that table, because a row renamed on one side would leave this one reading
+    // CliGrammarContractTests holds against FS-10 §2 itself — and both fronts' tests check their
+    // own rows against that table, because a row renamed on one side would leave this one reading
     // a flag the parser no longer knows: ValueOf of an absent option is null, and null is "at its
-    // default", so the option would silently stop being read.
+    // default", so the option would silently stop being read. Four of the font/culture/recalc
+    // spellings already have a constant on CliGrammar — three because FS-10 §3 reuses them, one
+    // because two files refuse it — and those are aliases, not second spellings.
     private const string FormatOption = "--format";
     private const string PagesOption = "--pages";
     private const string SheetsOption = "--sheets";
     private const string DpiOption = "--dpi";
     private const string PngPatternOption = "--png-pattern";
     private const string TitleOption = "--title";
+    private const string CultureOption = CliGrammar.CultureOption;
+    private const string FontsDirOption = CliGrammar.FontsDirOption;
+    private const string UseSystemFontsOption = CliGrammar.UseSystemFontsOption;
+    private const string RecalculateOption = CliGrammar.RecalculateOption;
+    private const string ReferenceDateOption = "--reference-date";
 
     /// <summary>Reads one occurrence of an option's value.</summary>
     /// <typeparam name="T">What the row means once read.</typeparam>
@@ -83,10 +105,14 @@ public static class ConvertOptionsReader
     /// Reads the FS-10 §2 rows this front owns off a parsed command line.
     /// </summary>
     /// <param name="commandLine">A command line that already matched the grammar.</param>
+    /// <param name="host">
+    /// What the run reads from outside its arguments — today's UTC date, which FS-10 §2 makes
+    /// <c>--reference-date</c>'s default, and the FS-12 §16 policy §7.1 echoes as <c>sandbox</c>.
+    /// </param>
     /// <param name="options">The run's effective options, when every value was admissible.</param>
     /// <param name="error">The first refusal, when one was not.</param>
     /// <returns>Whether every value the command line carried is one FS-10 §2 admits.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="commandLine"/> is null.</exception>
+    /// <exception cref="ArgumentNullException">Either of the first two arguments is null.</exception>
     /// <remarks>
     /// The <em>first</em> refusal and not all of them: FS-10 §4's exit-3 row asks for "exactly what
     /// and the remedy", and a user who mistyped two flags fixes them one run at a time either way.
@@ -95,10 +121,12 @@ public static class ConvertOptionsReader
     /// </remarks>
     public static bool TryRead(
         ParsedCommandLine commandLine,
+        CliHost host,
         [NotNullWhen(true)] out ConvertOptions? options,
         [NotNullWhen(false)] out UsageError? error)
     {
         ArgumentNullException.ThrowIfNull(commandLine);
+        ArgumentNullException.ThrowIfNull(host);
 
         options = null;
 
@@ -107,12 +135,19 @@ public static class ConvertOptionsReader
         IReadOnlyList<string>? sheets = null;
         int dpi = ConvertOptions.DefaultDpi;
         string pngPattern = ConvertOptions.DefaultPngPattern;
+        string culture = ConvertOptions.DefaultCulture;
+        RecalcMode recalculate = RecalcMode.Off;
+        DateOnly referenceDate = host.Today;
 
         if (!TryReadRow(commandLine, FormatOption, ReadFormat, ref format, out error)
             || !TryReadRow(commandLine, PagesOption, ReadPages, ref pages, out error)
             || !TryReadRow(commandLine, SheetsOption, ReadSheets, ref sheets, out error)
             || !TryReadRow(commandLine, DpiOption, ReadDpi, ref dpi, out error)
-            || !TryReadRow(commandLine, PngPatternOption, ReadPngPattern, ref pngPattern, out error))
+            || !TryReadRow(commandLine, PngPatternOption, ReadPngPattern, ref pngPattern, out error)
+            || !TryReadRow(commandLine, CultureOption, ReadCulture, ref culture, out error)
+            || !TryReadDirectories(commandLine, out IReadOnlyList<string>? fontsDirs, out error)
+            || !TryReadRow(commandLine, RecalculateOption, ReadRecalculate, ref recalculate, out error)
+            || !TryReadRow(commandLine, ReferenceDateOption, ReadReferenceDate, ref referenceDate, out error))
         {
             return false;
         }
@@ -136,6 +171,16 @@ public static class ConvertOptionsReader
             // fallback is the emitter's, and FS-10 §7.1's row for this option says why it may not
             // be resolved here.
             Title = commandLine.ValueOf(TitleOption),
+            Culture = culture,
+            FontsDirs = fontsDirs,
+
+            // A flag: present or absent, never a value, so there is nothing to validate and
+            // OPEN-5's repeat question cannot arise. FS-06 §1 step 2's default is off, which is
+            // what an absent flag leaves it at.
+            UseSystemFonts = commandLine.Has(UseSystemFontsOption),
+            Recalculate = recalculate,
+            ReferenceDate = referenceDate,
+            Sandbox = host.Sandbox.IsEnabled,
         };
 
         error = null;
@@ -251,6 +296,35 @@ public static class ConvertOptionsReader
     }
 
     /// <summary>
+    /// FS-10 §2's <c>--culture</c> row, which §3 gives <c>diagnose</c> as well.
+    /// </summary>
+    /// <param name="command">The command being refused, so the usage block lists its own table.</param>
+    /// <param name="commandLine">A command line that already matched the grammar.</param>
+    /// <returns>The refusal, or <see langword="null"/> when every occurrence is admissible.</returns>
+    /// <exception cref="ArgumentNullException">Either argument is null.</exception>
+    /// <remarks>
+    /// Separate from <see cref="TryRead"/> because <c>diagnose</c> has no <see cref="ConvertOptions"/>
+    /// of this front's to build — FS-10 §3 gives it two rows and this is one of them — and because
+    /// one row validated two ways would be two answers to "is this tag accepted". Both callers reach
+    /// the same <see cref="ReadCulture"/> and compose the same message.
+    /// </remarks>
+    public static UsageError? ForCulture(string command, ParsedCommandLine commandLine)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        ArgumentNullException.ThrowIfNull(commandLine);
+
+        foreach (string typed in Values(commandLine, CultureOption))
+        {
+            if (!ReadCulture(typed, out _, out string? why))
+            {
+                return Inadmissible(command, CultureOption, typed, why);
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// Reads every occurrence of one option, refusing on the first value FS-10 §2 does not admit
     /// and keeping the last one it does.
     /// </summary>
@@ -268,25 +342,68 @@ public static class ConvertOptionsReader
         ref T value,
         [NotNullWhen(false)] out UsageError? error)
     {
-        foreach (ParsedOption occurrence in commandLine.Options)
+        foreach (string typed in Values(commandLine, option))
         {
-            if (!string.Equals(occurrence.Option.Name, option, StringComparison.Ordinal)
-                || occurrence.Value is not string typed)
-            {
-                continue;
-            }
-
             if (!read(typed, out T parsed, out string? why))
             {
-                error = new UsageError(
-                    $"'{option} {typed}' is not accepted: {why}",
-                    CliGrammar.Convert);
+                error = Inadmissible(CliGrammar.Convert, option, typed, why);
                 return false;
             }
 
             value = parsed;
         }
 
+        error = null;
+        return true;
+    }
+
+    /// <summary>
+    /// FS-10 §2's one repeatable row: every <c>--fonts-dir</c>, in the order it was typed.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Order is the whole content of this row — FS-06 §1 step 1 scans the directories in the order
+    /// it is given them and the first hit wins — so unlike every other row here the occurrences are
+    /// kept rather than collapsed, and FS-10 OPEN-5 does not reach it: §2 marks this row repeatable
+    /// outright.
+    /// </para>
+    /// <para>
+    /// <b>A directory that is not there is accepted, and that is FS-06's ruling rather than a gap.</b>
+    /// <c>FontResolverOptions.FontDirectories</c> states it: a directory that does not exist
+    /// contributes nothing to step 1, and the substitutions that follow are reported under FS-06
+    /// §3's own W5xxx codes — so nothing is silently approximated (FS-00 §3 R2) and there is no
+    /// unstated rule here to infer one from. The empty string is the one value refused, because it
+    /// names no directory at all and §7.1 would echo it as one this run scanned.
+    /// </para>
+    /// <para>
+    /// No path is expanded, normalised or rooted either. <c>~</c> is the shell's to expand and
+    /// arrives already expanded when a shell was involved; expanding it here would be a rule no FS
+    /// states, and it is exactly the kind of path handling that reads differently on this project's
+    /// two gated platforms (<c>docs/DEVELOPMENT.md</c> §6 row 2).
+    /// </para>
+    /// </remarks>
+    private static bool TryReadDirectories(
+        ParsedCommandLine commandLine,
+        [NotNullWhen(true)] out IReadOnlyList<string>? directories,
+        [NotNullWhen(false)] out UsageError? error)
+    {
+        List<string> found = [];
+
+        foreach (string typed in Values(commandLine, FontsDirOption))
+        {
+            if (typed.Length == 0)
+            {
+                directories = null;
+                error = new UsageError(
+                    $"option '{FontsDirOption}' needs a directory path, not an empty value",
+                    CliGrammar.Convert);
+                return false;
+            }
+
+            found.Add(typed);
+        }
+
+        directories = found;
         error = null;
         return true;
     }
@@ -410,6 +527,116 @@ public static class ConvertOptionsReader
     /// is the branch that ships: refusing writes nothing, and a second PNG on a stream already
     /// carrying the first cannot be taken back.
     /// </remarks>
+    /// <summary>
+    /// FS-10 §2's <c>--culture</c>: a BCP-47 tag the FS-02 §15.4 snapshot carries.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The accepted set is that snapshot and not whatever the host's ICU build happens to know.
+    /// FS-02 §1 forbids the engine to read OS/ICU culture data at run time, so a tag outside §15.4
+    /// has no <c>CultureSpec</c> for any part of this product to render with, and which tags an ICU
+    /// build recognises differs between the two platforms this repo gates on
+    /// (<c>docs/DEVELOPMENT.md</c> §6 row 3) — a validation that asked it would accept a command
+    /// line here and refuse it in CI.
+    /// </para>
+    /// <para>
+    /// <b>Refusing rather than falling back is FS-02 OPEN-26's documented fallback</b>, not a rule
+    /// invented here. §15 rule 3 sends an unknown <em>section</em> LCID to the engine culture, and
+    /// that remedy has nothing to say when the engine culture is itself the tag with no row; the
+    /// alternatives are a silent fall back to <c>en-US</c>, which FS-00 §3 R2 forbids, and a new
+    /// warning code, which FS-02's table does not have and this front may not mint.
+    /// </para>
+    /// </remarks>
+    private static bool ReadCulture(string value, out string culture, [NotNullWhen(false)] out string? why)
+    {
+        culture = ConvertOptions.DefaultCulture;
+
+        if (value.Length == 0)
+        {
+            // Named on its own, because the general message below would print the whole accepted
+            // set for a value that is obviously a quoting accident. §7.1 would echo it as the
+            // culture the run used, which is the reason it cannot simply be ignored.
+            why = "a BCP-47 tag cannot be empty";
+            return false;
+        }
+
+        if (!EngineCultures.IsSupported(value))
+        {
+            why = "the engine cultures are " + string.Join(", ", EngineCultures.SupportedTags)
+                + ", matched exactly and case-sensitively (FS-02 §15.4)";
+            return false;
+        }
+
+        culture = value;
+        why = null;
+        return true;
+    }
+
+    /// <summary>
+    /// FS-11 §3.8's <c>--recalculate</c>: "accepts exactly <c>off</c> and <c>strict-v1</c>; any
+    /// other value is a usage error, exit 3".
+    /// </summary>
+    /// <remarks>
+    /// The two tokens come from <see cref="RecalcMode"/> rather than being typed here, which is
+    /// what keeps the option's spelling and the FS-09 report schema's the same string while the two
+    /// stay separately owned: <c>SandboxPolicy.StrictV1</c> deliberately does not derive from this
+    /// enum, so that a schema revision cannot move which option value a sandbox refuses, and this
+    /// front's tests hold the three spellings against each other rather than against one of them.
+    /// Ordinal, so <c>OFF</c> is refused: §3.8 spells two tokens and no case-folding rule.
+    /// </remarks>
+    private static bool ReadRecalculate(
+        string value,
+        out RecalcMode mode,
+        [NotNullWhen(false)] out string? why)
+    {
+        foreach (RecalcMode candidate in Enum.GetValues<RecalcMode>())
+        {
+            if (string.Equals(value, candidate.ToToken(), StringComparison.Ordinal))
+            {
+                mode = candidate;
+                why = null;
+                return true;
+            }
+        }
+
+        mode = RecalcMode.Off;
+        why = "the modes are "
+            + string.Join(
+                ", ",
+                Enum.GetValues<RecalcMode>().Select(static candidate => $"'{candidate.ToToken()}'"));
+        return false;
+    }
+
+    /// <summary>
+    /// FS-10 §2's <c>--reference-date</c>: an ISO date, in the <c>yyyy-MM-dd</c> form §7.1 echoes.
+    /// </summary>
+    /// <remarks>
+    /// Exact, invariant, no styles, and the same format constant the echo formats with — a value
+    /// the CLI parsed one way and the report printed another would be two answers to "which day was
+    /// this run anchored to", and that date is what FS-04's <c>timePeriod</c> rules are evaluated
+    /// against.
+    /// </remarks>
+    private static bool ReadReferenceDate(
+        string value,
+        out DateOnly date,
+        [NotNullWhen(false)] out string? why)
+    {
+        if (DateOnly.TryParseExact(
+                value,
+                RendlioBuild.ReleaseDateFormat,
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.None,
+                out date))
+        {
+            why = null;
+            return true;
+        }
+
+        date = default;
+        why = "an ISO date is written yyyy-mm-dd, four digits then two then two";
+        return false;
+    }
+
     private static UsageError? StdoutRefusal(ParsedCommandLine commandLine, OutputFormat format)
     {
         if (format != OutputFormat.Png
@@ -427,4 +654,25 @@ public static class ConvertOptionsReader
             + "per page. Give a path to write the pages into",
             CliGrammar.Convert);
     }
+
+    /// <summary>
+    /// The value of every occurrence of one option, in the order it was typed.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="ParsedOption.Value"/> is null only for a row whose <see cref="CliOption.Value"/>
+    /// is <see cref="OptionValue.None"/>, and none of the rows read through this is one — the
+    /// parser refuses a value-taking option with no value before a
+    /// <see cref="ParsedCommandLine"/> exists. Filtering rather than asserting is what keeps the
+    /// callers free of a null-forgiving operator, and it is the idiom
+    /// <see cref="FontsCommand"/> already reads the same row with.
+    /// </remarks>
+    private static IEnumerable<string> Values(ParsedCommandLine commandLine, string option) =>
+        commandLine.Options
+            .Where(occurrence => string.Equals(occurrence.Option.Name, option, StringComparison.Ordinal))
+            .Select(static occurrence => occurrence.Value)
+            .OfType<string>();
+
+    /// <summary>The refusal one inadmissible value earns — FS-10 §4's "exactly what and the remedy".</summary>
+    private static UsageError Inadmissible(string command, string option, string typed, string why) =>
+        new($"'{option} {typed}' is not accepted: {why}", command);
 }
