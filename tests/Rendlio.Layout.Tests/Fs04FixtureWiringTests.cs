@@ -631,7 +631,7 @@ public sealed class Fs04FixtureWiringTests
     }
 
     [Fact]
-    public void FS_04s_open_decision_28_records_what_section_8_leaves_unsaid_and_the_FS_09_conflict()
+    public void FS_04s_open_decision_for_section_8s_cadences_and_the_FS_09_conflict_records_them()
     {
         // §8 states one sentence of consequence and leaves two cadences and one cross-module
         // conflict inside it. The cadences are documented fallbacks, which is what this row makes
@@ -640,7 +640,13 @@ public sealed class Fs04FixtureWiringTests
         // severity is not an input and that no module exempts its own code, so a W2512 at `error`
         // beside `skipped` occurrences reaches exit 1. A row that quietly disappeared would leave
         // CfCaps answering an open question in silence and the two documents drifting apart.
-        string row = OpenRow(28);
+        //
+        // Found by the marker its own text carries rather than by its number, for the reason
+        // §5.2's and §5.5's rows give — and this row has the scar already: a sibling reaching `main`
+        // first renumbered it 26 → 28 mid-branch, and an assertion addressing a row BY id reads
+        // whichever question took the old number.
+        int number = OpenRowNumberNaming("CfCaps.Trip");
+        string row = OpenRow(number);
 
         row.ShouldContain("FS-09 §4", Case.Sensitive);
         row.ShouldContain("CfCaps", Case.Sensitive);
@@ -649,6 +655,37 @@ public sealed class Fs04FixtureWiringTests
         {
             row.ShouldContain(fixture, Case.Sensitive);
         }
+
+        // One row, not two — two branches off one base both choose the same id and git merges the
+        // pair with no conflict.
+        LayoutRepoPaths.Doc(Fs04).Split('\n')
+            .Count(line => line.StartsWith($"| {number} |", StringComparison.Ordinal))
+            .ShouldBe(1);
+    }
+
+    [Fact]
+    public void The_cap_rows_number_is_the_one_every_document_citing_it_prints()
+    {
+        // The row above pins the row; this pins its aftermath, which is the half a renumber
+        // misses. §8's bullet cites the row twice — once in its heading, and once in the sentence
+        // that tells a reader where §8's two unstated cadences and its conflict with FS-09 §4 are
+        // recorded. The replay that moved this row 26 → 28 renumbered the heading and left the
+        // body naming §5.5's rank-less-`top10` question instead, which is a normative
+        // cross-reference pointing a reader at somebody else's row. Nothing read that sentence, so
+        // the whole suite stayed green with it in. Each number below is read out of the thing that
+        // prints it, so a complete renumber passes and a half-finished one reddens.
+        int inFs = OpenRowNumberNaming("CfCaps.Trip");
+        string readme = File.ReadAllText(
+            Path.Combine(LayoutRepoPaths.Fixture(CfCapFixtures.CapRules), "README.md"));
+
+        CitedNumber(LayoutRepoPaths.Doc(Fs04), "**Cadence of the report — Open ")
+            .ShouldBe(inFs, "§8's bullet heads the cadence it states nowhere else with the row recording it");
+        CitedNumber(LayoutRepoPaths.Doc(Fs04), "§8 states neither cadence, and Open ")
+            .ShouldBe(inFs, "§8's bullet sends a reader to the row that records both cadences");
+        CitedNumber(readme, "## Exit code — FS-04 Open ")
+            .ShouldBe(inFs, "the fixture README heads its exit-code section with the row");
+        CitedNumber(readme, "**Open ")
+            .ShouldBe(inFs, "the fixture README names the row this run's exit code waits on");
     }
 
     [Fact]
