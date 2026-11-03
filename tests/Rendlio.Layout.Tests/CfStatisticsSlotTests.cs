@@ -31,12 +31,43 @@ public sealed class CfStatisticsSlotTests
     }
 
     [Fact]
-    public void Evaluating_every_cell_of_the_sheet_forces_no_slot()
+    public void Evaluating_every_cell_forces_only_the_slots_a_landed_section_reads()
     {
-        // §4's "only when a matcher needs it". None of the matchers this front has landed reads a
-        // statistic — §5.3's four are per-cell predicates and §5.8–§5.10's is "the value is a
-        // number" — so a full sweep of the sheet must leave every slot cold. A slot forced here
-        // would be a walk of the sheet per rule that nothing asked for.
+        // §4's "only when a matcher needs it", now that one section does. No MATCHER reads a
+        // statistic — §5.3's four are per-cell predicates and §5.8–§5.10's is "the value is a number"
+        // — but §5.9's first sentence is "resolve barMin, barMax per §4", and §7's pipeline resolves
+        // them inside `bar ??= BuildBar(rule, cell)`. So a sweep forces exactly the slots of the
+        // dataBar rules that gave a cell a bar, and nothing else: a slot forced for any other rule
+        // would be a walk of the sheet nobody asked for.
+        CfRunResult run = CfRun.Of(CfFixtureNames.PriorityStop);
+        HashSet<CfRule> painted = new(ReferenceEqualityComparer.Instance);
+
+        for (int row = 1; row <= 6; row++)
+        {
+            for (int column = 1; column <= 7; column++)
+            {
+                if (run.Evaluator.Evaluate(new CellRef(row, column)).DataBar is CfDataBarPlan plan)
+                {
+                    painted.Add(plan.Rule);
+                }
+            }
+        }
+
+        // Derived from the sweep rather than spelled out, so this stays true of whatever this
+        // fixture's blocks come to say — and still fails if a slot is forced for a rule that painted
+        // nothing.
+        painted.ShouldNotBeEmpty();
+        run.Evaluator.Compiled
+            .ShouldAllBe(compiled => compiled.Statistics.IsValueCreated == painted.Contains(compiled.Rule));
+    }
+
+    [Fact]
+    public void A_data_bar_rule_that_never_took_a_slot_keeps_its_own_slot_cold()
+    {
+        // The other half, and the reason §3 step 5's short-circuit is worth having here: this sheet
+        // states two dataBars over one block, and the second is ignored for every cell the first
+        // claimed. It is still reported (once per rule), but nothing ever asks it for a bar — so it
+        // must not pay §4's walk either.
         CfRunResult run = CfRun.Of(CfFixtureNames.PriorityStop);
 
         for (int row = 1; row <= 6; row++)
@@ -47,7 +78,10 @@ public sealed class CfStatisticsSlotTests
             }
         }
 
-        run.Evaluator.Compiled.ShouldAllBe(static compiled => !compiled.Statistics.IsValueCreated);
+        run.Evaluator.Compiled
+            .Where(static compiled => compiled.Rule.Type == CfRuleType.DataBar)
+            .Count(static compiled => compiled.Statistics.IsValueCreated)
+            .ShouldBe(1);
     }
 
     [Fact]

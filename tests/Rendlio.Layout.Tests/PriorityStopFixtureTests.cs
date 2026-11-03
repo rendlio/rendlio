@@ -253,15 +253,28 @@ public sealed class PriorityStopFixtureTests
     }
 
     [Fact]
-    public void The_only_findings_are_the_expression_rule_and_the_missing_dxf()
+    public void The_only_refusals_are_the_expression_rule_and_the_missing_dxf()
     {
-        // Everything else in this workbook is representable and evaluated, so it owes the report
-        // nothing — an entry here would be the first sign that a rule the module claims to handle
-        // is quietly being flagged instead.
+        // Everything else in this workbook is representable and evaluated, so nothing else is
+        // refused — an `unsupported` entry here would be the first sign that a rule the module
+        // claims to handle is quietly being declined instead.
+        //
+        // The two W2506 beside them are not that: FS-04 §5.9 makes `Gradient` §1's CLASSIC default,
+        // so both of this sheet's twinless dataBar rules are drawn as sixteen bands, and that is a
+        // documented approximation the module owes the report at the moment it decides (FS-00 §7).
+        // The rule is still applied and its bar is still painted, which is what separates
+        // `approximated` from the two refusals above.
         CfRunResult run = Run();
 
         run.Warnings.Select(static warning => warning.Code).OrderBy(static code => code, StringComparer.Ordinal)
-            .ShouldBe([CfWarnings.ExpressionNeedsRecalc, CfWarnings.MissingDxfId]);
+            .ShouldBe(
+            [
+                CfWarnings.ExpressionNeedsRecalc,
+                CfWarnings.MissingDxfId,
+                CfWarnings.GradientBarBanded,
+                CfWarnings.GradientBarBanded,
+            ]);
+
         run.Feature(Features.F_CF_Expression, FeatureStatus.Unsupported).Count.ShouldBe(1);
         run.HasFeature(Features.F_CF_Pivot, FeatureStatus.Unsupported).ShouldBeFalse();
 
@@ -273,6 +286,12 @@ public sealed class PriorityStopFixtureTests
         // moves it, and a formula over Rules.Count would move with it.
         run.Feature(Features.F_CF_Dxf, FeatureStatus.Rendered).Count.ShouldBe(11);
         run.HasFeature(Features.F_CF_Dxf, FeatureStatus.Approximated).ShouldBeFalse();
+        // Once per RULE, so two — the sheet's two dataBars — and not once per cell they cover, nor
+        // once for the one that took a cell's slot. §3 step 5's "later rules of the same kind are
+        // ignored for C" is a statement about a cell; both rules are in the file and both describe a
+        // bar this front bands.
+        run.Feature(Features.F_CF_DataBar, FeatureStatus.Approximated).Count.ShouldBe(2);
+        run.HasFeature(Features.F_CF_DataBar, FeatureStatus.Unsupported).ShouldBeFalse();
     }
 
     private static CfRunResult Run() => CfRun.Of(CfFixtureNames.PriorityStop);

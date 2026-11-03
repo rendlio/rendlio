@@ -177,7 +177,14 @@ internal static class CfRuleCollection
             if (ReportMalformedValueObjects(sheet.Name, rule, report))
             {
                 sorted[at] = sorted[at] with { Refused = true };
+                continue;
             }
+
+            // After the refusal check, and only for a rule that survived it: a rule §4 declined is
+            // already recorded `unsupported`, and recording it `rendered` in the same breath would
+            // put both answers in the report for one rule. The ordering matters only for the three
+            // visual kinds, because they are the only ones that state a cfvo at all.
+            ReportAppliedVisualRule(sheet.Name, rule, report);
         }
 
         return sorted;
@@ -416,9 +423,57 @@ internal static class CfRuleCollection
                 ReportTimePeriodRule(sheetName, rule, report, context);
                 break;
 
+            // The three visual kinds fall through here on purpose: their status also depends on
+            // whether §4 refused a cfvo, which is not known yet. They are reported by
+            // ReportAppliedVisualRule, after that check.
             default:
                 break;
         }
+    }
+
+    /// <summary>
+    /// What FS-09 owes the report about a <em>visual</em> rule §4 did not refuse — at this
+    /// milestone, §5.9's <c>dataBar</c>.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>Separate from <see cref="ReportPerRule"/> because of the cfvo.</b> The three visual
+    /// kinds are the only rule types that state a value object, so they are the only ones whose
+    /// report entry has to wait until §4's refusal is known; every other type's status follows from
+    /// the rule's own attributes and is settled before it. §5.8's colour scale and §5.10's icon set
+    /// join this method as their children land, which is also why it is named for the class rather
+    /// than for the bar.</para>
+    /// <para><b>Once per rule, as always.</b> Whether a bar is banded follows from
+    /// <c>DataBarSpec.Gradient</c> alone — a fact about the rule, true before any cell is looked at
+    /// — so W2506 is raised here and not at a matching cell, the same cadence §3 step 6 gives W2504
+    /// and §5.7 gives W2503. FS-04's W2506 row states the trigger in exactly those terms.</para>
+    /// <para><b>A bar this front cannot draw is reported by nobody.</b>
+    /// <see cref="CfDataBar.Renders"/> is the same predicate the geometry builder guards on: §5.9's
+    /// <c>automatic</c> and <c>middle</c> axes, its <c>rightToLeft</c> mirror and its
+    /// <c>Border</c> outline are the x14 child's, and claiming one <c>rendered</c> here would be
+    /// this module saying it had honoured a bullet it declines. Every one of them needs an x14 twin
+    /// to be reachable at all, so a workbook of classic-only bars is covered whole.</para>
+    /// </remarks>
+    private static void ReportAppliedVisualRule(string sheetName, CfRule rule, ReportBuilder report)
+    {
+        if (rule.Type != CfRuleType.DataBar
+            || rule.DataBar is not DataBarSpec bar
+            || !CfDataBar.Renders(bar))
+        {
+            return;
+        }
+
+        ReportLocation location = CfRanges.Locate(sheetName, rule.Ranges);
+
+        // "Solid (Gradient clear): one FillRect" — nothing is approximated about it, so the entry
+        // carries no detail, the way §5.2's and §5.4's rendered entries do not.
+        if (!bar.Gradient)
+        {
+            report.Add(Features.F_CF_DataBar, FeatureStatus.Rendered, location);
+            return;
+        }
+
+        CfWarnings.Warn(report, CfWarnings.GradientBarBanded, [], location);
+        report.Add(Features.F_CF_DataBar, FeatureStatus.Approximated, location, CfDataBar.GradientDetail);
     }
 
     /// <summary>§5: an <c>expression</c> rule needs recalculation (M4) and is not applied.</summary>

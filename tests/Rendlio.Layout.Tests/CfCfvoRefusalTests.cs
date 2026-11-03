@@ -232,7 +232,13 @@ public sealed class CfCfvoRefusalTests
         (CompatibilityReport report, CfEvaluator evaluator) = Run(run, refused, bar);
 
         Warnings(report, CfWarnings.MalformedCfvo).ShouldHaveSingleItem();
-        Occurrence(report, Features.F_CF_DataBar).Status.ShouldBe(FeatureStatus.Unsupported);
+
+        // Two occurrences under one id, and the pair is the point: the refused rule is `unsupported`
+        // and the one that took the slot is `approximated` — FS-04 §5.9's banding, since both specs
+        // carry §1's classic `Gradient`. A refusal that had swallowed the second rule would leave
+        // only the first entry here, which is exactly the silent suppression this test is about.
+        Occurrences(report, Features.F_CF_DataBar).Select(static entry => entry.Status)
+            .ShouldBe([FeatureStatus.Approximated, FeatureStatus.Unsupported], ignoreOrder: true);
 
         CfResolvedFacets resolved = evaluator.Evaluate(A1.Parse("B2"));
         resolved.Matched.Select(static rule => rule.Priority).ShouldBe([2]);
