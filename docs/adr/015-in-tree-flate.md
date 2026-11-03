@@ -60,7 +60,16 @@ rather than of builds.
 ### A.1 `System.IO.Compression` — the reading
 
 `DeflateStream`/`ZLibStream` is a native zlib-ng carried by the runtime. Four cells per buffer —
-{win-x64, linux-x64} × {net8.0, net10.0} — at `CompressionLevel.Optimal`:
+{win-x64, linux-x64} × {net8.0, net10.0} — at `CompressionLevel.Optimal`.
+
+**Two units, and they are six bytes apart.** The first table is the **raw deflate payload**
+(`DeflateStream`, no wrapper), because that is where a divergence lives. The second is the **framed
+zlib stream** (`ZLibStream`) — the same payload plus RFC 1950's two-byte header and four-byte
+Adler-32 — and it is the unit `IFlate.Compress` returns and the unit §A.2 is in. Row-against-row
+across the two is a six-byte error every time; the `empty` row is the tell, since a zlib stream
+cannot be zero bytes. §A.3 compares in the framed unit only.
+
+Raw deflate payload:
 
 | buffer | win net10.0 | linux net10.0 | win net8.0 | linux net8.0 |
 |---|---|---|---|---|
@@ -68,6 +77,21 @@ rather than of builds.
 | `icc` | 3 081 `3050b7e9…` | 3 081 `3050b7e9…` | 3 085 `72e1fbeb…` | **3 083 `efc07544…`** |
 | `tiny` | 46 `bf90a81f…` | 46 `bf90a81f…` | 43 `0cd41d5e…` | 43 `0cd41d5e…` |
 | `empty` | 0 bytes | 0 bytes | 2 bytes | 2 bytes |
+
+Framed zlib stream, same instrument, same run:
+
+| buffer | win net10.0 | linux net10.0 | win net8.0 | linux net8.0 |
+|---|---|---|---|---|
+| `content` | 8 679 `36fb96fb…` | 8 679 `36fb96fb…` | 8 827 `aae91c75…` | **8 517 `ce332850…`** |
+| `icc` | 3 087 `b52a6cb0…` | 3 087 `b52a6cb0…` | 3 091 `bb1a4406…` | **3 089 `9ff7dd4c…`** |
+| `tiny` | 52 `804b35c7…` | 52 `804b35c7…` | 49 `2d0b2b70…` | 49 `2d0b2b70…` |
+| `empty` | 0 bytes | 0 bytes | 8 `aca503de…` | 8 `aca503de…` |
+
+The framing costs exactly six bytes wherever there is a payload to frame, and the `empty` column is
+where that stops being arithmetic: on net10.0 `ZLibStream` writes **nothing at all** for empty input
+— not a header, not a final block, not a checksum — while on net8.0 it writes the eight-byte
+minimum. The net8.0 `icc` cell is worth its own glance: on linux the platform's framed output is
+3 089 bytes, the same *length* as this encoder's, and a different sequence.
 
 Three findings, in order of how much they matter:
 
@@ -102,21 +126,36 @@ The same four cells, over the same four buffers, running the code that ships:
 | `tiny` | 49 `2d0b2b70…` | same | same | same |
 | `empty` | 8 `aca503de…` | same | same | same |
 
-One value per buffer, across both operating systems and both frameworks. Every output also
-round-trips through `ZLibStream`'s decompressor — the runtime's own inflater — back to the input, on
-all four cells.
+This table is the framed zlib stream, the same unit as §A.1's second table. One value per buffer,
+across both operating systems and both frameworks. Every output also round-trips through
+`ZLibStream`'s decompressor — the runtime's own inflater — back to the input, on all four cells.
 
-Two of the rows land on bytes zlib itself produces: `tiny` and `empty` are byte-identical to what
-net8.0's `ZLibStream` at `CompressionLevel.Optimal` writes. That is corroboration and not a target —
-nothing here promises byte-compatibility with zlib, and §B.4 says why it must not.
+Two of the rows land on bytes zlib itself produces: `tiny` (49 `2d0b2b70…`) and `empty`
+(8 `aca503de…`) are byte-identical to what net8.0's `ZLibStream` at `CompressionLevel.Optimal`
+writes, on both operating systems — read the net8.0 columns of §A.1's framed table against this one.
+That is corroboration and not a target — nothing here promises byte-compatibility with zlib, and
+§B.4 says why it must not.
 
 ### A.3 Size, since it will be asked
 
-`content` compresses **111 bytes smaller** than the platform's net10.0 output (8 562 against 8 673)
-and `icc` **8 bytes larger** (3 089 against 3 081); `tiny` and `empty` are a handful of bytes larger
-because a first block always carries its header. The differences are noise at the scale FS-07 §12's
-budget works at, and compression is explicitly **not** this front's size lever — W7001 and the 50 MB
-budget belong to the size-budget child.
+Framed against framed, against the platform's **net10.0** output, which is the one that at least
+holds still across the two operating systems. None of §A.1's raw numbers appear here:
+
+| buffer | ours | platform, framed | difference |
+|---|---|---|---|
+| `content` | 8 562 | 8 679 | **117 bytes smaller** |
+| `icc` | 3 089 | 3 087 | **2 bytes larger** |
+| `tiny` | 49 | 52 | **3 bytes smaller** |
+| `empty` | 8 | 0 | no comparison exists |
+
+`empty` has none because net10.0's `ZLibStream` writes nothing at all for an empty input, which is
+not a zlib stream at any length; eight bytes is the floor, and they are the same eight net8.0's
+`ZLibStream` writes. Measured against net8.0 instead of net10.0 the sign flips on the one row that
+carries any weight — `content` is 8 562 against 8 517, i.e. 45 bytes **larger** — while `tiny` and
+`empty` are byte-identical rather than different at all.
+
+The differences are noise at the scale FS-07 §12's budget works at, and compression is explicitly
+**not** this front's size lever — W7001 and the 50 MB budget belong to the size-budget child.
 
 ---
 
@@ -178,11 +217,19 @@ accident, and `FlateSettings` is where it is stated.
 | Round-trip through `ZLibStream`'s decompressor | `FlateEncoderTests` — 14 cases including the window edge, a 258-byte match, incompressible input, every length around both block bounds, a megabyte of one byte, and two real committed files | a stream that is stable and *wrong* |
 | Kraft-sum completeness on adversarial frequencies | `HuffmanCodeTests` — Fibonacci weights, one dominant symbol over 19, power-law spreads | the silent failure a clamp-and-shuffle depth limiter has: an incomplete code no decoder accepts |
 | The seam | `Fs07FlateContractTests` | a second compressor reached directly, and the machinery going public |
+| A poisoned pool | `Fs07FlateDeterminismTests.A_poisoned_pool_never_reaches_the_output` | the encoder's rented hash tables being read before the constructor refills them with `-1`, which would make an output depend on what compressed before it |
+| The tables staying rented | `Fs07FlateDeterminismTests.Compressing_a_stream_does_not_allocate_the_encoders_tables_again` | a return to two large-object allocations per PDF stream — and, by the failure message, the tempting "fix" of shrinking the hash table, which would move every pinned byte |
+| Both shipped frameworks | `tests/Rendlio.Render.Pdf.Tests` targets `net8.0;net10.0` | a TFM-conditional path through the encoder. Measured: a `#if NET8_0` that changes the zlib header reddens three tests on the net8.0 leg and none on net10.0 |
 | The Linux leg | `pwsh -File tools/linux-gate/linux-gate.ps1 engine` | the platform half of the claim, before the branch is handed on |
 
 **The pinned table lives in exactly two places** — `Fs07FlateDeterminismTests.Pinned` and §A.2 above
 — and a deliberate encoder change moves both, in the same commit, with the Linux leg re-run before
 either is believed. The test's failure message says so.
+
+**The pins run on both frameworks, and that is not a formality.** The whole reason this encoder
+exists is a divergence §A.1 measured on net8.0 and not on net10.0, so a suite that ran only on
+net10.0 would be blind on exactly the framework that decided the question. `spec/test-assemblies.json`
+carries a floor per framework accordingly.
 
 ### C.1 What this does *not* settle
 

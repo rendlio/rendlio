@@ -1,3 +1,5 @@
+using System.Buffers;
+
 namespace Rendlio.Render.Pdf;
 
 /// <summary>
@@ -23,8 +25,22 @@ namespace Rendlio.Render.Pdf;
 /// available for every block: RFC 1951 §3.2.4 caps a stored block at 65 535 bytes, and a block that
 /// could not be stored would leave incompressible input with no cheap form to fall back to.
 /// </para>
+/// <para>
+/// <b>The four large tables are rented, and the sizes are not negotiable.</b> An encoder is built
+/// per <see cref="CompressZlib"/> call — that is what keeps two compressions from seeing each
+/// other's state — so the tables it needs would otherwise be allocated per PDF stream: two
+/// <c>int[32768]</c> at 131 072 bytes each, both above the 85 000-byte large-object threshold, plus
+/// two <c>ushort[16384]</c>. A document is a content stream per page plus a font file, a CIDSet, a
+/// ToUnicode and an ICC profile, so that is hundreds of large-object allocations for buffers that
+/// are mostly a few kilobytes. They come from <see cref="ArrayPool{T}"/> instead and go back in
+/// <see cref="Dispose"/>; per-call construction is unchanged, and so is every byte of output.
+/// <b>Sizing a table to the input is not an option</b> and is the trap to watch for here:
+/// <see cref="HashSize"/> sets the collision pattern, which sets the match choices, which moves
+/// every byte the encoder emits — the pins in
+/// <c>tests/Rendlio.Render.Pdf.Tests/Fs07FlateDeterminismTests.cs</c> would all move with it.
+/// </para>
 /// </remarks>
-internal sealed class DeflateEncoder
+internal sealed class DeflateEncoder : IDisposable
 {
     /// <summary>The literal/length alphabet's end-of-block symbol (RFC 1951 §3.2.5).</summary>
     private const int EndOfBlock = 256;
@@ -116,11 +132,16 @@ internal sealed class DeflateEncoder
     private static readonly byte[] DistanceCodeOf = BuildCodeLookup(DistanceBase, MaxDistance);
 
     private readonly DeflateBitWriter _writer;
-    private readonly int[] _head = new int[HashSize];
-    private readonly int[] _prev = new int[MaxDistance];
 
-    private readonly ushort[] _blockLiterals = new ushort[BlockSymbolLimit];
-    private readonly ushort[] _blockDistances = new ushort[BlockSymbolLimit];
+    // Rented rather than allocated, for the reason in the type's remarks. A rented array may be
+    // LONGER than the size asked for, so nothing below may read Length: _head is indexed through
+    // HashMask, _prev through WindowMask, and the two block tables through _blockCount, which
+    // FlushIfFull holds under BlockSymbolLimit.
+    private readonly int[] _head = ArrayPool<int>.Shared.Rent(HashSize);
+    private readonly int[] _prev = ArrayPool<int>.Shared.Rent(MaxDistance);
+
+    private readonly ushort[] _blockLiterals = ArrayPool<ushort>.Shared.Rent(BlockSymbolLimit);
+    private readonly ushort[] _blockDistances = ArrayPool<ushort>.Shared.Rent(BlockSymbolLimit);
 
     private readonly int[] _literalFrequencies = new int[286];
     private readonly int[] _distanceFrequencies = new int[30];
@@ -140,12 +161,48 @@ internal sealed class DeflateEncoder
     private int _blockStart;
     private int _blockBytes;
     private int _inserted;
+    private bool _returned;
 
     private DeflateEncoder(DeflateBitWriter bitWriter)
     {
         _writer = bitWriter;
-        Array.Fill(_head, -1);
-        Array.Fill(_prev, -1);
+
+        // -1 is "no position here", and a rented table arrives holding whatever its last tenant
+        // left, so this fill is load-bearing rather than tidiness: it is what makes the output a
+        // function of the input alone. Only the prefix the encoder indexes is filled, because the
+        // rent may have handed back a longer array.
+        _head.AsSpan(0, HashSize).Fill(-1);
+        _prev.AsSpan(0, MaxDistance).Fill(-1);
+
+        // _blockLiterals and _blockDistances are deliberately NOT cleared. AddLiteral and AddMatch
+        // write slot _blockCount and then increment it, and every reader walks [0, _blockCount),
+        // so a slot is written before it is read; FlushBlock retires the table by resetting
+        // _blockCount rather than by clearing it. Whatever the previous tenant left is unreachable.
+    }
+
+    /// <summary>
+    /// Returns the four rented tables. Calling it twice is a no-op; using the encoder afterwards is
+    /// not supported, and <see cref="CompressZlib"/> is the only caller.
+    /// </summary>
+    public void Dispose()
+    {
+        if (_returned)
+        {
+            return;
+        }
+
+        _returned = true;
+
+        // clearArray: false throughout. The two hash tables are filled with -1 on rent, so the
+        // constructor already pays for the only clearing that changes an outcome and paying again
+        // here would be 65 536 wasted writes per stream. The two block tables carry symbol indices
+        // derived from the input, which stay visible to the next tenant of this process's pool —
+        // the same trade every ArrayPool user in the framework makes, and there is no boundary
+        // between those tenants that a clear would defend.
+        ArrayPool<int>.Shared.Return(_head);
+        ArrayPool<int>.Shared.Return(_prev);
+        ArrayPool<ushort>.Shared.Return(_blockLiterals);
+        ArrayPool<ushort>.Shared.Return(_blockDistances);
     }
 
     /// <summary>
@@ -164,7 +221,7 @@ internal sealed class DeflateEncoder
         sink.WriteByte(0x78);
         sink.WriteByte(0x9C);
 
-        DeflateEncoder encoder = new(sink);
+        using DeflateEncoder encoder = new(sink);
         encoder.Run(data);
 
         sink.AlignToByte();

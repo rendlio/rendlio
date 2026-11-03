@@ -1,7 +1,15 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <!-- Rendlio.Render.Pdf multi-targets net8.0;net10.0 (src/Directory.Build.props), and FS-07
+         §8.4's guarantee is a claim about the bytes BOTH halves of the shipped library emit. The
+         platform compressor this front replaced agrees across operating systems on net10.0 and
+         diverges on net8.0 (docs/adr/015-in-tree-flate.md §A.1), so a pin that ran only on
+         net10.0 would be silent on precisely the framework that made the pin necessary, and a
+         later TFM-conditional path through the encoder would redden nothing. Same shape and same
+         reason as Rendlio.Ooxml.Tests and Rendlio.Report.Tests; spec/test-assemblies.json
+         accordingly carries a floor per framework. -->
+    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>

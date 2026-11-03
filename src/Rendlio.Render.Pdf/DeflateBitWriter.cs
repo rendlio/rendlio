@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 namespace Rendlio.Render.Pdf;
 
 /// <summary>
@@ -59,15 +61,26 @@ internal sealed class DeflateBitWriter
 
     /// <summary>Writes one whole byte. The writer must be byte-aligned.</summary>
     /// <param name="value">The byte to write.</param>
+    /// <remarks>
+    /// The precondition is asserted rather than left to the reader because breaking it is silent:
+    /// the byte would land in the buffer ahead of the bits still pending in <c>_bits</c>, and those
+    /// bits would then be emitted after it. The result is a well-formed-looking stream in the wrong
+    /// order — and since the byte pins in <c>Fs07FlateDeterminismTests</c> are self-generated change
+    /// detectors, the first reflex on the red they produce would be to refresh the table.
+    /// <see cref="AlignToByte"/> is what establishes the precondition.
+    /// </remarks>
     internal void WriteByte(byte value)
     {
+        Debug.Assert(_bitCount == 0, "WriteByte on an unaligned writer; call AlignToByte first.");
         Append(value);
     }
 
     /// <summary>Writes a run of whole bytes. The writer must be byte-aligned.</summary>
     /// <param name="values">The bytes to write.</param>
+    /// <remarks>Asserted for the same reason as <see cref="WriteByte"/>, and it is the same bug.</remarks>
     internal void WriteBytes(ReadOnlySpan<byte> values)
     {
+        Debug.Assert(_bitCount == 0, "WriteBytes on an unaligned writer; call AlignToByte first.");
         Grow(values.Length);
         values.CopyTo(_buffer.AsSpan(_length));
         _length += values.Length;
