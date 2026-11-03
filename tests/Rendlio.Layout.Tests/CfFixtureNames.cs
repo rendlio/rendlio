@@ -31,6 +31,26 @@ internal static class CfFixtureNames
     /// <summary>The sheet both data-bar fixtures declare.</summary>
     internal const string DataBarSheet = "Bars";
 
+    /// <summary>
+    /// FS-04 §5.9's <c>automatic</c> and <c>middle</c> axes — the OPEN-6 probe input, and the only
+    /// committed workbook whose <c>x14:dataBar</c> twins reach a bullet this front declines.
+    /// </summary>
+    /// <remarks>
+    /// Read by this module for the refusal alone (<c>DataBarX14RefusalFixtureTests</c>): §5.9's
+    /// geometry for those two bullets is the x14 child's, so the only claim FS-04's evaluation front
+    /// makes about these bytes is that it declines them and says nothing in the report.
+    /// </remarks>
+    internal const string DataBarAutomaticAxis = "CF/open-6-data-bar-automatic-axis";
+
+    /// <summary>
+    /// FS-04 §5.9's <c>Border</c> bullet and OPEN-11's absent <c>x14:negativeBorderColor</c> — the
+    /// second committed workbook this front declines, for a different one of the three bullets.
+    /// </summary>
+    internal const string NegativeBorderColorAbsent = "CF/open-11-negative-border-color-absent";
+
+    /// <summary>The sheet both x14 probe workbooks declare.</summary>
+    internal const string DataBarProbeSheet = "Probe";
+
     /// <summary>FS-04 §3 — priority, <c>stopIfTrue</c>, one-per-kind, missing dxf, merged anchor.</summary>
     internal const string PriorityStop = "CF/priority-stop";
 
@@ -148,6 +168,8 @@ internal static class CfFixtureNames
     [
         DataBarClassic,
         DataBarClassicDefaults,
+        DataBarAutomaticAxis,
+        NegativeBorderColorAbsent,
         PriorityStop,
         BlanksErrors,
         TextRules,
