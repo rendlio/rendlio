@@ -376,6 +376,105 @@ public sealed class LicenseResolverTests
     }
 
     [Fact]
+    public void A_licence_carried_in_the_variable_itself_is_licensed()
+    {
+        // §15's LIC/env-raw-jws row promises an outcome — "Licensed; source Environment, described
+        // as RENDLIO_LICENSE" — and LicenseDiscoveryTests pins only the candidate §4 item 2 picked
+        // up. Each_vector_reaches_its_declared_outcome reaches this vector as an *explicit path*,
+        // so until this case the one thing the fixture exists for was the one thing no assertion
+        // ran it through. The working and home directories are real and empty, so a resolver that
+        // fell through to them would answer W9001 rather than this.
+        using var working = new TempDirectory();
+        using var home = new TempDirectory();
+
+        LicenseOutcome outcome = Resolve(
+            new LicenseProbe(null, Text(LicenseVectors.EnvRawJws), working.Path, home.Path),
+            ReleaseDate,
+            LicenseClocks.Forbidden);
+
+        Assert.Equal(LicenseOutcomeKind.Licensed, outcome.Kind);
+        Assert.Equal(LicenseSourceKind.Environment, outcome.Source.Kind);
+        Assert.Equal(LicenseProbe.EnvironmentVariable, outcome.Source.Description);
+        Assert.Empty(outcome.Diagnostics);
+
+        // This vector's claims and not another's: the set holds fifteen licences, and an outcome
+        // assertion on its own would not notice which of them was read.
+        Assert.NotNull(outcome.Claims);
+        Assert.Equal("Wingtip Toys Inc", outcome.Claims.Subject);
+        Assert.Equal(LicenseTier.Founding, outcome.Claims.Tier);
+    }
+
+    [Fact]
+    public void A_licence_the_variable_names_by_path_is_licensed()
+    {
+        // §15's LIC/env-path row, at the same end. The filename is the test's own because §4 item 2
+        // puts no constraint on it, and it carries two dots on purpose: this is the value shape the
+        // heuristic has to decline before it reads anything off disk.
+        using var root = new TempDirectory();
+        string path = root.Write("acme.v1.license", Text(LicenseVectors.EnvPath));
+
+        LicenseOutcome outcome = Resolve(
+            new LicenseProbe(null, path, null, null),
+            ReleaseDate,
+            LicenseClocks.Forbidden);
+
+        Assert.Equal(LicenseOutcomeKind.Licensed, outcome.Kind);
+        Assert.Equal(LicenseSourceKind.Environment, outcome.Source.Kind);
+        Assert.Equal(path, outcome.Source.Description);
+        Assert.Empty(outcome.Diagnostics);
+
+        Assert.NotNull(outcome.Claims);
+        Assert.Equal("Woodgrove Bank NV", outcome.Claims.Subject);
+        Assert.Equal(LicenseTier.EarlyAccess, outcome.Claims.Tier);
+    }
+
+    [Fact]
+    public void A_variable_naming_a_file_that_is_not_there_is_a_hard_error()
+    {
+        // §17 OPEN-9's fallback on discovery item 2. An_explicit_path_that_is_not_there_is_a_hard_error
+        // states it for item 1 only, and §5 step 9 groups the two: a variable pointing at a deleted
+        // file is the way a container is mislicensed, so it must fail as hard as --license does and
+        // must not be answered by whatever licence happens to sit in the working directory.
+        using var root = new TempDirectory();
+        using var working = new TempDirectory();
+        working.WriteLicenceFile(Text(LicenseVectors.ValidProfessional));
+
+        string absent = Path.Combine(root.Path, "absent.license");
+        LicenseOutcome outcome = Resolve(
+            new LicenseProbe(null, absent, working.Path, null),
+            ReleaseDate,
+            LicenseClocks.Forbidden);
+
+        Assert.Equal(LicenseOutcomeKind.Invalid, outcome.Kind);
+        Assert.Equal(LicenseReason.Unreadable, outcome.Reason);
+        Assert.Equal(LicenseSourceKind.Environment, outcome.Source.Kind);
+        Assert.Equal($"Licence file invalid (unreadable) — source: {absent}", Format(outcome));
+    }
+
+    [Theory]
+    [InlineData(LicenseReason.Unreadable, "unreadable")]
+    [InlineData(LicenseReason.TooLarge, "too-large")]
+    [InlineData(LicenseReason.Malformed, "malformed")]
+    [InlineData(LicenseReason.BadHeader, "bad-header")]
+    [InlineData(LicenseReason.UnknownKid, "unknown-kid")]
+    [InlineData(LicenseReason.BadSignature, "bad-signature")]
+    [InlineData(LicenseReason.BadClaims, "bad-claims")]
+    public void Every_reason_W9002_can_render_spells_its_own_section_5_token(LicenseReason reason, string token) =>
+        Assert.Equal(token, LicenseReasons.Token(reason));
+
+    [Theory]
+    [InlineData(LicenseReason.None)]
+    [InlineData(LicenseReason.NoLicenceFound)]
+    [InlineData(LicenseReason.TrialExpired)]
+    [InlineData(LicenseReason.MaintenanceExpired)]
+    public void A_reason_whose_warning_has_no_reason_hole_has_no_token(LicenseReason reason) =>
+        // §14 interpolates a {reason} into W9002 and W9003 only. W9001, W9005 and W9006 each state
+        // their whole situation in their own wording, so there is no token for these four — and a
+        // Token that answered one anyway would hand FS-10's `license info` a word §5 does not have.
+        // The refusal is the documented contract on LicenseOutcome.ReasonToken; nothing else ran it.
+        Assert.Throws<ArgumentOutOfRangeException>(() => LicenseReasons.Token(reason));
+
+    [Fact]
     public void A_licensed_outcome_records_no_warning_but_communitys()
     {
         // §5 step 9: "Licensed(claims) (emit W9007 info for community, else nothing)". §12 makes the
