@@ -85,5 +85,9 @@ a file crosses it.
   FS-12 §5's cap and outside FS-04 §8's, read off the parse.
 - `Raising_the_cap_it_breaches_converts_the_same_file_untouched` — with the cap resolved to
   10,000,000 the same bytes convert clean.
-- `A_capped_run_says_the_same_thing_twice`, `Each_fixture_directory_carries_the_generated_shape` —
-  as for `CF/cap-rules`.
+- `A_capped_run_says_the_same_thing_twice`, `A_capped_run_gets_the_verdict_FS_09s_ladder_gives_it`,
+  `Each_fixture_directory_carries_the_generated_shape`,
+  `Each_gen_json_describes_the_fixture_the_generator_writes` — as for `CF/cap-rules`. The last of
+  those holds `usedRangeColumns` and `usedRangeRows` above to `CfCapFixtures.StatsColumns` and
+  `StatsRows`, so the 4,915,200 this README quotes cannot become a number the generator no longer
+  writes.

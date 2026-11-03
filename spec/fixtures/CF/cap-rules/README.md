@@ -98,8 +98,16 @@ question: §8's cap is Rendlio's own resource limit, stated by the FS, and its s
   resolved to 100,000 the same bytes convert with no warning and no occurrence at all.
 - `A_capped_run_says_the_same_thing_twice` — the capped run's report is identical across two runs
   (FS-00 §3 R4).
+- `A_capped_run_gets_the_verdict_FS_09s_ladder_gives_it` — the swept report's verdict, measured:
+  an `F-CF-*` occurrence at `skipped`, W2512 recorded, no `unsupported` occurrence anywhere in the
+  report, and therefore `warnings` / **1**. See *Exit code* below.
 - `Each_fixture_directory_carries_the_generated_shape` — `README.md` + `gen.json`, and no
   `input.xlsx`.
+- `Each_gen_json_describes_the_fixture_the_generator_writes` — every field of `gen.json` held to
+  the thing it names: the counts to `CfCapFixtures`' constants, `sqref` to the range the
+  `conditionalFormatting` block declares, `limit` to the registry row's environment variable, and
+  `warning` to `CfWarnings.LimitExceeded`. For a generated fixture the declaration *is* the
+  fixture, so nothing in it is left as a literal a later retune could falsify in silence.
 
 ## Exit code — FS-04 Open 28
 
@@ -108,5 +116,7 @@ than a defect in the implementation: FS-09 §4 is normative that **severity is n
 ladder**, so a W2512 at `error` reaches `warnings` / 1, and exit 2 needs an `unsupported`
 occurrence where §8 says `skipped`. FS-09 §4 also settles the general case against the module ("no
 module exempts its own code from this"), so FS-04 cannot raise its own exit. The row is FS-04
-**Open 28**; the assertions pin what the ladder returns today, so settling the row reddens them
-rather than letting the two documents drift further apart.
+**Open 28**, and `A_capped_run_gets_the_verdict_FS_09s_ladder_gives_it` pins what the ladder returns
+today for all three cap fixtures — so settling the row reddens that test rather than letting this
+README, the row and the code drift apart. Measured: making §8's status `unsupported` fails it, and
+so does changing what FS-09 §4's ladder maps `warnings` to.

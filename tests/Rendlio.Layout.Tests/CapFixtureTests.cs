@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Rendlio.Model;
 using Rendlio.Ooxml;
 using Rendlio.Report;
@@ -21,8 +22,10 @@ namespace Rendlio.Layout.Tests;
 /// W2512 at <c>error</c> plus <c>skipped</c> occurrences resolves to <c>warnings</c> / 1 — exit 2
 /// needs an <c>unsupported</c> occurrence, and §8 says <c>skipped</c>. FS-09 §4 also settles the
 /// general case against the module ("no module exempts its own code from this"), so this is not
-/// FS-04's to decide. Filed as <b>FS-04 Open 28</b>; the assertions below pin what the ladder
-/// actually returns, so the day the row is settled they fail rather than drift.</para>
+/// FS-04's to decide. Filed as <b>FS-04 Open 28</b> and pinned by
+/// <see cref="A_capped_run_gets_the_verdict_FS_09s_ladder_gives_it(string)"/>, which reads the
+/// verdict off a swept report for all three fixtures — so the day the row is settled that test
+/// fails rather than this remark, the row and the three READMEs drifting apart in silence.</para>
 /// </remarks>
 public sealed class CapFixtureTests
 {
@@ -144,6 +147,39 @@ public sealed class CapFixtureTests
     [InlineData(CfCapFixtures.CapRules)]
     [InlineData(CfCapFixtures.CapStats)]
     [InlineData(CfCapFixtures.CapEvaluations)]
+    public void A_capped_run_gets_the_verdict_FS_09s_ladder_gives_it(string fixture)
+    {
+        // The half of §8's sentence this front does not deliver — "exit code ≥ 2" — measured off
+        // the report rather than argued about in prose. This is what **FS-04 Open 28** rests on:
+        // the row, the three fixture READMEs and the class remark above all state that a capped run
+        // exits 1, and without an assertion the day the row is settled they would drift instead of
+        // failing. Settling it in either documented direction reddens this: §8's status becoming
+        // `unsupported` fails the first assertion below and the last three; FS-09 §4 gaining a rule
+        // for `skipped` fails the last two, which is why the verdict is read as a status *and* as a
+        // number. The row cannot be closed with this test still green.
+        //
+        // The cause is asserted beside the verdict: a run that never tripped a cap would reach
+        // `warnings` too, off some other stage's warning, and pin nothing.
+        CompatibilityReport report = Swept(fixture);
+
+        ConditionalFormatting(report)
+            .ShouldContain(entry => entry.Status == FeatureStatus.Skipped, fixture);
+        report.Warnings.ShouldContain(
+            warning => string.Equals(warning.Code, CfWarnings.LimitExceeded, StringComparison.Ordinal),
+            fixture);
+
+        // FS-09 §4 takes no severity, so W2512 at `error` is still just "a warning was recorded";
+        // exit 2 needs an `unsupported` occurrence and §8 asks for `skipped`. Hence `warnings`, and
+        // FS-00 §8 maps that to 1.
+        report.Features.ShouldNotContain(entry => entry.Status == FeatureStatus.Unsupported, fixture);
+        report.Result.Status.ShouldBe(ReportStatus.Warnings, fixture);
+        report.Result.ExitCode.ShouldBe(1, fixture);
+    }
+
+    [Theory]
+    [InlineData(CfCapFixtures.CapRules)]
+    [InlineData(CfCapFixtures.CapStats)]
+    [InlineData(CfCapFixtures.CapEvaluations)]
     public void Raising_the_cap_it_breaches_converts_the_same_file_untouched(string fixture)
     {
         // The override path, end to end and in the direction that matters: the registry row is
@@ -248,6 +284,46 @@ public sealed class CapFixtureTests
         File.Exists(LayoutRepoPaths.FixtureInput(fixture)).ShouldBeFalse(fixture);
     }
 
+    [Theory]
+    [InlineData(CfCapFixtures.CapRules, LimitKind.CfRulesPerSheet)]
+    [InlineData(CfCapFixtures.CapStats, LimitKind.CfStatsDomainCells)]
+    [InlineData(CfCapFixtures.CapEvaluations, LimitKind.CfEvaluations)]
+    public void Each_gen_json_describes_the_fixture_the_generator_writes(string fixture, LimitKind kind)
+    {
+        // For a generated fixture the `gen.json` *is* the fixture — there are no bytes in the tree
+        // for a reader to fall back on — so every field of it is held to the thing it names rather
+        // than left as a literal. Retune `CfCapFixtures`, rename a `RENDLIO_MAX_CF_*` row or move
+        // W2512, and one of these fails instead of three declarations quietly describing a workbook
+        // that no longer exists. The shape `SEC/cells-cap` set:
+        // `Rendlio.Ooxml.Tests.MemoryCapFixtureTests` parses its own for the same stated reason.
+        JsonObject gen = GenJson(fixture);
+
+        gen["generator"]!.GetValue<string>().ShouldBe(typeof(CfCapFixtures).FullName, fixture);
+        gen["fixture"]!.GetValue<string>().ShouldBe(fixture);
+        gen["limit"]!.GetValue<string>()
+            .ShouldBe(ResourceLimitRegistry.For(kind).EnvironmentVariable, fixture);
+        gen["warning"]!.GetValue<string>().ShouldBe(CfWarnings.LimitExceeded, fixture);
+
+        JsonObject parameters = gen["parameters"]!.AsObject();
+        Dictionary<string, int> numbers = Parameters(fixture);
+
+        // Every parameter and only these: one this test does not hold to a constant is one that can
+        // drift. `ruleType` and `sqref` are the two that are not counts.
+        parameters.Select(static pair => pair.Key).OrderBy(static key => key, StringComparer.Ordinal)
+            .ShouldBe(
+                [.. numbers.Keys.Concat(["ruleType", "sqref"]).OrderBy(static key => key, StringComparer.Ordinal)],
+                Case.Sensitive,
+                fixture);
+
+        foreach ((string name, int value) in numbers)
+        {
+            parameters[name]!.GetValue<int>().ShouldBe(value, $"{fixture} {name}");
+        }
+
+        parameters["ruleType"]!.GetValue<string>().ShouldBe(CfCapFixtures.RuleType, fixture);
+        parameters["sqref"]!.GetValue<string>().ShouldBe(CfCapFixtures.SqrefOf(fixture), fixture);
+    }
+
     /// <summary>
     /// The report's FS-04 rows. The parse and style stages write their own <c>rendered</c>
     /// occurrences to the same builder — <c>F-PARSE-*</c>, <c>F-STY-*</c> — and a §8 assertion that
@@ -255,6 +331,42 @@ public sealed class CapFixtureTests
     /// </summary>
     private static IReadOnlyList<FeatureEntry> ConditionalFormatting(CompatibilityReport report) =>
         [.. report.Features.Where(static entry => entry.Id.StartsWith("F-CF-", StringComparison.Ordinal))];
+
+    /// <summary>A fixture's declaration, parsed.</summary>
+    private static JsonObject GenJson(string fixture)
+    {
+        using FileStream stream = File.OpenRead(Path.Combine(LayoutRepoPaths.Fixture(fixture), "gen.json"));
+        return JsonNode.Parse(stream)!.AsObject();
+    }
+
+    /// <summary>
+    /// The counts a fixture's <c>gen.json</c> publishes, taken from the generator that writes the
+    /// bytes — the numbers, and their names in the declaration.
+    /// </summary>
+    /// <remarks>
+    /// Per fixture rather than one shape for all three, because each one is a different quantity:
+    /// the rule cap is breached by rules, the domain cap by the used range, and the evaluation cap
+    /// by the product of the two.
+    /// </remarks>
+    private static Dictionary<string, int> Parameters(string fixture) => fixture switch
+    {
+        CfCapFixtures.CapRules => new(StringComparer.Ordinal)
+        {
+            ["cfRules"] = CfCapFixtures.RuleCount,
+        },
+        CfCapFixtures.CapStats => new(StringComparer.Ordinal)
+        {
+            ["usedRangeColumns"] = CfCapFixtures.StatsColumns,
+            ["usedRangeRows"] = CfCapFixtures.StatsRows,
+        },
+        CfCapFixtures.CapEvaluations => new(StringComparer.Ordinal)
+        {
+            ["cfRules"] = CfCapFixtures.EvaluationRules,
+            ["populatedColumns"] = CfCapFixtures.EvaluationColumns,
+            ["populatedRows"] = CfCapFixtures.EvaluationRows,
+        },
+        _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, "Unknown CF cap fixture."),
+    };
 
     private static ReportWarning Warning(CfRunResult run, string code) =>
         run.Resealed().Warnings

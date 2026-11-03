@@ -44,10 +44,22 @@ internal static class CfCapFixtures
     internal const string SheetName = "Caps";
 
     /// <summary>
+    /// The <c>@type</c> every rule of all three fixtures declares; <see cref="RuleCountBlock"/>
+    /// gives the reason it is this one.
+    /// </summary>
+    internal const string RuleType = "containsBlanks";
+
+    /// <summary>
     /// <see cref="CapRules"/>'s rule count: FS-04 §8's 65 536 plus one, so exactly one rule is
     /// skipped and the report's <c>count</c> is a number with only one possible cause.
     /// </summary>
     internal const int RuleCount = 65_537;
+
+    /// <summary>
+    /// <see cref="CapRules"/>'s populated rows, all in column <c>A</c> — enough that the sheet has
+    /// a used range for §4 to clip to, and no more: this fixture's subject is the rule count.
+    /// </summary>
+    internal const int RuleCountRows = 3;
 
     /// <summary>
     /// <see cref="CapStats"/>'s far corner, column <c>XFD</c> — the whole width of the grid.
@@ -132,6 +144,30 @@ internal static class CfCapFixtures
         return letters.ToString();
     }
 
+    /// <summary>
+    /// The <c>@sqref</c> a fixture's one <c>conditionalFormatting</c> block declares.
+    /// </summary>
+    /// <param name="fixture">One of <see cref="All"/>.</param>
+    /// <returns>The A1 range, from <c>A1</c> to the far corner of the parameters above.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The id is not one this generator knows.</exception>
+    /// <remarks>
+    /// Written once and read by both the bytes and the assertion that holds each fixture's
+    /// <c>gen.json</c> to this generator, so the range a reader finds in the fixture's declaration
+    /// is the range the workbook carries rather than a second spelling of it.
+    /// </remarks>
+    internal static string SqrefOf(string fixture) => fixture switch
+    {
+        CapRules => Rectangle(1, RuleCountRows),
+        CapStats => Rectangle(StatsColumns, StatsRows),
+        CapEvaluations => Rectangle(EvaluationColumns, EvaluationRows),
+        _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, "Unknown CF cap fixture."),
+    };
+
+    /// <summary>The A1 range from <c>A1</c> to a far corner.</summary>
+    private static string Rectangle(int columns, int rows) => string.Create(
+        CultureInfo.InvariantCulture,
+        $"A1:{ColumnName(columns)}{rows}");
+
     private static string ContentTypes()
     {
         var xml = new StringBuilder();
@@ -178,14 +214,15 @@ internal static class CfCapFixtures
     };
 
     /// <summary>
-    /// The worksheet part, in CT_Worksheet's element order — <c>dimension</c>, <c>sheetViews</c>,
-    /// <c>sheetData</c>, <c>conditionalFormatting</c>.
+    /// The worksheet part, in CT_Worksheet's element order — <c>sheetViews</c>, <c>sheetData</c>,
+    /// <c>conditionalFormatting</c>.
     /// </summary>
     /// <remarks>
-    /// <c>dimension</c> is written because desktop Excel checks the sequence and because a reader
-    /// of the bytes wants it; FS-01 §3 ignores it and computes the used range from the cells, which
-    /// is exactly why <see cref="StatsDomainCells"/> puts a real cell in the far corner rather than
-    /// declaring a big rectangle and leaving it empty.
+    /// No <c>dimension</c>: the element is optional, FS-01 §3 ignores it and computes the used
+    /// range from the cells, and writing one would put a number in the bytes that nothing here
+    /// reads. That is exactly why <see cref="StatsDomainCells"/> puts a real cell in the far corner
+    /// rather than declaring a big rectangle and leaving it empty — both fixture READMEs quote the
+    /// XML this method emits, so the declaration and the bytes say the same thing.
     /// </remarks>
     private static string Worksheet(string sheetData, string conditionalFormatting)
     {
@@ -201,11 +238,14 @@ internal static class CfCapFixtures
         return xml.ToString();
     }
 
-    /// <summary>Three numbers in <c>A1:A3</c>, so the sheet has a used range for §4 to clip to.</summary>
+    /// <summary>
+    /// <see cref="RuleCountRows"/> numbers in column <c>A</c>, so the sheet has a used range for §4
+    /// to clip to.
+    /// </summary>
     private static string RuleCountCells()
     {
         var xml = new StringBuilder();
-        for (int row = 1; row <= 3; row++)
+        for (int row = 1; row <= RuleCountRows; row++)
         {
             xml.Append(string.Create(
                 CultureInfo.InvariantCulture,
@@ -229,12 +269,12 @@ internal static class CfCapFixtures
     private static string RuleCountBlock()
     {
         var xml = new StringBuilder();
-        xml.Append("""<conditionalFormatting sqref="A1:A3">""");
+        xml.Append(CultureInfo.InvariantCulture, $"""<conditionalFormatting sqref="{SqrefOf(CapRules)}">""");
         for (int priority = 1; priority <= RuleCount; priority++)
         {
             xml.Append(string.Create(
                 CultureInfo.InvariantCulture,
-                $"""<cfRule type="containsBlanks" priority="{priority}"/>"""));
+                $"""<cfRule type="{RuleType}" priority="{priority}"/>"""));
         }
 
         xml.Append("</conditionalFormatting>");
@@ -253,7 +293,7 @@ internal static class CfCapFixtures
     /// <summary>One rule over the whole rectangle those two cells span.</summary>
     private static string StatsDomainBlock() => string.Create(
         CultureInfo.InvariantCulture,
-        $"""<conditionalFormatting sqref="A1:{ColumnName(StatsColumns)}{StatsRows}"><cfRule type="containsBlanks" priority="1"/></conditionalFormatting>""");
+        $"""<conditionalFormatting sqref="{SqrefOf(CapStats)}"><cfRule type="{RuleType}" priority="1"/></conditionalFormatting>""");
 
     /// <summary><see cref="EvaluationRows"/> rows of <see cref="EvaluationColumns"/> numbers.</summary>
     private static string EvaluationCells()
@@ -278,17 +318,15 @@ internal static class CfCapFixtures
     /// <summary><see cref="EvaluationRules"/> rules, every one of them over every populated cell.</summary>
     private static string EvaluationBlock()
     {
-        string range = string.Create(
-            CultureInfo.InvariantCulture,
-            $"A1:{ColumnName(EvaluationColumns)}{EvaluationRows}");
-
         var xml = new StringBuilder();
-        xml.Append(CultureInfo.InvariantCulture, $"""<conditionalFormatting sqref="{range}">""");
+        xml.Append(
+            CultureInfo.InvariantCulture,
+            $"""<conditionalFormatting sqref="{SqrefOf(CapEvaluations)}">""");
         for (int priority = 1; priority <= EvaluationRules; priority++)
         {
             xml.Append(string.Create(
                 CultureInfo.InvariantCulture,
-                $"""<cfRule type="containsBlanks" priority="{priority}"/>"""));
+                $"""<cfRule type="{RuleType}" priority="{priority}"/>"""));
         }
 
         xml.Append("</conditionalFormatting>");
