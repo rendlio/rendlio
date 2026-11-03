@@ -150,6 +150,39 @@ public sealed class PageSelectionTests
     }
 
     [Theory]
+    [InlineData("1-2147483647,5", "1-2147483647")]
+    [InlineData("2147483647,2147483647", "2147483647")]
+    [InlineData("1-2147483646,2147483647", "1-2147483647")]
+    public void A_run_ending_at_the_top_of_the_page_numbers_still_absorbs_what_follows_it(
+        string typed,
+        string canonical)
+    {
+        // The third face of the same overflow, and the only one that reaches Normalise's merge
+        // arithmetic. That test merges on `range.First - 1 <= last.Last` rather than on the
+        // arithmetically obvious `last.Last + 1 >= range.First`, and the comment beside it says why:
+        // the second overflows to int.MinValue once a run already ends at int.MaxValue, and is then
+        // false for every token that follows.
+        //
+        // The rows above cannot see it. `1-2147483647` and `2147483647` are single tokens, so the
+        // merge never runs; `5-2147483647,1-4` sorts to (1,4),(5,MaxValue) and merges at last.Last
+        // == 4, nowhere near the top. It takes a run that ALREADY ends at int.MaxValue with a token
+        // behind it, which is what every row here is.
+        //
+        // What the overflow form produces is not a slow answer but a wrong one: `1-2147483647,5`
+        // comes back as two runs and canonicalizes to "1-2147483647,5", which is neither ascending
+        // nor de-duplicated. That is one selection with two §7.1 forms, and so two FS-07 §8.2
+        // document IDs — the failure this whole file exists to prevent.
+        PageSelection.TryParse(typed, out PageSelection? selection, out string? error)
+            .ShouldBeTrue(error);
+
+        selection!.Ranges.Count.ShouldBe(
+            1,
+            $"'{typed}' is one run of pages after merging. Two means the merge test overflowed at "
+            + "int.MaxValue and stopped absorbing the tokens behind it.");
+        selection.Canonical.ShouldBe(canonical);
+    }
+
+    [Theory]
     [InlineData("")]
     [InlineData("0")]
     [InlineData("-1")]
