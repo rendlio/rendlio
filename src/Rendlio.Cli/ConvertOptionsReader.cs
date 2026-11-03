@@ -174,7 +174,7 @@ public static class ConvertOptionsReader
             $"'{PngPatternOption} {options.PngPattern}' names one file and this document has "
             + $"{pageCount.ToString(CultureInfo.InvariantCulture)} pages, so every page would be "
             + $"written over the last. Put '{PageToken}' in the pattern",
-            ShowConvertOptions: true);
+            CliGrammar.Convert);
     }
 
     /// <summary>
@@ -266,7 +266,7 @@ public static class ConvertOptionsReader
             {
                 error = new UsageError(
                     $"'{option} {typed}' is not accepted: {why}",
-                    ShowConvertOptions: true);
+                    CliGrammar.Convert);
                 return false;
             }
 
@@ -411,6 +411,6 @@ public static class ConvertOptionsReader
             $"'{CliGrammar.ShortOutputOption} {CliGrammar.StreamToken}' writes one document to "
             + $"standard output, and '{FormatOption} {OutputFormat.Png.ToToken()}' writes one file "
             + "per page. Give a path to write the pages into",
-            ShowConvertOptions: true);
+            CliGrammar.Convert);
     }
 }

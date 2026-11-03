@@ -19,7 +19,7 @@ namespace Rendlio.Cli.Tests;
 /// against the tree.
 /// </para>
 /// <para>
-/// Driven in process through <see cref="RendlioCli.Run"/>, like every other usage-error test in
+/// Driven in process through <see cref="RendlioCli.Run(IReadOnlyList{string}, TextWriter)"/>, like every other usage-error test in
 /// this project: what is asserted is the message and the exit code the binary computes, and
 /// <c>CliProcessContractTests</c> owns the claim that the process returns it.
 /// <c>CliExitCodeLadderTests</c> spawns because its subject <em>is</em> the code the operating
@@ -267,6 +267,7 @@ public sealed class CliPagesFixtureTests
     private static ParsedCommandLine ParseFixtureCommandLine(params string[] options)
     {
         CommandLineParser.TryParse(
+            CliGrammar.Convert,
             CliGrammar.ConvertOptionTable,
             [Input, CliGrammar.ShortOutputOption, Unwritten, .. options],
             out ParsedCommandLine? commandLine,
