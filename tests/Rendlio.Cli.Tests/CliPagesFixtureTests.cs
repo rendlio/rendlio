@@ -232,24 +232,35 @@ public sealed class CliPagesFixtureTests
     public void The_pending_rows_are_exactly_the_ones_this_build_cannot_paginate()
     {
         // The fixture README marks four rows pending because this tree has no layout stage and no
-        // emitters. That is a claim about the tree, so it is checked against the tree: the day one
-        // lands, this reds and the README has to be brought with it rather than quietly outliving
-        // its reason. The same shape as PARSE/cli-exitcodes-ladder's own pending check.
+        // PNG emitter. That is a claim about the tree, so it is checked against the tree: the day
+        // one lands, this reds and the README has to be brought with it rather than quietly
+        // outliving its reason. The same shape as PARSE/cli-exitcodes-ladder's own pending check.
         bool noLayoutEngine = !Sources(Path.Combine(CliTestPaths.Root, "src", "Rendlio.Layout"))
             .Any(static file =>
                 File.ReadAllText(file, Encoding.UTF8).Contains(": ILayoutEngine", StringComparison.Ordinal));
 
-        bool noEmitters = !Sources(Path.Combine(CliTestPaths.Root, "src", "Rendlio.Render.Pdf")).Any()
-            && !Sources(Path.Combine(CliTestPaths.Root, "src", "Rendlio.Render.Png")).Any();
+        // `src/Rendlio.Render.Pdf` is deliberately not in this conjunction. Read against the four
+        // rows one at a time, each needs a page count or a written PNG and not one of them needs a
+        // PDF: FS-07 §1's `IPdfEmitter` seam and its IR playback driver landed in that project
+        // without making any row assertable. Conjoining it therefore claimed something this README
+        // never said, and went false while all four rows stayed genuinely pending.
+        //
+        // The probe is source presence rather than the ladder's `: IPdfEmitter` implementation
+        // probe because `src/Rendlio.Render.Png` declares no seam yet — there is no interface name
+        // to ask for, and a probe naming a type that has never been declared reads true forever by
+        // construction, including past a PNG emitter that picked another name. Source presence
+        // errs the safe way: it reds early, and an early red is re-reading four rows.
+        bool noPngEmitter = !Sources(Path.Combine(CliTestPaths.Root, "src", "Rendlio.Render.Png")).Any();
 
         string readme = File.ReadAllText(FixtureFile(Fixture, "README.md"), Encoding.UTF8);
         int pending = readme.Split("**pending**", StringSplitOptions.None).Length - 1;
 
-        (noLayoutEngine && noEmitters).ShouldBe(
+        (noLayoutEngine && noPngEmitter).ShouldBe(
             pending == 4,
-            "the fixture README marks four rows pending because this tree cannot paginate. One of "
-            + "those two facts has changed and the other has not: either a stage landed and the "
-            + "rows are now assertable, or the README was edited without them being.");
+            "the fixture README marks four rows pending because this tree cannot paginate and "
+            + "cannot write a PNG. One of those two facts has changed and the other has not: "
+            + "either a stage landed and the rows are now assertable, or the README was edited "
+            + "without them being.");
     }
 
     /// <summary>One <c>convert</c> of the fixture workbook, with the options under test.</summary>

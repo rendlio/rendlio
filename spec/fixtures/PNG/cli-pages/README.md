@@ -65,10 +65,10 @@ a bug.
 
 ## Pending — the rows that need a layout stage
 
-`src/Rendlio.Layout` publishes `ILayoutEngine` with no implementation and both
-`src/Rendlio.Render.Pdf` and `src/Rendlio.Render.Png` hold no code, so this tree cannot paginate
-and cannot write a document. Four of FS-10 §2's rules for these options are therefore pending, and
-each is a statement about a page count rather than about a command line:
+`src/Rendlio.Layout` publishes `ILayoutEngine` with no implementation and `src/Rendlio.Render.Png`
+holds no code, so this tree cannot paginate and cannot write a PNG. Four of FS-10 §2's rules for
+these options are therefore pending, and each is a statement about a page count rather than about a
+command line:
 
 - **pending** — `--pages 1-2,4` renders exactly those pages.
 - **pending** — `--png-pattern "p{page}.png"` names the written files exactly, and `{stem}` /
@@ -79,9 +79,16 @@ each is a statement about a page count rather than about a command line:
 - **pending** — a `--pages` selection naming a page the document has not got. FS-10 **OPEN-10**: §2
   states no rule, so none is implemented, and the case is unreachable rather than answered wrongly.
 
+`src/Rendlio.Render.Pdf` is deliberately outside that claim, and is the one emitter project that
+now holds code: FS-07 §1's `IPdfEmitter` seam and its IR playback driver landed there. Neither
+makes a row above assertable — read them one at a time and each needs a page count or a written
+PNG, none needs a PDF — so the project is not part of what this section claims, and naming it here
+would only be a way for the claim to go stale without any of the rows changing.
+
 `CliPagesFixtureTests.The_pending_rows_are_exactly_the_ones_this_build_cannot_paginate` holds that
 claim against the tree, the way `PARSE/cli-exitcodes-ladder`'s README does for its own three rows:
-the day a layout stage lands, the test reds and this section has to be brought with it.
+the day a layout stage or the PNG emitter lands, the test reds and this section has to be brought
+with it.
 
 ## Coordination
 
