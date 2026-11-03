@@ -36,4 +36,15 @@
     <ProjectReference Include="..\Rendlio.Report\Rendlio.Report.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- FS-07 §8.4's Flate is internal on purpose: IFlate and PinnedFlate are the seam, and the
+         RFC 1951 machinery behind them (DeflateEncoder, HuffmanCode, DeflateBitWriter) is an
+         implementation nobody outside this assembly may bind to. The byte-pinned tests still have
+         to reach the pieces — a canonical code table and a length-limited tree are where a
+         determinism defect would actually live, and pinning only the finished stream would leave
+         the diagnosis to whoever the pin eventually reddens for. Same grant, same reason, as
+         Rendlio.Text's and Rendlio.Layout's. -->
+    <InternalsVisibleTo Include="Rendlio.Render.Pdf.Tests" />
+  </ItemGroup>
+
 </Project>
