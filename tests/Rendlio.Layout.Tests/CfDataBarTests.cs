@@ -194,6 +194,26 @@ public sealed class CfDataBarTests
         CfDataBar.FillFor(stated, 1).ShouldBe(Blue);
     }
 
+    [Theory]
+    [InlineData(0.0, "zero itself")]
+    [InlineData(-0.0, "negative zero")]
+    [InlineData(1e-320, "the smallest positive subnormal")]
+    public void The_boundary_is_v_below_zero_and_not_v_at_or_below_it(double value, string what)
+    {
+        // The rows above cannot see this: a twinless bar's negative colour IS its positive one, so
+        // `v >= 0` and `v > 0` paint the same thing for every value of it. Stated against a spec
+        // whose two colours differ, which is the only shape the boundary is observable in — and it
+        // matters most on data spanning zero, where the zero cell is a real cell of the range.
+        DataBarSpec twoColours = ClassicBar() with
+        {
+            NegativeFill = Rgba.FromRgb(0xFF_0000u),
+            NegativeSameAsPositive = false,
+        };
+
+        CfDataBar.FillFor(twoColours, value).ShouldBe(Blue, customMessage: what);
+        CfDataBar.FillFor(twoColours, -1e-320).ShouldBe(Rgba.FromRgb(0xFF_0000u));
+    }
+
     [Fact]
     public void With_neither_a_colour_nor_the_flag_a_negative_bar_is_red() =>
         CfDataBar.FillFor(ClassicBar() with { NegativeSameAsPositive = false }, -1)
