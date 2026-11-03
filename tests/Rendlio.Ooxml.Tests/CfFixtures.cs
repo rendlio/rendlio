@@ -39,6 +39,30 @@ internal static class CfFixtures
     /// </summary>
     internal const string DataBarClassicDefaults = "CF/data-bar-classic-defaults";
 
+    /// <summary>
+    /// FS-04 §5.9's classic-path render fixture — <b>the same workbook bytes</b> as
+    /// <see cref="DataBarClassicDefaults"/>, under the id FS-04's Fixtures table gives the geometry
+    /// row.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>Deliberately the same bytes, not a similar file.</b> FS-04's table asks this fixture
+    /// for "classic 10/90 bars, negatives, the minimum value's own bar", which is exactly the four
+    /// blocks <see cref="DataBarClassicDefaults"/> already states — positive-only, spanning zero, and
+    /// the same rules at two other row heights, all with no <c>extLst</c> anywhere. Authoring a
+    /// second workbook would have produced a near-copy whose Excel verdict nobody has observed:
+    /// <c>spec/excel-verdicts.json</c> requires a row per committed workbook and only a probe run
+    /// against desktop Excel may write an observed one, so fresh bytes would ship either unprobed or
+    /// undeclared. Sharing the probed bytes keeps the ledger honest and keeps the geometry
+    /// assertions on a file real Excel has actually rendered — which is what lets them be compared
+    /// with the widths that render produced.</para>
+    /// <para>The two ids are still two fixtures: this one's assertions are FS-04 §5.9's geometry
+    /// (<c>Rendlio.Layout.Tests</c>), the other's are §1's classic default column at the parse
+    /// (<c>Rendlio.Ooxml.Tests</c>) and the Open 9 probe's input. <see cref="Build"/> routes both to
+    /// one builder so the two directories cannot drift apart, and
+    /// <c>DataBarClassicDefaultsFixtureTests</c> pins the committed bytes equal.</para>
+    /// </remarks>
+    internal const string DataBarClassic = "CF/data-bar-classic";
+
     /// <summary>The sheet name <see cref="DataBarClassicDefaults"/> declares.</summary>
     internal const string DataBarSheet = "Bars";
 
@@ -209,6 +233,7 @@ internal static class CfFixtures
     internal static IReadOnlyList<string> All =>
     [
         DataBarClassicDefaults,
+        DataBarClassic,
         PriorityStop,
         BlanksErrors,
         TextRules,
@@ -251,7 +276,10 @@ internal static class CfFixtures
     /// <exception cref="ArgumentOutOfRangeException">The id is not one this generator knows.</exception>
     internal static byte[] Build(string fixture) => fixture switch
     {
-        DataBarClassicDefaults => BuildDataBarClassicDefaults(),
+        // One builder for two ids: the render fixture is the probe input's bytes, for the reason
+        // DataBarClassic's own remarks give. Routed here rather than copied on disk so that a
+        // regeneration writes both directories from the same call and neither can go stale.
+        DataBarClassicDefaults or DataBarClassic => BuildDataBarClassicDefaults(),
         PriorityStop => BuildPriorityStop(),
         BlanksErrors => BuildBlanksErrors(),
         TextRules => BuildTextRules(),

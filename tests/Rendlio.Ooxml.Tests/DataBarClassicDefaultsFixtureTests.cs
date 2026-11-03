@@ -174,6 +174,29 @@ public sealed class DataBarClassicDefaultsFixtureTests
             .ShouldBe(CfFixtures.Build(CfFixtures.DataBarClassicDefaults));
     }
 
+    [Fact]
+    public void The_geometry_fixtures_workbook_is_this_probe_inputs_own_bytes()
+    {
+        // `spec/fixtures/CF/data-bar-classic` is FS-04 §5.9's geometry fixture and its `input.xlsx`
+        // is a COPY of this one — deliberately, because these are the only committed bytes real
+        // Excel has rendered, and its assertions are compared with the rectangles that render
+        // produced. `spec/excel-verdicts.json` carries one row per workbook, and the copy's row
+        // records the same sha256 and the same observation as this one's; if the two files ever
+        // stopped being equal, that row would be describing a file nobody probed.
+        //
+        // Both directories are written from one `CfFixtures.Build` arm, so this is what would catch
+        // a hand edit to either — and it fails naming the pair rather than as a stale ledger hash
+        // three commits later.
+        File.ReadAllBytes(RepoPaths.FixtureInput(CfFixtures.DataBarClassic))
+            .ShouldBe(File.ReadAllBytes(RepoPaths.FixtureInput(CfFixtures.DataBarClassicDefaults)));
+
+        CfFixtures.Build(CfFixtures.DataBarClassic)
+            .ShouldBe(CfFixtures.Build(CfFixtures.DataBarClassicDefaults));
+
+        File.Exists(Path.Combine(RepoPaths.Fixture(CfFixtures.DataBarClassic), "README.md"))
+            .ShouldBeTrue();
+    }
+
     [Theory]
     [InlineData("de-DE")]
     [InlineData("tr-TR")]

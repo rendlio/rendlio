@@ -14,17 +14,38 @@ namespace Rendlio.Layout;
 /// and never branches on whether an x14 twin existed.
 /// </param>
 /// <param name="Value">The cell's cached numeric value — §5.9's <c>v</c>.</param>
+/// <param name="BarMin">
+/// §5.9's <c>barMin</c>: the spec's lower <c>cfvo</c> resolved through §4 against the rule's own
+/// statistics.
+/// </param>
+/// <param name="BarMax">
+/// §5.9's <c>barMax</c>, resolved the same way and then guarded — "if <c>barMax ≤ barMin</c> →
+/// <c>barMax = barMin + 1</c>" — so it is always strictly above <see cref="BarMin"/> and
+/// <c>u(v)</c>'s divisor is never zero.
+/// </param>
 /// <remarks>
 /// <para><b>What to paint, not where.</b> FS-03 owns cell geometry (FS-00 §6, FS-03 §9), so
 /// <c>usable</c>, the 0.75 pt band inset, the axis x and the sixteen gradient strips are computed
-/// at paint time from this plus the cell rectangle. Putting a point value here would fix a
-/// geometry against a cell size this module does not know.</para>
-/// <para>§5.9's own arithmetic — <c>barMin</c>/<c>barMax</c> resolution through §4, the
-/// <c>barMax ≤ barMin</c> guard, the negative-fill ladder and W2506 — belongs to the §5.9 child
-/// and lands as further members here. This front produces the slot and the two facts §3 step 5
-/// decides: which rule won, and the value it won for.</para>
+/// at paint time from this plus the cell rectangle (<see cref="CfDataBar.Build"/>). Putting a point
+/// value here would fix a geometry against a cell size this module does not know.</para>
+/// <para><b>Why the bounds are members and the rest is not.</b> §4 resolves them against the rule's
+/// range statistics, which the paint site does not hold and could not obtain without a walk of the
+/// sheet behind a geometry call — so they are resolved once, here, where §7's lazy slot already is.
+/// Everything else §5.9 decides is a pure function of this record and the interior's size: the
+/// fraction, the length, the negative-fill ladder and the sixteen band colours all live on
+/// <see cref="CfDataBar"/> and are recomputable, so storing any of them would be a second copy that
+/// a later edit could move on its own.</para>
+/// <para>W2506 is neither: whether a bar is banded follows from <c>Gradient</c> alone, which makes
+/// it a fact about the <em>rule</em>, and FS-04 §3's collection pass reports it there once — the
+/// cadence W2503 and W2504 already use, and the reason a rule covering ten thousand cells does not
+/// owe the report ten thousand entries.</para>
 /// </remarks>
-public sealed record CfDataBarPlan(CfRule Rule, DataBarSpec Bar, double Value);
+public sealed record CfDataBarPlan(
+    CfRule Rule,
+    DataBarSpec Bar,
+    double Value,
+    double BarMin,
+    double BarMax);
 
 /// <summary>
 /// The icon one cell renders, with no geometry in it (FS-04 §5.10, FS-03 §12 layer 6).

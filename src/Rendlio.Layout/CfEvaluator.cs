@@ -195,7 +195,14 @@ public sealed class CfEvaluator
                 case CfRuleType.DataBar:
                     if (bar is null && rule.DataBar is DataBarSpec spec && CfMatcher.AsNumber(value) is double v)
                     {
-                        bar = new CfDataBarPlan(rule, spec, v);
+                        // §5.9's barMin/barMax, resolved here because this is where the rule's §4
+                        // statistics are. CfDataBar.Plan answers null only when §4 resolves a cfvo
+                        // to nothing, which needs a domain holding no number — unreachable for a
+                        // cell that holds one and is inside the rule's own ranges, both of which
+                        // this branch has already tested. A null therefore leaves the slot open for
+                        // the same reason an absent <dataBar> child does: there is no bar to paint,
+                        // and holding the slot for one would silence a well-formed rule below it.
+                        bar = CfDataBar.Plan(rule, spec, v, compiled.Statistics.Value);
                     }
 
                     break;

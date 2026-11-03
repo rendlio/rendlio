@@ -12,6 +12,25 @@ namespace Rendlio.Layout.Tests;
 /// </remarks>
 internal static class CfFixtureNames
 {
+    /// <summary>
+    /// FS-04 §5.9 — the classic path's geometry: 10/90 bars, a negative bar, the minimum value's
+    /// own bar, the 0.75 pt band, and the <c>none</c> branch's missing axis.
+    /// </summary>
+    internal const string DataBarClassic = "CF/data-bar-classic";
+
+    /// <summary>
+    /// FS-04 §1's classic default column — the Open 9 probe input, whose four twinless rules this
+    /// module evaluates to check that they resolve those defaults and render through <c>none</c>.
+    /// </summary>
+    /// <remarks>
+    /// Its <c>input.xlsx</c> and <see cref="DataBarClassic"/>'s are the same bytes; the two ids are
+    /// two sets of assertions over one workbook, for the reason that fixture's README gives.
+    /// </remarks>
+    internal const string DataBarClassicDefaults = "CF/data-bar-classic-defaults";
+
+    /// <summary>The sheet both data-bar fixtures declare.</summary>
+    internal const string DataBarSheet = "Bars";
+
     /// <summary>FS-04 §3 — priority, <c>stopIfTrue</c>, one-per-kind, missing dxf, merged anchor.</summary>
     internal const string PriorityStop = "CF/priority-stop";
 
@@ -127,6 +146,8 @@ internal static class CfFixtureNames
     /// <summary>Every fixture FS-04's evaluation front asserts against.</summary>
     internal static IReadOnlyList<string> All =>
     [
+        DataBarClassic,
+        DataBarClassicDefaults,
         PriorityStop,
         BlanksErrors,
         TextRules,

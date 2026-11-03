@@ -67,13 +67,16 @@ public sealed class LayoutSeamRecordTests
         // a vector built from either would pass a constructor that ignored its arguments.
         (typeof(CfEvaluationContext), [new DateOnly(2024, 1, 17), DateSystem.Date1904]),
         (typeof(CfFacetClaim), [CfFacet.Fill, Rule(2), DxfRecord.None]),
-        (typeof(CfDataBarPlan), [Rule(3), Bar(), 12.5]),
+        // Five arguments since FS-04 §5.9 landed: the two bounds are §4's resolutions with the
+        // barMax ≤ barMin guard already applied, so a vector states them apart from the value and
+        // apart from each other.
+        (typeof(CfDataBarPlan), [Rule(3), Bar(), 12.5, -3.5, 47.5]),
         (typeof(CfIconPlan), [Rule(4), Icons(), 13.5]),
         (typeof(CfResolvedFacets),
         [
             (CfRule[])[Rule(5)],
             (CfFacetClaim[])[new CfFacetClaim(CfFacet.FontBold, Rule(6), DxfRecord.None)],
-            new CfDataBarPlan(Rule(7), Bar(), 14.5),
+            new CfDataBarPlan(Rule(7), Bar(), 14.5, -3.5, 47.5),
             new CfIconPlan(Rule(8), Icons(), 15.5),
             true,
         ]),

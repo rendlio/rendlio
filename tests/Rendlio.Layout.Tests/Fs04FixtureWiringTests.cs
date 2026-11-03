@@ -47,6 +47,8 @@ public sealed class Fs04FixtureWiringTests
     [InlineData(CfFixtureNames.Top10Variants)]
     [InlineData(CfFixtureNames.AboveAverage)]
     [InlineData(CfFixtureNames.DxfMerge)]
+    [InlineData(CfFixtureNames.DataBarClassic)]
+    [InlineData(CfFixtureNames.DataBarClassicDefaults)]
     public void Each_fixture_is_a_directory_with_an_input_and_a_README(string fixture)
     {
         // FS-00 §11's layout. The README is where a fixture's intent and its Excel verdict are
@@ -91,6 +93,8 @@ public sealed class Fs04FixtureWiringTests
     [InlineData(Features.F_CF_Top10, CfFixtureNames.Top10Variants)]
     [InlineData(Features.F_CF_AboveAvg, CfFixtureNames.AboveAverage)]
     [InlineData(Features.F_CF_Dxf, CfFixtureNames.DxfMerge)]
+    [InlineData(Features.F_CF_DataBar, CfFixtureNames.DataBarClassic)]
+    [InlineData(Features.F_CF_DataBar, CfFixtureNames.DataBarClassicDefaults)]
     public void The_registry_entry_that_owns_a_fixture_lists_it(string featureId, string fixture)
     {
         // REG006 only asks that *some* entry list a fixture, so a fixture attached to the wrong
@@ -119,6 +123,8 @@ public sealed class Fs04FixtureWiringTests
     [InlineData(CfFixtureNames.Top10Variants)]
     [InlineData(CfFixtureNames.AboveAverage)]
     [InlineData(CfFixtureNames.DxfMerge)]
+    [InlineData(CfFixtureNames.DataBarClassic)]
+    [InlineData(CfFixtureNames.DataBarClassicDefaults)]
     public void FS_04s_own_Fixtures_table_names_each_one(string fixture)
     {
         // The FS is the requirement, and its Fixtures table is where a reader looks for what a
@@ -493,6 +499,26 @@ public sealed class Fs04FixtureWiringTests
     }
 
     [Fact]
+    public void FS_04s_open_decision_28_records_the_unstated_gradient_rounding()
+    {
+        // §5.9 gives two per-channel expressions and no rounding for either, while an IR colour is
+        // 8-bit — so a mode had to be chosen, and a chosen mode with no row is an inference nobody
+        // can find. The row names the reachable tie case and the primitive the fallback goes
+        // through; a row that quietly disappeared would leave `CfDataBar.GradientTip` answering an
+        // open question in silence.
+        string row = OpenRow(28);
+
+        row.ShouldContain("0.85", Case.Sensitive);
+        row.ShouldContain("half away from zero", Case.Sensitive);
+        row.ShouldContain("GradientFills.Interpolate", Case.Sensitive);
+        row.ShouldContain("CfDataBar", Case.Sensitive);
+
+        // And §5.9 itself has to point at it, or the row is a note in a table no implementer of that
+        // section reads.
+        Section("\n### 5.9 dataBar", "\n### 5.10").ShouldContain("Open 28", Case.Sensitive);
+    }
+
+    [Fact]
     public void Every_open_decision_row_of_FS_04_carries_a_number_no_other_row_carries()
     {
         // Two branches off one base both pick "the next number" and git merges both rows with no
@@ -507,7 +533,7 @@ public sealed class Fs04FixtureWiringTests
         ];
 
         ids.ShouldBeUnique();
-        ids.Length.ShouldBe(27);
+        ids.Length.ShouldBe(28);
     }
 
     [Fact]

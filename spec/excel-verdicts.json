@@ -58,6 +58,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/CF/data-bar-classic/input.xlsx",
+      "sha256": "bf213bdba325dc663e75d995ff5d60e5bb897a28cee6c6f73b0583803a922fd0",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/CF/data-bar-classic/README.md §\"Excel verdict\" and docs/internal/oracle-probes/FS-04-open-9.md — the FS-04 §5.9 geometry fixture, whose input.xlsx is byte-for-byte the OPEN-9 probe input committed as spec/fixtures/CF/data-bar-classic-defaults/input.xlsx: identical sha256, so this row records the same observation as that one and rests on the same probe run, which opened the bytes in desktop Excel and exported them to PDF. The copy is deliberate and is pinned equal by DataBarClassicDefaultsFixtureTests; the two fixture directories differ only in what is asserted about the workbook. Hand-authored rather than Excel-written, for that fixture's reason: Excel writes the x14 twin by default and the twinless case is otherwise unreachable.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/CF/dup-unique/input.xlsx",
       "sha256": "30d9fbcbc82bdbdae8df31ed13dc06dac3305d0412b2ea4874ea5ec1fedbe7e3",
       "verdict": "opens",
