@@ -33,6 +33,13 @@ namespace Rendlio.Render.Pdf.Tests;
 /// project runs them on both frameworks the library ships.
 /// </para>
 /// <para>
+/// <b>One of them closes a gap that was not merely unpinned but unreached.</b> Moving the match
+/// finder's lower bound up by one — the off-by-one that drops a distance of exactly 32 768 — leaves
+/// every pre-existing test in this project green, <see cref="FlateEncoderTests"/>'s own
+/// window-edge test included, and moves <c>window-edge-exact</c> by 18 bytes.
+/// <see cref="WindowEdgeExact"/> says why that test does not reach the distance it is named for.
+/// </para>
+/// <para>
 /// <b>These are change detectors, not an oracle</b>, exactly as the four-buffer table is: nothing
 /// outside this repository knows them.
 /// <see cref="Every_pinned_shape_round_trips_through_a_decoder_this_repository_did_not_write"/> is
@@ -54,6 +61,7 @@ public class Fs07FlatePinBreadthTests
         ["one-byte"] = (9, "d9e0f423b7a63ac0e9644a140cf29b4822eda2525c5ee7e8ba85c96527beeaf1"),
         ["three-identical"] = (11, "2edae66f9238f8774552284f29033385755315b2cccae2ff084b085da3fe5a2e"),
         ["window-edge"] = (33244, "0149e4c717c54c2d3128ec149037ebbc224aa0106ab440c01f307bcb5680fa9c"),
+        ["window-edge-exact"] = (33003, "624d789ae705278b04688f9224004e3d3699c144d546fed63ed722725393a057"),
         ["max-match"] = (289, "27c41f12e7d91f3b960159e5945d99b9e0d635799cae76fb0f20ebb4b3a38497"),
         ["million-identical"] = (1240, "05f3d235ae75421f4b12337e4427b95765985524ba3c59b8bb44509e9b69f0af"),
         ["length-64999"] = (65025, "f9a0367e0aeda7323eb74cf342d7f4a643fc114c1793b96bfa67ba85625b3de2"),
@@ -79,6 +87,7 @@ public class Fs07FlatePinBreadthTests
         ["one-byte"] = 1,
         ["three-identical"] = 1,
         ["window-edge"] = 0,
+        ["window-edge-exact"] = 0,
         ["max-match"] = 1,
         ["million-identical"] = 2,
         ["length-64999"] = 0,
@@ -226,6 +235,7 @@ public class Fs07FlatePinBreadthTests
         ("one-byte", [0x41]),
         ("three-identical", [0x41, 0x41, 0x41]),
         ("window-edge", WindowEdge()),
+        ("window-edge-exact", WindowEdgeExact()),
         ("max-match", MaxMatch()),
         ("million-identical", Repeated(1024 * 1024, (byte)'A')),
         ("length-64999", PseudoRandom(64999, 0x5EEDu)),
@@ -278,6 +288,32 @@ public class Fs07FlatePinBreadthTests
         PseudoRandom(32768 - marker.Length, 0x1234_5678u).CopyTo(bytes, marker.Length);
         PseudoRandom(32768, 0x1234_5678u).CopyTo(bytes, 32768);
         marker.CopyTo(bytes, 2 * 32768);
+
+        return bytes;
+    }
+
+    /// <summary>
+    /// A repeat at a distance of <b>exactly</b> 32 768, which is the largest RFC 1951 §3.2.5
+    /// expresses and the one value an off-by-one in the match finder's lower bound drops.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="WindowEdge"/> is named for this and does not reach it: its two fills share a
+    /// seed, so the region at 32 768 repeats the one at 25 and every match it produces sits at
+    /// distance 32 743, while its two markers are 65 536 apart and outside the window altogether.
+    /// Measured, not read: with the finder's lower bound moved up by one, that buffer's compressed
+    /// bytes do not change at all, and this one's do. The marker is written twice into a single
+    /// pseudo-random stream so that the pair is the only long match in the buffer, and it is placed
+    /// at 100 rather than 0 so that the position is past <c>MaxDistance</c> and the bound is
+    /// actually consulted.
+    /// </remarks>
+    /// <returns>33 000 bytes.</returns>
+    private static byte[] WindowEdgeExact()
+    {
+        byte[] marker = Encoding.ASCII.GetBytes("MARKER-AT-THE-WINDOW-EDGE");
+        byte[] bytes = PseudoRandom(33000, 0x0B1EC7EDu);
+
+        marker.CopyTo(bytes, 100);
+        marker.CopyTo(bytes, 100 + 32768);
 
         return bytes;
     }
