@@ -147,10 +147,13 @@ public sealed class DiagnoseCommandTests
     [Fact]
     public void An_empty_culture_is_refused_rather_than_echoed()
     {
-        // FS-10 §2 states no validation rule for a BCP-47 tag and this build states none either —
-        // a tag's validity is the host's ICU build's answer, which differs between machines
-        // (docs/DEVELOPMENT.md §6 row 3). The empty string is the one value that is wrong
-        // whatever ICU says, because §7.1 would echo it as the culture the run used.
+        // FS-10 §2 states no validation rule for a BCP-47 tag, and asking the host's ICU build for
+        // one would give a different answer on each of the two platforms this repo gates on
+        // (docs/DEVELOPMENT.md §6 row 3). What decides instead is FS-02 §15.4's committed
+        // snapshot, which is the same everywhere and is the whole of what the engine can render a
+        // locale from (FS-02 OPEN-26, and ConvertFontCultureRecalcTests for the tag half). The
+        // empty string is the one value that is wrong under any reading, because §7.1 would echo it
+        // as the culture the run used.
         var run = CliRun.Of("sheets", "diagnose", Workbook, "--culture", string.Empty);
 
         run.ExitCode.ShouldBe(InvalidUsage);

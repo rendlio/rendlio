@@ -8,7 +8,8 @@ sandboxed run's attack surface entirely.
 **Registered under:** `F-SEC-sandbox` (FS-12 — "sandbox mode (RENDLIO_SANDBOX=1)").
 
 **Expected outcome:** **W8112**, `result.status = "invalid-input"`, **exit 3**, no output — once
-for a fonts-dir flag and once for `--recalculate=strict-v1`.
+per refused option, for a fonts-dir flag and for `--recalculate=strict-v1`, in both the modelled
+run and a real `rendlio sheets convert` invocation.
 
 ## Intent
 
@@ -27,9 +28,12 @@ Four refusals are asserted, because §16 denies the capability rather than one s
 | `--recalculate=strict-v1` | §16.3 | Hands formula text to an external native engine (FS-11 §3.8) |
 | `RENDLIO_RECALCULATE=strict-v1` | §16.3 | Same, through the environment |
 
-`--use-system-fonts` is on the deny-list too (§16.2) but is not asserted here as an abort: the
-W-code for an *explicitly passed* flag is FS-12 **OPEN-8**. The capability itself — system font
-enumeration — is off under the sandbox either way, and that is asserted in
+`--use-system-fonts` is on the deny-list too (§16.2), and the W-code for an *explicitly passed*
+flag is FS-12 **OPEN-8**. The deny-list refuses it, fail-closed, and the CLI rows below pin **that
+shipped fallback** rather than the open question — which is why it is not one of the four rows
+above: the four are refusals §16 states, and this one is a reading of §16 that OPEN-8 may
+still overturn. The capability itself — system font enumeration — is off under the sandbox
+either way, and that is asserted in
 `SandboxPolicyTests.Only_bundled_fonts_are_loadable_in_sandbox_mode`.
 
 **Why the value matters for one row and not the others.** `--recalculate` is not disabled;
@@ -74,15 +78,46 @@ RENDLIO_WRITE_FIXTURES=1 dotnet test tests/Rendlio.Ooxml.Tests -f net10.0 \
 `tests/Rendlio.Ooxml.Tests/SandboxPolicyTests.cs` pins the policy itself: the deny-list table,
 the read-once flag, the two font capabilities, and the 60 s timeout §16 item 5 tightens.
 
+`tests/Rendlio.Cli.Tests/SandboxOptionsCliFixtureTests.cs` — the same contract through the real
+binary, spawned with `RENDLIO_SANDBOX=1` in its environment. §16 reads the flag once at process
+start, so a sandboxed run is a property of a process and not of an argument: the rows above hand
+the policy in, and these ones are the only place the variable an operator actually sets is shown
+to reach one.
+
+- `The_option_is_refused_with_W8112_at_exit_3` — the three flag spellings §16 denies
+  (`--fonts-dir`, `--use-system-fonts`, `--recalculate strict-v1`): W8112 at exit 3 each, the
+  FS-12 §14 message naming the option as §16 spells it, and an empty output directory.
+- `Each_refused_option_is_reported_on_its_own` — all three in one command line produce three
+  W8112 lines; `A_repeated_fonts_dir_is_one_refused_option_rather_than_two_identical_lines` is the
+  other side of the same rule, because §2's repeatable row is one option asked for twice.
+- `Strict_v1_is_refused_by_the_sandbox_and_not_by_the_milestone` — the ordering inside
+  `convert`. Both refusals are exit 3, so only the message says which fired, and a sandboxed host
+  told FS-11 §3.8's "not available in this build" would conclude the option arrives at M4.
+- `A_plain_sandboxed_convert_is_the_run_an_unsandboxed_one_would_have_been` and
+  `Recalculate_off_under_the_sandbox_is_the_run_an_unsandboxed_one_would_have_been` — the
+  controls, compared against the same invocation without the variable rather than against a
+  remembered outcome.
+- `The_same_font_options_are_ordinary_options_outside_sandbox_mode`,
+  `Nothing_but_the_refusal_reaches_standard_output`.
+
+The environment halves of the same two capabilities — `RENDLIO_FONTS_DIR` and
+`RENDLIO_RECALCULATE` — stay asserted at engine level only. FS-10 §7's environment
+precedence has not landed, so nothing in the CLI reads them yet and a row there would be asserting
+a refusal for a value nothing resolves.
+
 ## Open decisions this fixture feeds
 
 FS-12 **OPEN-8** — whether an explicitly passed `--use-system-fonts` under the sandbox is a
 W8112 usage error (what ships) or a silently ignored no-op. When it is settled, this fixture
 gains or loses a fifth asserted row.
 
-## Expectation once the option surface exists
+## The option surface, now that it exists
 
-Unchanged, driven through the real thing: FS-10's parser resolves the options, `SandboxPolicy`
-refuses them, and the assertions move from the modelled run in
-`SandboxOptionsFixtureTests.Run` to `rendlio sheets convert` invocations with `RENDLIO_SANDBOX=1` set —
-plus the FS-12 §10 assertion that no output file and no `.rendlio-partial` remains.
+Landed with RE-669 and, as this section expected, **unchanged**: FS-10's parser resolves the
+options, `SandboxPolicy` refuses them, and the CLI only surfaces the refusal. The engine-level rows
+were kept rather than moved — they are the only ones that can reach the two `RENDLIO_*`
+spellings, and a modelled run is the one place `GuardFault` itself is observable — and the
+`rendlio sheets convert` rows were added beside them, including the FS-12 §10 assertion that no
+output file and no `.rendlio-partial` remains.
+
+What is still owed: the environment halves at CLI level, with FS-10 §7's precedence front.

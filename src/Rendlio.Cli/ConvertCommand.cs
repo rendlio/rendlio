@@ -47,16 +47,16 @@ internal sealed record ConvertOutcome(int ExitCode, CompatibilityReport? Report)
 /// FS-10 §2 rows that are also FS-12 §5 limits — <c>--timeout</c> and <c>--max-memory</c>, with
 /// the <c>RENDLIO_*</c> variables behind them — are resolved here, because they are the only rows
 /// that can change the answer to "is this an input this engine accepts". The format and selection
-/// rows are read by <see cref="ConvertOptionsReader"/> before this method is reached, refused
-/// there when the value is one §2 does not admit, and carried in on
-/// <see cref="ConversionRequest.Options"/> so the FS-10 §7.1 echo a terminal run seals is this
-/// run's own. <c>--sheets</c> needs both halves: its value comes off argv, and whether a name is
-/// <em>known</em> is a question about the workbook, so it is asked below.
+/// rows and the font, culture and recalculation rows are read by
+/// <see cref="ConvertOptionsReader"/> before this method is reached, refused there when the value
+/// is one §2 does not admit, and carried in on <see cref="ConversionRequest.Options"/> so the
+/// FS-10 §7.1 echo a terminal run seals is this run's own. <c>--sheets</c> needs both halves: its
+/// value comes off argv, and whether a name is <em>known</em> is a question about the workbook, so
+/// it is asked below.
 /// </para>
 /// <para>
-/// <b>What the echo still does not carry.</b> The rows no front has landed — <c>--culture</c>,
-/// the two font rows, <c>--recalculate</c>, <c>--reference-date</c>, <c>--deterministic</c>,
-/// <c>--license</c> and <c>RENDLIO_SANDBOX</c> — stay at <see cref="ConvertOptions"/>' defaults,
+/// <b>What the echo still does not carry.</b> The rows no front has landed —
+/// <c>--deterministic</c> and <c>--license</c> — stay at <see cref="ConvertOptions"/>' defaults,
 /// which is what a report would say the run used. Nothing can observe it today (<c>--report</c> is
 /// unwired and no echo reaches stderr), and each of those fronts wires its own row into
 /// <see cref="ConvertOptionsReader"/> rather than into this file.
@@ -77,6 +77,25 @@ internal static class ConvertCommand
         ParsedCommandLine commandLine,
         ConvertOptions options)
     {
+        if (options.Recalculate == RecalcMode.StrictV1)
+        {
+            // FS-10 §2's own row for this mode: "`strict-v1` before M4/gate → exit 3 'not available
+            // in this build'", which FS-11 §3.8 restates with the milestone named. Refused here
+            // rather than at the reader because the wording is this file's — nothing the user typed
+            // is malformed, so it is not a usage error and the usage block is not the remedy — and
+            // ahead of everything below because it is true of the option whatever the input is.
+            //
+            // FS-10 §4's exit-2 row is the reason the refusal produces no document and no report:
+            // "a `--recalculate=strict-v1` refusal produces no document", the one stated exception
+            // to the scripting contract that exit ≤ 2 means the document exists.
+            return Refused(NotInThisBuild(
+                diagnostics,
+                $"'{CliGrammar.RecalculateOption}={RecalcMode.StrictV1.ToToken()}'",
+                "The strict-v1 recalculation engine is milestone M4's, and no document is written "
+                + "for a run that asked for it. Cached values render with "
+                + $"'{CliGrammar.RecalculateOption}={RecalcMode.Off.ToToken()}', which is the default."));
+        }
+
         string input = commandLine.Arguments[0];
 
         if (string.Equals(input, CliGrammar.StreamToken, StringComparison.Ordinal))

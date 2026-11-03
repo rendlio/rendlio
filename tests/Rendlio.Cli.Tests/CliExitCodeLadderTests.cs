@@ -280,7 +280,9 @@ public sealed class CliExitCodeLadderTests
     }
 
     /// <summary>
-    /// The command line's FS-10 §2 options, the way <c>convert</c> is given them.
+    /// The FS-10 §2 options a parsed ladder command line resolves to — the same reader
+    /// <c>RendlioCli</c> runs before it calls <c>ConvertCommand.Run</c>, so these rows exercise the
+    /// options a real invocation would carry rather than a hand-built default.
     /// </summary>
     /// <remarks>
     /// Also a free assertion that every ladder command line above carries values FS-10 §2 admits:
@@ -290,8 +292,11 @@ public sealed class CliExitCodeLadderTests
     /// </remarks>
     private static ConvertOptions Bind(ParsedCommandLine commandLine)
     {
-        ConvertOptionsReader.TryRead(commandLine, out ConvertOptions? options, out UsageError? error)
-            .ShouldBeTrue(error?.Message);
+        ConvertOptionsReader.TryRead(
+            commandLine,
+            CliRun.Host,
+            out ConvertOptions? options,
+            out UsageError? error).ShouldBeTrue(error?.Message);
 
         return options!;
     }

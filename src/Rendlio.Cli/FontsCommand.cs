@@ -92,21 +92,12 @@ public static class FontsCommand
         }
 
         // FS-12 §16, before anything is scanned. Both flags are deny-list rows, and §16 refuses
-        // each option on its own, so a command line carrying both is told about both.
-        List<string> denials =
-        [
-            .. Denied(sandbox, commandLine, CliGrammar.FontsDirOption),
-            .. Denied(sandbox, commandLine, CliGrammar.UseSystemFontsOption),
-        ];
-
-        if (denials.Count > 0)
+        // each option on its own, so a command line carrying both is told about both. The surfacing
+        // is SandboxRefusal's, shared with `convert`: §16's "one per refused option" is one rule
+        // and belongs in one place.
+        if (SandboxRefusal.For(sandbox, commandLine) is { Count: > 0 } denials)
         {
-            foreach (string denial in denials)
-            {
-                diagnostics.WriteLine($"{CliGrammar.Binary}: {denial}");
-            }
-
-            return ReportStatus.InvalidInput.ToExitCode();
+            return SandboxRefusal.Refuse(diagnostics, denials);
         }
 
         string[] directories =
@@ -157,22 +148,6 @@ public static class FontsCommand
         FontSource.Bundled => BundledSource,
         _ => throw new ArgumentOutOfRangeException(nameof(source), source, null),
     };
-
-    private static IEnumerable<string> Denied(
-        SandboxPolicy sandbox,
-        ParsedCommandLine commandLine,
-        string option)
-    {
-        if (!commandLine.Has(option))
-        {
-            yield break;
-        }
-
-        if (sandbox.Validate(option) is { } fault)
-        {
-            yield return fault.Format(SecurityWarnings.Messages);
-        }
-    }
 
     private static void WriteSources(
         TextWriter diagnostics,

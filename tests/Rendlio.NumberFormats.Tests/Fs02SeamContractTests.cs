@@ -982,7 +982,7 @@ public sealed class Fs02SeamContractTests
         // contiguous, every row with a question and a task — and never whether a citation points at
         // the row it means.
         //
-        // The rows are their own oracle. Four of the twenty-five name the suite that pins the
+        // The rows are their own oracle. Four of the twenty-six name the suite that pins the
         // reading they ship, in a "the pinned sites are …" or "re-point … at it" clause, so a
         // citation of one of those four from a different suite is provably stale. Rows that name no
         // suite — OPEN-2's tie rule, OPEN-15's rejection list, §7's OPEN-16/17/18 — are citable from

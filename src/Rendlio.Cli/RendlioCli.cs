@@ -150,7 +150,7 @@ public static class RendlioCli
         return command switch
         {
             CliGrammar.Version => Version(diagnostics, rest),
-            CliGrammar.Convert => Convert(diagnostics, rest),
+            CliGrammar.Convert => Convert(diagnostics, rest, host),
             CliGrammar.Diagnose => DiagnoseCommand.Run(diagnostics, rest, host),
             CliGrammar.Fonts => FontsCommand.Run(diagnostics, rest, host.Sandbox),
             CliGrammar.License => NotInThisBuild(diagnostics, command),
@@ -204,7 +204,7 @@ public static class RendlioCli
         return ReportStatus.Success.ToExitCode();
     }
 
-    private static int Convert(TextWriter diagnostics, IReadOnlyList<string> rest)
+    private static int Convert(TextWriter diagnostics, IReadOnlyList<string> rest, CliHost host)
     {
         if (!CommandLineParser.TryParse(
                 CliGrammar.Convert,
@@ -244,12 +244,24 @@ public static class RendlioCli
                 CliGrammar.Convert));
         }
 
+        // FS-12 §16, before any value is read and long before the input is opened: a sandboxed host
+        // that asked for a font directory or the strict-v1 engine has widened the attack surface
+        // the sandbox exists to close, and the run is refused rather than hardened. Ahead of the
+        // value checks below because the deny-list is about the option that was asked for, not
+        // about whether its value was well formed — and because a refusal that read the workbook
+        // first would have done the work the sandbox exists to avoid.
+        if (SandboxRefusal.For(host.Sandbox, commandLine) is { Count: > 0 } refusals)
+        {
+            return SandboxRefusal.Refuse(diagnostics, refusals);
+        }
+
         // Every FS-10 §2 value the table admits, before anything is opened: a flag the user
         // mistyped is wrong whatever the input turns out to be, and reading the file first would
         // report the file's problem for a command line that was never going to run. The same
         // ordering the `--timeout` row already has.
         if (!ConvertOptionsReader.TryRead(
                 commandLine,
+                host,
                 out ConvertOptions? options,
                 out UsageError? inadmissible))
         {

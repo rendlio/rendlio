@@ -108,11 +108,11 @@ public static class DiagnoseCommand
                 + $"this build; give '{CliGrammar.Diagnose}' a file path"));
         }
 
-        if (commandLine.ValueOf(CliGrammar.CultureOption) is { Length: 0 })
+        // FS-10 §2's row, validated by the reader that owns it — §3 gives this command the same
+        // row, and one row validated two ways would be two answers to whether a tag is accepted.
+        if (ConvertOptionsReader.ForCulture(CliGrammar.Diagnose, commandLine) is { } inadmissible)
         {
-            return CliDiagnostics.Refuse(diagnostics, new UsageError(
-                $"option '{CliGrammar.CultureOption}' needs a BCP-47 tag, not an empty value",
-                CliGrammar.Diagnose));
+            return CliDiagnostics.Refuse(diagnostics, inadmissible);
         }
 
         if (!File.Exists(input))
