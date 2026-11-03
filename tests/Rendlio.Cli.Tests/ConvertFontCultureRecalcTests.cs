@@ -467,6 +467,25 @@ public sealed class ConvertFontCultureRecalcTests
             .ShouldBeTrue("FS-10 §2 marks exactly this row repeatable.");
     }
 
+    [Fact]
+    public void The_entry_points_this_front_added_check_their_arguments()
+    {
+        // `TryRead`'s host and both of `ForCulture`'s are this front's, and each is a documented
+        // `<exception>` on a member of a public type: ConvertOptionsReader ships, so its preconditions
+        // are a consumer's contract and not an internal courtesy. The command-line half of `TryRead`
+        // is ConvertOptionsReaderTests' row; this is the half that arrived with these five rows.
+        ParsedCommandLine commandLine = Parse();
+
+        Should.Throw<ArgumentNullException>(
+            () => ConvertOptionsReader.TryRead(commandLine, null!, out _, out _));
+
+        Should.Throw<ArgumentNullException>(
+            () => ConvertOptionsReader.ForCulture(null!, commandLine));
+
+        Should.Throw<ArgumentNullException>(
+            static () => ConvertOptionsReader.ForCulture(CliGrammar.Diagnose, null!));
+    }
+
     /// <summary>
     /// The options a <c>convert</c> command line resolves to, on <see cref="CliRun.Host"/>.
     /// </summary>
@@ -482,6 +501,18 @@ public sealed class ConvertFontCultureRecalcTests
 
     private static ConvertOptions ReadWith(CliHost host, params string[] options)
     {
+        ConvertOptionsReader.TryRead(
+            Parse(options),
+            host,
+            out ConvertOptions? read,
+            out UsageError? refusal).ShouldBeTrue(refusal?.Message);
+
+        return read!;
+    }
+
+    /// <summary>A <c>convert</c> command line that matched the grammar.</summary>
+    private static ParsedCommandLine Parse(params string[] options)
+    {
         CommandLineParser.TryParse(
             CliGrammar.Convert,
             CliGrammar.ConvertOptionTable,
@@ -489,13 +520,7 @@ public sealed class ConvertFontCultureRecalcTests
             out ParsedCommandLine? commandLine,
             out UsageError? grammar).ShouldBeTrue(grammar?.Message);
 
-        ConvertOptionsReader.TryRead(
-            commandLine!,
-            host,
-            out ConvertOptions? read,
-            out UsageError? refusal).ShouldBeTrue(refusal?.Message);
-
-        return read!;
+        return commandLine!;
     }
 
     /// <summary>
