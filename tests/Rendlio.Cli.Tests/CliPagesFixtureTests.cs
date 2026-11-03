@@ -149,6 +149,7 @@ public sealed class CliPagesFixtureTests
 
         ConvertOptionsReader.TryRead(
             ParseFixtureCommandLine("--pages", "4,1-2,2"),
+            CliRun.Host,
             out ConvertOptions? options,
             out UsageError? error).ShouldBeTrue(error?.Message);
 
@@ -197,6 +198,7 @@ public sealed class CliPagesFixtureTests
         // resolved against the input's name, for the reason FS-10 §7.1's row gives (OPEN-8).
         ConvertOptionsReader.TryRead(
             ParseFixtureCommandLine("--format", "png", "--png-pattern", "p{page}.png", "--title", "Q3"),
+            CliRun.Host,
             out ConvertOptions? options,
             out UsageError? error).ShouldBeTrue(error?.Message);
 

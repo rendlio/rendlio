@@ -341,14 +341,18 @@ public sealed class ConvertOptionsReaderTests
     [Fact]
     public void A_null_command_line_is_refused()
     {
-        Should.Throw<ArgumentNullException>(() => ConvertOptionsReader.TryRead(null!, out _, out _));
+        Should.Throw<ArgumentNullException>(
+            () => ConvertOptionsReader.TryRead(null!, CliRun.Host, out _, out _));
     }
 
     /// <summary>Reads a command line that FS-10 §2 admits.</summary>
     private static ConvertOptions Read(params string[] argv)
     {
-        ConvertOptionsReader.TryRead(Parse(argv), out ConvertOptions? options, out UsageError? error)
-            .ShouldBeTrue(error?.Message);
+        ConvertOptionsReader.TryRead(
+            Parse(argv),
+            CliRun.Host,
+            out ConvertOptions? options,
+            out UsageError? error).ShouldBeTrue(error?.Message);
 
         return options!;
     }
@@ -356,8 +360,12 @@ public sealed class ConvertOptionsReaderTests
     /// <summary>Reads a command line that FS-10 §2 does not, and returns why.</summary>
     private static UsageError Refuse(params string[] argv)
     {
-        ConvertOptionsReader.TryRead(Parse(argv), out ConvertOptions? options, out UsageError? error)
-            .ShouldBeFalse($"'{string.Join(' ', argv)}' should not be admitted by FS-10 §2.");
+        ConvertOptionsReader.TryRead(
+            Parse(argv),
+            CliRun.Host,
+            out ConvertOptions? options,
+            out UsageError? error).ShouldBeFalse(
+                $"'{string.Join(' ', argv)}' should not be admitted by FS-10 §2.");
 
         options.ShouldBeNull();
         return error!;
