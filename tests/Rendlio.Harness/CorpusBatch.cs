@@ -125,7 +125,7 @@ internal static class CorpusBatch
         new("PUB-0030", "TXT", "zh-CN, 51 tags in 11 KB — the densest small file in the mirror"),
         new("PUB-0291", "LAY", "es-ES, 12 LAY tags in 13.2 KB, and the set's only non-chart worksheet drawing"),
         new("PUB-0297", "TXT", "ar-SA right-to-left, 14.5 KB — the widest text path a smoke run reaches"),
-        new("PUB-0029", "IMG", "the only real-world image cover available: F-IMG-metafile, 51 tags in 24.5 KB"),
+        new("PUB-0029", "IMG", "the densest real-world image cover: F-IMG-metafile, 51 tags in 24.5 KB — the most of the nine"),
 
         // --- This batch: the constructs the gap closure added, and the flagging population. ---
         new("PUB-0329", "CF", "the eight under-covered CF families at their first spelling"),
