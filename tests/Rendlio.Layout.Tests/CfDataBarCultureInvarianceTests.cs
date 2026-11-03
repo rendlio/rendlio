@@ -1,0 +1,140 @@
+using System.Globalization;
+using System.Text;
+using Rendlio.Model;
+
+namespace Rendlio.Layout.Tests;
+
+/// <summary>
+/// FS-00 §3 R4 over FS-04 §5.9: neither the bounds §4 resolves for a bar, nor the geometry §5.9
+/// builds from them, nor the sixteen band colours move with the host's ambient culture.
+/// </summary>
+/// <remarks>
+/// <para><b>The gap this file closes.</b>
+/// <c>CfEvaluatorTests.Evaluating_under_any_current_culture_changes_nothing</c> sweeps
+/// <see cref="CfFixtureNames.All"/>, which both data-bar fixtures are now in — but its description
+/// stops at <em>which</em> rule took a cell's slot and the value it took it for. Everything §5.9
+/// added is outside it: <see cref="CfDataBarPlan.BarMin"/> and <see cref="CfDataBarPlan.BarMax"/>
+/// are members that sweep never reads, and the geometry is not on
+/// <see cref="CfResolvedFacets"/> at all — it is built from the plan plus an interior size FS-03
+/// owns, so no fixture-level description can reach it.</para>
+/// <para><b>Why a data bar is worth pressing on this.</b> §5.9 is the first section of FS-04 whose
+/// output is a set of <em>numbers</em> rather than a match, a claim or a colour lookup: five
+/// coordinates and sixteen colours per cell, all of them doubles arriving from a decimal in the
+/// file. de-DE is what makes the claim falsifiable — it reads and writes a decimal comma, so a
+/// `double.Parse`, a `ToString` or a `string.Format` anywhere between the cached value and the
+/// band edge shows up here as a different number rather than as a differently-spelt one. tr-TR
+/// and ar-SA are carried for the reasons <see cref="CfTwinMergeCultureInvarianceTests"/> gives:
+/// a casing table that parts <c>i</c> from <c>I</c>, and a digit shape that is not ASCII.</para>
+/// <para>The assertions compare a culture-scoped run against the <em>invariant</em> one rather than
+/// against written-out numbers, so this file states one thing — "the culture changes nothing" — and
+/// never a second copy of §5.9's formulas. <see cref="CfDataBarTests"/> and
+/// <see cref="DataBarClassicFixtureTests"/> own those.</para>
+/// </remarks>
+public sealed class CfDataBarCultureInvarianceTests
+{
+    /// <summary>The interior width every geometry here is built for — <c>DataBarClassicFixtureTests</c>'.</summary>
+    private const double Usable = 132.6;
+
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("tr-TR")]
+    [InlineData("ar-SA")]
+    public void The_committed_workbooks_geometry_is_the_same_under_any_current_culture(string culture)
+    {
+        // Parse, evaluate, resolve §4's bounds and build fourteen geometries, all inside the
+        // culture — so a host reaching any stage of that chain moves a coordinate or a channel and
+        // the whole description differs.
+        string invariant = Describe();
+
+        InCulture(culture, () => Describe().ShouldBe(invariant));
+    }
+
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("tr-TR")]
+    [InlineData("ar-SA")]
+    public void The_sections_arithmetic_answers_the_same_under_any_current_culture(string culture)
+    {
+        // The pure functions on their own, at values whose decimal expansion is not exact: u(v)'s
+        // clamp and division, p(v)'s two-step percentage, the tip's blend toward white and one
+        // interior band. Stated apart from the fixture because these are the members the x14 child
+        // reuses, and it will reach them with bounds no committed workbook states.
+        double fraction = CfDataBar.Fraction(37.5, -100, 100);
+        double length = CfDataBar.Length(10, 90, fraction, Usable);
+        Rgba tip = CfDataBar.GradientTip(Rgba.FromRgb(5, 25, 51));
+        Rgba band = CfDataBar.BandFill(Rgba.FromRgb(0x00_00FFu), 7);
+
+        InCulture(culture, () =>
+        {
+            CfDataBar.Fraction(37.5, -100, 100).ShouldBe(fraction);
+            CfDataBar.Length(10, 90, fraction, Usable).ShouldBe(length);
+            CfDataBar.GradientTip(Rgba.FromRgb(5, 25, 51)).ShouldBe(tip);
+            CfDataBar.BandFill(Rgba.FromRgb(0x00_00FFu), 7).ShouldBe(band);
+        });
+    }
+
+    [Fact]
+    public void The_culture_control_shows_the_host_really_reads_a_decimal_comma()
+    {
+        // Without this, the theories above could pass on a host where setting the culture does
+        // nothing at all — which is what happens under InvariantGlobalization, and why this project
+        // opts out of it. de-DE is the arm that matters for a section whose output is numbers, so
+        // it is the arm the control is taken on.
+        InCulture("de-DE", static () =>
+        {
+            13.26.ToString(CultureInfo.CurrentCulture).ShouldBe("13,26");
+            double.Parse("13,26", CultureInfo.CurrentCulture).ShouldBe(13.26);
+        });
+    }
+
+    /// <summary>Runs <paramref name="body"/> with <paramref name="culture"/> current, then restores.</summary>
+    private static void InCulture(string culture, Action body)
+    {
+        CultureInfo previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo(culture);
+            body();
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
+    }
+
+    /// <summary>
+    /// Every data cell of <c>CF/data-bar-classic</c>: §4's bounds, §5.9's five coordinates and the
+    /// sixteen band colours, written with an explicit invariant format so the description itself
+    /// can never be the thing that varies.
+    /// </summary>
+    private static string Describe()
+    {
+        CfRunResult run = CfRun.Of(CfFixtureNames.DataBarClassic);
+        var text = new StringBuilder();
+
+        foreach (object?[] row in DataBarClassicFixtureTests.Cells)
+        {
+            string reference = (string)row[0]!;
+            CfDataBarPlan plan = run.At(reference).DataBar.ShouldNotBeNull();
+            CfDataBarGeometry geometry = CfDataBar.Build(plan, Usable, (double)row[2]!);
+
+            text.Append(CultureInfo.InvariantCulture, $"{reference} v={Round(plan.Value)} ");
+            text.Append(CultureInfo.InvariantCulture, $"min={Round(plan.BarMin)} max={Round(plan.BarMax)} ");
+            text.Append(CultureInfo.InvariantCulture, $"start={Round(geometry.Start)} end={Round(geometry.End)} ");
+            text.Append(CultureInfo.InvariantCulture, $"top={Round(geometry.Top)} bottom={Round(geometry.Bottom)} ");
+            text.Append(CultureInfo.InvariantCulture, $"axis={(geometry.AxisX is double at ? Round(at) : "-")} ");
+
+            foreach (CfBarBand band in geometry.Bands)
+            {
+                text.Append(CultureInfo.InvariantCulture, $"[{Round(band.Left)},{Round(band.Right)},{band.Fill}]");
+            }
+
+            text.Append('\n');
+        }
+
+        return text.ToString();
+    }
+
+    /// <summary>A double at full precision, culture-free (FS-00 §3 R4).</summary>
+    private static string Round(double value) => value.ToString("R", CultureInfo.InvariantCulture);
+}

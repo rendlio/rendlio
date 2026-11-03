@@ -49,6 +49,8 @@ public sealed class Fs04FixtureWiringTests
     [InlineData(CfFixtureNames.DxfMerge)]
     [InlineData(CfFixtureNames.DataBarClassic)]
     [InlineData(CfFixtureNames.DataBarClassicDefaults)]
+    [InlineData(CfFixtureNames.DataBarAutomaticAxis)]
+    [InlineData(CfFixtureNames.NegativeBorderColorAbsent)]
     public void Each_fixture_is_a_directory_with_an_input_and_a_README(string fixture)
     {
         // FS-00 §11's layout. The README is where a fixture's intent and its Excel verdict are
@@ -95,6 +97,8 @@ public sealed class Fs04FixtureWiringTests
     [InlineData(Features.F_CF_Dxf, CfFixtureNames.DxfMerge)]
     [InlineData(Features.F_CF_DataBar, CfFixtureNames.DataBarClassic)]
     [InlineData(Features.F_CF_DataBar, CfFixtureNames.DataBarClassicDefaults)]
+    [InlineData(Features.F_CF_DataBar, CfFixtureNames.DataBarAutomaticAxis)]
+    [InlineData(Features.F_CF_DataBar, CfFixtureNames.NegativeBorderColorAbsent)]
     public void The_registry_entry_that_owns_a_fixture_lists_it(string featureId, string fixture)
     {
         // REG006 only asks that *some* entry list a fixture, so a fixture attached to the wrong
@@ -125,6 +129,8 @@ public sealed class Fs04FixtureWiringTests
     [InlineData(CfFixtureNames.DxfMerge)]
     [InlineData(CfFixtureNames.DataBarClassic)]
     [InlineData(CfFixtureNames.DataBarClassicDefaults)]
+    [InlineData(CfFixtureNames.DataBarAutomaticAxis)]
+    [InlineData(CfFixtureNames.NegativeBorderColorAbsent)]
     public void FS_04s_own_Fixtures_table_names_each_one(string fixture)
     {
         // The FS is the requirement, and its Fixtures table is where a reader looks for what a
