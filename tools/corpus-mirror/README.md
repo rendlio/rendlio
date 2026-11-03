@@ -25,8 +25,11 @@ copied and is named in the output, and the script exits 1 if anything was missin
 `smoke` flag comes from `gap-batch-2.json`'s `smokeSet`, so the two halves of the mirror agree about
 the FS-13 §4.1 set.
 
-Two sidecar fields are **re-derived** rather than restored, because the record does not carry them:
-`title` (the source file name without its extension) and `notes`. No gate reads either.
+**Three** sidecar fields are **re-derived** rather than restored, because the record carries none of
+them: `title` (the source file name without its extension), `notes`, and `addedDate` (the
+`-AddedDate` parameter, defaulting to the value `poi-batch-1.md` records). No gate reads any of them
+— and `addedDate` is a parameter rather than a constant because `harness validate` checks only that
+it parses as a date, so a wrong one restamps 328 entries' provenance and still exits 0.
 
 ## 2. `flagging-probe.ps1` — what the compat report says about the stretch tags
 

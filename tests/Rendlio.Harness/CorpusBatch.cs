@@ -62,10 +62,13 @@ internal sealed record CorpusSmokePick(string Id, string Area, string Reason);
 /// <c>F-LAY-spill</c> and <c>F-NUM-hash-fill</c> are not tagged either even though these files are
 /// ours — both are decided by measurement in layout, this build has no layout stage, and a tag
 /// nothing can confirm is a claim rather than a record.</para>
-/// <para><strong>What is deliberately here and not avoided:</strong> six workbooks default to
-/// Aptos, which has no OFL metric equivalent and produces a loud substitution warning on the
-/// <c>ofl-only</c> profile. That warning is the product behaving correctly, and a corpus authored
-/// around the hard case would measure a font mix nobody has.</para>
+/// <para><strong>What is deliberately here and not avoided:</strong> nine workbooks default to
+/// Aptos — the count is <see cref="CorpusBatchPlans.AptosTitles"/>'s and the floor under it is
+/// <c>CorpusBatchTests.A_quarter_of_the_batch_defaults_to_Aptos</c>, so a number written here that
+/// disagrees with either is wrong rather than stale. Aptos has no OFL metric equivalent and
+/// produces a loud substitution warning on the <c>ofl-only</c> profile. That warning is the product
+/// behaving correctly, and a corpus authored around the hard case would measure a font mix nobody
+/// has.</para>
 /// </remarks>
 internal static class CorpusBatch
 {

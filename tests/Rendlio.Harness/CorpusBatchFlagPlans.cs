@@ -77,9 +77,18 @@ internal static partial class CorpusBatchPlans
         };
         var extras = new StringBuilder();
 
+        // The assembler numbers extra workbook relationships BY POSITION, so the id an element has
+        // to name is a function of which optional parts came before it — not a literal. Captured as
+        // each one is added, the way Tables() below captures rId2 under the same `if` that emits the
+        // hyperlink using it. Written as literals, `pivotCache: true` without `externalLink` would
+        // land the relationship at index 1 and name index 2, leaving an r:id resolving to nothing.
+        int externalLinkIndex = -1;
+        int pivotCacheIndex = -1;
+
         if (externalLink)
         {
             extraRels.Add(new CorpusRel("x", Opc.Rel("externalLink"), "externalLinks/externalLink1.xml"));
+            externalLinkIndex = extraRels.Count - 1;
             parts.Add(CorpusPackage.Xml(
                 "xl/externalLinks/externalLink1.xml",
                 Opc.ExternalLinkType,
@@ -101,6 +110,7 @@ internal static partial class CorpusBatchPlans
                 "x",
                 Opc.Rel("pivotCacheDefinition"),
                 "pivotCache/pivotCacheDefinition1.xml"));
+            pivotCacheIndex = extraRels.Count - 1;
             parts.Add(CorpusPackage.Xml(
                 "xl/pivotCache/pivotCacheDefinition1.xml",
                 Opc.PivotCacheType,
@@ -111,13 +121,15 @@ internal static partial class CorpusBatchPlans
         if (externalLink)
         {
             extras.Append(@"<externalReferences><externalReference r:id=""")
-                .Append(CorpusWorkbookFactory.ExtraRelId(1)).Append(@"""/></externalReferences>");
+                .Append(CorpusWorkbookFactory.ExtraRelId(externalLinkIndex))
+                .Append(@"""/></externalReferences>");
         }
 
         if (pivotCache)
         {
             extras.Append(@"<pivotCaches><pivotCache cacheId=""1"" r:id=""")
-                .Append(CorpusWorkbookFactory.ExtraRelId(2)).Append(@"""/></pivotCaches>");
+                .Append(CorpusWorkbookFactory.ExtraRelId(pivotCacheIndex))
+                .Append(@"""/></pivotCaches>");
         }
 
         return new CorpusWorkbookPlan(

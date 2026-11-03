@@ -15,11 +15,17 @@
     copied and is reported, because the record's hash is what every later run re-checks (§1.3
     rule 2). Nothing is written outside the corpus root.
 
-    Two sidecar fields are RE-DERIVED rather than restored: `title` and `notes`. The record does not
-    carry them, so a rebuilt sidecar is not byte-identical to the original in those two fields. No
-    gate reads either — `harness validate` checks the id, the hash, the size class, the locale, the
-    tags and the permission reference, and `harness coverage` counts tags — but the gap is real and
-    is recorded in the batch summary.
+    THREE sidecar fields are RE-DERIVED rather than restored, because `poi-batch-1.json` carries
+    none of them: `title` (from the source file name), `notes`, and `addedDate` (the `-AddedDate`
+    parameter). A rebuilt sidecar is therefore not byte-identical to the original in those three
+    fields. No gate reads any of them — `harness validate` checks the id, the hash, the size class,
+    the locale, the tags and the permission reference, and `harness coverage` counts tags — but the
+    gap is real and is recorded in the batch summary.
+
+    `addedDate` is the one worth watching, and it is a parameter rather than a constant for that
+    reason. `harness validate` only checks that the value parses as a date, so a wrong one restamps
+    328 entries' provenance and still exits 0. The default is the value `poi-batch-1.md` records for
+    that batch; a batch intaken on another day needs it passed.
 
 .PARAMETER PoiPath
     The Apache POI checkout's `test-data/spreadsheet` directory, at the commit the record pins.
@@ -32,6 +38,11 @@
     The batch record whose `smokeSet` decides which entries get `smoke: true`. Defaults to the
     committed `docs/internal/corpus-intake/gap-batch-2.json`.
 
+.PARAMETER AddedDate
+    The `addedDate` every rebuilt sidecar gets, ISO `yyyy-MM-dd`. Defaults to `2026-08-30`, which is
+    what `poi-batch-1.md` records for that batch. `poi-batch-1.json` does not carry the field, so
+    this is a re-derivation and not a restore.
+
 .EXAMPLE
     pwsh -File tools/corpus-mirror/rebuild-poi-batch-1.ps1 -PoiPath C:\src\poi\test-data\spreadsheet
 #>
@@ -42,7 +53,10 @@ param(
 
     [string] $CorpusRoot,
 
-    [string] $SmokeRecord
+    [string] $SmokeRecord,
+
+    [ValidatePattern('^\d{4}-\d{2}-\d{2}$')]
+    [string] $AddedDate = '2026-08-30'
 )
 
 Set-StrictMode -Version Latest
@@ -119,7 +133,7 @@ foreach ($entry in $record.entries) {
     $lines.Add('features:')
     foreach ($feature in $entry.features) { $lines.Add("  - $feature") }
     $lines.Add("smoke: $isSmoke")
-    $lines.Add("addedDate: 2026-08-30")
+    $lines.Add("addedDate: $AddedDate")
     $lines.Add("notes: `"Apache POI test-data entry $($entry.sourceFile); locale basis $($entry.localeBasis).`"")
 
     $text = ($lines -join "`n") + "`n"

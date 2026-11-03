@@ -345,6 +345,79 @@ public sealed class CorpusBatchTests
         }
     }
 
+    /// <summary>
+    /// Every relationship a part references is declared by that part's own <c>.rels</c>.
+    /// </summary>
+    /// <param name="id">The entry id.</param>
+    /// <remarks>
+    /// <para>OPC resolves an <c>r:id</c> against the relationships of the part that carries it, so a
+    /// reference is only meaningful next to its own <c>_rels/&lt;name&gt;.rels</c>. A reference that
+    /// resolves to nothing is the class of damage Excel repairs a file over, and a repaired file is
+    /// useless as an oracle input: the baseline would be a render of something we did not
+    /// author.</para>
+    /// <para>Well-formedness does not catch it and neither does the marker rule — a marker asserts a
+    /// literal substring is present, which a dangling <c>r:id</c> satisfies perfectly. This is the
+    /// assertion that does, and it is written over the whole package rather than over one plan
+    /// because the assembler numbers a plan's extra workbook relationships <em>by position</em>: an
+    /// id that is right for one combination of optional parts is wrong for another.</para>
+    /// </remarks>
+    [Theory]
+    [MemberData(nameof(Entries))]
+    public void Every_relationship_reference_resolves(string id)
+    {
+        using var archive = new ZipArchive(new MemoryStream(CorpusBatch.Workbook(id)), ZipArchiveMode.Read);
+        var parts = archive.Entries.ToDictionary(
+            static part => part.FullName,
+            Read,
+            StringComparer.Ordinal);
+
+        int resolved = 0;
+        foreach ((string name, string xml) in parts
+            .Where(static part => part.Key.EndsWith(".xml", StringComparison.Ordinal))
+            .OrderBy(static part => part.Key, StringComparer.Ordinal))
+        {
+            string[] references =
+            [
+                .. Regex.Matches(xml, "r:(?:id|embed)=\"(?<id>[^\"]+)\"")
+                    .Select(static match => match.Groups["id"].Value)
+                    .Distinct(StringComparer.Ordinal)
+                    .Order(StringComparer.Ordinal),
+            ];
+
+            if (references.Length == 0)
+            {
+                continue;
+            }
+
+            string relationships = RelationshipPartOf(name);
+            parts.TryGetValue(relationships, out string? declaration)
+                .ShouldBeTrue(id + " " + name + " references " + references.Length.ToString(CultureInfo.InvariantCulture)
+                    + " relationship(s) and has no " + relationships);
+
+            string[] declared =
+            [
+                .. Regex.Matches(declaration!, "<Relationship Id=\"(?<id>[^\"]+)\"")
+                    .Select(static match => match.Groups["id"].Value),
+            ];
+
+            foreach (string reference in references)
+            {
+                declared.ShouldContain(
+                    reference,
+                    id + " " + name + ": r:id '" + reference + "' is declared by no relationship in "
+                        + relationships);
+                resolved++;
+            }
+        }
+
+        // Every entry names at least one relationship — `workbook.xml`'s `<sheet r:id>` — so a run
+        // that checked nothing would mean the reference scan stopped seeing them rather than that
+        // the package is clean. One is the floor and not a typo for two: a relationship the package
+        // resolves by TYPE rather than by id, which is how `styles` and `sharedStrings` are reached,
+        // is declared in the `.rels` and named by no attribute anywhere.
+        resolved.ShouldBeGreaterThan(0, id + " has no relationship references at all");
+    }
+
     /// <summary>Every entry is size class S, which the smoke budget of FS-13 §4.1 depends on.</summary>
     /// <param name="id">The entry id.</param>
     [Theory]
@@ -415,6 +488,25 @@ public sealed class CorpusBatchTests
         aptos.ShouldBeGreaterThanOrEqualTo(CorpusBatch.All.Count / 4, "Aptos-default workbooks");
     }
 
+    /// <summary>The whole text of a part.</summary>
+    private static string Read(ZipArchiveEntry part)
+    {
+        using var reader = new StreamReader(part.Open(), Encoding.UTF8);
+        return reader.ReadToEnd();
+    }
+
+    /// <summary>
+    /// The name of the relationships part that resolves a given part's references.
+    /// </summary>
+    /// <param name="part">The part name, forward-slashed, with no leading slash.</param>
+    /// <returns><c>&lt;dir&gt;/_rels/&lt;file&gt;.rels</c>, which is OPC's rule.</returns>
+    private static string RelationshipPartOf(string part)
+    {
+        int slash = part.LastIndexOf('/');
+        return slash < 0
+            ? "_rels/" + part + ".rels"
+            : part[..slash] + "/_rels/" + part[(slash + 1)..] + ".rels";
+    }
     private static string Haystack(byte[] package)
     {
         using var archive = new ZipArchive(new MemoryStream(package), ZipArchiveMode.Read);
