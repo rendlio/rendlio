@@ -19,7 +19,7 @@ namespace Rendlio.Cli;
 /// <para>
 /// <b>Syntax only.</b> §2 makes the selection "page selection after pagination", so whether a page
 /// this names exists is a question about a document that has not been laid out yet — and FS-10
-/// OPEN-8 records that §2 states no rule for a selection naming a page the document has not got.
+/// OPEN-10 records that §2 states no rule for a selection naming a page the document has not got.
 /// Nothing here answers it: this type refuses a value that is not a selection and accepts every
 /// value that is.
 /// </para>

@@ -217,7 +217,7 @@ public sealed class ConvertOptionsReaderTests
         // input file name's stem, and the input is excluded from the form by class 1 so that a
         // piped run and a file-based run of the same bytes canonicalize identically. Resolving the
         // stem here would put a path fragment into an FS-07 §8.2 document ID — 'invoice.xlsx' and
-        // a byte-identical copy called 'invoice-final.xlsx' would produce two IDs. FS-10 OPEN-6.
+        // a byte-identical copy called 'invoice-final.xlsx' would produce two IDs. FS-10 OPEN-8.
         Read("invoice.xlsx", "-o", "out.pdf").Title.ShouldBeNull();
         Echo(Read("invoice.xlsx", "-o", "out.pdf")).ShouldContain("\"title\":null", Case.Sensitive);
 
@@ -230,7 +230,7 @@ public sealed class ConvertOptionsReaderTests
     [InlineData("--output")]
     public void Png_to_standard_output_is_refused_by_both_halves_of_the_reason(string output)
     {
-        // FS-10 OPEN-7. §2's `-o` bullet admits '-' for "single-document formats only" and its
+        // FS-10 OPEN-9. §2's `-o` bullet admits '-' for "single-document formats only" and its
         // `--format` row makes png "one file per page"; the two together refuse this, and the
         // message says both so the user can see which half to change.
         UsageError error = Refuse("in.xlsx", output, "-", "--format", "png");

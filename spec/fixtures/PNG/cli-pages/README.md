@@ -54,7 +54,7 @@ uses is the sheet **list**.
 | 6 | `--sheets ExplicitDimensions,Default` | accepted — a two-name filter, in the workbook's own order and against it |
 | 7 | `--pages 4,1-2,2` | accepted, and the FS-10 §7.1 echo reads `1-2,4`: the selection is a set, re-rendered ascending and de-duplicated |
 | 8 | `--pages 0` / `--pages 5-3` / `--pages ""` | exit 3, each naming the token that is wrong |
-| 9 | `--format png -o -` | exit 3 — §2 admits `-` for single-document formats and `png` writes one file per page (FS-10 OPEN-7) |
+| 9 | `--format png -o -` | exit 3 — §2 admits `-` for single-document formats and `png` writes one file per page (FS-10 OPEN-9) |
 | 10 | `--format PDF` | exit 3 — §2 spells the three tokens in lower case and defines no other spelling |
 | 11 | `--png-pattern "p{page}.png"` and `--title "Q3"` | accepted, and both reach the FS-10 §7.1 echo |
 
@@ -76,7 +76,7 @@ each is a statement about a page count rather than about a command line:
 - **pending** — a `--png-pattern` without `{page}` on a multi-page document is exit 3.
   `ConvertOptionsReader.ForPageCount` is the rule, written and unit-tested against the page count it
   takes; nothing calls it yet because nothing can supply one.
-- **pending** — a `--pages` selection naming a page the document has not got. FS-10 **OPEN-8**: §2
+- **pending** — a `--pages` selection naming a page the document has not got. FS-10 **OPEN-10**: §2
   states no rule, so none is implemented, and the case is unreachable rather than answered wrongly.
 
 `CliPagesFixtureTests.The_pending_rows_are_exactly_the_ones_this_build_cannot_paginate` holds that
