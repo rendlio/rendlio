@@ -96,5 +96,12 @@ fixtures follow.
   fixture that assertion exists for: the evaluation counter is the one piece of state in FS-04 that
   is not a pure function of the file, so its determinism rests on FS-04 §7 fixing the order cells
   are visited in.
+- `A_capped_run_gets_the_verdict_FS_09s_ladder_gives_it` — the swept report's verdict: `warnings` /
+  **1**, with the `skipped` occurrences and W2512 that make it a capped run's. See *Exit code* in
+  `CF/cap-rules`'s README for the row that number is filed under.
 - `Each_fixture_directory_carries_the_generated_shape` — `README.md` + `gen.json`, and no
   `input.xlsx`.
+- `Each_gen_json_describes_the_fixture_the_generator_writes` — the three counts above held to
+  `CfCapFixtures.EvaluationRules`, `EvaluationColumns` and `EvaluationRows`, and `sqref` to the
+  range the block declares. The 10,020,000 this README quotes is their product, so a retune that
+  left `gen.json` behind would be describing a workbook that no longer breaches anything.

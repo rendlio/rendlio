@@ -50,7 +50,9 @@ namespace Rendlio.Layout;
 /// report identical across two runs. A caller evaluating one sheet's cells from several threads
 /// would still get a correct total and a correct refusal, but the <em>index</em> it lands on is
 /// then an interleaving; §7 describes no such caller. The state below is safe for that caller
-/// regardless: the counter is interlocked and every transition is under one lock.</para>
+/// regardless: the counter is interlocked, every transition is under one lock, and the memo that
+/// keeps the domain meter to once per rule is written only after that rule has been measured and
+/// has passed — so a race there can duplicate a measurement but never skip one.</para>
 /// </remarks>
 internal sealed class CfCaps
 {
@@ -205,23 +207,27 @@ internal sealed class CfCaps
             return false;
         }
 
-        // Once per rule. The flag is written without a lock and a race can only measure the same
-        // rule twice: CellsFor is a pure function of the file, so both readings agree and a
-        // duplicate breach is folded by Trip.
+        // Once per rule, and the memo is written last: a rule is remembered as metered only after
+        // it has been measured *and* passed. The flag is written without a lock, so a race can only
+        // measure the same rule twice — CellsFor is a pure function of the file, so both readings
+        // agree, and a duplicate breach is folded by Trip. Setting it any earlier would add an
+        // interleaving with no such folding: a thread that saw the flag set by a thread still
+        // inside CellsFor, or still inside Trip, would return true having measured nothing and buy
+        // the multi-million-cell buffer this cap exists to refuse.
         if (_domainMetered[at])
         {
             return true;
         }
 
-        _domainMetered[at] = true;
         long cells = _domain.CellsFor(_rules[at].Rule.Ranges);
-        if (cells <= _limits.MaxCfStatsDomainCells)
+        if (cells > _limits.MaxCfStatsDomainCells)
         {
-            return true;
+            Trip(LimitKind.CfStatsDomainCells, cells, at);
+            return false;
         }
 
-        Trip(LimitKind.CfStatsDomainCells, cells, at);
-        return false;
+        _domainMetered[at] = true;
+        return true;
     }
 
     /// <summary>
