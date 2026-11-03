@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -7,7 +8,7 @@ namespace Rendlio.Harness;
 /// The FS-13 §4.1 smoke selection, held to the entries it names.
 /// </summary>
 /// <remarks>
-/// <para>Twelve of the smoke set's thirty rows are not this batch's — they are Apache POI entries
+/// <para>Thirteen of the smoke set's thirty-one rows are not this batch's — they are Apache POI entries
 /// from the first batch — and nothing in <see cref="CorpusBatchTests"/> reaches them. That class
 /// asserts the shape of a pick (a <c>PUB-nnnn</c> id, an area from the list, a justification long
 /// enough to be one) and then, for the ids below <c>PUB-0329</c>, stops: <c>SmokeSet</c> is a table
@@ -97,7 +98,7 @@ public sealed class CorpusSmokeSetTests
     /// §4.1 runs every smoke file through the full pipeline on both profiles inside ten minutes.
     /// That budget is not measurable on a build with no layout stage and no output stage, so the
     /// input side is what can be held: <c>S</c> or <c>M</c>, which is the bound the selection was
-    /// made under. All thirty are <c>S</c> today, and an <c>M</c> pick is a legitimate choice
+    /// made under. All thirty-one are <c>S</c> today, and an <c>M</c> pick is a legitimate choice
     /// rather than a regression — an <c>L</c> one is neither.
     /// </remarks>
     [Theory]
@@ -109,6 +110,53 @@ public sealed class CorpusSmokeSetTests
             ?? throw new InvalidOperationException(id + " is an entry of neither batch record.");
 
         affordable.ShouldContain(band, id + " is size class " + band);
+    }
+
+    /// <summary>
+    /// The batch summary's §4 table is the smoke set, row for row.
+    /// </summary>
+    /// <remarks>
+    /// <para>The selection exists in three places: <see cref="CorpusBatch.SmokeSet"/>, which is the
+    /// source; <c>gap-batch-2.json</c>, which <c>CorpusBatchRecord</c> generates from it and
+    /// <c>CorpusBatchRegeneration.The_committed_record_is_what_the_generator_writes</c> pins; and
+    /// the §4 table of <c>gap-batch-2.md</c>, which is hand-maintained and was pinned by
+    /// nothing.</para>
+    /// <para>Three of the thirty-one rows had already drifted when this was written — a British
+    /// spelling where the code names an XML attribute value, and two justifications that had lost a
+    /// clause — and none of it surfaced across three review rounds. The table is the copy a curator
+    /// reads, so it is the copy that must not quietly stop being true.</para>
+    /// <para>Backticks are stripped before comparing: the markdown decorates ids and attribute
+    /// names and the code does not, and that difference is presentation rather than drift.</para>
+    /// </remarks>
+    [Fact]
+    public void The_summary_table_reproduces_the_smoke_set()
+    {
+        string[] rows =
+        [
+            .. Section4()
+                .Where(static line => line.StartsWith("| `PUB-", StringComparison.Ordinal)),
+        ];
+
+        rows.Length.ShouldBe(
+            CorpusBatch.SmokeSet.Count,
+            "the §4 table has " + rows.Length.ToString(CultureInfo.InvariantCulture) + " rows and the set has "
+                + CorpusBatch.SmokeSet.Count.ToString(CultureInfo.InvariantCulture));
+
+        for (int index = 0; index < rows.Length; index++)
+        {
+            string[] cells =
+            [
+                .. rows[index].Trim('|').Split('|')
+                    .Select(static cell => cell.Replace("`", string.Empty, StringComparison.Ordinal).Trim()),
+            ];
+
+            cells.Length.ShouldBe(3, "row " + rows[index]);
+
+            CorpusSmokePick pick = CorpusBatch.SmokeSet[index];
+            cells[0].ShouldBe(pick.Id, "§4 table row " + (index + 1).ToString(CultureInfo.InvariantCulture));
+            cells[1].ShouldBe(pick.Area, pick.Id + " area");
+            cells[2].ShouldBe(pick.Reason, pick.Id + " justification");
+        }
     }
 
     /// <summary>Every area a row claims is one the registry declares.</summary>
@@ -155,6 +203,37 @@ public sealed class CorpusSmokeSetTests
                 0,
                 "no smoke file carries a tag in area " + area);
         }
+    }
+
+    /// <summary>
+    /// The lines of the batch summary's §4 section, heading to next heading.
+    /// </summary>
+    /// <returns>The section's lines, in document order.</returns>
+    /// <remarks>
+    /// Scoped to the section rather than scanned over the whole file so that a table added
+    /// elsewhere whose first cell happens to be an id cannot join the comparison silently.
+    /// </remarks>
+    private static IReadOnlyList<string> Section4()
+    {
+        string path = Path.Combine(
+            HarnessRepoPaths.Root, "docs", "internal", "corpus-intake", "gap-batch-2.md");
+        string[] lines = File.ReadAllLines(path);
+
+        int start = Array.FindIndex(
+            lines,
+            static line => line.StartsWith("## 4. The smoke set", StringComparison.Ordinal));
+        start.ShouldBeGreaterThanOrEqualTo(0, "gap-batch-2.md has no section 4 heading");
+
+        int end = Array.FindIndex(
+            lines,
+            start + 1,
+            static line => line.StartsWith("## ", StringComparison.Ordinal));
+        if (end < 0)
+        {
+            end = lines.Length;
+        }
+
+        return [.. lines[start..end]];
     }
 
     /// <summary>The row that picked that id.</summary>
