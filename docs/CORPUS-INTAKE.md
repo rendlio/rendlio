@@ -149,3 +149,30 @@ dotnet run --project tests/Rendlio.Harness.Cli -- coverage --report coverage.jso
 
 Exit 1 on any gap. The gap report is what the corpus-growth work reads to decide which workbooks to
 go and find.
+
+**It will not reach exit 0, and you are not looking at a shortfall when it does not.** 41 of the 142
+M1 feature ids name behaviour no workbook can select — output-side properties of the render, engine
+options, the CLI surface, licensing, the two layout consequences with no markup, and two inputs the
+§Scope table puts out. That is a tension in §1.7's own wording rather than in the corpus, it is
+FS-13 `OPEN-18`, and the evidence with the per-feature counts is
+`docs/internal/corpus-intake/gap-batch-2.md` §5. What the report is still good for is the *other*
+gaps: a feature a workbook can select and that is under three files is real corpus work.
+
+## 7. Getting the mirror back
+
+`corpus/` is git-ignored (FS-13 §1.1), so a mirror exists only in the working copy that last wrote
+it. Both halves come back from what is committed:
+
+```powershell
+# The real-world half: 328 entries, re-hashed against docs/internal/corpus-intake/poi-batch-1.json.
+pwsh -File tools/corpus-mirror/rebuild-poi-batch-1.ps1 -PoiPath <poi-checkout>\test-data\spreadsheet
+
+# The synthetic half: 32 entries, written by their generator.
+$env:RENDLIO_WRITE_CORPUS = '1'
+dotnet test tests/Rendlio.Harness --filter FullyQualifiedName~CorpusBatchRegeneration
+Remove-Item Env:\RENDLIO_WRITE_CORPUS
+```
+
+Then `harness validate` and `harness intake` over the tree, which is where you would have started
+anyway. `tools/corpus-mirror/README.md` has the rest, including what the rebuild re-derives rather
+than restores.
