@@ -511,6 +511,68 @@ public sealed class LicenseResolverTests
         Assert.Null(Shape(reason).ReasonToken);
     }
 
+    [Fact]
+    public void Section_14_gives_every_reason_this_type_declares_to_one_of_its_two_lists()
+    {
+        // The two theories above are hand-kept lists that between them happen to name all eleven
+        // reasons — and nothing said so, so a twelfth joined neither and nothing noticed. Measured
+        // by declaring one: this assembly stays green, the sweep below included, because that sweep
+        // asks whether a reason can be PRINTED and not whether §14 gives it a word to print.
+        //
+        // The gap is narrower than it looks and it opened in this round. Verdict used to throw for a
+        // reason it did not know; it answers null now, because the property behind ToString() cannot
+        // be allowed to throw. The refusal did not go away — Token still raises it — but it moved
+        // downstream to whoever asks for a token by name, which in this module is LicenseResolver
+        // composing a W9002 for a licence it has just refused. So an unclassified reason stopped
+        // being a throw on the first call and became a throw at the moment a customer's licence is
+        // rejected, on a path that only runs once §5 has already decided against them. This is the
+        // assertion that keeps a reason from reaching either state: both lists are read off the enum
+        // rather than kept beside it, so a new member lands in one of them and reds it by name.
+        //
+        // Enum order is the comparison's order on purpose. Renumbering a public enum is a breaking
+        // change on its own, so a red for that is a red worth having.
+        Assert.Equal(
+            [
+                nameof(LicenseReason.Unreadable),
+                nameof(LicenseReason.TooLarge),
+                nameof(LicenseReason.Malformed),
+                nameof(LicenseReason.BadHeader),
+                nameof(LicenseReason.UnknownKid),
+                nameof(LicenseReason.BadSignature),
+                nameof(LicenseReason.BadClaims),
+            ],
+            Classified(hasToken: true));
+
+        Assert.Equal(
+            [
+                nameof(LicenseReason.None),
+                nameof(LicenseReason.NoLicenceFound),
+                nameof(LicenseReason.MaintenanceExpired),
+                nameof(LicenseReason.TrialExpired),
+            ],
+            Classified(hasToken: false));
+    }
+
+    [Fact]
+    public void A_value_the_reason_enum_never_declared_has_no_token_and_is_refused_by_name()
+    {
+        // TryGetToken is new public surface over an enum, so a caller can hand it a value C# will
+        // cast without complaint and this type never declared. §14 has no word for that either, so
+        // false and a null token is the answer rather than a throw — and Token, written in terms of
+        // it, refuses exactly where it answers false. The parameter name is asserted because it is
+        // the only part of the refusal a caller can branch on, and because nothing else here reads
+        // it: the four-reason theory above asserts the exception's type and stops there.
+        const LicenseReason undeclared = (LicenseReason)9999;
+
+        Assert.False(LicenseReasons.TryGetToken(undeclared, claim: null, out string? token));
+        Assert.Null(token);
+
+        ArgumentOutOfRangeException refusal =
+            Assert.Throws<ArgumentOutOfRangeException>(() => LicenseReasons.Token(undeclared));
+
+        Assert.Equal("reason", refusal.ParamName);
+    }
+
     [Theory]
     [MemberData(nameof(LicenseVectors.Fixtures), MemberType = typeof(LicenseVectors))]
     public void Every_vector_s_outcome_can_be_printed(string fixture)
@@ -733,6 +795,20 @@ public sealed class LicenseResolverTests
     /// <summary>An empty probe — no source anywhere.</summary>
     /// <returns>The probe.</returns>
     private static LicenseProbe Empty() => new(null, null, null, null);
+
+    /// <summary>One side of §14's split, read off <see cref="LicenseReason"/> itself.</summary>
+    /// <param name="hasToken">Whether to take the reasons §14 renders, or the ones it does not.</param>
+    /// <returns>Their names, in the order the enum declares them.</returns>
+    /// <remarks>
+    /// Swept rather than listed, which is the whole point: a list would need widening by hand for a
+    /// reason added later, and a reason nobody widened it for is the case this measures.
+    /// </remarks>
+    private static string[] Classified(bool hasToken) =>
+    [
+        .. Enum.GetValues<LicenseReason>()
+            .Where(reason => LicenseReasons.TryGetToken(reason, claim: null, out _) == hasToken)
+            .Select(static reason => reason.ToString()),
+    ];
 
     /// <summary>An outcome carrying a given reason, in the shape FS-15 §5 step 9 gives that reason.</summary>
     /// <param name="reason">The reason.</param>
