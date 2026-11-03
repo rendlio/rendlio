@@ -80,6 +80,13 @@ internal static class SandboxRefusal
     /// <param name="refusals">The messages from <see cref="For"/>; must not be empty.</param>
     /// <returns>Exit 3, from FS-09 §4's ladder.</returns>
     /// <exception cref="ArgumentNullException">Either argument is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="refusals"/> is empty. Guarded rather than merely documented: with no message
+    /// above it the remedy line below would be the whole of what a user is told, and the run would
+    /// still end at exit 3 — a refusal that names nothing, which is the shape FS-10 §4's "message
+    /// says exactly what and the remedy" exists to rule out. Both call sites test
+    /// <c>{ Count: &gt; 0 }</c> first, so this is unreachable and is a contract, not a branch.
+    /// </exception>
     /// <remarks>
     /// The usage block is deliberately not printed. Nothing the user typed is misspelled — the
     /// option exists, takes the value it was given, and is refused by the mode the process is
@@ -89,6 +96,7 @@ internal static class SandboxRefusal
     {
         ArgumentNullException.ThrowIfNull(diagnostics);
         ArgumentNullException.ThrowIfNull(refusals);
+        ArgumentOutOfRangeException.ThrowIfZero(refusals.Count);
 
         foreach (string refusal in refusals)
         {

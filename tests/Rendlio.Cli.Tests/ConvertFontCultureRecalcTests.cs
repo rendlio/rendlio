@@ -276,7 +276,7 @@ public sealed class ConvertFontCultureRecalcTests
         // produces no document" — the one stated exception to the scripting contract that exit <= 2
         // means the document exists. Driven with a workbook this engine ACCEPTS, so a pass cannot
         // come from the input being refused first.
-        using var output = new ScratchOutput();
+        using ScratchOutput output = Scratch();
 
         var run = CliRun.Of(
             "sheets",
@@ -354,13 +354,30 @@ public sealed class ConvertFontCultureRecalcTests
         // behavioural test can only show the date was stable for the invocations it thought to try,
         // while the contract is that there is exactly one read per process. A second UtcNow added
         // to a future command would reintroduce the drift above with nothing to catch it.
-        string[] elsewhere =
+        // Authored sources only: obj/ holds SDK-generated files whose content is not this repo's.
+        // Same two clauses, and the same reason, as StreamDisciplineTests' scan of this project —
+        // without them the sweep reads three generated files it has no claim over, and stays green
+        // only for as long as none of them happens to mention a clock.
+        string[] sources =
         [
             .. Directory
                 .EnumerateFiles(
                     Path.Combine(CliTestPaths.Root, "src", "Rendlio.Cli"),
                     "*.cs",
                     SearchOption.AllDirectories)
+                .Where(static path => !path.Contains(
+                    Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar,
+                    StringComparison.Ordinal))
+                .Where(static path => !path.Contains(
+                    Path.DirectorySeparatorChar + "bin" + Path.DirectorySeparatorChar,
+                    StringComparison.Ordinal)),
+        ];
+
+        sources.ShouldNotBeEmpty("a sweep that found no source to read proves nothing.");
+
+        string[] elsewhere =
+        [
+            .. sources
                 .Where(static file => File.ReadAllText(file).Contains("UtcNow", StringComparison.Ordinal))
                 .Select(Path.GetFileName)
                 .OfType<string>(),
@@ -495,22 +512,9 @@ public sealed class ConvertFontCultureRecalcTests
     private static CliRun Convert(params string[] options) => CliRun.Of(
         ["sheets", CliGrammar.Convert, "in.xlsx", CliGrammar.ShortOutputOption, "out.pdf", .. options]);
 
-    /// <summary>
-    /// An output destination in a directory of its own, so "no document" is a statement about an
-    /// empty directory rather than about one name somebody remembered to check.
-    /// </summary>
-    private sealed class ScratchOutput : IDisposable
-    {
-        private readonly string _directory =
-            Directory.CreateTempSubdirectory("rendlio-recalc-").FullName;
-
-        internal string Path => System.IO.Path.Combine(_directory, "out.pdf");
-
-        internal void ShouldBeEmpty() =>
-            Directory.EnumerateFileSystemEntries(_directory).ShouldBeEmpty(
-                "FS-10 §4's exit-2 row records that a strict-v1 refusal produces no document, and "
-                + "FS-12 §10 leaves no .rendlio-partial behind either.");
-
-        public void Dispose() => Directory.Delete(_directory, recursive: true);
-    }
+    /// <summary>The destination the strict-v1 refusal must leave empty.</summary>
+    private static ScratchOutput Scratch() => new(
+        "rendlio-recalc-",
+        "FS-10 §4's exit-2 row records that a strict-v1 refusal produces no document, and FS-12 §10 "
+        + "leaves no .rendlio-partial behind either.");
 }
