@@ -15,6 +15,22 @@ namespace Rendlio.Harness;
 /// </remarks>
 public sealed class CorpusBatchTests
 {
+    /// <summary>
+    /// The dynamic-array functions this batch writes, and the future-function prefix each needs.
+    /// </summary>
+    /// <remarks>
+    /// These three, and only these three, are the ones <c>gap-batch-2.md</c> §6.1 measured on the
+    /// rig machine's Excel. A dynamic-array function that a later plan reaches for does not belong
+    /// here until it has been measured the same way — the prefix a function takes is a fact about
+    /// Excel, and this repository does not guess those.
+    /// </remarks>
+    private static readonly Dictionary<string, string> FuturePrefixes = new(StringComparer.Ordinal)
+    {
+        ["SEQUENCE"] = "_xlfn.",
+        ["UNIQUE"] = "_xlfn.",
+        ["SORT"] = "_xlfn._xlws.",
+    };
+
     /// <summary>Every entry id, for a theory.</summary>
     /// <returns>One id per row.</returns>
     public static TheoryData<string> Entries()
@@ -416,6 +432,53 @@ public sealed class CorpusBatchTests
         // resolves by TYPE rather than by id, which is how `styles` and `sharedStrings` are reached,
         // is declared in the `.rels` and named by no attribute anywhere.
         resolved.ShouldBeGreaterThan(0, id + " has no relationship references at all");
+    }
+
+    /// <summary>
+    /// Every dynamic-array function in every package is written with its future-function prefix.
+    /// </summary>
+    /// <param name="id">The entry id.</param>
+    /// <remarks>
+    /// <para>A dynamic-array function postdates the frozen formula grammar, so a workbook spells it
+    /// <c>_xlfn.NAME</c>, and a worksheet-only one takes <c>_xlfn._xlws.</c> as well. This is not a
+    /// style rule and it is not cosmetic. Measured on the rig machine and recorded in
+    /// <c>gap-batch-2.md</c> §6.1: written bare, <c>SEQUENCE</c> and <c>UNIQUE</c> open and resolve
+    /// to <c>#NAME?</c> with the spill collapsed, and <c>SORT</c> makes Excel refuse the workbook
+    /// outright. The whole of <c>PUB-0338</c>…<c>PUB-0340</c> is unusable as oracle input if the
+    /// prefix goes.</para>
+    /// <para>Nothing else in this assembly catches a dropped prefix. The <c>F-REC-*</c> markers name
+    /// <c>xl/metadata.xml</c>, <c>cm="1"</c> and <c>t="array"</c> and never name the function; the
+    /// function reaches the record only through the entry's prose notes, where it is written bare on
+    /// purpose. What does red is the SHA-256 pin in
+    /// <c>CorpusBatchRegeneration.The_committed_record_is_what_the_generator_writes</c> — as a hash
+    /// mismatch, whose documented remedy is to regenerate the record, and a regenerated record is
+    /// green again with three corpus files Excel can no longer export an oracle for. A hash is the
+    /// wrong messenger for this; a named assertion is the right one.</para>
+    /// <para>The scan reads whole dotted tokens, so <c>_xlfn._xlws.SORT</c> is compared as one name
+    /// and a legacy function whose name merely ends in one of these (or a plain <c>SEARCH</c>,
+    /// <c>LEN</c>, <c>TRIM</c> in the CF plans) is not matched at all.</para>
+    /// </remarks>
+    [Theory]
+    [MemberData(nameof(Entries))]
+    public void Every_dynamic_array_function_carries_its_future_prefix(string id)
+    {
+        using var archive = new ZipArchive(new MemoryStream(CorpusBatch.Workbook(id)), ZipArchiveMode.Read);
+        foreach (ZipArchiveEntry part in archive.Entries
+            .Where(static part => part.FullName.EndsWith(".xml", StringComparison.Ordinal)))
+        {
+            foreach (Match call in Regex.Matches(Read(part), @"[A-Za-z_][A-Za-z0-9_.]*(?=\()"))
+            {
+                string token = call.Value;
+                string bare = token[(token.LastIndexOf('.') + 1)..];
+                if (FuturePrefixes.TryGetValue(bare, out string? prefix))
+                {
+                    token.ShouldBe(
+                        prefix + bare,
+                        id + " " + part.FullName + ": '" + token + "' — " + bare + " is a dynamic-array"
+                            + " function and Excel needs it written '" + prefix + bare + "' (§6.1)");
+                }
+            }
+        }
     }
 
     /// <summary>Every entry is size class S, which the smoke budget of FS-13 §4.1 depends on.</summary>
