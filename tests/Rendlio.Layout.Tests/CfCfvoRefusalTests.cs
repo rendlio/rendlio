@@ -366,7 +366,8 @@ public sealed class CfCfvoRefusalTests
             run.Sheet with { ConditionalFormatting = [new CfBlock([Column], placed, Pivot: false)] },
             run.Styles,
             report,
-            CfRun.Context);
+            CfRun.Context,
+            CfRun.Limits);
 
         return (Seal(report), evaluator);
     }

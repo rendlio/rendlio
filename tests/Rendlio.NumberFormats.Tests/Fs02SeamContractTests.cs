@@ -130,6 +130,21 @@ public sealed class Fs02SeamContractTests
         RegexOptions.None);
 
     /// <summary>
+    /// FS-12 §5's ruling naming how many of its override rows let the conversion proceed —
+    /// "There is exactly one exception", "there are exactly four exceptions".
+    /// </summary>
+    /// <remarks>
+    /// The count is written as a word rather than a digit so
+    /// <see cref="FS12s_named_exception_to_the_override_argument_is_the_only_one_its_table_has"/>
+    /// can read it, and both grammatical numbers are admitted because the claim is arithmetic and
+    /// its grammar is not. What is <em>not</em> admitted is a vague quantifier: the ruling argued
+    /// from a universal once and its own table refuted it, so the replacement has to be a number.
+    /// </remarks>
+    private static readonly Regex ExceptionCount = new(
+        @"[Tt]here (?:is|are) exactly (?<count>[a-z]+) exceptions?",
+        RegexOptions.None);
+
+    /// <summary>
     /// A <c>{name}</c> or <c>{name:spec}</c> hole as an FS module writes it, against the code's
     /// <c>{0}</c>. The format specifier is captured separately because it has to survive the
     /// conversion: dropping <c>:X4</c> is exactly the bug §1 consequence 3 is about.
@@ -381,20 +396,24 @@ public sealed class Fs02SeamContractTests
 
         string listed = proceed.Count == 0 ? "(none)" : string.Join(", ", proceed);
 
-        ruling.ShouldContain(
-            "There is exactly",
+        // Singular or plural, because the count is the subject and its grammar is not: the ruling
+        // named one exception when only `RENDLIO_MAX_IMAGE_PIXELS` proceeded, and names four now
+        // that FS-04 §8's three CF caps sit in the same table. What has to hold either way is that
+        // the number is written down, matches the table, and is spelled as a word this test can
+        // read — a digit or a vague "several" is the universal's failure returning by stealth.
+        ExceptionCount.IsMatch(ruling).ShouldBeTrue(
             customMessage: "FS-12 §5's no-override ruling no longer names how many of its "
                 + "override rows let the conversion proceed. It argued from a universal once "
                 + "and its own table refuted it; a count that is not written down cannot be "
                 + $"checked at all. Rows that proceed today: {listed}.");
 
-        int claimed = CountedWord(ruling, @"There is exactly (?<count>[a-z]+) exception");
+        int claimed = CountedWord(ruling, ExceptionCount.ToString());
         proceed.Count.ShouldBe(
             claimed,
             customMessage: $"FS-12 §5 declines a `RENDLIO_MAX_*` override for the 255-unit limit "
-                + $"on the ground that exactly {NumberWord(claimed)} override in its table lets "
-                + $"the conversion proceed and change what is rendered, but {proceed.Count} do: "
-                + $"{listed}. Either a new row broke the argument, or the named row's "
+                + $"on the ground that exactly {NumberWord(claimed)} of the overrides in its table "
+                + $"let the conversion proceed and change what is rendered, but {proceed.Count} do: "
+                + $"{listed}. Either a new row broke the argument, or a named row's "
                 + "breach changed (OPEN-3) and the exception it describes is gone.");
 
         foreach (string name in proceed)

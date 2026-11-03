@@ -131,6 +131,12 @@ public sealed class Fs04FixtureWiringTests
     [InlineData(CfFixtureNames.DataBarClassicDefaults)]
     [InlineData(CfFixtureNames.DataBarAutomaticAxis)]
     [InlineData(CfFixtureNames.NegativeBorderColorAbsent)]
+
+    // FS-04 §8's three, which have no `input.xlsx` to check above and no ledger row below — a
+    // generated fixture's `gen.json` is the fixture — but owe the table a row like every other.
+    [InlineData(CfCapFixtures.CapRules)]
+    [InlineData(CfCapFixtures.CapStats)]
+    [InlineData(CfCapFixtures.CapEvaluations)]
     public void FS_04s_own_Fixtures_table_names_each_one(string fixture)
     {
         // The FS is the requirement, and its Fixtures table is where a reader looks for what a
@@ -622,6 +628,27 @@ public sealed class Fs04FixtureWiringTests
         inSource.ShouldBe(inSection, "the matcher's remark cites the row its branch condition is in");
         inReadme.ShouldBe(inSection, "the fixture README says which row it declines to exercise");
         OpenRow(inSection).ShouldContain("CfAboveAverage.Matches", Case.Sensitive);
+    }
+
+    [Fact]
+    public void FS_04s_open_decision_28_records_what_section_8_leaves_unsaid_and_the_FS_09_conflict()
+    {
+        // §8 states one sentence of consequence and leaves two cadences and one cross-module
+        // conflict inside it. The cadences are documented fallbacks, which is what this row makes
+        // them rather than implementation details; the conflict is FS-00's "file it" case, because
+        // §8's "exit code ≥ 2" and FS-09 §4's ladder cannot both be honoured — §4 is normative that
+        // severity is not an input and that no module exempts its own code, so a W2512 at `error`
+        // beside `skipped` occurrences reaches exit 1. A row that quietly disappeared would leave
+        // CfCaps answering an open question in silence and the two documents drifting apart.
+        string row = OpenRow(28);
+
+        row.ShouldContain("FS-09 §4", Case.Sensitive);
+        row.ShouldContain("CfCaps", Case.Sensitive);
+        row.ShouldContain("skipped", Case.Sensitive);
+        foreach (string fixture in CfCapFixtures.All)
+        {
+            row.ShouldContain(fixture, Case.Sensitive);
+        }
     }
 
     [Fact]

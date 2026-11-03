@@ -36,6 +36,13 @@ public sealed class ResourceLimitsTests
         limits.MaxUsedRangeCells.ShouldBe(50_000_000L);
         limits.Timeout.ShouldBe(TimeSpan.FromSeconds(300));
         limits.MaxMemoryBytes.ShouldBeNull();
+
+        // The three rows FS-12 §5 registers for FS-04 §8, quoted from §8's own sentence: "max
+        // 65,536 cfRules per sheet; max 4,000,000 cells in one rule's statistics domain; max
+        // 10,000,000 (rule × cell) evaluations per sheet".
+        limits.MaxCfRulesPerSheet.ShouldBe(65_536);
+        limits.MaxCfStatsDomainCells.ShouldBe(4_000_000L);
+        limits.MaxCfEvaluations.ShouldBe(10_000_000L);
     }
 
     [Fact]
@@ -48,6 +55,16 @@ public sealed class ResourceLimitsTests
         foreach (LimitDefinition row in ResourceLimitRegistry.All)
         {
             row.EnvironmentVariable.ShouldStartWith("RENDLIO_");
+            row.WarningCode.ShouldNotBeNullOrEmpty();
+        }
+
+        // The codes, split the way FS-12 §5 splits the table itself: its own rows carry a W8xxx
+        // this assembly publishes, and a row it registers for another module carries that module's
+        // code, which cannot be checked from here — `Fs01ExitMappingTests` reads the split out of
+        // the tables and `Rendlio.Layout.Tests.CfCapRegistryTests` holds FS-04's half of it.
+        foreach (LimitDefinition row in ResourceLimitRegistry.All
+            .Where(static row => row.WarningCode.StartsWith("W8", StringComparison.Ordinal)))
+        {
             SecurityWarnings.Messages.Contains(row.WarningCode).ShouldBeTrue(row.WarningCode);
         }
     }

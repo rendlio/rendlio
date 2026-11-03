@@ -14,12 +14,27 @@ namespace Rendlio.Layout.Tests;
 /// The compat report, sealed in <see cref="ReportMode.Diagnose"/> so
 /// <see cref="FeatureStatus.Rendered"/> entries survive the FS-09 §3 convert-mode filter.
 /// </param>
+/// <param name="Builder">
+/// The accumulator <see cref="Report"/> was sealed from, still open.
+/// </param>
+/// <remarks>
+/// <see cref="Report"/> is sealed at the end of the parse-and-collect, so it holds everything a
+/// rule decides on its own and nothing any cell decided. FS-04 §8's two per-cell caps are recorded
+/// while cells are being evaluated, which is <em>after</em> that seal — so a test that drives cells
+/// re-seals through <see cref="Resealed"/> rather than reading <see cref="Report"/>, which would
+/// show it the report as it stood before the sweep.
+/// </remarks>
 internal sealed record CfRunResult(
     Sheet Sheet,
     StyleTable Styles,
     CfEvaluator Evaluator,
-    CompatibilityReport Report)
+    CompatibilityReport Report,
+    ReportBuilder Builder)
 {
+    /// <summary>The report as it stands now — everything recorded since the run was built.</summary>
+    /// <returns>The re-sealed report.</returns>
+    internal CompatibilityReport Resealed() => CfRun.Seal(Builder);
+
     internal IReadOnlyList<ReportWarning> Warnings => Report.Warnings;
 
     internal IReadOnlyList<FeatureEntry> Features => Report.Features;
@@ -110,6 +125,18 @@ internal static class CfRun
     internal static CfEvaluationContext Context { get; } =
         new(CfReferenceDate.DeterministicReferenceDate, DateSystem.Date1900);
 
+    /// <summary>
+    /// FS-12 §5's registry as an unconfigured run resolves it — the table's Default column, with no
+    /// environment override and no flag anywhere.
+    /// </summary>
+    /// <remarks>
+    /// FS-04 §8's three caps ride on this record, so every evaluator built here is built against
+    /// the published caps. A test that <em>is</em> about §8 states its own (<c>Limits with { … }</c>)
+    /// and says which cap it moved; every other test states this one, and none of them invents a
+    /// number.
+    /// </remarks>
+    internal static ResourceLimits Limits => ResourceLimits.Defaults;
+
     /// <summary>Parses a fixture and builds its evaluator.</summary>
     /// <param name="fixture">The <c>AREA/name</c> id.</param>
     /// <param name="twinMerge">FS-04 §1's pre-pass; <see cref="CfTwinMerge"/> when omitted.</param>
@@ -128,14 +155,44 @@ internal static class CfRun
         string fixture,
         ICfTwinMerge? twinMerge = null,
         string file = "input.xlsx",
+        DateOnly? referenceDate = null) =>
+        Of(File.ReadAllBytes(LayoutRepoPaths.FixtureFile(fixture, file)), Limits, twinMerge, referenceDate);
+
+    /// <summary>
+    /// Parses a workbook this assembly holds in memory and builds its evaluator — the entry point
+    /// FS-04 §8's generated cap fixtures take.
+    /// </summary>
+    /// <param name="container">The <c>.xlsx</c> bytes.</param>
+    /// <param name="limits">
+    /// The FS-12 §5 registry for the run. <see cref="Limits"/> is the published table; a §8 test
+    /// hands in that record with one cap moved, which is how "raise the cap and the same file
+    /// converts" is asserted without a process environment.
+    /// </param>
+    /// <param name="twinMerge">FS-04 §1's pre-pass; <see cref="CfTwinMerge"/> when omitted.</param>
+    /// <param name="referenceDate">FS-04 §5.7's <b>R</b>; see the overload above.</param>
+    /// <returns>The outcome.</returns>
+    /// <remarks>
+    /// The same stages in the same order as the committed-fixture path, off a
+    /// <see cref="MemoryStream"/> rather than a file: a generated fixture has no bytes in the tree
+    /// (its <c>gen.json</c> is the fixture), and writing one to a temp file to read it straight
+    /// back would add a failure mode the assertion is not about. <b>The container guards are the
+    /// real ones</b> — a cap fixture that tripped an FS-12 §5 limit on the way in would never reach
+    /// FS-04 §8, and this is what makes that visible rather than assumed.
+    /// </remarks>
+    internal static CfRunResult Of(
+        byte[] container,
+        ResourceLimits limits,
+        ICfTwinMerge? twinMerge = null,
         DateOnly? referenceDate = null)
     {
-        string path = LayoutRepoPaths.FixtureFile(fixture, file);
-        byte[] container = File.ReadAllBytes(path);
+        ArgumentNullException.ThrowIfNull(container);
+        ArgumentNullException.ThrowIfNull(limits);
+
         var builder = new ReportBuilder(Messages);
 
-        using var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None);
-        using var package = GuardedPackage.Open(path, governor);
+        using var governor = new ResourceGovernor(limits, CancellationToken.None);
+        using var bytes = new MemoryStream(container, writable: false);
+        using var package = GuardedPackage.Open(bytes, governor);
 
         var graph = OpcPartGraph.Build(package, governor, builder);
         WorkbookModel workbook = WorkbookReader.Read(package, graph, governor, builder);
@@ -156,7 +213,7 @@ internal static class CfRun
             graph,
             governor,
             builder,
-            UsedRangeBudget.For(ResourceLimits.Defaults),
+            UsedRangeBudget.For(limits),
             workbook.Sheets.ToList().ShouldHaveSingleItem(),
             part,
             theme,
@@ -172,8 +229,8 @@ internal static class CfRun
             referenceDate ?? CfReferenceDate.DeterministicReferenceDate,
             workbook.DateSystem);
 
-        var evaluator = CfEvaluator.Create(sheet, styles, builder, context, twinMerge);
-        return new CfRunResult(sheet, styles, evaluator, builder.Build(Envelope(container)));
+        var evaluator = CfEvaluator.Create(sheet, styles, builder, context, limits, twinMerge);
+        return new CfRunResult(sheet, styles, evaluator, builder.Build(Envelope(container)), builder);
     }
 
     /// <summary>

@@ -54,7 +54,16 @@
          already recorded in spec/dependency-policy.json, and neither is called from here. -->
     <ProjectReference Include="..\Rendlio.Text\Rendlio.Text.csproj" />
 
-    <!-- FS-04 §6, and the smallest edge in this file: two warning-table rows.
+    <!-- FS-04 §6 and §8. This started as the smallest edge in the file — two warning-table rows —
+         and FS-04 §8 widened it to a type in a public signature: CfEvaluator.Create takes the
+         FS-12 §5 registry (ResourceLimits), because §8's three caps are rows of that table rather
+         than constants of this module. A hard-coded 65 536 would be a second limits mechanism with
+         no override and no single default; taking the resolved record instead means FS-12 §5's
+         "flag > environment > default" precedence is applied once, by the host, for every limit
+         the engine has. Nothing here reads an environment variable — FS-00 §3 R4 keeps that at the
+         composition root.
+
+         The two rows that came first:
 
          A dxf's `numFmt` may claim its facet by `@numFmtId` alone, which CfComposition.CodeOf
          resolves through FS-01 §6.3's effective-id ladder. NumberFormatOrigin documents that

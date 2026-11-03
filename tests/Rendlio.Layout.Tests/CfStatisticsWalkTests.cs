@@ -168,7 +168,8 @@ public sealed class CfStatisticsWalkTests
         },
         Styles,
         new ReportBuilder(CfWarnings.Messages),
-        CfRun.Context);
+        CfRun.Context,
+        CfRun.Limits);
 
     private static CfRule Rule(int priority, CellRange range) => new(
         Priority: priority,

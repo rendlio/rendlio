@@ -1,4 +1,5 @@
 using Rendlio.Model;
+using Rendlio.Ooxml;
 using Rendlio.Report;
 
 namespace Rendlio.Layout;
@@ -18,6 +19,12 @@ namespace Rendlio.Layout;
 /// table and <see cref="CfEvaluationContext"/> give the same answer every time. §5.7's reference
 /// date is the one input that is not in the file, which is why it arrives resolved
 /// (<see cref="CfReferenceDate.Resolve"/>) rather than as the flags it is resolved from.</para>
+/// <para><b>FS-04 §8's caps are metered here, over the whole sheet.</b> Two of the three are per
+/// cell — a rule's statistics domain, measured before its first match, and a running count of the
+/// (rule × cell) evaluations the sheet has cost — so the evaluator carries the meter and every
+/// <see cref="Evaluate"/> call spends against it. The state that makes is one integer,
+/// <see cref="CfCaps.SkipFrom"/>, and passing a cap only ever lowers it. See
+/// <see cref="CfCaps"/> for what that costs a caller evaluating one sheet from several threads.</para>
 /// <para><b>Which cells to ask about is not this type's question.</b> FS-04 §7 iterates the
 /// sheet's <c>RenderedCells</c> — "cells on any printed page", which FS-03 §4 decides — and hidden
 /// rows and columns are excluded from rendering while their values still count in §4's statistics.
@@ -28,20 +35,23 @@ public sealed class CfEvaluator
 {
     private readonly Sheet _sheet;
     private readonly CfDomain _domain;
+    private readonly CfCaps _caps;
     private readonly IReadOnlyList<CfCompiledRule> _rules;
     private readonly CfSheetValues _values;
     private readonly CfMatchContext _context;
-    private readonly Lazy<Dictionary<CfRule, CfCompiledRule>> _byRule;
+    private readonly Lazy<Dictionary<CfRule, int>> _byRule;
 
     private CfEvaluator(
         Sheet sheet,
         CfDomain domain,
+        CfCaps caps,
         IReadOnlyList<CfCompiledRule> rules,
         CfCellText text,
         CfEvaluationContext context)
     {
         _sheet = sheet;
         _domain = domain;
+        _caps = caps;
         _rules = rules;
         _values = new CfSheetValues(sheet.Rows);
         Context = context;
@@ -57,14 +67,13 @@ public sealed class CfEvaluator
         // so. TryAdd rather than Add: if a sheet ever handed the same rule instance to two blocks,
         // the first entry is the one the priority order reaches first, which is the answer a scan
         // over the sorted list gave.
-        _byRule = new Lazy<Dictionary<CfRule, CfCompiledRule>>(() =>
+        _byRule = new Lazy<Dictionary<CfRule, int>>(() =>
         {
-            Dictionary<CfRule, CfCompiledRule> byRule =
-                new(rules.Count, ReferenceEqualityComparer.Instance);
+            Dictionary<CfRule, int> byRule = new(rules.Count, ReferenceEqualityComparer.Instance);
 
-            foreach (CfCompiledRule compiled in rules)
+            for (int at = 0; at < rules.Count; at++)
             {
-                byRule.TryAdd(compiled.Rule, compiled);
+                byRule.TryAdd(rules[at].Rule, at);
             }
 
             return byRule;
@@ -90,40 +99,52 @@ public sealed class CfEvaluator
     /// default here would silently pick one — the deviation FS-00 §7 forbids leaving unsaid. Build
     /// it from <see cref="CfReferenceDate.Resolve"/> and <c>WorkbookModel.DateSystem</c>.
     /// </param>
+    /// <param name="limits">
+    /// The FS-12 §5 registry, already resolved for the run — FS-04 §8's three caps travel on it.
+    /// Required rather than defaulted, for the reason <paramref name="context"/> is: §5's precedence
+    /// is "CLI flag &gt; environment variable &gt; default" and the host applies it, so a parameter
+    /// that quietly fell back to <see cref="ResourceLimits.Defaults"/> would let a run that had
+    /// resolved <c>RENDLIO_MAX_CF_RULES</c> enforce a cap the operator did not ask for. Pass
+    /// <see cref="ResourceLimits.Defaults"/> explicitly when there is nothing to resolve.
+    /// </param>
     /// <param name="twinMerge">
     /// FS-04 §1's twin-merge pre-pass. <see langword="null"/> takes <see cref="CfTwinMerge"/>,
     /// which is §1's merge; the parameter stays so a test can watch or stand in for it.
     /// </param>
     /// <returns>The evaluator.</returns>
     /// <exception cref="ArgumentNullException">
-    /// <paramref name="sheet"/>, <paramref name="styles"/>, <paramref name="report"/> or
-    /// <paramref name="context"/> is null.
+    /// <paramref name="sheet"/>, <paramref name="styles"/>, <paramref name="report"/>,
+    /// <paramref name="context"/> or <paramref name="limits"/> is null.
     /// </exception>
     public static CfEvaluator Create(
         Sheet sheet,
         StyleTable styles,
         ReportBuilder report,
         CfEvaluationContext context,
+        ResourceLimits limits,
         ICfTwinMerge? twinMerge = null)
     {
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(styles);
         ArgumentNullException.ThrowIfNull(report);
         ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(limits);
 
         var domain = new CfDomain(sheet);
+        var caps = new CfCaps(limits, report, sheet.Name, domain);
         IReadOnlyList<CfCompiledRule> rules = CfRuleCollection.Collect(
             sheet,
             styles,
             report,
             context,
             twinMerge ?? CfTwinMerge.Instance,
-            domain);
+            domain,
+            caps);
 
         // §5.2's cell text, built once per sheet: it compiles the General program the section's
         // Number row goes through, and FS-02 §5's memo then lives for this evaluation and no
         // longer.
-        return new CfEvaluator(sheet, domain, rules, new CfCellText(), context);
+        return new CfEvaluator(sheet, domain, caps, rules, new CfCellText(), context);
     }
 
     /// <summary>
@@ -133,9 +154,10 @@ public sealed class CfEvaluator
     /// <returns>The candidates, in priority order. Empty when no rule covers the cell.</returns>
     /// <remarks>
     /// Containment and nothing else, which is all step 3 states — so a rule §4 refused for a
-    /// malformed <c>cfvo</c> is still listed here, the same way an <c>expression</c> rule is. What
-    /// a rule <em>does</em> to a cell is <see cref="Evaluate"/>'s answer, and that is where "rule
-    /// not applied" is applied.
+    /// malformed <c>cfvo</c> is still listed here, the same way an <c>expression</c> rule is, and
+    /// so is one §8's caps have taken out of the run. What a rule <em>does</em> to a cell is
+    /// <see cref="Evaluate"/>'s answer, and that is where "rule not applied" and §8's skip are
+    /// applied.
     /// </remarks>
     public IReadOnlyList<CfRule> Candidates(CellRef cell) =>
         [.. _rules.Where(compiled => CfRanges.Contains(compiled.Rule.Ranges, cell))
@@ -163,8 +185,17 @@ public sealed class CfEvaluator
         CfDataBarPlan? bar = null;
         CfIconPlan? icon = null;
 
-        foreach (CfCompiledRule compiled in _rules)
+        for (int at = 0; at < _rules.Count; at++)
         {
+            // §8: a cap passed earlier on this sheet skipped every rule from here down, so the walk
+            // stops rather than continuing past it. Checked first because it is true of the rule
+            // whatever the cell is.
+            if (at >= _caps.SkipFrom)
+            {
+                break;
+            }
+
+            CfCompiledRule compiled = _rules[at];
             CfRule rule = compiled.Rule;
 
             // §4's "the whole rule is unsupported" / "rule not applied", already reported as W2501
@@ -174,9 +205,21 @@ public sealed class CfEvaluator
             //
             // §5.1 measures its Δ from the evaluated cell, not from the merge anchor `value` came
             // from: §3 substitutes the cached value there and nothing else.
-            if (compiled.Refused
-                || !CfRanges.Contains(rule.Ranges, cell)
-                || !CfMatcher.Matches(compiled, value, cell, _context))
+            if (compiled.Refused || !CfRanges.Contains(rule.Ranges, cell))
+            {
+                continue;
+            }
+
+            // §8's other two caps, metered here because this is the point §7's pipeline calls an
+            // evaluation: the rule's ranges contain the cell, so Matches is about to run and may
+            // buffer the rule's whole statistics domain. A refusal skips this rule and every rule
+            // below it for the rest of the sheet, which is what ends the walk.
+            if (!_caps.MayEvaluate(at))
+            {
+                break;
+            }
+
+            if (!CfMatcher.Matches(compiled, value, cell, _context))
             {
                 continue;
             }
@@ -271,6 +314,11 @@ public sealed class CfEvaluator
     /// <returns>The rule's statistics over its own range union.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="rule"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="rule"/> is not one of this sheet's.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// FS-04 §8 has taken the rule out of the run — its own statistics domain is over the cap, or a
+    /// cap passed earlier on this sheet skipped it. Reported as W2512 at the moment it was decided;
+    /// this is the refusal, not the report.
+    /// </exception>
     /// <remarks>
     /// <para>§7's <c>r.Stats</c>, reached by the rule rather than by an index: the statistics are a
     /// property of the rule's ranges, and the caller that needs them — a matcher for §5.5 or §5.6,
@@ -290,12 +338,23 @@ public sealed class CfEvaluator
     {
         ArgumentNullException.ThrowIfNull(rule);
 
-        return _byRule.Value.TryGetValue(rule, out CfCompiledRule? compiled)
-            ? compiled.Statistics.Value
-            : throw new ArgumentException(
+        if (!_byRule.Value.TryGetValue(rule, out int at))
+        {
+            throw new ArgumentException(
                 "The rule is not one this evaluator's sheet declares; FS-04 §4's statistics are "
                 + "computed over the sheet a rule was collected from.",
                 nameof(rule));
+        }
+
+        // §8's domain cap, metered here as well as in the loop: this is the other way into §7's
+        // slot, and a caller reaching it directly must not be able to buy the four-million-cell
+        // walk the cap exists to refuse. The meter is per rule, so a rule already measured here
+        // pays nothing on the second call.
+        return _caps.MeterDomain(at)
+            ? _rules[at].Statistics.Value
+            : throw new InvalidOperationException(
+                "FS-04 §8 skipped this rule; its statistics were not computed. The breach is "
+                + "reported as W2512 and names the cap and the variable that raises it.");
     }
 
     /// <summary>
@@ -309,6 +368,12 @@ public sealed class CfEvaluator
     /// rule's domain without walking a cell of it (§8's cap, metered before the walk).
     /// </summary>
     internal CfDomain Domain => _domain;
+
+    /// <summary>
+    /// FS-04 §8's caps for this sheet: how far down <see cref="Rules"/> evaluation still reaches,
+    /// and what the sheet has cost so far.
+    /// </summary>
+    internal CfCaps Caps => _caps;
 
     /// <summary>Whether §3.4 ignores <c>stopIfTrue</c> on this rule type.</summary>
     private static bool IsVisualKind(CfRuleType type) =>

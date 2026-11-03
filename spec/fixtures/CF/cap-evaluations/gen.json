@@ -1,0 +1,13 @@
+{
+  "generator": "Rendlio.Layout.Tests.CfCapFixtures",
+  "fixture": "CF/cap-evaluations",
+  "limit": "RENDLIO_MAX_CF_EVALUATIONS",
+  "warning": "W2512",
+  "parameters": {
+    "cfRules": 501,
+    "populatedColumns": 10,
+    "populatedRows": 2000,
+    "sqref": "A1:J2000",
+    "ruleType": "containsBlanks"
+  }
+}

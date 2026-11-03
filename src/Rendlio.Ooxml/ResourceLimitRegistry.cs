@@ -9,7 +9,12 @@ namespace Rendlio.Ooxml;
 /// </summary>
 /// <param name="Kind">The limit.</param>
 /// <param name="EnvironmentVariable">The <c>RENDLIO_*</c> variable that overrides the default.</param>
-/// <param name="WarningCode">The W8xxx code raised on breach.</param>
+/// <param name="WarningCode">
+/// The code raised on breach. FS-12's own rows carry a <c>W8xxx</c> from
+/// <see cref="SecurityWarnings"/>; a row FS-12 §5 registers but another module enforces —
+/// "registered here, enforced there" — carries that module's code instead, which is why this is a
+/// string and not a member of one table.
+/// </param>
 public sealed record LimitDefinition(LimitKind Kind, string EnvironmentVariable, string WarningCode);
 
 /// <summary>
@@ -19,6 +24,21 @@ public sealed record LimitDefinition(LimitKind Kind, string EnvironmentVariable,
 /// </summary>
 public static class ResourceLimitRegistry
 {
+    /// <summary>
+    /// FS-04's W2512 — "CF limit exceeded ({what}); remaining rules skipped" — the code the three
+    /// conditional-formatting rows below raise.
+    /// </summary>
+    /// <remarks>
+    /// Spelt as a literal here and not as a reference, because FS-00 §4 puts OOXML at stage 1 and
+    /// LAYOUT at stage 5: the module that owns the row is downstream and this assembly cannot name
+    /// it. The declaration a reader should treat as the source is
+    /// <c>Rendlio.Layout.CfWarnings.LimitExceeded</c>, which carries the wording and the severity
+    /// FS-04's table assigns; <c>Rendlio.Layout.Tests.CfCapRegistryTests</c> holds the two strings
+    /// equal from the side that can see both, so a renamed code fails a test rather than silently
+    /// registering a limit under a code no message table knows.
+    /// </remarks>
+    private const string CfLimitExceeded = "W2512";
+
     private static readonly ImmutableArray<LimitDefinition> Rows =
     [
         new(LimitKind.FileSize, "RENDLIO_MAX_FILE_SIZE", SecurityWarnings.FileTooLarge),
@@ -37,6 +57,17 @@ public static class ResourceLimitRegistry
         new(LimitKind.UsedRangeCells, "RENDLIO_MAX_CELLS", SecurityWarnings.UsedRangeCellsExceeded),
         new(LimitKind.Timeout, "RENDLIO_TIMEOUT", SecurityWarnings.TimeoutExceeded),
         new(LimitKind.Memory, "RENDLIO_MAX_MEMORY", SecurityWarnings.MemoryCapExceeded),
+
+        // FS-04 §8's three caps. Registered here rather than as constants of the module that
+        // spends them, because a hard-coded cap would be a second limits mechanism — one with no
+        // override, no single default and nothing for a test to walk. They are the first rows of
+        // the shape FS-12 §5 already describes for FS-11's and FS-02's: registered centrally,
+        // enforced by the owning module. Unlike every row above them the breach is graceful — the
+        // remaining rules are skipped and the conversion continues — so none of them maps to
+        // exit 4, and `Fs01ExitMappingTests` names them beside W8106 for that reason.
+        new(LimitKind.CfRulesPerSheet, "RENDLIO_MAX_CF_RULES", CfLimitExceeded),
+        new(LimitKind.CfStatsDomainCells, "RENDLIO_MAX_CF_STATS_CELLS", CfLimitExceeded),
+        new(LimitKind.CfEvaluations, "RENDLIO_MAX_CF_EVALUATIONS", CfLimitExceeded),
     ];
 
     private static readonly FrozenDictionary<LimitKind, LimitDefinition> ByKind =

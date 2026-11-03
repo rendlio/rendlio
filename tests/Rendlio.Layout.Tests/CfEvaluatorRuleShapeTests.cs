@@ -161,7 +161,8 @@ public sealed class CfEvaluatorRuleShapeTests
             run.Sheet with { ConditionalFormatting = [Block(At(1, bar with { DataBar = null }))] },
             run.Styles,
             report,
-            CfRun.Context);
+            CfRun.Context,
+            CfRun.Limits);
         evaluator.Evaluate(A1.Parse("B2")).Matched.Count.ShouldBe(1);
 
         Seal(report).ShouldBeEmpty();
@@ -267,7 +268,8 @@ public sealed class CfEvaluatorRuleShapeTests
             run.Sheet with { ConditionalFormatting = [Block(surplus)] },
             run.Styles,
             report,
-            CfRun.Context);
+            CfRun.Context,
+            CfRun.Limits);
 
         // B2 holds 5, so a rule that read only the first operand would match and claim here.
         evaluator.Evaluate(A1.Parse("B2")).IsEmpty.ShouldBeTrue();
@@ -309,7 +311,8 @@ public sealed class CfEvaluatorRuleShapeTests
         run.Sheet with { ConditionalFormatting = [Block(rules)] },
         run.Styles,
         new ReportBuilder(CfWarnings.Messages),
-        CfRun.Context);
+        CfRun.Context,
+        CfRun.Limits);
 
     private static IReadOnlyList<int> Priorities(CfResolvedFacets resolved) =>
         [.. resolved.Matched.Select(static rule => rule.Priority)];

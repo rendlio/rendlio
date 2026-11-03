@@ -6,6 +6,13 @@ namespace Rendlio.Ooxml;
 /// warning code — so a new limit cannot be added without also being overridable and
 /// reportable.
 /// </summary>
+/// <remarks>
+/// A member is not a claim that <em>this</em> assembly enforces the limit. FS-12 §5 is "the single
+/// source of truth for every quantitative limit in Rendlio", and it already carries rows another
+/// module defines and enforces; the three <c>Cf*</c> rows are the first of those to ship. What a
+/// member <em>does</em> guarantee is that the limit has exactly one default, one override name and
+/// one warning code, wherever it is spent.
+/// </remarks>
 public enum LimitKind
 {
     /// <summary>Input file size, <c>RENDLIO_MAX_FILE_SIZE</c> (W8001).</summary>
@@ -55,4 +62,19 @@ public enum LimitKind
 
     /// <summary>Memory soft cap, <c>RENDLIO_MAX_MEMORY</c> (W8110).</summary>
     Memory,
+
+    /// <summary>Conditional-format rules per sheet, <c>RENDLIO_MAX_CF_RULES</c> (W2512, FS-04 §8).</summary>
+    CfRulesPerSheet,
+
+    /// <summary>
+    /// Cells in one conditional-format rule's statistics domain,
+    /// <c>RENDLIO_MAX_CF_STATS_CELLS</c> (W2512, FS-04 §8).
+    /// </summary>
+    CfStatsDomainCells,
+
+    /// <summary>
+    /// Conditional-format (rule × cell) evaluations per sheet, <c>RENDLIO_MAX_CF_EVALUATIONS</c>
+    /// (W2512, FS-04 §8).
+    /// </summary>
+    CfEvaluations,
 }

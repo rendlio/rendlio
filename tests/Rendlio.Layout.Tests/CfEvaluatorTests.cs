@@ -86,6 +86,7 @@ public sealed class CfEvaluatorTests
             run.Styles,
             new ReportBuilder(CfWarnings.Messages),
             CfRun.Context,
+            CfRun.Limits,
             spy);
 
         spy.Twins.ShouldBe([twin]);
@@ -172,7 +173,7 @@ public sealed class CfEvaluatorTests
         Sheet bare = run.Sheet with { ConditionalFormatting = [] };
 
         var report = new ReportBuilder(CfWarnings.Messages);
-        var evaluator = CfEvaluator.Create(bare, run.Styles, report, CfRun.Context);
+        var evaluator = CfEvaluator.Create(bare, run.Styles, report, CfRun.Context, CfRun.Limits);
 
         evaluator.Rules.ShouldBeEmpty();
         evaluator.Evaluate(new CellRef(1, 1)).IsEmpty.ShouldBeTrue();
@@ -205,7 +206,8 @@ public sealed class CfEvaluatorTests
         CfRunResult run = CfRun.Of(CfFixtureNames.PivotDetect);
         var context = new CfEvaluationContext(new DateOnly(2024, 1, 17), DateSystem.Date1904);
 
-        CfEvaluator.Create(run.Sheet, run.Styles, new ReportBuilder(CfWarnings.Messages), context)
+        CfEvaluator
+            .Create(run.Sheet, run.Styles, new ReportBuilder(CfWarnings.Messages), context, CfRun.Limits)
             .Context.ShouldBeSameAs(context);
     }
 
@@ -215,10 +217,20 @@ public sealed class CfEvaluatorTests
         CfRunResult run = CfRun.Of(CfFixtureNames.PivotDetect);
         var report = new ReportBuilder(CfWarnings.Messages);
 
-        Should.Throw<ArgumentNullException>(() => CfEvaluator.Create(null!, run.Styles, report, CfRun.Context));
-        Should.Throw<ArgumentNullException>(() => CfEvaluator.Create(run.Sheet, null!, report, CfRun.Context));
-        Should.Throw<ArgumentNullException>(() => CfEvaluator.Create(run.Sheet, run.Styles, null!, CfRun.Context));
-        Should.Throw<ArgumentNullException>(() => CfEvaluator.Create(run.Sheet, run.Styles, report, null!));
+        Should.Throw<ArgumentNullException>(
+            () => CfEvaluator.Create(null!, run.Styles, report, CfRun.Context, CfRun.Limits));
+        Should.Throw<ArgumentNullException>(
+            () => CfEvaluator.Create(run.Sheet, null!, report, CfRun.Context, CfRun.Limits));
+        Should.Throw<ArgumentNullException>(
+            () => CfEvaluator.Create(run.Sheet, run.Styles, null!, CfRun.Context, CfRun.Limits));
+        Should.Throw<ArgumentNullException>(
+            () => CfEvaluator.Create(run.Sheet, run.Styles, report, null!, CfRun.Limits));
+
+        // FS-04 §8's caps travel on the FS-12 §5 registry, and `Create` takes it rather than
+        // defaulting to it — so omitting it must be a refusal and not a silent fall-back to the
+        // published caps, which is what would hide a run whose overrides never reached the engine.
+        Should.Throw<ArgumentNullException>(
+            () => CfEvaluator.Create(run.Sheet, run.Styles, report, CfRun.Context, null!));
     }
 
     /// <summary>

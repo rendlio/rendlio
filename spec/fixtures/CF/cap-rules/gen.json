@@ -1,0 +1,11 @@
+{
+  "generator": "Rendlio.Layout.Tests.CfCapFixtures",
+  "fixture": "CF/cap-rules",
+  "limit": "RENDLIO_MAX_CF_RULES",
+  "warning": "W2512",
+  "parameters": {
+    "cfRules": 65537,
+    "sqref": "A1:A3",
+    "ruleType": "containsBlanks"
+  }
+}

@@ -105,7 +105,24 @@ public sealed partial class Fs01ExitMappingTests
     /// </summary>
     private static readonly object?[] Filler = ["0", "0", "0", "0", "0"];
 
-    /// <summary>Every quantitative row of the FS-12 §5 registry.</summary>
+    /// <summary>
+    /// The FS-12 §5 rows this assembly does not enforce and whose breach is not a refusal: FS-04
+    /// §8's three CF caps, whose breach skips the sheet's remaining rules and lets the conversion
+    /// finish (W2512, an <c>F-CF-*</c> occurrence with status <c>skipped</c>).
+    /// </summary>
+    /// <remarks>
+    /// A list rather than a predicate, for the reason <see cref="Fs12OutsideTheSplit"/> gives: a row
+    /// escaping §5's exit-4 rule is a decision, and a decision belongs somewhere a person has to
+    /// write it down. Read back in
+    /// <see cref="The_rows_FS_12_registers_for_another_module_are_exactly_the_ones_it_does_not_publish"/>
+    /// rather than trusted, so a fourth such row cannot arrive unnoticed; the other half of their
+    /// wiring — that W2512 is a code FS-04's own table publishes — is
+    /// <c>Rendlio.Layout.Tests.CfCapRegistryTests</c>, the one assembly that can see both tables.
+    /// </remarks>
+    private static readonly LimitKind[] Fs04GracefulLimits =
+        [LimitKind.CfRulesPerSheet, LimitKind.CfStatsDomainCells, LimitKind.CfEvaluations];
+
+    /// <summary>Every FS-12 §5 row whose breach refuses the conversion — the exit-4 class.</summary>
     public static TheoryData<LimitKind> QuantitativeLimits
     {
         get
@@ -113,7 +130,10 @@ public sealed partial class Fs01ExitMappingTests
             var data = new TheoryData<LimitKind>();
             foreach (LimitKind kind in Enum.GetValues<LimitKind>())
             {
-                data.Add(kind);
+                if (!Fs04GracefulLimits.Contains(kind))
+                {
+                    data.Add(kind);
+                }
             }
 
             return data;
@@ -167,6 +187,32 @@ public sealed partial class Fs01ExitMappingTests
     }
 
     [Fact]
+    public void The_rows_FS_12_registers_for_another_module_are_exactly_the_ones_it_does_not_publish()
+    {
+        // §5 is "the single source of truth for every quantitative limit in Rendlio", so it carries
+        // rows another FS module defines and enforces. Those rows carry that module's warning code,
+        // which is how they are told apart from FS-12's own — and the split has to be read out of
+        // the tables rather than written down twice, because a row registered under a code no
+        // message table knows would be a limit whose breach could not be reported at all, and
+        // neither module's suite would see it.
+        LimitKind[] notPublishedHere =
+        [
+            .. ResourceLimitRegistry.All
+                .Where(static row => !SecurityWarnings.Messages.Contains(row.WarningCode))
+                .Select(static row => row.Kind),
+        ];
+
+        notPublishedHere.ShouldBe(Fs04GracefulLimits);
+
+        // And they are the graceful ones, which is the property `QuantitativeLimits` excludes them
+        // for: FS-12 §5 maps its own rows to exit 4, and these three do not refuse anything.
+        foreach (LimitKind kind in Fs04GracefulLimits)
+        {
+            ResourceLimitRegistry.For(kind).WarningCode.ShouldBe("W2512", kind.ToString());
+        }
+    }
+
+    [Fact]
     public void Every_structural_rejection_is_invalid_input_exit_three()
     {
         // The other half of the split — the container checks no environment variable makes
@@ -201,7 +247,17 @@ public sealed partial class Fs01ExitMappingTests
         // named. Partitioning the table partitions the shipped codes, because
         // `Fs12OpenDecisionTests` pins the two against each other in both directions.
         string[] published = Fs12PublishedCodes();
-        string[] quantitative = [.. ResourceLimitRegistry.All.Select(static row => row.WarningCode)];
+
+        // FS-12's own rows, and not every registry row: §5 also carries the three FS-04 §8 caps,
+        // whose code W2512 is FS-04's and appears nowhere in the table being partitioned here.
+        // `The_rows_FS_12_registers_for_another_module_are_exactly_the_ones_it_does_not_publish`
+        // is what keeps that filter from quietly swallowing an FS-12 code with no template.
+        string[] quantitative =
+        [
+            .. ResourceLimitRegistry.All
+                .Where(static row => SecurityWarnings.Messages.Contains(row.WarningCode))
+                .Select(static row => row.WarningCode),
+        ];
 
         published.ShouldNotBeEmpty();
 
