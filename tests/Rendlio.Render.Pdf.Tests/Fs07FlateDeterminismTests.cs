@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Globalization;
 
 namespace Rendlio.Render.Pdf.Tests;
@@ -25,7 +26,14 @@ namespace Rendlio.Render.Pdf.Tests;
 /// <b>Why the platform compressor could not be pinned this way instead.</b> It could, and it would
 /// redden on any runtime bump — but on net8.0 it does not even hold still across operating systems,
 /// so there is no single constant to write. The measurement is <c>docs/adr/015-in-tree-flate.md</c>
-/// §A.
+/// §A. That is also why this project multi-targets <c>net8.0;net10.0</c>: a pin that ran only on
+/// net10.0 would be silent on the one framework whose divergence is the reason it exists.
+/// </para>
+/// <para>
+/// <b>The last two tests are about the rented tables</b>, which are the one piece of machinery in
+/// the encoder that could make an output depend on what ran before it. One says the poison in a
+/// dirty pool never reaches the bytes; the other says the tables are rented at all, which is the
+/// reason the first one has to exist.
 /// </para>
 /// </remarks>
 public class Fs07FlateDeterminismTests
@@ -136,5 +144,83 @@ public class Fs07FlateDeterminismTests
         Parallel.For(0, results.Length, index => results[index] = PinnedFlate.Instance.Compress(input));
 
         Assert.All(results, result => Assert.Equal(expected, result));
+    }
+
+    [Fact]
+    public void A_poisoned_pool_never_reaches_the_output()
+    {
+        // The encoder's two hash tables come from ArrayPool, so they arrive holding whatever the
+        // previous tenant left, and the constructor overwrites the used prefix of each with -1 —
+        // "no position here" — before the match finder reads a slot. That fill is what keeps the
+        // output a function of the input and not of whatever compressed before it.
+        //
+        // So hand this thread's pool four arrays of exactly the shapes the encoder rents, poisoned.
+        // ArrayPool.Shared caches per thread first, so the rent inside Compress gets them back; if
+        // the fill were dropped, the match finder would follow those positions and the pinned bytes
+        // would move. This test cannot redden for any other reason — a pool that hands back
+        // something else only makes it prove less.
+        //
+        // The two sizes below are DeflateEncoder.HashSize and DeflateEncoder.BlockSymbolLimit,
+        // restated because they are private. If either moves, this stops poisoning the right
+        // buckets and goes quiet, which is why the assertion is against Pinned and not against a
+        // second run of the encoder.
+        const int hashSize = 1 << 15;
+        const int blockSymbolLimit = 1 << 14;
+
+        int[] headShaped = ArrayPool<int>.Shared.Rent(hashSize);
+        int[] prevShaped = ArrayPool<int>.Shared.Rent(hashSize);
+        ushort[] literalsShaped = ArrayPool<ushort>.Shared.Rent(blockSymbolLimit);
+        ushort[] distancesShaped = ArrayPool<ushort>.Shared.Rent(blockSymbolLimit);
+
+        // A large positive number is the hostile value for a table whose empty marker is -1: it
+        // reads as a real window position, and one that is past the end of any input here.
+        Array.Fill(headShaped, 0x0BADBEEF);
+        Array.Fill(prevShaped, 0x0BADBEEF);
+        Array.Fill(literalsShaped, ushort.MaxValue);
+        Array.Fill(distancesShaped, ushort.MaxValue);
+
+        ArrayPool<int>.Shared.Return(headShaped);
+        ArrayPool<int>.Shared.Return(prevShaped);
+        ArrayPool<ushort>.Shared.Return(literalsShaped);
+        ArrayPool<ushort>.Shared.Return(distancesShaped);
+
+        byte[] compressed = PinnedFlate.Instance.Compress(FlateCorpus.ContentStream());
+        (int length, string digest) = Pinned["content"];
+
+        Assert.Equal(length, compressed.Length);
+        Assert.Equal(digest, FlateCorpus.Sha256(compressed));
+    }
+
+    [Fact]
+    public void Compressing_a_stream_does_not_allocate_the_encoders_tables_again()
+    {
+        // An encoder is built per Compress call — that is what keeps two compressions from seeing
+        // each other — and the four tables it works in are 327 680 bytes, two of them int[32768] at
+        // 131 072 bytes each and so above the 85 000-byte large-object threshold. IFlate is "the
+        // one place a PDF stream is compressed", so allocating them per call would put two
+        // large-object allocations behind every content stream, font file, CIDSet, ToUnicode and
+        // ICC profile in a document. They are rented instead.
+        //
+        // Measured as the cheapest of several rounds on one thread. GC.GetAllocatedBytesFor-
+        // CurrentThread is thread-local and exact, but ArrayPool.Shared's per-core stacks can miss
+        // when a thread migrates, and a miss is a 131 072-byte allocation that says nothing about
+        // this code. A regression allocates in every round, so the cheapest round separates the two
+        // by the whole width of a table.
+        byte[] input = FlateCorpus.Tiny();
+        long cheapest = long.MaxValue;
+
+        for (int round = 0; round < 8; round++)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            PinnedFlate.Instance.Compress(input);
+            cheapest = Math.Min(cheapest, GC.GetAllocatedBytesForCurrentThread() - before);
+        }
+
+        Assert.True(
+            cheapest < 65536,
+            $"compressing {input.Length} bytes allocated {cheapest} bytes in its cheapest round of "
+            + "eight; one hash table alone is 131 072, so the encoder's tables are being allocated "
+            + "per call rather than rented. DeflateEncoder's remarks say why they must not be — and "
+            + "why sizing them to the input instead would move every byte pinned above.");
     }
 }
