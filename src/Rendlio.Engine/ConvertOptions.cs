@@ -134,7 +134,7 @@ public sealed record ConvertOptions
     /// </para>
     /// <para>
     /// So the emitter resolves FS-07 §9's field from this value <em>and</em> the input's name, and
-    /// this record answers only the first half. FS-10 OPEN-6 carries what the two documents leave
+    /// this record answers only the first half. FS-10 OPEN-8 carries what the two documents leave
     /// unsettled.
     /// </para>
     /// </remarks>

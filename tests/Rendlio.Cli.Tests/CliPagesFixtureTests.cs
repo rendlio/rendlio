@@ -171,7 +171,7 @@ public sealed class CliPagesFixtureTests
     [Fact]
     public void Png_to_standard_output_exits_3()
     {
-        // Row 9 — FS-10 OPEN-7's shipped branch.
+        // Row 9 — FS-10 OPEN-9's shipped branch.
         var run = CliRun.Of(
             "sheets", CliGrammar.Convert, Input, CliGrammar.ShortOutputOption, CliGrammar.StreamToken,
             "--format", "png");
@@ -194,7 +194,7 @@ public sealed class CliPagesFixtureTests
     public void A_pattern_and_a_title_reach_the_FS10_section_7_1_echo()
     {
         // Row 11. Both are carried verbatim; the title is carried as the flag's own text and never
-        // resolved against the input's name, for the reason FS-10 §7.1's row gives (OPEN-6).
+        // resolved against the input's name, for the reason FS-10 §7.1's row gives (OPEN-8).
         ConvertOptionsReader.TryRead(
             ParseFixtureCommandLine("--format", "png", "--png-pattern", "p{page}.png", "--title", "Q3"),
             out ConvertOptions? options,

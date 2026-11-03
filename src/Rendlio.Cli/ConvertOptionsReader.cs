@@ -42,7 +42,7 @@ namespace Rendlio.Cli;
 /// more than one page, and a <c>--pages</c> selection can only overrun a document that has been
 /// paginated. This tree has no layout stage, so neither is reachable. <see cref="ForPageCount"/> is
 /// the first, written against the page count it needs, for the front that will have one to give it;
-/// the second is FS-10 OPEN-8 and is answered nowhere yet.
+/// the second is FS-10 OPEN-10 and is answered nowhere yet.
 /// </para>
 /// </remarks>
 public static class ConvertOptionsReader
@@ -387,12 +387,12 @@ public static class ConvertOptionsReader
 
     /// <summary>
     /// FS-10 §2's <c>-o -</c> against <c>--format png</c> — the combination §2 describes twice and
-    /// not compatibly (FS-10 OPEN-7).
+    /// not compatibly (FS-10 OPEN-9).
     /// </summary>
     /// <remarks>
     /// §2's <c>-o</c> bullet admits <c>-</c> for "single-document formats only" and its
     /// <c>--format</c> row makes <c>png</c> "one file per page", so the two together refuse this.
-    /// Its <c>--png-pattern</c> row reads the other way. OPEN-7 records the collision and why this
+    /// Its <c>--png-pattern</c> row reads the other way. OPEN-9 records the collision and why this
     /// is the branch that ships: refusing writes nothing, and a second PNG on a stream already
     /// carrying the first cannot be taken back.
     /// </remarks>
