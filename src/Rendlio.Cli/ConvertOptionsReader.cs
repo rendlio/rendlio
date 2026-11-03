@@ -203,6 +203,15 @@ public static class ConvertOptionsReader
     /// content: §2's default is "all with print content" and its filter is by name, so a name the
     /// workbook really has is not an unknown name whatever ends up on a page.
     /// </para>
+    /// <para>
+    /// <b>The refusal carries no <see cref="UsageError.OptionsFor"/>, and <see cref="ForPageCount"/>
+    /// deliberately does.</b> That record's own contract sets the field "for a failure inside a
+    /// command, where the remedy is a flag the user has not seen", and the two refusals differ on
+    /// exactly that: a pattern missing <c>{page}</c> is fixed by reading <c>--png-pattern</c>'s row,
+    /// while a sheet name that is not in the workbook is fixed by looking at the workbook — the
+    /// option table has nothing to add and twenty rows would bury the one line that matters. The
+    /// asymmetry is the ruling, not a call site the post-rebase fixup missed.
+    /// </para>
     /// </remarks>
     public static UsageError? ForWorkbook(ConvertOptions options, IReadOnlyList<string> sheetNames)
     {
@@ -226,8 +235,13 @@ public static class ConvertOptionsReader
                 .. sheetNames.Where(sheet => string.Equals(sheet, name, StringComparison.OrdinalIgnoreCase)),
             ];
 
+            // The offending NAME, attributed to the flag it came from — not quoted as a whole flag
+            // invocation. `--sheets Summary,Nope` is one occurrence carrying two names, and
+            // "'--sheets Nope' names no sheet" would show the user a command line they did not
+            // type.
             return new UsageError(
-                $"'{SheetsOption} {name}' names no sheet in this workbook. " + (byCase.Length == 1
+                $"'{name}' (from {SheetsOption}) names no sheet in this workbook. "
+                + (byCase.Length == 1
                     ? $"It has one called '{byCase[0]}', and sheet names are matched exactly and "
                         + "are case-sensitive"
                     : "Sheet names are matched exactly and are case-sensitive"));
