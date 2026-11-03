@@ -183,6 +183,130 @@ public sealed class CfCapTests
             () => new CfCaps(CfRun.Limits, report, "Sheet1", domain).Bind(null!));
     }
 
+    [Fact]
+    public void The_rule_cap_refuses_only_a_sheet_that_exceeds_it()
+    {
+        // §8 says "exceeding any cap", and the comparison is therefore strict: a sheet holding
+        // exactly the cap converts whole. Both sides in one test because the boundary is the
+        // subject — every other assertion in this file and in `CapFixtureTests` sits far to one
+        // side of it (three rules against 65 536, or 65 537 against it), so a meter that fired one
+        // rule early would pass all of them while refusing the one file a published cap has to
+        // convert: a workbook sitting exactly on the limit.
+        ResourceLimits cap = CfRun.Limits with { MaxCfRulesPerSheet = 2 };
+
+        var kept = new ReportBuilder(CfWarnings.Messages);
+        CfEvaluator whole = Over(kept, cap, Rules(2));
+
+        whole.Caps.Tripped.ShouldBeFalse();
+        whole.Caps.SkipFrom.ShouldBe(int.MaxValue);
+
+        CompatibilityReport report = CfRun.Seal(kept);
+        report.Warnings.ShouldBeEmpty();
+        report.Features.ShouldNotContain(static entry => entry.Status == FeatureStatus.Skipped);
+
+        // One rule more, against the same cap, is the other side of the same comparison.
+        Over(new ReportBuilder(CfWarnings.Messages), cap, Rules(3)).Caps.SkipFrom.ShouldBe(2);
+    }
+
+    [Fact]
+    public void The_statistics_domain_cap_refuses_only_a_rule_that_exceeds_it()
+    {
+        // The same boundary for the second meter, read off the model rather than assumed: whatever
+        // `Pair` clips to against this sheet's used range, a cap of exactly that many cells lets the
+        // rule run and a cap one cell smaller does not. `CapFixtureTests` measures 4 915 200 against
+        // 4 000 000, which cannot tell a strict comparison from a loose one.
+        CfEvaluator measured = Over(new ReportBuilder(CfWarnings.Messages), CfRun.Limits, Matching(1));
+        long cells = measured.Domain.CellsFor(measured.Rules[0].Ranges);
+        cells.ShouldBeGreaterThan(1);
+
+        CfCaps exact = Swept(CfRun.Limits with { MaxCfStatsDomainCells = cells });
+        exact.Tripped.ShouldBeFalse();
+
+        // Not an evaluation either way, so the rule refused for its domain has spent nothing
+        // against the third cap — which is what makes the two meters separable at the boundary.
+        CfCaps over = Swept(CfRun.Limits with { MaxCfStatsDomainCells = cells - 1 });
+        over.SkipFrom.ShouldBe(0);
+        over.Evaluations.ShouldBe(0);
+    }
+
+    [Fact]
+    public void The_evaluation_cap_refuses_only_the_pair_that_exceeds_it()
+    {
+        // And the third. Three rules over one cell is three pairs: a budget of exactly three spends
+        // them all and skips nothing, and a budget of two stops on the third — which is counted
+        // either way, because the breaching pair is the one past the cap and W2512 quotes its
+        // number.
+        CfCaps exact = OneCell(CfRun.Limits with { MaxCfEvaluations = 3 });
+        exact.Tripped.ShouldBeFalse();
+        exact.Evaluations.ShouldBe(3);
+
+        CfCaps over = OneCell(CfRun.Limits with { MaxCfEvaluations = 2 });
+        over.SkipFrom.ShouldBe(2);
+        over.Evaluations.ShouldBe(3);
+    }
+
+    [Fact]
+    public void Two_caps_passed_on_one_sheet_are_two_warnings()
+    {
+        // The plural half of the cadence `One_W2512_per_cap_however_many_times_it_is_passed`
+        // measures in the singular. `Trip` remembers which *kinds* it has already reported, so a
+        // sheet that runs out of rules and then out of evaluations owes the report both facts: the
+        // two breaches name different quantities and different `RENDLIO_MAX_CF_*` variables, and an
+        // operator told only the first would raise a cap that changes nothing. A meter that
+        // remembered "reported" as one flag would print one of them and pass every other test here.
+        var report = new ReportBuilder(CfWarnings.Messages);
+        CfEvaluator evaluator = Over(
+            report,
+            CfRun.Limits with { MaxCfRulesPerSheet = 2, MaxCfEvaluations = 1 },
+            Rules(3));
+
+        evaluator.Caps.SkipFrom.ShouldBe(2);
+        evaluator.Evaluate(new CellRef(1, 1));
+        evaluator.Caps.SkipFrom.ShouldBe(1);
+
+        IReadOnlyList<string> raised =
+        [
+            .. CfRun.Seal(report).Warnings
+                .Where(static warning =>
+                    string.Equals(warning.Code, CfWarnings.LimitExceeded, StringComparison.Ordinal))
+                .Select(static warning => warning.Message),
+        ];
+
+        raised.Count.ShouldBe(2);
+        raised.ShouldContain(static message =>
+            message.Contains("RENDLIO_MAX_CF_RULES", StringComparison.Ordinal));
+        raised.ShouldContain(static message =>
+            message.Contains("RENDLIO_MAX_CF_EVALUATIONS", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void The_domain_meter_refuses_a_negative_index()
+    {
+        // The corner `The_meter_refuses_an_index_that_is_not_a_rule_of_the_sheet` leaves open: it
+        // pins both meters' upper bound and only `MayEvaluate`'s lower one. Unguarded, this index
+        // reaches the memo array and throws `IndexOutOfRangeException` — a different contract from
+        // the one the sibling meter states for the same mistake.
+        var report = new ReportBuilder(CfWarnings.Messages);
+        Should.Throw<ArgumentOutOfRangeException>(
+            () => Over(report, CfRun.Limits, Rules(2)).Caps.MeterDomain(-1));
+    }
+
+    /// <summary>Evaluates one cell of a one-rule sheet and hands back what §8's meters recorded.</summary>
+    private static CfCaps Swept(ResourceLimits limits)
+    {
+        CfEvaluator evaluator = Over(new ReportBuilder(CfWarnings.Messages), limits, Matching(1));
+        evaluator.Evaluate(new CellRef(1, 1));
+        return evaluator.Caps;
+    }
+
+    /// <summary>Evaluates one cell of a three-rule sheet — three (rule × cell) pairs exactly.</summary>
+    private static CfCaps OneCell(ResourceLimits limits)
+    {
+        CfEvaluator evaluator = Over(new ReportBuilder(CfWarnings.Messages), limits, Rules(3));
+        evaluator.Evaluate(new CellRef(1, 1));
+        return evaluator.Caps;
+    }
+
     /// <summary>The first <paramref name="count"/> of §5.2's rules, over <see cref="Pair"/>.</summary>
     /// <remarks>
     /// Priorities are re-stated ascending so §3 step 2's sort leaves this order intact and "rule 1

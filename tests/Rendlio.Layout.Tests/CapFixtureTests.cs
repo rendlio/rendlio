@@ -104,6 +104,35 @@ public sealed class CapFixtureTests
     }
 
     [Fact]
+    public void The_statistics_accessor_trips_the_domain_cap_it_is_the_other_way_into()
+    {
+        // §7's slot has two callers — the evaluation loop and this public accessor — and the cap has
+        // to be the same one on both, or a caller that asked for a rule's statistics directly would
+        // buy the multi-million-cell walk §8 exists to refuse.
+        // `The_rule_past_the_cap_is_evaluated_for_no_cell_at_all` reaches the accessor for a rule
+        // some *other* cap had already skipped, so it pins only the cheap `at >= SkipFrom` half.
+        // Here nothing has looked at the rule yet: the measurement, the refusal, W2512 and the
+        // `skipped` occurrence all have to come out of this one call, or they do not happen at all.
+        CfRunResult run = Run(CfCapFixtures.CapStats);
+        CfRule rule = run.Rules.ShouldHaveSingleItem();
+
+        run.Evaluator.Caps.Tripped.ShouldBeFalse();
+        Should.Throw<InvalidOperationException>(() => run.Evaluator.StatisticsFor(rule));
+
+        run.Evaluator.Caps.SkipFrom.ShouldBe(0);
+        run.Evaluator.Caps.Evaluations.ShouldBe(0);
+
+        Warning(run, CfWarnings.LimitExceeded).Message
+            .ShouldContain("cells in one rule's statistics domain");
+        Feature(run, Features.F_CF_Blanks, FeatureStatus.Skipped).Count.ShouldBe(1);
+
+        // Idempotent: the rule is out of the run, so a second call refuses on the skip point rather
+        // than measuring again — one breach, one warning, one occurrence.
+        Should.Throw<InvalidOperationException>(() => run.Evaluator.StatisticsFor(rule));
+        Feature(run, Features.F_CF_Blanks, FeatureStatus.Skipped).Count.ShouldBe(1);
+    }
+
+    [Fact]
     public void The_evaluation_fixture_stops_the_sheet_once_its_budget_is_spent()
     {
         // §8's third cap: 501 rules over 20 000 cells is 10 020 000 (rule × cell) pairs against a
