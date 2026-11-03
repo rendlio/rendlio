@@ -1,4 +1,5 @@
 using Rendlio.Layout;
+using Rendlio.Licensing;
 using Rendlio.Ooxml;
 using Rendlio.Recalc;
 using Rendlio.Report;
@@ -22,7 +23,7 @@ namespace Rendlio.Engine;
 /// The set is the tables that exist, and it is one per FS module rather than one per project:
 /// <c>Rendlio.Layout</c> publishes two, FS-03's <see cref="LayoutWarnings"/> and FS-04's
 /// <see cref="CfWarnings"/>. <c>Rendlio.Charts</c> and the two emitters have no code yet and so no
-/// table; <c>Rendlio.Licensing</c>'s W9001–W9007 arrive with the FS-15 verification core.
+/// table.
 /// <b>A module that gains a table joins this expression in the same change</b> —
 /// <see cref="WarningMessageTable.Combine"/> throws on a duplicate code, so two modules claiming
 /// one code fails the build's own tests rather than resolving silently, and a module left out of it
@@ -41,5 +42,6 @@ public static class EngineWarnings
         .Combine(TextWarnings.Messages)
         .Combine(RecalcWarnings.Messages)
         .Combine(LayoutWarnings.Messages)
-        .Combine(CfWarnings.Messages);
+        .Combine(CfWarnings.Messages)
+        .Combine(LicenseWarnings.Messages);
 }
