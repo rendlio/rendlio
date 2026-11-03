@@ -1,3 +1,4 @@
+using System.Reflection;
 using Rendlio.Report;
 
 namespace Rendlio.Licensing.Tests;
@@ -25,10 +26,30 @@ namespace Rendlio.Licensing.Tests;
 public sealed class LicenseResolverTests
 {
     /// <summary>
+    /// The properties a record's synthesized <c>PrintMembers</c> reads: the public instance ones the
+    /// type itself declares.
+    /// </summary>
+    private const BindingFlags Declared =
+        BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly;
+
+    /// <summary>
     /// The date §7's rule is measured against here — FS-15 §7 item 1's own example, and the one
     /// <see cref="LicenseVectors.ReleaseDate"/> states for the vector table.
     /// </summary>
     private static DateOnly ReleaseDate => LicenseVectors.ReleaseDate;
+
+    /// <summary>Every reason FS-15 §5 step 9 can put in an outcome.</summary>
+    /// <returns>The theory rows — the enum itself, not a hand-kept list of it.</returns>
+    public static TheoryData<LicenseReason> Reasons()
+    {
+        TheoryData<LicenseReason> data = [];
+        foreach (LicenseReason reason in Enum.GetValues<LicenseReason>())
+        {
+            data.Add(reason);
+        }
+
+        return data;
+    }
 
     [Theory]
     [MemberData(nameof(LicenseVectors.Fixtures), MemberType = typeof(LicenseVectors))]
@@ -459,20 +480,95 @@ public sealed class LicenseResolverTests
     [InlineData(LicenseReason.UnknownKid, "unknown-kid")]
     [InlineData(LicenseReason.BadSignature, "bad-signature")]
     [InlineData(LicenseReason.BadClaims, "bad-claims")]
-    public void Every_reason_W9002_can_render_spells_its_own_section_5_token(LicenseReason reason, string token) =>
+    public void Every_reason_W9002_can_render_spells_its_own_section_5_token(LicenseReason reason, string token)
+    {
         Assert.Equal(token, LicenseReasons.Token(reason));
+
+        // Both readings of the same table, so a future edit cannot make one of them disagree: the
+        // throwing overload is written in terms of this one, and this asserts it stayed that way.
+        Assert.True(LicenseReasons.TryGetToken(reason, claim: null, out string? total));
+        Assert.Equal(token, total);
+    }
 
     [Theory]
     [InlineData(LicenseReason.None)]
     [InlineData(LicenseReason.NoLicenceFound)]
     [InlineData(LicenseReason.TrialExpired)]
     [InlineData(LicenseReason.MaintenanceExpired)]
-    public void A_reason_whose_warning_has_no_reason_hole_has_no_token(LicenseReason reason) =>
+    public void A_reason_whose_warning_has_no_reason_hole_has_no_token(LicenseReason reason)
+    {
         // §14 interpolates a {reason} into W9002 and W9003 only. W9001, W9005 and W9006 each state
         // their whole situation in their own wording, so there is no token for these four — and a
         // Token that answered one anyway would hand FS-10's `license info` a word §5 does not have.
-        // The refusal is the documented contract on LicenseOutcome.ReasonToken; nothing else ran it.
         Assert.Throws<ArgumentOutOfRangeException>(() => LicenseReasons.Token(reason));
+
+        // Who is asking decides whether that is a refusal. A caller naming a reason asserts a token
+        // exists; a caller merely holding an outcome asserts nothing, so the outcome's own property
+        // answers null instead — and must, because it is not the only one reading it. The sweep
+        // below is why.
+        Assert.False(LicenseReasons.TryGetToken(reason, claim: null, out string? token));
+        Assert.Null(token);
+        Assert.Null(Shape(reason).ReasonToken);
+    }
+
+    [Theory]
+    [MemberData(nameof(LicenseVectors.Fixtures), MemberType = typeof(LicenseVectors))]
+    public void Every_vector_s_outcome_can_be_printed(string fixture)
+    {
+        // A LicenseOutcome is a record, so its ToString() is the synthesized PrintMembers, so it
+        // reads every public property the type declares — the computed ones nothing else calls
+        // included. The shapes at risk are exactly the ones no other assertion here stringifies:
+        // the licensed ones, and both of step 8's. It is not only a customer's log that pays for a
+        // throw — an assertion failing while it holds an outcome formats that outcome to build its
+        // own message, so the first reader to lose is whoever is debugging the next front.
+        LicenseVector vector = LicenseVectors.Of(fixture);
+
+        string printed = Explicit(fixture, vector).ToString();
+
+        Assert.Contains(vector.Outcome.ToString(), printed, StringComparison.Ordinal);
+        Assert.Contains(vector.Reason.ToString(), printed, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_outcome_with_no_licence_at_all_can_be_printed()
+    {
+        // §4 item 5 has no vector — there is no file to commit for it — and it is the state every
+        // unlicensed install and every CI runner is in, so it is the shape a caller outside this
+        // assembly meets first.
+        LicenseOutcome outcome = Resolve(Empty(), ReleaseDate, LicenseClocks.Forbidden);
+
+        string printed = outcome.ToString();
+
+        Assert.Equal(LicenseReason.NoLicenceFound, outcome.Reason);
+        Assert.Contains(nameof(LicenseOutcomeKind.Evaluation), printed, StringComparison.Ordinal);
+        Assert.Contains(nameof(LicenseReason.NoLicenceFound), printed, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [MemberData(nameof(Reasons))]
+    public void Every_reason_an_outcome_can_carry_reads_and_prints(LicenseReason reason)
+    {
+        // The class guard behind the two cases above, swept over the enum rather than over today's
+        // five shapes so that a reason added later is inside the guarantee without anyone
+        // remembering to widen this. Reading every declared property is the same reach PrintMembers
+        // has, which is how one property that refused four reasons became a ToString() that refused
+        // four outcomes.
+        LicenseOutcome outcome = Shape(reason);
+
+        foreach (PropertyInfo property in typeof(LicenseOutcome).GetProperties(Declared))
+        {
+            try
+            {
+                property.GetValue(outcome);
+            }
+            catch (TargetInvocationException failure)
+            {
+                Assert.Fail($"LicenseOutcome.{property.Name} threw for {reason}: {failure.InnerException}");
+            }
+        }
+
+        Assert.Contains(reason.ToString(), outcome.ToString(), StringComparison.Ordinal);
+    }
 
     [Fact]
     public void A_licensed_outcome_records_no_warning_but_communitys()
@@ -637,6 +733,45 @@ public sealed class LicenseResolverTests
     /// <summary>An empty probe — no source anywhere.</summary>
     /// <returns>The probe.</returns>
     private static LicenseProbe Empty() => new(null, null, null, null);
+
+    /// <summary>An outcome carrying a given reason, in the shape FS-15 §5 step 9 gives that reason.</summary>
+    /// <param name="reason">The reason.</param>
+    /// <returns>The outcome.</returns>
+    /// <remarks>
+    /// Composed through step 9's own three factories rather than resolved, because the point is to
+    /// cover the enum: <see cref="LicenseReason.None"/> is the absence of a failure and has no
+    /// vector to reach it with, and neither does §4 item 5. Claims and source are what a resolved
+    /// one of each shape carries — including the two that keep their claims past a failed time
+    /// rule — so what prints here is what prints there.
+    /// </remarks>
+    private static LicenseOutcome Shape(LicenseReason reason) => reason switch
+    {
+        LicenseReason.None => LicenseOutcome.Licensed(SweepClaims(), SweepSource(), []),
+        LicenseReason.NoLicenceFound =>
+            LicenseOutcome.Evaluation(reason, claim: null, claims: null, LicenseSource.NotFound, []),
+        LicenseReason.MaintenanceExpired or LicenseReason.TrialExpired =>
+            LicenseOutcome.Evaluation(reason, claim: null, SweepClaims(), SweepSource(), []),
+        LicenseReason.BadClaims =>
+            LicenseOutcome.Invalid(reason, LicenseClaimsReader.Audience, SweepSource(), []),
+        _ => LicenseOutcome.Invalid(reason, claim: null, SweepSource(), []),
+    };
+
+    /// <summary>A validated claim set, for the shapes of <see cref="Shape"/> that carry one.</summary>
+    /// <returns>The claims.</returns>
+    private static LicenseClaims SweepClaims() => new(
+        Guid.Parse("b3a5b6c7-d1e3-4f5a-8607-8293a4b5c6d7"),
+        "Tier Sweep Ltd",
+        LicenseTier.Professional,
+        new DateOnly(2027, 5, 1),
+        1755561600,
+        ProductAudience.Sheets,
+        [],
+        null);
+
+    /// <summary>An explicit source, for the shapes of <see cref="Shape"/> that had one.</summary>
+    /// <returns>The source.</returns>
+    private static LicenseSource SweepSource() =>
+        LicenseSource.Found(LicenseSourceKind.Explicit, "sweep.license");
 
     /// <summary>A probe naming a committed vector's own file as FS-15 §4 item 1's explicit path.</summary>
     /// <param name="fixture">The fixture id.</param>
