@@ -22,7 +22,7 @@ namespace Rendlio.Layout.Tests;
 /// W2512 at <c>error</c> plus <c>skipped</c> occurrences resolves to <c>warnings</c> / 1 — exit 2
 /// needs an <c>unsupported</c> occurrence, and §8 says <c>skipped</c>. FS-09 §4 also settles the
 /// general case against the module ("no module exempts its own code from this"), so this is not
-/// FS-04's to decide. Filed as <b>FS-04 Open 28</b> and pinned by
+/// FS-04's to decide. Filed as <b>FS-04 Open 29</b> and pinned by
 /// <see cref="A_capped_run_gets_the_verdict_FS_09s_ladder_gives_it(string)"/>, which reads the
 /// verdict off a swept report for all three fixtures — so the day the row is settled that test
 /// fails rather than this remark, the row and the three READMEs drifting apart in silence.</para>
@@ -150,7 +150,7 @@ public sealed class CapFixtureTests
     public void A_capped_run_gets_the_verdict_FS_09s_ladder_gives_it(string fixture)
     {
         // The half of §8's sentence this front does not deliver — "exit code ≥ 2" — measured off
-        // the report rather than argued about in prose. This is what **FS-04 Open 28** rests on:
+        // the report rather than argued about in prose. This is what **FS-04 Open 29** rests on:
         // the row, the three fixture READMEs and the class remark above all state that a capped run
         // exits 1, and without an assertion the day the row is settled they would drift instead of
         // failing. Settling it in either documented direction reddens this: §8's status becoming

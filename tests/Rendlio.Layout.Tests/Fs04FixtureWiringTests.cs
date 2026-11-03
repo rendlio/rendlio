@@ -545,7 +545,7 @@ public sealed class Fs04FixtureWiringTests
         ];
 
         ids.ShouldBeUnique();
-        ids.Length.ShouldBe(28);
+        ids.Length.ShouldBe(29);
     }
 
     [Fact]

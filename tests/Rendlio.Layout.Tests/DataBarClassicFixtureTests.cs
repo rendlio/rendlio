@@ -517,7 +517,7 @@ public sealed class DataBarClassicFixtureTests
             ],
         };
 
-        _ = CfEvaluator.Create(edited, run.Styles, report, CfRun.Context);
+        _ = CfEvaluator.Create(edited, run.Styles, report, CfRun.Context, CfRun.Limits);
         return CfRun.Seal(report);
     }
 
