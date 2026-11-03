@@ -185,6 +185,56 @@ public sealed class ConvertOptionsReaderTests
             .Message.ShouldContain("whole number");
     }
 
+    [Theory]
+    [InlineData(" 150")]
+    [InlineData("150 ")]
+    [InlineData("+150")]
+    [InlineData("1 50")]
+    public void A_dpi_is_ASCII_digits_and_nothing_a_number_style_would_allow_around_them(string value)
+    {
+        // ReadDpi parses with NumberStyles.None and the invariant culture, and its comment states
+        // the contract as three things: no sign, no group separator, no surrounding whitespace. The
+        // rows above pin one of the three — '-150' is refused, and a plainer int.TryParse(value, out
+        // dpi) would parse it to -150 and refuse it for the range instead, which reds them on the
+        // message. Neither the sign's other half nor the whitespace half was held by anything:
+        // widening the styles to AllowLeadingWhite | AllowTrailingWhite leaves this whole class
+        // green while ' 150' silently becomes 150.
+        //
+        // Silently is the word that makes it a rule rather than a preference. The dpi reaches the
+        // byte string FS-07 §8.2 hashes, so a value normalised here rather than refused is a run
+        // whose echo says 150 for a command line that did not say 150 — and FS-07 §10.1's "no
+        // silent clamping" is the same instruction one row up. PageSelectionTests pins exactly this
+        // for --pages ('+1', '1 ,2', '1-5, 8'); this is the row that was missing for --dpi.
+        Refuse("in.xlsx", "-o", "out.png", "--format", "png", "--dpi", value)
+            .Message.ShouldContain("whole number");
+    }
+
+    [Fact]
+    public void The_two_refusals_that_need_more_than_argv_state_their_argument_contracts()
+    {
+        // ForWorkbook and ForPageCount both document what they throw — two ArgumentNullExceptions
+        // and an ArgumentOutOfRangeException — and nothing exercised any of the three. They are
+        // public members of a public static class, so the <exception> docs are the only contract a
+        // caller sees, and the layout front that will finally call them is not written yet.
+        var options = new ConvertOptions { Format = OutputFormat.Png, PngPattern = "page.png" };
+
+        Should.Throw<ArgumentNullException>(
+            () => ConvertOptionsReader.ForWorkbook(null!, ["Default"]));
+        Should.Throw<ArgumentNullException>(
+            () => ConvertOptionsReader.ForWorkbook(options, null!));
+        Should.Throw<ArgumentNullException>(
+            () => ConvertOptionsReader.ForPageCount(null!, 1));
+        Should.Throw<ArgumentOutOfRangeException>(
+            () => ConvertOptionsReader.ForPageCount(options, -1));
+
+        // Zero is not negative and is not multi-page: a document with no pages breaks no rule
+        // ForPageCount enforces, and refusing it here would be inventing FS-10 OPEN-10's answer.
+        ConvertOptionsReader.ForPageCount(options, 0).ShouldBeNull();
+
+        // No --sheets is no filter, which is the branch every ladder row takes without naming it.
+        ConvertOptionsReader.ForWorkbook(new ConvertOptions(), ["Default"]).ShouldBeNull();
+    }
+
     [Fact]
     public void A_png_pattern_reaches_the_echo_verbatim()
     {
