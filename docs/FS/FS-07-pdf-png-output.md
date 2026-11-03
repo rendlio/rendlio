@@ -195,7 +195,7 @@ Acceptance: every fixture is emitted twice in CI and byte-compared; the corpus s
 | Creator | `Rendlio Sheets` |
 | Subject, Keywords, Author | never emitted |
 
-**The IR carries the Title; no flag reaches the emitter.** `IrMeta.Title` is already `string?` with "null means use the filename stem" in FS-08 §3, so the value arrives through the IR and whoever fills it is upstream of this front. `--title <text>`, which an earlier draft of the Title row named, exists on no FS-10 surface — FS-10 §2's `convert` table has no such option — and is filed as RE-762; if it lands, it lands as an FS-10 row that feeds `IrMeta.Title`, and this row does not change. Producer and Creator are `Rendlio Sheets` per FS-00 §2, never the bare brand.
+**The IR carries the Title; no flag reaches the emitter.** `IrMeta.Title` is already `string?` with "null means use the filename stem" in FS-08 §3, so the value arrives through the IR and whoever fills it is upstream of this front. `--title <text>`, which an earlier draft of the Title row named, **is now an FS-10 §2 row** (RE-666) — and it landed the way RE-762 predicted it would: as a CLI surface that feeds `IrMeta.Title`, leaving this row unchanged. Nothing about the emitter moves; the flag's text becomes `IrMeta.Title` and its absence stays `null`, which is what this row already means by the filename stem. FS-10 §7.1's own row for the option records why the echo carries the flag's text rather than the resolved stem, and FS-10 OPEN-8 carries the half the two modules still do not settle — a stdin run and a file run of the same bytes cannot both be byte-identical and carry §9's stem. Producer and Creator are `Rendlio Sheets` per FS-00 §2, never the bare brand.
 
 ## 10. PNG output
 
@@ -317,11 +317,11 @@ Every row carries an **owner** and a **state**. The owner is the front — and, 
 
 ### Filed to other fronts
 
-Three questions in this reconciliation are not this module's to answer, and none of them blocks a child of this module: each has a rule in force meanwhile, recorded where it applies.
+Three questions in this reconciliation are not this module's to answer, and none of them blocks a child of this module: each has a rule in force meanwhile, recorded where it applies. **One of the three is now answered** — RE-762's row below records the answer rather than the question, because a table describing a gap that has been closed is the drift this reconciliation exists to prevent.
 
 | Item | Owner front | The claim it reconciles | Where this module records it |
 |---|---|---|---|
-| RE-762 | FS-10 | §9's Title row named `--title <text>`; FS-10 §2's `convert` table has no such option | §9 — the row now reads off `IrMeta.Title` — and OPEN-4 |
+| RE-762 | FS-10 | §9's Title row named `--title <text>`; FS-10 §2's `convert` table had no such option. **Answered: RE-666 added the row to FS-10 §2**, exactly as this item said it would land — an FS-10 surface feeding `IrMeta.Title`, with §9 unchanged | §9's paragraph, which now states the row landed — and OPEN-4, which still owns the stdin fallback |
 | RE-764 | FS-07 (this module) | §4 and §11 fix butt caps and miter joins; FS-08 §3.1 admits three of each | OPEN-5 |
 | RE-765 | FS-06 | §4's `nominalAdvance` has no source in FS-06 §11.6's four-member handoff | OPEN-6 |
 

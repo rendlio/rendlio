@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 namespace Rendlio.Cli.Tests;
 
 /// <summary>
@@ -7,6 +9,14 @@ namespace Rendlio.Cli.Tests;
 /// §7.1's byte string is hashed with the input bytes to derive a <c>--deterministic</c> document ID
 /// (FS-07 §8.2), so two spellings of one selection that echoed differently would give one run two
 /// document IDs — and a <c>--report</c> consumer two answers to what that run selected.
+/// </para>
+/// <para>
+/// The second thing pinned here is that a selection is read in the number of <em>tokens</em> typed
+/// and not in the number of pages they span. §2 bounds neither end of a range, and the reader runs
+/// before the run has any FS-12 §5 limit to enforce, so an implementation that materialised the
+/// pages would let one admissible command line take the process out of FS-10 §4's ladder
+/// altogether. <see cref="A_range_at_the_top_of_the_page_numbers_is_read_without_being_expanded"/>
+/// carries the whole of that.
 /// </para>
 /// </summary>
 public sealed class PageSelectionTests
@@ -19,7 +29,7 @@ public sealed class PageSelectionTests
 
         selection!.IsAll.ShouldBeTrue();
         selection.Canonical.ShouldBe("all");
-        selection.Pages.ShouldBeEmpty(
+        selection.Ranges.ShouldBeEmpty(
             "'all' cannot be expanded here: the page count is not known until pagination, so an "
             + "expansion would have to invent one.");
     }
@@ -68,11 +78,75 @@ public sealed class PageSelectionTests
     }
 
     [Fact]
-    public void The_pages_a_selection_names_are_ascending_and_without_duplicates()
+    public void The_runs_a_selection_names_are_ascending_merged_and_never_adjacent()
     {
         PageSelection.TryParse("9,1-3,2,1", out PageSelection? selection, out _).ShouldBeTrue();
 
-        selection!.Pages.ShouldBe([1, 2, 3, 9]);
+        selection!.Ranges.ShouldBe([new PageRange(1, 3), new PageRange(9, 9)]);
+    }
+
+    [Fact]
+    public void Two_runs_that_touch_become_one()
+    {
+        // Adjacency merges as well as overlap, and it has to: `1-2,3-4` and `1-4` name the same
+        // pages, so a form that rendered them differently would give one conversion two FS-07 §8.2
+        // document IDs. The Ranges shape is what Canonical is built from, so it is asserted here
+        // rather than inferred from the string.
+        PageSelection.TryParse("1-2,3-4", out PageSelection? selection, out _).ShouldBeTrue();
+
+        selection!.Ranges.ShouldBe([new PageRange(1, 4)]);
+        selection.Canonical.ShouldBe("1-4");
+    }
+
+    [Theory]
+    [InlineData("1-2147483647", "1-2147483647")]
+    [InlineData("2147483647", "2147483647")]
+    [InlineData("1-1000000000,999999999-2147483647", "1-2147483647")]
+    [InlineData("5-2147483647,1-4", "1-2147483647")]
+    public void A_range_at_the_top_of_the_page_numbers_is_read_without_being_expanded(
+        string typed,
+        string canonical)
+    {
+        // FS-10 §2 bounds neither end of a range and a page below 1 is the only value refused, so
+        // every value here is a selection §2 admits. Before RE-666's review round this method
+        // materialised each page into a SortedSet: `1-2147483647` allocated for minutes past 2.3 GB
+        // and was killed, inside the argument reader — which runs before ConvertCommand builds the
+        // run's ResourceLimits, so neither FS-12 §5 cap could reach it and the process never
+        // arrived at FS-10 §4's ladder at all.
+        //
+        // The structural assertion is the pin: ONE merged range for a span of two billion pages
+        // cannot be produced by any implementation that expands. The elapsed bound underneath it is
+        // a smoke test rather than a benchmark — this parse is microseconds and the defect it
+        // replaces was minutes, so ten seconds is load-proof on the slowest box this repo gates on.
+        var stopwatch = Stopwatch.StartNew();
+        PageSelection.TryParse(typed, out PageSelection? selection, out string? error)
+            .ShouldBeTrue(error);
+        stopwatch.Stop();
+
+        selection!.Ranges.Count.ShouldBe(
+            1,
+            $"'{typed}' is one run of pages after merging, and holding it as anything but one "
+            + "interval means the pages were materialised.");
+        selection.Canonical.ShouldBe(canonical);
+
+        stopwatch.Elapsed.ShouldBeLessThan(
+            TimeSpan.FromSeconds(10),
+            $"reading '{typed}' took {stopwatch.ElapsedMilliseconds} ms, which is the shape of an "
+            + "implementation that walks the range rather than merging intervals.");
+    }
+
+    [Fact]
+    public void The_top_of_the_range_terminates_rather_than_wrapping_past_it()
+    {
+        // The second half of the same defect: a `for (page = first; page <= last; page++)` loop
+        // with last == int.MaxValue overflows to int.MinValue in the unchecked default context and
+        // the condition is true again. Intervals have no such loop; this row is the observable
+        // statement that the top of the page numbers is an ordinary value here.
+        PageSelection.TryParse("2147483646-2147483647", out PageSelection? selection, out _)
+            .ShouldBeTrue();
+
+        selection!.Ranges.ShouldBe([new PageRange(2147483646, 2147483647)]);
+        selection.Canonical.ShouldBe("2147483646-2147483647");
     }
 
     [Theory]

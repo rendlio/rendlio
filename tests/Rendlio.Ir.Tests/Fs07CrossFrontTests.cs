@@ -68,10 +68,18 @@ public sealed class Fs07CrossFrontTests
     private static readonly Regex FiledId = new(@"RE-[0-9]{3,}");
 
     /// <summary>
-    /// The two flag names RE-661 retired from FS-07. They stay in the text — a name is retired
-    /// visibly or it comes back — but only inside a sentence that says so.
+    /// The flag names RE-661 retired from FS-07 that are still retired. They stay in the text — a
+    /// name is retired visibly or it comes back — but only inside a sentence that says so.
     /// </summary>
-    private static readonly string[] RetiredFlags = ["--pdf-profile", "--title"];
+    /// <remarks>
+    /// RE-661 retired two; one of them came back. <c>--title</c> was retired because FS-10 §2 had
+    /// no such row, and RE-666 added it — so FS-07 §9 now records that it landed and the flag is
+    /// carried by <see cref="PublishedOptions"/> like any other. Leaving it here would have been
+    /// the mirror image of the defect this class exists to catch: the census excluded it twice over
+    /// (published <em>and</em> retired) and had quietly stopped testing anything about it.
+    /// <c>--pdf-profile</c> is the one that stayed retired, and it is what keeps the theory firing.
+    /// </remarks>
+    private static readonly string[] RetiredFlags = ["--pdf-profile"];
 
     /// <summary>What a line naming a retired flag has to carry to be the sentence retiring it.</summary>
     private static readonly string[] RetirementMarkers =
@@ -115,7 +123,7 @@ public sealed class Fs07CrossFrontTests
     ];
 
     [Fact]
-    public void FS07_names_no_CLI_flag_beyond_the_ones_FS10_publishes_and_the_two_it_retires()
+    public void FS07_names_no_CLI_flag_beyond_the_ones_FS10_publishes_and_the_one_it_retires()
     {
         // RE-661 items 1 and 2. FS-07 owns IR → bytes and no CLI surface, so every flag it names
         // is a deferral to FS-10 §2 — and a flag that is in neither FS-10's table nor FS-07's own
@@ -138,7 +146,6 @@ public sealed class Fs07CrossFrontTests
 
     [Theory]
     [InlineData("--pdf-profile")]
-    [InlineData("--title")]
     public void A_retired_flag_appears_only_on_a_line_that_retires_it(string flag)
     {
         // The other half of the census above: keeping the retired names in the text is deliberate
@@ -160,11 +167,16 @@ public sealed class Fs07CrossFrontTests
         // The firing control for the theory above. `--dpi` and `--png-pattern` are named in §10 as
         // plain deferrals to FS-10 §2 and carry none of the markers; if they did, the theory would
         // be asserting nothing and would keep passing over a reinstated `--pdf-profile`.
+        //
+        // This filter used to exclude any line naming `--title`, because §9's retirement sentence
+        // named it and would have spoiled the control. RE-666 published that flag and rewrote the
+        // sentence, so the exclusion now hid a deferral rather than a retirement — exactly the
+        // wrong way round for a control — and it is gone.
         string[] deferrals =
         [
             .. Lines(Fs07).Where(line =>
-                (line.Contains("--dpi", StringComparison.Ordinal) || line.Contains("--png-pattern", StringComparison.Ordinal))
-                && !line.Contains("--title", StringComparison.Ordinal)),
+                line.Contains("--dpi", StringComparison.Ordinal)
+                || line.Contains("--png-pattern", StringComparison.Ordinal)),
         ];
 
         Assert.NotEmpty(deferrals);
