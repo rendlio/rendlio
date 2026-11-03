@@ -117,13 +117,30 @@ public sealed record LicenseOutcome
     public bool IsWatermarked => Kind == LicenseOutcomeKind.Evaluation;
 
     /// <summary>
-    /// The <c>{reason}</c> W9002 and W9003 render for this outcome.
+    /// The <c>{reason}</c> W9002 and W9003 render for this outcome, or <see langword="null"/> when
+    /// this outcome carries neither of those two warnings.
     /// </summary>
-    /// <exception cref="ArgumentOutOfRangeException">
-    /// This outcome has no such token — see <see cref="LicenseReasons"/>. Every outcome that
-    /// carries a W9002 or a W9003 does.
-    /// </exception>
-    public string ReasonToken => LicenseReasons.Token(Reason, Claim);
+    /// <remarks>
+    /// <para>
+    /// <strong>Total, unlike <see cref="LicenseReasons.Token"/>.</strong> §14 puts a
+    /// <c>{reason}</c> hole in W9002 and W9003 alone, so a licensed outcome and the three whose own
+    /// warning states the whole story — W9001, W9005, W9006 — have nothing to render here, and
+    /// <see langword="null"/> is that answer rather than a failure. The throwing overload keeps its
+    /// contract for the caller that names a reason and is asserting there is a token
+    /// (<c>LicenseResolver</c> composing W9002 is the one in this module); this property is read by
+    /// whoever happens to hold an outcome, which is not the same audience.
+    /// </para>
+    /// <para>
+    /// One of those readers is easy to miss: this is a <see langword="record"/>, and a record's
+    /// synthesized <c>PrintMembers</c> reads every public property the record declares — computed
+    /// ones included. A getter that threw here would therefore make <see cref="object.ToString"/>
+    /// throw for four of the five shapes §5 step 9 builds, the licensed one and the plain
+    /// no-licence one among them, and take every interpolation, log line and assertion message
+    /// holding an outcome with it.
+    /// </para>
+    /// </remarks>
+    public string? ReasonToken =>
+        LicenseReasons.TryGetToken(Reason, Claim, out string? token) ? token : null;
 
     /// <summary>
     /// Records this outcome's warnings into a run's report (FS-09 §6, FS-15 §12).

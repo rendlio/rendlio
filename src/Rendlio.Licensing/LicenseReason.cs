@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace Rendlio.Licensing;
 
 /// <summary>
@@ -100,6 +102,12 @@ public static class LicenseReasons
     /// <summary>The separator between <see cref="BadClaims"/> and the failing claim's name.</summary>
     public const char ClaimSeparator = ':';
 
+    /// <summary>Why <see cref="Token"/> refuses the four reasons FS-15 §14 never renders.</summary>
+    private const string NoToken =
+        "FS-15 §14 interpolates a {reason} into W9002 and W9003 only, and both report a licence "
+        + "that failed verification. This reason has a warning of its own whose template states "
+        + "the whole story, so it has no token to render.";
+
     /// <summary>
     /// The FS-15 §5 token for a reason, as W9002 and W9003 render it.
     /// </summary>
@@ -112,12 +120,46 @@ public static class LicenseReasons
     /// <exception cref="ArgumentOutOfRangeException">
     /// <paramref name="reason"/> has no <c>{reason}</c> hole to fill — see the type's remarks.
     /// </exception>
-    public static string Token(LicenseReason reason, string? claim = null) => reason switch
+    /// <remarks>
+    /// For a caller that names a reason the refusal is the contract: asking for the token of
+    /// <see cref="LicenseReason.TrialExpired"/> is asking for a word FS-15 does not have, and an
+    /// answer would be this module inventing vocabulary. A caller holding a reason it did
+    /// <em>not</em> choose wants <see cref="TryGetToken"/> instead.
+    /// </remarks>
+    public static string Token(LicenseReason reason, string? claim = null) =>
+        TryGetToken(reason, claim, out string? token)
+            ? token
+            : throw new ArgumentOutOfRangeException(nameof(reason), reason, NoToken);
+
+    /// <summary>
+    /// The FS-15 §5 token for a reason, for a caller that does not know whether there is one.
+    /// </summary>
+    /// <param name="reason">The reason.</param>
+    /// <param name="claim">
+    /// The failing claim's name for <see cref="LicenseReason.BadClaims"/>, or
+    /// <see langword="null"/> when the payload itself could not be read.
+    /// </param>
+    /// <param name="token">The token, or <see langword="null"/> when this reason has none.</param>
+    /// <returns>Whether §14 gives this reason a <c>{reason}</c> to render.</returns>
+    /// <remarks>
+    /// The same table as <see cref="Token"/>, because it <em>is</em> the table — the throwing
+    /// overload is written in terms of this one. Two switches over the same enum would be a table
+    /// written twice, which is the thing this type's remarks refuse.
+    /// </remarks>
+    public static bool TryGetToken(
+        LicenseReason reason,
+        string? claim,
+        [NotNullWhen(true)] out string? token)
     {
-        LicenseReason.Unreadable => Unreadable,
-        LicenseReason.BadClaims => claim is null ? BadClaims : BadClaims + ClaimSeparator + claim,
-        _ => LicenseSignatureVerdicts.Reason(Verdict(reason)),
-    };
+        token = reason switch
+        {
+            LicenseReason.Unreadable => Unreadable,
+            LicenseReason.BadClaims => claim is null ? BadClaims : BadClaims + ClaimSeparator + claim,
+            _ => Verdict(reason) is { } verdict ? LicenseSignatureVerdicts.Reason(verdict) : null,
+        };
+
+        return token is not null;
+    }
 
     /// <summary>
     /// The reason a FS-15 §5 steps 2–6 verdict means.
@@ -147,20 +189,14 @@ public static class LicenseReasons
     /// owns.
     /// </summary>
     /// <param name="reason">The reason.</param>
-    /// <returns>The verdict.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">The reason is not one of those five.</exception>
-    private static LicenseSignatureVerdict Verdict(LicenseReason reason) => reason switch
+    /// <returns>The verdict, or <see langword="null"/> when the reason is not one of those five.</returns>
+    private static LicenseSignatureVerdict? Verdict(LicenseReason reason) => reason switch
     {
         LicenseReason.TooLarge => LicenseSignatureVerdict.TooLarge,
         LicenseReason.Malformed => LicenseSignatureVerdict.Malformed,
         LicenseReason.BadHeader => LicenseSignatureVerdict.BadHeader,
         LicenseReason.UnknownKid => LicenseSignatureVerdict.UnknownKid,
         LicenseReason.BadSignature => LicenseSignatureVerdict.BadSignature,
-        _ => throw new ArgumentOutOfRangeException(
-            nameof(reason),
-            reason,
-            "FS-15 §14 interpolates a {reason} into W9002 and W9003 only, and both report a licence "
-            + "that failed verification. This reason has a warning of its own whose template states "
-            + "the whole story, so it has no token to render."),
+        _ => null,
     };
 }
