@@ -41,6 +41,9 @@ public sealed class LimitsSurfaceTests
         limits.Value(LimitKind.UsedRangeCells).ShouldBe(limits.MaxUsedRangeCells);
         limits.Value(LimitKind.Timeout).ShouldBe(300L);
         limits.Value(LimitKind.Memory).ShouldBe(4096L);
+        limits.Value(LimitKind.CfRulesPerSheet).ShouldBe(limits.MaxCfRulesPerSheet);
+        limits.Value(LimitKind.CfStatsDomainCells).ShouldBe(limits.MaxCfStatsDomainCells);
+        limits.Value(LimitKind.CfEvaluations).ShouldBe(limits.MaxCfEvaluations);
     }
 
     [Fact]

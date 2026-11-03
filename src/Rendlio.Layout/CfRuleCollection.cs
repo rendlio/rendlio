@@ -102,6 +102,10 @@ internal static class CfRuleCollection
     /// The sheet's §4 domain, shared by every rule — one used range for all of them, derived at
     /// most once and only if a slot is forced (<see cref="CfDomain"/>).
     /// </param>
+    /// <param name="caps">
+    /// FS-04 §8's caps for this sheet. Bound to the sorted list here, which is where §8's rule-count
+    /// cap is decided — before any cell, because the count is a fact about the sheet.
+    /// </param>
     /// <returns>The rules to evaluate, ascending by priority and stable in document order.</returns>
     /// <exception cref="ArgumentNullException">Any argument is null.</exception>
     internal static IReadOnlyList<CfCompiledRule> Collect(
@@ -110,7 +114,8 @@ internal static class CfRuleCollection
         ReportBuilder report,
         CfEvaluationContext context,
         ICfTwinMerge twinMerge,
-        CfDomain domain)
+        CfDomain domain,
+        CfCaps caps)
     {
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(styles);
@@ -118,6 +123,7 @@ internal static class CfRuleCollection
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(twinMerge);
         ArgumentNullException.ThrowIfNull(domain);
+        ArgumentNullException.ThrowIfNull(caps);
 
         // §3 step 1: "collect every cfRule from all conditionalFormatting blocks of the sheet into
         // one list" — document order, block by block, which is what step 2's tie-break is defined
@@ -165,10 +171,16 @@ internal static class CfRuleCollection
                     new Lazy<CfRangeStatistics>(() => domain.StatisticsFor(rule.Ranges)))),
         ];
 
+        // §8's rule-count cap, decided before the reporting loop below and not after it: a rule past
+        // the cap is never evaluated, so the only thing the report may say about it is `skipped`.
+        // Bind also fixes the list the two per-cell meters walk — the same instances, still being
+        // amended below, which is what keeps a refusal recorded here visible to the evaluator.
+        caps.Bind(sorted);
+
         // Reported after the sort so the accumulator sees the rules in the order the module will
         // evaluate them; ReportBuilder orders warnings by (severity, code, location) and keeps the
         // recorded order for anything that ties, so this is what makes that tail deterministic.
-        for (int at = 0; at < sorted.Count; at++)
+        for (int at = 0; at < sorted.Count && at < caps.SkipFrom; at++)
         {
             CfRule rule = sorted[at].Rule;
             ReportPerRule(sheet.Name, rule, report, context);

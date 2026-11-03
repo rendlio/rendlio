@@ -315,5 +315,6 @@ public sealed class TimePeriodFixtureTests
         run.Sheet with { ConditionalFormatting = [new CfBlock(rules[0].Ranges, rules, Pivot: false)] },
         run.Styles,
         new ReportBuilder(CfWarnings.Messages),
-        new CfEvaluationContext(CfFixtureNames.TimePeriodReference, DateSystem.Date1900));
+        new CfEvaluationContext(CfFixtureNames.TimePeriodReference, DateSystem.Date1900),
+        CfRun.Limits);
 }

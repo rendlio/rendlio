@@ -28,8 +28,13 @@ public sealed class SecurityWarningsTests
     [Fact]
     public void The_table_holds_nothing_the_FS12_table_does_not()
     {
-        // A code with no FS row is a code no user can look up.
-        foreach (LimitDefinition row in ResourceLimitRegistry.All)
+        // A code with no FS row is a code no user can look up. Over FS-12's own registry rows: §5
+        // also carries rows another module defines and enforces, and those carry that module's
+        // code rather than a W8xxx — the three FS-04 §8 CF caps are the first of them.
+        // `Fs01ExitMappingTests` reads that split out of the tables, so the filter here cannot
+        // widen into an escape hatch for a W8xxx nobody added a template for.
+        foreach (LimitDefinition row in ResourceLimitRegistry.All
+            .Where(static row => row.WarningCode.StartsWith("W8", StringComparison.Ordinal)))
         {
             AllSecurityCodes.ShouldContain(row.WarningCode);
         }

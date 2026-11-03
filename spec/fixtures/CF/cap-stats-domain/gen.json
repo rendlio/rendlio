@@ -1,0 +1,12 @@
+{
+  "generator": "Rendlio.Layout.Tests.CfCapFixtures",
+  "fixture": "CF/cap-stats-domain",
+  "limit": "RENDLIO_MAX_CF_STATS_CELLS",
+  "warning": "W2512",
+  "parameters": {
+    "usedRangeColumns": 16384,
+    "usedRangeRows": 300,
+    "sqref": "A1:XFD300",
+    "ruleType": "containsBlanks"
+  }
+}

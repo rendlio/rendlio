@@ -9,6 +9,14 @@ namespace Rendlio.Ooxml;
 /// overrides. A CLI flag beats an environment variable beats the default, so a host applies
 /// its flags to the value this returns rather than the other way round.
 /// </summary>
+/// <remarks>
+/// <b>Resolved here, spent wherever the FS module that owns the limit spends it.</b> Most rows are
+/// enforced by <see cref="ResourceGovernor"/> inside this assembly; the three <c>MaxCf*</c> rows
+/// are FS-04 §8's and are enforced by <c>Rendlio.Layout</c>'s conditional-formatting front, which
+/// takes the record this resolution produces rather than reading a variable of its own. That is
+/// the point of putting them here: FS-12 §5's precedence — flag, then environment, then default —
+/// is applied once, in one place, for every limit the engine has.
+/// </remarks>
 /// <param name="MaxFileSizeBytes">Input file size (W8001).</param>
 /// <param name="MaxZipEntries">ZIP entry count (W8002).</param>
 /// <param name="MaxUncompressedTotal">Total uncompressed bytes across all parts (W8003).</param>
@@ -29,6 +37,13 @@ namespace Rendlio.Ooxml;
 /// <param name="MaxUsedRangeCells">Used-range cells across the workbook (W8108).</param>
 /// <param name="Timeout">Wall-clock timeout (W8109).</param>
 /// <param name="MaxMemoryBytes">Memory soft cap, or <see langword="null"/> for no cap (W8110).</param>
+/// <param name="MaxCfRulesPerSheet">Conditional-format rules per sheet (FS-04 §8, W2512).</param>
+/// <param name="MaxCfStatsDomainCells">
+/// Cells in one conditional-format rule's statistics domain (FS-04 §8, W2512).
+/// </param>
+/// <param name="MaxCfEvaluations">
+/// Conditional-format (rule × cell) evaluations per sheet (FS-04 §8, W2512).
+/// </param>
 public sealed record ResourceLimits(
     long MaxFileSizeBytes,
     int MaxZipEntries,
@@ -45,7 +60,10 @@ public sealed record ResourceLimits(
     int MaxSheets,
     long MaxUsedRangeCells,
     TimeSpan Timeout,
-    long? MaxMemoryBytes)
+    long? MaxMemoryBytes,
+    int MaxCfRulesPerSheet,
+    long MaxCfStatsDomainCells,
+    long MaxCfEvaluations)
 {
     /// <summary>
     /// The compression-ratio floor of FS-12 §3.1 step 5: the ratio guard only fires once an
@@ -75,7 +93,10 @@ public sealed record ResourceLimits(
         MaxSheets: 1_000,
         MaxUsedRangeCells: 50_000_000L,
         Timeout: TimeSpan.FromSeconds(300),
-        MaxMemoryBytes: null);
+        MaxMemoryBytes: null,
+        MaxCfRulesPerSheet: 65_536,
+        MaxCfStatsDomainCells: 4_000_000L,
+        MaxCfEvaluations: 10_000_000L);
 
     /// <summary>
     /// The defaults under <c>RENDLIO_SANDBOX=1</c>. FS-12 §5 tightens exactly one default in
@@ -123,6 +144,10 @@ public sealed record ResourceLimits(
             MaxUsedRangeCells = Int64(lookup, LimitKind.UsedRangeCells, limits.MaxUsedRangeCells),
             Timeout = Seconds(lookup, limits.Timeout),
             MaxMemoryBytes = OptionalInt64(lookup, LimitKind.Memory, limits.MaxMemoryBytes),
+            MaxCfRulesPerSheet = Int32(lookup, LimitKind.CfRulesPerSheet, limits.MaxCfRulesPerSheet),
+            MaxCfStatsDomainCells =
+                Int64(lookup, LimitKind.CfStatsDomainCells, limits.MaxCfStatsDomainCells),
+            MaxCfEvaluations = Int64(lookup, LimitKind.CfEvaluations, limits.MaxCfEvaluations),
         };
     }
 
@@ -328,6 +353,9 @@ public sealed record ResourceLimits(
         LimitKind.UsedRangeCells => MaxUsedRangeCells,
         LimitKind.Timeout => (long)Timeout.TotalSeconds,
         LimitKind.Memory => MaxMemoryBytes ?? 0L,
+        LimitKind.CfRulesPerSheet => MaxCfRulesPerSheet,
+        LimitKind.CfStatsDomainCells => MaxCfStatsDomainCells,
+        LimitKind.CfEvaluations => MaxCfEvaluations,
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
     };
 

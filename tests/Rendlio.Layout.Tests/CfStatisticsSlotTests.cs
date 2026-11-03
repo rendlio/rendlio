@@ -199,5 +199,6 @@ public sealed class CfStatisticsSlotTests
         run.Sheet with { ConditionalFormatting = [new CfBlock([Column], rules, Pivot: false)] },
         run.Styles,
         new ReportBuilder(CfWarnings.Messages),
-        CfRun.Context);
+        CfRun.Context,
+        CfRun.Limits);
 }

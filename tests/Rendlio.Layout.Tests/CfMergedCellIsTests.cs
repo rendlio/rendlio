@@ -81,7 +81,8 @@ public sealed class CfMergedCellIsTests
             },
             run.Styles,
             new ReportBuilder(CfWarnings.Messages),
-            CfRun.Context);
+            CfRun.Context,
+            CfRun.Limits);
     }
 
     /// <summary>
