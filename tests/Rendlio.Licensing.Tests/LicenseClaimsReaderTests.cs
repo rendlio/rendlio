@@ -386,6 +386,33 @@ public sealed class LicenseClaimsReaderTests
         Assert.Equal(LicenseClaimsReader.Tier, claim);
     }
 
+    [Theory]
+    [InlineData(LicenseClaimsReader.Audience, LicenseClaimsReader.Lic)]
+    [InlineData(LicenseClaimsReader.Lic, LicenseClaimsReader.Sub)]
+    [InlineData(LicenseClaimsReader.Sub, LicenseClaimsReader.Tier)]
+    [InlineData(LicenseClaimsReader.Tier, LicenseClaimsReader.MaintenanceUntil)]
+    [InlineData(LicenseClaimsReader.MaintenanceUntil, LicenseClaimsReader.IssuedAt)]
+    [InlineData(LicenseClaimsReader.IssuedAt, LicenseClaimsReader.Affiliates)]
+    public void A_payload_with_two_bad_claims_names_the_earlier_of_them(string earlier, string later)
+    {
+        // §5 step 7 lists what it validates — aud, lic, sub, tier, maintenance_until, iat,
+        // affiliates — and that list, rather than §2's table order, is the order a payload with
+        // more than one thing wrong reports, so the claim W9004 names is the same one on every run
+        // and a fixture's expected reason does not depend on which check happened to run first.
+        //
+        // The two ends of the list had a case each (`aud` before everything, and `tier` before the
+        // affiliates rule it governs) and the four adjacencies between them had none: the middle of
+        // step 7 could be reordered with this suite still green. Swept adjacency by adjacency
+        // rather than as one seven-claim payload, because a single payload with everything wrong
+        // proves only that the first check is first.
+        Dictionary<string, string> claims = Example();
+        Break(claims, earlier);
+        Break(claims, later);
+
+        Assert.False(TryRead(Payload(claims), out _, out string? claim));
+        Assert.Equal(earlier, claim);
+    }
+
     [Fact]
     public void A_non_ascii_claim_value_survives_as_utf8()
     {
@@ -408,6 +435,35 @@ public sealed class LicenseClaimsReaderTests
         Assert.Equal(claims.IssuedAtUtc.AddDays(30), claims.TrialExpiresAtUtc);
         Assert.Equal(30, LicenseClaims.TrialDays);
     }
+
+    /// <summary>
+    /// Makes one claim of FS-15 §2's table fail its own rule, leaving every other claim valid.
+    /// </summary>
+    /// <param name="claims">The payload members.</param>
+    /// <param name="name">The claim to break.</param>
+    /// <remarks>
+    /// A value of the right JSON type that breaks the claim's own rule, rather than a removal or a
+    /// type error: those two are one failure already
+    /// (<see cref="A_claim_of_the_wrong_json_type_is_the_same_failure_as_a_missing_one"/>), and
+    /// going through the rule keeps each row exercising the check §5 step 7 actually runs at that
+    /// position. <c>affiliates</c> breaks by being present at all, which is what §2 forbids
+    /// everywhere but enterprise and what <see cref="Example"/>'s professional tier makes true.
+    /// </remarks>
+    private static void Break(Dictionary<string, string> claims, string name) =>
+        claims[name] = name switch
+        {
+            LicenseClaimsReader.Audience => "\"words\"",
+            LicenseClaimsReader.Lic => "\"not-a-guid\"",
+            LicenseClaimsReader.Sub => "\"\"",
+            LicenseClaimsReader.Tier => "\"platinum\"",
+            LicenseClaimsReader.MaintenanceUntil => "\"2027-5-1\"",
+            LicenseClaimsReader.IssuedAt => "0",
+            LicenseClaimsReader.Affiliates => "[\"Some Other Entity Ltd\"]",
+            _ => throw new ArgumentOutOfRangeException(
+                nameof(name),
+                name,
+                "FS-15 §5 step 7 validates seven claims and this is not one of them."),
+        };
 
     /// <summary>FS-15 §2's example claims with the tier raised to enterprise.</summary>
     /// <returns>The claims.</returns>

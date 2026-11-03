@@ -188,10 +188,20 @@ public sealed class LicenseDiscoveryTests
     /// </summary>
     /// <returns>Value, whether it is a raw JWS, and why.</returns>
     /// <remarks>
+    /// <para>
     /// The Windows path is the case §15 names outright, and it is the one the third test exists
     /// for: two dots is a spelling many real filenames have. Both separators are excluded rather
     /// than the running platform's, so the same variable means the same thing on a Linux container
     /// built from a Windows checkout.
+    /// </para>
+    /// <para>
+    /// <strong>A row that says "saved by the <em>n</em>th test" has to fail that test and no
+    /// other</strong>, or the clause it is written for could be deleted with this theory still
+    /// green — which is what "each shown to be load-bearing" means and is not something a reader
+    /// can check by eye. So <c>eyJh.eyJs.c2ln\sig</c> and <c>eyJdir\acme.v1.license</c> both carry
+    /// the <c>eyJ</c> prefix and exactly two dots, and the backslash is the only thing wrong with
+    /// either; the second is the §15 case in the spelling a real Windows path would have.
+    /// </para>
     /// </remarks>
     public static TheoryData<string, bool, string> HeuristicCases()
     {
@@ -204,7 +214,8 @@ public sealed class LicenseDiscoveryTests
             { "eyJheyJsc2ln", false, "no dots at all" },
             { "/etc/rendlio/eyJh.eyJs.c2ln", false, "a POSIX path, by its separator" },
             { @"C:\licences\acme.v1.license", false, "a Windows path whose dots are a version suffix" },
-            { @"eyJh.eyJs\c2ln", false, "two dots and an eyJ prefix, saved by the backslash test" },
+            { @"eyJh.eyJs.c2ln\sig", false, "two dots and an eyJ prefix, saved by the backslash test" },
+            { @"eyJdir\acme.v1.license", false, "a Windows path that also starts eyJ, saved by the backslash test" },
             { "eyJh/eyJs.c2ln.sig", false, "an eyJ-prefixed path with two dots, saved by the slash test" },
             { " eyJh.eyJs.c2ln", false, "a leading space: §4 tests the value, not a trimmed copy" },
         };
