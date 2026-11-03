@@ -49,7 +49,7 @@ public sealed class SandboxOptionsCliFixtureTests
     {
         // FS-12 §14's template, spelled as §16 spells the refused thing: a value-scoped row reads
         // `--recalculate=strict-v1` and never `--recalculate`, which stays available in `off` mode.
-        using var output = new ScratchOutput();
+        using ScratchOutput output = Scratch();
         BinaryRun run = Sandboxed(output, flag, value);
 
         run.ExitCode.ShouldBe(InvalidUsage);
@@ -69,7 +69,7 @@ public sealed class SandboxOptionsCliFixtureTests
     {
         // §16 refuses each option on its own, so a host that passed all three hears about all
         // three rather than fixing one and coming back for the next.
-        using var output = new ScratchOutput();
+        using ScratchOutput output = Scratch();
 
         BinaryRun run = Run(
             output,
@@ -95,7 +95,7 @@ public sealed class SandboxOptionsCliFixtureTests
     {
         // The dedup is by option row: FS-10 §2 marks this row repeatable, so a command line naming
         // two directories has asked for one capability twice.
-        using var output = new ScratchOutput();
+        using ScratchOutput output = Scratch();
 
         BinaryRun run = Run(
             output,
@@ -119,7 +119,7 @@ public sealed class SandboxOptionsCliFixtureTests
         // `convert` is observable exactly here. FS-12 §16.3 is a security boundary and FS-11 §3.8's
         // "not available in this build" is a milestone note; a sandboxed host told the second would
         // conclude the option becomes available at M4, which under the sandbox it does not.
-        using var output = new ScratchOutput();
+        using ScratchOutput output = Scratch();
         BinaryRun run = Sandboxed(output, "--recalculate", "strict-v1");
 
         run.Diagnostics.ShouldContain(SecurityWarnings.SandboxOptionDisabled, Case.Sensitive);
@@ -132,8 +132,8 @@ public sealed class SandboxOptionsCliFixtureTests
         // §16 hardens a run; it does not stop it. The sandboxed playground converts with exactly
         // these options, so the two invocations have to end the same way — which at this commit is
         // the interim refusal every accepted workbook gets, and never a W8112.
-        using var sandboxed = new ScratchOutput();
-        using var plain = new ScratchOutput();
+        using ScratchOutput sandboxed = Scratch();
+        using ScratchOutput plain = Scratch();
 
         BinaryRun inside = Run(sandboxed, sandbox: true, "--recalculate", "off");
         BinaryRun outside = Run(plain, sandbox: false, "--recalculate", "off");
@@ -149,8 +149,8 @@ public sealed class SandboxOptionsCliFixtureTests
         // The control that keeps every assertion above from passing for the wrong reason: a policy
         // that refused everything, or a fixture that was simply a broken workbook, would satisfy
         // them all.
-        using var sandboxed = new ScratchOutput();
-        using var plain = new ScratchOutput();
+        using ScratchOutput sandboxed = Scratch();
+        using ScratchOutput plain = Scratch();
 
         BinaryRun inside = Run(sandboxed, sandbox: true);
         BinaryRun outside = Run(plain, sandbox: false);
@@ -165,7 +165,7 @@ public sealed class SandboxOptionsCliFixtureTests
     {
         // The other control, on the two rows that are options rather than modes: away from
         // RENDLIO_SANDBOX=1 they are accepted (FS-12 §12.3) and the run ends on its own terms.
-        using var output = new ScratchOutput();
+        using ScratchOutput output = Scratch();
 
         BinaryRun run = Run(
             output,
@@ -183,7 +183,7 @@ public sealed class SandboxOptionsCliFixtureTests
     {
         // FS-10 §1 reserves stdout for document bytes under `-o -`. A refused run writes no
         // document at all, so a byte here would corrupt a piped conversion for no gain whatever.
-        using var output = new ScratchOutput();
+        using ScratchOutput output = Scratch();
 
         Sandboxed(output, "--fonts-dir", SomeFontsDirectory).StandardOutput.ShouldBeEmpty();
     }
@@ -226,22 +226,9 @@ public sealed class SandboxOptionsCliFixtureTests
             environment);
     }
 
-    /// <summary>
-    /// An output destination in a directory of its own, so "no document and no partial" is a
-    /// statement about an empty directory rather than about names somebody remembered to check.
-    /// </summary>
-    private sealed class ScratchOutput : IDisposable
-    {
-        private readonly string _directory =
-            Directory.CreateTempSubdirectory("rendlio-sandbox-cli-").FullName;
-
-        internal string Path => System.IO.Path.Combine(_directory, "out.pdf");
-
-        internal void ShouldBeEmpty() =>
-            Directory.EnumerateFileSystemEntries(_directory).ShouldBeEmpty(
-                "FS-12 §10 for an option refusal: the run never began, so there is no output to "
-                + "delete and no .rendlio-partial to leave behind.");
-
-        public void Dispose() => Directory.Delete(_directory, recursive: true);
-    }
+    /// <summary>The destination a refused sandboxed run must leave empty.</summary>
+    private static ScratchOutput Scratch() => new(
+        "rendlio-sandbox-cli-",
+        "FS-12 §10 for an option refusal: the run never began, so there is no output to delete and "
+        + "no .rendlio-partial to leave behind.");
 }
