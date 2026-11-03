@@ -49,6 +49,19 @@ pwsh -File tools/oracle-probe/fs04-open-9.ps1 -Verb all
 | `fs04-open-1-8.ps1` | FS-04 OPEN-1, 2, 4, 5, 6, 7, 8 — matching semantics and data-bar/icon geometry, over nine committed probe inputs | `verdicts`, `display`, `export`, `all` |
 | `fs06-open-2.ps1` | FS-06 OPEN-2 — what Excel stores as `sheetFormatPr/@defaultRowHeight` across Normal-style font sizes | `author`, `read`, `fonts`, `all` |
 | `fs01-open-4-10.ps1` | FS-01 OPEN-4 — the built-in `numFmtId` space; FS-01 OPEN-10 — negative serials in both date systems | `builtins`, `resave`, `codes`, `regional`, `serials`, `all` |
+| `corpus-batch-open.ps1` | not an open decision — the FS-13 §1.5 step-5 pre-flight: does Excel open the synthetic corpus batch's workbooks at all | (none; `-First`, `-Report`) |
+
+`corpus-batch-open.ps1` is the odd one out here: it settles no `OPEN-n`, it asks a yes/no question of
+every entry in the corpus mirror, and it exists because the synthetic batch's workbooks are written
+byte by byte rather than saved by Excel. A package Excel has to repair before it opens is worse than
+useless as an oracle input — the baseline would be a render of something we did not author. It
+records, per entry, whether `Workbooks.Open` threw, the sheet count and names, A1 as Excel read it,
+and `HasVBProject`. It does **not** detect a silent repair: with `DisplayAlerts = $false` Excel
+suppresses the dialog and no property reports it happened, so the columns are the evidence rather
+than a verdict. It earned its keep on its first run —
+`docs/internal/corpus-intake/gap-batch-2.md` §6.1 is what it caught, and the rule it produced (a
+dynamic-array function needs its `_xlfn.` / `_xlfn._xlws.` prefix, or Excel resolves it to `#NAME?`
+and in `SORT`'s case refuses the workbook) is now in the generator with the measurement beside it.
 
 `fs01-open-4-10.ps1` is the only driver here that **writes to the machine**, and it is worth knowing
 before you run it. Its `regional` verb varies four `HKCU\Control Panel\International` values —
