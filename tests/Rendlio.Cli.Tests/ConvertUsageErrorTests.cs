@@ -202,6 +202,42 @@ public sealed class ConvertUsageErrorTests
         run.Diagnostics.ShouldNotContain("not available in this build");
     }
 
+    [Theory]
+    [InlineData("--dpi", "601")]
+    [InlineData("--format", "jpeg")]
+    [InlineData("--pages", "0")]
+    [InlineData("--sheets", "A,,B")]
+    public void An_option_value_FS10_section_2_does_not_admit_is_refused_before_the_input_is_opened(
+        string option,
+        string value)
+    {
+        // The other side of the test above, and the pair is the point: the same missing input, and
+        // the answer changes because the command line now also carries a value §2 does not admit.
+        // Both faults are exit 3, so the code cannot tell them apart and only the message can — and
+        // FS-10 §4's exit-3 row asks for "exactly what and the remedy". A value the option table
+        // refuses is wrong whatever the input turns out to be, so reporting the path instead would
+        // send the user to fix a file for a command line that was never going to run.
+        //
+        // The same claim `--timeout` already has below, now for the rows this front owns. It is a
+        // statement about WHERE the read happens — RendlioCli.Convert, ahead of ConvertCommand.Run
+        // and so ahead of Identify — and it survives no other way: hoisting the input read in front
+        // of the option read leaves every other row in this assembly green.
+        var run = CliRun.Of("sheets", "convert", "in.xlsx", "-o", "out.pdf", option, value);
+
+        run.ExitCode.ShouldBe(InvalidUsage);
+
+        run.Diagnostics.ShouldContain(
+            $"'{option} {value}'",
+            Case.Sensitive,
+            "the refusal names the flag and the value as typed, which is what makes it actionable.");
+
+        run.Diagnostics.ShouldNotContain(
+            "cannot read",
+            Case.Sensitive,
+            "nothing was opened: the option table is read before the input, so a command line that "
+            + "was never going to run does not get a diagnosis of the file behind it.");
+    }
+
     [Fact]
     public void A_timeout_flag_the_limits_cannot_read_names_the_flag_its_unit_and_the_way_out()
     {
