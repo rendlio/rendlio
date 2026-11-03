@@ -453,6 +453,54 @@ public sealed class CorpusBatchTests
     }
 
     /// <summary>
+    /// Every scalar the sidecar writer interpolates survives the YAML it is written into.
+    /// </summary>
+    /// <param name="id">The entry id.</param>
+    /// <remarks>
+    /// <c>Sidecar</c> writes <c>title</c> and <c>locale</c> as plain scalars and <c>notes</c> and
+    /// <c>source.origin</c> inside double quotes, and escapes neither. So a note carrying a
+    /// quotation mark, or a title carrying a key separator, writes a <c>meta.yaml</c> that is not
+    /// the document it looks like — and nothing routine would say so: the mirror is filled by an
+    /// env-gated test and <c>harness validate</c> is hand-run, so the first reader of the damage
+    /// would be whoever next rebuilt the mirror.
+    /// </remarks>
+    [Theory]
+    [MemberData(nameof(Entries))]
+    public void The_sidecar_scalars_survive_the_yaml_they_are_written_into(string id)
+    {
+        CorpusBatchEntry entry = CorpusBatch.Entry(id);
+
+        foreach (string quoted in new[] { entry.Notes, CorpusBatch.Origin })
+        {
+            foreach ((string breaker, string name) in new[]
+            {
+                ("\"", "a quotation mark"),
+                ("\\", "a backslash"),
+                ("\n", "a newline"),
+                ("\r", "a carriage return"),
+            })
+            {
+                quoted.Contains(breaker, StringComparison.Ordinal).ShouldBeFalse(
+                    id + ": a double-quoted scalar is written unescaped and this one carries "
+                        + name + " — " + quoted);
+            }
+        }
+
+        const string indicators = "-?:,[]{}#&*!|>'\"%@`";
+        foreach (string plain in new[] { entry.Title, entry.Locale })
+        {
+            plain.Length.ShouldBeGreaterThan(0, id + " writes an empty plain scalar");
+            plain.ShouldBe(plain.Trim(), id + ": a plain scalar cannot lead or trail whitespace");
+            indicators.Contains(plain[0], StringComparison.Ordinal).ShouldBeFalse(
+                id + ": '" + plain + "' opens with a YAML indicator character");
+            plain.Contains(": ", StringComparison.Ordinal).ShouldBeFalse(
+                id + ": '" + plain + "' carries a key separator");
+            plain.Contains(" #", StringComparison.Ordinal).ShouldBeFalse(
+                id + ": '" + plain + "' carries a comment introducer");
+        }
+    }
+
+    /// <summary>
     /// A workbook naming a font outside FS-06's metric-substitution map would be tagged
     /// <c>F-TXT-metric-subst</c> for nothing, so the batch's two default fonts are checked against
     /// the map the FS names.
