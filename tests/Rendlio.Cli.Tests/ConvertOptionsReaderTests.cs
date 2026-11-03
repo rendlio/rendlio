@@ -99,7 +99,8 @@ public sealed class ConvertOptionsReaderTests
             "the token that is wrong is the remedy's whole point: a selection can be long, and "
             + "naming the value without naming the token leaves the user to find it.");
         error.Message.ShouldContain("a range runs upwards");
-        error.ShowConvertOptions.ShouldBeTrue(
+        error.OptionsFor.ShouldBe(
+            CliGrammar.Convert,
             "the remedy for a mistyped selection is the option table's own line for the row.");
     }
 
@@ -315,6 +316,7 @@ public sealed class ConvertOptionsReaderTests
     private static ParsedCommandLine Parse(string[] argv)
     {
         CommandLineParser.TryParse(
+            CliGrammar.Convert,
             CliGrammar.ConvertOptionTable,
             argv,
             out ParsedCommandLine? commandLine,
