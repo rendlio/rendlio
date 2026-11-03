@@ -55,6 +55,7 @@ public sealed class CanonicalOptionsTests
         Deterministic = true,
         LicenseMode = "licensed:professional",
         Sandbox = true,
+        Title = "Quarterly review",
     };
 
     [Fact]
@@ -67,7 +68,7 @@ public sealed class CanonicalOptionsTests
         Assert.True(
             documented.Length > 10,
             $"Read {documented.Length} key cells out of {Fs10} {FormHeading}'s table. The form has "
-                + "fifteen rows, so this is reading the wrong section.");
+                + "sixteen rows, so this is reading the wrong section.");
 
         Assert.Equal(documented.Order(StringComparer.Ordinal), CanonicalOptions.Keys.Order(StringComparer.Ordinal));
     }
@@ -255,6 +256,12 @@ public sealed class CanonicalOptionsTests
         Text(form, CanonicalOptions.ReferenceDateKey).ShouldBe("null");
         Text(form, CanonicalOptions.LicenseModeKey).ShouldBe("null");
 
+        // `title` is null for a reason worth spelling out beside the other three: FS-10 §2 gives
+        // the row a default, and it is the input file name's stem — a value §7.1 class 1 keeps out
+        // of this form. A stem here would be the excluded input path arriving by another door, and
+        // it would move the FS-07 §8.2 document ID of a run that only renamed its input.
+        Text(form, CanonicalOptions.TitleKey).ShouldBe("null");
+
         Text(form, CanonicalOptions.TimeoutSecondsKey).ShouldBe("300");
     }
 
@@ -382,6 +389,7 @@ public sealed class CanonicalOptionsTests
             defaults);
         yield return (CanonicalOptions.SandboxKey, new ConvertOptions { Sandbox = true }, defaults);
         yield return (CanonicalOptions.SheetsKey, new ConvertOptions { Sheets = ["Summary", "Data"] }, defaults);
+        yield return (CanonicalOptions.TitleKey, new ConvertOptions { Title = "Quarterly review" }, defaults);
         yield return (CanonicalOptions.UseSystemFontsKey, new ConvertOptions { UseSystemFonts = true }, defaults);
 
         // The two FS-12 §5 rows: moved on the registry the governor enforces, not on the options.

@@ -59,8 +59,8 @@ public sealed class CliGrammarContractTests
     {
         string[] documented = [.. Fs10ConvertOptions()];
 
-        // Self-check: §2's table has eighteen rows carrying twenty options, so a handful means this
-        // is reading the wrong section and a clean comparison would mean nothing.
+        // Self-check: §2's table has nineteen rows carrying twenty-one options, so a handful means
+        // this is reading the wrong section and a clean comparison would mean nothing.
         documented.Length.ShouldBeGreaterThan(15, $"read only {documented.Length} options out of FS-10 §2.");
 
         string[] implemented =

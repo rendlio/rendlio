@@ -642,6 +642,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/PNG/cli-pages/input.xlsx",
+      "sha256": "afc95c29eacb2fd7af63775d2c0e446ef400bd531a143d52e949bcca44cf4c7c",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/PNG/cli-pages/README.md §'The input is a copy, on purpose' — these bytes are a byte-for-byte copy of spec/fixtures/LAY/paper-orientation/input.xlsx, and this row carries that row's verdict, hash and build because it is the same file: four sheets of FS-03 §5.1/§5.2 markup, all of it schema-valid, opened by desktop Excel at build 16.0.20326. Copied rather than authored because XLV021 wants an observed verdict and only a probe run against local Excel can write one (spec/fixtures/README.md §4); spec/fuzz-seeds/OoxmlPackage/minimal-workbook.xlsx sits on the same footing beside spec/fixtures/PARSE/report-locations-truncate/input.xlsx. The CLI fixture uses the sheet list and nothing about paper sizes, and CliPagesFixtureTests.The_input_is_the_byte_for_byte_copy_its_ledger_row_says_it_is compares the two files so that regenerating either one reds a named test rather than letting this hash go stale.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/REC/stale-calcchain/input-absent.xlsx",
       "sha256": "be5ddb7e4dd452f93076332d36f7c9379eb33bb22be0449b6a60a50715c18edd",
       "verdict": "opens",

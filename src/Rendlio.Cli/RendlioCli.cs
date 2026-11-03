@@ -1,3 +1,4 @@
+using Rendlio.Engine;
 using Rendlio.Report;
 
 namespace Rendlio.Cli;
@@ -243,9 +244,21 @@ public static class RendlioCli
                 CliGrammar.Convert));
         }
 
+        // Every FS-10 §2 value the table admits, before anything is opened: a flag the user
+        // mistyped is wrong whatever the input turns out to be, and reading the file first would
+        // report the file's problem for a command line that was never going to run. The same
+        // ordering the `--timeout` row already has.
+        if (!ConvertOptionsReader.TryRead(
+                commandLine,
+                out ConvertOptions? options,
+                out UsageError? inadmissible))
+        {
+            return Refuse(diagnostics, inadmissible);
+        }
+
         // Past the grammar. What the command line asked for is now the run's business, and the
         // exit code comes back from FS-09 §4's ladder applied to that run — not from this file.
-        return ConvertCommand.Run(diagnostics, commandLine).ExitCode;
+        return ConvertCommand.Run(diagnostics, commandLine, options).ExitCode;
     }
 
     /// <summary>

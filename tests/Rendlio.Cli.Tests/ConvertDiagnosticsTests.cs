@@ -18,7 +18,7 @@ namespace Rendlio.Cli.Tests;
 /// </para>
 /// <para>
 /// Driven through <see cref="OutputProtocol.Run"/> rather than through
-/// <see cref="ConvertCommand.Run(TextWriter, ParsedCommandLine)"/>: the console interrupt that
+/// <see cref="ConvertCommand.Run(TextWriter, ParsedCommandLine, ConvertOptions)"/>: the console interrupt that
 /// reaches this branch for real is installed inside
 /// <see cref="ConversionEngine.ConvertFromConsole"/> and cannot be pressed from a test. The
 /// outcomes below are therefore the protocol's own — classified by the code that classifies a real

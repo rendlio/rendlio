@@ -170,6 +170,16 @@ public static class CliGrammar
         },
         new()
         {
+            Name = "--title",
+            Value = OptionValue.Text,
+
+            // No declared default, and §2's cell is why: the default is the input file name's stem
+            // (FS-07 §9), which is not a value a usage line can print — "(default the input's
+            // name)" is prose, and CliOption.Default is what a run actually applies.
+            Help = "PDF Title metadata; defaults to the input file name without its extension",
+        },
+        new()
+        {
             Name = "--culture",
             Value = OptionValue.Text,
             Default = ConvertOptions.DefaultCulture,

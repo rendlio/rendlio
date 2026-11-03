@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using Rendlio.Engine;
+using Rendlio.Model;
 using Rendlio.Ooxml;
 using Rendlio.Report;
 
@@ -42,22 +43,23 @@ internal sealed record ConvertOutcome(int ExitCode, CompatibilityReport? Report)
 /// prevent. A refusal is not a conversion, so there is nothing for it to disagree with.
 /// </para>
 /// <para>
-/// <b>Which options this build honours.</b> Only the two FS-10 §2 rows that are also FS-12 §5
-/// limits — <c>--timeout</c> and <c>--max-memory</c> — together with the <c>RENDLIO_*</c>
-/// variables behind them, because those are the only rows that can change the answer to "is this
-/// an input this engine accepts". Every other row selects or shapes a document, and this build
-/// writes none; no <em>document</em> is silently approximated by not reading them, because the
-/// invocation refuses either way.
+/// <b>Which options this build honours.</b> Three groups, reaching the run three ways. The two
+/// FS-10 §2 rows that are also FS-12 §5 limits — <c>--timeout</c> and <c>--max-memory</c>, with
+/// the <c>RENDLIO_*</c> variables behind them — are resolved here, because they are the only rows
+/// that can change the answer to "is this an input this engine accepts". The format and selection
+/// rows are read by <see cref="ConvertOptionsReader"/> before this method is reached, refused
+/// there when the value is one §2 does not admit, and carried in on
+/// <see cref="ConversionRequest.Options"/> so the FS-10 §7.1 echo a terminal run seals is this
+/// run's own. <c>--sheets</c> needs both halves: its value comes off argv, and whether a name is
+/// <em>known</em> is a question about the workbook, so it is asked below.
 /// </para>
 /// <para>
-/// <b>What that costs the report, and what the next front must not inherit.</b> The request is
-/// built without an <see cref="ConversionRequest.Options"/> value, so the FS-10 §7.1 echo a
-/// terminal run seals is <see cref="ConvertOptions"/>' defaults whatever the command line said:
-/// <c>convert bad.xlsx -o out.png --format png --dpi 300</c> reports <c>format: pdf</c> and
-/// <c>dpi: 150</c>. Only <c>maxMemoryBytes</c> and <c>timeoutSeconds</c> are the run's own, being
-/// the two rows resolved above. Nothing can observe that today — <c>--report</c> is unwired and
-/// no echo reaches stderr — but the front that wires <c>--report</c> has to carry the parsed
-/// options into the request in the same change, or the echo starts lying with nothing to catch it.
+/// <b>What the echo still does not carry.</b> The rows no front has landed — <c>--culture</c>,
+/// the two font rows, <c>--recalculate</c>, <c>--reference-date</c>, <c>--deterministic</c>,
+/// <c>--license</c> and <c>RENDLIO_SANDBOX</c> — stay at <see cref="ConvertOptions"/>' defaults,
+/// which is what a report would say the run used. Nothing can observe it today (<c>--report</c> is
+/// unwired and no echo reaches stderr), and each of those fronts wires its own row into
+/// <see cref="ConvertOptionsReader"/> rather than into this file.
 /// </para>
 /// </remarks>
 internal static class ConvertCommand
@@ -65,8 +67,15 @@ internal static class ConvertCommand
     /// <summary>Runs the command against an already-parsed command line.</summary>
     /// <param name="diagnostics">Where every human line goes (FS-10 §1: stderr).</param>
     /// <param name="commandLine">The parse, with the grammar's own requirements already checked.</param>
+    /// <param name="options">
+    /// The run's effective FS-10 §2 options as <see cref="ConvertOptionsReader"/> read them — every
+    /// value already one §2 admits.
+    /// </param>
     /// <returns>The outcome.</returns>
-    internal static ConvertOutcome Run(TextWriter diagnostics, ParsedCommandLine commandLine)
+    internal static ConvertOutcome Run(
+        TextWriter diagnostics,
+        ParsedCommandLine commandLine,
+        ConvertOptions options)
     {
         string input = commandLine.Arguments[0];
 
@@ -114,6 +123,11 @@ internal static class ConvertCommand
             return Refused(Refuse(diagnostics, $"cannot read '{input}': {exception.Message}", Remedy.Path));
         }
 
+        // Filled by the body below, and read after it: FS-10 §2's `--sheets` filter matches the
+        // workbook's sheet names, and this is the only way out of a pipeline delegate whose shape
+        // the engine fixes.
+        List<string> sheetNames = [];
+
         // The report is not emitted anywhere: `--report` is unwired, and the FS-12 §10.4 report of
         // a run that ends in a terminal condition leaves on the outcome, where Describe reads it.
         // Ignoring it here is what ConversionEngine's `emitReport` documents for "the host only
@@ -123,13 +137,22 @@ internal static class ConvertCommand
             new ConversionRequest
             {
                 Input = identity,
+                Options = options,
                 Limits = limits,
             },
-            (context, _) => AcceptInput(input, context),
+            (context, _) => AcceptInput(input, context, sheetNames),
             static _ => { });
 
         if (outcome.Failure is null)
         {
+            // FS-10 §2's "unknown name → exit 3", now that there is a workbook for a name to be
+            // unknown to. Ahead of the build's own refusal, because what is wrong is a value the
+            // user typed, and "this build cannot convert" is not what is wrong with it.
+            if (ConvertOptionsReader.ForWorkbook(options, sheetNames) is UsageError unknownSheet)
+            {
+                return Refused(Refuse(diagnostics, unknownSheet.Message, Remedy.Sheet));
+            }
+
             // The input is one this engine accepts, and there is still no renderer behind it.
             return Refused(NotInThisBuild(
                 diagnostics,
@@ -161,13 +184,22 @@ internal static class ConvertCommand
     /// exit-4 row observably leave no <see cref="PartialOutputScope.PartialSuffix"/> file behind.
     /// </para>
     /// </remarks>
-    private static ReportEnvelope AcceptInput(string path, ConversionContext context)
+    private static ReportEnvelope AcceptInput(
+        string path,
+        ConversionContext context,
+        List<string> sheetNames)
     {
         context.Governor.RunStage(PipelineStage.Parse, () =>
         {
             using var package = GuardedPackage.Open(path, context.Governor);
             var graph = OpcPartGraph.Build(package, context.Governor, context.Report);
-            _ = WorkbookReader.Read(package, graph, context.Governor, context.Report);
+            WorkbookModel workbook = WorkbookReader.Read(package, graph, context.Governor, context.Report);
+
+            // The one thing this body publishes, and it leaves through a parameter rather than a
+            // return because the stage's shape is the pipeline delegate's. FS-10 §2's `--sheets`
+            // filter matches these names, and its "unknown name" refusal cannot happen in here: a
+            // refusal raised inside the body is the engine refusing the file, and the file is fine.
+            sheetNames.AddRange(workbook.Sheets.Select(static sheet => sheet.Name));
         });
 
         // Unchanged: a run that wrote no document has no page count to publish and measured no
@@ -303,6 +335,19 @@ internal static class ConvertCommand
         /// <summary>Exit 3, the input could not be read at all.</summary>
         internal const string Path =
             "Check the path, and that the file exists and is readable, then run the command again.";
+
+        /// <summary>
+        /// Exit 3, <c>--sheets</c> named a sheet the workbook has not got (FS-10 §2).
+        /// </summary>
+        /// <remarks>
+        /// The diagnosis is the message above — which sheet, and the one that differs from it only
+        /// in case when there is exactly one — so this line is only the instruction. It does not
+        /// list the workbook's sheets: FS-12 §5 caps a workbook at thousands of them, and a wall of
+        /// names is not a remedy.
+        /// </remarks>
+        internal const string Sheet =
+            "Check the name against the workbook, then run the command again. No document was "
+            + "written.";
 
         /// <summary>Exit 3, an FS-12 §5 limit override could not be read.</summary>
         /// <remarks>

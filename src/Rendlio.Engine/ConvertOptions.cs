@@ -120,6 +120,27 @@ public sealed record ConvertOptions
     public string PngPattern { get; init; } = DefaultPngPattern;
 
     /// <summary>
+    /// The document Title asked for on the command line — <c>--title</c>.
+    /// <see langword="null"/> when the flag was not passed.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The <em>request</em> and not the resolved metadata field. FS-07 §9 gives the Title a
+    /// fallback — the input file name's stem, and nothing at all for stdin — which this row
+    /// deliberately does not carry: the stem is derived from the input path, and FS-10 §7.1 class 1
+    /// keeps the input out of the echo so that a piped run and a file-based run of the same bytes
+    /// and options canonicalize identically. A stem here would put a path fragment into an FS-07
+    /// §8.2 document ID by the back door.
+    /// </para>
+    /// <para>
+    /// So the emitter resolves FS-07 §9's field from this value <em>and</em> the input's name, and
+    /// this record answers only the first half. FS-10 OPEN-6 carries what the two documents leave
+    /// unsettled.
+    /// </para>
+    /// </remarks>
+    public string? Title { get; init; }
+
+    /// <summary>
     /// Locale for format tokens that carry no explicit <c>[$-LCID]</c> (FS-02) — <c>--culture</c>
     /// or <c>RENDLIO_CULTURE</c>, default <see cref="DefaultCulture"/>.
     /// </summary>
