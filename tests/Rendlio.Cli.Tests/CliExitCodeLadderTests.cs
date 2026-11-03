@@ -162,7 +162,8 @@ public sealed class CliExitCodeLadderTests
         // and a `--report` consumer reading a code the process did not return is the whole reason
         // that matters. The cap arrives on the command line rather than in the environment — see
         // the class remarks for why that is not a preference.
-        ConvertOutcome outcome = ConvertCommand.Run(diagnostics, Parse(output, cap: cap));
+        ParsedCommandLine commandLine = Parse(output, cap: cap);
+        ConvertOutcome outcome = ConvertCommand.Run(diagnostics, commandLine, Bind(commandLine));
 
         outcome.ExitCode.ShouldBe(expected);
         outcome.Report.ShouldNotBeNull(
@@ -187,15 +188,15 @@ public sealed class CliExitCodeLadderTests
         using var output = new LadderOutput();
         using var diagnostics = new StringWriter();
 
-        ConvertOutcome outcome = ConvertCommand.Run(
-            diagnostics,
-            Parse(output, input: Path.Combine(
-                CliTestPaths.Root,
-                "spec",
-                "fixtures",
-                "PARSE",
-                "workbook-sheets",
-                "input.xlsx")));
+        ParsedCommandLine commandLine = Parse(output, input: Path.Combine(
+            CliTestPaths.Root,
+            "spec",
+            "fixtures",
+            "PARSE",
+            "workbook-sheets",
+            "input.xlsx"));
+
+        ConvertOutcome outcome = ConvertCommand.Run(diagnostics, commandLine, Bind(commandLine));
 
         outcome.ExitCode.ShouldBe(InvalidInput);
         outcome.Report.ShouldBeNull(
@@ -276,6 +277,23 @@ public sealed class CliExitCodeLadderTests
             out UsageError? error).ShouldBeTrue(error?.Message);
 
         return commandLine!;
+    }
+
+    /// <summary>
+    /// The command line's FS-10 §2 options, the way <c>convert</c> is given them.
+    /// </summary>
+    /// <remarks>
+    /// Also a free assertion that every ladder command line above carries values FS-10 §2 admits:
+    /// a row that started refusing at the option table would otherwise reach
+    /// <see cref="ConvertCommand.Run"/> as a defaulted <see cref="ConvertOptions"/> and look like
+    /// the ladder still passing.
+    /// </remarks>
+    private static ConvertOptions Bind(ParsedCommandLine commandLine)
+    {
+        ConvertOptionsReader.TryRead(commandLine, out ConvertOptions? options, out UsageError? error)
+            .ShouldBeTrue(error?.Message);
+
+        return options!;
     }
 
     private static string InputPath { get; } = Path.Combine(

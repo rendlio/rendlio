@@ -210,7 +210,7 @@ features:
 
   # --- PNG (FS-07, FS-10, FS-14) ---
   - { id: F-PNG-api-render,  area: PNG, title: "RendlioWorkbook.RenderPng page-stream API",        milestone: M4, fs: FS-14 }
-  - { id: F-PNG-cli-pages,   area: PNG, title: "page selection & PNG patterns",                      milestone: M1, fs: FS-10 }
+  - { id: F-PNG-cli-pages,   area: PNG, title: "page selection & PNG patterns",                      milestone: M1, fs: FS-10, fixtures: [PNG/cli-pages] }
   - { id: F-PNG-dpi,         area: PNG, title: "--dpi 96–600 (default 150)",                       milestone: M1, fs: FS-07, fixtures: [PNG/dpi-scaling] }
   - { id: F-PNG-naming,      area: PNG, title: "{stem}-{page}.png default + --png-pattern tokens", milestone: M1, fs: FS-07 }
   - { id: F-PNG-raster,      area: PNG, title: "per-page PNG from shared IR",                      milestone: M1, fs: FS-07 }

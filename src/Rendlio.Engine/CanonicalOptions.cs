@@ -83,6 +83,11 @@ public static class CanonicalOptions
     /// <summary><c>--timeout</c> / <c>RENDLIO_TIMEOUT</c>, in whole seconds.</summary>
     public const string TimeoutSecondsKey = "timeoutSeconds";
 
+    /// <summary>
+    /// <c>--title</c> — the text the flag carried, never FS-07 §9's resolved Title.
+    /// </summary>
+    public const string TitleKey = "title";
+
     /// <summary><c>--use-system-fonts</c>.</summary>
     public const string UseSystemFontsKey = "useSystemFonts";
 
@@ -110,6 +115,7 @@ public static class CanonicalOptions
         SandboxKey,
         SheetsKey,
         TimeoutSecondsKey,
+        TitleKey,
         UseSystemFontsKey,
     ];
 
@@ -174,6 +180,7 @@ public static class CanonicalOptions
             // conversion: FS-12 §5's row is whole seconds, and one converter cannot disagree
             // with itself about what the effective timeout was.
             [TimeoutSecondsKey] = limits.Value(LimitKind.Timeout),
+            [TitleKey] = options.Title,
             [UseSystemFontsKey] = options.UseSystemFonts,
         };
     }
