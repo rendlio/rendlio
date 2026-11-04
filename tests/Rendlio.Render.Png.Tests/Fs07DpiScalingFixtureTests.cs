@@ -112,6 +112,53 @@ public sealed class Fs07DpiScalingFixtureTests
     }
 
     [Fact]
+    public void Page_2s_interior_geometry_scales_with_the_canvas_and_is_not_snapped()
+    {
+        // The other half of "Inside the page", and the claim the README makes about the page the test
+        // above cannot make it about: page 2's rectangle is at (30, 25), 140 x 50 pt, which at 96 dpi
+        // lands on x 40, y 33.33, w 186.67, h 66.67 — "Interior geometry scales with the canvas and is
+        // not snapped."
+        //
+        // Snapping is the failure this asserts against, and it would be invisible in the pixel
+        // dimensions the theories above measure: a rasteriser that rounded the rect to whole pixels
+        // produces a 267 x 134 px page with every edge crisp and every probe on a whole-pixel edge
+        // still passing. So the two edge KINDS are separated. The left and bottom edges land on whole
+        // pixels and must be crisp; the top and right edges land two thirds of the way into a pixel
+        // and must be a BLEND — neither the fill colour nor the background. That asymmetry is the
+        // measurement, and only an unsnapped rasteriser produces it.
+        IrPage page = SpecFixtures.DpiScalingInput().Pages[1];
+        const int Dpi = 96;
+
+        using RasterisedPage raster = new(page, Dpi);
+
+        Assert.Equal((267, 134), (raster.Width, raster.Height));
+
+        SKColor rectangle = new(0x44, 0x72, 0xC4, 0xFF);
+
+        // Well inside, clear of the 1 pt rule at y = 50 pt (rows 66-67).
+        Assert.Equal(rectangle, raster.At(100, 45));
+
+        // x = 30 pt is exactly 40 px, so the left edge is crisp: no blend column.
+        Assert.Equal(PngRasteriser.PageBackground, raster.At(39, 45));
+        Assert.Equal(rectangle, raster.At(40, 45));
+
+        // y = 75 pt is exactly 100 px, so the bottom edge is crisp too.
+        Assert.Equal(rectangle, raster.At(100, 99));
+        Assert.Equal(PngRasteriser.PageBackground, raster.At(100, 100));
+
+        // y = 25 pt is 33.33 px: row 32 is background, row 34 is fill, and row 33 is two thirds
+        // covered. A snapped rasteriser has no such row.
+        Assert.Equal(PngRasteriser.PageBackground, raster.At(100, 32));
+        Assert.Equal(rectangle, raster.At(100, 34));
+        AssertBlend(raster.At(100, 33), rectangle, "the top edge at y = 33.33 px");
+
+        // x = 170 pt is 226.67 px: the same asymmetry on the other axis.
+        Assert.Equal(rectangle, raster.At(225, 45));
+        Assert.Equal(PngRasteriser.PageBackground, raster.At(227, 45));
+        AssertBlend(raster.At(226, 45), rectangle, "the right edge at x = 226.67 px");
+    }
+
+    [Fact]
     public void The_README_still_records_the_intent_and_the_provenance_the_assertions_rest_on()
     {
         // These assertions are only meaningful while the README still says the fixture is about
@@ -172,6 +219,49 @@ public sealed class Fs07DpiScalingFixtureTests
             FormattableString.Invariant($"{Fraction(100.0, dpi)} → **{secondHeight}**"),
             row,
             StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Asserts a pixel is a partial coverage of <paramref name="fill"/> over the page background
+    /// rather than either of them.
+    /// </summary>
+    /// <param name="actual">The pixel read from the raster.</param>
+    /// <param name="fill">The fill colour whose edge crosses this pixel.</param>
+    /// <param name="what">Which edge, for the failure message.</param>
+    /// <remarks>
+    /// Bounded rather than pinned to a byte. The coverage here is two thirds, so the exact value is
+    /// computable — but it comes out of Skia's analytic antialiasing and through a premultiplied
+    /// surface, and pinning that byte would make this test a change detector for Skia's rounding on
+    /// whichever platform ran it first. What the README claims, and all it claims, is that the edge is
+    /// not snapped: the pixel lies strictly between the two colours. Every channel of this fill is
+    /// darker than the background, so "between" is one direction on all three.
+    /// </remarks>
+    private static void AssertBlend(SKColor actual, SKColor fill, string what)
+    {
+        Assert.Equal(byte.MaxValue, actual.Alpha);
+        Assert.NotEqual(fill, actual);
+        Assert.NotEqual(PngRasteriser.PageBackground, actual);
+
+        foreach ((string Channel, byte Actual, byte Fill) channel in new[]
+        {
+            ("red", actual.Red, fill.Red),
+            ("green", actual.Green, fill.Green),
+            ("blue", actual.Blue, fill.Blue),
+        })
+        {
+            Assert.True(
+                channel.Actual > channel.Fill && channel.Actual < byte.MaxValue,
+                string.Format(
+                    CultureInfo.InvariantCulture,
+                    "{0} should be a partial coverage of the fill, but its {1} channel is {2} — "
+                    + "outside the open range ({3}, {4}) a blend has to be in, so the edge was "
+                    + "snapped to a whole pixel.",
+                    what,
+                    channel.Channel,
+                    channel.Actual,
+                    channel.Fill,
+                    byte.MaxValue));
+        }
     }
 
     /// <summary>The exact pixel count for a side, in the two decimals the README's table prints.</summary>
