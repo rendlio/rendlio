@@ -47,6 +47,32 @@ namespace Rendlio.Playground.Samples.Tests;
 /// this 24-core box it takes those nine concurrent collections down to six and so changes almost
 /// nothing; where it bites is a small runner, and that is the point - 4 cores resolve to 1.
 /// It was NOT measured to remove a failure in this assembly, and nothing here claims it was.</para>
+/// <para><b>How many COPIES of this suite may share a machine is a different number, and RE-695
+/// measured it.</b> Ten arms across two cells on this 24-core box, beside 40 spinning processes
+/// and one concurrent solution-wide <c>dotnet test</c>. At 1, 2, 4 and 8 concurrent test hosts the
+/// two <see cref="ColdCacheRenderTests"/> rows are clean - 30 rows, not one failure, slowest row
+/// 7.2 s. At SIXTEEN every arm reddens, 36 of 92 rows across three of them and 21 of 32 in the
+/// worst, every one the reset described in <see cref="RequestTimeout"/>, plus two hosts that never
+/// started a test at all (<c>vstest.console process failed to connect to testhost process after
+/// 90 seconds</c> - what over-subscription looks like from the runner's side rather than from a
+/// socket's). Twelve is marginal rather than safe: 2 of 72 rows, in one arm of three, and RE-602
+/// reddened at twelve on a box carrying twice as many <c>dotnet</c> processes. The second cell
+/// alternates twelve and sixteen, starting with twelve, so the separation is the host count and
+/// not the box tiring over a descending sweep. The documented budget is therefore eight, and it
+/// counts every test host on the machine rather than only this suite's;
+/// <c>apps/playground-samples/README.md</c> carries it, because it is a property of the machine and
+/// nothing in this file can act on it.</para>
+/// <para><b>The same cell says the cap above cannot be the fix for those rows, and that no conduct
+/// of this server's can be.</b> <c>maxParallelThreads</c> caps concurrent COLLECTIONS, and the cell
+/// that reproduces filters to <see cref="ColdCacheRenderTests"/> - one class, one collection - so
+/// every reset it measures happens with the cap not in force. What the cell established about the
+/// mechanism is that it is not in this process: the failures arrive in BURSTS. One of them ended
+/// ten rows in ten different operating-system processes within 277 ms, on rows that had been
+/// running for between 53 s and 348 s; another ended five within 136 ms, on rows aged 41 s to
+/// 490 s. No property of a socket - its age, its response size, its position in a row, whether this
+/// server closed it - is shared across ten processes or could synchronise them to a quarter of a
+/// second. That is measured here rather than argued, and it is why the five candidates RE-571 and
+/// RE-602 built and rejected inside this class were always going to be rejected.</para>
 /// </remarks>
 internal sealed class LocalAssetServer : IDisposable
 {

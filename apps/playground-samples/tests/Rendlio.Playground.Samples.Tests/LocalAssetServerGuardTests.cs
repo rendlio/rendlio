@@ -314,9 +314,13 @@ public sealed class LocalAssetServerGuardTests
             + "generate a gallery by spawning the CLI six times");
         cap.GetString().ShouldBe(
             "0.25x",
-            "a quarter of the box, so four runs of this suite still fit on one — the sibling lane's "
-            + "measured number on this same box, adopted rather than re-derived. It is a co-tenancy "
-            + "decision and not the fix for the deadline; LocalAssetServer.RequestTimeout says so.");
+            "a quarter of the box — the sibling lane's measured number on this same box, adopted "
+            + "rather than re-derived. It is a co-tenancy decision and not the fix for the "
+            + "deadline (LocalAssetServer.RequestTimeout says so), and RE-695 measured that it is "
+            + "not the fix for the reset either: the cell that reproduces the reset filters to one "
+            + "collection, so the cap is not in force while the reset happens. How many concurrent "
+            + "RUNS of this suite a machine takes is a different number, it WAS measured, and it "
+            + "is in apps/playground-samples/README.md — not here, this key cannot bound it.");
     }
 
     /// <summary>
