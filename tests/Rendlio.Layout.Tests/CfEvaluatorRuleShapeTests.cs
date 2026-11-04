@@ -20,7 +20,11 @@ namespace Rendlio.Layout.Tests;
 /// with the same two rules the other way round. The rules themselves are the fixture's own,
 /// re-ranged and re-prioritised, so a spec here is one FS-01 actually produced rather than one
 /// this test invented; <c>stopIfTrue</c> is cleared on all of them because §3 step 4 is
-/// <c>PriorityStopFixtureTests</c>' subject and not this class's.</para>
+/// <c>PriorityStopFixtureTests</c>' subject and not this class's. The one exception is
+/// <see cref="StopIfTrue_on_a_colour_scale_truncates_nothing"/>, which sets the flag back on
+/// purpose: §3.4's exemption is that file's subject too, but the fixture states the flag on a
+/// <c>dataBar</c> and an <c>iconSet</c> and on no <c>colorScale</c>, so the third kind is a shape
+/// no committed workbook holds — which is what this class is for.</para>
 /// </remarks>
 public sealed class CfEvaluatorRuleShapeTests
 {
@@ -142,6 +146,131 @@ public sealed class CfEvaluatorRuleShapeTests
 
         Claims(resolved).ShouldBe([(CfFacet.Fill, 1), (CfFacet.FontBold, 2)]);
         resolved.Claim(CfFacet.Fill).ShouldNotBeNull().Dxf.ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData(0, 1, 174, 148, 115, "the F8696B->63BE7B scale first")]
+    [InlineData(1, 0, 128, 128, 128, "the FFFFFF->000000 scale first")]
+    public void At_most_one_colour_scale_fills_a_cell_and_it_is_the_first_in_priority_order(
+        int first,
+        int second,
+        byte red,
+        byte green,
+        byte blue,
+        string what)
+    {
+        // §6 step 2 read through §5.8: two colour scales over one cell both match, both compute a
+        // colour, and `fill` is one facet — so the second is dropped and the cell is painted the
+        // FIRST rule's answer. "At most one scale-fill per cell" therefore falls out of the claim
+        // set rather than out of a slot of its own, and no cell can carry two.
+        //
+        // Stated in both orders, which is what makes "the first" a claim with content rather than
+        // a constant: the fixture's two scales interpolate to different colours at B2, so swapping
+        // their priorities must swap the answer. A last-writer-wins claim, or a ramp read off the
+        // wrong rule of the pair, gives the same colour to both rows.
+        //
+        // B2 holds 5 over B1:B3's 0, 5, 10, so both scales are at f = 0.5 of their own min/max:
+        // 248 + (99-248)/2 = 173.5 -> 174, 105 + (190-105)/2 = 147.5 -> 148, 107 + (123-107)/2 =
+        // 115; and 255 + (0-255)/2 = 127.5 -> 128 on all three channels.
+        CfRunResult run = Run();
+        IReadOnlyList<CfRule> scales = Scales(run);
+
+        CfResolvedFacets resolved = Over(run, At(1, scales[first]), At(2, scales[second]))
+            .Evaluate(A1.Parse("B2"));
+
+        // Both matched — §5.8's predicate is the cached value being a number — so the single claim
+        // below is the facet being taken and not the second rule failing to match.
+        Priorities(resolved).ShouldBe([1, 2], customMessage: what);
+        Claims(resolved).ShouldBe([(CfFacet.Fill, 1)], customMessage: what);
+
+        resolved.Claim(CfFacet.Fill).ShouldNotBeNull(what)
+            .ScaleFill.ShouldBe(Rgba.FromRgb(red, green, blue), customMessage: what);
+    }
+
+    [Fact]
+    public void A_dxf_fill_above_a_colour_scale_keeps_the_facet_and_the_scale_paints_nothing()
+    {
+        // The control for `A_colorScale_that_states_one_claims_the_fill_ahead_of_the_dxf_below_it`:
+        // the same two rules the other way round. §6 step 2 is priority order and nothing else, so
+        // a dxf that defines `fill` at priority 1 takes it from the scale below exactly as a scale
+        // takes it from a dxf below — the scale is not a privileged claimant.
+        //
+        // The claim's ScaleFill is asserted null rather than left unread: that member is what the
+        // composer paints from, so a scale colour arriving on a dxf-sourced claim would put §5.8's
+        // answer on a cell the dxf won, which is a colour no rule decided.
+        CfRunResult run = Run();
+
+        CfResolvedFacets resolved = Over(run, At(1, FillAndBold(run)), At(2, Scales(run)[0]))
+            .Evaluate(A1.Parse("B2"));
+
+        Priorities(resolved).ShouldBe([1, 2]);
+        Claims(resolved).ShouldBe([(CfFacet.FontBold, 1), (CfFacet.Fill, 1)]);
+
+        CfFacetClaim fill = resolved.Claim(CfFacet.Fill).ShouldNotBeNull();
+        fill.Dxf.ShouldNotBeNull();
+        fill.ScaleFill.ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData(false, "an absent colorScale element")]
+    [InlineData(true, "three cfvos against two colours")]
+    public void A_refused_colour_scale_leaves_the_fill_to_the_well_formed_scale_below_it(
+        bool mismatched,
+        string what)
+    {
+        // "Rule not applied" has to be stronger than "claims a facet it cannot fill", and the case
+        // that shows it is a scale under a scale rather than a dxf under a scale: a refused rule
+        // that still held `fill` would suppress the well-formed ramp beneath it and leave the cell
+        // with no fill at all — lost formatting the report does not account for, because the report
+        // says only that the refused rule was not applied.
+        //
+        // Both shapes FS-04 OPEN-28 refuses reach it: the element absent altogether, and a
+        // cfvo/colour count §5.8 has no `m` for. Neither is §4's refusal — every cfvo below states
+        // a usable @val — so this is the arity arm on its own.
+        CfRunResult run = Run();
+        IReadOnlyList<CfRule> scales = Scales(run);
+        ColorScaleSpec spec = scales[0].ColorScale.ShouldNotBeNull(what);
+
+        CfRule refused = scales[0] with
+        {
+            ColorScale = mismatched
+                ? spec with { Cfvos = [.. spec.Cfvos, new Cfvo(CfvoType.Percentile, 50, true)] }
+                : null,
+        };
+
+        CfResolvedFacets resolved = Over(run, At(1, refused), At(2, scales[1]))
+            .Evaluate(A1.Parse("B2"));
+
+        Priorities(resolved).ShouldBe([1, 2], customMessage: what);
+        Claims(resolved).ShouldBe([(CfFacet.Fill, 2)], customMessage: what);
+
+        // The second scale's own interpolation, not merely "some colour": 255 + (0-255)/2 = 127.5
+        // -> 128 per channel, which is what a cell filled by the FIRST rule could not be.
+        resolved.Claim(CfFacet.Fill).ShouldNotBeNull(what)
+            .ScaleFill.ShouldBe(Rgba.FromRgb(128, 128, 128), customMessage: what);
+    }
+
+    [Fact]
+    public void StopIfTrue_on_a_colour_scale_truncates_nothing()
+    {
+        // §3.4: "stopIfTrue on colorScale/dataBar/iconSet rules is ignored (ECMA-376 forbids it
+        // there)". `PriorityStopFixtureTests` holds that for the other two kinds, because the
+        // fixture states the flag on a dataBar and on an iconSet — and on no colorScale, so the
+        // third kind is exempted by a branch nothing exercises. Dropping ColorScale from the
+        // evaluator's visual-kind test would truncate every cell under a flagged scale and no
+        // committed workbook would notice.
+        //
+        // The dxf below is what makes the truncation visible: it claims `font.bold`, which only a
+        // walk that continued past the scale can reach.
+        CfRunResult run = Run();
+        CfRule flagged = At(1, Scales(run)[0]) with { StopIfTrue = true };
+
+        CfResolvedFacets resolved = Over(run, flagged, At(2, FillAndBold(run)))
+            .Evaluate(A1.Parse("B2"));
+
+        flagged.StopIfTrue.ShouldBeTrue("the flag has to survive the re-ranging to mean anything");
+        Priorities(resolved).ShouldBe([1, 2]);
+        Claims(resolved).ShouldBe([(CfFacet.Fill, 1), (CfFacet.FontBold, 2)]);
     }
 
     [Theory]
