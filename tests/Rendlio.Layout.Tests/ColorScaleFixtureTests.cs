@@ -66,7 +66,7 @@ public sealed class ColorScaleFixtureTests
             (CompetingDxf, CfRuleType.NotContainsBlanks, string.Empty),
         ]);
 
-        // Equal counts, which is what makes §5.8's m defined for all nine — OPEN-28's refusal is
+        // Equal counts, which is what makes §5.8's m defined for all nine — OPEN-29's refusal is
         // the other case, and this fixture deliberately holds none of it.
         foreach (ColorScaleSpec scale in run.Rules.Select(Scale).OfType<ColorScaleSpec>())
         {

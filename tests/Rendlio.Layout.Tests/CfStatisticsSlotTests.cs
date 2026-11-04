@@ -33,12 +33,12 @@ public sealed class CfStatisticsSlotTests
     [Fact]
     public void Evaluating_every_cell_forces_only_the_slots_a_landed_section_reads()
     {
-        // §4's "only when a matcher needs it", now that one section does. No MATCHER reads a
+        // §4's "only when a matcher needs it", now that two sections do. No MATCHER reads a
         // statistic — §5.3's four are per-cell predicates and §5.8–§5.10's is "the value is a number"
-        // — but §5.9's first sentence is "resolve barMin, barMax per §4", and §7's pipeline resolves
-        // them inside `bar ??= BuildBar(rule, cell)`. So a sweep forces exactly the slots of the
-        // dataBar rules that gave a cell a bar, and nothing else: a slot forced for any other rule
-        // would be a walk of the sheet nobody asked for.
+        // — but §5.9's first sentence is "resolve barMin, barMax per §4" and §5.8 resolves its
+        // thresholds against the same statistics, so a sweep forces exactly the slots of the rules
+        // that actually painted with one, and nothing else: a slot forced for any other rule would
+        // be a walk of the sheet nobody asked for.
         CfRunResult run = CfRun.Of(CfFixtureNames.PriorityStop);
         HashSet<CfRule> painted = new(ReferenceEqualityComparer.Instance);
 
@@ -46,9 +46,21 @@ public sealed class CfStatisticsSlotTests
         {
             for (int column = 1; column <= 7; column++)
             {
-                if (run.Evaluator.Evaluate(new CellRef(row, column)).DataBar is CfDataBarPlan plan)
+                CfResolvedFacets facets = run.Evaluator.Evaluate(new CellRef(row, column));
+
+                if (facets.DataBar is CfDataBarPlan plan)
                 {
                     painted.Add(plan.Rule);
+                }
+
+                // §5.8's half: a claim carrying an interpolated colour is a colour scale that
+                // resolved its thresholds, which is the same walk under a different section.
+                foreach (CfFacetClaim claim in facets.Claims)
+                {
+                    if (claim.ScaleFill is not null)
+                    {
+                        painted.Add(claim.Rule);
+                    }
                 }
             }
         }
@@ -87,11 +99,11 @@ public sealed class CfStatisticsSlotTests
     [Fact]
     public void Evaluating_every_cell_forces_the_winning_colour_scales_slot_and_no_other()
     {
-        // §4's "only when a matcher needs it", now that one of them does. §5.8 resolves its
-        // thresholds against the statistics, so a colour scale that fills a cell forces its own
-        // slot and has to; every other section this front has landed still leaves its slots cold —
-        // §5.1–§5.4 and §5.7 are per-cell predicates, and §5.9's and §5.10's is "the value is a
-        // number", whose maths is a sibling's.
+        // §4's "only when a matcher needs it". §5.8 resolves its thresholds against the
+        // statistics, so a colour scale that fills a cell forces its own slot and has to. Scoped to
+        // the colour scales because that is this test's subject: §5.9 landed and forces a slot of
+        // its own, and the property that NO rule outside the sections that paint forces one is
+        // asserted whole by Evaluating_every_cell_forces_only_the_slots_a_landed_section_reads.
         //
         // ONE slot, not two: the fixture states two colour scales over the same cells and §3 step
         // 5 gives the fill to the first, so the second never builds a ramp. A second forced slot
@@ -107,6 +119,7 @@ public sealed class CfStatisticsSlotTests
         }
 
         run.Evaluator.Compiled
+            .Where(static compiled => compiled.Rule.Type == CfRuleType.ColorScale)
             .Where(static compiled => compiled.Statistics.IsValueCreated)
             .Select(static compiled => (compiled.Rule.Priority, compiled.Rule.Type))
             .ShouldBe([(11, CfRuleType.ColorScale)]);

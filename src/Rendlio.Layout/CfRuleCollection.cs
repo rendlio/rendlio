@@ -37,7 +37,7 @@ namespace Rendlio.Layout;
 /// the way <paramref name="Duplicates"/> is for §5.4's two — and lazy over the same slot as
 /// <paramref name="Statistics"/>, because the thresholds resolve against it and a colour scale
 /// whose range covers no rendered cell must not pay for the walk. Its <em>value</em> may still be
-/// null: §5.8 states no ramp for a cfvo/colour count outside 2–3 (OPEN-28) and §4 resolves no
+/// null: §5.8 states no ramp for a cfvo/colour count outside 2–3 (OPEN-29) and §4 resolves no
 /// threshold over a domain holding no number.
 /// </param>
 internal sealed record CfCompiledRule(
@@ -559,7 +559,7 @@ internal static class CfRuleCollection
 
     /// <summary>
     /// §5.8's <c>colorScale</c>, rendered on the strength of the type alone — unless the element
-    /// states a cfvo/colour count the section has no <c>m</c> for (FS-04 OPEN-28).
+    /// states a cfvo/colour count the section has no <c>m</c> for (FS-04 OPEN-29).
     /// </summary>
     /// <remarks>
     /// Whether §5.8 has an <c>m</c> is a fact about the rule, true before the first cell is looked
@@ -574,7 +574,7 @@ internal static class CfRuleCollection
 
         if (!CfColorScaleRamp.IsApplicable(rule.ColorScale))
         {
-            // OPEN-28's documented fallback. No warning code, for the reason Open 16's arity
+            // OPEN-29's documented fallback. No warning code, for the reason Open 16's arity
             // refusal gives below: FS-04's table has none for this shape and inventing a W25xx is
             // banned, so the report carries the feature occurrence — still a ReportBuilder entry at
             // the moment of decision (FS-09), and still enough to move the run to exit 2.
