@@ -144,6 +144,26 @@ public sealed class CfEvaluatorRuleShapeTests
         resolved.Claim(CfFacet.Fill).ShouldNotBeNull().Dxf.ShouldBeNull();
     }
 
+    [Theory]
+    [InlineData(1, 1, "one stop is not a ramp")]
+    [InlineData(4, 4, "a fourth stop")]
+    [InlineData(0, 0, "an element stating neither")]
+    [InlineData(3, 2, "three cfvos against two colours")]
+    [InlineData(2, 3, "two cfvos against three colours")]
+    public void A_colorScale_stop_count_section_5_8_has_no_m_for_is_reported_unsupported(
+        int valueObjects,
+        int colors,
+        string what) =>
+        RefusedScale(
+            new ColorScaleSpec(
+                [.. Enumerable.Repeat(new Cfvo(CfvoType.Min, null, true), valueObjects)],
+                [.. Enumerable.Repeat(Rgba.FromRgb(0xFF, 0, 0), colors)]),
+            what);
+
+    [Fact]
+    public void A_colorScale_rule_with_no_colorScale_element_is_reported_on_the_same_terms() =>
+        RefusedScale(scale: null, "an absent element states no cfvo either");
+
     [Fact]
     public void A_visual_rule_with_no_element_is_reported_by_no_code_of_FS_04s_table()
     {
@@ -300,6 +320,65 @@ public sealed class CfEvaluatorRuleShapeTests
     /// <summary>The fixture's rule claiming dxf 0, which defines <c>font.bold</c> and <c>fill</c>.</summary>
     private static CfRule FillAndBold(CfRunResult run) =>
         run.Rules.First(static rule => rule.Type == CfRuleType.NotContainsBlanks && rule.DxfId == 0);
+
+    /// <summary>
+    /// FS-04 OPEN-26 for one <c>colorScale</c> shape §5.8 has no <c>m</c> for: the rule matches,
+    /// claims nothing, and the report says so.
+    /// </summary>
+    /// <param name="scale">The rule's <c>colorScale</c> child, or null when it states none.</param>
+    /// <param name="what">Which shape it is, for a failing row's message.</param>
+    /// <remarks>
+    /// The half <see cref="CfColorScaleRamp"/>'s own tests cannot reach. "The rule is not applied"
+    /// and "the report accounts for it" are two facts, and only the first is visible from a ramp
+    /// that will not build — so a refusal recorded nowhere is the silent approximation FS-00 §3
+    /// forbids, and grading the rule <c>rendered</c> on the strength of its type would be this
+    /// module claiming a scale it declined. Its control is
+    /// <c>CfCfvoRefusalTests.A_formula_cfvo_that_is_a_number_leaves_the_rule_applied_and_reported_rendered</c>,
+    /// where the same feature id carries the other status and no detail.
+    /// </remarks>
+    private static void RefusedScale(ColorScaleSpec? scale, string what)
+    {
+        CfRunResult run = Run();
+        var report = new ReportBuilder(CfWarnings.Messages);
+
+        var evaluator = CfEvaluator.Create(
+            run.Sheet with
+            {
+                ConditionalFormatting =
+                [
+                    Block(At(1, Scales(run)[0] with { ColorScale = scale }), At(2, FillAndBold(run))),
+                ],
+            },
+            run.Styles,
+            report,
+            CfRun.Context);
+
+        // B2 holds 5, so a scale §5.8 had an `m` for would take `fill` at priority 1 — which is
+        // what the control above does with the same two rules. This one matches and claims
+        // nothing, so the dxf below it keeps both of the facets it defines.
+        CfResolvedFacets resolved = evaluator.Evaluate(A1.Parse("B2"));
+        Priorities(resolved).ShouldBe([1, 2]);
+        Claims(resolved).ShouldBe([(CfFacet.FontBold, 2), (CfFacet.Fill, 2)]);
+
+        CompatibilityReport built = report.Build(Envelope());
+        FeatureEntry entry = built.Features
+            .Where(static feature =>
+                string.Equals(feature.Id, Features.F_CF_ColorScale, StringComparison.Ordinal))
+            .ToList()
+            .ShouldHaveSingleItem(what);
+
+        entry.Status.ShouldBe(FeatureStatus.Unsupported, what);
+        entry.Detail.ShouldBe(CfColorScaleRamp.ArityDetail, what);
+
+        // Once per rule, not once per cell — the cadence §3 step 6 sets and the one the `rendered`
+        // side is already held to.
+        entry.Count.ShouldBe(1, what);
+
+        // No warning code, asserted rather than assumed: FS-04's table has none for this shape and
+        // inventing a W25xx is banned, so the occurrence is the whole of the record. The same
+        // disposition Open 16's arity refusal has above.
+        built.Warnings.ShouldBeEmpty(what);
+    }
 
     /// <summary>The rule at one priority over <see cref="Column"/>, with §3 step 4 out of play.</summary>
     private static CfRule At(int priority, CfRule rule) =>
