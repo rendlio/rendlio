@@ -206,34 +206,35 @@ public sealed class CfCompositionTests
     public void A_colorScale_claim_takes_the_colour_section_5_8_interpolated()
     {
         // §6: "a matched colorScale claims the fill facet at its rule's priority". Such a claim
-        // carries no dxf — the foundation child records the slot and §5.8 produces the value — so
-        // the colour arrives through Compose's own parameter and lands on the same facet a dxf's
-        // fill would have claimed.
-        var claim = new CfFacetClaim(CfFacet.Fill, Rule(), Dxf: null);
+        // carries no dxf — §5.8's interpolation of the rule's own thresholds against the cell's
+        // value is where its colour comes from, and it rides on the claim, so step 3 reads it off
+        // the same object that named the facet and lands it where a dxf's fill would have gone.
         var interpolated = Rgba.FromRgb(0xF8, 0x69, 0x6B);
+        var claim = new CfFacetClaim(CfFacet.Fill, Rule(), Dxf: null, interpolated);
 
-        Compose(claim, interpolated).ShouldBe(Loud with { Fill = interpolated });
+        Compose(claim).ShouldBe(Loud with { Fill = interpolated });
     }
 
     [Fact]
-    public void A_colorScale_claim_with_no_colour_supplied_leaves_the_base_fill_standing()
+    public void A_fill_claim_carrying_neither_a_dxf_nor_a_colour_leaves_the_base_standing()
     {
-        // §5.8 is a sibling front. Until its value is threaded in, the honest answer is the base —
-        // the claim is still on CfResolvedFacets.Claims, so a caller can always tell "no colour
-        // scale ran" from "a colour scale ran and its colour has not been computed here".
-        Compose(new CfFacetClaim(CfFacet.Fill, Rule(), Dxf: null), colorScaleFill: null).ShouldBe(Loud);
+        // Unreachable from an evaluated sheet — CfEvaluator claims for a colour scale only once its
+        // ramp has produced a colour — so this is the answer for a claim built by hand, and the
+        // honest one: the claim is still on CfResolvedFacets.Claims, so a caller can tell "no colour
+        // scale ran" from "one ran and this pass had nothing to paint".
+        Compose(new CfFacetClaim(CfFacet.Fill, Rule(), Dxf: null)).ShouldBe(Loud);
     }
 
     [Fact]
-    public void A_dxf_claim_ignores_the_colour_scale_parameter_entirely()
+    public void A_dxf_claim_ignores_a_colour_scale_colour_on_the_same_claim()
     {
-        // The parameter is §5.8's channel and nothing else. A cell whose winning fill claim came
-        // from a dxf must take the dxf's colour even where a lower-priority colorScale also matched
-        // and its interpolation was passed in.
+        // ScaleFill is §5.8's member and nothing else. A winning fill claim that names a dxf takes
+        // the dxf's colour — the two are exclusive by construction (CfEvaluator sets one or the
+        // other), and a claim carrying both must not silently prefer the scale's.
         DxfRecord dxf = Dxf() with { Fill = new Fill.Pattern(PatternType.Solid, Rgba.Black, Rgba.White) };
-        var claim = new CfFacetClaim(CfFacet.Fill, Rule(), dxf);
+        var claim = new CfFacetClaim(CfFacet.Fill, Rule(), dxf, Rgba.FromRgb(0xF8, 0x69, 0x6B));
 
-        Compose(claim, Rgba.FromRgb(0xF8, 0x69, 0x6B)).Fill.ShouldBe(Rgba.Black);
+        Compose(claim).Fill.ShouldBe(Rgba.Black);
     }
 
     [Fact]
@@ -368,7 +369,7 @@ public sealed class CfCompositionTests
         // case beside it compose as "no claim" for as long as nobody noticed.
         var claim = new CfFacetClaim((CfFacet)Enum.GetValues<CfFacet>().Length, Rule(), DxfRecord.None);
 
-        Should.Throw<ArgumentOutOfRangeException>(() => Compose(claim, colorScaleFill: null));
+        Should.Throw<ArgumentOutOfRangeException>(() => Compose(claim));
     }
 
     [Fact]
@@ -524,14 +525,13 @@ public sealed class CfCompositionTests
         IndexedPalette.Default);
 
     private static CfCellFormat Compose(DxfRecord dxf, CfFacet facet) =>
-        Compose(new CfFacetClaim(facet, Rule(), dxf), colorScaleFill: null);
+        Compose(new CfFacetClaim(facet, Rule(), dxf));
 
-    private static CfCellFormat Compose(CfFacetClaim claim, Rgba? colorScaleFill) =>
+    private static CfCellFormat Compose(CfFacetClaim claim) =>
         CfComposition.Compose(
             new CfResolvedFacets([claim.Rule], [claim], DataBar: null, Icon: null, SuppressTextOps: false),
             Loud,
-            Styles(),
-            colorScaleFill);
+            Styles());
 
     private static CfCellFormat Compose(IReadOnlyList<CfFacetClaim> claims) =>
         CfComposition.Compose(

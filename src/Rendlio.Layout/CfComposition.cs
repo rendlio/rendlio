@@ -135,23 +135,25 @@ public static class CfComposition
     /// <c>numFmt</c> stating a <c>@numFmtId</c> and no <c>@formatCode</c> resolves through FS-01
     /// §6.3's ladder, which is where the workbook's own <c>numFmts</c> table is consulted.
     /// </param>
-    /// <param name="colorScaleFill">
-    /// The interpolated colour of a matched <c>colorScale</c> (§5.8), for the cell whose winning
-    /// <c>fill</c> claim came from one — §6's "a matched colorScale claims the <c>fill</c> facet at
-    /// its rule's priority", whose value §5.8 produces and this parameter carries in.
-    /// <see langword="null"/> leaves such a claim unfilled and the base fill standing; the claim is
-    /// still on <see cref="CfResolvedFacets.Claims"/>, so a caller can always tell the two apart.
-    /// </param>
     /// <returns>The composed format.</returns>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="resolved"/>, <paramref name="baseFormat"/> or <paramref name="styles"/> is
     /// null.
     /// </exception>
+    /// <remarks>
+    /// <b>§5.8's colour arrives on the claim, and there is nowhere else it can come from.</b> A
+    /// matched <c>colorScale</c> claims <c>fill</c> at its rule's priority (§6) and the colour is
+    /// §5.8's interpolation of that rule's own thresholds against <em>this cell's</em> cached value,
+    /// so <see cref="CfFacetClaim.ScaleFill"/> is the only member that can hold it and this method
+    /// reads it from there. It used to arrive as a parameter of its own, because the claim could not
+    /// carry a value until §5.8 landed; a parameter that outlived that would be a second source of
+    /// truth for one fact, and a caller passing a colour that disagreed with the claim it was
+    /// composing would be composing a cell no rule decided.
+    /// </remarks>
     public static CfCellFormat Compose(
         CfResolvedFacets resolved,
         CfCellFormat baseFormat,
-        StyleTable styles,
-        Rgba? colorScaleFill = null)
+        StyleTable styles)
     {
         ArgumentNullException.ThrowIfNull(resolved);
         ArgumentNullException.ThrowIfNull(baseFormat);
@@ -174,7 +176,7 @@ public static class CfComposition
             }
 
             applied |= facet;
-            composed = Apply(composed, claim, styles, colorScaleFill);
+            composed = Apply(composed, claim, styles);
         }
 
         return composed;
@@ -254,18 +256,19 @@ public static class CfComposition
     /// replace a base fill rather than fall back to it, and a <c>numFmt</c>'s may legitimately be
     /// absent (see <see cref="CodeOf"/>).
     /// </remarks>
-    private static CfCellFormat Apply(
-        CfCellFormat format,
-        CfFacetClaim claim,
-        StyleTable styles,
-        Rgba? colorScaleFill)
+    private static CfCellFormat Apply(CfCellFormat format, CfFacetClaim claim, StyleTable styles)
     {
         // §6: "a matched colorScale claims the fill facet at its rule's priority". Such a claim
         // carries no dxf — its colour is §5.8's interpolation of the rule's own cfvos against the
-        // cell's value — so this is the one claim whose value arrives from outside.
+        // cell's value — so this is the one claim that reads its value off itself.
+        //
+        // A `fill` claim with no dxf AND no colour leaves the base standing. That shape cannot come
+        // out of CfEvaluator, which claims for a colour scale only once its ramp has produced a
+        // colour, so it is the answer for a claim built by hand rather than a state this pass has
+        // to recover from.
         if (claim.Dxf is not DxfRecord dxf)
         {
-            return claim.Facet == CfFacet.Fill && colorScaleFill is Rgba scale
+            return claim is { Facet: CfFacet.Fill, ScaleFill: Rgba scale }
                 ? format with { Fill = scale }
                 : format;
         }
