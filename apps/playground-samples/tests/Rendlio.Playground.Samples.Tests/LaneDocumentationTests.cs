@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace Rendlio.Playground.Samples.Tests;
 
 /// <summary>
@@ -9,7 +11,7 @@ namespace Rendlio.Playground.Samples.Tests;
 /// tree can test it, and the only thing standing between "documented boundary" and "forgotten step"
 /// is prose that somebody has to keep. So the prose is held to the artefacts it describes.
 /// </remarks>
-public sealed class LaneDocumentationTests
+public sealed partial class LaneDocumentationTests
 {
     [Fact]
     public void The_lane_readme_documents_both_verbs_and_every_option_the_tool_reads()
@@ -232,6 +234,56 @@ public sealed class LaneDocumentationTests
     }
 
     [Fact]
+    public void The_fixture_remarks_state_the_same_co_tenancy_budget_as_the_readme()
+    {
+        // The measurement is written down TWICE on purpose — as policy in the README and as detail
+        // in LocalAssetServer's remarks, which the README's own last line points at. Two copies of
+        // a number is how one of them goes stale, and this file's remarks are the repeat offender
+        // for exactly that: they have carried a wrong collection cardinal and a wrong assembly row
+        // count before now, each caught by a person reading the diff rather than by a red.
+        //
+        // So the README is the source and the remarks are checked against it: the budget word is
+        // LIFTED out of the README and looked for in the fixture, which means the row cannot pass
+        // with the two documents naming different numbers. A pair of independent literals would.
+        string readme = LaneFiles.ReadText(LaneFiles.Readme);
+        string fixtureSource = LaneFiles.ReadText(LaneFiles.LocalAssetServerSource);
+
+        Match budget = StatedBudget().Match(readme);
+        budget.Success.ShouldBeTrue(
+            "the README no longer states the co-tenancy budget as a bolded word in front of the "
+            + "sentence that scopes it, so there is nothing to hold the fixture's copy to");
+
+        fixtureSource.ShouldContain(
+            "budget is therefore " + budget.Groups["budget"].Value.ToLowerInvariant(),
+            Case.Sensitive,
+            $"the README's budget is '{budget.Groups["budget"].Value}' and LocalAssetServer's "
+            + "remarks state a different one. They are the same measurement; a reader who opens the "
+            + "class the README sends them to must not find a number the README has moved past.");
+
+        // The sharpest datum of the round is duplicated the same way — ten processes inside a
+        // fraction of a second is what rules out every per-connection explanation, and it is
+        // quoted in both documents.
+        Match burst = BurstSpread().Match(readme);
+        burst.Success.ShouldBeTrue(
+            "the README no longer quotes the burst spread, which is the evidence that the tear-down "
+            + "is not this fixture's to decline");
+
+        fixtureSource.ShouldContain(
+            burst.Groups["spread"].Value + " ms",
+            Case.Sensitive,
+            $"the README times the burst at {burst.Groups["spread"].Value} ms and the remarks time "
+            + "it at something else");
+
+        // And the pointer itself: the remarks name the README by path, so a moved document has to
+        // be a red here rather than a reference that reads fine and resolves to nothing. The path
+        // comes off LaneFiles, so it moves when the file does.
+        fixtureSource.ShouldContain(
+            Path.GetRelativePath(LaneFiles.Root, LaneFiles.Readme).Replace('\\', '/'),
+            Case.Sensitive,
+            "LocalAssetServer's remarks no longer point at the document that carries the budget");
+    }
+
+    [Fact]
     public void The_committed_served_document_is_still_the_marked_placeholder()
     {
         // The flip is swap day's, coordinated with B1 — not this lane's to make quietly. Until then
@@ -242,6 +294,28 @@ public sealed class LaneDocumentationTests
         document.ShouldContain("PLACEHOLDER", Case.Sensitive);
         document.ShouldNotContain("https://", Case.Sensitive);
     }
+
+    /// <summary>
+    /// The co-tenancy budget as the README states it: a bolded word, then the sentence that says
+    /// what it counts.
+    /// </summary>
+    /// <returns>The matcher, with the number word in <c>budget</c>.</returns>
+    /// <remarks>
+    /// Anchored on the scoping clause rather than on the word alone, because "eight" appears three
+    /// more times in that section as prose — a matcher that took the first one would be pinning an
+    /// argument for the number instead of the number.
+    /// </remarks>
+    [GeneratedRegex(
+        @"\*\*(?<budget>[A-Z][a-z]+)\*\*, and the budget counts every test host on the machine",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex StatedBudget();
+
+    /// <summary>The window the README times the burst at.</summary>
+    /// <returns>The matcher, with the milliseconds in <c>spread</c>.</returns>
+    [GeneratedRegex(
+        @"different processes within (?<spread>[0-9]+) ms",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex BurstSpread();
 
     /// <summary>The text with whole-line comments removed, so a header may name what it forbids.</summary>
     private static string Executable(string workflow) =>
