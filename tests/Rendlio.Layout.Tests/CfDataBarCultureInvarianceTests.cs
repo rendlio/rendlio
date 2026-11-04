@@ -122,7 +122,10 @@ public sealed class CfDataBarCultureInvarianceTests
             text.Append(CultureInfo.InvariantCulture, $"min={Round(plan.BarMin)} max={Round(plan.BarMax)} ");
             text.Append(CultureInfo.InvariantCulture, $"start={Round(geometry.Start)} end={Round(geometry.End)} ");
             text.Append(CultureInfo.InvariantCulture, $"top={Round(geometry.Top)} bottom={Round(geometry.Bottom)} ");
-            text.Append(CultureInfo.InvariantCulture, $"axis={(geometry.AxisX is double at ? Round(at) : "-")} ");
+            text.Append(
+                CultureInfo.InvariantCulture,
+                $"axis={(geometry.Axis is CfBarAxis at ? Round(at.X) + "/" + at.Color : "-")} ");
+            text.Append(CultureInfo.InvariantCulture, $"outline={geometry.Outline?.ToString() ?? "-"} ");
 
             foreach (CfBarBand band in geometry.Bands)
             {

@@ -74,6 +74,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/CF/data-bar-x14/input.xlsx",
+      "sha256": "1525f46bf81feb32b044cf92b6cf7c2d8f19eed5469f4627be5a073c5c6da54b",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/CF/data-bar-x14/README.md §\"Excel verdict\" — the FS-04 §5.9 x14 render fixture: fourteen classic dataBar rules, each twinned with an x14:dataBar in the sheet's {78C0D931-…} ext, over the three axis positions, both gradient arms, the negative-fill and border colour ladders and the rightToLeft mirror. Nothing in it is meant to be refused — every cfRule states a @type and a @priority, no @dxfId is used, every colour is an explicit @rgb so the package carries no theme part, and CT_DataBar's child sequence is written in order. The one unusual construct is column L's twin, whose xm:sqref names a subrange of its classic block's so that FS-04 §1's unmatchable-twin case (W2514) is reachable from committed bytes; Excel loads it and simply does not apply it. Hand-authored rather than Excel-written, because Excel's own writer would not emit that twin and would replace the min/max x14:cfvo pair FS-04 Open 13 requires here. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/CF/dup-unique/input.xlsx",
       "sha256": "30d9fbcbc82bdbdae8df31ed13dc06dac3305d0412b2ea4874ea5ec1fedbe7e3",
       "verdict": "opens",

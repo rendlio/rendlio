@@ -32,19 +32,29 @@ internal static class CfFixtureNames
     internal const string DataBarSheet = "Bars";
 
     /// <summary>
+    /// FS-04 §5.9's x14 half — the <c>automatic</c>, <c>middle</c> and <c>none</c> axes over
+    /// positive-only, negative-only and zero-spanning data, both gradient arms, the negative-fill
+    /// and border ladders, the <c>rightToLeft</c> mirror, and §1's twin key at golden level.
+    /// </summary>
+    internal const string DataBarX14 = "CF/data-bar-x14";
+
+    /// <summary>The sheet <see cref="DataBarX14"/> declares.</summary>
+    internal const string DataBarX14Sheet = "X14";
+
+    /// <summary>
     /// FS-04 §5.9's <c>automatic</c> and <c>middle</c> axes — the OPEN-6 probe input, and the only
-    /// committed workbook whose <c>x14:dataBar</c> twins reach a bullet this front declines.
+    /// committed workbook whose x14 data bars desktop Excel has actually rendered.
     /// </summary>
     /// <remarks>
-    /// Read by this module for the refusal alone (<c>DataBarX14RefusalFixtureTests</c>): §5.9's
-    /// geometry for those two bullets is the x14 child's, so the only claim FS-04's evaluation front
-    /// makes about these bytes is that it declines them and says nothing in the report.
+    /// Read by this module in <c>DataBarX14ProbeFixtureTests</c>, which is where §5.9's axis
+    /// arithmetic is compared with what the OPEN-6 export measured for these very bytes — the one
+    /// corroboration the render fixture cannot offer for any of the shapes it states.
     /// </remarks>
     internal const string DataBarAutomaticAxis = "CF/open-6-data-bar-automatic-axis";
 
     /// <summary>
-    /// FS-04 §5.9's <c>Border</c> bullet and OPEN-11's absent <c>x14:negativeBorderColor</c> — the
-    /// second committed workbook this front declines, for a different one of the three bullets.
+    /// FS-04 §5.9's <c>Border</c> bullet and OPEN-11's absent <c>x14:negativeBorderColor</c>, whose
+    /// documented fallback this module pins on the committed bytes while the rig reading is queued.
     /// </summary>
     internal const string NegativeBorderColorAbsent = "CF/open-11-negative-border-color-absent";
 
@@ -177,6 +187,7 @@ internal static class CfFixtureNames
     [
         DataBarClassic,
         DataBarClassicDefaults,
+        DataBarX14,
         DataBarAutomaticAxis,
         NegativeBorderColorAbsent,
         PriorityStop,

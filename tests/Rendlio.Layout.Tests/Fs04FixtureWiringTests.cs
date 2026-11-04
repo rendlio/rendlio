@@ -49,6 +49,7 @@ public sealed class Fs04FixtureWiringTests
     [InlineData(CfFixtureNames.DxfMerge)]
     [InlineData(CfFixtureNames.DataBarClassic)]
     [InlineData(CfFixtureNames.DataBarClassicDefaults)]
+    [InlineData(CfFixtureNames.DataBarX14)]
     [InlineData(CfFixtureNames.DataBarAutomaticAxis)]
     [InlineData(CfFixtureNames.NegativeBorderColorAbsent)]
     [InlineData(CfFixtureNames.ColorScale)]
@@ -98,6 +99,7 @@ public sealed class Fs04FixtureWiringTests
     [InlineData(Features.F_CF_Dxf, CfFixtureNames.DxfMerge)]
     [InlineData(Features.F_CF_DataBar, CfFixtureNames.DataBarClassic)]
     [InlineData(Features.F_CF_DataBar, CfFixtureNames.DataBarClassicDefaults)]
+    [InlineData(Features.F_CF_DataBar, CfFixtureNames.DataBarX14)]
     [InlineData(Features.F_CF_DataBar, CfFixtureNames.DataBarAutomaticAxis)]
     [InlineData(Features.F_CF_DataBar, CfFixtureNames.NegativeBorderColorAbsent)]
     [InlineData(Features.F_CF_ColorScale, CfFixtureNames.ColorScale)]
@@ -131,6 +133,7 @@ public sealed class Fs04FixtureWiringTests
     [InlineData(CfFixtureNames.DxfMerge)]
     [InlineData(CfFixtureNames.DataBarClassic)]
     [InlineData(CfFixtureNames.DataBarClassicDefaults)]
+    [InlineData(CfFixtureNames.DataBarX14)]
     [InlineData(CfFixtureNames.DataBarAutomaticAxis)]
     [InlineData(CfFixtureNames.NegativeBorderColorAbsent)]
     [InlineData(CfFixtureNames.ColorScale)]
@@ -371,6 +374,29 @@ public sealed class Fs04FixtureWiringTests
         // row that quietly disappeared would leave the merge silently answering an open question.
         OpenRow(13).ShouldContain("autoMin", Case.Sensitive);
         OpenRow(13).ShouldContain("x14:cfvo", Case.Sensitive);
+    }
+
+    [Fact]
+    public void FS_04s_open_decision_30_records_the_end_5_9s_gradient_does_not_name()
+    {
+        // §5.9 puts the gradient's strip 0 "at the axis/leading end", and `automatic`'s
+        // `barMax ≤ 0` arm has neither — no Line, and a bar that does not reach the leading edge.
+        // `CfDataBar.Extent` implements the documented fallback and this row is what says so out
+        // loud; without it the builder would be quietly answering an open question, and the reading
+        // is byte-visible on any gradient bar over all-negative data.
+        string row = OpenRow(30);
+
+        row.ShouldContain("barMax ≤ 0", Case.Sensitive);
+        row.ShouldContain("CfDataBar.Extent", Case.Sensitive);
+        row.ShouldContain("CF/data-bar-x14", Case.Sensitive);
+
+        // The half that keeps the golden fixture honest: the block for this arm is solid, so
+        // nothing asserted against committed bytes rests on the unmeasured reading.
+        row.ShouldContain("deliberately solid", Case.Sensitive);
+
+        // And §5.9 itself has to point at it, or the row is a note in a table no implementer of that
+        // section reads — the same pin row 28 carries, for the same reason.
+        Section("\n### 5.9 dataBar", "\n### 5.10").ShouldContain("Open 30", Case.Sensitive);
     }
 
     [Fact]
