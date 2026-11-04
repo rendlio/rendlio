@@ -357,6 +357,47 @@ public sealed class LicenseResolverTests
     }
 
     [Fact]
+    public void W9001_reaches_a_report_once_per_conversion_and_never_once_per_page()
+    {
+        // FS-15 §9 step 7: "Emit W9001 once per conversion (not per page)". Two facts make that
+        // true here and neither is obvious on its own.
+        //
+        // The first is that the verdict is reached once: §5 runs over the run's inputs — a flag, an
+        // environment variable, two directories — and nothing on a page, so a conversion has one
+        // outcome carrying one W9001 whatever it goes on to paint.
+        //
+        // The second is that the count is EARNED rather than collected: ReportBuilder.Warn appends,
+        // it does not fold duplicates by code, so a per-page emitter would leave one row per page
+        // in the report and this assertion would see them. That is measured below rather than
+        // assumed, because a builder that deduped would make the "once" here vacuous.
+        //
+        // The remaining half of the rule is that FS-15 §9's per-page composer has no report at all
+        // to warn into, which Rendlio.Text.Tests measures on the composer itself.
+        using var working = new TempDirectory();
+        using var home = new TempDirectory();
+
+        LicenseOutcome outcome = Resolve(
+            new LicenseProbe(null, null, working.Path, home.Path),
+            ReleaseDate,
+            LicenseClocks.Forbidden);
+
+        var report = new ReportBuilder(LicenseWarnings.Messages);
+        outcome.RecordInto(report);
+
+        ReportWarning warning = Assert.Single(report.Build(Envelope()).Warnings);
+        Assert.Equal(LicenseWarnings.NoLicenceFound, warning.Code);
+        Assert.Equal(WarningSeverity.Warn, warning.Severity);
+
+        // The non-vacuity control: the same outcome recorded a second time, as a stage running once
+        // per page would, is two rows and not one.
+        var perPage = new ReportBuilder(LicenseWarnings.Messages);
+        outcome.RecordInto(perPage);
+        outcome.RecordInto(perPage);
+
+        Assert.Equal(2, perPage.Build(Envelope()).Warnings.Count);
+    }
+
+    [Fact]
     public void An_explicit_path_that_is_not_there_is_a_hard_error()
     {
         // FS-15 §17 OPEN-9's documented fallback. Reporting W9001 here would make --license

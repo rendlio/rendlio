@@ -100,12 +100,15 @@ internal sealed class ShapingFont : IDisposable
     /// gap in it — the deviation is on the record, and reordering is M4's.
     /// </para>
     /// <para>
-    /// <b>No language is set, and none is guessed.</b> HarfBuzz's default language comes from
+    /// <b>No language is guessed, and FS-06 sets none.</b> HarfBuzz's default language comes from
     /// <c>hb_language_get_default</c>, which reads the process locale — machine state, which FS-00
     /// §3 R4 keeps out of the output. FS-06 §6.5 says "script and language from itemization" and
-    /// §6.2's itemization produces a script and no language, so the buffer is left with none and
-    /// HarfBuzz selects each script's default language system. <c>GuessSegmentProperties</c> is
-    /// never called for the same reason: it is the one API here that would read the locale.
+    /// §6.2's itemization produces a script and no language, so a §6 run leaves
+    /// <paramref name="language"/> null and HarfBuzz selects each script's default language system.
+    /// <c>GuessSegmentProperties</c> is never called for the same reason: it is the one API here
+    /// that would read the locale. A caller with a language the spec <em>pins</em> — FS-15 §9 step
+    /// 2's <c>en</c> is the only one — passes it, which is a constant of that spec and not machine
+    /// state.
     /// </para>
     /// <para>
     /// <b>Clusters are at character level.</b> <c>MonotoneCharacters</c> keeps a combining mark in
@@ -116,8 +119,12 @@ internal sealed class ShapingFont : IDisposable
     /// </remarks>
     /// <param name="text">The run's text — exactly the characters to shape.</param>
     /// <param name="script">The script §6.2 itemized this run to.</param>
+    /// <param name="language">
+    /// The language tag a spec pins for this run, or <see langword="null"/> to leave the buffer
+    /// without one. Never the host's.
+    /// </param>
     /// <returns>The shaped glyphs, in visual order, with their positions in design units.</returns>
-    internal ShapedGlyphs Shape(string text, Script script)
+    internal ShapedGlyphs Shape(string text, Script script, Language? language = null)
     {
         using var buffer = new HbBuffer
         {
@@ -125,6 +132,11 @@ internal sealed class ShapingFont : IDisposable
             Script = script,
             ClusterLevel = ClusterLevel.MonotoneCharacters,
         };
+
+        if (language is not null)
+        {
+            buffer.Language = language;
+        }
 
         buffer.AddUtf16(text);
         _font.Shape(buffer, ShapingFeatures.Fs06Section65);
