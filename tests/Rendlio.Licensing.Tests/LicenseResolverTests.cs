@@ -384,9 +384,26 @@ public sealed class LicenseResolverTests
         var report = new ReportBuilder(LicenseWarnings.Messages);
         outcome.RecordInto(report);
 
-        ReportWarning warning = Assert.Single(report.Build(Envelope()).Warnings);
+        CompatibilityReport built = report.Build(Envelope());
+
+        ReportWarning warning = Assert.Single(built.Warnings);
         Assert.Equal(LicenseWarnings.NoLicenceFound, warning.Code);
         Assert.Equal(WarningSeverity.Warn, warning.Severity);
+
+        // And the consequence that severity brings, which is the half of step 7 a count cannot show:
+        // one W9001 is enough to move FS-00 §8's ladder off Success, so an unlicensed conversion
+        // reports `warnings` and exits 1 rather than 0. That is what makes an evaluation build
+        // visible to a CI job that reads nothing but the exit code, and it is asserted here because
+        // no watermarked run exists end to end yet to demonstrate it.
+        Assert.Equal(ReportStatus.Warnings, built.Result.Status);
+        Assert.Equal(1, built.Result.ExitCode);
+
+        // Non-vacuity for the ladder: the same envelope with nothing recorded is a clean 0, so the
+        // 1 above is W9001's doing and not this envelope's.
+        CompatibilityReport clean = new ReportBuilder(LicenseWarnings.Messages).Build(Envelope());
+
+        Assert.Equal(ReportStatus.Success, clean.Result.Status);
+        Assert.Equal(0, clean.Result.ExitCode);
 
         // The non-vacuity control: the same outcome recorded a second time, as a stage running once
         // per page would, is two rows and not one.
