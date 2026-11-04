@@ -118,6 +118,45 @@ public sealed class CfIconBoxTests
     }
 
     [Theory]
+    [InlineData(VerticalAlignment.Top, 9, 8.28)]
+    [InlineData(VerticalAlignment.Top, 12, 11.28)]
+    [InlineData(VerticalAlignment.Center, 9, 8.28)]
+    [InlineData(VerticalAlignment.Center, 12, 11.28)]
+    public void The_clamp_is_the_rows_and_not_the_alignments(
+        VerticalAlignment vertical,
+        double height,
+        double expected)
+    {
+        // §5.10 states one height for the box — `min(12 pt, cellHeight − 0.72 pt)` — and no
+        // alignment changes it. The clamp theory above varies the height under `bottom` alone and
+        // the two inset assertions read only the box's top edge, so between them the height of a
+        // `top`- or `center`-aligned box in a clamped row is asserted by nothing: a placement that
+        // shortened the box to keep it inside a short cell would pass every one of them.
+        CfIconBox.Of(Cell(height), vertical).H.ShouldBe(expected, LayoutConstants.Eps);
+    }
+
+    [Fact]
+    public void Open_19s_fallback_lets_top_overhang_the_bottom_edge_and_leaves_centre_fitting()
+    {
+        // FS-04 Open 19, whose documented fallback §5.10 states and which is in force until the
+        // probe runs: "place the box by whatever inset the alignment states above and draw it
+        // unclipped". The row spells out what that comes to in a clamped row — "`top` an overhang
+        // of 1.31 pt past the bottom edge and … `center` fitting with 0.36 pt to spare" — and those
+        // two numbers are the fallback's whole observable, so they are asserted here rather than
+        // left to be recomputed by whoever answers the row. The 9 pt row is the probe's own
+        // shortest band.
+        //
+        // Neither number is a measurement: when the probe lands, this test is the one that has to
+        // change, and it says so out loud rather than reading like Excel's answer.
+        IrRect top = CfIconBox.Of(Cell(9), VerticalAlignment.Top);
+        (top.Y + top.H - (50 + 9)).ShouldBe(1.31, LayoutConstants.Eps);
+
+        IrRect centre = CfIconBox.Of(Cell(9), VerticalAlignment.Center);
+        (centre.Y - 50).ShouldBe(0.36, LayoutConstants.Eps);
+        (50 + 9 - (centre.Y + centre.H)).ShouldBe(0.36, LayoutConstants.Eps);
+    }
+
+    [Theory]
     [InlineData(VerticalAlignment.Justify)]
     [InlineData(VerticalAlignment.Distributed)]
     public void Justify_and_distributed_place_the_box_where_top_does(VerticalAlignment vertical)

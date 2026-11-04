@@ -175,6 +175,47 @@ public sealed class CfStatisticsSlotTests
     }
 
     [Fact]
+    public void Collecting_a_sheet_of_icon_rules_walks_no_cell_either()
+    {
+        // §5.10's two whole-rule decisions — the set lookup and the cfvo count — are facts about
+        // the rule, so `CfRuleCollection.ReportIconSetRule` answers both without a statistic and
+        // the `rendered` entry it hands each applied rule costs no walk. Asserted over
+        // CF/icon-sets-all rather than CF/priority-stop because that fixture is twenty-nine iconSet
+        // rules and nothing else: an implementation that resolved a rule's thresholds to report it
+        // would force every slot on this sheet and none on the other.
+        CfRunResult run = CfRun.Of(CfFixtureNames.IconSetsAll);
+
+        run.Evaluator.Compiled.Count.ShouldBe(29);
+        run.Evaluator.Compiled.ShouldAllBe(static compiled => !compiled.Statistics.IsValueCreated);
+    }
+
+    [Fact]
+    public void A_rule_section_5_10_withheld_keeps_its_slot_cold_through_a_whole_sweep()
+    {
+        // §4's "computed once … only when a matcher needs it", for the two rules §5.10 will never
+        // apply: CF/icon-sets-all's W2508 row and Open 30's count mismatch. Both are skipped before
+        // the match (CfEvaluator's `compiled.Refused` guard), so no cell of theirs ever reaches
+        // §5.10's threshold walk and neither pays §4's walk of its domain.
+        //
+        // Stated as the equivalence rather than as two counts, so it still holds whatever this
+        // fixture's rules come to be — and still fails if a withheld rule warms a slot or an
+        // applied one stops needing its own.
+        CfRunResult run = CfRun.Of(CfFixtureNames.IconSetsAll);
+
+        for (int row = 1; row <= 29; row++)
+        {
+            for (int column = 1; column <= 5; column++)
+            {
+                run.Evaluator.Evaluate(new CellRef(row, column));
+            }
+        }
+
+        run.Evaluator.Compiled.Count(static compiled => compiled.Refused).ShouldBe(2);
+        run.Evaluator.Compiled.ShouldAllBe(static compiled =>
+            compiled.Statistics.IsValueCreated != compiled.Refused);
+    }
+
+    [Fact]
     public void Asking_forces_one_slot_and_leaves_the_others_cold()
     {
         CfRunResult run = CfRun.Of(CfFixtureNames.PriorityStop);
