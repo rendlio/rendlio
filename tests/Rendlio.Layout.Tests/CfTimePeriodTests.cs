@@ -379,7 +379,13 @@ public sealed class CfTimePeriodTests
     /// </remarks>
     private static bool Match(CfRule rule, CellValue value) =>
         CfMatcher.Matches(
-            new CfCompiledRule(rule, Dxf: null, Duplicates: null, Refused: false, NoStatistics()),
+            new CfCompiledRule(
+                rule,
+                Dxf: null,
+                Duplicates: null,
+                Refused: false,
+                NoStatistics(),
+                Scale: null),
             value,
             new CellRef(1, 1),
             new CfMatchContext(CfSheetValues.Empty, new CfCellText(), Context()));

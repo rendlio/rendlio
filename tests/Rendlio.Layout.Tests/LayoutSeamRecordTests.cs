@@ -66,7 +66,9 @@ public sealed class LayoutSeamRecordTests
         // §5.7's per-run context. Not the 1900 default, and not the deterministic reference date:
         // a vector built from either would pass a constructor that ignored its arguments.
         (typeof(CfEvaluationContext), [new DateOnly(2024, 1, 17), DateSystem.Date1904]),
-        (typeof(CfFacetClaim), [CfFacet.Fill, Rule(2), DxfRecord.None]),
+        // FS-04 §5.8's colour is on the vector rather than left to its default: a member the
+        // canonical instance never states is a member the equality sweep below cannot perturb.
+        (typeof(CfFacetClaim), [CfFacet.Fill, Rule(2), DxfRecord.None, Rgba.FromRgb(1, 2, 3)]),
         // Five arguments since FS-04 §5.9 landed: the two bounds are §4's resolutions with the
         // barMax ≤ barMin guard already applied, so a vector states them apart from the value and
         // apart from each other.

@@ -31,12 +31,22 @@ namespace Rendlio.Layout;
 /// once"), read as: at most once, and only if a matcher asks. The four rule types that need no
 /// statistics (§5.1–§5.4, §5.7) never force it, so a sheet of them walks no cell twice.
 /// </param>
+/// <param name="Scale">
+/// §5.8's colour ramp over this rule's own thresholds, or <see langword="null"/> for every rule
+/// type that states no <c>colorScale</c>. Non-null for exactly <see cref="CfRuleType.ColorScale"/>,
+/// the way <paramref name="Duplicates"/> is for §5.4's two — and lazy over the same slot as
+/// <paramref name="Statistics"/>, because the thresholds resolve against it and a colour scale
+/// whose range covers no rendered cell must not pay for the walk. Its <em>value</em> may still be
+/// null: §5.8 states no ramp for a cfvo/colour count outside 2–3 (OPEN-26) and §4 resolves no
+/// threshold over a domain holding no number.
+/// </param>
 internal sealed record CfCompiledRule(
     CfRule Rule,
     DxfRecord? Dxf,
     CfDuplicateKeys? Duplicates,
     bool Refused,
-    Lazy<CfRangeStatistics> Statistics);
+    Lazy<CfRangeStatistics> Statistics,
+    Lazy<CfColorScaleRamp?>? Scale);
 
 /// <summary>
 /// FS-04 §3 steps 1 and 2: every <c>cfRule</c> of the sheet in one list, sorted by priority — plus
@@ -157,18 +167,7 @@ internal static class CfRuleCollection
         [
             .. merged
                 .OrderBy(static rule => rule.Priority)
-                .Select(rule => new CfCompiledRule(
-                    rule,
-                    ResolveDxf(rule, styles, sheet.Name, report),
-                    DuplicateKeys(rule, sheet),
-                    Refused: false,
-
-                    // §7: "for r in rules: r.Stats = Lazy(ComputeStats(r))". Nothing is walked
-                    // here — the closure holds the sheet's domain and the rule's own range union,
-                    // and the walk happens the first time a matcher forces it. The domain is the
-                    // sheet's and is captured by every rule, so the used range §4 clips to is
-                    // derived once for the sheet rather than once per rule.
-                    new Lazy<CfRangeStatistics>(() => domain.StatisticsFor(rule.Ranges)))),
+                .Select(rule => Compile(rule, styles, sheet, report, domain)),
         ];
 
         // §8's rule-count cap, decided before the reporting loop below and not after it: a rule past
@@ -183,24 +182,80 @@ internal static class CfRuleCollection
         for (int at = 0; at < sorted.Count && at < caps.SkipFrom; at++)
         {
             CfRule rule = sorted[at].Rule;
-            ReportPerRule(sheet.Name, rule, report, context);
-            CfDxfReport.Report(report, sheet.Name, rule, sorted[at].Dxf, styles);
 
-            if (ReportMalformedValueObjects(sheet.Name, rule, report))
+            // §4's refusal is settled first because §5's per-rule status depends on it: a rule the
+            // section will not apply is `unsupported`, and it has already been counted as such
+            // here. Reporting it `rendered` on the strength of its type as well would put two
+            // contradictory occurrences in the report for one rule.
+            bool refused = ReportMalformedValueObjects(sheet.Name, rule, report);
+            if (refused)
             {
                 sorted[at] = sorted[at] with { Refused = true };
                 continue;
             }
 
-            // After the refusal check, and only for a rule that survived it: a rule §4 declined is
-            // already recorded `unsupported`, and recording it `rendered` in the same breath would
-            // put both answers in the report for one rule. The ordering matters only for the three
-            // visual kinds, because they are the only ones that state a cfvo at all.
-            ReportAppliedVisualRule(sheet.Name, rule, report);
+            ReportPerRule(sheet.Name, rule, report, context, refused);
+            CfDxfReport.Report(report, sheet.Name, rule, sorted[at].Dxf, styles);
+
+            // §5.9's arm, on the condition it has always had: only for a rule that survived
+            // §4's check, because a rule §4 declined is already recorded `unsupported` and
+            // recording it `rendered` in the same breath would put both answers in the report for
+            // one rule. The check itself now runs above, so the guard is read off `refused`.
+            if (!refused)
+            {
+                ReportAppliedVisualRule(sheet.Name, rule, report);
+            }
         }
 
         return sorted;
     }
+
+    /// <summary>
+    /// One rule with everything §3 and §5 decide about it before any cell — §7's <c>r.Stats</c>
+    /// slot included.
+    /// </summary>
+    /// <remarks>
+    /// Nothing is walked here. Both lazy slots close over the sheet's domain and the rule's own
+    /// range union, and neither runs until a matcher forces it; the domain is the sheet's and is
+    /// captured by every rule, so the used range §4 clips to is derived once for the sheet rather
+    /// than once per rule. The two are chained rather than independent — §5.8's thresholds resolve
+    /// against §4's statistics — so a colour scale forces one walk and not two.
+    /// </remarks>
+    private static CfCompiledRule Compile(
+        CfRule rule,
+        StyleTable styles,
+        Sheet sheet,
+        ReportBuilder report,
+        CfDomain domain)
+    {
+        // §7: "for r in rules: r.Stats = Lazy(ComputeStats(r))".
+        var statistics = new Lazy<CfRangeStatistics>(() => domain.StatisticsFor(rule.Ranges));
+
+        return new CfCompiledRule(
+            rule,
+            ResolveDxf(rule, styles, sheet.Name, report),
+            DuplicateKeys(rule, sheet),
+            Refused: false,
+            statistics,
+            ColorScaleRamp(rule, statistics));
+    }
+
+    /// <summary>
+    /// §5.8's ramp for a rule, for the one type that states a <c>colorScale</c>.
+    /// </summary>
+    /// <remarks>
+    /// Decided on the rule's type, like <see cref="DuplicateKeys"/> and for the same reason: it is
+    /// what <see cref="CfMatcher"/> dispatches on, so the slot exists exactly where a matcher will
+    /// look for one. A <c>colorScale</c> rule whose element is absent altogether still gets a slot,
+    /// whose value is null — the type is what the evaluator branches on, and a missing slot there
+    /// would be a second way of saying the same thing.
+    /// </remarks>
+    private static Lazy<CfColorScaleRamp?>? ColorScaleRamp(CfRule rule, Lazy<CfRangeStatistics> statistics) =>
+        rule.Type == CfRuleType.ColorScale
+            ? new Lazy<CfColorScaleRamp?>(() => rule.ColorScale is ColorScaleSpec scale
+                ? CfColorScaleRamp.Build(scale, statistics.Value)
+                : null)
+            : null;
 
     /// <summary>
     /// §5.4's key index for a rule, for the two types that read one and nothing else.
@@ -400,8 +455,16 @@ internal static class CfRuleCollection
         string sheetName,
         CfRule rule,
         ReportBuilder report,
-        CfEvaluationContext context)
+        CfEvaluationContext context,
+        bool refused)
     {
+        // §4 has already recorded this rule `unsupported` under its own kind's feature. Its type
+        // has nothing to add: "not applied" is the whole of what happened to it.
+        if (refused)
+        {
+            return;
+        }
+
         switch (rule.Type)
         {
             case CfRuleType.Expression:
@@ -435,9 +498,14 @@ internal static class CfRuleCollection
                 ReportTimePeriodRule(sheetName, rule, report, context);
                 break;
 
-            // The three visual kinds fall through here on purpose: their status also depends on
+            case CfRuleType.ColorScale:
+                ReportColorScaleRule(sheetName, rule, report);
+                break;
+
+            // dataBar and iconSet fall through here on purpose: their status also depends on
             // whether §4 refused a cfvo, which is not known yet. They are reported by
-            // ReportAppliedVisualRule, after that check.
+            // ReportAppliedVisualRule, after that check. §5.8's colour scale is settled above
+            // instead, because its own refusal is a fact about the rule's cfvo/colour count.
             default:
                 break;
         }
@@ -451,9 +519,10 @@ internal static class CfRuleCollection
     /// <para><b>Separate from <see cref="ReportPerRule"/> because of the cfvo.</b> The three visual
     /// kinds are the only rule types that state a value object, so they are the only ones whose
     /// report entry has to wait until §4's refusal is known; every other type's status follows from
-    /// the rule's own attributes and is settled before it. §5.8's colour scale and §5.10's icon set
-    /// join this method as their children land, which is also why it is named for the class rather
-    /// than for the bar.</para>
+    /// the rule's own attributes and is settled before it. §5.10's icon set joins this method as its
+    /// child lands, which is also why it is named for the class rather than for the bar;
+    /// §5.8's colour scale is reported by <see cref="ReportColorScaleRule"/>, on the same
+    /// condition.</para>
     /// <para><b>Once per rule, as always.</b> Whether a bar is banded follows from
     /// <c>DataBarSpec.Gradient</c> alone — a fact about the rule, true before any cell is looked at
     /// — so W2506 is raised here and not at a matching cell, the same cadence §3 step 6 gives W2504
@@ -486,6 +555,38 @@ internal static class CfRuleCollection
 
         CfWarnings.Warn(report, CfWarnings.GradientBarBanded, [], location);
         report.Add(Features.F_CF_DataBar, FeatureStatus.Approximated, location, CfDataBar.GradientDetail);
+    }
+
+    /// <summary>
+    /// §5.8's <c>colorScale</c>, rendered on the strength of the type alone — unless the element
+    /// states a cfvo/colour count the section has no <c>m</c> for (FS-04 OPEN-26).
+    /// </summary>
+    /// <remarks>
+    /// Whether §5.8 has an <c>m</c> is a fact about the rule, true before the first cell is looked
+    /// at, so the split belongs here with the rest of what §3 decides once — the same footing, and
+    /// the same shape, as §5.2's needle-less rule above. A rule refused this way is present in the
+    /// file and not applied, which is what FS-09 §3 calls <c>unsupported</c>; reporting it
+    /// <c>rendered</c> because of its type would be this module claiming a scale it declined.
+    /// </remarks>
+    private static void ReportColorScaleRule(string sheetName, CfRule rule, ReportBuilder report)
+    {
+        ReportLocation location = CfRanges.Locate(sheetName, rule.Ranges);
+
+        if (!CfColorScaleRamp.IsApplicable(rule.ColorScale))
+        {
+            // OPEN-26's documented fallback. No warning code, for the reason Open 16's arity
+            // refusal gives below: FS-04's table has none for this shape and inventing a W25xx is
+            // banned, so the report carries the feature occurrence — still a ReportBuilder entry at
+            // the moment of decision (FS-09), and still enough to move the run to exit 2.
+            report.Add(
+                Features.F_CF_ColorScale,
+                FeatureStatus.Unsupported,
+                location,
+                CfColorScaleRamp.ArityDetail);
+            return;
+        }
+
+        report.Add(Features.F_CF_ColorScale, FeatureStatus.Rendered, location);
     }
 
     /// <summary>§5: an <c>expression</c> rule needs recalculation (M4) and is not applied.</summary>

@@ -72,18 +72,26 @@ public enum CfFacet
 /// from a matched <c>colorScale</c> and the colour is §5.8's interpolation rather than a dxf's.
 /// Null is therefore a statement about the <em>source</em>, not a missing value.
 /// </param>
+/// <param name="ScaleFill">
+/// §5.8's interpolated colour for <em>this cell</em>, on a <see cref="CfFacet.Fill"/> claim a
+/// matched <c>colorScale</c> made; <see langword="null"/> on every other claim. Exactly one of this
+/// and <paramref name="Dxf"/> is non-null on a claim, and which one says where the facet's value
+/// comes from.
+/// </param>
 /// <remarks>
-/// <para><b>The claim carries no value.</b> §3 settles <em>which</em> rule owns a facet, and §6
-/// settles what that facet's value is — reading a <c>font/u</c> into an underline kind, folding a
-/// <c>gradientFill</c> to its first stop (W2511), ignoring the dxf content outside the eleven
-/// (W2510) and composing the result over the cell's own resolved style. This record is §3's half:
-/// it names the facet, the winning rule and where its value will be read from, which is everything
-/// §6 needs and nothing it has not decided yet.</para>
-/// <para>Value extraction is deliberately not anticipated with a nullable "value" member either —
-/// an always-null member on every claim this front produces would be a shape consumers compile
-/// against and then have to have broken to correct.</para>
+/// <para><b>A dxf claim carries no value; a colour-scale claim carries the only one it can.</b> §3
+/// settles <em>which</em> rule owns a facet, and §6 settles what a dxf-sourced facet's value is —
+/// reading a <c>font/u</c> into an underline kind, folding a <c>gradientFill</c> to its first stop
+/// (W2511), ignoring the dxf content outside the eleven (W2510) and composing the result over the
+/// cell's own resolved style. All of that is a function of the dxf, so naming the record is enough.
+/// §5.8's colour is not: it is a function of the cell's own cached value, so the one thing a later
+/// stage could not recover from <see cref="Rule"/> is the thing that travels here.</para>
+/// <para><b>Why the colour is not a general "value" member.</b> It would be null on ten of the
+/// eleven facets and on every dxf-sourced <see cref="CfFacet.Fill"/> — a shape consumers compile
+/// against and then have to have broken to correct. <see cref="ScaleFill"/> is typed as the one
+/// thing it ever holds, so a call site that reads it has already said which source it means.</para>
 /// </remarks>
-public sealed record CfFacetClaim(CfFacet Facet, CfRule Rule, DxfRecord? Dxf)
+public sealed record CfFacetClaim(CfFacet Facet, CfRule Rule, DxfRecord? Dxf, Rgba? ScaleFill = null)
 {
     /// <summary>The priority the facet was claimed at — §6's "at its rule's priority".</summary>
     public int Priority => Rule.Priority;

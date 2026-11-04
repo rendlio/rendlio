@@ -45,16 +45,21 @@ public sealed class CfCfvoRefusalTests
     }
 
     [Fact]
-    public void A_formula_cfvo_that_is_a_number_leaves_the_rule_applied_and_the_report_silent()
+    public void A_formula_cfvo_that_is_a_number_leaves_the_rule_applied_and_reported_rendered()
     {
         // The control for both halves above. §4 resolves a formula cfvo whose @val IS a bare
         // numeric literal to that number, so the rule matches and claims — which is what makes
-        // "no match, one warning, one occurrence" evidence about the malformed cfvo rather than
-        // about colour scales in general.
+        // "no match, one warning, one unsupported occurrence" evidence about the malformed cfvo
+        // rather than about colour scales in general.
+        //
+        // The occurrence flips rather than disappearing: §5.8 reports every applied scale
+        // `rendered`, so the same feature id carries the *other* status here and no warning at
+        // all. A run that went silent would say nothing about a rule it honoured.
         (CompatibilityReport report, CfEvaluator evaluator) = Run(Scale(CfvoType.Formula, 3));
 
         report.Warnings.ShouldBeEmpty();
-        report.Features.ShouldBeEmpty();
+        Occurrence(report, Features.F_CF_ColorScale).Status.ShouldBe(FeatureStatus.Rendered);
+        Occurrence(report, Features.F_CF_ColorScale).Detail.ShouldBeNull();
 
         CfResolvedFacets resolved = evaluator.Evaluate(A1.Parse("B2"));
         resolved.Matched.ShouldHaveSingleItem();

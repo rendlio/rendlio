@@ -69,6 +69,19 @@ internal sealed record CfRunResult(
     internal CfCellFormat ComposedAt(string reference, Rgba? colorScaleFill = null) =>
         CfComposition.Compose(At(reference), BaseAt(reference), Styles, colorScaleFill);
 
+    /// <summary>
+    /// FS-04 §5.8's interpolated colour for a cell, or <see langword="null"/> when no colour scale
+    /// filled it.
+    /// </summary>
+    /// <param name="reference">The A1 address.</param>
+    /// <returns>The colour, or <see langword="null"/>.</returns>
+    /// <remarks>
+    /// Null covers two different states on purpose — no <c>fill</c> claim at all, and a
+    /// <c>fill</c> claimed from a dxf — because §5.8's own question is only whether the scale
+    /// filled the cell. A test that needs to tell the two apart reads the claim itself.
+    /// </remarks>
+    internal Rgba? ScaleFill(string reference) => At(reference).Claim(CfFacet.Fill)?.ScaleFill;
+
     internal int Count(string code) =>
         Warnings.Count(warning => string.Equals(warning.Code, code, StringComparison.Ordinal));
 

@@ -51,6 +51,7 @@ public sealed class Fs04FixtureWiringTests
     [InlineData(CfFixtureNames.DataBarClassicDefaults)]
     [InlineData(CfFixtureNames.DataBarAutomaticAxis)]
     [InlineData(CfFixtureNames.NegativeBorderColorAbsent)]
+    [InlineData(CfFixtureNames.ColorScale)]
     public void Each_fixture_is_a_directory_with_an_input_and_a_README(string fixture)
     {
         // FS-00 §11's layout. The README is where a fixture's intent and its Excel verdict are
@@ -99,6 +100,7 @@ public sealed class Fs04FixtureWiringTests
     [InlineData(Features.F_CF_DataBar, CfFixtureNames.DataBarClassicDefaults)]
     [InlineData(Features.F_CF_DataBar, CfFixtureNames.DataBarAutomaticAxis)]
     [InlineData(Features.F_CF_DataBar, CfFixtureNames.NegativeBorderColorAbsent)]
+    [InlineData(Features.F_CF_ColorScale, CfFixtureNames.ColorScale)]
     public void The_registry_entry_that_owns_a_fixture_lists_it(string featureId, string fixture)
     {
         // REG006 only asks that *some* entry list a fixture, so a fixture attached to the wrong
@@ -131,6 +133,7 @@ public sealed class Fs04FixtureWiringTests
     [InlineData(CfFixtureNames.DataBarClassicDefaults)]
     [InlineData(CfFixtureNames.DataBarAutomaticAxis)]
     [InlineData(CfFixtureNames.NegativeBorderColorAbsent)]
+    [InlineData(CfFixtureNames.ColorScale)]
 
     // FS-04 §8's three, which have no `input.xlsx` to check above and no ledger row below — a
     // generated fixture's `gen.json` is the fixture — but owe the table a row like every other.
@@ -227,6 +230,29 @@ public sealed class Fs04FixtureWiringTests
         // The other half of the reading, which is what makes the refusal narrow: `percent` states
         // the same p and is resolved, because its expression indexes nothing.
         row.ShouldContain("`percent`", Case.Sensitive);
+    }
+
+    [Fact]
+    public void FS_04s_open_decision_26_records_the_colour_scale_stop_count_and_its_refusal()
+    {
+        // §5.8 defines its thresholds for m = 2 or 3 and FS-01's reader deliberately hands it every
+        // other count, so the refusal in CfColorScaleRamp.IsApplicable is a documented fallback only
+        // while this row is here to document it. Without the row the module is quietly narrower than
+        // the section it implements, and a reader meeting an `unsupported` colour scale has nothing
+        // to look up.
+        string row = OpenRow(26);
+
+        row.ShouldContain("colorScale", Case.Sensitive);
+        row.ShouldContain("F-CF-color-scale", Case.Sensitive);
+
+        // No warning code, and the row has to say why rather than leave the silence to be noticed:
+        // FS-04's table has none for the shape, which is Open 16's disposition on §5.1's arity.
+        row.ShouldContain("Open 16", Case.Sensitive);
+
+        // The implementation cites the row, so a renumber that missed one side is visible the way
+        // the percentile row's is below.
+        LayoutRepoPaths.Doc("src/Rendlio.Layout/CfColorScale.cs")
+            .ShouldContain("OPEN-26", Case.Sensitive);
     }
 
     [Fact]
