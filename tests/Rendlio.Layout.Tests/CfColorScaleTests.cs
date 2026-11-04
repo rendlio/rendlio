@@ -10,7 +10,7 @@ namespace Rendlio.Layout.Tests;
 /// <remarks>
 /// <c>ColorScaleFixtureTests</c> asserts §5.8 against committed bytes, which is where the section's
 /// answers are pinned. This class covers what a workbook cannot put a value on: a
-/// <c>colorScale</c> outside §5.8's <c>m</c> (FS-04 OPEN-29), a domain with no number in it, and
+/// <c>colorScale</c> outside §5.8's <c>m</c> (FS-04 OPEN-30), a domain with no number in it, and
 /// step 2's equal-threshold guard — which step 1 answers for every value that would otherwise
 /// reach it.
 /// </remarks>
@@ -31,7 +31,7 @@ public sealed class CfColorScaleTests
         int colors,
         string what)
     {
-        // FS-04 OPEN-29. FS-01's reader keeps these shapes deliberately — ColorScaleSpec holds
+        // FS-04 OPEN-30. FS-01's reader keeps these shapes deliberately — ColorScaleSpec holds
         // lists — and hands the decision here, where every way of proceeding would invent a scale
         // the file does not state. Refused, and reported unsupported when the rules are collected.
         var scale = new ColorScaleSpec(
