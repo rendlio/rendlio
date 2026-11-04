@@ -37,7 +37,7 @@ public sealed class CfIconRuleReportTests
     public void A_rule_both_sections_refuse_is_counted_once_and_not_once_per_section()
     {
         // §4 refuses the `percentile 101` outright (W2505), and the single cfvo it leaves behind is
-        // also Open 30's shape against a three-icon set — so both sections have something to say
+        // also Open 31's shape against a three-icon set — so both sections have something to say
         // about one rule. `Collect` runs §5.10's tests only when §4 has not already refused, because
         // a rule that is not applied is not applied *once*: the count is what a consumer reads to
         // learn how many rules this engine declined, and one rule appearing as two is a wrong
@@ -127,7 +127,7 @@ public sealed class CfIconRuleReportTests
     [Fact]
     public void An_unknown_set_leaves_the_icon_slot_to_a_well_formed_rule_below_it()
     {
-        // FS-04 Open 30 and §5.10's W2508 sentence both say "not applied", and CfRuleCollection's
+        // FS-04 Open 31 and §5.10's W2508 sentence both say "not applied", and CfRuleCollection's
         // `Refused` doc spells out what that is stronger than: "it does not take §3 step 5's
         // one-bar/one-icon slot either, so a well-formed rule of the same kind below it still wins
         // the cell". Nothing pinned that for §5.10's two refusals — the fixture gives every rule a
@@ -149,7 +149,7 @@ public sealed class CfIconRuleReportTests
     [Fact]
     public void A_cfvo_count_its_set_does_not_take_leaves_the_slot_the_same_way()
     {
-        // The other half of the same sentence, and the one FS-04 Open 30 states in so many words:
+        // The other half of the same sentence, and the one FS-04 Open 31 states in so many words:
         // the withheld rule "matches no cell, claims no facet and takes no §3 step 5 slot, so a
         // well-formed `iconSet` rule below it still wins the cell". Its cfvos are each well formed
         // — one of them is simply missing — so §4 has nothing to say and this is §5.10's refusal
@@ -164,7 +164,7 @@ public sealed class CfIconRuleReportTests
 
         Statuses(report).ShouldBe([FeatureStatus.Rendered, FeatureStatus.Unsupported]);
 
-        // Open 30's shape has no row in FS-04's Warning-codes table and inventing one is banned,
+        // Open 31's shape has no row in FS-04's Warning-codes table and inventing one is banned,
         // so the stack raises nothing at all — including W2508, which is the other refusal's.
         report.Warnings.ShouldBeEmpty();
     }

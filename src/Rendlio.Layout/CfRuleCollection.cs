@@ -23,7 +23,7 @@ namespace Rendlio.Layout;
 /// <param name="Refused">
 /// Whether a section withheld the rule outright, already reported: §4's two <c>cfvo</c> refusals —
 /// "the whole rule is unsupported" (W2501) or "rule not applied" (W2505) — and §5.10's two, an
-/// <c>@iconSet</c> outside its table (W2508) and a cfvo count its set does not take (Open 30). One
+/// <c>@iconSet</c> outside its table (W2508) and a cfvo count its set does not take (Open 31). One
 /// flag for all four, because "not applied" means the same thing however a rule earned it. A
 /// refused rule matches no cell at all, which is stronger than claiming no facet: it does not take
 /// §3 step 5's one-bar/one-icon slot either, so a well-formed rule of the same kind below it still
@@ -391,7 +391,7 @@ internal static class CfRuleCollection
 
     /// <summary>
     /// FS-04 §5.10's two whole-rule decisions: an <c>@iconSet</c> outside its table (W2508) and a
-    /// cfvo count its set does not take (Open 30). Either way the rule is not applied; otherwise it
+    /// cfvo count its set does not take (Open 31). Either way the rule is not applied; otherwise it
     /// renders.
     /// </summary>
     /// <param name="sheetName">The sheet the rule is on.</param>
@@ -435,7 +435,7 @@ internal static class CfRuleCollection
             return false;
         }
 
-        // Open 30's shape has no row in FS-04's Warning-codes table and inventing a W25xx is
+        // Open 31's shape has no row in FS-04's Warning-codes table and inventing a W25xx is
         // banned, so it carries the feature occurrence alone — the arrangement Open 16 already uses
         // for a `cellIs` whose operator and operand count do not pair (see ReportCellIsRule).
         if (refusal.Code is string code)
