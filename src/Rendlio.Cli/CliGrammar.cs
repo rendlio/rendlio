@@ -71,6 +71,18 @@ public static class CliGrammar
     public const string EmitIrOption = "--emit-ir";
 
     /// <summary>
+    /// FS-10 §2's <c>--deterministic</c> — ENG-33's fixed dates, content-derived document ID and
+    /// stable subset tags (FS-07 §8).
+    /// </summary>
+    /// <remarks>
+    /// Named for the reason <see cref="QuietOption"/> gives, which applies to this row with one
+    /// extra consequence: an unread <c>--deterministic</c> does not merely lose a flag, it leaves
+    /// the FS-10 §7.1 echo saying <c>false</c> for a run that asked for <c>true</c> — and that
+    /// boolean is one of the sixteen keys FS-07 §8.2 hashes into a document ID.
+    /// </remarks>
+    public const string DeterministicOption = "--deterministic";
+
+    /// <summary>
     /// FS-10 §2's <c>--quiet</c>. Named here rather than left a literal because the row is read in
     /// one place (<see cref="CliVerbosity"/>) and advertised in another (the table below), and a
     /// row renamed on one side only would leave the reader looking for a flag the parser no longer
@@ -245,7 +257,7 @@ public static class CliGrammar
         },
         new()
         {
-            Name = "--deterministic",
+            Name = DeterministicOption,
             Value = OptionValue.None,
             Help = "fixed dates and a document ID derived from the input and the options",
         },

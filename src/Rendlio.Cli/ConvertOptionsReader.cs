@@ -91,7 +91,7 @@ public static class ConvertOptionsReader
     private const string UseSystemFontsOption = CliGrammar.UseSystemFontsOption;
     private const string RecalculateOption = CliGrammar.RecalculateOption;
     private const string ReferenceDateOption = "--reference-date";
-    private const string DeterministicOption = "--deterministic";
+    private const string DeterministicOption = CliGrammar.DeterministicOption;
 
     /// <summary>Reads one occurrence of an option's value.</summary>
     /// <typeparam name="T">What the row means once read.</typeparam>
@@ -693,6 +693,21 @@ public static class ConvertOptionsReader
     /// the surface rather than breaking a promise, which is the direction FS-10 §9 allows. The
     /// combination that FS-10 §2 actually calls for is untouched: the playground worker sets
     /// <c>--report</c> to a <em>path</em>, and a path with <c>--log-json</c> is not this case.
+    /// </para>
+    /// <para>
+    /// <b>Every occurrence is checked, where <see cref="ConvertCommand"/> resolves the destination
+    /// with <see cref="ParsedCommandLine.ValueOf"/>'s last one. The two readings differ
+    /// deliberately.</b> A refusal has to hold under every candidate FS-10 OPEN-5 ruling for what a
+    /// repeated row means, and under a first-wins ruling <c>--report - --report r.json</c> puts the
+    /// report on stderr — so reading only the last occurrence would let the collision through on an
+    /// argument order. Resolving a destination is the opposite problem: it has to pick exactly one,
+    /// and until OPEN-5 settles, <c>ValueOf</c>'s last-occurrence convenience is what picks it.
+    /// This is <see cref="SandboxRefusal"/>'s asymmetry for the same reason and
+    /// <see cref="TryReadRow"/>'s, which validates every occurrence and keeps the last admissible
+    /// one. The cost is that <c>--report - --report r.json --log-json</c> is refused although its
+    /// effective destination is a path; the message quotes <c>--report -</c>, so which occurrence is
+    /// meant is on the line, and dropping it is the remedy. Over-refusing is the reversible
+    /// direction — FS-10 §9 admits widening a surface and not narrowing one.
     /// </para>
     /// </remarks>
     private static UsageError? FramedReportRefusal(ParsedCommandLine commandLine)

@@ -93,6 +93,12 @@ internal static class ConvertCommand
         ConvertOptions options,
         CliHost host)
     {
+        // Read here rather than beside its validation below, because every refusal in this method
+        // has to be able to say whether the report the user asked for was written. A pure argv
+        // read; the destination is validated where it is used (see below), which is still ahead of
+        // the input being opened.
+        string? reportPath = commandLine.ValueOf(CliGrammar.ReportOption);
+
         if (options.Recalculate == RecalcMode.StrictV1)
         {
             // FS-10 §2's own row for this mode: "`strict-v1` before M4/gate → exit 3 'not available
@@ -109,7 +115,8 @@ internal static class ConvertCommand
                 $"'{CliGrammar.RecalculateOption}={RecalcMode.StrictV1.ToToken()}'",
                 "The strict-v1 recalculation engine is milestone M4's, and no document is written "
                 + "for a run that asked for it. Cached values render with "
-                + $"'{CliGrammar.RecalculateOption}={RecalcMode.Off.ToToken()}', which is the default."));
+                + $"'{CliGrammar.RecalculateOption}={RecalcMode.Off.ToToken()}', which is the default.",
+                reportPath));
         }
 
         string input = commandLine.Arguments[0];
@@ -123,7 +130,8 @@ internal static class ConvertCommand
                 diagnostics,
                 $"reading the input from '{CliGrammar.StreamToken}' (standard input)",
                 "Piping a workbook in is the stdin half of the convert grammar; it arrives with "
-                + "the streaming command."));
+                + "the streaming command.",
+                reportPath));
         }
 
         // FS-10 §2's two diagnostic destinations, before anything ambient is read and long before
@@ -132,7 +140,6 @@ internal static class ConvertCommand
         // and the IR does not exist until LAYOUT has run, so a destination that was never going to
         // work would otherwise throw away a verdict, or a display list, the run had already
         // produced. A path that does not resolve is wrong whatever the input turns out to be.
-        string? reportPath = commandLine.ValueOf(CliGrammar.ReportOption);
         if (reportPath is not null && ReportDestination.Refuse(reportPath) is { } badReport)
         {
             return Refused(Refuse(diagnostics, badReport.Message, Remedy.Destination));
@@ -221,7 +228,8 @@ internal static class ConvertCommand
                 diagnostics,
                 $"'{CliGrammar.ProductSegment} {CliGrammar.Convert}'",
                 "The workbook was read and accepted; this build carries no layout stage and no "
-                + "output stage, so no document was written."));
+                + "output stage, so no document was written.",
+                reportPath));
         }
 
         Describe(diagnostics, outcome);
@@ -409,12 +417,41 @@ internal static class ConvertCommand
     /// <summary>
     /// The interim refusal, in FS-10 §2's own words for a surface a build does not carry.
     /// </summary>
+    /// <param name="diagnostics">Where every human line goes (FS-10 §1: stderr).</param>
+    /// <param name="what">The surface this build cannot serve.</param>
+    /// <param name="detail">Why, and what to do instead.</param>
+    /// <param name="reportPath">
+    /// The <c>--report</c> destination the run asked for, or <see langword="null"/> when it asked
+    /// for none.
+    /// </param>
     /// <remarks>
+    /// <para>
     /// The usage block is deliberately not printed: nothing the user typed was wrong, so there is
     /// no remedy in it.
+    /// </para>
+    /// <para>
+    /// <b>A refusal that swallows a <c>--report</c> says so.</b> None of these three branches writes
+    /// one — two refuse before a run begins, and the third is <see cref="Publish"/>'s suppressed
+    /// case — and a user who named a destination and finds nothing there is owed the reason rather
+    /// than left to infer it. FS-00 §3 R2 puts a deviation on the record at the moment of decision;
+    /// there is no report to record this one in, precisely because it is the report that is
+    /// missing, so stderr is the only place it can go. Added to the message and not to
+    /// <see cref="Remedy"/>, because it is a statement about what happened rather than an
+    /// instruction, and it is omitted entirely when no destination was asked for.
+    /// </para>
     /// </remarks>
-    private static int NotInThisBuild(TextWriter diagnostics, string what, string detail) =>
-        Refuse(diagnostics, $"{what} is not available in this build.", detail);
+    private static int NotInThisBuild(
+        TextWriter diagnostics,
+        string what,
+        string detail,
+        string? reportPath) =>
+        Refuse(
+            diagnostics,
+            $"{what} is not available in this build.",
+            detail + (reportPath is null
+                ? string.Empty
+                : $" No report was written to '{reportPath}' either: a report for a run that "
+                    + "produced no document would say one exists."));
 
     private static ConvertOutcome Refused(int exitCode) => new(exitCode, null);
 
