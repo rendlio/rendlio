@@ -322,7 +322,7 @@ public sealed class CfEvaluatorRuleShapeTests
         run.Rules.First(static rule => rule.Type == CfRuleType.NotContainsBlanks && rule.DxfId == 0);
 
     /// <summary>
-    /// FS-04 OPEN-26 for one <c>colorScale</c> shape §5.8 has no <c>m</c> for: the rule matches,
+    /// FS-04 OPEN-28 for one <c>colorScale</c> shape §5.8 has no <c>m</c> for: the rule matches,
     /// claims nothing, and the report says so.
     /// </summary>
     /// <param name="scale">The rule's <c>colorScale</c> child, or null when it states none.</param>

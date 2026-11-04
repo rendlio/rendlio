@@ -120,7 +120,7 @@ colour is stated as an `@rgb`, so no reading here depends on theme resolution.
 
 ## Excel verdict: opens
 
-Observed, not assumed: `docs/internal/oracle-probes/FS-04-cf-evaluation-fixture-load.md` §8 records
+Observed, not assumed: the unpublished oracle-probe record FS-04-cf-evaluation-fixture-load §9 records
 the run at **Excel 16.0.20326** with FS-13 §2.2's settings. Nothing in this workbook is meant to be
 refused. Its one construct new to the CF fixtures is a `colorScale` whose mid `cfvo` lies outside the
 interval its other two state (`F` and `G`), which is the shape §5.8's clamp exists for, and Excel
