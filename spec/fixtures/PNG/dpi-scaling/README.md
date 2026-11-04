@@ -2,7 +2,8 @@
 
 **Exercises:** FS-07 §10.1 — `pxW = ceil(widthPt × dpi / 72)`, `pxH = ceil(heightPt × dpi / 72)`,
 and the `--dpi` 96–600 range.
-**Feature:** `F-PNG-dpi`.
+**Features:** `F-PNG-dpi` (the range and the formula) and `F-PNG-raster` (the surface and the op
+playback the numbers are measured through). Both rows list this directory.
 **Owning FS section:** FS-07 §10 (PNG output), §11 (op → Skia mapping).
 
 ## Intent
@@ -70,9 +71,8 @@ the arithmetic above.
 
 ## Assertions
 
-**Registered under:** `F-PNG-dpi` (the range and the formula) and `F-PNG-raster` (the surface and
-the op playback the numbers are measured through). Both rows list this directory: the two features
-land together and neither is checkable without the other's code.
+The two features in the header land together and neither is checkable without the other's code,
+which is why one directory serves both.
 
 ### The input contract
 

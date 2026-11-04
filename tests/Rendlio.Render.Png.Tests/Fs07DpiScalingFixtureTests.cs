@@ -126,17 +126,64 @@ public sealed class Fs07DpiScalingFixtureTests
         Assert.Contains("Nothing here was measured from Excel", readme, StringComparison.Ordinal);
         Assert.Contains("`--dpi 601`", readme, StringComparison.Ordinal);
 
-        // And the tables the two theories above transcribe are still in it, so a fixture edited to a
-        // different pair of pages cannot leave them asserting the old one.
+        // And the page sizes the two theories above transcribe are still in it, so a fixture edited
+        // to a different pair of pages cannot leave them asserting the old one.
         Assert.Contains("216 × 144 pt", readme, StringComparison.Ordinal);
         Assert.Contains("200 × 100 pt", readme, StringComparison.Ordinal);
-
-        foreach (int dpi in new[] { 96, 150, 300, 600 })
-        {
-            Assert.Contains(
-                FormattableString.Invariant($"| {dpi}"),
-                readme,
-                StringComparison.Ordinal);
-        }
     }
+
+    [Theory]
+    [MemberData(nameof(ReadmeDimensions))]
+    public void Every_number_the_README_tabulates_is_the_number_the_theories_transcribed(
+        int dpi,
+        int firstWidth,
+        int firstHeight,
+        int secondWidth,
+        int secondHeight)
+    {
+        // The README's Assertions section claims the theory numbers are "transcribed from that table
+        // rather than re-derived from the formula, so a wrong formula cannot agree with itself". That
+        // claim is only worth anything if the two copies are held against each other — otherwise the
+        // table can be edited to any numbers at all and the suite stays green, because the oracle
+        // that actually gates is ReadmeDimensions in this file. So: the row is located by its dpi
+        // cell and then every one of its four pixel counts is checked, in the shape the table writes
+        // them. All eight pairs, both directions — edit the table and this reds; edit the
+        // transcription and this reds too, along with the two theories above.
+        string cell = FormattableString.Invariant($"| {dpi} ");
+        string row = Assert.Single(
+            SpecFixtures.ReadRepositoryText("spec/fixtures/" + SpecFixtures.DpiScaling + "/README.md")
+                .Split('\n'),
+            line => line.StartsWith(cell, StringComparison.Ordinal));
+
+        // Page 1 is whole inches, so the table writes its two sides bare and exact.
+        Assert.Contains(
+            FormattableString.Invariant($"| {firstWidth} × {firstHeight} |"),
+            row,
+            StringComparison.Ordinal);
+
+        // Page 2 is not, so the table writes each side as "exact → **ceil**". Both halves are
+        // checked: the fraction is what makes the ceil load-bearing, and the bold value is what the
+        // rasteriser is asserted to produce.
+        Assert.Contains(
+            FormattableString.Invariant($"{Fraction(200.0, dpi)} → **{secondWidth}**"),
+            row,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            FormattableString.Invariant($"{Fraction(100.0, dpi)} → **{secondHeight}**"),
+            row,
+            StringComparison.Ordinal);
+    }
+
+    /// <summary>The exact pixel count for a side, in the two decimals the README's table prints.</summary>
+    /// <param name="sidePt">The page side, pt.</param>
+    /// <param name="dpi">The resolution.</param>
+    /// <returns>The unrounded value as the table writes it, e.g. <c>266.67</c>.</returns>
+    /// <remarks>
+    /// Derived rather than transcribed, and that is the one thing here that may be: it is the value
+    /// FS-07 §10.1's formula produces <em>before</em> the ceil, so it is what the table's "266.67 →
+    /// **267**" is showing the reader. The number under test is the one after the arrow, and that one
+    /// is transcribed.
+    /// </remarks>
+    private static string Fraction(double sidePt, int dpi) => (sidePt * dpi / 72.0)
+        .ToString("0.##", CultureInfo.InvariantCulture);
 }

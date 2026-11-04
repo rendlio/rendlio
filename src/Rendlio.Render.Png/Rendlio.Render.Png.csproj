@@ -62,9 +62,13 @@
          because Rendlio.Text references Rendlio.Ooxml and Rendlio.Model, so naming it here would
          put stages 1 and 2 in an emitter's reference closure and break FS-00 §3 R1. The `fontId` →
          face lookup arrives as an injected delegate declared by this front, wired by
-         Rendlio.Engine, and it lands with the §11 TextRun child. Pinned by
-         tests/Rendlio.Ir.Tests/Fs07CrossFrontTests.cs and by this project's own
-         Fs07RasteriserContractTests. -->
+         Rendlio.Engine, and it lands with the §11 TextRun child.
+
+         Pinned by exactly one guard, and it covers both emitter projects by design:
+         Fs07CrossFrontTests.The_rasteriser_reaches_the_face_without_a_reference_that_would_break_FS00_R1
+         iterates its EmitterProjects list and asserts neither project file names the text-and-fonts
+         one. A per-project duplicate here would be a second copy of that guard, which is what
+         RE-661 wrote the census to stop. -->
     <ProjectReference Include="..\Rendlio.Ir\Rendlio.Ir.csproj" />
     <ProjectReference Include="..\Rendlio.Report\Rendlio.Report.csproj" />
   </ItemGroup>
