@@ -250,7 +250,8 @@ public sealed class CfAboveAverageTests
         Dxf: null,
         Duplicates: null,
         Refused: false,
-        new Lazy<CfRangeStatistics>(() => Statistics(domain)));
+        new Lazy<CfRangeStatistics>(() => Statistics(domain)),
+        Scale: null);
 
     private static CfRule RuleWith(bool above, bool equal, int? stdDev) => new(
         Priority: 1,

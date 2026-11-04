@@ -255,7 +255,8 @@ public sealed class CfTop10Tests
         Refused: false,
         new Lazy<CfRangeStatistics>(() => CfSheet.Over(
             CfSheet.OfColumn("A", domain),
-            CfSheet.Range("A1", "A" + Math.Max(domain.Length, 1).ToString(System.Globalization.CultureInfo.InvariantCulture)))));
+            CfSheet.Range("A1", "A" + Math.Max(domain.Length, 1).ToString(System.Globalization.CultureInfo.InvariantCulture)))),
+        Scale: null);
 
     private static CfRule RuleWith(int? rank, bool percent, bool bottom) => new(
         Priority: 1,
