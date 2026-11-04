@@ -384,8 +384,18 @@ public sealed class CfCfvoRefusalTests
     /// </summary>
     private static CfRule Refused(CfRuleType type)
     {
-        CfRule rule = Rule(CfRun.Of(CfFixtureNames.PriorityStop), type);
+        CfRunResult run = CfRun.Of(CfFixtureNames.PriorityStop);
         var malformed = new Cfvo(CfvoType.Num, null, true);
+
+        // The fixture's own dxf id, moved onto the refused rule. Without it the "no F-CF-dxf entry"
+        // half of the assertion would hold because the rule claims no differential format at all —
+        // a fact about the fixture, not about the refusal — and measuring it that way was how this
+        // helper started. With it, the only thing left between a refused rule and a dxf entry is
+        // CfDxfReport excluding the three cfvo-bearing kinds, which is the invariant under test.
+        CfRule rule = Rule(run, type) with
+        {
+            DxfId = run.Rules.First(static candidate => candidate.DxfId is not null).DxfId,
+        };
 
         switch (type)
         {
