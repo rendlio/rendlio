@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using Rendlio.Engine;
 using Rendlio.Ooxml;
 using Rendlio.Report;
@@ -28,7 +29,7 @@ namespace Rendlio.Cli.Tests;
 /// build" and writes neither document nor report.
 /// </para>
 /// </remarks>
-public sealed class ConvertDeterminismLimitsTests
+public sealed partial class ConvertDeterminismLimitsTests
 {
     private const string Fixture = "PARSE/cli-deterministic";
 
@@ -51,7 +52,7 @@ public sealed class ConvertDeterminismLimitsTests
         // and nothing would fail.
         string[] read =
         [
-            "--deterministic",
+            CliGrammar.DeterministicOption,
             ResourceLimits.TimeoutFlag,
             ResourceLimits.MaxMemoryFlag,
             CliGrammar.ReportOption,
@@ -338,6 +339,41 @@ public sealed class ConvertDeterminismLimitsTests
     }
 
     [Fact]
+    public void A_refusal_that_swallows_a_requested_report_says_so_on_stderr()
+    {
+        using var scratch = new Scratch();
+        string reportPath = Path.Combine(scratch.Path, "report.json");
+
+        var asked = CliRun.Of(
+            "sheets",
+            CliGrammar.Convert,
+            Input(AcceptedWorkbook),
+            CliGrammar.ShortOutputOption,
+            Path.Combine(scratch.Path, "out.pdf"),
+            CliGrammar.ReportOption,
+            reportPath);
+
+        // FS-00 §3 R2 records a deviation at the moment of decision, and there is no report to
+        // record this one in — it is the report that is missing. So stderr is the only place it can
+        // go, and a user who named a destination and finds nothing there is owed the reason.
+        asked.Diagnostics.ShouldContain("No report was written");
+        asked.Diagnostics.ShouldContain(reportPath, Case.Sensitive);
+
+        var silent = CliRun.Of(
+            "sheets",
+            CliGrammar.Convert,
+            Input(AcceptedWorkbook),
+            CliGrammar.ShortOutputOption,
+            Path.Combine(scratch.Path, "out.pdf"));
+
+        silent.Diagnostics.ShouldNotContain(
+            "No report was written",
+            Case.Sensitive,
+            "the clause states what happened to a destination the run was given; a run that named "
+            + "none would be told about a file it never asked for.");
+    }
+
+    [Fact]
     public void An_unusable_report_path_is_refused_before_the_input_is_opened()
     {
         using var output = new ScratchOutput("rendlio-report-", "a refused run writes nothing.");
@@ -545,7 +581,78 @@ public sealed class ConvertDeterminismLimitsTests
             + "edited without them being.");
     }
 
+    [Fact]
+    public void The_assertions_this_readme_names_are_all_real_test_methods()
+    {
+        // The other half of the README that a gate has to read. Its row table is pinned by the
+        // test above; its §Assertions list was not, and a name that no longer resolves is a silent
+        // zero for the next reader who greps it rather than a failure — which is the failure mode
+        // this repo guards against everywhere else. Three names in the first cut of this file were
+        // wrong for exactly that reason.
+        string[] named =
+        [
+            .. Section(ReadmeText(), "## Assertions")
+                .Split('`')
+                // Odd indices are the backticked spans: `a `x` b `y` c` splits to [a, x, b, y, c].
+                .Where(static (span, index) => index % 2 == 1)
+                .Where(static span => MethodName().IsMatch(span))
+                .Distinct(StringComparer.Ordinal),
+        ];
+
+        named.Length.ShouldBeGreaterThan(
+            20,
+            "the §Assertions section names every live row's tests; a handful would mean the "
+            + "extraction stopped matching rather than that the list shrank.");
+
+        string[] declared =
+        [
+            .. Directory
+                .EnumerateFiles(Path.Combine(CliTestPaths.Root, "tests"), "*.cs", SearchOption.AllDirectories)
+                .Where(static file =>
+                    !file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase)
+                    && !file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase))
+                .SelectMany(static file => Declarations().Matches(File.ReadAllText(file, Encoding.UTF8)))
+                .Select(static match => match.Groups[1].Value),
+        ];
+
+        string[] missing = [.. named.Where(name => !declared.Contains(name, StringComparer.Ordinal))];
+
+        missing.ShouldBeEmpty(
+            $"spec/fixtures/{Fixture}/README.md §Assertions names {missing.Length} method(s) that "
+            + $"no test under tests/ declares: {string.Join(", ", missing)}. Rename them there when "
+            + "a test is renamed here — a reader greps this list, and a name that resolves to "
+            + "nothing tells them the assertion does not exist.");
+    }
+
     // ---- helpers -----------------------------------------------------------------------------
+
+    /// <summary>A backticked span that looks like an xUnit method name: PascalCase with underscores.</summary>
+    [GeneratedRegex(@"^[A-Z][A-Za-z0-9]*(_[A-Za-z0-9]+)+$")]
+    private static partial Regex MethodName();
+
+    /// <summary>Every <c>public void Name(</c> a test file declares.</summary>
+    [GeneratedRegex(@"public\s+void\s+([A-Za-z0-9_]+)\s*\(")]
+    private static partial Regex Declarations();
+
+    private static string ReadmeText() => File.ReadAllText(
+        Path.Combine(
+            CliTestPaths.Root,
+            "spec",
+            "fixtures",
+            Fixture.Replace('/', Path.DirectorySeparatorChar),
+            "README.md"),
+        Encoding.UTF8);
+
+    /// <summary>One <c>## </c> section of a markdown file, without its heading.</summary>
+    private static string Section(string markdown, string heading)
+    {
+        int start = markdown.IndexOf(heading, StringComparison.Ordinal);
+        Assert.True(start >= 0, $"no '{heading}' heading in the fixture README.");
+
+        start += heading.Length;
+        int end = markdown.IndexOf("\n## ", start, StringComparison.Ordinal);
+        return end < 0 ? markdown[start..] : markdown[start..end];
+    }
 
     /// <summary>A project's committed C#, without the two build trees the compiler writes into.</summary>
     private static IEnumerable<string> Sources(string project) => Directory

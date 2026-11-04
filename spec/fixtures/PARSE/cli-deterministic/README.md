@@ -91,24 +91,79 @@ and FS-10 §4's reason for it.
 
 ## Assertions
 
-`tests/Rendlio.Cli.Tests/ConvertDeterminismLimitsTests.cs` and
-`tests/Rendlio.Engine.Tests/OutputProtocolIrFileTests.cs`:
+In `tests/Rendlio.Cli.Tests/ConvertDeterminismLimitsTests.cs`, except where the engine suite is
+named. **Every method name below is checked to exist** by
+`The_assertions_this_readme_names_are_all_real_test_methods` — a list of names is only useful if a
+reader grepping one finds it, and a wrong name here is a silent zero rather than a failure.
 
-- `Deterministic_reaches_the_options_echo` / `The_echo_and_the_hashed_operand_are_one_value` —
-  rows 1 and 2.
-- `An_unparseable_limit_value_is_refused_and_never_clamped` — row 7, one theory row per spelling
-  FS-12 §5's parseable rule excludes, for both flags, asserting the refusal names the value and
-  that the run did not proceed under a default.
-- `A_flag_beats_its_environment_variable` — row 8, both arms.
-- `A_terminal_run_writes_its_report_where_report_asked` / `..._to_stderr_for_the_stream_token` —
-  row 9.
-- `A_report_stream_and_log_json_together_are_refused` — row 10.
-- `The_presentation_flags_parse_and_stay_out_of_the_canonical_form` — row 11.
-- `An_unusable_emit_ir_path_is_refused_before_the_input_is_opened` — row 6.
-- `OutputProtocolIrFileTests` — row 5's live half: canonical bytes, validator refusal, and the
-  temp-then-rename discipline.
-- `The_pending_rows_are_exactly_the_ones_this_build_cannot_write` — the table above is held against
-  the tree, so a row stops being "pending" only when someone edits both.
+Row 1 — `--deterministic` reaches the run's own options:
+
+- `Deterministic_reaches_the_options_echo`
+- `Without_the_flag_the_echo_says_so_rather_than_omitting_the_key` — the key is present and `false`,
+  not absent, which is FS-10 §7.1's fixed key set.
+
+Row 2 — the echo and the hashed operand are one value:
+
+- `The_report_options_block_and_the_hashed_operand_are_one_value` — the report's own `options` block
+  re-rendered through the byte form, so §7.1's "same value" claim is measured rather than assumed.
+
+Row 5's live half — the IR writer, in `tests/Rendlio.Engine.Tests/OutputProtocolIrFileTests.cs`:
+
+- `The_bytes_written_are_the_canonical_serializer_s_own`
+- `The_file_is_utf8_without_a_bom_and_ends_in_one_newline`
+- `Two_writes_of_one_document_are_byte_identical`
+- `A_document_that_fails_FS08_section_7_is_refused_and_leaves_no_file`
+- `The_write_is_temp_then_rename_and_leaves_no_partial_behind`
+- `An_existing_file_at_the_destination_is_replaced`
+- `A_null_document_is_refused`
+
+Row 6 — `--emit-ir`'s destination:
+
+- `An_unusable_emit_ir_path_is_refused_before_the_input_is_opened`
+- `An_emit_ir_path_that_is_a_directory_is_refused`
+- `A_usable_emit_ir_path_is_accepted_and_writes_nothing_in_this_build` — the other half, without
+  which an up-front check that refused *every* path would look identical.
+
+Row 7 — an unparseable limit value:
+
+- `An_unparseable_limit_value_is_refused_and_never_clamped` — one theory row per spelling FS-12 §5's
+  parseable rule excludes, for both flags, asserting the refusal names the value and that the run
+  did not proceed under a default.
+- `A_timeout_above_the_watchdogs_ceiling_is_refused_rather_than_truncated`
+
+Row 8 — a flag beats its variable, one test per arm:
+
+- `The_environment_variable_alone_caps_the_run` — exit 4, `W8110`.
+- `A_flag_beats_its_environment_variable` — the same variable plus the flag, exit 3, `W1001` and no
+  `W8110`.
+
+Row 9 — `--report`:
+
+- `A_terminal_run_writes_its_report_where_report_asked`
+- `A_report_stream_token_puts_the_json_on_stderr_and_writes_no_file`
+- `An_unusable_report_path_is_refused_before_the_input_is_opened`
+- `A_run_this_build_refuses_after_accepting_the_input_writes_no_report` — the test that pins
+  `ConvertCommand.Publish`'s central rule.
+- `A_refusal_that_swallows_a_requested_report_says_so_on_stderr` — and the clause is absent when no
+  destination was asked for.
+
+Row 10 — FS-10 OPEN-11:
+
+- `A_report_stream_and_log_json_together_are_refused`
+- `A_report_path_with_log_json_is_untouched_by_that_refusal`
+
+Row 11 — the presentation flags:
+
+- `Each_presentation_flag_parses_and_leaves_the_canonical_form_alone`
+- `The_presentation_flags_are_read_as_typed`
+
+Holding this file against the tree:
+
+- `Every_option_this_front_names_is_a_row_of_the_FS10_section_2_table`
+- `The_pending_rows_are_exactly_the_ones_this_build_cannot_write` — the row table above is held
+  against the tree, so a row stops being "pending" only when someone edits both.
+- `The_assertions_this_readme_names_are_all_real_test_methods` — this section, held against the
+  tree.
 
 ## Excel verdict
 
