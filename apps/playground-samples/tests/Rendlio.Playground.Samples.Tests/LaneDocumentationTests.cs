@@ -202,6 +202,36 @@ public sealed class LaneDocumentationTests
     }
 
     [Fact]
+    public void The_lane_readme_states_the_measured_co_tenancy_budget_and_its_symptoms()
+    {
+        // A measured number that lives only in a findings document is a number the next person
+        // re-derives, and this one costs a day of cells to re-take. So it is written down where
+        // somebody about to launch a dozen runs would look, and held here.
+        //
+        // The budget and BOTH of its symptoms are required: an over-subscribed machine reaches
+        // this suite as a reset AND as a host that never connects, and a reader who knows only the
+        // first reads the second as a crashed assembly. The count is asserted as a sentence rather
+        // than by parsing the table — the table is the evidence and the sentence is the rule.
+        string readme = LaneFiles.ReadText(LaneFiles.Readme);
+
+        readme.ShouldContain("how many copies one machine takes", Case.Sensitive);
+        readme.ShouldContain(
+            "**Eight**, and the budget counts every test host on the machine",
+            Case.Sensitive,
+            "the co-tenancy budget RE-695 measured is no longer stated in the README");
+        readme.ShouldContain("forcibly closed by the remote host", Case.Sensitive);
+        readme.ShouldContain(
+            "failed to connect to testhost process after 90 seconds",
+            Case.Sensitive,
+            "the README no longer names the second symptom, which costs whole hosts rather than "
+            + "rows and is the one that reads as a crashed assembly");
+
+        // And the cap in xunit.runner.json is NOT that budget — a reader who conflated them would
+        // change the wrong number. LocalAssetServerGuardTests holds the cap itself.
+        readme.ShouldNotContain("maxParallelThreads", Case.Sensitive);
+    }
+
+    [Fact]
     public void The_committed_served_document_is_still_the_marked_placeholder()
     {
         // The flip is swap day's, coordinated with B1 — not this lane's to make quietly. Until then

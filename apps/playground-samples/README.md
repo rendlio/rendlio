@@ -245,6 +245,45 @@ carries the assets, and that one setting is the only place the origin is written
 
 ---
 
+## Running the suite — how many copies one machine takes
+
+**Eight**, and the budget counts every test host on the machine rather than only this suite's.
+
+Two rows in `ColdCacheRenderTests` serve the generated tree over loopback and fetch it back. On a
+machine that is already saturated those fetches are torn down mid-flight — `An existing connection
+was forcibly closed by the remote host`, out of a fetch the loopback server had already answered in
+full. It is not an assertion failing and it is not a deadline; it is the connection going away.
+
+RE-695 swept the number of concurrent runs across two cells — ten arms in all — on a 24-core Windows
+box that was also carrying 40 spinning processes and one concurrent solution-wide `dotnet test`:
+
+| concurrent runs of this suite | arms | rows | reset | worst arm | slowest row |
+|---|---|---|---|---|---|
+| 1, 2, 4, 8 | 4 | 30 | **0** | 0 of 16 | 7.2 s |
+| 12 | 3 | 72 | **2** | 2 of 24 | 373 s |
+| **16** | 3 | 92 | **36** | **21 of 32** | 584 s |
+
+Every arm at sixteen reddened; one arm of three at twelve did; nothing at eight or below ever has.
+Sixteen also cost two whole hosts before any test ran, with
+`vstest.console process failed to connect to testhost process after 90 seconds` — the same
+over-subscription arriving through the runner instead of through a socket, and it reads like a
+crashed assembly rather than like a busy machine.
+
+**Why eight and not twelve.** The second cell alternates the two counts — twelve first, then
+sixteen, then twelve, then sixteen — so the cliff is the number of concurrent runs and not the
+machine tiring over a descending sweep. But twelve is marginal rather than safe: it reddened in one
+arm of three here, and RE-602 reddened at twelve on a machine carrying twice as many `dotnet`
+processes. The variable is the machine's total concurrency and not this suite's share of it, so the
+documented budget sits at half the measured cliff and below every count that has ever reddened.
+
+**This is not a defect in the fixture, and it is not fixable there.** The failures arrive in bursts:
+one of them ended ten rows in ten different processes within 277 ms, on rows that had been running
+for anywhere between 53 s and 348 s. Nothing about one socket is shared across ten processes, so no
+change to the loopback server reaches it — which is what six candidate fixes measured over three
+rounds have separately found. `LocalAssetServer`'s remarks carry the detail.
+
+---
+
 ## Fixtures
 
 `fixtures/README.md`. Three workbooks, all of them ours, all reproducible from
