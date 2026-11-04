@@ -18,6 +18,19 @@ internal static class LaneFiles
     /// <summary>The lane README.</summary>
     internal static string Readme => Path.Combine(Lane, "README.md");
 
+    /// <summary>
+    /// This suite's own loopback fixture, read as text — its class remarks are the second copy of
+    /// the co-tenancy measurement the README states.
+    /// </summary>
+    /// <remarks>
+    /// Read as a source file rather than through reflection because what drifts is the prose, and
+    /// XML doc comments are not in the assembly. This file's remarks have gone stale twice already
+    /// (a collection cardinal and an assembly row count, both caught by a human reading the diff),
+    /// which is why the numbers RE-695 added to them are held by a row.
+    /// </remarks>
+    internal static string LocalAssetServerSource => Path.Combine(
+        Lane, "tests", "Rendlio.Playground.Samples.Tests", "LocalAssetServer.cs");
+
     /// <summary>The public sample workbooks.</summary>
     internal static string Fixtures => Path.Combine(Lane, "fixtures");
 
