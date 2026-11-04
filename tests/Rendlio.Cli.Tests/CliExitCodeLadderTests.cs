@@ -163,7 +163,7 @@ public sealed class CliExitCodeLadderTests
         // that matters. The cap arrives on the command line rather than in the environment — see
         // the class remarks for why that is not a preference.
         ParsedCommandLine commandLine = Parse(output, cap: cap);
-        ConvertOutcome outcome = ConvertCommand.Run(diagnostics, commandLine, Bind(commandLine));
+        ConvertOutcome outcome = ConvertCommand.Run(diagnostics, commandLine, Bind(commandLine), CliRun.Host);
 
         outcome.ExitCode.ShouldBe(expected);
         outcome.Report.ShouldNotBeNull(
@@ -196,7 +196,7 @@ public sealed class CliExitCodeLadderTests
             "workbook-sheets",
             "input.xlsx"));
 
-        ConvertOutcome outcome = ConvertCommand.Run(diagnostics, commandLine, Bind(commandLine));
+        ConvertOutcome outcome = ConvertCommand.Run(diagnostics, commandLine, Bind(commandLine), CliRun.Host);
 
         outcome.ExitCode.ShouldBe(InvalidInput);
         outcome.Report.ShouldBeNull(

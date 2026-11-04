@@ -1,4 +1,5 @@
 using System.Runtime.ExceptionServices;
+using Rendlio.Ir;
 using Rendlio.Ooxml;
 using Rendlio.Report;
 
@@ -249,6 +250,74 @@ public static class OutputProtocol
 
         using PartialOutputScope scope = new();
         scope.Write(reportPath, stream => CompatibilityReportSerializer.Write(stream, report));
+        scope.CommitAll();
+    }
+
+    /// <summary>
+    /// Writes the canonical layout IR to a file under the same temp-then-rename discipline as the
+    /// output documents (FS-12 §10.4), so a reader never sees a half-written one — FS-10 §2's
+    /// <c>--emit-ir</c>, whose form FS-08 §8 fixes.
+    /// </summary>
+    /// <param name="irPath">Where the IR belongs. Its directory must exist.</param>
+    /// <param name="document">The display list this run produced.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="document"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="irPath"/> is not a usable output path.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The document fails an FS-08 §7 check. FS-08 §7 is explicit that a validation finding is not
+    /// a warning code and not something a user can act on: an invalid IR document is an engine bug,
+    /// exit 5. So it is raised rather than reported, and every finding is in the message — §7 asks
+    /// the validator for all of them at once so one run tells a producer everything that is wrong.
+    /// </exception>
+    /// <exception cref="IrFormatException">
+    /// A coordinate is not finite, or the document carries an op outside IR 1.0 — the two failures
+    /// the canonical serializer refuses before <see cref="IrValidator"/> is reached.
+    /// </exception>
+    /// <exception cref="IOException">The IR could not be written or promoted.</exception>
+    /// <exception cref="UnauthorizedAccessException">
+    /// A leftover temp file could not be deleted, or the path could not be written or replaced even
+    /// after §10's retry.
+    /// </exception>
+    /// <remarks>
+    /// <para>
+    /// Beside <see cref="WriteReportFile(string, CompatibilityReport)"/> and for the same reasons:
+    /// FS-10 §7.1 class 2 makes <c>--report</c> and <c>--emit-ir</c> one class — diagnostic
+    /// destinations, additional artifacts of a run rather than inputs to it — and both want §10.4's
+    /// write discipline without the governor. Governor-free like its sibling: an IR dump is a
+    /// diagnostic, and a run already refused by a limit must still be able to explain itself.
+    /// </para>
+    /// <para>
+    /// The serializer is <see cref="IrJson"/> and there is deliberately no second one — FS-08 §6
+    /// makes it "the ONLY serializer used by tests, the CLI <c>--emit-ir</c> flag, and the
+    /// harness", which is what makes a golden-file diff mean anything. Validation runs
+    /// <em>before</em> the write, so a document that fails §7 leaves no file at all rather than one
+    /// a reader would take for canonical.
+    /// </para>
+    /// </remarks>
+    public static void WriteIrFile(string irPath, DocumentIr document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+
+        // Validated before it is serialized, and not the other way round: a document with a
+        // non-finite coordinate fails both, and the validator's answer is the better one — FS-08 §7
+        // returns every finding it can see, each with a JSON path, "so one run tells a producer
+        // everything that is wrong", where the serializer stops at the first.
+        IrValidationResult validation = IrValidator.Validate(document);
+        if (!validation.IsValid)
+        {
+            // The code as well as the path and the message. IrValidationError.ToString() renders
+            // `path: message` for a log line, and FS-08 §7's table is keyed by code — a producer
+            // reads the code to find the row it broke.
+            throw new InvalidOperationException(
+                "the layout IR fails FS-08 §7: "
+                + string.Join(
+                    "; ",
+                    validation.Errors.Select(static error => $"{error.Code} at {error}")));
+        }
+
+        byte[] canonical = IrJson.WriteUtf8(document);
+
+        using PartialOutputScope scope = new();
+        scope.Write(irPath, stream => stream.Write(canonical));
         scope.CommitAll();
     }
 

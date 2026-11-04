@@ -270,7 +270,7 @@ public static class RendlioCli
 
         // Past the grammar. What the command line asked for is now the run's business, and the
         // exit code comes back from FS-09 §4's ladder applied to that run — not from this file.
-        return ConvertCommand.Run(diagnostics, commandLine, options).ExitCode;
+        return ConvertCommand.Run(diagnostics, commandLine, options, host).ExitCode;
     }
 
     /// <summary>
