@@ -250,10 +250,17 @@ public sealed class CfEvaluator
 
                     break;
 
+                // §3 step 5 again, and §5.10's walk behind it. The statistics slot is forced here
+                // and nowhere earlier: §5.10's thresholds are the only thing this kind needs one
+                // for, and a sheet whose iconSet rules match no numeric cell must not pay a walk of
+                // the sheet to be told so. A rule whose <iconSet> child is absent states no icon to
+                // paint and takes no slot, for the reason the dataBar arm above gives.
                 case CfRuleType.IconSet:
                     if (icon is null && rule.IconSet is IconSetSpec icons && CfMatcher.AsNumber(value) is double iv)
                     {
-                        icon = new CfIconPlan(rule, icons, iv);
+                        (int index, string iconId) =
+                            CfIconSelection.Select(icons, compiled.Statistics.Value, iv);
+                        icon = new CfIconPlan(rule, icons, iv, index, iconId);
                     }
 
                     break;

@@ -73,13 +73,17 @@ public sealed class LayoutSeamRecordTests
         // barMax ≤ barMin guard already applied, so a vector states them apart from the value and
         // apart from each other.
         (typeof(CfDataBarPlan), [Rule(3), Bar(), 12.5, -3.5, 47.5]),
-        (typeof(CfIconPlan), [Rule(4), Icons(), 13.5]),
+
+        // §5.10's `idx` and the glyph it names are two of this record's five members, and the
+        // vector states an idx that is neither 0 nor the set's last position — a perturbation of
+        // either that compiled but did not take part in equality would otherwise be invisible.
+        (typeof(CfIconPlan), [Rule(4), Icons(), 13.5, 1, "circle-yellow"]),
         (typeof(CfResolvedFacets),
         [
             (CfRule[])[Rule(5)],
             (CfFacetClaim[])[new CfFacetClaim(CfFacet.FontBold, Rule(6), DxfRecord.None)],
             new CfDataBarPlan(Rule(7), Bar(), 14.5, -3.5, 47.5),
-            new CfIconPlan(Rule(8), Icons(), 15.5),
+            new CfIconPlan(Rule(8), Icons(), 15.5, 2, "circle-green"),
             true,
         ]),
 

@@ -33,12 +33,14 @@ public sealed class CfStatisticsSlotTests
     [Fact]
     public void Evaluating_every_cell_forces_only_the_slots_a_landed_section_reads()
     {
-        // §4's "only when a matcher needs it", now that two sections do. No MATCHER reads a
+        // §4's "only when a matcher needs it", now that three sections do. No MATCHER reads a
         // statistic — §5.3's four are per-cell predicates and §5.8–§5.10's is "the value is a number"
-        // — but §5.9's first sentence is "resolve barMin, barMax per §4" and §5.8 resolves its
-        // thresholds against the same statistics, so a sweep forces exactly the slots of the rules
-        // that actually painted with one, and nothing else: a slot forced for any other rule would
-        // be a walk of the sheet nobody asked for.
+        // — but §5.9's first sentence is "resolve barMin, barMax per §4", §5.8 resolves its
+        // thresholds against the same statistics, and §5.10's threshold walk resolves its cfvos
+        // through §4 for a rule that has already matched a numeric cell. So a sweep forces exactly
+        // the slots of the rules that actually painted with one — a bar, a fill or an icon — and
+        // nothing else: a slot forced for any other rule would be a walk of the sheet nobody asked
+        // for.
         CfRunResult run = CfRun.Of(CfFixtureNames.PriorityStop);
         HashSet<CfRule> painted = new(ReferenceEqualityComparer.Instance);
 
@@ -48,9 +50,14 @@ public sealed class CfStatisticsSlotTests
             {
                 CfResolvedFacets facets = run.Evaluator.Evaluate(new CellRef(row, column));
 
-                if (facets.DataBar is CfDataBarPlan plan)
+                if (facets.DataBar is CfDataBarPlan bar)
                 {
-                    painted.Add(plan.Rule);
+                    painted.Add(bar.Rule);
+                }
+
+                if (facets.Icon is CfIconPlan icon)
+                {
+                    painted.Add(icon.Rule);
                 }
 
                 // §5.8's half: a claim carrying an interpolated colour is a colour scale that
@@ -123,6 +130,48 @@ public sealed class CfStatisticsSlotTests
             .Where(static compiled => compiled.Statistics.IsValueCreated)
             .Select(static compiled => (compiled.Rule.Priority, compiled.Rule.Type))
             .ShouldBe([(11, CfRuleType.ColorScale)]);
+    }
+
+    [Fact]
+    public void A_second_sweep_forces_nothing_further()
+    {
+        // "Computed once" over a whole sheet rather than over one rule: §5.10 resolves its
+        // thresholds per cell and the slot is what keeps that from being a walk of the sheet per
+        // cell. Two sweeps of the same evaluator therefore leave the same slots forced, and the
+        // count is the number of sections that paint from a statistic on this fixture — §5.8's
+        // colour scale, §5.9's bar and §5.10's icon rule, one slot apiece.
+        CfRunResult run = CfRun.Of(CfFixtureNames.PriorityStop);
+
+        for (int pass = 0; pass < 2; pass++)
+        {
+            for (int row = 1; row <= 6; row++)
+            {
+                for (int column = 1; column <= 7; column++)
+                {
+                    run.Evaluator.Evaluate(new CellRef(row, column));
+                }
+            }
+        }
+
+        run.Evaluator.Compiled.Count(static compiled => compiled.Statistics.IsValueCreated).ShouldBe(3);
+    }
+
+    [Fact]
+    public void An_icon_rule_that_matches_no_numeric_cell_leaves_its_slot_cold()
+    {
+        // The other side of the sentence above: §5.10 applies only to a numeric cell, so a sweep
+        // that never hands one to an iconSet rule resolves no threshold and walks nothing. Column A
+        // of the fixture is blanks and text, and its rules are the ones the priority sort puts
+        // first — none of them an iconSet — so this asks the whole sheet's rules about cells the
+        // icon rules do not cover.
+        CfRunResult run = CfRun.Of(CfFixtureNames.PriorityStop);
+
+        for (int row = 1; row <= 6; row++)
+        {
+            run.Evaluator.Evaluate(new CellRef(row, 1));
+        }
+
+        run.Evaluator.Compiled.ShouldAllBe(static compiled => !compiled.Statistics.IsValueCreated);
     }
 
     [Fact]

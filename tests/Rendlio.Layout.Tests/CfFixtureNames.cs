@@ -182,6 +182,22 @@ internal static class CfFixtureNames
     /// <summary>The sheet <see cref="DxfMerge"/> declares.</summary>
     internal const string DxfMergeSheet = "Dxf";
 
+    /// <summary>
+    /// FS-04 §5.10 — the twenty built-in sets, the threshold walk, <c>@gte</c>, <c>@reverse</c>,
+    /// <c>@showValue</c>, and the three rule shapes the section does not apply.
+    /// </summary>
+    internal const string IconSetsAll = "CF/icon-sets-all";
+
+    /// <summary>The sheet <see cref="IconSetsAll"/> declares.</summary>
+    internal const string IconSetsAllSheet = "Icons";
+
+    /// <summary>
+    /// The <c>@iconSet</c> of <see cref="IconSetsAll"/>'s W2508 row — a name outside FS-04 §5.10's
+    /// table. Restated here rather than shared with the generator, which is <c>internal</c> to its
+    /// own assembly.
+    /// </summary>
+    internal const string UnknownIconSetName = "7Bogus";
+
     /// <summary>Every fixture FS-04's evaluation front asserts against.</summary>
     internal static IReadOnlyList<string> All =>
     [
@@ -204,5 +220,6 @@ internal static class CfFixtureNames
         AboveAverage,
         DxfMerge,
         ColorScale,
+        IconSetsAll,
     ];
 }

@@ -21,10 +21,13 @@ namespace Rendlio.Layout;
 /// range covers no rendered cell never pays for it.
 /// </param>
 /// <param name="Refused">
-/// Whether §4 refused one of the rule's <c>cfvo</c> outright — "the whole rule is unsupported"
-/// (W2501) or "rule not applied" (W2505), already reported. A refused rule matches no cell at all,
-/// which is stronger than claiming no facet: it does not take §3 step 5's one-bar/one-icon slot
-/// either, so a well-formed rule of the same kind below it still wins the cell.
+/// Whether a section withheld the rule outright, already reported: §4's two <c>cfvo</c> refusals —
+/// "the whole rule is unsupported" (W2501) or "rule not applied" (W2505) — and §5.10's two, an
+/// <c>@iconSet</c> outside its table (W2508) and a cfvo count its set does not take (Open 30). One
+/// flag for all four, because "not applied" means the same thing however a rule earned it. A
+/// refused rule matches no cell at all, which is stronger than claiming no facet: it does not take
+/// §3 step 5's one-bar/one-icon slot either, so a well-formed rule of the same kind below it still
+/// wins the cell.
 /// </param>
 /// <param name="Statistics">
 /// FS-04 §7's per-rule slot — <c>r.Stats = Lazy(ComputeStats(r))</c>. Lazy is §4's word ("computed
@@ -189,7 +192,19 @@ internal static class CfRuleCollection
             // contradictory occurrences in the report for one rule. The `continue` is what carries
             // that: every call below reports the rule as applied in some form, and none of them may
             // run for one §4 declined.
-            if (ReportMalformedValueObjects(sheet.Name, rule, report))
+            bool refused = ReportMalformedValueObjects(sheet.Name, rule, report);
+
+            // §5.10's two whole-rule tests, and only where §4 has not already refused the rule: a
+            // rule that is not applied is not applied once, and a second occurrence against
+            // F-CF-icon-set would make the report count one rule twice. The other order would be
+            // wrong as well as redundant — §4's refusal is about the value objects a §5.10 walk
+            // would read, so it is the more specific fact.
+            if (!refused && ReportIconSetRule(sheet.Name, rule, report))
+            {
+                refused = true;
+            }
+
+            if (refused)
             {
                 sorted[at] = sorted[at] with { Refused = true };
                 continue;
@@ -371,6 +386,64 @@ internal static class CfRuleCollection
         }
 
         ReportRefused(rule.Type, location, detail, report);
+        return true;
+    }
+
+    /// <summary>
+    /// FS-04 §5.10's two whole-rule decisions: an <c>@iconSet</c> outside its table (W2508) and a
+    /// cfvo count its set does not take (Open 30). Either way the rule is not applied; otherwise it
+    /// renders.
+    /// </summary>
+    /// <param name="sheetName">The sheet the rule is on.</param>
+    /// <param name="rule">The rule.</param>
+    /// <param name="report">The run accumulator.</param>
+    /// <returns>Whether §5.10 withheld the rule.</returns>
+    /// <remarks>
+    /// <para><b>Decided before any cell, like §3 step 6's and §4's.</b> Which set a rule names and
+    /// how many value objects it states are facts about the rule, true before the first cell is
+    /// looked at and unable to become false at one — so a rule covering ten thousand cells owes the
+    /// report one entry, and a rule whose range covers no rendered cell is still reported (FS-00
+    /// §7: silence is a defect). It also needs no statistics, which is what lets §7's lazy slot stay
+    /// unforced for a rule that is not going to be applied.</para>
+    /// <para><b>An applied rule is <c>rendered</c> here, not at the cell.</b> Same cadence as §5.2's
+    /// and §5.4's arms above, and deliberately not §5.1's: those two report on the strength of the
+    /// rule's own shape, and so does this — §5.10 renders every rule whose set it knows and whose
+    /// cfvo count that set takes, whatever any cell turns out to hold. A <c>rendered</c> entry
+    /// carries no detail (FS-09 §3): a detail names a documented deviation, and there is none.</para>
+    /// <para><b>The <c>rendered</c> entry stands beside W2507's, it does not replace it.</b> An
+    /// <c>x14:cfIcon</c> twin leaves the rule rendering from its built-in <c>@iconSet</c> — the
+    /// merge says so — so such a rule is <c>rendered</c> against <c>F-CF-icon-set</c> here and
+    /// <c>approximated</c> against <c>F-CF-icon-custom</c> there. Two features, two facts: the
+    /// built-in set is drawn faithfully and the custom list is not drawn at all.</para>
+    /// <para><b>A rule with no <c>iconSet</c> child answers nothing.</b> §5.10 describes what an
+    /// <c>iconSet</c> rule renders and never what an empty one reserves — FS-04 §1 has the parse
+    /// drop a child it cannot read — so there is no set to look up, no count to compare, and no
+    /// occurrence to record against a rule that states no icons.</para>
+    /// </remarks>
+    private static bool ReportIconSetRule(string sheetName, CfRule rule, ReportBuilder report)
+    {
+        if (rule.Type != CfRuleType.IconSet || rule.IconSet is not IconSetSpec icons)
+        {
+            return false;
+        }
+
+        ReportLocation location = CfRanges.Locate(sheetName, rule.Ranges);
+
+        if (CfIconSelection.Refusal(icons) is not CfIconRefusal refusal)
+        {
+            report.Add(Features.F_CF_IconSet, FeatureStatus.Rendered, location);
+            return false;
+        }
+
+        // Open 30's shape has no row in FS-04's Warning-codes table and inventing a W25xx is
+        // banned, so it carries the feature occurrence alone — the arrangement Open 16 already uses
+        // for a `cellIs` whose operator and operand count do not pair (see ReportCellIsRule).
+        if (refusal.Code is string code)
+        {
+            CfWarnings.Warn(report, code, [refusal.MessageArgument], location);
+        }
+
+        report.Add(Features.F_CF_IconSet, FeatureStatus.Unsupported, location, refusal.Detail);
         return true;
     }
 
