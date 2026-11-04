@@ -37,7 +37,7 @@ public sealed class CfIconRuleReportTests
     public void A_rule_both_sections_refuse_is_counted_once_and_not_once_per_section()
     {
         // §4 refuses the `percentile 101` outright (W2505), and the single cfvo it leaves behind is
-        // also Open 26's shape against a three-icon set — so both sections have something to say
+        // also Open 29's shape against a three-icon set — so both sections have something to say
         // about one rule. `Collect` runs §5.10's tests only when §4 has not already refused, because
         // a rule that is not applied is not applied *once*: the count is what a consumer reads to
         // learn how many rules this engine declined, and one rule appearing as two is a wrong
@@ -53,7 +53,17 @@ public sealed class CfIconRuleReportTests
 
         // §4's is the more specific fact — it is about the very value objects a §5.10 walk would
         // read — so it is the one reported, and §5.10 stays silent rather than adding its own.
-        entry.Detail.ShouldNotBeNull().ShouldNotContain("OPEN-26", Case.Sensitive);
+        //
+        // Excluded by the section §5.10's detail names, never by that section's open-decision id.
+        // The id moves: this row was authored 25, reached `main` as 26 and is 29 after a sibling
+        // took 26–28, and an id left behind here would name somebody else's row — a string §5.10
+        // cannot write — so the assertion would pass whatever `Collect` did. Both §4 details cite
+        // `FS-04 §4` (CfCfvo.MalformedDetail, CfCfvo.FormulaDetail), so the marker separates the
+        // two sections and not merely their two sentences. The four citations that do carry the
+        // number are pinned in
+        // Fs04FixtureWiringTests.The_cfvo_count_rows_number_is_the_one_every_document_citing_it_prints;
+        // this one deliberately carries none.
+        entry.Detail.ShouldNotBeNull().ShouldNotContain("FS-04 §5.10", Case.Sensitive);
         Warnings(report, CfWarnings.MalformedCfvo).ShouldHaveSingleItem();
         Warnings(report, CfWarnings.UnknownIconSet).ShouldBeEmpty();
 
