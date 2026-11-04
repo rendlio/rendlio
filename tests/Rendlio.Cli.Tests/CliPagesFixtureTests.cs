@@ -233,36 +233,40 @@ public sealed class CliPagesFixtureTests
     [Fact]
     public void The_pending_rows_are_exactly_the_ones_this_build_cannot_paginate()
     {
-        // The fixture README marks four rows pending because this tree has no layout stage and no
-        // PNG emitter. That is a claim about the tree, so it is checked against the tree: the day
-        // one lands, this reds and the README has to be brought with it rather than quietly
-        // outliving its reason. The same shape as PARSE/cli-exitcodes-ladder's own pending check.
+        // The fixture README marks four rows pending because this tree cannot paginate. That is a
+        // claim about the tree, so it is checked against the tree: the day a layout stage lands, this
+        // reds and the README has to be brought with it rather than quietly outliving its reason. The
+        // same shape as PARSE/cli-exitcodes-ladder's own pending check.
         bool noLayoutEngine = !Sources(Path.Combine(CliTestPaths.Root, "src", "Rendlio.Layout"))
             .Any(static file =>
                 File.ReadAllText(file, Encoding.UTF8).Contains(": ILayoutEngine", StringComparison.Ordinal));
 
-        // `src/Rendlio.Render.Pdf` is deliberately not in this conjunction. Read against the four
-        // rows one at a time, each needs a page count or a written PNG and not one of them needs a
-        // PDF: FS-07 §1's `IPdfEmitter` seam and its IR playback driver landed in that project
-        // without making any row assertable. Conjoining it therefore claimed something this README
-        // never said, and went false while all four rows stayed genuinely pending.
+        // Neither emitter project is in this predicate, and both omissions are the same argument.
+        // Read against the four rows one at a time, every one of them needs a page count:
         //
-        // The probe is source presence rather than the ladder's `: IPdfEmitter` implementation
-        // probe because `src/Rendlio.Render.Png` declares no seam yet — there is no interface name
-        // to ask for, and a probe naming a type that has never been declared reads true forever by
-        // construction, including past a PNG emitter that picked another name. Source presence
-        // errs the safe way: it reds early, and an early red is re-reading four rows.
-        bool noPngEmitter = !Sources(Path.Combine(CliTestPaths.Root, "src", "Rendlio.Render.Png")).Any();
-
+        //   `--pages 1-2,4` renders exactly those          — needs pagination
+        //   `--png-pattern` names the written files        — needs pagination AND a write site
+        //   a pattern without `{page}` on a multi-page doc — needs a page count
+        //   a `--pages` selection past the last page       — needs a page count
+        //
+        // So pagination is necessary for all four and sufficient to make two of them assertable,
+        // which makes it the whole predicate. FS-07 §1's `IPdfEmitter` seam and its IR playback
+        // driver landed in `src/Rendlio.Render.Pdf` without making any row assertable, and RE-673's
+        // §10/§11 rasteriser landed in `src/Rendlio.Render.Png` the same way: it hands a caller a
+        // Skia surface per page and opens no file, because FS-07 §10 and FS-12 §10 make
+        // `PartialOutputScope` the single write site. Conjoining either project's source presence
+        // therefore claimed something this README never said, and the PNG half went false — this
+        // test's own doing — while all four rows stayed genuinely pending. Pinned rather than
+        // deleted: a wrong conjunct reds on a day when nothing about the rows has changed, and the
+        // next reader has to be told which fact the README is actually resting on.
         string readme = File.ReadAllText(FixtureFile(Fixture, "README.md"), Encoding.UTF8);
         int pending = readme.Split("**pending**", StringSplitOptions.None).Length - 1;
 
-        (noLayoutEngine && noPngEmitter).ShouldBe(
+        noLayoutEngine.ShouldBe(
             pending == 4,
-            "the fixture README marks four rows pending because this tree cannot paginate and "
-            + "cannot write a PNG. One of those two facts has changed and the other has not: "
-            + "either a stage landed and the rows are now assertable, or the README was edited "
-            + "without them being.");
+            "the fixture README marks four rows pending because this tree cannot paginate. That has "
+            + "changed or the README has: either a layout stage landed and the rows are now "
+            + "assertable, or the README was edited without them being.");
     }
 
     /// <summary>One <c>convert</c> of the fixture workbook, with the options under test.</summary>

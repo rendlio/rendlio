@@ -226,7 +226,12 @@
         }
       },
       "rendlio.render.png": {
-        "type": "Project"
+        "type": "Project",
+        "dependencies": {
+          "Rendlio.Ir": "[1.0.0, )",
+          "Rendlio.Report": "[1.0.0, )",
+          "SkiaSharp": "[3.119.0, )"
+        }
       },
       "rendlio.report": {
         "type": "Project"

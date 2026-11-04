@@ -5,4 +5,68 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <ItemGroup>
+    <!-- FS-07 §10: "Rasterised from the same DocumentIr via SkiaSharp — never from the PDF", and
+         §11 tabulates the op mapping in SkiaSharp's own vocabulary, so the package is not an
+         implementation choice this project makes but the one the FS names.
+
+         Pinned in Directory.Packages.props at 3.119.0, MIT, and recorded in
+         spec/dependency-policy.json against this project BY NAME — "Raster + canvas for
+         src/Rendlio.Text and src/Rendlio.Render.Png. Shipping dependency." — so it needs no ADR of
+         its own (FS-00 §5). ADR-012 §"Alternatives" is where the version is load-bearing: central
+         transitive pinning means one SkiaSharp for the whole tree, and the harness's pdfium
+         rasteriser is held at PDFtoImage 5.1.1 precisely so a test-only package cannot bump the
+         version this line resolves.
+
+         It brings SkiaSharp.NativeAssets.Win32 and .macOS with it on every non-mobile target
+         framework — its own nuspec depends on them, so they are not declinable — and both are
+         already attested in the policy file with restriction "none". The Linux satellite is the
+         opposite case: SkiaSharp pulls none, so the CLI publish chooses
+         SkiaSharp.NativeAssets.Linux.NoDependencies, which is that project's edge and not this
+         library's.
+
+         The gate is named here by its policy file rather than by its tools/ directory: the same
+         trap the text-and-fonts project's own header describes, from the other side. And that
+         project is referred to by name and never by project-file path anywhere in here, because
+         Fs07CrossFrontTests holds FS-07 §11's isolation rule by searching this file for that path
+         as plain text — so prose that spelled it would read as an edge. -->
+    <PackageReference Include="SkiaSharp" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- FS-00 §4 puts EMIT at stage 7 and makes Rendlio.Ir and Rendlio.Report leaf libraries with
+         no project references of their own, so both edges point downward and neither can cycle.
+         The set is deliberately identical to src/Rendlio.Render.Pdf's: FS-07 §10 rasterises the
+         same DocumentIr the PDF emitter is handed, so a back-end that needed a wider closure than
+         its sibling would be reading something the IR does not carry (FS-08 §2 rule 1).
+
+         Rendlio.Ir     — FS-00 §3 R1: the IR is the ONLY interface the emitters see. Every
+                          geometry and colour argument the rasteriser takes is an FS-08 type
+                          (IrPage, IrOp, IrRect, IrPathSeg, uint rgba, IrFillRule), and FS-07 §4's
+                          EmitterStrokeState — the stroke constants §11 requires to equal §4's —
+                          lives there for the reason that section states for GlyphPlacement: the
+                          two stage-7 projects are siblings that must not reference each other, so
+                          anything shared has to sit below both.
+
+         Rendlio.Report — FS-00 §3 R2: every deviation a back-end decides is a ReportBuilder entry
+                          at the moment of decision. Two of them are this project's and neither is
+                          raised yet, because FS-07 §4 allocates the feature row and the W7xxx code
+                          to the child that raises it: §4's `approximated` entry for a narrowed
+                          stroke cap or join, which §11 owes identically, and §6's `unsupported`
+                          entry for the M1 `image` fallback (OPEN-7). The edge is declared with the
+                          refusals that name them (PngRasteriser) rather than arriving in the same
+                          PR as the first entry, where it would read as incidental.
+
+         NOT referenced, and this omission is normative rather than incidental: Rendlio.Text.
+         FS-07 §11 states it — "The rasteriser does not take a project reference to reach it" —
+         because Rendlio.Text references Rendlio.Ooxml and Rendlio.Model, so naming it here would
+         put stages 1 and 2 in an emitter's reference closure and break FS-00 §3 R1. The `fontId` →
+         face lookup arrives as an injected delegate declared by this front, wired by
+         Rendlio.Engine, and it lands with the §11 TextRun child. Pinned by
+         tests/Rendlio.Ir.Tests/Fs07CrossFrontTests.cs and by this project's own
+         Fs07RasteriserContractTests. -->
+    <ProjectReference Include="..\Rendlio.Ir\Rendlio.Ir.csproj" />
+    <ProjectReference Include="..\Rendlio.Report\Rendlio.Report.csproj" />
+  </ItemGroup>
+
 </Project>
