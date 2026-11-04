@@ -124,6 +124,17 @@ Fixtures row for this directory, now that there is a rasteriser to measure:
 - `The_README_still_records_the_intent_and_the_provenance_the_assertions_rest_on` — the two tables
   above and the Provenance section, so a fixture edited to a different pair of pages cannot leave the
   transcribed numbers asserting the old one.
+- `Page_2s_interior_geometry_scales_with_the_canvas_and_is_not_snapped` — the other half of "Inside
+  the page", on the page that has fractional edges. At 96 dpi page 2's rectangle has two edges on
+  whole pixels and two two-thirds of the way into one, so the crisp pair must be crisp and the
+  fractional pair must be a *blend* of fill and background. That asymmetry is what "not snapped"
+  means, and a rasteriser that rounded its geometry to whole pixels produces a page of the right
+  dimensions with every edge crisp — which nothing else here would notice.
+
+`tests/Rendlio.Render.Png.Tests/PngRasterDeterminismTests.cs` and
+`PngRasterCultureInvarianceTests.cs` also read this input, for FS-00 §3 R4: both pages rasterise to
+the same pixels twice, and to the same pixels again under a comma-decimal ambient culture. Neither
+pins a byte — the cross-OS digest is `PNG/deterministic-encode`'s, with §10.3's encoder options.
 
 The surface itself (8-bit RGBA, sRGB, opaque white prefill) and the FS-07 §11 op mapping are pinned
 by that project's `Fs07RasteriserSurfaceTests` and `Fs07OpMappingTests`, which need no fixture of
