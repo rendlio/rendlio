@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using Rendlio.Ir;
 
@@ -148,6 +149,86 @@ public sealed class OutputProtocolIrFileTests
     public void A_null_document_is_refused()
     {
         Should.Throw<ArgumentNullException>(() => OutputProtocol.WriteIrFile("out.ir.json", null!));
+    }
+
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("ar-SA")]
+    public void The_file_is_byte_identical_under_any_current_culture(string culture)
+    {
+        using var scratch = new ScratchDirectory();
+        string invariant = Path.Combine(scratch.Path, "invariant.ir.json");
+        string localised = Path.Combine(scratch.Path, "localised.ir.json");
+
+        OutputProtocol.WriteIrFile(invariant, Minimal());
+
+        CultureInfo previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo(culture);
+
+            // Self-check, the one Rendlio.Ir's culture suite makes for the same reason: this
+            // project opts out of InvariantGlobalization, and if that ever stopped being true the
+            // culture below would silently be the invariant one and the comparison would hold for
+            // no reason at all.
+            1.5.ToString(CultureInfo.CurrentCulture).ShouldNotBe(
+                "1.5",
+                $"'{culture}' did not take — the assertion below would then be vacuous.");
+
+            OutputProtocol.WriteIrFile(localised, Minimal());
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
+
+        // FS-00 §3 R4, on the bytes the file really has. de-DE writes a coordinate as `6,4172` and
+        // ar-SA can select Arabic-Indic digits, so a write path that ever formatted a number
+        // against the current culture would give two machines two different --emit-ir dumps of one
+        // document — and this is a file people diff. Asserted here as well as on the serializer
+        // (Rendlio.Ir's own culture suite) because the defect this catches is the *file* step: a
+        // switch to a text writer, or an encoding picked up from the host, changes nothing the
+        // serializer can see.
+        File.ReadAllBytes(localised).ShouldBe(File.ReadAllBytes(invariant));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("out.ir.json" + PartialOutputScope.PartialSuffix)]
+    public void A_path_the_output_protocol_cannot_use_is_an_argument_error(string irPath)
+    {
+        // FS-12 §10.1's temp path is the final path plus a fixed suffix, so a destination that
+        // already carries the suffix would name its own temp file. Refused as a caller contract
+        // rather than as a write failure, which is the distinction IrDestination.IsWriteFailure
+        // turns on: ArgumentException there means a bug, not a path the user should check.
+        Should.Throw<ArgumentException>(() => OutputProtocol.WriteIrFile(irPath, Minimal()));
+    }
+
+    [Fact]
+    public void A_null_path_is_refused()
+    {
+        Should.Throw<ArgumentNullException>(() => OutputProtocol.WriteIrFile(null!, Minimal()));
+    }
+
+    [Fact]
+    public void A_temp_path_the_protocol_cannot_create_fails_as_a_write_and_leaves_no_document()
+    {
+        using var scratch = new ScratchDirectory();
+        string path = Path.Combine(scratch.Path, "out.ir.json");
+        Directory.CreateDirectory(PartialOutputScope.PartialPathFor(path));
+
+        // The other failure mode a caller has to be able to tell apart from an invalid display
+        // list. FS-12 §10.1 deletes any leftover temp file before writing, and a directory in the
+        // way is one of the three cases PartialOutputScope.Write documents for
+        // UnauthorizedAccessException — the pair IrDestination.IsWriteFailure classes as "at the
+        // destination", where the InvalidOperationException of an FS-08 §7 finding is an engine
+        // bug, exit 5.
+        Should.Throw<UnauthorizedAccessException>(() => OutputProtocol.WriteIrFile(path, Minimal()));
+
+        File.Exists(path).ShouldBeFalse(
+            "FS-12 §10.4 promotes a temp file only once it is whole, so a write that never got "
+            + "that far leaves the destination untouched.");
     }
 
     /// <summary>

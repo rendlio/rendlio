@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Rendlio.Engine;
+using Rendlio.Ir;
 using Rendlio.Ooxml;
 using Rendlio.Report;
 
@@ -41,6 +42,9 @@ public sealed partial class ConvertDeterminismLimitsTests
 
     private static string MemoryVariable =>
         ResourceLimitRegistry.For(LimitKind.Memory).EnvironmentVariable;
+
+    private static string TimeoutVariable =>
+        ResourceLimitRegistry.For(LimitKind.Timeout).EnvironmentVariable;
 
     [Fact]
     public void Every_option_this_front_names_is_a_row_of_the_FS10_section_2_table()
@@ -624,10 +628,263 @@ public sealed partial class ConvertDeterminismLimitsTests
             + "nothing tells them the assertion does not exist.");
     }
 
+    // ---- row 9 continued: a destination that only fails once the report exists ----------------
+
+    [Fact]
+    public void A_report_the_run_cannot_write_is_exit_3_and_names_the_path()
+    {
+        using var scratch = new Scratch();
+        string reportPath = Path.Combine(scratch.Path, "report.json");
+
+        // The one way into ConvertCommand's IsWriteFailure catch, which every other row above
+        // reaches past: this destination *passes* ReportDestination.Refuse — its directory exists,
+        // and it is not itself a directory — and then fails at write time, after the run has
+        // already reached its verdict. A directory in the way of the FS-12 §10.1 temp file is how
+        // PartialOutputScopeTests makes that write fail on both platforms this repo gates on: §10.1
+        // deletes a leftover before writing, and Write documents a directory in the way as one of
+        // the three cases that delete raises UnauthorizedAccessException for. The §10 retry budget
+        // is paid first and the refusal then reaches the caller unchanged.
+        Directory.CreateDirectory(PartialOutputScope.PartialPathFor(reportPath));
+
+        var run = CliRun.Of(
+            "sheets",
+            CliGrammar.Convert,
+            Input(Fixture),
+            CliGrammar.ShortOutputOption,
+            Path.Combine(scratch.Path, "out.pdf"),
+            CliGrammar.ReportOption,
+            reportPath);
+
+        run.ExitCode.ShouldBe(
+            InvalidUsage,
+            "FS-10 §4 puts a destination the user named and the host cannot write on the "
+            + $"invalid-usage row rather than on the engine's. Got: {run.Diagnostics}");
+        run.Diagnostics.ShouldContain("the report could not be written to");
+        run.Diagnostics.ShouldContain(reportPath, Case.Sensitive);
+        run.Diagnostics.ShouldContain(ConvertCommand.Remedy.Destination);
+
+        File.Exists(reportPath).ShouldBeFalse(
+            "FS-12 §10.4 promotes a temp file only once it is whole, so a write that never got "
+            + "that far leaves the destination untouched.");
+    }
+
+    // ---- row 8 continued: the precedence read off the echo rather than off an exit code -------
+
+    [Fact]
+    public void The_limits_the_flags_resolved_are_the_ones_the_echo_carries()
+    {
+        using var scratch = new Scratch();
+        string reportPath = Path.Combine(scratch.Path, "report.json");
+
+        string[] argv =
+        [
+            Input(Fixture),
+            CliGrammar.ShortOutputOption,
+            Path.Combine(scratch.Path, "out.pdf"),
+            ResourceLimits.MaxMemoryFlag,
+            "4096",
+            ResourceLimits.TimeoutFlag,
+            "42",
+        ];
+
+        var run = CliRun.With(
+            WithVariables((MemoryVariable, "1"), (TimeoutVariable, "7")),
+            ["sheets", CliGrammar.Convert, .. argv, CliGrammar.ReportOption, reportPath]);
+
+        run.ExitCode.ShouldBe(InvalidUsage, run.Diagnostics);
+
+        JsonObject echoed = Options(File.ReadAllBytes(reportPath));
+
+        // FS-10 §7's precedence as a *value* rather than as an inference from two exit codes. The
+        // memory row crosses a unit boundary on the way, which is the other half of what this
+        // number proves: RENDLIO_MAX_MEMORY counts bytes and --max-memory counts megabytes
+        // (FS-10 §2, FS-12 §5), so 4096 beating 1 has to arrive here as 4 294 967 296 rather than
+        // as either operand.
+        echoed[CanonicalOptions.MaxMemoryBytesKey]!.GetValue<long>().ShouldBe(4096L * 1024L * 1024L);
+        echoed[CanonicalOptions.TimeoutSecondsKey]!.GetValue<long>().ShouldBe(42L);
+
+        // And the whole form, not only the two keys. FS-10 §7.1 makes the report's options block
+        // and the byte string FS-07 §8.2 hashes one value, so a build that echoed the FS-12 §5
+        // defaults while running under a flag would give two differently-capped runs one document
+        // ID — which is the failure the echo exists to make impossible.
+        CanonicalOptions.ToJson(echoed).ShouldBe(
+            CanonicalOptions.ToJson(
+                Read(argv),
+                ResourceLimits.Defaults.WithMaxMemoryFlag("4096").WithTimeoutFlag("42")));
+    }
+
+    [Fact]
+    public void The_timeout_variable_alone_reaches_the_echo()
+    {
+        using var scratch = new Scratch();
+        string reportPath = Path.Combine(scratch.Path, "report.json");
+
+        // The control arm, and what makes the test above a precedence assertion rather than a
+        // statement that the flag is read at all: a build that ignored RENDLIO_TIMEOUT entirely
+        // would satisfy the flag arm exactly as well. --timeout and RENDLIO_TIMEOUT share a unit
+        // (FS-12 §5), so the only difference between the two arms is which one won.
+        var run = CliRun.With(
+            WithVariables((TimeoutVariable, "7")),
+            "sheets",
+            CliGrammar.Convert,
+            Input(Fixture),
+            CliGrammar.ShortOutputOption,
+            Path.Combine(scratch.Path, "out.pdf"),
+            CliGrammar.ReportOption,
+            reportPath);
+
+        run.ExitCode.ShouldBe(InvalidUsage, run.Diagnostics);
+
+        Options(File.ReadAllBytes(reportPath))[CanonicalOptions.TimeoutSecondsKey]!
+            .GetValue<long>()
+            .ShouldBe(7L);
+    }
+
+    // ---- row 10 continued: the refusal reads every occurrence, deliberately -------------------
+
+    [Theory]
+    [InlineData(CliGrammar.StreamToken, "report.json")]
+    [InlineData("report.json", CliGrammar.StreamToken)]
+    public void A_repeated_report_row_is_refused_with_log_json_wherever_the_stream_sits(
+        string first,
+        string second)
+    {
+        using var scratch = new Scratch();
+
+        // FramedReportRefusal reads *every* --report occurrence where ConvertCommand resolves the
+        // destination with ValueOf's last one, and the two readings differ on purpose: a refusal
+        // has to hold under every candidate FS-10 OPEN-5 ruling for what a repeated row means, and
+        // under a first-wins ruling '--report - --report r.json' does put the report on stderr. The
+        // stated cost is the first row below — refused although ValueOf would resolve a path — and
+        // it is pinned here because it is the line a later change would flip in silence.
+        var run = CliRun.Of(
+            "sheets",
+            CliGrammar.Convert,
+            Input(Fixture),
+            CliGrammar.ShortOutputOption,
+            Path.Combine(scratch.Path, "out.pdf"),
+            CliGrammar.ReportOption,
+            Destination(first),
+            CliGrammar.ReportOption,
+            Destination(second),
+            CliGrammar.LogJsonOption);
+
+        run.ExitCode.ShouldBe(InvalidUsage, run.Diagnostics);
+        run.Diagnostics.ShouldContain(CliGrammar.LogJsonOption, Case.Sensitive);
+        run.Diagnostics.ShouldContain(
+            $"{CliGrammar.ReportOption} {CliGrammar.StreamToken}",
+            Case.Sensitive,
+            "the message quotes the occurrence it means, which is the whole remedy when the other "
+            + "occurrence names a path.");
+        run.Diagnostics.ShouldNotContain("\"schemaVersion\"", Case.Sensitive);
+
+        Directory.EnumerateFileSystemEntries(scratch.Path).ShouldBeEmpty(
+            "a refused command line runs nothing, so neither spelling of the destination is "
+            + "written.");
+
+        string Destination(string value) =>
+            string.Equals(value, CliGrammar.StreamToken, StringComparison.Ordinal)
+                ? value
+                : Path.Combine(scratch.Path, value);
+    }
+
+    // ---- row 6 continued: the IR destination's own contract -----------------------------------
+
+    [Fact]
+    public void The_emit_ir_stream_token_names_a_file_and_not_a_second_stderr()
+    {
+        using var scratch = new Scratch();
+        string dash = Path.Combine(scratch.Path, CliGrammar.StreamToken);
+
+        // FS-10 §2 gives --report's cell "path or `-` (stderr)" and this row's cell "path", and §1
+        // reserves stdout for document bytes — so there is no stream this row could name, and `-`
+        // is an ordinary file name. That reading is recorded on IrDestination and was held by
+        // nothing: a later change that made `-` mean stderr here would break no test, and it would
+        // silently stop writing a diagnostic somebody's script reads off disk.
+        IrDestination.Refuse(CliGrammar.StreamToken).ShouldBeNull();
+        ReportDestination.Refuse(CliGrammar.StreamToken).ShouldBeNull();
+
+        IrDestination.Write(dash, MinimalDocument());
+
+        Directory.EnumerateFiles(scratch.Path).Select(Path.GetFileName).ShouldBe(
+            [CliGrammar.StreamToken]);
+        File.ReadAllBytes(dash).ShouldBe(
+            IrJson.WriteUtf8(MinimalDocument()),
+            "FS-08 §6 admits one serializer, and IrDestination.Write reaches it through "
+            + "OutputProtocol.WriteIrFile rather than around it.");
+
+        File.Delete(dash);
+
+        var run = CliRun.Of(
+            "sheets",
+            CliGrammar.Convert,
+            Input(Fixture),
+            CliGrammar.ShortOutputOption,
+            Path.Combine(scratch.Path, "out.pdf"),
+            CliGrammar.EmitIrOption,
+            CliGrammar.StreamToken);
+
+        run.ExitCode.ShouldBe(InvalidUsage, run.Diagnostics);
+        run.Diagnostics.ShouldContain(
+            "W1001",
+            Case.Sensitive,
+            "the token is a destination this build accepts, so the run reaches the input and is "
+            + "refused for what the input is rather than for the flag.");
+    }
+
+    [Fact]
+    public void An_ir_write_failure_is_the_two_types_a_destination_can_raise()
+    {
+        // The same classification DiagnoseCommandTests holds ReportDestination to, for the flag
+        // this front added.
+        IrDestination.IsWriteFailure(new IOException()).ShouldBeTrue();
+        IrDestination.IsWriteFailure(new UnauthorizedAccessException()).ShouldBeTrue();
+
+        // The carve-out that carries the weight: FS-08 §7 calls an invalid display list an engine
+        // bug and FS-10 §4 gives a bug exit 5, and OutputProtocol.WriteIrFile raises
+        // InvalidOperationException for exactly that. Classing it as a write failure would tell the
+        // user to check a destination that is perfectly good and hide the one failure they cannot
+        // act on. IrFormatException is the serializer's own refusal and is not an IOException, so
+        // it belongs on the same side.
+        IrDestination.IsWriteFailure(new InvalidOperationException()).ShouldBeFalse();
+        IrDestination.IsWriteFailure(new IrFormatException("a non-finite coordinate")).ShouldBeFalse();
+        IrDestination.IsWriteFailure(new ArgumentException()).ShouldBeFalse();
+        IrDestination.IsWriteFailure(new ArgumentOutOfRangeException()).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void A_run_that_asked_for_no_ir_writes_none_and_a_null_destination_is_refused()
+    {
+        using var scratch = new Scratch();
+
+        Should.Throw<ArgumentNullException>(() => IrDestination.Refuse(null!));
+        Should.Throw<ArgumentNullException>(() => IrDestination.Write("out.ir.json", null!));
+
+        IrDestination.Refuse(string.Empty).ShouldNotBeNull().Message.ShouldContain(
+            CliGrammar.EmitIrOption,
+            Case.Sensitive,
+            "an empty value is a usage error that has to name the row it came from; the parser "
+            + "distinguishes a flag that was not passed from one passed with nothing after it.");
+
+        // FS-10 §2 makes --emit-ir a diagnostic a run produces only when it was asked for, and
+        // FS-10 §7.1 class 2 keeps it out of the options echo for the same reason: it is an extra
+        // artifact of a run, never an input to one. So a null destination is not a default path.
+        Should.NotThrow(() => IrDestination.Write(null, MinimalDocument()));
+
+        Directory.EnumerateFileSystemEntries(scratch.Path).ShouldBeEmpty();
+    }
+
     // ---- helpers -----------------------------------------------------------------------------
 
     /// <summary>A backticked span that looks like an xUnit method name: PascalCase with underscores.</summary>
-    [GeneratedRegex(@"^[A-Z][A-Za-z0-9]*(_[A-Za-z0-9]+)+$")]
+    /// <remarks>
+    /// The lookahead is load-bearing and was added after a false positive with teeth: without it
+    /// <c>RENDLIO_MAX_MEMORY</c> matches, so the one section of this README that documents the
+    /// FS-12 §5 limit rows could not name the variables those rows read without failing the guard
+    /// that section exists for. A name with no lowercase letter in it is a machine identifier, not
+    /// a method — this repo's test names all carry one — so requiring one costs no real coverage.
+    /// </remarks>
+    [GeneratedRegex(@"^(?=[A-Za-z0-9_]*[a-z])[A-Z][A-Za-z0-9]*(_[A-Za-z0-9]+)+$")]
     private static partial Regex MethodName();
 
     /// <summary>Every <c>public void Name(</c> a test file declares.</summary>
@@ -669,11 +926,48 @@ public sealed partial class ConvertDeterminismLimitsTests
     /// process-wide, xUnit runs this class beside every other in the assembly, and a memory cap
     /// written there would hand them exit 4 for an expected 3.
     /// </remarks>
-    private static CliHost Capped(string bytes) => CliRun.Host with
-    {
-        Environment = name =>
-            string.Equals(name, MemoryVariable, StringComparison.Ordinal) ? bytes : null,
-    };
+    private static CliHost Capped(string bytes) => WithVariables((MemoryVariable, bytes));
+
+    /// <summary>The suite's host with a stated set of FS-12 §5 variables, and nothing else.</summary>
+    /// <param name="variables">The variables this run can see, by name.</param>
+    /// <returns>The host.</returns>
+    /// <remarks>
+    /// The general form of <see cref="Capped(string)"/>, for the rows that need a second variable:
+    /// FS-10 §7's precedence has to be read against a variable that really was set, and the two
+    /// limit rows do not share one.
+    /// </remarks>
+    private static CliHost WithVariables(params (string Name, string Value)[] variables) =>
+        CliRun.Host with
+        {
+            Environment = name => variables
+                .Where(variable => string.Equals(variable.Name, name, StringComparison.Ordinal))
+                .Select(static variable => variable.Value)
+                .FirstOrDefault(),
+        };
+
+    /// <summary>
+    /// The smallest display list FS-08 admits: one page, one fill, no font table and no images.
+    /// </summary>
+    /// <remarks>
+    /// Enough for the destination rows here, which are about *where* the IR goes. What the bytes
+    /// are is <c>OutputProtocolIrFileTests</c>' subject and the <c>IR/</c> fixtures', and this one
+    /// carries no text op precisely so it needs nothing from either.
+    /// </remarks>
+    private static DocumentIr MinimalDocument() => new(
+        IrJson.IrVersion,
+        new IrMeta(
+            "0.0.0",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            Deterministic: true,
+            Title: null),
+        [],
+        [],
+        [
+            new IrPage(
+                200.0,
+                100.0,
+                [new IrFillRectOp(new IrRect(0.0, 0.0, 200.0, 100.0), 0xFFFFFFFFu)]),
+        ]);
 
     /// <summary>Reads a command line that FS-10 §2 admits.</summary>
     private static ConvertOptions Read(params string[] argv)

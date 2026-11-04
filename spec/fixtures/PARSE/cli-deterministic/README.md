@@ -116,6 +116,13 @@ Row 5's live half — the IR writer, in `tests/Rendlio.Engine.Tests/OutputProtoc
 - `The_write_is_temp_then_rename_and_leaves_no_partial_behind`
 - `An_existing_file_at_the_destination_is_replaced`
 - `A_null_document_is_refused`
+- `A_null_path_is_refused`
+- `A_path_the_output_protocol_cannot_use_is_an_argument_error` — empty, whitespace, and a
+  destination that already carries FS-12 §10.1's temp suffix and would therefore name its own temp
+  file.
+- `The_file_is_byte_identical_under_any_current_culture` — on the bytes the file has, which is the
+  half the serializer's own culture suite cannot see.
+- `A_temp_path_the_protocol_cannot_create_fails_as_a_write_and_leaves_no_document`
 
 Row 6 — `--emit-ir`'s destination:
 
@@ -123,6 +130,12 @@ Row 6 — `--emit-ir`'s destination:
 - `An_emit_ir_path_that_is_a_directory_is_refused`
 - `A_usable_emit_ir_path_is_accepted_and_writes_nothing_in_this_build` — the other half, without
   which an up-front check that refused *every* path would look identical.
+- `The_emit_ir_stream_token_names_a_file_and_not_a_second_stderr` — FS-10 §2 gives this row "path"
+  where `--report`'s says "path or `-`", so `-` is a file name here; the writer is driven through
+  `IrDestination.Write` to prove it.
+- `An_ir_write_failure_is_the_two_types_a_destination_can_raise` — and an FS-08 §7 finding is not
+  one of them: that is an engine bug, exit 5, and reporting it as a bad path would hide it.
+- `A_run_that_asked_for_no_ir_writes_none_and_a_null_destination_is_refused`
 
 Row 7 — an unparseable limit value:
 
@@ -136,6 +149,11 @@ Row 8 — a flag beats its variable, one test per arm:
 - `The_environment_variable_alone_caps_the_run` — exit 4, `W8110`.
 - `A_flag_beats_its_environment_variable` — the same variable plus the flag, exit 3, `W1001` and no
   `W8110`.
+- `The_limits_the_flags_resolved_are_the_ones_the_echo_carries` — the same precedence read off the
+  FS-10 §7.1 echo as a value rather than inferred from two exit codes, and with it the MB→bytes
+  conversion the memory row crosses (`RENDLIO_MAX_MEMORY` counts bytes, `--max-memory` megabytes).
+- `The_timeout_variable_alone_reaches_the_echo` — the control arm for the row above, and the reason
+  it is a precedence assertion rather than "the flag is read at all".
 
 Row 9 — `--report`:
 
@@ -146,11 +164,17 @@ Row 9 — `--report`:
   `ConvertCommand.Publish`'s central rule.
 - `A_refusal_that_swallows_a_requested_report_says_so_on_stderr` — and the clause is absent when no
   destination was asked for.
+- `A_report_the_run_cannot_write_is_exit_3_and_names_the_path` — the destination that passes the
+  up-front check and fails at write time, which is the only way into the FS-10 §4 exit-3 branch the
+  other rows reach past.
 
 Row 10 — FS-10 OPEN-11:
 
 - `A_report_stream_and_log_json_together_are_refused`
 - `A_report_path_with_log_json_is_untouched_by_that_refusal`
+- `A_repeated_report_row_is_refused_with_log_json_wherever_the_stream_sits` — the stated cost of
+  reading every occurrence where the destination is resolved from the last one, pinned in both
+  argument orders.
 
 Row 11 — the presentation flags:
 
