@@ -430,7 +430,7 @@ public sealed class CfDataBarTests
     [Fact]
     public void The_gradient_of_an_up_to_zero_bar_starts_at_its_leading_end()
     {
-        // FS-04 OPEN-30's documented fallback, pinned so that the reading is a decision on record
+        // FS-04 OPEN-31's documented fallback, pinned so that the reading is a decision on record
         // rather than an accident of the loop's direction. §5.9 puts strip 0 "at the axis/leading
         // end" and this branch has neither: it draws no Line, and its bar's lower end is p(v),
         // which does not touch the interior's leading edge. The fallback is the end NEARER that

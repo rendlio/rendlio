@@ -480,7 +480,7 @@ internal static class CfDataBar
     /// value outside the cfvo span legitimately overhangs half the cell. Implemented as written.
     /// <c>M</c> is always positive: <see cref="Bounds"/>' guard leaves <c>barMax &gt; barMin</c>, so
     /// one of the two terms is above zero whatever the signs.</para>
-    /// <para><b><c>automatic</c>'s <c>barMax ≤ 0</c> arm is FS-04 OPEN-30's subject.</b> There the
+    /// <para><b><c>automatic</c>'s <c>barMax ≤ 0</c> arm is FS-04 OPEN-31's subject.</b> There the
     /// bar is <c>[p(v), p(barMax)]</c>: it touches neither an axis nor the leading edge, so §5.9's
     /// "0 at the axis/leading end" names no end of it. The documented fallback implemented here is
     /// the end nearer the leading edge — <c>p(v)</c>, the lower x under LTR — which is the reading
@@ -520,7 +520,7 @@ internal static class CfDataBar
 
             case DataBarAxisPosition.Automatic when plan.BarMax <= 0:
 
-                // "if barMax ≤ 0 → bar = [p(v), p(barMax)]" — no Line. See OPEN-30 above for which
+                // "if barMax ≤ 0 → bar = [p(v), p(barMax)]" — no Line. See OPEN-31 above for which
                 // of these two ends the gradient starts at.
                 return (P(value), P(plan.BarMax), null);
 
