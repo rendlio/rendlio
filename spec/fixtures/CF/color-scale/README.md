@@ -88,7 +88,22 @@ by one 8-bit step on a value landing exactly on a half and on nothing else — t
 inside FS-13's colour tolerance — and the measurement that confirmed §5.8's arithmetic to the channel
 does not separate them: probe §9.2's one half-value, 127.5, rounds to 128 under both. §5.8 gained a
 one-line clarification naming the mode in the same change, flagged for steward review. No probe is
-owed for it.
+owed for the **mode**.
+
+### The rounding *operator* is a separate question, and `A2` is where it is disputed
+
+Not settled here, and this fixture does not claim it is. The same probe's **§10.1** records the one
+Excel reading that separates round-to-nearest from `ceil`: on a 2-colour red → blue scale, `f = 0.25`
+predicts a red channel of **191.25** and Excel gave **192**. `A2` of column `A` is that computation,
+to the channel — the same endpoints, the same fraction — and this fixture pins it at **191**, which
+is what §5.8's `round` gives.
+
+So the value is provisional in a way the rest of the table is not, and it is written down here rather
+than left to be rediscovered from a red test. The reading is filed (FS-04 Open 8's residual paragraph,
+and tracker **RE-711**, whose first item spells out the probe that would settle it: extend
+`spec/fixtures/CF/open-8-color-scale-degenerate` with fractions landing on several `.25`/`.75`
+boundaries across all three channels). If `ceil` wins, this row and `F2`'s unclamped counterpart in
+the comments are the assertions that move.
 
 ## Ground truth
 
@@ -113,7 +128,8 @@ loads it without a repair prompt.
 
 That run answers only whether Excel *loads* these bytes. It is **not** a reading of what Excel paints
 for them — the colours below are FS-04 §5.8's arithmetic, whose own calibration against Excel is
-probe §9.2's.
+probe §9.2's, with the single exception §10.1 records and the rounding section above spells out
+(`A2`).
 
 ## Expectation at this milestone
 

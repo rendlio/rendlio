@@ -241,6 +241,65 @@ public sealed class ColorScaleFixtureTests
         fill.ScaleFill.ShouldBe(Rgba.FromRgb(191, 0, 64));
     }
 
+    [Theory]
+
+    // §6 step 3, over the same nine columns: the colour the claim carries is the colour the cell
+    // composes to. This is the assertion that would have caught §5.8's answer being computed and
+    // then dropped — every per-cell test above reads the claim, and a claim nothing composes is a
+    // colour no cell is painted with.
+    [InlineData("A1")]
+    [InlineData("A3")]
+    [InlineData("B3")]
+    [InlineData("C4")]
+    [InlineData("D3")]
+    [InlineData("E2")]
+    [InlineData("F2")]
+    [InlineData("G2")]
+    [InlineData("H1")]
+    [InlineData("I1")]
+    public void The_composed_cell_takes_the_colour_its_claim_carries(string reference)
+    {
+        CfRunResult run = Run();
+        Rgba scale = run.ScaleFill(reference).ShouldNotBeNull(reference);
+
+        run.ComposedAt(reference).Fill.ShouldBe(scale, customMessage: reference);
+    }
+
+    [Fact]
+    public void The_composed_cell_A2_takes_the_exact_colour_and_keeps_the_base_it_did_not_claim()
+    {
+        // The one cell written out rather than compared against itself: sRGB(191, 0, 64) is §5.8's
+        // answer for A2 and it has to reach the composed format as that number, not merely as
+        // whatever the claim happened to hold. The bold beside it is the dxf's — the scale won
+        // `fill` at priority 1 and the dxf at 20 kept `font.bold`, so composing proves the claim
+        // SET rather than that both agreed.
+        CfCellFormat composed = Run().ComposedAt("A2");
+
+        composed.Fill.ShouldBe(Rgba.FromRgb(191, 0, 64));
+        composed.Bold.ShouldBe(true);
+    }
+
+    [Theory]
+
+    // §5.8 declines a non-numeric cell, so the dxf under it wins `fill` and the composed colour is
+    // the dxf's own. The negative half of the theory above: a composer that painted a scale colour
+    // here would be painting a cell §5.8 did not answer for.
+    //
+    // The colour is opaque BLACK, not the FFEB9C the dxf's markup shows. That dxf states a `solid`
+    // patternFill carrying only a `bgColor`, and FS-01 §6.5's own measured rule for that shape is
+    // that it paints black — the omitted `fgColor` takes §6.7 rule 1's text default and the
+    // background is never substituted for it (Fill.Pattern's remarks; OPEN-7 resolved). Asserted as
+    // the number rather than against the dxf, so this reads as the cross-module fact it is.
+    [InlineData("A6", "an inline string")]
+    [InlineData("A7", "a cached boolean")]
+    [InlineData("A8", "a cached error")]
+    public void A_non_numeric_cell_composes_the_dxfs_fill_and_not_a_scale_colour(
+        string reference,
+        string what)
+    {
+        Run().ComposedAt(reference).Fill.ShouldBe(Rgba.Black, customMessage: what);
+    }
+
     [Fact]
     public void Every_scale_is_reported_rendered_once_and_the_run_raises_no_warning()
     {

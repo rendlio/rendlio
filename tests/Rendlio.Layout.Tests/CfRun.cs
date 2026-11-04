@@ -66,8 +66,8 @@ internal sealed record CfRunResult(
     }
 
     /// <summary>§6 step 3 for one cell: the claims of <see cref="At"/> over the base of <see cref="BaseAt"/>.</summary>
-    internal CfCellFormat ComposedAt(string reference, Rgba? colorScaleFill = null) =>
-        CfComposition.Compose(At(reference), BaseAt(reference), Styles, colorScaleFill);
+    internal CfCellFormat ComposedAt(string reference) =>
+        CfComposition.Compose(At(reference), BaseAt(reference), Styles);
 
     /// <summary>
     /// FS-04 §5.8's interpolated colour for a cell, or <see langword="null"/> when no colour scale
