@@ -461,11 +461,21 @@ public sealed class Fs07OpMappingTests
     }
 
     [Fact]
-    public void An_undefined_fill_rule_cap_or_join_is_refused_rather_than_defaulted()
+    public void An_undefined_fill_rule_is_refused_rather_than_defaulted()
     {
         // FS-08 §7's UndefinedEnumValue, reachable only by a cast from an out-of-range integer —
         // which the JSON reader refuses but a hand-built document can carry. Defaulting it would pick
         // a winding rule the document did not ask for.
+        //
+        // The fill rule is the ONLY one of the three enum mappings this can reach, and the name says
+        // so rather than implying otherwise. PngRasteriser.CapOf and JoinOf have one call site each
+        // and both are handed the compile-time constants EmitterStrokeState.Cap / .Join, so their
+        // Round/Square/Bevel arms and their default: throws are unreachable from any document a test
+        // can build — deliberately, because FS-07 §11 fixes butt and miter for both back-ends. Those
+        // arms exist so that the branch of FS-07 OPEN-5 which honours all six values costs a call
+        // site rather than a new table; making them reachable, and testing them, is OPEN-5's.
+        // What IS covered today is the narrowing decision itself, over all nine cap/join pairs:
+        // Rendlio.Ir.Tests.EmitterStrokeStateTests.Narrows_is_true_for_every_pair_but_the_one_the_state_draws.
         InvalidOperationException fillRule = Assert.Throws<InvalidOperationException>(
             () => Rasterise(new IrFillPathOp(
                 [new IrPathSeg('M', [0.0, 0.0]), new IrPathSeg('L', [10.0, 10.0]), new IrPathSeg('Z', [])],
