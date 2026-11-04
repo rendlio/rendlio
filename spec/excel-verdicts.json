@@ -106,6 +106,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/CF/icon-sets-all/input.xlsx",
+      "sha256": "4f52f3950b78177c54ae6285a2d7cb8e862fefd2004445e29411110281837ceb",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "Observed by tools/fixture-verdicts probe against local desktop Excel over COM, on the build recorded beside this row. Worth having recorded rather than assumed: four of the workbook's @iconSet values are outside the classic ST_IconSetType enumeration (3Triangles, 3Stars and 5Boxes are the x14 extension's; 7Bogus is nobody's) and one rule states a cfvo count its set does not take, so this row is the measurement that Excel loads the package without repairing it. Declared in spec/fixtures/CF/icon-sets-all/README.md § Excel verdict, which also states what the verdict does not claim — that the file loads, not what Excel draws for those five rules. An ordinary workbook otherwise: numbers under iconSet rules, one x14 twin, no dxfs and no theme part.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/CF/open-1-mixed-type-ordering/input.xlsx",
       "sha256": "4504904ee634dcc83446e1b5d6d4ec4e88b12d8bfa6339cbd36f66e2140c2d9b",
       "verdict": "opens",

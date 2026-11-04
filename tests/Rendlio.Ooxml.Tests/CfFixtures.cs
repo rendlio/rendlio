@@ -269,6 +269,7 @@ internal static class CfFixtures
         AboveAverage,
         DxfMerge,
         ColorScale,
+        IconSetsAll,
     ];
 
     /// <summary>The four blocks' labels, in document order — what the write-up's tables key on.</summary>
@@ -317,6 +318,7 @@ internal static class CfFixtures
         AboveAverage => BuildAboveAverage(),
         DxfMerge => BuildDxfMerge(),
         ColorScale => BuildColorScale(),
+        IconSetsAll => BuildIconSetsAll(),
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, "Unknown CF fixture."),
     };
 
@@ -324,43 +326,51 @@ internal static class CfFixtures
         Package(DataBarSheet, DataBarSheetXml(), MinimalStyles());
 
     /// <summary>
+    /// <see cref="Package"/>'s parts, <b>stored</b> rather than deflated — for a fixture whose
+    /// worksheet is large enough that the two runtimes' deflate implementations disagree about it.
+    /// </summary>
+    /// <param name="sheetName">The sheet's name.</param>
+    /// <param name="sheetXml">The worksheet part.</param>
+    /// <param name="stylesXml">The styles part.</param>
+    /// <returns>The container bytes, a function of the content alone.</returns>
+    /// <remarks>
+    /// <see cref="TestPackage.Stored"/> states the measurement: the same 5 782-byte worksheet
+    /// deflates to 1 004 bytes under net10.0 and 1 003 under net8.0, and this assembly
+    /// multi-targets — so <see cref="FixtureRegeneration.The_committed_CF_bytes_are_what_the_generator_produces"/>
+    /// runs under both and no single committed file can satisfy it once a part crosses that size.
+    /// Small parts happen to agree, which is why every other CF fixture is deflated. This one's
+    /// sheet holds twenty-nine blocks and twenty-nine rows and does not, and its exact bytes are
+    /// cited by SHA-256 in <c>spec/excel-verdicts.json</c>, so storing is what keeps the ledger's
+    /// hash a fact about the fixture rather than about the runtime that last packed it.
+    /// </remarks>
+    private static byte[] StoredPackage(string sheetName, string sheetXml, string stylesXml) =>
+        TestPackage.Stored([.. Parts(sheetName, sheetXml, stylesXml)]);
+
+    /// <summary>
     /// The five-part package every CF fixture is: content types, package rels, a workbook naming
     /// one sheet, the workbook's rels, the sheet, and the styles part its <c>@dxfId</c>s address.
     /// </summary>
     private static byte[] Package(string sheetName, string sheetXml, string stylesXml) =>
-        TestPackage.Of(Parts(sheetName, sheetXml, stylesXml));
+        TestPackage.Of([.. Parts(sheetName, sheetXml, stylesXml)]);
 
-    /// <summary>
-    /// The same five parts, <b>stored</b> rather than deflated — see <see cref="TestPackage.Stored"/>.
-    /// </summary>
-    /// <remarks>
-    /// <see cref="DataBarX14"/>'s alone, and its sheet is why: deflate output is a function of the
-    /// runtime that produced it, the two this project multi-targets disagree once a part crosses
-    /// about a kilobyte, and that sheet is several — fourteen blocks, fourteen twins and seventy
-    /// cells. A deflated container would leave
-    /// <c>FixtureRegeneration.The_committed_CF_bytes_are_what_the_generator_produces</c> unable to
-    /// pass under both runtimes at once, and would move the SHA-256
-    /// <c>spec/excel-verdicts.json</c> pins to the packing host. The older CF fixtures stay on
-    /// <see cref="Package"/>: their bytes are already probed, and re-packing them to gain a
-    /// property they have not needed would invalidate every observed verdict in that ledger.
-    /// </remarks>
-    private static byte[] StoredPackage(string sheetName, string sheetXml, string stylesXml) =>
-        TestPackage.Stored(Parts(sheetName, sheetXml, stylesXml));
-
-    private static (string Name, string Content)[] Parts(string sheetName, string sheetXml, string stylesXml) =>
-    [
-        ("[Content_Types].xml", TestPackage.ContentTypes(
-            ("/xl/workbook.xml", TestPackage.WorkbookType),
-            ("/xl/worksheets/sheet1.xml", TestPackage.WorksheetType),
-            ("/xl/styles.xml", StylesContentType))),
-        ("_rels/.rels", TestPackage.Rels(Rel.Office("rId1", "officeDocument", "xl/workbook.xml"))),
-        ("xl/workbook.xml", Workbook(sheetName)),
-        ("xl/_rels/workbook.xml.rels", TestPackage.Rels(
-            Rel.Office("rId1", "worksheet", "worksheets/sheet1.xml"),
-            Rel.Office("rId2", "styles", "styles.xml"))),
-        ("xl/worksheets/sheet1.xml", sheetXml),
-        ("xl/styles.xml", stylesXml),
-    ];
+    /// <summary>Those five parts, in the order they are written.</summary>
+    private static (string Name, string Content)[] Parts(
+        string sheetName,
+        string sheetXml,
+        string stylesXml) =>
+        [
+            ("[Content_Types].xml", TestPackage.ContentTypes(
+                ("/xl/workbook.xml", TestPackage.WorkbookType),
+                ("/xl/worksheets/sheet1.xml", TestPackage.WorksheetType),
+                ("/xl/styles.xml", StylesContentType))),
+            ("_rels/.rels", TestPackage.Rels(Rel.Office("rId1", "officeDocument", "xl/workbook.xml"))),
+            ("xl/workbook.xml", Workbook(sheetName)),
+            ("xl/_rels/workbook.xml.rels", TestPackage.Rels(
+                Rel.Office("rId1", "worksheet", "worksheets/sheet1.xml"),
+                Rel.Office("rId2", "styles", "styles.xml"))),
+            ("xl/worksheets/sheet1.xml", sheetXml),
+            ("xl/styles.xml", stylesXml),
+        ];
 
     // TestPackage.Workbook() hard-codes the sheet name, and these workbooks are opened by hand in
     // Excel — a named sheet is what the probe's screenshots and its `oracle.json` refer to, and
@@ -2438,4 +2448,298 @@ internal static class CfFixtures
         /// </summary>
         internal string? TwinSqref { get; init; }
     }
+
+    /// <summary>
+    /// <see cref="SheetOpen"/> with the two prefixes an <c>extLst</c> carrying FS-04 §1's x14 half
+    /// needs bound. Declared on the root rather than on the <c>ext</c>: a prefix bound where it is
+    /// used would still be legal XML, and declaring both up front is what every producer writes.
+    /// </summary>
+    private static string SheetOpenX14(string dimension) => string.Create(
+        CultureInfo.InvariantCulture,
+        $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="{Main}" xmlns:x14="{X14Namespace}" xmlns:xm="{XmNamespace}"><dimension ref="{dimension}"/><sheetViews><sheetView workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="15"/>""");
+
+    private const string X14Namespace = "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main";
+
+    private const string XmNamespace = "http://schemas.microsoft.com/office/excel/2006/main";
+
+    /// <summary>
+    /// One <c>iconSet</c> rule of <see cref="IconSetsAll"/>: its row, which is also its
+    /// <c>@priority</c>, and everything the element states.
+    /// </summary>
+    /// <param name="Row">The row the rule's block covers, <c>A{Row}:E{Row}</c>.</param>
+    /// <param name="Set">
+    /// <c>@iconSet</c>, or <see langword="null"/> to omit the attribute — FS-04 §1 defaults it to
+    /// <c>3TrafficLights1</c>, and exactly one row here omits it so that default is exercised.
+    /// </param>
+    /// <param name="Thresholds">
+    /// The <c>@val</c> of every cfvo <em>after</em> the first. The first is written for every rule
+    /// as §5.10's <c>percent 0</c> convention, so a rule states <c>Thresholds.Length + 1</c> value
+    /// objects.
+    /// </param>
+    /// <param name="Num">
+    /// Whether the thresholds are written <c>num</c> rather than <c>percent</c>. The two
+    /// <c>@gte</c> rows use <c>num</c> so the boundary they test is a literal the resolution cannot
+    /// move: §4 resolves <c>percent p</c> through <c>min + p/100 × (max − min)</c>, and a test
+    /// whose whole subject is <c>v = t</c> should not also be a test of that arithmetic.
+    /// </param>
+    /// <param name="Gte">Every threshold's <c>@gte</c>; omitted from the markup when it is the default.</param>
+    /// <param name="Reverse"><c>@reverse</c>; omitted when clear, which is §1's default.</param>
+    /// <param name="ShowValue"><c>@showValue</c>, or <see langword="null"/> to omit it (§1 defaults it set).</param>
+    /// <param name="TwinId">
+    /// The <c>x14:id</c> the rule's own <c>extLst</c> states, or <see langword="null"/> for a rule
+    /// with no twin. Exactly one row states one.
+    /// </param>
+    private sealed record IconRule(
+        int Row,
+        string? Set,
+        double[] Thresholds,
+        bool Num = false,
+        bool Gte = true,
+        bool Reverse = false,
+        bool? ShowValue = null,
+        string? TwinId = null);
+
+    /// <summary>
+    /// FS-04 §5.10 — the whole of the section's resolver domain, its threshold walk, its two flags
+    /// and the three rule shapes it declines.
+    /// </summary>
+    internal const string IconSetsAll = "CF/icon-sets-all";
+
+    /// <summary>The sheet name <see cref="IconSetsAll"/> declares.</summary>
+    internal const string IconSetsAllSheet = "Icons";
+
+    /// <summary>
+    /// The <c>@iconSet</c> of <see cref="IconSetsAll"/>'s W2508 row — a name outside every row of
+    /// FS-04 §5.10's table, and outside <c>ST_IconSetType</c> as well.
+    /// </summary>
+    /// <remarks>
+    /// Spelt like a set rather than like a typo (<c>7Bogus</c>, not <c>@@@</c>) on purpose: W2508's
+    /// subject is a name the file could plausibly carry — a set from a later Excel, or a producer's
+    /// own — and a name no schema would ever admit would let a reader believe the code is about
+    /// malformed markup rather than about an unknown member of a known vocabulary.
+    /// </remarks>
+    internal const string UnknownIconSetName = "7Bogus";
+
+    /// <summary>The <c>x14:cfRule/@id</c> of <see cref="IconSetsAll"/>'s custom-icon twin.</summary>
+    internal const string IconCustomTwinId = "{2B7C4E10-51D6-4A9C-9B3E-0F1A6D8C4E52}";
+
+    /// <summary>The <c>@iconSet</c> the custom-icon twin's classic half states, and so renders from.</summary>
+    internal const string IconCustomBuiltInSet = "3Symbols2";
+
+    /// <summary>
+    /// The rules <see cref="IconSetsAll"/> states, in document order. The row number is the
+    /// <c>@priority</c> and the block's only row, so a rule and the cells it answers for are the
+    /// same number throughout — the fixture's README, its assertions and the markup all key on it.
+    /// </summary>
+    /// <remarks>
+    /// <para>Rows 1–20 are FS-04 §5.10's table, every row of it, at three cfvo counts: eight
+    /// three-icon sets, five four-icon, four five-icon, and the three x14 names spelt on a
+    /// <b>classic</b> <c>@iconSet</c> — which §5.10's table admits ("the §5.10 table is the
+    /// resolver domain"), so they resolve and render like any other row. Row 4 omits
+    /// <c>@iconSet</c> altogether, which is the only way §1's <c>3TrafficLights1</c> default is
+    /// exercised anywhere.</para>
+    /// <para>The thresholds are chosen so that <em>every</em> position of every set is reached by
+    /// the five values the row holds: a three-icon set lands 0,0,1,2,2 across them, a four-icon
+    /// 0,1,2,3,3 and a five-icon 0,1,2,3,4. A set whose top or bottom glyph no cell selected would
+    /// leave that position of §5.10's table unasserted.</para>
+    /// <para>Rows 21–29 are one shape each: the <c>@gte</c> boundary set and clear over a value
+    /// equal to a threshold, <c>@reverse</c>, <c>@showValue</c> clear and set, a row of the value
+    /// classes §5.10 gives no icon, the unknown name W2508 refuses, Open 30's count mismatch, and
+    /// the <c>x14:cfIcon</c> twin whose classic half still renders (W2507).</para>
+    /// </remarks>
+    private static readonly IconRule[] IconRules =
+    [
+        new(1, "3Arrows", [33, 67]),
+        new(2, "3ArrowsGray", [33, 67]),
+        new(3, "3Flags", [33, 67]),
+        new(4, null, [33, 67]),
+        new(5, "3TrafficLights2", [33, 67]),
+        new(6, "3Signs", [33, 67]),
+        new(7, "3Symbols", [33, 67]),
+        new(8, "3Symbols2", [33, 67]),
+        new(9, "4Arrows", [25, 50, 75]),
+        new(10, "4ArrowsGray", [25, 50, 75]),
+        new(11, "4RedToBlack", [25, 50, 75]),
+        new(12, "4Rating", [25, 50, 75]),
+        new(13, "4TrafficLights", [25, 50, 75]),
+        new(14, "5Arrows", [20, 40, 60, 80]),
+        new(15, "5ArrowsGray", [20, 40, 60, 80]),
+        new(16, "5Rating", [20, 40, 60, 80]),
+        new(17, "5Quarters", [20, 40, 60, 80]),
+        new(18, "3Triangles", [33, 67]),
+        new(19, "3Stars", [33, 67]),
+        new(20, "5Boxes", [20, 40, 60, 80]),
+        new(21, "3TrafficLights1", [33, 67], Num: true),
+        new(22, "3TrafficLights1", [33, 67], Num: true, Gte: false),
+        new(23, "3Arrows", [33, 67], Reverse: true),
+        new(24, "3Flags", [33, 67], ShowValue: false),
+        new(25, "3Signs", [33, 67], ShowValue: true),
+        new(26, "3Symbols", [33, 67]),
+        new(27, UnknownIconSetName, [33, 67]),
+        new(28, "4Rating", [33, 67]),
+        new(29, IconCustomBuiltInSet, [33, 67], TwinId: IconCustomTwinId),
+    ];
+
+    /// <summary>The five values every row of <see cref="IconSetsAll"/> holds, except three.</summary>
+    /// <remarks>
+    /// One set of values for twenty-six of the twenty-nine rows, so that §4's statistics are the
+    /// same for all of them — <c>min = 0</c>, <c>max = 100</c> — and a <c>percent p</c> threshold
+    /// resolves to <c>p</c>. That is what lets the README tabulate an expected <c>idx</c> per row
+    /// from the thresholds alone.
+    /// </remarks>
+    private static readonly double[] IconValues = [0, 25, 50, 75, 100];
+
+    /// <summary>
+    /// The values the two <c>@gte</c> rows hold: three of <see cref="IconValues"/>, with the two
+    /// thresholds themselves in place of 25 and 75.
+    /// </summary>
+    /// <remarks>
+    /// <c>v = t</c> at both thresholds at once is the whole subject of those two rows, and it is
+    /// the one reading <c>gte</c> changes: set, both cells step up a position; clear, neither does.
+    /// </remarks>
+    private static readonly double[] IconGteValues = [0, 33, 50, 67, 100];
+
+    /// <summary>The row of <see cref="IconSetsAll"/> whose five cells are five value classes.</summary>
+    internal const int IconMixedClassRow = 26;
+
+    /// <summary>
+    /// <see cref="IconSetsAll"/> — FS-04 §5.10's twenty built-in sets, its threshold walk and its
+    /// two flags, beside the three rule shapes the section does not apply.
+    /// </summary>
+    /// <remarks>
+    /// <para>Twenty-nine blocks, one per row, each stating one <c>iconSet</c> rule at a priority
+    /// equal to its row. One rule per cell, so nothing here depends on §3 step 5's one-per-kind
+    /// claiming — that is <see cref="PriorityStop"/>'s subject, and a fixture asserting glyph ids
+    /// should not also be asserting which of two rules produced them.</para>
+    /// <para>No <c>@dxfId</c> anywhere. An <c>iconSet</c> rule claims no facet in FS-04 §6, so a
+    /// dxf on one would be markup nothing reads — and the fixture would then need the
+    /// <c>dxfs</c> record that <c>cf-blocks-parse-refusal.md</c> §4.2 measured desktop Excel
+    /// refusing a package for missing.</para>
+    /// <para>The last row's <c>extLst</c> carries §1's classic twin key, and the sheet's own
+    /// <c>extLst</c> the x14 half: an <c>x14:cfRule</c> holding an <c>x14:cfIcon</c>, which §1's
+    /// read list does not name. That is the whole of what the row is for — the rule keeps
+    /// rendering from its classic <c>@iconSet</c> and the report says so (W2507).</para>
+    /// </remarks>
+    private static byte[] BuildIconSetsAll()
+    {
+        var xml = new StringBuilder();
+        xml.Append(SheetOpenX14(string.Create(CultureInfo.InvariantCulture, $"A1:E{IconRules.Length}")));
+        xml.Append("<sheetData>");
+
+        foreach (IconRule rule in IconRules)
+        {
+            xml.Append(CultureInfo.InvariantCulture, $"""<row r="{rule.Row}">""");
+
+            if (rule.Row == IconMixedClassRow)
+            {
+                // §5.10's "non-numeric cells get no icon", with the two numeric cells that keep the
+                // row's statistics the same as every other row's. The text is spelt as a number on
+                // purpose: a cell a reader sees as 50 still carries no numeric value.
+                xml.Append("""<c r="A26"><v>0</v></c><c r="B26"><v>100</v></c>""");
+                xml.Append("""<c r="C26" t="inlineStr"><is><t>50</t></is></c>""");
+                xml.Append("""<c r="D26" t="b"><v>1</v></c><c r="E26" t="e"><v>#N/A</v></c>""");
+            }
+            else
+            {
+                double[] values = rule.Num ? IconGteValues : IconValues;
+                for (int column = 0; column < values.Length; column++)
+                {
+                    xml.Append(
+                        CultureInfo.InvariantCulture,
+                        $"""<c r="{ColumnName(column + 1)}{rule.Row}"><v>{values[column].ToString("R", CultureInfo.InvariantCulture)}</v></c>""");
+                }
+            }
+
+            xml.Append("</row>");
+        }
+
+        xml.Append("</sheetData>");
+
+        foreach (IconRule rule in IconRules)
+        {
+            xml.Append(
+                CultureInfo.InvariantCulture,
+                $"""<conditionalFormatting sqref="A{rule.Row}:E{rule.Row}"><cfRule type="iconSet" priority="{rule.Row}">{IconSetElement(rule)}{ClassicTwin(rule.TwinId)}</cfRule></conditionalFormatting>""");
+        }
+
+        xml.Append(IconCustomExtensionList());
+        xml.Append("</worksheet>");
+
+        // Stored, not deflated: this sheet is past the size where net8.0's and net10.0's deflate
+        // implementations disagree, and this assembly multi-targets. See StoredPackage.
+        return StoredPackage(IconSetsAllSheet, xml.ToString(), MinimalStyles());
+    }
+
+    /// <summary>One rule's <c>iconSet</c> child: its attributes and its <c>n</c> value objects.</summary>
+    /// <remarks>
+    /// Every attribute that is at its FS-04 §1 default is omitted rather than written out, which is
+    /// what makes the defaults themselves part of what the fixture asserts: <c>@reverse</c> appears
+    /// on one rule, <c>@showValue</c> on two, <c>@gte</c> on the two cfvo sets that clear it, and
+    /// <c>@iconSet</c> on all but one.
+    /// </remarks>
+    private static string IconSetElement(IconRule rule)
+    {
+        // Escaped rather than raw strings throughout: every fragment here ends on a quote
+        // character, which a single-line raw string cannot carry as content — the same reason
+        // RowHeight above is written this way.
+        var xml = new StringBuilder("<iconSet");
+
+        if (rule.Set is string set)
+        {
+            xml.Append(CultureInfo.InvariantCulture, $" iconSet=\"{set}\"");
+        }
+
+        if (rule.ShowValue is bool showValue)
+        {
+            xml.Append(CultureInfo.InvariantCulture, $" showValue=\"{(showValue ? 1 : 0)}\"");
+        }
+
+        if (rule.Reverse)
+        {
+            xml.Append(" reverse=\"1\"");
+        }
+
+        xml.Append('>');
+
+        // §5.10: "the first is by convention `percent 0` and is taken literally". It carries no
+        // @gte, because no walk ever reads it — i == 0 answers true on its own.
+        xml.Append("""<cfvo type="percent" val="0"/>""");
+
+        string type = rule.Num ? "num" : "percent";
+        string gte = rule.Gte ? string.Empty : " gte=\"0\"";
+        foreach (double threshold in rule.Thresholds)
+        {
+            xml.Append(
+                CultureInfo.InvariantCulture,
+                $"<cfvo type=\"{type}\" val=\"{threshold.ToString("R", CultureInfo.InvariantCulture)}\"{gte}/>");
+        }
+
+        return xml.Append("</iconSet>").ToString();
+    }
+
+    /// <summary>The classic half of FS-04 §1's twin key, for the one rule that states one.</summary>
+    private static string ClassicTwin(string? twinId) => twinId is null
+        ? string.Empty
+        : string.Create(
+            CultureInfo.InvariantCulture,
+            $"""<extLst><ext uri="{ConditionalFormattingReader.ClassicTwinIdUri}"><x14:id>{twinId}</x14:id></ext></extLst>""");
+
+    /// <summary>
+    /// The sheet's <c>extLst</c>: FS-04 §1's x14 carrier holding one <c>x14:cfRule</c> whose
+    /// <c>x14:iconSet</c> states a per-position custom icon.
+    /// </summary>
+    /// <remarks>
+    /// <para>The <c>x14:cfIcon</c> is the fixture's subject and the <c>x14:cfvo</c> beside it is
+    /// what makes the element well-formed — <c>CT_ConditionalFormattingIconSet</c> requires its
+    /// value objects before the icons. Neither is on §1's read list, so the twin merges (its id and
+    /// <c>xm:sqref</c> both agree with the classic rule) and then routes its unread content to
+    /// §5.10's W2507 rather than to §4's W2501.</para>
+    /// <para><c>iconId="0"</c> against a different set's name is the shape a real custom list has:
+    /// a position of the classic set replaced by a glyph borrowed from another one. Rendlio renders
+    /// none of it — the classic <c>@iconSet</c> is what draws — and the report says which set it
+    /// used.</para>
+    /// </remarks>
+    private static string IconCustomExtensionList() => string.Create(
+        CultureInfo.InvariantCulture,
+        $"""<extLst><ext uri="{ConditionalFormattingReader.X14ConditionalFormattingUri}"><x14:conditionalFormattings><x14:conditionalFormatting><x14:cfRule type="iconSet" id="{IconCustomTwinId}"><x14:iconSet iconSet="{IconCustomBuiltInSet}"><x14:cfvo type="percent"><xm:f>0</xm:f></x14:cfvo><x14:cfIcon iconSet="3Symbols" iconId="0"/></x14:iconSet></x14:cfRule><xm:sqref>A29:E29</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings></ext></extLst>""");
 }

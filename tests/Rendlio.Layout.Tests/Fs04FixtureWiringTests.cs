@@ -1,4 +1,5 @@
 using System.Globalization;
+using Rendlio.Model;
 using Rendlio.Report;
 
 namespace Rendlio.Layout.Tests;
@@ -53,6 +54,7 @@ public sealed class Fs04FixtureWiringTests
     [InlineData(CfFixtureNames.DataBarAutomaticAxis)]
     [InlineData(CfFixtureNames.NegativeBorderColorAbsent)]
     [InlineData(CfFixtureNames.ColorScale)]
+    [InlineData(CfFixtureNames.IconSetsAll)]
     public void Each_fixture_is_a_directory_with_an_input_and_a_README(string fixture)
     {
         // FS-00 §11's layout. The README is where a fixture's intent and its Excel verdict are
@@ -103,6 +105,8 @@ public sealed class Fs04FixtureWiringTests
     [InlineData(Features.F_CF_DataBar, CfFixtureNames.DataBarAutomaticAxis)]
     [InlineData(Features.F_CF_DataBar, CfFixtureNames.NegativeBorderColorAbsent)]
     [InlineData(Features.F_CF_ColorScale, CfFixtureNames.ColorScale)]
+    [InlineData(Features.F_CF_IconSet, CfFixtureNames.IconSetsAll)]
+    [InlineData(Features.F_CF_IconCustom, CfFixtureNames.IconSetsAll)]
     public void The_registry_entry_that_owns_a_fixture_lists_it(string featureId, string fixture)
     {
         // REG006 only asks that *some* entry list a fixture, so a fixture attached to the wrong
@@ -137,6 +141,7 @@ public sealed class Fs04FixtureWiringTests
     [InlineData(CfFixtureNames.DataBarAutomaticAxis)]
     [InlineData(CfFixtureNames.NegativeBorderColorAbsent)]
     [InlineData(CfFixtureNames.ColorScale)]
+    [InlineData(CfFixtureNames.IconSetsAll)]
 
     // FS-04 §8's three, which have no `input.xlsx` to check above and no ledger row below — a
     // generated fixture's `gen.json` is the fixture — but owe the table a row like every other.
@@ -597,6 +602,15 @@ public sealed class Fs04FixtureWiringTests
         ];
 
         ids.ShouldBeUnique();
+
+        // The same shape every replay: two fronts append "the next number" to the table, both
+        // raise this count to it, and git merges the two edits with no conflict at all — leaving
+        // the merged table one row longer than the count asserts. It happened first against a
+        // table of 24, and again here: the colour-scale front of §5.8 and this one both wrote a
+        // row 30 and both raised this count to 30, over a table of 31. That is the failure this
+        // assertion exists for, caught at the replay rather than in review — and it is why the
+        // count is stated here and the rows themselves are found by their own text everywhere
+        // else in this class.
         ids.Length.ShouldBe(31);
     }
 
@@ -738,6 +752,61 @@ public sealed class Fs04FixtureWiringTests
             .ShouldBe(inFs, "the fixture README heads its exit-code section with the row");
         CitedNumber(readme, "**Open ")
             .ShouldBe(inFs, "the fixture README names the row this run's exit code waits on");
+    }
+
+    [Fact]
+    public void FS_04s_open_decision_for_a_cfvo_count_its_set_does_not_take_records_it()
+    {
+        // §5.10 requires n cfvos for n icons and says nothing about a rule stating a different
+        // number, which leaves its `idx` walk with an index it can neither bound nor dereference.
+        // CfIconSelection.Refusal implements the documented fallback — the rule is not applied — and
+        // this row is what says so out loud; a row that quietly disappeared would leave the module
+        // declining a rule with no question attached to it. The absence of a warning code is pinned
+        // as hard as the refusal, because inventing a W25xx is the thing the fallback is avoiding.
+        //
+        // Found by a marker its own text carries rather than by its number, for the reason §5.2's
+        // row gives: ids are picked by appending "the next number", so a sibling reaching `main`
+        // first renumbers this one and every assertion addressing it by id would then read whichever
+        // row took the old id.
+        string row = OpenRow(OpenRowNumberNaming(nameof(CfIconSelectionTests)));
+
+        row.ShouldContain("not applied", Case.Sensitive);
+        row.ShouldContain("No warning code", Case.Sensitive);
+        row.ShouldContain("F-CF-icon-set", Case.Sensitive);
+        row.ShouldContain(CfFixtureNames.IconSetsAll, Case.Sensitive);
+    }
+
+    [Fact]
+    public void The_cfvo_count_rows_number_is_the_one_every_document_citing_it_prints()
+    {
+        // The row above pins the row; this pins its aftermath, which is the half a renumber misses.
+        // Four documents carry the number and one of them is a string an operator reads at runtime,
+        // so a citation left behind sends them to somebody else's open question with the whole suite
+        // green. Every number is read out of the thing that prints it, so a renumber that moves all
+        // four passes and a half-finished one reddens.
+        int inSection = CitedNumber(LayoutRepoPaths.Doc(Fs04), "That is **Open ");
+        int inFixtureTable = CitedNumber(LayoutRepoPaths.Doc(Fs04), "the count mismatch of Open ");
+        int inReadme = CitedNumber(
+            File.ReadAllText(Path.Combine(LayoutRepoPaths.Fixture(CfFixtureNames.IconSetsAll), "README.md")),
+            "**FS-04 Open ");
+
+        // The report detail, built rather than transcribed: this is the sentence an operator meets
+        // when a workbook carries the shape, and it is the one citation no document census reaches.
+        int inReport = CitedNumber(CountMismatchDetail(), "(FS-04 §5.10, OPEN-");
+
+        inFixtureTable.ShouldBe(inSection, "FS-04's Fixtures table cites the row §5.10 raises");
+        inReadme.ShouldBe(inSection, "the fixture README's row 28 cites the row its rule carries");
+        inReport.ShouldBe(inSection, "the report detail is where a reader meets the row at runtime");
+        OpenRow(inSection).ShouldContain(nameof(CfIconSelectionTests), Case.Sensitive);
+    }
+
+    /// <summary>The FS-09 §3 detail §5.10's count mismatch reports, as the engine builds it.</summary>
+    private static string CountMismatchDetail()
+    {
+        Cfvo cfvo = new(CfvoType.Percent, 0, Gte: true);
+        IconSetSpec threeAgainstFour = new("4Rating", [cfvo, cfvo, cfvo], ShowValue: true, Reverse: false);
+
+        return CfIconSelection.Refusal(threeAgainstFour).ShouldNotBeNull().Detail;
     }
 
     [Fact]

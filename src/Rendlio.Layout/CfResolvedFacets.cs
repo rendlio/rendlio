@@ -1,3 +1,4 @@
+using Rendlio.Ir;
 using Rendlio.Model;
 
 namespace Rendlio.Layout;
@@ -48,18 +49,90 @@ public sealed record CfDataBarPlan(
     double BarMax);
 
 /// <summary>
-/// The icon one cell renders, with no geometry in it (FS-04 §5.10, FS-03 §12 layer 6).
+/// The icon one cell renders (FS-04 §5.10, FS-03 §12 layer 6): which glyph, and the constants
+/// §5.10 places it by.
 /// </summary>
 /// <param name="Rule">The <c>iconSet</c> rule that won the cell (§3 step 5).</param>
 /// <param name="Icons">The set as the file states it — <c>@iconSet</c>, its cfvos, and the flags.</param>
 /// <param name="Value">The cell's cached numeric value — §5.10's <c>v</c>.</param>
+/// <param name="Index">
+/// §5.10's <c>idx</c>: the position the threshold walk selected, in <c>[0, n−1]</c> and counted
+/// lowest → highest. <b>Before <c>@reverse</c></b>, which §5.10 applies to the glyph lookup and
+/// not to the thresholds — so this is the cell's standing among the rule's bands whichever way the
+/// icons were ordered, and <see cref="IconId"/> is what gets drawn.
+/// </param>
+/// <param name="IconId">
+/// The glyph, as an id of FS-04 §5.10's table and of <c>spec/icons/cf-icons.json</c> — the set's
+/// <see cref="Index"/>th icon, or its <c>n−1−idx</c>th when the rule states <c>@reverse</c>.
+/// </param>
 /// <remarks>
-/// §5.10's threshold walk, <c>@reverse</c>, the glyph id it selects out of
-/// <c>spec/icons/cf-icons.json</c> and W2508/W2507 belong to the §5.10 child and land as further
-/// members here; the icon square's side and inset are FS-03 geometry. This front produces the slot
-/// and §3 step 5's two facts.
+/// <para><b>What to paint, and how big — but not where.</b> FS-03 owns the cell rectangle (FS-00
+/// §6, FS-03 §9), so the box is a function of it rather than a value here: call
+/// <see cref="BoxIn"/> with the cell's rect and its resolved <c>@vertical</c>. The three constants
+/// below are on the plan because §5.10 states them for the glyph, and the paint site holds the
+/// plan — reading them off a second table is how one of them comes to move in only one place.</para>
+/// <para><b>W2508 and Open 30's count mismatch never reach here.</b> Both are facts about the rule,
+/// settled when the sheet's rules are collected, and both leave it not applied — so a plan exists
+/// only for a rule §5.10 does apply. W2507's <c>x14:cfIcon</c> is the opposite case and does reach
+/// here: FS-04 §1's twin merge reports it and the rule renders from its built-in <c>@iconSet</c>
+/// unchanged, which is why nothing on this record marks it.</para>
 /// </remarks>
-public sealed record CfIconPlan(CfRule Rule, IconSetSpec Icons, double Value);
+public sealed record CfIconPlan(
+    CfRule Rule,
+    IconSetSpec Icons,
+    double Value,
+    int Index,
+    string IconId)
+{
+    /// <summary>
+    /// FS-04 §5.10's icon box width in points, <b>12 pt</b> — it does not clamp, so a row too short
+    /// for the glyph compresses it vertically rather than narrowing it.
+    /// </summary>
+    internal static double BoxWidthPt => CfIconBox.SidePt;
+
+    /// <summary>FS-04 §5.10's leading inset in points, <b>0.9 pt</b> from the cell's leading edge.</summary>
+    internal static double LeadingInsetPt => CfIconBox.LeadingInsetPt;
+
+    /// <summary>
+    /// How far FS-04 §5.10 shifts <b>left-aligned</b> cell text right in points when an icon shares
+    /// the cell — the box width plus 1.5 pt. Centre and right alignment are unchanged, and a cell
+    /// whose rule clears <c>@showValue</c> has no text to shift
+    /// (<see cref="CfResolvedFacets.SuppressTextOps"/>).
+    /// </summary>
+    /// <remarks>
+    /// That 1.5 pt gap is the one constant of §5.10's rendering paragraph the Open 7 probe did not
+    /// measure — it suppressed the value in every cell — so it is the section's documented fallback
+    /// under <b>Open 18</b> rather than a reading.
+    /// </remarks>
+    internal static double TextShiftPt => CfIconBox.TextShiftPt;
+
+    /// <summary>Where this glyph is drawn in a cell of a given rectangle and vertical alignment.</summary>
+    /// <param name="cell">The cell's rectangle in points, top-left origin.</param>
+    /// <param name="vertical">The cell's resolved <c>alignment/@vertical</c>.</param>
+    /// <returns>The box, which §5.10 draws unclipped and which may overhang a short cell.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="cell"/> has a non-finite corner or a negative or non-finite side, or
+    /// <paramref name="vertical"/> is not one of FS-01 §6.8's five values.
+    /// </exception>
+    internal static IrRect BoxIn(IrRect cell, VerticalAlignment vertical) => CfIconBox.Of(cell, vertical);
+
+    /// <summary>The fill ops that draw this plan's glyph in a cell, in paint order.</summary>
+    /// <param name="cell">The cell's rectangle in points, top-left origin.</param>
+    /// <param name="vertical">The cell's resolved <c>alignment/@vertical</c>.</param>
+    /// <returns>One <see cref="IrFillPathOp"/> per layer of the glyph.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="cell"/> has a non-finite corner or a negative or non-finite side, or
+    /// <paramref name="vertical"/> is not one of FS-01 §6.8's five values.
+    /// </exception>
+    /// <remarks>
+    /// The one call FS-03 §12's layer 6 needs: <see cref="BoxIn"/> composed with the asset's own
+    /// placement of the glyph in it. Both halves stay reachable on their own because the box is
+    /// also what FS-03's text placement measures its shift against, and a paint site that wanted
+    /// the ops would otherwise have to spell the composition itself.
+    /// </remarks>
+    internal IReadOnlyList<IrFillPathOp> FillOps(IrRect cell, VerticalAlignment vertical) =>
+        CfIconSelection.Glyph(IconId).ToFillPathOps(BoxIn(cell, vertical));
+}
 
 /// <summary>
 /// Everything conditional formatting decides about one cell (FS-04 §7's <c>EmitResolved</c>) —

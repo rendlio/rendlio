@@ -21,7 +21,12 @@ namespace Rendlio.Layout.Tests;
 /// </summary>
 public sealed class CfIconContactSheetTests
 {
-    /// <summary>FS-04 §5.10's icon side: <c>min(12 pt, cellHeight − 1.5 pt)</c>, at its cap.</summary>
+    /// <summary>
+    /// FS-04 §5.10's icon side, at its cap: the box is 12 pt wide outright and
+    /// <c>min(12 pt, cellHeight − 0.72 pt)</c> tall, so 12 pt square is what a row of ordinary
+    /// height draws. <see cref="CfIconBox.SidePt"/> is the engine's copy; this one is the sheet's,
+    /// which is a page of HTML and not a converted workbook.
+    /// </summary>
     private const double IconSidePt = 12.0;
 
     /// <summary>FS-00 §6's pixel conversion, inverted: 1 pt = 1/0.75 px at 96 dpi.</summary>
