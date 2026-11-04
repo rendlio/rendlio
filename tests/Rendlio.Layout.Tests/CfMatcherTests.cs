@@ -334,7 +334,15 @@ public sealed class CfMatcherTests
 
     /// <summary>The same, for a rule no §5 section needs collector-side precomputation for.</summary>
     private static bool Match(CfRule rule, CellValue value) =>
-        Match(new CfCompiledRule(rule, Dxf: null, Duplicates: null, Refused: false, NoStatistics()), value);
+        Match(
+            new CfCompiledRule(
+                rule,
+                Dxf: null,
+                Duplicates: null,
+                Refused: false,
+                NoStatistics(),
+                Scale: null),
+            value);
 
     /// <summary>
     /// The §7 slot for a rule handed straight to the matcher. No section exercised here reads a
@@ -388,7 +396,8 @@ public sealed class CfMatcherTests
             Dxf: null,
             duplicates,
             Refused: false,
-            NoStatistics());
+            NoStatistics(),
+            Scale: null);
 
     private static CfRule Rule(CfRuleType type) => new(
         Priority: 1,

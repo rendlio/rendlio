@@ -164,12 +164,20 @@ public sealed class PriorityStopFixtureTests
         // §6: "a matched colorScale claims the fill facet at its rule's priority". The claim
         // carries no dxf, because §5.8's interpolation is where its colour comes from — and the
         // rule below it, whose dxf defines `fill` as well as `font.bold`, is left with the bold.
+        //
+        // B2 holds 5 over a min/max scale on B1:B4, whose numbers are 0, 5 and 10 — so f = 0.5
+        // between #F8696B and #63BE7B: R 248 + (99−248)/2 = 173.5 → 174, G 105 + (190−105)/2 =
+        // 147.5 → 148, B 107 + (123−107)/2 = 115. The colour is asserted here as well as in
+        // `ColorScaleFixtureTests` because this is the fixture where a colour scale competes with
+        // a dxf for the facet, and a claim that won the facet while carrying the wrong colour
+        // would pass every other assertion in this file.
         CfResolvedFacets resolved = Run().At("B2");
 
         CfFacetClaim fill = resolved.Claim(CfFacet.Fill).ShouldNotBeNull();
         fill.Priority.ShouldBe(11);
         fill.Rule.Type.ShouldBe(CfRuleType.ColorScale);
         fill.Dxf.ShouldBeNull();
+        fill.ScaleFill.ShouldBe(Rgba.FromRgb(174, 148, 115));
 
         resolved.Claims.Select(static claim => (claim.Facet, claim.Priority))
             .ShouldBe([(CfFacet.Fill, 11), (CfFacet.FontBold, 14)]);

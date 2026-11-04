@@ -134,7 +134,7 @@ features:
   - { id: F-CF-blanks,       area: CF, title: "containsBlanks/notContainsBlanks",                   milestone: M1, fs: FS-04, fixtures: [CF/blanks-errors, CF/cap-rules, CF/cap-stats-domain, CF/cap-evaluations] }
   - { id: F-CF-cellis,       area: CF, title: "cellIs rules, literal/cell-ref operands",            milestone: M1, fs: FS-04, fixtures: [CF/cellis-operators, CF/cellis-cellref, CF/cellis-mixed-types, CF/open-1-mixed-type-ordering, CF/open-2-reversed-between] }
   - { id: F-CF-cellis-expr,  area: CF, title: "cellIs with computed operands (recalc)",             milestone: M4, fs: FS-04, fixtures: [CF/cellis-operators] }
-  - { id: F-CF-color-scale,  area: CF, title: "2-/3-colour scales",                                 milestone: M1, fs: FS-04, fixtures: [CF/open-8-color-scale-degenerate] }
+  - { id: F-CF-color-scale,  area: CF, title: "2-/3-colour scales",                                 milestone: M1, fs: FS-04, fixtures: [CF/open-8-color-scale-degenerate, CF/color-scale] }
   - { id: F-CF-data-bar,     area: CF, title: "data bars incl. x14 attributes",                     milestone: M1, fs: FS-04, fixtures: [CF/data-bar-classic, CF/data-bar-classic-defaults, CF/open-6-data-bar-automatic-axis, CF/open-11-negative-border-color-absent] }
   - { id: F-CF-dup-unique,   area: CF, title: "duplicateValues/uniqueValues",                       milestone: M1, fs: FS-04, fixtures: [CF/open-4-duplicate-keying, CF/dup-unique] }
   - { id: F-CF-dxf,          area: CF, title: "dxf facet composition",                              milestone: M1, fs: FS-04, fixtures: [CF/priority-stop, CF/dxf-merge] }

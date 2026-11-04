@@ -141,6 +141,15 @@ internal static class CfFixtureNames
     internal const string AboveAverageSheet = "Averages";
 
     /// <summary>
+    /// FS-04 §5.8 — 2- and 3-colour scales over all six <c>cfvo</c> types, the monotone clamp in
+    /// both directions, the degenerate all-equal domain, and the classes that take no fill.
+    /// </summary>
+    internal const string ColorScale = "CF/color-scale";
+
+    /// <summary>The sheet <see cref="ColorScale"/> declares.</summary>
+    internal const string ColorScaleSheet = "Scale";
+
+    /// <summary>
     /// FS-04 §5.7's <b>R</b> for <see cref="TimePeriod"/>: <b>2024-01-17</b>, a Wednesday.
     /// </summary>
     /// <remarks>
@@ -183,5 +192,6 @@ internal static class CfFixtureNames
         Top10Variants,
         AboveAverage,
         DxfMerge,
+        ColorScale,
     ];
 }

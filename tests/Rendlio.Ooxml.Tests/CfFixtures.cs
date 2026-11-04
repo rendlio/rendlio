@@ -176,6 +176,15 @@ internal static class CfFixtures
     internal const string DxfMergeSheet = "Dxf";
 
     /// <summary>
+    /// FS-04 §5.8 — 2- and 3-colour scales over all six <c>cfvo</c> types, the monotone clamp in
+    /// both directions, the degenerate all-equal domain, and the value classes that take no fill.
+    /// </summary>
+    internal const string ColorScale = "CF/color-scale";
+
+    /// <summary>The sheet name <see cref="ColorScale"/> declares.</summary>
+    internal const string ColorScaleSheet = "Scale";
+
+    /// <summary>
     /// The fill every one of the four rules states, as an ARGB <c>@rgb</c>. Pure blue is picked so
     /// the three colours the probe has to tell apart are unmistakable in a PDF content stream:
     /// the fill is <c>0 0 1 rg</c>, FS-04 §5.9's negative-bar fallback sRGB(255,0,0) is
@@ -247,6 +256,7 @@ internal static class CfFixtures
         Top10Variants,
         AboveAverage,
         DxfMerge,
+        ColorScale,
     ];
 
     /// <summary>The four blocks' labels, in document order — what the write-up's tables key on.</summary>
@@ -293,6 +303,7 @@ internal static class CfFixtures
         Top10Variants => BuildTop10Variants(),
         AboveAverage => BuildAboveAverage(),
         DxfMerge => BuildDxfMerge(),
+        ColorScale => BuildColorScale(),
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, "Unknown CF fixture."),
     };
 
@@ -1674,6 +1685,187 @@ internal static class CfFixtures
 
     /// <summary>The range holding no number at all, where §4's mean is undefined too.</summary>
     internal const string AboveAverageEmptySqref = "D1:D2";
+
+    /// <summary>The <c>c0</c> of every scale in <see cref="ColorScale"/> — sRGB(255, 0, 0).</summary>
+    /// <remarks>
+    /// Pure single-channel primaries, so each of FS-04 §5.8's three per-channel interpolations is
+    /// legible on its own in an expected value: a red→blue lerp moves R and B and holds G at zero,
+    /// and a channel wired to its neighbour is a wrong number rather than a plausible one.
+    /// </remarks>
+    private const string ScaleLowArgb = "FFFF0000";
+
+    /// <summary>The mid colour of every 3-colour scale in <see cref="ColorScale"/> — sRGB(0, 255, 0).</summary>
+    private const string ScaleMidArgb = "FF00FF00";
+
+    /// <summary>The <c>c(m−1)</c> of every scale in <see cref="ColorScale"/> — sRGB(0, 0, 255).</summary>
+    private const string ScaleHighArgb = "FF0000FF";
+
+    /// <summary>Column E's <c>c0</c> — sRGB(0, 0, 0).</summary>
+    private const string RoundingLowArgb = "FF000000";
+
+    /// <summary>
+    /// Column E's <c>c1</c> — sRGB(253, 249, 255), the midpoint-rounding discriminator.
+    /// </summary>
+    /// <remarks>
+    /// Against a black <c>c0</c> at <c>f = 0.5</c> the three channels land on 126.5, 124.5 and
+    /// 127.5. The first two round to 127 and 125 half-away-from-zero and to 126 and 124
+    /// half-to-even — .NET's <see cref="MidpointRounding"/> default, and therefore the mode a
+    /// missing argument would silently pick. The third rounds to 128 under both and is the control
+    /// that keeps the other two from reading as an arithmetic error. Everything else about the
+    /// colour is arbitrary.
+    /// </remarks>
+    private const string RoundingHighArgb = "FFFDF9FF";
+
+    /// <summary>
+    /// <see cref="ColorScale"/> — FS-04 §5.8: nine colour scales, one per column, and a dxf rule
+    /// under the first of them.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>One scale per column, none carrying <c>stopIfTrue</c>, priorities in column
+    /// order.</b> Each rule's <c>@sqref</c> is its own column, so a rule's §4 statistics are that
+    /// column's values and a threshold read off the wrong domain is a wrong colour rather than a
+    /// coincidence. §3.4 ignores <c>stopIfTrue</c> on a colour scale anyway, and stating it
+    /// nowhere keeps that a separate fixture's subject (<see cref="PriorityStop"/>).</para>
+    /// <para><b>The six cfvo types of §4, spread so each is the only new thing in its column.</b>
+    /// A and H take <c>min</c>/<c>max</c>; B, F and G <c>num</c>; C and I <c>percentile</c>; D
+    /// <c>percent</c>; E a <c>formula</c> whose <c>@val</c> is a bare numeric literal, which §4
+    /// resolves to that number and which is the only cfvo type reachable without either statistics
+    /// or a plain <c>@val</c>.</para>
+    /// <para><b>The clamp, in both directions, on <c>num</c> thresholds.</b> F states its mid
+    /// (80) <em>above</em> its max (40) and G states its mid (5) <em>below</em> its min (20);
+    /// §5.8's <c>t_i = clamp(t_i, t_{i−1}, t_{m−1})</c> pulls each onto an end, and both columns
+    /// carry a value in the interval whose colour differs from the unclamped reading. Literal
+    /// thresholds rather than resolved ones on purpose: a clamp asserted through <c>min</c>/
+    /// <c>max</c> would be asserting §4 as well.</para>
+    /// <para><b>H and I are the degenerate domain</b> — every value equal, so every threshold
+    /// collapses onto one and both of §5.8 step 1's tests hold. FS-04 Open 8 measured the answer
+    /// (the <em>maximum</em> colour) for 2- and 3-colour scales alike, which is why there are two
+    /// of them.</para>
+    /// <para><b>Column A carries the four value classes and a competing dxf.</b> A6–A9 are text, a
+    /// boolean, an error and an absent cell; the rule at priority 20 claims <c>font.bold</c> and
+    /// <c>fill</c> over the whole column. So §5.8's "only numeric cells receive a fill" is visible
+    /// as a difference rather than as an absence: on A1–A5 the scale takes <c>fill</c> and the dxf
+    /// is left with the bold, and on A6–A8 the dxf takes both. A9 is blank, which
+    /// <c>notContainsBlanks</c> does not match either, so it ends with no claim at all.</para>
+    /// </remarks>
+    private static byte[] BuildColorScale()
+    {
+        var xml = new StringBuilder();
+        xml.Append(SheetOpen("A1:I8"));
+        xml.Append("<sheetData>");
+        xml.Append(
+            """<row r="1"><c r="A1"><v>0</v></c><c r="B1"><v>0</v></c><c r="C1"><v>0</v></c><c r="D1"><v>20</v></c><c r="E1"><v>0</v></c><c r="F1"><v>0</v></c><c r="G1"><v>20</v></c><c r="H1"><v>7</v></c><c r="I1"><v>7</v></c></row>""");
+        xml.Append(
+            """<row r="2"><c r="A2"><v>25</v></c><c r="B2"><v>20</v></c><c r="C2"><v>10</v></c><c r="D2"><v>30</v></c><c r="E2"><v>1</v></c><c r="F2"><v>20</v></c><c r="G2"><v>40</v></c><c r="H2"><v>7</v></c><c r="I2"><v>7</v></c></row>""");
+        xml.Append(
+            """<row r="3"><c r="A3"><v>50</v></c><c r="B3"><v>40</v></c><c r="C3"><v>20</v></c><c r="D3"><v>40</v></c><c r="E3"><v>2</v></c><c r="F3"><v>40</v></c><c r="G3"><v>60</v></c><c r="H3"><v>7</v></c><c r="I3"><v>7</v></c></row>""");
+        xml.Append(
+            """<row r="4"><c r="A4"><v>75</v></c><c r="B4"><v>60</v></c><c r="C4"><v>30</v></c><c r="D4"><v>50</v></c><c r="F4"><v>60</v></c></row>""");
+        xml.Append(
+            """<row r="5"><c r="A5"><v>100</v></c><c r="B5"><v>80</v></c><c r="C5"><v>100</v></c><c r="D5"><v>60</v></c></row>""");
+
+        // §5.8's three non-numeric classes, and row 9 — absent altogether — is the fourth. None of
+        // them is counted by §4 either, so column A's min and max stay 0 and 100.
+        xml.Append("""<row r="6"><c r="A6" t="inlineStr"><is><t>x</t></is></c></row>""");
+        xml.Append("""<row r="7"><c r="A7" t="b"><v>1</v></c></row>""");
+        xml.Append("""<row r="8"><c r="A8" t="e"><v>#DIV/0!</v></c></row>""");
+        xml.Append("</sheetData>");
+
+        // A — 2-colour, min/max. The sqref reaches row 9, which no cell states.
+        xml.Append(ScaleBlock(
+            "A1:A9",
+            1,
+            """<cfvo type="min"/><cfvo type="max"/>""",
+            [ScaleLowArgb, ScaleHighArgb]));
+
+        // B — 2-colour, num/num: thresholds the data does not reach at either end, so step 1's two
+        // tests answer four of the five cells.
+        xml.Append(ScaleBlock(
+            "B1:B5",
+            2,
+            """<cfvo type="num" val="20"/><cfvo type="num" val="60"/>""",
+            [ScaleLowArgb, ScaleHighArgb]));
+
+        // C — 3-colour, min / percentile 50 / max. Excel's writer states the mid explicitly, which
+        // is what §5.8's "mid default percentile 50" describes, so the cfvo is written out.
+        xml.Append(ScaleBlock(
+            "C1:C5",
+            3,
+            """<cfvo type="min"/><cfvo type="percentile" val="50"/><cfvo type="max"/>""",
+            [ScaleLowArgb, ScaleMidArgb, ScaleHighArgb]));
+
+        // D — 3-colour, percent. The column's min is 20, not 0, so `percent 0` resolving to the
+        // minimum rather than to zero is what its first cell shows.
+        xml.Append(ScaleBlock(
+            "D1:D5",
+            4,
+            """<cfvo type="percent" val="0"/><cfvo type="percent" val="25"/><cfvo type="percent" val="100"/>""",
+            [ScaleLowArgb, ScaleMidArgb, ScaleHighArgb]));
+
+        // E — 2-colour, formula-literal / num, over the rounding discriminator's colours.
+        xml.Append(ScaleBlock(
+            "E1:E3",
+            5,
+            """<cfvo type="formula" val="0"/><cfvo type="num" val="2"/>""",
+            [RoundingLowArgb, RoundingHighArgb]));
+
+        // F — 3-colour whose mid is above its max: the clamp pulls 80 down onto 40.
+        xml.Append(ScaleBlock(
+            "F1:F4",
+            6,
+            """<cfvo type="num" val="0"/><cfvo type="num" val="80"/><cfvo type="num" val="40"/>""",
+            [ScaleLowArgb, ScaleMidArgb, ScaleHighArgb]));
+
+        // G — 3-colour whose mid is below its min: the clamp pushes 5 up onto 20.
+        xml.Append(ScaleBlock(
+            "G1:G3",
+            7,
+            """<cfvo type="num" val="20"/><cfvo type="num" val="5"/><cfvo type="num" val="60"/>""",
+            [ScaleLowArgb, ScaleMidArgb, ScaleHighArgb]));
+
+        // H and I — the degenerate domain, both arities (FS-04 Open 8).
+        xml.Append(ScaleBlock(
+            "H1:H3",
+            8,
+            """<cfvo type="min"/><cfvo type="max"/>""",
+            [ScaleLowArgb, ScaleHighArgb]));
+        xml.Append(ScaleBlock(
+            "I1:I3",
+            9,
+            """<cfvo type="min"/><cfvo type="percentile" val="50"/><cfvo type="max"/>""",
+            [ScaleLowArgb, ScaleMidArgb, ScaleHighArgb]));
+
+        // The dxf that competes with column A's scale for §6's one `fill` facet. Priority 20, so
+        // the scale claims first and this rule is left with the bold on every numeric cell.
+        xml.Append("""<conditionalFormatting sqref="A1:A9">""");
+        xml.Append("""<cfRule type="notContainsBlanks" dxfId="0" priority="20"/>""");
+        xml.Append("</conditionalFormatting>");
+
+        xml.Append("</worksheet>");
+        return Package(ColorScaleSheet, xml.ToString(), MinimalStyles(FacetDxfs));
+    }
+
+    /// <summary>One <c>conditionalFormatting</c> block holding a single <c>colorScale</c> rule.</summary>
+    /// <param name="sqref">The block's range.</param>
+    /// <param name="priority">The rule's <c>@priority</c>.</param>
+    /// <param name="valueObjects">The <c>cfvo</c> children, in document order.</param>
+    /// <param name="colors">The <c>@rgb</c> of each <c>color</c> child, in document order.</param>
+    /// <returns>The markup.</returns>
+    /// <remarks>
+    /// <c>CT_ColorScale</c>'s sequence is every <c>cfvo</c> then every <c>color</c> — not pairs —
+    /// which is what makes §5.8's "cfvos in XML order" and its equal-count colours two lists rather
+    /// than one, and what a desktop Excel schema check enforces.
+    /// </remarks>
+    private static string ScaleBlock(string sqref, int priority, string valueObjects, string[] colors)
+    {
+        string stops = string.Concat(colors.Select(static rgb => string.Create(
+            CultureInfo.InvariantCulture,
+            $"""<color rgb="{rgb}"/>""")));
+
+        return string.Create(
+            CultureInfo.InvariantCulture,
+            $"""<conditionalFormatting sqref="{sqref}"><cfRule type="colorScale" priority="{priority}"><colorScale>{valueObjects}{stops}</colorScale></cfRule></conditionalFormatting>""");
+    }
 
     /// <summary>One row holding a single numeric cell in column A.</summary>
     private static string NumberRow(int row, double value) => string.Create(

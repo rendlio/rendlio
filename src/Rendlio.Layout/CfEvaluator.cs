@@ -262,10 +262,24 @@ public sealed class CfEvaluator
                 // same facet a dxf's <fill> claims, so the two compete and "one colour-scale fill
                 // per cell" falls out of the claim set rather than needing a slot of its own. The
                 // colour is §5.8's interpolation, which is why the claim carries no dxf.
+                //
+                // A rule whose ramp will not build claims nothing: §5.8 states no colour for a
+                // cfvo/colour count outside 2-3 (OPEN-26, already reported unsupported) and §4
+                // resolves no threshold over a domain holding no number. Claiming the facet with
+                // no colour would suppress a well-formed scale underneath it and leave the cell
+                // with no fill to show for it.
+                //
+                // The claimed-set test is first because forcing the ramp forces §4's walk of the
+                // rule's domain: a cell whose `fill` is already claimed — by an earlier scale (§3
+                // step 5) or by an earlier dxf (§6 step 2) — is one whose colour this rule's ramp
+                // would compute and then discard, and §8 admits 65 536 rules to do that once each.
+                // It changes no answer, only the work: Claim drops the same claim either way.
                 case CfRuleType.ColorScale:
-                    if (rule.ColorScale is not null)
+                    if ((claimed is null || !claimed.Contains(CfFacet.Fill))
+                        && CfMatcher.AsNumber(value) is double scaled
+                        && compiled.Scale?.Value is CfColorScaleRamp ramp)
                     {
-                        Claim(ref claims, ref claimed, CfFacet.Fill, rule, dxf: null);
+                        Claim(ref claims, ref claimed, CfFacet.Fill, rule, dxf: null, ramp.ColorFor(scaled));
                     }
 
                     break;
@@ -384,7 +398,8 @@ public sealed class CfEvaluator
         ref HashSet<CfFacet>? claimed,
         CfFacet facet,
         CfRule rule,
-        DxfRecord? dxf)
+        DxfRecord? dxf,
+        Rgba? scaleFill = null)
     {
         claimed ??= [];
         if (!claimed.Add(facet))
@@ -393,7 +408,7 @@ public sealed class CfEvaluator
         }
 
         claims ??= [];
-        claims.Add(new CfFacetClaim(facet, rule, dxf));
+        claims.Add(new CfFacetClaim(facet, rule, dxf, scaleFill));
     }
 
     /// <summary>

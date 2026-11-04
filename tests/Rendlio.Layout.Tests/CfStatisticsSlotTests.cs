@@ -85,6 +85,34 @@ public sealed class CfStatisticsSlotTests
     }
 
     [Fact]
+    public void Evaluating_every_cell_forces_the_winning_colour_scales_slot_and_no_other()
+    {
+        // §4's "only when a matcher needs it", now that one of them does. §5.8 resolves its
+        // thresholds against the statistics, so a colour scale that fills a cell forces its own
+        // slot and has to; every other section this front has landed still leaves its slots cold —
+        // §5.1–§5.4 and §5.7 are per-cell predicates, and §5.9's and §5.10's is "the value is a
+        // number", whose maths is a sibling's.
+        //
+        // ONE slot, not two: the fixture states two colour scales over the same cells and §3 step
+        // 5 gives the fill to the first, so the second never builds a ramp. A second forced slot
+        // here would be a walk of the sheet for a colour that would have been discarded.
+        CfRunResult run = CfRun.Of(CfFixtureNames.PriorityStop);
+
+        for (int row = 1; row <= 6; row++)
+        {
+            for (int column = 1; column <= 7; column++)
+            {
+                run.Evaluator.Evaluate(new CellRef(row, column));
+            }
+        }
+
+        run.Evaluator.Compiled
+            .Where(static compiled => compiled.Statistics.IsValueCreated)
+            .Select(static compiled => (compiled.Rule.Priority, compiled.Rule.Type))
+            .ShouldBe([(11, CfRuleType.ColorScale)]);
+    }
+
+    [Fact]
     public void Asking_forces_one_slot_and_leaves_the_others_cold()
     {
         CfRunResult run = CfRun.Of(CfFixtureNames.PriorityStop);
