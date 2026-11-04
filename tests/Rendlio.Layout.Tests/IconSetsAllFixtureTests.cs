@@ -237,7 +237,7 @@ public sealed class IconSetsAllFixtureTests
     [Fact]
     public void A_cfvo_count_the_set_does_not_take_is_not_applied_and_raises_no_code()
     {
-        // FS-04 Open 30. Row 28 states three value objects against `4Rating`'s four icons, so
+        // FS-04 Open 31. Row 28 states three value objects against `4Rating`'s four icons, so
         // §5.10's `n` names two numbers and the walk is undefined. The documented fallback is the
         // row's — the rule is not applied — and FS-04's Warning-codes table has no row for the
         // shape, so nothing is raised: the whole of what the report says about it is the feature

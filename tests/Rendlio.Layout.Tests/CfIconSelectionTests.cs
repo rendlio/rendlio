@@ -71,7 +71,7 @@ public sealed class CfIconSelectionTests
         int count,
         string detail)
     {
-        // FS-04 Open 30, both directions — too few thresholds and too many. The documented fallback
+        // FS-04 Open 31, both directions — too few thresholds and too many. The documented fallback
         // is the row's: the rule is not applied, and no warning code is raised because FS-04's table
         // has no row for the shape and inventing a W25xx is banned. The detail names both counts,
         // because "the rule was declined" is not actionable and "it states three where its set takes
@@ -255,7 +255,7 @@ public sealed class CfIconSelectionTests
 
         Should.Throw<InvalidOperationException>(
             () => CfIconSelection.Select(Spec("4Rating", 33, 67), ZeroToHundred, 50))
-            .Message.ShouldContain("Open 30", Case.Sensitive);
+            .Message.ShouldContain("Open 31", Case.Sensitive);
     }
 
     [Fact]

@@ -8,7 +8,7 @@ namespace Rendlio.Layout;
 /// </summary>
 /// <param name="Code">
 /// <see cref="CfWarnings.UnknownIconSet"/> (W2508), or <see langword="null"/> where FS-04's
-/// Warning-codes table has no row for the shape — Open 30's count mismatch, which carries the
+/// Warning-codes table has no row for the shape — Open 31's count mismatch, which carries the
 /// feature occurrence alone on the precedent Open 16 set for <c>cellIs</c>.
 /// </param>
 /// <param name="MessageArgument">W2508's <c>{name}</c> hole. Empty when <paramref name="Code"/> is null.</param>
@@ -55,7 +55,7 @@ internal static class CfIconSelection
     /// <para>The unknown name is tested first, because a set that is not in the table has no icon
     /// count to compare a cfvo count against — "n" would name one number instead of two, and the
     /// count message would have nothing to print on its right-hand side.</para>
-    /// <para><b>The count mismatch is FS-04 Open 30.</b> §5.10 requires n cfvos for n icons and
+    /// <para><b>The count mismatch is FS-04 Open 31.</b> §5.10 requires n cfvos for n icons and
     /// says nothing about a rule that writes a different number, and its <c>idx</c> walk cannot be
     /// evaluated while <c>n</c> names two: taking the icon count drops or invents a threshold, and
     /// taking the cfvo count asks the set for a glyph it does not have. The documented fallback is
@@ -155,11 +155,11 @@ internal static class CfIconSelection
                 + "contradiction rather than a lookup that can fail.");
     }
 
-    /// <summary>The FS-09 §3 detail Open 30's count mismatch reports, naming both counts.</summary>
+    /// <summary>The FS-09 §3 detail Open 31's count mismatch reports, naming both counts.</summary>
     private static string CountMismatchDetail(IconSetSpec icons, CfIconSet set) => string.Create(
         CultureInfo.InvariantCulture,
         $"the iconSet rule states {icons.Cfvos.Count} conditional-format value objects and "
-        + $"'{set.Name}' takes {set.Icons.Count} (FS-04 §5.10, OPEN-30); the rule is not applied");
+        + $"'{set.Name}' takes {set.Icons.Count} (FS-04 §5.10, OPEN-31); the rule is not applied");
 
     /// <summary>
     /// The set an applied rule names, with the contradiction spelled out for a caller that skipped
@@ -180,7 +180,7 @@ internal static class CfIconSelection
             : throw new InvalidOperationException(
                 FormattableString.Invariant(
                     $"An iconSet rule stating {icons.Cfvos.Count} cfvos against '{set.Name}''s {set.Icons.Count} icons ")
-                + "reached FS-04 §5.10's threshold walk. Open 30's fallback withholds such a rule "
+                + "reached FS-04 §5.10's threshold walk. Open 31's fallback withholds such a rule "
                 + "when the sheet's rules are collected.");
     }
 }

@@ -2544,7 +2544,7 @@ internal static class CfFixtures
     /// leave that position of §5.10's table unasserted.</para>
     /// <para>Rows 21–29 are one shape each: the <c>@gte</c> boundary set and clear over a value
     /// equal to a threshold, <c>@reverse</c>, <c>@showValue</c> clear and set, a row of the value
-    /// classes §5.10 gives no icon, the unknown name W2508 refuses, Open 30's count mismatch, and
+    /// classes §5.10 gives no icon, the unknown name W2508 refuses, Open 31's count mismatch, and
     /// the <c>x14:cfIcon</c> twin whose classic half still renders (W2507).</para>
     /// </remarks>
     private static readonly IconRule[] IconRules =
