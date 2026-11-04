@@ -67,6 +67,17 @@ internal static class CfFixtures
     internal const string DataBarSheet = "Bars";
 
     /// <summary>
+    /// FS-04 §5.9's x14 render fixture — the three axis positions, the negative colours, the
+    /// <c>rightToLeft</c> mirror, the border ladder and both gradient arms, over fourteen columns
+    /// whose <c>x14:dataBar</c> twins state them; plus §1's twin key at golden level, an
+    /// <c>xm:sqref</c> spelt in two pieces and a twin that matches no rule.
+    /// </summary>
+    internal const string DataBarX14 = "CF/data-bar-x14";
+
+    /// <summary>The sheet name <see cref="DataBarX14"/> declares.</summary>
+    internal const string DataBarX14Sheet = "X14";
+
+    /// <summary>
     /// FS-04 §3 — priority order across blocks, <c>stopIfTrue</c> truncation, the one-per-kind
     /// claiming of step 5, step 6's unresolvable <c>@dxfId</c>, and the merged-cell anchor.
     /// </summary>
@@ -243,6 +254,7 @@ internal static class CfFixtures
     [
         DataBarClassicDefaults,
         DataBarClassic,
+        DataBarX14,
         PriorityStop,
         BlanksErrors,
         TextRules,
@@ -290,6 +302,7 @@ internal static class CfFixtures
         // DataBarClassic's own remarks give. Routed here rather than copied on disk so that a
         // regeneration writes both directories from the same call and neither can go stale.
         DataBarClassicDefaults or DataBarClassic => BuildDataBarClassicDefaults(),
+        DataBarX14 => BuildDataBarX14(),
         PriorityStop => BuildPriorityStop(),
         BlanksErrors => BuildBlanksErrors(),
         TextRules => BuildTextRules(),
@@ -315,20 +328,39 @@ internal static class CfFixtures
     /// one sheet, the workbook's rels, the sheet, and the styles part its <c>@dxfId</c>s address.
     /// </summary>
     private static byte[] Package(string sheetName, string sheetXml, string stylesXml) =>
-        TestPackage.Of(
-        [
-            ("[Content_Types].xml", TestPackage.ContentTypes(
-                ("/xl/workbook.xml", TestPackage.WorkbookType),
-                ("/xl/worksheets/sheet1.xml", TestPackage.WorksheetType),
-                ("/xl/styles.xml", StylesContentType))),
-            ("_rels/.rels", TestPackage.Rels(Rel.Office("rId1", "officeDocument", "xl/workbook.xml"))),
-            ("xl/workbook.xml", Workbook(sheetName)),
-            ("xl/_rels/workbook.xml.rels", TestPackage.Rels(
-                Rel.Office("rId1", "worksheet", "worksheets/sheet1.xml"),
-                Rel.Office("rId2", "styles", "styles.xml"))),
-            ("xl/worksheets/sheet1.xml", sheetXml),
-            ("xl/styles.xml", stylesXml),
-        ]);
+        TestPackage.Of(Parts(sheetName, sheetXml, stylesXml));
+
+    /// <summary>
+    /// The same five parts, <b>stored</b> rather than deflated — see <see cref="TestPackage.Stored"/>.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="DataBarX14"/>'s alone, and its sheet is why: deflate output is a function of the
+    /// runtime that produced it, the two this project multi-targets disagree once a part crosses
+    /// about a kilobyte, and that sheet is several — fourteen blocks, fourteen twins and seventy
+    /// cells. A deflated container would leave
+    /// <c>FixtureRegeneration.The_committed_CF_bytes_are_what_the_generator_produces</c> unable to
+    /// pass under both runtimes at once, and would move the SHA-256
+    /// <c>spec/excel-verdicts.json</c> pins to the packing host. The older CF fixtures stay on
+    /// <see cref="Package"/>: their bytes are already probed, and re-packing them to gain a
+    /// property they have not needed would invalidate every observed verdict in that ledger.
+    /// </remarks>
+    private static byte[] StoredPackage(string sheetName, string sheetXml, string stylesXml) =>
+        TestPackage.Stored(Parts(sheetName, sheetXml, stylesXml));
+
+    private static (string Name, string Content)[] Parts(string sheetName, string sheetXml, string stylesXml) =>
+    [
+        ("[Content_Types].xml", TestPackage.ContentTypes(
+            ("/xl/workbook.xml", TestPackage.WorkbookType),
+            ("/xl/worksheets/sheet1.xml", TestPackage.WorksheetType),
+            ("/xl/styles.xml", StylesContentType))),
+        ("_rels/.rels", TestPackage.Rels(Rel.Office("rId1", "officeDocument", "xl/workbook.xml"))),
+        ("xl/workbook.xml", Workbook(sheetName)),
+        ("xl/_rels/workbook.xml.rels", TestPackage.Rels(
+            Rel.Office("rId1", "worksheet", "worksheets/sheet1.xml"),
+            Rel.Office("rId2", "styles", "styles.xml"))),
+        ("xl/worksheets/sheet1.xml", sheetXml),
+        ("xl/styles.xml", stylesXml),
+    ];
 
     // TestPackage.Workbook() hard-codes the sheet name, and these workbooks are opened by hand in
     // Excel — a named sheet is what the probe's screenshots and its `oracle.json` refer to, and
@@ -1993,4 +2025,417 @@ internal static class CfFixtures
     private static string SheetOpen(string dimension) => string.Create(
         CultureInfo.InvariantCulture,
         $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="{Main}"><dimension ref="{dimension}"/><sheetViews><sheetView workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="15"/>""");
+
+    // -------------------------------------------------------------------------------------------
+    // CF/data-bar-x14 — FS-04 §5.9's x14 bullets, and §1's twin key at golden level.
+    // -------------------------------------------------------------------------------------------
+
+    /// <summary>The row every <see cref="DataBarX14"/> block starts on.</summary>
+    private const int X14FirstRow = 2;
+
+    /// <summary>The negative fill the twins that state one write: magenta, sRGB(255,0,255).</summary>
+    private const string BarNegativeFillArgb = "FFFF00FF";
+
+    /// <summary>The positive border colour: green, sRGB(0,176,80).</summary>
+    private const string BarBorderArgb = "FF00B050";
+
+    /// <summary>The stated negative border colour: amber, sRGB(255,192,0).</summary>
+    private const string BarNegativeBorderArgb = "FFFFC000";
+
+    /// <summary>The stated axis colour: teal, sRGB(0,128,128) — not §5.9's black fallback.</summary>
+    private const string BarAxisArgb = "FF008080";
+
+    // The six data shapes the fourteen blocks are built from, named rather than written inline so
+    // that two blocks meant to differ only in their twin visibly share one column of numbers — and
+    // so §5.9's branch selectors (`barMin ≥ 0`, `barMax ≤ 0`, and neither) are readable as data.
+    private static readonly double[] X14SpansZero = [-100, -50, 0, 50, 100];
+    private static readonly double[] X14PositiveRamp = [0, 25, 50, 75, 100];
+    private static readonly double[] X14UpToZero = [-100, -75, -50, -25, 0];
+    private static readonly double[] X14AllNegative = [-100, -75, -50, -25, -10];
+    private static readonly double[] X14Lopsided = [-100, -50, 0, 10, 20];
+    private static readonly double[] X14SmallPositive = [10, 20, 30, 40];
+
+    /// <summary>
+    /// The fourteen blocks of <see cref="DataBarX14"/>, in document order — which is column order
+    /// and priority order too, so a block's column letter, its priority and its twin's id all carry
+    /// the same number and a report entry can be read back to a block without a lookup.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>A–C are <c>automatic</c>'s three arms</b>, which are the only branch selection in
+    /// §5.9 that the <em>data</em> makes: A spans zero (axis Line at <c>p(0)</c>), B is
+    /// positive-only (<c>barMin ≥ 0</c> → the bar is inset to <c>p(barMin)</c> and the minimum's own
+    /// bar is zero-width), C runs up to zero (<c>barMax ≤ 0</c>). <b>D, E and K are
+    /// <c>middle</c></b> over spanning, negative-only and positive-only data — E's
+    /// <c>M = max(barMax, −barMin)</c> is 100 against a <c>barMax</c> of −10, which is the pair a
+    /// reading of <c>M</c> as <c>barMax</c> alone gets wrong. <b>F, H–J, M and N are
+    /// <c>none</c></b>.</para>
+    /// <para><b>B and F are the two length tripwires.</b> Neither classic element states
+    /// <c>@minLength</c>/<c>@maxLength</c>, so both start on §1's classic 10/90. B's twin states
+    /// neither either — so the merged spec must stay 10/90, because "an attribute the x14 element
+    /// omits overrides nothing" and x14's own 0/100 defaults are never materialised. F's twin states
+    /// 0/100 — so the merged spec must take them. Every other block states 0/100 on the classic
+    /// element, which makes a measured x directly a proportion of <c>usable</c>.</para>
+    /// <para><b>G is the mirror, over deliberately lopsided data.</b> <c>rightToLeft</c> over
+    /// symmetric data would put <c>p(0)</c> at half the width, where the mirror is the identity and
+    /// the fixture would pass whether or not it was applied. −100…20 puts the axis at 83⅓ % instead.
+    /// </para>
+    /// <para><b>H, I, J and N are §5.9's border ladder</b>, one rung each: H states a
+    /// <c>borderColor</c> and leaves <c>negativeBarBorderColorSameAsPositive</c> at its default 1
+    /// (both outlines the stated colour); I turns it off and states a
+    /// <c>negativeBorderColor</c>; J turns it off and states none, which is FS-04 Open 11's shape
+    /// and takes that row's documented fallback — the negative bar's own fill; N states no
+    /// <c>borderColor</c> at all, which is the bullet's other null, and outlines each bar in its own
+    /// fill. <b>C is the negative-fill ladder's third rung</b>: it clears
+    /// <c>negativeBarColorSameAsPositive</c> and states no <c>negativeFillColor</c>, so its bars are
+    /// §5.9's hard sRGB(255,0,0).</para>
+    /// <para><b>K and L are §1's twin key.</b> K's <c>xm:sqref</c> is spelt in two pieces against a
+    /// classic <c>@sqref</c> of one — the range half compares as a cell set, so it merges. L's names
+    /// four of the block's five rows, so it selects nothing: W2514, and the classic attributes
+    /// render. L's twin asks for <c>middle</c> and a border, neither of which may reach the spec —
+    /// which is why it asks for them.</para>
+    /// </remarks>
+    private static readonly X14Block[] X14Blocks =
+    [
+        new("automatic-spans-zero", 1, X14SpansZero, new X14Bar(
+            "automatic",
+            Gradient: true,
+            NegativeFillSame: false,
+            NegativeFillColor: BarNegativeFillArgb,
+            AxisColor: BarAxisArgb)),
+
+        new("automatic-positive-only", 2, X14PositiveRamp, new X14Bar("automatic", Gradient: false))
+        {
+            ClassicLengths = null,
+        },
+
+        new("automatic-up-to-zero", 3, X14UpToZero, new X14Bar(
+            "automatic",
+            Gradient: false,
+            NegativeFillSame: false)),
+
+        new("middle-spans-zero", 4, X14Lopsided, new X14Bar(
+            "middle",
+            Gradient: true,
+            NegativeFillSame: false,
+            NegativeFillColor: BarNegativeFillArgb)),
+
+        new("middle-negative-only", 5, X14AllNegative, new X14Bar(
+            "middle",
+            Gradient: false,
+            NegativeFillSame: false,
+            NegativeFillColor: BarNegativeFillArgb,
+            AxisColor: BarAxisArgb)),
+
+        new("none-mirrored", 6, X14PositiveRamp, new X14Bar(
+            "none",
+            Gradient: true,
+            RightToLeft: true,
+            Lengths: (0, 100)))
+        {
+            ClassicLengths = null,
+        },
+
+        new("automatic-mirrored", 7, X14Lopsided, new X14Bar(
+            "automatic",
+            Gradient: false,
+            RightToLeft: true,
+            NegativeFillSame: false,
+            NegativeFillColor: BarNegativeFillArgb,
+            AxisColor: BarAxisArgb)),
+
+        new("border-negative-same", 8, X14SpansZero, new X14Bar(
+            "none",
+            Gradient: false,
+            Border: true,
+            BorderColor: BarBorderArgb,
+            NegativeFillSame: false,
+            NegativeFillColor: BarNegativeFillArgb)),
+
+        new("border-negative-stated", 9, X14SpansZero, new X14Bar(
+            "none",
+            Gradient: false,
+            Border: true,
+            BorderColor: BarBorderArgb,
+            NegativeBorderSame: false,
+            NegativeBorderColor: BarNegativeBorderArgb,
+            NegativeFillSame: false,
+            NegativeFillColor: BarNegativeFillArgb)),
+
+        new("border-negative-absent", 10, X14SpansZero, new X14Bar(
+            "none",
+            Gradient: false,
+            Border: true,
+            BorderColor: BarBorderArgb,
+            NegativeBorderSame: false,
+            NegativeFillSame: false,
+            NegativeFillColor: BarNegativeFillArgb)),
+
+        new("twin-split-sqref", 11, X14SmallPositive, new X14Bar("middle", Gradient: false))
+        {
+            TwinSqref = "K2:K3 K4:K5",
+        },
+
+        new("twin-unmatchable", 12, X14PositiveRamp, new X14Bar(
+            "middle",
+            Gradient: false,
+            Border: true,
+            BorderColor: BarBorderArgb))
+        {
+            ClassicLengths = null,
+            TwinSqref = "L2:L5",
+        },
+
+        new("none-negative-only", 13, X14AllNegative, new X14Bar(
+            "none",
+            Gradient: true,
+            NegativeFillSame: false,
+            NegativeFillColor: BarNegativeFillArgb)),
+
+        new("border-no-color", 14, X14SpansZero, new X14Bar(
+            "none",
+            Gradient: false,
+            Border: true,
+            NegativeFillSame: false,
+            NegativeFillColor: BarNegativeFillArgb)),
+    ];
+
+    private static byte[] BuildDataBarX14() =>
+        StoredPackage(DataBarX14Sheet, DataBarX14SheetXml(), MinimalStyles());
+
+    private static string DataBarX14SheetXml()
+    {
+        int lastRow = X14FirstRow + X14Blocks.Max(static block => block.Values.Length) - 1;
+
+        var xml = new StringBuilder();
+        xml.Append(SheetOpen(string.Create(
+            CultureInfo.InvariantCulture,
+            $"A{X14FirstRow}:{ColumnName(X14Blocks.Length)}{lastRow}")));
+
+        // One width for every column, so §5.9's `usable` is the same number in all fourteen and a
+        // difference between two blocks can only be their rules. 24 characters is the classic
+        // fixture's width, which is what makes the two sets' expectations directly comparable.
+        xml.Append(
+            CultureInfo.InvariantCulture,
+            $"""<cols><col min="1" max="{X14Blocks.Length}" width="{ProbeColumnWidth}" customWidth="1"/></cols>""");
+
+        xml.Append("<sheetData>");
+        for (int row = X14FirstRow; row <= lastRow; row++)
+        {
+            xml.Append(CultureInfo.InvariantCulture, $"""<row r="{row}">""");
+
+            // Ascending column order, which is what sheetData has to be for Excel to open the file
+            // at all (PARSE/sheetdata-unordered pins that it refuses otherwise). The one short block
+            // simply has no cell on the last row.
+            foreach (X14Block block in X14Blocks)
+            {
+                int offset = row - X14FirstRow;
+                if (offset >= block.Values.Length)
+                {
+                    continue;
+                }
+
+                xml.Append(
+                    CultureInfo.InvariantCulture,
+                    $"""<c r="{ColumnName(block.Column)}{row}"><v>{block.Values[offset].ToString("R", CultureInfo.InvariantCulture)}</v></c>""");
+            }
+
+            xml.Append("</row>");
+        }
+
+        xml.Append("</sheetData>");
+
+        foreach (X14Block block in X14Blocks)
+        {
+            xml.Append(CultureInfo.InvariantCulture, $"""<conditionalFormatting sqref="{X14Sqref(block)}">""");
+            xml.Append(X14ClassicRule(block));
+            xml.Append("</conditionalFormatting>");
+        }
+
+        // CT_Worksheet's sequence puts extLst last, and FS-04 §1 puts the x14 twins inside the
+        // {78C0D931-…} ext of the SHEET's — not of a rule's, which is where the classic half's own
+        // {B025F937-…} id ext lives.
+        xml.Append("<extLst>");
+        xml.Append(
+            CultureInfo.InvariantCulture,
+            $"""<ext uri="{ConditionalFormattingReader.X14ConditionalFormattingUri}" xmlns:x14="{OoxmlNamespaces.SpreadsheetMlX14}">""");
+        xml.Append("<x14:conditionalFormattings>");
+
+        foreach (X14Block block in X14Blocks)
+        {
+            xml.Append(
+                CultureInfo.InvariantCulture,
+                $"""<x14:conditionalFormatting xmlns:xm="{OoxmlNamespaces.ExcelMonikers}"><x14:cfRule type="dataBar" id="{X14TwinId(block.Column)}">{X14DataBar(block.Twin)}</x14:cfRule><xm:sqref>{block.TwinSqref ?? X14Sqref(block)}</xm:sqref></x14:conditionalFormatting>""");
+        }
+
+        xml.Append("</x14:conditionalFormattings></ext></extLst>");
+        xml.Append("</worksheet>");
+        return xml.ToString();
+    }
+
+    /// <summary>A block's classic <c>@sqref</c>: one range down its own column.</summary>
+    private static string X14Sqref(X14Block block) => string.Create(
+        CultureInfo.InvariantCulture,
+        $"{ColumnName(block.Column)}{X14FirstRow}:{ColumnName(block.Column)}{X14FirstRow + block.Values.Length - 1}");
+
+    /// <summary>
+    /// A block's x14 twin id — a fixed literal keyed to its column, never generated (FS-00 §3 R4,
+    /// and a fixture whose bytes changed run to run could carry no SHA-256 in a ledger).
+    /// </summary>
+    private static string X14TwinId(int column) => string.Create(
+        CultureInfo.InvariantCulture,
+        $"{{6D2E4B10-9C57-4A83-B1F0-0E5A7C3D90{column:00}}}");
+
+    /// <summary>
+    /// The classic half: the <c>dataBar</c> the file states, plus FS-04 §1's twin-key ext carrying
+    /// this block's <c>x14:id</c>.
+    /// </summary>
+    /// <remarks>
+    /// Every block carries the ext, including the one whose twin will not match: §1's key needs
+    /// <em>both</em> halves to agree, so the unmatchable case this fixture states is a twin whose
+    /// id is found and whose <c>xm:sqref</c> is not — which is the half a merge keyed on the GUID
+    /// alone would get wrong, and the half W2514's detail has to be able to name.
+    /// </remarks>
+    private static string X14ClassicRule(X14Block block)
+    {
+        string lengths = block.ClassicLengths is (int min, int max)
+            ? string.Create(CultureInfo.InvariantCulture, $" minLength=\"{min}\" maxLength=\"{max}\"")
+            : string.Empty;
+
+        return string.Create(
+            CultureInfo.InvariantCulture,
+            $"""<cfRule type="dataBar" priority="{block.Column}"><dataBar{lengths}><cfvo type="min"/><cfvo type="max"/><color rgb="{BarFillArgb}"/></dataBar><extLst><ext uri="{ConditionalFormattingReader.ClassicTwinIdUri}" xmlns:x14="{OoxmlNamespaces.SpreadsheetMlX14}"><x14:id>{X14TwinId(block.Column)}</x14:id></ext></extLst></cfRule>""");
+    }
+
+    /// <summary>The x14 half: one <c>x14:dataBar</c>, stating only the attributes its block names.</summary>
+    /// <remarks>
+    /// <para><b>Absence is the payload.</b> An attribute this method omits is one FS-04 §1's merge
+    /// must leave to the classic side, so every optional write below is conditional rather than
+    /// defaulted — see <see cref="X14Bar"/>.</para>
+    /// <para><b>The two cfvos are <c>min</c>/<c>max</c>, matching the classic pair</b>, and not the
+    /// <c>autoMin</c>/<c>autoMax</c> Excel's own writer emits. FS-04 Open 13 leaves it unstated
+    /// whether a twin's cfvos override the classic ones and the documented fallback is that they do
+    /// not, so a twin stating <c>autoMin</c>/<c>autoMax</c> over data whose minimum is above zero
+    /// would make Rendlio and Excel draw different bars for reasons this fixture is not about.
+    /// Stating the same pair on both halves keeps the open decision invisible here.</para>
+    /// <para>CT_DataBar's own child sequence is the two cfvos then the colours in border, negative
+    /// fill, negative border, axis order; writing them out of it is a construct Excel may refuse.
+    /// </para>
+    /// </remarks>
+    private static string X14DataBar(X14Bar bar)
+    {
+        var xml = new StringBuilder();
+        xml.Append("<x14:dataBar");
+
+        if (bar.Lengths is (int min, int max))
+        {
+            xml.Append(CultureInfo.InvariantCulture, $" minLength=\"{min}\" maxLength=\"{max}\"");
+        }
+
+        xml.Append(CultureInfo.InvariantCulture, $" gradient=\"{Flag(bar.Gradient)}\"");
+
+        if (bar.Border)
+        {
+            xml.Append(" border=\"1\"");
+        }
+
+        if (bar.RightToLeft)
+        {
+            xml.Append(" direction=\"rightToLeft\"");
+        }
+
+        if (bar.NegativeFillSame is bool fillSame)
+        {
+            xml.Append(
+                CultureInfo.InvariantCulture,
+                $" negativeBarColorSameAsPositive=\"{Flag(fillSame)}\"");
+        }
+
+        if (bar.NegativeBorderSame is bool borderSame)
+        {
+            xml.Append(
+                CultureInfo.InvariantCulture,
+                $" negativeBarBorderColorSameAsPositive=\"{Flag(borderSame)}\"");
+        }
+
+        xml.Append(CultureInfo.InvariantCulture, $" axisPosition=\"{bar.AxisPosition}\">");
+        xml.Append("""<x14:cfvo type="min"/><x14:cfvo type="max"/>""");
+
+        Color("borderColor", bar.BorderColor);
+        Color("negativeFillColor", bar.NegativeFillColor);
+        Color("negativeBorderColor", bar.NegativeBorderColor);
+        Color("axisColor", bar.AxisColor);
+
+        xml.Append("</x14:dataBar>");
+        return xml.ToString();
+
+        void Color(string element, string? argb)
+        {
+            if (argb is not null)
+            {
+                xml.Append(CultureInfo.InvariantCulture, $"""<x14:{element} rgb="{argb}"/>""");
+            }
+        }
+    }
+
+    /// <summary>An <c>xsd:boolean</c> as the digit an OOXML writer emits.</summary>
+    private static string Flag(bool value) => value ? "1" : "0";
+
+    /// <summary>The x14 half of one <see cref="DataBarX14"/> block, as the attributes it states.</summary>
+    /// <remarks>
+    /// Every member that may be <see langword="null"/> is <b>omitted</b> from the element when it
+    /// is. That is load-bearing rather than tidy: FS-04 §1's twin merge is keyed on which
+    /// attributes the twin states, so a generator that always wrote all of them could not author
+    /// this fixture's own tripwire — the block whose twin states no length and must therefore keep
+    /// the classic 10/90 rather than pick up x14's 0/100.
+    /// </remarks>
+    /// <param name="AxisPosition">The <c>@axisPosition</c> to state; always stated.</param>
+    /// <param name="Gradient">The <c>@gradient</c> to state; always stated.</param>
+    /// <param name="RightToLeft">Whether to state <c>direction="rightToLeft"</c>.</param>
+    /// <param name="Lengths">The <c>@minLength</c>/<c>@maxLength</c> pair, or null to omit both.</param>
+    /// <param name="Border">Whether to state <c>border="1"</c>.</param>
+    /// <param name="BorderColor">The <c>x14:borderColor</c>, or null to omit the element.</param>
+    /// <param name="NegativeBorderSame">
+    /// The <c>@negativeBarBorderColorSameAsPositive</c>, or null to omit it — which is how a block
+    /// reaches §1's default of 1 for it.
+    /// </param>
+    /// <param name="NegativeBorderColor">The <c>x14:negativeBorderColor</c>, or null to omit it.</param>
+    /// <param name="NegativeFillSame">The <c>@negativeBarColorSameAsPositive</c>, or null to omit it.</param>
+    /// <param name="NegativeFillColor">The <c>x14:negativeFillColor</c>, or null to omit it.</param>
+    /// <param name="AxisColor">
+    /// The <c>x14:axisColor</c>, or null to omit it — which is how a block reaches §5.9's black.
+    /// </param>
+    private readonly record struct X14Bar(
+        string AxisPosition,
+        bool Gradient,
+        bool RightToLeft = false,
+        (int Min, int Max)? Lengths = null,
+        bool Border = false,
+        string? BorderColor = null,
+        bool? NegativeBorderSame = null,
+        string? NegativeBorderColor = null,
+        bool? NegativeFillSame = null,
+        string? NegativeFillColor = null,
+        string? AxisColor = null);
+
+    /// <summary>One block of <see cref="DataBarX14"/>: a column, its data and its two rule halves.</summary>
+    /// <param name="Label">What the block is for, as the README and the tests name it.</param>
+    /// <param name="Column">Its 1-based column, which is also its priority and its twin's id.</param>
+    /// <param name="Values">The cached values down that column, from <see cref="X14FirstRow"/>.</param>
+    /// <param name="Twin">The <c>x14:dataBar</c> half.</param>
+    private readonly record struct X14Block(string Label, int Column, double[] Values, X14Bar Twin)
+    {
+        /// <summary>
+        /// The classic <c>@minLength</c>/<c>@maxLength</c>, or null to omit both — which is how a
+        /// block reaches FS-04 §1's classic 10/90. Initialised to 0/100 because that is what makes
+        /// a measured x directly a proportion of <c>usable</c>, and cleared per block where the
+        /// 10/90 default is the subject.
+        /// </summary>
+        internal (int Min, int Max)? ClassicLengths { get; init; } = (0, 100);
+
+        /// <summary>
+        /// The twin's <c>xm:sqref</c>, or null to use the block's own <c>@sqref</c>. Set only by the
+        /// two blocks FS-04 §1's twin key is about.
+        /// </summary>
+        internal string? TwinSqref { get; init; }
+    }
 }

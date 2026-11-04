@@ -292,7 +292,7 @@ public sealed class CfDataBarTests
 
         geometry.Start.ShouldBe(0.0);
         geometry.End.ShouldBe(66.3, 1e-9);
-        geometry.AxisX.ShouldBeNull();
+        geometry.Axis.ShouldBeNull();
     }
 
     [Fact]
@@ -367,43 +367,269 @@ public sealed class CfDataBarTests
     }
 
     [Theory]
-    [InlineData(DataBarAxisPosition.None, DataBarDirection.Context, false, true)]
-    [InlineData(DataBarAxisPosition.None, DataBarDirection.LeftToRight, false, true)]
-    [InlineData(DataBarAxisPosition.Automatic, DataBarDirection.Context, false, false)]
-    [InlineData(DataBarAxisPosition.Middle, DataBarDirection.Context, false, false)]
-    [InlineData(DataBarAxisPosition.None, DataBarDirection.RightToLeft, false, false)]
-    [InlineData(DataBarAxisPosition.None, DataBarDirection.Context, true, false)]
-    public void Renders_covers_the_none_branch_left_to_right_and_unbordered(
-        DataBarAxisPosition axis,
-        DataBarDirection direction,
-        bool border,
-        bool expected)
+    [InlineData(-50.0, 33.15, 66.3)]
+    [InlineData(0.0, 66.3, 66.3)]
+    [InlineData(50.0, 66.3, 99.45)]
+    public void Automatic_over_data_spanning_zero_anchors_at_p_of_zero_and_draws_the_axis(
+        double value,
+        double start,
+        double end)
     {
-        // §5.9's Context row is not a gap: the section resolves it to LTR at M1 and defers RTL to
-        // M5, so a bar carrying it is fully specified. The other three rows each need a bullet the
-        // x14 child owns, and none of them is reachable without an x14 twin.
-        CfDataBar.Renders(ClassicBar() with
-        {
-            AxisPosition = axis,
-            Direction = direction,
-            Border = border,
-        }).ShouldBe(expected);
+        // "else bar spans [min(p(0),p(v)), max(p(0),p(v))] and a vertical axis Line is drawn at
+        // x = p(0)". On 0/100 over −100…100 that is 66.3, half of `usable` — the one number a
+        // reading of this branch as `none` would leave at zero, and the zero cell's bar is
+        // zero-width here where `none` gives it half the ramp.
+        CfDataBarGeometry geometry = Build(Axis(DataBarAxisPosition.Automatic), value, -100, 100);
+
+        geometry.Start.ShouldBe(start, 1e-9);
+        geometry.End.ShouldBe(end, 1e-9);
+        geometry.Axis.ShouldNotBeNull().X.ShouldBe(66.3, 1e-9);
     }
 
     [Theory]
-    [InlineData(DataBarAxisPosition.Automatic, DataBarDirection.Context, false, "AxisPosition = automatic")]
-    [InlineData(DataBarAxisPosition.Middle, DataBarDirection.Context, false, "AxisPosition = middle")]
-    [InlineData(DataBarAxisPosition.None, DataBarDirection.RightToLeft, false, "Direction = rightToLeft")]
-    [InlineData(DataBarAxisPosition.None, DataBarDirection.Context, true, "Border")]
-    public void Building_a_bar_the_x14_child_owns_refuses_and_names_the_bullet(
+    [InlineData(0.0, 13.26)]
+    [InlineData(50.0, 66.3)]
+    [InlineData(100.0, 119.34)]
+    public void Automatic_over_positive_only_data_insets_the_bar_and_draws_no_axis(
+        double value,
+        double end)
+    {
+        // "if barMin ≥ 0 → bar = [p(barMin), p(v)]" — and §5.9 spells the consequence out: on the
+        // classic 10/90 a bar starts 0.10 × usable in from the leading edge and the MINIMUM value's
+        // bar is zero-width. That is the pair the `none` branch gets exactly backwards, so both
+        // ends are asserted and the axis is asserted absent.
+        CfDataBarGeometry geometry = Build(
+            ClassicBar() with { AxisPosition = DataBarAxisPosition.Automatic },
+            value,
+            0,
+            100);
+
+        geometry.Start.ShouldBe(13.26, 1e-9);
+        geometry.End.ShouldBe(end, 1e-9);
+        geometry.Axis.ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData(-100.0, 0.0)]
+    [InlineData(-50.0, 66.3)]
+    [InlineData(0.0, 132.6)]
+    public void Automatic_over_data_up_to_zero_ends_at_p_of_bar_max_and_draws_no_axis(
+        double value,
+        double start)
+    {
+        // "if barMax ≤ 0 → bar = [p(v), p(barMax)]" — the fixed end is the upper one, so the
+        // maximum value's bar is the zero-width one here. No Line: §5.9 states one only for the
+        // arm where the data spans zero.
+        CfDataBarGeometry geometry = Build(Axis(DataBarAxisPosition.Automatic), value, -100, 0);
+
+        geometry.Start.ShouldBe(start, 1e-9);
+        geometry.End.ShouldBe(132.6, 1e-9);
+        geometry.Axis.ShouldBeNull();
+    }
+
+    [Fact]
+    public void The_gradient_of_an_up_to_zero_bar_starts_at_its_leading_end()
+    {
+        // FS-04 OPEN-30's documented fallback, pinned so that the reading is a decision on record
+        // rather than an accident of the loop's direction. §5.9 puts strip 0 "at the axis/leading
+        // end" and this branch has neither: it draws no Line, and its bar's lower end is p(v),
+        // which does not touch the interior's leading edge. The fallback is the end NEARER that
+        // edge, so the fill sits at Start and the tip at End — the same direction every other
+        // axis-less branch runs in.
+        CfDataBarGeometry geometry = Build(Axis(DataBarAxisPosition.Automatic), -50, -100, 0);
+
+        geometry.Bands[0].Left.ShouldBe(geometry.Start, 1e-9);
+        geometry.Bands[0].Fill.ShouldBe(Blue);
+        geometry.Bands[^1].Right.ShouldBe(geometry.End, 1e-9);
+        geometry.Bands[^1].Fill.ShouldBe(CfDataBar.GradientTip(Blue));
+    }
+
+    [Theory]
+    [InlineData(-100.0, 0.0, 66.3)]
+    [InlineData(-50.0, 33.15, 66.3)]
+    [InlineData(0.0, 66.3, 66.3)]
+    [InlineData(50.0, 66.3, 99.45)]
+    [InlineData(100.0, 66.3, 132.6)]
+    public void Middle_grows_both_ways_from_half_the_usable_width(double value, double start, double end)
+    {
+        // "axisX = 0.5×usable; M = max(barMax, −barMin); positive v → [axisX, axisX + v/M ×
+        // 0.5×usable]; negative v → [axisX − |v|/M × 0.5×usable, axisX]", over symmetric data where
+        // M is 100 either way. The axis is drawn for every value, unlike `automatic`'s.
+        CfDataBarGeometry geometry = Build(Axis(DataBarAxisPosition.Middle), value, -100, 100);
+
+        geometry.Start.ShouldBe(start, 1e-9);
+        geometry.End.ShouldBe(end, 1e-9);
+        geometry.Axis.ShouldNotBeNull().X.ShouldBe(66.3, 1e-9);
+    }
+
+    [Fact]
+    public void Middles_magnitude_takes_the_lower_bound_when_it_is_the_further_from_zero()
+    {
+        // `M = max(barMax, −barMin)` over −100…−10, where the two candidates are −10 and 100. Read
+        // as `barMax` alone — the shape a hurried implementation writes, because every other length
+        // in §5.9 is driven by the upper bound — M would be −10 and every bar would come out on the
+        // wrong side of the axis at ten times the length.
+        Build(Axis(DataBarAxisPosition.Middle), -10, -100, -10).Start.ShouldBe(59.67, 1e-9);
+        Build(Axis(DataBarAxisPosition.Middle), -100, -100, -10).Start.ShouldBe(0.0, 1e-9);
+
+        // 10…40, where the upper bound is the further from zero: M = max(40, −10) = 40, so the
+        // maximum reaches the cell's edge and the minimum a quarter of the way past the axis.
+        Build(Axis(DataBarAxisPosition.Middle), 40, 10, 40).End.ShouldBe(132.6, 1e-9);
+        Build(Axis(DataBarAxisPosition.Middle), 10, 10, 40).End.ShouldBe(82.875, 1e-9);
+    }
+
+    [Fact]
+    public void Middle_reads_neither_the_lengths_nor_the_clamp()
+    {
+        // §5.9 states `middle` in terms of `v` and `M` and not in terms of `p(v)`, so — alone among
+        // the three branches — it takes no MinLength/MaxLength and no clamp of the value into the
+        // cfvo span. Implemented as written: the 10/90 spec and the 0/100 one agree exactly, and a
+        // value past barMax legitimately overhangs half the cell rather than stopping at its edge.
+        DataBarSpec lengths = ClassicBar() with { AxisPosition = DataBarAxisPosition.Middle };
+
+        Describe(Build(lengths, 50, -100, 100))
+            .ShouldBe(Describe(Build(Axis(DataBarAxisPosition.Middle), 50, -100, 100)));
+
+        Build(Axis(DataBarAxisPosition.Middle), 200, -100, 100).End.ShouldBe(198.9, 1e-9);
+    }
+
+    [Fact]
+    public void Right_to_left_mirrors_the_bar_and_reverses_its_strips()
+    {
+        // "Direction = rightToLeft → mirror all x within the cell (x → usable − x)". The bar the
+        // `none` branch draws at [0, 33.15] becomes [99.45, 132.6] — and the gradient's strip 0,
+        // which §5.9 puts at the leading end, is the RIGHTMOST strip once the leading edge is at
+        // x = usable. Both halves are asserted: a mirror applied to the rectangle and not to the
+        // bands would leave the fill at the wrong end with the same outline.
+        CfDataBarGeometry geometry = Build(
+            Axis(DataBarAxisPosition.None) with { Direction = DataBarDirection.RightToLeft },
+            25,
+            0,
+            100);
+
+        geometry.Start.ShouldBe(99.45, 1e-9);
+        geometry.End.ShouldBe(132.6, 1e-9);
+        geometry.Bands[0].Right.ShouldBe(geometry.End, 1e-9);
+        geometry.Bands[0].Fill.ShouldBe(Blue);
+        geometry.Bands[^1].Left.ShouldBe(geometry.Start, 1e-9);
+        geometry.Bands.ShouldAllBe(band => band.Left <= band.Right);
+    }
+
+    [Fact]
+    public void Right_to_left_mirrors_the_axis_line_too()
+    {
+        // "applied uniformly to bars, borders and the axis line". Over −100…20 the axis sits at
+        // 83⅓ % of the width, so the mirror moves it to 16⅔ % — deliberately lopsided data,
+        // because over a symmetric range p(0) is half the width and the mirror is the identity.
+        CfDataBarGeometry geometry = Build(
+            Axis(DataBarAxisPosition.Automatic) with { Direction = DataBarDirection.RightToLeft },
+            20,
+            -100,
+            20);
+
+        geometry.Axis.ShouldNotBeNull().X.ShouldBe(22.1, 1e-9);
+        geometry.Start.ShouldBe(0.0, 1e-9);
+        geometry.End.ShouldBe(22.1, 1e-9);
+    }
+
+    [Theory]
+    [InlineData(DataBarDirection.Context)]
+    [InlineData(DataBarDirection.LeftToRight)]
+    public void Context_and_left_to_right_are_the_same_geometry(DataBarDirection direction)
+    {
+        // §5.9 resolves `context` to LTR at M1 and defers RTL to M5 (FS-04 §Scope), so the two are
+        // one branch and neither reads the sheet's own RTL flag — which nothing here is given.
+        Describe(Build(Axis(DataBarAxisPosition.Automatic) with { Direction = direction }, 50, -100, 100))
+            .ShouldBe(Describe(Build(Axis(DataBarAxisPosition.Automatic), 50, -100, 100)));
+    }
+
+    [Fact]
+    public void A_bar_that_states_no_border_has_no_outline()
+    {
+        // The `Border` bullet is conditional on the flag, and §1's classic default column clears it
+        // — so a twinless bar's outline is absent rather than transparent, and the paint site has
+        // one thing to test.
+        Build(100, 0, 100).Outline.ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData(50.0, true, true, false, 0x00_B050u)]
+    [InlineData(-50.0, true, true, false, 0x00_B050u)]
+    [InlineData(-50.0, false, true, true, 0xFF_C000u)]
+    [InlineData(50.0, true, false, false, 0x00_00FFu)]
+    [InlineData(-50.0, true, false, false, 0xFF_00FFu)]
+    [InlineData(-50.0, false, true, false, 0xFF_00FFu)]
+    public void The_outline_ladder_picks_a_member_by_sign_and_falls_back_to_the_bars_own_fill(
+        double value,
+        bool negativeBorderSameAsPositive,
+        bool statesBorderColor,
+        bool statesNegativeBorderColor,
+        uint expected)
+    {
+        // §5.9's Border bullet, rung by rung. The flag chooses WHICH member is read — `BorderColor`
+        // when it is set, `NegativeBorderColor` when it is not — and a null in the chosen member
+        // falls to "the bar's own fill colour", which for a negative bar is the fill that bar
+        // actually uses. Row 4 is that fallback on the positive side; row 5 is it on the negative
+        // side through a null `BorderColor`, which is the reading "same as positive" does NOT
+        // change (it selects the same member, and that member is null); row 6 is the same fallback
+        // through a null `NegativeBorderColor`, which is FS-04 Open 11's own shape and its
+        // documented answer.
+        DataBarSpec bar = ClassicBar() with
+        {
+            Border = true,
+            BorderColor = statesBorderColor ? Rgba.FromRgb(0x00_B050u) : null,
+            NegativeBorderSameAsPositive = negativeBorderSameAsPositive,
+            NegativeBorderColor = statesNegativeBorderColor ? Rgba.FromRgb(0xFF_C000u) : null,
+            NegativeFill = Rgba.FromRgb(0xFF_00FFu),
+            NegativeSameAsPositive = false,
+        };
+
+        CfDataBar.OutlineFor(bar, value).ShouldBe(Rgba.FromRgb(expected));
+        Build(bar, value, -100, 100).Outline.ShouldBe(Rgba.FromRgb(expected));
+    }
+
+    [Fact]
+    public void The_axis_colour_is_the_specs_own_or_black()
+    {
+        // "colour = AxisColor, null → sRGB(0,0,0)". §1 leaves the member unset on every bar with no
+        // twin and gives the x14 element no default for it either, so black is what a twin stating
+        // an axis and no colour reaches.
+        DataBarSpec stated = Axis(DataBarAxisPosition.Middle) with { AxisColor = Rgba.FromRgb(0x00_8080u) };
+
+        CfDataBar.AxisColorFor(stated).ShouldBe(Rgba.FromRgb(0x00_8080u));
+        CfDataBar.AxisColorFor(Axis(DataBarAxisPosition.Middle)).ShouldBe(Rgba.Black);
+
+        Build(stated, 50, -100, 100).Axis.ShouldNotBeNull().Color.ShouldBe(Rgba.FromRgb(0x00_8080u));
+        Build(Axis(DataBarAxisPosition.Middle), 50, -100, 100).Axis.ShouldNotBeNull()
+            .Color.ShouldBe(Rgba.Black);
+    }
+
+    [Fact]
+    public void The_stroke_constants_are_the_ones_5_9_states()
+    {
+        // Three numbers the section states and nothing else in this module can derive: the axis
+        // Line's "width 0.75 pt, dash [1.5,1.5]" and the border rectangle's "0.75 pt". Pinned
+        // because the paint site reads them and a silent edit to either would be invisible in every
+        // geometry assertion here — none of them is a coordinate.
+        CfDataBar.AxisWidthPt.ShouldBe(0.75);
+        CfDataBar.BorderWidthPt.ShouldBe(0.75);
+        CfDataBar.AxisDashPt.ShouldBe([1.5, 1.5]);
+    }
+
+    [Theory]
+    [InlineData(DataBarAxisPosition.Automatic, DataBarDirection.Context, false)]
+    [InlineData(DataBarAxisPosition.Middle, DataBarDirection.Context, false)]
+    [InlineData(DataBarAxisPosition.None, DataBarDirection.RightToLeft, false)]
+    [InlineData(DataBarAxisPosition.None, DataBarDirection.Context, true)]
+    [InlineData(DataBarAxisPosition.Middle, DataBarDirection.RightToLeft, true)]
+    public void No_shape_of_the_merged_spec_is_refused(
         DataBarAxisPosition axis,
         DataBarDirection direction,
-        bool border,
-        string bullet)
+        bool border)
     {
-        // A refusal rather than an approximation: a wrong rectangle drawn silently is what FS-00 §7
-        // forbids hardest, and the message has to say which bullet so a reader is not left guessing
-        // which half of §5.9 is missing.
+        // The four shapes this front used to throw for, and the one that carries three at once.
+        // §5.9 has no unsupported branch now that its x14 bullets are drawn, so a refusal here
+        // would be the module declining a rule the compat report already counts `rendered`.
         DataBarSpec bar = ClassicBar() with
         {
             AxisPosition = axis,
@@ -411,11 +637,11 @@ public sealed class CfDataBarTests
             Border = border,
         };
 
-        NotSupportedException thrown = Should.Throw<NotSupportedException>(() =>
-            CfDataBar.Build(new CfDataBarPlan(Rule(), bar, 50, 0, 100), Usable, 15));
+        CfDataBarGeometry geometry = Build(bar, 50, -100, 100);
 
-        thrown.Message.ShouldContain(bullet, Case.Sensitive);
-        thrown.Message.ShouldContain("§5.9", Case.Sensitive);
+        geometry.Start.ShouldBeLessThanOrEqualTo(geometry.End);
+        (geometry.Axis is not null).ShouldBe(axis != DataBarAxisPosition.None);
+        (geometry.Outline is not null).ShouldBe(border);
     }
 
     [Fact]
@@ -431,8 +657,9 @@ public sealed class CfDataBarTests
     [Fact]
     public void Every_entry_point_refuses_a_null_argument()
     {
-        Should.Throw<ArgumentNullException>(static () => CfDataBar.Renders(null!));
         Should.Throw<ArgumentNullException>(static () => CfDataBar.FillFor(null!, 1));
+        Should.Throw<ArgumentNullException>(static () => CfDataBar.OutlineFor(null!, 1));
+        Should.Throw<ArgumentNullException>(static () => CfDataBar.AxisColorFor(null!));
         Should.Throw<ArgumentNullException>(static () => CfDataBar.Bounds(null!, Over(1)));
         Should.Throw<ArgumentNullException>(static () => CfDataBar.Bounds(ClassicBar(), null!));
         Should.Throw<ArgumentNullException>(static () => CfDataBar.Plan(null!, ClassicBar(), 1, Over(1)));
@@ -459,7 +686,8 @@ public sealed class CfDataBarTests
             Round(geometry.End),
             Round(geometry.Top),
             Round(geometry.Bottom),
-            geometry.AxisX is double axis ? Round(axis) : "-",
+            geometry.Axis is CfBarAxis axis ? Round(axis.X) + "/" + axis.Color : "-",
+            geometry.Outline?.ToString() ?? "-",
             .. geometry.Bands.Select(static band =>
                 Round(band.Left) + "," + Round(band.Right) + "," + band.Fill),
         ];
@@ -481,6 +709,32 @@ public sealed class CfDataBarTests
             new CfDataBarPlan(Rule(), ClassicBar() with { Gradient = gradient }, value, barMin, barMax),
             Usable,
             interiorHeight);
+
+    /// <summary>Geometry for one value over one span against a stated spec, at the probe's width.</summary>
+    private static CfDataBarGeometry Build(
+        DataBarSpec bar,
+        double value,
+        double barMin,
+        double barMax,
+        double interiorHeight = 15) =>
+        CfDataBar.Build(new CfDataBarPlan(Rule(), bar, value, barMin, barMax), Usable, interiorHeight);
+
+    /// <summary>
+    /// The merged spec an x14 twin stating <c>minLength="0" maxLength="100"</c> and one
+    /// <c>@axisPosition</c> leaves — the shape every axis assertion here is stated for.
+    /// </summary>
+    /// <remarks>
+    /// 0/100 so that <c>p(v)</c> is directly <c>u(v) × usable</c> and an expectation is a
+    /// proportion of <see cref="Usable"/> rather than a number with the 10/90 ramp folded into it.
+    /// The one assertion that wants the classic 10/90 — <c>automatic</c>'s inset, which §5.9 states
+    /// as "0.10 × usable" — asks for <see cref="ClassicBar"/> instead and says so.
+    /// </remarks>
+    private static DataBarSpec Axis(DataBarAxisPosition axis) => ClassicBar() with
+    {
+        AxisPosition = axis,
+        MinLength = 0,
+        MaxLength = 100,
+    };
 
     /// <summary>Statistics over a column of numbers, the way §4 computes a rule's.</summary>
     private static CfRangeStatistics Over(params double[] values) =>

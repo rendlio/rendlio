@@ -153,12 +153,28 @@ public sealed class DataBarClassicFixtureTests
     [Theory]
     [InlineData(CfFixtureNames.DataBarClassic)]
     [InlineData(CfFixtureNames.DataBarClassicDefaults)]
-    public void Every_rule_renders_through_the_none_branch(string fixture) =>
+    public void Every_rule_renders_through_the_none_branch(string fixture)
+    {
+        // §5.9: "a bar with no twin … renders through the `none` branch". Stated as the three
+        // members that select that branch and then as what the branch produces — no axis line for
+        // any value, and no outline — because the members alone would not catch a builder that read
+        // them and drew something else.
+        foreach (DataBarSpec bar in Bars(CfRun.Of(fixture)))
+        {
+            bar.AxisPosition.ShouldBe(DataBarAxisPosition.None);
+            bar.Direction.ShouldNotBe(DataBarDirection.RightToLeft);
+            bar.Border.ShouldBeFalse();
+        }
 
-        // §5.9: "a bar with no twin … renders through the `none` branch". Stated as the predicate
-        // the geometry builder and the report pass both consult, so this is the same question both
-        // of them ask and not a paraphrase of it.
-        Bars(CfRun.Of(fixture)).ShouldAllBe(bar => CfDataBar.Renders(bar));
+        foreach ((string reference, double interiorHeight) in Addresses())
+        {
+            CfDataBarGeometry geometry = Geometry(reference, interiorHeight);
+
+            geometry.Axis.ShouldBeNull(reference);
+            geometry.Outline.ShouldBeNull(reference);
+            geometry.Start.ShouldBe(0.0, customMessage: reference);
+        }
+    }
 
     [Theory]
     [MemberData(nameof(Cells))]
@@ -225,7 +241,7 @@ public sealed class DataBarClassicFixtureTests
         // at p(0) here and nowhere else.
         CfDataBarGeometry geometry = Geometry(reference, interiorHeight: 15);
 
-        geometry.AxisX.ShouldBeNull();
+        geometry.Axis.ShouldBeNull();
 
         // And the consequence that goes with it: the zero cell's bar is half the ramp, not nothing.
         // `automatic` anchors it at p(0) with width |p(v) − p(0)|, which is zero for B4.
@@ -360,16 +376,16 @@ public sealed class DataBarClassicFixtureTests
     [InlineData(DataBarAxisPosition.Middle, DataBarDirection.Context, false)]
     [InlineData(DataBarAxisPosition.None, DataBarDirection.RightToLeft, false)]
     [InlineData(DataBarAxisPosition.None, DataBarDirection.Context, true)]
-    public void A_bar_this_front_cannot_draw_is_reported_by_nobody(
+    public void A_bar_carrying_an_x14_bullet_is_reported_like_any_other(
         DataBarAxisPosition axis,
         DataBarDirection direction,
         bool border)
     {
-        // The other side of CfDataBar.Renders, and the reason it is one predicate rather than two:
-        // the geometry builder refuses these, so counting them `rendered` here would be the module
-        // claiming a §5.9 bullet it declines — a compat report saying a bar was drawn that no paint
-        // pass can draw. Silence is the honest answer until the x14 child lands, and it is not
-        // silence about the file: nothing was skipped, because nothing has run.
+        // The four shapes this front used to decline, now that §5.9's x14 bullets are drawn: the
+        // status turns on `Gradient` alone, so each of them is counted `approximated` with W2506
+        // exactly as the unedited fixture's bars are. Silence here would be the compat report
+        // failing to mention a bar the paint pass draws, which is the failure that replaced the
+        // earlier one — an entry claiming a bullet the module declined.
         CompatibilityReport report = Reported(bar => bar with
         {
             AxisPosition = axis,
@@ -377,8 +393,12 @@ public sealed class DataBarClassicFixtureTests
             Border = border,
         });
 
-        report.Warnings.ShouldBeEmpty();
-        Occurrences(report).ShouldBeEmpty();
+        report.Warnings.Select(static warning => warning.Code)
+            .ShouldBe([.. Enumerable.Repeat(CfWarnings.GradientBarBanded, 4)]);
+
+        FeatureEntry entry = Occurrences(report).ShouldHaveSingleItem();
+        entry.Status.ShouldBe(FeatureStatus.Approximated);
+        entry.Count.ShouldBe(4);
     }
 
     [Fact]
@@ -538,13 +558,18 @@ public sealed class DataBarClassicFixtureTests
                 return string.Create(
                     CultureInfo.InvariantCulture,
                     $"{reference} {geometry.Start:R} {geometry.End:R} {geometry.Top:R} "
-                    + $"{geometry.Bottom:R} {geometry.AxisX?.ToString("R", CultureInfo.InvariantCulture) ?? "-"} "
+                    + $"{geometry.Bottom:R} {Axis(geometry)} {geometry.Outline?.ToString() ?? "-"} "
                     + $"{string.Join(',', geometry.Bands.Select(static band => band.Fill.ToString()))}");
             }),
         ];
 
         return string.Join('\n', lines);
     }
+
+    /// <summary>A geometry's axis as text — its x and its colour, or a dash where it draws none.</summary>
+    private static string Axis(CfDataBarGeometry geometry) => geometry.Axis is CfBarAxis axis
+        ? string.Create(CultureInfo.InvariantCulture, $"{axis.X:R}/{axis.Color}")
+        : "-";
 
     private static CfRunResult Run() => CfRun.Of(CfFixtureNames.DataBarClassic);
 }

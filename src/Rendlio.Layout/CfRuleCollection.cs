@@ -523,18 +523,15 @@ internal static class CfRuleCollection
     /// <c>DataBarSpec.Gradient</c> alone — a fact about the rule, true before any cell is looked at
     /// — so W2506 is raised here and not at a matching cell, the same cadence §3 step 6 gives W2504
     /// and §5.7 gives W2503. FS-04's W2506 row states the trigger in exactly those terms.</para>
-    /// <para><b>A bar this front cannot draw is reported by nobody.</b>
-    /// <see cref="CfDataBar.Renders"/> is the same predicate the geometry builder guards on: §5.9's
-    /// <c>automatic</c> and <c>middle</c> axes, its <c>rightToLeft</c> mirror and its
-    /// <c>Border</c> outline are the x14 child's, and claiming one <c>rendered</c> here would be
-    /// this module saying it had honoured a bullet it declines. Every one of them needs an x14 twin
-    /// to be reachable at all, so a workbook of classic-only bars is covered whole.</para>
+    /// <para><b>Every bar is reported, whatever the twin states.</b> §5.9's <c>automatic</c> and
+    /// <c>middle</c> axes, its <c>rightToLeft</c> mirror and its <c>Border</c> outline are all
+    /// drawn by <see cref="CfDataBar.Build"/>, so there is no shape of <see cref="DataBarSpec"/>
+    /// this pass has to skip — the status turns on <c>Gradient</c> alone, which is what W2506's row
+    /// makes the trigger.</para>
     /// </remarks>
     private static void ReportAppliedVisualRule(string sheetName, CfRule rule, ReportBuilder report)
     {
-        if (rule.Type != CfRuleType.DataBar
-            || rule.DataBar is not DataBarSpec bar
-            || !CfDataBar.Renders(bar))
+        if (rule.Type != CfRuleType.DataBar || rule.DataBar is not DataBarSpec bar)
         {
             return;
         }
