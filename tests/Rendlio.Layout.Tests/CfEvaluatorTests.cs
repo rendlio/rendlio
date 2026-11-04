@@ -251,7 +251,11 @@ public sealed class CfEvaluatorTests
         // widest is CF/cellis-cellref, whose blocks run out to column 21 (U). A scan that stopped
         // short would leave the cells it missed out of the determinism and culture comparisons
         // while both still read as passing.
-        for (int row = 1; row <= 25; row++)
+        //
+        // The tallest is CF/icon-sets-all, whose twenty-nine rules each cover their own row — and
+        // the four this window used to stop short of are the ones it can least afford to miss: the
+        // non-numeric row, the W2508 row, Open 26's count mismatch and the x14 custom-icon twin.
+        for (int row = 1; row <= 29; row++)
         {
             for (int column = 1; column <= 21; column++)
             {
@@ -268,6 +272,14 @@ public sealed class CfEvaluatorTests
                 text.Append(CultureInfo.InvariantCulture, $"barValue={resolved.DataBar?.Value.ToString("R", CultureInfo.InvariantCulture)} ");
                 text.Append(CultureInfo.InvariantCulture, $"icon={resolved.Icon?.Rule.Priority} ");
                 text.Append(CultureInfo.InvariantCulture, $"iconValue={resolved.Icon?.Value.ToString("R", CultureInfo.InvariantCulture)} ");
+
+                // FS-04 §5.10's two answers, and the reason they are named here rather than left to
+                // the rule's priority above: which rule won the cell is not which glyph it drew.
+                // The set lookup is ordinal by contract and tr-TR parts i from I, so `3TrafficLights1`
+                // is a name a culture-sensitive comparison would stop resolving — and the walk's own
+                // `idx` is the one number a reordered set table would leave standing.
+                text.Append(CultureInfo.InvariantCulture, $"iconIdx={resolved.Icon?.Index} ");
+                text.Append(CultureInfo.InvariantCulture, $"iconId={resolved.Icon?.IconId} ");
                 text.Append(CultureInfo.InvariantCulture, $"suppress={resolved.SuppressTextOps} ");
                 text.Append(CultureInfo.InvariantCulture, $"visible={resolved.AppliesVisibleFormatting}\n");
             }

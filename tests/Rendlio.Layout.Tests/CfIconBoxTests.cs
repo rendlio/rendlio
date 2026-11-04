@@ -220,6 +220,37 @@ public sealed class CfIconBoxTests
         }
     }
 
+    [Fact]
+    public void The_drawn_glyph_moves_with_the_cells_vertical_alignment()
+    {
+        // The containment check above cannot see this. It builds its expected box with the same
+        // alignment it draws under, so a FillOps that ignored the argument and always placed by one
+        // of the five would still land inside — at 15 pt the `bottom` and `top` boxes are 0.11 pt
+        // apart and a glyph that does not touch its own view box's edges stays within both. What
+        // separates them is that the ops MOVE: the three alignments put the same glyph at three
+        // heights, offset by exactly the difference between their boxes and identical across x.
+        CfIconPlan plan = new(RuleOf(), IconsOf(), Value: 50, Index: 1, IconId: "circle-yellow");
+        IrRect cell = Cell(60);
+        VerticalAlignment[] alignments =
+            [VerticalAlignment.Top, VerticalAlignment.Center, VerticalAlignment.Bottom];
+
+        double[] drawn = [.. alignments.Select(v => plan.FillOps(cell, v)[0].Path[0].Args[1])];
+
+        // Distinct and ascending, like the boxes they are placed in — a placement collapsed onto one
+        // alignment gives three equal values, and one that mixed them up gives an unsorted three.
+        drawn.Distinct().Count().ShouldBe(3);
+        drawn.ShouldBe(drawn.Order());
+
+        // And it is the box's own offset, not merely some difference: the glyph sits at the same
+        // place within whichever box §5.10 gave the cell, so the three offsets are one number.
+        double[] offsets = [.. alignments.Select((v, at) => drawn[at] - CfIconBox.Of(cell, v).Y)];
+
+        foreach (double offset in offsets)
+        {
+            offset.ShouldBe(offsets[0], LayoutConstants.Eps);
+        }
+    }
+
     private static CfRule RuleOf() => new(
         Priority: 1,
         Type: CfRuleType.IconSet,
