@@ -377,14 +377,14 @@ public sealed class Fs04FixtureWiringTests
     }
 
     [Fact]
-    public void FS_04s_open_decision_30_records_the_end_5_9s_gradient_does_not_name()
+    public void FS_04s_open_decision_31_records_the_end_5_9s_gradient_does_not_name()
     {
         // §5.9 puts the gradient's strip 0 "at the axis/leading end", and `automatic`'s
         // `barMax ≤ 0` arm has neither — no Line, and a bar that does not reach the leading edge.
         // `CfDataBar.Extent` implements the documented fallback and this row is what says so out
         // loud; without it the builder would be quietly answering an open question, and the reading
         // is byte-visible on any gradient bar over all-negative data.
-        string row = OpenRow(30);
+        string row = OpenRow(31);
 
         row.ShouldContain("barMax ≤ 0", Case.Sensitive);
         row.ShouldContain("CfDataBar.Extent", Case.Sensitive);
@@ -396,7 +396,7 @@ public sealed class Fs04FixtureWiringTests
 
         // And §5.9 itself has to point at it, or the row is a note in a table no implementer of that
         // section reads — the same pin row 28 carries, for the same reason.
-        Section("\n### 5.9 dataBar", "\n### 5.10").ShouldContain("Open 30", Case.Sensitive);
+        Section("\n### 5.9 dataBar", "\n### 5.10").ShouldContain("Open 31", Case.Sensitive);
     }
 
     [Fact]
@@ -597,7 +597,7 @@ public sealed class Fs04FixtureWiringTests
         ];
 
         ids.ShouldBeUnique();
-        ids.Length.ShouldBe(30);
+        ids.Length.ShouldBe(31);
     }
 
     [Fact]
