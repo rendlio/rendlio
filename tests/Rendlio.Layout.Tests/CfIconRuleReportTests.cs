@@ -37,7 +37,7 @@ public sealed class CfIconRuleReportTests
     public void A_rule_both_sections_refuse_is_counted_once_and_not_once_per_section()
     {
         // §4 refuses the `percentile 101` outright (W2505), and the single cfvo it leaves behind is
-        // also Open 29's shape against a three-icon set — so both sections have something to say
+        // also Open 30's shape against a three-icon set — so both sections have something to say
         // about one rule. `Collect` runs §5.10's tests only when §4 has not already refused, because
         // a rule that is not applied is not applied *once*: the count is what a consumer reads to
         // learn how many rules this engine declined, and one rule appearing as two is a wrong
@@ -146,7 +146,8 @@ public sealed class CfIconRuleReportTests
             run.Sheet with { ConditionalFormatting = [new CfBlock([Column], [placed], Pivot: false)] },
             run.Styles,
             report,
-            CfRun.Context);
+            CfRun.Context,
+            CfRun.Limits);
 
         return (Seal(report), evaluator);
     }
