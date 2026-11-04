@@ -67,6 +67,23 @@ public static class CliGrammar
     /// <summary>FS-10 §2's <c>--report</c>, which §3 also gives <c>diagnose</c>.</summary>
     public const string ReportOption = "--report";
 
+    /// <summary>FS-10 §2's <c>--emit-ir</c>: the canonical IR of FS-08 §8, as a diagnostic.</summary>
+    public const string EmitIrOption = "--emit-ir";
+
+    /// <summary>
+    /// FS-10 §2's <c>--quiet</c>. Named here rather than left a literal because the row is read in
+    /// one place (<see cref="CliVerbosity"/>) and advertised in another (the table below), and a
+    /// row renamed on one side only would leave the reader looking for a flag the parser no longer
+    /// knows — which reads as "the flag was not passed" rather than as a failure.
+    /// </summary>
+    public const string QuietOption = "--quiet";
+
+    /// <summary>FS-10 §2's <c>--verbose</c>. Same reason as <see cref="QuietOption"/>.</summary>
+    public const string VerboseOption = "--verbose";
+
+    /// <summary>FS-10 §2's <c>--log-json</c>: stderr as NDJSON events.</summary>
+    public const string LogJsonOption = "--log-json";
+
     /// <summary>FS-10 §2's <c>--culture</c>, which §3 also gives <c>diagnose</c>.</summary>
     public const string CultureOption = "--culture";
 
@@ -253,7 +270,7 @@ public static class CliGrammar
         },
         new()
         {
-            Name = "--emit-ir",
+            Name = EmitIrOption,
             Value = OptionValue.Path,
             Help = "write the canonical layout IR here; diagnostic",
         },
@@ -265,19 +282,19 @@ public static class CliGrammar
         },
         new()
         {
-            Name = "--quiet",
+            Name = QuietOption,
             Value = OptionValue.None,
             Help = "suppress everything on stderr except errors",
         },
         new()
         {
-            Name = "--verbose",
+            Name = VerboseOption,
             Value = OptionValue.None,
             Help = "more detail on stderr",
         },
         new()
         {
-            Name = "--log-json",
+            Name = LogJsonOption,
             Value = OptionValue.None,
             Help = "emit stderr as NDJSON events",
         },

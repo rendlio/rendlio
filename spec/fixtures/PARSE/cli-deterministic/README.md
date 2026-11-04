@@ -1,0 +1,118 @@
+# PARSE/cli-deterministic
+
+**Exercises:** the FS-10 §2 rows that decide how a run reproduces, what it is allowed to spend,
+and what it writes besides the document — `--deterministic` (ENG-33, FS-07 §8), `--timeout` and
+`--max-memory` (FS-12 §5), `--report` (FS-09), `--emit-ir` (FS-08 §8), and the three presentation
+flags `--quiet` / `--verbose` / `--log-json`. The other two thirds of the §2 table are
+`PARSE/cli-exitcodes-ladder`'s subject (the exit codes themselves) and `PNG/cli-pages`' (format and
+selection).
+
+**Registered under:** `F-PARSE-cli-convert` (FS-10 — "convert command end-to-end") and
+`F-PDF-ir-emit` (FS-08 — "canonical IR emission (`--emit-ir`)").
+
+**Area, not `CLI/`:** FS-10's Fixtures table names this fixture `CLI/deterministic`, but FS-00 §7
+fixes thirteen registry areas and `gen-features validate` rejects any other directory under
+`spec/fixtures/` (REG013). `CLI` is not one of them, so the mapping FS-10's Fixtures table records
+applies — `CLI/<name>` → `<AREA>/cli-<name>`, under the area of the feature that registers it. The
+precedent is FS-09 OPEN-4's, whose own `REPORT/` rows became `PARSE/report-*`.
+
+## The rows
+
+| # | asserts | FS | state |
+|---|---|---|---|
+| 1 | `--deterministic` reaches the run's own options, so the FS-10 §7.1 echo says `"deterministic":true` | FS-10 §7.1 | **live** |
+| 2 | the byte string FS-07 §8.2 hashes and the report's `options` block are the *same value* | FS-10 §7.1 | **live** |
+| 3 | two `--deterministic` runs of one workbook produce byte-identical PDFs | FS-07 §8 | **pending** — needs LAYOUT + EMIT |
+| 4 | `/ID` is the first 16 bytes of `SHA-256(input ‖ canonicalizedOptionsJson)`, both entries equal | FS-07 §8.2 | **pending** — needs LAYOUT + EMIT |
+| 5 | `--emit-ir` writes canonical IR through the one serializer, `IrValidator`-clean, temp-then-rename | FS-08 §6–§8 | **live at the writer**, pending through the CLI |
+| 6 | an `--emit-ir` path whose directory is not there is exit 3, before the input is opened | FS-10 §4 | **live** |
+| 7 | `--timeout` and `--max-memory` refuse `1.5`, `+3`, `" 3"`, `""` and `0` — exit 3 each, never a clamp | FS-12 §5 | **live** |
+| 8 | a flag beats its `RENDLIO_*` variable: `RENDLIO_MAX_MEMORY=1` with `--max-memory 4096` runs | FS-10 §7, FS-12 §5 | **live** |
+| 9 | `--report <path>` writes the FS-09 JSON of a run that reached a verdict; `--report -` puts it on stderr | FS-09, FS-10 §2 | **live** |
+| 10 | `--report -` together with `--log-json` is refused, exit 3, naming both halves | FS-10 OPEN-11 | **live** |
+| 11 | the three presentation flags parse and none of them enters the §7.1 form | FS-10 §7.1 class 3 | **live** |
+
+### Why rows 3 and 4 are pending, and row 5 is half of one
+
+All three want a `DocumentIr` and a PDF, and this tree produces neither: `src/Rendlio.Layout`
+publishes `ILayoutEngine` with **no implementation**, and `src/Rendlio.Render.Pdf` publishes FS-07
+§1's `IPdfEmitter` and the `IrPlayback` driver that walks a `DocumentIr` into it — also with no
+implementation of the seam. Asserting byte-identity today would mean stubbing an emitter, and the
+bytes compared would then be a property of the stub rather than of FS-07 §8.
+
+Row 5 splits because only half of it depends on that. *Writing* canonical IR to a path is
+`OutputProtocol.WriteIrFile` and is asserted directly, against a hand-built `DocumentIr` — the
+canonical serializer is `Rendlio.Ir`'s and FS-08 §6 admits no second one, `IrValidator` runs before
+the write so an invalid display list leaves no file, and the write is temp-then-rename like every
+other output (FS-12 §10.4). What is pending is only the *call site*: the convert path has no display
+list to hand it. Its destination is still validated up front (row 6), because a path that was never
+going to work is wrong whatever the input turns out to be.
+
+Rows 1, 2 and 6–11 need none of that. Rows 1 and 2 are about the options a run resolved, which is
+settled before a single byte of the input is read; rows 6, 7, 10 and 11 are refusals or parses of
+argv; and rows 8 and 9 turn on a run that ends in a *terminal condition*, which this input produces.
+
+## Intent
+
+78 bytes of ASCII prose. The first eight are `Rendlio `, which is neither ZIP signature
+(`50 4B 03 04`, `50 4B 05 06`) nor compound-file magic (`D0 CF 11 E0`), so FS-01 §1.1's sniff
+classifies the file as unknown on its first read and the run ends there with **W1001** — before a
+single ZIP structure is touched.
+
+**A non-workbook is the right input for this fixture, not a concession.** Rows 8 and 9 both need a
+run that reaches a verdict of its own, and in this build only a terminal condition produces one: an
+input the engine *accepts* is refused afterwards with FS-10 §2's "not available in this build",
+which writes no document and therefore no report (FS-10 §4's scripting contract is that exit ≤ 2
+means the document exists). So a valid workbook would leave row 9 with nothing to write and row 8
+comparing two refusals that differ in nothing. These bytes give row 8 exit **4** with the cap in
+force and exit **3** with the flag overriding it — the precedence observed rather than assumed —
+and row 9 a real FS-09 report to write.
+
+It is named `input.xlsx` like every other fixture input: the filename is the input contract, not a
+claim about the content (`docs/FEATURE-REGISTRY-TOOLING.md` §6.5).
+
+Prose rather than noise, and deliberately: the bytes are their own provenance. There is no
+generator to keep in step and no seed to reproduce — `cat` explains the file. The bytes differ from
+`PARSE/cli-exitcodes-ladder`'s only in naming this fixture instead of that one; they are a separate
+file rather than a shared one because `tools/fixture-verdicts` pins one ledger row per committed
+path, and a sentence that named the wrong fixture would be the one part of a fixture nobody
+re-reads.
+
+## What this build actually runs
+
+`convert` does not render. It resolves the FS-12 §5 limits — defaults, then the `RENDLIO_*`
+variables, then `--max-memory` and `--timeout` over them — establishes the input's FS-09 §2
+identity, and runs the FS-12 §10 output protocol over an **input-acceptance** body: the guarded
+container walk plus the workbook part. A terminal condition is the run's verdict, the process
+returns the report's own `result.exitCode`, and `--report` writes that report. An input the engine
+accepts still produces no document, so the invocation is then refused with "not available in this
+build" (exit 3) and **no report is emitted** — see `ConvertCommand.Publish`, which carries the rule
+and FS-10 §4's reason for it.
+
+## Assertions
+
+`tests/Rendlio.Cli.Tests/ConvertDeterminismLimitsTests.cs` and
+`tests/Rendlio.Engine.Tests/OutputProtocolIrFileTests.cs`:
+
+- `Deterministic_reaches_the_options_echo` / `The_echo_and_the_hashed_operand_are_one_value` —
+  rows 1 and 2.
+- `An_unparseable_limit_value_is_refused_and_never_clamped` — row 7, one theory row per spelling
+  FS-12 §5's parseable rule excludes, for both flags, asserting the refusal names the value and
+  that the run did not proceed under a default.
+- `A_flag_beats_its_environment_variable` — row 8, both arms.
+- `A_terminal_run_writes_its_report_where_report_asked` / `..._to_stderr_for_the_stream_token` —
+  row 9.
+- `A_report_stream_and_log_json_together_are_refused` — row 10.
+- `The_presentation_flags_parse_and_stay_out_of_the_canonical_form` — row 11.
+- `An_unusable_emit_ir_path_is_refused_before_the_input_is_opened` — row 6.
+- `OutputProtocolIrFileTests` — row 5's live half: canonical bytes, validator refusal, and the
+  temp-then-rename discipline.
+- `The_pending_rows_are_exactly_the_ones_this_build_cannot_write` — the table above is held against
+  the tree, so a row stops being "pending" only when someone edits both.
+
+## Excel verdict
+
+`refuses-by-design`. The file is not a workbook and is not meant to be one; desktop Excel cannot
+open it, which is the fixture working exactly as designed. Recorded in `spec/excel-verdicts.json`
+against the bytes' SHA-256, promoted by hand from the probe's `refuses-undeclared` as
+`tools/fixture-verdicts/README.md` §2 requires — only a README declares intent, and this is it.

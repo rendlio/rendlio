@@ -23,14 +23,16 @@ namespace Rendlio.Cli;
 /// </para>
 /// <para>
 /// <b>Which rows this reads, and why the rest stay at their defaults.</b> The FS-10 §2 table is
-/// implemented by three fronts, one concern each, and two of them have landed here: format and
+/// implemented by three fronts, one concern each, and all three have landed here: format and
 /// selection — <c>--format</c>, <c>--pages</c>, <c>--sheets</c>, <c>--dpi</c>,
-/// <c>--png-pattern</c> and <c>--title</c> — and font, culture and recalculation —
-/// <c>--culture</c>, <c>--fonts-dir</c>, <c>--use-system-fonts</c>, <c>--recalculate</c> and
-/// <c>--reference-date</c>. Rows are read in §2's own table order, which is the order those two
-/// groups are written in above. Every other row is left at <see cref="ConvertOptions"/>' default,
-/// which is what the FS-10 §7.1 echo then reports: not a lie, but not yet that run's own value
-/// either, and the front that lands each row wires it here.
+/// <c>--png-pattern</c> and <c>--title</c>; font, culture and recalculation — <c>--culture</c>,
+/// <c>--fonts-dir</c>, <c>--use-system-fonts</c>, <c>--recalculate</c> and
+/// <c>--reference-date</c>; and determinism, limits and diagnostic output —
+/// <c>--deterministic</c> here, with <c>--timeout</c> and <c>--max-memory</c> resolved by
+/// <see cref="ConvertCommand"/> against the FS-12 §5 registry that owns them and <c>--report</c>,
+/// <c>--emit-ir</c>, <c>--quiet</c>, <c>--verbose</c> and <c>--log-json</c> carried outside
+/// <see cref="ConvertOptions"/> because FS-10 §7.1 classes 2 and 3 exclude them from the echo.
+/// Rows are read in §2's own table order, which is the order those groups are written in above.
 /// </para>
 /// <para>
 /// <b>Two of the values are the host's, not argv's.</b> <c>--reference-date</c>'s default is FS-10
@@ -89,6 +91,7 @@ public static class ConvertOptionsReader
     private const string UseSystemFontsOption = CliGrammar.UseSystemFontsOption;
     private const string RecalculateOption = CliGrammar.RecalculateOption;
     private const string ReferenceDateOption = "--reference-date";
+    private const string DeterministicOption = "--deterministic";
 
     /// <summary>Reads one occurrence of an option's value.</summary>
     /// <typeparam name="T">What the row means once read.</typeparam>
@@ -158,6 +161,12 @@ public static class ConvertOptionsReader
             return false;
         }
 
+        if (FramedReportRefusal(commandLine) is UsageError framed)
+        {
+            error = framed;
+            return false;
+        }
+
         options = new ConvertOptions
         {
             Format = format,
@@ -180,6 +189,15 @@ public static class ConvertOptionsReader
             UseSystemFonts = commandLine.Has(UseSystemFontsOption),
             Recalculate = recalculate,
             ReferenceDate = referenceDate,
+
+            // A flag, like --use-system-fonts: present or absent, nothing to validate, and OPEN-5's
+            // repeat question cannot arise. What it then means is FS-07 §8's — fixed DocInfo dates,
+            // a document ID derived from the input bytes and the FS-10 §7.1 byte form, content-
+            // derived subset tags — and every one of those is the emitter's to apply. What this row
+            // owes is that the run's own options say so, because that boolean is itself one of the
+            // sixteen keys §7.1 hashes: a --deterministic run whose echo read `false` would derive
+            // its document ID from a description of a different run.
+            Deterministic = commandLine.Has(DeterministicOption),
             Sandbox = host.Sandbox.IsEnabled,
         };
 
@@ -652,6 +670,45 @@ public static class ConvertOptionsReader
             $"'{CliGrammar.ShortOutputOption} {CliGrammar.StreamToken}' writes one document to "
             + $"standard output, and '{FormatOption} {OutputFormat.Png.ToToken()}' writes one file "
             + "per page. Give a path to write the pages into",
+            CliGrammar.Convert);
+    }
+
+    /// <summary>
+    /// FS-10 §2's <c>--report -</c> against <c>--log-json</c> — two rows that both claim stderr and
+    /// do not say what happens when one run asks for both (FS-10 OPEN-11).
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// §2's <c>--report</c> row sends the FS-09 JSON to stderr on <c>-</c>, and its
+    /// <c>--log-json</c> row makes the whole of stderr "NDJSON events". A report is a multi-line
+    /// JSON object (FS-09 §2's form is indented), so putting one on a stream a consumer is reading
+    /// a record per line from breaks every line of it — and §2 says nothing about framing the
+    /// report as one record, about exempting it, or about refusing the pair.
+    /// </para>
+    /// <para>
+    /// <b>Refused, and OPEN-11 records why that is the branch that ships.</b> It is FS-10 OPEN-9's
+    /// reasoning applied to the same shape of collision: refusing writes nothing, and a report
+    /// interleaved into an event stream a worker is parsing cannot be taken back. Admitting the
+    /// pair later — framed as one NDJSON record, or emitted unframed after the last event — widens
+    /// the surface rather than breaking a promise, which is the direction FS-10 §9 allows. The
+    /// combination that FS-10 §2 actually calls for is untouched: the playground worker sets
+    /// <c>--report</c> to a <em>path</em>, and a path with <c>--log-json</c> is not this case.
+    /// </para>
+    /// </remarks>
+    private static UsageError? FramedReportRefusal(ParsedCommandLine commandLine)
+    {
+        if (!CliVerbosity.From(commandLine).LogJson
+            || !Values(commandLine, CliGrammar.ReportOption).Any(static destination =>
+                string.Equals(destination, CliGrammar.StreamToken, StringComparison.Ordinal)))
+        {
+            return null;
+        }
+
+        return new UsageError(
+            $"'{CliGrammar.ReportOption} {CliGrammar.StreamToken}' writes the report to standard "
+            + $"error and '{CliGrammar.LogJsonOption}' makes standard error one JSON event per "
+            + "line, so the report would break the stream it was written into. Write the report to "
+            + $"a path, or drop '{CliGrammar.LogJsonOption}'",
             CliGrammar.Convert);
     }
 

@@ -17,7 +17,7 @@ features:
   # --- PARSE (FS-01, FS-09, FS-10, FS-14) ---
   - { id: F-PARSE-api-load,             area: PARSE, title: "RendlioWorkbook.Load (path + stream) and Diagnose",          milestone: M4,  fs: FS-14 }
   - { id: F-PARSE-cell-values,          area: PARSE, title: "typed cell values incl. all error literals and t=\"d\"",     milestone: M1,  fs: FS-01, fixtures: [PARSE/cell-types-all] }
-  - { id: F-PARSE-cli-convert,          area: PARSE, title: "convert command end-to-end",                                  milestone: M1,  fs: FS-10, fixtures: [PARSE/cli-exitcodes-ladder] }
+  - { id: F-PARSE-cli-convert,          area: PARSE, title: "convert command end-to-end",                                  milestone: M1,  fs: FS-10, fixtures: [PARSE/cli-exitcodes-ladder, PARSE/cli-deterministic] }
   - { id: F-PARSE-cli-stdin-stdout,     area: PARSE, title: "stdin/stdout streaming via the - argument",                                      milestone: M1,  fs: FS-10 }
   - { id: F-PARSE-container,            area: PARSE, title: "guarded ZIP/OPC container reading with limits",               milestone: M1,  fs: FS-01, fixtures: [SEC/not-a-zip] }
   - { id: F-PARSE-data-validation,      area: PARSE, title: "data-validation UI (never prints)",                           milestone: OUT, fs: FS-01, fixtures: [PARSE/detect-only-parts] }
@@ -202,7 +202,7 @@ features:
   - { id: F-PDF-embed-subset,   area: PDF, title: "font embedding with deterministic subsets",            milestone: M1,  fs: FS-07 }
   - { id: F-PDF-encryption,     area: PDF, title: "PDF encryption",                                       milestone: OUT, fs: FS-07 }
   - { id: F-PDF-images,         area: PDF, title: "image XObjects (DCT passthrough / Flate)",             milestone: M1S, fs: FS-07 }
-  - { id: F-PDF-ir-emit,        area: PDF, title: "canonical IR emission (--emit-ir)",                    milestone: M1,  fs: FS-08, fixtures: [IR/roundtrip-minimal, IR/zorder-standard] }
+  - { id: F-PDF-ir-emit,        area: PDF, title: "canonical IR emission (--emit-ir)",                    milestone: M1,  fs: FS-08, fixtures: [IR/roundtrip-minimal, IR/zorder-standard, PARSE/cli-deterministic] }
   - { id: F-PDF-metadata,       area: PDF, title: "DocInfo + XMP metadata rules",                         milestone: M1,  fs: FS-07 }
   - { id: F-PDF-outputintent,   area: PDF, title: "embedded ICC sRGB OutputIntent",                       milestone: M1,  fs: FS-07 }
   - { id: F-PDF-size-budget,    area: PDF, title: "50 MB output warning",                                 milestone: M1,  fs: FS-07 }

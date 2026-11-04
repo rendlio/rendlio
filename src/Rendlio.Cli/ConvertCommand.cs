@@ -46,19 +46,26 @@ internal sealed record ConvertOutcome(int ExitCode, CompatibilityReport? Report)
 /// <b>Which options this build honours.</b> Three groups, reaching the run three ways. The two
 /// FS-10 §2 rows that are also FS-12 §5 limits — <c>--timeout</c> and <c>--max-memory</c>, with
 /// the <c>RENDLIO_*</c> variables behind them — are resolved here, because they are the only rows
-/// that can change the answer to "is this an input this engine accepts". The format and selection
-/// rows and the font, culture and recalculation rows are read by
-/// <see cref="ConvertOptionsReader"/> before this method is reached, refused there when the value
-/// is one §2 does not admit, and carried in on <see cref="ConversionRequest.Options"/> so the
-/// FS-10 §7.1 echo a terminal run seals is this run's own. <c>--sheets</c> needs both halves: its
-/// value comes off argv, and whether a name is <em>known</em> is a question about the workbook, so
-/// it is asked below.
+/// that can change the answer to "is this an input this engine accepts", and because FS-12 §5's
+/// precedence has one implementation: the registry the environment produced, then the flag over
+/// it. The format and selection rows, the font, culture and recalculation rows and
+/// <c>--deterministic</c> are read by <see cref="ConvertOptionsReader"/> before this method is
+/// reached, refused there when the value is one §2 does not admit, and carried in on
+/// <see cref="ConversionRequest.Options"/> so the FS-10 §7.1 echo a terminal run seals is this
+/// run's own. <c>--sheets</c> needs both halves: its value comes off argv, and whether a name is
+/// <em>known</em> is a question about the workbook, so it is asked below. The two diagnostic
+/// destinations — <c>--report</c> and <c>--emit-ir</c> — are checked here and are deliberately not
+/// options at all: FS-10 §7.1 class 2 keeps them out of the echo, because they are additional
+/// artifacts of a run rather than inputs to it.
 /// </para>
 /// <para>
-/// <b>What the echo still does not carry.</b> The rows no front has landed —
-/// <c>--deterministic</c> and <c>--license</c> — stay at <see cref="ConvertOptions"/>' defaults,
-/// which is what a report would say the run used. Nothing can observe it today (<c>--report</c> is
-/// unwired and no echo reaches stderr), and each of those fronts wires its own row into
+/// <b>What a run of this build can still not produce.</b> <c>--emit-ir</c>'s destination is
+/// validated and never written to, because the display list FS-08 §8 would serialize is LAYOUT's
+/// and LAYOUT does not exist; <see cref="IrDestination"/> is the writer, waiting for the front
+/// that will have a <c>DocumentIr</c> to give it. <c>--report</c> <em>is</em> written, for the
+/// runs whose verdict claims no document — see <see cref="Publish"/>, which carries the rule and
+/// FS-10 §4's reason for it. <c>--license</c> is the one row still at
+/// <see cref="ConvertOptions"/>' default, and the licensing front wires it into
 /// <see cref="ConvertOptionsReader"/> rather than into this file.
 /// </para>
 /// </remarks>
@@ -71,11 +78,20 @@ internal static class ConvertCommand
     /// The run's effective FS-10 §2 options as <see cref="ConvertOptionsReader"/> read them — every
     /// value already one §2 admits.
     /// </param>
+    /// <param name="host">
+    /// What the run reads from outside its arguments. The FS-12 §5 registry is resolved through its
+    /// environment lookup rather than through <see cref="ResourceLimits.FromProcessEnvironment"/>,
+    /// for the reason <see cref="CliHost"/> gives and <c>diagnose</c> already applies: a test that
+    /// set <c>RENDLIO_MAX_MEMORY</c> in the process would be setting it for every other test in the
+    /// assembly, so the one precedence rule this command has to demonstrate — flag beats variable
+    /// beats default — could not be asserted without deciding another suite's exit codes.
+    /// </param>
     /// <returns>The outcome.</returns>
     internal static ConvertOutcome Run(
         TextWriter diagnostics,
         ParsedCommandLine commandLine,
-        ConvertOptions options)
+        ConvertOptions options,
+        CliHost host)
     {
         if (options.Recalculate == RecalcMode.StrictV1)
         {
@@ -110,13 +126,31 @@ internal static class ConvertCommand
                 + "the streaming command."));
         }
 
+        // FS-10 §2's two diagnostic destinations, before anything ambient is read and long before
+        // the input is opened. Both are checked here rather than discovered at the end of the run
+        // for the reason ReportDestination.Refuse states: the report is emitted last (FS-12 §10.4)
+        // and the IR does not exist until LAYOUT has run, so a destination that was never going to
+        // work would otherwise throw away a verdict, or a display list, the run had already
+        // produced. A path that does not resolve is wrong whatever the input turns out to be.
+        string? reportPath = commandLine.ValueOf(CliGrammar.ReportOption);
+        if (reportPath is not null && ReportDestination.Refuse(reportPath) is { } badReport)
+        {
+            return Refused(Refuse(diagnostics, badReport.Message, Remedy.Destination));
+        }
+
+        string? irPath = commandLine.ValueOf(CliGrammar.EmitIrOption);
+        if (irPath is not null && IrDestination.Refuse(irPath) is { } badIr)
+        {
+            return Refused(Refuse(diagnostics, badIr.Message, Remedy.Destination));
+        }
+
         ResourceLimits limits;
         try
         {
             // FS-10 §7's precedence, left to right: the FS-12 §5 defaults, then the RENDLIO_*
-            // variables, then the two flags §2 gives those rows. FromProcessEnvironment is the one
-            // ambient read a conversion makes, and the host is where FS-00 §3 R4 puts it.
-            limits = ResourceLimits.FromProcessEnvironment()
+            // variables, then the two flags §2 gives those rows. The variables arrive through the
+            // host, which is the one place FS-00 §3 R4 lets ambient state be read.
+            limits = host.Limits()
                 .WithMaxMemoryFlag(commandLine.ValueOf(ResourceLimits.MaxMemoryFlag))
                 .WithTimeoutFlag(commandLine.ValueOf(ResourceLimits.TimeoutFlag));
         }
@@ -147,20 +181,30 @@ internal static class ConvertCommand
         // the engine fixes.
         List<string> sheetNames = [];
 
-        // The report is not emitted anywhere: `--report` is unwired, and the FS-12 §10.4 report of
-        // a run that ends in a terminal condition leaves on the outcome, where Describe reads it.
-        // Ignoring it here is what ConversionEngine's `emitReport` documents for "the host only
-        // wants the stderr summary", and it is what keeps the accepted-input branch below from
-        // publishing a report for a run that wrote nothing.
-        ConversionOutcome outcome = ConversionEngine.ConvertFromConsole(
-            new ConversionRequest
-            {
-                Input = identity,
-                Options = options,
-                Limits = limits,
-            },
-            (context, _) => AcceptInput(input, context, sheetNames),
-            static _ => { });
+        ConversionOutcome outcome;
+        try
+        {
+            outcome = ConversionEngine.ConvertFromConsole(
+                new ConversionRequest
+                {
+                    Input = identity,
+                    Options = options,
+                    Limits = limits,
+                },
+                (context, _) => AcceptInput(input, context, sheetNames),
+                report => Publish(diagnostics, reportPath, report));
+        }
+        catch (Exception failure) when (ReportDestination.IsWriteFailure(failure))
+        {
+            // The run itself finished; what failed is the destination the user named for its
+            // report. FS-10 §4 puts that on the invalid-usage row rather than the engine's — and
+            // the verdict went with the report, so saying so is the honest outcome.
+            diagnostics.WriteLine(
+                $"{CliGrammar.Binary}: the report could not be written to '{reportPath}': "
+                + failure.Message);
+            diagnostics.WriteLine("  " + Remedy.Destination);
+            return Refused(ReportStatus.InvalidInput.ToExitCode());
+        }
 
         if (outcome.Failure is null)
         {
@@ -224,6 +268,47 @@ internal static class ConvertCommand
         // Unchanged: a run that wrote no document has no page count to publish and measured no
         // stage it could honestly time. Both are the envelope's own zeros.
         return context.Envelope;
+    }
+
+    /// <summary>
+    /// Writes the sealed report where FS-10 §2's <c>--report</c> asked — unless this build is about
+    /// to refuse the run it describes.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Inside the emit callback and not after the run returns</b>, which is the whole reason
+    /// this is a method rather than two lines below the call. FS-12 §8 item 4's backstop fires on
+    /// the watchdog thread while the pipeline thread is stuck: it deletes the temp outputs, calls
+    /// this, and <em>ends the process</em>. A host that wrote the report after
+    /// <c>ConvertFromConsole</c> returned would never write one for the timeout — the row FS-10 §2
+    /// gives <c>--timeout</c> and FS-12 §5 gives W8109 — because that call does not return.
+    /// </para>
+    /// <para>
+    /// <b>What the exit code decides, and why it is the right question.</b> FS-10 §4's scripting
+    /// contract is that <c>exit &lt;= 2</c> means "the document exists and is complete per the
+    /// report". This build writes no document — <c>Rendlio.Layout</c> publishes
+    /// <c>ILayoutEngine</c> with no implementation — so a report claiming one of those three
+    /// verdicts would be exactly the lie the report exists to prevent, and the run is refused
+    /// below with FS-10 §2's "not available in this build" instead. A report whose own
+    /// <c>result.exitCode</c> is above 2 claims no document, describes a terminal condition the
+    /// engine really reached, and is written. The test is the report's rather than a flag set by
+    /// the body because it is the report's own claim that decides whether publishing it would be
+    /// true: a commit that failed after the input was accepted is a terminal condition too, and it
+    /// wants its report.
+    /// </para>
+    /// <para>
+    /// The whole branch disappears with the emit stage: when a document is written, every verdict
+    /// is honest and the condition goes with the refusal it guards.
+    /// </para>
+    /// </remarks>
+    private static void Publish(TextWriter diagnostics, string? destination, CompatibilityReport report)
+    {
+        if (report.Result.ExitCode <= ReportStatus.UnsupportedContent.ToExitCode())
+        {
+            return;
+        }
+
+        ReportDestination.Write(diagnostics, destination, report);
     }
 
     /// <summary>
@@ -366,6 +451,22 @@ internal static class ConvertCommand
         /// </remarks>
         internal const string Sheet =
             "Check the name against the workbook, then run the command again. No document was "
+            + "written.";
+
+        /// <summary>
+        /// Exit 3, a destination FS-10 §2 gives a diagnostic — <c>--report</c> or
+        /// <c>--emit-ir</c> — cannot be written.
+        /// </summary>
+        /// <remarks>
+        /// Both flags and both failures share it: the message above already names the option, the
+        /// path and what is wrong with it, and "check it, or drop the flag" is the one instruction
+        /// true of a directory that is not there, a path this host cannot express, and a file
+        /// another process is holding. It says "no document was written" because none was — for a
+        /// destination refused before the run, and for a report that failed after it, the document
+        /// stage this build does not have never ran either way.
+        /// </remarks>
+        internal const string Destination =
+            "Name a path inside a directory that exists, or drop the option. No document was "
             + "written.";
 
         /// <summary>Exit 3, an FS-12 §5 limit override could not be read.</summary>
