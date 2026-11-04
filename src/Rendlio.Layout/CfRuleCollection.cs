@@ -186,25 +186,24 @@ internal static class CfRuleCollection
             // §4's refusal is settled first because §5's per-rule status depends on it: a rule the
             // section will not apply is `unsupported`, and it has already been counted as such
             // here. Reporting it `rendered` on the strength of its type as well would put two
-            // contradictory occurrences in the report for one rule.
-            bool refused = ReportMalformedValueObjects(sheet.Name, rule, report);
-            if (refused)
+            // contradictory occurrences in the report for one rule. The `continue` is what carries
+            // that: every call below reports the rule as applied in some form, and none of them may
+            // run for one §4 declined.
+            if (ReportMalformedValueObjects(sheet.Name, rule, report))
             {
                 sorted[at] = sorted[at] with { Refused = true };
                 continue;
             }
 
-            ReportPerRule(sheet.Name, rule, report, context, refused);
+            ReportPerRule(sheet.Name, rule, report, context);
             CfDxfReport.Report(report, sheet.Name, rule, sorted[at].Dxf, styles);
 
-            // §5.9's arm, on the condition it has always had: only for a rule that survived
-            // §4's check, because a rule §4 declined is already recorded `unsupported` and
-            // recording it `rendered` in the same breath would put both answers in the report for
-            // one rule. The check itself now runs above, so the guard is read off `refused`.
-            if (!refused)
-            {
-                ReportAppliedVisualRule(sheet.Name, rule, report);
-            }
+            // §5.9's arm, on the condition it has always had: only for a rule that survived §4's
+            // check, because a rule §4 declined is already recorded `unsupported` and recording it
+            // `rendered` in the same breath would put both answers in the report for one rule. That
+            // condition is the `continue` above and not a second test here — a rule reaching this
+            // line is one §4 did not refuse, so re-asking would be a guard no input can falsify.
+            ReportAppliedVisualRule(sheet.Name, rule, report);
         }
 
         return sorted;
@@ -450,21 +449,17 @@ internal static class CfRuleCollection
     /// documented deviation applies, and there is none — the rule is rendered per FS-04 §5.2 or
     /// §5.4. They also appear in <c>diagnose</c> mode only, which is that section's reporting rule
     /// and not this call site's business.</para>
+    /// <para><b>Only for a rule §4 did not refuse.</b> The caller settles the refusal above this
+    /// call and skips the rest of the iteration for a rule it declined, so nothing here has to ask
+    /// again: a refused rule is already recorded <c>unsupported</c> under its own kind's feature,
+    /// and its type has nothing to add.</para>
     /// </remarks>
     private static void ReportPerRule(
         string sheetName,
         CfRule rule,
         ReportBuilder report,
-        CfEvaluationContext context,
-        bool refused)
+        CfEvaluationContext context)
     {
-        // §4 has already recorded this rule `unsupported` under its own kind's feature. Its type
-        // has nothing to add: "not applied" is the whole of what happened to it.
-        if (refused)
-        {
-            return;
-        }
-
         switch (rule.Type)
         {
             case CfRuleType.Expression:
@@ -502,10 +497,11 @@ internal static class CfRuleCollection
                 ReportColorScaleRule(sheetName, rule, report);
                 break;
 
-            // dataBar and iconSet fall through here on purpose: their status also depends on
-            // whether §4 refused a cfvo, which is not known yet. They are reported by
-            // ReportAppliedVisualRule, after that check. §5.8's colour scale is settled above
-            // instead, because its own refusal is a fact about the rule's cfvo/colour count.
+            // dataBar and iconSet fall through here on purpose: they are reported by
+            // ReportAppliedVisualRule, which the caller runs just after this method on the same
+            // surviving-rule path. §5.8's colour scale is settled above instead, because the
+            // refusal that can still befall it is not §4's — it is a fact about the rule's own
+            // cfvo/colour count, which ReportColorScaleRule decides.
             default:
                 break;
         }
@@ -518,11 +514,11 @@ internal static class CfRuleCollection
     /// <remarks>
     /// <para><b>Separate from <see cref="ReportPerRule"/> because of the cfvo.</b> The three visual
     /// kinds are the only rule types that state a value object, so they are the only ones whose
-    /// report entry has to wait until §4's refusal is known; every other type's status follows from
-    /// the rule's own attributes and is settled before it. §5.10's icon set joins this method as its
-    /// child lands, which is also why it is named for the class rather than for the bar;
-    /// §5.8's colour scale is reported by <see cref="ReportColorScaleRule"/>, on the same
-    /// condition.</para>
+    /// report entry depends on §4's refusal at all; every other type's status follows from the
+    /// rule's own attributes, so where it is reported relative to that check settles nothing about
+    /// it. §5.10's icon set joins this method as its child lands, which is also why it is named for
+    /// the class rather than for the bar; §5.8's colour scale is reported by
+    /// <see cref="ReportColorScaleRule"/>, on the same condition.</para>
     /// <para><b>Once per rule, as always.</b> Whether a bar is banded follows from
     /// <c>DataBarSpec.Gradient</c> alone — a fact about the rule, true before any cell is looked at
     /// — so W2506 is raised here and not at a matching cell, the same cadence §3 step 6 gives W2504

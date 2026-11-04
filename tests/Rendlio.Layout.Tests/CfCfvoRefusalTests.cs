@@ -276,6 +276,34 @@ public sealed class CfCfvoRefusalTests
         evaluator.Evaluate(A1.Parse("B2")).Icon.ShouldBeNull();
     }
 
+    [Theory]
+    [InlineData(CfRuleType.ColorScale, Features.F_CF_ColorScale)]
+    [InlineData(CfRuleType.DataBar, Features.F_CF_DataBar)]
+    [InlineData(CfRuleType.IconSet, Features.F_CF_IconSet)]
+    public void A_refused_rule_owes_one_occurrence_under_its_own_kind_and_no_dxf_entry(
+        CfRuleType type,
+        string feature)
+    {
+        // The collection pass stops at the refusal and runs none of the three reports below it. Two
+        // of those skips are already pinned — a second occurrence under the rule's own id is what
+        // the colour-scale and data-bar tests above count — and the third, F-CF-dxf, is pinned
+        // nowhere and is pinned here.
+        //
+        // It holds for a reason worth stating rather than trusting: the three kinds §4 can refuse
+        // are exactly the three that state a cfvo, and they are exactly the three CfDxfReport
+        // composes nothing for, so a refused rule can never have owed a dxf entry in the first
+        // place. That is what makes stopping at the refusal lossless instead of silent. A later
+        // child that let one of the three claim a dxf facet — or that reported one `rendered` off
+        // its type alone — reds this rather than dropping an entry the report is owed.
+        (CompatibilityReport report, _) = Run(Refused(type));
+
+        Occurrences(report, feature)
+            .Select(static entry => (entry.Status, entry.Count))
+            .ShouldBe([(FeatureStatus.Unsupported, 1)]);
+
+        Occurrences(report, Features.F_CF_Dxf).ShouldBeEmpty();
+    }
+
     [Fact]
     public void A_refused_rule_is_still_one_of_the_sheets_rules_and_still_a_candidate()
     {
@@ -348,6 +376,37 @@ public sealed class CfCfvoRefusalTests
         {
             ColorScale = spec with { Cfvos = [new Cfvo(type, value, true), spec.Cfvos[1]] },
         };
+    }
+
+    /// <summary>
+    /// The fixture's rule of <paramref name="type"/> with its first <c>cfvo</c> made malformed —
+    /// a <c>num</c> stating no <c>@val</c>, which is §4's W2505 for all three kinds alike.
+    /// </summary>
+    private static CfRule Refused(CfRuleType type)
+    {
+        CfRule rule = Rule(CfRun.Of(CfFixtureNames.PriorityStop), type);
+        var malformed = new Cfvo(CfvoType.Num, null, true);
+
+        switch (type)
+        {
+            case CfRuleType.ColorScale:
+                ColorScaleSpec scale = rule.ColorScale.ShouldNotBeNull();
+                return rule with
+                {
+                    ColorScale = scale with { Cfvos = [malformed, .. scale.Cfvos.Skip(1)] },
+                };
+
+            case CfRuleType.DataBar:
+                DataBarSpec bar = rule.DataBar.ShouldNotBeNull();
+                return rule with { DataBar = bar with { Min = malformed } };
+
+            default:
+                IconSetSpec icons = rule.IconSet.ShouldNotBeNull();
+                return rule with
+                {
+                    IconSet = icons with { Cfvos = [malformed, .. icons.Cfvos.Skip(1)] },
+                };
+        }
     }
 
     private static CfRule Rule(CfRunResult run, CfRuleType type) =>
