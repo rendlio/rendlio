@@ -264,7 +264,7 @@ public sealed class CfEvaluator
                 // colour is §5.8's interpolation, which is why the claim carries no dxf.
                 //
                 // A rule whose ramp will not build claims nothing: §5.8 states no colour for a
-                // cfvo/colour count outside 2-3 (OPEN-26, already reported unsupported) and §4
+                // cfvo/colour count outside 2-3 (OPEN-28, already reported unsupported) and §4
                 // resolves no threshold over a domain holding no number. Claiming the facet with
                 // no colour would suppress a well-formed scale underneath it and leave the cell
                 // with no fill to show for it.
