@@ -55,14 +55,15 @@ public sealed class CfIconRuleReportTests
         // read — so it is the one reported, and §5.10 stays silent rather than adding its own.
         //
         // Excluded by the section §5.10's detail names, never by that section's open-decision id.
-        // The id moves: this row was authored 25, reached `main` as 26 and is 29 after a sibling
-        // took 26–28, and an id left behind here would name somebody else's row — a string §5.10
+        // The id moves: authored 25, this row has been renumbered by every sibling front that
+        // reached `main` first, and an id left behind would name another front's row — a string §5.10
         // cannot write — so the assertion would pass whatever `Collect` did. Both §4 details cite
         // `FS-04 §4` (CfCfvo.MalformedDetail, CfCfvo.FormulaDetail), so the marker separates the
         // two sections and not merely their two sentences. The four citations that do carry the
         // number are pinned in
         // Fs04FixtureWiringTests.The_cfvo_count_rows_number_is_the_one_every_document_citing_it_prints;
-        // this one deliberately carries none.
+        // this one deliberately carries none, and neither does this comment: a number written here
+        // is pinned by nothing and goes stale on the next renumber, which is how it got here.
         entry.Detail.ShouldNotBeNull().ShouldNotContain("FS-04 §5.10", Case.Sensitive);
         Warnings(report, CfWarnings.MalformedCfvo).ShouldHaveSingleItem();
         Warnings(report, CfWarnings.UnknownIconSet).ShouldBeEmpty();
