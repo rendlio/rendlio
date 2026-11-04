@@ -23,10 +23,10 @@ namespace Rendlio.Layout;
 /// </remarks>
 internal sealed class CfColorScaleRamp
 {
-    /// <summary>FS-09 §3 detail for a <c>colorScale</c> §5.8 has no <c>m</c> for (FS-04 OPEN-29).</summary>
+    /// <summary>FS-09 §3 detail for a <c>colorScale</c> §5.8 has no <c>m</c> for (FS-04 OPEN-30).</summary>
     internal const string ArityDetail =
         "a colorScale states a cfvo/colour count outside FS-04 §1's 2-3, or counts that differ from "
-        + "each other, and FS-04 §5.8 defines its thresholds only for m = 2 or 3 (OPEN-29); the "
+        + "each other, and FS-04 §5.8 defines its thresholds only for m = 2 or 3 (OPEN-30); the "
         + "rule is not applied";
 
     private readonly double[] _thresholds;
@@ -57,7 +57,7 @@ internal sealed class CfColorScaleRamp
     /// <c>color</c>": <see cref="ColorScaleSpec"/> holds lists, so the markup round-trips and — in
     /// that reader's own words — "§5.8, which reads <c>m</c> off the count, keeps the decision".
     /// This is that decision.</para>
-    /// <para><b>Refused rather than guessed — FS-04 OPEN-29.</b> §5.8 states <c>m = 2 or 3</c> and
+    /// <para><b>Refused rather than guessed — FS-04 OPEN-30.</b> §5.8 states <c>m = 2 or 3</c> and
     /// the cfvo-to-colour pairing that goes with each, and says nothing whatever about a fourth
     /// stop, a lone one, or three <c>cfvo</c>s against two colours. Every way of proceeding is an
     /// invention: dropping the surplus picks an end to drop, and pairing what there is of each

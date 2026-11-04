@@ -224,7 +224,7 @@ public sealed class CfEvaluatorRuleShapeTests
         // with no fill at all — lost formatting the report does not account for, because the report
         // says only that the refused rule was not applied.
         //
-        // Both shapes FS-04 OPEN-29 refuses reach it: the element absent altogether, and a
+        // Both shapes FS-04 OPEN-30 refuses reach it: the element absent altogether, and a
         // cfvo/colour count §5.8 has no `m` for. Neither is §4's refusal — every cfvo below states
         // a usable @val — so this is the arity arm on its own.
         CfRunResult run = Run();
@@ -451,7 +451,7 @@ public sealed class CfEvaluatorRuleShapeTests
         run.Rules.First(static rule => rule.Type == CfRuleType.NotContainsBlanks && rule.DxfId == 0);
 
     /// <summary>
-    /// FS-04 OPEN-29 for one <c>colorScale</c> shape §5.8 has no <c>m</c> for: the rule matches,
+    /// FS-04 OPEN-30 for one <c>colorScale</c> shape §5.8 has no <c>m</c> for: the rule matches,
     /// claims nothing, and the report says so.
     /// </summary>
     /// <param name="scale">The rule's <c>colorScale</c> child, or null when it states none.</param>
@@ -480,7 +480,8 @@ public sealed class CfEvaluatorRuleShapeTests
             },
             run.Styles,
             report,
-            CfRun.Context);
+            CfRun.Context,
+            CfRun.Limits);
 
         // B2 holds 5, so a scale §5.8 had an `m` for would take `fill` at priority 1 — which is
         // what the control above does with the same two rules. This one matches and claims

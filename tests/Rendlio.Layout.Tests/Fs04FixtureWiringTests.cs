@@ -233,14 +233,14 @@ public sealed class Fs04FixtureWiringTests
     }
 
     [Fact]
-    public void FS_04s_open_decision_29_records_the_colour_scale_stop_count_and_its_refusal()
+    public void FS_04s_open_decision_30_records_the_colour_scale_stop_count_and_its_refusal()
     {
         // §5.8 defines its thresholds for m = 2 or 3 and FS-01's reader deliberately hands it every
         // other count, so the refusal in CfColorScaleRamp.IsApplicable is a documented fallback only
         // while this row is here to document it. Without the row the module is quietly narrower than
         // the section it implements, and a reader meeting an `unsupported` colour scale has nothing
         // to look up.
-        string row = OpenRow(29);
+        string row = OpenRow(30);
 
         row.ShouldContain("colorScale", Case.Sensitive);
         row.ShouldContain("F-CF-color-scale", Case.Sensitive);
@@ -252,7 +252,7 @@ public sealed class Fs04FixtureWiringTests
         // The implementation cites the row, so a renumber that missed one side is visible the way
         // the percentile row's is below.
         LayoutRepoPaths.Doc("src/Rendlio.Layout/CfColorScale.cs")
-            .ShouldContain("OPEN-29", Case.Sensitive);
+            .ShouldContain("OPEN-30", Case.Sensitive);
     }
 
     [Fact]
@@ -571,7 +571,7 @@ public sealed class Fs04FixtureWiringTests
         ];
 
         ids.ShouldBeUnique();
-        ids.Length.ShouldBe(29);
+        ids.Length.ShouldBe(30);
     }
 
     [Fact]
