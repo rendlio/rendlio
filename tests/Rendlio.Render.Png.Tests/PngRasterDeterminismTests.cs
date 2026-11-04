@@ -23,9 +23,18 @@ namespace Rendlio.Render.Png.Tests;
 /// <b>Why that property needs a test at all.</b> <see cref="PngRasteriser"/> allocates two
 /// <see cref="SKPaint"/> objects per page rather than per op and mutates them as the ops go by, and it
 /// holds the sRGB colour space in a static field. Both are deliberate — the remarks on each say why —
-/// and both are the shape of thing that makes run <em>n</em> depend on run <em>n−1</em>. A colour
-/// space disposed once would take every later surface in the process with it, and the first
-/// rasterisation would still have passed.
+/// and both are the shape of thing that makes run <em>n</em> depend on run <em>n−1</em>.
+/// </para>
+/// <para>
+/// <b>Today nothing in this front can actually break it, and that is measured rather than assumed.</b>
+/// The two obvious routes are both closed: the paints are per-call locals, so no op of page <em>n+1</em>
+/// can read a field page <em>n</em> wrote; and adding <c>SrgbColorSpace.Dispose()</c> to
+/// <c>RasterisePage</c>'s <c>catch</c> — the CA2000-shaped edit that looks like a leak fix — leaves
+/// this whole suite green, because <c>SKColorSpace.CreateSrgb()</c> returns SkiaSharp's
+/// <c>SKColorSpaceStatic</c> and disposing one is a no-op. So these are <em>forward</em> guards, not
+/// live-hazard tests: what they cost is a second rasterisation, and what they buy is that hoisting
+/// either paint to a static field, or moving to a colour space SkiaSharp does own, reddens here
+/// instead of silently making one page's output depend on the page drawn before it.
 /// </para>
 /// </remarks>
 public sealed class PngRasterDeterminismTests
@@ -95,11 +104,15 @@ public sealed class PngRasterDeterminismTests
     [Fact]
     public void A_refused_op_leaves_the_next_rasterisation_untouched()
     {
-        // The static sRGB colour space is the reason this test exists. FS-07 §11's two holes throw
-        // after the surface is created, so the throw path runs `surface.Dispose()` on the way out —
-        // and a future edit that also disposed the colour space, which is what CA2000 asks of
-        // anything that looks owned, would poison every later surface in the process while leaving
-        // the first one correct. So: draw, provoke each refusal, draw again, compare.
+        // FS-07 §11's two holes throw after the surface is created, so every refusal here runs the
+        // `catch` that disposes it. Draw, provoke all three refusals, draw again, compare — the point
+        // being that a throw path is where cleanup code goes, and cleanup code is where something
+        // shared gets torn down by mistake.
+        //
+        // Measured: no edit tried against this reddens it today (see the class remarks — the
+        // colour-space disposal is inert), so this is a forward guard on the throw paths rather than
+        // a live hazard. It is here because §11 has two more rows to fill, and both arrive by
+        // replacing one of these throws with real drawing code that will have its own cleanup.
         IrPage page = new(
             100.0,
             100.0,
