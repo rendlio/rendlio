@@ -11,6 +11,22 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
+    <!-- SkiaSharp's own nuspec pulls in the Win32 and macOS native satellites but never a Linux
+         one, so on Linux `libSkiaSharp` is simply absent and the first SkiaSharp call throws
+         DllNotFoundException out of a static constructor. Measured, not assumed: `linux-gate.ps1
+         engine` without this line failed 37 of this project's 78 cases — every one that touches a
+         surface, and none of the geometry or source-scan ones that do not — with
+         "TypeInitializationException … Unable to load shared library 'libSkiaSharp'", while all 78
+         passed on Windows in Debug and Release. That is the docs/DEVELOPMENT.md §6 shape exactly,
+         and it is why a rasteriser diff is on the checklist: the native asset resolves per RID.
+
+         Here rather than in src/Rendlio.Render.Png because a Linux-only native package on the
+         library would land in every consumer's graph including Windows ones; the CLI's per-RID
+         publish (FS-00 §5) is where the shipping side of this belongs, and it is a separate change —
+         the same placement, and the same open shipping question, as tests/Rendlio.Text.Tests, which
+         hit this first. NoDependencies is the variant the dependency policy already records and
+         pins: it needs no fontconfig on the host. -->
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" />
   </ItemGroup>
 
   <ItemGroup>

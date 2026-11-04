@@ -63,12 +63,11 @@ of them, so the remedy is the rule (exact, case-sensitive) plus, when there is e
 name that differs only in case. That is row 4, and it is the refusal a user is likeliest to read as
 a bug.
 
-## Pending — the rows that need a layout stage
+## Pending — the four rows that need a page count
 
-`src/Rendlio.Layout` publishes `ILayoutEngine` with no implementation and `src/Rendlio.Render.Png`
-holds no code, so this tree cannot paginate and cannot write a PNG. Four of FS-10 §2's rules for
-these options are therefore pending, and each is a statement about a page count rather than about a
-command line:
+`src/Rendlio.Layout` publishes `ILayoutEngine` with no implementation, so this tree cannot paginate.
+Four of FS-10 §2's rules for these options are therefore pending, and each is a statement about a
+page count rather than about a command line:
 
 - **pending** — `--pages 1-2,4` renders exactly those pages.
 - **pending** — `--png-pattern "p{page}.png"` names the written files exactly, and `{stem}` /
@@ -79,21 +78,26 @@ command line:
 - **pending** — a `--pages` selection naming a page the document has not got. FS-10 **OPEN-10**: §2
   states no rule, so none is implemented, and the case is unreachable rather than answered wrongly.
 
-`src/Rendlio.Render.Pdf` is deliberately outside that claim, and is the one emitter project that
-now holds code: FS-07 §1's `IPdfEmitter` seam and its IR playback driver landed there. Neither
-makes a row above assertable — read them one at a time and each needs a page count or a written
-PNG, none needs a PDF — so the project is not part of what this section claims, and naming it here
-would only be a way for the claim to go stale without any of the rows changing.
+**Both emitter projects are deliberately outside that claim, and both now hold code.** FS-07 §1's
+`IPdfEmitter` seam and its IR playback driver landed in `src/Rendlio.Render.Pdf`, and FS-07 §10/§11's
+rasteriser — the surface, the dpi geometry and the non-text op mapping — landed in
+`src/Rendlio.Render.Png` (RE-673). Neither makes a row above assertable: read them one at a time and
+every one needs a **page count**, which is the layout stage's, and the one that also needs a written
+file gets it from `PartialOutputScope`, because FS-07 §10 and FS-12 §10 make `src/Rendlio.Engine` the
+single write site and the rasteriser hands back a surface rather than opening one. So neither project
+is part of what this section claims, and naming either here would only be a way for the claim to go
+stale without any of the rows changing — which is what happened when the rasteriser landed against a
+version of this paragraph that did name one.
 
 `CliPagesFixtureTests.The_pending_rows_are_exactly_the_ones_this_build_cannot_paginate` holds that
 claim against the tree, the way `PARSE/cli-exitcodes-ladder`'s README does for its own three rows:
-the day a layout stage or the PNG emitter lands, the test reds and this section has to be brought
-with it.
+the day a layout stage lands, the test reds and this section has to be brought with it.
 
 ## Coordination
 
-FS-07's own `PNG/dpi-scaling` fixture pins `--dpi 601 → exit 3` as well, from the emitter's side and
-against a hand-authored display list. The two do not duplicate bytes: that one owns the geometry
-formula of §10.1 and is an *emitter* fixture (`input.ir.json`, no workbook); this one owns the
-command line that never reaches an emitter. Rows 1 and 2 here are about the message and the exit
-code, not about pixels.
+FS-07's own `PNG/dpi-scaling` fixture pins the refusal of `--dpi 601` as well, from the emitter's
+side and against a hand-authored display list. The two do not duplicate bytes: that one owns the
+geometry formula of §10.1 and is an *emitter* fixture (`input.ir.json`, no workbook); this one owns
+the command line that never reaches an emitter. Rows 1 and 2 here are about the message and the exit
+code, not about pixels — the rasteriser's side of the same rule is a typed verdict with no exit code
+in it, because FS-10 §4 owns that mapping and the CLI is where it is applied.

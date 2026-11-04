@@ -70,8 +70,14 @@ the arithmetic above.
 
 ## Assertions
 
-`tests/Rendlio.Ir.Tests/EmitterFixtureInputTests.cs` — the input contract, which is all that can be
-checked before the rasteriser exists (FS-07 §10 lands at M1).
+**Registered under:** `F-PNG-dpi` (the range and the formula) and `F-PNG-raster` (the surface and
+the op playback the numbers are measured through). Both rows list this directory: the two features
+land together and neither is checkable without the other's code.
+
+### The input contract
+
+`tests/Rendlio.Ir.Tests/EmitterFixtureInputTests.cs` — the input contract, which is all that could be
+checked before the rasteriser existed.
 
 Four of them are the *kind's* contract and run over every `input.ir.json` discovered under
 `spec/fixtures/`, not over a list, so the other thirteen FS-07 rows inherit them the moment they
@@ -97,4 +103,31 @@ The rest are this fixture's own:
 - `Input_CarriesThePinnedProvenanceItsReadmeClaims` — the Provenance section above: `engineVersion`
   still `0.0.0`, `sourceSha256` still the empty-input digest, no fonts, no images.
 
-The pixel-dimension and exit-code assertions of FS-07 §Fixtures land with the rasteriser itself.
+### The rasterised output
+
+`tests/Rendlio.Render.Png.Tests/Fs07DpiScalingFixtureTests.cs` — the two halves of FS-07's own
+Fixtures row for this directory, now that there is a rasteriser to measure:
+
+- `The_fixtures_pages_rasterise_to_the_dimensions_its_README_tabulates` — both pages, at all four
+  resolutions of the table above, rasterised to a real surface. The expected numbers are transcribed
+  from that table rather than re-derived from the formula, so a wrong formula cannot agree with
+  itself.
+- `The_out_of_range_row_is_an_invalid_input_verdict_and_never_a_smaller_page` — `--dpi 601` and
+  `--dpi 95` produce a `DpiOutOfRange` refusal naming the value, and the rasteriser refuses to size a
+  page for either. The exit code is not asserted here and is not this front's: FS-10 §4 owns the
+  mapping, `PNG/cli-pages` rows 1 and 2 own the message and the status, and the rasteriser hands over
+  a verdict rather than calling `Environment.Exit`.
+- `The_fixtures_own_geometry_lands_where_its_README_says_it_does` — "Inside the page", measured: the
+  half-inch margin is background, the `#4472c4` rectangle occupies (36, 36)–(180, 108) pt, and the
+  1 pt rule is four pixels tall at 288 dpi and runs the full width. This is what the interior
+  geometry was put there for.
+- `The_README_still_records_the_intent_and_the_provenance_the_assertions_rest_on` — the two tables
+  above and the Provenance section, so a fixture edited to a different pair of pages cannot leave the
+  transcribed numbers asserting the old one.
+
+The surface itself (8-bit RGBA, sRGB, opaque white prefill) and the FS-07 §11 op mapping are pinned
+by that project's `Fs07RasteriserSurfaceTests` and `Fs07OpMappingTests`, which need no fixture of
+their own: their subject is a rule per op, not a document.
+
+Byte-stability (§10.3) and the naming pattern (§10.4) are `PNG/deterministic-encode`'s and
+`PNG/pattern-naming`'s. Nothing here encodes a PNG.
