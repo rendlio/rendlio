@@ -35,6 +35,9 @@ public sealed class CfDataBarCultureInvarianceTests
     /// <summary>The interior width every geometry here is built for — <c>DataBarClassicFixtureTests</c>'.</summary>
     private const double Usable = 132.6;
 
+    /// <summary>The interior height <c>CF/data-bar-x14</c>'s rows have — <c>DataBarX14FixtureTests</c>'.</summary>
+    private const double X14InteriorHeight = 15;
+
     [Theory]
     [InlineData("de-DE")]
     [InlineData("tr-TR")]
@@ -71,6 +74,53 @@ public sealed class CfDataBarCultureInvarianceTests
             CfDataBar.GradientTip(Rgba.FromRgb(5, 25, 51)).ShouldBe(tip);
             CfDataBar.BandFill(Rgba.FromRgb(0x00_00FFu), 7).ShouldBe(band);
         });
+    }
+
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("tr-TR")]
+    [InlineData("ar-SA")]
+    public void The_x14_workbooks_geometry_is_the_same_under_any_current_culture(string culture)
+    {
+        // The sweep above cannot reach §5.9's x14 half at all. CF/data-bar-classic is twinless, so
+        // every bar in it renders through `none`: its description's `axis` and `outline` fields are
+        // "-" on every row, and no coordinate in it has been through a mirror. CF/data-bar-x14 is
+        // the workbook where an axis x, an axis colour, an outline colour, a mirrored coordinate
+        // and the negative-fill ladder actually appear — every one of them a double or a channel
+        // reached through x14 attributes FS-01 parses, which is the chain a decimal comma has to
+        // cross before §5.9 ever sees a number.
+        string invariant = DescribeX14();
+
+        InCulture(culture, () => DescribeX14().ShouldBe(invariant));
+    }
+
+    [Fact]
+    public void The_x14_sweep_reaches_the_fields_the_classic_one_leaves_empty()
+    {
+        // The control for the theory above, and the reason it is a second sweep rather than another
+        // fixture name in the first: without it the x14 arm could describe fourteen bars whose axis
+        // and outline were both absent and pass for the same empty reason the classic arm does.
+        // Stated over the geometries rather than as a substring of the description, so it keeps its
+        // meaning if the description's spelling ever changes.
+        var cells = X14Cells().ToList();
+
+        cells.Count(static cell => cell.Geometry.Axis is not null).ShouldBeGreaterThan(0);
+        cells.Count(static cell => cell.Geometry.Outline is not null).ShouldBeGreaterThan(0);
+        cells.Count(static cell => cell.Plan.Bar.Direction == DataBarDirection.RightToLeft)
+            .ShouldBeGreaterThan(0);
+
+        // And the classic workbook has none of the three, which is what makes the arm above the
+        // only place these fields are ever non-empty under a culture.
+        foreach (object?[] row in DataBarClassicFixtureTests.Cells)
+        {
+            string reference = (string)row[0]!;
+            CfDataBarPlan plan = CfRun.Of(CfFixtureNames.DataBarClassic).At(reference).DataBar.ShouldNotBeNull();
+            CfDataBarGeometry geometry = CfDataBar.Build(plan, Usable, (double)row[2]!);
+
+            geometry.Axis.ShouldBeNull(reference);
+            geometry.Outline.ShouldBeNull(reference);
+            plan.Bar.Direction.ShouldNotBe(DataBarDirection.RightToLeft, reference);
+        }
     }
 
     [Fact]
@@ -118,6 +168,53 @@ public sealed class CfDataBarCultureInvarianceTests
             CfDataBarPlan plan = run.At(reference).DataBar.ShouldNotBeNull();
             CfDataBarGeometry geometry = CfDataBar.Build(plan, Usable, (double)row[2]!);
 
+            text.Append(CultureInfo.InvariantCulture, $"{reference} v={Round(plan.Value)} ");
+            text.Append(CultureInfo.InvariantCulture, $"min={Round(plan.BarMin)} max={Round(plan.BarMax)} ");
+            text.Append(CultureInfo.InvariantCulture, $"start={Round(geometry.Start)} end={Round(geometry.End)} ");
+            text.Append(CultureInfo.InvariantCulture, $"top={Round(geometry.Top)} bottom={Round(geometry.Bottom)} ");
+            text.Append(
+                CultureInfo.InvariantCulture,
+                $"axis={(geometry.Axis is CfBarAxis at ? Round(at.X) + "/" + at.Color : "-")} ");
+            text.Append(CultureInfo.InvariantCulture, $"outline={geometry.Outline?.ToString() ?? "-"} ");
+
+            foreach (CfBarBand band in geometry.Bands)
+            {
+                text.Append(CultureInfo.InvariantCulture, $"[{Round(band.Left)},{Round(band.Right)},{band.Fill}]");
+            }
+
+            text.Append('\n');
+        }
+
+        return text.ToString();
+    }
+
+    /// <summary>
+    /// Every data cell of <c>CF/data-bar-x14</c>, as the plan §4 resolved and the geometry §5.9
+    /// builds from it at that fixture's own interior dimensions.
+    /// </summary>
+    private static IEnumerable<(string Reference, CfDataBarPlan Plan, CfDataBarGeometry Geometry)> X14Cells()
+    {
+        CfRunResult run = CfRun.Of(CfFixtureNames.DataBarX14);
+
+        foreach (object?[] row in DataBarX14FixtureTests.Cells)
+        {
+            string reference = (string)row[0]!;
+            CfDataBarPlan plan = run.At(reference).DataBar.ShouldNotBeNull(reference);
+
+            yield return (reference, plan, CfDataBar.Build(plan, Usable, X14InteriorHeight));
+        }
+    }
+
+    /// <summary>
+    /// <see cref="Describe"/>'s description over <see cref="X14Cells"/> — the same fields, so that
+    /// the two sweeps differ in the workbook they read and in nothing else.
+    /// </summary>
+    private static string DescribeX14()
+    {
+        var text = new StringBuilder();
+
+        foreach ((string reference, CfDataBarPlan plan, CfDataBarGeometry geometry) in X14Cells())
+        {
             text.Append(CultureInfo.InvariantCulture, $"{reference} v={Round(plan.Value)} ");
             text.Append(CultureInfo.InvariantCulture, $"min={Round(plan.BarMin)} max={Round(plan.BarMax)} ");
             text.Append(CultureInfo.InvariantCulture, $"start={Round(geometry.Start)} end={Round(geometry.End)} ");

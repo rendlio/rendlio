@@ -402,6 +402,22 @@ public sealed class DataBarX14FixtureTests
             geometry.Bands.ShouldAllBe(band => band.Left <= band.Right);
             geometry.Bands.Min(static band => band.Left).ShouldBe(geometry.Start, reference);
             geometry.Bands.Max(static band => band.Right).ShouldBe(geometry.End, reference);
+
+            // FS-04's Fixtures table asks this workbook for "all 16 strip colours exact", so every
+            // strip is checked rather than the ramp's two ends: `lerp(fill, tip, i/15)` off strip 0,
+            // which the ladder above has already pinned. The fourteen INTERIOR strips are the part
+            // no other assertion here reaches — an off-by-one in the loop leaves strip 0 the fill
+            // and strip 15 the tip and moves only these. It matters most on the blocks whose ramp
+            // is NOT blue: C runs from red and M from magenta, and DataBarClassicFixtureTests'
+            // sixteen-strip loop is over the positive blue fill alone, so those two ramps are
+            // pinned strip-by-strip nowhere else. A solid block's single band takes the same
+            // expression — BandFill(fill, 0) is the fill — so the loop covers both arms.
+            for (int index = 0; index < geometry.Bands.Count; index++)
+            {
+                geometry.Bands[index].Fill.ShouldBe(
+                    CfDataBar.BandFill(geometry.Bands[0].Fill, index),
+                    customMessage: $"{reference} strip {index}");
+            }
         }
     }
 
