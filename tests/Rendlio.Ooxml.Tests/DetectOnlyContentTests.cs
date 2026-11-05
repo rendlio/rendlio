@@ -185,6 +185,45 @@ public sealed class DetectOnlyContentTests
             .ShouldBe([true, false]);
     }
 
+    [Theory]
+    [InlineData("""<picture r:id="rId1"/>""")]
+    [InlineData("""<picture r:id="rId1"></picture>""")]
+    [InlineData("""<picture r:id="rId1"><!-- written by a serialiser that does not self-close --></picture>""")]
+    public void A_picture_is_consumed_whole_however_it_is_serialised(string picture)
+    {
+        // The forward-reader contract §2.3 states, over the two paths the skip actually has: an
+        // empty element returns at once, a paired one walks to its end tag. Excel writes the
+        // self-closing form and so does the fixture, so the second path is reachable in ordinary
+        // input — a comment or whitespace inside is valid XML for an element the schema declares
+        // childless — and is covered by nothing else. `tableParts` is the next sibling §3's order
+        // gives `picture`, and it is the assertion that matters: a skip that stopped on the wrong
+        // node would read it as the picture's child and the sheet would silently lose its tables.
+        WorksheetRunResult run = Read(
+            picture + """<tableParts count="1"><tablePart r:id="rId9"/></tableParts>""");
+
+        run.Only.Sheet.Detections.Background.ShouldBeTrue(picture);
+        run.Only.Sheet.Detections.Tables.ShouldBeTrue(picture);
+        run.Warnings.ShouldBeEmpty(picture);
+        run.ExitCode.ShouldBe(0, picture);
+    }
+
+    [Fact]
+    public void A_sheet_stating_picture_twice_records_the_same_single_fact()
+    {
+        // The cadence FS-03 §10 depends on. §10 owes exactly one W3015 per sheet, and the reason
+        // it can be sure of that is that this module hands it a flag rather than a count — so a
+        // second element, which CT_Worksheet does not admit and no Excel writes, still leaves one
+        // fact behind rather than arming a second entry downstream. Asserted here because it is
+        // stated as a claim in ReportBackground's own remarks and pinned by nothing else.
+        WorksheetRunResult run = Read(
+            """<picture r:id="rId1"/><picture r:id="rId1"/><tableParts count="1"><tablePart r:id="rId9"/></tableParts>""");
+
+        run.Only.Sheet.Detections.ShouldBe(
+            SheetDetections.None with { Background = true, Tables = true });
+        run.Warnings.ShouldBeEmpty();
+        run.ExitCode.ShouldBe(0);
+    }
+
     [Fact]
     public void Phonetic_markup_on_a_column_stays_at_info_and_skipped()
     {
