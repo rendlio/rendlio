@@ -1,4 +1,5 @@
 using Rendlio.Engine;
+using Rendlio.Licensing;
 using Rendlio.Report;
 
 namespace Rendlio.Cli;
@@ -23,14 +24,14 @@ namespace Rendlio.Cli;
 /// typed into this file. The same ladder will carry a conversion's own verdict out.
 /// </para>
 /// <para>
-/// <b>What this build does not do yet.</b> <c>license</c> parses and then refuses, and
-/// <c>convert</c> gets as far as accepting or refusing its input and then refuses too
-/// (<see cref="ConvertCommand"/>), because the pipeline stages after MODEL do not exist. FS-10
-/// §2 sets the precedent for a surface a build cannot carry — <c>--recalculate strict-v1</c>
-/// "before M4/gate → exit 3 'not available in this build'". The refusals are pinned by tests marked
-/// interim so the children that implement each command replace them deliberately rather than by
-/// noticing. <c>diagnose</c>, <c>fonts list</c> and <c>version</c> are served in full: none of the
-/// three needs a stage after MODEL.
+/// <b>What this build does not do yet.</b> <c>convert</c> gets as far as accepting or refusing its
+/// input — and, now, its licence — and then refuses too (<see cref="ConvertCommand"/>), because the
+/// pipeline stages after MODEL do not exist. FS-10 §2 sets the precedent for a surface a build
+/// cannot carry — <c>--recalculate strict-v1</c> "before M4/gate → exit 3 'not available in this
+/// build'". The refusal is pinned by tests marked interim so the child that implements the command
+/// replaces it deliberately rather than by noticing. <c>diagnose</c>, <c>license</c>,
+/// <c>fonts list</c> and <c>version</c> are served in full: none of the four needs a stage after
+/// MODEL.
 /// </para>
 /// </remarks>
 public static class RendlioCli
@@ -153,13 +154,10 @@ public static class RendlioCli
             CliGrammar.Convert => Convert(diagnostics, rest, host),
             CliGrammar.Diagnose => DiagnoseCommand.Run(diagnostics, rest, host),
             CliGrammar.Fonts => FontsCommand.Run(diagnostics, rest, host.Sandbox),
-            CliGrammar.License => NotInThisBuild(diagnostics, command),
+            CliGrammar.License => LicenseCommand.Run(diagnostics, rest, host),
             _ => Refuse(diagnostics, new UsageError($"unknown command '{command}'")),
         };
     }
-
-    /// <summary>The exit code FS-09 §4 gives an invalid input or an invalid usage.</summary>
-    private static int InvalidUsage => CliDiagnostics.InvalidUsage;
 
     private static int Version(TextWriter diagnostics, IReadOnlyList<string> rest)
     {
@@ -268,29 +266,28 @@ public static class RendlioCli
             return Refuse(diagnostics, inadmissible);
         }
 
+        // FS-10 §5, before the input is opened and after every value the option table admits: the
+        // licence is an input (FS-15 §12) and an invalid explicit one is exit 3 with "no conversion
+        // attempted", so it is resolved here rather than inside the run. After the reader because a
+        // flag the user mistyped is wrong whatever the licence turns out to be, and §2's table order
+        // puts `--license` below every row the reader owns.
+        if (!LicenseGate.TryResolve(
+                host,
+                commandLine.ValueOf(LicenseProbe.CommandLineOption),
+                out LicenseOutcome? license,
+                out LicenseRefusal? unlicensed))
+        {
+            return LicenseGate.Refuse(diagnostics, unlicensed);
+        }
+
         // Past the grammar. What the command line asked for is now the run's business, and the
         // exit code comes back from FS-09 §4's ladder applied to that run — not from this file.
-        return ConvertCommand.Run(diagnostics, commandLine, options, host).ExitCode;
-    }
-
-    /// <summary>
-    /// The interim refusal: the command line was well formed and this build cannot serve it.
-    /// </summary>
-    /// <remarks>
-    /// Exit 3 and the wording "not available in this build" are FS-10 §2's own, from the
-    /// <c>--recalculate strict-v1</c> row — the one case FS-10 already defines for a surface the
-    /// build does not carry. The usage block is deliberately not printed: nothing the user typed was
-    /// wrong, so there is no remedy in it.
-    /// </remarks>
-    private static int NotInThisBuild(TextWriter diagnostics, string command)
-    {
-        diagnostics.WriteLine(
-            $"{CliGrammar.Binary}: '{CliGrammar.ProductSegment} {command}' is not available in this "
-            + "build.");
-        diagnostics.WriteLine(
-            $"  This build serves the command grammar, its usage errors and "
-            + $"'{CliGrammar.Binary} {CliGrammar.VersionFlag}'. Run that to see which build it is.");
-        return InvalidUsage;
+        return ConvertCommand.Run(
+            diagnostics,
+            commandLine,
+            options with { LicenseMode = LicenseModes.For(license) },
+            license,
+            host).ExitCode;
     }
 
     private static int Refuse(TextWriter diagnostics, UsageError error) =>

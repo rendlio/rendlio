@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using Rendlio.Engine;
+using Rendlio.Licensing;
 using Rendlio.Model;
 using Rendlio.Ooxml;
 using Rendlio.Report;
@@ -64,9 +65,17 @@ internal sealed record ConvertOutcome(int ExitCode, CompatibilityReport? Report)
 /// and LAYOUT does not exist; <see cref="IrDestination"/> is the writer, waiting for the front
 /// that will have a <c>DocumentIr</c> to give it. <c>--report</c> <em>is</em> written, for the
 /// runs whose verdict claims no document — see <see cref="Publish"/>, which carries the rule and
-/// FS-10 §4's reason for it. <c>--license</c> is the one row still at
-/// <see cref="ConvertOptions"/>' default, and the licensing front wires it into
-/// <see cref="ConvertOptionsReader"/> rather than into this file.
+/// FS-10 §4's reason for it. <c>--license</c> reaches the run a third way: FS-10
+/// §7.1 excludes its path outright and FS-15 §12 admits only the derived
+/// <see cref="ConvertOptions.LicenseMode"/>, so <c>RendlioCli</c> resolves the licence and hands
+/// this method both the mode and the outcome.
+/// </para>
+/// <para>
+/// <b>The licence's own warnings are recorded inside the run.</b> FS-15 §12 puts W9001 in the
+/// report of a watermarked conversion — with severity <c>warn</c>, so such a run "exits 1 at best,
+/// never 0" — and FS-15 §5 emits it once per conversion. So the outcome is played into the run's
+/// accumulator at the head of the body below rather than at the call site: a report is a property
+/// of a run, and there is no run until <see cref="ConversionEngine"/> has made one.
 /// </para>
 /// </remarks>
 internal static class ConvertCommand
@@ -86,11 +95,17 @@ internal static class ConvertCommand
     /// assembly, so the one precedence rule this command has to demonstrate — flag beats variable
     /// beats default — could not be asserted without deciding another suite's exit codes.
     /// </param>
+    /// <param name="license">
+    /// What FS-15 §5 concluded for this run, as <see cref="LicenseGate"/> resolved it. Never
+    /// <see cref="LicenseOutcomeKind.Invalid"/>: §12 attempts no conversion under one, so the
+    /// invocation was refused before this method was reached.
+    /// </param>
     /// <returns>The outcome.</returns>
     internal static ConvertOutcome Run(
         TextWriter diagnostics,
         ParsedCommandLine commandLine,
         ConvertOptions options,
+        LicenseOutcome license,
         CliHost host)
     {
         // Read here rather than beside its validation below, because every refusal in this method
@@ -198,7 +213,7 @@ internal static class ConvertCommand
                     Options = options,
                     Limits = limits,
                 },
-                (context, _) => AcceptInput(input, context, sheetNames),
+                (context, _) => AcceptInput(input, context, sheetNames, license),
                 report => Publish(diagnostics, reportPath, report));
         }
         catch (Exception failure) when (ReportDestination.IsWriteFailure(failure))
@@ -258,8 +273,17 @@ internal static class ConvertCommand
     private static ReportEnvelope AcceptInput(
         string path,
         ConversionContext context,
-        List<string> sheetNames)
+        List<string> sheetNames,
+        LicenseOutcome license)
     {
+        // FS-15 §12, first and once: whatever the licence outcome owes this run's report — W9001 for
+        // an unlicensed one, W9003 for a stray broken file, W9005/W9006 for a window that closed,
+        // W9007 for a community licence — is recorded before any stage runs. Ahead of the stages
+        // rather than after them because FS-00 §3 R2 records a deviation at the moment of decision
+        // and the decision was taken before the run began, and because a run that ends in a
+        // terminal condition (FS-12 §10.4 still produces its report) would otherwise lose it.
+        license.RecordInto(context.Report);
+
         context.Governor.RunStage(PipelineStage.Parse, () =>
         {
             using var package = GuardedPackage.Open(path, context.Governor);
