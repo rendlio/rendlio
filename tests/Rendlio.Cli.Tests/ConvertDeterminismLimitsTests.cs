@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Rendlio.Engine;
 using Rendlio.Ir;
+using Rendlio.Licensing;
 using Rendlio.Ooxml;
 using Rendlio.Report;
 
@@ -129,7 +130,7 @@ public sealed partial class ConvertDeterminismLimitsTests
         // says the two renderings "differ in indentation and in nothing else": re-rendering the
         // report's own block is what makes that claim testable rather than assumed.
         CanonicalOptions.ToJson(echoed).ShouldBe(
-            Echo(Read(Input(Fixture), "-o", "out.pdf", "--deterministic")));
+            Echo(Unlicensed(Read(Input(Fixture), "-o", "out.pdf", "--deterministic"))));
 
         echoed[CanonicalOptions.DeterministicKey]!.GetValue<bool>().ShouldBeTrue();
     }
@@ -709,7 +710,7 @@ public sealed partial class ConvertDeterminismLimitsTests
         // ID — which is the failure the echo exists to make impossible.
         CanonicalOptions.ToJson(echoed).ShouldBe(
             CanonicalOptions.ToJson(
-                Read(argv),
+                Unlicensed(Read(argv)),
                 ResourceLimits.Defaults.WithMaxMemoryFlag("4096").WithTimeoutFlag("42")));
     }
 
@@ -980,6 +981,24 @@ public sealed partial class ConvertDeterminismLimitsTests
 
         return options!;
     }
+
+    /// <summary>
+    /// The <c>licenseMode</c> a real run of the same argv resolves, applied to a reconstruction
+    /// built from <see cref="ConvertOptionsReader"/> alone.
+    /// </summary>
+    /// <remarks>
+    /// FS-15 §12 puts the derived mode in the FS-10 §7.1 echo, and <c>RendlioCli</c> composes it
+    /// rather than the reader, because the value is not a function of argv. A reconstruction that
+    /// stopped at the reader would therefore carry the default in that key while the report under
+    /// comparison carries the mode the run resolved, and the two renderings §7.1 calls one value
+    /// would differ in nothing else. <see cref="CliRun.Host"/> finds no licence, so the mode is
+    /// evaluation.
+    /// </remarks>
+    private static ConvertOptions Unlicensed(ConvertOptions options) =>
+        options with
+        {
+            LicenseMode = LicenseModes.For(LicenseGate.Resolve(CliRun.Host, explicitPath: null)),
+        };
 
     private static ParsedCommandLine Parse(string[] argv)
     {
