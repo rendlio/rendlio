@@ -357,6 +357,111 @@ public sealed class CfSheetEvaluationTests
             .ShouldBe(CfRun.Seal(first.Report).Warnings.Select(Describe), customMessage: fixture);
     }
 
+    [Fact]
+    public void A_second_walk_of_one_pipeline_is_a_second_pass_and_spends_section_8s_budget_again()
+    {
+        // CfSheetEvaluation's own remarks make this a contract and not an accident: Walk is a
+        // streaming iterator, so each enumeration is a fresh §7 pass and the evaluation counter §8
+        // meters is spent again by it. It is why
+        // `Two_pipelines_over_one_fixture_emit_and_report_identically` builds two pipelines rather
+        // than walking one twice — and nothing else in this suite would notice a Walk that cached
+        // its answers, because a cached walk emits exactly the same records.
+        CfBench bench = Bench(CfFixtureNames.DxfMerge);
+        CellRef[] cells = [.. bench.Covered];
+
+        cells.ShouldNotBeEmpty();
+
+        // The candidate queries `Covered` just made spend nothing: §8's third cap counts the
+        // (rule × cell) pairs a sheet EVALUATES, and a containment answer is not one of them.
+        bench.Pipeline.Evaluator.Caps.Evaluations.ShouldBe(0);
+
+        int first = bench.Pipeline.Walk(cells).Count();
+        long spent = bench.Pipeline.Evaluator.Caps.Evaluations;
+
+        first.ShouldBe(cells.Length);
+        spent.ShouldBeGreaterThan(0);
+
+        int second = bench.Pipeline.Walk(cells).Count();
+
+        second.ShouldBe(first);
+        bench.Pipeline.Evaluator.Caps.Evaluations.ShouldBe(spent * 2);
+
+        // Twice exactly, and not merely more, because no cap moved between the two passes — a
+        // capped sheet's second walk legitimately answers differently, which is the whole reason
+        // this is worth stating.
+        bench.Pipeline.Evaluator.Caps.Tripped.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void A_walk_abandoned_part_way_has_spent_only_what_it_visited()
+    {
+        // The other half of "Walk is a streaming iterator": it holds no list of the sheet's rendered
+        // cells, so a consumer that stops early has not paid for the rest. A Walk that materialised
+        // its answer would spend the whole sheet's budget on a `.First()` — which for a sheet near
+        // §8's third cap is the difference between a stopped walk and a tripped one.
+        CfBench partial = Bench(CfFixtureNames.DxfMerge);
+        CellRef[] cells = [.. partial.Covered];
+
+        cells.Length.ShouldBeGreaterThan(1);
+
+        partial.Pipeline.Walk(cells).First().Cell.ShouldBe(cells[0]);
+        long visited = partial.Pipeline.Evaluator.Caps.Evaluations;
+
+        visited.ShouldBeGreaterThan(0);
+
+        // A second pipeline over the same fixture for the whole-walk figure: the first has already
+        // spent its budget on the one cell it visited, and asking it again would measure two passes.
+        CfBench whole = Bench(CfFixtureNames.DxfMerge);
+        whole.Pipeline.Walk(cells).Count().ShouldBe(cells.Length);
+
+        visited.ShouldBeLessThan(whole.Pipeline.Evaluator.Caps.Evaluations);
+    }
+
+    [Fact]
+    public void A_cell_only_capped_out_rules_cover_is_still_emitted()
+    {
+        // §7's `if cand.IsEmpty: continue` is §3 step 3's containment and nothing else; §8's skip is
+        // a separate thing, and it takes rules out of the WALK rather than out of the candidate
+        // list. So a sheet whose whole priority order a cap has skipped still emits one record per
+        // covered cell — every one of them empty. A pipeline that derived "covered" from the rules
+        // it actually evaluated would emit nothing here, and a capped sheet's consumer could no
+        // longer tell a cell CF reaches from one it does not.
+        CfRunResult run = CfRun.Of(CfFixtureNames.PriorityStop);
+        var report = new ReportBuilder(CfRun.Messages);
+
+        // §8's first cap at zero: `rules.Count > 0` trips it while the rules are being bound, before
+        // any cell, and the skip point is the cap itself — so rule 0 and everything after it is out
+        // of the run. The cap is moved rather than a fixture chosen for it, because what is under
+        // test is the pipeline's reading of `covered` and not which cap did the skipping.
+        var capped = CfSheetEvaluation.Create(
+            run.Sheet,
+            run.Styles,
+            report,
+            CfRun.Context,
+            CfRun.Limits with { MaxCfRulesPerSheet = 0 });
+
+        capped.Evaluator.Caps.SkipFrom.ShouldBe(0);
+
+        CellRef[] cells =
+        [
+            .. run.Sheet.Rows
+                .SelectMany(static row => row.Cells)
+                .Select(static cell => cell.Ref)
+                .Where(cell => capped.Evaluator.Candidates(cell).Count > 0),
+        ];
+
+        cells.ShouldNotBeEmpty();
+
+        IReadOnlyList<CfResolvedCell> emitted = [.. capped.Walk(cells)];
+
+        emitted.Select(static resolved => resolved.Cell).ShouldBe(cells);
+        emitted.ShouldAllBe(static resolved => resolved.Facets.IsEmpty);
+
+        // And no cell was evaluated to produce them: the emission is the candidate list's answer,
+        // not a walk that happened to match nothing.
+        capped.Evaluator.Caps.Evaluations.ShouldBe(0);
+    }
+
     /// <summary>One fixture's parse, its §7 pipeline, and the accumulator the pipeline reports into.</summary>
     /// <param name="Run">The parse, for the sheet and the styles.</param>
     /// <param name="Pipeline">The pipeline over that sheet.</param>
