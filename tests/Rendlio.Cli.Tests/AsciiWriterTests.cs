@@ -1,17 +1,45 @@
 namespace Rendlio.Cli.Tests;
 
 /// <summary>
-/// The fold every line leaves this binary through — FS-10 §6's "plain ASCII fallback", applied
-/// unconditionally because whether a console has Unicode is FS-10 OPEN-2.
+/// The fold a line leaves this binary through when the console has not been shown to carry FS-10
+/// §6's own glyphs — §6's "plain ASCII fallback", applied to the whole stream.
 /// </summary>
 /// <remarks>
+/// <para>
 /// It matters because most of what the FS-10 §6 summary prints is not this project's prose: the
 /// compat report's <c>detail</c> strings and warning templates are the FS's own, carry <c>§</c> and
 /// em dashes by the hundred, and belong to a dozen modules. A per-string discipline cannot hold for
 /// them; a fold on the way out can.
+/// </para>
+/// <para>
+/// Whether the fold is applied at all is <see cref="SummaryGlyphs.For"/>'s measurement, spent in
+/// <c>RendlioCli</c> — see <see cref="SummaryGlyphsTests"/> for that half. FS-10 <b>OPEN-2</b> still
+/// owns the Windows console question this degrades for.
+/// </para>
 /// </remarks>
 public sealed class AsciiWriterTests
 {
+    /// <summary>
+    /// Each glyph <see cref="SummaryGlyphs.Unicode"/> can emit, paired with the reading
+    /// <see cref="SummaryGlyphs.Ascii"/> gives it.
+    /// </summary>
+    /// <remarks>
+    /// Five of the six. <see cref="SummaryGlyphs.Separator"/> is the stated exception — the fallback
+    /// form reads <c>·</c> as <c>|</c> because a middle dot separates three clauses on §6's last
+    /// line and <c>.</c> would run into the file names on either side of it, where this table folds
+    /// it to <c>.</c> for the prose it appears in. Its row is the <c>"exit 2 · docs"</c> line above.
+    /// </remarks>
+    public static TheoryData<string, string> EveryGlyph()
+    {
+        var pairs = new TheoryData<string, string>();
+        pairs.Add(SummaryGlyphs.Unicode.Arrow, SummaryGlyphs.Ascii.Arrow);
+        pairs.Add(SummaryGlyphs.Unicode.Approximated, SummaryGlyphs.Ascii.Approximated);
+        pairs.Add(SummaryGlyphs.Unicode.Unsupported, SummaryGlyphs.Ascii.Unsupported);
+        pairs.Add(SummaryGlyphs.Unicode.Attention, SummaryGlyphs.Ascii.Attention);
+        pairs.Add(SummaryGlyphs.Unicode.Rendered, SummaryGlyphs.Ascii.Rendered);
+        return pairs;
+    }
+
     [Theory]
     [InlineData("FS-01 §4.9", "FS-01 section 4.9")]
     [InlineData("a — b", "a - b")]
@@ -19,12 +47,33 @@ public sealed class AsciiWriterTests
     [InlineData("'quoted'", "'quoted'")]
     [InlineData("“quoted”", "\"quoted\"")]
     [InlineData("a → b", "a -> b")]
+    [InlineData("exit 2 · docs", "exit 2 . docs")]
     [InlineData("more…", "more...")]
     [InlineData("2 × 3", "2 x 3")]
     [InlineData("n ≤ 5", "n <= 5")]
     [InlineData("plain ascii", "plain ascii")]
     public void The_characters_this_repos_prose_uses_have_readings(string text, string expected) =>
         AsciiWriter.Fold(text).ShouldBe(expected);
+
+    [Theory]
+    [MemberData(nameof(EveryGlyph))]
+    public void Every_glyph_the_summary_can_print_has_a_row_here(string glyph, string reading)
+    {
+        // A glyph with no row becomes AsciiWriter.Replacement, and the path is real: the FS-10 §6
+        // markers reach report prose and warning templates as well as the summary's own lines — the
+        // middle dot arrived in this table for exactly that reason.
+        //
+        // Asserted against SummaryGlyphs.Ascii rather than against a literal, because the fallback
+        // form documents its readings as being this table's: a line that reached the fold and a line
+        // rendered in the fallback have to be the same bytes, and pinning both sides to one source
+        // is what keeps them so.
+        AsciiWriter.Fold(glyph).ShouldBe(
+            reading,
+            $"'{glyph}' folds to something other than the fallback form's reading of it.");
+        AsciiWriter.Fold(glyph).ShouldNotContain(
+            AsciiWriter.Replacement,
+            $"'{glyph}' has no row in the readings table.");
+    }
 
     [Theory]
     [InlineData("Ünité", "Unite")]
