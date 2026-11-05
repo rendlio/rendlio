@@ -73,7 +73,17 @@ public sealed class Fs13OracleRigContractTests
     /// to be re-derived from the new one instead of continuing to enforce this one.
     /// </summary>
     private const string RegisteredFields =
-        "name, Windows build, Excel build + channel (§2.3), font-list hash (§2.5), operator, date";
+        "name, Windows build, Excel build + channel (§2.3), font-list hash (§2.5), the named "
+        + "account the Office install is signed in under, operator, date";
+
+    /// <summary>
+    /// The licence scope §2.1 gives the registered machine, quoted from the same bullet as
+    /// <see cref="RegisteredFields"/>. It is why the record registers a signed-in account and not
+    /// a licence assignment — see
+    /// <see cref="The_runbook_records_the_licence_scope_the_FS_gives_the_machine"/>.
+    /// </summary>
+    private const string SiblingEngineScope =
+        "The same machine and licence cover Word and PowerPoint";
 
     /// <summary>The half of §2.1's theme pin that is a separate OS setting from the light/dark switch.</summary>
     private const string HighContrast = "high contrast off";
@@ -477,6 +487,13 @@ public sealed class Fs13OracleRigContractTests
             ("Windows build", "| Windows"),
             ("Excel build + channel", "| Excel build"),
             ("font-list hash", "| Font-list hash"),
+
+            // The field RE-745 restored with the rest of §2.1: the amendment removed the per-VM
+            // named accounts and left nothing in their place, so the signed-in account is the only
+            // thing that says which licence an install runs under. It is the one row here whose
+            // absence would not show up as a missing cross-check — it is a fact about the licence
+            // rather than about a sidecar field — which is why the FS names it and this holds it.
+            ("the named account the Office install is signed in under", "| Office signed-in account"),
             ("operator", "| Operator"),
             ("date", "| Registered on"),
         ];
@@ -487,10 +504,43 @@ public sealed class Fs13OracleRigContractTests
         {
             rows.ShouldContain(
                 candidate => candidate.StartsWith(row, StringComparison.OrdinalIgnoreCase),
-                $"{Runbook} §1 has no row for the \"{field}\" {Fs13} §2.1 registers. Every field "
-                    + "in that enumeration is one an `oracle.json` sidecar is checked against, so "
-                    + "a missing row is a cross-check that silently has nothing to compare with.");
+                $"{Runbook} §1 has no row for the \"{field}\" {Fs13} §2.1 registers. That "
+                    + "enumeration is what ties a baseline back to the machine that produced it — "
+                    + "most of its fields through an `oracle.json` cross-check (§2.2) — so a "
+                    + "missing row is a fact about the rig that nothing anywhere records.");
         }
+    }
+
+    [Fact]
+    public void The_runbook_records_the_licence_scope_the_FS_gives_the_machine()
+    {
+        // The fifth rule RE-745 restored, and the only one of the five that is not a run-profile
+        // rule: §2.1 says the registered machine and its licence cover Word and PowerPoint for the
+        // later sibling-engine oracles. It is the premise the signed-in-account row rests on —
+        // with no per-machine licence assignment left to record, the account is what a sibling
+        // oracle commissioned later checks it is running under, and a record that never mentions
+        // the scope is a record whose reader has no reason to keep that row true.
+        //
+        // Held on both documents for the reason every row above is: the FS is the requirement, the
+        // runbook is what a human reads, and the two have already drifted apart over this exact
+        // section once — the whole point of the restore.
+        string[] requirements = RigRequirements();
+
+        // Self-check the FS end first, as the rows above do: a §2.1 that stopped saying this
+        // should retire the assertion rather than leave it holding the runbook to nobody's rule.
+        requirements.ShouldContain(
+            static line => line.Contains(SiblingEngineScope, StringComparison.Ordinal),
+            $"{Fs13} §2.1 no longer states that \"{SiblingEngineScope}\". That sentence is why the "
+                + "registration record registers an account at all, so re-derive this test from "
+                + "the amended section instead of leaving it enforcing the old one.");
+
+        Subsection(Doc(Runbook), RegistrationRecord).ShouldContain(
+            SiblingEngineScope,
+            Case.Sensitive,
+            $"{Runbook} §1 does not record that {Fs13} §2.1's machine and licence also cover Word "
+                + "and PowerPoint. The record reads as registering one machine for Excel, and the "
+                + "signed-in-account row then looks like bookkeeping rather than the one thing "
+                + "that identifies the licence every sibling oracle will share.");
     }
 
     [Fact]
@@ -567,10 +617,10 @@ public sealed class Fs13OracleRigContractTests
     {
         // §2.1's operating rules and the runbook's §2 are the same requirements written for two
         // readers: the FS states them normatively, and §2 is what the operator actually configures
-        // the machine from. Only one of the eight was held by anything — the theme, by the test
-        // above — so the runbook could lose BitLocker, or the cloud-sync prohibition, or the rule
-        // that the session stays interactive, and the FS would still read as satisfied while the
-        // document a human follows had stopped asking for it.
+        // the machine from. Only one of them was held by anything — the theme, by the test above —
+        // so the runbook could lose BitLocker, or the cloud-sync prohibition, or the rule that the
+        // session stays interactive, and the FS would still read as satisfied while the document a
+        // human follows had stopped asking for it.
         //
         // Matched on the one token per rule that no other rule can borrow, ignoring case: the FS
         // writes these mid-sentence and the runbook opens a numbered rule with them, so "screen
@@ -580,6 +630,14 @@ public sealed class Fs13OracleRigContractTests
         //
         // "high contrast off" is deliberately absent: it is the theme pin's other half and
         // The_runbook_states_the_same_theme_pin_the_FS_does owns it, on both documents already.
+        //
+        // Four rows arrived with RE-745, which restored five §2.1 rules that had never reached
+        // main. Their tokens are picked so no neighbouring rule can satisfy them: "stock font set"
+        // is nowhere else in either document's rule lists, "curated corpus" is not the
+        // "confidential corpus" of the BitLocker rule, and the updates row moved off "disabled in
+        // the run profile" — the wording the restored bullet replaces with the mechanism — onto
+        // "disabled in-app at a recorded build", which is the rule the FS now actually states. A
+        // token a neighbour also carries is a row that passes while its own rule is gone.
         //
         // Read from the numbered rules rather than from §2 as a whole. The section closes with a
         // commentary paragraph explaining what the rules are for, and prose that talks ABOUT a
@@ -596,13 +654,17 @@ public sealed class Fs13OracleRigContractTests
         (string Token, string Rule)[] operating =
         [
             ("interactive user session", "Excel COM is supported in interactive sessions only"),
+            ("runner executes inside", "the runner runs inside that session rather than beside it"),
             ("screen lock", "the screen does not lock during a run"),
             ("sleep", "the machine does not sleep during a run"),
             ("focus", "nothing steals focus during a run"),
+            ("hands off the machine", "nobody touches the machine while a run executes"),
             ("network boundary", "isolation is a property of the profile, not of the network"),
             ("BitLocker", "the disk carrying the confidential corpus is encrypted"),
             ("cloud-sync", "no sync client sees the corpus or oracle working directories"),
-            ("disabled in the run profile", "updates are off and the channel is pinned"),
+            ("curated corpus", "the rig opens curated corpus files and never fuzz, zoo or hostile ones"),
+            ("stock font set", "the font set is the audited stock one and any drift stops the run"),
+            ("disabled in-app at a recorded build", "updates are off at a recorded build and the channel is pinned"),
         ];
 
         foreach ((string token, string rule) in operating)

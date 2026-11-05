@@ -38,17 +38,24 @@ FS-13 §2.1 registers the machine, not a licence assignment: the licence is the 
 existing Microsoft 365 / Office licence on their own machine, and there is nothing to provision,
 buy or assign. What has to be written down is what identifies a baseline.
 
+**The same machine and licence cover Word and PowerPoint** for the later sibling-engine oracles, so
+this record is registering one machine for a family rather than one machine for Excel. That is why
+the account the Office install is signed in under is a registered field: with no per-machine licence
+assignment to make, the signed-in account is the only thing that says *which* licence the install is
+running under, and a sibling oracle commissioned later has to be able to check it is the same one.
+
 | Field | Value | Why it is registered |
 |---|---|---|
 | Machine name | | The `machine` field of every `oracle.json` sidecar (FS-13 §2.2) is checked against this. |
 | Windows edition + build | | FS-01 §6.7.2 pins 14 `a:sysClr` constants to the **Windows 11** palette on the strength of what this rig runs. A rig on another Windows version invalidates those baselines silently. |
 | Desktop theme | | Must read `Windows 11 light, AppsUseLightTheme = 1, high contrast off`. See §2, rule 8 — this is the other half of the `sysClr` pin and it is as load-bearing as the Windows version. |
 | Excel build + channel | | Format is FS-13 §2.3's `<build>-<channelCode>`, e.g. `16.0.19029.20144-MEC`. This names the baseline tree `oracle/<build>-<channelCode>/`, and scoring against any other build is **HRN003**. |
-| Update channel, in full | | The channel name spelled out beside its code, so the code is legible without a lookup. See §5 for how the channel is chosen. |
+| Update channel, in full | | The channel name spelled out beside its code, so the code is legible without a lookup. See §5 for how the channel is chosen. Note beside it which mechanism holds updates off (§2, rule 7) — in-app Update Options, or an ODT install pinned by `Version=` — because the two fail differently and the next operator has to know which one to re-check. |
 | Font directory | | Which directory the row below was taken over — the `fontDirectory` line of `oracle-runner rig-state`. Normally `C:\WINDOWS\Fonts`. A hash with no directory beside it cannot be re-taken. |
-| Font-list hash | | FS-13 §2.5 hashes the installed font list into each `oracle.json`. The oracle is always desktop Excel with the stock Microsoft font set; the hash is what makes a font install a detectable event rather than a silent re-baseline. **Filled from `oracle-runner rig-state`, never by hand** — §3 item 6. |
+| Font-list hash | | FS-13 §2.5 hashes the installed font list into each `oracle.json`. The oracle is always desktop Excel with the stock Microsoft font set; the hash is what makes a font install a detectable event rather than a silent re-baseline. See §2, rule 9 — this row is the record that rule re-verifies against. **Filled from `oracle-runner rig-state`, never by hand** — §3 item 6. |
 | Resolved system palette hash | | The 14 `sysClr` values as the live OS resolves them, hashed. Recorded by the export runner (FS-13 §2.1, §2.2); this row is where the registered value lives so a sidecar has something to disagree with. **Filled from the same `rig-state` output** — §3 item 7. |
 | Office display languages / proofing packs | | The locales the rig can export under. See §3, item 5. |
+| Office signed-in account | | FS-13 §2.1 registers the named account the Office install is signed in under. There is no licence assignment to make or record, so this is the only thing that identifies the licence a baseline was produced under — and the same account covers the Word and PowerPoint oracles that come later. See §3, item 8. |
 | Operator | | The person accountable for the machine. A name, not contact details — nothing here needs more. |
 | Registered on | | ISO date. |
 
@@ -59,18 +66,25 @@ A half-filled record is worse than an empty one: it reads as a commissioned rig.
 
 These are FS-13 §2.1's requirements restated in the order an operator meets them. They are not
 advice; a run that breaks one of them produces artefacts that must be discarded rather than scored.
+No rule states its requirement **twice**: a heading either names what the body then states, or
+states it and lets the body explain why. The same requirement worded in both places is a
+requirement an edit to one copy leaves standing in the other, which is how rule 8's registry value
+shipped corrupted under a green assertion once already.
 
-1. **A permanently logged-in interactive desktop session.** Microsoft supports Excel COM
-   automation in interactive user sessions only. A service account, a scheduled task running
-   without a desktop, or a headless session is outside that support regardless of how the machine
-   is configured, so whatever it produces is not an oracle artefact.
+1. **A permanently logged-in interactive desktop session, and the run happens in it.** Microsoft
+   supports Excel COM automation in interactive user sessions only. A service account, a scheduled
+   task running without a desktop, or a headless session is outside that support regardless of how
+   the machine is configured, so whatever it produces is not an oracle artefact. The session
+   existing is not enough: the runner executes inside that session, not beside it from a service
+   or a remote shell that happens to leave a desktop logged in somewhere.
 2. **Screen lock disabled, sleep disabled.** Excel COM dies on lock and on sleep. This includes the
    screen saver's "on resume, display logon screen", the lock-on-idle policy, and both the AC and
    battery sleep timers.
-3. **Nothing steals focus during a run.** Excel COM dies on focus-stealing too. Notifications,
-   update prompts, another application launching into the foreground — all of it is a failed run.
-   What the failure looks like is not recorded anywhere, so do not go looking for a particular
-   shape: treat a run the machine was touched during as discarded, whatever it left behind.
+3. **Nothing steals focus during a run. Hands off the machine while a run executes.** Excel COM
+   dies on focus-stealing too. Notifications, update prompts, another application launching into
+   the foreground — all of it is a failed run. What the failure looks like is not recorded
+   anywhere, so do not go looking for a particular shape: treat a run the machine was touched
+   during as discarded, whatever it left behind.
 4. **Profile isolation.** The run profile's only jobs are Excel, the export runner and the artefact
    uploads. Nothing else is installed in it, and the machine is not used for anything else while a
    run executes. Isolation here is a property of the profile, not of a network boundary.
@@ -79,7 +93,10 @@ advice; a run that breaks one of them produces artefacts that must be discarded 
 6. **No cloud-sync client over the corpus or oracle working directories.** OneDrive, Dropbox,
    Google Drive, or any other sync agent — none of them may see those paths. This is the same
    confidentiality requirement as BitLocker, in the direction encryption does not cover.
-7. **Updates disabled in the run profile, channel pinned.** A build move is deliberate, never
+7. **Updates disabled in-app at a recorded build, channel pinned.** FS-13 §2.1 names the
+   mechanism, so this is a setting to apply rather than an intention to hold: Excel → Account →
+   Update Options → Disable Updates, or an Office Deployment Tool install pinned by `Version=`.
+   Record which of the two was used in §1, beside the channel. A build move is deliberate, never
    silent, and is applied only through the FS-13 §2.4 re-baseline procedure. See §5.
 8. **Theme pinned: Windows 11 light, high contrast off.**
    `HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize\AppsUseLightTheme = 1`.
@@ -91,10 +108,27 @@ advice; a run that breaks one of them produces artefacts that must be discarded 
    not the one switch someone reasoned was the operative one. Switching theme and seeing nothing
    change is **not** grounds to relax it: that observation is the measurement FS-13 OPEN-12 asks
    for, it is recorded in §6 step 4, and it settles one switch rather than both.
+9. **Stock font set only.** The installed font list is the stock Windows 11 + Office set, audited
+   against a clean install of both, hashed, and recorded in §1 — and re-verified against that
+   record before every full run. Any drift stops the run. No font is ever installed on this
+   machine without a deliberate re-baseline, because FS-13 §2.5's hash is what makes a font
+   install a detectable event instead of a silent change of oracle: the substitutions a candidate
+   is scored on are measured against what Excel had available, and a face nobody registered moves
+   that line without moving the record.
+10. **Curated corpus files only.** The rig never opens fuzz, zoo or hostile files — not to
+    reproduce a crash, not to check a hunch, not once. This is a different rule from the intake
+    screen in FS-13 §1.5, which decides what may enter the corpus: this one is about what this
+    machine is ever pointed at, and it holds for a file that already passed intake somewhere else.
+    A rig is a licensed Office install with macros force-disabled and nothing between it and the
+    bytes, so the one workload it must never carry is the workload written to break a reader.
 
 Rules 1–3 are why the rig cannot be shared with a machine anyone works on, and rule 4 is why it
 cannot be shared with a profile anyone works in. Rules 5 and 6 are why it cannot be a machine that
-also holds personal files.
+also holds personal files. Rules 7 to 9 are the three ways the machine can change under a baseline
+without anyone touching a workbook — the Excel build, the desktop theme, the font set — and each is
+recorded in §1 so a sidecar has something to disagree with. Rule 10 is the one rule about what goes
+*in*, and it is absolute: everything else on this list can be re-verified after the fact, and that
+one cannot.
 
 ## 3. Commissioning checklist
 
@@ -102,7 +136,7 @@ Work top to bottom. Nothing below may be ticked from memory or from another mach
 
 - [ ] **1. Machine dedicated.** A dedicated Windows 11 machine, or at minimum a dedicated profile
       on one that nobody touches while a run executes (FS-13 §2.1).
-- [ ] **2. Run profile configured** to all eight rules in §2, each verified on the machine rather
+- [ ] **2. Run profile configured** to all ten rules in §2, each verified on the machine rather
       than assumed from a default.
 - [ ] **3. Theme pinned and read back.** Set light theme, high contrast off, then read
       `AppsUseLightTheme` back from the registry and record the value in §1.
@@ -133,7 +167,11 @@ Work top to bottom. Nothing below may be ticked from memory or from another mach
       `resolvedPaletteHash` line of the same `rig-state` output, and the same rule about not
       computing it another way. Record the `machine` and `fontDirectory` lines in §1 too: they say
       which machine and which directory the two digests were taken on.
-- [ ] **8. Registration record (§1) filled in and committed.**
+- [ ] **8. Registration record (§1) filled in and committed** — including the Office signed-in
+      account, read off the machine itself (Excel → File → Account) rather than assumed from whose
+      machine it is. FS-13 §2.1 registers it because there is no licence assignment to record in
+      its place, and the Word and PowerPoint oracles that come later are covered by that same
+      account.
 - [ ] **9. OPEN-8 soak run** (§4) — 72 hours, results recorded in §4.4.
 - [ ] **10. Channel pin decided and recorded** (§5).
 - [ ] **11. First oracle export** (§7) — the export runner's manual smoke, on one workbook, on this
@@ -160,7 +198,7 @@ confirm. Nothing may be filled in from expectation.
 
 ### 4.1 Preconditions
 
-- §1 registered, §2 rules 1–8 configured, §3 items 1–8 ticked.
+- §1 registered, §2 rules 1–10 configured, §3 items 1–8 ticked.
 - `Rendlio.Harness.OracleRunner` (FS-13 §2.2) available, or — until it exists — any driver applying
   the §2.2 pinned settings verbatim. The soak measures the **session**, not the runner, so a
   stand-in driver is acceptable here in a way it is not for §6.
@@ -215,9 +253,9 @@ registration**, recorded in §1 and applied through FS-13 §2.3's `<build>-<chan
 is a documented fallback, not a resolution: it fixes the baselines to one build so scoring is
 well-defined, and it says nothing about which channel churns less.
 
-A pin under this fallback still binds. Updates stay disabled in the run profile (§2, rule 7), and a
-build move goes through the FS-13 §2.4 re-baseline procedure exactly as it would under a measured
-pin.
+A pin under this fallback still binds. Updates stay disabled in-app at the recorded build (§2,
+rule 7), and a build move goes through the FS-13 §2.4 re-baseline procedure exactly as it would
+under a measured pin.
 
 ### 5.2 The measurement, still open
 
