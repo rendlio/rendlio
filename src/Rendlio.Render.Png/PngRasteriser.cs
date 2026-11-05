@@ -180,9 +180,8 @@ public static class PngRasteriser
 
             // EmitterStrokeState is FS-07 §4's PDF stroke state, which §11 requires this raster
             // state to equal. Read from there rather than retyped so the requirement is a
-            // compile-time fact: butt caps, miter joins, miter limit 10.
-            StrokeCap = CapOf(EmitterStrokeState.Cap),
-            StrokeJoin = JoinOf(EmitterStrokeState.Join),
+            // compile-time fact. Only the miter limit is set here: §4 fixes it for both ops, while
+            // the cap and the join are per-op and ApplyStroke sets them.
             StrokeMiter = (float)EmitterStrokeState.MiterLimit,
         };
 
@@ -243,16 +242,18 @@ public static class PngRasteriser
                 break;
 
             case IrStrokePathOp strokePath:
-                // The op's Cap and Join reach here and are not honoured: the paint carries
-                // EmitterStrokeState's butt and miter, identically to FS-07 §4's PDF state, and
-                // EmitterStrokeState.Narrows(strokePath.Cap, strokePath.Join) is the predicate for
-                // the `approximated` entry §4 makes non-optional. It is NOT raised here, and that
-                // is a stated hole rather than an oversight: §4 leaves the feature row and the
-                // W7xxx code the entry attaches to unallocated and assigns both to the emitter
-                // child that raises it, and the row has to serve BOTH back-ends ("the two agree on
-                // the report as they do on the pixels"), so a PNG-only id would be the wrong one.
-                // Whether the narrowing survives at all is OPEN-5 (RE-764).
-                ApplyStroke(stroke, strokePath.Rgba, strokePath.WidthPt, strokePath.Dash);
+                // The op's Cap and Join are drawn, not narrowed away: FS-07 OPEN-5 resolved to
+                // honouring all three of each, so this row costs the two arguments below and no
+                // report entry — there is nothing left here to approximate (FS-00 §10). §4's PDF
+                // stroke row writes the same two values as its `J` and `j` operands, which is what
+                // §11's "must equal §4's PDF stroke state" now binds.
+                ApplyStroke(
+                    stroke,
+                    strokePath.Rgba,
+                    strokePath.WidthPt,
+                    strokePath.Dash,
+                    strokePath.Cap,
+                    strokePath.Join);
                 using (SKPath path = PathOf(strokePath.Path, SKPathFillType.Winding))
                 {
                     canvas.DrawPath(path, stroke);
@@ -261,7 +262,16 @@ public static class PngRasteriser
                 break;
 
             case IrLineOp line:
-                ApplyStroke(stroke, line.Rgba, line.WidthPt, line.Dash);
+                // FS-08 §3.1 gives `line` no cap and no join, so §11's "same stroke paint rules"
+                // resolves to the §3.1 strokePath defaults EmitterStrokeState holds — the same two
+                // values §4's Line row writes as `0 J 0 j`.
+                ApplyStroke(
+                    stroke,
+                    line.Rgba,
+                    line.WidthPt,
+                    line.Dash,
+                    EmitterStrokeState.LineOpCap,
+                    EmitterStrokeState.LineOpJoin);
                 canvas.DrawLine(
                     (float)line.X1,
                     (float)line.Y1,
@@ -301,18 +311,43 @@ public static class PngRasteriser
         }
     }
 
-    /// <summary>Sets the per-op half of the stroke paint: colour, width and dash.</summary>
+    /// <summary>Sets the per-op half of the stroke paint: colour, width, dash, cap and join.</summary>
     /// <param name="stroke">The page's stroke paint.</param>
     /// <param name="rgba">Stroke colour, 0xRRGGBBAA.</param>
     /// <param name="widthPt">Stroke width in points, which the canvas prefix scales.</param>
     /// <param name="dash">On/off lengths in points, or <see langword="null"/> for a solid stroke.</param>
+    /// <param name="cap">The cap to draw — a <c>strokePath</c>'s own, or
+    /// <see cref="EmitterStrokeState.LineOpCap"/> for a <c>line</c>.</param>
+    /// <param name="join">The join to draw — a <c>strokePath</c>'s own, or
+    /// <see cref="EmitterStrokeState.LineOpJoin"/> for a <c>line</c>.</param>
     /// <remarks>
-    /// The cap, the join and the miter limit are not here: FS-07 §11 fixes them for the whole
-    /// section, so they are set once on the paint and never per op.
+    /// <para>
+    /// The cap and the join are set here, per op, because FS-07 §4 and §11 draw the ones the op
+    /// asked for (FS-07 OPEN-5). Both callers pass a value — <c>line</c> its constant — rather
+    /// than one of them leaving the paint as the previous op left it: the paint is shared across
+    /// the whole page, so an unset field is a stroke whose appearance depends on which op preceded
+    /// it, which is the one way a deterministic back-end can still produce two pages from one
+    /// display list.
+    /// </para>
+    /// <para>
+    /// The miter limit is not here: FS-08 §3.1 puts it on neither op, so §4's <c>10 M</c> is fixed
+    /// for the section and is set once on the paint.
+    /// </para>
     /// </remarks>
-    private static void ApplyStroke(SKPaint stroke, uint rgba, double widthPt, IReadOnlyList<double>? dash)
+    private static void ApplyStroke(
+        SKPaint stroke,
+        uint rgba,
+        double widthPt,
+        IReadOnlyList<double>? dash,
+        IrLineCap cap,
+        IrLineJoin join)
     {
         stroke.Color = ColorOf(rgba);
+
+        // FS-07 §11's StrokePath row, as OPEN-5 resolved it: the op's own cap and join, mapped
+        // value for value onto §4's `J`/`j` operands by CapOf/JoinOf.
+        stroke.StrokeCap = CapOf(cap);
+        stroke.StrokeJoin = JoinOf(join);
 
         // FS-07 §11: StrokeWidth = widthPt. In points, because the canvas prefix scales the pen
         // with the geometry — a 1 pt rule is 1.33 px at 96 dpi and 8.33 px at 600.
@@ -495,11 +530,12 @@ public static class PngRasteriser
     /// <returns>The Skia cap.</returns>
     /// <exception cref="InvalidOperationException">The value is outside <see cref="IrLineCap"/>.</exception>
     /// <remarks>
-    /// All three of FS-08 §3.1's caps are mapped even though FS-07 §11 only ever asks for
-    /// <see cref="EmitterStrokeState.Cap"/>: the mapping is the half of FS-07 OPEN-5 that is not in
-    /// question, and having it here means the branch that honours the op costs a call site rather
-    /// than a new table. Nothing calls it with anything else today, which is exactly the narrowing
-    /// OPEN-5 holds open.
+    /// All three of FS-08 §3.1's caps are mapped, and FS-07 OPEN-5 resolved to drawing whichever
+    /// one the op carries. The two enums are declared in the same order — butt, round, square —
+    /// which is also ISO 32000-1 §8.4.3.3's <c>J</c> operand order, so the mapping is total and the
+    /// PDF back-end reaches the same three values from the same op. Written as a switch rather
+    /// than a cast for the <c>default:</c> arm below: an out-of-range value cast in from an
+    /// integer would otherwise silently become a cap Skia happened to number that way.
     /// </remarks>
     private static SKStrokeCap CapOf(IrLineCap cap) => cap switch
     {

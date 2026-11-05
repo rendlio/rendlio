@@ -185,16 +185,48 @@ public sealed class Fs07OpMappingTests
         Assert.Equal(PngRasteriser.PageBackground, raster.At(100, 10));
     }
 
-    [Fact]
-    public void StrokePath_narrows_a_round_cap_to_butt()
+    /// <summary>
+    /// FS-08 §3.1's three caps, and the two probes beyond a stroke's endpoint that tell them apart.
+    /// </summary>
+    /// <remarks>
+    /// The stroke runs from (30, 50) pt to (70, 50) pt at 20 pt wide, so its left endpoint is at
+    /// px (60, 100) and the cap it draws occupies px x from 40 to 60. <c>Near</c> is px (50, 100),
+    /// 10 px short of the endpoint on the axis — outside a butt cap, inside the other two.
+    /// <c>Corner</c> is px (43, 83), which is 3 px inside the projecting square's corner and 4 px
+    /// outside the round cap's arc: the one place the two non-butt caps disagree.
+    /// </remarks>
+    public static TheoryData<IrLineCap, bool, bool> Caps => new()
     {
-        // FS-07 §11's stroke constants must equal §4's PDF stroke state, and both fix SKStrokeCap
-        // .Butt. This op asks for Round: a round cap on a 20 pt stroke would extend the segment 10 pt
-        // past each endpoint, so the probe 5 pt beyond the end is the difference between the two.
-        Assert.True(
-            EmitterStrokeState.Narrows(IrLineCap.Round, EmitterStrokeState.Join),
-            "the predicate that says this op is narrowed disagrees with the pixels below");
+        { IrLineCap.Butt, false, false },
+        { IrLineCap.Round, true, false },
+        { IrLineCap.Square, true, true },
+    };
 
+    /// <summary>
+    /// FS-08 §3.1's three joins, and the two probes outside a 90° corner that tell them apart.
+    /// </summary>
+    /// <remarks>
+    /// The path turns at (70, 30) pt and is stroked 30 pt wide, so the outer edges meet at
+    /// (85, 15) pt and the bevel chord runs from (70, 15) pt to (85, 30) pt. <c>Tip</c> is
+    /// px (166, 34) — pt (83, 17) — inside the miter triangle, 3.4 pt outside the round arc and well
+    /// outside the chord. <c>Bulge</c> is px (158, 42) — pt (79, 21) — 2.3 pt inside the round arc
+    /// and 2.1 pt outside the chord, which is where round and bevel part company. A 90° miter has
+    /// ratio root-2, far under FS-07 §4's limit of 10, so the miter is drawn and not cut back.
+    /// </remarks>
+    public static TheoryData<IrLineJoin, bool, bool> Joins => new()
+    {
+        { IrLineJoin.Miter, true, true },
+        { IrLineJoin.Round, false, true },
+        { IrLineJoin.Bevel, false, false },
+    };
+
+    [Theory]
+    [MemberData(nameof(Caps))]
+    public void StrokePath_draws_the_cap_the_op_asked_for(IrLineCap cap, bool near, bool corner)
+    {
+        // FS-07 §11's StrokePath row as OPEN-5 resolved it: the paint's SKStrokeCap is the op's own
+        // `cap`, not a constant. All three values are drawn here through the pixels that separate
+        // them, so a back-end that mapped two of them onto one — or reverted to butt — reddens.
         using RasterisedPage raster = Rasterise(
             new IrStrokePathOp(
                 [
@@ -204,30 +236,24 @@ public sealed class Fs07OpMappingTests
                 Black,
                 20.0,
                 Dash: null,
-                Cap: IrLineCap.Round,
-                Join: EmitterStrokeState.Join));
+                Cap: cap,
+                Join: EmitterStrokeState.LineOpJoin));
 
-        // Inside the segment: painted either way.
+        Assert.Equal(Expected(near), raster.At(50, 100));
+        Assert.Equal(Expected(corner), raster.At(43, 83));
+
+        // Inside the segment, painted under every cap — the control that says the stroke is there
+        // at all, so a probe reading background above is a cap and not a missing op.
         Assert.Equal(Color(Black), raster.At(100, 100));
-
-        // 5 pt beyond the endpoint: butt stops at x = 30 pt, round would reach x = 20 pt.
-        Assert.Equal(PngRasteriser.PageBackground, raster.At(50, 100));
-        Assert.Equal(PngRasteriser.PageBackground, raster.At(150, 100));
-
-        // And one pixel inside the endpoint is painted, so the stroke really is there.
-        Assert.Equal(Color(Black), raster.At(61, 100));
     }
 
-    [Fact]
-    public void StrokePath_narrows_a_bevel_join_to_miter_with_the_limit_section_4_fixes()
+    [Theory]
+    [MemberData(nameof(Joins))]
+    public void StrokePath_draws_the_join_the_op_asked_for(IrLineJoin join, bool tip, bool bulge)
     {
-        // The other half of the narrowing. A 90° corner stroked 20 pt wide has its outer edges meet
-        // at (80, 20); a miter fills that corner, a bevel cuts it off along the chord from (70, 20)
-        // to (80, 30). The probe sits inside the miter triangle and outside the bevel, so it is
-        // exactly the difference between the join the op asked for and the one §11 draws.
-        Assert.True(EmitterStrokeState.Narrows(EmitterStrokeState.Cap, IrLineJoin.Bevel));
-        Assert.Equal(10.0, EmitterStrokeState.MiterLimit);
-
+        // The other half of OPEN-5, and the half that also exercises FS-07 §4's miter limit: at 90°
+        // the miter is not cut back, so the Miter row's `tip` probe is a claim about the limit as
+        // much as about the join.
         using RasterisedPage raster = Rasterise(
             new IrStrokePathOp(
                 [
@@ -236,15 +262,88 @@ public sealed class Fs07OpMappingTests
                     new IrPathSeg('L', [70.0, 70.0]),
                 ],
                 Black,
-                20.0,
+                30.0,
                 Dash: null,
-                Cap: EmitterStrokeState.Cap,
-                Join: IrLineJoin.Bevel));
+                Cap: EmitterStrokeState.LineOpCap,
+                Join: join));
 
-        Assert.Equal(Color(Black), raster.At(156, 42));
+        Assert.Equal(Expected(tip), raster.At(166, 34));
+        Assert.Equal(Expected(bulge), raster.At(158, 42));
 
-        // The corner itself, painted under either join — the firing control for the probe above.
-        Assert.Equal(Color(Black), raster.At(140, 60));
+        // The corner itself, painted under every join — the firing control for the probes above.
+        Assert.Equal(Color(Black), raster.At(140, 100));
+    }
+
+    [Fact]
+    public void A_line_op_draws_the_two_constants_and_never_the_previous_ops_cap()
+    {
+        // FS-08 §3.1 gives `line` no cap and no join, so §4's Line row writes `0 J 0 j` and §11 the
+        // matching Skia pair — EmitterStrokeState.LineOpCap/.LineOpJoin. The hazard this pins is
+        // specific to how §11 is implemented rather than to what it says: one SKPaint is reused
+        // across the page's ops, so a `strokePath` that set Square and a `line` that set nothing
+        // would give the line a projecting cap, and the page would then depend on its own op order
+        // in a way FS-00 §3 R4 forbids. The two pages below differ only in whether that
+        // `strokePath` precedes the line.
+        IrOp[] alone =
+        [
+            new IrLineOp(30.0, 50.0, 70.0, 50.0, Black, 20.0, Dash: null),
+        ];
+
+        IrOp[] afterASquareCappedStroke =
+        [
+            new IrStrokePathOp(
+                [new IrPathSeg('M', [30.0, 90.0]), new IrPathSeg('L', [70.0, 90.0])],
+                Black,
+                4.0,
+                Dash: null,
+                Cap: IrLineCap.Square,
+                Join: IrLineJoin.Bevel),
+            new IrLineOp(30.0, 50.0, 70.0, 50.0, Black, 20.0, Dash: null),
+        ];
+
+        // Butt: the 10 px short of the endpoint that a square or round cap would have painted.
+        foreach (IrOp[] page in new[] { alone, afterASquareCappedStroke })
+        {
+            using RasterisedPage raster = Rasterise(page);
+
+            Assert.Equal(Color(Black), raster.At(100, 100));
+            Assert.Equal(PngRasteriser.PageBackground, raster.At(50, 100));
+            Assert.Equal(PngRasteriser.PageBackground, raster.At(43, 83));
+        }
+    }
+
+    [Fact]
+    public void An_undefined_cap_or_join_is_refused_rather_than_drawn_as_something_else()
+    {
+        // FS-08 §7's UndefinedEnumValue, on the two enums OPEN-5 made reachable from a document.
+        // Before it resolved, CapOf and JoinOf were only ever handed compile-time constants and no
+        // test could reach their default arms; the op's own values reach them now, so a cast from
+        // an out-of-range integer — which the JSON reader refuses but a hand-built document can
+        // carry — is a case this back-end has to answer. Drawing Skia's value for the same ordinal
+        // would silently render a cap the document did not ask for.
+        InvalidOperationException cap = Assert.Throws<InvalidOperationException>(
+            () => Rasterise(new IrStrokePathOp(
+                [new IrPathSeg('M', [10.0, 50.0]), new IrPathSeg('L', [90.0, 50.0])],
+                Black,
+                4.0,
+                Dash: null,
+                Cap: (IrLineCap)7,
+                Join: EmitterStrokeState.LineOpJoin)));
+
+        Assert.Contains("IrLineCap", cap.Message, StringComparison.Ordinal);
+        Assert.Contains("UndefinedEnumValue", cap.Message, StringComparison.Ordinal);
+
+        InvalidOperationException join = Assert.Throws<InvalidOperationException>(
+            () => Rasterise(new IrStrokePathOp(
+                [new IrPathSeg('M', [10.0, 50.0]), new IrPathSeg('L', [90.0, 50.0])],
+                Black,
+                4.0,
+                Dash: null,
+                Cap: EmitterStrokeState.LineOpCap,
+                Join: (IrLineJoin)7)));
+
+        Assert.Contains("IrLineJoin", join.Message, StringComparison.Ordinal);
+        Assert.Contains("UndefinedEnumValue", join.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -467,15 +566,14 @@ public sealed class Fs07OpMappingTests
         // which the JSON reader refuses but a hand-built document can carry. Defaulting it would pick
         // a winding rule the document did not ask for.
         //
-        // The fill rule is the ONLY one of the three enum mappings this can reach, and the name says
-        // so rather than implying otherwise. PngRasteriser.CapOf and JoinOf have one call site each
-        // and both are handed the compile-time constants EmitterStrokeState.Cap / .Join, so their
-        // Round/Square/Bevel arms and their default: throws are unreachable from any document a test
-        // can build — deliberately, because FS-07 §11 fixes butt and miter for both back-ends. Those
-        // arms exist so that the branch of FS-07 OPEN-5 which honours all six values costs a call
-        // site rather than a new table; making them reachable, and testing them, is OPEN-5's.
-        // What IS covered today is the narrowing decision itself, over all nine cap/join pairs:
-        // Rendlio.Ir.Tests.EmitterStrokeStateTests.Narrows_is_true_for_every_pair_but_the_one_the_state_draws.
+        // One of three enum mappings this back-end has, and all three are now reachable from a
+        // document: OPEN-5 resolved that a `strokePath` is drawn with its own cap and join, so
+        // PngRasteriser.CapOf and JoinOf take the op's values rather than a compile-time constant.
+        // Their Round/Square/Bevel arms are covered by StrokePath_draws_the_cap_the_op_asked_for
+        // and StrokePath_draws_the_join_the_op_asked_for, and their default: throws by
+        // An_undefined_cap_or_join_is_refused_rather_than_drawn_as_something_else. This test is
+        // the fill rule's share of the same property, and is kept separate because IrFillRule is
+        // the one of the three that no FS-07 row ever narrowed.
         InvalidOperationException fillRule = Assert.Throws<InvalidOperationException>(
             () => Rasterise(new IrFillPathOp(
                 [new IrPathSeg('M', [0.0, 0.0]), new IrPathSeg('L', [10.0, 10.0]), new IrPathSeg('Z', [])],
@@ -545,6 +643,12 @@ public sealed class Fs07OpMappingTests
 
         Assert.Equal(concrete, covered);
     }
+
+    /// <summary>The colour a probe reads when a cap or join does, or does not, reach it.</summary>
+    /// <param name="painted">Whether the value under test paints the probe.</param>
+    /// <returns>The stroke colour, or the page background.</returns>
+    private static SKColor Expected(bool painted) =>
+        painted ? Color(Black) : PngRasteriser.PageBackground;
 
     private static RasterisedPage Rasterise(params IrOp[] ops) =>
         new(new IrPage(100.0, 100.0, ops), TwoPixelsPerPoint);

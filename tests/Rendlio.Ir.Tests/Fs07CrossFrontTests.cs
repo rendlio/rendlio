@@ -227,12 +227,14 @@ public sealed class Fs07CrossFrontTests
     }
 
     [Fact]
-    public void The_narrowing_FS07_states_is_over_the_value_sets_FS08_admits_and_the_IR_ships()
+    public void The_value_sets_FS07_honours_are_the_ones_FS08_admits_and_the_IR_ships()
     {
-        // RE-661 item 4. §4 and §11 fix butt/miter for both back-ends; that is only a *narrowing*
-        // while FS-08 §3.1 admits more, and only the narrowing this size while it admits exactly
-        // three of each. A fourth cap in FS-08 or in `Rendlio.Ir` would make §4's paragraph
-        // understate what it silently drops.
+        // RE-661 item 4, re-aimed by OPEN-5's resolution. §4 and §11 used to fix butt/miter for
+        // both back-ends, and the question was how much that narrowed; they now draw the op's own
+        // value, and the question is whether §4's operand table still covers everything FS-08
+        // admits. Either way the property is the same one: the three sets — FS-08's prose, the IR
+        // enums, and what FS-07 says the back-ends do — have to be the same size. A fourth cap in
+        // FS-08 or in `Rendlio.Ir` would now be a value §4 maps nowhere.
         string strokeRow = Single(
             Lines(Fs08).Where(line => line.TrimStart().StartsWith("| `strokePath`", StringComparison.Ordinal)),
             "FS-08 §3.1 `strokePath` row");
@@ -247,10 +249,12 @@ public sealed class Fs07CrossFrontTests
     }
 
     [Fact]
-    public void The_line_op_FS07_excludes_from_the_narrowing_really_carries_neither_cap_nor_join()
+    public void The_line_op_FS07_gives_the_two_constants_really_carries_neither_cap_nor_join()
     {
-        // §4's closing sentence and OPEN-5 both rest on this, and it is FS-08's fact, not FS-07's:
-        // if `line` ever grew a cap, §4 would be exempting an op that had started to narrow.
+        // §4's closing paragraph and OPEN-5 both rest on this, and it is FS-08's fact, not
+        // FS-07's: `line` is the one stroke op FS-07 draws from a constant rather than from the
+        // op, and it may be that only while the op carries nothing to draw from. If `line` ever
+        // grew a cap, §4's Line row would be overriding a value the producer had set.
         string lineRow = Single(
             Lines(Fs08).Where(line => line.TrimStart().StartsWith("| `line`", StringComparison.Ordinal)),
             "FS-08 §3.1 `line` row");
@@ -260,19 +264,35 @@ public sealed class Fs07CrossFrontTests
     }
 
     [Fact]
-    public void The_stroke_narrowing_is_reported_under_the_FS09_rule_that_binds_its_detail()
+    public void The_stroke_operands_both_back_ends_write_are_stated_where_an_emitter_reads_them()
     {
-        // FS-00 §10 and FS-09's "nothing is ever silently approximated" make the report entry
-        // non-optional whichever way OPEN-5 goes, so it is stated in §4 — the section an emitter
-        // implementer reads for op behaviour — and not only in the decision row. The `detail`
-        // clause is FS-09 §6's, quoted here so that a change there cannot leave §4 prescribing a
-        // detail the report format forbids.
+        // What OPEN-5 replaced the report obligation with, and it inherits that obligation's
+        // siting argument. FS-00 §10 made an entry non-optional while the values were narrowed,
+        // and the entry was stated in §4 — the section an emitter author reads for op
+        // behaviour — rather than only in the decision row that tracked it. Honouring the values
+        // removed the deviation, so what §4 now owes that reader is the mapping itself, in the
+        // same place: an emitter child that had to derive `1 J` for itself is one that can derive
+        // it wrong, and §11's raster column is the only thing making the two back-ends' answers
+        // one answer.
         string section = Section(Fs07, "## 4.");
 
-        Assert.Contains("approximated", section, StringComparison.Ordinal);
-        Assert.Contains("FS-09 §6", section, StringComparison.Ordinal);
-        Assert.Contains("names the rule, not the occurrence", section, StringComparison.Ordinal);
-        Assert.Contains("(featureId, status)", section, StringComparison.Ordinal);
+        Assert.Contains("| IR value | PDF operand (§4) | Skia (§11) |", section, StringComparison.Ordinal);
+        foreach (string cap in Caps)
+        {
+            Assert.Contains($"`SKStrokeCap.{cap}` |", section, StringComparison.Ordinal);
+        }
+
+        foreach (string join in Joins)
+        {
+            Assert.Contains($"`SKStrokeJoin.{join}` |", section, StringComparison.Ordinal);
+        }
+
+        // The obligation that is gone, asserted as gone. FS-09 §6's aggregation rule still stands
+        // — it is quoted, because §4 citing it was the load-bearing part of the old entry and a
+        // later child re-introducing one would have to satisfy it — but §4 no longer prescribes an
+        // entry for a cap or a join, because there is no longer a deviation to describe.
+        Assert.DoesNotContain("approximated` entry", section, StringComparison.Ordinal);
+        Assert.Contains("no report entry for a stroke's cap or join", section, StringComparison.Ordinal);
 
         string fs09 = Section(Fs09, "## 6.");
         Assert.Contains("the detail describes the *rule* that fired, not the occurrence", fs09, StringComparison.Ordinal);
