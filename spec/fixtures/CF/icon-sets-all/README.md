@@ -65,7 +65,7 @@ which the walk never reads because its `i == 0` clause answers true on its own.
 | 25 | `3Signs` | `showValue="1"`, the control for row 24 |
 | 26 | `3Symbols` | the value classes §5.10 gives no icon |
 | 27 | `7Bogus` | an unknown set name — **W2508**, rule not applied |
-| 28 | `4Rating` | three cfvos against four icons — **Open 31**, rule not applied, no warning code |
+| 28 | `4Rating` | three cfvos against four icons — **Open 32**, rule not applied, no warning code |
 | 29 | `3Symbols2` | an `x14:cfIcon` twin — **W2507**, `F-CF-icon-custom` approximated, classic set still rendered |
 
 ### Rows 21 and 22 — the `gte` boundary
@@ -103,7 +103,7 @@ vocabulary.
 
 Row 28 states three value objects against `4Rating`'s four icons. §5.10 requires `n` cfvos for `n`
 icons and says nothing about a rule that writes a different number, so its `idx` walk has an index
-it can neither bound nor dereference. **FS-04 Open 31's documented fallback** is that the rule is
+it can neither bound nor dereference. **FS-04 Open 32's documented fallback** is that the rule is
 not applied, counted `unsupported` against `F-CF-icon-set` with a detail naming both counts, and
 that **no warning code is raised** — FS-04's Warning-codes table has no row for the shape and §5's
 ban on inventing a W25xx is absolute. Row 12 is the same set with the right number of cfvos, which
@@ -121,7 +121,7 @@ the report says, not what is drawn: `A29..E29` draw `3Symbols2` at `0, 0, 1, 2, 
 ## Ground truth
 
 FS-04 §5.10 — its built-in table, its semantics paragraph, its rendering paragraph — together with
-W2507's and W2508's rows in the Warning-codes table, Open 31, and the `F-CF-icon-set` and
+W2507's and W2508's rows in the Warning-codes table, Open 32, and the `F-CF-icon-set` and
 `F-CF-icon-custom` registry entries. The glyph geometry behind each id is
 `spec/icons/cf-icons.json`, whose provenance is `spec/icons/README.md`: original artwork, a faithful
 reading of each id's plain meaning rather than a copy of Excel's, with the calibration of shape and
@@ -156,7 +156,7 @@ its set's, so the open is worth having recorded: desktop Excel loads the package
 it.
 
 That the file **loads** is all this verdict claims. What Excel *draws* for rows 18–20, 27 and 28 is
-not measured here and is not what this fixture asserts — Open 31's discovery task is the run that
+not measured here and is not what this fixture asserts — Open 32's discovery task is the run that
 would answer it for row 28.
 
 ## Expectation at this milestone

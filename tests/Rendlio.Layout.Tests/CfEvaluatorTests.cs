@@ -254,7 +254,7 @@ public sealed class CfEvaluatorTests
         //
         // The tallest is CF/icon-sets-all, whose twenty-nine rules each cover their own row — and
         // the four this window used to stop short of are the ones it can least afford to miss: the
-        // non-numeric row, the W2508 row, Open 31's count mismatch and the x14 custom-icon twin.
+        // non-numeric row, the W2508 row, Open 32's count mismatch and the x14 custom-icon twin.
         for (int row = 1; row <= 29; row++)
         {
             for (int column = 1; column <= 21; column++)

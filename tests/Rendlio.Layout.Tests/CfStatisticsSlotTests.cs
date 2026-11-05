@@ -193,7 +193,7 @@ public sealed class CfStatisticsSlotTests
     public void A_rule_section_5_10_withheld_keeps_its_slot_cold_through_a_whole_sweep()
     {
         // §4's "computed once … only when a matcher needs it", for the two rules §5.10 will never
-        // apply: CF/icon-sets-all's W2508 row and Open 31's count mismatch. Both are skipped before
+        // apply: CF/icon-sets-all's W2508 row and Open 32's count mismatch. Both are skipped before
         // the match (CfEvaluator's `compiled.Refused` guard), so no cell of theirs ever reaches
         // §5.10's threshold walk and neither pays §4's walk of its domain.
         //
