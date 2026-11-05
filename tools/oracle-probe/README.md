@@ -15,7 +15,12 @@ FS-04 **OPEN-1, 2, 4, 5, 6, 7, 8** (mixed-class ordering, reversed `between`, du
 scale — all seven resolved 2026-10-20) — record:
 [`docs/internal/oracle-probes/FS-04-open-1-8.md`](../../docs/internal/oracle-probes/FS-04-open-1-8.md).
 FS-04 **OPEN-3** and **OPEN-11** have inputs in that family and are deliberately **not** measured
-here: both are queued to the FS-13 rig, and the driver's `display`/`export` verbs skip them.
+here: both are queued to the FS-13 rig, and the driver's `display`/`export` verbs skip them —
+`Show-Queued` prints why at the end of either verb. They were dispatched on 2026-11-02 together with
+**OPEN-17**, and refused: FS-13 §2.1's rig has never been commissioned, so there is no machine
+entitled to answer them. Record:
+[`docs/internal/oracle-probes/FS-04-open-3-11-17.md`](../../docs/internal/oracle-probes/FS-04-open-3-11-17.md).
+It is the one record here that measures nothing.
 FS-01 **OPEN-4** and **OPEN-10** (the built-in `numFmtId` space, and negative serials in both date
 systems, measured 2026-10-27) — record:
 [`docs/internal/oracle-probes/FS-01-open-4-10.md`](../../docs/internal/oracle-probes/FS-01-open-4-10.md).
