@@ -23,7 +23,7 @@ pin a code nothing is specified to produce.
 
 | exit | status | input | trigger | state |
 |---|---|---|---|---|
-| 0 | `success` | clean workbook, styles requesting Carlito directly | none | **pending** — needs LAYOUT + EMIT |
+| 0 | `success` | clean workbook, styles requesting Carlito directly, **plus a licence this build trusts** | none | **pending** — needs LAYOUT + EMIT, and a licence (see "Licensing" below) |
 | 1 | `warnings` | workbook requesting Calibri | W5002 metric substitution | **pending** — needs LAYOUT + EMIT |
 | 2 | `unsupported-content` | workbook containing a chart | charts are M1S: detected → `unsupported` | **pending** — needs LAYOUT + EMIT |
 | 3 | `invalid-input` | `input.xlsx` | not a workbook (W1001) | **live** |
@@ -42,10 +42,38 @@ inputs and those inputs' `spec/excel-verdicts.json` rows.
 Rows 3 and 4 terminate **before** layout and emit, in the guarded container walk and at the
 governor's first checkpoint, so they are true of the engine that exists.
 
-**Forward note.** When the FS-15 licensing rider lands, an unlicensed `convert` gains `W9001`
-(severity `warn`) and can no longer exit 0 — FS-09 §4 puts *any* warnings-array entry at exit 1,
-whatever its severity. The exit-0 row must then pass a valid test-key licence. It is structured so
-that is one flag: `--license <path>` on that row's command line and nothing else moves.
+### Licensing — the rider has landed, and the exit-0 row has a second blocker
+
+The FS-15 licensing rider is on the convert path as of RE-675, and its half of this ladder is now
+measured rather than forecast:
+
+- **An unlicensed `convert` records `W9001`** (FS-15 §5 step 1, §9 item 7) with severity `warn`
+  (§14). FS-09 §4 puts *any* warnings-array entry above `success`, so such a run **can no longer
+  exit 0** — FS-15 §12's own words: "watermarked conversions exit 1 at best (never 0) — deliberate,
+  so pipelines notice they are unlicensed". Live today on both rows below, in the report object
+  (`An_unlicensed_run_carries_W9001_with_severity_warn_and_echoes_evaluation`), and it does not
+  move either live row's code: `invalid-input` and `resource-limit` both outrank `warnings`.
+- **`report.options.licenseMode` echoes `evaluation`** for every run in this fixture (FS-15 §12,
+  FS-10 §7.1). Nothing else licence-derived reaches the report — §11 keeps the licensee's identity
+  out of it entirely.
+- **An invalid explicit `--license` is exit 3 before the input is opened**, with `W9002` and no
+  conversion attempted (FS-15 §5 step 9, §12). That row is live and is asserted next door, in
+  `tests/Rendlio.Cli.Tests/LicenseCommandTests.cs`, because it is a fact about the licence rather
+  than about these bytes.
+
+The exit-0 row's forward note used to say the fix was one flag — `--license <path>` pointing at a
+test-key vector. **It is not, and the reason is FS-15 §3 rule 5.** Every vector under
+`spec/fixtures/LIC/` is signed with the test key `test-0000`, which is visible to
+`Rendlio.Licensing.Tests` alone and is in no build of `Rendlio.Licensing`; and no licence signed by
+a kid in `TrustedKeys.All` exists, because FS-15 §4 records that none has ever been minted. So
+`--license spec/fixtures/LIC/valid-professional/input.license` on the real binary is
+`unknown-kid` → `Invalid` → **exit 3**, which is the opposite of what that row needs. The row
+therefore waits on two things rather than one, and the second is a product event, not a code
+change: LAYOUT + EMIT, **and** a licence this binary trusts — the `2026-01` Key Vault key minting
+one (FS-15 §17 OPEN-1) or FS-15 §8.2's embedded community resource (`F-LIC-community-embedded`,
+M4). Injecting a trust hook into the CLI to close the gap is not available: §11 admits "no network,
+no configuration file, no environment override", and §3 rule 5 names the one assembly the test key
+may reach.
 
 ### Why exit 4 uses this same input rather than a workbook
 
@@ -79,13 +107,19 @@ generator to keep in step and no seed to reproduce — `cat` explains the file.
 
 ## What this build actually runs
 
-`convert` does not render in this build. It resolves the FS-12 §5 limits, establishes the input's
-FS-09 §2 identity, and runs the FS-12 §10 output protocol over an **input-acceptance** body — the
-guarded container walk plus the workbook part. A terminal condition is the run's verdict and the
-process returns the report's own `result.exitCode`. An input the engine *accepts* still produces no
-document, so the invocation is then refused with FS-10 §2's "not available in this build" (exit 3)
-and **no report is emitted**: a report claiming `success` for a run that wrote nothing would break
-FS-10 §4's scripting contract, which is that exit ≤ 2 means the document exists.
+`convert` does not render in this build. It resolves the FS-10 §5 licence, then the FS-12 §5 limits,
+establishes the input's FS-09 §2 identity, and runs the FS-12 §10 output protocol over an
+**input-acceptance** body — the guarded container walk plus the workbook part. A terminal condition
+is the run's verdict and the process returns the report's own `result.exitCode`. An input the engine
+*accepts* still produces no document, so the invocation is then refused with FS-10 §2's "not
+available in this build" (exit 3) and **no report is emitted**: a report claiming `success` for a
+run that wrote nothing would break FS-10 §4's scripting contract, which is that exit ≤ 2 means the
+document exists.
+
+The licence comes first because FS-15 §12 gives an invalid explicit one "exit 3 …, no conversion
+attempted" — so it is resolved before the input file is opened, and the rows below therefore reach
+W1001 and W8110 only when the licence did not refuse. Both rows run unlicensed, which is FS-15 §4
+item 5.
 
 ## Assertions
 
@@ -104,6 +138,8 @@ the code asserted is the one the operating system saw:
   variable: `Environment.SetEnvironmentVariable` is process-wide, xUnit runs this class beside the
   others in its assembly, and a cap written here would hand them exit 4 for an expected 3. The
   spawned rows keep the variable, where a child process is the only thing that sees it.
+  This is the live half of the exit-0 row's second blocker: the warning that makes an unlicensed
+  clean convert exit 1 rather than 0 exists and is recorded, and only the clean run is missing.
 - `The_pending_rows_are_exactly_the_ones_this_build_cannot_write` — the table above is held against
   the tree, so a row stops being "pending" only when someone edits both.
 

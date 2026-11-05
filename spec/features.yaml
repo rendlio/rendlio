@@ -240,7 +240,7 @@ features:
   - { id: F-LIC-enterprise-affiliates,  area: LIC, title: "affiliates claim validation + display",            milestone: M1, fs: FS-15, fixtures: [LIC/enterprise-affiliates, LIC/affiliates-on-professional] }
   - { id: F-LIC-jws-verify,             area: LIC, title: "ES256 compact-JWS licence verification",           milestone: M1, fs: FS-15, fixtures: [LIC/valid-professional, LIC/bad-signature, LIC/tampered-payload, LIC/alg-substitution, LIC/aud-suite, LIC/aud-unknown] }
   - { id: F-LIC-key-table,              area: LIC, title: "embedded key table, rotation + compromise handling", milestone: M1, fs: FS-15, fixtures: [LIC/valid-professional, LIC/unknown-kid] }
-  - { id: F-LIC-license-info,           area: LIC, title: "license info command",                           milestone: M1, fs: FS-15 }
+  - { id: F-LIC-license-info,           area: LIC, title: "license info command",                           milestone: M1, fs: FS-15, fixtures: [LIC/valid-professional, LIC/enterprise-affiliates, LIC/aud-suite, LIC/trial-active, LIC/expired-maintenance, LIC/bad-signature, LIC/discovered-invalid-file] }
   - { id: F-LIC-release-date-rule,      area: LIC, title: "perpetual-fallback maintenance validation",        milestone: M1, fs: FS-15, fixtures: [LIC/expired-maintenance, LIC/valid-professional] }
   - { id: F-LIC-trial-expiry,           area: LIC, title: "30-day trial rule on system UTC",                  milestone: M1, fs: FS-15, fixtures: [LIC/trial-active, LIC/trial-expired] }
   - { id: F-LIC-watermark,              area: LIC, title: "evaluation watermark path emission",               milestone: M1, fs: FS-15 }

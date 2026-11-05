@@ -313,14 +313,22 @@ public sealed class ConvertUsageErrorTests
     private static string Unwritten { get; } =
         Path.Combine(Path.GetTempPath(), "rendlio-usage-error.pdf");
 
-    [Theory]
-    [InlineData("license")]
-    public void Interim_the_commands_whose_implementations_have_not_landed_refuse_with_exit_3(string command)
+    [Fact]
+    public void Interim_convert_refuses_a_well_formed_command_line_with_exit_3()
     {
-        var run = CliRun.Of("sheets", command, "in.xlsx");
+        // The one command left whose implementation has not landed, and the shape that reaches its
+        // refusal rather than an arity check: a real workbook and a real destination. `license`
+        // used to be the second row of this theory and is now served in full (LicenseCommand), so
+        // the sibling population check below moved with it.
+        var run = CliRun.Of(
+            "sheets",
+            CliGrammar.Convert,
+            CliTestPaths.FixtureInput("PARSE/cli-diagnose"),
+            CliGrammar.ShortOutputOption,
+            Unwritten);
 
         run.ExitCode.ShouldBe(InvalidUsage);
-        run.Diagnostics.ShouldContain($"'sheets {command}' is not available in this build");
+        run.Diagnostics.ShouldContain("is not available in this build");
     }
 
     /// <summary>
@@ -348,9 +356,9 @@ public sealed class ConvertUsageErrorTests
     [Fact]
     public void The_interim_refusal_covers_only_the_commands_this_build_does_not_serve()
     {
-        // The population check for the theory above, which on its own would still pass if every row
-        // were deleted. FS-10 §1 lists five commands; two of them have no implementation yet, and
-        // the day either lands this test and its neighbour move together.
+        // The population check for the fact above, which on its own would still pass if every other
+        // verb had quietly stopped working. FS-10 §1 lists five commands; one of them still has no
+        // implementation, and the day it lands this test and its neighbour move together.
         string[] refused =
         [
             .. ReachingInvocations
@@ -359,7 +367,11 @@ public sealed class ConvertUsageErrorTests
                 .Select(static row => row.Verb),
         ];
 
-        refused.ShouldBe([CliGrammar.Convert, CliGrammar.License]);
+        refused.ShouldBe(
+            [CliGrammar.Convert],
+            "`license` was the second row until LicenseCommand landed FS-10 §3's two verbs. Only "
+            + "`convert` is left, and it waits on a layout stage and an output stage rather than on "
+            + "anything of its own.");
     }
 
     [Fact]

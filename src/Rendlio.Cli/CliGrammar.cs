@@ -1,5 +1,6 @@
 using System.Globalization;
 using Rendlio.Engine;
+using Rendlio.Licensing;
 using Rendlio.Ooxml;
 
 namespace Rendlio.Cli;
@@ -126,6 +127,12 @@ public static class CliGrammar
 
     /// <summary>The one subcommand of <c>fonts</c> FS-10 §3 defines.</summary>
     public const string ListSubcommand = "list";
+
+    /// <summary>FS-10 §3's <c>license info</c> — informational, exit 0 always.</summary>
+    public const string InfoSubcommand = "info";
+
+    /// <summary>FS-10 §3's <c>license validate &lt;file&gt;</c> — exit 0 valid / 3 invalid.</summary>
+    public const string ValidateSubcommand = "validate";
 
     /// <summary>The five commands, in FS-10 §1's order.</summary>
     public static IReadOnlyList<CliCommand> CommandTable { get; } =
@@ -288,9 +295,12 @@ public static class CliGrammar
         },
         new()
         {
-            Name = "--license",
+            // The spelling is LicenseProbe's, which is FS-15 §4 item 1's own name for this flag —
+            // one string for the row, the §10 `Source:` line that prints it and the FS-10 §5 gate
+            // that reads it.
+            Name = LicenseProbe.CommandLineOption,
             Value = OptionValue.Text,
-            Help = "licence file path, or 'community'",
+            Help = $"licence file path, or '{LicenseGate.CommunityToken}'",
         },
         new()
         {
@@ -353,6 +363,19 @@ public static class CliGrammar
     public static IReadOnlyList<CliOption> VersionOptionTable => Section3.Version;
 
     /// <summary>
+    /// FS-10 §3's option list for <c>license</c>: empty, on both subcommands.
+    /// </summary>
+    /// <remarks>
+    /// §3 writes the two verbs as <c>license info</c> and <c>license validate &lt;file&gt;</c> and
+    /// gives neither a flag — the licence in force is FS-15 §4's discovery order and not something
+    /// an option of this command selects, and <c>validate</c>'s file is a positional argument. The
+    /// empty table is what makes <c>license info --quiet</c> "unknown option" rather than a flag
+    /// silently ignored; it is a row of the grammar, not the absence of one, which is why it is
+    /// declared rather than left to <see cref="OptionTableFor"/>'s fallback.
+    /// </remarks>
+    public static IReadOnlyList<CliOption> LicenseOptionTable { get; } = [];
+
+    /// <summary>
     /// The option a command-line token names, or <see langword="null"/> when no row does.
     /// </summary>
     /// <param name="token">A token from argv.</param>
@@ -374,10 +397,9 @@ public static class CliGrammar
     {
         Convert => ConvertOptionTable,
         Diagnose => DiagnoseOptionTable,
+        License => LicenseOptionTable,
         Fonts => FontsListOptionTable,
         Version => VersionOptionTable,
-
-        // `license` is the one command this build does not serve, so it has no table to print.
         _ => [],
     };
 

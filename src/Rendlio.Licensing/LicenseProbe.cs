@@ -42,6 +42,18 @@ public sealed record LicenseProbe(
     public const string EnvironmentVariable = "RENDLIO_LICENSE";
 
     /// <summary>
+    /// FS-15 §4 item 1's CLI flag — FS-10 §2's <c>--license</c> row.
+    /// </summary>
+    /// <remarks>
+    /// Spelled here rather than in <c>Rendlio.Cli</c> alone, and not because this module parses
+    /// argv: it does not. §4 item 1 names the flag, <c>LicenseInfoBlock</c>'s §10 <c>Source:</c>
+    /// line prints it, and the CLI's own option table reads it back — so one spelling, in the
+    /// module that owns the discovery order. The precedent is <c>ResourceLimits.MaxMemoryFlag</c>,
+    /// which is an FS-12 type carrying an FS-10 §2 flag name for the same reason.
+    /// </remarks>
+    public const string CommandLineOption = "--license";
+
+    /// <summary>
     /// FS-15 §4's licence filename — product-scoped, and the only name the probe list carries.
     /// </summary>
     /// <remarks>

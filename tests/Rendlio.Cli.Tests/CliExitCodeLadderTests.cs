@@ -1,6 +1,8 @@
 using System.Text;
 using Rendlio.Engine;
+using Rendlio.Licensing;
 using Rendlio.Ooxml;
+using Rendlio.Report;
 
 namespace Rendlio.Cli.Tests;
 
@@ -163,7 +165,12 @@ public sealed class CliExitCodeLadderTests
         // that matters. The cap arrives on the command line rather than in the environment — see
         // the class remarks for why that is not a preference.
         ParsedCommandLine commandLine = Parse(output, cap: cap);
-        ConvertOutcome outcome = ConvertCommand.Run(diagnostics, commandLine, Bind(commandLine), CliRun.Host);
+        ConvertOutcome outcome = ConvertCommand.Run(
+            diagnostics,
+            commandLine,
+            Bind(commandLine),
+            Unlicensed(),
+            CliRun.Host);
 
         outcome.ExitCode.ShouldBe(expected);
         outcome.Report.ShouldNotBeNull(
@@ -176,6 +183,50 @@ public sealed class CliExitCodeLadderTests
             "input.xlsx",
             "FS-09 §2 omits input.fileName for stdin and for nothing else, so a file input carries "
             + "the name it was given.");
+    }
+
+    [Fact]
+    public void An_unlicensed_run_carries_W9001_with_severity_warn_and_echoes_evaluation()
+    {
+        // FS-15 §12's half of the ladder, and the reason the exit-0 row cannot be reached by an
+        // unlicensed run at all: W9001 is severity `warn`, FS-09 §4 puts *any* warnings-array entry
+        // above `success`, so a watermarked conversion "exits 1 at best, never 0 — deliberate, so
+        // pipelines notice they are unlicensed". Asserted on a live row because the clean rows
+        // cannot be written yet; what the warning does to a clean run's code is arithmetic on the
+        // same ladder, and the fixture README carries it.
+        using var output = new LadderOutput();
+        using var diagnostics = new StringWriter();
+
+        ParsedCommandLine commandLine = Parse(output);
+        ConvertOutcome outcome = ConvertCommand.Run(
+            diagnostics,
+            commandLine,
+            Bind(commandLine) with { LicenseMode = LicenseModes.For(Unlicensed()) },
+            Unlicensed(),
+            CliRun.Host);
+
+        outcome.Report.ShouldNotBeNull();
+
+        ReportWarning[] watermark =
+        [
+            .. outcome.Report.Warnings.Where(static warning => string.Equals(
+                warning.Code,
+                LicenseWarnings.NoLicenceFound,
+                StringComparison.Ordinal)),
+        ];
+
+        watermark.Length.ShouldBe(
+            1,
+            "FS-15 §9 item 7 emits W9001 once per conversion, and FS-15 §5 step 1 emits it for a "
+            + "run that found no licence at all — which every run in this suite is.");
+
+        watermark[0].Severity.ShouldBe(
+            WarningSeverity.Warn,
+            "FS-15 §14 gives W9001 severity warn, and FS-15 §12 turns on its being one.");
+
+        outcome.Report.Options[CanonicalOptions.LicenseModeKey]!.GetValue<string>().ShouldBe(
+            LicenseModes.Evaluation,
+            "FS-15 §12's echo is the outcome and nothing else about the licence (§11).");
     }
 
     [Fact]
@@ -196,7 +247,12 @@ public sealed class CliExitCodeLadderTests
             "workbook-sheets",
             "input.xlsx"));
 
-        ConvertOutcome outcome = ConvertCommand.Run(diagnostics, commandLine, Bind(commandLine), CliRun.Host);
+        ConvertOutcome outcome = ConvertCommand.Run(
+            diagnostics,
+            commandLine,
+            Bind(commandLine),
+            Unlicensed(),
+            CliRun.Host);
 
         outcome.ExitCode.ShouldBe(InvalidInput);
         outcome.Report.ShouldBeNull(
@@ -300,6 +356,20 @@ public sealed class CliExitCodeLadderTests
 
         return options!;
     }
+
+    /// <summary>
+    /// The FS-15 §5 outcome every ladder row runs under: nothing found, so evaluation mode and
+    /// W9001 (§4 item 5, §5 step 1).
+    /// </summary>
+    /// <returns>The outcome.</returns>
+    /// <remarks>
+    /// Through the gate rather than hand-built, because it cannot be hand-built: FS-15 §5 step 9's
+    /// outcomes have internal factories and <see cref="LicenseOutcome"/> is the verdict of an
+    /// algorithm rather than a value a caller composes. <c>CliRun.Host</c>'s probe reads nothing —
+    /// no <c>RENDLIO_LICENSE</c>, no working directory, no user profile — so this is the same
+    /// outcome on every host, which is the whole reason that default is empty.
+    /// </remarks>
+    private static LicenseOutcome Unlicensed() => LicenseGate.Resolve(CliRun.Host, explicitPath: null);
 
     private static string InputPath { get; } = Path.Combine(
         CliTestPaths.Root,
