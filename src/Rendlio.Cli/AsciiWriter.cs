@@ -20,8 +20,12 @@ namespace Rendlio.Cli;
 /// </para>
 /// <para>
 /// <b>It is the ASCII fallback FS-10 §6 names</b> — "plain ASCII fallback when the console lacks
-/// Unicode" — applied unconditionally, because whether a console has Unicode is FS-10 <b>OPEN-2</b>
-/// and nothing here may guess at it.
+/// Unicode" — applied to the whole stream rather than to the summary's markers alone, because the
+/// prose beside them comes from the same report and reaches the same console. Whether a console
+/// lacks Unicode is measured rather than guessed (<see cref="SummaryGlyphs.For"/>), and
+/// <see cref="RendlioCli"/> is where the answer is spent: a console that carries §6's glyphs is
+/// written to without this wrapper at all. It stays the default for a host that has not measured,
+/// and FS-10 <b>OPEN-2</b> still owns the Windows console question.
 /// </para>
 /// <para>
 /// <b>What it does not touch.</b> Report files: they are written by
@@ -84,6 +88,7 @@ public sealed class AsciiWriter : TextWriter
         ['”'] = "\"",        // right double quote
         ['…'] = "...",       // ellipsis
         ['→'] = "->",        // right arrow
+        ['·'] = ".",         // middle dot — below Latin1's range, so it needs a row of its own
         ['×'] = "x",         // multiplication sign
         ['≤'] = "<=",        // less-than or equal
         ['≥'] = ">=",        // greater-than or equal

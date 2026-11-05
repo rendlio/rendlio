@@ -250,6 +250,28 @@ internal static class ConvertCommand
         }
 
         Describe(diagnostics, outcome);
+
+        // FS-10 §6's block closes "every convert", and this is the one branch of this method that
+        // reaches its end with a report to summarise: the three above refuse before a run, or
+        // suppress the report of a run whose verdict would claim a document this build never wrote
+        // (see Publish). A refusal has nothing to summarise — FS-09 §1 gives a report to
+        // conversions — so §6's block belongs here rather than beside each `return`.
+        //
+        // After Describe and not instead of it. The two say different things: §4 requires the
+        // message that names the terminal condition and its remedy, and §6 requires the one-screen
+        // summary of what the report holds. The overlap is one line for a run that ended on a
+        // warning, and dropping either would drop a stated requirement.
+        CliDiagnostics.Summarize(
+            diagnostics,
+            outcome.Report,
+            new SummaryContext
+            {
+                OutputPath = commandLine.ValueOf(CliGrammar.OutputOption),
+                ReportPath = ReportDestination.Names(reportPath),
+                Verbosity = CliVerbosity.From(commandLine),
+                Glyphs = host.Glyphs,
+            });
+
         return new ConvertOutcome(outcome.ExitCode, outcome.Report);
     }
 

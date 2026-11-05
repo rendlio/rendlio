@@ -66,18 +66,17 @@ public static class RendlioCli
         ArgumentNullException.ThrowIfNull(diagnostics);
         ArgumentNullException.ThrowIfNull(host);
 
-        // Everything below writes through the fold, so the ASCII promise is a property of the one
-        // way out rather than of every string in the project — which stopped being enough the
-        // moment the FS-10 §6 summary began printing other modules' prose. See AsciiWriter.
-        //
-        // Disposed although it owns nothing: TextWriter is IDisposable and CA2000 is an error in
-        // this repo. AsciiWriter does not close the writer it wraps, so the stream this process was
-        // handed is still open when Main returns.
-        using var folded = new AsciiWriter(diagnostics);
+        // Every line this binary writes leaves through one wrapper, chosen once, here — which is
+        // what makes each of the two promises below a property of the stream rather than of every
+        // string in the project. Disposed although neither wrapper owns the stream it wraps:
+        // TextWriter is IDisposable and CA2000 is an error in this repo, and neither closes its
+        // inner writer, so the stream this process was handed is still open when Main returns.
+        using TextWriter? wrapper = Wrapper(args, diagnostics, host);
+        TextWriter sink = wrapper ?? diagnostics;
 
         try
         {
-            return Route(args, folded, host);
+            return Route(args, sink, host);
         }
         catch (Exception bug)
         {
@@ -90,8 +89,52 @@ public static class RendlioCli
             // refused where it happens, with the code §4 gives it: this is for the one nobody
             // predicted, and a filtered catch here would let exactly that one through. It cannot
             // hide a failing test either — the exit code is 5 and the message names the type.
-            return Crash(folded, bug);
+            return Crash(sink, bug);
         }
+    }
+
+    /// <summary>
+    /// The wrapper every line of this run leaves through, or <see langword="null"/> when the stream
+    /// as handed is already what FS-10 asks for.
+    /// </summary>
+    /// <param name="args">The process arguments, read for FS-10 §2's <c>--log-json</c>.</param>
+    /// <param name="diagnostics">The stream this process was handed.</param>
+    /// <param name="host">What the run reads from outside its arguments.</param>
+    /// <returns>The wrapper, or null.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b><c>--log-json</c> first, because it is the stronger claim.</b> FS-10 §2's row makes the
+    /// whole of stderr "NDJSON events", so it replaces the fold rather than nesting inside it:
+    /// <see cref="NdjsonLog"/>'s JSON escapes every non-ASCII character as <c>\uXXXX</c> already, so
+    /// the stream is ASCII on the wire and lossless in the values — where folding first would put
+    /// <see cref="AsciiWriter"/>'s transliterations inside the JSON strings and lose the bytes a
+    /// machine consumer is reading them for.
+    /// </para>
+    /// <para>
+    /// <b>Read off argv and not off the parse</b>, because the parse is what a usage error means
+    /// failed: a worker that passes <c>--log-json</c> and mistypes another flag would otherwise get
+    /// the one thing this row exists to prevent, human prose in a stream it parses a record at a
+    /// time. The cost is that a value whose text is literally <c>--log-json</c> turns the stream on
+    /// — and that is the direction to be wrong in, because over-detecting still yields well-formed
+    /// NDJSON, where under-detecting breaks the consumer's parser.
+    /// </para>
+    /// <para>
+    /// <b>Otherwise the fold, unless the console has been shown to carry §6's glyphs.</b>
+    /// <see cref="AsciiWriter"/> is FS-10 §6's "plain ASCII fallback" applied to the whole stream,
+    /// which is what a console that cannot carry <c>→</c> needs for the report prose as much as for
+    /// the summary's markers. When <see cref="CliHost.Glyphs"/> says the console can, there is
+    /// nothing to fold and the stream is written as handed.
+    /// </para>
+    /// </remarks>
+    private static TextWriter? Wrapper(IReadOnlyList<string> args, TextWriter diagnostics, CliHost host)
+    {
+        if (args.Any(static argument =>
+            string.Equals(argument, CliGrammar.LogJsonOption, StringComparison.Ordinal)))
+        {
+            return new NdjsonLog(diagnostics);
+        }
+
+        return host.Glyphs.IsUnicode ? null : new AsciiWriter(diagnostics);
     }
 
     /// <summary>Reports an unhandled failure as FS-10 §4's exit 5.</summary>
@@ -147,6 +190,14 @@ public static class RendlioCli
 
         string command = args[1];
         IReadOnlyList<string> rest = [.. args.Skip(2)];
+
+        // The NDJSON stream's opening record, once the run has a command to name. Guarded by the
+        // grammar so an unknown token is refused as one rather than announced as a command that is
+        // about to start.
+        if (CliGrammar.IsCommand(command) && diagnostics is NdjsonLog log)
+        {
+            log.Start(command);
+        }
 
         return command switch
         {

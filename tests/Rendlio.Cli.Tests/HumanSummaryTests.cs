@@ -2,12 +2,13 @@ using System.Globalization;
 using System.Text.Json.Nodes;
 using Rendlio.Ooxml;
 using Rendlio.Report;
+using Rendlio.Text;
 
 namespace Rendlio.Cli.Tests;
 
 /// <summary>
-/// FS-10 §6's one-screen stderr summary — the lines a completed <c>diagnose</c> prints after its
-/// run, and the whole of what a reader who never opens the JSON is told about it.
+/// FS-10 §6's one-screen stderr summary — the lines a completed <c>convert</c> or <c>diagnose</c>
+/// prints after its run, and the whole of what a reader who never opens the JSON is told about it.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -19,7 +20,8 @@ namespace Rendlio.Cli.Tests;
 /// <para>
 /// The <see cref="HumanSummary.MaxRows"/> cap is why this file exists. No fixture in the suite
 /// carries eleven findings of one kind — <c>PARSE/cli-diagnose</c> has two — so nothing else in
-/// the tree reaches the branch that drops the eleventh and says how many it dropped.
+/// the tree reaches the branch that drops the eleventh and says how many it dropped, and nothing
+/// else reaches <c>--verbose</c>'s branch that does not.
 /// </para>
 /// </remarks>
 public sealed class HumanSummaryTests
@@ -58,32 +60,73 @@ public sealed class HumanSummaryTests
         report.AddSheet(new SheetEntry("Beta", 1, false));
 
         Lines(report.Build(Envelope()))[0].ShouldBe(
-            $"{EngineInfo.Name} 0.3.1 diagnose invoice.xlsx (2 sheet(s), 262 ms)");
+            $"{EngineInfo.Name} 0.3.1 diagnose invoice.xlsx (2 sheets, 262 ms)");
     }
 
     [Fact]
-    public void A_conversions_first_line_counts_pages_where_a_diagnoses_counts_sheets()
+    public void A_conversions_first_line_names_what_it_wrote_and_not_what_it_read()
     {
-        // FS-10 §6's own example line is a conversion's, and two of its components do not exist for
-        // a diagnose: it writes no document and paginates nothing. Asserted as the difference
-        // between the two modes rather than as §6's exact bytes, because §6 shows the *produced*
-        // document after the arrow and a summary may read nothing but the report (FS-09 §7, "both
-        // derive purely from this JSON — no side channels"), which carries no output path at all.
-        // Nothing reaches this branch today; whoever lands `convert` owns settling it.
-        string convert = Lines(Builder().Build(Envelope(ReportMode.Convert, pageCount: 7)))[0];
+        // FS-10 §6's own example — `Rendlio Sheets 0.3.1 → invoice.pdf (7 pages, 262 ms)` — names
+        // the PRODUCED document after the arrow, where FS-09 §2's example report for the same run
+        // carries `input.fileName: invoice.xlsx`. The report cannot answer it, so the destination
+        // arrives on SummaryContext beside the report path, which §6's last line already needed
+        // for the same reason. This is the assertion the earlier form of this test deferred to
+        // "whoever lands convert".
+        string convert = Lines(
+            Builder().Build(Envelope(ReportMode.Convert, pageCount: 7)),
+            new SummaryContext { OutputPath = "invoice.pdf" })[0];
 
-        convert.ShouldContain("(7 page(s), 262 ms)");
-        convert.ShouldNotContain("sheet(s)");
-        convert.ShouldStartWith($"{EngineInfo.Name} 0.3.1 -> ");
+        convert.ShouldBe($"{EngineInfo.Name} 0.3.1 -> invoice.pdf (7 pages, 262 ms)");
+        convert.ShouldNotContain("invoice.xlsx", Case.Sensitive);
+
+        // Case-sensitive and with the comma, because the product name itself carries "Sheets": what
+        // this excludes is the diagnose headline's count clause, not the word.
+        convert.ShouldNotContain(" sheets,", Case.Sensitive);
     }
 
     [Fact]
-    public void An_input_with_no_file_name_reads_as_stdin()
+    public void The_headline_reads_FS10_section_6_bytes_once_the_glyphs_are_section_6_own()
     {
-        // FS-09 §2 makes `input.fileName` null for piped bytes. `diagnose` refuses stdin in this
-        // build, but the summary is a public renderer of any report and a null there must not
-        // print as an empty gap in the headline.
-        Lines(Builder().Build(Envelope(fileName: null)))[0].ShouldContain("<stdin>");
+        // The same line in the other glyph form is §6's example verbatim, and asserted against a
+        // string read off §6 rather than retyped here — so a documentation edit to that block reds
+        // this row instead of leaving the renderer describing a shape the FS no longer states.
+        string headline = Lines(
+            Builder().Build(Envelope(ReportMode.Convert, pageCount: 7)),
+            new SummaryContext { OutputPath = "invoice.pdf", Glyphs = SummaryGlyphs.Unicode })[0];
+
+        headline.ShouldBe($"{EngineInfo.Name} 0.3.1 → invoice.pdf (7 pages, 262 ms)");
+
+        // The envelope above carries §6's own example values — 0.3.1, invoice.pdf, 7 pages, 262 ms
+        // — so the rendered line is §6's example line, byte for byte, and this reads it back out of
+        // the FS to say so.
+        CliTestPaths.Fs10Section(6).ShouldContain(headline, Case.Sensitive);
+    }
+
+    [Fact]
+    public void A_single_page_is_singular_because_one_pages_is_not_a_sentence()
+    {
+        // §6 prints one example and its count is 7, so it states no rule for one. English's is the
+        // rule: §6's own bytes above one, and the singular where the template would otherwise read
+        // "1 pages".
+        Lines(
+            Builder().Build(Envelope(ReportMode.Convert, pageCount: 1)),
+            new SummaryContext { OutputPath = "one.pdf" })[0]
+            .ShouldContain("(1 page, ", Case.Sensitive);
+    }
+
+    [Fact]
+    public void An_input_with_no_file_name_reads_as_stdin_and_the_stream_output_as_stdout()
+    {
+        // FS-09 §2 makes `input.fileName` null for piped bytes, and FS-10 §2 makes `-o -` a stream
+        // rather than a path. Neither may print as an empty gap or as a bare hyphen in the
+        // headline, where a reader would take the hyphen for part of the next word.
+        Lines(Builder().Build(Envelope(fileName: null)))[0]
+            .ShouldContain(HumanSummary.StandardInput, Case.Sensitive);
+
+        Lines(
+            Builder().Build(Envelope(ReportMode.Convert, pageCount: 1)),
+            new SummaryContext { OutputPath = CliGrammar.StreamToken })[0]
+            .ShouldContain(HumanSummary.StandardOutput, Case.Sensitive);
     }
 
     [Fact]
@@ -92,7 +135,7 @@ public sealed class HumanSummaryTests
         CompatibilityReport report = Builder().Build(Envelope());
         string exit = report.Result.ExitCode.ToString(CultureInfo.InvariantCulture);
 
-        Lines(report, "report.json")[^1].ShouldBe(
+        Lines(report, new SummaryContext { ReportPath = "report.json" })[^1].ShouldBe(
             $"  exit {exit} | full report: report.json | docs: {HumanSummary.DocsLink}");
 
         Lines(report)[^1].ShouldBe(
@@ -111,39 +154,73 @@ public sealed class HumanSummaryTests
     [Fact]
     public void An_approximation_and_an_unsupported_finding_are_marked_counted_and_located()
     {
-        ReportBuilder report = Builder();
-        report.Add(
-            Features.F_PARSE_MergedCells,
-            FeatureStatus.Approximated,
-            ReportLocation.ForCell("Alpha", "A1"),
-            "Overlapping ranges dropped. The rest render.");
-        report.Add(
-            Features.F_LAY_Chartsheet,
-            FeatureStatus.Unsupported,
-            ReportLocation.ForSheet("Chart"),
-            "Chart sheets are not rendered at M1.");
+        string[] lines = Lines(TwoFindings().Build(Envelope()));
 
-        string[] lines = Lines(report.Build(Envelope()));
-
-        // §6's `~` and `✘`, in the plain-ASCII form §6 admits as the fallback — the only form this
-        // build prints, because a published apphost writes stderr in the console's OEM code page on
-        // Windows and UTF-8 on Linux.
+        // §6's `~` and `✘`, in the plain-ASCII form §6 admits as the fallback — the form a
+        // redirected consumer on Windows actually receives (RE-281).
         lines.ShouldContain("  ~ 1 approximated: Overlapping ranges dropped. [Alpha!A1]");
         lines.ShouldContain("  x 1 unsupported: Chart sheets are not rendered at M1. [Chart]");
     }
 
     [Fact]
+    public void The_same_findings_in_the_Unicode_form_carry_FS10_section_6_own_glyphs()
+    {
+        string[] lines = Lines(
+            TwoFindings().Build(Envelope()),
+            new SummaryContext { Glyphs = SummaryGlyphs.Unicode });
+
+        lines.ShouldContain("  ~ 1 approximated: Overlapping ranges dropped. [Alpha!A1]");
+        lines.ShouldContain("  ✘ 1 unsupported: Chart sheets are not rendered at M1. [Chart]");
+        lines[^1].ShouldContain(" · docs: ", Case.Sensitive);
+    }
+
+    [Fact]
+    public void Every_glyph_the_Unicode_form_uses_is_one_FS10_section_6_prints()
+    {
+        // The five are §6's, so they are read off §6 rather than trusted to this file's typing —
+        // and a glyph the FS drops reds here rather than surviving as a character nobody chose.
+        string section = CliTestPaths.Fs10Section(6);
+
+        foreach (string glyph in new[]
+        {
+            SummaryGlyphs.Unicode.Arrow,
+            SummaryGlyphs.Unicode.Approximated,
+            SummaryGlyphs.Unicode.Unsupported,
+            SummaryGlyphs.Unicode.Attention,
+            SummaryGlyphs.Unicode.Separator,
+        })
+        {
+            section.ShouldContain(glyph, Case.Sensitive, $"FS-10 §6 no longer prints '{glyph}'.");
+        }
+    }
+
+    [Fact]
+    public void The_ASCII_form_is_what_a_caller_that_has_not_measured_a_console_gets()
+    {
+        // §6 admits the fallback "when the console lacks Unicode", so an unmeasured console gets it
+        // — the safe direction, because the fallback is legible everywhere and §6's glyphs are not.
+        new SummaryContext().Glyphs.ShouldBe(SummaryGlyphs.Ascii);
+        SummaryGlyphs.Ascii.IsUnicode.ShouldBeFalse();
+
+        string summary = Summarize(TwoFindings().Build(Envelope()));
+        summary.Where(static character => character > 0x7F).ShouldBeEmpty(
+            "FS-10 §6's fallback is plain ASCII, and RE-281 measured what a byte above 0x7F does "
+            + "to a redirected stderr out of a published apphost on Windows.");
+    }
+
+    [Fact]
     public void A_detail_is_cut_at_its_first_sentence_so_the_summary_stays_one_screen()
     {
-        ReportBuilder report = Builder();
-        report.Add(
-            Features.F_PARSE_MergedCells,
-            FeatureStatus.Unsupported,
-            ReportLocation.ForSheet("Alpha"),
-            "The rule that fired. A second sentence the report keeps and the summary does not.");
-
-        Lines(report.Build(Envelope()))
+        Lines(LongDetail().Build(Envelope()))
             .ShouldContain("  x 1 unsupported: The rule that fired. [Alpha]");
+    }
+
+    [Fact]
+    public void Verbose_keeps_the_whole_detail_the_one_screen_form_cuts()
+    {
+        Lines(LongDetail().Build(Envelope()), Verbose).ShouldContain(
+            "  x 1 unsupported: The rule that fired. A second sentence the report keeps and the "
+            + "summary does not. [Alpha]");
     }
 
     [Fact]
@@ -175,28 +252,38 @@ public sealed class HumanSummaryTests
             ReportLocation.ForSheet("Macro4"),
             "Macro sheets are not part of a conversion.");
 
-        string summary = Summarize(report.Build(Envelope()));
+        CompatibilityReport built = report.Build(Envelope());
 
-        summary.ShouldNotContain(Features.F_PARSE_Workbook, Case.Sensitive);
-        summary.ShouldNotContain("Macro sheets", Case.Sensitive);
+        foreach (SummaryContext context in new[] { new SummaryContext(), Verbose })
+        {
+            string summary = Summarize(built, context);
+
+            summary.ShouldNotContain(Features.F_PARSE_Workbook, Case.Sensitive);
+            summary.ShouldNotContain("Macro sheets", Case.Sensitive);
+        }
     }
 
     [Fact]
     public void Beyond_ten_findings_of_one_kind_the_rest_become_a_count()
     {
-        ReportBuilder report = Builder();
-        foreach (string id in ElevenFeatures)
-        {
-            report.Add(id, FeatureStatus.Approximated, ReportLocation.ForSheet("Alpha"), "Approximated.");
-        }
-
-        string[] lines = Lines(report.Build(Envelope()));
+        string[] lines = Lines(ElevenApproximations().Build(Envelope()));
 
         Marked(lines, "  ~ ").ShouldBe(
             HumanSummary.MaxRows,
             "FS-09 §7 calls this one screen; a workbook with hundreds of findings must not scroll "
             + "the exit line off the top.");
         lines.ShouldContain("    + 1 more approximated finding(s) (see report)");
+    }
+
+    [Fact]
+    public void Verbose_lifts_the_cap_that_makes_the_default_one_screen()
+    {
+        // FS-10 §2's row for the flag is "more detail on stderr", and the cap is exactly what the
+        // one-screen form spends to stay one screen — so the flag that asks for more lifts it.
+        string[] lines = Lines(ElevenApproximations().Build(Envelope()), Verbose);
+
+        Marked(lines, "  ~ ").ShouldBe(ElevenFeatures.Length);
+        lines.ShouldAllBe(static line => !line.Contains("(see report)", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -214,6 +301,36 @@ public sealed class HumanSummaryTests
 
         Marked(lines, "  x ").ShouldBe(HumanSummary.MaxRows);
         lines.ShouldAllBe(static line => !line.Contains("(see report)", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Verbose_prints_every_location_where_the_one_screen_form_prints_the_first()
+    {
+        // FS-10 OPEN-14 (b)'s ruling for what --verbose adds — the per-location detail the
+        // one-screen form truncates. FS-09 §6 caps an entry at 20 locations and records that it
+        // did, so the trailing ellipsis is the report's own LocationsTruncated flag rather than a
+        // length comparison this file makes up.
+        ReportBuilder report = Builder();
+        for (int index = 0; index < 25; index++)
+        {
+            report.Add(
+                Features.F_PARSE_MergedCells,
+                FeatureStatus.Unsupported,
+                ReportLocation.ForCell("Alpha", "A" + index.ToString(CultureInfo.InvariantCulture)),
+                "Twenty-five of them.");
+        }
+
+        CompatibilityReport built = report.Build(Envelope());
+        FeatureEntry entry = built.Features.Single();
+        entry.LocationsTruncated.ShouldBeTrue("the fixture is written to reach FS-09 §6's cap.");
+
+        string plain = Lines(built).Single(static line => line.StartsWith("  x ", StringComparison.Ordinal));
+        string verbose = Lines(built, Verbose).Single(
+            static line => line.StartsWith("  x ", StringComparison.Ordinal));
+
+        plain.ShouldEndWith($"[{Located(entry, 0)}]");
+        verbose.ShouldEndWith($"[{string.Join(", ", entry.Locations.Select(Describe))}, ...]");
+        verbose.Length.ShouldBeGreaterThan(plain.Length);
     }
 
     [Fact]
@@ -276,16 +393,152 @@ public sealed class HumanSummaryTests
     }
 
     [Fact]
+    public void Quiet_leaves_the_error_warnings_and_the_exit_line_and_nothing_else()
+    {
+        // FS-10 §6: "--quiet suppresses all but errors", narrowed by §2's own row for the flag —
+        // "--quiet still prints errors". The exit line stays because a run reduced to complete
+        // silence would leave a script with nothing to log beside the code it read.
+        CompatibilityReport built = Mixed().Build(Envelope());
+        string[] lines = Lines(built, new SummaryContext { Verbosity = Quiet, ReportPath = "r.json" });
+
+        ReportWarning fatal = built.Warnings.Single(
+            static warning => warning.Severity == WarningSeverity.Error);
+
+        lines.ShouldBe(
+        [
+            $"  ! {fatal.Code} [Alpha] {fatal.Message}",
+            $"  exit {built.Result.ExitCode.ToString(CultureInfo.InvariantCulture)} "
+                + $"| full report: r.json | docs: {HumanSummary.DocsLink}",
+        ]);
+    }
+
+    [Fact]
+    public void Quiet_drops_the_headline_the_findings_and_the_lesser_warnings()
+    {
+        string quiet = Summarize(Mixed().Build(Envelope()), new SummaryContext { Verbosity = Quiet });
+
+        quiet.ShouldNotContain(EngineInfo.Name, Case.Sensitive, "the headline is not an error.");
+        quiet.ShouldNotContain("Chart sheets", Case.Sensitive, "a finding is not an error.");
+        quiet.ShouldNotContain("Carlito", Case.Sensitive, "a font substitution is not an error.");
+        quiet.ShouldNotContain(
+            ParseWarnings.ExternalLinksPresent,
+            Case.Sensitive,
+            "FS-09 §4 makes severity a presentation key, and an info warning is not an error.");
+    }
+
+    [Fact]
+    public void Neither_flag_moves_the_exit_code_the_last_line_prints()
+    {
+        // FS-09 §4 settles this — severity "is not an input to this ladder" — and the flags are
+        // presentation only (FS-10 §7.1 exclusion class 3). Asserted rather than assumed, because a
+        // summary that filtered the report and then re-derived a verdict from what it kept would
+        // report a different code for the same run.
+        CompatibilityReport built = Mixed().Build(Envelope());
+        string expected = $"  exit {built.Result.ExitCode.ToString(CultureInfo.InvariantCulture)} "
+            + $"| docs: {HumanSummary.DocsLink}";
+
+        foreach (SummaryContext context in new[]
+        {
+            new SummaryContext(),
+            Verbose,
+            new SummaryContext { Verbosity = Quiet },
+        })
+        {
+            Lines(built, context)[^1].ShouldBe(expected);
+        }
+    }
+
+    [Fact]
+    public void The_summary_carries_no_ANSI_escape_so_NO_COLOR_has_nothing_to_suppress()
+    {
+        // FS-10 §7 lists NO_COLOR among the environment variables and §6 specifies no colour, so
+        // the variable is accepted-and-inert at M1. Stated here rather than left unread: what makes
+        // it inert is that this renderer emits no escape sequence at all, and that is a property a
+        // later colouring change would have to break on purpose.
+        foreach (SummaryContext context in new[]
+        {
+            new SummaryContext(),
+            Verbose,
+            new SummaryContext { Glyphs = SummaryGlyphs.Unicode },
+        })
+        {
+            Summarize(Mixed().Build(Envelope()), context)
+                .ShouldNotContain('\u001b', "an ANSI escape reached the FS-10 §6 summary.");
+        }
+    }
+
+    [Fact]
     public void Null_arguments_are_refused()
     {
         CompatibilityReport report = Builder().Build(Envelope());
         using var writer = new StringWriter();
 
-        Should.Throw<ArgumentNullException>(() => HumanSummary.Write(null!, report, null));
-        Should.Throw<ArgumentNullException>(() => HumanSummary.Write(writer, null!, null));
+        Should.Throw<ArgumentNullException>(() => HumanSummary.Write(null!, report, new SummaryContext()));
+        Should.Throw<ArgumentNullException>(() => HumanSummary.Write(writer, null!, new SummaryContext()));
+        Should.Throw<ArgumentNullException>(() => HumanSummary.Write(writer, report, null!));
     }
 
+    private static SummaryContext Verbose { get; } =
+        new() { Verbosity = new CliVerbosity(Quiet: false, Verbose: true, LogJson: false) };
+
+    private static CliVerbosity Quiet { get; } = new(Quiet: true, Verbose: false, LogJson: false);
+
     private static ReportBuilder Builder() => new(ParseWarnings.Messages);
+
+    /// <summary>One approximated finding and one unsupported one, both located and detailed.</summary>
+    private static ReportBuilder TwoFindings()
+    {
+        ReportBuilder report = Builder();
+        report.Add(
+            Features.F_PARSE_MergedCells,
+            FeatureStatus.Approximated,
+            ReportLocation.ForCell("Alpha", "A1"),
+            "Overlapping ranges dropped. The rest render.");
+        report.Add(
+            Features.F_LAY_Chartsheet,
+            FeatureStatus.Unsupported,
+            ReportLocation.ForSheet("Chart"),
+            "Chart sheets are not rendered at M1.");
+        return report;
+    }
+
+    /// <summary>One entry whose detail runs past its first sentence.</summary>
+    private static ReportBuilder LongDetail()
+    {
+        ReportBuilder report = Builder();
+        report.Add(
+            Features.F_PARSE_MergedCells,
+            FeatureStatus.Unsupported,
+            ReportLocation.ForSheet("Alpha"),
+            "The rule that fired. A second sentence the report keeps and the summary does not.");
+        return report;
+    }
+
+    /// <summary>Eleven approximated findings — one past the cap.</summary>
+    private static ReportBuilder ElevenApproximations()
+    {
+        ReportBuilder report = Builder();
+        foreach (string id in ElevenFeatures)
+        {
+            report.Add(id, FeatureStatus.Approximated, ReportLocation.ForSheet("Alpha"), "Approximated.");
+        }
+
+        return report;
+    }
+
+    /// <summary>
+    /// One of each thing the block prints, and one warning of each severity — the report
+    /// <c>--quiet</c> has to reduce to a single line.
+    /// </summary>
+    private static ReportBuilder Mixed()
+    {
+        ReportBuilder report = TwoFindings();
+        report.AddFontSubstitution(
+            new FontSubstitution("Aptos Narrow", "Carlito", FontSubstitutionReason.MissingDefault));
+        report.Warn(ParseWarnings.CommentsPresent, WarningSeverity.Error, [], ReportLocation.ForSheet("Alpha"));
+        report.Warn(ParseWarnings.ExternalLinksPresent, WarningSeverity.Info, []);
+        return report;
+    }
 
     /// <summary>An envelope with fixed values, so the lines below are exact rather than matched.</summary>
     private static ReportEnvelope Envelope(
@@ -300,18 +553,23 @@ public sealed class HumanSummaryTests
         FormulaReport.None,
         new Timings(262, 0, 0, 262));
 
-    private static string Summarize(CompatibilityReport report, string? reportPath = null)
+    private static string Summarize(CompatibilityReport report, SummaryContext? context = null)
     {
         using var diagnostics = new StringWriter();
-        HumanSummary.Write(diagnostics, report, reportPath);
+        HumanSummary.Write(diagnostics, report, context ?? new SummaryContext());
 
         // Normalised because StringWriter uses the host's line ending and these assertions are read
         // on both platforms this repo gates on — the same reason CliRun does it.
         return diagnostics.ToString().Replace("\r\n", "\n", StringComparison.Ordinal);
     }
 
-    private static string[] Lines(CompatibilityReport report, string? reportPath = null) =>
-        Summarize(report, reportPath).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+    private static string[] Lines(CompatibilityReport report, SummaryContext? context = null) =>
+        Summarize(report, context).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+
+    private static string Describe(ReportLocation location) =>
+        TextWarnings.DescribeLocation(location);
+
+    private static string Located(FeatureEntry entry, int index) => Describe(entry.Locations[index]);
 
     private static int Marked(string[] lines, string prefix) =>
         lines.Count(line => line.StartsWith(prefix, StringComparison.Ordinal));

@@ -31,4 +31,43 @@ public static class CliDiagnostics
         Usage.Write(diagnostics, error.OptionsFor);
         return InvalidUsage;
     }
+
+    /// <summary>
+    /// Narrates a completed run: FS-10 §6's summary block, or the NDJSON events §2's
+    /// <c>--log-json</c> substitutes for it.
+    /// </summary>
+    /// <param name="diagnostics">Where human text goes — stderr, per FS-10 §1.</param>
+    /// <param name="report">The sealed report, which is the only source (FS-09 §7).</param>
+    /// <param name="context">What the report cannot carry — see <see cref="SummaryContext"/>.</param>
+    /// <exception cref="ArgumentNullException">Any argument is null.</exception>
+    /// <remarks>
+    /// <para>
+    /// One place, so <c>convert</c> and <c>diagnose</c> cannot come to narrate a run two ways —
+    /// FS-10 §6 gives them one block, and §2's <c>--log-json</c> row replaces it for both.
+    /// </para>
+    /// <para>
+    /// The choice is made from the stream's own type rather than from a flag threaded alongside it,
+    /// and that is the point of <see cref="NdjsonLog"/> being a <see cref="TextWriter"/>: the flag
+    /// is spent once, where the wrapper is chosen (<see cref="RendlioCli"/>), and every writer
+    /// downstream is holding the answer already. A second copy of the flag is a second thing that
+    /// can disagree with the stream it is describing.
+    /// </para>
+    /// </remarks>
+    internal static void Summarize(
+        TextWriter diagnostics,
+        CompatibilityReport report,
+        SummaryContext context)
+    {
+        ArgumentNullException.ThrowIfNull(diagnostics);
+        ArgumentNullException.ThrowIfNull(report);
+        ArgumentNullException.ThrowIfNull(context);
+
+        if (diagnostics is NdjsonLog log)
+        {
+            log.Result(report, context.OutputPath, context.ReportPath);
+            return;
+        }
+
+        HumanSummary.Write(diagnostics, report, context);
+    }
 }

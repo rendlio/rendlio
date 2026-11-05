@@ -190,6 +190,7 @@ public static class DiagnoseCommand
             diagnostics,
             input,
             reportPath,
+            host,
             new ConversionRequest
             {
                 Input = identity,
@@ -210,6 +211,7 @@ public static class DiagnoseCommand
         TextWriter diagnostics,
         string input,
         string? reportPath,
+        CliHost host,
         ConversionRequest request)
     {
         CompatibilityReport? emitted = null;
@@ -241,7 +243,19 @@ public static class DiagnoseCommand
 
         if (emitted is not null)
         {
-            HumanSummary.Write(diagnostics, emitted, ReportDestination.Names(reportPath));
+            // No output path: FS-10 §3 says a diagnose "never writes documents", so §6's arrow has
+            // no operand and the headline takes its diagnose shape. FS-10 §3's option list gives
+            // this command `--report` and `--culture` only, so the three presentation flags are
+            // convert's and the verbosity here is the default — FS-10 OPEN-14 carries the question
+            // of whether §6's `--quiet` sentence was meant to reach a diagnose.
+            CliDiagnostics.Summarize(
+                diagnostics,
+                emitted,
+                new SummaryContext
+                {
+                    ReportPath = ReportDestination.Names(reportPath),
+                    Glyphs = host.Glyphs,
+                });
         }
 
         if (outcome.Failure is { } bug && outcome.Status == ReportStatus.Error)
