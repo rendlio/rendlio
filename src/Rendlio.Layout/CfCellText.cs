@@ -129,6 +129,10 @@ internal sealed class CfCellText
 
     /// <summary>FS-01 §4.3's five kinds as FS-02 §1's flat value.</summary>
     /// <remarks>
+    /// <para><b>Shared with <see cref="CfDisplayFormat"/>, which is §6 step 3's other route into the
+    /// same engine.</b> §5.2's <c>S</c> and the cell's rendered display are two format codes over one
+    /// mapping, and a second copy of it is how a <c>#GETTING_DATA</c> cell would come to serialise one
+    /// way for a text match and another way on the page.</para>
     /// <para>The two modules share no type — <c>Rendlio.NumberFormats</c> is a leaf and cannot name
     /// <see cref="ModelValue"/> (FS-00 §4) — so the mapping is a caller's obligation and this is
     /// where FS-04 discharges it. Same shape as
@@ -145,7 +149,7 @@ internal sealed class CfCellText
     /// it. §4.3's invariant holds the member null for the other fourteen, where §13's own table
     /// supplies the literal.</para>
     /// </remarks>
-    private static EngineValue Compose(ModelValue value) => value switch
+    internal static EngineValue Compose(ModelValue value) => value switch
     {
         ModelValue.Number number => EngineValue.ForNumber(number.Value),
         ModelValue.Text text => EngineValue.ForText(Flatten(text.Value)),

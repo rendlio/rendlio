@@ -130,7 +130,17 @@ colour against the oracle rig recorded as FS-04 **Open 15**.
 Targeted assertions in `tests/Rendlio.Layout.Tests/IconSetsAllFixtureTests.cs`; the semantics on
 their own in `CfIconSelectionTests` and the rendering constants in `CfIconBoxTests`. No golden IR:
 §5.10's box is a function of the cell rectangle, which FS-03 owns, so what this fixture pins is the
-resolved plan and the report. The drawn page arrives with the §7 pipeline sibling.
+resolved plan and the report.
+
+**RE-665 assembled §7's pipeline and still could not draw the page.** That child landed
+`CfSheetEvaluation`, the interval index, W2509 and `CfCellPaint` — which does place this fixture's
+glyphs, against a cell rectangle it is handed — but §7 iterates `sheet.RenderedCells`, which FS-03 §4
+and §6 decide, and FS-03's pagination has not landed: nothing in the tree can say which cells are on
+a printed page, so no rectangle exists to hand it. What RE-665 pins here instead is
+`CfSheetEvaluationTests.Two_pipelines_over_one_fixture_emit_and_report_identically`, and, in
+`CfCellPaintTests`, that a glyph is placed against the cell box rather than the interior and follows
+the cell's own `@vertical` — §5.10's two placement facts, checked in page coordinates for the first
+time.
 
 ## Provenance
 

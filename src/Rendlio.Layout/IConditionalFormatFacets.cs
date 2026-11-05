@@ -30,13 +30,13 @@ namespace Rendlio.Layout;
 /// FS-04's record wires the real implementation in behind this same call.
 /// </para>
 /// <para>
-/// <b>That front has since landed.</b> <see cref="CfEvaluator.Evaluate"/> answers per cell and
+/// <b>That front has since landed.</b> <see cref="CfEvaluator.Evaluate(CellRef)"/> answers per cell and
 /// <see cref="CfResolvedFacets.AppliesVisibleFormatting"/> is exactly (d)'s question, so an
 /// implementation of this seam is now a named follow-up rather than a hypothetical one. It is not a
 /// wiring change: the mutual reference above is its whole substance, and which of the two passes
 /// runs first — or what fixed point they meet at — is a decision FS-03 §4.2 and FS-04 §4 have to
 /// take together. A second reason it is not mechanical: a rule's <c>sqref</c> may be a whole column
-/// (FS-04 raises W2509 for one), so an implementation that asked <see cref="CfEvaluator.Evaluate"/>
+/// (FS-04 raises W2509 for one), so an implementation that asked <see cref="CfEvaluator.Evaluate(CellRef)"/>
 /// once per covered cell would walk 1 048 576 of them per rule. Until that is settled this stays at
 /// the fixed point, which loses nothing a measurement could not add back.
 /// </para>

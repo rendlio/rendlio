@@ -39,7 +39,7 @@ namespace Rendlio.Layout;
 /// <see cref="CfDomain.CellsFor"/>, which answers from the rule's ranges and the sheet's used range
 /// — so the cap is decided <em>without</em> the walk it exists to prevent.</description></item>
 /// <item><description><b>Evaluations</b> — a running counter over the (rule, cell) pairs the sheet
-/// actually evaluates, incremented in <see cref="CfEvaluator.Evaluate"/>'s loop. §7's pipeline
+/// actually evaluates, incremented in <see cref="CfEvaluator.Evaluate(CellRef)"/>'s loop. §7's pipeline
 /// takes the rules containing a cell and matches each, so a pair is counted when the rule's ranges
 /// contain the cell and not for every rule of the sheet.</description></item>
 /// </list>

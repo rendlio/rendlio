@@ -127,7 +127,7 @@ public static class CfComposition
     /// </summary>
     /// <param name="resolved">
     /// What the sheet's rules decided for the cell — §6 steps 1 and 2, from
-    /// <see cref="CfEvaluator.Evaluate"/>.
+    /// <see cref="CfEvaluator.Evaluate(CellRef)"/>.
     /// </param>
     /// <param name="baseFormat">The cell's own resolved style, from <see cref="Base"/>.</param>
     /// <param name="styles">

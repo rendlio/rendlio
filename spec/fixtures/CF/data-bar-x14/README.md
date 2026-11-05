@@ -82,6 +82,23 @@ against `F-CF-data-bar` with **W2506** (info). The other nine state `gradient="0
 adds one **W2514** (warn). FS-09 §4 puts a run holding an approximation or a warning at the
 `warnings` verdict, which is exit 1.
 
+## No golden IR, and what RE-665 pinned instead
+
+RE-665 assembled FS-04 §7's pipeline — `CfSheetEvaluation`, the interval index, W2509, and
+`CfCellPaint`, which turns §5.9's cell-local `CfDataBarGeometry` into IR ops in §7's paint order
+(strips, then the outline, then the axis) at a cell rectangle it is handed. It brought no
+`expected.ir.json`, because §7 iterates `sheet.RenderedCells` and FS-03's pagination — which decides
+that set and therefore every cell rectangle — has not landed.
+
+What is pinned here meanwhile:
+`CfSheetEvaluationTests.Two_pipelines_over_one_fixture_emit_and_report_identically` walks this
+workbook twice and compares the emission and the report, which is the determinism half of the
+golden-IR deliverable taken over the facets. The three-op shape this file's blocks are the only source
+of — a bar that draws an outline *and* an axis, which only `middle` and `automatic`'s zero-spanning
+arm do — is what `CfCellPaintTests` asserts §7's sub-order against, beside a `none`-branch control
+whose op count is the strip count exactly, so "the last two ops were the outline and the axis" is
+about those two members and not about a fixed tail.
+
 ## Rebuilding
 
 ```

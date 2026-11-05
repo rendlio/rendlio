@@ -221,8 +221,18 @@ public sealed class CapFixtureTests
         CompatibilityReport report = run.Resealed();
 
         run.Evaluator.Caps.Tripped.ShouldBeFalse(fixture);
-        report.Warnings.ShouldBeEmpty(fixture);
         ConditionalFormatting(report).ShouldBeEmpty(fixture);
+
+        // "Untouched" means no cap was passed, not that the file earns no report line at all: one of
+        // these three states a whole-row `@sqref` (`CF/cap-stats-domain`'s `A1:XFD300`, which is what
+        // makes its domain 4 915 200 cells), and FS-04's W2509 is raised for exactly that shape
+        // whatever the caps are. So the expectation is read off the rule's own ranges rather than
+        // stated per fixture — a generator that changed a sqref would move both sides together, and a
+        // W2509 that started firing on a rectangle would fail here.
+        int wholeColumn = run.Rules.Count(static rule => CfRanges.CoversWholeRowsOrColumns(rule.Ranges));
+
+        report.Warnings.Select(static warning => warning.Code)
+            .ShouldBe(Enumerable.Repeat(CfWarnings.WholeColumnRange, wholeColumn), fixture);
     }
 
     [Fact]

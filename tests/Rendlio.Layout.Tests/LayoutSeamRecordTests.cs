@@ -22,8 +22,9 @@ public sealed class LayoutSeamRecordTests
     private const string Fs03 = "docs/FS/FS-03-layout-print.md";
 
     /// <summary>
-    /// Every record this assembly exports, with a canonical argument vector — §13's eight, the six
-    /// FS-04 §3's evaluation module publishes into the same assembly, and §6's composed format.
+    /// Every record this assembly exports, with a canonical argument vector — §13's eight, the ones
+    /// FS-04's evaluation module publishes into the same assembly (§3's warning row and per-run
+    /// context, §5's three plans, §6's claim and composed format, and §7's emitted pair).
     /// The vectors are written
     /// out rather than generated so that the perturbation sweep below reads as data: each one is one
     /// plausible instance, and no value coincides with another of the same type in the same vector
@@ -85,6 +86,21 @@ public sealed class LayoutSeamRecordTests
             new CfDataBarPlan(Rule(7), Bar(), 14.5, -3.5, 47.5),
             new CfIconPlan(Rule(8), Icons(), 15.5, 2, "circle-green"),
             true,
+        ]),
+
+        // §7's EmitResolved pair. The address is off the diagonal — row 6, column 4 — because both
+        // members of CellRef are ints and a transposed pair on the diagonal is invisible; and the
+        // facets are a non-empty instance, since CfResolvedFacets.None is a singleton and a vector
+        // built from it could not tell a member that took part in equality from one that did not.
+        (typeof(CfResolvedCell),
+        [
+            new CellRef(6, 4),
+            new CfResolvedFacets(
+                [Rule(9)],
+                [new CfFacetClaim(CfFacet.Fill, Rule(9), DxfRecord.None)],
+                DataBar: null,
+                Icon: null,
+                SuppressTextOps: false),
         ]),
 
         // FS-04 §6's composed format. Its eleven members are §6's eleven facets in CfFacet order,
@@ -736,6 +752,12 @@ public sealed class LayoutSeamRecordTests
         CfIconPlan plan => plan with { Value = plan.Value + 1.0 },
         CfRule[] => new CfRule[] { Rule(99) },
         CfFacetClaim[] => new CfFacetClaim[] { new(CfFacet.NumberFormat, Rule(99), DxfRecord.None) },
+
+        // §7's pair. The address moves in its ROW, so the perturbation is not the one a transposed
+        // CellRef would also produce; the facets differ in a member CfResolvedFacets.None does not
+        // state, so the perturbed value is a legal record and not the empty singleton.
+        CellRef cell => new CellRef(cell.Row1 + 1, cell.Col1),
+        CfResolvedFacets facets => facets with { SuppressTextOps = !facets.SuppressTextOps },
 
         // A boxed Rgba reaches here for a nullable Rgba? member too, which is what both of
         // CfCellFormat's colours are — flipping one channel is enough and keeps the value opaque.
