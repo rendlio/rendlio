@@ -15,20 +15,24 @@ FS-04's Open-decisions table, row 1, in its own words:
 > column of 1, "1", "a", TRUE, blank; rules `>0`, `="a"`, `<"b"`; observe highlights, encode in
 > §5.1.
 
-## The FS's current documented fallback
+## The fallback this overturned
 
-FS-04 §5.1's comparison rules, which apply until this row is settled:
+**Row 1 is settled: Excel ranks the classes**, `Number < Text < Boolean`, for every ordering
+operator, while equality stays class-strict. §5.1 now says so and
+`src/Rendlio.Layout/CfCellIs.cs` implements it.
+
+The rule the probe was aimed at, kept here because it is what the readings below refute:
 
 > Mixed classes after coercion (e.g. Number vs Text): `equal`→false, `notEqual`→true, all ordering
 > operators→false; `between`→false, `notBetween`→true.
 
-and, for the blank cell in row 6:
+It gets **27** of the 35 readings and is wrong on eight — a rule that matched nothing where Excel
+matches something, which is a fidelity defect rather than a missing feature.
+
+The blank-cell rule it was measured alongside is **unchanged** by the answer:
 
 > Blank cell: coerces to Number 0 when b is Number; to "" when b is Text; to FALSE when b is
 > Boolean.
-
-Nothing is blocked on the answer — the fallback is implementable as written, and a rule that
-matched nothing where Excel matches something is a fidelity defect, not a missing feature.
 
 ## How ground truth is obtained
 

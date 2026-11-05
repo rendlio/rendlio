@@ -86,10 +86,17 @@ public enum CfOperator
     /// <summary><c>greaterThan</c>.</summary>
     GreaterThan,
 
-    /// <summary><c>between</c> — two operands (§5.1: no operand swap, Open 2).</summary>
+    /// <summary>
+    /// <c>between</c> — two operands, inclusive at both bounds, and §5.1 normalises a reversed
+    /// pair (measured, Open 2 resolved).
+    /// </summary>
     Between,
 
-    /// <summary><c>notBetween</c> — two operands.</summary>
+    /// <summary>
+    /// <c>notBetween</c> — two operands, normalising the same way. §5.1 negates
+    /// <see cref="Between"/>'s comparison but not its two no-match rules: an error cell and an
+    /// error-valued bound refuse the rule outright, so it is false there rather than true.
+    /// </summary>
     NotBetween,
 }
 

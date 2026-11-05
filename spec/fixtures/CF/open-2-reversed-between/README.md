@@ -14,15 +14,19 @@ FS-04's Open-decisions table, row 2, in its own words:
 > Does Excel swap reversed `between` operands? — fixture: between 5 and 1 over 0..6; observe; adjust
 > §5.1.
 
-## The FS's current documented fallback
+## The fallback this overturned
 
-FS-04 §5.1's `between` bullet, which applies until this row is settled:
+**Row 2 is settled: Excel normalises the pair.** `between 5, 1` is cell-for-cell identical to
+`between 1, 5`, and `notBetween` follows. §5.1 now states `a ≥ min(op1, op2) AND a ≤ max(op1, op2)`,
+and `src/Rendlio.Layout/CfCellIs.cs` implements it.
+
+The bullet the probe was aimed at, kept here because it is what the readings below refute:
 
 > `between`: matches when `a ≥ op1 AND a ≤ op2` (no operand swap — see Open 2). `notBetween` is its
 > negation.
 
-On that rule a reversed `between 5, 1` matches nothing at all, for any data. Nothing is blocked on
-the answer; the fallback is implementable as written.
+On that rule a reversed `between 5, 1` matched nothing at all, for any data — which is why the
+correctly-ordered control below is load-bearing rather than decoration.
 
 ## How ground truth is obtained
 

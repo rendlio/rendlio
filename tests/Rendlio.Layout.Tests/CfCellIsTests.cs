@@ -226,41 +226,77 @@ public sealed class CfCellIsTests
     }
 
     [Theory]
-    [InlineData(CfOperator.Equal, false)]
-    [InlineData(CfOperator.NotEqual, true)]
-    [InlineData(CfOperator.LessThan, false)]
-    [InlineData(CfOperator.LessThanOrEqual, false)]
-    [InlineData(CfOperator.GreaterThanOrEqual, false)]
-    [InlineData(CfOperator.GreaterThan, false)]
-    public void Mixed_classes_after_coercion_follow_FS_04_5_1s_row(CfOperator op, bool expected)
+    [InlineData(CfOperator.Equal, false, false)]
+    [InlineData(CfOperator.NotEqual, true, true)]
+    [InlineData(CfOperator.LessThan, true, false)]
+    [InlineData(CfOperator.LessThanOrEqual, true, false)]
+    [InlineData(CfOperator.GreaterThanOrEqual, false, true)]
+    [InlineData(CfOperator.GreaterThan, false, true)]
+    public void Mixed_classes_rank_Number_below_Text_below_Boolean(
+        CfOperator op,
+        bool whenTheCellRanksLower,
+        bool whenTheCellRanksHigher)
     {
-        // §5.1: "Mixed classes after coercion (e.g. Number vs Text): equal→false, notEqual→true,
-        // all ordering operators→false". Every pairing of the three classes, so the row is
-        // asserted as the property it is rather than on one example.
-        (CellValue Cell, CfOperand Operand)[] mixed =
+        // §5.1: "equal→false, notEqual→true — equality is class-strict. The ordering operators are
+        // not: they rank the classes, Number < Text < Boolean … and a mixed comparison returns that
+        // ranking rather than false" (measured, Open 1 resolved; the fallback this replaces —
+        // "all ordering operators→false" — is wrong on eight of the probe's 35 readings).
+        //
+        // Flipped, and the theory's SHAPE moved with the data: the four ordering rows here all read
+        // `false` before, in both directions, so one expectation column was enough. It no longer is,
+        // because the answer turns on the DIRECTION of the pair. The two columns are each other's
+        // mirror for the four ordering operators and identical for the two equality ones, which is
+        // exactly the split the amended bullet draws.
+        //
+        // All three pairs of classes, both ways round, so the total order is asserted rather than
+        // sampled: N<T, N<B and T<B. The three values are also chosen so that a matcher comparing
+        // by display text would call each pair equal.
+        (CellValue Cell, CfOperand Operand)[] cellRanksLower =
         [
             (new CellValue.Number(1), Text("1")),
-            (Value("1"), Number(1)),
             (new CellValue.Number(1), Boolean(true)),
-            (new CellValue.Boolean(true), Number(1)),
             (Value("TRUE"), Boolean(true)),
+        ];
+
+        (CellValue Cell, CfOperand Operand)[] cellRanksHigher =
+        [
+            (Value("1"), Number(1)),
+            (new CellValue.Boolean(true), Number(1)),
             (new CellValue.Boolean(true), Text("TRUE")),
         ];
 
-        foreach ((CellValue cell, CfOperand operand) in mixed)
+        foreach ((CellValue cell, CfOperand operand) in cellRanksLower)
         {
-            Match(Rule(op, operand), cell).ShouldBe(expected, $"{cell} vs {operand.Kind}");
+            Match(Rule(op, operand), cell).ShouldBe(whenTheCellRanksLower, $"{cell} vs {operand.Kind}");
+        }
+
+        foreach ((CellValue cell, CfOperand operand) in cellRanksHigher)
+        {
+            Match(Rule(op, operand), cell).ShouldBe(whenTheCellRanksHigher, $"{cell} vs {operand.Kind}");
         }
     }
 
     [Fact]
-    public void Between_is_false_and_notBetween_true_on_a_mixed_pair()
+    public void Between_over_a_mixed_pair_answers_from_the_ranking_and_not_from_a_refusal()
     {
-        // The last two cells of §5.1's mixed row. They are not written as their own branch: each
-        // leg of `between` is its own cmp(a, b), an ordering leg is false on a mixed pair, and
-        // notBetween negates the conjunction.
+        // Re-derived, not flipped — and the trap of this whole amendment. `between "a" … "z"` over
+        // the number 1 is still false, because Number ranks BELOW Text and so the `≥ "a"` leg
+        // fails; notBetween is still true. The two assertions below are the same as they were
+        // under "all ordering operators→false", and for an entirely different reason.
         Match(Rule(CfOperator.Between, Text("a"), Text("z")), new CellValue.Number(1)).ShouldBeFalse();
         Match(Rule(CfOperator.NotBetween, Text("a"), Text("z")), new CellValue.Number(1)).ShouldBeTrue();
+
+        // Which is why the pair below is here: it is the probe's own discriminator (column G of
+        // `docs/internal/oracle-probes/FS-04-open-1-8.md` §3 — `between 0, "z"`, the one rule whose
+        // operands straddle the class boundary). The number 1 clears a Number lower bound and,
+        // ranking below Text, clears the Text upper bound too — so a mixed pair matches here. The
+        // old rule answered false for both pairs and could not tell them apart; §5.1's does.
+        Match(Rule(CfOperator.Between, Number(0), Text("z")), new CellValue.Number(1)).ShouldBeTrue();
+        Match(Rule(CfOperator.NotBetween, Number(0), Text("z")), new CellValue.Number(1)).ShouldBeFalse();
+
+        // And the Boolean end of the same column: TRUE outranks the Text upper bound, so it fails
+        // the `≤ "z"` leg where the number cleared it.
+        Match(Rule(CfOperator.Between, Number(0), Text("z")), new CellValue.Boolean(true)).ShouldBeFalse();
     }
 
     [Theory]
@@ -278,17 +314,78 @@ public sealed class CfCellIsTests
     }
 
     [Theory]
-    [InlineData(0)]
-    [InlineData(3)]
-    [InlineData(6)]
-    public void Reversed_between_bounds_are_not_swapped(double cell)
+    [InlineData(0, false)]
+    [InlineData(1, true)]
+    [InlineData(2, true)]
+    [InlineData(3, true)]
+    [InlineData(4, true)]
+    [InlineData(5, true)]
+    [InlineData(6, false)]
+    public void Reversed_between_bounds_are_normalised(double cell, bool expected)
     {
-        // §5.1: "no operand swap — see Open 2". `between 5 and 1` therefore matches nothing, and
-        // `notBetween 5 and 1` matches everything. That is the *documented fallback* of an open
-        // question, so this test is pinning a decision rather than a measurement — Open 2's probe
-        // may replace it, and it will have to delete this assertion to do so.
-        Match(Rule(CfOperator.Between, Number(5), Number(1)), new CellValue.Number(cell)).ShouldBeFalse();
-        Match(Rule(CfOperator.NotBetween, Number(5), Number(1)), new CellValue.Number(cell)).ShouldBeTrue();
+        // Flipped. §5.1: "matches when a ≥ min(op1, op2) AND a ≤ max(op1, op2) — Excel normalises
+        // a reversed pair, so `between 5, 1` is `between 1, 5`" (measured, Open 2 resolved;
+        // evidence `docs/internal/oracle-probes/FS-04-open-1-8.md` §4). The predecessor of this
+        // test pinned the opposite — "no operand swap", the documented fallback of the open row —
+        // and said in its own comment that Open 2's probe would have to delete its assertion to
+        // replace it. This is that deletion.
+        //
+        // All seven values 0…6, which is the probe's own grid: the reversed rule highlighted 1…5
+        // and left 0 and 6 alone, cell-for-cell identical to its correctly-ordered control.
+        Match(Rule(CfOperator.Between, Number(5), Number(1)), new CellValue.Number(cell)).ShouldBe(expected);
+        Match(Rule(CfOperator.NotBetween, Number(5), Number(1)), new CellValue.Number(cell))
+            .ShouldBe(!expected);
+
+        // The control is what made the reading a measurement rather than two readings agreeing by
+        // accident: "nothing highlighted" was both the old rule's answer for the reversed pair and
+        // what a rule Excel declined to evaluate produces, so only a column whose highlights are
+        // not in doubt separates them. Here it is the assertion that the two spellings agree.
+        Match(Rule(CfOperator.Between, Number(1), Number(5)), new CellValue.Number(cell)).ShouldBe(expected);
+        Match(Rule(CfOperator.NotBetween, Number(1), Number(5)), new CellValue.Number(cell))
+            .ShouldBe(!expected);
+    }
+
+    [Fact]
+    public void A_reversed_mixed_class_between_pair_normalises_under_the_class_ranking()
+    {
+        // §5.1: "where the two operands are of different classes, min/max are taken under the same
+        // ranking as the bullet above". So `between "z", 0` is `between 0, "z"` — Number ranks
+        // below Text — and answers exactly as the straight spelling does, blank coercion included:
+        // the lower leg takes the Number bound's class and the upper leg the Text bound's.
+        //
+        // NOT measured, and the FS says so: Open 2's residual records that the probe used numeric
+        // data and numeric operands only, and that "whether normalisation runs before or after
+        // Open 1's class ranking is not measured". This pins §5.1's stated composition of two
+        // measured rules, so a later probe that finds Excel doing it the other way round has one
+        // place to come and one assertion to delete.
+        CellValue[] values = [new CellValue.Number(1), Value("1"), CellValue.Blank.Instance];
+
+        foreach (CellValue value in values)
+        {
+            Match(Rule(CfOperator.Between, Text("z"), Number(0)), value)
+                .ShouldBe(Match(Rule(CfOperator.Between, Number(0), Text("z")), value), value.ToString());
+        }
+
+        // …and it is the ranking doing it, not a swap that happens to be harmless: read in the
+        // order written, `"z" … 0` excludes the number 1 at its lower leg. Normalised, it admits it.
+        Match(Rule(CfOperator.Between, Text("z"), Number(0)), new CellValue.Number(1)).ShouldBeTrue();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_non_finite_bound_is_left_where_it_was_written(bool nanFirst)
+    {
+        // IEEE-754 leaves NaN unordered, so the normalisation's own `>` is false and the pair
+        // stands as written — which costs nothing, because both legs are false against a NaN bound
+        // at either end. `between` is false and `notBetween` true whichever end carries it, and 3
+        // is inside 1…5 so neither answer can be coming from the finite bound.
+        CfOperand nan = Number(double.NaN);
+        CfOperand finite = Number(nanFirst ? 5 : 1);
+        CfOperand[] operands = nanFirst ? [nan, finite] : [finite, nan];
+
+        Match(Rule(CfOperator.Between, operands), new CellValue.Number(3)).ShouldBeFalse();
+        Match(Rule(CfOperator.NotBetween, operands), new CellValue.Number(3)).ShouldBeTrue();
     }
 
     [Fact]
