@@ -49,6 +49,7 @@ public sealed class Fs13OracleRigContractTests
     private const string RegistrationRecord = "## 1. Registration record";
     private const string RunProfile = "## 2. Run profile";
     private const string CommissioningChecklist = "## 3. Commissioning checklist";
+    private const string SoakPreconditions = "### 4.1";
     private const string SoakResults = "### 4.4";
     private const string ChannelMeasurement = "### 5.2";
 
@@ -136,6 +137,14 @@ public sealed class Fs13OracleRigContractTests
     /// </summary>
     private static readonly Regex CountedRules =
         new(@"all (?<count>[a-z]+) rules in §2", RegexOptions.None);
+
+    /// <summary>
+    /// §4.1's copy of that same count, written as a range — the <c>10</c> of "§2 rules 1–10
+    /// configured". The dash is matched loosely because which dash it is is typography; the number
+    /// after it is the claim.
+    /// </summary>
+    private static readonly Regex ConfiguredRuleRange =
+        new(@"§2 rules 1[–—-](?<last>[0-9]+) configured", RegexOptions.None);
 
     /// <summary>
     /// §3's citation of an FS-01 open row together with the words it quotes from it — <c>FS-01
@@ -731,6 +740,42 @@ public sealed class Fs13OracleRigContractTests
                 + $"{rules.Length}. The checklist item is what an operator ticks; a count that "
                 + "trails the list it counts is a run profile signed off with rules nobody "
                 + "applied. Both move in the same commit.");
+    }
+
+    [Fact]
+    public void The_soak_preconditions_require_every_run_profile_rule_there_is()
+    {
+        // §3 item 2 is not the only place the runbook counts §2's rules. §4.1 restates the same
+        // count as a range — "§2 rules 1–10 configured" — and a range is a count written so it
+        // does not read as one. The_commissioning_checklist_counts_the_run_profile_rules_it_sends_the_operator_to
+        // holds §3's copy and stops there, so this one moved by hand twice while nothing watched:
+        // once when RE-608 added the theme rule, once when RE-745 restored the font-set and
+        // curated-corpus rules. Getting it right twice is not the same as it being held.
+        //
+        // The soak is where a short range costs most. §4 is a 72-hour run whose only value is that
+        // the profile it measures is the profile §2 requires; a precondition that stops short of the
+        // last rule certifies a session nobody finished configuring, and §4.4 then records the
+        // result as though it had been. Unlike every other rule in this file the shortfall leaves
+        // no trace — the operator ticks a precondition that was true as written.
+        string[] rules = RunProfileRules();
+
+        Match configured = ConfiguredRuleRange.Match(Subsection(Doc(Runbook), SoakPreconditions));
+
+        configured.Success.ShouldBeTrue(
+            $"{Runbook} §4.1 no longer says which of §2's rules the soak needs configured. That "
+                + "range is what makes the soak a measurement of the required profile rather than "
+                + "of whatever state the machine was in; restore it, or retire this test with it "
+                + "rather than leaving an unchecked number behind.");
+
+        int last = int.Parse(
+            configured.Groups["last"].Value, NumberStyles.None, CultureInfo.InvariantCulture);
+
+        last.ShouldBe(
+            rules.Length,
+            $"{Runbook} §4.1 requires §2 rules 1–{last} before the soak, but §2 holds "
+                + $"{rules.Length}. The rules past the range are ones the soak never asked for, so "
+                + "a 72-hour result is recorded in §4.4 against a profile that was never fully "
+                + "configured. Both move in the same commit, as §3 item 2's count does.");
     }
 
     [Fact]
