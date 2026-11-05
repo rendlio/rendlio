@@ -338,10 +338,14 @@ internal static class CfFixtures
     /// deflates to 1 004 bytes under net10.0 and 1 003 under net8.0, and this assembly
     /// multi-targets — so <see cref="FixtureRegeneration.The_committed_CF_bytes_are_what_the_generator_produces"/>
     /// runs under both and no single committed file can satisfy it once a part crosses that size.
-    /// Small parts happen to agree, which is why every other CF fixture is deflated. This one's
-    /// sheet holds twenty-nine blocks and twenty-nine rows and does not, and its exact bytes are
-    /// cited by SHA-256 in <c>spec/excel-verdicts.json</c>, so storing is what keeps the ledger's
-    /// hash a fact about the fixture rather than about the runtime that last packed it.
+    /// Small parts happen to agree, which is why the smaller CF fixtures stay deflated: their bytes
+    /// are already probed, and re-packing them to gain a property they have not needed would
+    /// invalidate every observed verdict in that ledger. Two fixtures are past that size —
+    /// <see cref="IconSetsAll"/>, whose sheet holds twenty-nine blocks and twenty-nine rows, and
+    /// <see cref="DataBarX14"/>, whose sheet holds fourteen blocks, fourteen twins and seventy
+    /// cells. Both fixtures' exact bytes are cited by SHA-256 in <c>spec/excel-verdicts.json</c>,
+    /// so storing is what keeps the ledger's hash a fact about the fixture rather than about the
+    /// runtime that last packed it.
     /// </remarks>
     private static byte[] StoredPackage(string sheetName, string sheetXml, string stylesXml) =>
         TestPackage.Stored([.. Parts(sheetName, sheetXml, stylesXml)]);
@@ -2544,7 +2548,7 @@ internal static class CfFixtures
     /// leave that position of §5.10's table unasserted.</para>
     /// <para>Rows 21–29 are one shape each: the <c>@gte</c> boundary set and clear over a value
     /// equal to a threshold, <c>@reverse</c>, <c>@showValue</c> clear and set, a row of the value
-    /// classes §5.10 gives no icon, the unknown name W2508 refuses, Open 31's count mismatch, and
+    /// classes §5.10 gives no icon, the unknown name W2508 refuses, Open 32's count mismatch, and
     /// the <c>x14:cfIcon</c> twin whose classic half still renders (W2507).</para>
     /// </remarks>
     private static readonly IconRule[] IconRules =

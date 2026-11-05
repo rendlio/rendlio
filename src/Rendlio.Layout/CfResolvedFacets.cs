@@ -71,7 +71,7 @@ public sealed record CfDataBarPlan(
 /// <see cref="BoxIn"/> with the cell's rect and its resolved <c>@vertical</c>. The three constants
 /// below are on the plan because §5.10 states them for the glyph, and the paint site holds the
 /// plan — reading them off a second table is how one of them comes to move in only one place.</para>
-/// <para><b>W2508 and Open 31's count mismatch never reach here.</b> Both are facts about the rule,
+/// <para><b>W2508 and Open 32's count mismatch never reach here.</b> Both are facts about the rule,
 /// settled when the sheet's rules are collected, and both leave it not applied — so a plan exists
 /// only for a rule §5.10 does apply. W2507's <c>x14:cfIcon</c> is the opposite case and does reach
 /// here: FS-04 §1's twin merge reports it and the rule renders from its built-in <c>@iconSet</c>

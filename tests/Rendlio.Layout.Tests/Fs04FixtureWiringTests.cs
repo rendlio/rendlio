@@ -611,7 +611,7 @@ public sealed class Fs04FixtureWiringTests
         // assertion exists for, caught at the replay rather than in review — and it is why the
         // count is stated here and the rows themselves are found by their own text everywhere
         // else in this class.
-        ids.Length.ShouldBe(31);
+        ids.Length.ShouldBe(32);
     }
 
     [Fact]
