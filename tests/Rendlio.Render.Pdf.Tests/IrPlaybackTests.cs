@@ -123,9 +123,11 @@ public class IrPlaybackTests
     {
         // The one place FS-07 §1's original block dropped IR data: it spelled StrokePath without
         // cap or join, while FS-08 §3.1 puts both on the op and this fixture's chart stroke uses
-        // round/bevel. What an emitter WRITES for a non-default value is FS-07 §4's question and is
-        // filed to the reconciliation and stroke children; losing it at the seam would foreclose
-        // every answer, including "narrow it and warn".
+        // round/bevel. What an emitter WRITES for them was FS-07 §4's question, and OPEN-5 has
+        // since answered it: both back-ends draw the value the op carries, §4 as its `J`/`j`
+        // operands and §11 as the matching SKStrokeCap/SKStrokeJoin. That makes this seam the
+        // thing the answer is built on rather than the thing that keeps it reachable — an emitter
+        // handed a constant here could not draw the op's cap however §4 were written.
         DocumentIr document = SpecFixtures.ZOrderStandard();
         using RecordingEmitter recorder = new();
 

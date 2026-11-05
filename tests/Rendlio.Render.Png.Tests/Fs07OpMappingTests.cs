@@ -1,3 +1,4 @@
+using System.Globalization;
 using Rendlio.Ir;
 using Rendlio.Report;
 using SkiaSharp;
@@ -24,6 +25,8 @@ namespace Rendlio.Render.Png.Tests;
 public sealed class Fs07OpMappingTests
 {
     private const int TwoPixelsPerPoint = 144;
+
+    private const string Fs07 = "docs/FS/FS-07-pdf-png-output.md";
 
     private const uint Red = 0xE01020FFu;
     private const uint Green = 0x10A030FFu;
@@ -347,6 +350,66 @@ public sealed class Fs07OpMappingTests
     }
 
     [Fact]
+    public void Section_4s_mapping_table_is_a_fact_about_both_libraries_it_names()
+    {
+        // FS-07 §4's table is the single place both back-ends read the cap/join mapping from, and
+        // OPEN-5 was decided on a claim about it that nothing in the tree measures: that the IR
+        // enums declare their values "in exactly the order ISO 32000-1 §8.4.3.3 and §8.4.3.4
+        // enumerate the J and j operands and exactly the order SKStrokeCap/SKStrokeJoin declare
+        // theirs" — which is what makes the mapping "total" and "a cast rather than a choice".
+        //
+        // Rendlio.Ir.Tests pins the first two columns against each other, which is all it can see:
+        // that assembly does not link SkiaSharp. The third column is therefore asserted by nothing
+        // today, and it is the column a package bump can move under us. This project links both,
+        // so it is the only place the whole row is checkable — and the row is parsed out of the
+        // document rather than retyped, so a Skia member FS-07 names that the library does not
+        // have, or one whose ordinal has shifted, reddens here instead of standing as prose.
+        string[] rows =
+        [
+            .. Lines(Fs07).Select(static line => line.Trim())
+                .Where(static line =>
+                    line.StartsWith("| `cap: \"", StringComparison.Ordinal)
+                    || line.StartsWith("| `join: \"", StringComparison.Ordinal)),
+        ];
+
+        // Three caps and three joins — the same six FS-08 §3.1 admits. A row lost to a reformat
+        // would otherwise make this test pass by checking less.
+        Assert.Equal(6, rows.Length);
+
+        foreach (string row in rows)
+        {
+            string[] cells = [.. row.Split('|').Select(static cell => cell.Trim().Trim('`'))];
+            Assert.Equal(5, cells.Length);
+
+            // `cap: "round"` → the op field, and the JSON token FS-08 §3.1 spells the value with.
+            string[] field = cells[1].Split(':', 2);
+            string token = field[1].Trim().Trim('"');
+
+            // `1 J` → the operand ISO 32000-1 gives that value, and the operator it belongs to.
+            string[] operand = cells[2].Split(' ', 2);
+            int digit = int.Parse(operand[0], CultureInfo.InvariantCulture);
+
+            // `SKStrokeCap.Round` → the member PngRasteriser hands to Skia for it.
+            string[] skia = cells[3].Split('.', 2);
+
+            if (field[0].Trim().Equals("cap", StringComparison.Ordinal))
+            {
+                Assert.Equal("J", operand[1]);
+                Assert.Equal(nameof(SKStrokeCap), skia[0]);
+                Assert.Equal(digit, (int)Enum.Parse<IrLineCap>(token, ignoreCase: true));
+                Assert.Equal(digit, (int)Enum.Parse<SKStrokeCap>(skia[1], ignoreCase: false));
+            }
+            else
+            {
+                Assert.Equal("j", operand[1]);
+                Assert.Equal(nameof(SKStrokeJoin), skia[0]);
+                Assert.Equal(digit, (int)Enum.Parse<IrLineJoin>(token, ignoreCase: true));
+                Assert.Equal(digit, (int)Enum.Parse<SKStrokeJoin>(skia[1], ignoreCase: false));
+            }
+        }
+    }
+
+    [Fact]
     public void A_dash_breaks_a_stroke_where_the_pattern_says_it_does()
     {
         // §11's `SKPathEffect.CreateDash(dash, 0)`. Phase 0 means the pattern starts "on" at the
@@ -643,6 +706,12 @@ public sealed class Fs07OpMappingTests
 
         Assert.Equal(concrete, covered);
     }
+
+    /// <summary>One repository document's lines.</summary>
+    /// <param name="relativePath">The document, repository-relative.</param>
+    /// <returns>Its lines.</returns>
+    private static string[] Lines(string relativePath) =>
+        SpecFixtures.ReadRepositoryText(relativePath).Split('\n');
 
     /// <summary>The colour a probe reads when a cap or join does, or does not, reach it.</summary>
     /// <param name="painted">Whether the value under test paints the probe.</param>
