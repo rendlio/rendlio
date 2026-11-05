@@ -328,7 +328,7 @@ public sealed class CliDiagnoseFixtureTests : IDisposable
         string version = Read("summary.json").GetProperty("engine").GetProperty("version").GetString()!;
 
         lines[0].ShouldStartWith(
-            $"{EngineInfo.Name} {version} diagnose input.xlsx (6 sheet(s), ",
+            $"{EngineInfo.Name} {version} diagnose input.xlsx (6 sheets, ",
             Case.Sensitive,
             "the headline names the build, the input's file NAME (never its path) and the sheets.");
         lines[0].ShouldEndWith(" ms)");

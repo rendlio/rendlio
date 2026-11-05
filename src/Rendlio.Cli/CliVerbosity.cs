@@ -6,12 +6,22 @@ namespace Rendlio.Cli;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Read here, spent in FS-10 §6.</b> What each flag does to stderr is §6's contract — the human
-/// summary, what <c>--quiet</c> still prints, and the NDJSON event stream <c>--log-json</c>
-/// substitutes for it — and none of that is implemented yet. This type is the parse only: it says
-/// which of the three a command line carried, so the front that gives them their stderr semantics
-/// has one place to read them from rather than three <see cref="ParsedCommandLine.Has"/> calls
-/// spread across the convert path.
+/// <b>Read here, spent in FS-10 §6.</b> What each flag does to stderr is §6's contract, and this
+/// type is the parse only: it says which of the three a command line carried, so the renderer has
+/// one place to read them from rather than three <see cref="ParsedCommandLine.Has"/> calls spread
+/// across the convert path. <see cref="HumanSummary"/> spends the first two —
+/// <see cref="Quiet"/> collapses the block to the error warnings and the exit line,
+/// <see cref="Verbose"/> lifts the <see cref="HumanSummary.MaxRows"/> cap and prints every location
+/// rather than the first. <see cref="LogJson"/> is spent one level up, in
+/// <see cref="RendlioCli"/>, because §2's row makes it a claim about the whole of stderr rather
+/// than about the summary: it replaces the stream, and <see cref="NdjsonLog"/> is what it replaces
+/// it with.
+/// </para>
+/// <para>
+/// <b>Neither of the first two changes a report byte or an exit code.</b> FS-09 §4 settles that
+/// outright — severity "is not an input to this ladder" and is "a presentation key" — so a run
+/// narrated quietly and the same run narrated verbosely write the same document, the same report
+/// and the same code.
 /// </para>
 /// <para>
 /// <b>Two booleans and not one enum, deliberately.</b> FS-10 §2 gives <c>--quiet</c> and

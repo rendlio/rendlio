@@ -62,19 +62,42 @@ public sealed record CliHost(
         HomeDirectory: null);
 
     /// <summary>
+    /// Which of FS-10 §6's two glyph forms this host's console can read.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>The fallback is the default, and that is the safe direction.</b> §6 admits a "plain ASCII
+    /// fallback when the console lacks Unicode", so a host that has not measured its console gets
+    /// it — a summary in the fallback is legible on every console, where §6's own glyphs on a
+    /// console that cannot carry them are the <c>U+FFFD</c> RE-281 measured. Only
+    /// <see cref="Process"/> measures, because only a real process has a console to measure.
+    /// </para>
+    /// <para>
+    /// Here rather than read where the summary is rendered, for the reason every other member of
+    /// this record is here: it is ambient state, FS-00 §3 R4 makes reading it the host's job, and a
+    /// test that had to set the process's console encoding would be setting it for every test
+    /// sharing the host.
+    /// </para>
+    /// </remarks>
+    public SummaryGlyphs Glyphs { get; init; } = SummaryGlyphs.Ascii;
+
+    /// <summary>
     /// The values this process actually has.
     /// </summary>
     /// <returns>The host context for a real run.</returns>
     /// <remarks>
+    /// <para>
     /// The one place in this binary that reads the clock. <see cref="DateTime.UtcNow"/> and not
     /// <c>DateTime.Now</c>: the latter is one of the three APIs RENDLIO002 bans outright, and a
     /// reference date that moved with the operator's time zone would make two runs of one workbook
     /// on one day disagree about which day it was.
+    /// </para>
     /// <para>
-    /// <see cref="License"/> comes from <see cref="LicenseProbe.FromProcess"/> rather than from
-    /// <see cref="Environment"/> and a pair of directory reads: FS-15 §4 is the licensing module's
-    /// own row and that method is documented as the one place in <c>src/Rendlio.Licensing</c> that
-    /// touches the environment, so re-deriving the three here would be a second reading of §4.
+    /// The console read is <see cref="ConsoleGlyphs"/>'s, and it reads <c>Console.Error</c> because
+    /// stderr is the stream FS-10 §1 sends every human line to. The standard-output side of
+    /// <see cref="Console"/> is untouched anywhere in this project — <c>StreamDisciplineTests</c>
+    /// holds that at the source level — and its encoding would in any case be the wrong question to
+    /// ask about stderr's bytes.
     /// </para>
     /// </remarks>
     public static CliHost Process() => new(
@@ -83,7 +106,48 @@ public sealed record CliHost(
         static name => System.Environment.GetEnvironmentVariable(name))
     {
         License = LicenseProbe.FromProcess(),
+        Glyphs = ConsoleGlyphs(),
     };
+
+    /// <summary>
+    /// Which of FS-10 §6's forms this process's stderr can carry.
+    /// </summary>
+    /// <returns>The glyph set, defaulting to §6's ASCII fallback whenever it cannot be sure.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>Redirection is the first question and it is disqualifying.</b> A pipe negotiates no
+    /// encoding: what a consumer decodes the bytes as is the consumer's business, and this repo has
+    /// measured what that costs — RE-281 records a published apphost writing redirected stderr in
+    /// the Windows console's OEM code page, where <c>→</c> and <c>·</c> reach the reader as
+    /// <c>U+FFFD</c>. So a redirected stderr gets §6's fallback whatever any encoding property
+    /// claims, and that is also the standing rule the rest of this binary already keeps: every
+    /// string it prints is ASCII (<c>docs/DEVELOPMENT.md</c> §6 row 5), asserted on the spawned
+    /// binary's raw bytes by <c>CliExitCodeLadderTests</c>.
+    /// </para>
+    /// <para>
+    /// <b>Only an attached console is asked the second question</b>, and there the property is the
+    /// consumer's own decoder rather than a guess about one — a terminal reads what this process
+    /// writes, in the encoding this process is writing. FS-10 <b>OPEN-2</b> is still open over
+    /// exactly that ground ("test on Windows Terminal + legacy conhost during M1 hardening"); what
+    /// ships meanwhile is a measurement rather than a platform assumption, and it degrades to the
+    /// documented fallback in every case it cannot answer.
+    /// </para>
+    /// </remarks>
+    private static SummaryGlyphs ConsoleGlyphs()
+    {
+        try
+        {
+            return Console.IsErrorRedirected
+                ? SummaryGlyphs.Ascii
+                : SummaryGlyphs.For(Console.Error.Encoding);
+        }
+        catch (Exception failure) when (failure is IOException or PlatformNotSupportedException)
+        {
+            // A host with no console attached, or a platform that does not implement the property.
+            // Both mean the same thing here: nothing has shown this stream can carry §6's glyphs.
+            return SummaryGlyphs.Ascii;
+        }
+    }
 
     /// <summary>
     /// The FS-12 §5 limits registry for this run, after the environment.
