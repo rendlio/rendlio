@@ -375,9 +375,14 @@ public sealed class Fs04ProbeEvidenceTests
         // the tree would see it: two of these rows have workbooks, a driver that can open them, and
         // six sibling rows that were settled the same afternoon.
         //
-        // Row 17 is here even though it has no workbook of its own — it extends Open 4's — because
-        // it is a rig row for the same reason rows 3 and 11 are, and a row nobody guards is the one
-        // a later probe answers on a dev box without noticing.
+        // Row 17 is here even though it has no workbook of its own — none has ever been authored —
+        // because it is a rig row for the same reason rows 3 and 11 are, and a row nobody guards is
+        // the one a later probe answers on a dev box without noticing. It read "it extends Open 4's"
+        // until RE-710, which is the instruction FS-04 row 17 now retracts in terms: a second
+        // workbook in that directory fails
+        // `CfProbeFixtureTests.No_probe_input_carries_an_expectation_it_would_have_to_earn`, and
+        // editing Open 4's `input.xlsx` in place would make §5.4's settled constant cite bytes that
+        // no longer exist. FS-04 asks for a sibling `CF/open-*` input instead; RE-836 carries it.
         //
         // The other eight open rows are deliberately NOT here, and each for a reason that is not
         // "nobody got to it": 18 and 19 are dev-box-eligible CF questions, so settling either the
@@ -410,16 +415,47 @@ public sealed class Fs04ProbeEvidenceTests
                 $"row {row} must cite the record of why its run was refused, not only the queue");
         }
 
-        // And the refusal has to keep being a refusal. Nothing else in this file would notice a
-        // reading landing in there later — it carries no constants, so no double-entry assertion
-        // reaches it — and a record that acquired one would be the dev-box answer by another route.
+        // And the refusal has to keep saying it measured nothing. Both halves below are narrow, and
+        // saying which is which is the point: the two substring pins catch the STATUS LINE being
+        // quietly rewritten — the cheap way a refusal turns into a claim — and nothing more, because
+        // a whole-file `ShouldContain` is satisfied by a file that also says the opposite further
+        // down. What reaches an appended reading is the section list: this record's whole design is
+        // six sections, and a §7 of dev-box readings is the shape that arrival actually takes.
+        //
+        // Neither is the guard that keeps such a reading out of anything NORMATIVE. That is the
+        // per-row `ShouldNotContain("**Resolved**")` above, which fires wherever the reading came
+        // from. Written down because the first draft of this comment claimed these two pins did that
+        // job, and they do not.
         string refused = Doc(QueuedRecord);
 
         refused.ShouldContain("**Status: none of the three was run.", Case.Sensitive);
         refused.ShouldContain("No Excel process was started for it.", Case.Sensitive);
 
+        string[] sections =
+        [
+            .. refused.Split('\n')
+                .Where(static line => HeadingLevel(line) == 2)
+                .Select(static line => line[3..].Trim()),
+        ];
+
+        sections.ShouldBe(
+            [
+                "1. The blocker: FS-13 §2.1's rig has never been commissioned",
+                "2. Why RE-608 merging did not unblock these rows",
+                "3. The three rows",
+                "4. Open 17's discovery task cannot be executed as written",
+                "5. What was deliberately not done",
+                "6. What unblocks this",
+            ],
+            $"{QueuedRecord} is a record of a run that was refused. A section appended to it is how "
+                + "a later reading would arrive, and a restructure of it is a deliberate act that "
+                + "should be reviewed rather than absorbed.");
+
         // The generator and the FS have to agree on WHICH two, or a third row could be queued in
-        // prose while its probe runs anyway.
+        // prose while its probe runs anyway. Two INPUTS against three queued ROWS, and the mismatch
+        // is not a bug: row 17 has no workbook — see the note above the loop — so it is queued in
+        // FS-04 and absent from the generator until RE-836 authors one, at which point this list
+        // grows to three and so does `CfProbeFixtures.All`.
         CfProbeFixtures.QueuedToRig.ShouldBe(
         [
             CfProbeFixtures.TextRuleNumericSerialization,
