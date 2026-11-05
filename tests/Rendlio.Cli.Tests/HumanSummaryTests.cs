@@ -448,6 +448,139 @@ public sealed class HumanSummaryTests
     }
 
     [Fact]
+    public void Quiet_prints_every_error_because_the_cap_would_drop_the_one_thing_it_keeps()
+    {
+        // FS-10 OPEN-14 (a) states this normatively — the quiet form's error lines are UNCAPPED —
+        // and the reason is in the ruling: the cap's tail ("+ N more …") is not itself an error, so
+        // a capped quiet run would print one line past the promise BY dropping errors, which are
+        // the one thing the flag was asked to keep.
+        //
+        // It takes MaxRows + 1 of them to see, and no other fixture in this suite has more than one
+        // error-severity warning: with a single one the capped and uncapped forms emit the same two
+        // lines, so the row above cannot tell them apart. The line COUNT alone cannot either — ten
+        // rows plus a tail is also eleven lines — so this asserts the rows themselves and the
+        // absence of the tail.
+        CompatibilityReport built = ManyErrors().Build(Envelope());
+        string[] lines = Lines(built, new SummaryContext { Verbosity = Quiet });
+
+        built.Warnings.Count.ShouldBe(
+            HumanSummary.MaxRows + 1,
+            "the fixture only makes its point while it is one past the cap.");
+        built.Warnings.ShouldAllBe(static warning => warning.Severity == WarningSeverity.Error);
+
+        lines[..^1].ShouldBe(
+        [
+            .. built.Warnings.Select(warning =>
+                $"  ! {warning.Code} [{Describe(warning.Location!)}] {warning.Message}"),
+        ]);
+
+        lines.ShouldAllBe(static line => !line.Contains("(see report)", StringComparison.Ordinal));
+        lines[^1].ShouldStartWith("  exit ", Case.Sensitive);
+    }
+
+    [Fact]
+    public void Quiet_outranks_verbose_when_a_command_line_carries_both()
+    {
+        // FS-10 §2 gives the two flags one row and states no rule for a command line carrying both,
+        // which CliVerbosity records by keeping them as two booleans rather than one verbosity. The
+        // renderer nonetheless has to do something, and what it does is quiet-wins. Pinned here so
+        // the resolution is visible and a later ruling has one row to change rather than a branch to
+        // discover — not because the FS states it.
+        CompatibilityReport built = ManyErrors().Build(Envelope());
+
+        var both = new CliVerbosity(Quiet: true, Verbose: true, LogJson: false);
+
+        Lines(built, new SummaryContext { Verbosity = both }).ShouldBe(
+            Lines(built, new SummaryContext { Verbosity = Quiet }),
+            "--quiet --verbose renders as --quiet today; FS-10 §2 states no rule for the pair.");
+    }
+
+    [Fact]
+    public void The_warning_lines_come_out_in_the_reports_order_and_are_not_sorted_again()
+    {
+        // FS-09 §6 is "the engine's single ordering rule, not one module's" — warnings by severity
+        // descending, then code ordinal — and this renderer walks the list it is handed. The fixture
+        // is built so that the report's order is the only one that passes: it is recorded
+        // info-first, and the info warning's code sorts BEFORE the error's, so both the recording
+        // order and a re-sort by code would put W1011 on top.
+        ReportBuilder report = Builder();
+        report.Warn(ParseWarnings.ExternalLinksPresent, WarningSeverity.Info, []);
+        report.Warn(ParseWarnings.CommentsPresent, WarningSeverity.Error, [], ReportLocation.ForSheet("Alpha"));
+
+        CompatibilityReport built = report.Build(Envelope());
+
+        string.CompareOrdinal(ParseWarnings.ExternalLinksPresent, ParseWarnings.CommentsPresent)
+            .ShouldBeLessThan(0, "the fixture needs the info warning's code to sort first.");
+        built.Warnings.Select(static warning => warning.Code)
+            .ShouldBe([ParseWarnings.CommentsPresent, ParseWarnings.ExternalLinksPresent]);
+
+        Codes(Lines(built)).ShouldBe(
+            [.. built.Warnings.Select(static warning => warning.Code)],
+            "FS-09 §6 fixes the order and FS-10 §6 prints it; a second sort here would be a second "
+            + "ordering rule.");
+    }
+
+    [Fact]
+    public void The_findings_of_one_kind_come_out_in_the_reports_id_order()
+    {
+        // The same claim for the other list. FS-09 §6 sorts features by id, and the entries here are
+        // recorded in reverse of it, so a renderer walking recording order would invert these lines.
+        // Recorded with no detail, so each line carries its feature id and the three lines differ:
+        // a detail would displace the id (Describe) and make three identical lines whose order no
+        // assertion could read.
+        ReportBuilder report = Builder();
+        foreach (string id in ElevenFeatures[..3].Reverse())
+        {
+            report.Add(id, FeatureStatus.Unsupported, ReportLocation.ForSheet("Alpha"));
+        }
+
+        CompatibilityReport built = report.Build(Envelope());
+        built.Features.Select(static entry => entry.Id).ShouldBe(ElevenFeatures[..3]);
+
+        Lines(built)
+            .Where(static line => line.StartsWith("  x ", StringComparison.Ordinal))
+            .ShouldBe([.. ElevenFeatures[..3].Select(static id => $"  x 1 unsupported: {id} [Alpha]")]);
+    }
+
+    [Fact]
+    public void The_block_is_the_same_bytes_under_a_hostile_culture()
+    {
+        // Four numbers reach this block — the page count, the per-entry counts, the elapsed
+        // milliseconds and the exit code — and every one is formatted with the invariant culture. A
+        // reader on a German host must not be told a workbook has "1.234 pages".
+        //
+        // A STANDING GUARD, stated as one rather than implied: `F0` and the default integer form
+        // carry no group separator and these values are never negative, so no NumberFormatInfo
+        // setting moves them TODAY. What it reds is the shape this class of bug ships in — a later
+        // `ToString("N0")`, a dropped culture argument on a fractional value, a separator arriving
+        // with a thousands-grouped count. Same technique and same reasoning as
+        // MaxDigitWidthTests.A_measurement_is_the_same_under_a_hostile_culture.
+        //
+        // The page count is four digits deliberately: a three-digit one is grouped by nothing and
+        // would make the assertion vacuous even against the mutation it is written for.
+        CompatibilityReport built = Mixed().Build(Envelope(ReportMode.Convert, pageCount: 1234));
+        var context = new SummaryContext { OutputPath = "out.pdf", ReportPath = "r.json" };
+
+        string invariant = Summarize(built, context);
+
+        InCommaDecimalCulture(() => Summarize(built, context)).ShouldBe(
+            invariant,
+            "the FS-10 §6 block moved with CultureInfo.CurrentCulture.");
+        invariant.ShouldContain("(1234 pages,", Case.Sensitive);
+    }
+
+    [Fact]
+    public void Rendering_one_report_twice_writes_the_same_bytes()
+    {
+        // FS-00 §3 R4 makes determinism a product feature, and this renderer reads a sealed report
+        // and two constants. Cheap to assert and it is the property every byte-comparison above
+        // silently assumes.
+        CompatibilityReport built = Mixed().Build(Envelope());
+
+        Summarize(built).ShouldBe(Summarize(built));
+    }
+
+    [Fact]
     public void Neither_flag_moves_the_exit_code_the_last_line_prints()
     {
         // FS-09 §4 settles this — severity "is not an input to this ladder" — and the flags are
@@ -537,6 +670,30 @@ public sealed class HumanSummaryTests
     }
 
     /// <summary>
+    /// One past <see cref="HumanSummary.MaxRows"/> warnings, every one of them error-severity — the
+    /// shape FS-10 OPEN-14 (a)'s "uncapped" ruling is about.
+    /// </summary>
+    /// <remarks>
+    /// One code with distinct locations rather than distinct codes: <see cref="ReportBuilder.Warn"/>
+    /// does not aggregate warnings, so eleven of one code are eleven entries, and FS-09 §6 then
+    /// orders them by location within the (severity, code) tie.
+    /// </remarks>
+    private static ReportBuilder ManyErrors()
+    {
+        ReportBuilder report = Builder();
+        for (int index = 0; index <= HumanSummary.MaxRows; index++)
+        {
+            report.Warn(
+                ParseWarnings.CommentsPresent,
+                WarningSeverity.Error,
+                [],
+                ReportLocation.ForSheet("Sheet" + index.ToString(CultureInfo.InvariantCulture)));
+        }
+
+        return report;
+    }
+
+    /// <summary>
     /// One of each thing the block prints, and one warning of each severity — the report
     /// <c>--quiet</c> has to reduce to a single line.
     /// </summary>
@@ -577,4 +734,56 @@ public sealed class HumanSummaryTests
 
     private static int Marked(string[] lines, string prefix) =>
         lines.Count(line => line.StartsWith(prefix, StringComparison.Ordinal));
+
+    /// <summary>The warning codes the block printed, in the order it printed them.</summary>
+    /// <remarks>
+    /// Read off the rendered lines rather than off the report, because the order of the LINES is
+    /// what is under test. A warning line is <c>"  ! CODE …"</c>, and the marker is the ASCII
+    /// form's, which is what an unmeasured console renders in.
+    /// </remarks>
+    private static string[] Codes(string[] lines) =>
+    [
+        .. lines
+            .Where(static line => line.StartsWith("  ! ", StringComparison.Ordinal))
+            .Select(static line => line.Split(' ', StringSplitOptions.RemoveEmptyEntries)[1]),
+    ];
+
+    /// <summary>
+    /// Runs <paramref name="body"/> with a comma-decimal current culture, then restores it.
+    /// </summary>
+    /// <param name="body">The work to run under the hostile culture.</param>
+    /// <returns>The body's result.</returns>
+    /// <remarks>
+    /// A clone of the invariant culture and not <c>de-DE</c>: the repo builds with
+    /// <c>InvariantGlobalization=true</c> (Directory.Build.props) and this project does not opt out,
+    /// so the .NET 10 constructor refuses a named culture outright. A clone carrying a comma decimal
+    /// separator, a dot group separator and a foreign negative sign is hostile in exactly the ways
+    /// that matter here and needs no ICU data — the technique
+    /// <c>Rendlio.Engine.Tests.OutputCultureInvarianceTests</c> and
+    /// <c>Rendlio.Text.Tests.MaxDigitWidthTests</c> both use. Restored in a <c>finally</c>, because
+    /// the culture is ambient to the execution context and would otherwise follow whichever test the
+    /// runner started next on this thread.
+    /// </remarks>
+    private static string InCommaDecimalCulture(Func<string> body)
+    {
+        CultureInfo original = CultureInfo.CurrentCulture;
+        try
+        {
+            var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+            culture.NumberFormat.NumberDecimalSeparator = ",";
+            culture.NumberFormat.NumberGroupSeparator = ".";
+            culture.NumberFormat.NegativeSign = "!";
+            CultureInfo.CurrentCulture = culture;
+
+            // Self-check: if the culture ever stops being hostile the assertion becomes a no-op.
+            0.063.ToString(CultureInfo.CurrentCulture).ShouldBe("0,063");
+            1234.ToString("N0", CultureInfo.CurrentCulture).ShouldBe("1.234");
+
+            return body();
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = original;
+        }
+    }
 }

@@ -281,6 +281,134 @@ public sealed class CliNarrationTests
     }
 
     [Fact]
+    public void Log_json_outranks_quiet_and_does_not_filter_the_event_set()
+    {
+        // FS-10 OPEN-14 (a) rules on the pair: --quiet is a rule about §6's BLOCK, and under
+        // --log-json that block is not printed at all, so there is nothing for it to suppress.
+        // Filtering the events to match would give the flag a second, unstated meaning and hand the
+        // playground worker a truncated stream on an argument it does not control.
+        //
+        // The report carries one finding of each gap kind and warnings below error severity — every
+        // one of which the human block WOULD drop under --quiet — so a stream that had learnt to
+        // read the flag would come back shorter.
+        ReportBuilder report = HumanSummaryFixtures.TwoFindings();
+        report.Warn(ParseWarnings.ExternalLinksPresent, WarningSeverity.Info, []);
+        report.Warn(ParseWarnings.CommentsPresent, WarningSeverity.Warn, [], ReportLocation.ForSheet("Alpha"));
+
+        CompatibilityReport built = report.Build(HumanSummaryFixtures.Envelope());
+
+        JsonObject[] loud = Narrated(built, CliVerbosity.Default);
+        JsonObject[] quiet = Narrated(built, new CliVerbosity(Quiet: true, Verbose: false, LogJson: true));
+
+        quiet.Select(static record => record.ToJsonString())
+            .ShouldBe(
+                [.. loud.Select(static record => record.ToJsonString())],
+                "--quiet may not reach the event stream.");
+
+        // Named rather than left to the equality above, so a future stream that emitted neither
+        // would not read as agreement.
+        quiet.Where(static record => Kind(record) == NdjsonLog.WarningEvent)
+            .Select(static record => record["code"]!.GetValue<string>())
+            .ShouldBe([ParseWarnings.CommentsPresent, ParseWarnings.ExternalLinksPresent]);
+        quiet.Count(static record => Kind(record) == NdjsonLog.FeatureEvent).ShouldBe(2);
+    }
+
+    [Fact]
+    public void A_spawned_run_under_both_flags_still_writes_the_whole_stream()
+    {
+        // The same ruling end to end, on the apphost: the flags arrive on one command line, the
+        // wrapper is chosen from argv, and the worker gets the stream it would have got without
+        // --quiet. Compared against the --log-json-only run of the same input rather than against a
+        // literal, so this row states the RELATION OPEN-14 (a) rules on.
+        using var scratch = new ScratchOutput("rendlio-narration", "this build writes no document.");
+        string[] args = ["sheets", "convert", NotAWorkbook, "-o", scratch.Path, "--log-json"];
+
+        BinaryRun loud = CliBinary.Spawn(args);
+        BinaryRun quiet = CliBinary.Spawn([.. args, "--quiet"]);
+
+        quiet.ExitCode.ShouldBe(loud.ExitCode);
+        quiet.StandardError.Where(static value => value > 0x7F).ShouldBeEmpty();
+
+        Kinds(quiet).ShouldBe(Kinds(loud), "--quiet truncated the stream --log-json promised.");
+    }
+
+    [Fact]
+    public void Summarize_picks_the_stream_it_is_handed_rather_than_a_flag_beside_it()
+    {
+        // CliDiagnostics.Summarize routes on the writer's TYPE, which is what makes the flag spent
+        // once. Asserted from both sides, because a router that always chose one of them would pass
+        // whichever half of the suite happened to use that stream.
+        CompatibilityReport built = HumanSummaryFixtures.TwoFindings()
+            .Build(HumanSummaryFixtures.Envelope());
+
+        using var human = new StringWriter();
+        CliDiagnostics.Summarize(human, built, new SummaryContext());
+        human.ToString().ShouldContain($"docs: {HumanSummary.DocsLink}", Case.Sensitive);
+
+        using var machine = new StringWriter();
+        using (var log = new NdjsonLog(machine))
+        {
+            CliDiagnostics.Summarize(log, built, new SummaryContext());
+        }
+
+        machine.ToString().ShouldNotContain(HumanSummary.DocsLink, Case.Sensitive);
+        Kind(Parse(machine.ToString())[^1]).ShouldBe(NdjsonLog.ResultEvent);
+    }
+
+    [Fact]
+    public void Disposing_twice_does_not_repeat_the_trailing_fragment()
+    {
+        // Dispose flushes a partial line, and RendlioCli disposes the wrapper with `using`. A second
+        // dispose that flushed again would put a duplicate message event on a stream a worker reads
+        // once — and TextWriter.Dispose() is public, so nothing prevents one.
+        using var buffer = new StringWriter();
+        var log = new NdjsonLog(buffer);
+        log.Write("a fragment with no newline");
+
+        log.Dispose();
+        string once = buffer.ToString();
+        log.Dispose();
+
+        buffer.ToString().ShouldBe(once);
+        Parse(once).Length.ShouldBe(1);
+    }
+
+    [Fact]
+    public void It_does_not_close_the_writer_it_wraps()
+    {
+        // The same promise AsciiWriter makes for the same reason: RendlioCli disposes it (CA2000)
+        // and the process's stderr has to survive that.
+        using var inner = new StringWriter();
+        using (var log = new NdjsonLog(inner))
+        {
+            log.Emit(new JsonObject { [NdjsonLog.EventKey] = "probe" });
+        }
+
+        inner.Write("still open\n");
+        inner.ToString().ShouldEndWith("still open\n");
+    }
+
+    [Fact]
+    public void Null_arguments_are_refused()
+    {
+        CompatibilityReport built = HumanSummaryFixtures.Builder().Build(HumanSummaryFixtures.Envelope());
+
+        using var buffer = new StringWriter();
+        using var log = new NdjsonLog(buffer);
+
+        Should.Throw<ArgumentNullException>(static () => new NdjsonLog(null!));
+        Should.Throw<ArgumentNullException>(() => log.Start(null!));
+        Should.Throw<ArgumentNullException>(() => log.Result(null!, null, null));
+        Should.Throw<ArgumentNullException>(() => log.Emit(null!));
+
+        Should.Throw<ArgumentNullException>(
+            () => CliDiagnostics.Summarize(null!, built, new SummaryContext()));
+        Should.Throw<ArgumentNullException>(
+            () => CliDiagnostics.Summarize(buffer, null!, new SummaryContext()));
+        Should.Throw<ArgumentNullException>(() => CliDiagnostics.Summarize(buffer, built, null!));
+    }
+
+    [Fact]
     public void Prose_written_without_a_trailing_newline_still_arrives_framed()
     {
         // The framing is the whole promise, and a partial line is the one way it could be broken:
@@ -421,6 +549,36 @@ public sealed class CliNarrationTests
 
         return Parse(buffer.ToString());
     }
+
+    /// <summary>
+    /// One report narrated onto an NDJSON stream through the router the commands use, under a
+    /// stated verbosity.
+    /// </summary>
+    /// <param name="report">The sealed report.</param>
+    /// <param name="verbosity">The three flags, as a command line carried them.</param>
+    /// <returns>The events.</returns>
+    /// <remarks>
+    /// Through <see cref="CliDiagnostics.Summarize"/> rather than straight at
+    /// <see cref="NdjsonLog.Result"/>, because the router is the one place a verbosity could reach
+    /// the stream: it is handed both, and the ruling under test is that it spends only one of them.
+    /// </remarks>
+    private static JsonObject[] Narrated(CompatibilityReport report, CliVerbosity verbosity)
+    {
+        using var buffer = new StringWriter();
+        using (var log = new NdjsonLog(buffer))
+        {
+            CliDiagnostics.Summarize(log, report, new SummaryContext { Verbosity = verbosity });
+        }
+
+        return Parse(buffer.ToString());
+    }
+
+    /// <summary>The kinds a spawned run's stderr carried, in order.</summary>
+    private static string[] Kinds(BinaryRun run) =>
+    [
+        .. Parse(Encoding.UTF8.GetString(run.StandardError).Replace("\r\n", "\n", StringComparison.Ordinal))
+            .Select(Kind),
+    ];
 
     /// <summary>
     /// What a refused run's stream looks like: the <c>start</c> the router emitted once the command
