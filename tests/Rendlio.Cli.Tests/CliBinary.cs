@@ -35,6 +35,13 @@ internal sealed record BinaryRun(int ExitCode, byte[] StandardOutput, byte[] Sta
 /// flag &gt; env &gt; default, and an in-process test cannot set a variable for one run without
 /// setting it for every test sharing the host.
 /// </para>
+/// <para>
+/// <strong>Every inherited <c>RENDLIO_*</c> variable is removed before the caller's own are
+/// applied</strong>, so these rows report on the CLI's contract and not on the shell that started
+/// the test host: a variable exported in a developer's shell must not change what a spawned
+/// conversion does. The conformance suite's <c>CliUnderTest</c> strips the same
+/// family for the same reason, in its own remarks.
+/// </para>
 /// </remarks>
 internal static class CliBinary
 {
@@ -44,6 +51,13 @@ internal static class CliBinary
     /// which spawn children from this same project.
     /// </summary>
     internal const int PatienceMilliseconds = 120_000;
+
+    /// <summary>
+    /// The environment namespace FS-00 §2 gives the engine, and the whole of what a spawned row
+    /// inherits and must not: one name means one thing in every Rendlio binary, so any variable
+    /// under this prefix is something the CLI under test may read.
+    /// </summary>
+    internal const string EngineVariablePrefix = "RENDLIO_";
 
     /// <summary>
     /// The muxer that launched this test host. Same resolution as
@@ -61,11 +75,19 @@ internal static class CliBinary
     /// <param name="workingDirectory">
     /// The child's working directory, or <see langword="null"/> for the repo root.
     /// </param>
+    /// <param name="inherited">
+    /// Variables to place in the child's environment <em>before</em> the <c>RENDLIO_*</c> scrub, as
+    /// if the shell that started this test host had exported them. Only
+    /// <see cref="SpawnedEnvironmentTests"/> passes one, because the scrub cannot be observed any
+    /// other way: the alternative is setting a variable in this process, which sets it for every
+    /// test sharing it.
+    /// </param>
     /// <returns>The run.</returns>
     internal static BinaryRun Spawn(
         IReadOnlyList<string> args,
         IReadOnlyDictionary<string, string?>? environment = null,
-        string? workingDirectory = null)
+        string? workingDirectory = null,
+        IReadOnlyDictionary<string, string>? inherited = null)
     {
         string binary = Binary();
         var startInfo = new ProcessStartInfo(binary)
@@ -94,6 +116,19 @@ internal static class CliBinary
         startInfo.Environment["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
         startInfo.Environment["DOTNET_SKIP_FIRST_TIME_EXPERIENCE"] = "1";
 
+        foreach ((string name, string value) in inherited ?? new Dictionary<string, string>())
+        {
+            startInfo.Environment[name] = value;
+        }
+
+        // The scrub, before the caller's own variables and after everything that stands in for an
+        // inherited one, so a row that sets a RENDLIO_* still wins and a row that does not gets the
+        // FS-15 §4 order with nothing of the developer's shell in it.
+        foreach (string name in InheritedEngineVariables(startInfo.Environment))
+        {
+            startInfo.Environment.Remove(name);
+        }
+
         foreach ((string name, string? value) in environment ?? new Dictionary<string, string?>())
         {
             if (value is null)
@@ -108,6 +143,22 @@ internal static class CliBinary
 
         return Drain(binary, args, Start(binary, startInfo));
     }
+
+    /// <summary>
+    /// Every <see cref="EngineVariablePrefix"/> name in a child's environment, as a list because
+    /// the caller removes them from the dictionary it was read from.
+    /// </summary>
+    /// <param name="environment">The child's environment, copied from this process's.</param>
+    /// <returns>The names to remove.</returns>
+    /// <remarks>
+    /// Case-insensitively, unlike <c>CliUnderTest</c>'s otherwise identical filter: an environment
+    /// block is case-insensitive on Windows, so a lower-case <c>rendlio_timeout</c> exported there
+    /// is the same variable the child reads. On Unix it is a different variable that no Rendlio
+    /// binary reads at all, and removing it from a child changes nothing.
+    /// </remarks>
+    private static List<string> InheritedEngineVariables(IDictionary<string, string?> environment) =>
+        [.. environment.Keys.Where(static name =>
+            name.StartsWith(EngineVariablePrefix, StringComparison.OrdinalIgnoreCase))];
 
     private static Process Start(string binary, ProcessStartInfo startInfo)
     {
