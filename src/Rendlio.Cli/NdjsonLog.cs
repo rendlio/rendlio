@@ -3,7 +3,6 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Rendlio.Report;
-using Rendlio.Text;
 
 namespace Rendlio.Cli;
 
@@ -34,10 +33,10 @@ namespace Rendlio.Cli;
 /// <para>
 /// <b>The event set is a documented fallback, not an FS contract.</b> §2's row names the consumer
 /// and stops; it states no schema, no event names and no fields. FS-10 <b>OPEN-13</b> carries the
-/// question and this shape is what ships meanwhile: four kinds — <c>start</c>, <c>feature</c>,
-/// <c>warning</c>, <c>result</c> — plus <c>message</c> for anything written as prose. Every field
-/// is a value the FS-09 report already carries under the report's own key spelling, so the stream
-/// says nothing the report does not (FS-09 §7) and a field added later is additive.
+/// question and this shape is what ships meanwhile: <b>five</b> kinds — <c>start</c>,
+/// <c>feature</c>, <c>warning</c>, <c>result</c>, and <c>message</c> for anything written as prose.
+/// Every field is a value the FS-09 report already carries under the report's own key spelling, so
+/// the stream says nothing the report does not (FS-09 §7) and a field added later is additive.
 /// </para>
 /// </remarks>
 internal sealed class NdjsonLog : TextWriter
@@ -142,8 +141,7 @@ internal sealed class NdjsonLog : TextWriter
                 feature["detail"] = detail;
             }
 
-            feature["locations"] = new JsonArray(
-                [.. entry.Locations.Select(location => JsonValue.Create(TextWarnings.DescribeLocation(location)))]);
+            feature["locations"] = new JsonArray([.. entry.Locations.Select(Located)]);
 
             Emit(feature);
         }
@@ -160,7 +158,7 @@ internal sealed class NdjsonLog : TextWriter
 
             if (warning.Location is { } location)
             {
-                record["location"] = TextWarnings.DescribeLocation(location);
+                record["location"] = Located(location);
             }
 
             Emit(record);
@@ -178,6 +176,12 @@ internal sealed class NdjsonLog : TextWriter
 
         // Both destinations are absent rather than null when there is none: FS-10 §6 drops the
         // clause it cannot fill, and a consumer testing for the key gets the same answer.
+        //
+        // `output` carries the `-o` token verbatim, so a `-o -` run emits "-" where the human
+        // headline prints HumanSummary.StandardOutput ("<stdout>"). The two narrations of one run
+        // differ here on purpose: `<stdout>` is a word chosen to read on a terminal, and a worker
+        // that has to correlate this event with the command line it built needs the token it
+        // passed. Recorded in FS-10 OPEN-13 so the pair is a stated difference, not a drift.
         if (outputPath is not null)
         {
             result["output"] = outputPath;
@@ -189,6 +193,47 @@ internal sealed class NdjsonLog : TextWriter
         }
 
         Emit(result);
+    }
+
+    /// <summary>
+    /// One FS-09 §2 location, as the report's own serializer writes it: an object whose null
+    /// components are omitted rather than written null.
+    /// </summary>
+    /// <param name="location">The location.</param>
+    /// <returns>The object.</returns>
+    /// <remarks>
+    /// <b>The object and not <c>TextWarnings.DescribeLocation</c>'s display string</b>, which is
+    /// what the FS-10 §6 human line beside it carries. Two reasons, and the first is a correctness
+    /// one: that rendering joins the non-null components with <c>!</c> and drops which component
+    /// each was, so <c>{sheet:"Summary", ref:"B7"}</c> and <c>{sheet:"Summary", objectId:"B7"}</c>
+    /// both become <c>"Summary!B7"</c> and a sheet legitimately named <c>Q1!Q2</c> re-parses to a
+    /// location that is not the one recorded. A human reading one screen is entitled to that
+    /// flattening; a parser is not. The second is FS-10 OPEN-13's own claim that every field here
+    /// is "a value the FS-09 report already carries under the report's own key spelling" — which
+    /// this is, key for key, omission for omission, and the display string was not. It is also the
+    /// one field a later ruling could not have made additive: widening a string to an object is a
+    /// type change, where adding a component to this object is not.
+    /// </remarks>
+    private static JsonObject Located(ReportLocation location)
+    {
+        var record = new JsonObject();
+
+        if (location.Sheet is { } sheet)
+        {
+            record["sheet"] = sheet;
+        }
+
+        if (location.Ref is { } reference)
+        {
+            record["ref"] = reference;
+        }
+
+        if (location.ObjectId is { } objectId)
+        {
+            record["objectId"] = objectId;
+        }
+
+        return record;
     }
 
     /// <inheritdoc/>

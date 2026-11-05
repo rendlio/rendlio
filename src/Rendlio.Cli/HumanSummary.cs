@@ -129,6 +129,17 @@ public static class HumanSummary
             diagnostics.WriteLine(Headline(report, context));
             WriteFeatures(diagnostics, report, context, FeatureStatus.Approximated, "approximated");
             WriteFeatures(diagnostics, report, context, FeatureStatus.Unsupported, "unsupported");
+
+            // The gaps first, then what was handled — and only for a diagnose, because FS-09 §3
+            // records `rendered` "only in diagnose mode" and a convert-mode report therefore
+            // carries none to print. The mode test is not merely an optimisation: it is what keeps
+            // the promise that a conversion prints no features-rendered line even if some later
+            // stage recorded one by mistake. FS-10 OPEN-14 (d) carries the rule §6 does not state.
+            if (report.Mode == ReportMode.Diagnose)
+            {
+                WriteFeatures(diagnostics, report, context, FeatureStatus.Rendered, "rendered");
+            }
+
             WriteFonts(diagnostics, report, context);
         }
 
@@ -176,16 +187,21 @@ public static class HumanSummary
         FeatureStatus status,
         string word)
     {
-        // `skipped` is deliberately absent: FS-09 §3 defines it as "intentionally outside
-        // conversion semantics (not a fidelity gap)", and §6's summary lists the gaps. `rendered`
-        // is absent for the same reason and a second one — FS-09 §3 records it in diagnose mode
-        // only, so a convert-mode report never carries one and printing them would make the two
-        // modes' summaries differ by more than their headline. Both are in the report, which is
-        // where a reader who wants everything looks.
+        // `skipped` is the one status no caller passes, and deliberately: FS-09 §3 defines it as
+        // "intentionally outside conversion semantics (not a fidelity gap)", so it is neither a gap
+        // §6 lists nor something the file was found to contain and handle. It is in the report,
+        // which is where a reader who wants everything looks.
         FeatureEntry[] entries = [.. report.Features.Where(entry => entry.Status == status)];
-        string marker = status == FeatureStatus.Approximated
-            ? context.Glyphs.Approximated
-            : context.Glyphs.Unsupported;
+
+        // Throws rather than falling through, because the marker for a status is the whole of what
+        // distinguishes these lines and a silent default would give `skipped` one of the others'.
+        string marker = status switch
+        {
+            FeatureStatus.Approximated => context.Glyphs.Approximated,
+            FeatureStatus.Unsupported => context.Glyphs.Unsupported,
+            FeatureStatus.Rendered => context.Glyphs.Rendered,
+            _ => throw new ArgumentOutOfRangeException(nameof(status), status, null),
+        };
 
         foreach (FeatureEntry entry in Shown(entries, context))
         {
@@ -230,18 +246,37 @@ public static class HumanSummary
         CompatibilityReport report,
         SummaryContext context)
     {
-        ReportWarning[] warnings = context.Verbosity.Quiet
-            ? [.. report.Warnings.Where(static warning => warning.Severity == WarningSeverity.Error)]
-            : [.. report.Warnings];
-
-        foreach (ReportWarning warning in Shown(warnings, context))
+        if (context.Verbosity.Quiet)
         {
-            diagnostics.WriteLine(
-                $"  {context.Glyphs.Attention} {warning.Code} {Where(warning.Location)}{warning.Message}");
+            // Uncapped, and that is what keeps "errors only plus the verdict" literally true: the
+            // cap's tail line ("+ N more …") is not itself an error, so a capped quiet run would
+            // print one line past the promise — and it would do it by silently dropping errors,
+            // which are the one thing --quiet was asked to keep. There is no cap to relieve here
+            // either: a run with more than MaxRows error-severity warnings has already failed, and
+            // its errors are the whole of what a script wants logged.
+            foreach (ReportWarning fatal in report.Warnings.Where(
+                static warning => warning.Severity == WarningSeverity.Error))
+            {
+                WriteWarning(diagnostics, context, fatal);
+            }
+
+            return;
         }
 
-        WriteTail(diagnostics, Dropped(warnings, context), "warning(s)");
+        foreach (ReportWarning warning in Shown(report.Warnings, context))
+        {
+            WriteWarning(diagnostics, context, warning);
+        }
+
+        WriteTail(diagnostics, Dropped(report.Warnings, context), "warning(s)");
     }
+
+    private static void WriteWarning(
+        TextWriter diagnostics,
+        SummaryContext context,
+        ReportWarning warning) =>
+        diagnostics.WriteLine(
+            $"  {context.Glyphs.Attention} {warning.Code} {Where(warning.Location)}{warning.Message}");
 
     /// <summary>§6's last line: the verdict, the report file, and where the codes are documented.</summary>
     private static void WriteExit(

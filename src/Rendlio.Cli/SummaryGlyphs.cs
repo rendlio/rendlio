@@ -39,6 +39,7 @@ public sealed record SummaryGlyphs
         string unsupported,
         string attention,
         string separator,
+        string rendered,
         bool isUnicode)
     {
         Arrow = arrow;
@@ -46,6 +47,7 @@ public sealed record SummaryGlyphs
         Unsupported = unsupported;
         Attention = attention;
         Separator = separator;
+        Rendered = rendered;
         IsUnicode = isUnicode;
     }
 
@@ -56,6 +58,7 @@ public sealed record SummaryGlyphs
         unsupported: "✘",    // ✘
         attention: "⚠",      // ⚠
         separator: "·",      // ·
+        rendered: "✓",       // ✓ — not one of §6's five; see the property
         isUnicode: true);
 
     /// <summary>
@@ -77,6 +80,7 @@ public sealed record SummaryGlyphs
         unsupported: "x",
         attention: "!",
         separator: "|",
+        rendered: "ok",
         isUnicode: false);
 
     /// <summary>§6's <c>→</c>: what a conversion produced, and a font substitution's replacement.</summary>
@@ -93,6 +97,20 @@ public sealed record SummaryGlyphs
 
     /// <summary>§6's <c>·</c>: the separator of the last line's three clauses.</summary>
     public string Separator { get; }
+
+    /// <summary>
+    /// A <c>rendered</c> entry, which a <c>diagnose</c> lists and a <c>convert</c> never can
+    /// (FS-09 §3).
+    /// </summary>
+    /// <remarks>
+    /// <b>The one glyph here that FS-10 §6 does not print</b>, and deliberately so: §6's example
+    /// block is a conversion's and enumerates three line kinds, none of them this one, while
+    /// stating no rule for a diagnose at all. FS-10 <b>OPEN-14</b> (d) carries that gap and records
+    /// this as the documented fallback. The readings follow <see cref="AsciiWriter"/>'s existing
+    /// entry for <c>✓</c> — <c>ok</c> — for the reason <see cref="Ascii"/> gives, so a line that
+    /// reaches the fold and a line rendered in the ASCII form still read identically.
+    /// </remarks>
+    public string Rendered { get; }
 
     /// <summary>
     /// Whether this is §6's own form. False for the fallback, which is also the answer to "may the
@@ -124,6 +142,9 @@ public sealed record SummaryGlyphs
             return Ascii;
         }
 
+        // Every glyph the Unicode form can emit, not only §6's five: `Rendered` reaches a diagnose's
+        // stderr exactly as the others do, so a console that cannot carry it has not earned this
+        // form either.
         foreach (string glyph in new[]
         {
             Unicode.Arrow,
@@ -131,6 +152,7 @@ public sealed record SummaryGlyphs
             Unicode.Unsupported,
             Unicode.Attention,
             Unicode.Separator,
+            Unicode.Rendered,
         })
         {
             if (!RoundTrips(encoding, glyph))

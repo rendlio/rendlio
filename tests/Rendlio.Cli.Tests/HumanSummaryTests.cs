@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text.Json.Nodes;
 using Rendlio.Ooxml;
 using Rendlio.Report;
 using Rendlio.Text;
@@ -26,9 +25,6 @@ namespace Rendlio.Cli.Tests;
 /// </remarks>
 public sealed class HumanSummaryTests
 {
-    private const string Sha256 =
-        "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08";
-
     /// <summary>
     /// Eleven registered ids — one more than the cap, so exactly one finding has to be dropped.
     /// </summary>
@@ -175,10 +171,12 @@ public sealed class HumanSummaryTests
     }
 
     [Fact]
-    public void Every_glyph_the_Unicode_form_uses_is_one_FS10_section_6_prints()
+    public void Every_glyph_FS10_section_6_prints_is_one_the_Unicode_form_carries()
     {
-        // The five are §6's, so they are read off §6 rather than trusted to this file's typing —
-        // and a glyph the FS drops reds here rather than surviving as a character nobody chose.
+        // These five are §6's own, so they are read off §6 rather than trusted to this file's
+        // typing — and a glyph the FS drops reds here rather than surviving as a character nobody
+        // chose. The form carries a sixth, `Rendered`, which §6 does NOT print; that direction is
+        // asserted by The_rendered_marker_is_the_one_glyph_section_6_does_not_print.
         string section = CliTestPaths.Fs10Section(6);
 
         foreach (string glyph in new[]
@@ -236,31 +234,54 @@ public sealed class HumanSummaryTests
     }
 
     [Fact]
-    public void Rendered_and_skipped_entries_are_not_listed_because_section_6_lists_gaps()
+    public void A_skipped_entry_is_never_listed_because_section_3_says_it_is_not_a_gap()
     {
-        // A diagnose report carries `rendered` entries (FS-09 §3) and defines `skipped` as
-        // "intentionally outside conversion semantics (not a fidelity gap)" in the same section.
-        // §6 summarises the gaps, so neither reaches stderr — both are in the report beside it.
-        ReportBuilder report = Builder();
-        report.Add(
-            Features.F_PARSE_Workbook,
-            FeatureStatus.Rendered,
-            ReportLocation.ForObject(null, "xl/workbook.xml"));
-        report.Add(
-            Features.F_PARSE_Macros,
-            FeatureStatus.Skipped,
-            ReportLocation.ForSheet("Macro4"),
-            "Macro sheets are not part of a conversion.");
-
-        CompatibilityReport built = report.Build(Envelope());
+        // FS-09 §3 defines `skipped` as "intentionally outside conversion semantics (not a fidelity
+        // gap)", so it is neither one of §6's gaps nor something the file was found to contain and
+        // handle. It is in the report beside the summary, which is where everything is.
+        CompatibilityReport built = Statuses().Build(Envelope());
 
         foreach (SummaryContext context in new[] { new SummaryContext(), Verbose })
         {
-            string summary = Summarize(built, context);
-
-            summary.ShouldNotContain(Features.F_PARSE_Workbook, Case.Sensitive);
-            summary.ShouldNotContain("Macro sheets", Case.Sensitive);
+            Summarize(built, context).ShouldNotContain("Macro sheets", Case.Sensitive);
         }
+    }
+
+    [Fact]
+    public void A_diagnose_lists_its_rendered_entries_and_a_conversion_lists_none()
+    {
+        // FS-09 §3 records `rendered` "only in diagnose mode", and §3/ENG-12 make `diagnose`'s whole
+        // purpose "what is in this file and how would it render" — so the mode that can carry them
+        // is the mode that prints them. FS-10 §6 illustrates a conversion and states no diagnose
+        // rule at all; OPEN-14 (d) carries the gap and this is the reading it records.
+        string diagnose = Summarize(Statuses().Build(Envelope(ReportMode.Diagnose)));
+
+        diagnose.ShouldContain(
+            $"  ok 1 rendered: {Features.F_PARSE_Workbook}",
+            Case.Sensitive,
+            "a diagnose that lists only gaps answers half the question it was asked.");
+
+        // The convert side is enforced by the mode and not by the report happening to carry none,
+        // so §6's "no features-rendered line in convert mode" holds even against a stage that
+        // recorded one in error — which is exactly what this report is.
+        string convert = Summarize(
+            Statuses().Build(Envelope(ReportMode.Convert, pageCount: 1)),
+            new SummaryContext { OutputPath = "out.pdf" });
+
+        convert.ShouldNotContain(Features.F_PARSE_Workbook, Case.Sensitive);
+        convert.ShouldNotContain(" rendered:", Case.Sensitive);
+    }
+
+    [Fact]
+    public void The_rendered_marker_is_the_one_glyph_section_6_does_not_print()
+    {
+        // Stated so the extension stays visible: §6 enumerates three line kinds and none is this
+        // one, so `✓` is this repo's addition under OPEN-14 (d) rather than something read off the
+        // FS — and the assertion above would otherwise quietly imply §6 had asked for it.
+        CliTestPaths.Fs10Section(6).ShouldNotContain(SummaryGlyphs.Unicode.Rendered, Case.Sensitive);
+
+        Summarize(Statuses().Build(Envelope()), new SummaryContext { Glyphs = SummaryGlyphs.Unicode })
+            .ShouldContain($"  ✓ 1 rendered: {Features.F_PARSE_Workbook}", Case.Sensitive);
     }
 
     [Fact]
@@ -483,24 +504,13 @@ public sealed class HumanSummaryTests
 
     private static CliVerbosity Quiet { get; } = new(Quiet: true, Verbose: false, LogJson: false);
 
-    private static ReportBuilder Builder() => new(ParseWarnings.Messages);
+    private static ReportBuilder Builder() => HumanSummaryFixtures.Builder();
 
     /// <summary>One approximated finding and one unsupported one, both located and detailed.</summary>
-    private static ReportBuilder TwoFindings()
-    {
-        ReportBuilder report = Builder();
-        report.Add(
-            Features.F_PARSE_MergedCells,
-            FeatureStatus.Approximated,
-            ReportLocation.ForCell("Alpha", "A1"),
-            "Overlapping ranges dropped. The rest render.");
-        report.Add(
-            Features.F_LAY_Chartsheet,
-            FeatureStatus.Unsupported,
-            ReportLocation.ForSheet("Chart"),
-            "Chart sheets are not rendered at M1.");
-        return report;
-    }
+    private static ReportBuilder TwoFindings() => HumanSummaryFixtures.TwoFindings();
+
+    /// <summary>One entry of each of FS-09 §3's four statuses.</summary>
+    private static ReportBuilder Statuses() => HumanSummaryFixtures.EveryStatus();
 
     /// <summary>One entry whose detail runs past its first sentence.</summary>
     private static ReportBuilder LongDetail()
@@ -544,14 +554,8 @@ public sealed class HumanSummaryTests
     private static ReportEnvelope Envelope(
         ReportMode mode = ReportMode.Diagnose,
         int pageCount = 0,
-        string? fileName = "invoice.xlsx") => new(
-        new EngineInfo("0.3.1", "2026-10-02"),
-        new InputInfo(Sha256, 183422, fileName),
-        new JsonObject(),
-        mode,
-        pageCount,
-        FormulaReport.None,
-        new Timings(262, 0, 0, 262));
+        string? fileName = "invoice.xlsx") =>
+        HumanSummaryFixtures.Envelope(mode, pageCount, fileName);
 
     private static string Summarize(CompatibilityReport report, SummaryContext? context = null)
     {
