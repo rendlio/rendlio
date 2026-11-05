@@ -605,12 +605,16 @@ public sealed class Fs04FixtureWiringTests
 
         // The same shape every replay: two fronts append "the next number" to the table, both
         // raise this count to it, and git merges the two edits with no conflict at all — leaving
-        // the merged table one row longer than the count asserts. It happened first against a
-        // table of 24, and again here: the colour-scale front of §5.8 and this one both wrote a
-        // row 30 and both raised this count to 30, over a table of 31. That is the failure this
-        // assertion exists for, caught at the replay rather than in review — and it is why the
-        // count is stated here and the rows themselves are found by their own text everywhere
-        // else in this class.
+        // the merged table one row longer than the count asserts. That is the failure this
+        // assertion exists for, caught at the replay rather than in review, and it is why the
+        // count is stated here while the rows themselves are found by their own text everywhere
+        // else in this class. Re-measure the count off the table when a replay moves it —
+        // incrementing it is the mistake it catches.
+        //
+        // Which fronts collided, and at which number, is deliberately not written down. This
+        // front's row has taken a new id at nearly every base it has been replayed onto, so a
+        // comment naming one episode sends the next reader to a collision that is no longer the
+        // current one — and being prose, it would go stale with the whole suite still green.
         ids.Length.ShouldBe(32);
     }
 
