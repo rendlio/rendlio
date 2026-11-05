@@ -68,11 +68,20 @@ public sealed class CellIsMixedTypesFixtureTests
     [Fact]
     public void A_blank_cell_coerces_by_the_operands_class()
     {
-        // §5.1: "Blank cell: coerces to Number 0 when b is Number; to "" when b is Text; to FALSE
-        // when b is Boolean". A1 is the only cell here whose class depends on what it is being
-        // compared with, and it is the only one that matches the lessThan of all three classes:
-        // 0 < 1, "" < "1" and FALSE < TRUE. It is also inside the numeric `between` 0…2, because
-        // it coerces to 0 for that operand too.
+        // Re-derived, and unchanged: §5.1's blank row is not what Open 1 amended. "Blank cell:
+        // coerces to Number 0 when b is Number; to "" when b is Text; to FALSE when b is Boolean",
+        // so A1 matches the lessThan of all three blocks — 0 < 1, "" < "1" and FALSE < TRUE — and
+        // is inside the numeric `between` 0…2 because it coerces to 0 for that operand too.
+        //
+        // What the amendment cost this cell is its ISOLATION, not its answer. Under the fallback
+        // A1 was the only cell matching three lessThans; under the ranking A3, the number 0, now
+        // matches the same seven priorities, because ranking below Text and Boolean produces the
+        // same two lessThans the coercion did. Nothing in this matrix separates a blank cell from a
+        // Number 0 any more — it would take an `equal ""` or an `equal FALSE` rule, which are the
+        // operands the coercion answers differently, and this fixture states neither. The rule
+        // itself stays pinned in isolation by CfCellIsTests.A_blank_cell_coerces_by_the_operands_class,
+        // which compares against exactly those. Re-cutting the fixture to carry one of them is
+        // filed separately — it moves the committed bytes and so owes a fresh Excel verdict.
         Run().MatchedPriorities("A1").ShouldBe(
         [
             Number + NotEqual,
@@ -86,30 +95,70 @@ public sealed class CellIsMixedTypesFixtureTests
     }
 
     [Theory]
-    [InlineData("A2", "the number 1", new[] { Number + Equal, Text + NotEqual, Boolean + NotEqual, Between })]
+    [InlineData(
+        "A2",
+        "the number 1",
+        new[] { Number + Equal, Text + NotEqual, Text + LessThan, Boolean + NotEqual, Boolean + LessThan, Between })]
     [InlineData(
         "A3",
         "the number 0",
-        new[] { Number + NotEqual, Number + LessThan, Text + NotEqual, Boolean + NotEqual, Between })]
-    [InlineData("A4", "the text \"1\"", new[] { Number + NotEqual, Text + Equal, Boolean + NotEqual, NotBetween })]
+        new[]
+        {
+            Number + NotEqual, Number + LessThan, Text + NotEqual, Text + LessThan,
+            Boolean + NotEqual, Boolean + LessThan, Between,
+        })]
+    [InlineData(
+        "A4",
+        "the text \"1\"",
+        new[]
+        {
+            Number + NotEqual, Number + GreaterThan, Text + Equal,
+            Boolean + NotEqual, Boolean + LessThan, NotBetween,
+        })]
     [InlineData(
         "A5",
         "the empty string",
-        new[] { Number + NotEqual, Text + NotEqual, Text + LessThan, Boolean + NotEqual, NotBetween })]
-    [InlineData("A6", "TRUE", new[] { Number + NotEqual, Text + NotEqual, Boolean + Equal, NotBetween })]
+        new[]
+        {
+            Number + NotEqual, Number + GreaterThan, Text + NotEqual, Text + LessThan,
+            Boolean + NotEqual, Boolean + LessThan, NotBetween,
+        })]
+    [InlineData(
+        "A6",
+        "TRUE",
+        new[]
+        {
+            Number + NotEqual, Number + GreaterThan, Text + NotEqual,
+            Text + GreaterThan, Boolean + Equal, NotBetween,
+        })]
     [InlineData(
         "A7",
         "FALSE",
-        new[] { Number + NotEqual, Text + NotEqual, Boolean + NotEqual, Boolean + LessThan, NotBetween })]
-    public void Each_value_class_answers_its_own_class_and_takes_the_mixed_row_for_the_others(
+        new[]
+        {
+            Number + NotEqual, Number + GreaterThan, Text + NotEqual, Text + GreaterThan,
+            Boolean + NotEqual, Boolean + LessThan, NotBetween,
+        })]
+    public void Each_value_class_answers_its_own_class_and_ranks_against_the_others(
         string reference,
         string held,
         int[] matched)
     {
-        // §5.1: "Mixed classes after coercion (e.g. Number vs Text): equal→false, notEqual→true,
-        // all ordering operators→false; between→false, notBetween→true". Every cell but A1 keeps
-        // its own class, so exactly one of the three blocks answers it properly and the other two
-        // contribute their notEqual and nothing else.
+        // Re-derived against §5.1 as amended: "equal→false, notEqual→true — equality is
+        // class-strict. The ordering operators are not: they rank the classes,
+        // Number < Text < Boolean … and a mixed comparison returns that ranking rather than false"
+        // (measured, Open 1 resolved). Every cell but A1 keeps its own class, so exactly one of the
+        // three blocks answers it in its own class — and the other two now contribute an ORDERING
+        // operator as well as their notEqual, whichever of lessThan / greaterThan the ranking makes
+        // true. Which one it is says where the cell's class sits: A2 and A3 rank below both the
+        // Text and the Boolean operand and take both lessThans, A4 and A5 sit between them and take
+        // the Number greaterThan with the Boolean lessThan, and A6 and A7 outrank both and take
+        // both greaterThans.
+        //
+        // `between`/`notBetween` are unchanged here and the reason moved: 31's operands are the
+        // Numbers 0 and 2, so a Text or Boolean cell clears the lower leg by outranking it and
+        // fails the upper leg for the same reason — one leg each way rather than both false. The
+        // conjunction is still false, so A4…A7 still take 32 and not 31.
         Run().MatchedPriorities(reference).ShouldBe(matched, customMessage: $"{reference} holds {held}");
     }
 

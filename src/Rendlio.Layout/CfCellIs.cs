@@ -7,9 +7,13 @@ namespace Rendlio.Layout;
 /// coercions.
 /// </summary>
 /// <remarks>
-/// Blank and Error are not members. §5.1 coerces a blank cell *into* one of these three by the
+/// <para>Blank and Error are not members. §5.1 coerces a blank cell *into* one of these three by the
 /// operand's class and refuses an error cell outright, so by the time two values reach
-/// <see cref="CfCellIs"/>'s comparison they are one of these or the rule has already stopped.
+/// <see cref="CfCellIs"/>'s comparison they are one of these or the rule has already stopped.</para>
+/// <para>The three are also <em>ordered</em> against one another — §5.1 ranks them
+/// <c>Number &lt; Text &lt; Boolean</c> for a comparison across classes — but that order is stated
+/// by <c>CfCellIs.Rank</c> rather than carried by this enum's declaration order, so that a member
+/// added or moved here for any other reason cannot silently move a measured rule.</para>
 /// </remarks>
 internal enum CfCompareClass
 {
@@ -255,12 +259,26 @@ internal static class CfCellIs
             return false;
         }
 
-        // §5.1: "between: matches when a ≥ op1 AND a ≤ op2 (no operand swap — see Open 2)". Two
-        // legs, each its own cmp(a, b), so each coerces a blank cell by *its* operand's class and
-        // each answers the mixed-class row on its own — which is also what produces the table's
-        // between→false / notBetween→true for a mixed pair, with no separate case.
-        bool between = Compare(CfOperator.GreaterThanOrEqual, Coerce(value, first.Class), first)
-            && Compare(CfOperator.LessThanOrEqual, Coerce(value, second.Class), second);
+        // §5.1: "between: matches when a ≥ min(op1, op2) AND a ≤ max(op1, op2) — Excel normalises
+        // a reversed pair, so `between 5, 1` is `between 1, 5` … `notBetween` is its negation and
+        // normalises the same way" (measured, Open 2 resolved). The min/max is Compare's own
+        // ordering rather than a second one, so "where the two operands are of different classes,
+        // min/max are taken under the same ranking as the bullet above" needs nothing stated here
+        // — whichever bound ranks lower is the lower one.
+        //
+        // A non-finite bound is left where it was written, and does not need moving: IEEE-754
+        // leaves NaN unordered, so `first > second` is false and the pair stands — and both legs
+        // are false against a NaN bound in either arrangement, which makes `between` false and
+        // `notBetween` true whichever end it sits at.
+        (CfComparand lower, CfComparand upper) = Compare(CfOperator.GreaterThan, first, second)
+            ? (second, first)
+            : (first, second);
+
+        // Each leg is then its own cmp(a, b), so each coerces a blank cell by *its* bound's class
+        // and each answers the mixed-class row on its own — which is what makes `between "a" AND 5`
+        // over a blank cell answerable at all.
+        bool between = Compare(CfOperator.GreaterThanOrEqual, Coerce(value, lower.Class), lower)
+            && Compare(CfOperator.LessThanOrEqual, Coerce(value, upper.Class), upper);
 
         return op == CfOperator.Between ? between : !between;
     }
@@ -329,11 +347,20 @@ internal static class CfCellIs
     {
         if (left.Class != right.Class)
         {
-            // §5.1: "Mixed classes after coercion: equal→false, notEqual→true, all ordering
-            // operators→false". between/notBetween do not reach this — Matches decomposes them
-            // into two ordering legs, and the section's between→false / notBetween→true is what
-            // those two legs already produce.
-            return op == CfOperator.NotEqual;
+            // §5.1: "Mixed classes after coercion (e.g. Number vs Text): equal→false,
+            // notEqual→true — equality is class-strict. The ordering operators are not: they rank
+            // the classes, Number < Text < Boolean … and a mixed comparison returns that ranking
+            // rather than false" (measured, Open 1 resolved).
+            //
+            // Comparing the two ranks answers all six operators at once, equality included: the
+            // ranks differ exactly when the classes do, so `equal` comes back false and `notEqual`
+            // true out of the same expression that orders the rest. A separate class-strict branch
+            // ahead of it would say the same thing twice and could drift.
+            //
+            // between/notBetween do not reach this — Matches decomposes them into two ordering
+            // legs, which is how §5.1's "built from the two ordering comparisons and inherit it"
+            // is satisfied with no case of their own.
+            return Numbers(op, Rank(left.Class), Rank(right.Class));
         }
 
         return left.Class switch
@@ -345,6 +372,22 @@ internal static class CfCellIs
             _ => Numbers(op, left.Number, right.Number),
         };
     }
+
+    /// <summary>
+    /// §5.1's rank of a class for a comparison across classes: <c>Number &lt; Text &lt; Boolean</c>.
+    /// </summary>
+    /// <remarks>
+    /// Written out rather than read off <see cref="CfCompareClass"/>'s declaration order. The order
+    /// is a measured fact — Open 1, resolved against Excel 16.0.20326.20100, evidence
+    /// <c>docs/internal/oracle-probes/FS-04-open-1-8.md</c> §3 — and a member added or moved in that
+    /// enum for an unrelated reason must not be able to change it without touching this line.
+    /// </remarks>
+    private static int Rank(CfCompareClass valueClass) => valueClass switch
+    {
+        CfCompareClass.Number => 0,
+        CfCompareClass.Text => 1,
+        _ => 2,
+    };
 
     /// <summary>§5.1: "Number vs Number: IEEE-754 comparison, no epsilon".</summary>
     /// <remarks>

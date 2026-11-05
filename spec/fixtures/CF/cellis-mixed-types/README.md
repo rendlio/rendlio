@@ -6,8 +6,10 @@ FS-04 §5.1's **mixed-class row and its blank coercions**, as one matrix:
 
 > *Blank cell: coerces to Number 0 when b is Number; to "" when b is Text; to FALSE when b is
 > Boolean. Error in cell: never matches (all operators false). Mixed classes after coercion (e.g.
-> Number vs Text): `equal`→false, `notEqual`→true, all ordering operators→false; `between`→false,
-> `notBetween`→true.*
+> Number vs Text): `equal`→false, `notEqual`→true — equality is class-strict. The **ordering**
+> operators are not: they rank the classes, `Number < Text < Boolean` … and a mixed comparison
+> returns that ranking rather than false. `between`/`notBetween` are built from the two ordering
+> comparisons and inherit it.*
 
 One column holding every value class the section distinguishes, and fourteen rules over it. None
 carries `stopIfTrue`, so a cell's matched priorities are its whole row of the matrix — and a matched
@@ -35,10 +37,21 @@ The three operands are chosen so that **every pair of them is a mixed comparison
 comparing by display text would call equal**: `1`, `"1"` and `TRUE` all read as themselves and none
 of the three is the other.
 
-**`A1` is the fixture's subject.** It is the only cell whose class depends on what it is being
-compared with, and the only one that matches the `lessThan` of all three classes at once —
-`0 < 1`, `"" < "1"` and `FALSE < TRUE`. It is also inside the numeric `between 0…2`, because it
-coerces to `0` for that operand too.
+**`A1` is the fixture's subject**, and it is the one thing this matrix no longer isolates. It is
+still the only cell whose class depends on what it is being compared with, and it still matches the
+`lessThan` of all three blocks — `0 < 1`, `"" < "1"` and `FALSE < TRUE` — and sits inside the
+numeric `between 0…2` because it coerces to `0` for that operand too. But under §5.1 as amended
+(Open 1 resolved), `A3`, the number `0`, matches **exactly the same seven priorities**: ranking below
+every Text and every Boolean gives it the same two `lessThan`s the coercion gives `A1`. Nothing in
+these fourteen rules separates a blank cell from a `0` any more.
+
+Separating them again takes an operand the coercion answers differently from the ranking: `equal ""`
+(blank → `""` matches, a `0` cell is mixed and `equal` is class-strict, so it does not) or
+`equal FALSE` (same shape). This fixture states neither — its Text operand is `"1"` and its Boolean
+operand is `TRUE` — and adding one moves the committed bytes, so it owes a fresh Excel verdict and
+is filed separately rather than done here. Until it lands, §5.1's blank row is pinned in isolation
+only by `CfCellIsTests.A_blank_cell_coerces_by_the_operands_class`, which compares against exactly
+those two operands.
 
 **`A8` must match nothing at all**, the three `notEqual`s and the `notBetween` included. Every
 other cell here matches at least two of them, so a matcher that reached the mixed-class row before
@@ -53,8 +66,11 @@ different things, and a parse that folded the empty inline string into `Blank` w
 two rows of it identical.
 
 `between`/`notBetween` reach the mixed row through their two legs rather than through a branch of
-their own: §5.1 makes each leg its own `cmp(a, b)`, an ordering leg is false on a mixed pair, and
-`notBetween` is the exact negation of the conjunction. That is why `A4`…`A7` match 32 and not 31.
+their own: §5.1 makes each leg its own `cmp(a, b)` and says the pair is "built from the two ordering
+comparisons and inherit[s]" the ranking, and `notBetween` is the negation of the conjunction. That
+is still why `A4`…`A7` match 32 and not 31, though the reason inside it moved — priority 31's
+operands are the Numbers `0` and `2`, so a Text or Boolean cell now **clears** the lower leg by
+outranking it and fails the upper leg for the same reason, rather than failing both.
 
 ## Provenance
 
@@ -72,8 +88,11 @@ supplies, and `#DIV/0!` is one of the seven cached `t="e"` literals this Excel l
 
 - The fourteen rules come back in priority order with the operand classes above.
 - `A1` matches `[2, 3, 12, 13, 22, 23, 31]` — the blank-coercion row.
-- `A2`…`A7` each match their own class's operators plus the other two classes' `notEqual`, and the
-  four non-numeric ones take `notBetween` (32) rather than `between` (31).
+- `A2`…`A7` each match their own class's operators, plus the other two classes' `notEqual` **and
+  the ordering operator the ranking makes true** — `lessThan` where the cell's class ranks below
+  the operand's, `greaterThan` where it ranks above. The four non-numeric ones take `notBetween`
+  (32) rather than `between` (31).
+- `A3` therefore matches `[2, 3, 12, 13, 22, 23, 31]` as well, which is `A1`'s row exactly.
 - `A8` matches nothing.
 - Nothing is reported: no warning, and no `F-CF-cellis` / `F-CF-cellis-expr` occurrence.
 
