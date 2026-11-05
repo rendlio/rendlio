@@ -113,6 +113,38 @@ public sealed class SpawnedEnvironmentTests
             + "own variable was removed along with the inherited one.");
     }
 
+    [Fact]
+    public void A_lower_cased_engine_variable_goes_with_the_family()
+    {
+        // The scrub matches case-insensitively where CliUnderTest's otherwise identical filter
+        // matches Ordinal, and this is the row that answers for the difference. A Windows
+        // environment block is case-insensitive, so a lower-cased name exported there IS the
+        // variable the child reads; on Unix it is a different name no Rendlio binary reads. Which
+        // of the two this box is, is not assumed — it is measured, by handing the child the
+        // lower-cased name the ordinary way and seeing whether it answers to it.
+        string lowerCased = LicenseProbe.EnvironmentVariable.ToLowerInvariant();
+
+        BinaryRun named = CliBinary.Spawn(Invocation, Requested(lowerCased, MissingLicence));
+        bool readByThisPlatform = named.Diagnostics.Contains("[W9002]", StringComparison.Ordinal);
+
+        BinaryRun exported = CliBinary.Spawn(Invocation, inherited: Exported(lowerCased, MissingLicence));
+
+        exported.Diagnostics.ShouldBe(
+            CleanRun.Value.Diagnostics,
+            readByThisPlatform
+                ? $"the child answered to '{lowerCased}' when this row handed it over, so on this "
+                  + $"platform it is '{LicenseProbe.EnvironmentVariable}' and an inherited one has "
+                  + "to leave with the rest of the family. A case-sensitive prefix filter matches "
+                  + "the upper-cased spelling only and leaves this one in the child."
+                : $"'{lowerCased}' is a name this platform's binary does not read, so nothing done "
+                  + "with it may change what this row sees — and the scrub removing it anyway is "
+                  + "what keeps the two platforms answering alike.");
+
+        exported.ExitCode.ShouldBe(
+            CleanRun.Value.ExitCode,
+            $"'{lowerCased}' exported changed the exit code, which is what a pipeline reads.");
+    }
+
     /// <summary>A one-variable environment for a row that names its own value.</summary>
     /// <param name="variable">The name.</param>
     /// <param name="value">The value.</param>
