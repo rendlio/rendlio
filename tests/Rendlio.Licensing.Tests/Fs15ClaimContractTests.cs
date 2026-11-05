@@ -316,7 +316,7 @@ public sealed class Fs15ClaimContractTests
         Assert.True(start >= 0, $"The example payload has no `{claim}` claim.");
 
         string rest = json[(start + needle.Length)..];
-        return rest[..rest.IndexOf('\n')].Trim().Trim(',').Trim('"');
+        return rest[..rest.IndexOf('\n', StringComparison.Ordinal)].Trim().Trim(',').Trim('"');
     }
 
     /// <summary>The contents of the first fenced <c>json</c> block in a section.</summary>
