@@ -54,6 +54,20 @@ public sealed class Fs04ProbeEvidenceTests
 
     private const string Fs13 = "docs/FS/FS-13-corpus-oracle-harness.md";
 
+    /// <summary>
+    /// The rig's registration record and runbook — the document whose state is the entire premise of
+    /// <see cref="QueuedRecord"/>. Read here, and not only cited, because a refusal is only good
+    /// while the thing it refuses on is still true.
+    /// </summary>
+    private const string Runbook = "docs/ops/oracle-rig.md";
+
+    /// <summary>
+    /// <see cref="Runbook"/>'s status line, which <see cref="QueuedRecord"/> §1 quotes as its first
+    /// source. One string for both readings, so the quote cannot drift from the original.
+    /// </summary>
+    private const string NotCommissioned =
+        "**Status: not commissioned.** No rig has been registered.";
+
     /// <summary>The value a late-bound PowerShell call passes for a parameter it leaves alone.</summary>
     private const string Missing = "[Type]::Missing";
 
@@ -472,6 +486,89 @@ public sealed class Fs04ProbeEvidenceTests
     }
 
     [Fact]
+    public void The_refusal_still_rests_on_a_rig_that_is_not_commissioned()
+    {
+        // The one drift on this front that every assertion above is blind to, by construction. They
+        // hold the three rows to SAYING they are queued and to citing the refusal; not one of them
+        // asks whether the refusal is still WARRANTED. Its whole premise is a fact about another
+        // document — FS-13 §2.1's rig has never been commissioned — and the event this front's
+        // dependency edge was drawn for is precisely that fact changing. On the day it does, the
+        // rows still read "refused, 2026-11-02", this class is still green, and the next contributor reads
+        // a dated refusal as a standing one. That is the "sit forever" the queue exists to prevent,
+        // arriving through the record written to prevent it.
+        Doc(Runbook).ShouldContain(
+            NotCommissioned,
+            Case.Sensitive,
+            $"{Runbook} no longer carries its uncommissioned banner, so the refusal recorded in "
+                + $"{QueuedRecord} can no longer be assumed to hold. If the rig was commissioned, "
+                + "FS-04 Opens 3, 11 and 17 are RUNNABLE: take them on the rig (Open 17 needs its "
+                + "input authored first), then strike the rows and this assertion together. If the "
+                + "banner was merely reworded, re-quote it here and in that record's §1. Either "
+                + "way, do not settle any of the three on a dev box — that is the RE-34 precedent.");
+
+        // Source 1 of the refusal quotes that line verbatim, and is held to the runbook's spelling of
+        // it: a reworded status line would otherwise leave the record quoting text that no document
+        // in the tree contains, which is indistinguishable, to anyone auditing the refusal, from a
+        // citation that was never taken.
+        Doc(QueuedRecord).ShouldContain(
+            NotCommissioned,
+            Case.Sensitive,
+            $"{QueuedRecord} §1 must quote {Runbook}'s status line as {Runbook} spells it");
+    }
+
+    [Fact]
+    public void The_refusals_transcription_of_the_rig_doc_is_still_true()
+    {
+        // §1 of the refusal does not only cite the runbook, it TRANSCRIBES two counts out of it:
+        // every field row of the registration table blank, every item of the commissioning checklist
+        // unticked. A count is the part of a citation that rots without ever looking wrong.
+        //
+        // The shape this catches is a rig HALF commissioned — rows filled or items ticked while the
+        // banner stays up — which is a state the refusal's four sources do not cover between them.
+        // `Fs13OracleRigContractTests.The_registration_record_is_blank_exactly_while_it_says_it_is_not_commissioned`
+        // is the closest, and it holds blankness and banner to EACH OTHER: equally green either way
+        // round, and silent about the checklist entirely.
+        string runbook = Doc(Runbook);
+
+        string[] rows =
+        [
+            .. NumberedSection(runbook, "1").Split('\n')
+                .Where(static line => line.StartsWith("| ", StringComparison.Ordinal)),
+        ];
+
+        rows.Length.ShouldBeGreaterThan(1, $"{Runbook} §1 has lost its registration table");
+        rows[0].ShouldContain("| Field |", Case.Sensitive, $"{Runbook} §1's table header has moved");
+
+        string[] items =
+        [
+            .. NumberedSection(runbook, "3").Split('\n')
+                .Where(static line => line.StartsWith("- [", StringComparison.Ordinal)),
+        ];
+
+        string[] ticked =
+        [
+            .. items.Where(static item => !item.StartsWith("- [ ]", StringComparison.Ordinal)),
+        ];
+
+        ticked.ShouldBeEmpty(
+            $"{Runbook} §3 has ticked commissioning items while {QueuedRecord} §1 states that all "
+                + "of them are unticked. Commissioning has started, so the three queued rows are "
+                + "closer to runnable than that record says.");
+
+        string refused = Doc(QueuedRecord);
+
+        refused.ShouldContain(
+            $"**{Cardinal(rows.Length - 1)}** field rows",
+            Case.Sensitive,
+            $"{QueuedRecord} §1 miscounts {Runbook} §1's registration fields");
+
+        refused.ShouldContain(
+            $"all **{Cardinal(items.Length)}** items",
+            Case.Sensitive,
+            $"{QueuedRecord} §1 miscounts {Runbook} §3's commissioning checklist");
+    }
+
+    [Fact]
     public void Every_open_decision_row_states_an_id_no_other_row_states()
     {
         // The failure mode this table has, three times on this branch alone: two fronts each take
@@ -564,6 +661,53 @@ public sealed class Fs04ProbeEvidenceTests
         // included because a rule that only ever fires on the broken call cannot show whether it is
         // the rule or the call that is doing the work.
         AssertDriverSettingsAreAllPinned("ExportAsFixedFormat", ExportAsFixedFormatParameters, "Filename");
+    }
+
+    [Fact]
+    public void The_driver_says_out_loud_which_inputs_it_did_not_measure()
+    {
+        // An omission is not a statement. `display` and `export` filter the queued inputs out by
+        // Kind, so a transcript of either shows seven inputs measured out of nine with nothing in it
+        // saying the other two were skipped on purpose — and the transcript is what gets pasted into
+        // a record. The note that says so is worth only as much as its reach: every verb that skips
+        // them has to print it, and the record it points a reader at has to exist. It is PRINTED,
+        // not linked, so no markdown check and no assertion above would see that path go dead.
+        string driver = Code(Doc(Driver));
+
+        foreach (string verb in new[] { "display", "export", "all" })
+        {
+            Arm(driver, verb).ShouldContain(
+                "Show-Queued",
+                Case.Sensitive,
+                $"the '{verb}' verb skips the inputs queued to the rig without saying so");
+        }
+
+        // And `verdicts` must not: it opens all nine, so nothing is omitted there and a note about
+        // skipped inputs would be a false statement rather than a missing one.
+        Arm(driver, "verdicts").ShouldNotContain(
+            "Show-Queued",
+            Case.Sensitive,
+            "the 'verdicts' verb measures all nine inputs, so it omits nothing to explain");
+
+        // Counted, not written down: RE-836 authoring Open 17's input turns two queued inputs into
+        // three, and a cardinal spelled into the string would then be wrong in every transcript.
+        driver.ShouldContain(
+            "$($queued.Count) input(s) queued",
+            Case.Sensitive,
+            $"{Driver} must derive the count of skipped inputs from the table it skipped them from");
+
+        // Resolution before presence, deliberately: a mistyped path fails here, naming the dead path
+        // it printed, rather than through the pin below, which can only report that some path is
+        // missing.
+        foreach (Match citation in Citation.Matches(driver))
+        {
+            File.Exists(RepoFile(citation.Value)).ShouldBeTrue($"{Driver} prints {citation.Value}");
+        }
+
+        driver.ShouldContain(
+            QueuedRecord,
+            Case.Sensitive,
+            $"{Driver} must send a reader of its transcript to the refusal and its blocker");
     }
 
     [Fact]
@@ -1069,6 +1213,48 @@ public sealed class Fs04ProbeEvidenceTests
     /// </remarks>
     private static string Code(string powershell) =>
         WholeLineComment.Replace(BlockComment.Replace(powershell, string.Empty), string.Empty);
+
+    /// <summary>
+    /// The body of one arm of the driver's <c>switch ($Verb)</c>.
+    /// </summary>
+    /// <remarks>
+    /// Matched on the brace that follows the verb literal, which is what keeps the <c>ValidateSet</c>
+    /// at the top of the script, the parameter's default, and the two <c>Kind -eq '…'</c> filters —
+    /// the same four literals, none of them followed by a brace — out of the reading. Throws through
+    /// Shouldly rather than returning empty, so a restructured <c>switch</c> fails loudly instead of
+    /// making every assertion over an arm vacuous.
+    /// </remarks>
+    private static string Arm(string driver, string verb)
+    {
+        Match arm = Regex.Match(driver, $@"'{verb}'\s*\{{(?<body>[^}}]*)\}}", RegexOptions.None);
+        arm.Success.ShouldBeTrue($"{Driver} has no '{verb}' arm in its switch ($Verb)");
+        return arm.Groups["body"].Value;
+    }
+
+    /// <summary>
+    /// Cardinals as this trail's prose spells them, indexed by value. Documents here write counts as
+    /// words, so a count read off a document has to be compared as one.
+    /// </summary>
+    private static readonly string[] Cardinals =
+    [
+        "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+        "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen",
+        "nineteen", "twenty",
+    ];
+
+    /// <summary>
+    /// <paramref name="value"/> spelled as <see cref="Cardinals"/> spells it, failing rather than
+    /// throwing an index error when a table grows past what this list can say.
+    /// </summary>
+    private static string Cardinal(int value)
+    {
+        value.ShouldBeInRange(
+            0,
+            Cardinals.Length - 1,
+            $"{Runbook} states a count this test cannot spell as a word: {value}");
+
+        return Cardinals[value];
+    }
 
     private static string Sha256(string path) =>
         Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))).ToLowerInvariant();
