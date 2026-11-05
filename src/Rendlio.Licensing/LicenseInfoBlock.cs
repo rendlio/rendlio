@@ -27,6 +27,18 @@ namespace Rendlio.Licensing;
 /// writes them) without this type knowing whether it will be folded.
 /// </para>
 /// <para>
+/// <strong>The claim values are emitted verbatim here and folded one layer out — FS-15 §17
+/// OPEN-12.</strong> §2 says the licensee is "Displayed verbatim in <c>license info</c>", and this
+/// type obliges: <see cref="LicenseClaims.Subject"/> and each affiliate reach the returned lines
+/// unchanged, non-ASCII included. What the reader finally sees is the CLI's business — every line
+/// leaves through that binary's ASCII fold — FS-10 §6's stated fallback, which that binary applies
+/// unconditionally for a reason its own writer records — so <c>Wärtsilä Oyj</c> arrives as
+/// <c>Wartsila Oyj</c>. Those two rules disagree, the
+/// disagreement is OPEN-12's, and its fallback is the fold. Nothing is repaired here: a renderer
+/// that pre-folded would make the collision invisible and would put the loss in the one place a
+/// report could still have carried the exact bytes.
+/// </para>
+/// <para>
 /// <strong>§10 pins one block and names five variants; the rest is FS-15 §17 OPEN-11.</strong> The
 /// block §10 prints is a licensed professional licence with no affiliates, and the five variant
 /// sentences beside it are one clause each. Which lines a run with <em>no</em> claims prints, where

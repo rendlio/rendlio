@@ -167,9 +167,12 @@ public sealed record LicenseOutcome
     /// exercise it.
     /// </para>
     /// <para>
-    /// <c>licenseMode</c> is not composed here either. §12 says its value format is FS-09's, and
-    /// the stage that writes the <c>options</c> echo is the one that owns it; everything that
-    /// stage needs is <see cref="Kind"/> and <c>Claims.Tier</c>.
+    /// <c>licenseMode</c> is not composed on this type either. §12 says its value format is
+    /// FS-09's, and the shape of the value belongs to whoever writes the <c>options</c> block
+    /// rather than to the verdict; everything that needs composing it is <see cref="Kind"/> and
+    /// <c>Claims.Tier</c>, which is what <see cref="LicenseModes.For"/> reads. That type is a
+    /// sibling in this module and not a property here — see its own remarks for why it sits beside
+    /// <see cref="LicenseTiers"/> rather than beside the echo.
     /// </para>
     /// </remarks>
     public void RecordInto(ReportBuilder report)
