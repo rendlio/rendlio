@@ -33,6 +33,19 @@ public sealed class Fs04ProbeEvidenceTests
 {
     private const string ProbeRecord = "docs/internal/oracle-probes/FS-04-open-1-8.md";
 
+    /// <summary>
+    /// The record for the three rows that are <b>queued</b> rather than measured — RE-710's, which
+    /// records why the run was refused instead of what it read.
+    /// </summary>
+    /// <remarks>
+    /// It is part of this trail for the same reason <see cref="ProbeRecord"/> is: it identifies
+    /// committed bytes by SHA-256, so a regenerated input would leave it vouching for a workbook
+    /// that no longer exists. It is deliberately NOT the second element of a pair with
+    /// <see cref="ProbeRecord"/> anywhere — that one carries readings and this one carries none, and
+    /// an assertion that treated them alike would be asking a refusal to state a constant.
+    /// </remarks>
+    private const string QueuedRecord = "docs/internal/oracle-probes/FS-04-open-3-11-17.md";
+
     private const string Fs04 = "docs/FS/FS-04-conditional-formatting.md";
 
     private const string Driver = "tools/oracle-probe/fs04-open-1-8.ps1";
@@ -201,10 +214,17 @@ public sealed class Fs04ProbeEvidenceTests
             stated.ShouldHaveSingleItem(readme).ShouldBe(committed[fixture], readme);
         }
 
-        // And nothing anywhere in the record that is not one of the nine.
-        foreach (Match literal in Sha256Literal.Matches(Doc(ProbeRecord)))
+        // And nothing anywhere in either record that is not one of the nine. The queued record is
+        // held to the same rule for the same reason: it names the two queued inputs and Open 4's by
+        // SHA-256 to say which bytes are waiting on the rig, and a regenerated input would leave it
+        // describing a workbook that no longer exists — with every other assertion here green,
+        // because nothing else reads it.
+        foreach (string record in new[] { ProbeRecord, QueuedRecord })
         {
-            committed.Values.ShouldContain(literal.Value, $"{ProbeRecord} states an unknown hash");
+            foreach (Match literal in Sha256Literal.Matches(Doc(record)))
+            {
+                committed.Values.ShouldContain(literal.Value, $"{record} states an unknown hash");
+            }
         }
     }
 
@@ -338,8 +358,17 @@ public sealed class Fs04ProbeEvidenceTests
             $"Open 20 must keep quoting FS-03 §{section} for its reconciliation to be readable: {inFs04}");
     }
 
+    /// <summary>
+    /// The three rows queued to the FS-13 rig stay open, say so, and say where.
+    /// </summary>
+    /// <remarks>
+    /// Named for three since RE-710. It iterated three rows from the moment the spelling-matrix row
+    /// joined and was called <c>The_two_queued_rows_…</c> for four bases after that, because three
+    /// rows of a mutation matrix in the RE-620 record name the method as a re-runnable instruction
+    /// and renaming it would have stranded them. Those citations move with this rename.
+    /// </remarks>
     [Fact]
-    public void The_two_queued_rows_stay_open_and_say_where_they_are_queued_to()
+    public void The_three_queued_rows_stay_open_and_say_where_they_are_queued_to()
     {
         // The failure this class exists for. A dev-box answer quietly landing on a locale-variant
         // or pinned-provenance row is exactly what the RE-34 precedent forbids, and nothing else in
@@ -370,7 +399,24 @@ public sealed class Fs04ProbeEvidenceTests
             text.ShouldNotContain("**Resolved**", Case.Sensitive, $"row {row} is queued, not settled");
             text.ShouldContain("queued", Case.Insensitive, $"row {row} must say it is queued");
             text.ShouldContain("FS-13", Case.Sensitive);
+
+            // RE-710 dispatched all three and could run none of them: FS-13 §2.1's rig has never
+            // been commissioned. A row that says only "queued" leaves the next contributor to re-derive
+            // that from four scattered places, and the third one to do so would settle it on a dev
+            // box for want of knowing why the first two did not. So each row cites the refusal.
+            text.ShouldContain(
+                QueuedRecord,
+                Case.Sensitive,
+                $"row {row} must cite the record of why its run was refused, not only the queue");
         }
+
+        // And the refusal has to keep being a refusal. Nothing else in this file would notice a
+        // reading landing in there later — it carries no constants, so no double-entry assertion
+        // reaches it — and a record that acquired one would be the dev-box answer by another route.
+        string refused = Doc(QueuedRecord);
+
+        refused.ShouldContain("**Status: none of the three was run.", Case.Sensitive);
+        refused.ShouldContain("No Excel process was started for it.", Case.Sensitive);
 
         // The generator and the FS have to agree on WHICH two, or a third row could be queued in
         // prose while its probe runs anyway.
@@ -443,6 +489,7 @@ public sealed class Fs04ProbeEvidenceTests
         string[] documents =
         [
             ProbeRecord,
+            QueuedRecord,
             Fs04,
             "tools/oracle-probe/README.md",
             .. CfProbeFixtures.All.Select(static fixture => $"spec/fixtures/{fixture}/README.md"),

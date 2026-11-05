@@ -461,6 +461,25 @@ function Invoke-Export {
     finally { Stop-Excel $null $excel }
 }
 
+# The queued probes, said out loud. `display` and `export` filter them out by `Kind`, and an
+# omission is not a statement: a reader of a `-Verb all` transcript would see seven inputs measured
+# out of nine and have nothing telling them the other two were skipped on purpose. Printed rather
+# than merely commented because the transcript is what gets pasted into a record.
+function Show-Queued {
+    $queued = @($Probes | Where-Object { $_.Kind -eq 'queued' })
+    if ($queued.Count -eq 0) { return }
+
+    ''
+    "=== NOT MEASURED: $($queued.Count) input(s) queued to the FS-13 oracle rig ==="
+    'These are skipped by design, not by accident. FS-04 Opens 3 and 11 are locale- or'
+    'export-dependent and their rows name the rig; settling either on a dev box is what the RE-34'
+    'precedent forbids. FS-04 Open 17 is queued with them and has no input authored yet.'
+    'Refusal and blocker: docs/internal/oracle-probes/FS-04-open-3-11-17.md'
+    foreach ($probe in $queued) {
+        "  Open $($probe.Open): $($probe.Fixture) -- see its README, 'How ground truth will be obtained'"
+    }
+}
+
 foreach ($probe in $Probes) {
     $path = Fixture $probe.Fixture
     if (-not (Test-Path $path)) {
@@ -471,7 +490,7 @@ foreach ($probe in $Probes) {
 
 switch ($Verb) {
     'verdicts' { Invoke-Verdicts }
-    'display' { Invoke-Display }
-    'export' { Invoke-Export }
-    'all' { Invoke-Verdicts; Invoke-Display; Invoke-Export }
+    'display' { Invoke-Display; Show-Queued }
+    'export' { Invoke-Export; Show-Queued }
+    'all' { Invoke-Verdicts; Invoke-Display; Invoke-Export; Show-Queued }
 }
