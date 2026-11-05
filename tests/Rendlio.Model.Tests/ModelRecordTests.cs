@@ -188,7 +188,7 @@ public sealed class ModelRecordTests
         // FS-00 §10 forbids, and none of them has a reader that would notice.
         SheetFormat.Unspecified.ShouldBe(
             new SheetFormat(null, CustomHeight: false, null, null, ZeroHeight: false));
-        SheetDetections.None.ShouldBe(new SheetDetections(false, 0, false, false, false));
+        SheetDetections.None.ShouldBe(new SheetDetections(false, 0, false, false, false, false));
         WorkbookDetections.None.ShouldBe(
             new WorkbookDetections(false, false, false, false, false, false, false, false));
 

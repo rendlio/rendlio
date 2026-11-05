@@ -3,9 +3,10 @@ using Rendlio.Report;
 namespace Rendlio.Layout.Tests;
 
 /// <summary>
-/// The two committed LAY fixtures FS-03's fixture table names for §5:
+/// The three committed LAY fixtures FS-03's fixture table names for §5 and §10:
 /// <c>LAY/paper-orientation</c> ("A4 landscape pages are 841.89 × 595.28 pt; unknown code 99 →
-/// Letter + W3001") and <c>LAY/scale-clamp</c> ("scale=500 → 400 + W3002").
+/// Letter + W3001"), <c>LAY/scale-clamp</c> ("scale=500 → 400 + W3002") and
+/// <c>LAY/background-image</c> (§10's one exception, and the sheet that must not take it).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -24,12 +25,19 @@ public sealed class LayoutFixtureTests
 {
     private const string PaperOrientation = "LAY/paper-orientation";
     private const string ScaleClamp = "LAY/scale-clamp";
+    private const string BackgroundImage = "LAY/background-image";
 
     /// <summary>The worksheet part carrying FS-03 §10's screen-only artefacts.</summary>
     private const string ScreenOnlySheetPart = "xl/worksheets/sheet1.xml";
 
     /// <summary>The worksheet part carrying §5.5's four silently-ignored attributes.</summary>
     private const string SilentlyIgnoredSheetPart = "xl/worksheets/sheet2.xml";
+
+    /// <summary>The worksheet part of <see cref="BackgroundImage"/> that states §10's exception.</summary>
+    private const string BackgroundSheetPart = "xl/worksheets/sheet1.xml";
+
+    /// <summary>The worksheet part of <see cref="BackgroundImage"/> that must not take it.</summary>
+    private const string NoBackgroundSheetPart = "xl/worksheets/sheet2.xml";
 
     [Fact]
     public void The_paper_fixture_holds_the_four_sheets_its_README_describes()
@@ -261,9 +269,89 @@ public sealed class LayoutFixtureTests
             .ShouldBe([LayoutWarnings.ScaleClamped, LayoutWarnings.ScaleClamped]);
     }
 
+    [Fact]
+    public void The_background_fixture_holds_the_two_sheets_its_README_describes()
+    {
+        LayoutFixtureRunResult run = LayoutFixtureRun.Read(BackgroundImage);
+
+        run.Workbook.Sheets.Select(static sheet => sheet.Name).ShouldBe(["Background", "NoBackground"]);
+
+        // Ordinary, in-contract input: the `image` relationship is one FS-01 §2.1's table names, so
+        // the media part is recorded rather than met with a W1009, and nothing else in the package
+        // is remarkable. A parse warning here would mean this fixture's §10 claim was being made
+        // about a file the reader was already unhappy with.
+        run.ParseReport.Warnings.ShouldBeEmpty();
+        run.ParseReport.Result.ExitCode.ShouldBe(0);
+
+        // The flag FS-01 §3's `picture` row sets is the resolver's whole input, so it is asserted
+        // here as the seam between the two fronts rather than inferred from the entries below.
+        run.Workbook.Sheets.Select(static sheet => sheet.Detections.Background).ShouldBe([true, false]);
+    }
+
+    [Fact]
+    public void The_background_sheet_states_a_picture_and_the_control_sheet_does_not()
+    {
+        // Non-vacuity, the same way §5.5's and §10's silences get it: the bytes are read beside the
+        // parse. "This sheet produced a W3015" says nothing unless the file is known to state the
+        // element, and "that one did not" says nothing unless it is known not to.
+        LayoutFixtureRun.Part(BackgroundImage, BackgroundSheetPart)
+            .ShouldContain("""<picture r:id="rId1"/>""");
+        LayoutFixtureRun.Part(BackgroundImage, NoBackgroundSheetPart)
+            .ShouldNotContain("<picture");
+
+        // And the relationship the element names is really in the package, resolving to a real
+        // image part — so "the r:id is never followed" is a claim about a target that exists.
+        LayoutFixtureRun.Part(BackgroundImage, "xl/worksheets/_rels/sheet1.xml.rels")
+            .ShouldContain(
+                "Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/image\" "
+                + "Target=\"../media/image1.png\"");
+    }
+
+    [Fact]
+    public void A_sheet_background_produces_one_W3015_and_one_occurrence_and_a_sheet_without_one_neither()
+    {
+        // FS-03's fixture row, verbatim: a sheet stating `picture` → exactly one W3015 (info) plus
+        // one F-LAY-background (`skipped`); a sheet stating none → neither. Both sheets' reports are
+        // asserted whole, so a second entry on either side fails here.
+        LayoutFixtureRunResult run = LayoutFixtureRun.Read(BackgroundImage);
+
+        PageSetupRunResult background = run.Sheet("Background");
+
+        background.Warnings.Select(static warning => warning.Code)
+            .ShouldBe([LayoutWarnings.BackgroundImageNotPrinted]);
+        background.Warning(LayoutWarnings.BackgroundImageNotPrinted).Severity.ShouldBe(WarningSeverity.Info);
+        background.Warning(LayoutWarnings.BackgroundImageNotPrinted).Message
+            .ShouldBe("Sheet background image not printed (matches Excel)");
+        background.Feature(Features.F_LAY_Background, FeatureStatus.Skipped).Count.ShouldBe(1);
+        background.Features.Select(static entry => (entry.Id, entry.Status)).Order().ShouldBe(
+        [
+            (Features.F_LAY_Background, FeatureStatus.Skipped),
+            (Features.F_LAY_Margins, FeatureStatus.Rendered),
+            (Features.F_LAY_Paper, FeatureStatus.Rendered),
+            (Features.F_LAY_Scale, FeatureStatus.Rendered),
+        ]);
+
+        PageSetupRunResult control = run.Sheet("NoBackground");
+
+        control.Warnings.ShouldBeEmpty();
+        control.Mentions(Features.F_LAY_Background).ShouldBeFalse();
+        control.Features.Select(static entry => (entry.Id, entry.Status)).Order().ShouldBe(
+        [
+            (Features.F_LAY_Margins, FeatureStatus.Rendered),
+            (Features.F_LAY_Paper, FeatureStatus.Rendered),
+            (Features.F_LAY_Scale, FeatureStatus.Rendered),
+        ]);
+
+        // The workbook-level claim, which neither per-sheet assertion can make: one W3015 across
+        // the whole file and no other warning anywhere.
+        run.Sheets.SelectMany(static sheet => sheet.Warnings).Select(static warning => warning.Code)
+            .ShouldBe([LayoutWarnings.BackgroundImageNotPrinted]);
+    }
+
     [Theory]
     [InlineData(PaperOrientation)]
     [InlineData(ScaleClamp)]
+    [InlineData(BackgroundImage)]
     public void Reading_a_fixture_twice_yields_the_same_page_setups_and_the_same_report(string fixture)
     {
         // FS-03 §1's determinism contract over the whole path this front owns so far — parse, model,
@@ -313,6 +401,7 @@ public sealed class LayoutFixtureTests
     [Theory]
     [InlineData(PaperOrientation)]
     [InlineData(ScaleClamp)]
+    [InlineData(BackgroundImage)]
     public void Every_warning_a_fixture_raises_names_the_sheet_that_caused_it(string fixture)
     {
         // FS-09 §2: a report entry without a location tells the user nothing actionable, and a

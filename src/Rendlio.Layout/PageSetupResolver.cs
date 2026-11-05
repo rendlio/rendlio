@@ -32,16 +32,21 @@ namespace Rendlio.Layout;
 /// it with a <c>with</c> expression rather than reshaping anything here.
 /// </para>
 /// <para>
-/// <b>§10 is implemented by omission, and deliberately so.</b> Frozen and split panes, selection,
-/// <c>zoomScale*</c>, <c>topLeftCell</c>, the view type, <c>sheetView/@showGridLines</c>,
+/// <b>§10's silence is implemented by omission, and deliberately so.</b> Frozen and split panes,
+/// selection, <c>zoomScale*</c>, <c>topLeftCell</c>, the view type, <c>sheetView/@showGridLines</c>,
 /// <c>sheetPr/@tabColor</c> and <c>printerSettings*.bin</c> have zero print semantics, so §10 asks
 /// for "no feature occurrence and no warning". Nothing in this file reads any of them — most never
 /// reach the model at all — and the way to keep it that way is a test over a workbook that states
-/// them, which is what <c>LAY/paper-orientation</c> carries. §10's one exception, the sheet
-/// background <c>picture</c> element, cannot be raised from here yet: FS-01 §3's worksheet-element
-/// list does not include <c>picture</c> and <c>Rendlio.Model.SheetDetections</c> has no member for
-/// it, so <c>W3015</c> and <c>F-LAY-background</c> have no fact to fire on. That gap is tracked
-/// separately, and is named here rather than papered over with an unreachable branch.
+/// them, which is what <c>LAY/paper-orientation</c> carries.
+/// </para>
+/// <para>
+/// <b>§10's one exception is <see cref="ReportBackground"/>.</b> The sheet background
+/// (<c>picture</c>) is not printed by Excel either, so §10 asks for <c>W3015</c> (info) and one
+/// <c>F-LAY-background</c> occurrence rather than silence. Its input is
+/// <c>Rendlio.Model.SheetDetections.Background</c>, which FS-01 §3's <c>picture</c> row sets — the
+/// fact this resolver keys on, and the reason the branch is reachable at all. It is called from
+/// <see cref="Resolve"/> rather than from <see cref="ReportDispositions"/>, because a sheet may
+/// state a background and no <c>pageSetup</c> whatever and still owe the entry.
 /// </para>
 /// </remarks>
 internal static class PageSetupResolver
@@ -102,6 +107,12 @@ internal static class PageSetupResolver
     internal const string CellCommentsDetail =
         "pageSetup/@cellComments asks for printed comments, which are M6; no comment is drawn";
 
+    /// <summary>The detail an <c>F-LAY-background</c> occurrence carries (§10).</summary>
+    internal const string BackgroundImageDetail =
+        "The sheet declares a background image (the picture element, FS-01 §3). Excel never prints "
+        + "a sheet background, so nothing that would have printed is missing; the entry is here "
+        + "because FS-03 §10 asks for the detection to be visible rather than silent.";
+
     /// <summary><c>@orientation</c>'s one value §5.2 swaps for.</summary>
     private const string LandscapeOrientation = "landscape";
 
@@ -159,6 +170,7 @@ internal static class PageSetupResolver
         report.Add(Features.F_LAY_Margins, FeatureStatus.Rendered, location);
 
         ReportDispositions(setup, report, location);
+        ReportBackground(sheet.Detections, report, location);
 
         return new ResolvedPageSetup(
             paper.WidthPt,
@@ -367,6 +379,39 @@ internal static class PageSetupResolver
             Warn(report, LayoutWarnings.CellCommentsNotSupported, [comments], location);
             report.Add(Features.F_LAY_CommentsPrint, FeatureStatus.Unsupported, location, CellCommentsDetail);
         }
+    }
+
+    /// <summary>§10's one exception: the sheet background image.</summary>
+    /// <param name="detections">What FS-01 §4.9 found on the sheet.</param>
+    /// <param name="report">The run accumulator.</param>
+    /// <param name="location">The sheet.</param>
+    /// <remarks>
+    /// <para>
+    /// <b>Once per sheet, because the fact is a flag.</b> §10 says "emit <c>W3015</c> info once",
+    /// and <c>CT_Worksheet</c> admits at most one <c>picture</c> anyway — so the cadence is a
+    /// property of the input rather than of a counter kept here. A sheet that states the element
+    /// twice is schema-invalid and FS-01's reader records the same single fact for it.
+    /// </para>
+    /// <para>
+    /// <b><see cref="FeatureStatus.Skipped"/>, which §10 states.</b> FS-09 §3 defines that status
+    /// as "present but intentionally outside conversion semantics (not a fidelity gap)", and a
+    /// background is exactly that: Excel does not print one either, so the page Rendlio Sheets
+    /// draws is the page Excel draws. <c>unsupported</c> would claim a gap that does not exist and
+    /// would cost the run exit 2 (FS-10 §4) for a construct that changes nothing.
+    /// </para>
+    /// </remarks>
+    private static void ReportBackground(
+        SheetDetections detections,
+        ReportBuilder report,
+        ReportLocation location)
+    {
+        if (!detections.Background)
+        {
+            return;
+        }
+
+        Warn(report, LayoutWarnings.BackgroundImageNotPrinted, [], location);
+        report.Add(Features.F_LAY_Background, FeatureStatus.Skipped, location, BackgroundImageDetail);
     }
 
     /// <summary>One <c>@blackAndWhite</c>/<c>@draft</c> row (§5.5, OPEN-19).</summary>

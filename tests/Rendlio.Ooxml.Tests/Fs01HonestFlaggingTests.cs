@@ -85,7 +85,7 @@ public sealed partial class Fs01HonestFlaggingTests
         "cols", "sheetData", "sheetProtection", "autoFilter", "mergeCells",
         "conditionalFormatting", "dataValidations", "hyperlinks", "printOptions", "pageMargins",
         "pageSetup", "headerFooter", "rowBreaks", "colBreaks", "drawing", "legacyDrawing",
-        "tableParts", "extLst",
+        "picture", "tableParts", "extLst",
     ];
 
     [Theory]

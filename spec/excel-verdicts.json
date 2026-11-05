@@ -242,6 +242,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/LAY/background-image/input.xlsx",
+      "sha256": "0ef1566dfb28d50a04f9928b840dd131dcb2df47ed35e98b999ae78381b3ebfd",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/background-image/README.md §\"Excel verdict\" — the FS-03 §10 workbook: two sheets, one of which declares a sheet background (the picture element) resolving through an `image` relationship to an 82-byte hand-written 2x2 truecolour PNG. Nothing in it is meant to be refused. `picture` is an ordinary CT_Worksheet child written at the end of the sequence, the media part is declared by a png Default in [Content_Types].xml the way Excel declares its own, and the PNG decodes (asserted by the generator's own bytes and checked against a PNG decoder before commit) — a background Excel could not read would be a repair prompt rather than an open. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/LAY/col-default-base/input.xlsx",
       "sha256": "dc6abf4f8034927a529a903fcfcf76fd0e3f7b0dba1b18059c965759ea6cbcf3",
       "verdict": "opens",
