@@ -397,6 +397,8 @@ Widths: 1 px = 0.75 pt, 2 px = 1.5 pt, 3 px = 2.25 pt. `double` = two 0.75 pt li
 
 `sheetView` (frozen/split panes, selection, `zoomScale*`, `topLeftCell`, `showGridLines`, view type), `sheetPr/@tabColor`, and `printerSettings*.bin` have **zero print semantics**: Excel's own printout is identical whatever their values. Ignoring them therefore loses no fidelity — there is nothing to "not render". Per FS-00 §7 the report lists deviations; a no-op is not a deviation, so these produce no feature occurrence and no warning. (`showGridLines` is the *screen* toggle; printing is governed solely by `printOptions/@gridLines`, §7.) The sheet **background image** (`picture` element) is likewise never printed by Excel; we detect it and emit `W3015` info once so report consumers see we saw it.
 
+That one exception is stated in full here rather than left to the implementation. Its input is `SheetDetections.Background`, which FS-01 §3's `picture` row sets from the element's presence alone — the relationship is never resolved, because nothing prints it. Per sheet that states the element, exactly **one** `W3015` (info) and **one** `F-LAY-background` occurrence at status **`skipped`**. `skipped` and not `unsupported`: FS-09 §3 defines it as "present but intentionally outside conversion semantics (not a fidelity gap)", and Excel does not print a background either — so the page Rendlio Sheets draws *is* the page Excel draws, and nothing is lost. `unsupported` would claim a gap that does not exist and would cost the run exit 2 (FS-10 §4) for a construct that changes no pixel. A sheet that states no `picture` produces neither entry, which is the rest of §10's rule and is asserted as hard as the exception.
+
 ## 11. Headers & footers
 
 ### 11.1 Content model and parsing
@@ -611,6 +613,7 @@ All under `spec/fixtures/LAY/<id>/` with `input.xlsx`, `README.md`, and golden `
 | spill | §8.8 | left/center/right spill directions; blocked by value cell; number never spills (hash rule) |
 | merged-layout | §8.9 | union rect; anchor content; break-crossing merge clipped per page + W3013 |
 | border-conflict | §9.1, OPEN-9 discovery | 14×14 conflict grid; each edge drawn once with §9.1 winner |
+| background-image *(assertions)* | §10 | a sheet stating `picture` → exactly one W3015 (info) + one `F-LAY-background` (`skipped`); a sheet stating none → neither |
 | hf-field-codes | §11.1–11.2 | every M1 code expands; && literal; &12 sizes; toggles nest |
 | hf-variants | §11.3 | differentFirst + differentOddEven selection by logical page parity |
 | hf-align-margins | §11.4, OPEN-6 discovery | asymmetric margins; measure Excel's header x-extent |

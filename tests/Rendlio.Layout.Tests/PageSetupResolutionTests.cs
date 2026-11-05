@@ -617,11 +617,13 @@ public sealed class PageSetupResolutionTests
     [Fact]
     public void The_screen_only_artefacts_of_section_10_produce_no_occurrence_and_no_warning()
     {
-        // §10's list has no member this resolver could read even if it wanted to: panes, selection,
-        // zoom, topLeftCell, the view type and showGridLines never reach the model at all, and
-        // sheetPr/@tabColor is read-and-discarded by FS-01 §3. What CAN be asserted here is that a
-        // fully-stated model with every FS-01 fact a sheet carries still produces nothing beyond §5's
-        // own three faithful entries — the workbook-level half is LAY/paper-orientation's.
+        // §10's *list* has no member this resolver could read even if it wanted to: panes,
+        // selection, zoom, topLeftCell, the view type and showGridLines never reach the model at
+        // all, and sheetPr/@tabColor is read-and-discarded by FS-01 §3. (§10's one exception, the
+        // sheet background, is a member of SheetDetections and is the test below's.) What CAN be
+        // asserted here is that a fully-stated model with every FS-01 fact a sheet carries still
+        // produces nothing beyond §5's own three faithful entries — the workbook-level half is
+        // LAY/paper-orientation's.
         Section("## 10. ", "## 11. ")
             .ShouldContain("these produce no feature occurrence and no warning");
 
@@ -641,6 +643,67 @@ public sealed class PageSetupResolutionTests
             (Features.F_LAY_Paper, FeatureStatus.Rendered),
             (Features.F_LAY_Scale, FeatureStatus.Rendered),
         ]);
+    }
+
+    [Fact]
+    public void A_sheet_background_is_section_10s_one_exception_and_takes_skipped()
+    {
+        // §10's exception, read off the document first so the assertion is about what the FS says
+        // and not about what this file remembers: one W3015, info, and one occurrence at
+        // `skipped` — the status §10 now states outright rather than leaving to the resolver.
+        string section = Section("## 10. ", "## 11. ");
+        section.ShouldContain("W3015");
+        section.ShouldContain("`skipped`");
+
+        Sheet sheet = PageSetupRun.Sheet(null) with
+        {
+            Detections = SheetDetections.None with { Background = true },
+        };
+
+        PageSetupRunResult run = PageSetupRun.Resolve(sheet);
+
+        ReportWarning warning = run.Warning(LayoutWarnings.BackgroundImageNotPrinted);
+        warning.Severity.ShouldBe(WarningSeverity.Info);
+        warning.Message.ShouldBe("Sheet background image not printed (matches Excel)");
+        warning.Location.ShouldNotBeNull().Sheet.ShouldBe(PageSetupRun.SheetName);
+
+        FeatureEntry entry = run.Feature(Features.F_LAY_Background, FeatureStatus.Skipped);
+        entry.Count.ShouldBe(1);
+        entry.Detail.ShouldBe(PageSetupResolver.BackgroundImageDetail);
+
+        // `skipped` never reaches FS-10 §4's exit-2 ladder — the whole reason §10 chose it over
+        // `unsupported` for a construct that changes no pixel. Exit 1, because FS-09 §4 counts any
+        // warning at all.
+        run.ExitCode.ShouldBe(1);
+    }
+
+    [Fact]
+    public void A_sheet_background_reports_with_no_print_markup_at_all_and_only_once()
+    {
+        // The structural half, and the reason the emit is not inside ReportDispositions: that
+        // method returns early on a null `pageSetup`, and a sheet may state a background and no
+        // print markup whatever — which is the commonest shape there is. Asserted against the
+        // sheet's WHOLE report, so a second W3015 or a stray occurrence would show.
+        PageSetupRunResult stated = PageSetupRun.Resolve(
+            PageSetupRun.Sheet(null) with { Detections = SheetDetections.None with { Background = true } });
+
+        stated.Warnings.Select(static warning => warning.Code)
+            .ShouldBe([LayoutWarnings.BackgroundImageNotPrinted]);
+        stated.Features.Select(static entry => (entry.Id, entry.Status)).Order().ShouldBe(
+        [
+            (Features.F_LAY_Background, FeatureStatus.Skipped),
+            (Features.F_LAY_Margins, FeatureStatus.Rendered),
+            (Features.F_LAY_Paper, FeatureStatus.Rendered),
+            (Features.F_LAY_Scale, FeatureStatus.Rendered),
+        ]);
+
+        // The control arm: the same sheet with the flag clear owes neither entry. Without it a
+        // resolver that reported unconditionally would satisfy everything above.
+        PageSetupRunResult clear = PageSetupRun.Resolve(PageSetupRun.Sheet(null));
+
+        clear.Warnings.ShouldBeEmpty();
+        clear.Mentions(Features.F_LAY_Background).ShouldBeFalse();
+        clear.ExitCode.ShouldBe(0);
     }
 
     [Fact]

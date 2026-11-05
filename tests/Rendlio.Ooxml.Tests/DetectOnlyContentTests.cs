@@ -127,6 +127,65 @@ public sealed class DetectOnlyContentTests
     }
 
     [Fact]
+    public void A_picture_element_sets_the_background_flag_and_reports_nothing_here()
+    {
+        // §3's `picture` row and §4.9's sheet-background bullet. The split is tableParts': the
+        // flag is this module's and the report entry is FS-03 §10's, so a parse that raised its
+        // own warning would put a W3xxx in the wrong front and double the entry once §10 fires.
+        WorksheetRunResult run = Read(
+            """<picture r:id="rId1"/>""",
+            [Rel.Office("rId1", "image", "../media/image1.png")]);
+
+        run.Only.Sheet.Detections.Background.ShouldBeTrue();
+        run.Warnings.ShouldBeEmpty();
+        run.Features.ShouldAllBe(entry => entry.Status == FeatureStatus.Rendered);
+        run.ExitCode.ShouldBe(0);
+    }
+
+    [Fact]
+    public void A_sheet_with_no_picture_leaves_the_background_flag_clear()
+    {
+        // The control arm, and the reason the flag is worth having: §10's rule has two halves and
+        // a reader that set the flag unconditionally would satisfy every assertion above.
+        Read("""<sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData>""")
+            .Only.Sheet.Detections.Background.ShouldBeFalse();
+
+        SheetDetections.None.Background.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void A_picture_whose_relationship_is_missing_is_still_the_same_single_fact()
+    {
+        // §4.9 records presence and never resolves the @r:id, so a picture naming a relationship
+        // the sheet does not declare — and one naming none at all — reach exactly the same state
+        // as the resolvable one above. A reader that followed the id would have to decide what a
+        // dangling one means, and W1009 is a *relationship* code that no missing arrow can raise.
+        foreach (string markup in (string[])["""<picture r:id="rId9"/>""", "<picture/>"])
+        {
+            WorksheetRunResult run = Read(markup);
+
+            run.Only.Sheet.Detections.Background.ShouldBeTrue(markup);
+            run.Warnings.ShouldBeEmpty(markup);
+            run.ExitCode.ShouldBe(0, markup);
+        }
+    }
+
+    [Fact]
+    public void The_background_flag_travels_with_the_sheet_that_states_it()
+    {
+        // FS-03 §10 emits per sheet, so the flag has to be per sheet. Two sheets, one picture:
+        // a reader accumulating into workbook-level state would light both. No @r:id, because
+        // WithWorksheetBodies declares no `r` prefix — and the test above already shows the
+        // attribute makes no difference to what is recorded.
+        WorksheetRunResult run = WorksheetRun.Build(
+            TestPackage.WithWorksheetBodies("<sheetData/><picture/>", "<sheetData/>"));
+
+        run.Workbook.ShouldNotBeNull().Sheets
+            .Select(static sheet => sheet.Detections.Background)
+            .ShouldBe([true, false]);
+    }
+
+    [Fact]
     public void Phonetic_markup_on_a_column_stays_at_info_and_skipped()
     {
         // §4.9 escalates on "a flag set on a rendered cell". col/@phonetic is a column default,

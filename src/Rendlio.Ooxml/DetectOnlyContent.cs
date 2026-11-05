@@ -9,9 +9,10 @@ namespace Rendlio.Ooxml;
 /// that are read for what they say about the sheet rather than for anything they put on the page.
 /// </summary>
 /// <remarks>
-/// <para>One instance per worksheet pass. It accumulates the three facts §4.1's
+/// <para>One instance per worksheet pass. It accumulates the four facts §4.1's
 /// <see cref="SheetDetections"/> has members for and the streamed pass discovers
-/// (<c>dataValidations</c>, <c>tableParts</c>, phonetic markup), builds the §4.8 hyperlink list,
+/// (<c>dataValidations</c>, <c>tableParts</c>, phonetic markup, <c>picture</c>), builds the §4.8
+/// hyperlink list,
 /// and emits the per-sheet report entries in <see cref="Complete"/> — the two warnings whose
 /// templates need a whole-sheet answer (W1015's count, W1025's displayed-or-not) cannot be
 /// emitted while the sheet is still being read.</para>
@@ -53,6 +54,7 @@ internal sealed class DetectOnlyContent(ReportBuilder report, string sheetName)
     private bool _tables;
     private bool _phonetic;
     private bool _phoneticDisplayed;
+    private bool _background;
 
     /// <summary>The sheet's hyperlinks, in document order (§4.8).</summary>
     internal IReadOnlyList<Hyperlink> Hyperlinks => _hyperlinks;
@@ -117,6 +119,29 @@ internal sealed class DetectOnlyContent(ReportBuilder report, string sheetName)
     internal void ReadTableParts(XmlReader reader)
     {
         _tables = true;
+        XmlSubtree.Skip(reader);
+    }
+
+    /// <summary>
+    /// Reads <c>picture</c>: the sheet declares a background image (§3, §4.9).
+    /// </summary>
+    /// <param name="reader">The reader, on the <c>picture</c> start tag.</param>
+    /// <remarks>
+    /// <para>The flag only, exactly as <see cref="ReadTableParts"/> does. <c>W3015</c> and the
+    /// <c>F-LAY-background</c> occurrence are FS-03 §10's — a sheet background is a print
+    /// question, and §10 is where the reading that Excel never prints one is stated. Raising
+    /// them here would put a W3xxx in the parse module and leave §10 asserting a silence it does
+    /// not own.</para>
+    /// <para><b>The <c>@r:id</c> is not read.</b> It resolves to an §2.1 <c>image</c> part the
+    /// graph already records, and nothing consumes it: §10 never prints the background, so a
+    /// target carried here would be a fact with no reader — the shape FS-01 <b>OPEN-22</b>
+    /// exists to keep out of the model. The presence of the element is the whole fact, which is
+    /// why an <c>r:id</c> naming no relationship, or none at all, changes nothing about what is
+    /// reported.</para>
+    /// </remarks>
+    internal void ReadBackground(XmlReader reader)
+    {
+        _background = true;
         XmlSubtree.Skip(reader);
     }
 
@@ -246,7 +271,13 @@ internal sealed class DetectOnlyContent(ReportBuilder report, string sheetName)
                 _phoneticDisplayed ? PhoneticDisplayedDetail : PhoneticPresentDetail);
         }
 
-        return new SheetDetections(comments, _validations, _tables, embeddedObjects, _phonetic);
+        return new SheetDetections(
+            comments,
+            _validations,
+            _tables,
+            embeddedObjects,
+            _phonetic,
+            _background);
     }
 
     /// <summary>

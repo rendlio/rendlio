@@ -184,14 +184,16 @@ public sealed class LayoutFixtureTests
         // by hand, so the order is this generator's to get right and worth pinning where it is
         // cheap: the alternative is discovering it on the ledger probe run.
         //
-        // Every child either half of the LAY generator emits, as a subsequence of CT_Worksheet's
-        // own: the grid-metric fixtures state dimension..sheetData, and the §5 pair adds sheetPr in
-        // front and the print tail behind. Listing both is what lets one assertion cover all seven —
-        // a member either side stops emitting still has to appear in the right place.
+        // Every child any part of the LAY generator emits, as a subsequence of CT_Worksheet's own:
+        // the grid-metric fixtures state dimension..sheetData, the §5 pair adds sheetPr in front
+        // and the print tail behind, and the §10 fixture adds `picture` — which the schema puts
+        // after the print tail, at the very end of the sequence beside `drawing`. Listing them all
+        // is what lets one assertion cover every fixture — a member any of them stops emitting
+        // still has to appear in the right place.
         string[] expected =
         [
             "sheetPr", "dimension", "sheetViews", "sheetFormatPr", "cols", "sheetData",
-            "printOptions", "pageMargins", "pageSetup",
+            "printOptions", "pageMargins", "pageSetup", "picture",
         ];
 
         foreach ((string where, XElement root) in XmlParts(fixture))

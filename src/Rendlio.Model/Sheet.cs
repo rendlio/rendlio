@@ -108,7 +108,7 @@ public sealed record ColumnSpan(
 /// <summary>
 /// What one sheet contains that Rendlio detects but does not render (FS-01 §4.1, §4.9). As with
 /// <see cref="WorkbookDetections"/> these are facts about the input; the warnings they justify
-/// (W1013, W1015, W1026, W1021, W1025) are raised where they are discovered.
+/// (W1013, W1015, W1026, W1021, W1025, and FS-03 §10's W3015) are raised where they are discovered.
 /// </summary>
 /// <param name="Comments">A comments or threaded-comments part is attached to the sheet (W1013).</param>
 /// <param name="DataValidations">
@@ -122,12 +122,26 @@ public sealed record ColumnSpan(
 /// — which escalates W1025 to warn and the status to unsupported — is §4.9's rule and is decided
 /// where the flag is read, not here.
 /// </param>
+/// <param name="Background">
+/// The sheet declares a background image (§3's <c>picture</c> element, §4.9). A flag and not a
+/// relationship id: the target is never resolved, because FS-03 §10 never prints a sheet
+/// background and no milestone consumes those bytes. FS-03 §10 owns the reporting —
+/// <c>F-LAY-background</c> and <b>W3015</b> (info), once per sheet — the same split
+/// <paramref name="Tables"/> takes with W1026.
+/// </param>
+/// <remarks>
+/// <b>Appended, never inserted.</b> This is a positional record and a consumer compiles against
+/// the position, so <paramref name="Background"/> sits after <paramref name="Phonetic"/> rather
+/// than beside the other three booleans it reads like. FS-01 §4.1's sketch comment lists the
+/// members in this order and is what pins it.
+/// </remarks>
 public sealed record SheetDetections(
     bool Comments,
     int DataValidations,
     bool Tables,
     bool EmbeddedObjects,
-    bool Phonetic)
+    bool Phonetic,
+    bool Background)
 {
     /// <summary>Nothing detected — the value for a sheet with none of these.</summary>
     public static SheetDetections None { get; } = new(
@@ -135,7 +149,8 @@ public sealed record SheetDetections(
         DataValidations: 0,
         Tables: false,
         EmbeddedObjects: false,
-        Phonetic: false);
+        Phonetic: false,
+        Background: false);
 }
 
 /// <summary>One sheet of the workbook model (FS-01 §4.1).</summary>

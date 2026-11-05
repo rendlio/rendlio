@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Globalization;
 using System.Text;
 
@@ -88,6 +89,13 @@ internal static class LayoutFixtures
     /// <summary>FS-03 §5.3 step 1 — the fixed-scale clamp, and the fit branch that skips it.</summary>
     internal const string ScaleClamp = "LAY/scale-clamp";
 
+    /// <summary>
+    /// FS-03 §10's one exception — the sheet background image (<c>picture</c>), which Excel never
+    /// prints either, so it is reported rather than ignored: one <c>W3015</c> and one
+    /// <c>F-LAY-background</c> occurrence per sheet that states the element.
+    /// </summary>
+    internal const string BackgroundImage = "LAY/background-image";
+
     /// <summary>The Normal-style typeface every grid-metric fixture declares.</summary>
     internal const string NormalFontName = "Calibri";
 
@@ -134,6 +142,21 @@ internal static class LayoutFixtures
     internal static IReadOnlyList<string> ScaleSheets { get; } =
         ["TooLarge", "TooSmall", "InRange", "FitMode"];
 
+    /// <summary><see cref="BackgroundImage"/>'s two sheets, in workbook order.</summary>
+    /// <remarks>
+    /// The second sheet is the control arm and is what makes the first one's entries observable:
+    /// §10's rule has two halves — one <c>W3015</c> where the element is stated, and <b>nothing</b>
+    /// where it is not — and a workbook made only of backgrounds would pass a resolver that
+    /// reported on every sheet it was handed.
+    /// </remarks>
+    internal static IReadOnlyList<string> BackgroundSheets { get; } = ["Background", "NoBackground"];
+
+    /// <summary>The media part <see cref="BackgroundImage"/>'s first sheet points at.</summary>
+    internal const string BackgroundMediaPart = "xl/media/image1.png";
+
+    /// <summary>The <c>picture/@r:id</c> that sheet states.</summary>
+    internal const string BackgroundRelationshipId = "rId1";
+
     /// <summary>The <c>@paperSize</c> code neither §5.1 row tabulates, used by two sheets.</summary>
     internal const int UnknownPaperCode = 99;
 
@@ -153,6 +176,14 @@ internal static class LayoutFixtures
 
     private const string StylesContentType =
         "application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml";
+
+    /// <summary>
+    /// The <c>[Content_Types].xml</c> namespace. Spelled here because
+    /// <see cref="BackgroundImage"/> is the one LAY package needing a <c>Default</c> element,
+    /// which <c>TestPackage.ContentTypes</c> does not write.
+    /// </summary>
+    private const string ContentTypesNamespace =
+        "http://schemas.openxmlformats.org/package/2006/content-types";
 
     /// <summary>
     /// The six <c>pageMargins</c> attributes, stated in full on every sheet that has the element.
@@ -194,7 +225,8 @@ internal static class LayoutFixtures
         [ColWidthMdw, ColDefaultBase, ColDefaultExplicit, ColHiddenOutline, RowHeights];
 
     /// <summary>Every fixture this generator can produce, in the order FS-03's fixture table lists them.</summary>
-    internal static IReadOnlyList<string> All => [.. GridMetrics, PaperOrientation, ScaleClamp];
+    internal static IReadOnlyList<string> All =>
+        [.. GridMetrics, PaperOrientation, ScaleClamp, BackgroundImage];
 
     /// <summary>Builds a fixture's <c>input.xlsx</c>.</summary>
     /// <param name="fixture">The <c>AREA/name</c> id of one of <see cref="All"/>.</param>
@@ -209,6 +241,7 @@ internal static class LayoutFixtures
         RowHeights => Package("Rows", RowHeightsSheet()),
         PaperOrientation => Package(PaperSheets, PaperOrientationSheets()),
         ScaleClamp => Package(ScaleSheets, ScaleClampSheets()),
+        BackgroundImage => BackgroundImagePackage(),
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, "Unknown LAY fixture."),
     };
 
@@ -376,6 +409,254 @@ internal static class LayoutFixtures
 
     private static string Scale(int percent) =>
         string.Create(CultureInfo.InvariantCulture, $"""<pageSetup scale="{percent}"/>""");
+
+    /// <summary>
+    /// <see cref="BackgroundImage"/>'s package: two worksheets, one of which declares a
+    /// <c>picture</c>, plus the media part that <c>picture</c>'s <c>@r:id</c> resolves to.
+    /// </summary>
+    /// <returns>The container bytes.</returns>
+    /// <remarks>
+    /// <para>
+    /// Built here rather than through <see cref="Package(IReadOnlyList{string}, IReadOnlyList{string})"/>
+    /// because this is the one LAY package with a worksheet-level <c>.rels</c> part and a
+    /// non-XML part — and both are what make the fixture ordinary input rather than a
+    /// <c>picture</c> pointing at nothing. FS-01 §2.1 gives the <c>image</c> relationship type a
+    /// row, so the target is recorded by the graph and raises no <c>W1009</c>; nothing reads its
+    /// bytes at M1, and FS-03 §10 says nothing ever will.
+    /// </para>
+    /// <para>
+    /// <b>No print markup on either sheet.</b> §10's rule is about a construct that has no print
+    /// semantics, so the sheets take §5's defaults whole — which keeps each sheet's expected
+    /// report down to the three unconditional §5 occurrences plus, on the first, exactly what §10
+    /// owes.
+    /// </para>
+    /// </remarks>
+    private static byte[] BackgroundImagePackage()
+    {
+        const string SheetRelationships = "xl/worksheets/_rels/sheet1.xml.rels";
+
+        return ZipBuilder.Build(
+            ZipEntrySpec.Text("[Content_Types].xml", BackgroundContentTypes()),
+            ZipEntrySpec.Text(
+                "_rels/.rels",
+                TestPackage.Rels(Rel.Office("rId1", "officeDocument", "xl/workbook.xml"))),
+            ZipEntrySpec.Text("xl/workbook.xml", BackgroundWorkbook()),
+            ZipEntrySpec.Text(
+                "xl/_rels/workbook.xml.rels",
+                TestPackage.Rels(
+                    Rel.Office("rId1", "worksheet", "worksheets/sheet1.xml"),
+                    Rel.Office("rId2", "worksheet", "worksheets/sheet2.xml"),
+                    Rel.Office("rId3", "styles", "styles.xml"))),
+            ZipEntrySpec.Text(
+                "xl/worksheets/sheet1.xml",
+                BackgroundWorksheet(
+                    ["Sheet background", "picture r:id=rId1 -> xl/media/image1.png", "expect W3015"],
+                    background: true)),
+
+            // Target is relative to the declaring part's own directory, xl/worksheets/ — one step
+            // up and back down into xl/media/, the shape ImageFixtures' drawing rels use and the
+            // only spelling that makes the media part reachable *through* the sheet.
+            ZipEntrySpec.Text(
+                SheetRelationships,
+                TestPackage.Rels(Rel.Office(BackgroundRelationshipId, "image", "../media/image1.png"))),
+            ZipEntrySpec.Text(
+                "xl/worksheets/sheet2.xml",
+                BackgroundWorksheet(
+                    ["No sheet background", "no picture element at all", "expect neither entry"],
+                    background: false)),
+            ZipEntrySpec.Text("xl/styles.xml", MinimalStyles()),
+            new ZipEntrySpec(BackgroundMediaPart, Png()));
+    }
+
+    /// <summary>
+    /// <see cref="BackgroundImage"/>'s content types. A <c>Default</c> for <c>png</c> rather than
+    /// an <c>Override</c> per part, because that is how Excel declares media and it puts the
+    /// extension — the only thing a codec sniffer has before it opens the bytes — into the
+    /// package's own contract (the reasoning <see cref="ImageFixtures"/> records).
+    /// </summary>
+    /// <returns>The part's content.</returns>
+    private static string BackgroundContentTypes()
+    {
+        var xml = new StringBuilder();
+        xml.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
+        xml.Append(CultureInfo.InvariantCulture, $"""<Types xmlns="{ContentTypesNamespace}">""");
+        xml.Append(
+            """<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>""");
+        xml.Append("""<Default Extension="xml" ContentType="application/xml"/>""");
+        xml.Append("""<Default Extension="png" ContentType="image/png"/>""");
+        foreach ((string part, string type) in ((string, string)[])
+            [("/xl/workbook.xml", TestPackage.WorkbookType),
+             ("/xl/worksheets/sheet1.xml", TestPackage.WorksheetType),
+             ("/xl/worksheets/sheet2.xml", TestPackage.WorksheetType),
+             ("/xl/styles.xml", StylesContentType)])
+        {
+            xml.Append(CultureInfo.InvariantCulture, $"""<Override PartName="{part}" ContentType="{type}"/>""");
+        }
+
+        xml.Append("</Types>");
+        return xml.ToString();
+    }
+
+    /// <summary>The workbook part naming <see cref="BackgroundSheets"/>.</summary>
+    /// <returns>The part's content.</returns>
+    private static string BackgroundWorkbook()
+    {
+        var sheets = new StringBuilder();
+        for (int index = 0; index < BackgroundSheets.Count; index++)
+        {
+            sheets.Append(
+                CultureInfo.InvariantCulture,
+                $"""<sheet name="{BackgroundSheets[index]}" sheetId="{index + 1}" r:id="rId{index + 1}"/>""");
+        }
+
+        return string.Create(
+            CultureInfo.InvariantCulture,
+            $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="{Main}" xmlns:r="{OfficeDocumentRelationships}"><sheets>{sheets}</sheets></workbook>""");
+    }
+
+    /// <summary>One worksheet of <see cref="BackgroundImage"/>.</summary>
+    /// <param name="rows">One inline string per row, so a reader who opens the file sees the intent.</param>
+    /// <param name="background">Whether to state the <c>picture</c> element.</param>
+    /// <returns>The part's content.</returns>
+    /// <remarks>
+    /// <c>picture</c> sits at the end of <c>CT_Worksheet</c>'s sequence — after <c>sheetData</c>
+    /// and after the print elements, which these sheets do not state — and desktop Excel checks
+    /// that sequence. Both sheets are otherwise byte-identical apart from their row text, so the
+    /// element is the only thing that differs between the arm and the control.
+    /// </remarks>
+    private static string BackgroundWorksheet(IReadOnlyList<string> rows, bool background)
+    {
+        var xml = new StringBuilder();
+        xml.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
+        xml.Append(
+            CultureInfo.InvariantCulture,
+            $"""<worksheet xmlns="{Main}" xmlns:r="{OfficeDocumentRelationships}">""");
+        xml.Append(CultureInfo.InvariantCulture, $"""<dimension ref="A1:A{rows.Count}"/>""");
+        xml.Append("""<sheetViews><sheetView workbookViewId="0"/></sheetViews>""");
+        xml.Append("<sheetData>");
+        for (int index = 0; index < rows.Count; index++)
+        {
+            xml.Append(CultureInfo.InvariantCulture, $"""<row r="{index + 1}">""");
+            xml.Append(
+                CultureInfo.InvariantCulture,
+                $"""<c r="A{index + 1}" t="inlineStr"><is><t>{rows[index]}</t></is></c>""");
+            xml.Append("</row>");
+        }
+
+        xml.Append("</sheetData>");
+        if (background)
+        {
+            xml.Append(
+                CultureInfo.InvariantCulture,
+                $"""<picture r:id="{BackgroundRelationshipId}"/>""");
+        }
+
+        xml.Append("</worksheet>");
+        return xml.ToString();
+    }
+
+    /// <summary>
+    /// A 2 × 2 8-bit truecolour PNG: the signature, <c>IHDR</c>, one <c>IDAT</c> and <c>IEND</c>.
+    /// </summary>
+    /// <returns>The image bytes.</returns>
+    /// <remarks>
+    /// <para>
+    /// Hand-authored and small enough to audit byte by byte, for the reason
+    /// <see cref="ImageFixtures"/> gives: an image produced by a library is an image whose bytes
+    /// move when the library moves, and FS-00 §3 R4 makes the committed package a pure function of
+    /// this file. It is a <em>real</em> PNG rather than a stub because desktop Excel opens this
+    /// package and a background it cannot decode is a repair prompt.
+    /// </para>
+    /// <para>
+    /// PNG's chunk CRC is CRC-32/ISO-HDLC — the same polynomial, reflection and final complement
+    /// the ZIP central directory uses (PNG 1.2 §Annex D) — so
+    /// <see cref="ZipBuilder.Crc32(ReadOnlySpan{byte})"/> computes it rather than a second copy of
+    /// the same table living here.
+    /// </para>
+    /// </remarks>
+    private static byte[] Png()
+    {
+        // Two scanlines, each a filter-type byte (0 = None) then two RGB triples: the top row red
+        // and the bottom row blue, so a decoder that flipped them would be visibly wrong rather
+        // than merely wrong — the reason ImageFixtures' BMP also writes two different rows.
+        byte[] raw =
+        [
+            0x00, 0xFF, 0x00, 0x00, 0xFF, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0xFF, 0x00, 0x00, 0xFF,
+        ];
+
+        byte[] ihdr = new byte[13];
+        BinaryPrimitives.WriteUInt32BigEndian(ihdr, 2);          // width
+        BinaryPrimitives.WriteUInt32BigEndian(ihdr.AsSpan(4), 2); // height
+        ihdr[8] = 8;    // bit depth
+        ihdr[9] = 2;    // colour type 2 = truecolour, three channels, no palette
+        ihdr[10] = 0;   // compression method 0 = deflate, the only one PNG defines
+        ihdr[11] = 0;   // filter method 0
+        ihdr[12] = 0;   // interlace method 0 = none
+
+        List<byte> png = [0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A];
+        Chunk(png, "IHDR", ihdr);
+        Chunk(png, "IDAT", Zlib(raw));
+        Chunk(png, "IEND", []);
+        return [.. png];
+
+        static void Chunk(List<byte> png, string type, byte[] data)
+        {
+            byte[] length = new byte[4];
+            BinaryPrimitives.WriteUInt32BigEndian(length, (uint)data.Length);
+            png.AddRange(length);
+
+            // The CRC covers the type and the data, and not the length field (PNG 1.2 §5.3).
+            byte[] body = [.. Encoding.ASCII.GetBytes(type), .. data];
+            png.AddRange(body);
+
+            byte[] crc = new byte[4];
+            BinaryPrimitives.WriteUInt32BigEndian(crc, ZipBuilder.Crc32(body));
+            png.AddRange(crc);
+        }
+    }
+
+    /// <summary>Wraps bytes in a zlib stream that stores them rather than compressing them.</summary>
+    /// <param name="raw">The bytes to carry.</param>
+    /// <returns>The stream, ready to be an <c>IDAT</c> payload.</returns>
+    /// <remarks>
+    /// Stored rather than compressed so the payload is a pure function of <paramref name="raw"/>:
+    /// a deflate encoder's output is not — .NET 8 and .NET 10 disagree at
+    /// <c>CompressionLevel.SmallestSize</c>, which <c>TestPackage.Stored</c> records — and this
+    /// project multi-targets both, so a compressed payload could make the committed bytes
+    /// unreproducible under one of them. A stored block is legal deflate (RFC 1951 §3.2.4) and
+    /// every PNG decoder reads it.
+    /// </remarks>
+    private static byte[] Zlib(byte[] raw)
+    {
+        // 0x78 0x01 — deflate with a 32 KiB window, no preset dictionary, and a check byte chosen
+        // so that (0x78 << 8 | 0x01) % 31 == 0, which is the header's own validity rule
+        // (RFC 1950 §2.2).
+        List<byte> stream = [0x78, 0x01];
+
+        // One final STORED block: BFINAL=1 and BTYPE=00 in the first byte, then LEN and its ones'
+        // complement, both little-endian, then the bytes verbatim.
+        stream.Add(0x01);
+        stream.Add((byte)raw.Length);
+        stream.Add((byte)(raw.Length >> 8));
+        stream.Add((byte)~raw.Length);
+        stream.Add((byte)(~raw.Length >> 8));
+        stream.AddRange(raw);
+
+        // Adler-32 of the UNCOMPRESSED bytes, big-endian (RFC 1950 §2.2, §9).
+        uint low = 1;
+        uint high = 0;
+        foreach (byte value in raw)
+        {
+            low = (low + value) % 65521;
+            high = (high + low) % 65521;
+        }
+
+        byte[] adler = new byte[4];
+        BinaryPrimitives.WriteUInt32BigEndian(adler, (high << 16) | low);
+        stream.AddRange(adler);
+        return [.. stream];
+    }
 
     /// <summary>
     /// A worksheet part in <c>CT_Worksheet</c>'s required element order: <c>dimension</c>,

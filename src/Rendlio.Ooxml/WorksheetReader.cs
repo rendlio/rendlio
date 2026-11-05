@@ -59,6 +59,7 @@ public static class WorksheetReader
     private const string DataValidationsElement = "dataValidations";
     private const string HyperlinksElement = "hyperlinks";
     private const string TablePartsElement = "tableParts";
+    private const string PictureElement = "picture";
 
     /// <summary>
     /// Whether dropping this cell loses something the file states. A blank, unformatted,
@@ -612,6 +613,13 @@ public static class WorksheetReader
                 case LegacyDrawingElement:
                     _legacyDrawingRelationshipId = RelationshipId(reader);
                     XmlSubtree.Skip(reader);
+                    break;
+
+                // §3's sheet-background row, "picture (detected)". The @r:id is deliberately NOT
+                // taken — see DetectOnlyContent.ReadBackground — and the report entry FS-03 §10
+                // owes for it is raised in the layout module, off the flag this sets.
+                case PictureElement:
+                    _detections.ReadBackground(reader);
                     break;
 
                 default:
