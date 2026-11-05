@@ -47,7 +47,7 @@ public sealed class LicenseTextCanonicalityTests
     public void A_licence_has_exactly_one_text()
     {
         string[] segments = LicenseMinter.Segments(Jws());
-        int last = Alphabet.IndexOf(segments[2][^1]);
+        int last = Alphabet.IndexOf(segments[2][^1], StringComparison.Ordinal);
 
         Assert.True(last >= 0, segments[2]);
         Assert.Equal(0, last & 0x0F);
