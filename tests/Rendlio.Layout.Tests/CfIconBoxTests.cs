@@ -230,6 +230,62 @@ public sealed class CfIconBoxTests
             () => CfIconBox.Of(Cell(15), (VerticalAlignment)99));
     }
 
+    [Theory]
+    [InlineData(double.NaN, 50, 48, 15)]
+    [InlineData(double.PositiveInfinity, 50, 48, 15)]
+    [InlineData(double.NegativeInfinity, 50, 48, 15)]
+    [InlineData(100, double.NaN, 48, 15)]
+    [InlineData(100, double.PositiveInfinity, 48, 15)]
+    [InlineData(100, double.NegativeInfinity, 48, 15)]
+    [InlineData(100, 50, -1, 15)]
+    [InlineData(100, 50, double.PositiveInfinity, 15)]
+    [InlineData(100, 50, 48, -1)]
+    [InlineData(100, 50, 48, double.PositiveInfinity)]
+    public void Every_corner_and_side_the_contract_names_is_refused_one_at_a_time(
+        double x,
+        double y,
+        double w,
+        double h)
+    {
+        // Of's <exception> claims "a non-finite corner or a negative or non-finite side", and the
+        // assertion above reaches three of those shapes: X non-finite, W negative, H non-finite.
+        // The other three are what these rows add, and each arrives alone so a failing row names
+        // the guard it falsified. Measured: with `IsFinite(cell.Y)`, `ThrowIfNegative(cell.H)` and
+        // `IsFinite(cell.W)` deleted together, all 30 assemblies stayed green.
+        //
+        // Why the two unbounded rows are +∞ and not NaN. .NET's `double.NaN` carries the sign bit —
+        // `double.IsNegative(double.NaN)` is true — so a NaN side is refused by the negativity
+        // guard before the finiteness one is reached, and a NaN row would still pass with
+        // `IsFinite` gone. Only +∞ separates the two.
+        //
+        // One alignment is enough: every guard runs before the switch on `vertical`, which is what
+        // makes a malformed cell a refusal rather than an answer that depends on where it would
+        // have been drawn.
+        Should.Throw<ArgumentOutOfRangeException>(
+            () => CfIconBox.Of(new IrRect(x, y, w, h), VerticalAlignment.Bottom));
+    }
+
+    [Fact]
+    public void The_two_members_the_paint_site_calls_refuse_the_same_cell()
+    {
+        // BoxIn is what FS-03 §8's text placement measures its shift against and FillOps is the one
+        // call §12's layer 6 makes, and both document Of's contract by forwarding to it. A forward
+        // that widened — a reimplementation, or a try/catch swallowing the guard — would leave a
+        // NaN box on the paint path with Of itself still correct, which is a shape no assertion on
+        // Of can see.
+        CfIconPlan plan = new(RuleOf(), IconsOf(), Value: 50, Index: 1, IconId: "circle-yellow");
+        IrRect malformed = new(100, double.NaN, 48, 15);
+
+        Should.Throw<ArgumentOutOfRangeException>(
+            () => CfIconPlan.BoxIn(malformed, VerticalAlignment.Bottom));
+        Should.Throw<ArgumentOutOfRangeException>(
+            () => plan.FillOps(malformed, VerticalAlignment.Bottom));
+        Should.Throw<ArgumentOutOfRangeException>(
+            () => CfIconPlan.BoxIn(Cell(15), (VerticalAlignment)99));
+        Should.Throw<ArgumentOutOfRangeException>(
+            () => plan.FillOps(Cell(15), (VerticalAlignment)99));
+    }
+
     [Fact]
     public void The_plan_places_and_draws_the_glyph_it_selected()
     {
