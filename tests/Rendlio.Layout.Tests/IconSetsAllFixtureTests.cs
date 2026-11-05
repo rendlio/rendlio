@@ -99,6 +99,31 @@ public sealed class IconSetsAllFixtureTests
     }
 
     [Fact]
+    public void The_table_rows_asserted_are_every_row_section_5_10_prints()
+    {
+        // This class says it asserts "every row of its built-in table", and `Sets` is the hand list
+        // that decides which rows those are. `Fs0410Table` is the FS's own table, held to the
+        // document by `CfIconAssetTests.The_transcribed_table_is_the_one_FS_04_5_10_actually_prints`
+        // — so tying the two makes the completeness claim falsifiable rather than editorial.
+        //
+        // Nothing did. Measured: with `(11, "4RedToBlack")` dropped from `Sets`, this assembly ran
+        // green — the theory quietly lost a row, `4RedToBlack` was left exercised by nothing in the
+        // fixture, and no gate saw it: the whole-assembly floor is 1 101, and the report counts
+        // below key on the twenty-nine rules the sheet declares and not on which of §5.10's sets
+        // they name. The shape that reaches this in the other direction is a set added to §5.10 and
+        // to the asset with no fixture row for it, which is what Open 15's calibration or a further
+        // x14 row would be.
+        Fs0410Table.SetCount.ShouldBeGreaterThan(0);
+
+        Sets.Select(static entry => entry.Set)
+            .ShouldBe(Fs0410Table.Rows.Select(static row => row.Set));
+
+        // And the row each one sits on: §5.10's table order, one rule per sheet row counting from 1,
+        // which is what lets every other assertion here address a cell by its set's position.
+        Sets.Select(static entry => entry.Row).ShouldBe(Enumerable.Range(1, Fs0410Table.SetCount));
+    }
+
+    [Fact]
     public void The_three_x14_set_names_resolve_on_a_classic_rule()
     {
         // §5.10: "the §5.10 table is the resolver domain", and it holds `3Triangles`, `3Stars` and
