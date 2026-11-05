@@ -22,14 +22,18 @@ namespace Rendlio.Layout;
 /// <para><b>FS-04 §8's caps are metered here, over the whole sheet.</b> Two of the three are per
 /// cell — a rule's statistics domain, measured before its first match, and a running count of the
 /// (rule × cell) evaluations the sheet has cost — so the evaluator carries the meter and every
-/// <see cref="Evaluate"/> call spends against it. The state that makes is one integer,
+/// <see cref="Evaluate(CellRef)"/> call spends against it. The state that makes is one integer,
 /// <see cref="CfCaps.SkipFrom"/>, and passing a cap only ever lowers it. See
 /// <see cref="CfCaps"/> for what that costs a caller evaluating one sheet from several threads.</para>
 /// <para><b>Which cells to ask about is not this type's question.</b> FS-04 §7 iterates the
 /// sheet's <c>RenderedCells</c> — "cells on any printed page", which FS-03 §4 decides — and hidden
 /// rows and columns are excluded from rendering while their values still count in §4's statistics.
-/// This type answers for whatever address it is handed, which is what lets the §7 pipeline child
-/// and FS-03 §4.2(d)'s used-range trimming both use it.</para>
+/// This type answers for whatever address it is handed, which is what lets
+/// <see cref="CfSheetEvaluation"/> and FS-03 §4.2(d)'s used-range trimming both use it.</para>
+/// <para><b>§7's interval index is what makes that per-cell.</b> <see cref="Candidates"/> and
+/// <see cref="Evaluate(CellRef)"/> both go through <see cref="CfIntervalIndex"/> rather than scanning the
+/// sheet's rules, because §8's rule cap is 65 536 and a containment scan is outside every one of its
+/// three meters — see that type for why a whole-column <c>@sqref</c> costs it nothing.</para>
 /// </remarks>
 public sealed class CfEvaluator
 {
@@ -40,6 +44,7 @@ public sealed class CfEvaluator
     private readonly CfSheetValues _values;
     private readonly CfMatchContext _context;
     private readonly Lazy<Dictionary<CfRule, int>> _byRule;
+    private readonly Lazy<CfIntervalIndex> _index;
 
     private CfEvaluator(
         Sheet sheet,
@@ -78,6 +83,13 @@ public sealed class CfEvaluator
 
             return byRule;
         });
+
+        // §7's `index = IntervalIndex(rules)`, lazy for the reason the map above is: §8 admits 65 536
+        // rules, and a sheet whose cells are never asked about — FS-03 §4.2(d) holds one, and so does
+        // a caller that only wants StatisticsFor — must not pay to build a structure for them. Once
+        // built it is immutable, so the two per-cell paths share it and a multi-threaded caller
+        // (see CfCaps) reads it without a lock.
+        _index = new Lazy<CfIntervalIndex>(() => CfIntervalIndex.Build(rules));
     }
 
     /// <summary>
@@ -153,15 +165,24 @@ public sealed class CfEvaluator
     /// <param name="cell">The address.</param>
     /// <returns>The candidates, in priority order. Empty when no rule covers the cell.</returns>
     /// <remarks>
-    /// Containment and nothing else, which is all step 3 states — so a rule §4 refused for a
+    /// <para>Containment and nothing else, which is all step 3 states — so a rule §4 refused for a
     /// malformed <c>cfvo</c> is still listed here, the same way an <c>expression</c> rule is, and
     /// so is one §8's caps have taken out of the run. What a rule <em>does</em> to a cell is
-    /// <see cref="Evaluate"/>'s answer, and that is where "rule not applied" and §8's skip are
-    /// applied.
+    /// <see cref="Evaluate(CellRef)"/>'s answer, and that is where "rule not applied" and §8's skip are
+    /// applied.</para>
+    /// <para>Answered through §7's own <see cref="CfIntervalIndex"/> rather than by a scan of the
+    /// sheet's rules, which is what keeps a whole-column <c>@sqref</c> — the shape W2509 names — from
+    /// costing a walk of the rule list at every cell of the sheet.</para>
     /// </remarks>
-    public IReadOnlyList<CfRule> Candidates(CellRef cell) =>
-        [.. _rules.Where(compiled => CfRanges.Contains(compiled.Rule.Ranges, cell))
-            .Select(static compiled => compiled.Rule)];
+    public IReadOnlyList<CfRule> Candidates(CellRef cell)
+    {
+        List<int>? candidates = null;
+        _index.Value.Candidates(cell, ref candidates);
+
+        return candidates is null
+            ? []
+            : [.. candidates.Select(at => _rules[at].Rule)];
+    }
 
     /// <summary>
     /// §3 steps 4–6 and §6 step 2 for one cell: which rules matched, which facets they claimed,
@@ -171,7 +192,22 @@ public sealed class CfEvaluator
     /// <returns>
     /// The resolved facets, or <see cref="CfResolvedFacets.None"/> when nothing matched.
     /// </returns>
-    public CfResolvedFacets Evaluate(CellRef cell)
+    public CfResolvedFacets Evaluate(CellRef cell) => Evaluate(cell, out _);
+
+    /// <summary>
+    /// <see cref="Evaluate(CellRef)"/>, and whether any rule's range covered the cell at all.
+    /// </summary>
+    /// <param name="cell">The address.</param>
+    /// <param name="covered">
+    /// Whether §3 step 3's candidate list was non-empty — §7's <c>if cand.IsEmpty: continue</c>. It
+    /// is what separates the two states the public overload folds into
+    /// <see cref="CfResolvedFacets.None"/>: a cell no rule reaches, and a cell whose candidates all
+    /// declined it. §7 emits for the second and continues past the first, so
+    /// <see cref="CfSheetEvaluation.Walk"/> needs both and must not pay a second index query to
+    /// recover one of them.
+    /// </param>
+    /// <returns>The resolved facets.</returns>
+    internal CfResolvedFacets Evaluate(CellRef cell, out bool covered)
     {
         // §3: "Merged cells: the rule is evaluated against the anchor cell's cached value" — the
         // formatting then applies to the whole region, which is FS-03's paint and not this
@@ -179,17 +215,33 @@ public sealed class CfEvaluator
         // make every merged region past its anchor read as blank.
         CellValue value = ValueAt(AnchorOf(cell));
 
+        // §7's `cand = index.RulesContaining(cell.Ref)` followed by `if cand.IsEmpty: continue` — the
+        // candidates ascending, which is §3 step 2's priority order, and each rule once however many
+        // of its ranges hold the cell. Null is the empty list: the great majority of a sheet's cells
+        // are inside no rule, and that case allocates nothing.
+        List<int>? candidates = null;
+        _index.Value.Candidates(cell, ref candidates);
+
+        covered = candidates is not null;
+        if (candidates is null)
+        {
+            return CfResolvedFacets.None;
+        }
+
         List<CfRule>? matched = null;
         List<CfFacetClaim>? claims = null;
         HashSet<CfFacet>? claimed = null;
         CfDataBarPlan? bar = null;
         CfIconPlan? icon = null;
 
-        for (int at = 0; at < _rules.Count; at++)
+        for (int candidate = 0; candidate < candidates.Count; candidate++)
         {
+            int at = candidates[candidate];
+
             // §8: a cap passed earlier on this sheet skipped every rule from here down, so the walk
             // stops rather than continuing past it. Checked first because it is true of the rule
-            // whatever the cell is.
+            // whatever the cell is — and the candidates ascend, so the first one at or past the skip
+            // point ends the walk exactly as it did when every rule was visited.
             if (at >= _caps.SkipFrom)
             {
                 break;
@@ -205,7 +257,7 @@ public sealed class CfEvaluator
             //
             // §5.1 measures its Δ from the evaluated cell, not from the merge anchor `value` came
             // from: §3 substitutes the cached value there and nothing else.
-            if (compiled.Refused || !CfRanges.Contains(rule.Ranges, cell))
+            if (compiled.Refused)
             {
                 continue;
             }

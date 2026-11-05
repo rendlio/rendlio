@@ -210,6 +210,7 @@ internal static class CfRuleCollection
                 continue;
             }
 
+            ReportWholeColumnRange(sheet.Name, rule, report);
             ReportPerRule(sheet.Name, rule, report, context);
             CfDxfReport.Report(report, sheet.Name, rule, sorted[at].Dxf, styles);
 
@@ -445,6 +446,47 @@ internal static class CfRuleCollection
 
         report.Add(Features.F_CF_IconSet, FeatureStatus.Unsupported, location, refusal.Detail);
         return true;
+    }
+
+    /// <summary>
+    /// FS-04's <b>W2509</b>: a rule whose <c>@sqref</c> covers whole rows or whole columns is
+    /// evaluated over the rendered cells only.
+    /// </summary>
+    /// <param name="sheetName">The sheet the rule is on.</param>
+    /// <param name="rule">The rule.</param>
+    /// <param name="report">The run accumulator.</param>
+    /// <remarks>
+    /// <para><b>Once per rule</b>, the cadence W2503 and W2504 already use: which rows and columns a
+    /// <c>@sqref</c> covers is a fact about the rule, true before the first cell is looked at, so a
+    /// range of a million cells owes the report one entry. §7 makes the consequence a fact about the
+    /// rule too — the pipeline walks <c>sheet.RenderedCells</c>, so every rule of the sheet sees the
+    /// same cell set and a whole-column one is the only shape for which that set is smaller than its
+    /// own range.</para>
+    /// <para><b>Only for a rule this module applies</b>, which is why the call sits after the
+    /// caller's refusal <c>continue</c> and beside <see cref="ReportPerRule"/>. W2509's own template
+    /// says the range "<em>evaluated</em> over rendered cells only", and a rule §4 or §5.10 withheld
+    /// is not evaluated over anything — it is already recorded <c>unsupported</c>, and a second entry
+    /// saying where it was evaluated would describe a walk that did not happen. <b>FS-04 states
+    /// neither cadence, and Open 33 records the reading</b> rather than leaving it as an inference:
+    /// the row's "when" column names a property of the <c>@sqref</c> alone, which is the other
+    /// reading, and it is a documented fallback until a docs/FS change picks one.</para>
+    /// <para><b>No feature occurrence.</b> W2509 is <c>info</c> and describes the range a rule was
+    /// evaluated over, not a deviation in how it was rendered: the cells that <em>are</em> printed are
+    /// formatted faithfully, and the rule's own type has already recorded what it did with them. An
+    /// occurrence here would count one rule twice under its own feature.</para>
+    /// </remarks>
+    private static void ReportWholeColumnRange(string sheetName, CfRule rule, ReportBuilder report)
+    {
+        if (!CfRanges.CoversWholeRowsOrColumns(rule.Ranges))
+        {
+            return;
+        }
+
+        CfWarnings.Warn(
+            report,
+            CfWarnings.WholeColumnRange,
+            [],
+            CfRanges.Locate(sheetName, rule.Ranges));
     }
 
     /// <summary>The FS-09 §3 detail a refusal reports, by the code it was refused with.</summary>

@@ -48,8 +48,18 @@ the diagonal border. **Nine W2510s**, the claimed four still applied.
 ## Ground truth
 
 FS-04 §6 in full, plus the W2510 and W2511 rows of the Warning-codes table and the `F-CF-dxf`
-registry entry. Targeted assertions in `tests/Rendlio.Layout.Tests/DxfMergeFixtureTests.cs`; golden
-IR arrives with the §7 pipeline child, which is what first renders these cells.
+registry entry. Targeted assertions in `tests/Rendlio.Layout.Tests/DxfMergeFixtureTests.cs`.
+
+**No golden IR yet, and RE-665 did not bring one.** That child assembled §7's pipeline —
+`CfSheetEvaluation`, the interval index, W2509, and `CfCellPaint`'s ops in §7's paint order — but §7
+iterates `sheet.RenderedCells`, which FS-03 §4 and §6 decide, and FS-03's pagination has not landed:
+nothing in the tree can say which cells of this sheet are on a printed page, so there is no page for
+the canonical serializer to write. What RE-665 pins here instead is
+`CfSheetEvaluationTests.Two_pipelines_over_one_fixture_emit_and_report_identically` (the determinism
+half, over the emitted facets rather than the ops) and `CfDisplayFormatTests`, which takes this
+workbook's `numFmt` claim through the wiring FS-03's cell pass will consume — including the two extra
+codes the parent named, a thousands code and a date code, each arriving as a real §6 claim on this
+file's own dxf.
 
 The `numFmt` claim is asserted end to end through `Rendlio.NumberFormats` — the base code and the
 claimed code are both compiled and both used to format `B1`'s cached value — rather than by

@@ -110,7 +110,17 @@ the comments are the assertions that move.
 FS-04 §5.8, with §4 for the `cfvo` resolution and Open 8 cited for the degenerate branch. Targeted
 assertions in `tests/Rendlio.Layout.Tests/ColorScaleFixtureTests.cs`, with every expected colour
 written out as a channel triple and its arithmetic shown beside it; no golden IR, because this front
-produces resolved facets rather than display-list ops. The §7 pipeline sibling brings the IR.
+produces resolved facets rather than display-list ops.
+
+**Still no golden IR after RE-665.** That child assembled §7's pipeline — `CfSheetEvaluation`, the
+interval index, W2509, and `CfCellPaint`'s ops in §7's paint order — but §7 iterates
+`sheet.RenderedCells`, which FS-03 §4 and §6 decide, and FS-03's pagination has not landed: nothing
+in the tree can say which cells of this sheet are on a printed page, so there is no page for the
+canonical serializer to write. What RE-665 pins here instead is
+`CfSheetEvaluationTests.Two_pipelines_over_one_fixture_emit_and_report_identically`, which walks this
+workbook twice and compares the emission and the report — the determinism half of the golden-IR
+deliverable, over the facets rather than over the ops. The golden IR is owed by whichever child first
+has a page to put it on.
 
 ## Provenance
 

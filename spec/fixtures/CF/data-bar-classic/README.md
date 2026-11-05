@@ -71,6 +71,22 @@ each of the four rules records one `approximated` occurrence against `F-CF-data-
 (info). FS-09 §4 puts a run holding an approximation or a warning at the `warnings` verdict, which
 is exit 1. Nothing here is `unsupported`, and no other code is raised.
 
+## No golden IR, and what RE-665 pinned instead
+
+RE-665 assembled FS-04 §7's pipeline — `CfSheetEvaluation`, the interval index, W2509, and
+`CfCellPaint`, which turns §5.9's cell-local `CfDataBarGeometry` into IR ops in §7's paint order
+(strips, then the outline, then the axis) at a cell rectangle it is handed. It brought no
+`expected.ir.json`, because §7 iterates `sheet.RenderedCells` and FS-03's pagination — which decides
+that set and therefore every cell rectangle — has not landed.
+
+What is pinned here meanwhile:
+`CfSheetEvaluationTests.Two_pipelines_over_one_fixture_emit_and_report_identically` walks this
+workbook twice and compares the emission and the report, which is the determinism half of the
+golden-IR deliverable taken over the facets; and `CfCellPaintTests` builds this fixture's own bar
+plan into ops, asserting §7's three-layer order and that every x is the geometry moved by the
+interior's origin exactly once — the `rightToLeft` mirror included, since `CfDataBar.Build` has
+already applied it.
+
 ## Rebuilding
 
 Same builder, same deterministic packer, and both directories are written by one call:
