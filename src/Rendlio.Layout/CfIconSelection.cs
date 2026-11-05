@@ -159,7 +159,7 @@ internal static class CfIconSelection
     private static string CountMismatchDetail(IconSetSpec icons, CfIconSet set) => string.Create(
         CultureInfo.InvariantCulture,
         $"the iconSet rule states {icons.Cfvos.Count} conditional-format value objects and "
-        + $"'{set.Name}' takes {set.Icons.Count} (FS-04 §5.10, OPEN-31); the rule is not applied");
+        + $"'{set.Name}' takes {set.Icons.Count} (FS-04 §5.10, OPEN-32); the rule is not applied");
 
     /// <summary>
     /// The set an applied rule names, with the contradiction spelled out for a caller that skipped
