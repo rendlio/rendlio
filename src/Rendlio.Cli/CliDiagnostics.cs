@@ -52,6 +52,14 @@ public static class CliDiagnostics
     /// downstream is holding the answer already. A second copy of the flag is a second thing that
     /// can disagree with the stream it is describing.
     /// </para>
+    /// <para>
+    /// <b><c>--log-json</c> outranks <c>--quiet</c>, and the event set is not filtered by it.</b>
+    /// <c>--quiet</c> is a rule about FS-10 §6's block — "suppresses all but errors" — and under
+    /// <c>--log-json</c> that block is not printed at all, so there is nothing for it to suppress.
+    /// Filtering the events to match would give the flag a second, unstated meaning and hand the
+    /// playground worker a truncated stream on an argument it does not control. Recorded in FS-10
+    /// <b>OPEN-14</b> (a) beside the rest of the flag's rules.
+    /// </para>
     /// </remarks>
     internal static void Summarize(
         TextWriter diagnostics,

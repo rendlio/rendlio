@@ -192,6 +192,95 @@ public sealed class CliNarrationTests
     }
 
     [Fact]
+    public void A_feature_event_is_emitted_for_each_gap_and_for_neither_of_the_other_two_statuses()
+    {
+        // Not reachable end to end in this build — ConvertCommand only summarises on the terminal
+        // branch, whose report is warnings-only, and `diagnose` does not take --log-json (FS-10 §3's
+        // grammar, per OPEN-14 (c)). So the whole `feature` block is asserted here or nowhere, and
+        // "nowhere" is what it was: this is the kind the playground worker reads to learn what was
+        // NOT rendered, which is the reason §2 names a consumer for the flag at all.
+        JsonObject[] events = ResultEvents(HumanSummaryFixtures.EveryStatus());
+
+        JsonObject[] features =
+        [
+            .. events.Where(static record => Kind(record) == NdjsonLog.FeatureEvent),
+        ];
+
+        // In the REPORT's order, which FS-09 §6 fixes as "features sorted by id, then by status" —
+        // so `F-LAY-chartsheet` precedes `F-PARSE-merged-cells` and the unsupported entry comes
+        // first. That is a real difference from the FS-10 §6 human block beside it, which groups by
+        // line kind (all the `~` lines, then all the `x` lines) because a reader scans by marker;
+        // the stream emits one event per entry and re-sorts nothing.
+        features.Select(static record => record["id"]!.GetValue<string>())
+            .ShouldBe([Features.F_LAY_Chartsheet, Features.F_PARSE_MergedCells]);
+        features.Select(static record => record["status"]!.GetValue<string>())
+            .ShouldBe([FeatureStatus.Unsupported.ToToken(), FeatureStatus.Approximated.ToToken()]);
+
+        JsonObject approximated = features.Single(static record =>
+            record["id"]!.GetValue<string>() == Features.F_PARSE_MergedCells);
+        approximated["count"]!.GetValue<int>().ShouldBe(1);
+        approximated["locationsTruncated"]!.GetValue<bool>().ShouldBeFalse();
+        approximated["detail"]!.GetValue<string>()
+            .ShouldBe("Overlapping ranges dropped. The rest render.", "the whole detail, uncut.");
+
+        // FS-09 §3's other two statuses are absent, and by id rather than by count — `rendered` and
+        // `skipped` are not deviations, and the report beside the stream carries both.
+        string stream = events.Select(static record => record.ToJsonString()).Aggregate(string.Concat);
+        stream.ShouldNotContain(Features.F_PARSE_Workbook, Case.Sensitive);
+        stream.ShouldNotContain(Features.F_PARSE_Macros, Case.Sensitive);
+    }
+
+    [Fact]
+    public void An_entry_carrying_no_detail_emits_no_detail_key_rather_than_a_null_one()
+    {
+        ReportBuilder report = HumanSummaryFixtures.Builder();
+        report.Add(Features.F_LAY_Chartsheet, FeatureStatus.Unsupported, ReportLocation.ForSheet("Chart"));
+
+        JsonObject feature = ResultEvents(report)
+            .Single(static record => Kind(record) == NdjsonLog.FeatureEvent);
+
+        feature.ContainsKey("detail").ShouldBeFalse(
+            "FS-10 OPEN-13 drops a clause it cannot fill rather than writing it null.");
+    }
+
+    [Fact]
+    public void A_location_is_the_report_object_and_not_the_summarys_display_string()
+    {
+        // The flattening TextWarnings.DescribeLocation applies is right for one screen and wrong for
+        // a parser: it joins the components with '!' and drops which was which, so a cell ref and a
+        // drawing id become the same string and a sheet named `Q1!Q2` re-parses to a location that
+        // is not the one recorded. FS-10 OPEN-13 says this field is the report's own object.
+        ReportBuilder report = HumanSummaryFixtures.Builder();
+        report.Add(
+            Features.F_LAY_Chartsheet,
+            FeatureStatus.Unsupported,
+            ReportLocation.ForObject("Q1!Q2", "chart2"),
+            "Chart sheets are not rendered at M1.");
+        report.Warn(
+            ParseWarnings.CommentsPresent,
+            WarningSeverity.Warn,
+            [],
+            ReportLocation.ForCell("Q1!Q2", "B7"));
+
+        JsonObject[] events = ResultEvents(report);
+
+        var where = (JsonObject)events
+            .Single(static record => Kind(record) == NdjsonLog.FeatureEvent)["locations"]!
+            .AsArray()[0]!;
+
+        where["sheet"]!.GetValue<string>().ShouldBe("Q1!Q2");
+        where["objectId"]!.GetValue<string>().ShouldBe("chart2");
+        where.ContainsKey("ref").ShouldBeFalse("a null component is omitted, as the report omits it.");
+
+        var warned = (JsonObject)events
+            .Single(static record => Kind(record) == NdjsonLog.WarningEvent)["location"]!;
+
+        warned["ref"]!.GetValue<string>().ShouldBe("B7");
+        warned.ContainsKey("objectId").ShouldBeFalse(
+            "a cell reference and a drawing id must stay distinguishable, which is the whole point.");
+    }
+
+    [Fact]
     public void Prose_written_without_a_trailing_newline_still_arrives_framed()
     {
         // The framing is the whole promise, and a partial line is the one way it could be broken:
@@ -310,6 +399,28 @@ public sealed class CliNarrationTests
 
     /// <summary>The kind of one event.</summary>
     private static string Kind(JsonObject record) => record[NdjsonLog.EventKey]!.GetValue<string>();
+
+    /// <summary>
+    /// The events one report's <see cref="NdjsonLog.Result"/> emits, straight over a
+    /// <see cref="StringWriter"/>.
+    /// </summary>
+    /// <remarks>
+    /// In process and not through a command line, because this build cannot reach the interesting
+    /// branch end to end: <c>ConvertCommand</c> only narrates on its terminal-failure branch, whose
+    /// report carries warnings and no features, and <c>diagnose</c> does not accept
+    /// <c>--log-json</c> (FS-10 §3's grammar, per OPEN-14 (c)). The type and the method are
+    /// <c>internal</c>, so nothing is widened to reach them.
+    /// </remarks>
+    private static JsonObject[] ResultEvents(ReportBuilder report)
+    {
+        using var buffer = new StringWriter();
+        using (var log = new NdjsonLog(buffer))
+        {
+            log.Result(report.Build(HumanSummaryFixtures.Envelope()), outputPath: null, reportPath: null);
+        }
+
+        return Parse(buffer.ToString());
+    }
 
     /// <summary>
     /// What a refused run's stream looks like: the <c>start</c> the router emitted once the command
