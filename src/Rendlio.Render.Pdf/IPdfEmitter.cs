@@ -138,10 +138,12 @@ public sealed record PdfDocMeta(
 /// the IR record carries its own id; <c>dash</c> is nullable, because FS-08 §3.1 spells solid as an
 /// absent dash and FS-08 §7 makes an empty one a validation error, so the two states have to stay
 /// distinguishable at the seam; and <c>StrokePath</c> carries <c>cap</c> and <c>join</c>, which
-/// FS-08 §3.1 puts on the op and §1's block omitted. What an emitter *writes* for a non-default cap
-/// or join is a separate question — FS-07 §4 and §11 pin butt/miter as fixed constants — and it is
-/// filed to the FS-07 cross-front reconciliation and stroke children. Dropping the values here
-/// would foreclose that answer instead of carrying it.
+/// FS-08 §3.1 puts on the op and §1's block omitted. What an emitter *writes* for them is now
+/// settled: FS-07 OPEN-5 resolved to honouring all three caps and all three joins, so §4's stroke
+/// row writes the op's own values as its <c>J</c> and <c>j</c> operands and §11's raster paint
+/// takes the matching <c>SKStrokeCap</c>/<c>SKStrokeJoin</c>. Carrying the values here is what
+/// left that answer reachable, and it is what an implementation of this interface needs to write
+/// it.
 /// </para>
 /// <para>
 /// <b>Font bytes arrive as parameters, not through a project reference.</b> The five
@@ -221,8 +223,14 @@ public interface IPdfEmitter : IDisposable
     /// <param name="rgba">Stroke colour, 0xRRGGBBAA.</param>
     /// <param name="widthPt">Stroke width, pt.</param>
     /// <param name="dash">On/off dash lengths in pt, or <see langword="null"/> for a solid stroke.</param>
-    /// <param name="cap">End-cap style carried by the op (FS-08 §3.1).</param>
-    /// <param name="join">Join style carried by the op (FS-08 §3.1).</param>
+    /// <param name="cap">
+    /// End-cap style carried by the op (FS-08 §3.1). Drawn as asked: FS-07 §4 writes it as the
+    /// <c>J</c> operand, whose values are butt, round and square in that order.
+    /// </param>
+    /// <param name="join">
+    /// Join style carried by the op (FS-08 §3.1). Drawn as asked: FS-07 §4 writes it as the
+    /// <c>j</c> operand, whose values are miter, round and bevel in that order.
+    /// </param>
     public void StrokePath(IReadOnlyList<IrPathSeg> path, uint rgba, double widthPt,
                     IReadOnlyList<double>? dash, IrLineCap cap, IrLineJoin join);
 
@@ -234,6 +242,12 @@ public interface IPdfEmitter : IDisposable
     /// <param name="rgba">Stroke colour, 0xRRGGBBAA.</param>
     /// <param name="widthPt">Stroke width, pt.</param>
     /// <param name="dash">On/off dash lengths in pt, or <see langword="null"/> for a solid stroke.</param>
+    /// <remarks>
+    /// No cap and no join, because FS-08 §3.1 puts neither on this op. FS-07 §4's Line row
+    /// therefore writes <c>Rendlio.Ir.EmitterStrokeState.LineOpCap</c> and
+    /// <c>LineOpJoin</c> — §3.1's <c>strokePath</c> defaults — rather than leaving whatever the
+    /// previous op set standing.
+    /// </remarks>
     public void Line(double x1, double y1, double x2, double y2, uint rgba, double widthPt,
               IReadOnlyList<double>? dash);
 
