@@ -266,6 +266,16 @@ public static class RendlioCli
             return Refuse(diagnostics, inadmissible);
         }
 
+        string? licenseValue = commandLine.ValueOf(LicenseProbe.CommandLineOption);
+
+        // §2's own cell for this row — "path | community" — applied where every other row's value
+        // check is applied: before anything is opened. An empty value is the one thing the cell does
+        // not admit, and ignoring it would ignore a flag the user typed.
+        if (LicenseGate.Inadmissible(licenseValue) is UsageError malformed)
+        {
+            return Refuse(diagnostics, malformed);
+        }
+
         // FS-10 §5, before the input is opened and after every value the option table admits: the
         // licence is an input (FS-15 §12) and an invalid explicit one is exit 3 with "no conversion
         // attempted", so it is resolved here rather than inside the run. After the reader because a
@@ -273,7 +283,8 @@ public static class RendlioCli
         // puts `--license` below every row the reader owns.
         if (!LicenseGate.TryResolve(
                 host,
-                commandLine.ValueOf(LicenseProbe.CommandLineOption),
+                licenseValue,
+                LicenseGate.Remedy.ForConvert,
                 out LicenseOutcome? license,
                 out LicenseRefusal? unlicensed))
         {

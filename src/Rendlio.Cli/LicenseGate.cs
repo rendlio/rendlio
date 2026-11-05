@@ -52,14 +52,46 @@ internal static class LicenseGate
     internal const string CommunityToken = "community";
 
     /// <summary>
-    /// Runs FS-10 §5 for one <c>convert</c> invocation, and decides whether it may proceed.
+    /// FS-10 §2's <c>--license</c> row admits "path | community", and the empty string is neither.
+    /// </summary>
+    /// <param name="license">The value as typed, or <see langword="null"/> when the flag was absent.</param>
+    /// <returns>The refusal, or <see langword="null"/> when §2 admits the value.</returns>
+    /// <remarks>
+    /// Applying §2's own cell rather than ruling on anything: every other value-bearing row is
+    /// refused by <see cref="ConvertOptionsReader"/> when it carries something the table does not
+    /// admit, and this row had no such check. Without it <c>--license ""</c> falls through
+    /// <see cref="LicenseProbe"/>'s <c>{ Length: &gt; 0 }</c> test to FS-15 §4 items 2–4 and the flag
+    /// is <em>silently ignored</em> — which is the one outcome FS-15 §17 OPEN-9 argues against for a
+    /// source the user named, and which no reading of §5 asks for. Refusing costs nothing: a shell
+    /// that meant "no licence" omits the flag.
+    /// </remarks>
+    internal static UsageError? Inadmissible(string? license) => license is { Length: 0 }
+        ? new UsageError(
+            $"'{LicenseProbe.CommandLineOption}' was given an empty value; FS-10 §2 admits a "
+            + $"licence file path or '{CommunityToken}'. Omit the option to let discovery run",
+            CliGrammar.Convert)
+        : null;
+
+    /// <summary>
+    /// Runs FS-10 §5 for one run that <em>produces a report</em>, and decides whether it may
+    /// proceed.
     /// </summary>
     /// <remarks>
-    /// The <c>convert</c> path's entry, and only that path's: the refusal it composes carries the
-    /// remedy a conversion has — drop the flag and convert in evaluation mode — which is not an
-    /// answer <c>license validate</c> can offer, and it turns an <c>Invalid</c> outcome into a
-    /// refusal, which FS-15 §10 forbids <c>license info</c> from doing at all. The two verbs call
-    /// <see cref="Resolve"/> and read the outcome themselves.
+    /// <para>
+    /// The entry for <c>convert</c> and <c>diagnose</c>, and for neither of the two verbs: it turns
+    /// an <c>Invalid</c> outcome into a refusal, which FS-15 §10 forbids <c>license info</c> from
+    /// doing at all ("exit 0 always") and which <c>license validate</c> reports as its own verdict
+    /// rather than as a stopped run. Those two call <see cref="Resolve"/> and read the outcome
+    /// themselves.
+    /// </para>
+    /// <para>
+    /// <strong>Refusing is FS-15 §5 step 9's own rule, not an extension of §12's.</strong> Step 9
+    /// says an <c>Invalid</c> from an explicit source is "a hard error: <c>LicenseException</c> in
+    /// the API, W9002 error + <b>exit 3 in the CLI</b>" — unqualified by command. §12's "no
+    /// conversion attempted" is the rider that says what a <c>convert</c> in particular does not do.
+    /// So a <c>diagnose</c> whose <c>RENDLIO_LICENSE</c> names a broken licence is exit 3 too, and
+    /// the one command with a stated exception is the one §10 gives it.
+    /// </para>
     /// </remarks>
     /// <param name="host">The run's FS-15 §4 discovery inputs.</param>
     /// <param name="license">
@@ -69,16 +101,24 @@ internal static class LicenseGate
     /// What FS-15 §5 concluded, when the run may proceed under it. Populated for
     /// <see cref="LicenseOutcomeKind.Licensed"/> and <see cref="LicenseOutcomeKind.Evaluation"/>.
     /// </param>
+    /// <param name="remedy">
+    /// The FS-10 §4 remedy line for this command — <see cref="Remedy.ForConvert"/> or
+    /// <see cref="Remedy.ForDiagnose"/>. A parameter because the alternative to a broken licence
+    /// differs by command and the diagnosis does not: <c>convert</c> can drop <c>--license</c> and
+    /// watermark, <c>diagnose</c> has no such flag (FS-10 §3) and unsets a variable instead.
+    /// </param>
     /// <param name="refusal">Why the run may not proceed, otherwise.</param>
     /// <returns>Whether the run may proceed.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="host"/> is null.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="host"/> or <paramref name="remedy"/> is null.</exception>
     internal static bool TryResolve(
         CliHost host,
         string? license,
+        Func<LicenseReason, string> remedy,
         [NotNullWhen(true)] out LicenseOutcome? outcome,
         [NotNullWhen(false)] out LicenseRefusal? refusal)
     {
         ArgumentNullException.ThrowIfNull(host);
+        ArgumentNullException.ThrowIfNull(remedy);
 
         if (string.Equals(license, CommunityToken, StringComparison.Ordinal))
         {
@@ -93,11 +133,11 @@ internal static class LicenseGate
             return true;
         }
 
-        // FS-15 §5 step 9 and §12: an Invalid outcome can only have come from an explicit source,
-        // and it is a hard error — W9002 plus exit 3, with no conversion attempted. The reason is
-        // §14's own wording rather than a sentence composed here; the remedy is this file's,
-        // because FS-10 §4 asks a refusal for one and §14's templates state only what happened.
-        refusal = new LicenseRefusal(Messages(outcome), Remedy.ForConvert(outcome.Reason));
+        // FS-15 §5 step 9: an Invalid outcome can only have come from an explicit source, and it is
+        // a hard error — W9002 plus exit 3 in the CLI. The reason is §14's own wording rather than a
+        // sentence composed here; the remedy is the caller's, because FS-10 §4 asks a refusal for
+        // one and §14's templates state only what happened.
+        refusal = new LicenseRefusal(Messages(outcome), remedy(outcome.Reason));
         outcome = null;
         return false;
     }
@@ -277,5 +317,20 @@ internal static class LicenseGate
         /// </remarks>
         internal static string ForValidate(LicenseReason reason) =>
             reason == LicenseReason.Unreadable ? Unreadable : Reissue;
+
+        /// <summary>
+        /// The remedy for a <c>diagnose</c> refused by its licence.
+        /// </summary>
+        /// <param name="reason">Why FS-15 §5 refused.</param>
+        /// <returns>The line.</returns>
+        /// <remarks>
+        /// FS-10 §3 gives <c>diagnose</c> no <c>--license</c> row, so the only explicit source it
+        /// can have is FS-15 §4 item 2's variable — which is what the alternative names. It is a
+        /// real one: unset it and the run reaches §4 item 5, which is a stated outcome and not a
+        /// failure.
+        /// </remarks>
+        internal static string ForDiagnose(LicenseReason reason) =>
+            (reason == LicenseReason.Unreadable ? Unreadable : Reissue)
+            + $" Or unset {LicenseProbe.EnvironmentVariable} to diagnose without a licence.";
     }
 }

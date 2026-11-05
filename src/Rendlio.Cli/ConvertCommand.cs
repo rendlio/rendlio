@@ -68,7 +68,9 @@ internal sealed record ConvertOutcome(int ExitCode, CompatibilityReport? Report)
 /// FS-10 §4's reason for it. <c>--license</c> reaches the run a third way: FS-10
 /// §7.1 excludes its path outright and FS-15 §12 admits only the derived
 /// <see cref="ConvertOptions.LicenseMode"/>, so <c>RendlioCli</c> resolves the licence and hands
-/// this method both the mode and the outcome.
+/// this method both the mode and the outcome — and <see cref="DiagnoseCommand"/> resolves its own,
+/// so the two commands do not disagree about a form whose point (§7.1) is that two reports are
+/// diffable.
 /// </para>
 /// <para>
 /// <b>The licence's own warnings are recorded inside the run.</b> FS-15 §12 puts W9001 in the
