@@ -151,12 +151,14 @@ Exit 1 on any gap. The gap report is what the corpus-growth work reads to decide
 go and find.
 
 **It will not reach exit 0, and you are not looking at a shortfall when it does not.** 41 of the 142
-M1 feature ids name behaviour no workbook can select — output-side properties of the render, engine
-options, the CLI surface, licensing, the two layout consequences with no markup, and two inputs the
-§Scope table puts out. That is a tension in §1.7's own wording rather than in the corpus, it is
-FS-13 `OPEN-18`, and the evidence with the per-feature counts is
-`docs/internal/corpus-intake/gap-batch-2.md` §5. What the report is still good for is the *other*
-gaps: a feature a workbook can select and that is under three files is real corpus work.
+M1 feature ids are out of the corpus's reach: 39 name behaviour no workbook can select — output-side
+properties of the render, engine options, the CLI surface, and the two layout consequences
+with no markup — and two more are inputs the §Scope table puts out. Every one of the 41 sits at zero
+tagged files, not one or two, so none of them is a near miss more workbooks would carry over the
+line. That is a tension in §1.7's own wording rather than in the corpus, it is FS-13 `OPEN-18`, filed
+for arbitration as `docs/rfc/0004-fs13-m1-coverage-rule.md`, and the evidence with the per-feature
+counts is `docs/internal/corpus-intake/gap-batch-2.md` §5. What the report is still good for is the
+*other* gaps: a feature a workbook can select and that is under three files is real corpus work.
 
 ## 7. Getting the mirror back
 
