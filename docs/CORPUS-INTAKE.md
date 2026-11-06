@@ -176,4 +176,5 @@ Remove-Item Env:\RENDLIO_WRITE_CORPUS
 Then `harness validate` and `harness intake` over the tree, which is where you would have started
 anyway. `tools/corpus-mirror/README.md` has the rest. The rebuild derives no sidecar field: every
 value is a constant of the batch or a field the record states, `addedDate` included, and a record
-missing one is an error rather than a guess.
+missing one is an error rather than a guess — raised before the first directory is created, so a
+short record leaves you with no mirror rather than part of one.
