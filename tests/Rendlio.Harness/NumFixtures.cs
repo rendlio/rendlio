@@ -978,8 +978,9 @@ internal static class NumFixtures
         // §10.5 rule 4's two halves: the minus under 1904, the hash fill under 1900.
         NumFixtureCell.OfNumber("[h]:mm", -1.5),
 
-        // §10.1 rule 6 against rule 1: a negative serial in a DATE section is W2111 under 1904 and
-        // W2106 under 1900 — two rules, two codes, one cell.
+        // §10.1 rule 7 against rule 1: a negative serial in a DATE section renders signed under
+        // 1904 and is W2106's hash fill under 1900 — two rules, one cell, and only one of them a
+        // report entry.
         NumFixtureCell.OfNumber("m/d/yyyy", -1),
 
         // The 1904 epoch itself, which is a real date where the 1900 system's serial 0 is not.

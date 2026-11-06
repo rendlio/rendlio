@@ -103,12 +103,18 @@ public sealed class DateRenderingTests
         Render("yyyy-mm-dd", 44927 - 1462, date1904: true).Segments.ShouldBe(under1900.Segments);
     }
 
-    // ---- §10.1 rule 1 and rule 6: the serials with no date ----
+    // ---- §10.1 rules 1, 6 and 7: the serials with no date, and the one that renders signed ----
 
     /// <summary>
     /// Rule 6's cases, each hashing with W2111 and each carrying the value that caused it so the
     /// report can name it. The bound is FS-01 §4.4's; OPEN-19 owns what Excel really prints.
     /// </summary>
+    /// <remarks>
+    /// A negative serial under 1904 is <b>not</b> one of these any more — rule 7 renders it — but a
+    /// negative past the magnitude gate still is, which is the −1×10³⁰⁰ row: rule 7 takes the sign
+    /// out and hands the decomposer a magnitude no serial can hold, so the answer is rule 6's and
+    /// not rule 7's.
+    /// </remarks>
     /// <param name="value">The cached value.</param>
     /// <param name="date1904">The date system.</param>
     [Theory]
@@ -116,7 +122,6 @@ public sealed class DateRenderingTests
     [InlineData(2_957_004d, true)]
     [InlineData(1e15, false)]
     [InlineData(1e300, true)]
-    [InlineData(-1d, true)]
     [InlineData(-1e300, true)]
     public void A_serial_with_no_calendar_date_hashes_with_W2111(double value, bool date1904)
     {
@@ -146,16 +151,132 @@ public sealed class DateRenderingTests
     }
 
     /// <summary>
-    /// Rule 1 keeps its own code under 1900 and rule 6 takes the 1904 negative: they are different
-    /// reports about different rules, and W2106's published wording names the 1900 system.
+    /// Rule 1 keeps its own code under 1900 and rule 7 takes the 1904 negative — and rule 7 is not
+    /// a report at all: the cell renders, so there is nothing to say about it. W2106's published
+    /// wording names the 1900 system and would be false on the other row.
     /// </summary>
     [Fact]
     public void A_negative_serial_reports_the_rule_that_words_it()
     {
         Render("m/d/yyyy", -1, date1904: false).Diagnostics.ShouldHaveSingleItem()
             .Code.ShouldBe(NumberFormatWarnings.NegativeDateUnder1900);
-        Render("m/d/yyyy", -1, date1904: true).Diagnostics.ShouldHaveSingleItem()
-            .Code.ShouldBe(NumberFormatWarnings.DateSerialOutOfRange);
+
+        FormatResult under1904 = Render("m/d/yyyy", -1, date1904: true);
+        under1904.Segments.ShouldBe([new OutText("-1/2/1904")]);
+        under1904.Diagnostics.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// §10.1 rule 7, against the grid RE-34 read out of licensed Excel
+    /// (<c>docs/internal/oracle-probes/FS-01-open-4-10.md</c> §7.2): emit <c>-</c>, then render on
+    /// <c>|S|</c>. Every negative row of that grid's two date columns is here.
+    /// </summary>
+    /// <remarks>
+    /// <para>The four fractional values are what says the serial is <c>floor(|v|)</c> and not
+    /// §10.2 step 2's nearer day: −1.5 is the date of serial 1, where a round-to-nearer-day gives
+    /// serial 2, and −0.5 is the date of serial 0 where it gives serial 1. Both are exact ties, so
+    /// they also fail a round-half-away applied to the magnitude.</para>
+    /// <para>−1×10⁻⁷ is the sign's own row: it rounds to a magnitude of zero at every unit, so a
+    /// sign read off the rounded count instead of off <c>v</c> renders <c>1/1/1904</c> here and
+    /// passes every other row.</para>
+    /// </remarks>
+    /// <param name="code">A date-only format code from the grid.</param>
+    /// <param name="value">The cached value.</param>
+    /// <param name="expected">What Excel printed for it.</param>
+    [Theory]
+    [InlineData("m/d/yyyy", -0.5, "-1/1/1904")]
+    [InlineData("m/d/yyyy", -1d, "-1/2/1904")]
+    [InlineData("m/d/yyyy", -1.5, "-1/2/1904")]
+    [InlineData("m/d/yyyy", -2.25, "-1/3/1904")]
+    [InlineData("m/d/yyyy", -1e-7, "-1/1/1904")]
+    [InlineData("m/d/yyyy", -36d, "-2/6/1904")]
+    [InlineData("m/d/yyyy", 0d, "1/1/1904")]
+    [InlineData("d-mmm-yy", -0.5, "-1-Jan-04")]
+    [InlineData("d-mmm-yy", -1d, "-2-Jan-04")]
+    [InlineData("d-mmm-yy", -1.5, "-2-Jan-04")]
+    [InlineData("d-mmm-yy", -2.25, "-3-Jan-04")]
+    [InlineData("d-mmm-yy", -1e-7, "-1-Jan-04")]
+    [InlineData("d-mmm-yy", -36d, "-6-Feb-04")]
+    [InlineData("d-mmm-yy", 0d, "1-Jan-04")]
+
+    // `mm:ss` carries no elapsed token, so it is a DATE section (§5 step 3) reached with a
+    // sub-day unit — the arm where rule 7 keeps §10.2 step 2 rather than flooring.
+    [InlineData("mm:ss", -0.5, "-00:00")]
+    [InlineData("mm:ss", -1.5, "-00:00")]
+    [InlineData("mm:ss", -2.25, "-00:00")]
+    [InlineData("mm:ss", -36d, "-00:00")]
+    [InlineData("mm:ss", 0d, "00:00")]
+    public void Rule_7_renders_a_negative_1904_serial_the_way_Excel_printed_it(
+        string code,
+        double value,
+        string expected)
+    {
+        FormatResult result = Render(code, value, date1904: true);
+
+        result.Segments.ShouldBe([new OutText(expected)], code);
+        result.Class.ShouldBe(ValueClass.Date, code);
+        result.NumericHashEligible.ShouldBeTrue(code);
+
+        // Rule 7 is a rendering and not a deviation, so nothing is reported for it.
+        result.Diagnostics.ShouldBeEmpty(code);
+
+        // The 1900 control, which is what makes the asymmetry observed rather than assumed: the
+        // same bytes, the same code, and every negative hash-fills. −1×10⁻⁷ is held out and
+        // asserted by the test below instead — it is the one grid cell this engine does not yet
+        // reproduce on the 1900 side, and that is a statement worth making on its own.
+        FormatResult under1900 = Render(code, value, date1904: false);
+        if (value < 0 && value != -1e-7)
+        {
+            under1900.Segments.ShouldBe([new OutFill('#')], code);
+            under1900.Diagnostics.ShouldHaveSingleItem().Code
+                .ShouldBe(NumberFormatWarnings.NegativeDateUnder1900, code);
+        }
+    }
+
+    /// <summary>
+    /// The one cell of RE-34's grid this engine does not reproduce, pinned as the deviation it is.
+    /// Excel hash-filled <b>−1×10⁻⁷</b> under 1900 along with every other negative
+    /// (<c>docs/internal/oracle-probes/FS-01-open-4-10.md</c> §7.2); §10.1 rule 1 says the same
+    /// thing about it, because <c>v</c> is negative. What ships prints <c>1/0/1900</c>, because the
+    /// rule is applied to the serial §10.2 step 2 produced and step 2 rounded that magnitude to
+    /// zero first.
+    /// </summary>
+    /// <remarks>
+    /// <para>Not fixed here, and not silently either. It is §10.2 step 2's composition rather than
+    /// rule 1's wording, <b>FS-02 OPEN-20</b> owns it and now states it, and moving it moves
+    /// <c>NUM/date-tokens</c> <c>A23</c>'s golden (<c>-0.4</c> → <c>1/0/1900</c>) — a fixture
+    /// RE-778 does not touch. Rule 7's arm reads its sign off <c>v</c> for exactly this reason, so
+    /// the 1904 half of the grid is reproduced in full.</para>
+    /// <para>This test fails the day that composition is corrected, which is the point: whoever
+    /// corrects it deletes a test that says the engine is wrong, rather than editing one that says
+    /// it is right.</para>
+    /// </remarks>
+    [Fact]
+    public void A_negative_that_rounds_to_zero_under_1900_is_a_known_deviation_OPEN_20_owns()
+    {
+        FormatResult result = Render("m/d/yyyy", -1e-7, date1904: false);
+
+        result.Segments.ShouldBe([new OutText("1/0/1900")]);
+        result.Diagnostics.ShouldBeEmpty();
+
+        // The 1904 arm of the same value is measured and does reproduce, which is what says the
+        // deviation is step 2's composition and not something about tiny magnitudes.
+        Render("m/d/yyyy", -1e-7, date1904: true).Segments.ShouldBe([new OutText("-1/1/1904")]);
+    }
+
+    /// <summary>
+    /// Rule 7's minus goes ahead of the <b>whole</b> rendering, the way §10.5 rule 4's does — so a
+    /// section opening with a literal renders the sign before that literal, and a fill or skip
+    /// still breaks the segment run after it.
+    /// </summary>
+    [Fact]
+    public void Rule_7_emits_the_minus_ahead_of_the_whole_rendering()
+    {
+        Render("\"on \"m/d/yyyy", -1, date1904: true).Segments
+            .ShouldBe([new OutText("-on 1/2/1904")]);
+
+        Render("m/d*-_)yyyy", -1, date1904: true).Segments.ShouldBe(
+            [new OutText("-1/2"), new OutFill('-'), new OutSkip(')'), new OutText("1904")]);
     }
 
     /// <summary>
@@ -534,16 +655,19 @@ public sealed class DateRenderingTests
 
     /// <summary>
     /// The control for the theory above: a <b>one</b>-section code is §6 step 2.1, which hands the
-    /// section the value as it stands, so the negative serial still hashes with the code its own
-    /// system words. This is the pair that says the fix was to §6's value and not to §10.1's ladder.
+    /// section the value as it stands, so the negative serial still reaches §10.1 signed and gets
+    /// the rule its own system words. This is the pair that says the fix was to §6's value and not
+    /// to §10.1's ladder — and under 1904 the two roads now differ in their <em>output</em> as
+    /// well as their diagnostic, because step 2.2's <c>|v|</c> prints no minus and rule 7's does.
     /// </summary>
     [Fact]
-    public void A_one_section_date_code_still_hashes_a_negative_serial()
+    public void A_one_section_date_code_reaches_S10_with_the_sign_on()
     {
         Render("m/d/yyyy", -1, date1904: false).Diagnostics.ShouldHaveSingleItem()
             .Code.ShouldBe(NumberFormatWarnings.NegativeDateUnder1900);
-        Render("m/d/yyyy", -1, date1904: true).Diagnostics.ShouldHaveSingleItem()
-            .Code.ShouldBe(NumberFormatWarnings.DateSerialOutOfRange);
+
+        Render("m/d/yyyy", -1, date1904: true).Segments.ShouldBe([new OutText("-1/2/1904")]);
+        Render("m/d/yyyy;m/d/yyyy", -1, date1904: true).Segments.ShouldBe([new OutText("1/2/1904")]);
     }
 
     /// <summary>
@@ -608,10 +732,12 @@ public sealed class DateRenderingTests
         under1900.Diagnostics.ShouldHaveSingleItem()
             .Code.ShouldBe(NumberFormatWarnings.NegativeDateUnder1900);
 
+        // Under 1904 the sign-preserved value renders rather than hashing (rule 7), and the minus
+        // it prints is the evidence that §6 step 1 handed §10 a negative: step 2.2's |v| prints
+        // `1/2/1904`, the same digits with no sign.
         FormatResult under1904 = Render("[<0]m/d/yyyy;m/d/yyyy", -1, date1904: true);
-        under1904.Segments.ShouldBe([new OutFill('#')]);
-        under1904.Diagnostics.ShouldHaveSingleItem()
-            .Code.ShouldBe(NumberFormatWarnings.DateSerialOutOfRange);
+        under1904.Segments.ShouldBe([new OutText("-1/2/1904")]);
+        under1904.Diagnostics.ShouldBeEmpty();
 
         // And the condition is doing the selecting, not merely making the code hash: the same
         // program on a value `C0` rejects takes step 1.3's unconditional `S[1]`, sign-preserved.
@@ -626,7 +752,8 @@ public sealed class DateRenderingTests
     /// §4.4, the normative serial mapping rules 1–4 restate" — so this mapping and
     /// <see cref="Rendlio.Model.DateSerial"/> have to be one function over integer serials: the same
     /// ladder, the same two fictitious dates, the same two bounds, and <c>InvalidDate</c> in exactly
-    /// the places this module has a status other than <see cref="DateSerialStatus.Mapped"/>.
+    /// the places this module has a status other than <see cref="DateSerialStatus.Mapped"/> — on the
+    /// serial this module actually asks about, which rule 7 makes <c>|S|</c> under 1904.
     /// </summary>
     /// <remarks>
     /// They are two independent implementations of it — Hinnant's shift-to-March arithmetic on a day
@@ -648,7 +775,17 @@ public sealed class DateRenderingTests
         {
             string where = FormattableString.Invariant($"serial {serial} under {system}");
             DateSerialParts parts = DateSerial.Decompose(serial, DisplayUnit.Day, date1904);
-            DateParts? normative = Rendlio.Model.DateSerial.SerialToDateParts(serial, system);
+
+            // §10.1 rule 7 is where the two modules stop being the same function of the same
+            // argument and stay the same function: a negative serial under 1904 renders, and what
+            // it renders is §4.4's answer for |S|, which is the serial this module asks about. So
+            // the sweep asks §4.4 the question rule 7 asks it, and the sign is asserted separately
+            // — §4.4 itself still has no date for a negative serial in either system, which is the
+            // whole reason its gate did not move.
+            bool signed = date1904 && serial < 0;
+            parts.Negative.ShouldBe(signed, where);
+            DateParts? normative =
+                Rendlio.Model.DateSerial.SerialToDateParts(signed ? -serial : serial, system);
 
             (parts.Status == DateSerialStatus.Mapped).ShouldBe(normative is not null, where);
             if (normative is not DateParts expected)
@@ -779,20 +916,29 @@ public sealed class DateRenderingTests
     /// <summary>
     /// A negative serial reaches §10.1 by one of two roads — the magnitude early-out, which reads
     /// the sign off the decimal triple before any multiply, and §10.2 step 3's <c>floor</c> — and
-    /// both have to word it the same way. Nothing crossed them: the theories above take the small
-    /// magnitudes under 1900 and the large ones under 1904, so an early-out answering
-    /// <see cref="DateSerialStatus.OutOfRange"/> for every large magnitude would report W2111 for a
-    /// 1900 negative and stay green. −9 999 999 and −10⁷ straddle the threshold exactly, at
-    /// <c>MagnitudeExponent</c> 6 and 7.
+    /// both have to word it the same way. Nothing else crosses them: −9 999 999 and −10⁷ straddle
+    /// the early-out's threshold exactly, at <c>MagnitudeExponent</c> 6 and 7.
     /// </summary>
+    /// <remarks>
+    /// Under 1904 the same straddle separates rule 7 from rule 6, which is the sharper half of the
+    /// claim: rule 7 takes the sign out and hands the decomposer a <em>magnitude</em>, so the
+    /// early-out's own sign branch is unreachable from that arm and what bounds it is the
+    /// magnitude gate. −9 999 999 is inside the gate and past 9999-12-31, so it is W2111 by the
+    /// serial bound; −10⁷ is W2111 by the gate; −1 renders. An implementation that kept passing
+    /// the signed value through would answer <see cref="DateSerialStatus.Negative"/> for the two
+    /// large ones and render them.
+    /// </remarks>
     /// <param name="value">A negative cached value, either side of the early-out's threshold.</param>
+    /// <param name="renders1904">What rule 7 prints for it, or null when rule 6 hashes it.</param>
     [Theory]
-    [InlineData(-1d)]
-    [InlineData(-0.5)]
-    [InlineData(-9_999_999d)]
-    [InlineData(-1e7)]
-    [InlineData(-1e300)]
-    public void A_negative_serial_takes_rule_1_under_1900_and_rule_6_under_1904(double value)
+    [InlineData(-1d, "-1/2/1904")]
+    [InlineData(-0.5, "-1/1/1904")]
+    [InlineData(-9_999_999d, null)]
+    [InlineData(-1e7, null)]
+    [InlineData(-1e300, null)]
+    public void A_negative_serial_takes_rule_1_under_1900_and_rule_7_or_6_under_1904(
+        double value,
+        string? renders1904)
     {
         FormatResult under1900 = Render("m/d/yyyy", value, date1904: false);
         FormatResult under1904 = Render("m/d/yyyy", value, date1904: true);
@@ -804,9 +950,19 @@ public sealed class DateRenderingTests
         // W2106's template has no hole, so the value would be an argument nothing can print.
         rule1.MessageArgs.ShouldBeEmpty();
 
+        if (renders1904 is string signed)
+        {
+            under1904.Segments.ShouldBe([new OutText(signed)]);
+            under1904.Diagnostics.ShouldBeEmpty();
+            return;
+        }
+
         under1904.Segments.ShouldBe([new OutFill('#')]);
         FormatDiagnostic rule6 = under1904.Diagnostics.ShouldHaveSingleItem();
         rule6.Code.ShouldBe(NumberFormatWarnings.DateSerialOutOfRange);
+
+        // The cell's own value, sign and all — W2111 names what the workbook carried, not the
+        // magnitude rule 7 handed the decomposer.
         rule6.MessageArgs.ShouldBe(new object?[] { value });
     }
 
@@ -831,7 +987,7 @@ public sealed class DateRenderingTests
             (-1d, false),
             (-1e300, false),
             (2_958_466d, false),
-            (-1d, true),
+            (-1e300, true),
             (2_957_004d, true),
         })
         {

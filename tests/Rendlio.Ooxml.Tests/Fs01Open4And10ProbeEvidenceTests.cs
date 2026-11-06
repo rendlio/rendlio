@@ -7,12 +7,15 @@ namespace Rendlio.Ooxml.Tests;
 /// <summary>
 /// The evidence trail behind FS-01's OPEN-4 and OPEN-10 measurements.
 /// <para>
-/// Unlike the two probe records before it, this one resolved nothing into normative text: it
-/// measured, found four things FS-02 §16 says to be wrong and one thing FS-01 §4.4 says to be
-/// wrong, and moved none of them, because correcting any of them is engine-coupled and the
-/// registering task shipped no engine code. That makes the trail <b>more</b> fragile than the
-/// others, not less — a document that records "Excel does X, and we still do Y" is one careless
-/// edit away from claiming either half alone.
+/// This record resolved nothing into normative text when it was registered: it measured, found
+/// four things FS-02 §16 says to be wrong and one thing FS-01 §4.4's comment says to be wrong, and
+/// moved none of them, because correcting any of them is engine-coupled and the registering task
+/// shipped no engine code. That made the trail <b>more</b> fragile than the two before it, not
+/// less — a document that records "Excel does X, and we still do Y" is one careless edit away
+/// from claiming either half alone. The 1904 half has since been moved (RE-778, FS-02 §10.1 rule
+/// 7), so what the trail now has to hold is a document recording "Excel does X" beside two modules
+/// that split X between them: FS-02 renders it and FS-01 states why its own gate did not move.
+/// §16's four are still in the first shape.
 /// </para>
 /// <para>Five kinds of drift would each leave the FS citing evidence about something else:</para>
 /// <list type="bullet">
@@ -22,7 +25,9 @@ namespace Rendlio.Ooxml.Tests;
 /// <item>the reserved-id renumbering — the sharpest single finding — restated differently in the
 /// record than in the FS rows that cite it;</item>
 /// <item>one module's half of the 1904 delta removed, silently turning a statement both modules
-/// were required to carry into a statement one of them makes;</item>
+/// were required to carry into a statement one of them makes — which after the move means either
+/// FS-02's rule 7 or FS-01's reason for standing still, since a gate left in place with no reason
+/// beside it reads as one nobody revisited;</item>
 /// <item>the regional sweep's watch list quietly gaining or losing an id, which moves the line
 /// between what this run measured and what an FS row may claim it did.</item>
 /// </list>
@@ -350,29 +355,50 @@ public sealed class Fs01Open4And10ProbeEvidenceTests
     }
 
     [Fact]
-    public void Both_modules_state_the_1904_delta_and_neither_has_moved_its_rule()
+    public void Both_modules_state_the_1904_delta_and_the_move_it_implied_has_been_made()
     {
-        // OPEN-10's task requires that a contradiction of FS-01 §4.4's boundary be stated for BOTH
-        // modules rather than silently moved. Two halves, and this test is the only thing holding
-        // them together.
+        // OPEN-10's task required a contradiction of FS-01 §4.4's boundary to be stated for BOTH
+        // modules rather than silently moved. It was stated, and RE-778 then moved it. This test
+        // is still the only thing holding the two halves together; what changed is which half each
+        // module carries, and the pair is asserted rather than each half alone because the move is
+        // only coherent as a pair.
         string fs01 = Prose(Fs01);
         string fs02 = Prose(Fs02);
 
-        // Half one: each module states the measurement, in the form the other can be checked
-        // against — the printed string Excel actually produced.
+        // Half one, unchanged: each module states the measurement, in the form the other can be
+        // checked against — the printed string Excel actually produced.
         fs01.ShouldContain("-1/2/1904", Case.Sensitive, "FS-01 no longer states the measured 1904 rendering");
         fs02.ShouldContain("-1/2/1904", Case.Sensitive, "FS-02 no longer states the measured 1904 rendering");
 
-        // Half two, and the half a well-meant edit would break: NEITHER module has moved its rule.
-        // The engine implements both of these and its fixtures pin them, so a text-only correction
-        // here would put the FS and the code into silent disagreement — which is why the registering
-        // task measured and stopped. If a later change moves them, it moves the engine too, and this
-        // assertion is what makes that a decision rather than a slip.
-        fs01.ShouldContain("if S < 0: return InvalidDate", Case.Sensitive, "FS-01 §4.4's gate moved");
-        fs02.ShouldContain(
+        // Half two: FS-02 moved. Rule 6's hash-fill clause for the 1904 negative is gone, and rule
+        // 7 words the rendering in its place — both asserted, because deleting the clause without
+        // adding the rule leaves the case unworded, which is what §10.1 rule 6 existed to prevent.
+        fs02.ShouldNotContain(
             "a negative serial under **1904** in a date section — render as hash fill, **W2111**",
             Case.Sensitive,
-            "FS-02 §10.1 rule 6 moved");
+            "FS-02 §10.1 rule 6 still lists the 1904 negative as a hash fill, which RE-34 measured "
+                + "and Excel contradicts");
+        fs02.ShouldContain(
+            "**1904 only: a negative serial renders behind a leading `-`, in a date section as in "
+                + "an elapsed one.**",
+            Case.Sensitive,
+            "FS-02 §10.1 rule 7 no longer words the signed rendering");
+
+        // Half three, and the half a well-meant edit would break in the other direction: FS-01's
+        // gate did NOT move, and that is now an answer rather than a deferral. Rule 7 reaches §4.4
+        // through |S|, so what a negative serial *means* on a calendar is untouched — and the CF
+        // module consumes the same function, so narrowing the gate would have changed `timePeriod`
+        // matching on no evidence at all. Both the gate and the reason are pinned: the gate alone
+        // would keep passing against a §4.4 that had quietly gone back to citing hash fill.
+        fs01.ShouldContain("if S < 0: return InvalidDate", Case.Sensitive, "FS-01 §4.4's gate moved");
+        fs01.ShouldContain(
+            "This function is unmoved because rule 7 asks it about `|S|`",
+            Case.Sensitive,
+            "FS-01 §4.4 no longer says why its gate stayed once the measurement moved FS-02");
+        fs01.ShouldContain(
+            "timePeriod",
+            Case.Sensitive,
+            "FS-01 §4.4 no longer names the CF consumer whose check settled the gate");
     }
 
     [Fact]

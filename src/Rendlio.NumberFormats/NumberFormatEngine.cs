@@ -235,7 +235,7 @@ public sealed class NumberFormatEngine : INumberFormatEngine
 
         if (section.Kind == SectionKind.Elapsed)
         {
-            return ElapsedRenderer.Render(selection.Value, section, format.Date1904);
+            return ElapsedRenderer.Render(selection.Value, section);
         }
 
         IReadOnlyList<OutSegment> segments = section.Kind switch

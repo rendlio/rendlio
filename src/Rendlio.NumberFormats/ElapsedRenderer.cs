@@ -24,21 +24,22 @@ internal static class ElapsedRenderer
     /// <summary>Renders one cell through an elapsed section.</summary>
     /// <param name="value">The cached value, in days.</param>
     /// <param name="section">The selected section.</param>
-    /// <param name="date1904">The workbook's date system (§10.1, §10.5 rule 4).</param>
     /// <returns>The display, its class, and any per-occurrence diagnostic.</returns>
-    internal static FormatResult Render(double value, FormatSection section, bool date1904)
+    /// <remarks>
+    /// The date system is not a parameter. Rule 4's sign is decided from §5's own precompute — on
+    /// an elapsed section <see cref="FormatSection.Elapsed1904Negatable"/> IS <c>date1904</c>
+    /// (<c>Compile</c> sets it from that input and the program is immutable), and FS-02 §5 declares
+    /// the flag for exactly this decision — and the hash fill below no longer needs the system
+    /// either, because since §10.1 rule 7 a reported <see cref="DateSerialStatus.Negative"/> can
+    /// only be a 1900 one.
+    /// </remarks>
+    internal static FormatResult Render(double value, FormatSection section)
     {
         DisplayUnit unit = DateSerial.FinestUnit(section.Tokens);
-
-        // Rule 4's sign is decided from §5's own precompute rather than from the date system: on an
-        // elapsed section `Elapsed1904Negatable` IS `date1904` (Compile sets it from that input and
-        // the program is immutable), and FS-02 §5 declares the flag for exactly this decision.
-        // `date1904` is still needed below, where §10.1 rule 1's W2106 and rule 6's W2111 are told
-        // apart — that choice is the date system's and not this flag's.
         ElapsedParts parts = DateSerial.DecomposeElapsed(value, unit, section.Elapsed1904Negatable);
         if (parts.Status != DateSerialStatus.Mapped)
         {
-            return DateRenderer.HashFill(value, section, parts.Status, date1904);
+            return DateRenderer.HashFill(value, section, parts.Status);
         }
 
         int absorbing = FirstElapsed(section.Tokens);

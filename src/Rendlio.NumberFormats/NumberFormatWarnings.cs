@@ -94,9 +94,10 @@ public static class NumberFormatWarnings
     public const string SystemFormatExpanded = "W2110";
 
     /// <summary>
-    /// A date/time value outside the serial range FS-01 §4.4 maps to a calendar date, other than
-    /// the 1900-negative case <see cref="NegativeDateUnder1900"/> words; the cell is hashed
-    /// (§10.1, OPEN-19).
+    /// A date/time value past the 9999-12-31 serial bound FS-01 §4.4 stops at, in either date
+    /// system; the cell is hashed (§10.1 rule 6, OPEN-19). Negative serials are not this code's:
+    /// the 1900 system's are <see cref="NegativeDateUnder1900"/> and the 1904 system's render with
+    /// a leading minus (§10.1 rule 7, §10.5 rule 4).
     /// </summary>
     public const string DateSerialOutOfRange = "W2111";
 

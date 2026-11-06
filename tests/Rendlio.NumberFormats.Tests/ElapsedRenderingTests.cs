@@ -142,20 +142,35 @@ public sealed class ElapsedRenderingTests
         Render("[Red][h]:mm", -1.5, date1904: false).ColorOverride.ShouldBe(0xFF0000FFu);
 
     /// <summary>
-    /// Rule 4 tests the <b>rounded</b> count, not the value: a value just below zero rounds to a
-    /// negative unit count and hashes, and a shade less rounds to zero and renders. This is §10.2
-    /// step 2 before rule 4, the same order §10.1 rule 1 is read in.
+    /// Rule 4's sign is the <b>value</b>'s and not §10.2 step 2's rounded count: a magnitude that
+    /// rounds away to zero still prints the minus. Measured — RE-34 read <c>-0:00</c> back out of
+    /// Excel for −1×10⁻⁷ under <c>[h]:mm</c> in a 1904 workbook
+    /// (<c>docs/internal/oracle-probes/FS-01-open-4-10.md</c> §7.2).
     /// </summary>
+    /// <remarks>
+    /// The 1900 rows are the contrast and are deliberately <em>not</em> the same reading: rule 1 is
+    /// still applied to the rounded serial there, so −0.0003 renders <c>0:00</c> where the same
+    /// grid hash-filled every negative it was given. That composition is §10.2 step 2's own
+    /// unmeasured half — FS-02 OPEN-20 — and moving it moves <c>NUM/date-tokens</c> <c>A23</c>'s
+    /// golden with it, so it is not moved here. Asserted rather than skipped: the pair is the whole
+    /// statement of which arm reads which.
+    /// </remarks>
     [Fact]
-    public void The_sign_is_read_off_the_rounded_count()
+    public void The_sign_is_read_off_the_value_and_not_the_rounded_count()
     {
+        // −0.0004 days is −34.56 s, which rounds to −1 minute; −0.0003 is −25.92 s and rounds to
+        // none at all. Under 1904 both carry the sign, and only the magnitude differs.
+        Render("[h]:mm", -0.0004, date1904: true).Segments.ShouldBe([new OutText("-0:01")]);
+        Render("[h]:mm", -0.0003, date1904: true).Segments.ShouldBe([new OutText("-0:00")]);
+        Render("[h]:mm", -1e-7, date1904: true).Segments.ShouldBe([new OutText("-0:00")]);
+
+        // And a zero is not a negative zero: the sign is `v < 0`, which −0.0 is not.
+        Render("[h]:mm", 0, date1904: true).Segments.ShouldBe([new OutText("0:00")]);
+        Render("[h]:mm", -0.0, date1904: true).Segments.ShouldBe([new OutText("0:00")]);
+
+        // Under 1900 the count is still what rule 1 is read off — OPEN-20, unmoved.
         Render("[h]:mm", -0.0004, date1904: false).Segments.ShouldBe([new OutFill('#')]);
         Render("[h]:mm", -0.0003, date1904: false).Segments.ShouldBe([new OutText("0:00")]);
-
-        // Under 1904 the same two values are a minus and no minus, which is what says the sign is
-        // the count's and not the double's.
-        Render("[h]:mm", -0.0004, date1904: true).Segments.ShouldBe([new OutText("-0:01")]);
-        Render("[h]:mm", -0.0003, date1904: true).Segments.ShouldBe([new OutText("0:00")]);
     }
 
     /// <summary>

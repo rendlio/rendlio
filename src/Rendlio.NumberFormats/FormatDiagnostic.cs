@@ -115,8 +115,9 @@ public enum DiagnosticKind
 
     /// <summary>
     /// W2111 | no id | Status = null | §10.1 rule 6 — a serial FS-01 §4.4 maps to
-    /// <c>InvalidDate</c> and rule 1 does not word: past the 9999-12-31 bound in either system, or
-    /// negative under 1904 in a date section. Cell hashed, OPEN-19.
+    /// <c>InvalidDate</c> and rule 1 does not word: past the 9999-12-31 bound in either system.
+    /// Cell hashed, OPEN-19. A negative serial under 1904 is <b>not</b> one of these since rule 7
+    /// measured it — it renders, signed.
     /// </summary>
     DateSerialOutOfRange,
 }

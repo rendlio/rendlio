@@ -90,13 +90,13 @@
       "expect": {
         "segments": [
           {
-            "fill": "#"
+            "text": "-1/2/1904"
           }
         ],
         "class": "Date",
         "colorOverride": null,
         "numericHashEligible": true,
-        "warnings": ["W2111"]
+        "warnings": []
       }
     },
     {

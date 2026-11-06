@@ -31,11 +31,19 @@ internal static class DateRenderer
         DateSerialParts parts = DateSerial.Decompose(value, unit, date1904);
         if (parts.Status != DateSerialStatus.Mapped)
         {
-            return HashFill(value, section, parts.Status, date1904);
+            return HashFill(value, section, parts.Status);
         }
 
         var segments = new List<OutSegment>();
         var text = new StringBuilder();
+        if (parts.Negative)
+        {
+            // §10.1 rule 7, worded the way §10.5 rule 4 words the elapsed case it is: the `-` is
+            // emitted ahead of the WHOLE rendering, so a section opening with a literal renders the
+            // minus before it. Reachable only under 1904 — rule 1's 1900 arm hashed above.
+            text.Append('-');
+        }
+
         foreach (FormatToken token in section.Tokens)
         {
             switch (token)
@@ -169,7 +177,7 @@ internal static class DateRenderer
         value.ToString(CultureInfo.InvariantCulture).PadLeft(width, '0');
 
     /// <summary>
-    /// §10.1 rule 1 and OPEN-19: the whole cell is a hash fill, hash-eligible, and the class is
+    /// §10.1 rule 1 and rule 6: the whole cell is a hash fill, hash-eligible, and the class is
     /// still Date because §2's biconditional is about the applied section, not about the outcome.
     /// §10.5 rule 4's 1900 half is the same decision reached from the elapsed renderer, which is
     /// why the choice between W2106 and W2111 lives here once.
@@ -177,15 +185,19 @@ internal static class DateRenderer
     /// <param name="value">The cached value, for W2111's <c>{value}</c> hole.</param>
     /// <param name="section">The selected section, whose colour covers the fill too.</param>
     /// <param name="status">Why there is no rendering.</param>
-    /// <param name="date1904">The workbook's date system.</param>
     /// <returns>The hash fill and its diagnostic.</returns>
+    /// <remarks>
+    /// The date system is not a parameter. Since §10.1 rule 7 the only negative a decomposition
+    /// reports is a 1900 one — under 1904 the sign renders — so
+    /// <see cref="DateSerialStatus.Negative"/> alone tells rule 1's W2106 from rule 6's W2111, and
+    /// there is no second input that could disagree with it.
+    /// </remarks>
     internal static FormatResult HashFill(
         double value,
         FormatSection section,
-        DateSerialStatus status,
-        bool date1904)
+        DateSerialStatus status)
     {
-        bool negativeUnder1900 = status == DateSerialStatus.Negative && !date1904;
+        bool negativeUnder1900 = status == DateSerialStatus.Negative;
         IReadOnlyList<object?> arguments = negativeUnder1900 ? [] : [value];
         var diagnostic = new FormatDiagnostic(
             negativeUnder1900
