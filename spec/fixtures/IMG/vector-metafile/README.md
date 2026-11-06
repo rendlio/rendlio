@@ -68,7 +68,9 @@ difference, and pinning it is the images module's business, not this package's.
 4. **W4102 (warn) twice and one `F-IMG-metafile` `unsupported` entry of count 2 — exit 2.** Each
    warning names its own part and the codec `[Content_Types].xml` declared it with (`emf`, `wmf`),
    and each occurrence's location carries the part name in `objectId`.
-5. **No W4101.** Its sentence claims a transcode, and no codec has run. See below.
+5. **No W4101 — permanently, not pending.** Nothing will ever transcode a metafile: the
+   `F-IMG-metafile` row is **OUT**. Read the difference against `IMG/raster-transcode`, whose
+   identically-worded assertion 5 *is* a milestone pin. See below.
 6. The committed EMF starts with `EMR_HEADER` (`iType` 1, `nSize` 88) and carries
    `ENHMETA_SIGNATURE` — `" EMF"` — at offset 40; the committed WMF starts with the placeable key.
    A leading record type is not on its own an EMF, which is why the signature is asserted
@@ -104,7 +106,15 @@ type and the part-name extension only — **no metafile is opened**, here or any
 makes an EMF a safe payload to commit. This package is now the exit-2 case for the IMG area, the
 counterpart of `PARSE/strict-namespace` for §2.3.
 
-**What is still owed is W4101 and the `rendered` reading.** §2.1's codec paragraph is written for
-M1S and none of it runs: nothing decodes a metafile (it never will — the row is OUT) and nothing
-transcodes a raster either, which is why `IMG/raster-transcode` sits at exit 2 beside this package
-rather than at exit 0. Assertion 5 pins W4101's absence, so the codec landing has to change it.
+**Nothing further is owed here, and that is the difference from the fixture next door.** This
+package is complete: W4102 and `unsupported` are §2.1's *final* reading for a metafile, not a
+milestone's. The `F-IMG-metafile` row is **OUT** — permanently out of scope — so no codec will ever
+decode one of these parts, no W4101 will ever name one, and the status will never become `rendered`.
+Assertion 5's "no W4101" is therefore a **permanent property of this package**.
+
+`IMG/raster-transcode` carries the same three words and means the opposite by them: there, W4101 and
+`rendered` are genuinely still owed, its assertion 5 is a **milestone pin**, and landing the M1S
+codec has to red it. The two READMEs are worth reading side by side for exactly that reason — a
+later reader has to be able to tell a sanctioned silence from a forgotten one, which is what
+`Fs01HonestFlaggingTests.The_calc_chain_row_and_the_auto_filter_are_the_only_sanctioned_silences`
+does for FS-01's own two.

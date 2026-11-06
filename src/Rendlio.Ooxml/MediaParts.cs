@@ -48,9 +48,16 @@ public enum MediaFormat
 /// a different construct with a different owner: a worksheet's is the sheet background, reported by
 /// FS-03 §10 as <c>W3015</c> + <c>F-LAY-background</c> (and reporting it here as well would put two
 /// sentences about one picture in the report and take a background-only workbook to exit 2, which
-/// §10 explicitly does not want — Excel never prints one). An image reached from a chart part
-/// belongs to FS-05 with the rest of the chart. <see cref="Report"/> therefore filters on the
-/// relationship's source role.</para>
+/// §10 explicitly does not want — Excel never prints one). An image reached from a <b>chart</b> part
+/// belongs to FS-05 with the rest of the chart, and that path is live rather than hypothetical:
+/// <see cref="PartRole.Chart"/> is <see cref="PartReadMode.Recorded"/>, which
+/// <see cref="OpcPartGraph"/>'s walk follows, so a chart's own <c>.rels</c> are read and its picture
+/// fill does arrive here. <see cref="Report"/> therefore matches each image's
+/// <see cref="GraphPart.Source"/> — a part <em>name</em> — against the names of the parts whose role
+/// is <see cref="PartRole.Drawing"/>. Both negative arms are pinned:
+/// <c>MediaPartsTests.A_worksheet_sourced_image_is_left_to_FS_03</c> and
+/// <c>A_chart_sourced_image_is_left_to_FS_05</c>, each asserting the silence <em>and</em> that the
+/// part it drops really reached the graph.</para>
 /// <para><b>One entry per part, one warning per part.</b> Unlike the placeholder-free templates in
 /// <see cref="DetectOnlyParts"/>, both codes here carry the part's own name, so each part is a
 /// different sentence and there is nothing to collapse. A part two drawings embed is still one
