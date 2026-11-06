@@ -280,6 +280,139 @@ public sealed class DateRenderingTests
     }
 
     /// <summary>
+    /// Rule 7's <c>floor(|S|)</c> is the <b>day</b> unit's alone. §10.1 rule 7's second bullet says
+    /// a section that does display a time keeps §10.2 step 2 at that finer unit, so <c>u</c> = one
+    /// day is the only unit at which the signed arm and the ordinary one part — and the measured
+    /// grid cannot say so by itself, because every negative it carries has a day fraction that is a
+    /// whole number of hours and its one sub-day date code, <c>mm:ss</c>, therefore prints
+    /// <c>-00:00</c> for all seven rows.
+    /// </summary>
+    /// <remarks>
+    /// An arm that took the whole days for <em>every</em> negative rather than only for a date-only
+    /// section would drop the time from each of these — <c>-0:00</c>, <c>-1/2/1904 0:00</c> — and
+    /// still pass every row of the grid theory above.
+    /// </remarks>
+    /// <param name="code">A date section that displays a time.</param>
+    /// <param name="value">The cached value.</param>
+    /// <param name="expected">What step 2's rounding at the finer unit gives it.</param>
+    [Theory]
+    [InlineData("h:mm", -2.5, "-12:00")]
+    [InlineData("m/d/yyyy h:mm", -1.5, "-1/2/1904 12:00")]
+    [InlineData("m/d/yyyy h:mm", -1.7, "-1/2/1904 16:48")]
+    [InlineData("m/d/yyyy h:mm", -2.25, "-1/3/1904 6:00")]
+    public void Rule_7_keeps_step_2s_rounding_at_every_unit_below_the_day(
+        string code,
+        double value,
+        string expected)
+    {
+        FormatResult result = Render(code, value, date1904: true);
+
+        result.Segments.ShouldBe([new OutText(expected)], code);
+        result.Diagnostics.ShouldBeEmpty(code);
+    }
+
+    /// <summary>
+    /// The ceiling rule 7's magnitude is measured against is the <b>1904</b> system's — serial
+    /// 2 957 003, where FS-01 §4.4 stops that system — and not the 1900 system's 2 958 465. The two
+    /// are the 1 462 days apart that separate the epochs, so an arm reaching for the wrong constant
+    /// would render 1 462 negatives no year token can print instead of hashing them; every value
+    /// the theories above carry is orders of magnitude clear of both bounds and would not notice.
+    /// </summary>
+    [Fact]
+    public void Rule_7s_magnitude_is_bounded_by_the_1904_ceiling()
+    {
+        FormatResult last = Render("m/d/yyyy", -2_957_003d, date1904: true);
+        last.Segments.ShouldBe([new OutText("-12/31/9999")]);
+        last.Diagnostics.ShouldBeEmpty();
+
+        FormatResult past = Render("m/d/yyyy", -2_957_004d, date1904: true);
+        past.Segments.ShouldBe([new OutFill('#')]);
+        FormatDiagnostic rule6 = past.Diagnostics.ShouldHaveSingleItem();
+        rule6.Code.ShouldBe(NumberFormatWarnings.DateSerialOutOfRange);
+
+        // W2111 names the value the workbook carried, sign and all — not the magnitude rule 7
+        // handed the decomposer.
+        rule6.MessageArgs.ShouldBe(new object?[] { -2_957_004d });
+    }
+
+    /// <summary>
+    /// Rule 7's sign is <c>v &lt; 0</c>, which a negative zero is not: it prints the epoch with no
+    /// minus in front of it, exactly as the grid's own <c>0</c> row does. <c>ElapsedRenderingTests</c>
+    /// makes the same statement about rule 4, and the two arms read the sign in two places.
+    /// </summary>
+    [Fact]
+    public void Rule_7_prints_no_sign_for_a_negative_zero()
+    {
+        Render("m/d/yyyy", -0.0, date1904: true).Segments.ShouldBe([new OutText("1/1/1904")]);
+        Render("d-mmm-yy", -0.0, date1904: true).Segments.ShouldBe([new OutText("1-Jan-04")]);
+
+        // And rule 1 does not fire on it either, from the other side: the 1900 system's day zero
+        // prints rather than hashing.
+        FormatResult under1900 = Render("m/d/yyyy", -0.0, date1904: false);
+        under1900.Segments.ShouldBe([new OutText("1/0/1900")]);
+        under1900.Diagnostics.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// Rule 7's <c>floor</c> is taken on the fifteen significant digits §10.2's arithmetic runs
+    /// over and not on the double, which is what the decomposer's own remark claims and nothing
+    /// else asks it. −1.999 999 999 999 999 8 is the double a hair below 2, and fifteen digits make
+    /// it 2, so it prints the date of serial 2; <see cref="Math.Floor(double)"/> would answer serial
+    /// 1 and print the day before.
+    /// </summary>
+    /// <remarks>
+    /// The second value is the control that keeps this from passing for the wrong reason: it is
+    /// below 2 by more than a fifteen-digit rounding can absorb, so it really is serial 1, and an
+    /// arm that had rounded to the nearer day rather than flooring the decimal would fail it.
+    /// </remarks>
+    [Fact]
+    public void Rule_7s_floor_is_taken_on_the_15_digit_decimal()
+    {
+        Render("m/d/yyyy", -1.9999999999999998, date1904: true).Segments
+            .ShouldBe([new OutText("-1/3/1904")]);
+
+        Render("m/d/yyyy", -1.99999999999998, date1904: true).Segments
+            .ShouldBe([new OutText("-1/2/1904")]);
+    }
+
+    /// <summary>
+    /// <c>DateRenderer.HashFill</c> stopped taking the date system when rule 7 landed: it tells §10.1
+    /// rule 1's W2106 from rule 6's W2111 by the status alone, resting on the claim that a
+    /// decomposition can only report <see cref="DateSerialStatus.Negative"/> for a 1900 workbook.
+    /// W2106's published wording names the 1900 system, so the day that claim stops holding a 1904
+    /// cell carries a warning that is false about it. This is the sweep that says it holds — across
+    /// both decomposers, every unit either of them can be given, and both sides of the magnitude
+    /// gate and the serial bound.
+    /// </summary>
+    [Fact]
+    public void No_negative_under_1904_can_report_W2106_whatever_the_section()
+    {
+        string[] codes =
+        [
+            "m/d/yyyy", "d-mmm-yy", "yyyy", "mm:ss", "m/d/yyyy h:mm", "h:mm:ss.000",
+            "[h]:mm", "[h]:mm:ss", "[mm]:ss", "[ss].000",
+        ];
+
+        double[] values =
+        [
+            -1e-7, -0.5, -1d, -1.5, -2.25, -36d,
+            -2_957_003d, -2_957_004d, -9_999_999d, -1e7, -1e15, -1e300,
+        ];
+
+        foreach (string code in codes)
+        {
+            foreach (double value in values)
+            {
+                string where = FormattableString.Invariant($"{code} at {value}");
+                foreach (FormatDiagnostic diagnostic in Render(code, value, date1904: true).Diagnostics)
+                {
+                    diagnostic.Code.ShouldNotBe(NumberFormatWarnings.NegativeDateUnder1900, where);
+                }
+            }
+        }
+    }
+
+    /// <summary>
     /// A non-finite value has no decimal expansion, so it has no serial either. This asks the
     /// decomposer rather than <c>Format</c>, which never gets that far: the engine refuses a
     /// non-finite Number at its own boundary, section-kind-independently, and FS-01 §4.3 keeps one
