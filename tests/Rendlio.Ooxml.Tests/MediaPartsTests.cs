@@ -1,3 +1,4 @@
+using System.Globalization;
 using Rendlio.Report;
 
 namespace Rendlio.Ooxml.Tests;
@@ -98,6 +99,43 @@ public sealed class MediaPartsTests
         // the part name never is, because it is what the graph found the part by.
         Should.Throw<ArgumentNullException>(() => MediaParts.Classify("image/bmp", null!));
         Should.NotThrow(() => MediaParts.Classify(null, "xl/media/image1.bmp"));
+    }
+
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("tr-TR")]
+    public void Both_tables_are_read_ordinally_whatever_the_current_culture(string culture)
+    {
+        // The theory above only ever runs under the machine's own locale, so a culture-sensitive
+        // comparer creeping into either table would reach `main` green and then misclassify a
+        // package on one locale and nowhere else — the hardest shape of this bug to find from a
+        // bug report, because the same bytes classify correctly on the reporter's colleague's
+        // machine.
+        //
+        // `I` is the character that separates the two comparers: tr-TR folds `I` to the dotless
+        // `ı` and `i` to `İ`, so `IMAGE/BMP` and `image/bmp` are the same string ordinally and
+        // different strings culturally. RFC 2045 §5.1 makes a media type case-insensitive, and an
+        // extension is matched the same way, so ordinal is the reading and this pins it.
+        CultureInfo previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo(culture);
+
+            // The content-type table. The part name's own extension is one neither table holds,
+            // so a miss here falls all the way to Unrecognised rather than being caught by the
+            // fallback and passing for the wrong reason.
+            MediaParts.Classify("IMAGE/BMP", "xl/media/image1.dat")
+                .ShouldBe((MediaFormat.Raster, "bmp"), culture);
+
+            // The extension table, same character in the same role, and no content type at all so
+            // the extension is the only thing that can decide it.
+            MediaParts.Classify(null, "xl/media/IMAGE1.TIF")
+                .ShouldBe((MediaFormat.Raster, "tiff"), culture);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
     }
 
     [Fact]
