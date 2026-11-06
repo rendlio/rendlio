@@ -18,7 +18,7 @@ by default**, so no workbook saved by Excel is ever this case.
 The probe was run and is recorded in
 [`docs/internal/oracle-probes/FS-04-open-9.md`](../../../../docs/internal/oracle-probes/FS-04-open-9.md).
 These bytes are the exact input it used (SHA-256
-`bf213bdba325dc663e75d995ff5d60e5bb897a28cee6c6f73b0583803a922fd0`), so the readings can be
+`212f50ddb6c780673b5b3f2f153de96aced73e4a8d89cc29e02b3f47fb33b101`), so the readings can be
 re-derived rather than trusted:
 
 ```

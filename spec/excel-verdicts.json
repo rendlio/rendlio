@@ -3,7 +3,7 @@
   "workbooks": [
     {
       "path": "spec/fixtures/CF/above-average/input.xlsx",
-      "sha256": "5eefb8d5449fd03008b6c84c6694b90b15b7e33097d63de85f5a325fb47d7692",
+      "sha256": "3ffe91430809b0cfcaa157d9100fed7e97f62ca18f29eb5bed4754c740c48a5b",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "the unpublished oracle-probe record FS-04-cf-evaluation-fixture-load §8 and spec/fixtures/CF/above-average/README.md §\"Excel verdict\" — an ordinary hand-authored workbook for FS-04 §5.6: fourteen aboveAverage cfRules over three scopes. Nothing in it is meant to be refused, and Excel loads it without a repair prompt. Its one #DIV/0! is from the seven cached t=\"e\" literals §4 of that record measured as loadable, and the constructs new to the CF tree are the aboveAverage attribute family (@stdDev, @equalAverage), probed in the same run.",
@@ -11,7 +11,7 @@
     },
     {
       "path": "spec/fixtures/CF/blanks-errors/input.xlsx",
-      "sha256": "a29d3e5b6ab7e54aee7f9cf5994ff49ee3ba3277ea246b5cda90fc6eabdcb886",
+      "sha256": "6b24797e2f50068def2d39f2d72de09ab30192328456c861e002ca81dec3e40a",
       "verdict": "refuses-by-design",
       "unsafeToProbe": false,
       "evidence": "the unpublished oracle-probe record FS-04-cf-evaluation-fixture-load §4 and spec/fixtures/CF/blanks-errors/README.md §\"Excel verdict\" — two of the nine error kinds FS-04 §2 lists are literals this Excel will not load from a cached t=\"e\" cell (#SPILL!, #CALC!), each isolated by probing it alone against the other seven; every other construct in the package opens on its own, including the U+00A0 and tab inline strings the §5.3 blank test turns on. §5.3's error test is \"any Error kind\", so a fixture that dropped them would assert it against seven of the nine. Same trade, and the same two literals, as spec/fixtures/NUM/bool-error.",
@@ -19,7 +19,7 @@
     },
     {
       "path": "spec/fixtures/CF/cellis-cellref/input.xlsx",
-      "sha256": "7dd36da717d4edeee9080b20be053f1064682f854491bc284224535c4c13b2fb",
+      "sha256": "ca9bc7cd15320eae4f903ed921477cac87d40aaa5912e305daca7eb9bfbd6ba5",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/CF/cellis-cellref/README.md §\"Excel verdict\" — the FS-04 §5.1 cell-reference operand workbook: nine equal cellIs rules over the four `$` spellings, the column wrap at XFD in both directions, and the blank- and error-referenced cells. Two of the nine state their `@sqref` ranges out of order (`W1 V1`, `Y1 X1`), which is how a workbook reaches §5.1's non-negative mod — §5.1 anchors on the FIRST range and §1 makes `@sqref` a list nothing sorts — and Excel loads that shape without complaint. Nothing in it is meant to be refused; a cell at XFD is an ordinary address and #DIV/0! is one of the seven cached t=\"e\" literals this Excel loads (spec/fixtures/CF/blanks-errors/README.md records the two it does not). Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
@@ -27,7 +27,7 @@
     },
     {
       "path": "spec/fixtures/CF/cellis-cellref/row-wrap.xlsx",
-      "sha256": "6c515834220e4a2f1c7dbce8f896d50b366050aa96faf98634d5ad45f1e69dcd",
+      "sha256": "cc80cb57130121b4a0b04dc5366aa34ab579d57783e1ff926c2727032755814f",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/CF/cellis-cellref/README.md §\"Two workbooks, and the reason is a product limit\" — the second workbook of that fixture, carrying FS-04 §5.1's row wrap at row 1 048 576 in both directions: two blocks past the last row and two more, with their `@sqref` ranges stated out of order, past the first. It is a separate file because FS-12 §5 caps a used range at 50 000 000 cells and a sheet holding both a cell at XFD and one at row 1 048 576 spans 17 179 869 184, which the engine refuses before FS-04 sees it. Nothing in it is meant to be refused. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
@@ -35,7 +35,7 @@
     },
     {
       "path": "spec/fixtures/CF/cellis-mixed-types/input.xlsx",
-      "sha256": "e5ec971523e34aab8ed1c16c5cee1ac99c8270770b1c70c1500deeae328cf925",
+      "sha256": "ba939eefbf6d45540773ef170a8d93125f99fb71b1253026772f6fa8075b0d10",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/CF/cellis-mixed-types/README.md §\"Excel verdict\" — one column holding every value class FS-04 §5.1 distinguishes under fourteen ordinary cellIs rules. Nothing in it is meant to be refused: every rule states a @type, a @priority and an @operator, every @dxfId addresses a record the styles part supplies, and #DIV/0! is one of the seven cached t=\"e\" literals this Excel loads. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
@@ -43,7 +43,7 @@
     },
     {
       "path": "spec/fixtures/CF/cellis-operators/input.xlsx",
-      "sha256": "f383da9d1e50d80fc78f59798098905be3a6701d4853dec919877c9e8382ddd8",
+      "sha256": "17b64ad5c57b49cf11f1f5a6f964fde905a1ed6bada713d366dd80b098004410",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/CF/cellis-operators/README.md §\"Excel verdict\" — an ordinary hand-authored workbook of FS-04 §5.1 cellIs rules: every rule states a @type, a @priority and an @operator (the one cellIs construct docs/internal/oracle-probes/cf-blocks-parse-refusal.md §4.3 measured Excel refusing a package over), every @dxfId addresses a record the styles part supplies, and the SUM(A1:A2) operand of column D is ordinary Excel markup — unsupported by Rendlio Sheets at M1, not by Excel. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
@@ -51,7 +51,7 @@
     },
     {
       "path": "spec/fixtures/CF/color-scale/input.xlsx",
-      "sha256": "3db13366da807af39fcb80e30d1f658eb519c44964cf50e9c3d5d64896af068f",
+      "sha256": "363a549080b85f616cf52bcd802f578ae5b465338465af0f82ecdaf298bb109c",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "the unpublished oracle-probe record FS-04-cf-evaluation-fixture-load §9 and spec/fixtures/CF/color-scale/README.md §\"Excel verdict\" — an ordinary hand-authored workbook for FS-04 §5.8: nine colour scales, one per column, over all six cfvo types. Nothing in it is meant to be refused, and Excel loads it without a repair prompt. Every construct it carries but one had already been shown innocent one at a time by §4 of that record — inline strings, cached booleans, and t=\"e\" cells holding only literals from its opening seven (#DIV/0!). The one that had not is the point of the file: a colorScale whose mid cfvo lies outside the interval its other two state, in both directions, which is the shape §5.8's monotone clamp exists for and which Excel's own UI will not author. The run says only that Excel LOADS these bytes; what it paints for them is FS-04-open-1-8.md §9.2.",
@@ -59,7 +59,7 @@
     },
     {
       "path": "spec/fixtures/CF/data-bar-classic-defaults/input.xlsx",
-      "sha256": "bf213bdba325dc663e75d995ff5d60e5bb897a28cee6c6f73b0583803a922fd0",
+      "sha256": "212f50ddb6c780673b5b3f2f153de96aced73e4a8d89cc29e02b3f47fb33b101",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "docs/internal/oracle-probes/FS-04-open-9.md — the OPEN-9 probe opened this workbook in desktop Excel and exported it to PDF, then read the same five classic dataBar defaults off the PDF content stream and off Excel's resolved object model; §3.2's 10/90 tripwire is the observation that Excel resolved the file on the classic element rather than injecting an x14 twin, which is only possible on a workbook it loaded. Hand-authored rather than Excel-written, because Excel writes the x14 twin by default and the twinless case is otherwise unreachable; driver tools/oracle-probe/fs04-open-9.ps1.",
@@ -67,7 +67,7 @@
     },
     {
       "path": "spec/fixtures/CF/data-bar-classic/input.xlsx",
-      "sha256": "bf213bdba325dc663e75d995ff5d60e5bb897a28cee6c6f73b0583803a922fd0",
+      "sha256": "212f50ddb6c780673b5b3f2f153de96aced73e4a8d89cc29e02b3f47fb33b101",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/CF/data-bar-classic/README.md §\"Excel verdict\" and docs/internal/oracle-probes/FS-04-open-9.md — the FS-04 §5.9 geometry fixture, whose input.xlsx is byte-for-byte the OPEN-9 probe input committed as spec/fixtures/CF/data-bar-classic-defaults/input.xlsx: identical sha256, so this row records the same observation as that one and rests on the same probe run, which opened the bytes in desktop Excel and exported them to PDF. The copy is deliberate and is pinned equal by DataBarClassicDefaultsFixtureTests; the two fixture directories differ only in what is asserted about the workbook. Hand-authored rather than Excel-written, for that fixture's reason: Excel writes the x14 twin by default and the twinless case is otherwise unreachable.",
@@ -83,7 +83,7 @@
     },
     {
       "path": "spec/fixtures/CF/dup-unique/input.xlsx",
-      "sha256": "30d9fbcbc82bdbdae8df31ed13dc06dac3305d0412b2ea4874ea5ec1fedbe7e3",
+      "sha256": "6b08f5018a848e6829a4d56d5e7d67e3457af2f1d276598670662acd1d5a7224",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "the unpublished oracle-probe record FS-04-cf-evaluation-fixture-load §7 and spec/fixtures/CF/dup-unique/README.md §\"Excel verdict\" — an ordinary hand-authored workbook for FS-04 §5.4: two duplicateValues rules and a uniqueValues rule over a space-separated @sqref. Nothing in it is meant to be refused, and Excel loads it without a repair prompt. Every construct it carries beyond the two CF fixtures that already open was shown innocent one at a time by §4 of that record — inline strings, cached booleans, and t=\"e\" cells holding only literals from its opening seven (#N/A) — and the multi-range @sqref is the shape PARSE/cf-blocks-parse already carries.",
@@ -91,7 +91,7 @@
     },
     {
       "path": "spec/fixtures/CF/dxf-merge/input.xlsx",
-      "sha256": "3e1a6136572ba85d79ecada6bdf97ffed8ab455f3ff5269fd07e345b9a144c60",
+      "sha256": "3c31adef432a112349e8fdc5f0593ced6df04ef58f629aa9b4bf1a91ce6eae3d",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/CF/dxf-merge/README.md §\"Excel verdict\" — an ordinary hand-authored six-part package whose subject is what a dxf may claim; nothing in it is meant to be refused. Every construct is legal CT_Dxf content: a differential font stating <b val=\"0\"/> and <i val=\"0\"/> (FS-04 §6's \"claimed facets replace\" turns on a facet claimed false), a gradientFill inside a dxf (§6 folds it to its first stop, W2511), and a dxf carrying alignment, protection, a diagonal border and the six font members §6 ignores with W2510. Observed, not argued: tools/fixture-verdicts probe opened the committed bytes in desktop Excel 16.0.20326 under FS-13 §2.2's settings and the package loaded with no repair prompt, which is the whole of the opens verdict and the whole of what was measured — the composed facet values themselves were NOT read back out of Excel, and no assertion in this tree rests on Excel having agreed with them.",
@@ -99,7 +99,7 @@
     },
     {
       "path": "spec/fixtures/CF/expression-detect/input.xlsx",
-      "sha256": "a86a8f848ccab6dc2baf6fa7ffe534cf9257bed0f1d711a2a0d05386d942b8d2",
+      "sha256": "88f3fbceb2b5df48762be31b98727fa139e496ac8f8f26181b16fe83a33bad27",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "the unpublished oracle-probe record FS-04-cf-evaluation-fixture-load §1 and spec/fixtures/CF/expression-detect/README.md §\"Excel verdict\" — an ordinary hand-authored workbook whose only unusual property is an expression CF rule Rendlio does not evaluate at M1; nothing in it is meant to be refused, and Excel loads it without a repair prompt. It is also one of the two controls that exonerate the shared generator, package shape and styles.xml of the two CF fixtures Excel does refuse.",
@@ -187,7 +187,7 @@
     },
     {
       "path": "spec/fixtures/CF/pivot-detect/input.xlsx",
-      "sha256": "acb881e06deb4c0d9584821b90fcc077a4d007866af549d1a8a0877aa4038ca1",
+      "sha256": "de272172523de2840b863b3f95a9252a916ab2a7a657d7247b940d98e7c98ebe",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "the unpublished oracle-probe record FS-04-cf-evaluation-fixture-load §1 and spec/fixtures/CF/pivot-detect/README.md §\"Excel verdict\" — a conditionalFormatting block declaring @pivot=\"1\" on a sheet carrying no pivot table; nothing in it is meant to be refused, and Excel loads it without a repair prompt. The second of the two controls exonerating the shared scaffolding.",
@@ -195,7 +195,7 @@
     },
     {
       "path": "spec/fixtures/CF/priority-stop/input.xlsx",
-      "sha256": "2712041271afa99b5d3a01466bf5a037a2803da29f3f8003da85bce1d710d89d",
+      "sha256": "dd54618b1b0ac2f2661799bf927f6c22be64988292b3e5b1bb5d2486a610b112",
       "verdict": "refuses-by-design",
       "unsafeToProbe": false,
       "evidence": "the unpublished oracle-probe record FS-04-cf-evaluation-fixture-load §3 and spec/fixtures/CF/priority-stop/README.md §\"Excel verdict\" — leave-one-out over every construct in the package isolates one cause in both directions: the cfRule/@dxfId=99 that addresses no dxfs record. Correcting the index opens the file and removing the dxfs table opens it too, while removing the merged region, the tied priority, the dataBar/iconSet/colorScale rules, the expression rule, the error cell and the inline strings each leave the refusal standing. That index is FS-04 §3 step 6's own subject (W2504), so the refusal is declared rather than corrected.",
@@ -203,7 +203,7 @@
     },
     {
       "path": "spec/fixtures/CF/text-rules/input.xlsx",
-      "sha256": "aa9c923fd780c638dc6defd79166b0249241cbc91c4a1a32ce2f60ae95a27561",
+      "sha256": "b7bfd387d1183eaad6fdb2acd36485c00479f09f6797b4e067d78cbf7156f7c5",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "the unpublished oracle-probe record FS-04-cf-evaluation-fixture-load §7 and spec/fixtures/CF/text-rules/README.md §\"Excel verdict\" — an ordinary hand-authored workbook for FS-04 §5.2: fourteen text rules over four columns. Nothing in it is meant to be refused, and Excel loads it without a repair prompt. Three constructs in it are new to the CF fixtures and all three load — a second cellXf applying built-in numFmtId 14, which is the date-formatted serial FS-04 Open 3 turns on; cfRule/@text=\"\", the empty needle §5.2 gives a sentence of its own; and a cfRule of a text type with no @text attribute at all, which is Open 23's own shape and which Excel writes for no rule it authors.",
@@ -211,7 +211,7 @@
     },
     {
       "path": "spec/fixtures/CF/time-period/input.xlsx",
-      "sha256": "068c4beb183e4f9735a6b93aac51d2c719b4ef303bbe8c4577afe1351db587e5",
+      "sha256": "092d2daf76b06884460efacc6040013227e53ae5e6777c1779574fe36cc1647d",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "the unpublished oracle-probe record FS-04-cf-evaluation-fixture-load §5 and spec/fixtures/CF/time-period/README.md §\"Excel verdict\" — a second run of the same driver at the same build, --path scoped to this row alone: an ordinary hand-authored workbook of date serials with ten timePeriod cfRules over them, and Excel loads it without a repair prompt. Two constructs were measured rather than assumed: the three serials FS-01 §4.4 maps to no ordinary calendar date (0, 60, -5 — FS-04 Open 21's subject) load as ordinary cached numbers, and the single cached t=\"e\" cell holds #N/A, taken from the seven literals §4 measured as loadable rather than the two that refuse CF/blanks-errors. The probe says nothing about what Excel highlights: timePeriod is anchored at the machine date and this fixture's expectations at the pinned R its README states.",
@@ -219,7 +219,7 @@
     },
     {
       "path": "spec/fixtures/CF/top10-variants/input.xlsx",
-      "sha256": "dc1ae79006ae7455f75ec8da75cb2ed1727cab0c4f9d8551383f5d7636957346",
+      "sha256": "b27c2ab27cc374de1474432f47b01478c500e3407e6da35f3d85bc9b084abd0c",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "the unpublished oracle-probe record FS-04-cf-evaluation-fixture-load §8 and spec/fixtures/CF/top10-variants/README.md §\"Excel verdict\" — an ordinary hand-authored workbook for FS-04 §5.5: eleven top10 cfRules over three scopes. Nothing in it is meant to be refused, and Excel loads it without a repair prompt. It comes out of the same generator, package helper and styles.xml as the six CF fixtures already in that record, and the only constructs new to the CF tree are the top10 attribute family (@rank, @percent, @bottom) and one cfRule stating no @rank at all — FS-04 OPEN-26's own shape, which Excel's dialog cannot author and which this run measured a reader accepting.",
@@ -227,7 +227,7 @@
     },
     {
       "path": "spec/fixtures/IMG/raster-transcode/input.xlsx",
-      "sha256": "3943d203e75a88d3e8d95362ad6bc9986bd9c0bc5120b42d57705d09161094fe",
+      "sha256": "9af9a87191d800c70a5bd87342182c6f6b9114e3afbb65d490073381d8f86822",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/IMG/raster-transcode/README.md §Provenance — \"Desktop Excel opens this workbook\": a valid hand-authored OPC package anchoring three raster media parts; nothing in it is meant to be refused, and Excel reports three msoPicture shapes at the anchor extent.",
@@ -235,7 +235,7 @@
     },
     {
       "path": "spec/fixtures/IMG/vector-metafile/input.xlsx",
-      "sha256": "0b5f79c483a6f03d980a2772e462e61b2abcb8aef80b55cff3ecf99b09c8a523",
+      "sha256": "38b68732fdeefc1255d1e4a55ebdf4567a37d08a880f5af4713f60b6277f348f",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/IMG/vector-metafile/README.md §Provenance — \"Desktop Excel opens this workbook\": the same package shape with two complete-but-empty metafiles; nothing in it is meant to be refused, and Excel reports two msoPicture shapes at the anchor extent.",
@@ -251,7 +251,7 @@
     },
     {
       "path": "spec/fixtures/LAY/col-default-base/input.xlsx",
-      "sha256": "dc6abf4f8034927a529a903fcfcf76fd0e3f7b0dba1b18059c965759ea6cbcf3",
+      "sha256": "af1f29ee24d7d86c01c1e346a22e266b24fbc23baf9fd3e4d8c4532651216920",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/LAY/col-default-base/README.md #Provenance, Desktop Excel verdict -- the same package shape whose subject is two ABSENT sheetFormatPr attributes; an absent attribute is not a schema violation, so nothing in it is out of contract. Observed, not argued: tools/fixture-verdicts probe opened the committed bytes in desktop Excel 16.0.20326 and the package loaded with no repair prompt, which is the whole of the opens verdict and the whole of what was measured. The derived column width itself was NOT read back out of Excel -- deriving Excel MDW from stored widths is FS-03 OPEN-1 rig work, tabled in docs/internal/oracle-probes/FS-03-open-1-mdw.md.",
@@ -259,7 +259,7 @@
     },
     {
       "path": "spec/fixtures/LAY/col-default-explicit/input.xlsx",
-      "sha256": "2efc6f71e4497b59d82c7feb74bbc4de3b0b53f7abec8f9079f095367022a733",
+      "sha256": "c8bdf048c66d2cae1c8dc8db7e58820248c90bad91618133d58e2341d86a5782",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/LAY/col-default-explicit/README.md #Provenance, Desktop Excel verdict -- the same package shape stating sheetFormatPr/@defaultColWidth of 10; nothing in it is out of contract. Observed, not argued: tools/fixture-verdicts probe opened the committed bytes in desktop Excel 16.0.20326 and the package loaded with no repair prompt, which is the whole of the opens verdict and the whole of what was measured.",
@@ -267,7 +267,7 @@
     },
     {
       "path": "spec/fixtures/LAY/col-hidden-outline/input.xlsx",
-      "sha256": "f61e17be5efefc0eb80da98104f92f4120ca85d4ddbe079e3a56f91fd6cf92c6",
+      "sha256": "1711354f1173ec494a07090ad24c942b6372d5f47561f66f29797ee7d25ad05d",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/LAY/col-hidden-outline/README.md #Provenance, Desktop Excel verdict -- overlapping cols spans, @collapsed on a summary column and a zero @width are all legal CT_Col markup (FS-03 section 2.4 step 1 tie-break is what overlaps exist for), so nothing in it is out of contract. Observed, not argued: tools/fixture-verdicts probe opened the committed bytes in desktop Excel 16.0.20326 and the package loaded with no repair prompt, which is the whole of the opens verdict and the whole of what was measured.",
@@ -275,7 +275,7 @@
     },
     {
       "path": "spec/fixtures/LAY/col-width-mdw/input.xlsx",
-      "sha256": "6272ead2043f83fd1abdac6da52dd355a9044a51f99fefd0d8064d9277bbb1cb",
+      "sha256": "0ae7ddf61ca215d774fb521c7cacd36fad9fa76bcab3ce4081ee4fb1a305af29",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/LAY/col-width-mdw/README.md #Provenance, Desktop Excel verdict -- an ordinary hand-authored six-part package carrying FS-03 section 2.2 worked-example column width; nothing in it is out of contract. Observed, not argued: tools/fixture-verdicts probe opened the committed bytes in desktop Excel 16.0.20326 and the package loaded with no repair prompt, which is the whole of the opens verdict and the whole of what was measured.",
@@ -283,7 +283,7 @@
     },
     {
       "path": "spec/fixtures/LAY/paper-orientation/input.xlsx",
-      "sha256": "afc95c29eacb2fd7af63775d2c0e446ef400bd531a143d52e949bcca44cf4c7c",
+      "sha256": "c57ff0e3ca0b13b9f46e4ec5f036aa9c31f3834396ee3fa4eb6946a15c6a832d",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/LAY/paper-orientation/README.md §Intent — four sheets of FS-03 §5.1/§5.2 markup, all of it schema-valid: paperSize 9 and 99 are both xsd:unsignedInt, paperWidth/paperHeight are ST_PositiveUniversalMeasure, and the §10 artefacts (tabColor, frozen pane, zoom, view type) are ordinary sheetView/sheetPr content. Nothing here is out of contract, so an open was expected and observed.",
@@ -291,7 +291,7 @@
     },
     {
       "path": "spec/fixtures/LAY/print-area-multi/input.xlsx",
-      "sha256": "17db2fcf6038d3a4f3c3d4aee0da622473c8ddccd82f785c1dd5438d0261cef0",
+      "sha256": "fc6ccfebcb21d231cccbce662523b1e8480631608e015ea584c80aa5a6e81867",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/LAY/print-area-multi/README.md §\"Excel verdict\" — one ordinary worksheet of three cells and a sheet-scoped `_xlnm.Print_Area` carrying a comma-separated union of two $-anchored rectangles, in CT_Workbook's own sequence position (definedNames after sheets). Observed opening in desktop Excel by a tools/fixture-verdicts probe run on the build named below, which is what makes the fixture's subject a name a spreadsheet could really contain; the expected rectangles come from FS-03 §4.1, not from Excel.",
@@ -299,7 +299,7 @@
     },
     {
       "path": "spec/fixtures/LAY/row-heights/input.xlsx",
-      "sha256": "eb07762162aefbd4fdfadada784c44de38adb3805f25c99b1f585eafdc4f8dbb",
+      "sha256": "dd1f84e2bff5e8aa7954b4b032468c3425bd002f41812a8240b502025bc7f4f9",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/LAY/row-heights/README.md #Provenance, Desktop Excel verdict -- sparse sheetData with two absent row indices and sheetFormatPr/@zeroHeight of 1 are the normal shape of a hidden-by-default worksheet, so nothing in it is out of contract. Observed, not argued: tools/fixture-verdicts probe opened the committed bytes in desktop Excel 16.0.20326 and the package loaded with no repair prompt, which is the whole of the opens verdict and the whole of what was measured.",
@@ -307,7 +307,7 @@
     },
     {
       "path": "spec/fixtures/LAY/scale-clamp/input.xlsx",
-      "sha256": "058e52601be5e05d365bdccded7e3ebab0b25d532b27c091a49348efe813dd18",
+      "sha256": "08ab74184e63bf01c81db5ed68118ee10e43f0d9148e9b256c4a76cd383cbd83",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/LAY/scale-clamp/README.md §Ground truth — three sheets state a pageSetup/@scale outside the 10-400 range Excel's own UI offers (500, 5, 500). CT_PageSetup/@scale is an xsd:unsignedInt with no facets, so the bytes stay schema-valid, and Excel 16.0.20326 opens the package with no repair prompt: the range is an application constraint, not a schema one.",
@@ -315,7 +315,7 @@
     },
     {
       "path": "spec/fixtures/LAY/used-range-trim/input.xlsx",
-      "sha256": "210dad3cfd9e92087eb68bf22f5cca72b8ae1c85c816935b6c40b95a6a9264d7",
+      "sha256": "6eef7caebac227c637dbdf6e7782cb39a4b711bb88ac090b777e741327767180",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/LAY/used-range-trim/README.md §\"Excel verdict\" — one ordinary worksheet: a cols span with a @style, a row with @customFormat, inline strings (one of them empty), styled cells with no value, one mergeCells, and a styleSheet whose groups and CT_Border sides are both in sequence. Observed opening in desktop Excel by a tools/fixture-verdicts probe run on the build named below, which is what settles that the two constructs a reader would doubt — an empty <t/> inside an <is>, and a <c> element with a style and no value — really load, since those are what FS-03 §4.2(a) and §4.2(b) are asserted against; the expected rectangle comes from §4.2, not from Excel.",
@@ -323,7 +323,7 @@
     },
     {
       "path": "spec/fixtures/NUM/bool-error/input.xlsx",
-      "sha256": "764f26ebe682039f11365d581093e845602045cf83fe5acc792cc299f07d46c1",
+      "sha256": "3d3cc22d9d1f056d668b534ae2fc3b6d5a02b4c54cc78e6efba87c711b716091",
       "verdict": "refuses-by-design",
       "unsafeToProbe": false,
       "evidence": "docs/internal/oracle-probes/FS-02-num-fixture-load.md §9.2 — seven of the fifteen error kinds FS-02 §13 requires are literals this Excel will not load from a cached t=\"e\" cell (#SPILL!, #CALC!, #FIELD!, #CONNECT!, #BLOCKED!, #PYTHON! and the out-of-table #WHAT! that exercises FS-01 §4.3's Unknown), each isolated by probing it alone against §9.1's controls; every other construct in the package opens on its own. §13's \"full FS-01 §4.3 list\" is the requirement, so a fixture that dropped them would assert §13 for half its list and could not exercise Unknown at all — the same shape as PARSE/cell-types-all. Declared in spec/fixtures/NUM/bool-error/README.md §\"Excel verdict\".",
@@ -331,7 +331,7 @@
     },
     {
       "path": "spec/fixtures/NUM/builtins/input.xlsx",
-      "sha256": "59de5ff3df20ad97d7f05f0d60f1b925b46ca16f3918b80991ddb05828559bf6",
+      "sha256": "136a9d9ee50ee400fbd1c0830ec78baf23ee18639392b06fe3c515865376b80b",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "docs/internal/oracle-probes/FS-02-num-fixture-load.md §11 — the third styles.xml family this file records: a workbook whose 61 cellXfs entries name built-in numFmtIds directly (0–50 and 58) with a single numFmt redefining one of them, rather than one numFmt per code (§2) or per distinct code (§9.1). Every code in it is one FS-02 §16 publishes and §4 already opened; the shape is what needed the verdict, and it opens whole. §11.2 records what the row does NOT say: nothing about the strings Excel displays, and in particular no evidence about ids 41–44, whose transcription is FS-02 OPEN-12's. Declared in spec/fixtures/NUM/builtins/README.md §\"Excel verdict\".",
@@ -339,7 +339,7 @@
     },
     {
       "path": "spec/fixtures/NUM/cache-determinism/input.xlsx",
-      "sha256": "af065e47120b9a1679a114020e22dc5153651d0cc2b1cb752815f25fc7910e96",
+      "sha256": "1981aff0a9b74334b07deb173a2c84eb250dfdcb2804f22911a0b99a8600b698",
       "verdict": "refuses-by-design",
       "unsafeToProbe": false,
       "evidence": "docs/internal/oracle-probes/FS-02-num-fixture-load.md §5 — 10 001 custom number formats is about fifty times Excel's own per-workbook limit (200 opens; 250, 300, 1 000 and 10 001 refuse), and §3 shows the same package shape with one ordinary code opens. FS-02 §5 introduces the cache capacity with \"hostile files can carry thousands of distinct custom formats\"; this is that file. Declared in spec/fixtures/NUM/cache-determinism/README.md §\"Excel verdict\".",
@@ -347,7 +347,7 @@
     },
     {
       "path": "spec/fixtures/NUM/cjk-era-detect/input.xlsx",
-      "sha256": "12043e35e35e17b099daf842e0f234e7edbf3f0bd15be9d140a395163d7ad780",
+      "sha256": "453f70c587c36db4cb7c854179c79f8e6c38067e495df3f3eebc97944ec32faf",
       "verdict": "refuses-by-design",
       "unsafeToProbe": false,
       "evidence": "docs/internal/oracle-probes/FS-02-era-fixture-load.md §3 and §4 item 1, with FS-02-num-fixture-load.md §4 for three of the codes — six of the twenty format codes this fixture carries are codes Excel itself refuses to load, every one of them measured. The era record's §3 carries three: the two that put an era token and a B1/B2 in one code (ggge\"年\"B2m\"月\"d\"日\" and [DBNum1]B1[DBNum2]0, the two cells that make one code report against two feature ids) and the [XYZ]0 of §4's unrecognised-bracketed-modifier row; the earlier record's §4 carries that row's other three, [ENG]0, [123]0 and [Color99]0. Every other era, [DBNumN] and Buddhist-calendar spelling §4 names opens on its own — 23 variants, one code per workbook, each behind a fresh 0.00 control that opened 22 times out of 22. Declared in spec/fixtures/NUM/cjk-era-detect/README.md §\"Excel verdict\".",
@@ -355,7 +355,7 @@
     },
     {
       "path": "spec/fixtures/NUM/colors/input.xlsx",
-      "sha256": "62f100ec747a1e0249712e0cd0e816284e8bbd76bf69072bb84efd642604696e",
+      "sha256": "e75c17b5e9a19fc01e52dfae82b91b968e904b3010dd53e43f29441531c121be",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/NUM/colors/README.md §\"Excel verdict\" — six ordinary custom number-format codes over six numeric cells, plus the one NUM styles part that declares a `colors/indexedColors` override (56 entries, indices 0–55). Observed opening in desktop Excel by a tools/fixture-verdicts probe run, which also settles that a partial override list and the lowercase `[color3]`/`[rED]` spellings load; the two §14 boundaries Excel refuses are deliberately elsewhere (README §Intent). The expected colours come from FS-02 §14 and from the palette this workbook declares, not from Excel.",
@@ -363,7 +363,7 @@
     },
     {
       "path": "spec/fixtures/NUM/conditions/input.xlsx",
-      "sha256": "8fa962f4805ab2ac2e9b3aca3d26e7a6eff3cb9fab731308c91c61246ea75dcf",
+      "sha256": "13ce9d119a6a3c5d958cc90961c59734eeebec71bf8be3c9127138fdaabf180c",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/NUM/conditions/README.md §\"Excel verdict\" — eleven distinct custom number-format codes over thirteen numeric cells, every condition on section 1 or 2 as §4's hostile-limits paragraph requires. Observed opening in desktop Excel by a tools/fixture-verdicts probe run, which is what distinguishes it from NUM/invalid-formats' condition-on-section-3 cell (docs/internal/oracle-probes/FS-02-num-fixture-load.md §4); the expected strings come from FS-02 §18 rows 37–39 and §6 steps 1 and 3, not from Excel.",
@@ -371,7 +371,7 @@
     },
     {
       "path": "spec/fixtures/NUM/date-tokens/input.xlsx",
-      "sha256": "b9c680f9690989abbfb4778a5a1d3bb1a299b9a13e38802d69cf984d6be3444b",
+      "sha256": "6e5cb2d56d5f2b1be6ff83288b24ad9a562f43e5c3283c82eac657abe7803507",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/NUM/date-tokens/README.md §\"Excel verdict\" — an ordinary readable workbook: thirty-one numeric cells, each carrying one of FS-02 §10's date codes on a plain serial, and nothing outside the schema. Unlike this area's other two fixtures it is not a refusal fixture. Observed opening on the build named below; the fixture asserts FS-02 §10's own tables and §18's rows, not Excel's rendering.",
@@ -379,7 +379,7 @@
     },
     {
       "path": "spec/fixtures/NUM/date1904/input.xlsx",
-      "sha256": "c2521babe5227510bace0491a7df5ae1b0be41e68cc850b9a480255fbb5350f5",
+      "sha256": "6978db3393d69f4b5e0ec86561d36e17bb5ab9efba9b92654ab1001572a63d27",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/NUM/date1904/README.md §\"Excel verdict\" — the only workbook in the repo declaring workbookPr/@date1904, which is an ordinary workbook setting Excel writes itself; four numeric cells under four ordinary date and elapsed codes (yyyy-mm-dd, [h]:mm, m/d/yyyy, dddd d mmmm yyyy), two of the values negative, which is a value a cell may hold whatever the format does with it. Observed opening in desktop Excel by a tools/fixture-verdicts probe run on the build named below; the expected strings are FS-02 §10.1's 1904 rows and §10.5 rule 4, not Excel's rendering. What Excel prints for the two negative serials was since measured by RE-34 on this same workbook (docs/internal/oracle-probes/FS-01-open-4-10.md §7): A2 prints -36:00, matching, and A3 prints -1/2/1904 where the fixture's golden hash-fills under §10.1 rule 6 with W2111 — a known deviation FS-01 OPEN-10 carries, described in the README's Ground truth section.",
@@ -387,7 +387,7 @@
     },
     {
       "path": "spec/fixtures/NUM/elapsed/input.xlsx",
-      "sha256": "45b79e932b3c82da2e4d89531ec3396bc896b9334cd7ea91d0d04d482bbe4dd1",
+      "sha256": "58241c9637ee29f666a9ef471d42a0de50f46fcadf7f58fcfc35f987f4791dfe",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/NUM/elapsed/README.md §\"Excel verdict\" — ten numeric cells over seven distinct ordinary Excel elapsed-time codes ([h]:mm, [mm]:ss, [h]:mm:ss, [hh]:mm, [m], [s], [h]\"h \"mm\"m\") plus hh:mm, and nothing outside the schema. Unlike this area's NUM/invalid-formats and NUM/cache-determinism it is not a refusal fixture. Observed opening in desktop Excel by a tools/fixture-verdicts probe run on the build named below; the fixture asserts FS-02 §18 rows 32, 33 and 36 and §10.5's numbered rules, not Excel's rendering.",
@@ -395,7 +395,7 @@
     },
     {
       "path": "spec/fixtures/NUM/fill-skip/input.xlsx",
-      "sha256": "5d8b941223a79d12e3d4ed3b0f89bf41f7f625fc408cfca513717966fa0efb15",
+      "sha256": "3c408520da1c004e828daf78c8c96084e383e0e4366e5eb9badb8665d773f79a",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "docs/internal/oracle-probes/FS-02-num-fixture-load.md §10 — measured at Excel 16.0.20326 with tools/fixture-verdicts probe, against §3's controls. Five numeric cells over four codes, every one a spelling §4 recognises and FS-02 §17 or §18 row 50 states; the one construct §2's package shape did not have is the `cols` element declaring column A's width, and the file opening whole is what establishes it. The second `*` in `_(* #,##0.00*-_)` is a degradation Excel tolerates rather than a refusal — §4's table already records `*x0*y` as a code that opens — which is why this fixture is not a refusal one where NUM/invalid-formats is. Declared in spec/fixtures/NUM/fill-skip/README.md §\"Excel verdict\"; the load verdict says nothing about what Excel prints, which is FS-02 OPEN-8's.",
@@ -403,7 +403,7 @@
     },
     {
       "path": "spec/fixtures/NUM/fractions/input.xlsx",
-      "sha256": "cd95bd8a22866617faad5c0b18341e64bb285f6b7e8cbcac4aa16b7b802736f9",
+      "sha256": "33f4e8093ce2736203acf5fecbc162118ed572efa82847e7c74500aea535d17c",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/NUM/fractions/README.md §\"Excel verdict\" — seven distinct ordinary custom number-format codes over twelve numeric cells (`# ?/?`, `# ??/??`, `# ?/16`, `# 0/0`, `?/?`, `# 0/2`, `# ?/2`), every one a spelling §4's fraction row and Excel both accept, one `numFmt` per distinct code. Observed opening in desktop Excel by a tools/fixture-verdicts probe run, which is what distinguishes this fixture from NUM/invalid-formats; the expected strings come from FS-02 §18 rows 19–23 and 49 plus §9's own steps, not from Excel.",
@@ -411,7 +411,7 @@
     },
     {
       "path": "spec/fixtures/NUM/general-11char/input.xlsx",
-      "sha256": "17132f5879608979aaf9e4706b92476ecaa0aa212eab86091e3429a1562a3620",
+      "sha256": "e55e0f4643deeed126b055a36d87f1aabf1f474a1e8e0d7484cb68141592f35d",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "docs/internal/oracle-probes/FS-02-num-fixture-load.md §8 — measured at Excel 16.0.20326 with tools/fixture-verdicts probe, against §3's controls. It opens where the other two NUM/* inputs are refused because it carries no format code at all: FS-02 §16 makes numFmtId 0 implicit, so the styles part declares no numFmt and what varies between cells is the value. Declared in spec/fixtures/NUM/general-11char/README.md §\"Excel verdict\"; the load verdict says nothing about what Excel prints, which is FS-02 OPEN-4 and RE-34's probe.",
@@ -419,7 +419,7 @@
     },
     {
       "path": "spec/fixtures/NUM/grouping-scaling/input.xlsx",
-      "sha256": "24f2194ef007d323e8bbbc05b5b349bf7e1ddabb14621f5c120f0304f50d2597",
+      "sha256": "a842798a06a30a8e669b2c45ec79455308114ab2030e2949e0e5660535050f6c",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/NUM/grouping-scaling/README.md §\"Excel verdict\" — six ordinary custom number-format codes over six numeric cells, every one of them a spelling §4's grammar and Excel both accept (`#,##0,`, `0.0,,`, `#,##0,,`, `#,##0`, `0,000`). Observed opening in desktop Excel by a tools/fixture-verdicts probe run; the fixture claims nothing about what Excel prints, only FS-02 §18 rows 15–16 and §7 steps 2 and 7.",
@@ -427,7 +427,7 @@
     },
     {
       "path": "spec/fixtures/NUM/hash-fill/input.xlsx",
-      "sha256": "9a7380b3beee145a3a53748b3332ebfe45539822f681172c62e871912b579f9b",
+      "sha256": "cdc7b9f41ff44f9078e1ba3353cf9b1f9b22e04b87121162fd061c34d6e11f7c",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "docs/internal/oracle-probes/FS-02-num-fixture-load.md §10 — measured at Excel 16.0.20326 with tools/fixture-verdicts probe, against §3's controls. Ten cells over four codes, each code one another NUM fixture already opens with, and the one construct §2's package shape did not have is the `cols` element declaring a narrow column A; the file opening whole is what establishes it. Its single error cell is `#DIV/0!`, one of the eight literals §9.2 measured as loading from a cached t=\"e\" cell, so unlike NUM/bool-error this is not a refusal fixture. Declared in spec/fixtures/NUM/hash-fill/README.md §\"Excel verdict\"; the load verdict says nothing about what Excel prints in a three-character column, which is FS-02 OPEN-5's and OPEN-3's.",
@@ -435,7 +435,7 @@
     },
     {
       "path": "spec/fixtures/NUM/invalid-formats/input.xlsx",
-      "sha256": "64046b2029a345de7248f81b93b64a154a58f1e8691ad9d16c60fa5c75a789ab",
+      "sha256": "88249a6c15de3d30fa4f5a3320734e0893478b6a7eac05be7c58eab690691c4e",
       "verdict": "refuses-by-design",
       "unsafeToProbe": false,
       "evidence": "docs/internal/oracle-probes/FS-02-num-fixture-load.md §4 and §6 item 1 — eight of the twelve format codes this fixture carries are codes Excel itself refuses to load (the six §5-step-6 grammar violations, plus [ENG]0 and s.0000), while §3 shows the same package shape carrying an ordinary 0.00 opens. The refusal is the fixture's subject, declared in spec/fixtures/NUM/invalid-formats/README.md §\"Excel verdict\".",
@@ -443,7 +443,7 @@
     },
     {
       "path": "spec/fixtures/NUM/locale-lcid/input.xlsx",
-      "sha256": "c72323180041e2e9a553e0f6d884e1febfe77819b5f235b0e904bc856a84d071",
+      "sha256": "bf7a7ee565b21ed67f17c119c0117053506c42c984a7cdfe535da9a1072198a0",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/NUM/locale-lcid/README.md §\"Excel verdict\" — thirteen numeric cells over thirteen distinct `[$…-LCID]` spellings, every one an ordinary custom number-format code. Observed opening in desktop Excel by a tools/fixture-verdicts probe run, which is what settles that the four spellings a reader would doubt do load: a high-bit LCID (`[$-04010409]`, `[$-04010463]`, `[$-1F800]`), an LCID outside FS-02 §15.4's snapshot (`[$-0463]`), the two system formats (`[$-F800]`, `[$-F400]`) and the `[$-F800]dddd, mmmm dd, yyyy` spelling Excel itself writes. The expected strings come from FS-02 §18 rows 27, 43–44 and §15's four rules, not from Excel — what Excel PRINTS for the two system formats is FS-02 OPEN-9.",
@@ -451,7 +451,7 @@
     },
     {
       "path": "spec/fixtures/NUM/percent/input.xlsx",
-      "sha256": "a6c541581549ef28b12fbe08de7582cba1bfd206527025f4a96d9b94255f8578",
+      "sha256": "bfc4605fcdf44ef9b7610553aca0111f2ace67f1ac9a7e1d46fc7cbc5ed49e6d",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/NUM/percent/README.md §\"Excel verdict\" — five ordinary custom number-format codes over five numeric cells (`0%`, `0.0%`, `0%%`, `0.0\"%\"`, `%0.0`), every one a spelling §4's `%` row and Excel both accept. Observed opening in desktop Excel by a tools/fixture-verdicts probe run; the expected strings come from FS-02 §18 rows 13–14 and §4's `%` row, not from Excel.",
@@ -459,7 +459,7 @@
     },
     {
       "path": "spec/fixtures/NUM/placeholders/input.xlsx",
-      "sha256": "76d662c899a7af6788a12598da62ee3177971cc3245706a1ad6b052f743463dc",
+      "sha256": "e1e3c7547058734bd21534c6a24cc82308d159e444d21f30443688c0cac5cce8",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/NUM/placeholders/README.md §\"Excel verdict\" — eleven distinct ordinary custom number-format codes over thirteen numeric cells, one numFmt per distinct code. Observed opening in desktop Excel by a tools/fixture-verdicts probe run, which is what distinguishes this fixture from NUM/invalid-formats; the expected strings come from FS-02 §18 rows 7, 8, 9, 24 and 47 plus §7's own steps, not from Excel.",
@@ -467,7 +467,7 @@
     },
     {
       "path": "spec/fixtures/NUM/scientific/input.xlsx",
-      "sha256": "442cdecbb4c9a4db8152e95d85153da811d74b586ec02ce7bcec3af847b1439b",
+      "sha256": "4133f2998849cbac1c6be237bd0016fc1f64a0395ff2a5946c3896ced0e487c5",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/NUM/scientific/README.md §\"Excel verdict\" — five distinct ordinary custom number-format codes over ten numeric cells (`0.00E+00`, `##0.0E+0`, `0.0E+0`, `0.00E-00`, `0.0E+000`), every one a spelling §4's exponent row and Excel both accept, one `numFmt` per distinct code. Observed opening in desktop Excel by a tools/fixture-verdicts probe run, which is what distinguishes this fixture from NUM/invalid-formats; the expected strings come from FS-02 §18 rows 17, 18 and 48 plus §8's own steps, not from Excel.",
@@ -475,7 +475,7 @@
     },
     {
       "path": "spec/fixtures/NUM/sections-basic/input.xlsx",
-      "sha256": "6f8c1db6be65605838176134dea820e7b319c4b0a2cc6206acb94b044f56d9d0",
+      "sha256": "2976dc8956232b89e3d2f767a29952866aed019a330cc20b8ff15db22f76491e",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/NUM/sections-basic/README.md §\"Excel verdict\" — eight distinct ordinary custom number-format codes over thirteen numeric cells, every one an Excel-accepted spelling of §3's section grammar (`#,##0.0;[Red](#,##0.0)`, `0;;`, `0.0;-0.0`, `\"pos\";\"neg\";\"zero\"`, `[Red]0.0;@`, `0.0;-0.0;\"zero\";@`). Observed opening in desktop Excel by a tools/fixture-verdicts probe run; the expected strings come from FS-02 §18 rows 10–12 and §6 step 2, not from Excel.",
@@ -483,7 +483,7 @@
     },
     {
       "path": "spec/fixtures/NUM/subseconds/input.xlsx",
-      "sha256": "37dc7b1abfecb7f2a8b22ba7ac84d3964dab975c182cd73f36ca5d0c1be29fd1",
+      "sha256": "9148e2f3a64b0a5c84c9b57b73a12ae75ec030d0e63ed5c2bad724b3313edd35",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/NUM/subseconds/README.md §\"Excel verdict\" — five numeric cells over five ordinary Excel time codes, three of them carrying the fractional-second shape FS-02 §16 pins numFmtId 47 to (hh:mm:ss.00, hh:mm:ss.0, [ss].00). No code here spells more than three subsecond digits, deliberately: s.0000 is one of the eight codes docs/internal/oracle-probes/FS-02-num-fixture-load.md §4 measured Excel refusing, and its cell stays in NUM/invalid-formats. Observed opening in desktop Excel by a tools/fixture-verdicts probe run on the build named below; the expectations are FS-02 §18 row 34 and §10.2/§10.6, not Excel's rendering.",
@@ -491,7 +491,7 @@
     },
     {
       "path": "spec/fixtures/NUM/text-at/input.xlsx",
-      "sha256": "118c6000e5af8f56fe3603506ee5834b8562ffcfec021bc5504becbe9ae17d7f",
+      "sha256": "4804b36deecfbd88ed24ccae71cf0e368b56ce4b1619c652d71f714e9fb60e19",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "docs/internal/oracle-probes/FS-02-num-fixture-load.md §9 — measured at Excel 16.0.20326 with tools/fixture-verdicts probe, against §3's controls. Every code it carries is one §4 recognises and §12 or §18 spells (rows 40 and 41 are Excel-verified by §18's own header), so unlike NUM/invalid-formats there is nothing here for Excel to reject. Declared in spec/fixtures/NUM/text-at/README.md §\"Excel verdict\"; the load verdict says nothing about what Excel prints, which is FS-02 OPEN-6 and the probe-battery spike's.",
@@ -499,7 +499,7 @@
     },
     {
       "path": "spec/fixtures/PARSE/cell-types-all/input.xlsx",
-      "sha256": "10a9e8a4c0dfe767e14d78daf953d47d1955ed03d26e045ed9980ed8d55e84b5",
+      "sha256": "baa9df6dd60d79c84b3aa0e9e8fb708027a11837a556bd4dba3bbb4c9a12e806",
       "verdict": "refuses-by-design",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/PARSE/cell-types-all/README.md §\"Excel ground truth\" declares the refusal and names the two cells that cause it, each isolated by probing a variant that keeps that one cell and nothing else: B1 (t=\"s\" v=99 against a one-entry sst) and I1 (a numeric cell whose v is not-a-number). Both are FS-01 §4.3's own failure branches — W1017 and W1019 — so a workbook that exercises them is a workbook Excel cannot open, and no Excel parity is claimed.",
@@ -507,7 +507,7 @@
     },
     {
       "path": "spec/fixtures/PARSE/cf-blocks-parse/input.xlsx",
-      "sha256": "fb2147a060a1630cee243931df7fe9607de693e1c5b09365bacaf7cc5e038793",
+      "sha256": "0c7582548cbf77398ecaea813fc9627e30d93b7d2ec3f7cd9e9641a41b0b08d5",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/PARSE/cf-blocks-parse/README.md §Provenance records the observation and names the bisect behind it: the first cut of this package refused, over four independent constructs — xl/theme/theme1.xml omitting a:ea/a:cs and leaving a:fmtScheme empty, two cfRule/@dxfId naming dxfs no part supplied, a cellIs rule stating no @operator, and an empty x14:sparklineGroups — each of which Excel refuses on its own. Full per-construct tables in docs/internal/oracle-probes/cf-blocks-parse-refusal.md. No expectation in the fixture is measured from Excel; §\"Ground truth\" derives them all from FS-04 §1–§2 and FS-01 §3/§4.2/§6.7.",
@@ -523,7 +523,7 @@
     },
     {
       "path": "spec/fixtures/PARSE/cli-diagnose/input.xlsx",
-      "sha256": "fc2c056f548f0c009983aa76f4b053917ddd9faab3e518a71f3019d530fc92a7",
+      "sha256": "a256a776387ff3e97a2f812b68671279079efa36392f89350e88c018854f0361",
       "verdict": "refuses-by-design",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/PARSE/cli-diagnose/README.md §Provenance — byte-for-byte spec/fixtures/PARSE/workbook-sheets/input.xlsx (same sha256), whose own row carries the declaration and the bisect: a chart sheet with no drawing and a macro sheet in a macro-free package, measured against these bytes in docs/internal/oracle-probes/RE-141-fixture-refusals.md §4. The same shape as the spec/fuzz-seeds rows, which also record a second path over one workbook's bytes.",
@@ -539,7 +539,7 @@
     },
     {
       "path": "spec/fixtures/PARSE/date-1900-serial60/input.xlsx",
-      "sha256": "41c231920b8f482e00380d790daac90a96763c0c1c9b63550e4b40c645620c76",
+      "sha256": "8a9d94119dd04e2f4f6b1fea162d6c69154b890906978069189468b60a64f096",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/PARSE/date-1900-serial60/README.md §\"Excel ground truth\" — an ordinary readable workbook: bare numeric serials plus two well-formed t=\"d\" cells, nothing outside the schema. The fixture asserts FS-01 §4.4's date parts, not Excel's rendering.",
@@ -547,7 +547,7 @@
     },
     {
       "path": "spec/fixtures/PARSE/date-1904/input.xlsx",
-      "sha256": "c4e0974c0e818be4b944b437b0474b97448ca5156040f2db088650aaec5db494",
+      "sha256": "4760fb0d05127e4e491d015a747893cfa43bbdc75f683d005ca5a1275bf37bec",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/PARSE/date-1904/README.md §\"Excel ground truth\" — the 1900 twin's shape plus workbookPr/@date1904=\"1\", an ordinary workbook attribute. The fixture asserts FS-01 §4.4's date parts and the 1 462-day offset, not Excel's rendering.",
@@ -555,7 +555,7 @@
     },
     {
       "path": "spec/fixtures/PARSE/defined-names-print/input.xlsx",
-      "sha256": "b231a0e0b3551ad8a8e676af674be89d3f29bab11937afc0bcb1b0c58ae7b0b6",
+      "sha256": "a5f4c388bffe8f2efcdcbaad6d1d1c5b59b077eab8742c01150c1d0231781377",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/PARSE/defined-names-print/README.md §Provenance — an ordinary valid workbook once its stub sheets stopped carrying the empty <sheetViews/> CT_SheetViews forbids; docs/internal/oracle-probes/RE-141-fixture-refusals.md §3.",
@@ -563,7 +563,7 @@
     },
     {
       "path": "spec/fixtures/PARSE/detect-only-parts/input.xlsx",
-      "sha256": "15048afc66683af439570d90e42eed3fb46aafbe3ed9ae8cd5f0a37a579ba505",
+      "sha256": "3b41e79a464a6d637cf59c17d2872b9c292da676d94dac92d1c0db659c4be3e2",
       "verdict": "refuses-by-design",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/PARSE/detect-only-parts/README.md §\"Ground truth\" declares the refusal and bisects it: five constructs each refuse on their own — the §Intent macro-enabled main content type under the fixture-tree's \"input.xlsx\" input contract, the eight-byte vbaProject.bin FS-01 §1.2 rule 3 requires, the §2.2 connections and calcChain stubs, and the §Content dataValidation that omits @sqref on purpose. Excel's own words: \"the file format or file extension is not valid\".",
@@ -579,7 +579,7 @@
     },
     {
       "path": "spec/fixtures/PARSE/formula-cached/input.xlsx",
-      "sha256": "ab13ce51c523f638b5a2b411f264a4be2d921b559db528a74206b3c1022ee6d2",
+      "sha256": "bacf88e8efe958f263d0b619aba7d83baaf60e5c1357bf77c24c915c736a9ff1",
       "verdict": "refuses-by-design",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/PARSE/formula-cached/README.md §\"Excel ground truth\" declares the refusal and names C1, the t=\"dataTable\" formula, as the cause: removing C1 alone makes the workbook open, removing the out-of-enum F1 alone does not, and four alternative data-table shapes were probed and all refuse. FS-01 §4.5 rule 1 requires a dataTable formula in this fixture and claims no Excel parity for it.",
@@ -595,7 +595,7 @@
     },
     {
       "path": "spec/fixtures/PARSE/mc-alternatecontent/input.xlsx",
-      "sha256": "348e0eb27be58b90309a36793c0ed2fdc14878d7d3f7cc4cc096f8076c9acb9d",
+      "sha256": "630668f80a43a3bda9cf98fc19d1c8326ba43b52487ab25a81ed230370d85b23",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/PARSE/mc-alternatecontent/README.md §Provenance — a valid hand-authored OPC package exercising MCE fallback selection; nothing in it is meant to be refused.",
@@ -603,7 +603,7 @@
     },
     {
       "path": "spec/fixtures/PARSE/merged-overlap/input.xlsx",
-      "sha256": "4519dd7e40c447eef848d95a13ac2f14b4258429c35ab5c9b8d392d9b65205d3",
+      "sha256": "5ec6d774ee990a8277a0afda3cfccefa93f5843632264645e94d31549619573b",
       "verdict": "refuses-by-design",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/PARSE/merged-overlap/README.md §\"Ground truth\" — overlapping merged ranges are forbidden by ECMA-376, so §4.7's drop-and-W1020 rule can only be pinned by markup Excel will not accept. docs/internal/oracle-probes/FS-01-merged-overlap-and-print-settings-refusals.md §2 bisected it at build 16.0.20326: three independent causes, each a row of the fixture's own table (the A1:B2/B2:C3 overlap, @ref column 16385, @ref row 1048580), and the same package opens once all three are replaced by in-contract equivalents.",
@@ -611,7 +611,7 @@
     },
     {
       "path": "spec/fixtures/PARSE/print-settings/input.xlsx",
-      "sha256": "5f7446fde410b66d5890584324bd7fd1fc24c3cd774abdb84e05633ee9d9597a",
+      "sha256": "08f02453bdcd93ac8792ce6d71debf66a291d183cb24cda00d337db86ac840d0",
       "verdict": "refuses-by-design",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/PARSE/print-settings/README.md §\"Ground truth\" — the Sparse sheet's <pageMargins left=\"0.7\"/> is the single cause, and it is the sheet that pins FS-01 §4.10 rule 2 (absent attribute ⇒ null). docs/internal/oracle-probes/FS-01-merged-overlap-and-print-settings-refusals.md §3 bisected it at build 16.0.20326: the Full sheet opens on its own, dangling @r:id and all, and each of pageMargins' six attributes is individually required — so there is no in-contract markup that states the element and omits an attribute.",
@@ -627,7 +627,7 @@
     },
     {
       "path": "spec/fixtures/PARSE/rich-text-escapes/input.xlsx",
-      "sha256": "b5071793ee48c536c5c0c65695ce7af207e51ff43243c97ce2b4029c7a4ae773",
+      "sha256": "77e9ba5a30f319dffdd249b0dc85171c45b947321a984a57f511a19db6fee137",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/PARSE/rich-text-escapes/README.md §\"Ground truth\" declares this an ordinary readable workbook and records the observation, with the bisect behind it: the first cut of xl/theme/theme1.xml omitted a:ea/a:cs and a:fmtScheme, each of which Excel refuses on its own. No expectation in the fixture is measured from Excel — §Provenance derives them all from ECMA-376 §22.9.2.19 and FS-01 §5.",
@@ -659,7 +659,7 @@
     },
     {
       "path": "spec/fixtures/PARSE/strict-namespace/input.xlsx",
-      "sha256": "5e565819b1f60d973b8b0f39424be4699d4cd01e44279a98ac4046fa1b81e0a2",
+      "sha256": "e8c3faf155e2c3eb689d593cd8b88d18755bf30b4958fe2cc5ec0eeac4d80dc2",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/PARSE/strict-namespace/README.md §Provenance — a valid hand-authored package in the Strict namespace; ECMA-376 Strict is a format Excel reads.",
@@ -667,7 +667,7 @@
     },
     {
       "path": "spec/fixtures/PARSE/workbook-sheets/input.xlsx",
-      "sha256": "fc2c056f548f0c009983aa76f4b053917ddd9faab3e518a71f3019d530fc92a7",
+      "sha256": "a256a776387ff3e97a2f812b68671279079efa36392f89350e88c018854f0361",
       "verdict": "refuses-by-design",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/PARSE/workbook-sheets/README.md §\"Desktop Excel refuses this workbook, by design\" — a chart sheet with no drawing and a macro sheet in a macro-free package, the two of the four sheet kinds it pins that cannot be stubs in an .xlsx; bisected against these bytes in docs/internal/oracle-probes/RE-141-fixture-refusals.md §4.",
@@ -675,7 +675,7 @@
     },
     {
       "path": "spec/fixtures/PARSE/worksheet-stream/input.xlsx",
-      "sha256": "2463f18ec85df9d98ab532c835f76fe0a40ed88bc9aa3a47deb32949854821d6",
+      "sha256": "8fb247c188325a725d122a74620366406b54d66f8becf835f14815b7471dcde1",
       "verdict": "refuses-by-design",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/PARSE/worksheet-stream/README.md §\"Ground truth\" — \"Two of the shapes are out-of-contract bytes Excel refuses to open at all\" (the §3 out-of-order row and cell cases), inheriting the OPEN-9 decision from docs/internal/oracle-probes/FS-01-open-1-6-7-9.md §6.",
@@ -683,7 +683,7 @@
     },
     {
       "path": "spec/fixtures/PARSE/xlsb-refusal/input.xlsx",
-      "sha256": "5b63095eaf32f75aa5480a5ef1fe62ab8bbbb7dd3d814e75a80c6169923b24f2",
+      "sha256": "614bfc66a804e82a44b3b3409d4ae6d667ec555ca45057a3ad5bba6c0f4758c7",
       "verdict": "refuses-by-design",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/PARSE/xlsb-refusal/README.md §\"Desktop Excel refuses this workbook, and that is declared\" — a W1006 refusal fixture: an OPC package declaring the .xlsb binary main content type, named input.xlsx per the fixture-input contract, with a placeholder where a BIFF12 record stream would be. Probed on Excel 16.0.20326, which refused it with \"file format is not valid\". FS-01 scopes .xlsb OUT, so being unloadable is the whole point.",
@@ -691,7 +691,7 @@
     },
     {
       "path": "spec/fixtures/PNG/cli-pages/input.xlsx",
-      "sha256": "afc95c29eacb2fd7af63775d2c0e446ef400bd531a143d52e949bcca44cf4c7c",
+      "sha256": "c57ff0e3ca0b13b9f46e4ec5f036aa9c31f3834396ee3fa4eb6946a15c6a832d",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/PNG/cli-pages/README.md §'The input is a copy, on purpose' — these bytes are a byte-for-byte copy of spec/fixtures/LAY/paper-orientation/input.xlsx, and this row carries that row's verdict, hash and build because it is the same file: four sheets of FS-03 §5.1/§5.2 markup, all of it schema-valid, opened by desktop Excel at build 16.0.20326. Copied rather than authored because XLV021 wants an observed verdict and only a probe run against local Excel can write one (spec/fixtures/README.md §4); spec/fuzz-seeds/OoxmlPackage/minimal-workbook.xlsx sits on the same footing beside spec/fixtures/PARSE/report-locations-truncate/input.xlsx. The CLI fixture uses the sheet list and nothing about paper sizes, and CliPagesFixtureTests.The_input_is_the_byte_for_byte_copy_its_ledger_row_says_it_is compares the two files so that regenerating either one reds a named test rather than letting this hash go stale.",
@@ -699,7 +699,7 @@
     },
     {
       "path": "spec/fixtures/REC/stale-calcchain/input-absent.xlsx",
-      "sha256": "be5ddb7e4dd452f93076332d36f7c9379eb33bb22be0449b6a60a50715c18edd",
+      "sha256": "51320bc762d5a98ef6f0793cdc3a2afd918f049f25c488799581ddb8aa84b4f4",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/REC/stale-calcchain/README.md §\"Excel ground truth\" — no calcChain part at all, which is the shape Excel itself writes for a workbook it has not calculated; FS-11 §2.3 skips the check for it.",
@@ -707,7 +707,7 @@
     },
     {
       "path": "spec/fixtures/REC/stale-calcchain/input-bad-sheet-id.xlsx",
-      "sha256": "2c7f8bd3578581e956096bbcdfad25eee3efa35be3919909c987c0b8fdd08f24",
+      "sha256": "e48c84dcb1839e10c73cfc43fd62eaea15dea0a8e070f09e56054e74bcc77672",
       "verdict": "refuses-by-design",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/REC/stale-calcchain/README.md §\"Excel ground truth\" declares it: the first chain entry carries i=\"seven\", outside the lexical space of the integer ECMA-376 Part 1 §18.6.2 declares, so the part is deliberately schema-invalid. Rendlio reports it W2010 and treats the entry as naming no sheet (FS-01 OPEN-19's reading).",
@@ -715,7 +715,7 @@
     },
     {
       "path": "spec/fixtures/REC/stale-calcchain/input-consistent.xlsx",
-      "sha256": "31e02d9c147bf89d84ffdbc17c07f3fc8c1b4dd4687617c8b5ff57fcc20e9a8f",
+      "sha256": "ec5a92443873ddeddb2c79879b268831634f409cdbce672483c90b0119c1b0a9",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/REC/stale-calcchain/README.md §\"Excel ground truth\" — the control whose chain agrees with the sheet cell for cell, so it is an ordinary readable workbook. It is what makes \"a calc chain is present\" distinguishable from \"a calc chain disagrees\".",
@@ -723,7 +723,7 @@
     },
     {
       "path": "spec/fixtures/REC/stale-calcchain/input-extra-cell.xlsx",
-      "sha256": "523126fcd28448c0237f612c4b245bedf64266982fabb558241e787c613eca4c",
+      "sha256": "9bc9caf656e9ca70d2623fc040e038e451eb1d1b89659fb1626a09f5a555a979",
       "verdict": "refuses-by-design",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/REC/stale-calcchain/README.md §\"Excel ground truth\" declares it: the chain names B9, a cell carrying no formula — FS-11 §2.3's \"or a cell that is not a formula cell\", reached with B∖A deliberately empty so the count-based half of the check cannot supply the verdict.",
@@ -731,7 +731,7 @@
     },
     {
       "path": "spec/fixtures/REC/stale-calcchain/input-foreign-sheet.xlsx",
-      "sha256": "3673aa1d7af23308e7e072e966315e22d61b8dbc6235bf3eebf53f819ff07612",
+      "sha256": "ccc9d9f42b6106a7ed573e76a9fae1f80949fdedee94fa044fba257e6ddd27c3",
       "verdict": "refuses-by-design",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/REC/stale-calcchain/README.md §\"Excel ground truth\" declares it: the chain names sheetId 1 and the only sheet declares 7, which is FS-11 §2.3's \"any member of A that names a nonexistent sheet\". Excel will not persist a calc chain it considers broken, so the state has to be authored; the sibling input.xlsx, whose chain merely under-names, opens.",
@@ -739,7 +739,7 @@
     },
     {
       "path": "spec/fixtures/REC/stale-calcchain/input-no-ref.xlsx",
-      "sha256": "3038d149aea90299e232d819ff64c3b023c016b70ecdfc23fd614ad34f20c1a4",
+      "sha256": "ac10c9d62dad7f22c67e9124e08597090c574fef9a09040779b2422dfc0a1d22",
       "verdict": "refuses-by-design",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/REC/stale-calcchain/README.md §\"Excel ground truth\" declares it: one chain entry carries no @r, which ECMA-376 Part 1 §18.6.2 makes required, so the part is deliberately schema-invalid and Excel refuses the file for the same reason Rendlio calls the chain inconsistent.",
@@ -747,7 +747,7 @@
     },
     {
       "path": "spec/fixtures/REC/stale-calcchain/input.xlsx",
-      "sha256": "814c6b77870f04f3a37702b3c999f74d327a0d8ed06dcd9a6cd3f8e1e1b94587",
+      "sha256": "17ea8f536a2a7dcc6bdf24a4b73876066761ad2d68dea761e6359226aea9e3e8",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/REC/stale-calcchain/README.md §\"Excel ground truth\" — Excel tolerates a calc chain that under-names, which is why this variant (chain omits A3) opens while the four that name something absent or malformed do not. The fixture asserts FS-11 §2.3's first clause.",
@@ -755,7 +755,7 @@
     },
     {
       "path": "spec/fixtures/REC/stale-fullcalc/input.xlsx",
-      "sha256": "1c696615ba80b2a53b76bcf004138f633292252d75dfac2ab88c182d06ceef8f",
+      "sha256": "cc8e8f66ff7de09a9a22c66d6529cf06a289b30705b2984264b2edbfefbb00c6",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/REC/stale-fullcalc/README.md §\"Excel ground truth\" — an ordinary readable workbook: one formula cell with its cached value and calcPr/@fullCalcOnLoad=\"1\", which is a flag Excel itself writes. The fixture asserts FS-11 §2.3 condition 1.",
@@ -763,14 +763,14 @@
     },
     {
       "path": "spec/fixtures/SEC/billion-laughs/input.xlsx",
-      "sha256": "daf7a64ee8bbd7c712d4a37d221ea7ef91542d73541f42141988186d295e475b",
+      "sha256": "1d0b143a5d883aad4cd01f8606c2559b64b3bef388617ed3f873bc2c8b2e3cfa",
       "verdict": "refuses-by-design",
       "unsafeToProbe": true,
       "evidence": "spec/fixtures/SEC/billion-laughs/README.md §Intent — threat T5: nine nested entity declarations expanding to ~3 GB from 852 bytes. Flagged unsafeToProbe and therefore NOT handed to Excel: it is the one workbook in the tree whose expansion could exhaust the probing machine, so its verdict is declared from the README rather than observed (hence no excelBuild). Bytes re-pinned 2026-10-07: RE-194 declared the part with a [Content_Types].xml override and a workbook relationship, so Excel now certainly reads the DTD — which makes the unsafeToProbe flag more warranted, not less. Re-pinning a hash is a file read, so no Excel was involved."
     },
     {
       "path": "spec/fixtures/SEC/cancel/input.xlsx",
-      "sha256": "97201780de9f152ea34030f5ea0a5c15bc728243c8770b87cc19f0bafb5e714e",
+      "sha256": "806196a9cc080b7cdb72298ed48c6f22b79ea955a9eaa99faa70550611c3c347",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/SEC/cancel/README.md §Intent — \"The input carries no hostility at all, and that is the point\": a sound OPC package with a 200x5 grid. The run aborts because the HOST cancels it, so there is nothing here for Excel to refuse.",
@@ -778,7 +778,7 @@
     },
     {
       "path": "spec/fixtures/SEC/deep-xml/input.xlsx",
-      "sha256": "f87ca364328451aa1ba9db9532f0546f2795a4559f531efcf539433e8def5e87",
+      "sha256": "0ac6212529f1784d87eed452ed873cc40b291f024109a84c8762279f1b60899f",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/SEC/deep-xml/README.md §Intent — threat T6, and \"deliberately well-formed\". The attack is on a reader's element-depth cap (RENDLIO_MAX_XML_DEPTH, default 128), not on a parser; 200 nested extLst elements are valid XML, so Excel loads it. Hostile and Excel-valid at once.",
@@ -786,7 +786,7 @@
     },
     {
       "path": "spec/fixtures/SEC/duplicate-part/input.xlsx",
-      "sha256": "a9231c3f78952203893d9445de27a27ba2623e4fb16f0204144c1370e7235437",
+      "sha256": "bfc63e7fecdab4fff93a99aa00fcca2ac87fdd96931a6f7e9c7d5e62d90cddac",
       "verdict": "refuses-by-design",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/SEC/duplicate-part/README.md §Intent — threat T3, expected W8006 / exit 3. This is the file the operator opened on 2026-10-07: the Excel repair prompt it raises is the fixture working as designed.",
@@ -802,7 +802,7 @@
     },
     {
       "path": "spec/fixtures/SEC/header-mismatch/input.xlsx",
-      "sha256": "29db4ac03363c7f331675012f3d24a097cd4ea02445e364599a4c839577cb474",
+      "sha256": "7609718ad78042e0cb8d860b4094505e031e1a4caf4ac267b128abaa2740851a",
       "verdict": "refuses-by-design",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/SEC/header-mismatch/README.md §Intent — deliberately inconsistent ZIP central directory versus local headers; a container no conforming reader can walk.",
@@ -818,7 +818,7 @@
     },
     {
       "path": "spec/fixtures/SEC/ratio-bomb/input.xlsx",
-      "sha256": "f148408349354d70f35a6ef3d5b4a3915854156d974885f1ece370439bbc8029",
+      "sha256": "1ab747c050e79003df4c63f2f3c2b65301ce60cd6e92ad0f05517514b3eadd94",
       "verdict": "refuses-by-design",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/SEC/ratio-bomb/README.md §Intent — threat T2, \"Why the bomb is a bare byte run and not a shared-string table\". Re-probed 2026-10-07 after RE-194 declared the bomb part: xl/sharedStrings.xml is 4 MiB of one repeating byte, which is not XML, so Excel refuses the package (Open method of Workbooks class failed) and the repair prompt is the fixture working as designed. It cannot be made XML and stay hostile — the SpreadsheetML wrapper costs ~160 bytes of deflate and drops the part to 988:1, under the 1000:1 cap. Verdict promoted from the probe's refuses-undeclared by hand, as tools/fixture-verdicts/README.md §2 requires: only a README declares intent. Was opens while the part was unreferenced and Excel therefore never read it.",
@@ -826,7 +826,7 @@
     },
     {
       "path": "spec/fixtures/SEC/sandbox-options/input.xlsx",
-      "sha256": "c99832d5cb62498dddde7029c663d5c58b4feff2961ce3fda8a02fde3ced2ff9",
+      "sha256": "0e843cacdff0752cc15beb5eed303f25872446f9c16cff0e046fa47b51786b5b",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/SEC/sandbox-options/README.md §Intent — \"The other SEC fixtures are hostile files. This one is not\": the workbook is structurally sound and the hostility is in the OPTIONS (FS-12 §16). There is nothing in these bytes for Excel to refuse.",
@@ -834,7 +834,7 @@
     },
     {
       "path": "spec/fixtures/SEC/undecodable-deflate/input.xlsx",
-      "sha256": "2deab0990c421a6786e08bdbde37c60e0adb56c78079fd7d191c11f2b5ee222f",
+      "sha256": "7877bcd6d3e391811031d96fef7ffc771536be3faae605d48c84690bc2977133",
       "verdict": "refuses-by-design",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/SEC/undecodable-deflate/README.md §Intent — a Deflate stream corrupted so it cannot be inflated; the entry's bytes are unrecoverable for any reader, Excel included.",
@@ -842,7 +842,7 @@
     },
     {
       "path": "spec/fixtures/SEC/xxe/input.xlsx",
-      "sha256": "64110e08c71755b92e1da2f0df849630731e9b6eec6c06bc706c92bceb3ab4dd",
+      "sha256": "9b79edc295224eba91a2ca6c7269e52659f802b24cb7abd0c3d38a13b051d47e",
       "verdict": "refuses-by-design",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/SEC/xxe/README.md §Intent — threat T5/T4: a DOCTYPE with an external entity in a worksheet part. A DTD is prohibited in an OPC part, so the package is refused rather than repaired.",
@@ -850,7 +850,7 @@
     },
     {
       "path": "spec/fixtures/SEC/zip-encrypted-entry/input.xlsx",
-      "sha256": "14e2241b7c9f683a2446a1615b303d384c809b0717926489f8c0da97dbc781fc",
+      "sha256": "e219738c858984febcdaacc8d766efc670a8eb508f4a980ce572ce6182ee782b",
       "verdict": "refuses-by-design",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/SEC/zip-encrypted-entry/README.md §Intent — a ZIP entry with the encryption bit set; the part cannot be read without a key nobody has.",
@@ -858,7 +858,7 @@
     },
     {
       "path": "spec/fixtures/SEC/zip-slip/input.xlsx",
-      "sha256": "a496b59b327ca7a99ffbd09523e71ac429a4f6f11957deb878ad8fa312901d3a",
+      "sha256": "eda189b6f9e3b7dc1b7a003f6f89367b81625740ba69d928949fe32f38c37e38",
       "verdict": "refuses-by-design",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/SEC/zip-slip/README.md §Intent — traversal part names (../../evil.xml and its percent-encoded twin), which are invalid OPC part names, so the package is not a package.",
@@ -866,7 +866,7 @@
     },
     {
       "path": "spec/fixtures/STY/alignment-model/input.xlsx",
-      "sha256": "2b60c7027dfb1c2ba1a84680ef4e16abf34a7dd1808d7af021d28e3d9b74abbb",
+      "sha256": "246e6a7db9076966a50a1a2e364be4e61fd9f38c245d54e892efec96e0cf39a5",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/STY/alignment-model/README.md §Provenance — a valid hand-authored six-part package from StyleFixtures exercising FS-01 §6.8's alignment model; nothing in it is meant to be refused, and `fixture-verdicts probe` observed it open. It is the control for the two sibling rows below: the only structural difference is that it carries no theme part.",
@@ -874,7 +874,7 @@
     },
     {
       "path": "spec/fixtures/STY/borders-all-styles/input.xlsx",
-      "sha256": "2314c706c40e2c9d1cc4ece5fa446f039e6563197adf9064cf70bd2e52ea8013",
+      "sha256": "c1b04dc0c8599498f72978bcb129114861a6e33365aced004ddcf449e66d505e",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/STY/borders-all-styles/README.md §Provenance — a valid hand-authored seven-part package from StyleFixtures exercising FS-01 §6.6's border record; nothing in it is meant to be refused, and `fixture-verdicts probe` observed it open on the bytes above. It refused until the two causes that README records were fixed: the shared theme part's four empty a:fmtScheme style lists, and one border stating vertical, horizontal, left out of CT_Border's child sequence.",
@@ -882,7 +882,7 @@
     },
     {
       "path": "spec/fixtures/STY/dxf-records/input-schema-invalid.xlsx",
-      "sha256": "c82edcc57bea537772f76bbb2a5b5f4c472e851ac68edf61836e758dbc0f690e",
+      "sha256": "86e2c1a44d1f8a3ba43dfa3c70477d28018687df601ef1b9f3ab8c3ca2c2fede",
       "verdict": "refuses-by-design",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/STY/dxf-records/README.md §\"The second workbook\" and §\"Excel ground truth\" declare the refusal and name the three records that cause it, each isolated by probing a variant that keeps that one dxf and nothing else: a dxf numFmt with no @numFmtId, one with no @formatCode (both are schema-required on CT_NumFmt), and a dxf writing font twice (CT_Dxf declares it once). All three are markup FS-01 §6.2 states no rule for — OPEN-33 — and a workbook exercising them is one Excel cannot open, so no Excel parity is claimed.",
@@ -890,7 +890,7 @@
     },
     {
       "path": "spec/fixtures/STY/dxf-records/input.xlsx",
-      "sha256": "028bd7922618afb896650b541d8400a18200ea944014a93912f4324e3c31b903",
+      "sha256": "2172c9bfdd69ac89125801068813b1a1e632451ff1c7f8151d434675a0925668",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/STY/dxf-records/README.md §\"Excel ground truth\" — an ordinary readable workbook: a minimal styles part whose dxfs table writes twenty-two records CT_Dxf admits. The three shapes the schema forbids live in this fixture's second workbook precisely so this one stays openable; each of the twenty-two was also probed alone and opens.",
@@ -906,7 +906,7 @@
     },
     {
       "path": "spec/fixtures/STY/fonts-theme-scheme/input.xlsx",
-      "sha256": "3f48c859a5778d8c26f8c7690622cf98ccdc85effa259d24c06642b073149481",
+      "sha256": "78b866e05de141889f548d7b1e7404045e6ae1276ef8f2bab7657d90fbe95a5b",
       "verdict": "refuses-by-design",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/STY/fonts-theme-scheme/README.md §\"Excel ground truth\" declares the refusal and names the four fonts/font constructs that cause it, each isolated on the control package by keeping that one construct and neutralising the other 27 records: a scheme/@val and a vertAlign/@val outside their ST_ facets, an empty name/@val, and a non-positive sz/@val. All four are FS-01 §6.4 readings this fixture exists to pin — three of them carry its W2010s and the section's OPEN-32 names them — so a workbook that exercises them is a workbook desktop Excel will not open, and no Excel parity is claimed. What bounds the declaration to those four: on the bytes above, correcting all four and nothing else opens the package.",
@@ -914,7 +914,7 @@
     },
     {
       "path": "spec/fixtures/STY/gradient-m1/input.xlsx",
-      "sha256": "6f462b90594cb9365924cac3a0877da17ce9530b6df71c56bc0583ef5b4f9a5f",
+      "sha256": "cbcab17daf545df5ccdedfe9d05989ee2bb7f5268bca56bef07b82456c827eac",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/STY/gradient-m1/README.md §Provenance declares \"Desktop Excel opens it\" — a valid hand-authored six-part package from StyleFixtures.BuildGradientM1 exercising FS-01 §6.5's gradientFill parse and its M1 midpoint solid; nothing in it is meant to be refused.",
@@ -922,7 +922,7 @@
     },
     {
       "path": "spec/fixtures/STY/indexed-palette/input-override.xlsx",
-      "sha256": "a227d99690b37e7158ef082c1aca8a91d5d3aee757e612426c2579b1e718ed9e",
+      "sha256": "25dc0d7e459a1ef07816e5cfb2cfa88462eb3d9c30a0d5cda8f616bb80bc0e2d",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/STY/indexed-palette/README.md §Provenance — a valid hand-authored package carrying an indexedColors override; the README corroborates its palette against Excel's own.",
@@ -930,7 +930,7 @@
     },
     {
       "path": "spec/fixtures/STY/indexed-palette/input.xlsx",
-      "sha256": "f9df95c760627ce731bcf308eb6264983d7525eae5b48159b5c7acdd6d4ebf18",
+      "sha256": "3435dd80f1cc2383c6228a3964a83b4673e4420ed80ae25a98a84eed16c7563d",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/STY/indexed-palette/README.md §Provenance — a valid hand-authored package exercising the default indexed palette.",
@@ -938,7 +938,7 @@
     },
     {
       "path": "spec/fixtures/STY/numfmt-builtin-ids/input.xlsx",
-      "sha256": "24cfeb8a80d8cdd37408fb43377cc99215fd9057cceb4928797598c24b87b2ee",
+      "sha256": "b32da10eb52f64af14fcf83c436b3671417986607f6705d9536f1afea22fe1f2",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/STY/numfmt-builtin-ids/README.md §Provenance — a valid hand-authored six-part package from StyleFixtures exercising FS-01 §6.3 numFmt id plumbing; nothing in it is meant to be refused.",
@@ -946,7 +946,7 @@
     },
     {
       "path": "spec/fixtures/STY/pattern-fills-all/input.xlsx",
-      "sha256": "b35fa102316baaf9e9b35f26e8a074cf93451a2b1657396e1caa0b16c50ada46",
+      "sha256": "51cdf124317f7e68ea59cbd5699ec2ffd3f4b920596bfb5a1f5633fe02895f9d",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/STY/pattern-fills-all/README.md §Provenance declares \"Desktop Excel opens it\" — a valid hand-authored six-part package from StyleFixtures.BuildPatternFillsAll exercising FS-01 §6.5's nineteen ST_PatternType values and the M1 coverage blend; nothing in it is meant to be refused.",
@@ -954,7 +954,7 @@
     },
     {
       "path": "spec/fixtures/STY/rowcol-precedence/input.xlsx",
-      "sha256": "ef16a7b0b04c85a538b930781c2ccaeb96db84420593f4fba89dac5588915a37",
+      "sha256": "ceccfe8e9f1de99ab42b8339ae9da136bcc6d2762632e7e45b8d053e2685f03b",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/STY/rowcol-precedence/README.md §Provenance — a valid hand-authored six-part package from StyleFixtures exercising FS-01 §6.2 row/col style-index precedence; nothing in it is meant to be refused.",
@@ -986,7 +986,7 @@
     },
     {
       "path": "spec/fixtures/STY/theme-tints/input.xlsx",
-      "sha256": "c2a32ff4d5052e2a6ef4713056262eb87bb7080213c3801025f9d45e8231a718",
+      "sha256": "f15a2fe476248149b23d6749f11e15a07d367a91780db91c83ba489b021fb929",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/STY/theme-tints/README.md §Provenance — a hand-authored package whose theme part was short of the three children ECMA-376 CT_StyleMatrix requires in each a:fmtScheme list; docs/internal/oracle-probes/RE-141-fixture-refusals.md §2 bisects that refusal per list and records the fix.",
@@ -1010,7 +1010,7 @@
     },
     {
       "path": "spec/fixtures/TXT/cjk-detect/input.xlsx",
-      "sha256": "d0e2ac0a314f77c10c4cba689df4f70a7e4277fc1356088ec5e8264d8cc958c7",
+      "sha256": "4d11ac3d031d7ff6556784d64fa87acf583191722f1798bfa6759fecc261fd05",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/TXT/cjk-detect/README.md §Excel — \"Desktop Excel opens this workbook\": the same hand-authored package shape as its TXT/resolve-* and TXT/shape-kern-liga siblings — content types, package and workbook relationships, a style table naming the family, and a schema-complete theme part (a:ea/a:cs beside a:latin, every a:fmtScheme style list at CT_StyleMatrix's minimum of three) — differing in two things: it carries TWO worksheets, because FS-06 §10 emits W5006 once per SHEET and a single-sheet workbook cannot falsify that cadence, and its cells carry CJK text. Both are content and structure Excel has no reason to refuse; the fixture's subject is the font file beside it, not the workbook. Probed with the probe verb; Excel opened it. Generator: tests/Rendlio.Text.Tests/TextFixtures.cs.",
@@ -1082,7 +1082,7 @@
     },
     {
       "path": "spec/fixtures/TXT/metrics-default-row-height/input.xlsx",
-      "sha256": "417ab8e849a1564e8d02874ebeb04665aa3729118995823dc93643dd938b59da",
+      "sha256": "595d49fd23c83d2aa6f9b2a106119e8f17302fc5a3b432698981c238d7135658",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/TXT/metrics-default-row-height/README.md §Provenance — an ordinary six-part workbook, hand-authored by TextFixtures.Build in tests/Rendlio.Ooxml.Tests/TextFixtures.cs and expected to open: nothing in it is out of contract. The sheet carries one sheetView and a sheetData (an empty sheetViews or a missing sheetData is on its own enough for Excel to refuse a package — RE-141), the style part is the minimal shape spec/fixtures/CF/data-bar-classic-defaults/input.xlsx already opens with, there is no theme part to be schema-incomplete (spec/fixtures/README.md §3), and the workbook references no part it does not supply. The one construct that looks like an omission — no sheetFormatPr element at all — is optional in CT_Worksheet and is the fixture's whole subject (FS-06 §5, FS-03 §3.1). Probed with the probe verb; Excel opened it.",
@@ -1090,7 +1090,7 @@
     },
     {
       "path": "spec/fixtures/TXT/resolve-aptos/input.xlsx",
-      "sha256": "a3163a4b48de0146c8ea7d16bf644343e1300796701823dca893edc59956ed42",
+      "sha256": "45701439fc945356dfa5c6fd320305df0140712fda2871120e0481c3e953937c",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/TXT/resolve-aptos/README.md §Excel — \"Desktop Excel opens this workbook\": the hand-authored package shape its sibling TXT/resolve-metric-subst uses, with five font records naming Aptos and Aptos Narrow, and a schema-complete theme part (a:ea/a:cs beside a:latin, every a:fmtScheme style list at CT_StyleMatrix's minimum of three). Nothing in it is meant to be refused; the fixture's subject is which face FS-06 §3 substitutes for those two families, which happens in the engine and not in the file. Generator: tests/Rendlio.Text.Tests/TextFixtures.cs.",
@@ -1098,7 +1098,7 @@
     },
     {
       "path": "spec/fixtures/TXT/resolve-fonts-dir/input.xlsx",
-      "sha256": "6aa61decdbb3c90c0e4662eaa164e5ac4a923a11f4250adaf4527f42676ed5c6",
+      "sha256": "ccee79be15fdc177553c25d6c554850d90184fa9ee971e3c3bf41d7baefbb70f",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/TXT/resolve-fonts-dir/README.md §Excel — \"Desktop Excel opens this workbook\": an ordinary hand-authored package — content types, package and workbook relationships, one worksheet, a style table naming the fixture family in Regular and Bold, and a schema-complete theme part (a:ea/a:cs beside a:latin, every a:fmtScheme style list at CT_StyleMatrix's minimum of three). Nothing in it is meant to be refused; the fixture's subject is the font files beside it, not the workbook. Generator: tests/Rendlio.Text.Tests/TextFixtures.cs.",
@@ -1106,7 +1106,7 @@
     },
     {
       "path": "spec/fixtures/TXT/resolve-fstype-restricted/input.xlsx",
-      "sha256": "cedf12f78f854a45a6950b84ee099ac3015e135b720923e8aa3b4c1af15bc975",
+      "sha256": "9462d15cbf03f272c0c88f51fce72d4a60b2e54194c6105bae6946440f853137",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/TXT/resolve-fstype-restricted/README.md §Excel — \"Desktop Excel opens this workbook\": the same hand-authored package shape as its sibling, differing only in the family its style table names. The restricted-embedding permission this fixture is about lives in the font file under fonts/, not in the workbook, so there is nothing here for Excel to refuse. Generator: tests/Rendlio.Text.Tests/TextFixtures.cs.",
@@ -1114,7 +1114,7 @@
     },
     {
       "path": "spec/fixtures/TXT/resolve-metric-subst/input.xlsx",
-      "sha256": "92652629f65e05ebdcf4a14d51c8c567fa1850ee2e50887bb2e4e9b1bbe0d25e",
+      "sha256": "c8396f472beae4d4f2e7535f00ee5de5968c645e759c0984fcee65982d3007dc",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/TXT/resolve-metric-subst/README.md §Excel — \"Desktop Excel opens this workbook\": an ordinary hand-authored package — content types, package and workbook relationships, one worksheet, a style table of nine font records naming Calibri and Cambria in four styles apiece, and a schema-complete theme part (a:ea/a:cs beside a:latin, every a:fmtScheme style list at CT_StyleMatrix's minimum of three). Nothing in it is meant to be refused; both families are ones a Windows Excel is likely to have installed, and the substitution this fixture is about happens in the engine because the engine does not read the machine's font set. Generator: tests/Rendlio.Text.Tests/TextFixtures.cs.",
@@ -1122,7 +1122,7 @@
     },
     {
       "path": "spec/fixtures/TXT/rtl-detect-m1/input.xlsx",
-      "sha256": "5f41d719d578485ed71c9610564476d4347d72c183cbf38d4b5f00d558695fea",
+      "sha256": "fabbb9c28c8c485236a737ca4bec2dd88fd059d04477cdc3a666c55a8191414e",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/TXT/rtl-detect-m1/README.md §Excel — \"Desktop Excel opens this workbook\": the same ordinary hand-authored package shape as its TXT/resolve-* and TXT/shape-kern-liga siblings — content types, package and workbook relationships, one worksheet, a style table naming Carlito once per cell, and a schema-complete theme part (a:ea/a:cs beside a:latin, every a:fmtScheme style list at CT_StyleMatrix's minimum of three) — differing only in the four cells it carries. Nothing in it is meant to be refused: the right-to-left text is ordinary inline string content, and the sheet declares no rightToLeft view and no readingOrder alignment, both of which are FS-06 §6.3's M4 half and neither of which this fixture needs. The fixture's subject is the M1 detection, which happens in the engine and not in the file. Probed with the probe verb; Excel opened it. Generator: tests/Rendlio.Text.Tests/TextFixtures.cs.",
@@ -1130,7 +1130,7 @@
     },
     {
       "path": "spec/fixtures/TXT/shape-kern-liga/input.xlsx",
-      "sha256": "edddba90215dc35b518e0020598169783bd27240ca1dcaf86e2a5f90768d3675",
+      "sha256": "75eec888c2becfd42a8955ac1170b852e69be386e6b497e5e04bdf0f35542f71",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/TXT/shape-kern-liga/README.md §Excel — \"Desktop Excel opens this workbook\": the same ordinary hand-authored package shape as its two TXT/resolve-* siblings — content types, package and workbook relationships, one worksheet, a style table naming the family, and a schema-complete theme part (a:ea/a:cs beside a:latin, every a:fmtScheme style list at CT_StyleMatrix's minimum of three) — differing only in the family it names and the single cell it carries. Nothing in it is meant to be refused; the fixture's subject is what FS-06 §6.5's feature set does with that cell's text. Generator: tests/Rendlio.Text.Tests/TextFixtures.cs.",
@@ -1138,7 +1138,7 @@
     },
     {
       "path": "spec/fixtures/TXT/subset-determinism/input.xlsx",
-      "sha256": "5ef6dd9b901e9727acd28ceecd511aee594619a028ecabb513662c5118a51961",
+      "sha256": "87c3e2d4fece1239583ee1d0668f3bd9d048f3cc09b201c81a012c1e03871dae",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/TXT/subset-determinism/README.md §Excel — \"Desktop Excel opens this workbook\": the same ordinary hand-authored package shape as its TXT/shape-kern-liga and TXT/resolve-* siblings — content types, package and workbook relationships, one worksheet, a style table naming the family, and a schema-complete theme part (a:ea/a:cs beside a:latin, every a:fmtScheme style list at CT_StyleMatrix's minimum of three) — differing only in the single cell it carries. Nothing in it is meant to be refused; the fixture's subject is what FS-06 §11 does to the font that cell's text resolves to, which happens in the engine and not in the file. Probed with the probe verb; Excel opened it. Generator: tests/Rendlio.Text.Tests/TextFixtures.cs.",
@@ -1146,7 +1146,7 @@
     },
     {
       "path": "spec/fixtures/TXT/underline-variants/input.xlsx",
-      "sha256": "d396722bc25bc00fb8d2bbf177afd53c90a3523e8cf3c275c1ea039ce37eeba6",
+      "sha256": "689ef2615befc76211994d4e85e6190b0f612797c7655a3d711a31e1e245aa35",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/TXT/underline-variants/README.md §Excel — \"Desktop Excel opens this workbook\": the same ordinary hand-authored package shape as its TXT/ siblings — content types, package and workbook relationships, one worksheet, a style table whose eight font records carry the u/strike/sz the cells ask for, and a schema-complete theme part (a:ea/a:cs beside a:latin, every a:fmtScheme style list at CT_StyleMatrix's minimum of three) — differing from the plain-cell siblings in carrying one inline rich-text cell for the FS-06 §7 case. Opened and rendered on build 16.0.20326: all eight cells draw what the README claims — one rule under A1, two under A2, one full-cell-width rule below the text in A3 and two in A4, a strike through A5, a small underlined and struck A6, a rule under A7's raised 2 only, and A8's rule running past the last glyph. The observation that moved the two accounting kinds onto the cell font is recorded in that README: on a rich-text run's rPr, u val=\"singleAccounting\" is read back by the object model and drawn as nothing. Generator: tests/Rendlio.Text.Tests/TextFixtures.cs.",
@@ -1154,7 +1154,7 @@
     },
     {
       "path": "spec/fixtures/TXT/vertalign-super-sub/input.xlsx",
-      "sha256": "33326c54dd8c297112663bd3dacbdaa9632acb57c847074605aebd5d5e647abd",
+      "sha256": "9b7b7ef7170ec3330ac32057b242737e61f439856755151672f050e2b4fbe219",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/TXT/vertalign-super-sub/README.md §Excel — \"Desktop Excel opens this workbook\": the same ordinary hand-authored package shape as its TXT/ siblings — content types, package and workbook relationships, one worksheet, a style table naming the family, and a schema-complete theme part (a:ea/a:cs beside a:latin, every a:fmtScheme style list at CT_StyleMatrix's minimum of three) — differing in carrying inline rich text rather than plain cells. CT_RPrElt is an unbounded choice, so the rPr child order is Excel's own habit rather than a schema requirement. Nothing in it is meant to be refused; the fixture's subject is what FS-06 §7's three factors do with those nine runs. Generator: tests/Rendlio.Text.Tests/TextFixtures.cs.",
@@ -1162,7 +1162,7 @@
     },
     {
       "path": "spec/fixtures/TXT/vertical-255/input.xlsx",
-      "sha256": "a5a5c02038b115ff5c346d0fed7a5fb27034b53f2c8897721ce6ca4213aecf3a",
+      "sha256": "0d54213c56e054325ffd64712ddf935d7e98b6bf4b80c70fd16c51475e0c6035",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/TXT/vertical-255/README.md §Excel — \"Desktop Excel opens this workbook\": the same hand-authored six-part package shape as its eight TXT/ siblings — content types, package and workbook relationships, one worksheet, a style table naming Carlito, and a schema-complete theme part (a:ea/a:cs beside a:latin, every a:fmtScheme style list at CT_StyleMatrix's minimum of three) — differing in one element: the cellXfs entry the cell selects carries applyAlignment=\"1\" and an <alignment textRotation=\"255\"/> child. That is ordinary spreadsheet content, inside ST_TextRotation's own 0–255 range, and it is what Excel itself writes for a vertically-stacked cell. Nothing in it is meant to be refused; the fixture's subject is what FS-06 §9 does with that cell, which happens in the engine and not in the file. Probed with the probe verb; Excel opened it. Generator: tests/Rendlio.Text.Tests/TextFixtures.cs.",
@@ -1178,7 +1178,7 @@
     },
     {
       "path": "spec/fuzz-seeds/OoxmlPackage/traversal-part-names.xlsx",
-      "sha256": "a496b59b327ca7a99ffbd09523e71ac429a4f6f11957deb878ad8fa312901d3a",
+      "sha256": "eda189b6f9e3b7dc1b7a003f6f89367b81625740ba69d928949fe32f38c37e38",
       "verdict": "refuses-by-design",
       "unsafeToProbe": false,
       "evidence": "spec/fuzz-seeds/README.md §\"What is here, and where it came from\" — byte-for-byte spec/fixtures/SEC/zip-slip/input.xlsx (same sha256), whose traversal part names make it unopenable by design.",

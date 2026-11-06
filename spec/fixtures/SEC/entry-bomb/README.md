@@ -10,7 +10,7 @@
 **Generated, not committed.** This directory holds `README.md` + `gen.json`; the input is
 produced at test run by `Rendlio.Harness.HostileFileFactory` (FS-12 §Fixtures,
 docs/FEATURE-REGISTRY-TOOLING.md §6.5). At a legal compression ratio a 512 MiB bomb takes
-5 MiB of deflate to carry, and the file holding it is 5,204,207 bytes — well past the 200 KB a
+5 MiB of deflate to carry, and the file holding it is 5,205,145 bytes — well past the 200 KB a
 fixture directory commits.
 
 ## Intent

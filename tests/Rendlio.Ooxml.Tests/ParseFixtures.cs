@@ -710,7 +710,7 @@ internal static class ParseFixtures
             entries.Add(ZipEntrySpec.Text("xl/" + sheet.Target, SheetStub(sheet)));
         }
 
-        return ZipBuilder.Build(entries);
+        return ZipBuilder.BuildStored(entries);
     }
 
     /// <summary>
@@ -739,7 +739,7 @@ internal static class ParseFixtures
                     $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="{TransitionalMain}" xmlns:r="{OfficeDocumentRelationships}">{body(sheet)}</worksheet>""")));
         }
 
-        return ZipBuilder.Build(entries);
+        return ZipBuilder.BuildStored(entries);
     }
 
     private static string WorkbookContentTypes(IReadOnlyList<SheetSpec> sheets)
@@ -935,7 +935,7 @@ internal static class ParseFixtures
         // bytes only have to exist and be addressable.
         const string vml = """<xml xmlns:v="urn:schemas-microsoft-com:vml"><v:shape/></xml>""";
 
-        return ZipBuilder.Build(
+        return ZipBuilder.BuildStored(
         [
             ZipEntrySpec.Text("[Content_Types].xml", contentTypes),
             ZipEntrySpec.Text("_rels/.rels", PackageRels()),
@@ -1017,7 +1017,7 @@ internal static class ParseFixtures
     /// under test, and a theme so the <c>scheme</c> and <c>@theme</c> run properties have something
     /// to resolve against.
     /// </summary>
-    private static byte[] BuildRichText() => ZipBuilder.Build(
+    private static byte[] BuildRichText() => ZipBuilder.BuildStored(
     [
         ZipEntrySpec.Text(
             "[Content_Types].xml",
@@ -1221,7 +1221,7 @@ internal static class ParseFixtures
             CultureInfo.InvariantCulture,
             $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="{PackageRelationshipsNamespace}"><Relationship Id="rId1" Type="{OfficeDocumentRelationships}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="{OfficeDocumentRelationships}/styles" Target="styles.xml"/><Relationship Id="rId3" Type="{OfficeDocumentRelationships}/theme" Target="theme/theme1.xml"/></Relationships>""");
 
-        return ZipBuilder.Build(
+        return ZipBuilder.BuildStored(
         [
             ZipEntrySpec.Text("[Content_Types].xml", contentTypes),
             ZipEntrySpec.Text("_rels/.rels", PackageRels()),
@@ -1597,7 +1597,7 @@ internal static class ParseFixtures
         // out of memory entirely.
         byte[] vbaProject = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
 
-        return ZipBuilder.Build(
+        return ZipBuilder.BuildStored(
         [
             ZipEntrySpec.Text("[Content_Types].xml", contentTypes),
             ZipEntrySpec.Text("_rels/.rels", packageRels),
@@ -1757,7 +1757,7 @@ internal static class ParseFixtures
         return xml.ToString();
     }
 
-    private static byte[] BuildPackage(string workbookNamespace, string sheetXml) => ZipBuilder.Build(
+    private static byte[] BuildPackage(string workbookNamespace, string sheetXml) => ZipBuilder.BuildStored(
     [
         ZipEntrySpec.Text("[Content_Types].xml", ContentTypes()),
         ZipEntrySpec.Text("_rels/.rels", PackageRels()),
@@ -1773,7 +1773,7 @@ internal static class ParseFixtures
     /// the refusal cannot be credited to something else going wrong first.
     /// </summary>
     /// <returns>The archive bytes.</returns>
-    private static byte[] BuildBinaryWorkbookPackage() => ZipBuilder.Build(
+    private static byte[] BuildBinaryWorkbookPackage() => ZipBuilder.BuildStored(
         ZipEntrySpec.Text("[Content_Types].xml", BinaryWorkbookContentTypes()),
         ZipEntrySpec.Text("_rels/.rels", BinaryWorkbookRels()),
         ZipEntrySpec.Text(BinaryWorkbookPart, BinaryWorkbookPlaceholder));

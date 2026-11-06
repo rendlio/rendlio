@@ -1325,7 +1325,7 @@ internal static class TextFixtures
 
         entries.Add(ZipEntrySpec.Text("xl/styles.xml", Styles(Runs(fixture))));
         entries.Add(ZipEntrySpec.Text("xl/theme/theme1.xml", Theme()));
-        return ZipBuilder.Build(entries);
+        return ZipBuilder.BuildStored(entries);
     }
 
     /// <summary>The package path of one worksheet part, 0-based.</summary>

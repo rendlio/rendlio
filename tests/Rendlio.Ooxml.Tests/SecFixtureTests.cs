@@ -28,6 +28,9 @@ public sealed class SecFixtureTests
 
     private const string GenFile = "gen.json";
 
+    /// <summary>ZIP compression method 0 — the entry's payload is its content (APPNOTE 4.4.5).</summary>
+    private const ushort StoredMethod = 0;
+
     public static TheoryData<string, string, int, ReportStatus> Expectations => new()
     {
         // fixture, W-code, exit code, result.status
@@ -75,7 +78,16 @@ public sealed class SecFixtureTests
     /// </remarks>
     private static readonly string[] BeyondThePartGraph = [HostileFileFactory.TotalBomb];
 
-    public static TheoryData<string> ContainerFixtures => new(HostileFileFactory.ZipFixtures);
+    /// <summary>
+    /// The committed archives whose bytes are reproducible — every zip fixture but the ratio
+    /// bomb, which is the only one left carrying a deflated entry.
+    /// </summary>
+    public static TheoryData<string> ContainerFixtures =>
+        new(HostileFileFactory.ZipFixtures.Except(
+            HostileFileFactory.RatioBombFixtures,
+            StringComparer.Ordinal));
+
+    public static TheoryData<string> RatioBombFixtures => new(HostileFileFactory.RatioBombFixtures);
 
     public static TheoryData<string> RawFixtures => new(HostileFileFactory.RawFixtures);
 
@@ -301,11 +313,27 @@ public sealed class SecFixtureTests
     public void The_committed_container_still_matches_its_generator(string fixture)
     {
         // The committed bytes are what the tests above read, so the generator is provenance
-        // rather than the source of truth. Comparing structure — not bytes — keeps this
-        // honest without pinning the fixtures to one deflate implementation's output. Each
-        // entry's CRC-32 and uncompressed length are part of that structure: they are the two
-        // fields that make this fail when a *part's content* drifts from the generator rather
-        // than only when the archive around it does.
+        // rather than the source of truth. Every part of every one of these is stored, so the
+        // archive is a function of its content and byte equality is both available and the
+        // strongest thing to say — see ZipBuilder.BuildStored. SEC/ratio-bomb is the exception
+        // and is compared by shape below; nothing else here has a compressor in it.
+        byte[] regenerated = HostileFileFactory.Build(fixture);
+        byte[] committed = File.ReadAllBytes(RepoPaths.FixtureInput(fixture));
+
+        committed.ShouldBe(regenerated, fixture);
+    }
+
+    [Theory]
+    [MemberData(nameof(RatioBombFixtures))]
+    public void The_committed_ratio_bomb_still_matches_its_generator_in_shape(string fixture)
+    {
+        // The one committed container this repository cannot compare byte for byte. Its
+        // shared-string part is 4 MiB of one repeated byte declared as Deflate, because a
+        // compression ratio is what the fixture is about (FS-12 OPEN-2, W8004) — and deflate
+        // output is a property of the runtime that produced it. So structure is what is left:
+        // each entry's name, method, CRC-32 and uncompressed length, which is enough to fail
+        // when a part's *content* drifts from the generator and not only when the archive
+        // around it does.
         byte[] regenerated = HostileFileFactory.Build(fixture);
         byte[] committed = File.ReadAllBytes(RepoPaths.FixtureInput(fixture));
 
@@ -895,7 +923,7 @@ public sealed class SecFixtureTests
         CentralRecord record = CentralRecords(container)
             .Single(name => string.Equals(name.Name, partName, StringComparison.Ordinal));
 
-        return new EntryMeasurement(record.CompressedSize, Inflate(container, record));
+        return new EntryMeasurement(record.CompressedSize, ProducedBytes(container, record));
     }
 
     /// <summary>
@@ -913,13 +941,24 @@ public sealed class SecFixtureTests
 
         return CentralRecords(container)
             .Where(static record => !record.Name.EndsWith(".bin", StringComparison.Ordinal))
-            .Sum(record => Inflate(container, record));
+            .Sum(record => ProducedBytes(container, record));
     }
 
-    // The stored bytes to a counting sink. One entry, located through its central record so that
-    // nothing here consults a declared size.
-    private static long Inflate(byte[] container, CentralRecord record)
+    // The entry's payload to a counting sink. One entry, located through its central record so
+    // that nothing here consults a declared size.
+    //
+    // Method 0 is counted rather than inflated, and that is not a shortcut: a stored entry's
+    // payload IS its content, and handing it to a DeflateStream throws "unsupported compression
+    // method" rather than returning its length. Every ordinary part of every SEC fixture is stored
+    // now (HostileFileFactory.BasePackage), so this branch is the common one; the two entries that
+    // are still deflate are the ratio bomb's shared strings and the undecodable worksheet.
+    private static long ProducedBytes(byte[] container, CentralRecord record)
     {
+        if (record.Method == StoredMethod)
+        {
+            return record.CompressedSize;
+        }
+
         using var stored = new MemoryStream(container, record.DataOffset, (int)record.CompressedSize, writable: false);
         using var inflater = new DeflateStream(stored, CompressionMode.Decompress);
 

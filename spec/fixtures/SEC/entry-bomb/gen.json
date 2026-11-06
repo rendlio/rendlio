@@ -1,8 +1,8 @@
 {
   "fixture": "SEC/entry-bomb",
   "generator": "Rendlio.Harness.HostileFileFactory",
-  "reason": "the file is 5,204,207 bytes — past the 200 KB a fixture directory commits",
-  "fileBytes": 5204207,
+  "reason": "the file is 5,205,145 bytes — past the 200 KB a fixture directory commits",
+  "fileBytes": 5205145,
   "parameters": {
     "hostilePart": "xl/sharedStrings.xml",
     "uncompressedBytes": 536871170,

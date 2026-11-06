@@ -182,7 +182,7 @@ internal static class ImageFixtures
             entries.Add(new ZipEntrySpec(spec.PartName, spec.Bytes));
         }
 
-        return ZipBuilder.Build(entries);
+        return ZipBuilder.BuildStored(entries);
     }
 
     private static string ContentTypes(IReadOnlyList<MediaSpec> media)

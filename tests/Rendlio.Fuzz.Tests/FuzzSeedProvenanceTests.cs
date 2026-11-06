@@ -21,8 +21,14 @@ namespace Rendlio.Fuzz.Tests;
 /// </remarks>
 public class FuzzSeedProvenanceTests
 {
-    /// <summary>README: "Every seed here is under 2 KB." AFL spends its mutation budget per byte.</summary>
-    private const long SeedSizeCeilingBytes = 2048;
+    /// <summary>README: "Every seed here is under 4 KB." AFL spends its mutation budget per byte.</summary>
+    /// <remarks>
+    /// 2 KB until RE-719 packed every generated fixture stored rather than deflated — a container
+    /// seed is a whole OPC package, and storing put <c>traversal-part-names.xlsx</c> at 2,501
+    /// bytes. The seeds README §"Choosing seeds" carries the reason; the two numbers are one
+    /// claim and move together.
+    /// </remarks>
+    private const long SeedSizeCeilingBytes = 4096;
 
     /// <summary>The fixture area whose cases carry the format codes this corpus seeds from.</summary>
     private const string NumFixtureArea = "spec/fixtures/NUM";
@@ -687,7 +693,7 @@ public class FuzzSeedProvenanceTests
                     $"'{target.Name}/{Path.GetFileName(seed)}' is "
                         + length.ToString(CultureInfo.InvariantCulture)
                         + " bytes. AFL's mutation budget is spent per byte, and the seeds README "
-                        + "caps a seed at 2 KB — a larger input belongs in the fixture tree.");
+                        + "caps a seed at 4 KB — a larger input belongs in the fixture tree.");
             }
         }
     }
@@ -731,7 +737,7 @@ public class FuzzSeedProvenanceTests
         // compares what is actually on disk, so it also catches a copied file whose row says
         // otherwise.
         //
-        // Keyed on the bytes themselves rather than a digest: a seed is capped at 2 KB, so there is
+        // Keyed on the bytes themselves rather than a digest: a seed is capped at 4 KB, so there is
         // nothing to gain by hashing and no collision argument to have.
         foreach (FuzzTarget target in FuzzTargets.All)
         {

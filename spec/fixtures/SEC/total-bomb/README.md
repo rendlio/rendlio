@@ -12,7 +12,7 @@ fixture the assembled pipeline's part graph cannot reach, and FS-12 **OPEN-15** 
 **Generated, not committed.** This directory holds `README.md` + `gen.json`; the input is
 produced at test run by `Rendlio.Harness.HostileFileFactory` (FS-12 §Fixtures,
 docs/FEATURE-REGISTRY-TOOLING.md §6.5). At a legal compression ratio 2 GiB takes 21 MiB of
-deflate to carry, and the file holding it is 22,120,661 bytes — a hundred times the 200 KB a
+deflate to carry, and the file holding it is 22,121,056 bytes — a hundred times the 200 KB a
 fixture directory commits.
 
 ## Intent
