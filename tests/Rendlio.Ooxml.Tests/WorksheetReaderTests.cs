@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.Json;
 using Rendlio.Model;
 using Rendlio.Report;
 
@@ -770,15 +771,25 @@ public sealed class WorksheetReaderTests
             run.Count(code).ShouldBe(1, customMessage: code);
         }
 
-        // Every warning and every occurrence, not just the five messages: a detail or a location
-        // would hand the same characters to the same reader. Case-insensitively, because a leak
-        // that arrived through a fold would still be the workbook's data — and *ordinally*, so the
-        // comparison does not read ICU, which differs between this box and the Linux runner
-        // (DEVELOPMENT §6 row 3).
+        // What the user actually receives, read whole: CompatibilityReportSerializer's
+        // canonical text is the surface FS-09 §5 speaks about, and searching it is the only form
+        // of this sweep that states the claim in the comment above. Enumerating fields by hand
+        // cannot — ReportLocation alone has three components (Sheet, Ref, ObjectId), and a block
+        // added to the report later would sit outside a hand-kept list from the day it landed.
+        //
+        // Sound only because the sentinel survives JSON escaping unchanged: one carrying a quote
+        // or a backslash would be written into the report and still not be found by a literal
+        // search, which would leave this sweep vacuous rather than red.
+        JsonEncodedText.Encode(Sentinel).Value.ShouldBe(Sentinel);
+        Leaks(CompatibilityReportSerializer.ToJson(run.Report)).ShouldBeFalse("canonical report JSON");
+
+        // The same sweep entry by entry. The read above subsumes it; this one survives because it
+        // names the code or the feature id that leaked, where the whole-document read can only say
+        // that something did.
         foreach (ReportWarning warning in run.Warnings)
         {
             Leaks(warning.Message).ShouldBeFalse(warning.Code);
-            Leaks(warning.Location?.Ref).ShouldBeFalse(warning.Code);
+            LeaksLocation(warning.Location).ShouldBeFalse(warning.Code);
         }
 
         foreach (FeatureEntry entry in run.Features)
@@ -786,7 +797,7 @@ public sealed class WorksheetReaderTests
             Leaks(entry.Detail).ShouldBeFalse(entry.Id);
             foreach (ReportLocation location in entry.Locations)
             {
-                Leaks(location.Ref).ShouldBeFalse(entry.Id);
+                LeaksLocation(location).ShouldBeFalse(entry.Id);
             }
         }
 
@@ -795,8 +806,16 @@ public sealed class WorksheetReaderTests
         // engine that dropped the value instead of declining to publish it.
         CellText.Of(run.Only.Sheet.Rows.ShouldHaveSingleItem().Cells[0]).ShouldBe([Sentinel]);
 
+        // Case-insensitively, because a leak that arrived through a fold would still be the
+        // workbook's data — and *ordinally*, so the comparison does not read ICU, which differs
+        // between this box and the Linux runner (DEVELOPMENT §6 row 3).
         static bool Leaks(string? published) =>
             published?.Contains(Sentinel, StringComparison.OrdinalIgnoreCase) ?? false;
+
+        // All three components, so a call site that built ReportLocation(sheet: raw, …) is caught
+        // by the per-entry sweep too and not only by the whole-document one.
+        static bool LeaksLocation(ReportLocation? location) =>
+            Leaks(location?.Sheet) || Leaks(location?.Ref) || Leaks(location?.ObjectId);
     }
 
     [Theory]
