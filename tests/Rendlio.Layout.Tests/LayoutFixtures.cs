@@ -304,7 +304,7 @@ internal static class LayoutFixtures
     internal static byte[] Workbook(string fixture)
     {
         Sheet sheet = Worksheet(fixture);
-        return ZipBuilder.Build(
+        return ZipBuilder.BuildStored(
             ZipEntrySpec.Text("[Content_Types].xml", ContentTypes()),
             ZipEntrySpec.Text("_rels/.rels", PackageRels()),
             ZipEntrySpec.Text("xl/workbook.xml", WorkbookPart(sheet, DefinedNames(fixture))),

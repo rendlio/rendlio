@@ -375,14 +375,28 @@ internal static class HostileFileFactory
         """;
 
     /// <summary>
-    /// Fixtures whose committed bytes are a ZIP archive from <see cref="ZipBuilder"/>. Their
-    /// deflate output is not pinned to one runtime, so provenance is compared by structure.
+    /// Fixtures whose committed bytes are a ZIP archive from <see cref="ZipBuilder"/>.
     /// </summary>
+    /// <remarks>
+    /// Every part of every one of them is stored (<see cref="BasePackage(string, DeclaredPart?)"/>)
+    /// except <see cref="RatioBomb"/>'s shared-string table, so their committed bytes are a
+    /// function of the content alone and provenance is compared byte for byte —
+    /// <see cref="ZipBuilder.BuildStored(IReadOnlyList{ZipEntrySpec})"/> says why that was not true before. The bomb is the one
+    /// fixture whose bytes still depend on the runtime that packed it: its whole subject is a
+    /// compression ratio, so it has nothing to be but deflate. <see cref="RatioBombFixtures"/> is
+    /// that carve-out, and it is compared by structure instead.
+    /// </remarks>
     internal static IReadOnlyList<string> ZipFixtures =>
     [
         ZipSlip, RatioBomb, Xxe, DeepXml, DuplicatePart, HeaderMismatch, ZipEncryptedEntry,
         SandboxOptions, BillionLaughs, Cancel, UndecodableDeflate,
     ];
+
+    /// <summary>
+    /// The subset of <see cref="ZipFixtures"/> carrying an entry that has to be deflated, so its
+    /// committed bytes are a property of the packing runtime and can only be compared by shape.
+    /// </summary>
+    internal static IReadOnlyList<string> RatioBombFixtures => [RatioBomb];
 
     /// <summary>
     /// Fixtures with no compressed stream anywhere, so the committed bytes are reproducible
@@ -645,19 +659,31 @@ internal static class HostileFileFactory
     // runs, and no guard it was written for can fire. Every hostile payload in a *part* rather
     // than in the archive around it has to be declared here, or the fixture is hostile in a way
     // nothing can observe (RE-194).
+    //
+    // All five are stored rather than deflated, which is what makes a committed SEC fixture's
+    // bytes a function of its content alone — see ZipBuilder.BuildStored for the measurement and
+    // for what a deflated fixture costs the hash that cites it. Storing also puts every one of
+    // these parts at a 1:1 compression ratio, where no runtime's deflate can push a large one
+    // toward W8004 and refuse the fixture for the guard it was not written for; that is the same
+    // reason BuildSharedStringsExplosion's declared part gives, generalised to the base package.
+    // The hostile part a fixture adds sets its own method, and two do keep Deflate:
+    // BuildRatioBomb, whose ratio is the fixture, and BuildUndecodableDeflate, whose entry has to
+    // *declare* deflate to be undecodable at all.
     private static List<ZipEntrySpec> BasePackage(string sheetXml, DeclaredPart? declared)
     {
         List<ZipEntrySpec> entries =
         [
             ZipEntrySpec.Text(
                 "[Content_Types].xml",
-                declared is null ? ContentTypes : ContentTypesOpen + declared.Override + ContentTypesClose),
-            ZipEntrySpec.Text("_rels/.rels", PackageRels),
-            ZipEntrySpec.Text("xl/workbook.xml", Workbook),
+                declared is null ? ContentTypes : ContentTypesOpen + declared.Override + ContentTypesClose,
+                ZipMethod.Stored),
+            ZipEntrySpec.Text("_rels/.rels", PackageRels, ZipMethod.Stored),
+            ZipEntrySpec.Text("xl/workbook.xml", Workbook, ZipMethod.Stored),
             ZipEntrySpec.Text(
                 "xl/_rels/workbook.xml.rels",
-                declared is null ? WorkbookRels : WorkbookRelsOpen + declared.Relationship + WorkbookRelsClose),
-            ZipEntrySpec.Text("xl/worksheets/sheet1.xml", sheetXml),
+                declared is null ? WorkbookRels : WorkbookRelsOpen + declared.Relationship + WorkbookRelsClose,
+                ZipMethod.Stored),
+            ZipEntrySpec.Text("xl/worksheets/sheet1.xml", sheetXml, ZipMethod.Stored),
         ];
 
         if (declared is not null)
@@ -678,8 +704,8 @@ internal static class HostileFileFactory
 
         // The literal traversal and the percent-encoded form of the same thing. A walker that
         // only refuses the first is a walker that can be talked into the second.
-        ZipEntrySpec.Text("../../evil.xml", "<evil/>"),
-        ZipEntrySpec.Text("%2e%2e%2f%2e%2e%2fevil2.xml", "<evil/>"),
+        ZipEntrySpec.Text("../../evil.xml", "<evil/>", ZipMethod.Stored),
+        ZipEntrySpec.Text("%2e%2e%2f%2e%2e%2fevil2.xml", "<evil/>", ZipMethod.Stored),
     ]);
 
     private static byte[] BuildRatioBomb()
@@ -766,7 +792,11 @@ internal static class HostileFileFactory
         for (int index = 1; index <= TotalBombEntries; index++)
         {
             byte[] content = index < TotalBombFirstLyingEntry ? truthful : declared;
-            entries.Add(new ZipEntrySpec(TotalBombPartName(index), content, RawPayload: payload));
+            entries.Add(new ZipEntrySpec(
+                TotalBombPartName(index),
+                content,
+                ZipMethod.Deflate,
+                RawPayload: payload));
         }
 
         return ZipBuilder.Build(entries);
@@ -836,7 +866,12 @@ internal static class HostileFileFactory
                 SharedStringsContentType,
                 SharedStringsRelationshipType,
                 Utf8NoBom.GetBytes(BillionLaughsSharedStrings),
-                ZipMethod.Deflate)));
+
+                // Stored like the rest of the package. The bomb here is entity expansion inside
+                // the XML reader, not anything an inflater does, and the part is a few hundred
+                // bytes of DTD — so deflating it bought nothing and made the fixture's committed
+                // bytes a property of the packing runtime for no gain.
+                ZipMethod.Stored)));
     }
 
     private static byte[] BuildStringTooLong() => BuildWithSheet(LongCellStringSheet());
@@ -865,7 +900,7 @@ internal static class HostileFileFactory
         // FS-12 §3.2: part-name equivalence is ASCII case-insensitive, so this is the same OPC
         // part as `xl/worksheets/sheet1.xml` above and not a sixth part. Which of the two sets
         // of bytes a reader takes as the worksheet is undecidable, which is the whole of T3.
-        ZipEntrySpec.Text("xl/worksheets/Sheet1.xml", ShadowSheet),
+        ZipEntrySpec.Text("xl/worksheets/Sheet1.xml", ShadowSheet, ZipMethod.Stored),
     ]);
 
     private static byte[] BuildHeaderMismatch()
@@ -889,8 +924,8 @@ internal static class HostileFileFactory
         List<ZipEntrySpec> entries = BasePackage(BenignSheet);
 
         // The general-purpose bit is the whole fixture: FS-12 §3.1 step 3 decides on the flag
-        // during the central-directory read and never looks at the data, so the payload is
-        // ordinary deflate. That is deliberate — it leaves the flag check as the only thing
+        // during the central-directory read and never looks at the data, so the payload is an
+        // ordinary readable part. That is deliberate — it leaves the flag check as the only thing
         // between this file and an accepted package, where a genuinely enciphered payload would
         // also fail to inflate and could mask the check's removal.
         entries[^1] = entries[^1] with { ExtraFlags = EncryptedFlag };
@@ -911,7 +946,15 @@ internal static class HostileFileFactory
     private static byte[] BuildUndecodableDeflate()
     {
         List<ZipEntrySpec> entries = BasePackage(BenignSheet);
-        entries[^1] = entries[^1] with { RawPayload = UndecodableDeflatePayload.ToArray() };
+
+        // The one entry in a committed SEC fixture that has to stay Deflate: BasePackage stores
+        // its five parts, and a stored entry whose payload is not a deflate stream is simply an
+        // entry, decoded by copying. Declaring deflate is what makes the payload undecodable.
+        entries[^1] = entries[^1] with
+        {
+            Method = ZipMethod.Deflate,
+            RawPayload = UndecodableDeflatePayload.ToArray(),
+        };
         return ZipBuilder.Build(entries);
     }
 
@@ -991,13 +1034,10 @@ internal static class HostileFileFactory
     /// </exception>
     internal static byte[] BuildMergeExplosion(int ranges)
     {
-        List<ZipEntrySpec> entries = BasePackage(MergedSheet(ranges));
-
-        // The worksheet is the last of the five, and it is stored rather than deflated for the
-        // reason BuildSharedStringsExplosion gives — here it is the sheet itself that is
-        // megabytes of near-identical elements, so the method has to be set after the fact.
-        entries[^1] = entries[^1] with { Method = ZipMethod.Stored };
-        return ZipBuilder.Build(entries);
+        // The megabytes of near-identical mergeCell elements are in the worksheet itself, which
+        // BasePackage already stores — so nothing here has to set a method to keep this fixture
+        // clear of W8004, the way BuildSharedStringsExplosion's declared part does.
+        return ZipBuilder.Build(BasePackage(MergedSheet(ranges)));
     }
 
     /// <summary>

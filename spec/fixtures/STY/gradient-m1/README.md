@@ -88,7 +88,7 @@ Six parts: `[Content_Types].xml`, `_rels/.rels`, `xl/workbook.xml`,
 `xl/_rels/workbook.xml.rels`, `xl/styles.xml`, `xl/worksheets/sheet1.xml`. Zip entries are
 written in a fixed order with every entry timestamped 1980-01-01, so repacking twice yields an
 identical SHA-256. The committed bytes hash to
-`6f462b90594cb9365924cac3a0877da17ce9530b6df71c56bc0583ef5b4f9a5f`, and `FillFixtureTests`
+`cbcab17daf545df5ccdedfe9d05989ee2bb7f5268bca56bef07b82456c827eac`, and `FillFixtureTests`
 asserts both that hash and that the committed bytes are byte-identical to what the generator
 produces.
 

@@ -1323,7 +1323,7 @@ internal static class NumFixtures
         IReadOnlyList<string>? paletteOverride = null,
         bool date1904 = false,
         double? columnWidth = null) =>
-        ZipBuilder.Build(
+        ZipBuilder.BuildStored(
             ZipEntrySpec.Text("[Content_Types].xml", ContentTypes()),
             ZipEntrySpec.Text("_rels/.rels", PackageRels()),
             ZipEntrySpec.Text("xl/workbook.xml", Workbook(date1904)),
@@ -1338,7 +1338,7 @@ internal static class NumFixtures
     /// without declaring anything, which is how General reaches almost every real cell.
     /// </summary>
     private static byte[] GeneralPackage(IReadOnlyList<double> values) =>
-        ZipBuilder.Build(
+        ZipBuilder.BuildStored(
             ZipEntrySpec.Text("[Content_Types].xml", ContentTypes()),
             ZipEntrySpec.Text("_rels/.rels", PackageRels()),
             ZipEntrySpec.Text("xl/workbook.xml", Workbook(date1904: false)),
@@ -1362,7 +1362,7 @@ internal static class NumFixtures
         double? columnWidth = null)
     {
         IReadOnlyList<string> codes = DistinctCodes(cells);
-        return ZipBuilder.Build(
+        return ZipBuilder.BuildStored(
             ZipEntrySpec.Text("[Content_Types].xml", ContentTypes()),
             ZipEntrySpec.Text("_rels/.rels", PackageRels()),
             ZipEntrySpec.Text("xl/workbook.xml", Workbook(date1904: false)),
@@ -1385,7 +1385,7 @@ internal static class NumFixtures
     /// </remarks>
     /// <returns>The container bytes.</returns>
     private static byte[] BuiltinPackage() =>
-        ZipBuilder.Build(
+        ZipBuilder.BuildStored(
             ZipEntrySpec.Text("[Content_Types].xml", ContentTypes()),
             ZipEntrySpec.Text("_rels/.rels", PackageRels()),
             ZipEntrySpec.Text("xl/workbook.xml", Workbook(date1904: false)),

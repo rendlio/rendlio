@@ -27,7 +27,13 @@ directory lands with its entry point, not before. See `tests/Rendlio.Fuzz/README
 FS-12 §14.2 seeds from `spec/fixtures/**`, extracted parts included. Three properties matter more
 than volume:
 
-1. **Small.** AFL's mutation budget is spent per byte. Every seed here is under 2 KB.
+1. **Small.** AFL's mutation budget is spent per byte. Every seed here is under 4 KB.
+   The cap read 2 KB until RE-719 packed every generated fixture **stored** rather than deflated,
+   so that a fixture's bytes are a function of its content and not of the .NET runtime that
+   happened to pack it. A container seed is a whole OPC package, and storing put
+   `traversal-part-names.xlsx` at 2,501 bytes; both seeds are still an order of magnitude below
+   anything AFL would call a large input, and holding one fixture at 2 KB by leaving it deflated
+   would have bought a round number at the price of the property.
 2. **On the boundary.** A corpus of nothing but valid documents leaves the guards unexplored, and
    a corpus of nothing but rejects never reaches the code past them. Each target gets at least one
    clean input, and where a fixture already encodes a specific attack, that too.

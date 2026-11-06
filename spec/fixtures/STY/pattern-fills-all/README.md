@@ -113,7 +113,7 @@ Six parts: `[Content_Types].xml`, `_rels/.rels`, `xl/workbook.xml`,
 `xl/_rels/workbook.xml.rels`, `xl/styles.xml`, `xl/worksheets/sheet1.xml`. Zip entries are
 written in a fixed order with every entry timestamped 1980-01-01, so repacking twice yields an
 identical SHA-256. The committed bytes hash to
-`b35fa102316baaf9e9b35f26e8a074cf93451a2b1657396e1caa0b16c50ada46`, and
+`51cdf124317f7e68ea59cbd5699ec2ffd3f4b920596bfb5a1f5633fe02895f9d`, and
 `FillFixtureTests` asserts both that hash and that the committed bytes are byte-identical
 to what the generator produces — so the fixture cannot drift away from this README while the
 tests stay green.

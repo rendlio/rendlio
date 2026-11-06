@@ -25,7 +25,7 @@ macro sheet, none of which this milestone renders (FS-01 §4.9).
 ## Provenance
 
 **Byte-for-byte `spec/fixtures/PARSE/workbook-sheets/input.xlsx`** — same SHA-256,
-`fc2c056f548f0c009983aa76f4b053917ddd9faab3e518a71f3019d530fc92a7`. The bytes are not authored
+`a256a776387ff3e97a2f812b68671279079efa36392f89350e88c018854f0361`. The bytes are not authored
 here and must not be edited here: `CliDiagnoseFixtureTests.The_fixture_is_the_workbook_sheets_bytes`
 compares the two files and fails if either moves, which is the signal to re-copy and re-hash rather
 than to let the two drift.

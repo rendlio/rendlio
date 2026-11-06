@@ -326,34 +326,24 @@ internal static class CfFixtures
         Package(DataBarSheet, DataBarSheetXml(), MinimalStyles());
 
     /// <summary>
-    /// <see cref="Package"/>'s parts, <b>stored</b> rather than deflated — for a fixture whose
-    /// worksheet is large enough that the two runtimes' deflate implementations disagree about it.
+    /// The five-part package every CF fixture is: content types, package rels, a workbook naming
+    /// one sheet, the workbook's rels, the sheet, and the styles part its <c>@dxfId</c>s address.
     /// </summary>
     /// <param name="sheetName">The sheet's name.</param>
     /// <param name="sheetXml">The worksheet part.</param>
     /// <param name="stylesXml">The styles part.</param>
     /// <returns>The container bytes, a function of the content alone.</returns>
     /// <remarks>
-    /// <see cref="TestPackage.Stored"/> states the measurement: the same 5 782-byte worksheet
-    /// deflates to 1 004 bytes under net10.0 and 1 003 under net8.0, and this assembly
-    /// multi-targets — so <see cref="FixtureRegeneration.The_committed_CF_bytes_are_what_the_generator_produces"/>
-    /// runs under both and no single committed file can satisfy it once a part crosses that size.
-    /// Small parts happen to agree, which is why the smaller CF fixtures stay deflated: their bytes
-    /// are already probed, and re-packing them to gain a property they have not needed would
-    /// invalidate every observed verdict in that ledger. Two fixtures are past that size —
-    /// <see cref="IconSetsAll"/>, whose sheet holds twenty-nine blocks and twenty-nine rows, and
-    /// <see cref="DataBarX14"/>, whose sheet holds fourteen blocks, fourteen twins and seventy
-    /// cells. Both fixtures' exact bytes are cited by SHA-256 in <c>spec/excel-verdicts.json</c>,
-    /// so storing is what keeps the ledger's hash a fact about the fixture rather than about the
-    /// runtime that last packed it.
+    /// Stored rather than deflated, by way of <see cref="TestPackage.Of"/>. This assembly
+    /// multi-targets, so
+    /// <see cref="FixtureRegeneration.The_committed_CF_bytes_are_what_the_generator_produces"/>
+    /// runs under both runtimes, and <see cref="ZipBuilder.BuildStored(IReadOnlyList{ZipEntrySpec})"/> states why no single
+    /// deflated file can satisfy it once a part crosses about a kilobyte of compressed output —
+    /// <see cref="IconSetsAll"/> and <see cref="DataBarX14"/> both do. Every one of these
+    /// fixtures' exact bytes is cited by SHA-256 in <c>spec/excel-verdicts.json</c>, so storing is
+    /// what keeps that hash a fact about the fixture rather than about the runtime that last
+    /// packed it.
     /// </remarks>
-    private static byte[] StoredPackage(string sheetName, string sheetXml, string stylesXml) =>
-        TestPackage.Stored([.. Parts(sheetName, sheetXml, stylesXml)]);
-
-    /// <summary>
-    /// The five-part package every CF fixture is: content types, package rels, a workbook naming
-    /// one sheet, the workbook's rels, the sheet, and the styles part its <c>@dxfId</c>s address.
-    /// </summary>
     private static byte[] Package(string sheetName, string sheetXml, string stylesXml) =>
         TestPackage.Of([.. Parts(sheetName, sheetXml, stylesXml)]);
 
@@ -2214,7 +2204,7 @@ internal static class CfFixtures
     ];
 
     private static byte[] BuildDataBarX14() =>
-        StoredPackage(DataBarX14Sheet, DataBarX14SheetXml(), MinimalStyles());
+        Package(DataBarX14Sheet, DataBarX14SheetXml(), MinimalStyles());
 
     private static string DataBarX14SheetXml()
     {
@@ -2669,9 +2659,7 @@ internal static class CfFixtures
         xml.Append(IconCustomExtensionList());
         xml.Append("</worksheet>");
 
-        // Stored, not deflated: this sheet is past the size where net8.0's and net10.0's deflate
-        // implementations disagree, and this assembly multi-targets. See StoredPackage.
-        return StoredPackage(IconSetsAllSheet, xml.ToString(), MinimalStyles());
+        return Package(IconSetsAllSheet, xml.ToString(), MinimalStyles());
     }
 
     /// <summary>One rule's <c>iconSet</c> child: its attributes and its <c>n</c> value objects.</summary>

@@ -11,9 +11,13 @@ limit on its own; it is the single-value counterpart to **T7**'s entry-count cap
 **Generated, not committed.** This directory holds `README.md` + `gen.json`; the input is
 produced at test run by `Rendlio.Harness.HostileFileFactory` (FS-12 §Fixtures,
 docs/FEATURE-REGISTRY-TOOLING.md §6.5). Unlike the two bombs, this file would fit in the tree
-at 1,629 bytes — FS-12's Fixtures table marks the row generated, and committing it would gain
+at 42,251 bytes — FS-12's Fixtures table marks the row generated, and committing it would gain
 nothing: a 40,000-character line is not something a reviewer can read, and the number that
-matters is in `gen.json` and asserted in code.
+matters is in `gen.json` and asserted in code. (It was 1,629 bytes while the package was
+deflated. RE-719 stores every generated fixture's parts so that its bytes are a function of its
+content rather than of the .NET runtime that packed it, and a 40,000-character run of one
+character is exactly the shape deflate was collapsing — which is the argument for the generated
+kind, not against it: nothing here is committed either way.)
 
 ## Intent
 

@@ -171,7 +171,7 @@ public sealed class RealRepositoryTests
         // Moved once since: RE-629 added the other three `$` spellings of the fixture's cellIs
         // reference operand, and the package was re-probed rather than re-hashed — `opens`, same
         // build, recorded in §5.1 of that document.
-        row.Sha256.ShouldBe("fb2147a060a1630cee243931df7fe9607de693e1c5b09365bacaf7cc5e038793");
+        row.Sha256.ShouldBe("0c7582548cbf77398ecaea813fc9627e30d93b7d2ec3f7cd9e9641a41b0b08d5");
         row.Verdict.ShouldBe(Verdict.Opens);
         row.ExcelBuild.ShouldBe("16.0.20326");
         row.Remediation.ShouldBeNull("a row that behaves as declared owns no fix (XLV018)");
@@ -197,9 +197,9 @@ public sealed class RealRepositoryTests
         Dictionary<string, (string Sha, string Verdict)> recorded = new(StringComparer.Ordinal)
         {
             ["spec/fixtures/STY/fonts-theme-scheme/input.xlsx"] =
-                ("3f48c859a5778d8c26f8c7690622cf98ccdc85effa259d24c06642b073149481", Verdict.RefusesByDesign),
+                ("78b866e05de141889f548d7b1e7404045e6ae1276ef8f2bab7657d90fbe95a5b", Verdict.RefusesByDesign),
             ["spec/fixtures/STY/borders-all-styles/input.xlsx"] =
-                ("2314c706c40e2c9d1cc4ece5fa446f039e6563197adf9064cf70bd2e52ea8013", Verdict.Opens),
+                ("c1b04dc0c8599498f72978bcb129114861a6e33365aced004ddcf449e66d505e", Verdict.Opens),
         };
 
         var ledger = LoadLedger().ToDictionary(row => row.Path, StringComparer.Ordinal);
@@ -226,11 +226,11 @@ public sealed class RealRepositoryTests
         Dictionary<string, (string Sha, string Verdict)> recorded = new(StringComparer.Ordinal)
         {
             ["spec/fixtures/STY/theme-tints/input.xlsx"] =
-                ("c2a32ff4d5052e2a6ef4713056262eb87bb7080213c3801025f9d45e8231a718", Verdict.Opens),
+                ("f15a2fe476248149b23d6749f11e15a07d367a91780db91c83ba489b021fb929", Verdict.Opens),
             ["spec/fixtures/PARSE/defined-names-print/input.xlsx"] =
-                ("b231a0e0b3551ad8a8e676af674be89d3f29bab11937afc0bcb1b0c58ae7b0b6", Verdict.Opens),
+                ("a5f4c388bffe8f2efcdcbaad6d1d1c5b59b077eab8742c01150c1d0231781377", Verdict.Opens),
             ["spec/fixtures/PARSE/workbook-sheets/input.xlsx"] =
-                ("fc2c056f548f0c009983aa76f4b053917ddd9faab3e518a71f3019d530fc92a7", Verdict.RefusesByDesign),
+                ("a256a776387ff3e97a2f812b68671279079efa36392f89350e88c018854f0361", Verdict.RefusesByDesign),
         };
 
         var ledger = LoadLedger().ToDictionary(row => row.Path, StringComparer.Ordinal);

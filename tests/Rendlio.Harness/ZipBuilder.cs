@@ -100,6 +100,60 @@ internal static class ZipBuilder
     internal static byte[] Build(IReadOnlyList<ZipEntrySpec> entries) =>
         Build(entries, forgedZip64EntryCount: null);
 
+    internal static byte[] BuildStored(params ZipEntrySpec[] entries) =>
+        BuildStored((IReadOnlyList<ZipEntrySpec>)entries);
+
+    /// <summary>
+    /// The same archive with every entry <b>stored</b> — the shape a fixture committed under
+    /// <c>spec/</c> has to be in.
+    /// </summary>
+    /// <param name="entries">The entries to write. None may carry a <c>RawPayload</c>.</param>
+    /// <returns>The archive bytes.</returns>
+    /// <exception cref="ArgumentException">
+    /// An entry carries a <c>RawPayload</c>, whose bytes describe a compressed stream that storing
+    /// would relabel rather than re-encode.
+    /// </exception>
+    /// <remarks>
+    /// <para>
+    /// <see cref="Deflate"/>'s output is a property of the runtime that produced it and not of the
+    /// content: the same byte-identical 5 782-byte <c>xl/worksheets/sheet1.xml</c> compresses to
+    /// 1 004 bytes under net10.0 and 1 003 under net8.0 at
+    /// <see cref="CompressionLevel.SmallestSize"/> — measured on this repository, RE-620. Parts
+    /// below roughly a kilobyte of compressed output happen to agree, which is why it stayed
+    /// invisible until a fixture grew.
+    /// </para>
+    /// <para>
+    /// So an archive from <see cref="Build(IReadOnlyList{ZipEntrySpec})"/> has bytes that are a
+    /// function of which target framework the developer happened to regenerate under. That is
+    /// fatal for a *committed* fixture twice over: every SHA-256 citing it — a
+    /// <c>spec/excel-verdicts.json</c> row, a fixture README, an oracle-probe record — goes stale
+    /// on a regeneration that changed nothing (`XLV032`), and a "the committed bytes still match
+    /// the generator" assertion in a multi-targeting test project becomes *unsatisfiable* rather
+    /// than merely failing, because no one byte sequence answers both runtimes.
+    /// </para>
+    /// <para>
+    /// A stored entry has no compressor in it, so the container is a function of the content
+    /// alone. Every committed workbook under <c>spec/</c> is packed this way, and
+    /// <c>CommittedWorkbookCompressionTests</c> holds it there — including the two entries that are
+    /// deliberately not, which it names.
+    /// </para>
+    /// </remarks>
+    internal static byte[] BuildStored(IReadOnlyList<ZipEntrySpec> entries)
+    {
+        foreach (ZipEntrySpec entry in entries)
+        {
+            if (entry.RawPayload is not null)
+            {
+                throw new ArgumentException(
+                    $"Entry '{entry.Name}' carries a RawPayload, which storing would mislabel rather "
+                    + "than re-encode. Build it with Build and set Method per entry.",
+                    nameof(entries));
+            }
+        }
+
+        return Build([.. entries.Select(static entry => entry with { Method = ZipMethod.Stored })]);
+    }
+
     /// <summary>
     /// Builds an archive whose ZIP64 end-of-central-directory record declares
     /// <paramref name="forgedZip64EntryCount"/> entries, whatever it actually holds. The 32-bit

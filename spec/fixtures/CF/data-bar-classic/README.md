@@ -11,7 +11,7 @@ cell-interior dimensions.
 
 `input.xlsx` here is **byte-for-byte identical** to
 [`../data-bar-classic-defaults/input.xlsx`](../data-bar-classic-defaults/input.xlsx) — same SHA-256
-`bf213bdba325dc663e75d995ff5d60e5bb897a28cee6c6f73b0583803a922fd0`, same 2,330 bytes, produced by the
+`212f50ddb6c780673b5b3f2f153de96aced73e4a8d89cc29e02b3f47fb33b101`, same 2,330 bytes, produced by the
 same `CfFixtures` builder. That is deliberate, and there are two reasons.
 
 **It is the right data.** FS-04's Fixtures table asks this row for "classic 10/90 bars, negatives,

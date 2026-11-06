@@ -556,7 +556,7 @@ internal static class ValueFixtures
             CultureInfo.InvariantCulture,
             $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="{TransitionalMain}" xmlns:r="{OfficeDocumentRelationships}">{sheetBody}</worksheet>""");
 
-        return ZipBuilder.Build(
+        return ZipBuilder.BuildStored(
         [
             ZipEntrySpec.Text("[Content_Types].xml", types.ToString()),
             ZipEntrySpec.Text(

@@ -98,7 +98,7 @@ carries an `input.xlsx` at all, is decided.
 ```json
 {
   "path": "spec/fixtures/SEC/duplicate-part/input.xlsx",
-  "sha256": "a9231c3f78952203893d9445de27a27ba2623e4fb16f0204144c1370e7235437",
+  "sha256": "bfc63e7fecdab4fff93a99aa00fcca2ac87fdd96931a6f7e9c7d5e62d90cddac",
   "verdict": "refuses-by-design",
   "unsafeToProbe": false,
   "evidence": "spec/fixtures/SEC/duplicate-part/README.md §Intent — threat T3, expected W8006 / exit 3. ...",
@@ -260,12 +260,36 @@ dotnet run --project tools/fixture-verdicts -- probe
 
 Full contract: [`tools/fixture-verdicts/README.md`](../../tools/fixture-verdicts/README.md).
 
+### A generated fixture is packed **stored**, never deflated
+
+`ZipBuilder.BuildStored` — reached through `TestPackage.Of` and used by every generator that writes
+into this tree — writes each entry with compression method 0. That is not a style preference; it is
+what makes a committed fixture's bytes a function of its content.
+
+Deflate output is a property of the runtime that produced it. Measured on this repository: the same
+byte-identical 5 782-byte `xl/worksheets/sheet1.xml` compresses to 1 004 bytes under net10.0 and
+1 003 under net8.0 at `CompressionLevel.SmallestSize`. A deflated fixture therefore has different
+bytes depending on which target framework the developer happened to regenerate under — so the
+`sha256` in the ledger, in the fixture's README and in any oracle-probe record goes stale on a
+regeneration that changed nothing (`XLV032`), and the developer who "fixes" that by refreshing the
+hashes reds the gate for everybody on the other runtime. Worse, a "the committed bytes still match
+the generator" assertion in a multi-targeting test project becomes *unsatisfiable* rather than
+merely failing.
+
+`tools/fixture-verdicts.Tests/CommittedWorkbookCompressionTests` holds every committed workbook to
+this, and names the exceptions: the eight Excel-authored workbooks of the FS-06 OPEN-2 sweep, the
+eleven older packages no generator writes, and two entries whose compressed stream is the subject of
+their fixture (`SEC/ratio-bomb`'s shared-string table and `SEC/undecodable-deflate`'s worksheet).
+Storing costs file size — the committed workbooks total 2.8 MB rather than 0.6 MB — and buys a hash
+that means something.
+
 ### Landing a new workbook fixture
 
 **A new workbook lands with its ledger row in the same PR.** Without one, `check` fails `XLV030` and
 the build is red. The sequence:
 
-1. Author the fixture as usual (`FS-00 §11`, `FEATURE-REGISTRY-TOOLING.md` §6.5).
+1. Author the fixture as usual (`FS-00 §11`, `FEATURE-REGISTRY-TOOLING.md` §6.5), packed stored —
+   see above.
 2. Run `probe` on a Windows machine with Excel. It adds the row, records what Excel did, and writes a
    `TODO` evidence placeholder.
 

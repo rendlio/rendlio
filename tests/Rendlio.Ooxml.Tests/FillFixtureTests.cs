@@ -341,8 +341,8 @@ public sealed class FillFixtureTests
     // ------------------------------------------------------------- fixture integrity
 
     [Theory]
-    [InlineData("STY/pattern-fills-all", "b35fa102316baaf9e9b35f26e8a074cf93451a2b1657396e1caa0b16c50ada46")]
-    [InlineData("STY/gradient-m1", "6f462b90594cb9365924cac3a0877da17ce9530b6df71c56bc0583ef5b4f9a5f")]
+    [InlineData("STY/pattern-fills-all", "51cdf124317f7e68ea59cbd5699ec2ffd3f4b920596bfb5a1f5633fe02895f9d")]
+    [InlineData("STY/gradient-m1", "cbcab17daf545df5ccdedfe9d05989ee2bb7f5268bca56bef07b82456c827eac")]
     public void The_committed_bytes_are_the_generators_own_and_hash_to_what_the_README_quotes(
         string fixture,
         string sha256)

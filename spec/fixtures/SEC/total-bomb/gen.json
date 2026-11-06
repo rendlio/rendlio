@@ -1,8 +1,8 @@
 {
   "fixture": "SEC/total-bomb",
   "generator": "Rendlio.Harness.HostileFileFactory",
-  "reason": "the file is 22,120,661 bytes — past the 200 KB a fixture directory commits",
-  "fileBytes": 22120661,
+  "reason": "the file is 22,121,056 bytes — past the 200 KB a fixture directory commits",
+  "fileBytes": 22121056,
   "parameters": {
     "hostileParts": "xl/media/bomb01.bin … xl/media/bomb17.bin",
     "entries": 17,
