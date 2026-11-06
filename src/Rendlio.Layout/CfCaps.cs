@@ -248,6 +248,14 @@ internal sealed class CfCaps
     /// this cadence does not settle: a rule the third cap cuts <em>mid-sheet</em> has already been
     /// reported by its own type, so it carries that occurrence as well as this one — truthfully, it
     /// ran for the cells before the breach and not for the cells after.</para>
+    /// <para><b>The status word is filed for ruling, and this line is the one that would move.</b>
+    /// <c>docs/rfc/0003-cf-cap-status-fs04-vs-fs09.md</c> (RE-797) puts that row's exit-code half in
+    /// front of the FS-09 owner and recommends that §8's status become <c>unsupported</c>: FS-01 §7's
+    /// status policy sends "anything that would change printed output and is not rendered" there, and
+    /// this is the only <see cref="FeatureStatus.Skipped"/> in the CF front against twelve
+    /// <see cref="FeatureStatus.Unsupported"/> sites for a rule that did not run. Nothing is applied
+    /// until the ruling lands; if it lands that way, this call and
+    /// <see cref="SkippedDetail"/> are edit (d) of that document's §2.7.</para>
     /// </remarks>
     private void Trip(LimitKind kind, long measured, int at)
     {
