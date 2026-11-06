@@ -47,6 +47,14 @@ public sealed partial class Fs07WarningTableTests
 
         // And nothing beyond them: a code registered here that FS-07 does not publish would be a
         // sentence no document owns.
+        //
+        // "Registered" here means declared as a constant on PdfWarnings, because that is as far as
+        // the reach goes: WarningMessageTable publishes Contains, Format and Combine and no key
+        // enumeration, so a fourth WarningMessageDefinition handed to Create without a constant
+        // beside it is invisible to this loop. Closing that would mean widening either the table's
+        // surface or this module's for a test, which is the trade FS-09 §6 does not ask for — the
+        // wording still has to come from the table, and it does. The ceiling is recorded rather
+        // than papered over.
         foreach (string code in RegisteredCodes())
         {
             Assert.Contains(code, rows.Select(row => row.Code));

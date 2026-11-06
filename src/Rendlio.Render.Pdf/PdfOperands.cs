@@ -1,4 +1,5 @@
 using System.Globalization;
+using Rendlio.Ir;
 
 namespace Rendlio.Render.Pdf;
 
@@ -29,20 +30,34 @@ namespace Rendlio.Render.Pdf;
 /// magnitudes outside roughly 1e-5..1e16. A viewer meeting one is entitled to reject the whole
 /// stream, so both methods below are positional by construction.
 /// </para>
+/// <para>
+/// <b>Internal, like every other piece behind the seam.</b> The public surface of this assembly is
+/// <see cref="IPdfEmitter"/> and the types it names (FS-07 §1, ADR-001 "the engine targets the
+/// interface"); a number formatter is machinery behind it, in the same sense the csproj gives the
+/// RFC 1951 pieces behind <see cref="IFlate"/>. The tests reach it through the
+/// <c>InternalsVisibleTo</c> that grant already carries.
+/// </para>
 /// </remarks>
-public static class PdfOperands
+internal static class PdfOperands
 {
     /// <summary>
     /// Decimal places in a colour component (FS-07 §5, "component = value/255, 4 decimal places,
     /// invariant culture").
     /// </summary>
-    public const int ColorDecimals = 4;
+    internal const int ColorDecimals = 4;
 
     /// <summary>
     /// The quantum a coordinate is written to, 1e-4 pt — FS-08 §6.1 rule 6's number contract, which
     /// is the form a point value already has by the time it is in an IR document.
     /// </summary>
-    public const int CoordinateDecimals = 4;
+    /// <remarks>
+    /// Taken from <see cref="IrJson.CanonicalDecimalPlaces"/> rather than restated:
+    /// <c>CanonicalJsonBuilder</c> declares that constant the single source for the quantum, and the
+    /// operand's whole justification (see <see cref="Coordinate"/>) is that it says the same thing as
+    /// the <c>input.ir.json</c> a reader compares it against. Written as a literal here, the two
+    /// would agree by coincidence and could be moved apart by an edit to either.
+    /// </remarks>
+    internal const int CoordinateDecimals = IrJson.CanonicalDecimalPlaces;
 
     /// <summary>The largest colour component, and the divisor FS-07 §5 names.</summary>
     private const double ComponentMax = 255.0;
@@ -59,7 +74,7 @@ public static class PdfOperands
     /// </remarks>
     /// <param name="component">The channel value, 0–255, as FS-08 §4 stores it.</param>
     /// <returns>The operand text, e.g. <c>0.2667</c>.</returns>
-    public static string ColorComponent(byte component) =>
+    internal static string ColorComponent(byte component) =>
         (component / ComponentMax).ToString(
             "F" + ColorDecimals.ToString(CultureInfo.InvariantCulture),
             CultureInfo.InvariantCulture);
@@ -100,7 +115,7 @@ public static class PdfOperands
     /// than bad input — and the alternative, writing <c>NaN</c> into a content stream, is a
     /// corrupt PDF that no viewer can diagnose back to this line.
     /// </exception>
-    public static string Coordinate(double valuePt)
+    internal static string Coordinate(double valuePt)
     {
         if (!double.IsFinite(valuePt))
         {

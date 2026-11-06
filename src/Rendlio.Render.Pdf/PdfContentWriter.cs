@@ -29,8 +29,17 @@ namespace Rendlio.Render.Pdf;
 /// to be identical across runs and platforms, so *some* layout has to be fixed, and this is the one
 /// a golden can be read by eye against §4's table. It is not a claim about what other producers do.
 /// </para>
+/// <para>
+/// <b>Internal, and it has to stay that way while the document layer is still to come.</b> The seam
+/// this assembly publishes is <see cref="IPdfEmitter"/> (FS-07 §1, ADR-001 "the engine targets the
+/// interface"); an operator-text builder is machinery behind it, exactly as the RFC 1951 pieces
+/// behind <see cref="IFlate"/> are, and the csproj's <c>InternalsVisibleTo</c> is what the tests
+/// reach it through. The PdfSharp document/xref layer lands <em>on top of</em> this type, so its
+/// shape will still move; public, that movement would be a breaking change on a shipped surface the
+/// moment FS-14's baseline arrives at M4.
+/// </para>
 /// </remarks>
-public sealed class PdfContentWriter
+internal sealed class PdfContentWriter
 {
     private readonly StringBuilder _text = new();
 
@@ -42,8 +51,14 @@ public sealed class PdfContentWriter
     /// Opens a page's content stream, writing the FS-07 §3 flip prefix as its first line.
     /// </summary>
     /// <param name="pageHeightPt">The page height in points — <c>H</c> in the prefix.</param>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="pageHeightPt"/> is not finite.</exception>
-    public PdfContentWriter(double pageHeightPt)
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="pageHeightPt"/> is not finite. The check is delegated: the height reaches the
+    /// stream as an operand like any other, so it is <see cref="PdfOperands.Coordinate"/> that
+    /// refuses it and the exception carries <c>ParamName</c> <c>valuePt</c> — that method's
+    /// parameter, not this one. Re-validating here would be a second copy of one rule, and the rule
+    /// belongs where every operand passes.
+    /// </exception>
+    internal PdfContentWriter(double pageHeightPt)
     {
         _pageHeightPt = pageHeightPt;
         Line(FlipPrefix(pageHeightPt));
@@ -73,18 +88,24 @@ public sealed class PdfContentWriter
     /// </remarks>
     /// <param name="pageHeightPt">The page height in points.</param>
     /// <returns>The prefix, without a line terminator.</returns>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="pageHeightPt"/> is not finite.</exception>
-    public static string FlipPrefix(double pageHeightPt) =>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="pageHeightPt"/> is not finite. The check is delegated: the height reaches the
+    /// stream as an operand like any other, so it is <see cref="PdfOperands.Coordinate"/> that
+    /// refuses it and the exception carries <c>ParamName</c> <c>valuePt</c> — that method's
+    /// parameter, not this one. Re-validating here would be a second copy of one rule, and the rule
+    /// belongs where every operand passes.
+    /// </exception>
+    internal static string FlipPrefix(double pageHeightPt) =>
         "1 0 0 -1 0 " + PdfOperands.Coordinate(pageHeightPt) + " cm";
 
     /// <summary>The page height this stream was opened with, in points.</summary>
-    public double PageHeightPt => _pageHeightPt;
+    internal double PageHeightPt => _pageHeightPt;
 
     /// <summary>How many <see cref="Save"/> calls are currently unmatched.</summary>
-    public int SaveDepth => _saveDepth;
+    internal int SaveDepth => _saveDepth;
 
     /// <summary>FS-07 §4 row <c>Save</c>: <c>q</c>.</summary>
-    public void Save()
+    internal void Save()
     {
         _saveDepth++;
         Line("q");
@@ -97,7 +118,7 @@ public sealed class PdfContentWriter
     /// unlike a clip at save depth 0, which is well-formed PDF and is <c>IrValidator</c>'s rule to
     /// enforce on the document (FS-08 §7) rather than this type's to re-check.
     /// </exception>
-    public void Restore()
+    internal void Restore()
     {
         if (_saveDepth == 0)
         {
@@ -119,7 +140,7 @@ public sealed class PdfContentWriter
     /// the path open and the clip unapplied.
     /// </remarks>
     /// <param name="rect">The clip rectangle in points, IR coordinates (FS-07 §3).</param>
-    public void ClipRect(IrRect rect) => Line(Rectangle(rect) + " re W n");
+    internal void ClipRect(IrRect rect) => Line(Rectangle(rect) + " re W n");
 
     /// <summary>FS-07 §4 row <c>FillRect</c>: <c>r g b rg</c> then <c>x y w h re f</c>.</summary>
     /// <remarks>
@@ -136,7 +157,7 @@ public sealed class PdfContentWriter
     /// alpha and painting the colour opaque would put a wrong-looking page in front of a fixture
     /// that passed.
     /// </exception>
-    public void FillRect(IrRect rect, uint rgba)
+    internal void FillRect(IrRect rect, uint rgba)
     {
         byte alpha = (byte)(rgba & 0xFFu);
         if (alpha != 0xFF)
@@ -159,7 +180,7 @@ public sealed class PdfContentWriter
     /// A <see cref="Save"/> is still unmatched. An unclosed <c>q</c> leaves the graphics state
     /// pushed at the end of the page — malformed, and invisible until a later page renders wrong.
     /// </exception>
-    public string ToStreamText()
+    internal string ToStreamText()
     {
         if (_saveDepth != 0)
         {
@@ -178,7 +199,7 @@ public sealed class PdfContentWriter
     /// </summary>
     /// <returns>The UTF-8 (hence ASCII) bytes of <see cref="ToStreamText"/>.</returns>
     /// <exception cref="InvalidOperationException">A <see cref="Save"/> is still unmatched.</exception>
-    public byte[] ToUtf8Bytes() => Encoding.UTF8.GetBytes(ToStreamText());
+    internal byte[] ToUtf8Bytes() => Encoding.UTF8.GetBytes(ToStreamText());
 
     /// <summary>The <c>r g b rg</c> paint-state sequence for one opaque colour (FS-07 §5).</summary>
     /// <param name="rgba">The colour, 0xRRGGBBAA.</param>

@@ -37,6 +37,12 @@ public class Fs07FlateContractTests
     {
         // The seam is the public surface; RFC 1951 is an implementation. A consumer that bound to
         // the encoder directly would make the swap FS-07 §8.4 keeps open a breaking change.
+        //
+        // Four names, and deliberately so: this is §8.4's own claim, and Assert.NotNull is what
+        // keeps it from going vacuous when one of them is renamed. It is not the assembly's
+        // public-surface census — a denylist cannot be, since it says nothing about a type nobody
+        // added to it. That census is
+        // Fs07EmitterContractTests.The_assembly_publishes_the_seam_and_nothing_behind_it.
         foreach (string name in new[] { "DeflateEncoder", "HuffmanCode", "DeflateBitWriter", "FlateSettings" })
         {
             Type? type = typeof(IFlate).Assembly.GetType($"Rendlio.Render.Pdf.{name}");

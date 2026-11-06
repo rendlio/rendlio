@@ -1,4 +1,5 @@
 using System.Globalization;
+using Rendlio.Ir;
 
 namespace Rendlio.Render.Pdf.Tests;
 
@@ -43,10 +44,34 @@ public sealed class PdfOperandsTests
     public void Coordinate_rounds_half_to_even_on_the_binary_value(double value, string expected) =>
         // FS-08 §6.1 rule 6's contract, and its subtlety: the operand is the binary64 value, not the
         // decimal a producer typed, so 1.00005 (which scales to 10000.500000000002) rounds up while
-        // 2.00005 (exactly 20000.5) is a true tie and goes to even. The same four values are pinned
-        // in tests/Rendlio.Ir.Tests/IrCanonicalJsonTests.cs, which is the point — the PDF operand and
-        // the canonical IR agree digit for digit, so a golden can be read straight off the input.
+        // 2.00005 (exactly 20000.5) is a true tie and goes to even. These rows say what the digits
+        // are; that they are also the canonical IR's digits is
+        // Coordinate_agrees_with_the_canonical_IR_writer_digit_for_digit's claim, and it is made
+        // against that writer rather than against a second copy of these literals.
         Assert.Equal(expected, PdfOperands.Coordinate(value));
+
+    [Theory]
+
+    // The four ties above, now as a comparison rather than a transcription.
+    [InlineData(2.00005)]
+    [InlineData(3.00005)]
+    [InlineData(0.00005)]
+    [InlineData(1.00005)]
+
+    // And the edges of the form: negative zero, the finest value the 1e-4 quantum admits, and the
+    // two magnitudes at which .NET's shortest-round-trip formatting reaches for an exponent.
+    [InlineData(-0.0)]
+    [InlineData(96.0625)]
+    [InlineData(1e-7)]
+    [InlineData(1e17)]
+    public void Coordinate_agrees_with_the_canonical_IR_writer_digit_for_digit(double valuePt) =>
+        // FS-07 OPEN-8's entire justification for the operand's provisional form is that it is the
+        // form the value already carries in a canonical IR document (FS-08 §6.1 rule 6), which is
+        // what lets the fixture README tell a reader the golden's numbers can be read straight off
+        // input.ir.json. Two implementations of one rule agreeing is a claim, so it is asserted
+        // against the canonical writer itself — pinning the same literals twice would let both
+        // copies drift together without a red.
+        Assert.Equal(CanonicalCoordinate(valuePt), PdfOperands.Coordinate(valuePt));
 
     [Fact]
     public void Coordinate_normalises_negative_zero()
@@ -141,6 +166,48 @@ public sealed class PdfOperandsTests
             Assert.Equal("0.2667", PdfOperands.ColorComponent(68));
             Assert.Equal("1.0000", PdfOperands.ColorComponent(255));
         });
+
+    /// <summary>
+    /// One value as the canonical IR serializer writes it: a one-op document through
+    /// <see cref="IrJson.Write(DocumentIr)"/>, with the coordinate read back out of the JSON text.
+    /// </summary>
+    /// <remarks>
+    /// Read out of the bytes rather than off a formatter, because there is no formatter to call:
+    /// <c>CanonicalJsonBuilder.FormatPt</c> is internal to <c>Rendlio.Ir</c> and stays that way (see
+    /// <see cref="PdfOperands.Coordinate"/>'s remarks on why it is not reached across the seam). The
+    /// bytes are also the better oracle — they are what a reader comparing a golden against
+    /// <c>input.ir.json</c> actually sees. Same shape as <see cref="SpecFixtures.GoldenOpTokens"/>:
+    /// scan the canonical lines, which the form fixes one key to a line, for the key.
+    /// </remarks>
+    /// <param name="valuePt">The value in points.</param>
+    /// <returns>The rectangle's <c>x</c>, as the canonical IR spells it.</returns>
+    private static string CanonicalCoordinate(double valuePt)
+    {
+        const string Key = "\"x\": ";
+
+        // A clipRect's rect, so the number under test is a coordinate in the FS-08 §3.1 sense rather
+        // than a page side; "x" is then the one occurrence of the key in the document.
+        var document = new DocumentIr(
+            IrJson.IrVersion,
+            new IrMeta("0.0.0", new string('0', 64), Deterministic: true, Title: null),
+            [],
+            [],
+            [new IrPage(216.0, 144.0, [new IrClipRectOp(new IrRect(valuePt, 0.0, 0.0, 0.0))])]);
+
+        foreach (string line in IrJson.Write(document).Split('\n'))
+        {
+            string trimmed = line.Trim();
+            if (trimmed.StartsWith(Key, StringComparison.Ordinal))
+            {
+                return trimmed[Key.Length..].TrimEnd(',');
+            }
+        }
+
+        throw new InvalidOperationException(
+            "The canonical IR of a one-clipRect document carried no \"x\" key, so this comparison is "
+            + "reading the wrong token: FS-08 §3.1's rect shape changed, or the canonical form no "
+            + "longer writes one key per line.");
+    }
 
     /// <summary>
     /// Runs a body under a current culture that formats numbers differently from the invariant one,
