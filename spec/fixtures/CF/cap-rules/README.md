@@ -122,6 +122,7 @@ README, the row and the code drift apart. Measured: making §8's status `unsuppo
 so does changing what FS-09 §4's ladder maps `warnings` to.
 
 That row is now filed for ruling as `docs/rfc/0003-cf-cap-status-fs04-vs-fs09.md` (RE-797), which
-recommends that §8's status become `unsupported` — under which this run would exit 2 and §8's
-sentence would be true end to end. Nothing is applied until the FS-09 owner rules, so the exit code
-this section states is still what this fixture claims and what the suite asserts.
+recommends that §8's status become `unsupported` — under which this run would exit 2, *reached*
+through FS-09 §4's ladder rather than stated by §8, whose exit clause that option deletes rather
+than argues with. Nothing is applied until the FS-09 owner rules, so the exit code this section
+states is still what this fixture claims and what the suite asserts.

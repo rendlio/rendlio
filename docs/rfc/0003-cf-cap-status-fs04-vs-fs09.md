@@ -120,13 +120,20 @@ which is a different row.*
 
 **The finding this RFC would not have without reading the code.** `skipped` carries no exit code of
 its own — the ladder never reads it, and `A_skipped_feature_alone_is_not_a_deviation` pins that a
-lone one is exit **0**. What lifts a capped run to exit 1 is **W2512, by itself**. The `skipped`
-occurrences — one per rule the breach took out, up to 65,536 of them on `CF/cap-rules` — contribute
-nothing to the verdict. So the clause "affected features reported status=skipped" has, as things
-stand, **no effect on the exit code at all**, and any resolution that changes a status without
-carrying a warning would change the exit code by accident. Whatever is ruled, that is the fact to
-rule on: Option A does not merely lower §8's stated exit from 2 to 1, it ratifies a report side
-whose entire feature half is invisible to the verdict.
+lone one is exit **0**. What lifts a capped run to exit 1 is **W2512, by itself**; the `skipped`
+side contributes nothing to the verdict. And that side is smaller than the cap sizes make it sound.
+`CfCaps.Trip` records one occurrence per rule the breach took out, but `ReportBuilder` accumulates
+by `(feature id, status)`, so occurrences of one rule type collapse into a **single** `features[]`
+entry carrying their count — which is the number the three fixtures measure: **1** on
+`CF/cap-rules`, whose 65,537 rules are one past the 65,536 cap, so the rules *inside* it record
+nothing at all; **1** on `CF/cap-stats-domain`; and **501** on `CF/cap-evaluations`, where the
+sheet's evaluation budget ran out and took every rule of the sheet with it. All three counts are
+asserted, by the per-fixture tests of `CapFixtureTests` rather than by this document.
+So the clause "affected features reported status=skipped" has, as things stand, **no effect on the
+exit code at all**, and any resolution that changes a status without carrying a warning would change
+the exit code by accident. Whatever is ruled, that is the fact to rule on: Option A does not merely
+lower §8's stated exit from 2 to 1, it ratifies a report side whose entire feature half is invisible
+to the verdict — one entry against the 65,536 rules the cap admitted.
 
 ### 2.3 Option A — strike §8's "exit code ≥ 2"; `skipped` and the ladder stand
 
@@ -203,13 +210,35 @@ converted", which is untrue of this engine.
 ### 2.5 Option C — FS-09 §4 gains a rung for `skipped`
 
 **Cost — the blast radius, enumerated.** `skipped` is recorded across the engine, all of it at
-exit 1 or below today: `F-PARSE-macros` (VBA, `DetectOnlyParts`), the other detect-only parts
-(connections, pivot caches, customXml, comments, external links), `MergedCellsReader`,
-`CachedValues`, `AlternateContent`, `PageSetupResolver`'s background image, `UnrenderedSheets`
-(a sheet the user's own `--sheets` selection excluded), `WorksheetReader`'s not-addressable rows,
-`DetectOnlyContent`'s phonetic branch. A rung for `skipped` moves every one of them, collapses
-`PARSE/detect-only-parts`, whose whole claim is "every status `skipped` with count ≥ 1 and exit 1",
-and contradicts `ReportStatusLadderTests.A_skipped_feature_alone_is_not_a_deviation` directly.
+exit 1 or below today, and every site outside `CfCaps` is here — the word "enumerated" is meant
+literally, because the cost of this option is the length of this list:
+
+| Where | Feature | What it records |
+| --- | --- | --- |
+| `DetectOnlyParts` | `F-PARSE-macros` | a VBA project, never executed |
+| `DetectOnlyParts` | `F-PARSE-external-links-detect`, `F-PARSE-external-links-refresh` | link parts present; refresh not a capability |
+| `DetectOnlyParts` | `F-LAY-comments-print` | comments detected, nothing printed |
+| `DetectOnlyParts` | `F-PARSE-pivot-refresh` | the ignored-part funnel — connections, pivot caches, customXml |
+| `DetectOnlyContent` | `F-PARSE-data-validation` | validation rules, FS-09 §3's own example of the word |
+| `DetectOnlyContent` | `F-PARSE-hyperlinks` | every hyperlink, in the model or not |
+| `DetectOnlyContent` | `F-PARSE-phonetic` | phonetic runs — the `skipped` arm; displayed goes `unsupported` |
+| `MergedCellsReader` | `F-PARSE-merged-cells` | a `mergeCell/@ref` naming no rectangle |
+| `CachedValues` (FS-11) | `F-REC-missing-cache` | a formula cell the file carries no cached value for |
+| `AlternateContent` | `F-PARSE-mc-compat` | an element with no understood `mc:Choice` and no `mc:Fallback` |
+| `PageSetupResolver` | `F-LAY-background` | the sheet background image, which FS-03 §10 states is never printed |
+| `UnrenderedSheets` ×2 | `F-LAY-chartsheet`, `F-PARSE-workbook` | a non-worksheet the user's own `--sheets` selection excluded (a *selected* one goes `unsupported`) |
+| `WorksheetReader` ×4 | `F-PARSE-worksheet` | rows, cells and ranges outside the addressable grid |
+| `ConditionalFormattingReader` | `F-PARSE-worksheet` | a CF `sqref` token outside the grid |
+| `CellValues` | `F-PARSE-cell-values` | a shared-string index out of range |
+| `WorkbookReader` | `F-PARSE-defined-names` | a non-print defined name (the print arm goes `unsupported`) |
+
+A rung for `skipped` moves every one of them, collapses `PARSE/detect-only-parts`, whose whole
+claim is "every status `skipped` with count ≥ 1 and exit 1", and contradicts
+`ReportStatusLadderTests.A_skipped_feature_alone_is_not_a_deviation` directly. And four of the rows
+are worth the owner's eye whichever way this goes — `MergedCellsReader`, `WorksheetReader`,
+`ConditionalFormattingReader` and `CellValues` record not content the engine declines by design but
+*markup the reader could not use*, which is the one place in this list where FS-09 §3's "not a
+fidelity gap" is arguable on the same grounds as §8's.
 
 **Cost — the definition.** FS-09 §3 defines `skipped` as "**not a fidelity gap**". A ladder rung for
 it would say a non-gap is a deviation, which is the definition run backwards. If capped CF rules
