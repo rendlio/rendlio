@@ -631,7 +631,9 @@ public sealed class WorksheetReaderTests
     [InlineData("""t="d"><v>01/01/2026</v>""", "01/01/2026", ParseWarnings.IsoDateOutOfRange)]
 
     // A @t outside ST_CellType — W2010 quoting the attribute value rather than the cell's, then
-    // the same literal-text reading §4.3's own failure branches use (OPEN-30 (d)).
+    // the same literal-text reading §4.3's own failure branches use (OPEN-30 (d)). The `quoted`
+    // argument is what makes this row the control for every other one: an attribute's token is a
+    // producer's, so it stays in the message where the cell's own value may not.
     [InlineData("""t="zzz"><v>7</v>""", "7", ParseWarnings.UnknownEnumValue, "zzz")]
     public void A_value_that_is_not_what_its_type_declares_is_kept_as_text_and_reported(
         string cell,
@@ -640,14 +642,30 @@ public sealed class WorksheetReaderTests
         string? quoted = null)
     {
         // FS-00 §3: no silent approximation. The characters the file carries are what renders, and
-        // the report says the cell was not read as the type it declared — one warning naming the
-        // value, one approximated occurrence. Exit 1, not 2: something was rendered.
+        // the report says the cell was not read as the type it declared — one warning, one
+        // approximated occurrence. Exit 1, not 2: something was rendered.
         WorksheetRunResult run = Run(
             string.Create(CultureInfo.InvariantCulture, $"""<sheetData><row r="1"><c r="A1" {cell}</c></row></sheetData>"""));
 
         CellText.Of(run.Only.Sheet.Rows.ShouldHaveSingleItem().Cells.ShouldHaveSingleItem())
             .ShouldBe([expected]);
-        run.Warning(code).Message.ShouldContain(quoted ?? expected);
+
+        ReportWarning warning = run.Warning(code);
+        if (quoted is null)
+        {
+            // The value is the cell's own, so the message states the rule and the location states
+            // the cell — FS-09 §5 keeps cell contents out of the report and FS-01 §Warning codes
+            // gives these templates no hole to carry one in. Asserted per row rather than once on
+            // the template, because a template with no hole still leaks if a call site puts the
+            // value in the *location* or the detail.
+            warning.Message.ShouldNotContain(expected);
+            warning.Location.ShouldNotBeNull().Ref.ShouldBe("A1");
+        }
+        else
+        {
+            warning.Message.ShouldContain(quoted);
+        }
+
         run.ExitCode.ShouldBe(1);
     }
 
@@ -700,12 +718,16 @@ public sealed class WorksheetReaderTests
         run.Only.Sheet.Rows.ShouldHaveSingleItem().Cells.ShouldHaveSingleItem()
             .Value.ShouldBe(new CellValue.Boolean(false));
 
-        // One warning, naming both the value and the place it was read — the same shape every
-        // other out-of-set value in the parser reports with.
+        // One warning, naming the subject and the place it was read — but not the value. W2010's
+        // hole is an attribute's token at every other call site and would be a *cell's* content
+        // here, which FS-09 §5 forbids, so this site passes the marker and lets the `{attr}` hole
+        // and the location carry the diagnosis (FS-01 §Warning codes, OPEN-30 (a)).
         run.Count(ParseWarnings.UnknownEnumValue).ShouldBe(1);
         ReportWarning warning = run.Warning(ParseWarnings.UnknownEnumValue);
-        warning.Message.ShouldContain(raw);
+        warning.Message.ShouldNotContain(raw);
+        warning.Message.ShouldContain(ParseWarnings.WithheldValue);
         warning.Message.ShouldContain("""c/v (@t="b")""");
+        warning.Location.ShouldNotBeNull().Ref.ShouldBe("A1");
 
         run.Feature(Features.F_PARSE_CellValues, FeatureStatus.Approximated)
             .Locations.Select(static location => location.Ref).ShouldContain("A1");
@@ -713,6 +735,68 @@ public sealed class WorksheetReaderTests
         // Approximated, not unsupported: something rendered, so exit stays at 1 like every other
         // §4.3 failure branch.
         run.ExitCode.ShouldBe(1);
+    }
+
+    [Fact]
+    public void No_part_of_the_report_carries_a_cells_own_text()
+    {
+        // FS-09 §5: a diagnose report "must not include cell contents — detail strings and
+        // message templates are static text + counts + locations only". One sentinel is driven
+        // through every §4.3 branch that holds the cell's own characters at the moment it reports
+        // (the five FS-01 §Warning codes names), and the *sealed* report is read back — so a call
+        // site that reaches for the value again fails here whatever it puts it in, not only if it
+        // puts it in a template hole.
+        //
+        // WorksheetRun seals in ReportMode.Diagnose, which is the mode the rule is written for and
+        // the one FS-16 §3.4's privacy job runs.
+        const string Sentinel = "salary-411982-Q3";
+
+        WorksheetRunResult run = Run(string.Create(
+            CultureInfo.InvariantCulture,
+            $"""<sheetData><row r="1"><c r="A1"><v>{Sentinel}</v></c><c r="B1" t="s"><v>{Sentinel}</v></c><c r="C1" t="b"><v>{Sentinel}</v></c><c r="D1" t="e"><v>{Sentinel}</v></c><c r="E1" t="d"><v>{Sentinel}</v></c></row></sheetData>"""));
+
+        // Not vacuous: each branch really fired once, so the sweep below has all five to sweep. A
+        // sentinel that stopped reaching one of them — by parsing as a number, say — would
+        // otherwise make this test quietly weaker rather than red.
+        foreach (string code in (string[])
+        [
+            ParseWarnings.UnparseableNumericValue,
+            ParseWarnings.SharedStringIndexOutOfRange,
+            ParseWarnings.UnknownEnumValue,
+            ParseWarnings.UnknownErrorLiteral,
+            ParseWarnings.IsoDateOutOfRange,
+        ])
+        {
+            run.Count(code).ShouldBe(1, customMessage: code);
+        }
+
+        // Every warning and every occurrence, not just the five messages: a detail or a location
+        // would hand the same characters to the same reader. Case-insensitively, because a leak
+        // that arrived through a fold would still be the workbook's data — and *ordinally*, so the
+        // comparison does not read ICU, which differs between this box and the Linux runner
+        // (DEVELOPMENT §6 row 3).
+        foreach (ReportWarning warning in run.Warnings)
+        {
+            Leaks(warning.Message).ShouldBeFalse(warning.Code);
+            Leaks(warning.Location?.Ref).ShouldBeFalse(warning.Code);
+        }
+
+        foreach (FeatureEntry entry in run.Features)
+        {
+            Leaks(entry.Detail).ShouldBeFalse(entry.Id);
+            foreach (ReportLocation location in entry.Locations)
+            {
+                Leaks(location.Ref).ShouldBeFalse(entry.Id);
+            }
+        }
+
+        // And the characters did reach the *model*, which is where §4.3 puts them — A1 renders as
+        // the literal text the file carries. Without this the test would pass just as well on an
+        // engine that dropped the value instead of declining to publish it.
+        CellText.Of(run.Only.Sheet.Rows.ShouldHaveSingleItem().Cells[0]).ShouldBe([Sentinel]);
+
+        static bool Leaks(string? published) =>
+            published?.Contains(Sentinel, StringComparison.OrdinalIgnoreCase) ?? false;
     }
 
     [Theory]
@@ -744,6 +828,8 @@ public sealed class WorksheetReaderTests
         // FS-02 §13 renders" — OPEN-30 (e), settled. The warning quoted the literal before this
         // member existed; what the member adds is that the characters leave the parse on the
         // *value*, where a formatter can reach them, rather than only on a diagnostics channel.
+        // That is now the only place they leave it: FS-09 §5 keeps them out of the report, so the
+        // carrier is what makes the loss recoverable at all rather than a convenience.
         WorksheetRunResult run = Run(
             string.Create(
                 CultureInfo.InvariantCulture,

@@ -17,6 +17,15 @@ namespace Rendlio.Ooxml;
 /// spelling: FS-01 writes named holes (<c>{part}</c>, <c>{detail}</c>) and
 /// <see cref="WarningMessageTable.Format"/> is <see cref="string.Format(IFormatProvider, string, object?[])"/>,
 /// so they become positional in FS order.</para>
+/// <para><b>No template here takes the text of a cell's <c>v</c> or <c>is</c> element</b> (FS-01
+/// §Warning codes). FS-09 §5 forbids a diagnose report from carrying cell contents, and one code
+/// path builds the report in both modes, so <see cref="SharedStringIndexOutOfRange"/>,
+/// <see cref="UnknownErrorLiteral"/>, <see cref="UnparseableNumericValue"/> and
+/// <see cref="IsoDateOutOfRange"/> are written with no value hole at all — the loss is the
+/// sentence and FS-09 §6's location is the cell. Attribute values are a producer's tokens rather
+/// than a user's data and stay quotable, which is why <see cref="UnknownEnumValue"/> keeps its
+/// hole; the one call site that would put cell text in it passes
+/// <see cref="WithheldValue"/> instead.</para>
 /// </remarks>
 public static class ParseWarnings
 {
@@ -171,6 +180,22 @@ public static class ParseWarnings
     /// </summary>
     public const string PhoneticDisplayedDetail = ", displayed but not rendered";
 
+    /// <summary>
+    /// What <see cref="UnknownEnumValue"/>'s value hole carries when the value outside its
+    /// declared set is a <em>cell's</em> text rather than an attribute's (FS-01 OPEN-30 (a): a
+    /// <c>t="b"</c> cell whose <c>v</c> is outside <c>{0,1}</c>).
+    /// </summary>
+    /// <remarks>
+    /// The code still fires — a value outside the declared set is a deviation FS-00 §3 R2 wants
+    /// recorded at the decision point — but its first hole would be the cell's own content, which
+    /// FS-09 §5 forbids. The template is not changed to suit that one site: its other call sites
+    /// quote style, colour and fill <em>attributes</em>, which are markup. So the marker goes in
+    /// the hole and the <c>{attr}</c> hole plus FS-09 §6's location carry the diagnosis. Chosen to
+    /// be unmistakable rather than plausible: no <c>ST_</c> enumeration spells a token in
+    /// parentheses, so this can never be read back as a value the file carried.
+    /// </remarks>
+    public const string WithheldValue = "(withheld)";
+
     /// <summary>The FS-01 warning-code table, verbatim (FS-01 "Warning codes").</summary>
     public static WarningMessageTable Messages { get; } = WarningMessageTable.Create(
     [
@@ -188,12 +213,12 @@ public static class ParseWarnings
         new(CommentsPresent, "Comments/notes present; not printed (cellComments=none)."),
         new(DataValidationSkipped, "{0} data-validation rules skipped."),
         new(CellOutsideSheetLimits, "Cell reference {0} outside sheet limits; cell skipped."),
-        new(SharedStringIndexOutOfRange, "Shared-string index {0} out of range; blank used."),
-        new(UnknownErrorLiteral, "Unknown error literal '{0}' rendered as text."),
-        new(UnparseableNumericValue, "Unparseable numeric value '{0}' rendered as text."),
+        new(SharedStringIndexOutOfRange, "Shared-string index out of range; blank used."),
+        new(UnknownErrorLiteral, "Unknown error literal rendered as text."),
+        new(UnparseableNumericValue, "Unparseable numeric value rendered as text."),
         new(OverlappingMergedRange, "Overlapping merged range {0} dropped."),
         new(EmbeddedObjectNotRendered, "Embedded object '{0}' not rendered."),
-        new(IsoDateOutOfRange, "ISO date '{0}' outside date-system range; rendered as text."),
+        new(IsoDateOutOfRange, "ISO date outside date-system range; rendered as text."),
         new(
             DefinedNameNotReferenceUnion,
             "Defined name '{0}' is not a literal reference union; ignored for print."),

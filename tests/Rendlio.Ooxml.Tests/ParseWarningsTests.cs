@@ -43,12 +43,12 @@ public sealed partial class ParseWarningsTests
         ("W1013", "Comments/notes present; not printed (cellComments=none)."),
         ("W1015", "{0} data-validation rules skipped."),
         ("W1016", "Cell reference {0} outside sheet limits; cell skipped."),
-        ("W1017", "Shared-string index {0} out of range; blank used."),
-        ("W1018", "Unknown error literal '{0}' rendered as text."),
-        ("W1019", "Unparseable numeric value '{0}' rendered as text."),
+        ("W1017", "Shared-string index out of range; blank used."),
+        ("W1018", "Unknown error literal rendered as text."),
+        ("W1019", "Unparseable numeric value rendered as text."),
         ("W1020", "Overlapping merged range {0} dropped."),
         ("W1021", "Embedded object '{0}' not rendered."),
-        ("W1022", "ISO date '{0}' outside date-system range; rendered as text."),
+        ("W1022", "ISO date outside date-system range; rendered as text."),
         ("W1023", "Defined name '{0}' is not a literal reference union; ignored for print."),
         ("W1024", "Sheet '{0}' ({1}) not rendered."),
         ("W1025", "Phonetic guide text present{0}."),
@@ -235,13 +235,17 @@ public sealed partial class ParseWarningsTests
         // FS-01 §7: no locale reads. The table formats through the invariant culture, so a
         // warning reads the same on every host — asserted here rather than assumed because this
         // test project deliberately runs with globalization enabled.
+        //
+        // W2005 rather than W1017, which carried this assertion until W1017 lost its value hole:
+        // the property under test needs a template whose argument is a *number*, since a de-DE
+        // leak shows up as the decimal comma and nowhere else.
         var german = new CultureInfo("de-DE");
         CultureInfo previous = CultureInfo.CurrentCulture;
         try
         {
             CultureInfo.CurrentCulture = german;
-            ParseWarnings.Messages.Format(ParseWarnings.SharedStringIndexOutOfRange, [1234.5])
-                .ShouldBe("Shared-string index 1234.5 out of range; blank used.");
+            ParseWarnings.Messages.Format(ParseWarnings.IndexedColourOutOfPalette, [1234.5])
+                .ShouldBe("Indexed colour 1234.5 out of palette; default used.");
         }
         finally
         {
@@ -284,6 +288,37 @@ public sealed partial class ParseWarningsTests
             ParseWarnings.PhoneticGuidePresent,
             [ParseWarnings.PhoneticDisplayedDetail])
             .ShouldBe("Phonetic guide text present, displayed but not rendered.");
+    }
+
+    [Fact]
+    public void No_template_that_reports_a_cell_value_has_a_hole_to_put_it_in()
+    {
+        // FS-01 §Warning codes: no message argument is ever the text of a cell's `v` or `is`
+        // element, because FS-09 §5 forbids the report from carrying cell contents and one code
+        // path builds that report in both modes. These four fire only from §4.3's failure
+        // branches, where the value in hand *is* the cell's — so the guarantee asserted here is
+        // structural rather than behavioural: a future call site cannot leak through a template
+        // that has nowhere to put it. The behavioural half is in WorksheetReaderTests, which
+        // drives sentinels through the reader and reads the sealed report back.
+        foreach (string code in (string[])
+        [
+            ParseWarnings.SharedStringIndexOutOfRange,
+            ParseWarnings.UnknownErrorLiteral,
+            ParseWarnings.UnparseableNumericValue,
+            ParseWarnings.IsoDateOutOfRange,
+        ])
+        {
+            Arity(code).ShouldBe(0, customMessage: code);
+        }
+
+        // The other half of the rule, asserted so that "drop every hole in the table" cannot pass
+        // as this fix. W2010 keeps its value hole: the rest of its call sites quote style, colour
+        // and fill *attributes*, which are a producer's tokens rather than a user's data. Its one
+        // cell-content site (FS-01 OPEN-30 (a)) passes the marker instead of the cell's text.
+        Arity(ParseWarnings.UnknownEnumValue).ShouldBe(2);
+        ParseWarnings.Messages
+            .Format(ParseWarnings.UnknownEnumValue, [ParseWarnings.WithheldValue, """c/v (@t="b")"""])
+            .ShouldBe("""Unknown enum value '(withheld)' on c/v (@t="b"); default used.""");
     }
 
     [GeneratedRegex(@"\{([^}]*)\}", RegexOptions.CultureInvariant)]

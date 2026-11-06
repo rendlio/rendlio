@@ -25,8 +25,14 @@ public sealed class CellTypesFixtureTests
         WorksheetRunResult run = Run();
 
         Cell(run, "B1").Value.ShouldBe(CellValue.Blank.Instance);
-        run.Warning(ParseWarnings.SharedStringIndexOutOfRange)
-            .Message.ShouldContain(ValueFixtures.OutOfRangeIndex);
+
+        // The message names the loss and not the cell's `v` text (FS-09 §5, FS-01 §Warning
+        // codes). B1's index parses, but OPEN-30 (c) routes an unparseable one to this same code,
+        // so the template cannot quote either without publishing the second.
+        ReportWarning warning = run.Warning(ParseWarnings.SharedStringIndexOutOfRange);
+        warning.Message.ShouldBe("Shared-string index out of range; blank used.");
+        warning.Message.ShouldNotContain(ValueFixtures.OutOfRangeIndex);
+        warning.Location.ShouldNotBeNull().Ref.ShouldBe("B1");
 
         // Status skipped, not unsupported: the string is missing from the input rather than
         // beyond the engine, so it never pushes the exit code past 1 (FS-11 §2.2's distinction,
@@ -78,8 +84,14 @@ public sealed class CellTypesFixtureTests
         WorksheetRunResult run = Run();
 
         CellText.Of(Cell(run, "I1")).ShouldBe([ValueFixtures.UnparseableNumber]);
-        run.Warning(ParseWarnings.UnparseableNumericValue)
-            .Message.ShouldContain(ValueFixtures.UnparseableNumber);
+
+        // The characters render — they are on the model, asserted a line above — and the report
+        // does not carry them (FS-09 §5, FS-01 §Warning codes). The location is the actionable
+        // half, and it is what a reader entitled to the workbook opens.
+        ReportWarning warning = run.Warning(ParseWarnings.UnparseableNumericValue);
+        warning.Message.ShouldBe("Unparseable numeric value rendered as text.");
+        warning.Message.ShouldNotContain(ValueFixtures.UnparseableNumber);
+        warning.Location.ShouldNotBeNull().Ref.ShouldBe("I1");
     }
 
     [Fact]
@@ -106,7 +118,13 @@ public sealed class CellTypesFixtureTests
         WorksheetRunResult run = Run();
 
         CellText.Of(Cell(run, "K1")).ShouldBe([ValueFixtures.IsoDateBeforeEpoch]);
-        run.Warning(ParseWarnings.IsoDateOutOfRange).Message.ShouldContain(ValueFixtures.IsoDateBeforeEpoch);
+
+        // A date is cell content like any other value, so the report names the rule and the cell
+        // rather than the string (FS-09 §5, FS-01 §Warning codes).
+        ReportWarning warning = run.Warning(ParseWarnings.IsoDateOutOfRange);
+        warning.Message.ShouldBe("ISO date outside date-system range; rendered as text.");
+        warning.Message.ShouldNotContain(ValueFixtures.IsoDateBeforeEpoch);
+        warning.Location.ShouldNotBeNull().Ref.ShouldBe("K1");
         run.Feature(Features.F_PARSE_DateSystems, FeatureStatus.Approximated)
             .Locations.Select(static location => location.Ref).ShouldContain("K1");
     }
@@ -175,7 +193,13 @@ public sealed class CellTypesFixtureTests
         Cell(run, Reference(ValueFixtures.ErrorLiterals.Count + 1, 2))
             .Value.ShouldBe(
                 new CellValue.Error(CellError.Unknown, ValueFixtures.UnknownErrorLiteral));
-        run.Warning(ParseWarnings.UnknownErrorLiteral).Message.ShouldContain(ValueFixtures.UnknownErrorLiteral);
+        // And the warning does *not* carry it. That is the point of OPEN-30 (e)'s carrier read
+        // together with FS-09 §5: the literal reaches FS-02 §13 on the value, where it renders,
+        // and leaves the compat report — which a diagnose run publishes without rendering
+        // anything — with the rule and the location only (FS-01 §Warning codes).
+        ReportWarning warning = run.Warning(ParseWarnings.UnknownErrorLiteral);
+        warning.Message.ShouldBe("Unknown error literal rendered as text.");
+        warning.Message.ShouldNotContain(ValueFixtures.UnknownErrorLiteral);
 
         // And the status the row now states: approximated, because nothing measures what Excel
         // would display for a literal it refuses to load (§4.3's `e` row, OPEN-30 (e)).
