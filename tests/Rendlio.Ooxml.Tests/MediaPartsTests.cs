@@ -183,6 +183,44 @@ public sealed class MediaPartsTests
     }
 
     [Fact]
+    public void A_chart_sourced_image_is_left_to_FS_05()
+    {
+        // The second arm of the source filter, and the one a reader would assume is theoretical: a
+        // chart's picture fill. It is not theoretical. PartRole.Chart is PartReadMode.Recorded and
+        // OpcPartGraph.Walk skips only Detected and Unknown, so a chart part's own .rels ARE read
+        // and its media does arrive as a PartRole.Image node whose Source is the chart.
+        //
+        // FS-05 owns everything reached from a chart part, so reporting it here would put two
+        // sentences about one object in the report — F-IMG-transcode beside the F-CHT-* entry the
+        // charts front will raise for the same picture fill — and take a chart-only workbook to
+        // exit 2 by way of the images module. Exactly the double-report
+        // A_worksheet_sourced_image_is_left_to_FS_03 exists to prevent, one module over.
+        //
+        // Declared image/bmp, so a silence here is the filter's doing and not the pass-through arm's.
+        byte[] container = TestPackage.WithAnchoredMedia(
+            "xl/media/chartfill.bmp",
+            "image/bmp",
+            anchor: TestPackage.MediaAnchor.Chart);
+
+        WorksheetRunResult result = Run(container);
+
+        result.Warnings.ShouldBeEmpty();
+        result.Features.ShouldNotContain(static entry =>
+            entry.Id == Features.F_IMG_Transcode || entry.Id == Features.F_IMG_Metafile);
+        result.ExitCode.ShouldBe(0);
+
+        // The non-vacuity leg, and the half that makes the silence mean something: the media part
+        // really reaches the graph, and it really arrives sourced from the chart rather than from
+        // the drawing. Without this the test would pass just as well against a package whose chart
+        // relationship resolved to nothing.
+        GraphPart image = Graph(container).OfRole(PartRole.Image).ShouldHaveSingleItem();
+
+        image.Target.ShouldBe("xl/media/chartfill.bmp");
+        image.Source.ShouldBe("xl/charts/chart1.xml");
+        image.ReadMode.ShouldBe(PartReadMode.Recorded);
+    }
+
+    [Fact]
     public void One_media_part_two_drawings_embed_is_one_picture()
     {
         // Keyed by part name, not by relationship: two drawings sharing a logo is one picture

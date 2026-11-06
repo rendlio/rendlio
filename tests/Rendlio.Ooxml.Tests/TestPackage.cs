@@ -258,9 +258,30 @@ internal static class TestPackage
         ]);
     }
 
+    /// <summary>The part that declares the <c>image</c> relationship in <see cref="WithAnchoredMedia"/>.</summary>
+    /// <remarks>
+    /// FS-01 §2.1 reaches <c>xl/media/*</c> through a drawing, which is the only source
+    /// <see cref="MediaParts"/> reports for. The other two are the arms its filter drops, and each
+    /// belongs to a different FS module — so each needs a package to be dropped *from*.
+    /// </remarks>
+    internal enum MediaAnchor
+    {
+        /// <summary>Sheet → drawing → media: §2.1's own path, and the reported one.</summary>
+        Drawing,
+
+        /// <summary>
+        /// Sheet → drawing → chart → media: a chart's picture fill. FS-05's, with the rest of the
+        /// chart. The chart part is <see cref="PartReadMode.Recorded"/> and
+        /// <see cref="OpcPartGraph"/>'s walk follows everything that is not <c>Detected</c> or
+        /// <c>Unknown</c>, so its <c>.rels</c> really are read and the media part really does reach
+        /// the graph — which is what makes the silence worth asserting.
+        /// </summary>
+        Chart,
+    }
+
     /// <summary>
-    /// One worksheet, one drawing, and one media part the drawing embeds — FS-01 §2.1's path from a
-    /// sheet to <c>xl/media/*</c>, which is the only source <see cref="MediaParts"/> reports for.
+    /// One worksheet, one drawing, and one media part reached from it — directly, which is FS-01
+    /// §2.1's path from a sheet to <c>xl/media/*</c>, or through a chart part, which is FS-05's.
     /// </summary>
     /// <param name="mediaPart">The media part's name, inside <c>xl/</c>.</param>
     /// <param name="contentType">
@@ -269,9 +290,10 @@ internal static class TestPackage
     /// </param>
     /// <param name="withMedia">
     /// Whether the container actually holds the media part. <see langword="false"/> leaves the
-    /// drawing's <c>image</c> relationship dangling, which is in-contract input: a dangling
-    /// <c>r:embed</c> makes neither Excel nor the parse complain.
+    /// <c>image</c> relationship dangling, which is in-contract input: a dangling <c>r:embed</c>
+    /// makes neither Excel nor the parse complain.
     /// </param>
+    /// <param name="anchor">Which part declares the <c>image</c> relationship.</param>
     /// <returns>The container bytes.</returns>
     /// <remarks>
     /// The media part's content is caller-irrelevant text, not image bytes: §2.1's detection reads
@@ -281,11 +303,24 @@ internal static class TestPackage
     internal static byte[] WithAnchoredMedia(
         string mediaPart,
         string? contentType,
-        bool withMedia = true)
+        bool withMedia = true,
+        MediaAnchor anchor = MediaAnchor.Drawing)
     {
         (string PartName, string Type)[] overrides = contentType is null
             ? [("/xl/workbook.xml", WorkbookType)]
             : [("/xl/workbook.xml", WorkbookType), ("/" + mediaPart, contentType)];
+
+        // The `image` relationship is declared by whichever part the anchor names, and its target is
+        // resolved relative to that part — so both the source name and the "../" hop change together.
+        var embed = Rel.Office("rId1", "image", "../" + mediaPart["xl/".Length..]);
+
+        (string Name, string Content)[] chart = anchor == MediaAnchor.Chart
+            ?
+            [
+                ("xl/charts/chart1.xml", "<chartSpace/>"),
+                ("xl/charts/_rels/chart1.xml.rels", Rels(embed)),
+            ]
+            : [];
 
         return Of(
         [
@@ -300,7 +335,10 @@ internal static class TestPackage
             ("xl/drawings/drawing1.xml", "<wsDr/>"),
             (
                 "xl/drawings/_rels/drawing1.xml.rels",
-                Rels(Rel.Office("rId1", "image", "../" + mediaPart["xl/".Length..]))),
+                Rels(anchor == MediaAnchor.Chart
+                    ? Rel.Office("rId1", "chart", "../charts/chart1.xml")
+                    : embed)),
+            .. chart,
             .. withMedia
                 ? [(mediaPart, "not-an-image")]
                 : Array.Empty<(string, string)>(),
