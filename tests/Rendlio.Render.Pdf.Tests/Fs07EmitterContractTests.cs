@@ -51,6 +51,25 @@ public class Fs07EmitterContractTests
     ];
 
     /// <summary>
+    /// Every type this assembly publishes: the seam, the shapes the seam names, the driver that
+    /// plays an IR document into one, and the two types FS-07 §8.4 states as the Flate seam.
+    /// Everything else in here — the operator writer, the number formatter, the RFC 1951 pieces —
+    /// is machinery behind them and is <see langword="internal"/>, which is what keeps ADR-001's
+    /// swap a swap rather than a rewrite of whatever a consumer bound to.
+    /// </summary>
+    private static readonly string[] PublishedTypes =
+    [
+        nameof(IFlate),
+        nameof(IPdfEmitter),
+        nameof(IrPlayback),
+        nameof(PdfDocMeta),
+        nameof(PdfFontPayload),
+        nameof(PdfProfile),
+        nameof(PdfWarnings),
+        nameof(PinnedFlate),
+    ];
+
+    /// <summary>
     /// The projects an emitter may never reach: each is at or above stage 5, or drags one that is.
     /// <c>Rendlio.Text</c> is the one that would actually be convenient — it owns the font subsets
     /// <c>EmbedFont</c> takes — and it is the reason <see cref="PdfFontPayload"/> exists.
@@ -75,6 +94,26 @@ public class Fs07EmitterContractTests
         Assert.True(typeof(IPdfEmitter).IsInterface);
         Assert.True(typeof(IPdfEmitter).IsPublic);
         Assert.Contains(typeof(IDisposable), typeof(IPdfEmitter).GetInterfaces());
+    }
+
+    [Fact]
+    public void The_assembly_publishes_the_seam_and_nothing_behind_it()
+    {
+        // An allowlist of what is public, not a denylist of what must not be: a denylist only ever
+        // fails for the machinery someone thought to name in it, which is how an operator-text
+        // writer and a number formatter came to be public beside Fs07FlateContractTests' four RFC
+        // 1951 names without anything going red. This census fails for the *next* machinery type
+        // instead of the one after it — and a type added here is a decision to publish it, which at
+        // M4 is FS-14's baseline and a breaking change to move.
+        string[] exported =
+        [
+            .. typeof(IPdfEmitter).Assembly
+                .GetExportedTypes()
+                .Select(static type => type.Name)
+                .OrderBy(static name => name, StringComparer.Ordinal),
+        ];
+
+        Assert.Equal(PublishedTypes.OrderBy(static name => name, StringComparer.Ordinal), exported);
     }
 
     [Fact]

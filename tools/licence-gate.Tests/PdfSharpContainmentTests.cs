@@ -39,10 +39,6 @@ public sealed class PdfSharpContainmentTests
     /// <summary>The one project ADR-001 lets take the reference.</summary>
     private const string ContainedProject = "src/Rendlio.Render.Pdf";
 
-    /// <summary>Directories that hold no tracked source — the same set <see cref="RepoScanner"/> skips.</summary>
-    private static readonly string[] SkippedDirectories =
-        ["bin", "obj", ".git", ".vs", "artifacts", "node_modules"];
-
     [Fact]
     public void Only_the_contained_project_may_reference_the_package()
     {
@@ -136,6 +132,30 @@ public sealed class PdfSharpContainmentTests
             .ShouldContain(ContainedProject, "the source walk stopped reaching the contained project");
     }
 
+    [Theory]
+
+    // Every spelling that opens the namespace. The last three are the ones a pair of StartsWith
+    // calls misses, and an alias is the shape a rule like this actually gets worked around by.
+    [InlineData("using PdfSharp;", true)]
+    [InlineData("using PdfSharp.Pdf;", true)]
+    [InlineData("global using PdfSharp.Drawing;", true)]
+    [InlineData("using static PdfSharp.Pdf.PdfDocument;", true)]
+    [InlineData("using Doc = PdfSharp.Pdf.PdfDocument;", true)]
+    [InlineData("using var document = PdfSharp.Pdf.PdfReader.Open(path);", true)]
+
+    // And what must stay out. The prose rows are load bearing: ADR-001, FS-07 §2 and several doc
+    // comments name the library deliberately, and a scan that read commentary would report the
+    // documentation of the rule as a breach of it.
+    [InlineData("using Rendlio.Ir;", false)]
+    [InlineData("using PdfSharpen.Tools;", false)]
+    [InlineData("/// PdfSharp supplies object/xref/serialisation infrastructure (FS-07 §2).", false)]
+    [InlineData("// using PdfSharp.Pdf;", false)]
+    public void The_scan_reads_a_using_in_every_form_and_no_prose(string line, bool opensIt) =>
+        NamesPdfSharpAfterUsing(line).ShouldBe(
+            opensIt,
+            $"the containment scan reads '{line}' the wrong way, and the file walk above can only "
+            + "report what this decides");
+
     /// <summary>
     /// Whether a repo-relative directory is the contained project or lives inside it.
     /// </summary>
@@ -168,15 +188,69 @@ public sealed class PdfSharpContainmentTests
     private static bool OpensPdfSharpNamespace(string sourceFile) => File
         .ReadLines(sourceFile)
         .Select(line => line.Trim())
-        .Any(line =>
-            line.StartsWith("using " + RootNamespace, StringComparison.Ordinal)
-            || line.StartsWith("global using " + RootNamespace, StringComparison.Ordinal));
+        .Any(NamesPdfSharpAfterUsing);
 
-    /// <summary>Every tracked <c>*.csproj</c>, build output excluded.</summary>
+    /// <summary>Whether one trimmed line is a <c>using</c> that names a PdfSharp namespace.</summary>
+    /// <remarks>
+    /// <para>
+    /// Four spellings reach the same types and all four begin the line with <c>using</c>: the plain
+    /// <c>using PdfSharp.Pdf;</c>, its <c>global</c> form, <c>using static PdfSharp.Pdf.X;</c> and
+    /// the alias <c>using X = PdfSharp.Pdf.PdfDocument;</c>. The last two are why this is not a
+    /// pair of <c>StartsWith</c> calls — an alias hides the namespace behind its own name, which is
+    /// precisely the shape a containment rule gets worked around by. A <c>using var</c> declaration
+    /// whose initializer names the namespace matches too, and should: that file names the type.
+    /// </para>
+    /// <para>
+    /// <b>What is out of scope:</b> a fully-qualified <c>PdfSharp.Pdf.PdfDocument</c> written inline
+    /// with no directive at all. It is legal C# and finding it needs a parse rather than a line
+    /// scan; this is a line scan, so this test is the directive half of the type rule and not the
+    /// whole of it. The reference check above is what covers the ordinary route to one.
+    /// </para>
+    /// </remarks>
+    /// <param name="line">The trimmed line.</param>
+    /// <returns>Whether it names the namespace.</returns>
+    private static bool NamesPdfSharpAfterUsing(string line)
+    {
+        ReadOnlySpan<char> rest = line.AsSpan();
+        if (rest.StartsWith("global ", StringComparison.Ordinal))
+        {
+            rest = rest["global ".Length..];
+        }
+
+        if (!rest.StartsWith("using ", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        rest = rest["using ".Length..].TrimStart();
+        if (rest.StartsWith("static ", StringComparison.Ordinal))
+        {
+            rest = rest["static ".Length..].TrimStart();
+        }
+
+        int equals = rest.IndexOf('=');
+        if (equals >= 0)
+        {
+            rest = rest[(equals + 1)..].TrimStart();
+        }
+
+        if (!rest.StartsWith(RootNamespace, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        // The boundary is the point: a future unrelated `PdfSharpen` would otherwise inherit a rule
+        // written for this library, and a rule that fires on the wrong thing is one people learn to
+        // suppress.
+        char next = rest.Length > RootNamespace.Length ? rest[RootNamespace.Length] : ';';
+        return next is '.' or ';';
+    }
+
+    /// <summary>Every <c>*.csproj</c> in the working tree, build output excluded.</summary>
     /// <returns>Absolute paths.</returns>
     private static List<string> ProjectFiles() => Walk(RepoRoot.Path, "*.csproj");
 
-    /// <summary>Every tracked <c>*.cs</c>, build output excluded.</summary>
+    /// <summary>Every <c>*.cs</c> in the working tree, build output excluded.</summary>
     /// <returns>Absolute paths.</returns>
     private static List<string> SourceFiles() => Walk(RepoRoot.Path, "*.cs");
 
@@ -192,7 +266,10 @@ public sealed class PdfSharpContainmentTests
         var found = new List<string>(Directory.EnumerateFiles(directory, pattern));
         foreach (string child in Directory.EnumerateDirectories(directory))
         {
-            if (!SkippedDirectories.Contains(Path.GetFileName(child), StringComparer.OrdinalIgnoreCase))
+            // RepoScanner's own set, not a copy of it: its doc comment says it is shared "so the two
+            // walks cannot come to disagree about what is part of the repo", and a containment scan
+            // that skipped a directory the gate reads would be a third opinion on the same question.
+            if (!RepoScanner.SkippedDirectories.Contains(Path.GetFileName(child), StringComparer.OrdinalIgnoreCase))
             {
                 found.AddRange(Walk(child, pattern));
             }
