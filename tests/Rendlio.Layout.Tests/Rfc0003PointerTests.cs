@@ -3,14 +3,16 @@ using System.Text.RegularExpressions;
 namespace Rendlio.Layout.Tests;
 
 /// <summary>
-/// The assertions <c>docs/rfc/0003-cf-cap-status-fs04-vs-fs09.md</c> §5 says it does not have.
+/// What holds the four pointers <c>docs/rfc/0003-cf-cap-status-fs04-vs-fs09.md</c> §5 was filed
+/// with nothing holding.
 /// </summary>
 /// <remarks>
 /// <para>That section files four bookkeeping pointers at this RFC — FS-04's cap row, the
 /// <c>CF/cap-rules</c> README's exit-code section, and the <c>&lt;remarks&gt;</c> of
-/// <see cref="CfCaps"/>'s trip site and of <see cref="CapFixtureTests"/> — and says in terms:
-/// "four bookkeeping edits, <b>no assertion among them</b>". That is the gap this class closes,
-/// and the reason it is worth closing is that the pointers are the whole mechanism. Nothing in the
+/// <see cref="CfCaps"/>'s trip site and of <see cref="CapFixtureTests"/> — and as first written
+/// said in terms: "four bookkeeping edits, no assertion among them". That is the gap this class
+/// closes; §5 and §2.2 have since been corrected to name it, and §2.7 to say what a ruling does to
+/// it. The reason it was worth closing is that the pointers are the whole mechanism. Nothing in the
 /// tree behaves differently for this RFC existing; its entire value is that the day
 /// <see cref="CapFixtureTests.A_capped_run_gets_the_verdict_FS_09s_ladder_gives_it(string)"/>
 /// reddens, the reader who lands in one of those four places is told where the ruling was priced.
@@ -26,11 +28,21 @@ namespace Rendlio.Layout.Tests;
 /// the same idea one directory over.</para>
 /// <para>Every number and every letter is read out of the thing that prints it rather than spelled
 /// out here — the arrangement <see cref="Fs04FixtureWiringTests"/> uses throughout, and for its
-/// reason: a complete rename or renumber passes, and only a half-finished one reddens. This class
-/// therefore pins no position on FS-04 Open 29. It is indifferent to which of the three options is
-/// ruled; what it refuses is a tree where the ruling's own paperwork has quietly stopped resolving.
-/// The verdict theory over in <see cref="CapFixtureTests"/> is the tripwire for the ruling itself
-/// and this is not a second one.</para>
+/// reason: a complete rename or renumber passes, and only a half-finished one reddens. What the
+/// first three theories below refuse is a tree where the ruling's own paperwork has quietly stopped
+/// resolving, and they refuse it identically under Option A, Option B and Option C: none of the
+/// three renumbers §2.7's list or moves a file, so all any of them asks of the ruling is that it
+/// re-point the four pointers rather than drop them with the paragraphs around them.</para>
+/// <para><b>The fourth is not neutral, and the RFC's own edit list now says so.</b>
+/// <see cref="The_convention_the_recommendation_rests_on_still_counts_what_it_says"/> asserts that
+/// the two files §2.6 names hold the whole of the front's <c>unsupported</c> sites and that this
+/// front's one <c>skipped</c> site is <see cref="CfCaps"/>'s. Option B — the option §2.6
+/// recommends — moves that site by its edit (d), so the theory reddens on the ruling itself, before
+/// it has read a byte of the document, and no rewording of §2.6 clears it. It is still not a second
+/// tripwire beside <see cref="CapFixtureTests"/>'s verdict theory: it is a census whose question
+/// the ruling answers, §2.6's twelve-against-one turning from a live count into a record of the
+/// tree as it stood at filing. §2.7 carries it as edit <b>(f)</b> to be retired in the ruling's own
+/// commit, and names Option A and Option C as leaving this class alone.</para>
 /// </remarks>
 public sealed partial class Rfc0003PointerTests
 {
@@ -147,8 +159,11 @@ public sealed partial class Rfc0003PointerTests
         // ruling would then be taken on a stale measurement.
         //
         // Both sides are read out of the tree: the counts off the sources, the words off the RFC.
-        // So the census reddens when the code and the document disagree, and not when the count
-        // legitimately moves and the sentence moves with it.
+        // So a thirteenth site lands green if the sentence moves with it — but only while the site
+        // is in one of the two files §2.6 names, because what is pinned is not the ratio, it is the
+        // word "every". A site in a third file falsifies that wherever the document's cardinals end
+        // up. Option B's edit (d) is exactly such a site, which is why this theory is not neutral on
+        // the ruling and why §2.7 carries it as edit (f) — the class remarks have the rest.
         string[] front =
         [
             .. Directory
@@ -261,13 +276,28 @@ public sealed partial class Rfc0003PointerTests
 
     /// <summary>
     /// A document with its line wrapping collapsed. Every containment assertion above runs over
-    /// this: the RFC and both <c>&lt;remarks&gt;</c> are hard-wrapped prose, so an unwrapped search
-    /// for a phrase reports absence whenever the phrase happens to straddle a line break — a green
+    /// this: the RFC and both <c>&lt;remarks&gt;</c> are hard-wrapped prose, so a search of the raw
+    /// text reports absence whenever the phrase it wants happens to straddle a line break — a green
     /// that turns red on a re-flow, and a red that says nothing about the thing being pinned.
     /// </summary>
     /// <param name="document">The text.</param>
-    /// <returns>The text with each run of whitespace collapsed to one space.</returns>
-    private static string Unwrapped(string document) => Whitespace().Replace(document, " ");
+    /// <returns>
+    /// The text with each line's <c>///</c> opener dropped and each run of whitespace collapsed to
+    /// one space.
+    /// </returns>
+    /// <remarks>
+    /// <para>Dropping the opener is the half that earns this its place. Two of the four pointers
+    /// are XML documentation, and there the line break arrives carrying a <c>///</c> that a
+    /// whitespace collapse leaves sitting inside the phrase — so without this, un-wrapping does
+    /// nothing for exactly the two files a ruling rewrites, which is where a re-flow is likeliest.
+    /// The phrases that need it are <c>edit (d)</c> and <c>edit (e)</c>, which live in that prose
+    /// and contain a space to break at.</para>
+    /// <para>What is recovered is a phrase broken at a space; a token split mid-word is not, by
+    /// this or by any other collapse, and is not claimed. It is also not reachable for the phrases
+    /// above: the RFC's path is one token with no space in it, so no wrap can separate it.</para>
+    /// </remarks>
+    private static string Unwrapped(string document) =>
+        Whitespace().Replace(DocCommentOpener().Replace(document, " "), " ");
 
     /// <summary>One <c>(x) `path` — …</c> bullet of §2.7's edit list, at the start of a line.</summary>
     [GeneratedRegex(@"^\((?<letter>[a-z])\) `(?<path>[^`]+)`", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
@@ -276,4 +306,11 @@ public sealed partial class Rfc0003PointerTests
     /// <summary>A run of whitespace, which in a hard-wrapped document may be a line break.</summary>
     [GeneratedRegex(@"\s+", RegexOptions.CultureInvariant)]
     private static partial Regex Whitespace();
+
+    /// <summary>
+    /// The <c>///</c> that opens a documentation line, and nothing else — anchored, so a
+    /// <c>///</c> occurring anywhere but at the head of a line survives.
+    /// </summary>
+    [GeneratedRegex(@"^[ \t]*///", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
+    private static partial Regex DocCommentOpener();
 }

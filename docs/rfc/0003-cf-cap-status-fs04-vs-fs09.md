@@ -110,6 +110,7 @@ exit is measured rather than argued:
 | `spec/fixtures/CF/cap-rules/README.md` | expected outcome `status: skipped`; the only one of the three carrying a `## Exit code — FS-04 Open 29` section, which states the conflict and the number this run returns |
 | `spec/fixtures/CF/cap-stats-domain/README.md`, `CF/cap-evaluations/README.md` | expected outcome `status: skipped`; neither states an exit code |
 | `tests/Rendlio.Layout.Tests/Fs04FixtureWiringTests` — `FS_04s_open_decision_for_section_8s_cadences_and_the_FS_09_conflict_records_them`, `The_cap_rows_number_is_the_one_every_document_citing_it_prints` | the row exists, names `CfCaps.Trip`, says `skipped`, cites FS-09 §4 and all three fixtures; and every document citing the row prints the same number |
+| `tests/Rendlio.Layout.Tests/Rfc0003PointerTests` | §5's four pointers, which had no assertion among them when this was filed: this document exists at the path all four print, no second RFC has taken its number, both `<remarks>` claim the §2.7 letter the list actually gives them, and §2.6's twelve-against-one still counts what the front holds. Every number and letter read out of the file that prints it. §2.7(f) says what the ruling does to it |
 
 *The backticked symbol on each row is the durable half of the citation; nothing here is addressed by
 line number, and the row above that pins the open row is addressed by the marker its own text
@@ -337,8 +338,26 @@ that reasons from "§8 says 'affected features reported status=skipped'" rewritt
 theory; `CfCapTests` where it names the cadence. The verdict theory is the day-of gate: it was
 written to fail on exactly this change and is the assertion that proves the ruling landed.
 
-All of (a)–(e) belong in **one commit**, because between any two of them the tree states two
+(f) `tests/Rendlio.Layout.Tests/Rfc0003PointerTests` — its census theory,
+`The_convention_the_recommendation_rests_on_still_counts_what_it_says`, is **retired in this same
+commit**. It asserts that the two files §2.6 names hold the whole of the front's `unsupported`
+sites and that `CfCaps` holds the one `skipped` site, and edit (d) falsifies both — before that
+theory has read a byte of this document, so no rewording of §2.6 clears it. That is not a defect in
+the theory. §2.6's twelve-against-one is an argument about the tree as it stood when this was
+filed; once (d) lands it is a record of that tree rather than a live count, and the question the
+census exists to ask has been answered by the ruling. The class's other three theories are
+**re-pointed, not deleted**: they hold under every option, and what they ask of (b)–(e) is that
+this document's key survives each rewrite rather than being dropped with the paragraph around it.
+
+All of (a)–(f) belong in **one commit**, because between any two of them the tree states two
 different answers.
+
+**Under Option A and under Option C, `Rfc0003PointerTests` needs no edit**, and that is why it
+appears in the Option B list alone. Neither option moves a status site — §2.5's sweep is explicitly
+"every site outside `CfCaps`" — so the census still counts what §2.6 says; neither renumbers §2.7's
+list, so both `<remarks>` still claim the letter they are given. Both do have to keep this
+document's key in the pointers they rewrite, exactly as Option B does, and under all three options
+that is the thing the class is there to enforce.
 
 ---
 
@@ -382,7 +401,7 @@ One answer. The edits are already written.
 
 | Ask | Answer needed | If ruled, who applies what |
 | --- | --- | --- |
-| **FS-04 Open 29(c)** | Option A, Option B or Option C | A: §2.7(a)–(c), documents only, in one change. B: §2.7(a)–(e) in one commit — three documents, three READMEs, `CfCaps`, two test classes. C: an engine change to `ReportStatusLadder` plus a sweep of every `skipped` site in §2.5, and RFC-0001 OPEN-A ruled with it |
+| **FS-04 Open 29(c)** | Option A, Option B or Option C | A: §2.7(a)–(c), documents only, in one change. B: §2.7(a)–(f) in one commit — FS-04 §8 and its Open 29 row, the three fixture READMEs, `CfCaps`, and three test classes (`CapFixtureTests`, `CfCapTests`, `Rfc0003PointerTests`). C: an engine change to `ReportStatusLadder` plus a sweep of every `skipped` site in §2.5, and RFC-0001 OPEN-A ruled with it |
 
 Until it lands, the engine, the three fixtures and every assertion stay exactly as they are. That is
 not indecision: FS-04 Open 29 records the documented fallback (§8's report side verbatim, the exit
@@ -392,9 +411,21 @@ the tree fails rather than drifts.
 
 ## 5. Filing note — the pointers in this change
 
-Four bookkeeping edits, no assertion among them: this RFC's key beside FS-04 Open 29's discovery
-task, in `spec/fixtures/CF/cap-rules/README.md`'s exit-code section, and in the `<remarks>` of
-`CfCaps.Trip` and of `CapFixtureTests` — the two places a reader lands when the tripwire reds. The
-row's own number is left byte-identical in every one of them, because two assertions in
-`Fs04FixtureWiringTests` read it out of those documents and compare them to each other, and because
-§2.7 proposes replacement text for that row and for that README section.
+Four bookkeeping edits, none of which is itself an assertion: this RFC's key beside FS-04 Open 29's
+discovery task, in `spec/fixtures/CF/cap-rules/README.md`'s exit-code section, and in the
+`<remarks>` of `CfCaps.Trip` and of `CapFixtureTests` — the two places a reader lands when the
+tripwire reds. The row's own number is left byte-identical in every one of them, because two
+assertions in `Fs04FixtureWiringTests` read it out of those documents and compare them to each
+other, and because §2.7 proposes replacement text for that row and for that README section.
+
+**As first filed those four had nothing holding them, and now they do.** They are the whole
+mechanism — nothing in the tree behaves differently for this document existing, and its entire
+value is that the day the verdict theory reddens, the reader who lands in one of the four is told
+where the ruling was priced. A pointer that has rotted sends them nowhere at exactly the moment it
+is load-bearing, and the rot has a known shape here: an RFC's number is picked by appending "the
+next number" to `docs/rfc`, the identical procedure that moved FS-04's cap row 26 → 28 → 29. Two of
+the four pointers are C# comments and a third is a fixture README, so none of them is reached by
+the assertions that guard that row's *number*. `tests/Rendlio.Layout.Tests/Rfc0003PointerTests`
+closes that gap — §2.2's last row says what it holds, and it is **deleted or re-pointed in the same
+change as the ruling**, in the shape RFC-0002 §5 set for its own pin class. §2.7(f) writes out
+which of the two, per option: retired under Option B, untouched under A and C.
