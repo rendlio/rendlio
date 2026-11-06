@@ -185,18 +185,23 @@ public sealed partial class Rfc0003PointerTests
     }
 
     /// <summary>
-    /// The lines of a source file that are not XML documentation. A census of a status token has to
-    /// drop them or it counts the prose about a call site as a second call site — and both `.cs`
+    /// The lines of a source file that are not comments. A census of a status token has to drop
+    /// them or it counts the prose about a call site as a second call site — and both `.cs`
     /// pointers this class exists for are XML documentation naming the very tokens counted here.
     /// </summary>
     /// <param name="source">The file's text.</param>
     /// <param name="token">The token to count lines of.</param>
     /// <returns>The number of code lines containing it.</returns>
+    /// <remarks>
+    /// A line whose first non-space characters are <c>//</c> is a comment whichever of the two
+    /// forms it is, and never a call site; a trailing comment on a real statement is left alone,
+    /// because that line does carry the call.
+    /// </remarks>
     private static int CodeSites(string source, string token) =>
         source
             .Split('\n')
             .Count(line =>
-                !line.TrimStart().StartsWith("///", StringComparison.Ordinal)
+                !line.TrimStart().StartsWith("//", StringComparison.Ordinal)
                 && line.Contains(token, StringComparison.Ordinal));
 
     /// <summary>
