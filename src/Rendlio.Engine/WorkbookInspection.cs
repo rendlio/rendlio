@@ -118,6 +118,11 @@ public static class WorkbookInspection
             // fact about the package, and a workbook that fails later still contained them.
             DetectOnlyParts.Report(graph, report);
 
+            // §2.1's xl/media/* row, for the same reason: an anchored picture nothing draws is a
+            // fact about the package, and the report owes it a sentence whether or not the sheets
+            // parse.
+            MediaParts.Report(graph, report);
+
             WorkbookParts read = WorkbookReader.ReadWithParts(package, graph, governor, report);
             workbookPart = graph.Workbook?.Part?.Name ?? WorkbookPartFallback;
 

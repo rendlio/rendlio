@@ -155,16 +155,31 @@ public sealed class ContentTypeMap
             return declared;
         }
 
-        // The extension is the last dot in the last *segment*. Searching the whole name reads
-        // "xl/v1.2/sheet" as having the extension "2/sheet": the lookup misses and returns null
-        // anyway, but for the wrong reason.
+        string extension = ExtensionOf(partName);
+
+        return extension.Length > 0 && _defaults.TryGetValue(extension, out string? byExtension)
+            ? byExtension
+            : null;
+    }
+
+    /// <summary>
+    /// A part name's extension, without the dot: the text after the last dot in the last
+    /// <em>segment</em>, or the empty string when the name has none.
+    /// </summary>
+    /// <param name="partName">The part name, as the container walk spells it.</param>
+    /// <returns>The extension, or the empty string.</returns>
+    /// <remarks>
+    /// The last segment, not the whole name: searching the whole name reads
+    /// <c>xl/v1.2/sheet</c> as having the extension <c>2/sheet</c>. For <see cref="For"/> the
+    /// lookup would miss and return null anyway, but for the wrong reason — and
+    /// <see cref="MediaParts"/> reads the extension as a value rather than as a lookup key, where
+    /// the difference shows.
+    /// </remarks>
+    internal static string ExtensionOf(string partName)
+    {
         int slash = partName.LastIndexOf('/');
         int dot = partName.LastIndexOf('.');
-        if (dot <= slash || dot == partName.Length - 1)
-        {
-            return null;
-        }
 
-        return _defaults.TryGetValue(partName[(dot + 1)..], out string? byExtension) ? byExtension : null;
+        return dot <= slash || dot == partName.Length - 1 ? string.Empty : partName[(dot + 1)..];
     }
 }

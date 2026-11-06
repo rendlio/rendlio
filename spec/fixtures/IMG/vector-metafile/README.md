@@ -65,8 +65,10 @@ difference, and pinning it is the images module's business, not this package's.
 2. The sheet reaches `xl/drawings/drawing1.xml` and that part reaches both media parts, each
    `PartReadMode.Recorded` and each resolved through the drawing's own `r:embed` id.
 3. Each media part's declared content type is the one its extension promises.
-4. **Reading the package reports nothing at all — exit 0.**
-5. **No W4102 and no `F-IMG-metafile` occurrence.** See below.
+4. **W4102 (warn) twice and one `F-IMG-metafile` `unsupported` entry of count 2 — exit 2.** Each
+   warning names its own part and the codec `[Content_Types].xml` declared it with (`emf`, `wmf`),
+   and each occurrence's location carries the part name in `objectId`.
+5. **No W4101.** Its sentence claims a transcode, and no codec has run. See below.
 6. The committed EMF starts with `EMR_HEADER` (`iType` 1, `nSize` 88) and carries
    `ENHMETA_SIGNATURE` — `" EMF"` — at offset 40; the committed WMF starts with the placeable key.
    A leading record type is not on its own an EMF, which is why the signature is asserted
@@ -86,19 +88,23 @@ blob.
 
 ## Expectation at this milestone
 
-**Nothing detects a metafile yet, and this fixture is here first on purpose.** CONTRIBUTING.md's hard
-rules put fixtures before implementation, and `docs/FEATURE-REGISTRY-TOOLING.md` §6.3 dates this
-one: an OUT row needs a fixture from gate **G1**, because forever-out-of-scope content still has to
-be detected and reported.
-
-So what §2.1 owes and this package does **not** yet get is:
+**This fixture was written before its implementation and has now met it.** CONTRIBUTING.md's hard rules
+put fixtures before implementation, and `docs/FEATURE-REGISTRY-TOOLING.md` §6.3 dates this one: an
+OUT row needs a fixture from gate **G1**, because forever-out-of-scope content still has to be
+detected and reported. For several milestones assertions 4 and 5 pinned the *silence* — exit 0, no
+W4102, no occurrence — so that landing the stage had to red this package on purpose. It did, and
+what §2.1 owed is what the package now gets:
 
 - **W4102** (warn) per metafile — two of them, `Vector metafile '{name}' ({codec}) not rendered.`
-  The template is already registered and pinned by `ParseWarningsTests`; only the stage that raises
-  it is missing.
 - One `F-IMG-metafile` occurrence per metafile, status `unsupported`, which FS-01 §7 maps to
-  `unsupported-content` and **exit 2**. Today this package exits 0, which is the gap in one number.
+  `unsupported-content` and **exit 2**.
 
-Assertion 5 pins the silence, so landing that stage reds this fixture on purpose. When it does, this
-fixture becomes the exit-2 case for the IMG area — the counterpart of `PARSE/strict-namespace` for
-§2.3 — and `IMG/raster-transcode` stays at exit 0 beside it.
+`MediaParts` (`src/Rendlio.Ooxml/MediaParts.cs`) is the stage, and it reads the declared content
+type and the part-name extension only — **no metafile is opened**, here or anywhere, which is what
+makes an EMF a safe payload to commit. This package is now the exit-2 case for the IMG area, the
+counterpart of `PARSE/strict-namespace` for §2.3.
+
+**What is still owed is W4101 and the `rendered` reading.** §2.1's codec paragraph is written for
+M1S and none of it runs: nothing decodes a metafile (it never will — the row is OUT) and nothing
+transcodes a raster either, which is why `IMG/raster-transcode` sits at exit 2 beside this package
+rather than at exit 0. Assertion 5 pins W4101's absence, so the codec landing has to change it.

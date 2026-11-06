@@ -53,6 +53,8 @@ public sealed partial class Fs01StatusPolicyTests
         (Features.F_PARSE_StrictOoxml, [FeatureStatus.Unsupported], "§7 names the strict namespace"),
         (Features.F_PARSE_EmbeddedObjects, [FeatureStatus.Unsupported], "§7 names embedded objects"),
         (Features.F_PARSE_Tables, [FeatureStatus.Unsupported], "§7 names tables"),
+        (Features.F_IMG_Metafile, [FeatureStatus.Unsupported], "§7 names metafiles; §2.1: nothing is drawn in their anchor rectangle, and the registry row is OUT — the final reading rather than a milestone gap"),
+        (Features.F_IMG_Transcode, [FeatureStatus.Unsupported], "§2.1's M1 media table: an anchored picture the codec has not normalised is absent from the printed output, which is §7's second band. The row's `rendered` reading (W4101, a lossless re-encode) arrives with the M1S codec and replaces this one"),
 
         // ---- §7 band 3: rendered inexactly → approximated ----
         (Features.F_STY_FillsGradient, [FeatureStatus.Approximated], "§7 names the gradient midpoint"),

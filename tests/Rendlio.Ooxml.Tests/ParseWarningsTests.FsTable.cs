@@ -40,6 +40,8 @@ public sealed partial class ParseWarningsTests
         ParseWarnings.StrictNamespace,
         ParseWarnings.UnknownPart,
         ParseWarnings.AlternateContentSkipped,
+        ParseWarnings.MetafileNotRendered,
+        ParseWarnings.MediaNotRendered,
     };
 
     /// <summary>Every row of the FS's own table: code and message template, as the FS writes them.</summary>
@@ -204,6 +206,17 @@ public sealed partial class ParseWarningsTests
             ("xl/mystery.xml", "<any/>"))).Warning(code),
 
         ParseWarnings.AlternateContentSkipped => SkippedAlternateContent(),
+
+        // §2.1's two M1 media arms, one part each: the committed IMG fixtures carry two and three
+        // parts, and `Warning` wants exactly one. Which arm a declared format falls in is
+        // MediaPartsTests' subject; what is under test here is only the severity.
+        ParseWarnings.MetafileNotRendered =>
+            WorksheetRun.Build(TestPackage.WithAnchoredMedia("xl/media/image1.emf", "image/x-emf"))
+                .Warning(code),
+
+        ParseWarnings.MediaNotRendered =>
+            WorksheetRun.Build(TestPackage.WithAnchoredMedia("xl/media/image1.bmp", "image/bmp"))
+                .Warning(code),
 
         _ => throw new InvalidOperationException(
             $"'{code}' is in EmittedCodes with no drive: add one rather than dropping the row."),
