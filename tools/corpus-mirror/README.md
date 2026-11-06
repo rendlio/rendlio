@@ -36,6 +36,14 @@ nothing downstream would catch it. All three are now record fields, `addedDate` 
 `gap-batch-2.json` already keeps it, and the script takes no parameter that could override any of
 them.
 
+That error comes before the mirror does. The record is read whole — every entry, every field — before
+the first directory is created, so a record with a gap in it **stops** a rebuild rather than
+interrupting one: nothing is written, and there is no part-built tree to reason about under a root
+git cannot show you. It matters more than it sounds. Read entry by entry, a gap on the second of 328
+leaves the first one complete on disk, and a field first read while composing the sidecar leaves an
+entry directory holding a workbook and no `meta.yaml` — while the throw skips the closing
+`corpus: N of M entries written` line, so the run never says how far it got.
+
 ## 2. `flagging-probe.ps1` — what the compat report says about the stretch tags
 
 RUBRIC §8 has two requirements and this probe measures one of them.

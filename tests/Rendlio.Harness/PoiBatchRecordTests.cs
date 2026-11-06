@@ -147,6 +147,42 @@ public sealed class PoiBatchRecordTests
                 + "second copy in the script is the one that will be stale.");
     }
 
+    /// <summary>
+    /// The record is read whole before the mirror is touched, so a gap in it stops a rebuild
+    /// rather than interrupting one.
+    /// </summary>
+    /// <remarks>
+    /// <c>corpus/</c> is git-ignored (FS-13 §1.1), so a rebuild that throws partway leaves a
+    /// half-written tree nothing in git can show — and the throw also skips the closing
+    /// <c>"N of M entries written"</c> line, so the run's own account of how far it got is the one
+    /// output that never prints. Reading a field as its entry's turn came made that the normal
+    /// failure: with the gap on the second of two entries, the first was written complete, and a
+    /// field read during sidecar composition rather than before the copy left an entry directory
+    /// holding a workbook and no <c>meta.yaml</c> at all.
+    /// </remarks>
+    [Fact]
+    public void The_rebuild_reads_the_record_whole_before_it_touches_the_mirror()
+    {
+        string script = Read(Rebuild);
+
+        // The first thing that reaches the disk.
+        Match write = Regex.Match(script, @"New-Item|Copy-Item|Remove-Item|WriteAllBytes");
+        write.Success.ShouldBeTrue($"{Rebuild} writes nothing, so this census read nothing");
+
+        // Every read of the record goes through one of these two, so the last of them is the last
+        // moment the rebuild can discover that the record is short.
+        int lastRead = Math.Max(
+            script.LastIndexOf("$entry", StringComparison.Ordinal),
+            script.LastIndexOf("$document", StringComparison.Ordinal));
+        lastRead.ShouldBeGreaterThan(-1, $"{Rebuild} names neither $document nor $entry");
+
+        lastRead.ShouldBeLessThan(
+            write.Index,
+            $"{Rebuild} reads the record after it has begun writing. A record missing a field then "
+                + "interrupts a rebuild instead of stopping one, and what is already on disk is "
+                + "under a root git cannot show.");
+    }
+
     [Fact]
     public void Every_sidecar_field_the_fs_declares_is_stated_by_the_record_or_named_a_batch_constant()
     {
