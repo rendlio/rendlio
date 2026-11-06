@@ -120,3 +120,8 @@ module exempts its own code from this"), so FS-04 cannot raise its own exit. The
 today for all three cap fixtures — so settling the row reddens that test rather than letting this
 README, the row and the code drift apart. Measured: making §8's status `unsupported` fails it, and
 so does changing what FS-09 §4's ladder maps `warnings` to.
+
+That row is now filed for ruling as `docs/rfc/0003-cf-cap-status-fs04-vs-fs09.md` (RE-797), which
+recommends that §8's status become `unsupported` — under which this run would exit 2 and §8's
+sentence would be true end to end. Nothing is applied until the FS-09 owner rules, so the exit code
+this section states is still what this fixture claims and what the suite asserts.

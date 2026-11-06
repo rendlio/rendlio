@@ -26,6 +26,12 @@ namespace Rendlio.Layout.Tests;
 /// <see cref="A_capped_run_gets_the_verdict_FS_09s_ladder_gives_it(string)"/>, which reads the
 /// verdict off a swept report for all three fixtures — so the day the row is settled that test
 /// fails rather than this remark, the row and the three READMEs drifting apart in silence.</para>
+/// <para><b>If that test has just reddened, read
+/// <c>docs/rfc/0003-cf-cap-status-fs04-vs-fs09.md</c> before changing it.</b> That document
+/// (RE-797) puts the row's exit-code half in front of the FS-09 owner, prices all three
+/// resolutions and writes the day-of edit for each; this class is edit (e) of its §2.7. Which
+/// assertions below are supposed to move depends on which was ruled, and the test was written to
+/// fail under two of the three.</para>
 /// </remarks>
 public sealed class CapFixtureTests
 {
