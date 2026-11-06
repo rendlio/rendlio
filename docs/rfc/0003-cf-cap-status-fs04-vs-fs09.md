@@ -349,6 +349,12 @@ census exists to ask has been answered by the ruling. The class's other three th
 **re-pointed, not deleted**: they hold under every option, and what they ask of (b)–(e) is that
 this document's key survives each rewrite rather than being dropped with the paragraph around it.
 
+The theory does not leave alone: the paragraph of the class's `<remarks>` that explains why it is
+not neutral goes with it, along with the two status constants, `NumberWords` and `CodeSites`, which
+nothing else uses. The first of those is enforced rather than remembered — the paragraph `cref`s
+the theory by name, so deleting the method and leaving the prose is `error CS1574`, measured. The
+build says so; the edit list does not have to be trusted.
+
 All of (a)–(f) belong in **one commit**, because between any two of them the tree states two
 different answers.
 
