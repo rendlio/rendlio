@@ -12,8 +12,9 @@ from `src/`, and no gate depends on either.
 ## 1. `rebuild-poi-batch-1.ps1` — the Apache POI half
 
 `docs/internal/corpus-intake/poi-batch-1.json` records, for each of `PUB-0001`…`PUB-0328`, the
-source file name, its SHA-256, its byte length, its §1.4 size class, its `locale`, the canonical URL
-and its feature tags. Given the POI checkout at the commit that record pins, that is enough to write
+source file name, its SHA-256, its byte length, its §1.4 size class, its `locale`, the canonical URL,
+its feature tags, its `title` and its `notes`, and at batch level the one `addedDate` every sidecar
+of the batch carries. Given the POI checkout at the commit that record pins, that is enough to write
 the entries and their sidecars back.
 
 ```powershell
@@ -25,18 +26,31 @@ copied and is named in the output, and the script exits 1 if anything was missin
 `smoke` flag comes from `gap-batch-2.json`'s `smokeSet`, so the two halves of the mirror agree about
 the FS-13 §4.1 set.
 
-**Three** sidecar fields are **re-derived** rather than restored, because the record carries none of
-them: `title` (the source file name without its extension), `notes`, and `addedDate` (the
-`-AddedDate` parameter, defaulting to the value `poi-batch-1.md` records). No gate reads any of them
-— and `addedDate` is a parameter rather than a constant because `harness validate` checks only that
-it parses as a date, so a wrong one restamps 328 entries' provenance and still exits 0.
+**No sidecar field is re-derived.** Every value is a constant of the batch (`source.kind`, `licence`,
+`permissionRef`) or a field read out of the record, and a record missing one is an error rather than
+a guess. `title`, `notes` and `addedDate` were the three that were not: RE-668 rebuilt all 328
+entries with `title` taken off the source file name, `notes` composed in the script, and `addedDate`
+supplied as a parameter. `addedDate` is why it mattered — `harness validate` checks only that the
+value parses as a date, so a wrong one restamps 328 entries' provenance and still exits 0, and
+nothing downstream would catch it. All three are now record fields, `addedDate` at batch level where
+`gap-batch-2.json` already keeps it, and the script takes no parameter that could override any of
+them.
 
 ## 2. `flagging-probe.ps1` — what the compat report says about the stretch tags
 
-RUBRIC §8: for a corpus file *f*, every tag in *O(f)* — the tags whose milestone is beyond the
-release under test — must appear in the compat report with a status of `approximated`, `unsupported`
-or `skipped`, never `rendered` and never absent. This runs `rendlio sheets diagnose --report` over
-every entry with a non-M1 tag and reads the `features[]` it produced.
+RUBRIC §8 has two requirements and this probe measures one of them.
+
+**Measured** — §8's first sentence: for a corpus file *f*, every tag in *O(f)* — the tags whose
+milestone is beyond the release under test — must appear in the compat report with a status of
+`approximated`, `unsupported` or `skipped`, never `rendered` and never absent. This runs
+`rendlio sheets diagnose --report` over every entry with a non-M1 tag and reads the `features[]` it
+produced.
+
+**Not measured** — §8's second sentence: in the `ofl-only` profile every substituted font must
+additionally appear in `fonts.substitutions`. That needs a render, and `sheets convert` has no layout
+stage and no output stage in this build, so no run of this probe says anything about it either way.
+Nine of the honest-flagging population's workbooks default to Aptos precisely to exercise it.
+**Re-run the probe, over `convert`, once that command can produce a document.**
 
 ```powershell
 dotnet build src/Rendlio.Cli
@@ -48,9 +62,18 @@ blank signature rows and `spec/harness-config.yaml` records `rubric.signedDate: 
 number may exist. It exits 0 whatever it finds — the finding is the output, and the reading it gave
 on 2026-10-30 is `docs/internal/corpus-intake/gap-batch-2.md` §3.1.
 
-`sheets convert` is not available in this build, so a tag the engine only reaches in layout or in the
-writer cannot be observed at all and shows as `absent`. That is a statement about the build, not
-about the file; the batch summary separates the two.
+The same missing render is why an **absent** tag is two findings, and the report says which. An
+`absence` of `unreferenced` means no front references the id anywhere in `src/`, so nothing detects
+the construct and no stage of any build would report it — a gap against "no silent approximation".
+An `absence` of `unreported` means a front does reference it and `diagnose` did not reach that stage:
+`F-LAY-bw-draft` is the standing example, emitted `approximated` by `Rendlio.Layout`'s
+`PageSetupResolver`. The first is about the product, the second about this measurement, and reading
+them as one overstates the product's silence. Both still fail §8, which asks for the entry and does
+not care why it is missing.
+
+`docs/internal/corpus-intake/gap-batch-2-flagging.json` is the 2026-10-30 reading and is
+`schemaVersion` 1, which has neither the `absence` split nor the `measured`/`notMeasured` fields; a
+run today writes `schemaVersion` 2.
 
 ## 3. The synthetic half is not here
 

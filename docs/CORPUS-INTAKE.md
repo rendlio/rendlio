@@ -174,5 +174,6 @@ Remove-Item Env:\RENDLIO_WRITE_CORPUS
 ```
 
 Then `harness validate` and `harness intake` over the tree, which is where you would have started
-anyway. `tools/corpus-mirror/README.md` has the rest, including what the rebuild re-derives rather
-than restores.
+anyway. `tools/corpus-mirror/README.md` has the rest. The rebuild derives no sidecar field: every
+value is a constant of the batch or a field the record states, `addedDate` included, and a record
+missing one is an error rather than a guess.

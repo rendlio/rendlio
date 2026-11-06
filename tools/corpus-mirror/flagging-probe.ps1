@@ -5,20 +5,34 @@
 
 .DESCRIPTION
     RUBRIC §8: for a corpus file f, let O(f) be the tags in f's sidecar whose milestone is beyond the
-    release under test. f passes the honest-flagging test only if, for every t in O(f), the compat
-    report carries a `features[]` entry with `id = t`, a status in {approximated, unsupported,
-    skipped}, and `count >= 1`. This script measures the half of that a build with no layout stage
-    and no output stage can measure: it runs `rendlio sheets diagnose --report` over each file and
-    reads the `features[]` it produced.
+    release under test. The rule has TWO requirements and this script measures ONE of them.
+
+    MEASURED — §8's first sentence. f passes only if, for every t in O(f), the compat report carries
+    a `features[]` entry with `id = t`, a status in {approximated, unsupported, skipped}, and
+    `count >= 1`. This runs `rendlio sheets diagnose --report` over each file and reads the
+    `features[]` it produced.
+
+    NOT MEASURED — §8's second sentence: "in the `ofl-only` profile, every substituted font must
+    additionally appear in `fonts.substitutions`". That needs a render, and `sheets convert` has no
+    layout stage and no output stage in this build, so no run of this script says anything about it
+    either way. It is not a half that came out clean; it is a half nobody has looked at, and the
+    honest-flagging population was authored with nine workbooks defaulting to Aptos precisely to
+    exercise it. Re-run this probe, over `convert`, once that command can produce a document.
+
+    That same missing render is why an ABSENT tag is two different findings, and the report says
+    which. `absence: unreferenced` means no front references the id anywhere in `src/` — nothing
+    detects the construct, so no stage of any build would report it, and that is a gap against "no
+    silent approximation". `absence: unreported` means a front DOES reference it and `diagnose` did
+    not reach that front — `F-LAY-bw-draft` is the standing example, emitted `approximated` by
+    `Rendlio.Layout`'s `PageSetupResolver`, which is the layout stage `diagnose` does not run. The
+    first is a statement about the product; the second is a statement about this measurement, and
+    reading them as one finding overstates the product's silence. Both still fail §8, which asks for
+    the entry to be present and does not care why it is not.
 
     It is a MEASUREMENT, not a gate, and it is not scoring: `docs/RUBRIC.md` v1.0.0 §12 carries three
     blank signature rows and `spec/harness-config.yaml` records `rubric.signedDate: null`, so no
     fidelity number may exist. What this produces is the per-tag verdict table the honest-flagging
     population was authored to produce, and it exits 0 whatever it finds — the finding is the output.
-
-    `sheets convert` is not available in this build, so a tag the engine only reaches in layout or in
-    the writer cannot be observed here at all. Those show as `absent`; that is a statement about this
-    build, and the batch summary says so rather than reading it as a defect in the file.
 
 .PARAMETER Report
     Where to write the machine-readable verdict table. Defaults to
@@ -57,6 +71,30 @@ foreach ($line in Get-Content -LiteralPath (Join-Path $repoRoot 'spec/features.y
 }
 if ($milestones.Count -lt 100) { throw 'spec/features.yaml did not read.' }
 
+# Which ids any front references at all, for the absence split above. CONTRIBUTING.md makes the generated
+# `Features.*` constants the only route to a feature id in engine code, so the constant name is the
+# whole question — an id nothing names cannot be reported by any stage of any build.
+$constants = @{}
+$generated = Join-Path $repoRoot 'src/Rendlio.Report/Features.g.cs'
+foreach ($line in Get-Content -LiteralPath $generated) {
+    if ($line -match '^\s*public const string\s+(?<name>F_[A-Za-z0-9_]+)\s*=\s*"(?<id>F-[A-Za-z0-9-]+)"\s*;') {
+        $constants[$Matches['id']] = $Matches['name']
+    }
+}
+if ($constants.Count -lt 100) { throw 'src/Rendlio.Report/Features.g.cs did not read.' }
+
+$referenced = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
+$sources = Get-ChildItem -LiteralPath (Join-Path $repoRoot 'src') -Recurse -File -Filter '*.cs' |
+    Where-Object { $_.FullName -notmatch '[\\/](bin|obj)[\\/]' -and $_.FullName -ne $generated }
+foreach ($file in $sources) {
+    $text = Get-Content -LiteralPath $file.FullName -Raw
+    foreach ($match in [regex]::Matches($text, 'Features\.(?<name>F_[A-Za-z0-9_]+)')) {
+        [void] $referenced.Add($match.Groups['name'].Value)
+    }
+}
+# Positive control: a scan that matched nothing would call every absence a product gap.
+if ($referenced.Count -lt 20) { throw 'no Features.* reference was found under src/.' }
+
 $publicRoot = Join-Path $CorpusRoot 'public'
 $entries = Get-ChildItem -LiteralPath $publicRoot -Directory | Sort-Object Name
 $temp = Join-Path ([System.IO.Path]::GetTempPath()) ("rendlio-flagging-" + [guid]::NewGuid().ToString('N'))
@@ -65,6 +103,8 @@ New-Item -ItemType Directory -Force -Path $temp | Out-Null
 $rows = New-Object System.Collections.Generic.List[object]
 $filesWithStretch = 0
 $passing = 0
+$unreferenced = 0
+$unreported = 0
 
 try {
     foreach ($entry in $entries) {
@@ -102,7 +142,23 @@ try {
         $verdicts = New-Object System.Collections.Generic.List[object]
         foreach ($tag in ($stretch | Sort-Object)) {
             if (-not $reported.ContainsKey($tag)) {
-                $verdicts.Add([ordered]@{ featureId = $tag; milestone = $milestones[$tag]; status = 'absent'; count = 0; passes = $false })
+                $absence = if ($constants.ContainsKey($tag) -and $referenced.Contains($constants[$tag])) {
+                    $unreported++
+                    'unreported'
+                }
+                else {
+                    $unreferenced++
+                    'unreferenced'
+                }
+
+                $verdicts.Add([ordered]@{
+                    featureId = $tag
+                    milestone = $milestones[$tag]
+                    status    = 'absent'
+                    absence   = $absence
+                    count     = 0
+                    passes    = $false
+                })
                 $entryPasses = $false
                 continue
             }
@@ -111,7 +167,14 @@ try {
             $count = $reported[$tag].count
             $ok = ($status -in @('approximated', 'unsupported', 'skipped')) -and ($count -ge 1)
             if (-not $ok) { $entryPasses = $false }
-            $verdicts.Add([ordered]@{ featureId = $tag; milestone = $milestones[$tag]; status = $status; count = $count; passes = $ok })
+            $verdicts.Add([ordered]@{
+                featureId = $tag
+                milestone = $milestones[$tag]
+                status    = $status
+                absence   = $null
+                count     = $count
+                passes    = $ok
+            })
         }
 
         if ($entryPasses) { $passing++ }
@@ -123,13 +186,16 @@ finally {
 }
 
 $document = [ordered]@{
-    schemaVersion = 1
-    mode          = 'diagnose'
-    note          = 'RUBRIC section 8 measured through diagnose only; sheets convert is not available in this build.'
-    files         = $filesWithStretch
-    passing       = $passing
-    failing       = $filesWithStretch - $passing
-    rows          = $rows
+    schemaVersion      = 2
+    mode               = 'diagnose'
+    measured           = 'RUBRIC section 8, first sentence: every tag in O(f) present in features[] with status approximated, unsupported or skipped and count >= 1.'
+    notMeasured        = 'RUBRIC section 8, second sentence: in the ofl-only profile every substituted font must additionally appear in fonts.substitutions. That needs a render; sheets convert has no layout stage and no output stage in this build.'
+    files              = $filesWithStretch
+    passing            = $passing
+    failing            = $filesWithStretch - $passing
+    absentUnreferenced = $unreferenced
+    absentUnreported   = $unreported
+    rows               = $rows
 }
 
 $directory = Split-Path -Parent $Report
@@ -138,4 +204,6 @@ $json = ($document | ConvertTo-Json -Depth 8) -replace "`r`n", "`n"
 [System.IO.File]::WriteAllBytes($Report, (New-Object System.Text.UTF8Encoding($false)).GetBytes($json + "`n"))
 
 Write-Output "honest flagging (diagnose only): $passing of $filesWithStretch files with a non-M1 tag pass; report at $Report"
+Write-Output "absent tags: $unreferenced referenced by no front, $unreported referenced but on a stage diagnose does not run."
+Write-Output "not measured: section 8's ofl-only fonts.substitutions half, which needs a render."
 exit 0
