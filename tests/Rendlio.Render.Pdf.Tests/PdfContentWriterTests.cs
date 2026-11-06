@@ -1,3 +1,4 @@
+using System.Reflection;
 using Rendlio.Ir;
 
 namespace Rendlio.Render.Pdf.Tests;
@@ -9,6 +10,15 @@ namespace Rendlio.Render.Pdf.Tests;
 public sealed class PdfContentWriterTests
 {
     private const uint OpaqueBlue = 0x4472C4FFu;
+
+    /// <summary>
+    /// Everything the type itself declares, whatever its accessibility — the flags a census over an
+    /// <see langword="internal"/> type needs. <c>DeclaredOnly</c> keeps <see cref="object"/>'s four
+    /// inherited members out, so the count below is a count of this type's own surface.
+    /// </summary>
+    private const BindingFlags Declared =
+        BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static
+        | BindingFlags.DeclaredOnly;
 
     private static readonly IrRect Unit = new(1.0, 2.0, 3.0, 4.0);
 
@@ -209,12 +219,26 @@ public sealed class PdfContentWriterTests
         // makes the whole operator table provable by a golden with no PDF library in the graph, and
         // what leaves nothing here to swap at M4. Checked over the type's own signatures because a
         // `using` this file does not have is not something a test can see.
+        //
+        // NonPublic and the constructors are in the flags because the type is internal machinery
+        // behind the IPdfEmitter seam: BindingFlags.Public alone reaches none of its members and
+        // would walk object's four inherited ones, passing whatever this file came to say.
+        MethodBase[] members =
+        [
+            .. typeof(PdfContentWriter).GetMethods(Declared),
+            .. typeof(PdfContentWriter).GetConstructors(Declared),
+        ];
+
         Assert.All(
-            typeof(PdfContentWriter).GetMethods().SelectMany(TypesNamedBy),
+            members.SelectMany(TypesNamedBy),
             type => Assert.DoesNotContain(
                 "PdfSharp",
                 type.Assembly.GetName().Name ?? string.Empty,
                 StringComparison.OrdinalIgnoreCase));
+
+        // And the census has to have walked the type: four §4 rows, the prefix, the two outputs and
+        // the three private helpers are more than this.
+        Assert.True(members.Length >= 10, $"the census only found {members.Length} members");
     }
 
     /// <summary>The stream's lines, without the trailing empty one the final LF produces.</summary>
@@ -224,8 +248,12 @@ public sealed class PdfContentWriterTests
         stream.ToStreamText().Split('\n', StringSplitOptions.RemoveEmptyEntries);
 
     /// <summary>Every type one member's signature names.</summary>
-    /// <param name="method">The member.</param>
-    /// <returns>Its return type and parameter types.</returns>
-    private static IEnumerable<Type> TypesNamedBy(System.Reflection.MethodInfo method) =>
-        method.GetParameters().Select(parameter => parameter.ParameterType).Append(method.ReturnType);
+    /// <param name="member">The member — a method, or a constructor, which has no return type.</param>
+    /// <returns>Its parameter types, and its return type when it has one.</returns>
+    private static IEnumerable<Type> TypesNamedBy(MethodBase member)
+    {
+        IEnumerable<Type> parameters = member.GetParameters().Select(parameter => parameter.ParameterType);
+
+        return member is MethodInfo method ? parameters.Append(method.ReturnType) : parameters;
+    }
 }
