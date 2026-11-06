@@ -132,7 +132,7 @@ REG002: 'F-PNG-naming' (milestone M1) needs at least one fixture at gate G1 — 
 ```
 
 Two instruments agree: those rows, and a direct read of the `fixtures:` field in
-`spec/features.yaml` — the binding REG002 actually checks (`docs/FEATURE-REGISTRY-TOOLING.md` §6.5:
+`spec/features.yaml` — the binding REG002 actually checks (`docs/FEATURE-REGISTRY-TOOLING.md` §6.3:
 an entry satisfies REG002 when its `fixtures` list is non-empty, and only the yaml list counts) and
 the one that document's §9 tells an author to extend. Three of the 14 `F-PDF-*` entries carry a
 fixture, and two of the three borrow it from another area (`F-PDF-deterministic` →
@@ -156,9 +156,10 @@ wants to hand the work to is thinnest exactly where A2 leans on it hardest.
 `gen-features validate` step at `.github/workflows/build.yml:137` is silent about them. The verb that
 `gate.current` silences is `validate`; it is not `check`, which only compares the committed
 `Features.g.cs` against the yaml (GEN100/GEN101, `Program.cs:81-95`) and whose exit code has no
-relation to the gate file at all. What does run is `build.yml:142-145` — `validate --gate G1` under
+relation to the gate file at all. What does run is `build.yml:143-145` — `validate --gate G1` under
 `continue-on-error: true`, added expressly so that "REG002's output IS the M1 fixture-writing
-backlog" — so the 11 rows above are printed in every CI log today, non-blocking rather than unseen.
+backlog" (the step's own comment, `build.yml:139-140`) — so the 11 rows above are printed in every CI
+log today, non-blocking rather than unseen.
 Under any of the three shapes those 11 M1 ids are held by no oracle at either tier; flipping
 `gate.current` to `G1` is what turns a printed backlog into a red build.
 
@@ -200,9 +201,10 @@ remainder are discharged by §1.1's fixture requirement.
 - **Against.** It needs A1's stated basis too — something must decide which id goes to which tier —
   so A2 is A1 plus a destination, not an alternative to it. And §2.4's correction lands here: for 11
   ids the destination is currently empty.
-- **Cost.** A1's cost, plus a new key in the feature registry — `corpusSelectable` is rejected by
-  `tools/gen-features` today and enabling it is a four-file edit priced in §3.4's rider 1 — plus
-  authoring or explicitly deferring 11 fixtures.
+- **Cost.** A1's cost, plus a new modelled field in the feature registry — `corpusSelectable` is
+  rejected by `tools/gen-features` today, and accepting it, reading it, policing its value and
+  carrying it as far as `CoverageMatrix` is a nine-site edit across both tools, priced in §3.4's
+  rider 1 — plus authoring or explicitly deferring 11 fixtures.
 
 ### 3.3 Option A3 — keep the rule, record that the gate is advisory at M1
 
@@ -233,13 +235,45 @@ scope`, and any other key on an entry emits **GEN005** (`RegistryLoader.cs:131-1
 nulls the whole `Registry` (`RegistryLoader.cs:73`), which `Program.cs:61-66` turns into a non-zero
 exit *before* the verb switch — so a single unknown key fails `generate`, `check` and `validate`
 alike, and writing the field on 41 entries ahead of the schema would red both blocking gen-features
-steps at `.github/workflows/build.yml:136-137`. Enabling it touches four places: `AllowedFields`;
-`Message.Gen005`, which spells the allowed set into the message text; that message's expectation in
-`tools/gen-features.Tests/StructuralTests.cs`; and `docs/FEATURE-REGISTRY-TOOLING.md` — §2's
-entry-field table, its invariant **I2** ("no unknown keys (GEN005)") and §7's GEN005 row. What
-polices a per-entry field is GEN004/GEN005, **not** REG001: REG001 is the reference scan (§6.4),
-which checks that every `F-…` id *mentioned* in src/tests/docs/spec exists in the registry, and says
-nothing about a field's presence or value.
+steps at `.github/workflows/build.yml:136-137`.
+
+**And it takes the harness down with it, including the verb this RFC exists to fix.**
+`tests/Rendlio.Harness.Cli` project-references `gen-features` and reads the registry through the same
+loader — `FeatureRegistry.Load` calls `RegistryLoader.Load` and returns `Ids: null` on any finding
+(`FeatureRegistry.cs:52-59`), which `Program.cs:209-230` turns into `ExitInfrastructure` for the
+three verbs that route through it: **`harness validate`** (`:246`), **`harness intake`** (`:354`) and
+**`harness coverage`** (`:417`). A premature `corpusSelectable` therefore reds the
+`Validate corpus sidecars` step of `corpus-nightly.yml` (`:149-153`) as well — the workflow §4
+proposes to host the coverage step on — and makes `harness coverage` itself unrunnable. Six verbs
+across two tools and two workflows, not three verbs and one.
+
+**Tolerated is not read, and the obvious four places buy only tolerance.** Those four are
+`AllowedFields`; `Message.Gen005`, which spells the allowed set into the message text; that message's
+expectation in `tools/gen-features.Tests/StructuralTests.cs`; and
+`docs/FEATURE-REGISTRY-TOOLING.md` — §2's entry-field table, its invariant **I2** ("no unknown keys
+(GEN005)") and §7's GEN005 row. Between them they only stop GEN005 firing. Nothing then *parses* the
+key: `RegistryEntry`
+(`tools/gen-features/RegistryEntry.cs:4-12`) has no member for it, and `ReadEntry` builds
+`new RegistryEntry(id!, area!, title!, milestone!, fs!, fixtures, scope, line)`
+(`RegistryLoader.cs:197`), so an accepted-but-unmodelled key is read and dropped on the floor. The
+predicate §3.5 writes into §1.7 — "every entry not marked `corpusSelectable: false`" — would then be
+evaluated by nothing.
+
+**The precedent to price against is `scope`,** the one existing optional per-entry field with a
+default. It costs, beyond the four above: a `RegistryEntry` member; a read-with-default in `ReadEntry`
+(`RegistryLoader.cs:188`); and **a GEN code for the value** — `scope` has GEN014
+(`Message.cs:62-63`), which rejects anything outside its vocabulary. Without that last one nothing
+would police the value at all: **GEN005 polices the key's *name*, and GEN004 is "missing required
+field"** (`Message.cs:28-29`), which an optional-with-a-default field never trips — so
+`corpusSelectable: flase` would load clean and silently mean `true`. Reaching `CoverageMatrix` costs
+two more: `FeatureRegistry.Result.Milestones` is `IReadOnlyList<(string Id, string Milestone)>`
+(`FeatureRegistry.cs:42`, built at `:61-64`) and `CoverageMatrix.Compute` takes that same tuple list
+(`CoverageMatrix.cs:101`), so both signatures widen. That is nine sites, not four, and §3.5's step
+list carries them.
+
+REG001 is **not** among them and was cited in error in an earlier draft: it is the reference scan
+(§6.4), which checks that every `F-…` id *mentioned* in src/tests/docs/spec exists in the registry,
+and says nothing about any field's presence or value.
 
 **Rider 2 — `harness coverage` still reports the reassigned ids, and never omits them.** The verb's
 output should name all 142: the selectable ones against the ≥ 3 rule, the rest shown as discharged
@@ -275,15 +309,29 @@ And append to the paragraph beneath the table:
 Then apply the rest **in this order** — taking step 2 before step 1 is a red build, for the reason in
 §3.4:
 
-1. **Add `corpusSelectable` to the registry schema.** `AllowedFields` in
-   `tools/gen-features/RegistryLoader.cs`; the allowed-key list inside `Message.Gen005` and its
-   expectation in `tools/gen-features.Tests/StructuralTests.cs`; §2's entry-field table, invariant I2
-   and §7's GEN005 row in `docs/FEATURE-REGISTRY-TOOLING.md`. Until this lands, GEN005 rejects the
-   key and nulls the registry for every verb.
+1. **Make `corpusSelectable` a modelled registry field, on `scope`'s pattern.** Tolerating the key is
+   not enough: an accepted-but-unmodelled key is dropped at `RegistryLoader.cs:197` and step 4's
+   predicate would be evaluated by nothing (§3.4). The nine sites are —
+   - *Accept it:* `AllowedFields` in `tools/gen-features/RegistryLoader.cs`; the allowed-key list
+     inside `Message.Gen005`; that message's expectation in
+     `tools/gen-features.Tests/StructuralTests.cs`; §2's entry-field table, invariant I2 and §7's
+     GEN005 row in `docs/FEATURE-REGISTRY-TOOLING.md`.
+   - *Read it:* a `corpusSelectable` member on `RegistryEntry`; a read-with-default in `ReadEntry`
+     beside `scope`'s at `RegistryLoader.cs:188`.
+   - *Police its value:* a new GEN code rejecting anything but `true`/`false`, as GEN014 does for
+     `scope`. Without it `corpusSelectable: flase` loads clean and silently means `true` — GEN005
+     polices the key's name, and GEN004 ("missing required field") never fires on an optional field
+     with a default.
+   - *Carry it downstream:* `FeatureRegistry.Result.Milestones` and `CoverageMatrix.Compute` both
+     widen from `(string Id, string Milestone)`.
+
+   Until this lands, GEN005 rejects the key and nulls the registry for **every** verb of both tools —
+   `gen-features generate`/`check`/`validate` and `harness validate`/`intake`/`coverage`.
 2. **Set `corpusSelectable: false` on the 41 IDs enumerated in Appendix A** — on those, and on no
    others. Not on §2.2's four wildcards: expanded literally they take in 12 IDs that are not gaps.
 3. **Teach `CoverageMatrix` the split** (rider 2): report both populations, and emit HRN007 for a
-   selectable ID under three files and for a reassigned ID with no fixture.
+   selectable ID under three files and for a reassigned ID with no fixture. The two signature
+   widenings this needs are priced in step 1, not here.
 4. **Amend §1.7** — the replacement cell and appended paragraph above; delete its `OPEN-18` paragraph
    and the two that follow it (the M4/M5 inheritance and the fixture shortfall), leaving the "No
    workflow runs it" paragraph, which belongs to ask B; and mark `OPEN-18` resolved in the
@@ -330,9 +378,10 @@ assertion already waiting for it.
 
 ## 5. What the steward is asked to return
 
-1. **A1, A2 or A3** for `OPEN-18`. If A2: confirm or reject rider 1 (`corpusSelectable` in the
-   registry — which carries a `gen-features` schema change, priced in §3.4) and rider 2 (the verb
-   reports both populations) — a ruling for A2 without them is a ruling for A1 (§3.4).
+1. **A1, A2 or A3** for `OPEN-18`. If A2: confirm or reject rider 1 (`corpusSelectable` as a modelled
+   registry field — a nine-site change across `gen-features` and the harness, including a new GEN
+   code for its value, priced in §3.4) and rider 2 (the verb reports both populations) — a ruling for
+   A2 without them is a ruling for A1 (§3.4).
 2. **The M4/M5 clause** (§3.6) — one sentence confirming the two rows extend the amended rule
    including its split.
 3. **The 11 IDs of §2.4** — authored as fixtures in the change that applies the ruling, or deferred
@@ -360,18 +409,23 @@ by §2.2's classes. Every one is reported `tagged in 0 corpus files (<3)`. This 
 applies to, and the class column is the basis a `corpusSelectable: false` diff would be reviewed
 against; a **·** in the fixture column marks an ID §2.4 also finds with no fixture at all.
 
+**The Class column names an area, never a selector, and no row here may be expanded to one.** Every
+one of these areas holds more registry entries than it has gaps — 14 PDF, 5 PNG, 11 LIC, 11 SEC, 15
+TXT and 31 PARSE entries, against 10 / 4 / 8 / 7 / 4 / 6 gaps (PARSE's six span two rows: the four
+CLI IDs and the two in the last). Only the IDs written out below are gaps. This is §2.2's warning
+restated for the two areas that caveat does not reach, and where the ratio is worst.
+
 | Class | Feature IDs | No fixture |
 | --- | --- | --- |
-| Output-side, `F-PDF-*` (10) | `F-PDF-17`, `F-PDF-a2b` ·, `F-PDF-alpha` ·, `F-PDF-deterministic`, `F-PDF-embed-subset` ·, `F-PDF-ir-emit`, `F-PDF-metadata` ·, `F-PDF-outputintent` ·, `F-PDF-size-budget` ·, `F-PDF-tounicode` · | 7 |
-| Output-side, `F-PNG-*` (4) | `F-PNG-cli-pages`, `F-PNG-dpi`, `F-PNG-naming` ·, `F-PNG-raster` | 1 |
-| Licensing, `F-LIC-*` (8) | `F-LIC-discovery`, `F-LIC-enterprise-affiliates`, `F-LIC-jws-verify`, `F-LIC-key-table`, `F-LIC-license-info`, `F-LIC-release-date-rule`, `F-LIC-trial-expiry`, `F-LIC-watermark` · | 1 |
-| Runtime guards, `F-SEC-*` (7) | `F-SEC-cancellation`, `F-SEC-limits`, `F-SEC-memory-cap`, `F-SEC-sandbox`, `F-SEC-timeout`, `F-SEC-xml-guard`, `F-SEC-zip-guard` | 0 |
-| Font pipeline, `F-TXT-*` (4) | `F-TXT-bundled`, `F-TXT-fonts-dir`, `F-TXT-subset`, `F-TXT-system-fonts` | 0 |
-| CLI surface, `F-PARSE-*` (4) | `F-PARSE-cli-convert`, `F-PARSE-cli-stdin-stdout` ·, `F-PARSE-diagnose`, `F-PARSE-report-emit` | 1 |
+| Output-side, PDF area (10) | `F-PDF-17`, `F-PDF-a2b` ·, `F-PDF-alpha` ·, `F-PDF-deterministic`, `F-PDF-embed-subset` ·, `F-PDF-ir-emit`, `F-PDF-metadata` ·, `F-PDF-outputintent` ·, `F-PDF-size-budget` ·, `F-PDF-tounicode` · | 7 |
+| Output-side, PNG area (4) | `F-PNG-cli-pages`, `F-PNG-dpi`, `F-PNG-naming` ·, `F-PNG-raster` | 1 |
+| Licensing, LIC area (8) | `F-LIC-discovery`, `F-LIC-enterprise-affiliates`, `F-LIC-jws-verify`, `F-LIC-key-table`, `F-LIC-license-info`, `F-LIC-release-date-rule`, `F-LIC-trial-expiry`, `F-LIC-watermark` · | 1 |
+| Runtime guards, SEC area (7) | `F-SEC-cancellation`, `F-SEC-limits`, `F-SEC-memory-cap`, `F-SEC-sandbox`, `F-SEC-timeout`, `F-SEC-xml-guard`, `F-SEC-zip-guard` | 0 |
+| Font pipeline, TXT area (4) | `F-TXT-bundled`, `F-TXT-fonts-dir`, `F-TXT-subset`, `F-TXT-system-fonts` | 0 |
+| CLI surface, PARSE area (4) | `F-PARSE-cli-convert`, `F-PARSE-cli-stdin-stdout` ·, `F-PARSE-diagnose`, `F-PARSE-report-emit` | 1 |
 | Layout consequence, no markup (2) | `F-LAY-spill` ·, `F-NUM-hash-fill` | 1 |
 | Input the corpus may not hold (2) | `F-PARSE-encrypted-detect`, `F-PARSE-xlsb-refusal` | 0 |
 
 41 IDs, 11 of them with no fixture. The first seven rows are §2.2's first three classes (39); the last
-row is its fourth. `F-PDF-*` and `F-PNG-*` are one class in §2.2 and two rows here only because the
-registry wildcards differ; `F-LIC-*`, `F-SEC-*`, `F-TXT-*` and `F-PARSE-*` are one class there (23)
-and four rows here for the same reason.
+row is its fourth. PDF and PNG are one class in §2.2 and two rows here, split only by area; LIC, SEC,
+TXT and PARSE are one class there (23) and four rows here for the same reason.
