@@ -435,7 +435,7 @@ internal static class LayoutFixtures
     {
         const string SheetRelationships = "xl/worksheets/_rels/sheet1.xml.rels";
 
-        return ZipBuilder.Build(
+        return ZipBuilder.BuildStored(
             ZipEntrySpec.Text("[Content_Types].xml", BackgroundContentTypes()),
             ZipEntrySpec.Text(
                 "_rels/.rels",
@@ -622,7 +622,7 @@ internal static class LayoutFixtures
     /// <remarks>
     /// Stored rather than compressed so the payload is a pure function of <paramref name="raw"/>:
     /// a deflate encoder's output is not — .NET 8 and .NET 10 disagree at
-    /// <c>CompressionLevel.SmallestSize</c>, which <c>TestPackage.Stored</c> records — and this
+    /// <c>CompressionLevel.SmallestSize</c>, which <c>ZipBuilder.BuildStored</c> records — and this
     /// project multi-targets both, so a compressed payload could make the committed bytes
     /// unreproducible under one of them. A stored block is legal deflate (RFC 1951 §3.2.4) and
     /// every PNG decoder reads it.

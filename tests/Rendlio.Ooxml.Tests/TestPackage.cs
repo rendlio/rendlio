@@ -69,6 +69,12 @@ internal static class TestPackage
     /// and what goes wrong without it. It costs nothing the other way: no test in this project is
     /// about how a part was compressed, and the ones that are build their entries through
     /// <see cref="ZipBuilder"/> directly.
+    /// <para><b>Text parts only.</b> A package that carries a binary part cannot come through here
+    /// — <c>LayoutFixtures.BackgroundImagePackage</c> and its PNG are the case — and calls
+    /// <see cref="ZipBuilder.BuildStored(IReadOnlyList{ZipEntrySpec})"/> itself. Not
+    /// <see cref="ZipBuilder.Build(IReadOnlyList{ZipEntrySpec})"/>, which deflates: that one is for
+    /// the entries whose compressed stream is the subject of their own fixture, and
+    /// <c>CommittedWorkbookCompressionTests</c> holds that list to two.</para>
     /// </remarks>
     internal static byte[] Of(params (string Name, string Content)[] parts) =>
         ZipBuilder.BuildStored([.. parts.Select(static part => ZipEntrySpec.Text(part.Name, part.Content))]);
