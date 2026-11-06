@@ -258,6 +258,55 @@ internal static class TestPackage
         ]);
     }
 
+    /// <summary>
+    /// One worksheet, one drawing, and one media part the drawing embeds — FS-01 §2.1's path from a
+    /// sheet to <c>xl/media/*</c>, which is the only source <see cref="MediaParts"/> reports for.
+    /// </summary>
+    /// <param name="mediaPart">The media part's name, inside <c>xl/</c>.</param>
+    /// <param name="contentType">
+    /// What <c>[Content_Types].xml</c> declares it, or <see langword="null"/> to declare nothing
+    /// and leave the extension as the only source.
+    /// </param>
+    /// <param name="withMedia">
+    /// Whether the container actually holds the media part. <see langword="false"/> leaves the
+    /// drawing's <c>image</c> relationship dangling, which is in-contract input: a dangling
+    /// <c>r:embed</c> makes neither Excel nor the parse complain.
+    /// </param>
+    /// <returns>The container bytes.</returns>
+    /// <remarks>
+    /// The media part's content is caller-irrelevant text, not image bytes: §2.1's detection reads
+    /// the declared content type and the extension and never opens the part (§1.2 rule 3), so a
+    /// part that is plainly not an image is what says so.
+    /// </remarks>
+    internal static byte[] WithAnchoredMedia(
+        string mediaPart,
+        string? contentType,
+        bool withMedia = true)
+    {
+        (string PartName, string Type)[] overrides = contentType is null
+            ? [("/xl/workbook.xml", WorkbookType)]
+            : [("/xl/workbook.xml", WorkbookType), ("/" + mediaPart, contentType)];
+
+        return Of(
+        [
+            ("[Content_Types].xml", ContentTypes(overrides)),
+            ("_rels/.rels", Rels(Rel.Office("rId1", "officeDocument", "xl/workbook.xml"))),
+            ("xl/workbook.xml", Workbook()),
+            ("xl/_rels/workbook.xml.rels", Rels(Rel.Office("rId1", "worksheet", "worksheets/sheet1.xml"))),
+            ("xl/worksheets/sheet1.xml", Worksheet()),
+            (
+                "xl/worksheets/_rels/sheet1.xml.rels",
+                Rels(Rel.Office("rId1", "drawing", "../drawings/drawing1.xml"))),
+            ("xl/drawings/drawing1.xml", "<wsDr/>"),
+            (
+                "xl/drawings/_rels/drawing1.xml.rels",
+                Rels(Rel.Office("rId1", "image", "../" + mediaPart["xl/".Length..]))),
+            .. withMedia
+                ? [(mediaPart, "not-an-image")]
+                : Array.Empty<(string, string)>(),
+        ]);
+    }
+
     /// <summary>A minimal workbook part in a given main namespace.</summary>
     /// <param name="mainNamespace">The root element's namespace; transitional by default.</param>
     /// <returns>The part's content.</returns>

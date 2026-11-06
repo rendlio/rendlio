@@ -1,0 +1,261 @@
+using Rendlio.Report;
+
+namespace Rendlio.Ooxml.Tests;
+
+/// <summary>
+/// FS-01 §2.1's M1 media-detection table: which arm a media part falls in, what that arm reports,
+/// and the two boundaries the stage deliberately does not cross.
+/// </summary>
+/// <remarks>
+/// <para><b>Every media part here is the ASCII string <c>not-an-image</c>.</b> The stage classifies
+/// from what the package <em>declares</em> — <c>[Content_Types].xml</c> first, the part-name
+/// extension second — and never opens the part (§1.2 rule 3). A fixture whose bytes are plainly not
+/// an image is the assertion that says so: if any of these tests started depending on a decoder,
+/// they would all fail at once rather than quietly start reading media.</para>
+/// <para>The committed packages <c>IMG/raster-transcode</c> and <c>IMG/vector-metafile</c> carry the
+/// real formats and are asserted in <see cref="ImageFixtureTests"/>. What they cannot show is the
+/// shapes a hand-authored fixture would have to be invented for: a pass-through payload, a
+/// worksheet-sourced background, one part two drawings embed, a dangling relationship, and a
+/// content type §2.1 does not name.</para>
+/// </remarks>
+public sealed class MediaPartsTests
+{
+    private const string NotAnImage = "not-an-image";
+
+    /// <summary>Declared content type, part name, and the arm §2.1 puts them in.</summary>
+    public static TheoryData<string?, string, MediaFormat, string> Classifications => new()
+    {
+        // The declared type decides, and the codec token is the format's short name rather than
+        // the media type — it is what W4102/W4103 read best with.
+        { "image/png", "xl/media/image1.png", MediaFormat.PassThrough, "png" },
+        { "image/jpeg", "xl/media/image1.jpeg", MediaFormat.PassThrough, "jpeg" },
+        { "image/bmp", "xl/media/image1.bmp", MediaFormat.Raster, "bmp" },
+        { "image/gif", "xl/media/image2.gif", MediaFormat.Raster, "gif" },
+        { "image/tiff", "xl/media/image3.tif", MediaFormat.Raster, "tiff" },
+        { "image/x-emf", "xl/media/image1.emf", MediaFormat.Metafile, "emf" },
+        { "image/x-wmf", "xl/media/image2.wmf", MediaFormat.Metafile, "wmf" },
+
+        // A media type is case-insensitive (RFC 2045 §5.1), and these are pure ASCII.
+        { "IMAGE/BMP", "xl/media/image1.bmp", MediaFormat.Raster, "bmp" },
+        { " image/bmp ", "xl/media/image1.bmp", MediaFormat.Raster, "bmp" },
+
+        // No declaration at all: the extension is what a sniffer has before it opens a byte.
+        { null, "xl/media/image1.bmp", MediaFormat.Raster, "bmp" },
+        { null, "xl/media/logo.JPG", MediaFormat.PassThrough, "jpeg" },
+        { null, "xl/media/image1.tiff", MediaFormat.Raster, "tiff" },
+        { null, "xl/media/image1.wmf", MediaFormat.Metafile, "wmf" },
+
+        // A declaration this module does not know, over an extension it does: the extension is
+        // read as the second source rather than the type being trusted blindly.
+        { "application/octet-stream", "xl/media/image1.emf", MediaFormat.Metafile, "emf" },
+
+        // Neither resolves. The token is the declared type — the fact the file actually stated —
+        // then the extension, then the placeholder. §2.1's last row, FS-01 OPEN-38.
+        { "image/svg+xml", "xl/media/image1.svg", MediaFormat.Unrecognised, "image/svg+xml" },
+        { null, "xl/media/image1.webp", MediaFormat.Unrecognised, "webp" },
+        { null, "xl/media/image1", MediaFormat.Unrecognised, MediaParts.UnknownCodec },
+        { "", "xl/media/image1", MediaFormat.Unrecognised, MediaParts.UnknownCodec },
+
+        // The extension is the last dot in the last *segment*: "xl/v1.2/image" has none, and
+        // searching the whole name would read "2/image" as one.
+        { null, "xl/v1.2/image", MediaFormat.Unrecognised, MediaParts.UnknownCodec },
+    };
+
+    /// <summary>Part name, declared type, and the code and id that part reports under.</summary>
+    public static TheoryData<string, string, string, string> ReportedArms => new()
+    {
+        {
+            "xl/media/image1.bmp", "image/bmp",
+            ParseWarnings.MediaNotRendered, Features.F_IMG_Transcode
+        },
+        {
+            "xl/media/image1.emf", "image/x-emf",
+            ParseWarnings.MetafileNotRendered, Features.F_IMG_Metafile
+        },
+        {
+            // OPEN-38's documented fallback: reported under the raster arm rather than left
+            // silent, because §2.1 words that arm as "any other raster format".
+            "xl/media/image1.webp", "image/webp",
+            ParseWarnings.MediaNotRendered, Features.F_IMG_Transcode
+        },
+    };
+
+    [Theory]
+    [MemberData(nameof(Classifications))]
+    public void The_declared_format_decides_the_arm(
+        string? contentType,
+        string partName,
+        MediaFormat format,
+        string codec)
+    {
+        MediaParts.Classify(contentType, partName).ShouldBe((format, codec));
+    }
+
+    [Fact]
+    public void Classify_refuses_a_null_part_name()
+    {
+        // The content type is legitimately null — a package need declare nothing for a part — and
+        // the part name never is, because it is what the graph found the part by.
+        Should.Throw<ArgumentNullException>(() => MediaParts.Classify("image/bmp", null!));
+        Should.NotThrow(() => MediaParts.Classify(null, "xl/media/image1.bmp"));
+    }
+
+    [Fact]
+    public void Report_refuses_a_null_argument()
+    {
+        var report = new ReportBuilder(GuardedRun.Messages);
+
+        Should.Throw<ArgumentNullException>(() => MediaParts.Report(null!, report));
+        Should.Throw<ArgumentNullException>(() =>
+            MediaParts.Report(Graph(Anchored("xl/media/image1.bmp", "image/bmp")), null!));
+    }
+
+    [Theory]
+    [MemberData(nameof(ReportedArms))]
+    public void An_anchored_picture_the_codec_has_not_normalised_is_unsupported(
+        string partName,
+        string contentType,
+        string code,
+        string featureId)
+    {
+        WorksheetRunResult result = Run(Anchored(partName, contentType));
+
+        ReportWarning warning = result.Warning(code);
+        warning.Severity.ShouldBe(WarningSeverity.Warn);
+        warning.Message.ShouldContain(partName);
+        warning.Location.ShouldNotBeNull().ObjectId.ShouldBe(partName);
+
+        FeatureEntry entry = result.Feature(featureId, FeatureStatus.Unsupported);
+        entry.Count.ShouldBe(1);
+        entry.Locations.ShouldHaveSingleItem().ObjectId.ShouldBe(partName);
+        entry.Detail.ShouldNotBeNullOrWhiteSpace();
+
+        // §7's ladder: an unsupported occurrence is `unsupported-content`, exit 2.
+        result.ExitCode.ShouldBe(2);
+        result.Status.ShouldBe(ReportStatus.UnsupportedContent);
+    }
+
+    [Theory]
+    [InlineData("xl/media/image1.png", "image/png")]
+    [InlineData("xl/media/image1.jpeg", "image/jpeg")]
+    public void A_pass_through_payload_is_reported_by_nothing_yet(string partName, string contentType)
+    {
+        // §2.1's pass-through half. Nothing draws a picture at this milestone, so a PNG is missing
+        // from the output as surely as a BMP is — and the registry has no id that says so, which is
+        // the residual half of FS-01 OPEN-38 rather than a decision this stage made. Pinned as a
+        // silence so that closing the gap has to change this test on purpose, the way the IMG
+        // fixtures' own silence assertions did.
+        WorksheetRunResult result = Run(Anchored(partName, contentType));
+
+        result.Warnings.ShouldBeEmpty();
+        result.Features.ShouldNotContain(static entry =>
+            entry.Id == Features.F_IMG_Transcode || entry.Id == Features.F_IMG_Metafile);
+        result.ExitCode.ShouldBe(0);
+    }
+
+    [Fact]
+    public void A_worksheet_sourced_image_is_left_to_FS_03()
+    {
+        // The sheet background: §3 reads `picture` as a flag and never resolves its `@r:id`, and
+        // FS-03 §10 reports it as W3015 + F-LAY-background `skipped` because Excel never prints one
+        // at any milestone. A second sentence here would double-report one picture and take a
+        // background-only workbook to exit 2, which §10 explicitly does not want. Driven with a BMP
+        // rather than a PNG, so the silence is the source filter's doing and not the pass-through
+        // arm's.
+        WorksheetRunResult result = Run(TestPackage.WithWorksheetBody(
+            """<sheetData/><picture r:id="rIdBg"/>""",
+            [Rel.Office("rIdBg", "image", "../media/background.bmp")],
+            ("xl/media/background.bmp", NotAnImage)));
+
+        result.Warnings.ShouldBeEmpty();
+        result.Features.ShouldNotContain(static entry => entry.Id == Features.F_IMG_Transcode);
+        result.ExitCode.ShouldBe(0);
+
+        // And the part really is in the graph — otherwise this test would pass for the wrong
+        // reason, and the source filter would be untested.
+        Graph(TestPackage.WithWorksheetBody(
+                """<sheetData/><picture r:id="rIdBg"/>""",
+                [Rel.Office("rIdBg", "image", "../media/background.bmp")],
+                ("xl/media/background.bmp", NotAnImage)))
+            .OfRole(PartRole.Image)
+            .Select(static part => part.Target)
+            .ShouldBe(["xl/media/background.bmp"]);
+    }
+
+    [Fact]
+    public void One_media_part_two_drawings_embed_is_one_picture()
+    {
+        // Keyed by part name, not by relationship: two drawings sharing a logo is one picture
+        // missing from the output, and a count of two would overstate the damage. The same reason
+        // DetectOnlyParts keys its own guard by target.
+        WorksheetRunResult result = Run(TestPackage.Of(
+            (
+                "[Content_Types].xml",
+                TestPackage.ContentTypes(
+                    ("/xl/workbook.xml", TestPackage.WorkbookType),
+                    ("/xl/media/shared.bmp", "image/bmp"))),
+            ("_rels/.rels", TestPackage.Rels(Rel.Office("rId1", "officeDocument", "xl/workbook.xml"))),
+            ("xl/workbook.xml", TestPackage.Workbook()),
+            (
+                "xl/_rels/workbook.xml.rels",
+                TestPackage.Rels(Rel.Office("rId1", "worksheet", "worksheets/sheet1.xml"))),
+            ("xl/worksheets/sheet1.xml", TestPackage.Worksheet()),
+            (
+                "xl/worksheets/_rels/sheet1.xml.rels",
+                TestPackage.Rels(
+                    Rel.Office("rId1", "drawing", "../drawings/drawing1.xml"),
+                    Rel.Office("rId2", "drawing", "../drawings/drawing2.xml"))),
+            ("xl/drawings/drawing1.xml", "<wsDr/>"),
+            (
+                "xl/drawings/_rels/drawing1.xml.rels",
+                TestPackage.Rels(Rel.Office("rId1", "image", "../media/shared.bmp"))),
+            ("xl/drawings/drawing2.xml", "<wsDr/>"),
+            (
+                "xl/drawings/_rels/drawing2.xml.rels",
+                TestPackage.Rels(Rel.Office("rId1", "image", "../media/shared.bmp"))),
+            ("xl/media/shared.bmp", NotAnImage)));
+
+        result.Count(ParseWarnings.MediaNotRendered).ShouldBe(1);
+        result.Feature(Features.F_IMG_Transcode, FeatureStatus.Unsupported).Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public void A_relationship_pointing_at_nothing_reports_no_picture()
+    {
+        // A dangling `r:embed` does not make Excel refuse the file and does not make the parse warn
+        // (IMG/raster-transcode's README records the measurement). There are no bytes and no format
+        // to name, so this stage says nothing: an unreachable picture is the drawing's story, and
+        // §2's walk has already recorded the arrow.
+        WorksheetRunResult result = Run(Anchored("xl/media/image1.bmp", "image/bmp", withMedia: false));
+
+        result.Warnings.ShouldBeEmpty();
+        result.Features.ShouldNotContain(static entry => entry.Id == Features.F_IMG_Transcode);
+        result.ExitCode.ShouldBe(0);
+    }
+
+    [Fact]
+    public void Reporting_twice_over_one_graph_would_double_the_entries()
+    {
+        // The idempotence contract stated the way DetectOnlyPartsTests states its own: per part
+        // within one call, not per call. Asserted so the pipeline's "called once, immediately after
+        // the graph" is a requirement on the caller rather than a hope.
+        var builder = new ReportBuilder(GuardedRun.Messages);
+        OpcPartGraph graph = Graph(Anchored("xl/media/image1.bmp", "image/bmp"));
+
+        MediaParts.Report(graph, builder);
+        MediaParts.Report(graph, builder);
+
+        CompatibilityReport report = GraphRun.Seal(builder);
+        report.Warnings.Count(static warning =>
+            string.Equals(warning.Code, ParseWarnings.MediaNotRendered, StringComparison.Ordinal))
+            .ShouldBe(2);
+    }
+
+    private static byte[] Anchored(string partName, string? contentType, bool withMedia = true) =>
+        TestPackage.WithAnchoredMedia(partName, contentType, withMedia);
+
+    private static WorksheetRunResult Run(byte[] container) => WorksheetRun.Build(container);
+
+    private static OpcPartGraph Graph(byte[] container) =>
+        GraphRun.Build(container).Graph.ShouldNotBeNull();
+}

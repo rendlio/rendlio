@@ -12,14 +12,15 @@ namespace Rendlio.Ooxml.Tests;
 /// <c>F-IMG-metafile</c>).
 /// </summary>
 /// <remarks>
-/// <para><b>These are fixtures written before their implementation</b>, which CONTRIBUTING.md's hard
+/// <para><b>These fixtures were written before their implementation</b>, which CONTRIBUTING.md's hard
 /// rules require and <c>FEATURE-REGISTRY-TOOLING.md</c> §6.3 dates: both feature rows are due a
-/// fixture at gate G1 because M1S and OUT content must be flagged honestly from G1, and neither
-/// codec exists yet. So what is asserted here is everything the package is *already* true about —
-/// that the drawing and the five media parts reach the graph, unwarned, with their bytes intact —
-/// plus, deliberately, that no W4101/W4102 and no <c>F-IMG-*</c> occurrence is produced. That last
-/// group is the honest-flagging gap, pinned so that closing it has to change these tests on
-/// purpose.</para>
+/// fixture at gate G1 because M1S and OUT content must be flagged honestly from G1. For several
+/// milestones the honest-flagging half was asserted as a *silence* — no W4101/W4102, no
+/// <c>F-IMG-*</c> occurrence — pinned so that closing the gap had to change these tests on purpose.
+/// It has: §2.1's M1 media-detection table now reports every drawing-anchored picture the codec has
+/// not normalised, so both packages carry one warning and one <c>unsupported</c> occurrence per
+/// media part and exit 2. W4101 is still owed and still absent, because its sentence claims a
+/// transcode that has not happened.</para>
 /// <para>Nothing here asserts a pixel. Decoding is the images module's at M1S; what the fixture
 /// owes that module is five parts a decoder can be handed, and the magic-byte assertions below are
 /// how the committed bytes are held to that independently of the generator.</para>
@@ -154,48 +155,99 @@ public sealed class ImageFixtureTests
 
     [Theory]
     [MemberData(nameof(AllFixtures))]
-    public void Reading_the_package_reports_nothing_at_all(string fixture)
+    public void Every_media_part_is_flagged_and_the_run_exits_two(string fixture)
     {
-        // Exit 0, not exit 1: every relationship type in these packages is one §2.1 lists, so
-        // there is no W1009 the way PARSE/workbook-sheets has three, and no §2.2 detect-only part
-        // either. A faithful parse of content this milestone does not act on says nothing —
-        // which is exactly why the absence of W4101/W4102 below is worth pinning separately.
+        // §2.1's M1 media-detection table: one warning and one `unsupported` occurrence per media
+        // part, which FS-01 §7's ladder resolves to `unsupported-content` and exit 2. The count is
+        // the number of media parts, not one per package — three rasters are three pictures
+        // missing from the output, and a report that said "an image" would understate it.
         WorksheetRunResult result = Run(fixture);
+        int media = ImageFixtures.Media(fixture).Count;
 
-        result.Warnings.ShouldBeEmpty();
-        result.ExitCode.ShouldBe(0);
-        result.Status.ShouldBe(ReportStatus.Success);
+        result.ExitCode.ShouldBe(2);
+        result.Status.ShouldBe(ReportStatus.UnsupportedContent);
+
+        (string code, string featureId) = Arm(fixture);
+        result.Count(code).ShouldBe(media);
+        result.Warnings.ShouldAllBe(warning => warning.Severity == WarningSeverity.Warn);
+
+        FeatureEntry entry = result.Feature(featureId, FeatureStatus.Unsupported);
+        entry.Count.ShouldBe(media);
+        entry.Locations.Select(static location => location.ObjectId)
+            .ShouldBe(ImageFixtures.Media(fixture).Select(static spec => spec.PartName));
+        entry.Detail.ShouldNotBeNullOrWhiteSpace();
+
+        // And no `rendered` claim beside the honest one. §2.1 gives the transcode arm `rendered`
+        // once the codec exists; until it does, a second entry saying so would put both readings
+        // in one report with no way to tell which occurrence each covered.
+        result.HasFeature(featureId, FeatureStatus.Rendered).ShouldBeFalse();
     }
 
     [Theory]
     [MemberData(nameof(AllFixtures))]
-    public void No_codec_warning_and_no_IMG_occurrence_is_produced_yet(string fixture)
+    public void The_codec_warning_names_each_part_and_the_format_the_package_declared(string fixture)
     {
-        // **The honest-flagging gap, pinned.** FS-01 §2.1 owes W4101 (info, `rendered`) for each
-        // transcoded raster and W4102 (warn, `unsupported`, exit 2) for each metafile. Neither
-        // code has an emitter, because the images module is M1S and the model has no member for a
-        // picture at all — so today these packages are silent about their own subject matter.
-        //
-        // The template for each code is already registered (ParseWarningsTests pins both), so the
-        // only thing missing is the stage that raises them. Asserting the silence is what makes
-        // landing that stage red here on purpose rather than leaving these fixtures agreeing with
-        // whatever it does.
-        WorksheetRunResult result = Run(fixture);
+        // Both templates carry {name} and {codec}, so every part is a distinct sentence — the
+        // reason MediaParts collapses nothing, unlike DetectOnlyParts' placeholder-free codes. The
+        // codec token is read off [Content_Types].xml rather than off the bytes: §1.2 rule 3, and
+        // the reason a hostile metafile never reaches a decoder through this stage.
+        string code = Arm(fixture).Code;
 
-        result.Has(ParseWarnings.ImageTranscoded).ShouldBeFalse();
-        result.Has(ParseWarnings.MetafileNotRendered).ShouldBeFalse();
-        result.Features.ShouldNotContain(static entry =>
-            entry.Id == Features.F_IMG_Transcode || entry.Id == Features.F_IMG_Metafile);
+        IReadOnlyList<string> messages =
+        [
+            .. Run(fixture).Warnings
+                .Where(warning => string.Equals(warning.Code, code, StringComparison.Ordinal))
+                .Select(static warning => warning.Message),
+        ];
 
-        // What the report *does* carry is the two rendered entries the parse earns: this run is a
-        // diagnose-mode envelope (WorksheetRun's own remarks say why), and FS-09 §3 keeps
-        // `rendered` out of a convert-mode report but not out of this one. Asserted so the check
-        // above is known to be looking at a populated `features` array rather than an empty one.
-        result.Features.Select(static entry => (entry.Id, entry.Status)).ShouldBe([
-            (Features.F_PARSE_Workbook, FeatureStatus.Rendered),
-            (Features.F_PARSE_Worksheet, FeatureStatus.Rendered),
-        ]);
+        foreach (MediaSpec spec in ImageFixtures.Media(fixture))
+        {
+            (MediaFormat _, string codec) = MediaParts.Classify(spec.ContentType, spec.PartName);
+
+            messages.ShouldContain(
+                message => message.Contains(spec.PartName, StringComparison.Ordinal)
+                    && message.Contains("(" + codec + ")", StringComparison.Ordinal),
+                $"{spec.PartName} ({codec})");
+        }
     }
+
+    [Theory]
+    [MemberData(nameof(AllFixtures))]
+    public void W4101_stays_unraised_until_a_transcode_actually_happens(string fixture)
+    {
+        // W4101's sentence is "Image '{name}' transcoded ({codec} → png)", which is a claim about
+        // work that was done. No codec exists, so nothing may say it — that is why §2.1's M1 table
+        // needed W4103 rather than reusing this code, and why the assertion outlives the gap: when
+        // the codec lands, W4101 arrives here alongside a `rendered` status and this test moves
+        // with it rather than being deleted.
+        Run(fixture).Has(ParseWarnings.ImageTranscoded).ShouldBeFalse();
+    }
+
+    [Theory]
+    [MemberData(nameof(AllFixtures))]
+    public void The_parse_itself_still_warns_about_nothing(string fixture)
+    {
+        // Every relationship type in these packages is one §2.1 lists, so there is no W1009 the way
+        // PARSE/workbook-sheets has three, and no §2.2 detect-only part either. Kept as its own
+        // assertion after the media stage landed: the codes above are the *only* thing these
+        // packages say, and a stray W1xxx hiding behind a now-non-empty warning list is exactly
+        // what the original "reports nothing at all" test was protecting.
+        Run(fixture).Warnings
+            .Select(static warning => warning.Code)
+            .Distinct(StringComparer.Ordinal)
+            .ShouldBe([Arm(fixture).Code]);
+    }
+
+    /// <summary>Which §2.1 arm a fixture's media parts fall in: the code, and the id they report.</summary>
+    private static (string Code, string FeatureId) Arm(string fixture) => fixture switch
+    {
+        ImageFixtures.RasterTranscode => (ParseWarnings.MediaNotRendered, Features.F_IMG_Transcode),
+        ImageFixtures.VectorMetafile => (ParseWarnings.MetafileNotRendered, Features.F_IMG_Metafile),
+        _ => throw new ArgumentOutOfRangeException(
+            nameof(fixture),
+            fixture,
+            "An IMG fixture with no §2.1 arm: add one rather than letting the theory skip it."),
+    };
 
     [Theory]
     [MemberData(nameof(MediaSignatures))]

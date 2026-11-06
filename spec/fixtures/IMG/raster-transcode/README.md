@@ -105,10 +105,11 @@ caught it. `ImageFixtures.FileNameOf` now refuses a media part outside `xl/media
    names are illustrative).
 3. Each media part's declared content type is the one its extension promises, read back out of
    `[Content_Types].xml`.
-4. **Reading the package reports nothing at all — exit 0.** Every relationship type here is one
-   §2.1 lists, so there is no W1009 the way `PARSE/workbook-sheets` has three, and no §2.2
-   detect-only part either.
-5. **No W4101 and no `F-IMG-transcode` occurrence.** See below.
+4. **W4103 (warn) three times and one `F-IMG-transcode` `unsupported` entry of count 3 — exit 2.**
+   Nothing else: every relationship type here is one §2.1 lists, so there is no W1009 the way
+   `PARSE/workbook-sheets` has three, and no §2.2 detect-only part either. Each warning names its
+   own part and the codec `[Content_Types].xml` declared it with (`bmp`, `gif`, `tiff`).
+5. **No W4101.** Its sentence claims a transcode, and no codec has run. See below.
 6. Each committed media part still starts with its format's signature (`BM`, `GIF89a`, `II\0*`),
    read out of the ZIP rather than from the generator.
 7. The drawing anchors exactly one picture per media part, with one `r:embed` and one `@name` each.
@@ -126,20 +127,25 @@ its strip landing exactly on the part's end.
 
 ## Expectation at this milestone
 
-**The codec does not exist yet, and this fixture is here first on purpose.** CONTRIBUTING.md's hard rules
-put fixtures before implementation, and `docs/FEATURE-REGISTRY-TOOLING.md` §6.3 dates this one:
-an M1S row needs a fixture from gate **G1**, because G1 requires the compat report to flag 100% of
-deliberately-unsupported fixtures and you cannot flag what does not exist.
+**The codec still does not exist; the *detection* now does.** CONTRIBUTING.md's hard rules put fixtures
+before implementation, and `docs/FEATURE-REGISTRY-TOOLING.md` §6.3 dates this one: an M1S row needs
+a fixture from gate **G1**, because G1 requires the compat report to flag 100% of
+deliberately-unsupported fixtures and you cannot flag what does not exist. For several milestones
+this package exited 0 and said nothing about its own subject matter, which is the one thing FS-00 §7
+does not allow. §2.1's **M1 media-detection table** closed that: `MediaParts`
+(`src/Rendlio.Ooxml/MediaParts.cs`) reports one **W4103** (warn) and one `F-IMG-transcode`
+`unsupported` occurrence per media part, and FS-01 §7 maps that to `unsupported-content` and
+**exit 2**. It reads the declared content type and the part-name extension only — **no media part is
+opened**, which is why the three hand-written rasters here are still only bytes to it.
 
-So what §2.1 owes and this package does **not** yet get is:
+W4103 and not W4101 because W4101's sentence, `Image '{name}' transcoded ({codec} → png).`, is a
+claim about work that was done. So what §2.1 owes and this package still does **not** get is:
 
-- **W4101** (info) per transcoded raster — three of them, `Image '{name}' transcoded ({codec} →
-  png).` The template is already registered and pinned by `ParseWarningsTests`; only the stage that
-  raises it is missing.
+- **W4101** (info) per transcoded raster — three of them.
 - One `F-IMG-transcode` occurrence per raster, status `rendered` (§2.1 calls the re-encode
-  lossless), which keeps the run at exit 0.
+  lossless), which takes the run back to exit 0 and retires W4103 for a raster.
 - The PNG payloads themselves, which FS-08 §3 requires because the IR admits only `jpeg` and `png`.
 
-Assertion 5 pins the silence, so landing that stage reds this fixture on purpose rather than
-letting it agree with whatever the stage happens to do. Anchor geometry is FS-03 §14's; add
+Assertion 5 pins W4101's absence, so landing the codec reds this fixture on purpose rather than
+letting it agree with whatever the codec happens to do. Anchor geometry is FS-03 §14's; add
 `expected.ir.json` when the images module and the IR emitter both exist.

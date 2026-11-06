@@ -10,8 +10,9 @@ namespace Rendlio.Ooxml.Tests;
 /// and a count of at least one — never <c>rendered</c>, and never absent.
 /// </summary>
 /// <remarks>
-/// <para><b>The matrix is FS-01's own two lists</b>, §2.2's part table and §4.9's content rules, and
-/// each row here is driven rather than described. Only §2.2 is <em>parsed</em> out of the document
+/// <para><b>The matrix is FS-01's own lists</b> — §2.2's part table, §4.9's content rules, §2.1's
+/// M1 media-detection table and §2.3's two — and each row here is driven rather than described.
+/// Only §2.2 is <em>parsed</em> out of the document
 /// (<see cref="PartTableSuffixes"/>), because it is a table and a table has a row shape; §4.9's
 /// eight bullets are transcribed, so a bullet added there does not arrive here as a failure the way
 /// a part row does. All eight are covered today — the transcription is the thing to re-check when
@@ -66,6 +67,10 @@ public sealed partial class Fs01HonestFlaggingTests
         { "dialog sheet selected", Features.F_PARSE_Workbook, FeatureStatus.Unsupported },
         { "macro sheet unselected", Features.F_PARSE_Workbook, FeatureStatus.Skipped },
         { "macro sheet selected", Features.F_PARSE_Workbook, FeatureStatus.Unsupported },
+
+        // ---- §2.1, the media parts nothing draws at this milestone ----
+        { "media part (EMF/WMF metafile)", Features.F_IMG_Metafile, FeatureStatus.Unsupported },
+        { "media part (non-pass-through raster)", Features.F_IMG_Transcode, FeatureStatus.Unsupported },
 
         // ---- §2.3, the other construct that is present and not rendered ----
         { "strict namespace", Features.F_PARSE_StrictOoxml, FeatureStatus.Unsupported },
@@ -325,6 +330,18 @@ public sealed partial class Fs01HonestFlaggingTests
         "dialog sheet selected" => SheetRun(SheetKind.DialogSheet, selected: true),
         "macro sheet unselected" => SheetRun(SheetKind.MacroSheet, selected: false),
         "macro sheet selected" => SheetRun(SheetKind.MacroSheet, selected: true),
+
+        // §2.1's media arms, one part each: the committed IMG fixtures carry two and three, and the
+        // theory below wants a single entry per (id, status). Driven off a package rather than the
+        // fixtures for the same reason the `unsupported` part rows are — either fixture is the
+        // exit-2 case for its own arm and ImageFixtureTests asserts it there.
+        "media part (EMF/WMF metafile)" =>
+            WorksheetRun.Build(TestPackage.WithAnchoredMedia("xl/media/image1.emf", "image/x-emf"))
+                .Report.Features,
+
+        "media part (non-pass-through raster)" =>
+            WorksheetRun.Build(TestPackage.WithAnchoredMedia("xl/media/image1.bmp", "image/bmp"))
+                .Report.Features,
 
         "strict namespace" =>
             GraphRun.BuildFile(RepoPaths.FixtureInput(ParseFixtures.StrictNamespace)).Report.Features,

@@ -155,6 +155,12 @@ public static class ParseWarnings
     /// <summary>An EMF/WMF vector metafile is not rendered (§2.1).</summary>
     public const string MetafileNotRendered = "W4102";
 
+    /// <summary>
+    /// An anchored picture whose format the IR does not admit is not rendered (§2.1). W4101's
+    /// sentence claims a transcode, so it cannot stand in for one that has not happened.
+    /// </summary>
+    public const string MediaNotRendered = "W4103";
+
     /// <summary>FS-01 §1.1 detail for a container holding an <c>EncryptedPackage</c> stream.</summary>
     public const string EncryptedDetail =
         "password-protected workbook; Rendlio Sheets cannot open encrypted files — remove the password in Excel and retry";
@@ -243,5 +249,6 @@ public static class ParseWarnings
         new(UnknownEnumValue, "Unknown enum value '{0}' on {1}; default used."),
         new(ImageTranscoded, "Image '{0}' transcoded ({1} → png)."),
         new(MetafileNotRendered, "Vector metafile '{0}' ({1}) not rendered."),
+        new(MediaNotRendered, "Image '{0}' ({1}) not rendered."),
     ]);
 }

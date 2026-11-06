@@ -133,6 +133,7 @@ internal static class GuardedParseBattery
 
         var graph = OpcPartGraph.Build(package, governor, builder);
         DetectOnlyParts.Report(graph, builder);
+        MediaParts.Report(graph, builder);
 
         WorkbookModel workbook = WorkbookReader.Read(package, graph, governor, builder);
         ResolvedTheme? theme = ThemeReader.Read(package, graph, governor, builder);

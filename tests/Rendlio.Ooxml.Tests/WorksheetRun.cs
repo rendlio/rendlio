@@ -88,10 +88,10 @@ internal static class CellText
 }
 
 /// <summary>
-/// The five stages an engine runs back to back through the point this front reaches: walk the
-/// container, build the §2 part graph, report the §2.2 detect-only parts, read
-/// <c>xl/workbook.xml</c>, then stream each worksheet — accumulating into one report and one
-/// used-range budget. A sixth, FS-01 §4.9's unrendered-sheet reporting, runs only for a caller
+/// The stages an engine runs back to back through the point this front reaches: walk the
+/// container, build the §2 part graph, report the §2.2 detect-only parts and §2.1's media parts,
+/// read <c>xl/workbook.xml</c>, then stream each worksheet — accumulating into one report and one
+/// used-range budget. One more, FS-01 §4.9's unrendered-sheet reporting, runs only for a caller
 /// that supplies the print selection it needs.
 /// </summary>
 /// <remarks>
@@ -199,8 +199,10 @@ internal static class WorksheetRun
 
                 // FS-01 §2.2, immediately after the graph and before anything reads a part: the
                 // detect-only parts are facts about the package, and the pipeline will report
-                // them here for the same reason — a later stage might not run.
+                // them here for the same reason — a later stage might not run. §2.1's media
+                // detection sits beside it, in the order WorkbookInspection runs them.
                 DetectOnlyParts.Report(graph, builder);
+                MediaParts.Report(graph, builder);
 
                 workbook = WorkbookReader.Read(package, graph, governor, builder);
 

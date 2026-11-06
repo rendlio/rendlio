@@ -67,6 +67,7 @@ public sealed partial class ParseWarningsTests
         ("W2010", "Unknown enum value '{0}' on {1}; default used."),
         ("W4101", "Image '{0}' transcoded ({1} → png)."),
         ("W4102", "Vector metafile '{0}' ({1}) not rendered."),
+        ("W4103", "Image '{0}' ({1}) not rendered."),
     ];
 
     // Derived, not a second hand-written list: two lists that must agree is a maintenance trap,
@@ -149,8 +150,8 @@ public sealed partial class ParseWarningsTests
     [MemberData(nameof(DeclaredTemplates))]
     public void Every_template_reads_as_the_FS_writes_it(string code, string template)
     {
-        // All 37, not just the six this module raises. "Templates are spec text, never reworded"
-        // is the whole module's invariant, and the codes this WI does not emit are exactly the
+        // All 39, not just the handful this module raises. "Templates are spec text, never
+        // reworded" is the whole module's invariant, and the codes no path emits are exactly the
         // ones whose drift nothing else would notice.
         Template(code).ShouldBe(template);
     }
