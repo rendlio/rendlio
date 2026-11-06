@@ -238,6 +238,93 @@ public sealed class ElapsedRenderingTests
         Render("[h]:mm", -1.5, date1904: true).Segments.ShouldBe([new OutText("-36:00")]);
     }
 
+    /// <summary>
+    /// §10.5 rule 4's 1904 arm, replayed cell by cell against the grid RE-34 read out of licensed
+    /// Excel — <c>docs/internal/oracle-probes/FS-01-open-4-10.md</c> §7.2, at build
+    /// 16.0.20326.20100. Rule 4 now calls both its arms Excel-verified and transcribes three of
+    /// these strings into the FS; a transcription nothing runs is a claim, so all twenty-one
+    /// elapsed cells of that grid are here, together with the 1900 control that makes the asymmetry
+    /// observed rather than assumed.
+    /// </summary>
+    /// <remarks>
+    /// The <c>0</c> row is the grid's own control and carries no sign, which is what says the minus
+    /// is the value's and not the section's.
+    /// </remarks>
+    /// <param name="code">An elapsed code from the grid.</param>
+    /// <param name="value">The cached value.</param>
+    /// <param name="expected">What Excel printed for it under 1904.</param>
+    [Theory]
+    [InlineData("[h]:mm", -0.5, "-12:00")]
+    [InlineData("[h]:mm", -1d, "-24:00")]
+    [InlineData("[h]:mm", -1.5, "-36:00")]
+    [InlineData("[h]:mm", -2.25, "-54:00")]
+    [InlineData("[h]:mm", -1e-7, "-0:00")]
+    [InlineData("[h]:mm", -36d, "-864:00")]
+    [InlineData("[h]:mm", 0d, "0:00")]
+    [InlineData("[h]:mm:ss", -0.5, "-12:00:00")]
+    [InlineData("[h]:mm:ss", -1d, "-24:00:00")]
+    [InlineData("[h]:mm:ss", -1.5, "-36:00:00")]
+    [InlineData("[h]:mm:ss", -2.25, "-54:00:00")]
+    [InlineData("[h]:mm:ss", -1e-7, "-0:00:00")]
+    [InlineData("[h]:mm:ss", -36d, "-864:00:00")]
+    [InlineData("[h]:mm:ss", 0d, "0:00:00")]
+    [InlineData("[mm]:ss", -0.5, "-720:00")]
+    [InlineData("[mm]:ss", -1d, "-1440:00")]
+    [InlineData("[mm]:ss", -1.5, "-2160:00")]
+    [InlineData("[mm]:ss", -2.25, "-3240:00")]
+    [InlineData("[mm]:ss", -1e-7, "-00:00")]
+    [InlineData("[mm]:ss", -36d, "-51840:00")]
+    [InlineData("[mm]:ss", 0d, "00:00")]
+    public void Rule_4_renders_the_1904_grid_the_way_Excel_printed_it(
+        string code,
+        double value,
+        string expected)
+    {
+        FormatResult result = Render(code, value, date1904: true);
+
+        result.Segments.ShouldBe([new OutText(expected)], code);
+        result.Class.ShouldBe(ValueClass.Date, code);
+
+        // Rule 4's 1904 arm is a rendering and not a deviation, so nothing is reported for it.
+        result.Diagnostics.ShouldBeEmpty(code);
+
+        // The 1900 column of the same grid: every negative hashes, under every elapsed code.
+        // −1×10⁻⁷ is held out and asserted by the test below — it is the one elapsed cell of the
+        // grid this engine does not reproduce, and that is worth saying on its own.
+        FormatResult under1900 = Render(code, value, date1904: false);
+        if (value < 0 && value != -1e-7)
+        {
+            under1900.Segments.ShouldBe([new OutFill('#')], code);
+            under1900.Diagnostics.ShouldHaveSingleItem().Code
+                .ShouldBe(NumberFormatWarnings.NegativeDateUnder1900, code);
+        }
+    }
+
+    /// <summary>
+    /// The elapsed cells of RE-34's grid this engine does not reproduce, pinned as the deviation
+    /// they are. Excel hash-filled <b>−1×10⁻⁷</b> under 1900 along with every other negative, and
+    /// §10.1 rule 1 says the same thing about it because <c>v</c> is negative; what ships renders a
+    /// zero count, because rule 1 is applied to the count §10.2 step 2 produced and step 2 rounded
+    /// that magnitude away first.
+    /// </summary>
+    /// <remarks>
+    /// The same deviation on the date side is
+    /// <c>DateRenderingTests.A_negative_that_rounds_to_zero_under_1900_is_a_known_deviation_OPEN_20_owns</c>,
+    /// and it is one composition rather than two: <b>FS-02 OPEN-20</b> owns both, and correcting it
+    /// deletes these tests rather than editing them.
+    /// </remarks>
+    [Fact]
+    public void Rule_4s_1900_arm_renders_a_negative_that_rounds_to_zero_OPEN_20_owns()
+    {
+        Render("[h]:mm", -1e-7, date1904: false).Segments.ShouldBe([new OutText("0:00")]);
+        Render("[h]:mm:ss", -1e-7, date1904: false).Segments.ShouldBe([new OutText("0:00:00")]);
+        Render("[mm]:ss", -1e-7, date1904: false).Segments.ShouldBe([new OutText("00:00")]);
+
+        // The 1904 arm of the same value is measured and does reproduce, which is what says the
+        // deviation is step 2's composition and not something about tiny magnitudes.
+        Render("[h]:mm", -1e-7, date1904: true).Segments.ShouldBe([new OutText("-0:00")]);
+    }
+
     // ---- §10.5 rule 7: what bounds an elapsed section ----
 
     /// <summary>
