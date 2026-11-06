@@ -193,7 +193,7 @@ features:
   - { id: F-TXT-vertical,         area: TXT, title: "vertical stacked text (rotation 255)",                     milestone: M1,  fs: FS-06, fixtures: [TXT/vertical-255] }
 
   # --- PDF (FS-07, FS-08, FS-14) ---
-  - { id: F-PDF-17,             area: PDF, title: "PDF 1.7 baseline output",                              milestone: M1,  fs: FS-07 }
+  - { id: F-PDF-17,             area: PDF, title: "PDF 1.7 baseline output",                              milestone: M1,  fs: FS-07, fixtures: [PDF/clip-nesting] }
   - { id: F-PDF-a2b,            area: PDF, title: "PDF/A-2b profile, veraPDF-clean",                      milestone: M1,  fs: FS-07 }
   - { id: F-PDF-alpha,          area: PDF, title: "alpha via shared ExtGStates, Normal blend only",       milestone: M1,  fs: FS-07 }
   - { id: F-PDF-annotations,    area: PDF, title: "annotations/forms/JS/embedded files",                  milestone: OUT, fs: FS-07 }

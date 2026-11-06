@@ -7,17 +7,33 @@ namespace Rendlio.Render.Pdf.Tests;
 /// Locates <c>spec/fixtures/</c> and builds the inputs the playback tests need.
 /// </summary>
 /// <remarks>
-/// This front creates no fixture of its own. FS-07's fixture table is thirteen emitter fixtures and
-/// one generated one, and every row belongs to a child that emits something; a contract and its
-/// driver are not a feature occurrence, and a <c>PDF/*</c> directory invented here would collide
-/// with the child that owns the row. The oracle is <c>spec/fixtures/IR/zorder-standard</c>, which
-/// already carries all nine ops of FS-08 §3.1 laid out in §5 z-order and is already listed against
-/// <c>F-PDF-ir-emit</c> — FS-00 §11's "targeted assertions" limb, over a golden that exists.
+/// <para>
+/// The contract and its driver create no fixture: a seam and its playback are not a feature
+/// occurrence, and every row of FS-07's fixture table belongs to a child that emits something. Their
+/// oracle is <c>spec/fixtures/IR/zorder-standard</c>, which already carries all nine ops of FS-08
+/// §3.1 laid out in §5 z-order and is already listed against <c>F-PDF-ir-emit</c> — FS-00 §11's
+/// "targeted assertions" limb, over a golden that exists.
+/// </para>
+/// <para>
+/// <c>PDF/clip-nesting</c> is the first row this assembly owns rather than borrows, and it is owned
+/// because something is now emitted: FS-07 §3's page prefix and the first four rows of §4's operator
+/// table. Its input is an emitter fixture's — a hand-authored display list, not a workbook — and its
+/// expectation is a golden content stream, which is the part of a PDF FS-07 §2 makes ours.
+/// </para>
 /// </remarks>
 internal static class SpecFixtures
 {
     /// <summary>The golden this front plays: all nine ops, in FS-08 §5 order.</summary>
     internal const string ZOrderStandardGolden = "IR/zorder-standard/expected.ir.json";
+
+    /// <summary>The <c>PDF/clip-nesting</c> fixture, as <c>spec/features.yaml</c> lists it.</summary>
+    internal const string ClipNesting = "PDF/clip-nesting";
+
+    /// <summary>Its hand-authored display list (REG004's <c>input.ir.json</c> slot).</summary>
+    internal const string ClipNestingInput = ClipNesting + "/input.ir.json";
+
+    /// <summary>Its golden content stream — the operator text of the one page.</summary>
+    internal const string ClipNestingGolden = ClipNesting + "/expected.content.txt";
 
     private static readonly string RepositoryRoot = LocateRepositoryRoot();
 

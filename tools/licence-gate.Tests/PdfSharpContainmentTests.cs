@@ -1,0 +1,203 @@
+using System.Xml.Linq;
+using Rendlio.Tools.LicenceGate;
+
+namespace LicenceGate.Tests;
+
+/// <summary>
+/// ADR-001's containment rule, made a gate. PdfSharp is the M1 PDF emitter behind
+/// <c>IPdfEmitter</c>, and the ADR confines it to <c>src/Rendlio.Render.Pdf</c>: no PdfSharp type
+/// appears in a signature or a <c>using</c> anywhere else, so the engine targets the interface and
+/// the library stays swappable at M4.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>Why here and not in the gate itself.</b> <c>spec/dependency-policy.json</c>'s PDFsharp row
+/// says the quiet part outright — "ADR-001 also confines PdfSharp *types* to
+/// <c>src/Rendlio.Render.Pdf</c>; that is a type-visibility rule this gate cannot see, so it stays a
+/// review rule." A review rule survives exactly as long as the person who happens to remember it. These
+/// tests are the half the gate cannot see, run in the suite that owns the other half.
+/// </para>
+/// <para>
+/// <b>The reference is not in the tree yet</b> — adding it reds the dependency gate over transitive
+/// packages PdfSharp's nuspec makes mandatory, which is ADR-001 Addendum A §A.7's unsettled
+/// containment decision. So the first test below is, today, a check that no project has taken the
+/// reference at all. That is not a reason to write it later: this is the guard the reference needs
+/// when it lands, and a guard added in the same change as the thing it guards is a guard nobody
+/// ever saw fail. <see cref="The_containment_rule_is_anchored_to_a_package_that_exists"/> is what
+/// keeps it from going vacuous by drift — the pin and the policy row are checked to still name the
+/// id these tests search for.
+/// </para>
+/// </remarks>
+public sealed class PdfSharpContainmentTests
+{
+    /// <summary>The package id, as <c>Directory.Packages.props</c> and the policy both spell it.</summary>
+    private const string PackageId = "PDFsharp";
+
+    /// <summary>The root namespace every PdfSharp type sits under.</summary>
+    private const string RootNamespace = "PdfSharp";
+
+    /// <summary>The one project ADR-001 lets take the reference.</summary>
+    private const string ContainedProject = "src/Rendlio.Render.Pdf";
+
+    /// <summary>Directories that hold no tracked source — the same set <see cref="RepoScanner"/> skips.</summary>
+    private static readonly string[] SkippedDirectories =
+        ["bin", "obj", ".git", ".vs", "artifacts", "node_modules"];
+
+    [Fact]
+    public void Only_the_contained_project_may_reference_the_package()
+    {
+        // The reference itself. A PackageReference anywhere else puts PdfSharp's types in that
+        // project's compile-time surface, which is the whole of what ADR-001 forbids.
+        string[] referencing =
+        [
+            .. ProjectFiles()
+                .Where(HasPdfSharpReference)
+                .Select(DirectoryOf)
+                .Distinct(StringComparer.Ordinal)
+                .Order(StringComparer.Ordinal),
+        ];
+
+        referencing
+            .Where(project => !string.Equals(project, ContainedProject, StringComparison.Ordinal))
+            .ShouldBeEmpty(
+                $"ADR-001 confines {PackageId} to {ContainedProject}: the engine targets IPdfEmitter "
+                + "so the library stays swappable at M4 (ADR-001 'Swap triggers'). Take the payload "
+                + "through the interface instead of the package.");
+    }
+
+    [Fact]
+    public void No_source_outside_the_contained_project_opens_a_PdfSharp_namespace()
+    {
+        // The type half of the rule, which the reference check alone does not cover: a project that
+        // reached PdfSharp through a transitive project reference rather than its own PackageReference
+        // would pass above and still name the types.
+        //
+        // Matched on `using` directives rather than on the word anywhere, because the word is all
+        // over this repository's prose — ADR-001, FS-07 §2 and several doc comments name the library
+        // deliberately. A directive is the first token of its line; a doc comment's line starts with
+        // `///`. So the scan reads code and not commentary.
+        string[] offenders =
+        [
+            .. SourceFiles()
+                .Where(file => !IsContained(DirectoryOf(file)))
+                .Where(OpensPdfSharpNamespace)
+                .Order(StringComparer.Ordinal),
+        ];
+
+        offenders.ShouldBeEmpty(
+            $"ADR-001 confines {PackageId} *types* to {ContainedProject}; these files open the "
+            + "namespace elsewhere. FS-07 §1 states the seam in terms of Rendlio.Ir types precisely "
+            + "so no caller needs one.");
+    }
+
+    [Fact]
+    public void The_containment_rule_is_anchored_to_a_package_that_exists()
+    {
+        // Non-vacuity. Both tests above search for a literal id, and an id that stopped matching
+        // reality — a rename, a re-cased pin, a policy row dropped — would empty them into a
+        // permanent green. This is what fails instead.
+        IEnumerable<string> pinned = XDocument
+            .Load(Path.Combine(RepoRoot.Path, Message.PinsRelativePath))
+            .Descendants()
+            .Where(element => string.Equals(element.Name.LocalName, "PackageVersion", StringComparison.Ordinal))
+            .Select(element => element.Attribute("Include")?.Value ?? string.Empty);
+
+        pinned.ShouldContain(
+            PackageId,
+            $"the containment tests in this file search for '{PackageId}'; if the pin is spelled "
+            + "differently they search for nothing and pass forever");
+
+        PolicyPackage entry = PolicyLoader.Load(RepoRoot.Path).Policy
+            .ShouldNotBeNull()
+            .Find(PackageId)
+            .ShouldNotBeNull($"{PackageId} must keep its spec/dependency-policy.json row");
+
+        entry.Why.ShouldNotBeNull();
+        entry.Why.ShouldContain(
+            ContainedProject,
+            Case.Sensitive,
+            "the policy row is where the containment rule is written down for a reader of the "
+            + "dependency graph; these tests are what enforce it");
+    }
+
+    [Fact]
+    public void The_contained_project_exists_and_the_scans_reach_it()
+    {
+        // The other half of non-vacuity: a moved or renamed project would make the allowlist name a
+        // path nothing matches, and both scans would then be asserting over the wrong tree.
+        Directory.Exists(Path.Combine(RepoRoot.Path, "src", "Rendlio.Render.Pdf")).ShouldBeTrue();
+
+        List<string> projects = ProjectFiles();
+        projects.Select(DirectoryOf).ShouldContain(ContainedProject);
+        projects.Count.ShouldBeGreaterThan(20, "the csproj walk stopped finding the repo's projects");
+
+        SourceFiles()
+            .Select(DirectoryOf)
+            .ShouldContain(ContainedProject, "the source walk stopped reaching the contained project");
+    }
+
+    /// <summary>
+    /// Whether a repo-relative directory is the contained project or lives inside it.
+    /// </summary>
+    /// <remarks>
+    /// A prefix test alone would also admit a sibling whose name merely starts the same way — a
+    /// future <c>src/Rendlio.Render.PdfA</c> would inherit the exemption without anyone deciding it
+    /// should. The boundary is the separator.
+    /// </remarks>
+    /// <param name="directory">The directory, forward-slashed.</param>
+    /// <returns>Whether ADR-001 lets it name PdfSharp.</returns>
+    private static bool IsContained(string directory) =>
+        string.Equals(directory, ContainedProject, StringComparison.Ordinal)
+        || directory.StartsWith(ContainedProject + "/", StringComparison.Ordinal);
+
+    /// <summary>Whether a project file takes a <c>PackageReference</c> on the package.</summary>
+    /// <param name="projectFile">Absolute path to a <c>*.csproj</c>.</param>
+    /// <returns>Whether it references it.</returns>
+    private static bool HasPdfSharpReference(string projectFile) => XDocument
+        .Load(projectFile)
+        .Descendants()
+        .Where(element => string.Equals(element.Name.LocalName, "PackageReference", StringComparison.Ordinal))
+        .Any(element => string.Equals(
+            element.Attribute("Include")?.Value,
+            PackageId,
+            StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Whether a source file opens a PdfSharp namespace with a <c>using</c> directive.</summary>
+    /// <param name="sourceFile">Absolute path to a <c>*.cs</c>.</param>
+    /// <returns>Whether it does.</returns>
+    private static bool OpensPdfSharpNamespace(string sourceFile) => File
+        .ReadLines(sourceFile)
+        .Select(line => line.Trim())
+        .Any(line =>
+            line.StartsWith("using " + RootNamespace, StringComparison.Ordinal)
+            || line.StartsWith("global using " + RootNamespace, StringComparison.Ordinal));
+
+    /// <summary>Every tracked <c>*.csproj</c>, build output excluded.</summary>
+    /// <returns>Absolute paths.</returns>
+    private static List<string> ProjectFiles() => Walk(RepoRoot.Path, "*.csproj");
+
+    /// <summary>Every tracked <c>*.cs</c>, build output excluded.</summary>
+    /// <returns>Absolute paths.</returns>
+    private static List<string> SourceFiles() => Walk(RepoRoot.Path, "*.cs");
+
+    /// <summary>The repo-relative, forward-slashed directory a file sits in.</summary>
+    /// <param name="absolutePath">The file.</param>
+    /// <returns>Its directory, relative to the repository root.</returns>
+    private static string DirectoryOf(string absolutePath) =>
+        Path.GetRelativePath(RepoRoot.Path, Path.GetDirectoryName(absolutePath)!)
+            .Replace(Path.DirectorySeparatorChar, '/');
+
+    private static List<string> Walk(string directory, string pattern)
+    {
+        var found = new List<string>(Directory.EnumerateFiles(directory, pattern));
+        foreach (string child in Directory.EnumerateDirectories(directory))
+        {
+            if (!SkippedDirectories.Contains(Path.GetFileName(child), StringComparer.OrdinalIgnoreCase))
+            {
+                found.AddRange(Walk(child, pattern));
+            }
+        }
+
+        return found;
+    }
+}

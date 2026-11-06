@@ -1,0 +1,183 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using Rendlio.Report;
+
+namespace Rendlio.Render.Pdf.Tests;
+
+/// <summary>
+/// Holds <see cref="PdfWarnings"/> to FS-07's own warning-code table: the same three codes, the same
+/// wording, and the severities the table assigns them.
+/// </summary>
+/// <remarks>
+/// The table exists so that a code always reads the same way (FS-09 §6), so a template edited in one
+/// of the two places and not the other is exactly the drift worth a gate. The rows are parsed out of
+/// the FS rather than transcribed here — a transcription checked against a transcription agrees with
+/// itself whatever either says. Same shape, and same reason, as
+/// <c>tests/Rendlio.Text.Tests/TextWarningsTests.cs</c>.
+/// </remarks>
+public sealed partial class Fs07WarningTableTests
+{
+    private const string Fs07 = "docs/FS/FS-07-pdf-png-output.md";
+
+    private const string WarningsHeading = "## Warning codes";
+
+    /// <summary>The severity FS-07's table states for each code, checked against the FS below.</summary>
+    private static readonly (string Code, string Severity)[] Severities =
+    [
+        (PdfWarnings.OutputSizeBudgetExceeded, "warn"),
+        (PdfWarnings.NotdefSubstituted, "info"),
+        (PdfWarnings.ImageTranscoded, "info"),
+    ];
+
+    /// <summary>A named hole in an FS message template, e.g. <c>{sizeMB}</c>.</summary>
+    [GeneratedRegex(@"\{[^{}]+\}", RegexOptions.CultureInvariant)]
+    private static partial Regex NamedHole();
+
+    [Fact]
+    public void The_table_carries_every_FS_07_row_and_no_others()
+    {
+        List<(string Code, string Severity, string Template)> rows = Rows();
+
+        Assert.Equal(3, rows.Count);
+        foreach ((string code, _, string template) in rows)
+        {
+            Assert.True(PdfWarnings.Messages.Contains(code), code);
+            Assert.Equal(template, PdfWarnings.Messages.Format(code, Arguments(template)));
+        }
+
+        // And nothing beyond them: a code registered here that FS-07 does not publish would be a
+        // sentence no document owns.
+        foreach (string code in RegisteredCodes())
+        {
+            Assert.Contains(code, rows.Select(row => row.Code));
+        }
+    }
+
+    [Fact]
+    public void The_registered_codes_are_the_three_the_module_declares()
+    {
+        // The reflection sweep below is what makes the "and no others" half of the test above
+        // non-vacuous, so it has to find something. A renamed constant would otherwise empty it.
+        Assert.Equal(
+            [PdfWarnings.OutputSizeBudgetExceeded, PdfWarnings.NotdefSubstituted, PdfWarnings.ImageTranscoded],
+            RegisteredCodes().Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void Every_registered_code_is_in_the_FS_07_range()
+    {
+        // FS-00 §8 gives W7xxx — PDF and PNG output — to FS-07. A code outside it belongs to another
+        // module's table, and Combine would then throw at composition rather than here.
+        foreach (string code in RegisteredCodes())
+        {
+            Assert.True(WarningMessageTable.CodePattern().IsMatch(code), code);
+            int number = int.Parse(code[1..], CultureInfo.InvariantCulture);
+            Assert.InRange(number, 7000, 7999);
+        }
+    }
+
+    [Fact]
+    public void The_severities_FS_07_states_are_the_ones_this_module_assumes()
+    {
+        List<(string Code, string Severity, string Template)> rows = Rows();
+
+        foreach ((string code, string severity) in Severities)
+        {
+            Assert.Equal(
+                severity,
+                rows.Single(row => string.Equals(row.Code, code, StringComparison.Ordinal)).Severity);
+        }
+    }
+
+    [Fact]
+    public void Every_template_formats_with_the_arguments_its_holes_imply()
+    {
+        // WarningMessageTable.Format runs every template through string.Format, including the
+        // no-argument case, so an unescaped brace is a FormatException at the moment a warning is
+        // raised — in production, at the least convenient time. Rendering all three here is what
+        // moves that to now. W7003's arrow is part of the wording and has to survive the round trip.
+        Assert.Equal(
+            "Output PDF is 63.4 MB (budget 50 MB); consider --dpi/image-heavy input review.",
+            PdfWarnings.Messages.Format(PdfWarnings.OutputSizeBudgetExceeded, ["63.4"]));
+
+        Assert.Equal(
+            "7 missing glyph(s) drawn as placeholder boxes to satisfy PDF/A-2b (.notdef forbidden).",
+            PdfWarnings.Messages.Format(PdfWarnings.NotdefSubstituted, [7]));
+
+        Assert.Equal(
+            "Image '3' transcoded (CMYK JPEG → RGB Flate).",
+            PdfWarnings.Messages.Format(PdfWarnings.ImageTranscoded, [3, "CMYK JPEG", "RGB Flate"]));
+    }
+
+    [Fact]
+    public void Registering_the_table_twice_is_refused() =>
+        // Later children of this front emit these codes; they never re-publish the rows. This is what
+        // makes that a rule rather than a convention.
+        Assert.Throws<ArgumentException>(() => PdfWarnings.Messages.Combine(PdfWarnings.Messages));
+
+    [Fact]
+    public void The_table_composes_with_another_module_that_owns_a_range()
+    {
+        // FS-00 §8 partitions the ranges and Combine throws rather than picking a winner, so this is
+        // the cheapest possible check that FS-07's block does not overlap a neighbour's.
+        WarningMessageTable composed = PdfWarnings.Messages.Combine(WarningMessageTable.Create(
+            [new("W5001", "a neighbouring module's row")]));
+
+        Assert.True(composed.Contains(PdfWarnings.OutputSizeBudgetExceeded));
+        Assert.True(composed.Contains("W5001"));
+    }
+
+    /// <summary>Every code <see cref="PdfWarnings"/> declares as a constant.</summary>
+    /// <returns>The codes.</returns>
+    private static IReadOnlyList<string> RegisteredCodes() =>
+        [.. typeof(PdfWarnings)
+            .GetFields()
+            .Where(field => field.IsLiteral && field.FieldType == typeof(string))
+            .Select(field => (string)field.GetRawConstantValue()!)
+            .Where(value => WarningMessageTable.CodePattern().IsMatch(value))];
+
+    /// <summary>FS-07's warning-code table, row by row.</summary>
+    /// <returns>Code, severity and template per row, in FS order.</returns>
+    private static List<(string Code, string Severity, string Template)> Rows()
+    {
+        string markdown = SpecFixtures.ReadRepositoryText(Fs07).Replace("\r\n", "\n", StringComparison.Ordinal);
+        int start = markdown.IndexOf(WarningsHeading, StringComparison.Ordinal);
+        Assert.True(start >= 0, WarningsHeading + " is missing from " + Fs07);
+
+        int end = markdown.IndexOf("\n## ", start + WarningsHeading.Length, StringComparison.Ordinal);
+        string section = end < 0 ? markdown[start..] : markdown[start..end];
+
+        List<(string Code, string Severity, string Template)> rows = [];
+        foreach (string line in section.Split('\n'))
+        {
+            string[] cells = line.Split('|');
+            if (cells.Length < 5)
+            {
+                continue;
+            }
+
+            string code = cells[1].Trim();
+            if (!WarningMessageTable.CodePattern().IsMatch(code))
+            {
+                continue;
+            }
+
+            rows.Add((code, cells[2].Trim(), cells[3].Trim()));
+        }
+
+        return rows;
+    }
+
+    /// <summary>
+    /// The arguments that fill one FS template: its named holes, in order, spelled as themselves.
+    /// </summary>
+    /// <remarks>
+    /// Filling each hole with its own name is what makes the comparison a comparison of wording: the
+    /// registered template and the FS template render to the same sentence only if the literal text
+    /// between the holes, and the order of the holes, both match.
+    /// </remarks>
+    /// <param name="template">The FS template.</param>
+    /// <returns>One argument per hole.</returns>
+    private static IReadOnlyList<object?> Arguments(string template) =>
+        [.. NamedHole().Matches(template).Select(match => (object?)match.Value)];
+}
