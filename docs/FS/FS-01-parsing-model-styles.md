@@ -231,8 +231,11 @@ The system is 1904 iff `xl/workbook.xml` `workbookPr/@date1904` = `1`/`true`. Th
 
 ```
 SerialToDateParts(S: double, sys) -> (year, month, day, dayFraction) | InvalidDate
-  if S < 0: return InvalidDate            // FS-02 renders '#'-fill for date formats;
-                                          // negative elapsed-time formats are FS-02's duration path
+  if S < 0: return InvalidDate            // a negative serial names no calendar date in either
+                                          // system. What FS-02 DISPLAYS for one is its own rule and
+                                          // not this answer: 1900 hash-fills (§10.1 rule 1), 1904
+                                          // emits '-' and asks here about |S| (§10.1 rule 7, §10.5
+                                          // rule 4), which is non-negative and inside this gate
   days = floor(S); frac = S - days
   if sys == Date1904:
       if days > 2_957_003: return InvalidDate          // 9999-12-31
@@ -247,21 +250,27 @@ SerialToDateParts(S: double, sys) -> (year, month, day, dayFraction) | InvalidDa
 
 Serial 60 therefore formats as 29 February 1900 — a date that never existed — and serials ≥ 61 align with the real Gregorian calendar. FS-01 delivers `(y, m, d, frac)`; FS-02 owns hour/minute/second derivation and all display rounding.
 
-**The `S < 0` gate is right for 1900 and contradicted for 1904 — measured, and not yet moved.** RE-34's
-probe opened a 1904 workbook in desktop Excel and read every negative serial back: Excel does **not**
-refuse them in date sections. `-1` under `m/d/yyyy` prints `-1/2/1904`, `-36` prints `-2/6/1904`, and
-`-2.25` prints `-1/3/1904` — one rule throughout, and it is the rule FS-02 §10.5 rule 4 already words
-for *elapsed* sections: **emit `-`, then render on `|S|`**. The same grid under 1900 hash-filled every
-negative in every date and elapsed code, so the asymmetry is observed rather than assumed, and the
-1900 half of this gate is confirmed rather than merely untested. Evidence:
+**The comment on that gate was contradicted for 1904 and has been corrected; the gate itself has
+not moved, and that is the measured answer rather than a deferral.** RE-34's probe opened a 1904
+workbook in desktop Excel and read every negative serial back: Excel does **not** refuse them in date
+sections. `-1` under `m/d/yyyy` prints `-1/2/1904`, `-36` prints `-2/6/1904`, and `-2.25` prints
+`-1/3/1904` — one rule throughout, and it is the rule FS-02 §10.5 rule 4 already words for *elapsed*
+sections: **emit `-`, then render on `|S|`**. The same grid under 1900 hash-filled every negative in
+every date and elapsed code, so the asymmetry is observed rather than assumed, and the 1900 half is
+confirmed rather than merely untested. Evidence:
 `docs/internal/oracle-probes/FS-01-open-4-10.md` §7, at Excel 16.0.20326.20100.
 
-The gate above **still ships**, unchanged, and so does FS-02 §10.1 rule 6, which words this same case
-as hash fill and W2111. That is deliberate rather than an oversight: this function is consumed by
-FS-02 *and* the CF module, so `InvalidDate` narrowing to the 1900 system is a two-module change with
-its own fixtures and its own report coverage, and RE-34 is a discovery task that changes no engine
-code. **OPEN-10** carries the move and names both sites. Nothing is silent meanwhile — a cell that
-Excel would print as `-1/2/1904` is reported as W2111 rather than rendered wrongly and quietly.
+What that measures is a **display** rule, and FS-02 owns it: **§10.1 rule 7** now words it, `-1/2/1904`
+and all, and the engine and `NUM/date1904` render it. This function is unmoved because rule 7 asks it
+about `|S|` — non-negative, and so already inside the gate — exactly as §10.5 rule 4 has always asked
+it about `|t|` without needing an amendment here. **A negative serial still names no calendar date, in
+either system**, which is this function's subject; `-1` is not 1904-01-02 and not 1903-12-31, it is a
+value a date section prints as a sign followed by the rendering of 1. Narrowing the gate would say the
+other thing, and it would say it to the **CF module** as well — `timePeriod` evaluation (FS-04 §5.7)
+consumes this function and would start matching a negative-serial cell against a calendar window on
+no evidence at all, since the probe measured what Excel *prints* and not what a `timePeriod` rule
+believes. So both consumers keep the answer they had, one of them now for a measured reason.
+**OPEN-10** records the move as made.
 
 Inverse (for `t="d"`): 1900 system — date ≥ 1900-03-01 → `days = date − 1899-12-30`; 1900-01-01 ≤ date ≤ 1900-02-28 → `days = date − 1899-12-31`; serial 60 is never produced. 1904 system — date ≥ 1904-01-01 → `days = date − 1904-01-01`. `serial = days + secondsOfDay/86400`.
 
@@ -815,7 +824,7 @@ Formal URS ids are cross-referenced in `spec/traceability.csv`; textual anchors 
 | OPEN-7 | ~~Default fg/bg colours when omitted, per patternType (notably solid with only bgColor present).~~ **Resolved, confirming §6.5 as written** (Excel 16.0.20228.20190): omitted `fgColor` = opaque black `FF000000`, omitted `bgColor` = opaque white `FFFFFFFF`, uniform across all 8 probed patternTypes. `solid` with only a `bgColor` prints **black** — `bgColor` is never substituted. §6.5 gains the explicit case table; no rule changed. | Done — measured as pixels from the oracle PDF's 8×8 tiles, 8 patternTypes × 4 omission variants. Evidence `docs/internal/oracle-probes/FS-01-open-1-6-7-9.md` §5; probe `spec/fixtures/STY/fill-color-defaults/input.xlsx`. Note Excel's object model reports white for solid-without-fg while its print paints black; the print governs. |
 | OPEN-8 | Table (listObject) style banding: confirm M4 commitment or move to M5/OUT. | Measure listObject frequency in the acquisition corpus; product decision recorded in features.yaml; until then status stays unsupported. |
 | OPEN-9 | ~~Out-of-order rows/cells: tolerate silently (current rule) or warn.~~ **Decided: tolerate and warn — new W1030.** Excel 16.0.20228.20190 **refuses to open** a workbook with out-of-order `row/@r` or out-of-order `c/@r` (each isolated against an identical ordered baseline), while accepting every implicit-`@r` shape. Such a file can never hold a corpus slot either — FS-13 §1.5 admits a file only after an oracle PDF is exported, which needs Excel to open it — so OPEN-9's own "if zero occurrences, add a warn code" branch is the one reached. §3 rewritten; W1030 added; omitted `@r` explicitly never warns. | **Frequency scan run 2026-10-07 and it confirms the decision: 0 out-of-order rows and 0 out-of-order cells in 6 735 596 `row` and 76 377 365 `c` elements**, over 7 434 workbooks / 25 551 sheets from two populations — the Apache POI `test-data/spreadsheet` subset in full and a 100 000-file slice of the FUSE web crawl (Barik et al., 2015). Omitted `@r` is by contrast real and must stay silent: 236 rows across 3 files and 14 719 cells across 6. Counters and method in `docs/internal/zoo-sweep/`, produced by `tools/zoo-sweep`; run record an internal design note. Earlier evidence `docs/internal/oracle-probes/FS-01-open-1-6-7-9.md` §6; fixtures `spec/fixtures/PARSE/sheetdata-unordered/`. **Still owed:** those are parser-stress populations, not the FS-13 acquisition corpus — they say what producers write, not what an intake path admits, so re-run once that corpus exists; revisit if intake is ever relaxed to admit files Excel refuses. |
-| OPEN-10 | ~~Negative serials / 1904 negative elapsed-time display (joint with FS-02).~~ **Measured** (Excel 16.0.20326.20100), and it **contradicts §4.4** — stated here for both modules rather than moved, as this row's task requires. One rule covers the whole 1904 column, and it is FS-02 §10.5 rule 4's rule reaching date sections too: **emit `-`, then render on `|S|`**. `-1` under `m/d/yyyy` prints `-1/2/1904`; `-36` prints `-2/6/1904`. The 1900 control hash-filled every negative under every date and elapsed code, so the asymmetry is observed. **§10.5 rule 4 is confirmed on both arms.** What is contradicted is §4.4's `S < 0 → InvalidDate` for the **1904** system, and with it FS-02 §10.1 **rule 6**'s negative-1904-date clause. | Done — the committed `spec/fixtures/NUM/date1904/input.xlsx` plus a 7×7 value×format grid in both systems. Evidence `docs/internal/oracle-probes/FS-01-open-4-10.md` §7; driver `tools/oracle-probe/fs01-open-4-10.ps1 -Verb serials`. **Still owed, and deliberately not done here:** narrowing §4.4's gate to the 1900 system and rewording FS-02 §10.1 rule 6, which is a two-module change touching the CF module, `NUM/date1904`'s `A3` pair and W2111's coverage — a discovery task ships no engine code. Rule 6's other two cases (serials past 9999-12-31) stay unmeasured under FS-02 OPEN-19. |
+| OPEN-10 | ~~Negative serials / 1904 negative elapsed-time display (joint with FS-02).~~ **Measured** (Excel 16.0.20326.20100) and **moved**. One rule covers the whole 1904 column, and it is FS-02 §10.5 rule 4's rule reaching date sections too: **emit `-`, then render on `|S|`**. `-1` under `m/d/yyyy` prints `-1/2/1904`; `-36` prints `-2/6/1904`. The 1900 control hash-filled every negative under every date and elapsed code, so the asymmetry is observed. **§10.5 rule 4 is confirmed on both arms**, and FS-02 §10.1 **rule 7** now words the date arm — where rule 6 used to list it as a hash fill. **§4.4's `S < 0 → InvalidDate` did not move, and that is this row's answer rather than its remainder**: what was measured is what a date section *prints*, and rule 7 reaches this function through `|S|`, the way rule 4 always reached it through `|t|`. Narrowing the gate would have changed what a negative serial *means* to the CF module's `timePeriod` windows (FS-04 §5.7) on no evidence — the check of every consumer this row demanded is what settled it | Done — the committed `spec/fixtures/NUM/date1904/input.xlsx` plus a 7×7 value×format grid in both systems. Evidence `docs/internal/oracle-probes/FS-01-open-4-10.md` §7; driver `tools/oracle-probe/fs01-open-4-10.ps1 -Verb serials`. Measured by RE-34, moved by RE-778: FS-02 §10.1 rule 7 added and rule 6 narrowed, §4.4's comment corrected, the engine's date renderer signed, `NUM/date1904` `A3`'s 1904 case moved from hash fill + W2111 to `-1/2/1904`, and W2111's coverage narrowed with it. Two residues, both **FS-02 OPEN-20**'s and neither this row's: rule 7's arm measures the whole days in the magnitude where §10.2 step 2 would round to the nearer day, and the same grid hash-filled `-1×10⁻⁷` under 1900 where the shipped composition prints `1/0/1900`. Rule 6's other two cases (serials past 9999-12-31) stay unmeasured under **FS-02 OPEN-19** |
 | OPEN-11 | Border print widths and dash arrays for the 14 styles (owned by layout FS; fixture shared). | Print all 14 styles from Excel to PDF; measure stroke widths/dash patterns in PDF ops; encode table in the layout FS. |
 | OPEN-12 | How should a **part-level or workbook-level** feature occurrence be located? FS-09 §2's location model is `(sheet, ref, objectId)` and requires one of them, but §2.3's strict-namespace refusal happens before any sheet name is known. §2.3's W1008 occurrence currently puts the OPC part name in `objectId`, whose FS-09 doc-comment says "drawing/chart part-relative id" — the only field that can carry a non-cell identifier. Every §2.2 detection (W1010–W1013, W1021, W1026) will hit the same question. Not an Excel-behaviour question. | Settle with the FS-09 owner before G1: either widen `objectId`'s documented meaning to "part or object identifier", or add a `part` field to the location schema (touches `schemas/compat-report.v1.schema.json`, `ReportLocation`, and the FS-09 §2 example). Until then the `objectId` spelling stands and is asserted by `OpcPartGraphTests.A_strict_workbook_is_W1008_unsupported_at_exit_2`. |
 | OPEN-13 | Are relationship `Target` attributes matched **percent-decoded** against OPC part names? A `Target` is a URI reference, so a space is written `%20`; a ZIP entry name is not a URI and usually carries the literal character. §2 does not say which spelling wins, and no FS-01 fixture exercises a part name needing escaping. Current behaviour: the resolved target is matched literally, so a producer that percent-encodes a target Rendlio would otherwise find reports the part as absent — which is the FS's own missing-part path (recorded, or W1003 for a sheet), not a new behaviour. | Scan the acquisition corpus for relationship targets containing `%`; if any real producer escapes them, add the decoded-form fallback plus a `PARSE/percent-encoded-target` fixture and state the rule in §2. If none does, record the literal match as normative. |

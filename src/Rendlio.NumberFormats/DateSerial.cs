@@ -65,10 +65,16 @@ internal enum DateSerialStatus
     Mapped,
 
     /// <summary>
-    /// The serial is negative. Under 1900 that is §10.1 rule 1 —
-    /// <see cref="NumberFormatWarnings.NegativeDateUnder1900"/>. Under 1904 §10.1 pins only the
-    /// elapsed reading, so a date section takes <see cref="OutOfRange"/>'s treatment (OPEN-19).
+    /// The serial is negative under the <b>1900</b> system — §10.1 rule 1, hash fill and
+    /// <see cref="NumberFormatWarnings.NegativeDateUnder1900"/>.
     /// </summary>
+    /// <remarks>
+    /// The 1904 system never reaches this. §10.1 rule 7 and §10.5 rule 4 both <em>render</em> a
+    /// negative value there, behind a leading <c>-</c>, so both decomposers hand
+    /// <see cref="DateSerial.Units(double, DisplayUnit)"/> the magnitude on that arm and this
+    /// status means the 1900 system on its own — which is what lets
+    /// <see cref="DateRenderer.HashFill"/> tell W2106 from W2111 without being told the system.
+    /// </remarks>
     Negative,
 
     /// <summary>
@@ -83,6 +89,11 @@ internal enum DateSerialStatus
 /// the renderer reads them and does no arithmetic of its own.
 /// </summary>
 /// <param name="Status">Whether the fields below mean anything.</param>
+/// <param name="Negative">
+/// Whether §10.1 rule 7's leading <c>-</c> is owed — true only under the 1904 system, because the
+/// 1900 system's negative values never reach a rendering at all. The fields below are then the
+/// date of <c>|S|</c>, exactly as <see cref="ElapsedParts.Negative"/> leaves its counts unsigned.
+/// </param>
 /// <param name="Year">The proleptic-Gregorian year, 1900–9999 (1904–9999 under the 1904 system).</param>
 /// <param name="Month">The month, 1–12.</param>
 /// <param name="Day">
@@ -102,6 +113,7 @@ internal enum DateSerialStatus
 /// </param>
 internal readonly record struct DateSerialParts(
     DateSerialStatus Status,
+    bool Negative,
     int Year,
     int Month,
     int Day,
@@ -233,19 +245,50 @@ internal static class DateSerial
     /// <returns>
     /// The decomposition, or a <see cref="DateSerialParts.Status"/> saying why there is none.
     /// </returns>
+    /// <remarks>
+    /// <para><b>Rule 7's sign is read off <paramref name="value"/> itself, ahead of step 2.</b>
+    /// Excel prints <c>-1/1/1904</c> for −1×10⁻⁷ under <c>m/d/yyyy</c>, so a rounding that takes
+    /// the magnitude to zero does not take the minus with it. Rule 1's 1900 arm is still read off
+    /// the rounded serial below; the same grid contradicts <em>that</em> composition for
+    /// <c>|v| &lt; ½</c>, which is §10.2 step 2's own unmeasured half — <b>OPEN-20</b>, with
+    /// <c>NUM/date-tokens</c> <c>A23</c> pinning it meanwhile.</para>
+    /// </remarks>
     internal static DateSerialParts Decompose(double value, DisplayUnit unit, bool date1904)
     {
-        UnitCount count = Units(value, unit);
+        // §10.1 rule 7: under 1904 the sign comes out ahead of the whole rendering and the rest of
+        // §10 runs on |v| — §10.5 rule 4's own shape, reaching date sections. Under 1900 the value
+        // goes through signed, so rule 1's own case still arrives as a negative serial below.
+        bool negative = date1904 && value < 0;
+
+        UnitCount count = Units(negative ? -value : value, unit);
         if (count.Status != DateSerialStatus.Mapped)
         {
             return new DateSerialParts { Status = count.Status };
         }
 
         long units = count.Units;
-
-        // §10.2 step 3.
-        long serial = FloorDiv(units, unit.UnitsPerDay);
-        long unitsIntoDay = units - (serial * unit.UnitsPerDay);
+        long serial;
+        long unitsIntoDay;
+        if (negative && unit.UnitsPerDay == 1)
+        {
+            // Rule 7's serial is §10.1's own floor(|S|), not step 2's nearer day: measured, −1.5
+            // prints the date of serial 1 and −0.5 the date of serial 0, where rounding to the
+            // nearer day would print serials 2 and 1. A date-only section displays nothing below
+            // the day for step 2's rounding to carry into, which is the reason step 2 gives for
+            // existing — and nothing sub-day is read out of the parts either, so the count into
+            // the day is zero rather than the remainder of a rounding this branch did not do. The
+            // non-negative arm keeps step 2 as written (unmeasured, OPEN-20), so the two arms
+            // differ at this one unit until that row is settled. `count` is still what bounds this
+            // branch: |v| past 10⁷ answered OutOfRange above.
+            serial = WholeDays(-value);
+            unitsIntoDay = 0;
+        }
+        else
+        {
+            // §10.2 step 3.
+            serial = FloorDiv(units, unit.UnitsPerDay);
+            unitsIntoDay = units - (serial * unit.UnitsPerDay);
+        }
 
         if (serial < 0)
         {
@@ -264,6 +307,7 @@ internal static class DateSerial
         (int year, int month, int day) = Civil(serial, date1904);
         return new DateSerialParts(
             DateSerialStatus.Mapped,
+            negative,
             year,
             month,
             day,
@@ -306,22 +350,27 @@ internal static class DateSerial
     /// </returns>
     internal static ElapsedParts DecomposeElapsed(double value, DisplayUnit unit, bool negatable)
     {
-        UnitCount count = Units(value, unit);
+        // Rule 4's sign is read off `value` itself, ahead of step 2's rounding, for the reason
+        // Decompose reads rule 7's off it: measured, −1×10⁻⁷ prints `-0:00` under `[h]:mm`, so a
+        // count that rounds to zero still carries the minus. Rules 1–3 then run on |t|.
+        bool negative = negatable && value < 0;
+
+        UnitCount count = Units(negative ? -value : value, unit);
         if (count.Status != DateSerialStatus.Mapped)
         {
             return new ElapsedParts { Status = count.Status };
         }
 
-        bool negative = count.Units < 0;
-        if (negative && !negatable)
+        if (count.Units < 0)
         {
+            // Rule 4's other half, reachable only while `negatable` is false: a negative value
+            // under the 1900 system is §10.1 rule 1's hash fill and never renders.
             return new ElapsedParts { Status = DateSerialStatus.Negative };
         }
 
-        // Rule 4: rules 1–3 run on |t|. The negation cannot overflow — MagnitudeLimit keeps the
-        // count three orders of magnitude inside long — and neither can the multiply below, which
-        // is |t| × TicksPerDay ≤ 10⁷ × 8.64 × 10⁷.
-        long magnitude = negative ? -count.Units : count.Units;
+        // The multiply below cannot overflow: MagnitudeLimit bounds it at |t| × TicksPerDay
+        // ≤ 10⁷ × 8.64 × 10⁷.
+        long magnitude = count.Units;
         long ticksPerSecond = unit.TicksPerSecond;
         long ticks = magnitude * (unit.TicksPerDay / unit.UnitsPerDay);
 
@@ -492,6 +541,31 @@ internal static class DateSerial
             < 60 => CivilFromDays(Epoch1900Early + serial),
             _ => CivilFromDays(Epoch1900Late + serial),
         };
+    }
+
+    /// <summary>
+    /// §10.1's own <c>floor(serial)</c>, for rule 7's date-only arm.
+    /// </summary>
+    /// <param name="magnitude">
+    /// A finite, non-negative value inside <see cref="MagnitudeLimit"/>'s bound.
+    /// </param>
+    /// <returns>The whole days in it.</returns>
+    /// <remarks>
+    /// Taken on the 15-digit decimal §10.2's arithmetic runs over rather than on the double:
+    /// <see cref="Math.Floor(double)"/> answers a day early for a value a hair below an integer,
+    /// where Excel's own fifteen significant digits make it that integer. Reached only after
+    /// <see cref="Units(double, DisplayUnit)"/> answered <see cref="DateSerialStatus.Mapped"/>, so
+    /// the conversion is total here and the integer part is at most seven digits.
+    /// </remarks>
+    private static long WholeDays(double magnitude)
+    {
+        long days = 0;
+        foreach (char digit in Decimal15.FromDouble(magnitude).IntegerDigits())
+        {
+            days = (days * 10) + (digit - '0');
+        }
+
+        return days;
     }
 
     /// <summary>
