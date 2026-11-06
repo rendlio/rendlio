@@ -285,7 +285,10 @@ internal sealed class TypedCellValueReader : ICellValueReader
             return new CellValue.Number(number);
         }
 
-        Warn(ParseWarnings.UnparseableNumericValue, [raw], location);
+        // No argument: W1019's template names the loss and nothing else. `raw` is the cell's own
+        // content, and FS-09 §5 keeps it out of the report — see FS-01 §Warning codes. The
+        // characters still reach the *model* one line down, where they render.
+        Warn(ParseWarnings.UnparseableNumericValue, [], location);
         return Approximated(raw, location);
     }
 
@@ -299,8 +302,7 @@ internal sealed class TypedCellValueReader : ICellValueReader
         // §4.3: "`v` = 0-based index; out of range → Blank + W1017". NumberStyles.None is the
         // lexical space of the unsigned integer an index is — no sign, no separators, no
         // whitespace — so a negative or non-numeric `v` addresses nothing and takes the same
-        // branch as an index past the end of the table (OPEN-30 (c)). The message quotes the raw
-        // text either way, which is what makes the two indistinguishable outcomes readable.
+        // branch as an index past the end of the table (OPEN-30 (c)).
         if (int.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out int index)
             && index < _sharedStrings.Count)
         {
@@ -309,7 +311,11 @@ internal sealed class TypedCellValueReader : ICellValueReader
             return new CellValue.Text(_sharedStrings[index]);
         }
 
-        Warn(ParseWarnings.SharedStringIndexOutOfRange, [raw], location);
+        // No argument, and the two branches above are why: an index that parses is a pointer into
+        // the string table, but one that does not is the cell's own characters, and W1017 arrives
+        // here without knowing which it holds. Publishing it would leak the second to protect the
+        // first (FS-09 §5, FS-01 §Warning codes and OPEN-30 (c)).
+        Warn(ParseWarnings.SharedStringIndexOutOfRange, [], location);
         _report.Add(Features.F_PARSE_CellValues, FeatureStatus.Skipped, location, SkippedDetail);
         return CellValue.Blank.Instance;
     }
@@ -336,7 +342,12 @@ internal sealed class TypedCellValueReader : ICellValueReader
         // extension to this element's text is recorded as OPEN-30 (a). FALSE is the default,
         // because it is the value `0` names and the one a missing flag means everywhere else in
         // the format.
-        Warn(ParseWarnings.UnknownEnumValue, [raw, "c/v (@t=\"b\")"], location);
+        //
+        // The extension stops at the value. `raw` here is a cell's content, not an attribute's
+        // token, so the marker goes in the hole instead: every other W2010 site quotes markup and
+        // keeps doing so, and this one leaves the subject and the location to say what happened
+        // (FS-09 §5, FS-01 §Warning codes and OPEN-30 (a)).
+        Warn(ParseWarnings.UnknownEnumValue, [ParseWarnings.WithheldValue, "c/v (@t=\"b\")"], location);
         _report.Add(Features.F_PARSE_CellValues, FeatureStatus.Approximated, location, ApproximatedDetail);
         return new CellValue.Boolean(false);
     }
@@ -359,7 +370,10 @@ internal sealed class TypedCellValueReader : ICellValueReader
         // literal prints, but the file names an error kind this engine has no semantics for, and
         // NUM/bool-error's probe records that Excel refuses to load such a cell at all — so
         // nothing measures what it would display and `rendered` would be a claim, not a reading.
-        Warn(ParseWarnings.UnknownErrorLiteral, [raw], location);
+        // No argument. The literal is a cell's content — that is the whole point of the `Literal`
+        // member below — so it travels on the value, where a formatter can reach it, and not in
+        // the report (FS-09 §5, FS-01 §Warning codes).
+        Warn(ParseWarnings.UnknownErrorLiteral, [], location);
         _report.Add(Features.F_PARSE_CellValues, FeatureStatus.Approximated, location, ApproximatedDetail);
         return new CellValue.Error(CellError.Unknown, raw);
     }
@@ -395,7 +409,9 @@ internal sealed class TypedCellValueReader : ICellValueReader
         // plus a third the FS does not name: a `v` that is not an ISO 8601 date-time at all. All
         // three are the same loss and §4.3 gives the first two the same treatment, so the third
         // joins them rather than being read as something else (OPEN-30 (b)).
-        Warn(ParseWarnings.IsoDateOutOfRange, [raw], location);
+        // No argument: `raw` is the cell's own date string, and §4.3 hands it to the model as
+        // Text one statement later, which is where it belongs (FS-09 §5, FS-01 §Warning codes).
+        Warn(ParseWarnings.IsoDateOutOfRange, [], location);
         _report.Add(
             Features.F_PARSE_DateSystems,
             FeatureStatus.Approximated,

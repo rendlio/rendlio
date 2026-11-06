@@ -18,7 +18,7 @@ succeeding one of the same type** — `t="s"` in range and out of it, `t="d"` co
 | cell | markup | §4.3 rule | expected |
 |---|---|---|---|
 | `A1` | `t="s"` `v=0` | shared string, 0-based index | `Text("shared-zero")` from the `sst` |
-| `B1` | `t="s"` `v=99` | "out of range → `Blank` + **W1017**" | `Blank`, W1017 quoting `99`, one `skipped` occurrence |
+| `B1` | `t="s"` `v=99` | "out of range → `Blank` + **W1017**" | `Blank`, W1017 located at `B1` and **not** quoting `99`, one `skipped` occurrence |
 | `C1` | `t="str"` `v="cached-string"` | "plain single-run `Text`" | `Text("cached-string")` |
 | `D1` | `t="inlineStr"` `<is><t>inline-text</t></is>` | "`is` element, same structure as `si` (§5)" | `Text("inline-text")` |
 | `E1` | `t="b"` `v=1` | "`v` ∈ {0,1}" | `Boolean(true)` |
@@ -37,9 +37,17 @@ succeeding one of the same type** — `t="s"` in range and out of it, `t="d"` co
 `#CONNECT!`, `#BLOCKED!`, `#PYTHON!`) and must map to the fourteen `CellError` members exactly.
 `O2` carries `#WHAT!`: "anything else → `Unknown` **carrying that text** on
 `CellValue.Error.Literal`, which FS-02 §13 renders, **W1018**". The literal is asserted on the
-*value*, not only in the warning — FS-01 **OPEN-30 (e)** settled there — which is what lets
-`Fs01Fs02ErrorLiteralCompositionTests` run §4.3→§13 end to end over the FS-02 fixture that shares
-this literal.
+*value* and asserted **absent** from the warning — FS-01 **OPEN-30 (e)** settled the carrier, and
+FS-01 §Warning codes then made the value the only place it travels, because FS-09 §5 keeps cell
+contents out of the compat report. That is what lets `Fs01Fs02ErrorLiteralCompositionTests` run
+§4.3→§13 end to end over the FS-02 fixture that shares this literal, and it is why the composition
+matters rather than merely being convenient: with the warning silent, the model is the only route
+the characters have out of the parse.
+
+**Four of this fixture's warnings quote nothing** — W1017, W1018, W1019 and W1022 carry no value
+hole at all, and the `t="b"` reading of W2010 (not exercised here; `E1`/`F1` are in range) passes
+the `(withheld)` marker. Each is located at the cell instead, which is where a reader who is
+entitled to the workbook looks.
 
 ### What this fixture deliberately does not carry
 
