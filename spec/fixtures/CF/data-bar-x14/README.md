@@ -106,7 +106,9 @@ RENDLIO_WRITE_FIXTURES=1 dotnet test tests/Rendlio.Ooxml.Tests -f net10.0 \
   --filter FullyQualifiedName~FixtureRegeneration
 ```
 
-The container is **stored, not deflated** (`TestPackage.Stored`). Its sheet part is ~14 KB, well past
+The container is **stored, not deflated** — as every generated fixture in this tree now is, through
+`ZipBuilder.BuildStored`; `spec/fixtures/README.md` §"A generated fixture is packed **stored**,
+never deflated" carries the invariant and the reason. Its sheet part is ~14 KB, well past
 the size where .NET 8's and .NET 10's deflate implementations disagree, and this project's test
 projects multi-target — so a deflated container could not satisfy
 `FixtureRegeneration.The_committed_CF_bytes_are_what_the_generator_produces` under both runtimes at

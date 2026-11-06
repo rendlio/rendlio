@@ -662,8 +662,8 @@ public sealed class SecFixtureTests
         long cap = ResourceLimits.Defaults.MaxUncompressedTotal;
         long entry = HostileFileFactory.TotalBombEntryBytes;
 
-        // Measured rather than read from the headers — in this fixture a size field is a claim,
-        // which is the whole lesson of it.
+        // Counted from the payloads rather than read from the declared uncompressed sizes — in
+        // this fixture that field is a claim, which is the whole lesson of it.
         long ordinary = OrdinaryPartBytes(HostileFileFactory.TotalBomb);
 
         // Everything ordinary plus the entries ahead of the crossing still fits, so those are read
@@ -907,13 +907,22 @@ public sealed class SecFixtureTests
         (text.Length - text.Replace(value, string.Empty, StringComparison.Ordinal).Length) / value.Length;
 
     /// <summary>
-    /// What one stored entry really is. <c>ZipArchive</c> cannot answer this for the bombs:
-    /// it hands the inflater the entry's *declared* uncompressed size and stops there, so a
+    /// What one entry really produces. <c>ZipArchive</c> cannot answer this for the bombs:
+    /// it hands the inflater the entry's *declared uncompressed* size and stops there, so a
     /// 64 KiB declaration reads back as 64 KiB however much the payload holds — which is the
-    /// forgery under test. The stored bytes are therefore located through the central directory
-    /// and inflated raw, to a counting sink: measuring a bomb by materialising it is how a test
-    /// suite becomes the denial of service it is testing for.
+    /// forgery under test. The entry is therefore located through the central directory and its
+    /// payload counted to a sink: measuring a bomb by materialising it is how a test suite becomes
+    /// the denial of service it is testing for.
     /// </summary>
+    /// <remarks>
+    /// "Counted" rather than "inflated" since RE-719 stored every ordinary part.
+    /// <see cref="ProducedBytes"/> inflates a deflated entry and takes a stored entry's length
+    /// from its central record, because a stored entry's payload *is* its content. Note which
+    /// field that is: <c>CompressedSize</c> — the on-disk payload length, which a reader must
+    /// trust to find the next record at all — and **not** the declared uncompressed size, which is
+    /// the field these fixtures forge. The blind spot worth guarding against is believing the
+    /// forged one; nothing on this path does.
+    /// </remarks>
     /// <param name="fixture">The fixture whose entry to measure.</param>
     /// <param name="partName">The entry name.</param>
     /// <returns>The entry's compressed and uncompressed byte counts.</returns>
@@ -929,9 +938,9 @@ public sealed class SecFixtureTests
     /// <summary>
     /// Produced bytes of every part of a fixture that is not one of its hostile <c>.bin</c> parts:
     /// the package's own ordinary content, which the run-wide counter charges against the same
-    /// total ahead of the bombs. Inflated rather than read from the headers for the reason
-    /// <see cref="Measure"/> gives at length — in these fixtures a size field is a claim, and
-    /// this number is only worth having as a measurement.
+    /// total ahead of the bombs. Counted from each payload rather than read from the declared
+    /// uncompressed size, for the reason <see cref="Measure"/> gives at length — in these fixtures
+    /// that field is a claim, and this number is only worth having as a measurement.
     /// </summary>
     /// <param name="fixture">The fixture to measure.</param>
     /// <returns>Total produced bytes of its non-<c>.bin</c> parts.</returns>

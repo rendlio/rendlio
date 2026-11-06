@@ -25,7 +25,8 @@ works, not the cadence.
 
 FS-12's Fixtures table marks this row `(generated)`, and the arithmetic says why. A million rows
 of ten inline-string cells is a worksheet part of a few hundred **megabytes** uncompressed.
-Deflate hides most of that in the committed file, but the fixture directory is not where a
+Nothing hides that: the generated package is packed stored, so the file on disk is the size of its
+contents. Even deflated it would not belong here — the fixture directory is not where a
 several-megabyte workbook belongs, and `tests/Rendlio.Ooxml.Tests/SecFixtureTests.cs` draws that
 line explicitly at 200 KB. So the directory holds `README.md` + `gen.json` instead of
 `input.xlsx`, per FS-12 §Fixtures and `docs/FEATURE-REGISTRY-TOOLING.md` §6.5 — the generated

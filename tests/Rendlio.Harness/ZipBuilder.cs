@@ -107,12 +107,27 @@ internal static class ZipBuilder
     /// The same archive with every entry <b>stored</b> — the shape a fixture committed under
     /// <c>spec/</c> has to be in.
     /// </summary>
-    /// <param name="entries">The entries to write. None may carry a <c>RawPayload</c>.</param>
+    /// <param name="entries">
+    /// The entries to write. None may carry a <c>RawPayload</c> or a <c>ForgedCentralMethod</c>.
+    /// </param>
     /// <returns>The archive bytes.</returns>
     /// <exception cref="ArgumentException">
     /// An entry carries a <c>RawPayload</c>, whose bytes describe a compressed stream that storing
-    /// would relabel rather than re-encode.
+    /// would relabel rather than re-encode; or a <c>ForgedCentralMethod</c>, which would leave the
+    /// central directory declaring a method the local record contradicts.
     /// </exception>
+    /// <remarks>
+    /// <para><b><see cref="ZipEntrySpec.Method"/> is overwritten, not validated</b>, and that
+    /// asymmetry with the two guards above is forced rather than chosen:
+    /// <see cref="ZipEntrySpec"/> defaults <c>Method</c> to <see cref="ZipMethod.Deflate"/>, so an
+    /// entry that asked for deflate and an entry that said nothing are the same value and no guard
+    /// here can tell them apart. Refusing <c>Deflate</c> would refuse every caller. An entry whose
+    /// compressed stream really is the subject therefore does not come through this method at all
+    /// — it goes to <see cref="Build(IReadOnlyList{ZipEntrySpec})"/> with its method set, which is
+    /// how <c>SEC/undecodable-deflate</c> and <c>SEC/ratio-bomb</c> are written, and
+    /// <c>CommittedWorkbookCompressionTests</c> is what holds the pair of them to exactly that
+    /// list.</para>
+    /// </remarks>
     /// <remarks>
     /// <para>
     /// <see cref="Deflate"/>'s output is a property of the runtime that produced it and not of the
@@ -147,6 +162,15 @@ internal static class ZipBuilder
                 throw new ArgumentException(
                     $"Entry '{entry.Name}' carries a RawPayload, which storing would mislabel rather "
                     + "than re-encode. Build it with Build and set Method per entry.",
+                    nameof(entries));
+            }
+
+            if (entry.ForgedCentralMethod is not null)
+            {
+                throw new ArgumentException(
+                    $"Entry '{entry.Name}' forges a central-directory method, which storing would "
+                    + "leave contradicting the local record. Build it with Build and set Method "
+                    + "per entry.",
                     nameof(entries));
             }
         }

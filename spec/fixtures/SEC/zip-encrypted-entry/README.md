@@ -16,12 +16,11 @@ record. Rendlio never decrypts anything (FS-12 scope, permanently OUT), so an en
 declares itself encrypted is an entry Rendlio cannot read, and FS-12 §3.1 step 3 refuses the
 archive at the central-directory read — before any part is opened.
 
-**The flag is the whole fixture, and the payload is ordinary deflate.** That is deliberate:
+**The flag is the whole fixture, and the payload is an ordinary readable part.** That is deliberate:
 step 3 decides on the declared flag and never looks at the data, so encrypting the bytes for
 real would add nothing to what this file proves. It would also *weaken* it — a genuinely
-enciphered payload would fail to inflate as well, so deleting the flag check would still leave
-the archive refused (as FS-12 OPEN-7's undecodable-deflate fallback) and the regression would
-not show. With plaintext bytes behind the flag, the flag check is the only thing standing
+enciphered payload would be unreadable on its own account, so deleting the flag check would still
+leave the archive refused (the part would not parse) and the regression would not show. With plaintext bytes behind the flag, the flag check is the only thing standing
 between this file and a package Rendlio would read straight through, which is exactly the
 property the assertion needs.
 

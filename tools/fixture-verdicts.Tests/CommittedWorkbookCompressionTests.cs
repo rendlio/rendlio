@@ -201,35 +201,54 @@ public sealed class CommittedWorkbookCompressionTests
     /// <c>CompressedLength == Length</c> would be a guess rather than a reading. The record layout
     /// is APPNOTE 4.3.12: signature <c>PK\x01\x02</c>, method at +10, and the three
     /// variable-length fields at +28, +30 and +32 that say how far the next record is.</para>
-    /// <para>Several committed fixtures are deliberately not archives — <c>SEC/not-a-zip</c>,
-    /// <c>SEC/encrypted-cfb</c>, <c>PARSE/legacy-xls-cfb</c> — so a file the framework's reader
-    /// refuses yields no entries rather than failing. For the files it does open, the record count
-    /// is cross-checked against its own, which is what stops a scan that silently found half the
-    /// directory from reading as clean.</para>
+    /// <para>The walk starts from the offset the end-of-central-directory record declares and
+    /// takes exactly the number of records it counts, rather than scanning the whole file for the
+    /// signature. That matters for the six committed fixtures that are deliberately <em>not</em>
+    /// archives — <c>SEC/not-a-zip</c>, <c>SEC/encrypted-cfb</c>, <c>PARSE/legacy-xls-cfb</c> and
+    /// friends. A whole-file scan has no cross-check to catch it there, because
+    /// <see cref="EntryCount"/> returns -1 for a file the framework will not open, so four
+    /// coincidental bytes inside such a blob would invent a record with a garbage name and an
+    /// arbitrary method and red the caller's assertion naming neither cause. Reading the EOCD
+    /// first removes the class: a file with no EOCD yields nothing at all.</para>
+    /// <para>For the files <see cref="ZipArchive"/> does open, the record count is still
+    /// cross-checked against its own, which is what stops a walk that stopped early from reading
+    /// as clean.</para>
     /// </remarks>
     private static List<(string Entry, ushort Method)> CentralDirectory(string absolutePath, string relativePath)
     {
         var records = new List<(string Entry, ushort Method)>();
         byte[] bytes = File.ReadAllBytes(absolutePath);
 
-        for (int index = 0; index <= bytes.Length - 46; index++)
+        int end = EndOfCentralDirectory(bytes);
+        if (end < 0)
         {
-            if (BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(index)) != 0x0201_4B50)
-            {
-                continue;
-            }
+            return records;
+        }
 
-            ushort method = BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(index + 10));
-            ushort nameLength = BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(index + 28));
-            ushort extraLength = BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(index + 30));
-            ushort commentLength = BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(index + 32));
-            if (index + 46 + nameLength > bytes.Length)
+        // APPNOTE 4.3.16: total entries at +10, and the central directory's own offset at +16.
+        int count = BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(end + 10));
+        int offset = (int)BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(end + 16));
+
+        for (int remaining = count; remaining > 0; remaining--)
+        {
+            if (offset < 0
+                || offset > bytes.Length - 46
+                || BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(offset)) != 0x0201_4B50)
             {
                 break;
             }
 
-            records.Add((Encoding.UTF8.GetString(bytes, index + 46, nameLength), method));
-            index += 45 + nameLength + extraLength + commentLength;
+            ushort method = BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(offset + 10));
+            ushort nameLength = BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(offset + 28));
+            ushort extraLength = BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(offset + 30));
+            ushort commentLength = BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(offset + 32));
+            if (offset + 46 + nameLength > bytes.Length)
+            {
+                break;
+            }
+
+            records.Add((Encoding.UTF8.GetString(bytes, offset + 46, nameLength), method));
+            offset += 46 + nameLength + extraLength + commentLength;
         }
 
         int declared = EntryCount(absolutePath);
@@ -242,6 +261,40 @@ public sealed class CommittedWorkbookCompressionTests
         }
 
         return records;
+    }
+
+    /// <summary>The offset of the end-of-central-directory record, or -1 when there is none.</summary>
+    /// <param name="bytes">The whole file.</param>
+    /// <returns>The record's offset, or -1.</returns>
+    /// <remarks>
+    /// APPNOTE 4.3.16: the record is last, 22 bytes plus an archive comment of up to 64 KiB.
+    /// Searched backwards, and a candidate is only accepted when its declared comment length
+    /// reaches exactly the end of the file — so a chance signature inside the archive's own data
+    /// is rejected rather than taken for the record.
+    /// </remarks>
+    private static int EndOfCentralDirectory(byte[] bytes)
+    {
+        if (bytes.Length < 22)
+        {
+            return -1;
+        }
+
+        int lowest = Math.Max(0, bytes.Length - 22 - 0xFFFF);
+        for (int index = bytes.Length - 22; index >= lowest; index--)
+        {
+            if (BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(index)) != 0x0605_4B50)
+            {
+                continue;
+            }
+
+            int commentLength = BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(index + 20));
+            if (index + 22 + commentLength == bytes.Length)
+            {
+                return index;
+            }
+        }
+
+        return -1;
     }
 
     /// <summary>How many entries the framework's reader finds, or -1 when it will not open the file.</summary>
