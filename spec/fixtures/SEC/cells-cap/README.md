@@ -38,9 +38,9 @@ for a parser that trusts `dimension` and for one that derives the extent from th
 `dimension` with nothing behind it would only catch the first kind, and a parser that recomputed
 the extent would find one cell and let the file through.
 
-Everything else about the package is ordinary: five declared parts, `Deflate` throughout (the
-worksheet is far under the 1 MB compression-ratio floor, so there is no bomb to avoid here), and
-depth-6 XML. The tests assert that the file crosses no other FS-12 §5 cap rather than assuming it.
+Everything else about the package is ordinary: five declared parts, `Stored` throughout — like
+every part `BasePackage` writes, so that the committed bytes are a function of their content and
+not of the runtime that packed them — and depth-6 XML. The tests assert that the file crosses no other FS-12 §5 cap rather than assuming it.
 
 ## Why generated
 
