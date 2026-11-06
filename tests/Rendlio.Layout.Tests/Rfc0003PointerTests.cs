@@ -68,10 +68,20 @@ public sealed partial class Rfc0003PointerTests
     /// integers, so one of the two has to be translated to compare them; doing it here keeps every
     /// number in the assertion read out of the source rather than typed into it.
     /// </summary>
+    /// <remarks>
+    /// The list runs well past the twelve this front currently holds, and that headroom is the
+    /// point. The guard below turns a count no cardinal here can spell into a failure, so a list
+    /// ending at the census's present value would red on the very change the census invites — a
+    /// thirteenth site added with §2.6's cardinal moved to match, which is a tree and a document
+    /// that agree. Ending it here instead reds on a count this translation genuinely cannot
+    /// express, and not on the front growing by one.
+    /// </remarks>
     private static readonly string[] NumberWords =
     [
         "zero", "one", "two", "three", "four", "five", "six",
         "seven", "eight", "nine", "ten", "eleven", "twelve",
+        "thirteen", "fourteen", "fifteen", "sixteen", "seventeen",
+        "eighteen", "nineteen", "twenty",
     ];
 
     [Fact]
@@ -164,6 +174,9 @@ public sealed partial class Rfc0003PointerTests
         // word "every". A site in a third file falsifies that wherever the document's cardinals end
         // up. Option B's edit (d) is exactly such a site, which is why this theory is not neutral on
         // the ruling and why §2.7 carries it as edit (f) — the class remarks have the rest.
+        //
+        // The one other way this reddens is a count NumberWords cannot spell — that list's
+        // headroom is what keeps this paragraph true, and is called out where it is declared.
         string[] front =
         [
             .. Directory
