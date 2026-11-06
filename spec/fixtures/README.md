@@ -266,6 +266,12 @@ Full contract: [`tools/fixture-verdicts/README.md`](../../tools/fixture-verdicts
 into this tree — writes each entry with compression method 0. That is not a style preference; it is
 what makes a committed fixture's bytes a function of its content.
 
+`TestPackage.Of` takes **text parts only**, so a package that carries a binary part — a media entry
+— calls `ZipBuilder.BuildStored` itself rather than `ZipBuilder.Build`, which deflates. That is the
+one route by which a new fixture lands deflated without anyone deciding to deflate it, and it has
+happened: `LAY/background-image` arrived that way with nine deflated entries and was caught by the
+guard below, not by review.
+
 Deflate output is a property of the runtime that produced it. Measured on this repository: the same
 byte-identical 5 782-byte `xl/worksheets/sheet1.xml` compresses to 1 004 bytes under net10.0 and
 1 003 under net8.0 at `CompressionLevel.SmallestSize`. A deflated fixture therefore has different

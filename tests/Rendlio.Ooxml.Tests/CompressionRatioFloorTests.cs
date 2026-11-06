@@ -17,16 +17,32 @@ namespace Rendlio.Ooxml.Tests;
 /// <para><b>Since RE-719 the committed corpus is packed <em>stored</em></b> (every generated
 /// fixture, so that its bytes are a function of its content rather than of the .NET runtime that
 /// deflated them — <c>ZipBuilder.BuildStored</c>, held there by
-/// <c>CommittedWorkbookCompressionTests</c>). A stored part's running ratio is 1:1, so the
-/// fixtures can no longer reach the floor at all and contribute nothing to any ratio maximum
-/// here. Two consequences, stated once rather than re-derived at each call site:</para>
+/// <c>CommittedWorkbookCompressionTests</c>). A stored part runs at 1:1 at every sample point, so
+/// it can neither trip the cap nor be the maximum — note that a large one does still <em>reach</em>
+/// the floor, <c>NUM/cache-determinism</c>'s 1.4 MB <c>styles.xml</c> among them, and arrives there
+/// at 1. So the fixture half of this population is <b>narrowed, not emptied</b>: what
+/// is left in it is exactly the packages that guard exempts <em>by name</em> — the Excel-authored
+/// FS-06 OPEN-2 sweep and the older packages no generator writes. Measured 2026-11-06 over the
+/// containers <see cref="LoadFixtures"/> globs: 7 of them still carry a deflated entry once
+/// <c>SEC/ratio-bomb</c> is set aside, 40 entries between them, and the largest inflates to
+/// 8 721 B against a 1 048 576 B floor. Two consequences, stated once rather than re-derived at
+/// each call site:</para>
 /// <list type="bullet">
-/// <item><description><see cref="WorstNonBombRatio"/> now provably reduces to
-/// <see cref="WorstLegitimatePart"/>, and <c>LegitimateWorkbooks</c> alone carries FS-12 §3.1
-/// item 3's lower edge.</description></item>
-/// <item><description><see cref="No_committed_fixture_part_would_trip_the_ratio_guard"/> is a
-/// structural statement about the corpus rather than a measurement of it.</description></item>
+/// <item><description><see cref="WorstNonBombRatio"/> reduces to
+/// <see cref="WorstLegitimatePart"/> <em>today</em>, so <c>LegitimateWorkbooks</c> is what
+/// currently carries FS-12 §3.1 item 3's lower edge. That is a fact about the sizes above, not a
+/// property of the invariant: a deflated part in an exempt package that did reach the floor would
+/// contribute, and the union is what would measure it. Do not simplify the union away.
+/// </description></item>
+/// <item><description><see cref="No_committed_fixture_part_would_trip_the_ratio_guard"/> is
+/// mostly, not wholly, a structural statement: it measures the exempt remainder and asserts a
+/// structure over everything else.</description></item>
 /// </list>
+/// <para>The exempt set is not closed. FS OPEN sweeps are a growing family and an Excel-authored
+/// probe workbook is Excel-deflated by definition — <c>TXT/default-row-height-excel-sweep</c> is
+/// one already — so the next one lands deflated, is exempted by a list edit in
+/// <c>CommittedWorkbookCompressionTests</c>, is globbed here, and rejoins this population without
+/// this file being touched. That is the case the union is kept for.</para>
 /// <para>This is a real loss of teeth and it is recorded rather than papered over: before RE-719
 /// the committed bytes were deflated, so a large fixture part — <c>NUM/cache-determinism</c>'s
 /// 1.4 MB <c>styles.xml</c> among them — did reach past the floor and was measured. Restoring
@@ -81,12 +97,14 @@ public sealed class CompressionRatioFloorTests
     [Fact]
     public void No_committed_fixture_part_would_trip_the_ratio_guard()
     {
-        // Since RE-719 this is a structural statement rather than a measurement: the committed
-        // corpus is stored, so every part's ratio is 1:1 and none can reach the floor. Kept
-        // because it is the assertion that would catch a fixture arriving deflated *and*
-        // compressible past the cap, and because it costs a walk that is already cached — but do
-        // not read a pass here as evidence about how compressible the corpus is. See the class
-        // remarks.
+        // Since RE-719 most of what this walks is stored, so most parts run at 1:1 and the pass is
+        // structural for them rather than a measurement. Not all of it: the packages
+        // CommittedWorkbookCompressionTests exempts by name are still deflated — 7 containers, 40
+        // entries, measured 2026-11-06 — and over those this is a real measurement, the one that
+        // catches an exempt package arriving compressible past the cap. It is also what would
+        // catch a *generated* fixture arriving deflated, though that one reds in the guard first.
+        // Do not read a pass here as evidence about how compressible the stored majority is. See
+        // the class remarks.
         IReadOnlyList<PartRatio> tripped = Measure(FixtureInputs.Value)
             .Where(static measured => measured.Label != HostileFileFactory.RatioBomb)
             .SelectMany(static measured => measured.Parts)
@@ -355,15 +373,19 @@ public sealed class CompressionRatioFloorTests
         // fixture arriving with a part between 787:1 and the shipped 1000:1 past the floor would
         // have made the documented lower edge false while every other assertion here stayed green.
         //
-        // SINCE RE-719 THAT HALF IS EMPTY BY CONSTRUCTION, and this assertion no longer carries the
-        // safety net the paragraph above describes: the committed corpus is stored, a stored part's
-        // ratio is 1:1, and no future fixture can contribute either, because the invariant is held
-        // by CommittedWorkbookCompressionTests. So this reduces to
-        // The_false_positive_free_window_is_the_one_the_FS_documents by a different route and is
-        // kept for that: the two derive 786 from different expressions, and the day the fixture
-        // half is given its teeth back (see the class remarks — it needs deflate at measure time,
-        // which is a runtime dependency in an FS-pinned integer) this is the assertion that starts
-        // covering it again without being rewritten.
+        // SINCE RE-719 THAT HALF IS NARROWED, NOT EMPTIED. A generated fixture is stored and runs
+        // at 1:1, but the packages CommittedWorkbookCompressionTests exempts by name are still
+        // deflated and are still globbed here: 7 containers and 40 entries on 2026-11-06, the
+        // largest of them inflating to 8 721 B against a 1 048 576 B floor. So the safety net the
+        // paragraph above describes is still live — narrowed to the exempt set, and to whatever is
+        // added to it. None of them reaches a sample point today, which is why this currently
+        // agrees with The_false_positive_free_window_is_the_one_the_FS_documents; that is an
+        // arithmetic coincidence of their sizes, not a construction, and the two still derive 786
+        // from different expressions.
+        //
+        // The exempt set grows: an Excel-authored probe workbook is deflated by definition, and
+        // FS OPEN sweeps keep producing them. The day one lands with a part past the floor this is
+        // the assertion that covers it, without being rewritten. Keep the union.
         //
         // On a failure, re-measure and correct FS-12 §3.1 — do not widen the assertion.
         (string Label, string Part, long Ratio) worst = WorstNonBombRatio();
@@ -571,11 +593,15 @@ public sealed class CompressionRatioFloorTests
     /// </summary>
     /// <returns>The label and part that produced it, so a drift names its own cause.</returns>
     /// <remarks>
-    /// Since RE-719 the fixture half of that union contributes nothing — stored parts run at 1:1
-    /// and never reach the floor — so this reduces to <see cref="WorstLegitimatePart"/>. The union
-    /// is kept rather than simplified away because it is the shape the claim has, and it is what
-    /// starts measuring again if the corpus is ever given a deflated population back. See the
-    /// class remarks.
+    /// Since RE-719 the fixture half of that union is the packages
+    /// <c>CommittedWorkbookCompressionTests</c> exempts by name: a generated fixture is stored and
+    /// runs at 1:1, the exempt ones are still deflated. Measured 2026-11-06, the largest deflated
+    /// part among them inflates to 8 721 B against a 1 048 576 B floor, so none reaches a sample
+    /// point and the maximum comes from <see cref="WorstLegitimatePart"/>. <b>That is a fact about
+    /// their sizes, not a property of the invariant</b> — a bigger exempt part would contribute,
+    /// and the exempt set grows whenever an FS OPEN sweep adds an Excel-authored workbook. The
+    /// union is what measures that, so it is kept rather than simplified away. See the class
+    /// remarks.
     /// </remarks>
     private static (string Label, string Part, long Ratio) WorstNonBombRatio() =>
         FixtureInputs.Value

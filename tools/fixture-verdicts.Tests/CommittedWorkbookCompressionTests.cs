@@ -211,8 +211,11 @@ public sealed class CommittedWorkbookCompressionTests
     /// arbitrary method and red the caller's assertion naming neither cause. Reading the EOCD
     /// first removes the class: a file with no EOCD yields nothing at all.</para>
     /// <para>For the files <see cref="ZipArchive"/> does open, the record count is still
-    /// cross-checked against its own, which is what stops a walk that stopped early from reading
-    /// as clean.</para>
+    /// cross-checked against its own, and the cross-check is reached on every path — including
+    /// the one where this reader found no EOCD it would accept. That is deliberate: the two
+    /// readers accept on different rules, so "no EOCD here" and "not an archive" are not the same
+    /// statement, and only the cross-check can tell them apart. It is what stops a walk that
+    /// stopped early, or never started, from reading as clean.</para>
     /// </remarks>
     private static List<(string Entry, ushort Method)> CentralDirectory(string absolutePath, string relativePath)
     {
@@ -220,37 +223,40 @@ public sealed class CommittedWorkbookCompressionTests
         byte[] bytes = File.ReadAllBytes(absolutePath);
 
         int end = EndOfCentralDirectory(bytes);
-        if (end < 0)
+        if (end >= 0)
         {
-            return records;
+            // APPNOTE 4.3.16: total entries at +10, and the central directory's own offset at +16.
+            int count = BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(end + 10));
+            int offset = (int)BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(end + 16));
+
+            for (int remaining = count; remaining > 0; remaining--)
+            {
+                if (offset < 0
+                    || offset > bytes.Length - 46
+                    || BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(offset)) != 0x0201_4B50)
+                {
+                    break;
+                }
+
+                ushort method = BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(offset + 10));
+                ushort nameLength = BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(offset + 28));
+                ushort extraLength = BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(offset + 30));
+                ushort commentLength = BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(offset + 32));
+                if (offset + 46 + nameLength > bytes.Length)
+                {
+                    break;
+                }
+
+                records.Add((Encoding.UTF8.GetString(bytes, offset + 46, nameLength), method));
+                offset += 46 + nameLength + extraLength + commentLength;
+            }
         }
 
-        // APPNOTE 4.3.16: total entries at +10, and the central directory's own offset at +16.
-        int count = BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(end + 10));
-        int offset = (int)BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(end + 16));
-
-        for (int remaining = count; remaining > 0; remaining--)
-        {
-            if (offset < 0
-                || offset > bytes.Length - 46
-                || BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(offset)) != 0x0201_4B50)
-            {
-                break;
-            }
-
-            ushort method = BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(offset + 10));
-            ushort nameLength = BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(offset + 28));
-            ushort extraLength = BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(offset + 30));
-            ushort commentLength = BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(offset + 32));
-            if (offset + 46 + nameLength > bytes.Length)
-            {
-                break;
-            }
-
-            records.Add((Encoding.UTF8.GetString(bytes, offset + 46, nameLength), method));
-            offset += 46 + nameLength + extraLength + commentLength;
-        }
-
+        // Reached even when there was no EOCD to walk, which is the point: the two readers accept
+        // on different rules — this one requires the declared comment length to reach exactly EOF,
+        // where ZipArchive's own backwards search is looser — so a file ZipArchive opens and this
+        // reader rejects would otherwise contribute zero entries in silence rather than reddening.
+        // Zero such files today, measured over every committed workbook the census walks.
         int declared = EntryCount(absolutePath);
         if (declared >= 0)
         {

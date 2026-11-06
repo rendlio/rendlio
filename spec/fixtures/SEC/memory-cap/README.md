@@ -45,10 +45,12 @@ FS-12 §Fixtures marks the row "(generated)", and the shape agrees with the mark
 1. **The parameters are the fixture.** Two numbers for the grid and one for the cap, which is what
    a reviewer checks. Committed bytes would bury them in a ZIP container and freeze them there.
 2. **It would not fit.** The sibling `SEC/cancel` is the same generator shape at 200 × 5 and costs
-   52.8 bytes per cell uncompressed; 100,000 cells is ~5.3 MB of worksheet, and roughly half a
-   megabyte once deflated — over the 200 KB line `SecFixtureTests` draws for committing a fixture
-   to git. `MemoryCapFixtureTests` computes that from the sibling's real bytes rather than
-   restating it.
+   52.8 bytes per cell uncompressed; 100,000 cells is ~5.3 MB of worksheet, and the generated
+   package is packed **stored** (`spec/fixtures/README.md` §"A generated fixture is packed
+   **stored**, never deflated"), so ~5.3 MB is also what it would cost on disk — deflate is not
+   there to hide it any more, and would not have made it small enough anyway. Either number is
+   past the 200 KB line `SecFixtureTests` draws for committing a fixture to git.
+   `MemoryCapFixtureTests` computes that from the sibling's real bytes rather than restating it.
 
 ## Provenance
 
