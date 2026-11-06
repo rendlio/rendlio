@@ -1,4 +1,3 @@
-using System.Globalization;
 using Rendlio.Ir;
 
 namespace Rendlio.Render.Pdf.Tests;
@@ -207,54 +206,5 @@ public sealed class PdfOperandsTests
             "The canonical IR of a one-clipRect document carried no \"x\" key, so this comparison is "
             + "reading the wrong token: FS-08 §3.1's rect shape changed, or the canonical form no "
             + "longer writes one key per line.");
-    }
-
-    /// <summary>
-    /// Runs a body under a current culture that formats numbers differently from the invariant one,
-    /// with a self-check that keeps it hostile.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// A <em>clone</em> of the invariant culture rather than a real one such as <c>de-DE</c>:
-    /// <c>InvariantGlobalization</c> is <see langword="true"/> repo-wide (Directory.Build.props), so
-    /// every real culture name collapses to the invariant culture and a test written against one
-    /// would pass while asserting nothing. A clone needs no ICU data and stays hostile. Same shape,
-    /// and same reason, as <c>tests/Rendlio.Harness/HostileNumberCulture.cs</c> — written locally
-    /// because nothing project-references the harness.
-    /// </para>
-    /// <para>
-    /// The self-check is the point: without it, "the formatter is culture-independent" and "the
-    /// culture was never hostile" produce the same green.
-    /// </para>
-    /// </remarks>
-    private static class HostileCulture
-    {
-        internal static void Run(Action body)
-        {
-            CultureInfo original = CultureInfo.CurrentCulture;
-            try
-            {
-                CultureInfo.CurrentCulture = CommaDecimal();
-
-                Assert.Equal("1,5", 1.5.ToString(CultureInfo.CurrentCulture));
-                Assert.Equal("!2,5", (-2.5).ToString(CultureInfo.CurrentCulture));
-
-                body();
-            }
-            finally
-            {
-                CultureInfo.CurrentCulture = original;
-            }
-        }
-
-        private static CultureInfo CommaDecimal()
-        {
-            var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
-            culture.NumberFormat.NumberDecimalSeparator = ",";
-            culture.NumberFormat.NumberGroupSeparator = ".";
-            culture.NumberFormat.NegativeSign = "!";
-            culture.NumberFormat.PositiveSign = "?";
-            return culture;
-        }
     }
 }

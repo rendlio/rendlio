@@ -39,6 +39,54 @@ public sealed class ClipNestingFixtureTests
     }
 
     [Fact]
+    public void The_bytes_the_seam_returns_are_the_goldens_bytes()
+    {
+        // The assertion above compares decoded text, which is the readable half of the claim and not
+        // the whole of it: what a PDF stream object carries is bytes, and the step from one to the
+        // other — Encoding.UTF8 on the way out — is where a BOM or a non-ASCII byte would enter
+        // without changing a single character. Taken from IrPlayback.Play's return value, so the
+        // path under test is the one FS-07 §1 ends on rather than a page read off the harness.
+        byte[] golden = SpecFixtures.ReadAllBytes(SpecFixtures.ClipNestingGolden);
+
+        Assert.Equal(golden, PlayBytes());
+    }
+
+    [Fact]
+    public void Playing_the_input_twice_produces_byte_identical_streams()
+    {
+        // FS-07 §8's own acceptance clause: "every fixture is emitted twice and byte-compared". The
+        // golden comparison cannot make this statement — it re-reads one committed file — so a
+        // second play is the only thing that separates "the emitter is deterministic" from "the
+        // emitter happened to agree with a file once". Nothing in PdfContentWriter holds state
+        // across instances today, which is exactly why the guard belongs here now: a memoised
+        // format string, a shared StringBuilder or a static operand cache is a plausible later
+        // optimisation and this is what would red on it.
+        byte[] first = PlayBytes();
+        byte[] second = PlayBytes();
+
+        Assert.Equal(first, second);
+
+        // And the comparison has to have compared something — two empty arrays are equal.
+        Assert.NotEmpty(first);
+    }
+
+    [Fact]
+    public void Playing_the_input_under_a_hostile_number_culture_reproduces_the_golden()
+    {
+        // PdfOperandsTests holds the two leaf formatters to the invariant culture. This holds the
+        // whole stream to it, which is a different claim: the formatters can each be invariant while
+        // a composition step — an interpolated operand, a string.Join over a formatted number, a
+        // number written by a type that does not go through PdfOperands at all — reintroduces the
+        // current culture between them. FS-07 §8 wants identical bytes across platforms, and a
+        // comma-decimal host is where that stops being true silently: "96,0625" is not a parse
+        // error, it is two operands where the stream declares one, and every operand after it in
+        // the list is then read one position out.
+        byte[] golden = SpecFixtures.ReadAllBytes(SpecFixtures.ClipNestingGolden);
+
+        HostileCulture.Run(() => Assert.Equal(golden, PlayBytes()));
+    }
+
+    [Fact]
     public void The_golden_is_committed_with_LF_endings_and_no_BOM()
     {
         // A CRLF golden passes the comparison above on a Windows checkout with autocrlf and fails on
@@ -191,6 +239,28 @@ public sealed class ClipNestingFixtureTests
         IrPlayback.Play(Document(), emitter, Meta(), PdfProfile.Pdf17, new Dictionary<int, PdfFontPayload>());
 
         return emitter.SinglePage();
+    }
+
+    /// <summary>
+    /// Plays the fixture's input and returns the bytes the seam handed back.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="IrPlayback.Play"/>'s return value rather than <see cref="ContentStreamEmitter.Pages"/>:
+    /// FS-07 §1 ends playback on <c>EndDoc</c>, and for this one-page fixture the document the
+    /// harness returns is the page's stream, so this is the golden's own bytes reached the long way
+    /// round.
+    /// </remarks>
+    /// <returns>The produced bytes.</returns>
+    private static byte[] PlayBytes()
+    {
+        using var emitter = new ContentStreamEmitter();
+
+        return IrPlayback.Play(
+            Document(),
+            emitter,
+            Meta(),
+            PdfProfile.Pdf17,
+            new Dictionary<int, PdfFontPayload>());
     }
 
     /// <summary>The golden's lines, without the trailing empty one the final LF produces.</summary>
