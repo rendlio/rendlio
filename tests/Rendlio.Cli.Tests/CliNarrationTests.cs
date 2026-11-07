@@ -298,7 +298,7 @@ public sealed class CliNarrationTests
         CompatibilityReport built = report.Build(HumanSummaryFixtures.Envelope());
 
         JsonObject[] loud = Narrated(built, CliVerbosity.Default);
-        JsonObject[] quiet = Narrated(built, new CliVerbosity(Quiet: true, Verbose: false, LogJson: true));
+        JsonObject[] quiet = Narrated(built, new CliVerbosity(Quiet: true, Verbose: false, LogJson: true, NoColor: false));
 
         quiet.Select(static record => record.ToJsonString())
             .ShouldBe(
