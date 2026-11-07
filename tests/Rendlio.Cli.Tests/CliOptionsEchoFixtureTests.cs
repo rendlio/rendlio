@@ -764,6 +764,65 @@ public sealed partial class CliOptionsEchoFixtureTests
         echoed[CanonicalOptions.RecalculateKey]?.ToJsonString().ShouldBe("\"off\"");
     }
 
+    [Fact]
+    public void The_diagnose_echo_carries_the_limit_variables_although_section_3_gives_it_no_flag()
+    {
+        using var set = new Scratch();
+        using var control = new Scratch();
+
+        BinaryRun run = CliBinary.Spawn(
+            DiagnoseArgv(set),
+            Environment(("RENDLIO_TIMEOUT", "77"), ("RENDLIO_MAX_MEMORY", "8589934592")));
+
+        run.ExitCode.ShouldBe(InvalidUsage, run.Diagnostics);
+
+        // The observation the three rows above rest on, asserted rather than measured once and
+        // written down. FS-10 §3 gives `diagnose` exactly two option rows — `--report` and
+        // `--culture` — so neither of these variables has a flag on this command line to arrive
+        // through, and both reach the echo anyway because `host.Limits()` resolves the FS-12 §5
+        // registry for whichever command asks. That is what makes carrying `fontsDirs` and
+        // `recalculate` the consistent reading of §7.1 rather than a rule invented for this front:
+        // two §7 variables were already in this report object with no §3 flag behind them. A build
+        // that stopped resolving limits here would take that argument away without reddening
+        // anything else in the tree — every other echo assertion of these two keys is a `convert`.
+        Echoed(set, CanonicalOptions.TimeoutSecondsKey).ShouldBe("77", run.Diagnostics);
+        Echoed(set, CanonicalOptions.MaxMemoryBytesKey).ShouldBe("8589934592", run.Diagnostics);
+
+        // The control arm, so the row above is about the variables winning rather than about the
+        // two keys holding those values however the run was configured.
+        CliBinary.Spawn(DiagnoseArgv(control), Environment());
+
+        Echoed(control, CanonicalOptions.TimeoutSecondsKey).ShouldBe(
+            "300",
+            "FS-10 §7.1's own worked example carries 300, and a diagnose has no --timeout to move it.");
+        Options(control)[CanonicalOptions.MaxMemoryBytesKey].ShouldBeNull(
+            "FS-10 OPEN-3's ruling is that an unset RENDLIO_MAX_MEMORY is no cap at all, and §7.1 "
+            + "rule 4 writes 'not in force' as an explicit null rather than as a number.");
+    }
+
+    [Fact]
+    public void The_diagnose_echo_carries_every_section_7_1_key_as_the_convert_echo_does()
+    {
+        using var scratch = new Scratch();
+
+        CliBinary.Spawn(DiagnoseArgv(scratch), FixtureEnvironment());
+
+        // §7.1 decides membership "per option row, once, here — never per run", and `DiagnoseCommand`
+        // is the second place in the tree that builds one of these objects: it assembles its own
+        // ConvertOptions rather than sharing ConvertCommand's, which is exactly where a row can go
+        // missing — it is where `fontsDirs` and `recalculate` were missing. A form that is "one
+        // definition, two consumers" needs both consumers asserted, and the convert side of this
+        // claim is Every_section_7_1_key_is_present_including_the_ones_left_at_their_defaults.
+        //
+        // The key set rather than the bytes: FS-10 §3 gives `diagnose` no `--reference-date`, so its
+        // `referenceDate` is the host's own day (FS-10 §2's "today UTC") and a byte-exact literal
+        // here would assert the date the suite ran on.
+        Options(scratch).Select(static property => property.Key).ShouldBe(
+            CanonicalOptions.Keys,
+            "FS-10 §7.1's key set is fixed for every form, so a key this command omits is a defect "
+            + "rather than a default — whichever command wrote the report.");
+    }
+
     [Theory]
     [InlineData(CliEnvironment.FontsDirVariable, "fonts", "RENDLIO_FONTS_DIR")]
     [InlineData(CliEnvironment.RecalculateVariable, SandboxPolicy.StrictV1, "RENDLIO_RECALCULATE=strict-v1")]
@@ -1042,6 +1101,21 @@ public sealed partial class CliOptionsEchoFixtureTests
         CliTestPaths.FixtureInput(Fixture),
         CliGrammar.ShortOutputOption,
         Path.Combine(scratch.Path, "out.pdf"),
+        CliGrammar.ReportOption,
+        ReportPath(scratch),
+    ];
+
+    /// <summary>The smallest diagnose invocation that writes a report: input and destination.</summary>
+    /// <remarks>
+    /// FS-10 §3 gives this command two option rows, and neither is one of the flags
+    /// <see cref="FixtureArgv"/> spends — so every §7 value in the report it writes arrived from the
+    /// environment or is a default, which is what the rows using it are about.
+    /// </remarks>
+    private static string[] DiagnoseArgv(Scratch scratch) =>
+    [
+        "sheets",
+        CliGrammar.Diagnose,
+        CliTestPaths.FixtureInput(Fixture),
         CliGrammar.ReportOption,
         ReportPath(scratch),
     ];
