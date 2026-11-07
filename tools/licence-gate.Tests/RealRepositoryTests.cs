@@ -480,6 +480,200 @@ public sealed class RealRepositoryTests
             + "engine's gate");
     }
 
+    /// <summary>
+    /// The <c>Directory.Packages.props</c> group ADR-001 Addendum A §A.7 created for the pins that
+    /// left the two <c>apps/</c> groups. Its label deliberately does NOT start with <c>apps/</c>:
+    /// <see cref="AppsOnlyPinGroups"/> selects on that prefix and
+    /// <see cref="No_apps_only_pin_is_scoped_to_an_engine_directory"/> forbids an engine directory
+    /// on anything it selects, so taking these ids out of that selection is the whole mechanical
+    /// content of the ruling. The three assertions below are what stands in its place for them.
+    /// </summary>
+    private const string SharedTransitiveGroupLabel = "PdfSharp's mandatory transitives";
+
+    /// <summary>
+    /// The six <c>Microsoft.Extensions.*</c> ids PdfSharp 6.2.0's nuspec forces into the engine
+    /// graph — ADR-001 §A.7 closing note item 2, the same six its re-measurement saw DEP008 fire on
+    /// 36 times — each with the <c>apps/</c> lane roots of the group that used to pin it.
+    ///
+    /// The ids are spelled out rather than read from the pins file because three of them are pinned
+    /// NOWHERE: they are ADR-010's NU1004 set, recorded rather than pinnable, reaching every graph
+    /// that needs them transitively, and their policy rows are the whole of their containment.
+    /// Those three carry no lane roots for the same reason — they never sat in a group whose label
+    /// named any, so there is no former footprint to hold them to.
+    /// <see cref="The_moved_PdfSharp_transitive_pins_are_the_three_the_ruling_names"/> holds the
+    /// other three against the pins file, so this table cannot drift away from it in silence.
+    /// </summary>
+    private static readonly (string Id, string[] FormerLaneRoots)[] SharedPdfSharpTransitives =
+    [
+        ("Microsoft.Extensions.DependencyInjection", ["apps/playground-api", "apps/converter-worker"]),
+        ("Microsoft.Extensions.DependencyInjection.Abstractions", []),
+        ("Microsoft.Extensions.Logging", ["apps/playground-api", "apps/converter-worker"]),
+        ("Microsoft.Extensions.Logging.Abstractions", ["apps/licence-service"]),
+        ("Microsoft.Extensions.Options", []),
+        ("Microsoft.Extensions.Primitives", []),
+    ];
+
+    /// <summary>
+    /// The engine project directories that resolve PdfSharp's forced transitives the moment
+    /// <c>src/Rendlio.Render.Pdf</c> takes the reference — ADR-001 §A.7's re-measurement found
+    /// DEP008 on exactly these six. No committed lock file names them yet, because §A.7 landed the
+    /// pins and the rows ahead of the reference on purpose, so until the emitter branch lands this
+    /// list is the only thing holding the rows to the number the ADR published.
+    /// </summary>
+    private static readonly string[] EngineDirectoriesForcedOntoPdfSharp =
+    [
+        "src/Rendlio.Cli",
+        "src/Rendlio.Engine",
+        "src/Rendlio.Render.Pdf",
+        "tests/Rendlio.Cli.Tests",
+        "tests/Rendlio.Engine.Tests",
+        "tests/Rendlio.Render.Pdf.Tests",
+    ];
+
+    [Fact]
+    public void Every_shared_PdfSharp_transitive_is_still_projects_only()
+    {
+        // ADR-001 §A.7 closing note item 2 and ADR-009 §Containment both promise this in prose —
+        // "they stay projects-only: a seventh engine project that reaches PdfSharp is still DEP008,
+        // which is the containment the ruling keeps rather than gives up". Three of the six were
+        // covered by Every_apps_only_pin_is_scoped_to_the_lane_directories_that_may_use_it until
+        // §A.7 moved their pins out of the apps/ groups it reads; the other three were never in a
+        // group and so were never covered at all. This asserts the value for all six.
+        //
+        // `none` is the loosening that matters. DEP007 and DEP008 are both restriction-driven, so at
+        // `none` the id is unrestricted repo-wide and the gate goes silent about any graph that
+        // takes it — the FS-00 §9 breach RealRepositoryTests:295 spells out, one edit away from a
+        // green suite.
+        //
+        // Selected by id, never by restriction: a row flipped to `none` has to RED this, not drop
+        // out of the selection and leave it vacuously green.
+        DependencyPolicy policy = LoadPolicy();
+
+        SharedPdfSharpTransitives.ShouldNotBeEmpty();
+
+        string[] loosened =
+        [
+            .. SharedPdfSharpTransitives
+                .Select(shared => (shared.Id, Entry: policy.Find(shared.Id)))
+                .Where(pair => pair.Entry?.Restriction != Restriction.ProjectsOnly)
+                .Select(pair => $"{pair.Id} -> {pair.Entry?.RestrictionToken ?? "(no policy row)"}")
+                .Order(StringComparer.Ordinal),
+        ];
+
+        loosened.ShouldBeEmpty(
+            "PdfSharp's forced Microsoft.Extensions.* transitives are restriction projects-only in "
+            + "spec/dependency-policy.json — ADR-001 §A.7 kept that containment when it moved the "
+            + "pins, and DEP008 is silent at any other value");
+    }
+
+    [Fact]
+    public void Every_shared_PdfSharp_transitive_names_every_directory_that_resolves_it()
+    {
+        // The widening half, and the other assertion §A.7's pin move took out of reach: for the
+        // three that moved, Every_apps_only_pin_names_every_lane_project_directory_its_group_serves
+        // derived the lane directories from their group's label, and they have no such group any
+        // more. projects-only fires DEP008 on every project OUTSIDE the list, so a dropped
+        // directory does not fail here — it fails on the first restore that resolves the id, and
+        // for five of the six lane directories those two rows name that restore has not happened
+        // yet (only apps/converter-worker/tests resolves them today). A silent narrowing now is
+        // DEP008 on some later lane PR, in a repo whose diff contains nothing to explain it.
+        //
+        // Two sources, both real: the lane half is every directory under the former group's roots
+        // that has a lock file — the same derivation and the same strings DEP008 compares, so a new
+        // project scaffolded under apps/converter-worker reds this until the rows widen — and the
+        // engine half is §A.7's own measured six. The check is a lower bound, exactly as its
+        // apps/-group sibling is: extra directories are fine, and four of these rows carry an
+        // apps/playground-email one that no group label ever named.
+        DependencyPolicy policy = LoadPolicy();
+
+        string[] projectDirectories =
+        [
+            .. RepoScanner.FindLockFiles(RepoRoot.Path).Select(ProjectDirectoryOf),
+        ];
+
+        var rootless = new List<string>();
+        var unnamed = new List<string>();
+
+        foreach ((string id, string[] formerLaneRoots) in SharedPdfSharpTransitives)
+        {
+            string[] laneDirectories =
+            [
+                .. projectDirectories
+                    .Where(directory => formerLaneRoots.Any(root =>
+                        directory.Equals(root, StringComparison.Ordinal)
+                        || directory.StartsWith(root + "/", StringComparison.Ordinal)))
+                    .Distinct(StringComparer.Ordinal),
+            ];
+
+            if (formerLaneRoots.Length > 0 && laneDirectories.Length == 0)
+            {
+                rootless.Add($"{id} -> {string.Join(", ", formerLaneRoots)}");
+            }
+
+            IReadOnlyList<string> scopedTo = policy.Find(id)?.Projects ?? [];
+
+            foreach (string directory in laneDirectories.Concat(EngineDirectoriesForcedOntoPdfSharp))
+            {
+                if (!scopedTo.Contains(directory, StringComparer.Ordinal))
+                {
+                    unnamed.Add($"{id} -> {directory}");
+                }
+            }
+        }
+
+        rootless.ShouldBeEmpty(
+            "these table rows name an apps/ lane root with no committed packages.lock.json under it, "
+            + "so the lane half of this test silently asserts nothing for them — the root was "
+            + "renamed, or mistyped when the row was written");
+
+        unnamed.Order(StringComparer.Ordinal).ShouldBeEmpty(
+            "these spec/dependency-policy.json rows stopped naming a project directory that resolves "
+            + "PdfSharp's forced transitives — the six engine directories ADR-001 §A.7 measured, or a "
+            + "project directory of the lane whose Directory.Packages.props group used to pin the id");
+    }
+
+    [Fact]
+    public void The_moved_PdfSharp_transitive_pins_are_the_three_the_ruling_names()
+    {
+        // Ties the hand-written table above back to the pins file, in the one direction the file can
+        // still speak about: the ids that left the apps/ groups are pinned in the group §A.7 made
+        // for them. Without this, a fourth Microsoft.Extensions.* pin arriving in that group would
+        // be unasserted by both of the tests above and by the apps/-group pair as well — the exact
+        // gap §A.7 opened, reopened one pin at a time.
+        string[] pinnedHere =
+        [
+            .. XDocument
+                .Load(Path.Combine(RepoRoot.Path, Message.PinsRelativePath))
+                .Descendants()
+                .Where(element =>
+                    string.Equals(element.Name.LocalName, "ItemGroup", StringComparison.Ordinal)
+                    && element.Attribute("Label")?.Value
+                        .StartsWith(SharedTransitiveGroupLabel, StringComparison.Ordinal) == true)
+                .SelectMany(PinnedIdsOf)
+                .Where(id => id.StartsWith("Microsoft.Extensions.", StringComparison.Ordinal))
+                .Order(StringComparer.Ordinal),
+        ];
+
+        pinnedHere.ShouldNotBeEmpty(
+            $"Directory.Packages.props has no ItemGroup labelled '{SharedTransitiveGroupLabel}…' "
+            + "pinning a Microsoft.Extensions.* id — ADR-001 §A.7's pin move was undone or "
+            + "relabelled, and the apps/-group assertions do not cover these ids");
+
+        string[] expected =
+        [
+            .. SharedPdfSharpTransitives
+                .Where(shared => shared.FormerLaneRoots.Length > 0)
+                .Select(shared => shared.Id)
+                .Order(StringComparer.Ordinal),
+        ];
+
+        pinnedHere.ShouldBe(
+            expected,
+            "the Microsoft.Extensions.* ids pinned in ADR-001 §A.7's group are the ones that left an "
+            + "apps/-labelled group, and every one of them needs a row in the table this test guards "
+            + "— otherwise it is scoped by nothing but prose");
+    }
+
     [Fact]
     public void The_licence_services_domain_project_resolves_no_Functions_host_package()
     {

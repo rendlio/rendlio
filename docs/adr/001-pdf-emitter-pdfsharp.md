@@ -414,8 +414,8 @@ in-house emitter that needs none of it is worth its build cost.
 prose landed on their own so the emitter branch that takes the reference is a diff about an emitter.
 That branch is the first real consumer proof; this one was verified by taking the reference,
 restoring, and reading the gate — `dependency policy clean — 135 packages across 53 projects, 135
-nuspec licences cross-checked, 0 errors`, with `LicenceGate.Tests` 202/202 green including
-`PdfSharpContainmentTests` — and then reverting it.
+nuspec licences cross-checked, 14 vendored files declared, 0 errors`, with `LicenceGate.Tests`
+202/202 green including `PdfSharpContainmentTests` — and then reverting it.
 
 ### A.8 Rebuilding the probe
 
