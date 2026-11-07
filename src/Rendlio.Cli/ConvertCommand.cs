@@ -268,7 +268,7 @@ internal static class ConvertCommand
             {
                 OutputPath = commandLine.ValueOf(CliGrammar.OutputOption),
                 ReportPath = ReportDestination.Names(reportPath),
-                Verbosity = CliVerbosity.From(commandLine),
+                Verbosity = CliVerbosity.From(commandLine, host),
                 Glyphs = host.Glyphs,
             });
 

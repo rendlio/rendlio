@@ -488,7 +488,7 @@ public sealed class HumanSummaryTests
         // discover — not because the FS states it.
         CompatibilityReport built = ManyErrors().Build(Envelope());
 
-        var both = new CliVerbosity(Quiet: true, Verbose: true, LogJson: false);
+        var both = new CliVerbosity(Quiet: true, Verbose: true, LogJson: false, NoColor: false);
 
         Lines(built, new SummaryContext { Verbosity = both }).ShouldBe(
             Lines(built, new SummaryContext { Verbosity = Quiet }),
@@ -633,9 +633,9 @@ public sealed class HumanSummaryTests
     }
 
     private static SummaryContext Verbose { get; } =
-        new() { Verbosity = new CliVerbosity(Quiet: false, Verbose: true, LogJson: false) };
+        new() { Verbosity = new CliVerbosity(Quiet: false, Verbose: true, LogJson: false, NoColor: false) };
 
-    private static CliVerbosity Quiet { get; } = new(Quiet: true, Verbose: false, LogJson: false);
+    private static CliVerbosity Quiet { get; } = new(Quiet: true, Verbose: false, LogJson: false, NoColor: false);
 
     private static ReportBuilder Builder() => HumanSummaryFixtures.Builder();
 
