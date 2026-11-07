@@ -351,6 +351,8 @@ public sealed partial class CliOptionsEchoFixtureTests
         echoed[CanonicalOptions.LicenseModeKey]?.ToJsonString().ShouldBe("\"evaluation\"");
     }
 
+    // ---- row 5: two runs of that invocation echo the same bytes ------------------------------
+
     [Fact]
     public void Two_runs_of_the_fixtures_invocation_echo_the_same_bytes()
     {
@@ -366,7 +368,7 @@ public sealed partial class CliOptionsEchoFixtureTests
         CanonicalOptions.ToJson(Options(second)).ShouldBe(CanonicalOptions.ToJson(Options(first)));
     }
 
-    // ---- row 5: an unrecognised RENDLIO_* name is ignored (RE-231) ---------------------------
+    // ---- row 6: an unrecognised RENDLIO_* name is ignored (RE-231) ---------------------------
 
     [Fact]
     public void An_unrecognised_rendlio_variable_changes_nothing_about_the_run()
@@ -403,7 +405,7 @@ public sealed partial class CliOptionsEchoFixtureTests
             .ExitCode.ShouldBe(plain.ExitCode);
     }
 
-    // ---- row 6: a known name carrying a value its row does not admit is exit 3 (RE-234) ------
+    // ---- row 7: a known name carrying a value its row does not admit is exit 3 (RE-234) ------
 
     [Theory]
     [InlineData("RENDLIO_TIMEOUT", "1.5")]
@@ -477,7 +479,7 @@ public sealed partial class CliOptionsEchoFixtureTests
             "the row's own accepted set is the remedy, and the message already carries it.");
     }
 
-    // ---- row 7: a known name set to the empty string is not an override ----------------------
+    // ---- row 8: a known name set to the empty string is not an override ----------------------
 
     [Fact]
     public void Every_recognised_name_set_to_the_empty_string_is_not_an_override()
@@ -521,7 +523,7 @@ public sealed partial class CliOptionsEchoFixtureTests
         CanonicalOptions.ToJson(Options(cleared)).ShouldBe(CanonicalOptions.ToJson(Options(unset)));
     }
 
-    // ---- row 8: NO_COLOR stays out of the echo; RENDLIO_LICENSE decides one key of it --------
+    // ---- row 9: NO_COLOR stays out of the echo ----------------------------------------------
 
     [Fact]
     public void No_color_is_recognised_and_enters_neither_the_echo_nor_the_run()
@@ -590,47 +592,7 @@ public sealed partial class CliOptionsEchoFixtureTests
         Options(without)[CanonicalOptions.LicenseModeKey]?.ToJsonString().ShouldBe("\"evaluation\"");
     }
 
-    // ---- row 12: the licence outcome, and the hermeticity the canonical bytes rest on --------
-
-    [Fact]
-    public void The_canonical_bytes_are_read_off_a_run_that_discovered_no_licence()
-    {
-        using var scratch = new Scratch();
-
-        // FS-15 §4 has four discovery inputs and any of them can move ExpectedEcho's licenseMode.
-        // This row is that literal's precondition, one assertion per §4 step.
-        FixtureArgv(scratch).ShouldNotContain(
-            LicenseProbe.CommandLineOption,
-            "§4 item 1: the fixture's invocation names no licence.");
-
-        Dictionary<string, string?> environment = FixtureEnvironment();
-        environment.ShouldContainKey(CliEnvironment.LicenseVariable);
-        environment[CliEnvironment.LicenseVariable].ShouldBeNull(
-            "§4 item 2: CliBinary reads a null as 'remove this name from the child', so the "
-            + "variable is scrubbed rather than merely unset on the machine running the suite.");
-
-        File.Exists(Path.Combine(scratch.Path, LicenseProbe.FileName)).ShouldBeFalse(
-            "§4 item 3: Launch spawns in this run's own directory, which is empty.");
-        File.Exists(
-            Path.Combine(scratch.Home, LicenseProbe.HomeDirectoryName, LicenseProbe.FileName))
-            .ShouldBeFalse("§4 item 4: the user profile directory the child is pointed at.");
-
-        Spawn(scratch, FixtureArgv(scratch), environment);
-
-        // And the outcome — which is the assertion that holds on BOTH platforms. Launch's remarks
-        // record the measurement: the item 4 redirect is real on Unix and inert on Windows, where
-        // the profile directory comes from the Win32 shell folder rather than %USERPROFILE%. So
-        // what says no licence reached this run is the run's own verdict. W9001 is FS-15 §4 item
-        // 5 — "discovery found nothing" — and it is what makes licenseMode "evaluation" a property
-        // of the fixture rather than of the home directory the suite happened to run under.
-        Warnings(scratch).ShouldContain(
-            LicenseWarnings.NoLicenceFound,
-            "a licence reached this run from one of FS-15 §4's four inputs, so ExpectedEcho's "
-            + "licenseMode would be this machine's rather than the fixture's.");
-        Options(scratch)[CanonicalOptions.LicenseModeKey]?.ToJsonString().ShouldBe("\"evaluation\"");
-    }
-
-    // ---- row 9: the path-list, and FS-10 OPEN-15's fallback ----------------------------------
+    // ---- row 10: the path-list, and FS-10 OPEN-15's fallback ---------------------------------
 
     [Fact]
     public void The_fonts_dir_variable_is_split_on_the_hosts_path_separator()
@@ -672,7 +634,7 @@ public sealed partial class CliOptionsEchoFixtureTests
         Read(CliRun.Host).FontsDirs.ShouldBeEmpty();
     }
 
-    // ---- row 10: the FS-12 §16 deny-list reaches the environment halves ----------------------
+    // ---- row 11: the FS-12 §16 deny-list reaches the environment halves ----------------------
 
     [Fact]
     public void The_deny_list_variables_this_front_checks_are_the_ones_FS12_section_16_names()
@@ -762,6 +724,46 @@ public sealed partial class CliOptionsEchoFixtureTests
                 2,
                 "§16 refuses each option on its own, and the variable and the flag are two rows: a "
                 + "host that fixed one and re-ran would meet the other.");
+    }
+
+    // ---- row 12: the licence outcome, and the hermeticity the canonical bytes rest on --------
+
+    [Fact]
+    public void The_canonical_bytes_are_read_off_a_run_that_discovered_no_licence()
+    {
+        using var scratch = new Scratch();
+
+        // FS-15 §4 has four discovery inputs and any of them can move ExpectedEcho's licenseMode.
+        // This row is that literal's precondition, one assertion per §4 step.
+        FixtureArgv(scratch).ShouldNotContain(
+            LicenseProbe.CommandLineOption,
+            "§4 item 1: the fixture's invocation names no licence.");
+
+        Dictionary<string, string?> environment = FixtureEnvironment();
+        environment.ShouldContainKey(CliEnvironment.LicenseVariable);
+        environment[CliEnvironment.LicenseVariable].ShouldBeNull(
+            "§4 item 2: CliBinary reads a null as 'remove this name from the child', so the "
+            + "variable is scrubbed rather than merely unset on the machine running the suite.");
+
+        File.Exists(Path.Combine(scratch.Path, LicenseProbe.FileName)).ShouldBeFalse(
+            "§4 item 3: Launch spawns in this run's own directory, which is empty.");
+        File.Exists(
+            Path.Combine(scratch.Home, LicenseProbe.HomeDirectoryName, LicenseProbe.FileName))
+            .ShouldBeFalse("§4 item 4: the user profile directory the child is pointed at.");
+
+        Spawn(scratch, FixtureArgv(scratch), environment);
+
+        // And the outcome — which is the assertion that holds on BOTH platforms. Launch's remarks
+        // record the measurement: the item 4 redirect is real on Unix and inert on Windows, where
+        // the profile directory comes from the Win32 shell folder rather than %USERPROFILE%. So
+        // what says no licence reached this run is the run's own verdict. W9001 is FS-15 §4 item
+        // 5 — "discovery found nothing" — and it is what makes licenseMode "evaluation" a property
+        // of the fixture rather than of the home directory the suite happened to run under.
+        Warnings(scratch).ShouldContain(
+            LicenseWarnings.NoLicenceFound,
+            "a licence reached this run from one of FS-15 §4's four inputs, so ExpectedEcho's "
+            + "licenseMode would be this machine's rather than the fixture's.");
+        Options(scratch)[CanonicalOptions.LicenseModeKey]?.ToJsonString().ShouldBe("\"evaluation\"");
     }
 
     // ---- row 13: every command that reads any of the layer reads all of it -------------------
