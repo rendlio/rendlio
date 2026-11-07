@@ -43,6 +43,7 @@ public class FamilyContractSpineTests
     private const string Fs13 = "docs/FS/FS-13-corpus-oracle-harness.md";
     private const string ContributingGuide = "CONTRIBUTING.md";
     private const string DevelopmentDoc = "docs/DEVELOPMENT.md";
+    private const string ThisFile = "tests/Rendlio.Cli.Tests/FamilyContractSpineTests.cs";
     private const string Workflows = ".github/workflows";
     private const string ReleaseWorkflow = $"{Workflows}/release.yml";
     private const string Registry = "spec/features.yaml";
@@ -62,6 +63,12 @@ public class FamilyContractSpineTests
     /// either, so either one in a pull position is a command that fails for whoever copies it.
     /// </summary>
     private static readonly string[] UnpublishedHubImages = ["rendlio/rendlio", "rendlio/sheets"];
+
+    /// <summary>The trees <see cref="RuleCitingSources"/> sweeps — everything but <c>docs/</c>.</summary>
+    private static readonly string[] CitationBearingTrees = ["src", "tests", "tools", "spec"];
+
+    /// <summary>The file kinds in those trees that carry prose a rule can be cited from.</summary>
+    private static readonly string[] CitationBearingPatterns = ["*.cs", "*.md"];
 
     /// <summary>A top-level numbered FS section — <c>## 14. Family-shared contracts</c>.</summary>
     private static readonly Regex NumberedSection = new(@"^##\s+(\d+)\.\s+(.+?)\s*$", RegexOptions.None);
@@ -244,6 +251,12 @@ public class FamilyContractSpineTests
     /// <c>docs/internal</c> is out of scope on purpose: those are frozen per-change records, and a
     /// note that was accurate when written is not drift.
     /// </para>
+    /// <para>
+    /// The scope is the eighteen documents <see cref="RuleCitingDocuments"/> names and nothing
+    /// else, so "every" is only true of the tree with
+    /// <see cref="Every_FS_00_rule_citation_outside_the_reader_facing_documents_names_a_rule_that_exists"/>
+    /// beside it. Code, tools and fixture READMEs cite these rules too.
+    /// </para>
     /// </remarks>
     [Fact]
     public void Every_numbered_citation_of_FS_00s_peer_conflict_rules_names_a_rule_that_exists()
@@ -286,6 +299,61 @@ public class FamilyContractSpineTests
         // Self-check: a regex that matched nothing would make the loop above vacuous, which is the
         // state this test was written to leave behind rather than reproduce.
         Assert.NotEmpty(cited);
+    }
+
+    /// <summary>
+    /// The same rule over the rest of the tree: a citation of FS-00 §15's rules in source, a tool
+    /// or a fixture README names a rule that exists too.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <see cref="Every_numbered_citation_of_FS_00s_peer_conflict_rules_names_a_rule_that_exists"/>
+    /// reads the eighteen reader-facing documents and that is the whole of its scope, so it cannot
+    /// see the two citations that already sit outside it —
+    /// <c>tests/Rendlio.Ooxml.Tests/Fs04ProbeEvidenceTests.cs</c> cites rule 3 for why a
+    /// reconciliation has to be restated in both modules, and this file cites rule 2 in its own
+    /// prose. Both are in range today and both would dangle in silence if §15 ever dropped to two
+    /// rules, which is the single thing that guard exists to refuse.
+    /// </para>
+    /// <para>
+    /// Only the module-qualified spelling is censused, and unlike the document sweep there is no
+    /// second assertion demanding the qualifier. FS-02 §15 owns the bare phrase and this tree cites
+    /// it that way from roughly sixty places — most of <c>src/Rendlio.NumberFormats</c>, its tests
+    /// and <c>tools/gen-cultures</c> — every one of them correct. A comment that means FS-00 has to
+    /// say so itself, and no assertion here can tell the two apart.
+    /// </para>
+    /// </remarks>
+    [Fact]
+    public void Every_FS_00_rule_citation_outside_the_reader_facing_documents_names_a_rule_that_exists()
+    {
+        string[] sources = RuleCitingSources();
+        var cited = new List<string>();
+
+        foreach (string relative in sources)
+        {
+            foreach (Match citation in Fs00RuleCitation.Matches(ReadDoc(relative)))
+            {
+                int number = int.Parse(citation.Groups[1].Value, CultureInfo.InvariantCulture);
+                cited.Add($"{relative}: {citation.Value}");
+
+                Assert.True(
+                    number >= 1 && number <= PeerConflictRules.Length,
+                    $"{relative} cites \"{citation.Value}\", and {Fs00} §15 states "
+                        + $"{PeerConflictRules.Length} rules. A citation in code dangles as quietly "
+                        + "as one in a document and no document sweep reads this file.");
+            }
+        }
+
+        // Two self-checks, because they fail for different reasons. The first is belt-and-braces
+        // only — a tree renamed out from under the sweep throws out of `EnumerateFiles` before this
+        // runs, so it catches the narrower case of a tree that exists and holds neither kind of
+        // file. The second is the one that earns its place: a sweep that only ever finds this
+        // file's own prose is one edit away from vacuous, and the citation it exists for — a
+        // dangling rule number in code, which no document sweep reads — is in another assembly.
+        Assert.NotEmpty(sources);
+        Assert.Contains(
+            cited,
+            static found => !found.StartsWith(ThisFile, StringComparison.Ordinal));
     }
 
     [Fact]
@@ -660,6 +728,40 @@ public class FamilyContractSpineTests
             DevelopmentDoc,
             ContributingGuide,
         ];
+
+    /// <summary>
+    /// Everything else that can carry an FS-00 §15 rule citation: authored <c>*.cs</c> and
+    /// <c>*.md</c> under the four trees that are neither <c>docs/</c> nor build output.
+    /// </summary>
+    /// <remarks>
+    /// <c>bin/</c> and <c>obj/</c> are dropped the way
+    /// <c>RegexMatchTimeoutPolicyTests.AuthoredSources</c> drops them — generated sources are not
+    /// this repo's to keep coherent. <c>docs/</c> is excluded whole: its FS modules are
+    /// <see cref="RuleCitingDocuments"/>'s, and <c>docs/internal</c> is frozen per-change records.
+    /// </remarks>
+    private static string[] RuleCitingSources()
+    {
+        string root = RepoRoot();
+
+        return
+        [
+            .. CitationBearingTrees
+                .SelectMany(tree => CitationBearingPatterns.SelectMany(pattern =>
+                    Directory.EnumerateFiles(
+                        Path.Combine(root, tree),
+                        pattern,
+                        SearchOption.AllDirectories)))
+                .Where(static path => !IsBuildOutput(path))
+                .Select(path => Path.GetRelativePath(root, path).Replace(Path.DirectorySeparatorChar, '/'))
+                .Order(StringComparer.Ordinal),
+        ];
+    }
+
+    /// <summary>Whether a path runs through a <c>bin</c> or <c>obj</c> directory.</summary>
+    private static bool IsBuildOutput(string path) =>
+        path.Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar])
+            .Any(static segment => string.Equals(segment, "bin", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(segment, "obj", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Absolute path of <c>docs/FS/FS-NN-*.md</c>, which must be exactly one file.</summary>
     private static string FsModule(string number)
