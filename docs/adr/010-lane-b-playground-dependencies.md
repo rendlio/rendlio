@@ -118,7 +118,7 @@ apps/playground-api/src/Rendlio.Playground.Api
 apps/playground-api/tests/Rendlio.Playground.Api.Tests
 ```
 
-**Twenty-seven name exactly those six.** The other seventeen widened rather than narrowed, and
+**Twenty-five name exactly those six.** The other nineteen widened rather than narrowed, and
 every one of them is a **superset** of the block above — a `projects` list here has only ever grown,
 and each growth records a directory that actually resolves the id:
 
@@ -126,6 +126,7 @@ and each growth records a directory that actually resolves the id:
 | --- | --- | --- |
 | 12 | `apps/playground-email/tests/Rendlio.Playground.Email.Tests` — **seven in all** | RE-442. These twelve are the whole `Testcontainers` stack — the module, its base package, `Docker.DotNet.Enhanced` (7), `SSH.NET`, `BouncyCastle.Cryptography`, `SharpZipLib` — and B2-13's suite resolves every one of them. Its `src` resolves none, which is why only the test directory joins. |
 | 3 | both `apps/playground-email` directories — **eight in all** | `Azure.Storage.Queues`, `Azure.Storage.Common`, `System.IO.Hashing`: B2-13 drains the FS-16 §7 `emails` **queue**, so the queue client and its two transitives reach that service's `src` as well as its tests. No tables and no blob store, which is why `Azure.Data.Tables` and `Azure.Storage.Blobs` stay on the six. |
+| 2 | six **engine** directories — `src/Rendlio.Render.Pdf`, `src/Rendlio.Engine`, `src/Rendlio.Cli` and their three test projects — **twelve in all** | `Microsoft.Extensions.DependencyInjection`, `Microsoft.Extensions.Logging`: ADR-001 Addendum A §A.7, the one widening in this table that is not onto a lane. PdfSharp declares `Microsoft.Extensions.Logging` in all three of its nuspec dependency groups, so the M1 PDF emitter cannot be taken without it and `DependencyInjection` follows it. Both pins left this lane's group for the pins file's *PdfSharp's mandatory transitives* group in the same change; the rows stay this ADR's. |
 
 The five Azure-storage rows also once named an earlier service's three directories; that service was
 same five, as "the five ADR-010 rows this lane reaches":
@@ -147,6 +148,20 @@ The moment one of them appears in any other project's lock file, `tools/licence-
 DEP008. That is the FS-00 §9 property that matters here — the engine has no network and spawns
 nothing, so an Azure data-plane client or a container-orchestration library in an engine graph is a
 defect by construction, whatever it was for.
+
+**Two of the 44 are named in engine directories, and that is a ruling rather than a drift.** The
+last table row above is the first widening in this ADR that is not onto a lane, and the FS-00 §9
+sentence just above is exactly why it needed one: a Lane B id in an engine graph is a defect by
+construction *unless somebody decides otherwise on the record*, which ADR-001 Addendum A §A.7 now
+does. What is admitted is a DI-and-logging stack, not a network client — the engine still reaches no
+network and spawns nothing — and it is admitted because the engine's own chosen PDF library declares
+it non-declinable, on a 38-error measurement §A.7 carries. Two consequences for this section:
+`Microsoft.Extensions.DependencyInjection` and `Microsoft.Extensions.Logging` are no longer pinned
+in this lane's `Directory.Packages.props` group (moving them is what makes the widened row legal —
+`No_apps_only_pin_is_scoped_to_an_engine_directory` forbids an `apps/` group's pin from naming a
+directory outside `apps/`), and this lane's group label no longer ends "never referenced from `src/`
+or `tests/`". Neither weakens the containment of the other 42: they are still `projects-only`, still
+named nowhere outside `apps/`, and still DEP008 on arrival anywhere else.
 
 This ADR first shipped the 44 at `not-in-src`, and the reason was mechanical rather than a
 preference: `projects-only` requires a non-empty list of repo-relative **project directories**, and

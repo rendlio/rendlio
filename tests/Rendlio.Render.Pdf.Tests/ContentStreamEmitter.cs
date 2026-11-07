@@ -18,8 +18,10 @@ namespace Rendlio.Render.Pdf.Tests;
 /// <para>
 /// <b>Why this lives here and not in <c>src/</c>.</b> The document half of the emitter —
 /// <see cref="BeginDoc"/>'s catalog and <see cref="EndDoc"/>'s objects, xref and serialisation — is
-/// PdfSharp's under FS-07 §2's division of labour, and the reference that would supply it is blocked
-/// on ADR-001 Addendum A §A.7, which is an unsettled containment decision (RE-676). A shipped
+/// PdfSharp's under FS-07 §2's division of labour, and the reference that would supply it is not in
+/// the tree yet — ADR-001 Addendum A §A.7's containment decision is settled (RE-823), so the pins and
+/// the policy rows no longer block it, and the emitter child that takes it is what lands the
+/// document half. A shipped
 /// <see cref="IPdfEmitter"/> whose <see cref="EndDoc"/> could not return a PDF would be a public
 /// type that fails its own contract, and every caller of <see cref="IrPlayback.Play"/> — which ends
 /// on <see cref="EndDoc"/> — would have to know to avoid it. So the operator half ships as

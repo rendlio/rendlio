@@ -282,11 +282,19 @@ Written as instructions, because they are.
    the hole is imaginary.
 8. **Anything read back out of a saved file is read out of the bytes.** Do not settle a question
    about what PdfSharp wrote by asking PdfSharp to read it.
-9. **Settle §A.7 before you write the `PackageReference`.** As the tree stands, adding PdfSharp to
-   any project reds a gate, and the emitter cannot land a green branch until that is resolved. It is
-   the first thing to do, not the last.
+9. **§A.7 is settled — read it, then write the `PackageReference`.** It was the first thing to do
+   and it has been done (RE-823, 2026-11-06): the three pins moved out of the `apps/`-labelled
+   groups, the six `Microsoft.Extensions.*` rows were widened onto the engine's six project
+   directories and the two `System.*` ids were admitted, so the reference now reds nothing. Read
+   the closing note there before you write it anyway — it says which six projects the graph reaches
+   and what a seventh costs.
 
-### A.7 PdfSharp cannot be referenced from anywhere in this repository yet
+### A.7 PdfSharp's mandatory transitives, and the containment ruling that admitted them
+
+**Status: settled 2026-11-06 — option 1 of the three below, *move the pins*, applied under RE-823.**
+Everything from here to the closing note is the spike's finding as it stood on 2026-10-30 and is
+left as it was written; the ruling, the re-measurement it rests on and the edits it produced are the
+closing note at the end of this section.
 
 **This is the spike's largest finding and it is not one it went looking for.** Nothing in the tree
 referenced PdfSharp before, so its transitive graph had never reached a lock file and the
@@ -344,6 +352,70 @@ cost that was invisible until something referenced the package, and it belongs i
 review. It is also why the probe is not in the tree: quieting the gate would have meant making that
 decision unilaterally, and hiding the graph from the gate would have been the silent workaround
 this front's own rules forbid.
+
+**Closing note — 2026-11-06 (RE-823): option 1, on a graph five times the size of the one above.**
+
+The decision was taken as option 1, *move the pins*, on the reasoning the option itself states:
+ADR-001's decision line is already "M1 PDF emitter = PdfSharp 6.2 behind IPdfEmitter", PdfSharp's
+nuspec makes the DI/logging stack and PKCS#7 non-declinable in all three of its groups, so "PdfSharp
+in M1" and "no `Microsoft.Extensions.*` in the engine graph" cannot both hold and the ADR chose the
+first. §A.7 is that choice's mechanical consequence rather than a second decision. Option 3's
+substance is taken alongside it, below.
+
+**Re-measured before acting rather than copied from the table above, and it had grown.** The list
+above measured the reference in isolation; on the tree of 2026-11-06 it flows up through
+`Rendlio.Engine` into `Rendlio.Cli` and three test projects. `<PackageReference Include="PDFsharp"
+/>` in `src/Rendlio.Render.Pdf` plus a solution restore takes `licence-gate check --require-nuspec`
+from `clean — 132 packages across 52 projects` to **38 errors**, not seven:
+
+| code | count | what |
+|---|---|---|
+| `DEP008` | 36 | the same six `Microsoft.Extensions.*` ids, once per project, in `src/Rendlio.Render.Pdf`, `src/Rendlio.Engine`, `src/Rendlio.Cli`, `tests/Rendlio.Render.Pdf.Tests`, `tests/Rendlio.Engine.Tests` and `tests/Rendlio.Cli.Tests` |
+| `DEP003` | 2 | `System.Security.Cryptography.Pkcs` 8.0.1, and — new since this section was written — `System.Diagnostics.DiagnosticSource` 10.0.11, neither of which had any policy row |
+
+`System.Diagnostics.DiagnosticSource` is the one arrival the original measurement could not have
+seen: it comes in under `Microsoft.Extensions.Logging.Abstractions` on **net8.0 only**, where the
+type is not in the shared framework, so it appears in the net8.0 leg of the three projects that
+multi-target and in no net10.0 graph at all.
+
+**What moved, and where the restriction is now stated** — §A.7 asks for it to be said "where the
+restriction is stated, rather than letting a lock file say it", so:
+
+1. `Microsoft.Extensions.Logging.Abstractions`, `Microsoft.Extensions.DependencyInjection` and
+   `Microsoft.Extensions.Logging` left the two `apps/`-labelled `Directory.Packages.props` groups
+   for a new one labelled *PdfSharp's mandatory transitives*. A `PackageVersion` is scoped to the
+   file rather than to the group holding it, so this moves no resolved version and rewrote no lock
+   file — verified: `git status` after the edit and a full restore names only the two edited files.
+2. All six `Microsoft.Extensions.*` policy rows now name the six engine project directories above
+   alongside their lane ones. They stay `projects-only`: a seventh engine project that reaches
+   PdfSharp is still `DEP008`, which is the containment the ruling keeps rather than gives up.
+3. `System.Security.Cryptography.Pkcs` 8.0.1 and `System.Diagnostics.DiagnosticSource` 10.0.11 have
+   policy rows at `restriction: none` — the same value `PDFsharp`, `SkiaSharp` and `HarfBuzzSharp`
+   carry — and pins in the same new group, because a row stays live only while it matches a pin or
+   the graph (`DEP010`) and nothing references PdfSharp yet. Both declare `license type=expression
+   value=MIT` in their own nuspec, authors Microsoft; this table is the FS-00 §5 record of that
+   check, and their `evidence` fields cite it.
+4. Both lane group labels stopped ending *"never referenced from `src/` or `tests/`"*. They read
+   *"lane-only; the shared `Microsoft.Extensions.*` pins moved out"* now, which is what is true of
+   the pins that remain, and each group's comment says which id left it and why.
+5. ADR-009 §Containment and ADR-010 §Containment carry the union: four rows of ADR-009's sharing
+   table and two of ADR-010's now name engine directories, and both sections say so in the same
+   paragraph that promises the containment.
+
+**The cost belongs in front of the M4 swap review, and this is the record of it** (option 3's
+point, which composes with option 1 rather than competing with it). A PDF library that cannot be
+taken without a DI-and-logging stack and a PKCS#7 implementation puts **seven ids and six graphs**
+into the engine's shipped dependency closure for one emitter. That is not one of FS-07 §2's five
+criteria — none of them is about the dependency graph — and it is not an argument on its own; it is
+a number the review should hear alongside them, and the review is the place to decide whether an
+in-house emitter that needs none of it is worth its build cost.
+
+**What this note does not do: it does not add the `PackageReference`.** The pins, the rows and the
+prose landed on their own so the emitter branch that takes the reference is a diff about an emitter.
+That branch is the first real consumer proof; this one was verified by taking the reference,
+restoring, and reading the gate — `dependency policy clean — 135 packages across 53 projects, 135
+nuspec licences cross-checked, 0 errors`, with `LicenceGate.Tests` 202/202 green including
+`PdfSharpContainmentTests` — and then reverting it.
 
 ### A.8 Rebuilding the probe
 

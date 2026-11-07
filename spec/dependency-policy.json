@@ -602,9 +602,15 @@
         "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
         "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
+        "src/Rendlio.Cli",
+        "src/Rendlio.Engine",
+        "src/Rendlio.Render.Pdf",
+        "tests/Rendlio.Cli.Tests",
+        "tests/Rendlio.Engine.Tests",
+        "tests/Rendlio.Render.Pdf.Tests"
       ],
-      "why": "Transitive via Microsoft.Extensions.Hosting, the Lane B converter worker host."
+      "why": "Transitive via Microsoft.Extensions.Hosting, the Lane B converter worker host, and via Microsoft.Extensions.Logging in the engine's PDF graph — PDFsharp's nuspec makes that one non-declinable (ADR-001 Addendum A §A.7)."
     },
     {
       "id": "Microsoft.Extensions.DependencyInjection.Abstractions",
@@ -618,9 +624,15 @@
         "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
-        "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
+        "apps/playground-email/tests/Rendlio.Playground.Email.Tests",
+        "src/Rendlio.Cli",
+        "src/Rendlio.Engine",
+        "src/Rendlio.Render.Pdf",
+        "tests/Rendlio.Cli.Tests",
+        "tests/Rendlio.Engine.Tests",
+        "tests/Rendlio.Render.Pdf.Tests"
       ],
-      "why": "Transitive: IServiceCollection, which the lane's options and ports are registered on."
+      "why": "Transitive: IServiceCollection, which the lane's options and ports are registered on, and part of the closure PDFsharp's nuspec forces into the engine's PDF graph (ADR-001 Addendum A §A.7)."
     },
     {
       "id": "Microsoft.Extensions.Diagnostics",
@@ -741,9 +753,15 @@
         "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
         "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
+        "src/Rendlio.Cli",
+        "src/Rendlio.Engine",
+        "src/Rendlio.Render.Pdf",
+        "tests/Rendlio.Cli.Tests",
+        "tests/Rendlio.Engine.Tests",
+        "tests/Rendlio.Render.Pdf.Tests"
       ],
-      "why": "Transitive via Microsoft.Extensions.Hosting, the Lane B converter worker host."
+      "why": "Transitive via Microsoft.Extensions.Hosting, the Lane B converter worker host, and a declared dependency of PDFsharp in all three of its nuspec groups — which is the whole reason the engine's PDF graph carries this family (ADR-001 Addendum A §A.7)."
     },
     {
       "id": "Microsoft.Extensions.Logging.Abstractions",
@@ -757,9 +775,15 @@
         "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
-        "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
+        "apps/playground-email/tests/Rendlio.Playground.Email.Tests",
+        "src/Rendlio.Cli",
+        "src/Rendlio.Engine",
+        "src/Rendlio.Render.Pdf",
+        "tests/Rendlio.Cli.Tests",
+        "tests/Rendlio.Engine.Tests",
+        "tests/Rendlio.Render.Pdf.Tests"
       ],
-      "why": "ILogger for the fallback IOpsAlerter and IMetrics implementations, and the LoggerMessage source generator they use."
+      "why": "ILogger for the fallback IOpsAlerter and IMetrics implementations, and the LoggerMessage source generator they use; also under Microsoft.Extensions.Logging in the engine's PDF graph (ADR-001 Addendum A §A.7)."
     },
     {
       "id": "Microsoft.Extensions.Logging.Configuration",
@@ -848,9 +872,15 @@
         "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
-        "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
+        "apps/playground-email/tests/Rendlio.Playground.Email.Tests",
+        "src/Rendlio.Cli",
+        "src/Rendlio.Engine",
+        "src/Rendlio.Render.Pdf",
+        "tests/Rendlio.Cli.Tests",
+        "tests/Rendlio.Engine.Tests",
+        "tests/Rendlio.Render.Pdf.Tests"
       ],
-      "why": "Transitive: IOptions/IValidateOptions, the typed-options model every FS-18 app setting is bound to."
+      "why": "Transitive: IOptions/IValidateOptions, the typed-options model every FS-18 app setting is bound to; also under Microsoft.Extensions.Logging in the engine's PDF graph (ADR-001 Addendum A §A.7)."
     },
     {
       "id": "Microsoft.Extensions.Options.ConfigurationExtensions",
@@ -879,9 +909,15 @@
         "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
-        "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
+        "apps/playground-email/tests/Rendlio.Playground.Email.Tests",
+        "src/Rendlio.Cli",
+        "src/Rendlio.Engine",
+        "src/Rendlio.Render.Pdf",
+        "tests/Rendlio.Cli.Tests",
+        "tests/Rendlio.Engine.Tests",
+        "tests/Rendlio.Render.Pdf.Tests"
       ],
-      "why": "Transitive via the Microsoft.Extensions.* family."
+      "why": "Transitive via the Microsoft.Extensions.* family, in the Lane B hosts and in the engine's PDF graph under PDFsharp (ADR-001 Addendum A §A.7)."
     },
     {
       "id": "Microsoft.Identity.Client",
@@ -1263,6 +1299,13 @@
       "why": "Roslyn analyzer graph: transitive via Microsoft.CodeAnalysis.CSharp into src/Rendlio.Analyzers, which implements RENDLIO001-005."
     },
     {
+      "id": "System.Diagnostics.DiagnosticSource",
+      "licence": "MIT",
+      "evidence": "nuspec 10.0.11: license type=expression value=MIT; authors Microsoft; ADR-001 §A.7",
+      "restriction": "none",
+      "why": "PDFsharp's forced closure, one level down: Microsoft.Extensions.Logging.Abstractions 10.0.11 declares it on net8.0, where the type is not in the shared framework, so it reaches the net8.0 leg of the engine projects that resolve PDFsharp and no other graph. Pinned ahead of its first consumer, because a row stays live only while it matches a pin or the graph."
+    },
+    {
       "id": "System.Diagnostics.EventLog",
       "licence": "MIT",
       "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
@@ -1345,6 +1388,13 @@
       "evidence": "nuspec 6.0.0: license type=expression value=MIT; repository https://github.com/dotnet/runtime",
       "restriction": "none",
       "why": "Roslyn analyzer graph: transitive via Microsoft.CodeAnalysis.CSharp into src/Rendlio.Analyzers, which implements RENDLIO001-005."
+    },
+    {
+      "id": "System.Security.Cryptography.Pkcs",
+      "licence": "MIT",
+      "evidence": "nuspec 8.0.1: license type=expression value=MIT; authors Microsoft; ADR-001 §A.7",
+      "restriction": "none",
+      "why": "PDFsharp 6.2.0 declares it in all three of its nuspec dependency groups, so the M1 PDF emitter cannot decline it; it resolves at PDFsharp's own 8.0.1 floor because nothing else in the graph asks for more. Pinned ahead of its first consumer, because a row stays live only while it matches a pin or the graph."
     },
     {
       "id": "System.Security.Cryptography.ProtectedData",
