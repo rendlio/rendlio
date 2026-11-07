@@ -412,7 +412,7 @@ public sealed class Fs04ProbeEvidenceTests
                 Case.Sensitive,
                 $"{document} §{section} must state the icon-clip exception in its own words — a "
                     + "decision recorded in one module is a decision the other module's reader "
-                    + $"never sees (FS-00 §Status, peer-module rule 3): {sentence}");
+                    + $"never sees (FS-00 §15, rule 3): {sentence}");
         }
 
         // The row is settled, and settled rows in this table are struck rather than removed: the ids

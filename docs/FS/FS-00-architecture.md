@@ -2,13 +2,8 @@
 
 **Status:** normative. Every other FS module builds on this document. Where another FS module and FS-00 conflict, FS-00 governs; file an issue to reconcile.
 
-Where two **peer** modules conflict, neither governs by seniority and this document does not arbitrate case by case. The conflict is resolved by scope, on three rules:
+Where two **peer** modules conflict, neither governs by seniority; **§15** states the three rules that resolve it and works the first example.
 
-- **The module that owns the construct states what is drawn.** A general mechanic stated elsewhere reaches that construct only where the mechanic's own scope clause names it. Appearing in another module's ordering, layer table or z-order list is placement, not scope, and never widens a mechanic to cover something its own text does not.
-- **Fidelity breaks the tie.** Where both readings stay open, the one that discards measured Excel output is the one that owes an R2 report entry, a warning code and a feature row; the faithful one owes nothing. A reading that costs fidelity *and* costs a report entry is never the default.
-- **Close it in both modules at once.** File the reconciliation as an `OPEN-n` row in the owning module, then land the outcome as normative text in *every* module a reader could arrive from, in the same change — a decision recorded in one module is a decision the other module's reader never sees.
-
-First instance, and the worked example: FS-03 §8.10's per-cell clip wrapper against FS-04 §5.10's overhanging CF icon.
 **Traceability:** URS §1, §3 (ENG-*), §5 (PKG-*), ENG-60 (language decision), ENG-33 (determinism).
 
 ## 1. Purpose
@@ -221,3 +216,13 @@ The following are family-shared contracts: the Layout IR (FS-08), the compat-rep
 | Hardening-layer limits registry | FS-12 §5 | governed collectively per ops IR-CHANGE-CONTROL.md |
 
 Ownership is collective: every row above is governed per ops `docs/IR-CHANGE-CONTROL.md`, which fixes who reviews an RFC and what the default answer is. A row naming a collective owner does not waive the RFC requirement above.
+
+## 15. Reconciling peer-module conflicts
+
+Where another FS module and FS-00 conflict, the Status line above governs. Where two **peer** modules conflict, neither governs by seniority and this document does not arbitrate case by case. The conflict is resolved by scope, on three rules:
+
+1. **The module that owns the construct states what is drawn.** A general mechanic stated elsewhere reaches that construct only where the mechanic's own scope clause names it. Appearing in another module's ordering, layer table or z-order list is placement, not scope, and never widens a mechanic to cover something its own text does not.
+2. **Fidelity breaks the tie.** Where both readings stay open, the one that discards measured Excel output is the one that owes a report entry at the moment of decision (§3 R2); the faithful one owes nothing. That asymmetry is the whole tie-break and it is all this rule fixes: whether the entry also carries a **warning code**, and whether a new `spec/features.yaml` **row** is owed, is answered by §8, §7 and the owning module's own tables — a module whose warning table has no row for the shape owes no warning, and inventing one is banned, while a deviation is normally counted against a feature that is already registered. A reading that costs fidelity *and* costs a report entry is never the default.
+3. **Close it in every module a reader arrives from.** File the reconciliation as an `OPEN-n` row in the owning module, then land the outcome as normative text in *every* module a reader could arrive from, in the same change — a decision recorded in one module is a decision the other module's reader never sees.
+
+First instance, and the worked example: FS-03 §8.10's per-cell clip wrapper against FS-04 §5.10's overhanging CF icon.

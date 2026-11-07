@@ -356,7 +356,7 @@ From `mergeCells/mergeCell/@ref`:
 
 Per cell with potential overflow (text wider/taller than its allowed rect): emit `save` → `clipRect(allowedRect)` → text ops → `restore`. Cells whose content provably fits skip the clip (op-count economy; determinism holds because "fits" is a pure computation). Page body as a whole is additionally clipped to the printable body rect.
 
-**Scope — the wrapper is text-only.** It covers the cell's text runs and the `fillPath` ops of rotated text, and it reaches nothing else in §12's layer 6. A CF icon is never wrapped and is never clipped to the cell rect, even where its box exceeds the cell: FS-04 §5.10 measures Excel drawing such a glyph whole, so clipping it here would discard ink Excel draws. The exception is deliberate, and it is free — an unclipped icon is faithful rendering, not an approximation, so no `ReportBuilder` entry, warning code or `spec/features.yaml` row is owed for it (FS-00 §3 R2). Layer 6 lists CF icons to fix their z-order; placement in that list is not wrapper scope and never widened it.
+**Scope — the wrapper is text-only.** It covers the cell's text runs and the `fillPath` ops of rotated text, and it reaches nothing else in §12's layer 6. A CF icon is never wrapped and is never clipped to the cell rect, even where its box exceeds the cell: FS-04 §5.10 measures Excel drawing such a glyph whole, so clipping it here would discard ink Excel draws. The exception is deliberate, and it is free — an unclipped icon is faithful rendering, not an approximation, so no `ReportBuilder` entry is owed for it (FS-00 §3 R2), and with no deviation recorded there is no warning code and no `spec/features.yaml` row to owe either (FS-00 §15, rule 2). Layer 6 lists CF icons to fix their z-order; placement in that list is not wrapper scope and never widened it.
 
 ## 9. Borders
 
@@ -456,7 +456,7 @@ Normative op order per page (this module owns it; FS-08 §5 mirrors it):
 3. Cell fills, row-major over the page slice (incl. merged-union fills).
 4. CF fills / data bars / color scales (FS-04 geometry), over cell fills.
 5. Borders (§9.3), deduplicated, after fills so strokes stay crisp.
-6. Cell content: text runs (+ `fillPath` for rotated), CF icons, in row-major cell order; per-cell clip wrappers per §8.10 — **around the text runs only**: a CF icon is listed here for its z-order and is never wrapped, so a glyph that exceeds its cell overhangs it (§8.10 scope, FS-04 §5.10).
+6. Cell content: text runs (+ `fillPath` for rotated), CF icons, in row-major cell order; per-cell clip wrappers per §8.10 — **around the cell's text content only**, which is both kinds of ink this line names for text: the text runs *and* rotated text's `fillPath` ops, which §8.6 step 4 clips to the cell rect with no spill and no overhang. It is only the icon that is out of scope: a CF icon is listed here for its z-order and is never wrapped, so a glyph that exceeds its cell overhangs it (§8.10 scope, FS-04 §5.10).
 7. Images then charts (M1S), in sheet drawing order (FS-05).
 8. Header & footer text runs.
 9. Reserved; nothing is drawn at this layer.
