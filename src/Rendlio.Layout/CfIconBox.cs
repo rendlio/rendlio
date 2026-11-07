@@ -109,9 +109,9 @@ internal static class CfIconBox
     /// <para><b>Nothing clips.</b> §5.10: "Render it unclipped and let it overhang. The overhang is
     /// faithful rendering, not an approximation, and carries no report entry." The returned
     /// rectangle can therefore start above <paramref name="cell"/>'s top edge, by design and by
-    /// measurement. Whether FS-03 §8.10's per-cell clip wrapper is text-only or covers all of §12's
-    /// layer 6 is the module boundary §5.10 files as <b>Open 20</b>; until it lands, §5.10 governs
-    /// the box and this is it.</para>
+    /// measurement. The module boundary §5.10 once filed as Open 20 is settled and agrees: FS-03
+    /// §8.10's per-cell clip wrapper is <b>text-only</b>, and a CF icon is an explicit exception it
+    /// does not cover, so no caller in §12's layer 6 may wrap this rectangle to the cell.</para>
     /// <para><b>The overhang is arithmetic, not a branch.</b> Under <c>bottom</c> the box's top is
     /// <c>cell.Y + cell.H − 1.08 − height</c>, which for any <c>cell.H</c> below 12.72 pt lands
     /// exactly 0.36 pt above the cell — the figure §5.10 measured at 9 pt and at 12 pt — and
