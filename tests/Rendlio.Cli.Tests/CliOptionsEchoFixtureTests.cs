@@ -701,6 +701,148 @@ public sealed partial class CliOptionsEchoFixtureTests
                 + "host that fixed one and re-ran would meet the other.");
     }
 
+    // ---- row 13: every command that reads any of the layer reads all of it -------------------
+
+    [Fact]
+    public void The_diagnose_echo_carries_every_environment_row_and_not_only_the_one_with_a_flag()
+    {
+        using var scratch = new Scratch();
+        string reportPath = ReportPath(scratch);
+
+        var run = CliRun.With(
+            Host(
+                (CliEnvironment.CultureVariable, "de-DE"),
+                (CliEnvironment.FontsDirVariable, FontsDirVariable()),
+                (CliEnvironment.RecalculateVariable, SandboxPolicy.StrictV1)),
+            "sheets",
+            CliGrammar.Diagnose,
+            CliTestPaths.FixtureInput(Fixture),
+            CliGrammar.ReportOption,
+            reportPath);
+
+        JsonObject echoed = Options(scratch);
+
+        // FS-10 §7.1 decides membership "per option row, once … Membership is a property of the
+        // row, not of the value", and settles the inert case outright: `--dpi` under `--format pdf`
+        // enters anyway. So "a diagnose resolves no font and recalculates nothing" cannot make `[]`
+        // and `off` its effective values while the host has set the variables — the three rows
+        // below have to move together or the one report object states two different things about
+        // what FS-10 §7 means.
+        echoed[CanonicalOptions.CultureKey]?.ToJsonString().ShouldBe("\"de-DE\"", run.Diagnostics);
+        echoed[CanonicalOptions.FontsDirsKey]?.ToJsonString()
+            .ShouldBe("[\"fonts-a\",\"fonts-b\"]", run.Diagnostics);
+        echoed[CanonicalOptions.RecalculateKey]?.ToJsonString()
+            .ShouldBe($"\"{SandboxPolicy.StrictV1}\"", run.Diagnostics);
+
+        // And the run is not refused for holding that value. FS-10 §2's "not available in this
+        // build" and FS-11 §3.8's milestone rejection are both written about a *conversion* asking
+        // for the strict-v1 engine; a diagnose is structure-only (FS-09 §5) and asks for nothing.
+        // A refusal here would be a rule no FS states, in the command §3 exists to have people run
+        // when something is already wrong.
+        run.Diagnostics.ShouldNotContain("is not available in this build", Case.Sensitive);
+    }
+
+    [Fact]
+    public void The_diagnose_echo_is_the_defaults_when_the_environment_holds_nothing()
+    {
+        // The control arm. Without it the row above would pass on a build that hard-coded those
+        // three values, and it is also what says the three keys are present-and-default rather
+        // than absent — FS-10 §7.1's fixed key set.
+        using var scratch = new Scratch();
+
+        CliRun.Of(
+            "sheets",
+            CliGrammar.Diagnose,
+            CliTestPaths.FixtureInput(Fixture),
+            CliGrammar.ReportOption,
+            ReportPath(scratch));
+
+        JsonObject echoed = Options(scratch);
+
+        echoed[CanonicalOptions.CultureKey]?.ToJsonString().ShouldBe("\"en-US\"");
+        echoed[CanonicalOptions.FontsDirsKey]?.ToJsonString().ShouldBe("[]");
+        echoed[CanonicalOptions.RecalculateKey]?.ToJsonString().ShouldBe("\"off\"");
+    }
+
+    [Theory]
+    [InlineData(CliEnvironment.FontsDirVariable, "fonts", "RENDLIO_FONTS_DIR")]
+    [InlineData(CliEnvironment.RecalculateVariable, SandboxPolicy.StrictV1, "RENDLIO_RECALCULATE=strict-v1")]
+    public void A_sandboxed_diagnose_refuses_the_denied_variables_its_echo_would_otherwise_carry(
+        string variable,
+        string value,
+        string named)
+    {
+        using var scratch = new Scratch();
+        BinaryRun run = CliBinary.Spawn(
+            [
+                "sheets",
+                CliGrammar.Diagnose,
+                CliTestPaths.FixtureInput(Fixture),
+                CliGrammar.ReportOption,
+                ReportPath(scratch),
+            ],
+            Environment((ResourceLimitRegistry.SandboxVariable, "1"), (variable, value)));
+
+        // The other half of the row above. Once a diagnose's echo carries these two rows, a
+        // sandboxed diagnose that did not refuse them would write a report saying the run used a
+        // capability FS-12 §12.4 admits no route to — so the deny-list has to reach this command
+        // as well, and §3's two option rows are not on it, which is why only the environment can
+        // trip it here.
+        run.ExitCode.ShouldBe(InvalidUsage, run.Diagnostics);
+        run.Diagnostics.ShouldContain(SecurityWarnings.SandboxOptionDisabled, Case.Sensitive);
+        run.Diagnostics.ShouldContain($"Option '{named}' is disabled in sandbox mode", Case.Sensitive);
+
+        File.Exists(ReportPath(scratch)).ShouldBeFalse(
+            "the run was refused before the input was opened, so there is no conversion for a "
+            + "report to describe.");
+    }
+
+    [Fact]
+    public void Fonts_list_validates_the_whole_environment_and_not_only_the_row_it_spends()
+    {
+        // FS-10 §7's set is validated by whichever command reads any of it —
+        // ConvertOptionsReader's "a variable the host set wrong is wrong for every invocation".
+        // `fonts list` reads RENDLIO_FONTS_DIR, so RENDLIO_CULTURE has to refuse it too: a table
+        // printed at exit 0 under a variable the operator's next conversion will refuse is the
+        // one answer FS-10 §3's support purpose cannot afford to give.
+        var refused = CliRun.With(
+            Host((CliEnvironment.CultureVariable, "xx-XX")),
+            "sheets",
+            CliGrammar.Fonts,
+            CliGrammar.ListSubcommand);
+
+        refused.ExitCode.ShouldBe(InvalidUsage, refused.Diagnostics);
+        refused.Diagnostics.ShouldContain(CliEnvironment.CultureVariable, Case.Sensitive);
+
+        // The control arm: an admissible value leaves the command doing its job, so the row above
+        // is about the value rather than about the variable being set at all.
+        CliRun.With(
+            Host((CliEnvironment.CultureVariable, "de-DE")),
+            "sheets",
+            CliGrammar.Fonts,
+            CliGrammar.ListSubcommand)
+            .ExitCode.ShouldBe(0);
+    }
+
+    [Fact]
+    public void Fonts_list_still_scans_the_directories_the_variable_names()
+    {
+        // The half the validation above must not have cost: the variable still reaches the table,
+        // which is the reason this command reads it at all (FS-06 §1 step 1, FS-10 §3's "run it
+        // and paste the output").
+        var listed = CliRun.With(
+            Host((CliEnvironment.FontsDirVariable, FontsDirVariable())),
+            "sheets",
+            CliGrammar.Fonts,
+            CliGrammar.ListSubcommand);
+
+        listed.ExitCode.ShouldBe(0, listed.Diagnostics);
+        foreach (string directory in FontDirectories)
+        {
+            listed.Diagnostics.ShouldContain(directory, Case.Sensitive);
+        }
+    }
+
     // ---- the fixture README, held against this file ------------------------------------------
 
     [Fact]

@@ -48,10 +48,30 @@ Rendlio engine, and an unrecognised `RENDLIO_*` name is ignored rather than refu
 | 10 | `RENDLIO_FONTS_DIR` is split on the host's `PATH` separator, and the flag replaces its list | FS-06 §1 step 1, FS-10 OPEN-13 | **live** |
 | 11 | under `RENDLIO_SANDBOX=1` the environment halves of the FS-12 §16 deny-list are refused, W8112, exit 3 | FS-12 §16 | **live** |
 | 12 | the licence outcome joins the echo as a value rather than as `null` | FS-15 §12 | **pending** — needs the licence gate |
+| 13 | every command that reads any of the layer reads all of it: `diagnose`'s echo carries all three rows and not only the one §3 gives a flag, a sandboxed `diagnose` refuses the two the deny-list names, and `fonts list` validates the whole set | FS-10 §7, §7.1, FS-12 §16 | **live** |
 
 Row 12 is the one key of the §7.1 form this build cannot fill. `licenseMode` is present and `null`,
 which §7.1 calls a defect "in the report of a completed run" — and this build completes no
 conversion, so the null is honest rather than the defect it will be once a document is written.
+
+Row 13 is what keeps the layer from being applied by halves, and it is the row a first cut of this
+work got wrong: `diagnose` resolved the whole §7 record and then spent one field of it, so one
+report object stated `"culture":"de-DE"` and `"timeoutSeconds":77` from the environment beside
+`"fontsDirs":[]` and `"recalculate":"off"` against it. The rule that settles it is §7.1's own —
+membership is "a property of the row, not of the value", and `--dpi` under `--format pdf` enters
+anyway — so "a diagnose resolves no font and recalculates nothing" cannot change what the row's
+effective value is. The FS-12 §5 rows had already settled it from inside the same object:
+`timeoutSeconds` and `maxMemoryBytes` reach a `diagnose` echo from the environment although §3
+gives that command neither flag.
+
+Two consequences the row carries with it. A sandboxed `diagnose` now has something to refuse — the
+deny-list's environment halves reach its options — so it consults the FS-12 §16 table like the
+other two commands; without that, its report would say a sandboxed run scanned user font
+directories §12.4 admits no route to. And `RENDLIO_RECALCULATE=strict-v1` is echoed by a `diagnose`
+and does **not** refuse it: FS-10 §2's "not available in this build" and FS-11 §3.8's milestone
+rejection are written about a *conversion* asking for the strict-v1 engine, and a structure-only
+diagnose (FS-09 §5) has not asked. Refusing would be a rule no FS states, in the command §3 exists
+to have people run when something is already wrong.
 
 ## The rows that are not here
 
@@ -139,6 +159,12 @@ Every spawned row runs under an environment scrubbed of all of FS-10 §7's names
 own put back. Without that, a `RENDLIO_MAX_FILE_SIZE` an operator had exported on the machine
 running the suite would be an unrecorded arm of every assertion here.
 
+Row 13 is the deliberate exception, on the same reasoning read the other way. It does not claim a
+variable reaches a process — rows 2 and 3 have established that — it claims that a command which
+reads *part* of the layer applies *all* of it, which is a question about what the CLI does with a
+value the paragraph above calls `CliHost.Environment`'s own. Only its sandbox arm spawns, because
+FS-12 §16 reads `RENDLIO_SANDBOX` once at process start and there is no other way to observe it.
+
 ## Assertions
 
 In `tests/Rendlio.Cli.Tests/CliOptionsEchoFixtureTests.cs`. **Every method name below is checked to
@@ -207,6 +233,16 @@ Row 11 — FS-12 §16's environment halves:
 - `A_denied_variable_is_refused_with_W8112_at_exit_3`
 - `The_recalculate_variable_at_off_is_not_refused_by_the_sandbox` — the value-scoped row's other arm.
 - `A_variable_and_its_flag_are_two_refusals_because_they_are_two_deny_list_rows`
+
+Row 13 — the layer reaches every command that reads any of it:
+
+- `The_diagnose_echo_carries_every_environment_row_and_not_only_the_one_with_a_flag`
+- `The_diagnose_echo_is_the_defaults_when_the_environment_holds_nothing` — the control arm, and
+  what says the three keys are present-and-default rather than absent.
+- `A_sandboxed_diagnose_refuses_the_denied_variables_its_echo_would_otherwise_carry`
+- `Fonts_list_validates_the_whole_environment_and_not_only_the_row_it_spends`
+- `Fonts_list_still_scans_the_directories_the_variable_names` — the half the validation must not
+  have cost.
 
 Holding this file against the tree:
 
