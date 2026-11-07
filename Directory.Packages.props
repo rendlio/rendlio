@@ -58,6 +58,49 @@
     <PackageVersion Include="PDFsharp" Version="6.2.0" />
   </ItemGroup>
 
+  <ItemGroup Label="PdfSharp's mandatory transitives — engine graph and both Lane B services">
+    <!-- ADR-001 Addendum A §A.7, settled 2026-11-06. PDFsharp 6.2.0's nuspec depends on
+         Microsoft.Extensions.Logging 8.0.1 and System.Security.Cryptography.Pkcs 8.0.1 in ALL
+         THREE of its dependency groups (net6.0, net8.0, netstandard2.0), so neither is
+         declinable: "PdfSharp in M1" and "no Microsoft.Extensions.* in the engine graph" cannot
+         both hold, and ADR-001's decision line already chose the first. These pins live here
+         rather than in an apps/-labelled group below because that is the whole mechanical content
+         of the ruling.
+
+         WHY THE PIN HAD TO MOVE AND WIDENING THE POLICY ALONE WOULD NOT DO. The six
+         Microsoft.Extensions.* rows are projects-only. Widen them to name the engine projects and
+         RealRepositoryTests.No_apps_only_pin_is_scoped_to_an_engine_directory fires — no pin in an
+         apps/-labelled ItemGroup may name a directory outside apps/. Leave them and the gate
+         fires DEP008, 36 times over six projects. Both arms were run; there is no third setting of
+         that dial, and a pin outside the lane groups is what lets one row serve both.
+
+         ONLY THREE OF THE SIX ARE HERE. DependencyInjection.Abstractions, Options and Primitives
+         are pinned nowhere at all: they are in the NU1004 set ADR-010 records (recorded, not
+         pinnable), they reach every graph that needs them transitively, and their policy rows are
+         the whole of their containment. That asymmetry is ADR-010's and this group does not touch
+         it.
+
+         THE TWO System.* IDS ARE THE REST OF THE FORCED CLOSURE, pinned ahead of their first
+         consumer exactly as the two lane groups below pin theirs — a policy row stays live only
+         while it matches a pin or the graph (DEP010), and nothing in the tree references PDFsharp
+         yet. Pkcs 8.0.1 is PdfSharp's own floor and resolves in both TFM groups of every project
+         that reaches it. DiagnosticSource 10.0.11 arrives under
+         Microsoft.Extensions.Logging.Abstractions on net8.0 only — on net10.0 the type is in the
+         shared framework — so it lands in the net8.0 group of the multi-targeting projects and
+         nowhere else. Both are MIT; the licence evidence and the ADR note FS-00 §5 requires are in
+         docs/adr/001-pdf-emitter-pdfsharp.md §A.7.
+
+         VERSIONS ARE WHAT A SOLUTION RESTORE ACTUALLY RESOLVED with the reference in place, not
+         what a nuspec floor asks for: central transitive pinning carries the Extensions family to
+         10.0.11 over PdfSharp's 8.0.1 request, and Pkcs stays at 8.0.1 because nothing else in the
+         graph asks for more. -->
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.11" />
+    <PackageVersion Include="Microsoft.Extensions.Logging" Version="10.0.11" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.11" />
+    <PackageVersion Include="System.Diagnostics.DiagnosticSource" Version="10.0.11" />
+    <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="8.0.1" />
+  </ItemGroup>
+
   <ItemGroup Label="Tests only — never referenced from src/">
     <!-- MIT. -->
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
@@ -154,7 +197,7 @@
     <PackageVersion Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" Version="3.3.4" />
   </ItemGroup>
 
-  <ItemGroup Label="apps/licence-service (Lane B) — never referenced from src/ or tests/">
+  <ItemGroup Label="apps/licence-service (Lane B) — lane-only; the shared Microsoft.Extensions.* pins moved out (ADR-001 §A.7)">
     <!-- The commerce/licence Function app (FS-18, ops repo): isolated worker, .NET 10.
          Licence checks recorded in docs/adr/009-licence-service-dependencies.md; every id
          below AND its whole transitive closure is entered in spec/dependency-policy.json
@@ -169,8 +212,16 @@
 
          The pins live HERE and not in a nearer Directory.Packages.props because the gate
          reads the root pins file and only that one, and tools/licence-gate.Tests asserts the
-         repo has exactly one. All of these ids are absent from every engine lock file, so
-         CentralPackageTransitivePinningEnabled cannot pull them into an engine graph.
+         repo has exactly one. Every id still pinned in this group is absent from every engine
+         lock file, so CentralPackageTransitivePinningEnabled cannot pull it into an engine
+         graph. That sentence used to be true of the whole closure and is not any more:
+         Microsoft.Extensions.Logging.Abstractions was pinned here and now sits in the group at
+         the top of this file, because PdfSharp's nuspec makes it and three of its relatives part
+         of the engine's graph (ADR-001 Addendum A §A.7). Its row is still projects-only, still
+         names this lane's three directories, and now names the six engine ones as well; ADR-009
+         §Containment records the union. The LABEL of this group is what changed with it — the
+         group is lane-only, not the family.
+
 
          Apache-2.0 (Grpc.*) and BSD-3-Clause (Google.Protobuf) arrive transitively through
          the worker's gRPC channel to the Functions host; both are on the FS-00 §5 allowed
@@ -281,11 +332,10 @@
     <PackageVersion Include="Microsoft.Azure.Functions.Worker.Extensions.Timer" Version="4.3.1" />
     <PackageVersion Include="Microsoft.Azure.Functions.Worker.Sdk" Version="2.1.0" />
     <PackageVersion Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.11" />
-    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.11" />
     <PackageVersion Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="10.0.11" />
   </ItemGroup>
 
-  <ItemGroup Label="apps/playground-api + apps/converter-worker (Lane B) — never referenced from src/ or tests/">
+  <ItemGroup Label="apps/playground-api + apps/converter-worker (Lane B) — lane-only; the shared Microsoft.Extensions.* pins moved out (ADR-001 §A.7)">
     <!-- The FS-16 playground service and its queue worker (ops repo, Lane B). Licence checks
          recorded in docs/adr/010-lane-b-playground-dependencies.md; every id below is entered in
          spec/dependency-policy.json with restriction "projects-only", naming the
@@ -331,8 +381,14 @@
          had to land" records it.
 
          Apache-2.0 (OpenTelemetry.*) is on the FS-00 §5 allowed list; everything else here is
-         MIT. Nothing in this group appears in any engine lock file, so
-         CentralPackageTransitivePinningEnabled cannot pull it into an engine graph. -->
+         MIT. Nothing STILL IN this group appears in any engine lock file, so
+         CentralPackageTransitivePinningEnabled cannot pull it into an engine graph.
+         Microsoft.Extensions.DependencyInjection and Microsoft.Extensions.Logging were pinned
+         here and have moved to the group at the top of this file: PdfSharp's nuspec makes
+         Logging non-declinable and the rest of the family follows it, which is ADR-001 Addendum A
+         §A.7's ruling. Their rows stay ADR-010's, still projects-only, and now name the six
+         engine project directories alongside this lane's six — ADR-010 §Containment carries the
+         table. -->
     <!-- Storage + table data planes and the Azure client factory (FS-16 §1: upload, job status,
          artefact download). Azure.Storage.Common and System.IO.Hashing are transitive.
          A pin is repo-wide whatever group it sits in — these labels are documentation — and
@@ -363,12 +419,10 @@
     <PackageVersion Include="Microsoft.Extensions.Configuration.FileExtensions" Version="10.0.11" />
     <PackageVersion Include="Microsoft.Extensions.Configuration.Json" Version="10.0.11" />
     <PackageVersion Include="Microsoft.Extensions.Configuration.UserSecrets" Version="10.0.11" />
-    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.11" />
     <PackageVersion Include="Microsoft.Extensions.Diagnostics" Version="10.0.11" />
     <PackageVersion Include="Microsoft.Extensions.FileProviders.Physical" Version="10.0.11" />
     <PackageVersion Include="Microsoft.Extensions.FileSystemGlobbing" Version="10.0.11" />
     <PackageVersion Include="Microsoft.Extensions.Hosting" Version="10.0.11" />
-    <PackageVersion Include="Microsoft.Extensions.Logging" Version="10.0.11" />
     <PackageVersion Include="Microsoft.Extensions.Logging.Configuration" Version="10.0.11" />
     <PackageVersion Include="Microsoft.Extensions.Logging.Console" Version="10.0.11" />
     <PackageVersion Include="Microsoft.Extensions.Logging.Debug" Version="10.0.11" />
