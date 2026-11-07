@@ -956,6 +956,35 @@ public sealed partial class CliOptionsEchoFixtureTests
         }
     }
 
+    [Fact]
+    public void The_FS10_rows_this_fixture_pins_the_fallback_of_are_readable_text()
+    {
+        string fs10 = File.ReadAllText(
+            Path.Combine(CliTestPaths.Root, "docs", "FS", "FS-10-cli.md"),
+            Encoding.UTF8);
+
+        // OPEN-12 and OPEN-13 are this fixture's own subject — its README §Open decisions names
+        // both — and OPEN-12 argues its ruling from a Windows path written inline: "':' cannot
+        // express a Windows path, because `C:\fonts` splits into `C` and `fonts`". Written through
+        // a route that expands backslash escapes, that example reaches the file as `C:` + U+000C +
+        // `onts`, and the row then argues from a path that is not one.
+        //
+        // Nothing else in the tree catches it. The format gate reads only files a project contains,
+        // so no markdown at all; and a token census over the prose matches either way, because the
+        // byte occupies no columns and greps as a word boundary. FS text IS the requirement
+        // (CONTRIBUTING.md), so a character a reader cannot see is a requirement nobody can check.
+        char[] control =
+        [
+            .. fs10.Where(static character =>
+                char.IsControl(character) && character is not ('\n' or '\r' or '\t')),
+        ];
+
+        control.ShouldBeEmpty(
+            $"docs/FS/FS-10-cli.md carries {control.Length} raw control character(s): "
+            + string.Join(", ", control.Select(static character => $"U+{(int)character:X4}"))
+            + ".");
+    }
+
     // ---- helpers -----------------------------------------------------------------------------
 
     /// <summary>A backticked span that looks like an xUnit method name: PascalCase with underscores.</summary>
