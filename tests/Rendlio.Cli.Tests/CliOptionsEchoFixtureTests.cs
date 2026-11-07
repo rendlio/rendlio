@@ -171,6 +171,45 @@ public sealed partial class CliOptionsEchoFixtureTests
             static () => CliEnvironment.Value(CliRun.Host, null!));
     }
 
+    [Fact]
+    public void Every_environment_read_in_this_binary_goes_through_the_one_recognised_set()
+    {
+        // The row above proves CliEnvironment.Value refuses a name FS-10 §7 does not list. What it
+        // cannot see is a read that never went through it — and three of this fixture's claims rest
+        // on there being none:
+        //
+        //   * FS-12 §16 reads RENDLIO_SANDBOX **once** at process start, so a second reader
+        //     anywhere in this binary is a second answer to whether the run is sandboxed;
+        //   * FS-00 §2's ignore-unknown disposition is structural rather than a branch only while
+        //     every lookup is of a name on the closed set — a direct read of RENDLIO_FUTURE_KNOB
+        //     has no CliEnvironment.Value to be refused by;
+        //   * every spawned row here scrubs §7's names from the child, which buys nothing against
+        //     a read that spells a name of its own.
+        //
+        // Over the sources, because a bypass is visible from no other side, and one file per half
+        // rather than a count — so a failure says which file the second reader went into.
+        (string Name, string Text)[] sources = CliSources();
+
+        Carrying(sources, ".Environment(").ShouldBe(
+            ["CliEnvironment.cs"],
+            "CliEnvironment.Value is the one place CliHost.Environment is asked for a name, and "
+            + "that is what makes the recognised set closed. A command that calls host.Environment "
+            + "itself reads a name nothing held against FS-10 §7's list.");
+
+        Carrying(sources, "GetEnvironmentVariable").ShouldBe(
+            ["CliHost.cs"],
+            "CliHost binds the real process environment in exactly one place, which is what lets a "
+            + "test state a value without setting it for the assembly. A direct read bypasses that "
+            + "and reads RENDLIO_SANDBOX a second time, which FS-12 §16's 'once' forbids.");
+
+        Carrying(sources, "\"RENDLIO_", "\"NO_COLOR").ShouldBe(
+            ["CliEnvironment.cs"],
+            "each §7 name is spelled once, in the type that holds the set — RENDLIO_LICENSE is not "
+            + "even spelled there, it is taken from LicenseProbe.EnvironmentVariable so that the "
+            + "recognised name and the probed name cannot come apart. A name a message has to "
+            + "carry takes the constant rather than a second literal.");
+    }
+
     // ---- row 2: env beats default, at process level, one variable at a time ------------------
 
     [Theory]
@@ -1096,6 +1135,23 @@ public sealed partial class CliOptionsEchoFixtureTests
             Fixture.Replace('/', Path.DirectorySeparatorChar),
             "README.md"),
         Encoding.UTF8);
+
+    /// <summary>Every committed source of the CLI project, by file name and text.</summary>
+    private static (string Name, string Text)[] CliSources() =>
+    [
+        .. Sources(Path.Combine(CliTestPaths.Root, "src", "Rendlio.Cli"))
+            .Select(static file => (Path.GetFileName(file), File.ReadAllText(file, Encoding.UTF8))),
+    ];
+
+    /// <summary>The files carrying any of the given source shapes, ordinal-ascending by name.</summary>
+    private static string[] Carrying((string Name, string Text)[] sources, params string[] shapes) =>
+    [
+        .. sources
+            .Where(source => shapes.Any(
+                shape => source.Text.Contains(shape, StringComparison.Ordinal)))
+            .Select(static source => source.Name)
+            .Order(StringComparer.Ordinal),
+    ];
 
     /// <summary>A project's committed C#, without the two build trees the compiler writes into.</summary>
     private static IEnumerable<string> Sources(string project) => Directory
