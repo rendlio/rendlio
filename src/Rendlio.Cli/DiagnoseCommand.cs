@@ -109,11 +109,23 @@ public static class DiagnoseCommand
                 + $"this build; give '{CliGrammar.Diagnose}' a file path"));
         }
 
+        // FS-12 §16, before any value is read and long before the input is opened — `convert`'s
+        // ordering and `convert`'s reason. The command line cannot carry a denied option (FS-10 §3
+        // gives this command --report and --culture, and neither is a deny-list row), but the
+        // environment can: RENDLIO_FONTS_DIR and RENDLIO_RECALCULATE are §16 rows that now reach
+        // the options below, so a sandboxed diagnose has to answer for them exactly as a sandboxed
+        // conversion does. Without this, the report of a sandboxed run would echo user font
+        // directories the sandbox exists to make unreachable (§12.4).
+        if (SandboxRefusal.For(host.Sandbox, commandLine, host) is { Count: > 0 } refusals)
+        {
+            return SandboxRefusal.Refuse(diagnostics, refusals);
+        }
+
         // FS-10 §7's environment layer, ahead of the argv occurrences below and read whole rather
-        // than for the one row this command spends. That is `host.Limits()`'s rule two paragraphs
-        // down applied to the other half of §7: the FS-12 §5 registry already refuses a diagnose
-        // whose RENDLIO_MAX_SHEETS is unreadable, although a diagnose spends no such ceiling,
-        // because a variable the host set wrong is wrong for every invocation.
+        // than for the one row §3 gives this command a flag for. That is `host.Limits()`'s rule two
+        // paragraphs down applied to the other half of §7: the FS-12 §5 registry already refuses a
+        // diagnose whose RENDLIO_MAX_SHEETS is unreadable, although a diagnose spends no such
+        // ceiling, because a variable the host set wrong is wrong for every invocation.
         if (!ConvertOptionsReader.TryReadEnvironment(
                 host,
                 out EnvironmentOptions? environment,
@@ -209,10 +221,29 @@ public static class DiagnoseCommand
                 Input = identity,
                 Mode = ReportMode.Diagnose,
                 Limits = limits,
+                // All three §7 rows this build resolves, not the one §3 gives a flag. FS-10 §7.1
+                // decides membership "per option row, once … Membership is a property of the row,
+                // not of the value", and settles the inert case outright — `--dpi` under
+                // `--format pdf` still enters. So "a diagnose resolves no font and recalculates
+                // nothing" is not a reason to echo `[]` and `off` at a host that set the
+                // variables; it is the same shape as the `dpi` this object already carries at its
+                // default for a command with no `--dpi`. The FS-12 §5 rows settle it from inside
+                // this very object: `limits` below carries RENDLIO_TIMEOUT and RENDLIO_MAX_MEMORY
+                // into the echo although §3 gives this command neither flag, so two §7 variables
+                // already reach it by the environment alone.
+                //
+                // No refusal comes with them, and that is deliberate rather than an omission.
+                // FS-10 §2's "not available in this build" and FS-11 §3.8's milestone rejection
+                // are both written about a *conversion* asking for the strict-v1 engine; a
+                // diagnose is structure-only (FS-09 §5) and recalculates nothing, so it has not
+                // asked. Refusing it would be a rule no FS states, in the one command FS-10 §3
+                // exists to have people run when something is already wrong.
                 Options = new ConvertOptions
                 {
                     Culture = commandLine.ValueOf(CliGrammar.CultureOption)
                         ?? environment.Culture,
+                    FontsDirs = environment.FontsDirs,
+                    Recalculate = environment.Recalculate,
                     ReferenceDate = host.Today,
                     LicenseMode = LicenseModes.For(license),
                     Sandbox = host.Sandbox.IsEnabled,

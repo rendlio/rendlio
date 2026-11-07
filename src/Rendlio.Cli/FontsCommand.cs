@@ -109,6 +109,22 @@ public static class FontsCommand
             return SandboxRefusal.Refuse(diagnostics, denials);
         }
 
+        // FS-10 §7's environment layer, through the same resolver `convert` and `diagnose` use
+        // rather than by reading the one row this command spends. The rule is
+        // ConvertOptionsReader's own — "a variable the host set wrong is wrong for every
+        // invocation" — and reading RENDLIO_FONTS_DIR here while leaving RENDLIO_CULTURE
+        // unvalidated would be this binary's one counter-example to it, in the command FS-10 §3
+        // points support at: `RENDLIO_CULTURE=xx-XX rendlio sheets fonts list` would print a table
+        // and exit 0 where both other commands exit 3, and the operator's next run would be the
+        // conversion that refuses.
+        if (!ConvertOptionsReader.TryReadEnvironment(
+                host,
+                out EnvironmentOptions? environment,
+                out UsageError? misconfigured))
+        {
+            return CliDiagnostics.Refuse(diagnostics, misconfigured);
+        }
+
         string[] flagged =
         [
             .. commandLine.Options
@@ -125,9 +141,7 @@ public static class FontsCommand
         // resolves it (ConvertOptionsReader.TryReadDirectories) — the flag's list replaces the
         // variable's rather than extending it — because this table's whole job is to say what a
         // conversion would scan.
-        IReadOnlyList<string> directories = flagged.Length > 0
-            ? flagged
-            : CliEnvironment.PathList(CliEnvironment.Value(host, CliEnvironment.FontsDirVariable));
+        IReadOnlyList<string> directories = flagged.Length > 0 ? flagged : environment.FontsDirs;
 
         var options = new FontResolverOptions
         {
