@@ -22,7 +22,6 @@ Rendlio engine, and an unrecognised `RENDLIO_*` name is ignored rather than refu
 
 | variable | what it defaults, and where it is resolved | in the §7.1 echo |
 |---|---|---|
-| `RENDLIO_LICENSE` | FS-15 §4 item 2's licence path or inline JWS. Recognised here; **consumed nowhere in this build** — discovery is `LicenseProbe`'s and the licensing front wires it | as `licenseMode`, the FS-15 §12 *outcome*, once there is one |
 | `RENDLIO_FONTS_DIR` | `--fonts-dir`, FS-06 §1 step 1. A path-list; see OPEN-15 below | `fontsDirs` |
 | `RENDLIO_CULTURE` | `--culture`, against the FS-02 §15.4 snapshot | `culture` |
 | `RENDLIO_RECALCULATE` | `--recalculate`, FS-11 §3.8's two tokens | `recalculate` |
@@ -44,17 +43,12 @@ Rendlio engine, and an unrecognised `RENDLIO_*` name is ignored rather than refu
 | 6 | an unrecognised `RENDLIO_*` name is ignored: no error, no warning, no report entry, same run | FS-00 §2 | **live** |
 | 7 | a known name carrying a value its row does not admit is exit 3, never a clamp | FS-12 §5, FS-11 §3.8, FS-02 §15.4 | **live** |
 | 8 | a known name set to the empty string is not an override | FS-12 §5 | **live** |
-| 9 | `NO_COLOR` and `RENDLIO_LICENSE` are recognised, and neither changes the run or the echo | FS-10 §7.1 class 3, FS-15 §4 | **live** |
+| 9 | `NO_COLOR` changes neither the run nor the echo | FS-10 §7.1 class 3 | **live** |
 | 10 | `RENDLIO_FONTS_DIR` is split on the host's `PATH` separator, and the flag replaces its list | FS-06 §1 step 1, FS-10 OPEN-15 | **live** |
 | 11 | under `RENDLIO_SANDBOX=1` the environment halves of the FS-12 §16 deny-list are refused, W8112, exit 3 | FS-12 §16 | **live** |
-| 12 | the licence outcome joins the echo as a value rather than as `null` | FS-15 §12 | **pending** — needs the licence gate |
-| 13 | every command that reads any of the layer reads all of it: `diagnose`'s echo carries all three rows and not only the one §3 gives a flag, a sandboxed `diagnose` refuses the two the deny-list names, and `fonts list` validates the whole set | FS-10 §7, §7.1, FS-12 §16 | **live** |
+| 12 | every command that reads any of the layer reads all of it: `diagnose`'s echo carries all three rows and not only the one §3 gives a flag, a sandboxed `diagnose` refuses the two the deny-list names, and `fonts list` validates the whole set | FS-10 §7, §7.1, FS-12 §16 | **live** |
 
-Row 12 is the one key of the §7.1 form this build cannot fill. `licenseMode` is present and `null`,
-which §7.1 calls a defect "in the report of a completed run" — and this build completes no
-conversion, so the null is honest rather than the defect it will be once a document is written.
-
-Row 13 is what keeps the layer from being applied by halves, and it is the row a first cut of this
+Row 12 is what keeps the layer from being applied by halves, and it is the row a first cut of this
 work got wrong: `diagnose` resolved the whole §7 record and then spent one field of it, so one
 report object stated `"culture":"de-DE"` and `"timeoutSeconds":77` from the environment beside
 `"fontsDirs":[]` and `"recalculate":"off"` against it. The rule that settles it is §7.1's own —
@@ -137,7 +131,7 @@ string on both platforms this repo gates on.
 The echo, byte for byte, as `ExpectedEcho` in the assertions below:
 
 ```json
-{"culture":"de-DE","deterministic":true,"dpi":200,"fontsDirs":["fonts-a","fonts-b"],"format":"pdfa","licenseMode":null,"maxMemoryBytes":8589934592,"pages":"1-2,4","pngPattern":"p{page}.png","recalculate":"off","referenceDate":"2026-08-19","sandbox":false,"sheets":["Summary","Q\u0026A"],"timeoutSeconds":60,"title":"Quarterly report","useSystemFonts":false}
+{"culture":"de-DE","deterministic":true,"dpi":200,"fontsDirs":["fonts-a","fonts-b"],"format":"pdfa","licenseMode":"evaluation","maxMemoryBytes":8589934592,"pages":"1-2,4","pngPattern":"p{page}.png","recalculate":"off","referenceDate":"2026-08-19","sandbox":false,"sheets":["Summary","Q\u0026A"],"timeoutSeconds":60,"title":"Quarterly report","useSystemFonts":false}
 ```
 
 Three of those values are here because nothing else in the repo pins them end to end. The ampersand
@@ -217,10 +211,9 @@ Row 8 — the empty string:
 - `A_variable_cleared_to_the_empty_string_runs_as_though_it_were_unset` — against the same run with
   the variable removed, which is the comparison that makes it a claim about equality of states.
 
-Row 9 — the two variables that change nothing:
+Row 9 — the presentation variable that changes nothing:
 
 - `No_color_is_recognised_and_enters_neither_the_echo_nor_the_run`
-- `The_license_variable_is_recognised_and_this_build_consumes_it_nowhere`
 
 Row 10 — the path-list (OPEN-15):
 
@@ -234,7 +227,7 @@ Row 11 — FS-12 §16's environment halves:
 - `The_recalculate_variable_at_off_is_not_refused_by_the_sandbox` — the value-scoped row's other arm.
 - `A_variable_and_its_flag_are_two_refusals_because_they_are_two_deny_list_rows`
 
-Row 13 — the layer reaches every command that reads any of it:
+Row 12 — the layer reaches every command that reads any of it:
 
 - `The_diagnose_echo_carries_every_environment_row_and_not_only_the_one_with_a_flag`
 - `The_diagnose_echo_is_the_defaults_when_the_environment_holds_nothing` — the control arm, and
