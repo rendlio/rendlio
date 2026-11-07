@@ -42,6 +42,7 @@ public class FamilyContractSpineTests
     private const string Fs10 = "docs/FS/FS-10-cli.md";
     private const string Fs13 = "docs/FS/FS-13-corpus-oracle-harness.md";
     private const string ContributingGuide = "CONTRIBUTING.md";
+    private const string DevelopmentDoc = "docs/DEVELOPMENT.md";
     private const string Workflows = ".github/workflows";
     private const string ReleaseWorkflow = $"{Workflows}/release.yml";
     private const string Registry = "spec/features.yaml";
@@ -71,6 +72,23 @@ public class FamilyContractSpineTests
     /// <summary>A <c>§N</c> section citation. Only the top-level number is captured.</summary>
     private static readonly Regex SectionCitation = new(@"§(\d+)", RegexOptions.None);
 
+    /// <summary>
+    /// A citation of one of FS-00 §15's numbered rules, in the module-qualified form only.
+    /// </summary>
+    /// <remarks>
+    /// The bare <c>§15 rule N</c> spelling is deliberately not matched. FS-02 §15 is "Locale
+    /// modifiers" and owns four rules of its own, cited that way from roughly fifty places across
+    /// <c>src</c>, <c>tests</c>, <c>tools</c> and <c>spec</c>, so an unqualified pattern would
+    /// census that module instead of this one and read its rule 4 as a dangling citation of a
+    /// section that stops at three.
+    /// </remarks>
+    private static readonly Regex Fs00RuleCitation =
+        new(@"FS-00\s+\*{0,2}§15\*{0,2}(?:'s)?,?\s*rule\s+(\d+)", RegexOptions.None);
+
+    /// <summary>Any citation of a <c>§15</c> rule, with or without the owning module.</summary>
+    private static readonly Regex AnyFifteenRuleCitation =
+        new(@"(?:FS-\d\d\s+\*{0,2})?§15\*{0,2}(?:'s)?,?\s*rule\s+\d+", RegexOptions.None);
+
     /// <summary>The first backticked cell of a table row — the <c>op</c> token column of §3.1.</summary>
     private static readonly Regex FirstBacktickedCell = new(@"^\|\s*`([^`]+)`\s*\|", RegexOptions.None);
 
@@ -94,6 +112,21 @@ public class FamilyContractSpineTests
         (11, "Testing & definition of done"),
         (14, "Family-shared contracts"),
         (15, "Reconciling peer-module conflicts"),
+    ];
+
+    /// <summary>
+    /// The three rules of FS-00 §15, each with the lead-in that names it and one clause the repo
+    /// leans on when it cites that rule by number.
+    /// </summary>
+    /// <remarks>
+    /// Positions, not just text: every citation of these rules names one by its place in the list,
+    /// so reordering them is indistinguishable from rewording them at the call site.
+    /// </remarks>
+    private static readonly (int Number, string LeadIn, string Clause)[] PeerConflictRules =
+    [
+        (1, "The module that owns the construct states what is drawn.", "placement, not scope"),
+        (2, "Fidelity breaks the tie.", "report entry at the moment of decision"),
+        (3, "Close it in every module a reader arrives from.", "in the same change"),
     ];
 
     /// <summary>
@@ -133,6 +166,126 @@ public class FamilyContractSpineTests
                     + "the wrong text — append instead. If this was a deliberate retitle, update "
                     + "this map in the same commit as the citations.");
         }
+    }
+
+    /// <summary>
+    /// FS-00 §15's three rules are prose that other modules cite by number, and until this test
+    /// nothing in the tree read them.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// §15 arrived with the FS-03/FS-04 clip-wrapper reconciliation and was load-bearing on the day
+    /// it landed: FS-03 §8.10 closes its scope paragraph with "(FS-00 §15, rule 2)" to say why an
+    /// unclipped CF icon owes no report entry, FS-04's Open 22 cites rule 3 for where a
+    /// reconciliation has to be restated, and <c>docs/DEVELOPMENT.md</c> tells every contributor that a
+    /// peer pair is settled by "FS-00 §15's three rules — scope first, then fidelity". All of them
+    /// name a rule by its position, so dropping one, inserting one or swapping two repoints every
+    /// citation at different text with nothing to say so — measured, not assumed: replacing all
+    /// three rule bodies with placeholder prose and reverting the DEVELOPMENT sentence left all
+    /// thirty assemblies green.
+    /// </para>
+    /// <para>
+    /// <see cref="Family_shared_contracts_is_section_14_and_the_cited_sections_are_unrenumbered"/>
+    /// pins §15's number and title; this pins what is inside it. They fail apart, which is why both
+    /// exist — a retitle and a gutted body are different edits and neither implies the other.
+    /// </para>
+    /// </remarks>
+    [Fact]
+    public void Section_15s_three_rules_still_carry_the_subjects_the_repo_cites_them_by()
+    {
+        string[] section = Section(ReadDoc(Fs00), 15);
+
+        Assert.True(
+            Prose(section).Contains("three rules", StringComparison.Ordinal),
+            $"{Fs00} §15's opening sentence no longer promises \"three rules\", which "
+                + $"{DevelopmentDoc} repeats verbatim.");
+
+        foreach ((int number, string leadIn, string clause) in PeerConflictRules)
+        {
+            string rule = PeerConflictRule(section, number);
+
+            Assert.True(
+                rule.Contains(leadIn, StringComparison.Ordinal),
+                $"{Fs00} §15 rule {number} no longer leads with \"{leadIn}\". The repo cites these "
+                    + "rules by position, so reordering or replacing one silently repoints every "
+                    + "citation of that number. If the rule genuinely changed, restate its "
+                    + "citations in the same commit — which is rule 3.");
+
+            Assert.True(
+                rule.Contains(clause, StringComparison.Ordinal),
+                $"{Fs00} §15 rule {number} no longer says \"{clause}\", which is the part its "
+                    + "citations lean on.");
+        }
+
+        // A fourth rule would renumber nothing but would falsify the count that DEVELOPMENT and
+        // §15's own opening sentence both state. `4. ` at the start of a line is what one looks like.
+        Assert.DoesNotContain(
+            section,
+            line => line.StartsWith($"{PeerConflictRules.Length + 1}. ", StringComparison.Ordinal));
+
+        // The order is asserted too, because DEVELOPMENT states it as well as the count and it is
+        // the file a contributor reads before any FS module.
+        Assert.True(
+            ReadDoc(DevelopmentDoc).Contains("scope first, then fidelity", StringComparison.Ordinal),
+            $"{DevelopmentDoc} summarises {Fs00} §15 as \"scope first, then fidelity\", which is rule 1 "
+                + "then rule 2. It no longer says so, or the rules moved under it.");
+    }
+
+    /// <summary>
+    /// Every numbered citation of FS-00 §15's rules names a rule that exists, and names it in the
+    /// module-qualified form.
+    /// </summary>
+    /// <remarks>
+    /// The qualifier is not decoration. FS-02 §15 owns four rules of its own and is cited as "§15
+    /// rule 1".."§15 rule 4" from roughly fifty places in this repo, so the bare phrase already has
+    /// an owner and it is not this section. Dropping "FS-00" from FS-03 §8.10's citation would not
+    /// dangle visibly — it would quietly read as a sentence about number formats.
+    /// <para>
+    /// <c>docs/internal</c> is out of scope on purpose: those are frozen per-change records, and a
+    /// note that was accurate when written is not drift.
+    /// </para>
+    /// </remarks>
+    [Fact]
+    public void Every_numbered_citation_of_FS_00s_peer_conflict_rules_names_a_rule_that_exists()
+    {
+        var cited = new List<string>();
+
+        foreach (string relative in RuleCitingDocuments())
+        {
+            string document = ReadDoc(relative);
+
+            foreach (Match citation in Fs00RuleCitation.Matches(document))
+            {
+                int number = int.Parse(citation.Groups[1].Value, CultureInfo.InvariantCulture);
+                cited.Add($"{relative}: {citation.Value}");
+
+                Assert.True(
+                    number >= 1 && number <= PeerConflictRules.Length,
+                    $"{relative} cites \"{citation.Value}\", and {Fs00} §15 states "
+                        + $"{PeerConflictRules.Length} rules. Either the rule was removed and its "
+                        + "citations were not, or the citation was written against a draft.");
+            }
+
+            // A module with no §15 of its own leaves an unqualified citation nothing local to
+            // resolve against, and FS-02's four rules are what a reader will have seen instead.
+            if (!relative.StartsWith("docs/FS/", StringComparison.Ordinal)
+                || NumberedSections(document).ContainsKey(15))
+            {
+                continue;
+            }
+
+            foreach (Match citation in AnyFifteenRuleCitation.Matches(document))
+            {
+                Assert.True(
+                    citation.Value.StartsWith("FS-", StringComparison.Ordinal),
+                    $"{relative} has no §15 of its own, so \"{citation.Value}\" must name the "
+                        + "module it means. FS-02 §15 owns four rules cited in exactly this shape.");
+            }
+        }
+
+        // Self-check: a regex that matched nothing would make the loop above vacuous, which is the
+        // state this test was written to leave behind rather than reproduce.
+        Assert.NotEmpty(cited);
     }
 
     [Fact]
@@ -493,6 +646,21 @@ public class FamilyContractSpineTests
         File.ReadAllText(
             Path.Combine(RepoRoot(), relative.Replace('/', Path.DirectorySeparatorChar)));
 
+    /// <summary>
+    /// The reader-facing documents that may cite FS-00 §15's rules: every FS module, the development
+    /// guide and <c>CONTRIBUTING.md</c>. Enumerated rather than listed so a new FS module is covered the
+    /// day it lands.
+    /// </summary>
+    private static string[] RuleCitingDocuments() =>
+        [
+            .. Directory
+                .EnumerateFiles(Path.Combine(RepoRoot(), "docs", "FS"), "FS-*.md")
+                .Select(static path => $"docs/FS/{Path.GetFileName(path)}")
+                .Order(StringComparer.Ordinal),
+            DevelopmentDoc,
+            ContributingGuide,
+        ];
+
     /// <summary>Absolute path of <c>docs/FS/FS-NN-*.md</c>, which must be exactly one file.</summary>
     private static string FsModule(string number)
     {
@@ -579,6 +747,22 @@ public class FamilyContractSpineTests
 
     private static string[] Cells(string row) =>
         [.. row.Trim().Trim('|').Split('|').Select(cell => cell.Trim())];
+
+    /// <summary>One rule of FS-00 §15, sliced to itself.</summary>
+    /// <remarks>
+    /// <see cref="NumberedListItem"/> stops at the next blank line, and §15's rules are consecutive
+    /// lines with no blank between them, so it returns every rule from <paramref name="number"/>
+    /// onward. That is enough to pin the <i>order</i> — the suffix starting at 3 is one rule, so
+    /// position 3 must be rule 3, which forces 2 and then 1 — but not enough to pin that a clause
+    /// is still inside the rule it belongs to, which is what these assertions claim.
+    /// </remarks>
+    private static string PeerConflictRule(string[] section, int number)
+    {
+        string item = NumberedListItem(section, number);
+        int next = item.IndexOf($"\n{number + 1}. ", StringComparison.Ordinal);
+
+        return next < 0 ? item : item[..next];
+    }
 
     /// <summary>The <c>N. …</c> item of a numbered list, including its continuation lines.</summary>
     private static string NumberedListItem(string[] section, int number)
