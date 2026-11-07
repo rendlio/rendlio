@@ -239,6 +239,14 @@ Row 13 — the layer reaches every command that reads any of it:
 - `The_diagnose_echo_carries_every_environment_row_and_not_only_the_one_with_a_flag`
 - `The_diagnose_echo_is_the_defaults_when_the_environment_holds_nothing` — the control arm, and
   what says the three keys are present-and-default rather than absent.
+- `The_diagnose_echo_carries_the_limit_variables_although_section_3_gives_it_no_flag` — the
+  observation the row above is argued from, held as an assertion: `RENDLIO_TIMEOUT` and
+  `RENDLIO_MAX_MEMORY` already reach this command's echo with no §3 flag behind them, which is why
+  `fontsDirs` and `recalculate` belong there too. Every other echo assertion of these two keys is
+  on `convert`, so nothing else in the tree reds if that stops being true.
+- `The_diagnose_echo_carries_every_section_7_1_key_as_the_convert_echo_does` — the fixed key set
+  for the tree's *second* builder of this object; `DiagnoseCommand` assembles its own
+  `ConvertOptions`, which is where `fontsDirs` and `recalculate` went missing.
 - `A_sandboxed_diagnose_refuses_the_denied_variables_its_echo_would_otherwise_carry`
 - `Fonts_list_validates_the_whole_environment_and_not_only_the_row_it_spends`
 - `Fonts_list_still_scans_the_directories_the_variable_names` — the half the validation must not
