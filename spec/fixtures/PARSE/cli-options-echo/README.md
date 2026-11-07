@@ -35,7 +35,7 @@ Rendlio engine, and an unrecognised `RENDLIO_*` name is ignored rather than refu
 
 | # | asserts | FS | state |
 |---|---|---|---|
-| 1 | the names this binary recognises are exactly FS-10 §7's list, both ways, with the wildcard expanded through the FS-12 §5 registry | FS-10 §7, FS-00 §2 | **live** |
+| 1 | the names this binary recognises are exactly FS-10 §7's list, both ways, with the wildcard expanded through the FS-12 §5 registry — and every read of one goes through that set | FS-10 §7, FS-00 §2, FS-12 §16 | **live** |
 | 2 | a variable on its own beats the default — in the §7.1 echo for the rows that are in it, and in the run's own W80xx breach for the FS-12 §5 rows §7.1 excludes | FS-10 §7, §7.1 | **live** |
 | 3 | a flag beats its variable — `RENDLIO_TIMEOUT=99` with `--timeout 60` echoes `60` | FS-10 §7 | **live** |
 | 4 | the fixture's own invocation echoes one exact byte string, and every §7.1 key is in it | FS-10 §7.1 | **live** |
@@ -174,6 +174,13 @@ Row 1 — the recognised set:
   `RENDLIO_<ENGINE>_*` and §7's list carries no such row, so none is read.
 - `A_name_outside_the_recognised_set_is_never_looked_up` — the ignore-unknown disposition from the
   inside: not a branch that declines an unknown name, but the absence of any lookup of one.
+- `Every_environment_read_in_this_binary_goes_through_the_one_recognised_set` — what the row above
+  cannot see: a read that bypassed `CliEnvironment` altogether. Three claims rest on there being
+  none — FS-12 §16's "read **once** at process start" for `RENDLIO_SANDBOX`, FS-00 §2's
+  ignore-unknown being structural rather than a branch, and the scrub every spawned row below
+  relies on. So the census names the single file allowed to carry each shape: `CliEnvironment.cs`
+  for `host.Environment(` and for a `RENDLIO_`/`NO_COLOR` literal, `CliHost.cs` for
+  `GetEnvironmentVariable`. A name a message has to carry takes the constant, not a second literal.
 
 Rows 2 and 3 — precedence, at process level:
 
