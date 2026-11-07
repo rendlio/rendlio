@@ -49,6 +49,12 @@ public sealed partial class CliOptionsEchoFixtureTests
     /// </remarks>
     private const string ReferenceDate = "2026-08-19";
 
+    /// <summary>The Unix spelling of the user profile directory FS-15 §4 item 4 probes.</summary>
+    private const string HomeVariable = "HOME";
+
+    /// <summary>The Windows spelling of it. See <see cref="Launch"/> for what it does and does not buy.</summary>
+    private const string UserProfileVariable = "USERPROFILE";
+
     /// <summary>
     /// The two directory names <c>RENDLIO_FONTS_DIR</c> carries, and their echo.
     /// </summary>
@@ -76,14 +82,13 @@ public sealed partial class CliOptionsEchoFixtureTests
     /// ampersand in a sheet name arrives escaped, which is §7.1 rule 2's set — "the JSON minimum,
     /// the HTML-sensitive characters the playground's renderer needs escaped" — reaching the report
     /// rather than an unasserted framework default; <c>maxMemoryBytes</c> is a byte count
-    /// where the flag would have been megabytes; and <c>licenseMode</c> is <c>null</c> because this
-    /// build has no licence gate — §7.1 calls that a defect in a <em>completed</em> conversion's
-    /// report, and this run completes nothing.
+    /// where the flag would have been megabytes; and <c>licenseMode</c> is <c>"evaluation"</c>,
+    /// which is FS-15 §4 item 5's outcome and the value §7.1's own worked example carries.
     /// </para>
     /// </remarks>
     private const string ExpectedEcho =
         """
-        {"culture":"de-DE","deterministic":true,"dpi":200,"fontsDirs":["fonts-a","fonts-b"],"format":"pdfa","licenseMode":null,"maxMemoryBytes":8589934592,"pages":"1-2,4","pngPattern":"p{page}.png","recalculate":"off","referenceDate":"2026-08-19","sandbox":false,"sheets":["Summary","Q\u0026A"],"timeoutSeconds":60,"title":"Quarterly report","useSystemFonts":false}
+        {"culture":"de-DE","deterministic":true,"dpi":200,"fontsDirs":["fonts-a","fonts-b"],"format":"pdfa","licenseMode":"evaluation","maxMemoryBytes":8589934592,"pages":"1-2,4","pngPattern":"p{page}.png","recalculate":"off","referenceDate":"2026-08-19","sandbox":false,"sheets":["Summary","Q\u0026A"],"timeoutSeconds":60,"title":"Quarterly report","useSystemFonts":false}
         """;
 
     // ---- row 1: the recognised-name set is FS-10 §7's, both ways -----------------------------
@@ -339,11 +344,11 @@ public sealed partial class CliOptionsEchoFixtureTests
             "FS-10 §7.1's key set is fixed: 'every form carries every key, so two reports are "
             + "diffable and a missing key is a defect rather than a default'.");
 
-        // Three rows the invocation deliberately does not touch, so the claim above is about keys
+        // Two rows the invocation deliberately does not touch, so the claim above is about keys
         // that really were left alone rather than about keys that all happened to be set.
         echoed[CanonicalOptions.UseSystemFontsKey]?.ToJsonString().ShouldBe("false");
         echoed[CanonicalOptions.RecalculateKey]?.ToJsonString().ShouldBe("\"off\"");
-        echoed[CanonicalOptions.LicenseModeKey].ShouldBeNull();
+        echoed[CanonicalOptions.LicenseModeKey]?.ToJsonString().ShouldBe("\"evaluation\"");
     }
 
     [Fact]
@@ -378,7 +383,7 @@ public sealed partial class CliOptionsEchoFixtureTests
         // FS-00 §2: "an unrecognised RENDLIO_* variable is ignored, never an error". All four halves
         // of that: no error, no warning, no report entry, and a run that is otherwise the same run.
         extra.ExitCode.ShouldBe(plain.ExitCode);
-        extra.Diagnostics.ShouldBe(plain.Diagnostics);
+        Narration(extra, with).ShouldBe(Narration(plain, without));
         extra.StandardOutput.ShouldBeEmpty();
 
         string report = File.ReadAllText(ReportPath(with), Encoding.UTF8);
@@ -516,7 +521,7 @@ public sealed partial class CliOptionsEchoFixtureTests
         CanonicalOptions.ToJson(Options(cleared)).ShouldBe(CanonicalOptions.ToJson(Options(unset)));
     }
 
-    // ---- row 8: NO_COLOR and RENDLIO_LICENSE — recognised, and out of the echo ---------------
+    // ---- row 8: NO_COLOR stays out of the echo; RENDLIO_LICENSE decides one key of it --------
 
     [Fact]
     public void No_color_is_recognised_and_enters_neither_the_echo_nor_the_run()
@@ -543,7 +548,7 @@ public sealed partial class CliOptionsEchoFixtureTests
     }
 
     [Fact]
-    public void The_license_variable_is_recognised_and_this_build_consumes_it_nowhere()
+    public void The_license_variable_is_an_explicit_source_so_a_broken_one_refuses_the_run()
     {
         CliEnvironment.LicenseVariable.ShouldBe(
             LicenseProbe.EnvironmentVariable,
@@ -553,18 +558,76 @@ public sealed partial class CliOptionsEchoFixtureTests
         using var with = new Scratch();
         using var without = new Scratch();
 
-        BinaryRun licensed = Spawn(
+        BinaryRun refused = Spawn(
             with,
             FixtureArgv(with),
             FixtureEnvironment((CliEnvironment.LicenseVariable, "not-a-licence")));
         BinaryRun plain = Spawn(without, FixtureArgv(without), FixtureEnvironment());
 
-        // FS-15 §4's discovery order is LIC's to implement; what this front owes is that the name
-        // is recognised and that reading it changes nothing yet. A value that is not a licence is
-        // the sharper arm: a build that had started consuming the variable would refuse here.
-        licensed.ExitCode.ShouldBe(plain.ExitCode, licensed.Diagnostics);
-        Options(with)[CanonicalOptions.LicenseModeKey].ShouldBeNull(
-            "FS-10 §7.1 gives licenseMode the licence outcome, and this build resolves none.");
+        // FS-15 §4 item 2 is an EXPLICIT source, so §5 step 9's asymmetry falls on this variable
+        // exactly as it falls on --license: an Invalid outcome from one is "a hard error: W9002
+        // error + exit 3 in the CLI", and §12 adds "no conversion attempted". The leniency that
+        // degrades a broken licence to evaluation mode with W9003 is for §4 items 3–4, the files
+        // nobody named.
+        //
+        // Both arms exit 3, and for unrelated reasons — this one before the input is opened, the
+        // other because the input is not a workbook — so the exit codes are what this row must
+        // NOT compare. What differs is the cause, and the two halves of it are observable: a
+        // refusal writes no report, and the run that proceeds carries the licence outcome in one.
+        refused.ExitCode.ShouldBe(InvalidUsage, refused.Diagnostics);
+        refused.Diagnostics.ShouldContain(LicenseWarnings.ExplicitLicenceInvalid, Case.Sensitive);
+        File.Exists(ReportPath(with)).ShouldBeFalse(
+            "FS-15 §12: an invalid explicit licence attempts no conversion, so there is no run "
+            + "for a report to describe.");
+
+        plain.ExitCode.ShouldBe(InvalidUsage, plain.Diagnostics);
+
+        string[] warnings = Warnings(without);
+        warnings.ShouldContain(ParseWarnings.NotAZipArchive);
+        warnings.ShouldContain(
+            LicenseWarnings.NoLicenceFound,
+            "with the variable unset the same command line reaches FS-15 §4 item 5 instead.");
+        Options(without)[CanonicalOptions.LicenseModeKey]?.ToJsonString().ShouldBe("\"evaluation\"");
+    }
+
+    // ---- row 12: the licence outcome, and the hermeticity the canonical bytes rest on --------
+
+    [Fact]
+    public void The_canonical_bytes_are_read_off_a_run_that_discovered_no_licence()
+    {
+        using var scratch = new Scratch();
+
+        // FS-15 §4 has four discovery inputs and any of them can move ExpectedEcho's licenseMode.
+        // This row is that literal's precondition, one assertion per §4 step.
+        FixtureArgv(scratch).ShouldNotContain(
+            LicenseProbe.CommandLineOption,
+            "§4 item 1: the fixture's invocation names no licence.");
+
+        Dictionary<string, string?> environment = FixtureEnvironment();
+        environment.ShouldContainKey(CliEnvironment.LicenseVariable);
+        environment[CliEnvironment.LicenseVariable].ShouldBeNull(
+            "§4 item 2: CliBinary reads a null as 'remove this name from the child', so the "
+            + "variable is scrubbed rather than merely unset on the machine running the suite.");
+
+        File.Exists(Path.Combine(scratch.Path, LicenseProbe.FileName)).ShouldBeFalse(
+            "§4 item 3: Launch spawns in this run's own directory, which is empty.");
+        File.Exists(
+            Path.Combine(scratch.Home, LicenseProbe.HomeDirectoryName, LicenseProbe.FileName))
+            .ShouldBeFalse("§4 item 4: the user profile directory the child is pointed at.");
+
+        Spawn(scratch, FixtureArgv(scratch), environment);
+
+        // And the outcome — which is the assertion that holds on BOTH platforms. Launch's remarks
+        // record the measurement: the item 4 redirect is real on Unix and inert on Windows, where
+        // the profile directory comes from the Win32 shell folder rather than %USERPROFILE%. So
+        // what says no licence reached this run is the run's own verdict. W9001 is FS-15 §4 item
+        // 5 — "discovery found nothing" — and it is what makes licenseMode "evaluation" a property
+        // of the fixture rather than of the home directory the suite happened to run under.
+        Warnings(scratch).ShouldContain(
+            LicenseWarnings.NoLicenceFound,
+            "a licence reached this run from one of FS-15 §4's four inputs, so ExpectedEcho's "
+            + "licenseMode would be this machine's rather than the fixture's.");
+        Options(scratch)[CanonicalOptions.LicenseModeKey]?.ToJsonString().ShouldBe("\"evaluation\"");
     }
 
     // ---- row 9: the path-list, and FS-10 OPEN-15's fallback ----------------------------------
@@ -770,7 +833,8 @@ public sealed partial class CliOptionsEchoFixtureTests
         using var set = new Scratch();
         using var control = new Scratch();
 
-        BinaryRun run = CliBinary.Spawn(
+        BinaryRun run = Launch(
+            set,
             DiagnoseArgv(set),
             Environment(("RENDLIO_TIMEOUT", "77"), ("RENDLIO_MAX_MEMORY", "8589934592")));
 
@@ -790,7 +854,7 @@ public sealed partial class CliOptionsEchoFixtureTests
 
         // The control arm, so the row above is about the variables winning rather than about the
         // two keys holding those values however the run was configured.
-        CliBinary.Spawn(DiagnoseArgv(control), Environment());
+        Launch(control, DiagnoseArgv(control), Environment());
 
         Echoed(control, CanonicalOptions.TimeoutSecondsKey).ShouldBe(
             "300",
@@ -805,7 +869,7 @@ public sealed partial class CliOptionsEchoFixtureTests
     {
         using var scratch = new Scratch();
 
-        CliBinary.Spawn(DiagnoseArgv(scratch), FixtureEnvironment());
+        Launch(scratch, DiagnoseArgv(scratch), FixtureEnvironment());
 
         // §7.1 decides membership "per option row, once, here — never per run", and `DiagnoseCommand`
         // is the second place in the tree that builds one of these objects: it assembles its own
@@ -832,7 +896,8 @@ public sealed partial class CliOptionsEchoFixtureTests
         string named)
     {
         using var scratch = new Scratch();
-        BinaryRun run = CliBinary.Spawn(
+        BinaryRun run = Launch(
+            scratch,
             [
                 "sheets",
                 CliGrammar.Diagnose,
@@ -1218,12 +1283,32 @@ public sealed partial class CliOptionsEchoFixtureTests
         return environment;
     }
 
+    /// <summary>
+    /// One run of the binary with every FS-15 §4 discovery input neutralised.
+    /// </summary>
+    /// <param name="scratch">The run's directories.</param>
+    /// <param name="args">The command line, without the executable name.</param>
+    /// <param name="environment">The row's own variables, over the FS-10 §7 scrub.</param>
+    /// <returns>The run.</returns>
+    private static BinaryRun Launch(
+        Scratch scratch,
+        IReadOnlyList<string> args,
+        IReadOnlyDictionary<string, string?> environment) =>
+        CliBinary.Spawn(
+            args,
+            new Dictionary<string, string?>(environment, StringComparer.Ordinal)
+            {
+                [HomeVariable] = scratch.Home,
+                [UserProfileVariable] = scratch.Home,
+            },
+            workingDirectory: scratch.Path);
+
     private static BinaryRun Spawn(
         Scratch scratch,
         IReadOnlyList<string> args,
         IReadOnlyDictionary<string, string?> environment)
     {
-        BinaryRun run = CliBinary.Spawn(args, environment);
+        BinaryRun run = Launch(scratch, args, environment);
 
         run.StandardOutput.ShouldBeEmpty(
             "FS-10 §1 reserves stdout for document bytes under '-o -', and none of these "
@@ -1250,22 +1335,65 @@ public sealed partial class CliOptionsEchoFixtureTests
         return value!.ToJsonString();
     }
 
-    /// <summary>The <c>options</c> block of the report a run wrote.</summary>
-    private static JsonObject Options(Scratch scratch)
+    /// <summary>The report a run wrote.</summary>
+    private static JsonObject ReportJson(Scratch scratch)
     {
         string path = ReportPath(scratch);
         File.Exists(path).ShouldBeTrue(
             $"no report at '{path}': the run has to reach a terminal condition for FS-09 to "
             + "describe it, which is why this fixture's input is not a workbook.");
 
-        return JsonNode.Parse(File.ReadAllBytes(path))!.AsObject()["options"]!.AsObject();
+        return JsonNode.Parse(File.ReadAllBytes(path))!.AsObject();
     }
+
+    /// <summary>The <c>options</c> block of the report a run wrote.</summary>
+    private static JsonObject Options(Scratch scratch) => ReportJson(scratch)["options"]!.AsObject();
+
+    /// <summary>The warning codes the report a run wrote carries.</summary>
+    private static string[] Warnings(Scratch scratch) =>
+    [
+        .. ReportJson(scratch)["warnings"]!.AsArray()
+            .Select(static entry => entry!["code"]!.GetValue<string>()),
+    ];
+
+    /// <summary>
+    /// A run's stderr with its own scratch directory elided, so two runs in two directories can be
+    /// compared as text.
+    /// </summary>
+    /// <remarks>
+    /// The FS-10 §4 footer names the report the run wrote, and every row here writes to a directory
+    /// of its own — so the one difference between two otherwise identical runs is a path that is
+    /// different by construction. Eliding it is what keeps
+    /// <see cref="An_unrecognised_rendlio_variable_changes_nothing_about_the_run"/> a claim about
+    /// the variable rather than about the temp directory each process was handed.
+    /// </remarks>
+    private static string Narration(BinaryRun run, Scratch scratch) =>
+        run.Diagnostics.Replace(scratch.Path, "<scratch>", StringComparison.Ordinal);
 
     /// <summary>A directory of its own, so "nothing was written" is a statement about all of it.</summary>
     private sealed class Scratch : IDisposable
     {
+        internal Scratch()
+        {
+            Directory.CreateDirectory(Home);
+        }
+
+        /// <summary>
+        /// The run's own directory: its output path, its report, and the working directory it is
+        /// spawned in — FS-15 §4 item 3's probe target.
+        /// </summary>
         internal string Path { get; } =
             Directory.CreateTempSubdirectory("rendlio-options-echo-").FullName;
+
+        /// <summary>
+        /// The user profile directory the child is pointed at — FS-15 §4 item 4's probe target.
+        /// </summary>
+        /// <remarks>
+        /// A directory of its own rather than <see cref="Path"/> itself, so that "no
+        /// <c>.rendlio/</c> under the home" and "no <c>Rendlio.Sheets.license</c> in the working
+        /// directory" stay two assertions about two places, as §4 makes them two probes.
+        /// </remarks>
+        internal string Home => System.IO.Path.Combine(Path, "home");
 
         public void Dispose() => Directory.Delete(Path, recursive: true);
     }
