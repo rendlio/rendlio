@@ -17,7 +17,7 @@ features:
   # --- PARSE (FS-01, FS-09, FS-10, FS-14) ---
   - { id: F-PARSE-api-load,             area: PARSE, title: "RendlioWorkbook.Load (path + stream) and Diagnose",          milestone: M4,  fs: FS-14 }
   - { id: F-PARSE-cell-values,          area: PARSE, title: "typed cell values incl. all error literals and t=\"d\"",     milestone: M1,  fs: FS-01, fixtures: [PARSE/cell-types-all] }
-  - { id: F-PARSE-cli-convert,          area: PARSE, title: "convert command end-to-end",                                  milestone: M1,  fs: FS-10, fixtures: [PARSE/cli-exitcodes-ladder, PARSE/cli-deterministic] }
+  - { id: F-PARSE-cli-convert,          area: PARSE, title: "convert command end-to-end",                                  milestone: M1,  fs: FS-10, fixtures: [PARSE/cli-exitcodes-ladder, PARSE/cli-deterministic, PARSE/cli-options-echo] }
   - { id: F-PARSE-cli-stdin-stdout,     area: PARSE, title: "stdin/stdout streaming via the - argument",                                      milestone: M1,  fs: FS-10 }
   - { id: F-PARSE-container,            area: PARSE, title: "guarded ZIP/OPC container reading with limits",               milestone: M1,  fs: FS-01, fixtures: [SEC/not-a-zip] }
   - { id: F-PARSE-data-validation,      area: PARSE, title: "data-validation UI (never prints)",                           milestone: OUT, fs: FS-01, fixtures: [PARSE/detect-only-parts] }

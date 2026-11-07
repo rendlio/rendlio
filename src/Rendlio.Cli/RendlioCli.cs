@@ -204,7 +204,7 @@ public static class RendlioCli
             CliGrammar.Version => Version(diagnostics, rest),
             CliGrammar.Convert => Convert(diagnostics, rest, host),
             CliGrammar.Diagnose => DiagnoseCommand.Run(diagnostics, rest, host),
-            CliGrammar.Fonts => FontsCommand.Run(diagnostics, rest, host.Sandbox),
+            CliGrammar.Fonts => FontsCommand.Run(diagnostics, rest, host),
             CliGrammar.License => LicenseCommand.Run(diagnostics, rest, host),
             _ => Refuse(diagnostics, new UsageError($"unknown command '{command}'")),
         };
@@ -299,7 +299,7 @@ public static class RendlioCli
         // value checks below because the deny-list is about the option that was asked for, not
         // about whether its value was well formed — and because a refusal that read the workbook
         // first would have done the work the sandbox exists to avoid.
-        if (SandboxRefusal.For(host.Sandbox, commandLine) is { Count: > 0 } refusals)
+        if (SandboxRefusal.For(host.Sandbox, commandLine, host) is { Count: > 0 } refusals)
         {
             return SandboxRefusal.Refuse(diagnostics, refusals);
         }
