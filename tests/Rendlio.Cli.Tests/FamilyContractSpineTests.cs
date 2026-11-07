@@ -93,6 +93,7 @@ public class FamilyContractSpineTests
         (10, "Error philosophy"),
         (11, "Testing & definition of done"),
         (14, "Family-shared contracts"),
+        (15, "Reconciling peer-module conflicts"),
     ];
 
     /// <summary>

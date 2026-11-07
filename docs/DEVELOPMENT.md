@@ -62,7 +62,7 @@ These protect the provenance of the code (URS SEC-06, GOV-*):
 - Prefer extending the module's warning/message tables over inventing strings inline.
 - When touching layout math, always add a `--deterministic` double-run diff test.
 - Big files: the corpus is not in this repo (separate storage, FS-13); unit fixtures stay small (<200 KB each).
-- If two modules disagree, FS-00 governs; file the reconciliation issue rather than silently picking one.
+- If two modules disagree, FS-00 governs; file the reconciliation issue rather than silently picking one. Two **peer** modules are settled by FS-00 §15's three rules — scope first, then fidelity — and the outcome has to land in every module a reader arrives from, in the same change.
 
 ### Platform-sensitivity gate — Windows development, Linux CI
 
