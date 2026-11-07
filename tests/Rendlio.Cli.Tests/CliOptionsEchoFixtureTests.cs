@@ -54,7 +54,7 @@ public sealed partial class CliOptionsEchoFixtureTests
     /// </summary>
     /// <remarks>
     /// Bare names rather than rooted paths, so the array the echo carries is the same string on
-    /// both platforms this repo gates on. Only the separator between them differs (FS-10 OPEN-13),
+    /// both platforms this repo gates on. Only the separator between them differs (FS-10 OPEN-15),
     /// and that is what <see cref="FontsDirVariable"/> composes.
     /// </remarks>
     private static readonly string[] FontDirectories = ["fonts-a", "fonts-b"];
@@ -202,7 +202,7 @@ public sealed partial class CliOptionsEchoFixtureTests
         run.ExitCode.ShouldBe(InvalidUsage, run.Diagnostics);
 
         // FS-10 §7's "(path-list)" and FS-06 §1 step 1's ordered scan, in one value: the array is
-        // the entries in the order the host wrote them. The separator is FS-10 OPEN-13's fallback.
+        // the entries in the order the host wrote them. The separator is FS-10 OPEN-15's fallback.
         Echoed(scratch, CanonicalOptions.FontsDirsKey)
             .ShouldBe("[\"fonts-a\",\"fonts-b\"]", run.Diagnostics);
     }
@@ -424,7 +424,7 @@ public sealed partial class CliOptionsEchoFixtureTests
         // FS-12 §5, for the limit rows: "an unparseable override value is a usage error, exit 3 …
         // values are never clamped, rounded, or partially honoured, because a limit silently weaker
         // than the operator asked for is worse than a refusal". FS-11 §3.8 and FS-02 §15.4 say the
-        // same of the two rows that are not limits, and FS-10 OPEN-14 records that §7 states the
+        // same of the two rows that are not limits, and FS-10 OPEN-16 records that §7 states the
         // rule for neither and that this is the fallback.
         run.ExitCode.ShouldBe(InvalidUsage, run.Diagnostics);
         run.Diagnostics.ShouldContain(variable, Case.Sensitive);
@@ -480,7 +480,7 @@ public sealed partial class CliOptionsEchoFixtureTests
         // The whole recognised set at once, in process: FS-12 §5's carve-out is "a variable that is
         // unset OR SET TO THE EMPTY STRING is not an override", and its reason — that on Windows
         // the two states are indistinguishable — is a platform fact rather than a property of a
-        // limit, so it has to hold for every name §7 gives this binary (FS-10 OPEN-14).
+        // limit, so it has to hold for every name §7 gives this binary (FS-10 OPEN-16).
         foreach (string name in CliEnvironment.Names)
         {
             CliEnvironment.Value(Host((name, string.Empty)), name).ShouldBeNull(
@@ -567,14 +567,14 @@ public sealed partial class CliOptionsEchoFixtureTests
             "FS-10 §7.1 gives licenseMode the licence outcome, and this build resolves none.");
     }
 
-    // ---- row 9: the path-list, and FS-10 OPEN-13's fallback ----------------------------------
+    // ---- row 9: the path-list, and FS-10 OPEN-15's fallback ----------------------------------
 
     [Fact]
     public void The_fonts_dir_variable_is_split_on_the_hosts_path_separator()
     {
         CliEnvironment.PathListSeparator.ShouldBe(
             Path.PathSeparator,
-            "FS-10 OPEN-13's documented fallback is the host's own PATH separator.");
+            "FS-10 OPEN-15's documented fallback is the host's own PATH separator.");
 
         CliEnvironment.PathList(FontsDirVariable()).ShouldBe(FontDirectories);
         CliEnvironment.PathList(null).ShouldBeEmpty();
@@ -963,8 +963,8 @@ public sealed partial class CliOptionsEchoFixtureTests
             Path.Combine(CliTestPaths.Root, "docs", "FS", "FS-10-cli.md"),
             Encoding.UTF8);
 
-        // OPEN-13 and OPEN-14 are this fixture's own subject — its README §Open decisions names
-        // both — and OPEN-13 argues its ruling from a Windows path written inline: "':' cannot
+        // OPEN-15 and OPEN-16 are this fixture's own subject — its README §Open decisions names
+        // both — and OPEN-15 argues its ruling from a Windows path written inline: "':' cannot
         // express a Windows path, because `C:\fonts` splits into `C` and `fonts`". Written through
         // a route that expands backslash escapes, that example reaches the file as `C:` + U+000C +
         // `onts`, and the row then argues from a path that is not one.

@@ -23,7 +23,7 @@ Rendlio engine, and an unrecognised `RENDLIO_*` name is ignored rather than refu
 | variable | what it defaults, and where it is resolved | in the §7.1 echo |
 |---|---|---|
 | `RENDLIO_LICENSE` | FS-15 §4 item 2's licence path or inline JWS. Recognised here; **consumed nowhere in this build** — discovery is `LicenseProbe`'s and the licensing front wires it | as `licenseMode`, the FS-15 §12 *outcome*, once there is one |
-| `RENDLIO_FONTS_DIR` | `--fonts-dir`, FS-06 §1 step 1. A path-list; see OPEN-13 below | `fontsDirs` |
+| `RENDLIO_FONTS_DIR` | `--fonts-dir`, FS-06 §1 step 1. A path-list; see OPEN-15 below | `fontsDirs` |
 | `RENDLIO_CULTURE` | `--culture`, against the FS-02 §15.4 snapshot | `culture` |
 | `RENDLIO_RECALCULATE` | `--recalculate`, FS-11 §3.8's two tokens | `recalculate` |
 | `RENDLIO_TIMEOUT` | `--timeout`, whole seconds (FS-12 §5) | `timeoutSeconds` |
@@ -45,7 +45,7 @@ Rendlio engine, and an unrecognised `RENDLIO_*` name is ignored rather than refu
 | 7 | a known name carrying a value its row does not admit is exit 3, never a clamp | FS-12 §5, FS-11 §3.8, FS-02 §15.4 | **live** |
 | 8 | a known name set to the empty string is not an override | FS-12 §5 | **live** |
 | 9 | `NO_COLOR` and `RENDLIO_LICENSE` are recognised, and neither changes the run or the echo | FS-10 §7.1 class 3, FS-15 §4 | **live** |
-| 10 | `RENDLIO_FONTS_DIR` is split on the host's `PATH` separator, and the flag replaces its list | FS-06 §1 step 1, FS-10 OPEN-13 | **live** |
+| 10 | `RENDLIO_FONTS_DIR` is split on the host's `PATH` separator, and the flag replaces its list | FS-06 §1 step 1, FS-10 OPEN-15 | **live** |
 | 11 | under `RENDLIO_SANDBOX=1` the environment halves of the FS-12 §16 deny-list are refused, W8112, exit 3 | FS-12 §16 | **live** |
 | 12 | the licence outcome joins the echo as a value rather than as `null` | FS-15 §12 | **pending** — needs the licence gate |
 | 13 | every command that reads any of the layer reads all of it: `diagnose`'s echo carries all three rows and not only the one §3 gives a flag, a sandboxed `diagnose` refuses the two the deny-list names, and `fonts list` validates the whole set | FS-10 §7, §7.1, FS-12 §16 | **live** |
@@ -131,7 +131,7 @@ FS-10 §7.1 exclusion class is in the line too — the output path (class 1), th
 well as what it lets in.
 
 The path-list separator is the host's, so the line above is written with the POSIX one; on Windows
-it is `;` (OPEN-13). The directory *names* are bare on purpose, so the echoed array is the same
+it is `;` (OPEN-15). The directory *names* are bare on purpose, so the echoed array is the same
 string on both platforms this repo gates on.
 
 The echo, byte for byte, as `ExpectedEcho` in the assertions below:
@@ -222,7 +222,7 @@ Row 9 — the two variables that change nothing:
 - `No_color_is_recognised_and_enters_neither_the_echo_nor_the_run`
 - `The_license_variable_is_recognised_and_this_build_consumes_it_nowhere`
 
-Row 10 — the path-list (OPEN-13):
+Row 10 — the path-list (OPEN-15):
 
 - `The_fonts_dir_variable_is_split_on_the_hosts_path_separator`
 - `The_fonts_dir_flag_replaces_the_variables_list_rather_than_extending_it`
@@ -257,16 +257,16 @@ Holding this file against the tree:
 - `The_assertions_this_readme_names_are_all_real_test_methods`
 - `The_readme_names_the_variables_this_fixture_actually_exercises`
 - `The_FS10_rows_this_fixture_pins_the_fallback_of_are_readable_text` — no raw control character in
-  `docs/FS/FS-10-cli.md`. OPEN-13 argues from a Windows path written inline, and a backslash escape
+  `docs/FS/FS-10-cli.md`. OPEN-15 argues from a Windows path written inline, and a backslash escape
   expanded on the way in leaves the row arguing from a path that is not one. The format gate reads
   only files a project contains, so no markdown at all, and a token census matches either way
   because the byte occupies no columns.
 
 ## Open decisions this fixture pins the fallback of
 
-- **FS-10 OPEN-13** — §7 calls `RENDLIO_FONTS_DIR` a path-list and nothing says what separates the
+- **FS-10 OPEN-15** — §7 calls `RENDLIO_FONTS_DIR` a path-list and nothing says what separates the
   paths. Implemented: the host's own `PATH` separator, empty entries dropped.
-- **FS-10 OPEN-14** — §7 states a precedence for its variables and no parse discipline for them.
+- **FS-10 OPEN-16** — §7 states a precedence for its variables and no parse discipline for them.
   Implemented: FS-12 §5's rule applied verbatim to all of them — empty is unset, and a value the
   row does not admit is exit 3.
 

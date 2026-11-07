@@ -30,7 +30,7 @@ namespace Rendlio.Cli;
 /// <b>Unset and empty are one state (FS-12 §5).</b> §5 states it for its own overrides and gives
 /// the reason in full: "clearing a variable is how a host removes one, and on Windows the two
 /// states are indistinguishable". The reason is a platform fact rather than a property of a limit,
-/// so <see cref="Value"/> applies it to every row above — see FS-10 OPEN-14, which records that
+/// so <see cref="Value"/> applies it to every row above — see FS-10 OPEN-16, which records that
 /// §7 does not restate the rule for its non-limit variables and that this is the documented
 /// fallback.
 /// </para>
@@ -104,13 +104,13 @@ internal static class CliEnvironment
     /// The separator between the entries of <see cref="FontsDirVariable"/>.
     /// </summary>
     /// <remarks>
-    /// <b>FS-10 OPEN-13's documented fallback.</b> §7 calls the variable a "path-list" and neither
+    /// <b>FS-10 OPEN-15's documented fallback.</b> §7 calls the variable a "path-list" and neither
     /// it nor FS-06 §1 step 1 says what separates the paths. The host's own <c>PATH</c> separator
     /// is the fallback this build ships — <c>;</c> on Windows, <c>:</c> elsewhere — because it is
     /// the separator every other path-list a shell hands a process already uses, and because the
     /// alternatives are worse in a way that is specific rather than aesthetic: <c>:</c> everywhere
     /// cannot express <c>C:\fonts</c>, and <c>;</c> everywhere is not what a POSIX host's tooling
-    /// composes. OPEN-13 carries the question and this is what it points at.
+    /// composes. OPEN-15 carries the question and this is what it points at.
     /// </remarks>
     internal static char PathListSeparator => Path.PathSeparator;
 
