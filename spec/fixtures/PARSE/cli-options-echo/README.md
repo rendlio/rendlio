@@ -257,7 +257,7 @@ Holding this file against the tree:
 - `The_assertions_this_readme_names_are_all_real_test_methods`
 - `The_readme_names_the_variables_this_fixture_actually_exercises`
 - `The_FS10_rows_this_fixture_pins_the_fallback_of_are_readable_text` — no raw control character in
-  `docs/FS/FS-10-cli.md`. OPEN-12 argues from a Windows path written inline, and a backslash escape
+  `docs/FS/FS-10-cli.md`. OPEN-13 argues from a Windows path written inline, and a backslash escape
   expanded on the way in leaves the row arguing from a path that is not one. The format gate reads
   only files a project contains, so no markdown at all, and a token census matches either way
   because the byte occupies no columns.

@@ -963,8 +963,8 @@ public sealed partial class CliOptionsEchoFixtureTests
             Path.Combine(CliTestPaths.Root, "docs", "FS", "FS-10-cli.md"),
             Encoding.UTF8);
 
-        // OPEN-12 and OPEN-13 are this fixture's own subject — its README §Open decisions names
-        // both — and OPEN-12 argues its ruling from a Windows path written inline: "':' cannot
+        // OPEN-13 and OPEN-14 are this fixture's own subject — its README §Open decisions names
+        // both — and OPEN-13 argues its ruling from a Windows path written inline: "':' cannot
         // express a Windows path, because `C:\fonts` splits into `C` and `fonts`". Written through
         // a route that expands backslash escapes, that example reaches the file as `C:` + U+000C +
         // `onts`, and the row then argues from a path that is not one.
