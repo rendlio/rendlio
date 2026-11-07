@@ -1,4 +1,5 @@
 using System.Text;
+using Rendlio.Ooxml;
 using Rendlio.Report;
 
 namespace Rendlio.Cli.Tests;
@@ -245,6 +246,12 @@ public sealed class DiagnoseCommandTests
         // existence check and the open; a lookup with a side effect is a blunt instrument, and it is
         // the only hand on the clock between those two lines. If the two reads are ever reordered
         // this test stops reproducing a race and starts reproducing nothing, so it says so here.
+        //
+        // The command now reads the environment TWICE — FS-10 §7's option layer before the
+        // existence check, and the FS-12 §5 registry after it — so the side effect is hung on
+        // RENDLIO_SANDBOX, which only the second of the two asks for (ResourceLimits.FromEnvironment
+        // resolves SandboxPolicy first). Deleting on any lookup would fire before File.Exists and
+        // reproduce a missing file rather than a vanishing one.
         string path = Path.Combine(
             Path.GetTempPath(),
             "rendlio-vanishing-" + Guid.NewGuid().ToString("N") + ".xlsx");
@@ -255,7 +262,14 @@ public sealed class DiagnoseCommandTests
             {
                 Environment = name =>
                 {
-                    File.Delete(path);
+                    if (string.Equals(
+                            name,
+                            ResourceLimitRegistry.SandboxVariable,
+                            StringComparison.Ordinal))
+                    {
+                        File.Delete(path);
+                    }
+
                     return null;
                 },
             },

@@ -109,6 +109,19 @@ public static class DiagnoseCommand
                 + $"this build; give '{CliGrammar.Diagnose}' a file path"));
         }
 
+        // FS-10 §7's environment layer, ahead of the argv occurrences below and read whole rather
+        // than for the one row this command spends. That is `host.Limits()`'s rule two paragraphs
+        // down applied to the other half of §7: the FS-12 §5 registry already refuses a diagnose
+        // whose RENDLIO_MAX_SHEETS is unreadable, although a diagnose spends no such ceiling,
+        // because a variable the host set wrong is wrong for every invocation.
+        if (!ConvertOptionsReader.TryReadEnvironment(
+                host,
+                out EnvironmentOptions? environment,
+                out UsageError? misconfigured))
+        {
+            return CliDiagnostics.Refuse(diagnostics, misconfigured);
+        }
+
         // FS-10 §2's row, validated by the reader that owns it — §3 gives this command the same
         // row, and one row validated two ways would be two answers to whether a tag is accepted.
         if (ConvertOptionsReader.ForCulture(CliGrammar.Diagnose, commandLine) is { } inadmissible)
@@ -199,7 +212,7 @@ public static class DiagnoseCommand
                 Options = new ConvertOptions
                 {
                     Culture = commandLine.ValueOf(CliGrammar.CultureOption)
-                        ?? ConvertOptions.DefaultCulture,
+                        ?? environment.Culture,
                     ReferenceDate = host.Today,
                     LicenseMode = LicenseModes.For(license),
                     Sandbox = host.Sandbox.IsEnabled,

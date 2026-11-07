@@ -538,6 +538,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/PARSE/cli-options-echo/input.xlsx",
+      "sha256": "93cdd2bf67720d2169080fc4b899e7e983f4be402b7af8d9d193fb0661853cf7",
+      "verdict": "refuses-by-design",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/PARSE/cli-options-echo/README.md §Intent — 79 bytes of ASCII prose, named .xlsx on purpose (docs/FEATURE-REGISTRY-TOOLING.md §6.5: the filename is an input contract, not a validity claim). Its whole job is to be refused by the engine: the first eight bytes are neither ZIP signature (50 4B 03 04, 50 4B 05 06) nor compound-file magic (D0 CF 11 E0), so FS-01 §1.1's sniff ends the run with W1001 — which is the terminal condition every row of this fixture needs, because only a run that reached a verdict writes the FS-09 report the FS-10 §7.1 options echo is read out of. Probed 2026-11-02 and refused with \"the file format or file extension is not valid\", which is the fixture working as designed; verdict promoted from the probe's refuses-undeclared by hand, as tools/fixture-verdicts/README.md §2 requires — only a README declares intent. Same shape and same reasoning as spec/fixtures/PARSE/cli-deterministic, whose subject is the determinism, limit and diagnostic-output flags where this one's is FS-10 §7's environment variables.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/PARSE/date-1900-serial60/input.xlsx",
       "sha256": "8a9d94119dd04e2f4f6b1fea162d6c69154b890906978069189468b60a64f096",
       "verdict": "opens",

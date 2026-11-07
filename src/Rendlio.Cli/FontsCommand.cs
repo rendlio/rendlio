@@ -54,14 +54,23 @@ public static class FontsCommand
     /// </summary>
     /// <param name="diagnostics">Where the table goes — stderr, per FS-10 §1 and OPEN-6.</param>
     /// <param name="rest">The tokens after <c>fonts</c>.</param>
-    /// <param name="sandbox">The run's FS-12 §16 policy.</param>
+    /// <param name="host">
+    /// What the run reads from outside its arguments: the FS-12 §16 policy, and the environment
+    /// FS-06 §1 step 1's <c>RENDLIO_FONTS_DIR</c> arrives through. The variable reaches this
+    /// command and not only <c>convert</c> because FS-10 §3 states what the command is for — "run
+    /// it and paste the output" — and a table that listed the directories a <em>conversion</em>
+    /// would not scan, or omitted the ones it would, is a support answer that sends the reader the
+    /// wrong way.
+    /// </param>
     /// <returns>0, or the FS-10 §4 usage code when the command line or the sandbox refuses it.</returns>
     /// <exception cref="ArgumentNullException">Any argument is null.</exception>
-    public static int Run(TextWriter diagnostics, IReadOnlyList<string> rest, SandboxPolicy sandbox)
+    public static int Run(TextWriter diagnostics, IReadOnlyList<string> rest, CliHost host)
     {
         ArgumentNullException.ThrowIfNull(diagnostics);
         ArgumentNullException.ThrowIfNull(rest);
-        ArgumentNullException.ThrowIfNull(sandbox);
+        ArgumentNullException.ThrowIfNull(host);
+
+        SandboxPolicy sandbox = host.Sandbox;
 
         if (rest.Count == 0 || !string.Equals(rest[0], CliGrammar.ListSubcommand, StringComparison.Ordinal))
         {
@@ -95,12 +104,12 @@ public static class FontsCommand
         // each option on its own, so a command line carrying both is told about both. The surfacing
         // is SandboxRefusal's, shared with `convert`: §16's "one per refused option" is one rule
         // and belongs in one place.
-        if (SandboxRefusal.For(sandbox, commandLine) is { Count: > 0 } denials)
+        if (SandboxRefusal.For(sandbox, commandLine, host) is { Count: > 0 } denials)
         {
             return SandboxRefusal.Refuse(diagnostics, denials);
         }
 
-        string[] directories =
+        string[] flagged =
         [
             .. commandLine.Options
                 .Where(static option => string.Equals(
@@ -110,6 +119,15 @@ public static class FontsCommand
                 .Select(static option => option.Value)
                 .OfType<string>(),
         ];
+
+        // FS-10 §7's precedence for this row, spelled by FS-06 §1 step 1 itself: "--fonts-dir
+        // (CLI) or RENDLIO_FONTS_DIR (env; CLI flag wins)". Resolved the same way `convert`
+        // resolves it (ConvertOptionsReader.TryReadDirectories) — the flag's list replaces the
+        // variable's rather than extending it — because this table's whole job is to say what a
+        // conversion would scan.
+        IReadOnlyList<string> directories = flagged.Length > 0
+            ? flagged
+            : CliEnvironment.PathList(CliEnvironment.Value(host, CliEnvironment.FontsDirVariable));
 
         var options = new FontResolverOptions
         {

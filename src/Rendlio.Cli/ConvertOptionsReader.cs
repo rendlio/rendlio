@@ -2,9 +2,40 @@ using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Rendlio.Engine;
 using Rendlio.NumberFormats;
+using Rendlio.Ooxml;
 using Rendlio.Report;
 
 namespace Rendlio.Cli;
+
+/// <summary>
+/// The FS-10 §7 environment layer for the three rows that have one: the values a command line's
+/// flags are then applied over.
+/// </summary>
+/// <remarks>
+/// The rows FS-10 §7 names that are <em>not</em> here are the ones another module already resolves,
+/// and each is absent for a stated reason rather than by omission: the FS-12 §5 limit rows —
+/// <c>RENDLIO_TIMEOUT</c>, <c>RENDLIO_MAX_MEMORY</c> and every <c>RENDLIO_MAX_*</c> — belong to the
+/// registry that enforces them (<see cref="ResourceLimits"/>); <c>RENDLIO_SANDBOX</c> is read once
+/// at process start by <see cref="SandboxPolicy"/> and arrives on <see cref="CliHost.Sandbox"/>, so
+/// re-reading it here is precisely what FS-12 §16's "once" forbids; and <c>NO_COLOR</c> is presentation,
+/// which FS-10 §7.1 class 3 keeps out of the options altogether — it is read by
+/// <see cref="CliVerbosity"/>, whose whole subject is how a run narrates itself.
+/// </remarks>
+/// <param name="Culture">
+/// <c>RENDLIO_CULTURE</c> over FS-10 §2's <c>en-US</c>, already checked against FS-02 §15.4.
+/// </param>
+/// <param name="Recalculate">
+/// <c>RENDLIO_RECALCULATE</c> over FS-11 §3.8's <c>off</c>, already checked against §3.8's two
+/// tokens.
+/// </param>
+/// <param name="FontsDirs">
+/// <c>RENDLIO_FONTS_DIR</c> split into FS-06 §1 step 1's directories, in the order the host wrote
+/// them; empty when the variable is not set.
+/// </param>
+internal sealed record EnvironmentOptions(
+    string Culture,
+    RecalcMode Recalculate,
+    IReadOnlyList<string> FontsDirs);
 
 /// <summary>
 /// Turns a parsed <c>convert</c> command line into the run's effective FS-10 §2 options, refusing
@@ -41,6 +72,25 @@ namespace Rendlio.Cli;
 /// carried into the options here rather than read. That is also what makes the §7.1 echo's
 /// <c>referenceDate</c> a date rather than a null for a run that never named one: §7.1 calls a null
 /// in a completed conversion's report a defect, because that run certainly used a reference date.
+/// </para>
+/// <para>
+/// <b>Three of the rows have a middle layer.</b> FS-10 §7's precedence is "flag &gt; env &gt;
+/// default", which is three passes and not two: <see cref="TryReadEnvironment"/> resolves
+/// <c>RENDLIO_CULTURE</c>, <c>RENDLIO_FONTS_DIR</c> and <c>RENDLIO_RECALCULATE</c> over the FS-10
+/// §2 defaults, and the argv pass then overrides whatever it produced. The other two variables §7
+/// gives a §2 row — <c>RENDLIO_TIMEOUT</c> and <c>RENDLIO_MAX_MEMORY</c> — are resolved by
+/// <see cref="ConvertCommand"/> against the FS-12 §5 registry that owns them, with the same three
+/// layers in the same order and one implementation of them.
+/// </para>
+/// <para>
+/// <b>The environment pass runs first, and a variable set wrong is refused even when a flag would
+/// have overridden it.</b> Both halves of that are the shipped FS-12 §5 behaviour rather than a
+/// choice made here: <see cref="ResourceLimits.FromEnvironment(Func{string, string?})"/> throws on
+/// an unreadable <c>RENDLIO_TIMEOUT</c> before <c>WithTimeoutFlag</c> is applied over it. The
+/// reason generalises — §7 is the run's <em>environment</em> and §2 its <em>invocation</em>, so a
+/// variable the host set wrong is wrong for every invocation, and silently ignoring it on the runs
+/// that happen to pass the flag would leave it biting only on the runs that do not. It is also
+/// <see cref="TryReadRow"/>'s own rule for a repeated option, applied one layer up.
 /// </para>
 /// <para>
 /// <b>An option passed twice is validated twice.</b> FS-10 OPEN-5 has not settled what a repeated
@@ -133,13 +183,20 @@ public static class ConvertOptionsReader
 
         options = null;
 
+        // FS-10 §7's middle layer, over §2's defaults and under the flags below.
+        if (!TryReadEnvironment(host, out EnvironmentOptions? environment, out error))
+        {
+            return false;
+        }
+
         OutputFormat format = OutputFormat.Pdf;
         PageSelection pages = PageSelection.All;
         IReadOnlyList<string>? sheets = null;
         int dpi = ConvertOptions.DefaultDpi;
         string pngPattern = ConvertOptions.DefaultPngPattern;
-        string culture = ConvertOptions.DefaultCulture;
-        RecalcMode recalculate = RecalcMode.Off;
+        string culture = environment.Culture;
+        IReadOnlyList<string> fontsDirs = environment.FontsDirs;
+        RecalcMode recalculate = environment.Recalculate;
         DateOnly referenceDate = host.Today;
 
         if (!TryReadRow(commandLine, FormatOption, ReadFormat, ref format, out error)
@@ -148,7 +205,7 @@ public static class ConvertOptionsReader
             || !TryReadRow(commandLine, DpiOption, ReadDpi, ref dpi, out error)
             || !TryReadRow(commandLine, PngPatternOption, ReadPngPattern, ref pngPattern, out error)
             || !TryReadRow(commandLine, CultureOption, ReadCulture, ref culture, out error)
-            || !TryReadDirectories(commandLine, out IReadOnlyList<string>? fontsDirs, out error)
+            || !TryReadDirectories(commandLine, ref fontsDirs, out error)
             || !TryReadRow(commandLine, RecalculateOption, ReadRecalculate, ref recalculate, out error)
             || !TryReadRow(commandLine, ReferenceDateOption, ReadReferenceDate, ref referenceDate, out error))
         {
@@ -161,7 +218,7 @@ public static class ConvertOptionsReader
             return false;
         }
 
-        if (FramedReportRefusal(commandLine) is UsageError framed)
+        if (FramedReportRefusal(commandLine, host) is UsageError framed)
         {
             error = framed;
             return false;
@@ -202,6 +259,66 @@ public static class ConvertOptionsReader
         };
 
         error = null;
+        return true;
+    }
+
+    /// <summary>
+    /// Resolves FS-10 §7's environment layer over the FS-10 §2 defaults.
+    /// </summary>
+    /// <param name="host">What the run reads from outside its arguments.</param>
+    /// <param name="resolved">The three rows' values after the environment, when every one is admissible.</param>
+    /// <param name="refusal">The first variable whose value its row does not admit, otherwise.</param>
+    /// <returns>Whether every variable that is set carries a value its FS-10 §2 row admits.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="host"/> is null.</exception>
+    /// <remarks>
+    /// <para>
+    /// <b>The same readers the flags go through</b>, which is the whole reason this lives beside
+    /// them: FS-10 §7's precedence makes a variable and a flag two routes to <em>one</em> effective
+    /// value, and a variable validated by a second implementation would be two answers to whether a
+    /// value is accepted. <c>RENDLIO_CULTURE=de-CH</c> is admissible exactly when
+    /// <c>--culture de-CH</c> is.
+    /// </para>
+    /// <para>
+    /// <b>Read in FS-10 §7's own order</b>, so which variable is named when a host has set two of
+    /// them wrong is the section's order rather than an accident of this method — the rule
+    /// <see cref="TryRead"/> follows for §2's table.
+    /// </para>
+    /// <para>
+    /// <b>Refused without the usage block.</b> The refusal is a <see cref="UsageError"/> carrying no
+    /// <see cref="UsageError.OptionsFor"/>: nothing the user typed is misspelled, so twenty option
+    /// rows would bury the one line that matters, and the message already carries FS-10 §4's
+    /// "exactly what and the remedy" — the variable, its value and what its row accepts. It is the
+    /// shape <see cref="DiagnoseCommand"/> already refuses an unreadable FS-12 §5 override with, and
+    /// the wording is <see cref="LimitOverrideException.Unparseable(string, string)"/>'s so that "a variable is set
+    /// wrong" reads the same however it was reached.
+    /// </para>
+    /// </remarks>
+    internal static bool TryReadEnvironment(
+        CliHost host,
+        [NotNullWhen(true)] out EnvironmentOptions? resolved,
+        [NotNullWhen(false)] out UsageError? refusal)
+    {
+        ArgumentNullException.ThrowIfNull(host);
+
+        resolved = null;
+
+        string culture = ConvertOptions.DefaultCulture;
+        RecalcMode recalculate = RecalcMode.Off;
+
+        // A path-list has nothing this front can refuse — FS-06 §1 step 1 admits a directory that
+        // is not there, and CliEnvironment.PathList drops the one entry that names nothing — so it
+        // is read rather than validated, where the two rows below go through their flags' readers.
+        IReadOnlyList<string> fontsDirs =
+            CliEnvironment.PathList(CliEnvironment.Value(host, CliEnvironment.FontsDirVariable));
+
+        if (!TryReadVariable(host, CliEnvironment.CultureVariable, ReadCulture, ref culture, out refusal)
+            || !TryReadVariable(host, CliEnvironment.RecalculateVariable, ReadRecalculate, ref recalculate, out refusal))
+        {
+            return false;
+        }
+
+        resolved = new EnvironmentOptions(culture, recalculate, fontsDirs);
+        refusal = null;
         return true;
     }
 
@@ -376,6 +493,39 @@ public static class ConvertOptionsReader
     }
 
     /// <summary>
+    /// Reads one FS-10 §7 variable through its flag's own reader, leaving the value at its FS-10 §2
+    /// default when the variable is unset or empty.
+    /// </summary>
+    /// <remarks>
+    /// The <see cref="TryReadRow{T}"/> of the environment layer, and deliberately its shape: one
+    /// value rather than every occurrence, because a process has one environment block and a name
+    /// in it has one value, so FS-10 OPEN-5's question about a repeated row cannot arise.
+    /// </remarks>
+    private static bool TryReadVariable<T>(
+        CliHost host,
+        string variable,
+        ValueReader<T> read,
+        ref T value,
+        [NotNullWhen(false)] out UsageError? refusal)
+    {
+        if (CliEnvironment.Value(host, variable) is not string typed)
+        {
+            refusal = null;
+            return true;
+        }
+
+        if (!read(typed, out T parsed, out string? why))
+        {
+            refusal = new UsageError($"{variable} is set to '{typed}', which is not accepted: {why}");
+            return false;
+        }
+
+        value = parsed;
+        refusal = null;
+        return true;
+    }
+
+    /// <summary>
     /// FS-10 §2's one repeatable row: every <c>--fonts-dir</c>, in the order it was typed.
     /// </summary>
     /// <remarks>
@@ -384,6 +534,15 @@ public static class ConvertOptionsReader
     /// it is given them and the first hit wins — so unlike every other row here the occurrences are
     /// kept rather than collapsed, and FS-10 OPEN-5 does not reach it: §2 marks this row repeatable
     /// outright.
+    /// </para>
+    /// <para>
+    /// <b>A command line that names a directory replaces the variable's list rather than extending
+    /// it.</b> FS-06 §1 step 1 spells the precedence for this row itself — "<c>--fonts-dir</c> (CLI)
+    /// or <c>RENDLIO_FONTS_DIR</c> (env; CLI flag wins)" — and "wins" is what FS-10 §7's
+    /// "flag &gt; env &gt; default" means for every other row: the flag's value <em>is</em> the
+    /// effective value. Appending would make this the one row where a host could not override the
+    /// environment at all, only add to it, and the order that decides which font wins would then
+    /// depend on a variable the command line cannot see.
     /// </para>
     /// <para>
     /// <b>A directory that is not there is accepted, and that is FS-06's ruling rather than a gap.</b>
@@ -402,7 +561,7 @@ public static class ConvertOptionsReader
     /// </remarks>
     private static bool TryReadDirectories(
         ParsedCommandLine commandLine,
-        [NotNullWhen(true)] out IReadOnlyList<string>? directories,
+        ref IReadOnlyList<string> directories,
         [NotNullWhen(false)] out UsageError? error)
     {
         List<string> found = [];
@@ -411,7 +570,6 @@ public static class ConvertOptionsReader
         {
             if (typed.Length == 0)
             {
-                directories = null;
                 error = new UsageError(
                     $"option '{FontsDirOption}' needs a directory path, not an empty value",
                     CliGrammar.Convert);
@@ -421,7 +579,11 @@ public static class ConvertOptionsReader
             found.Add(typed);
         }
 
-        directories = found;
+        if (found.Count > 0)
+        {
+            directories = found;
+        }
+
         error = null;
         return true;
     }
@@ -710,9 +872,9 @@ public static class ConvertOptionsReader
     /// direction — FS-10 §9 admits widening a surface and not narrowing one.
     /// </para>
     /// </remarks>
-    private static UsageError? FramedReportRefusal(ParsedCommandLine commandLine)
+    private static UsageError? FramedReportRefusal(ParsedCommandLine commandLine, CliHost host)
     {
-        if (!CliVerbosity.From(commandLine).LogJson
+        if (!CliVerbosity.From(commandLine, host).LogJson
             || !Values(commandLine, CliGrammar.ReportOption).Any(static destination =>
                 string.Equals(destination, CliGrammar.StreamToken, StringComparison.Ordinal)))
         {

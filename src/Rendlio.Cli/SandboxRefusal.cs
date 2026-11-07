@@ -26,6 +26,23 @@ namespace Rendlio.Cli;
 /// a security boundary on an argument order. FS-10 OPEN-5 has not settled what a repeated row
 /// means, and this is the branch that is fail-closed under every candidate ruling.
 /// </para>
+/// <para>
+/// <b>The environment rows are checked here too, and they have to be.</b> The FS-12 §16 deny-list
+/// carries <c>RENDLIO_FONTS_DIR</c> and <c>RENDLIO_RECALCULATE</c> beside the flags, and
+/// <see cref="SandboxPolicy"/>'s own remarks say why: "a host can reach a font directory without
+/// passing an option — <c>RENDLIO_FONTS_DIR</c> is read from the environment (FS-06 §1 step 1) —
+/// and §12.4 admits no route to a non-bundled font under the sandbox". Until FS-10 §7's precedence
+/// landed, those two rows were unreachable and a check for them would have been asserting a refusal
+/// for a value nothing read; now that the variables reach
+/// <see cref="ConvertOptionsReader.TryReadEnvironment"/> they are a live route into the capability
+/// §16 takes away, so they are refused on the same terms as their flags. A host that set the
+/// variable <em>and</em> passed the flag is told about both: they are two deny-list rows, and
+/// fixing one leaves the other.
+/// </para>
+/// <para>
+/// The environment is read before argv, which is <see cref="ConvertOptionsReader"/>'s order and for
+/// its reason — §7 is the run's environment where §2 is its invocation.
+/// </para>
 /// </remarks>
 internal static class SandboxRefusal
 {
@@ -43,19 +60,55 @@ internal static class SandboxRefusal
         + "it from the command line, or run outside sandbox mode.";
 
     /// <summary>
-    /// Every FS-12 §16 refusal a parsed command line earns, in the order the options were typed.
+    /// The environment variables FS-12 §16's deny-list names, in FS-10 §7's order.
+    /// </summary>
+    /// <remarks>
+    /// Named here rather than filtered out of <see cref="SandboxPolicy.DenyList"/>, because a row
+    /// of that table is a string and nothing about it says whether it is a flag or a variable —
+    /// and a rule that took every row without a leading dash would silently start reading a name
+    /// FS-10 §7 does not give this binary the moment §16 gained one.
+    /// <c>Rendlio.Cli.Tests</c> holds this list against the deny-list from the side that can see
+    /// both, so a §16 row added for a variable fails a test rather than going unchecked.
+    /// </remarks>
+    internal static IReadOnlyList<string> DeniedVariables { get; } =
+    [
+        CliEnvironment.FontsDirVariable,
+        CliEnvironment.RecalculateVariable,
+    ];
+
+    /// <summary>
+    /// Every FS-12 §16 refusal a run earns: the environment first, then the options as typed.
     /// </summary>
     /// <param name="sandbox">The run's policy. Outside the sandbox nothing is refused.</param>
     /// <param name="commandLine">The parse, whose option rows carry their FS-10 §2 spellings.</param>
+    /// <param name="host">What the run reads from outside its arguments.</param>
     /// <returns>The W8112 messages, one per refused option row; empty when none is refused.</returns>
-    /// <exception cref="ArgumentNullException">Either argument is null.</exception>
-    internal static IReadOnlyList<string> For(SandboxPolicy sandbox, ParsedCommandLine commandLine)
+    /// <exception cref="ArgumentNullException">Any argument is null.</exception>
+    internal static IReadOnlyList<string> For(
+        SandboxPolicy sandbox,
+        ParsedCommandLine commandLine,
+        CliHost host)
     {
         ArgumentNullException.ThrowIfNull(sandbox);
         ArgumentNullException.ThrowIfNull(commandLine);
+        ArgumentNullException.ThrowIfNull(host);
 
         List<string> refused = [];
         HashSet<string> reported = new(StringComparer.Ordinal);
+
+        foreach (string variable in DeniedVariables)
+        {
+            // An unset — or, per FS-12 §5's carve-out, an empty — variable has asked for nothing,
+            // so there is nothing to refuse. The value is passed on because one of the two rows is
+            // value-scoped: RENDLIO_RECALCULATE=off is the mode this build runs in anyway and §16.3
+            // denies only strict-v1.
+            if (CliEnvironment.Value(host, variable) is string value
+                && sandbox.Validate(variable, value) is { } denied
+                && reported.Add(variable))
+            {
+                refused.Add(denied.Format(SecurityWarnings.Messages));
+            }
+        }
 
         foreach (ParsedOption occurrence in commandLine.Options)
         {

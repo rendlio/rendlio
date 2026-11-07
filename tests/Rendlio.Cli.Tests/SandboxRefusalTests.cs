@@ -21,7 +21,10 @@ public sealed class SandboxRefusalTests
         // The branch every ordinary conversion takes. It is exercised implicitly by every other
         // test in this assembly — which is exactly why it is worth one direct row: a `For` that
         // returned a refusal here would red the whole suite at once and diagnose none of it.
-        SandboxRefusal.For(SandboxPolicy.Off, Parse("--fonts-dir", "fonts", "--use-system-fonts"))
+        SandboxRefusal.For(
+                SandboxPolicy.Off,
+                Parse("--fonts-dir", "fonts", "--use-system-fonts"),
+                CliRun.Host)
             .ShouldBeEmpty();
     }
 
@@ -30,7 +33,7 @@ public sealed class SandboxRefusalTests
     {
         // §16 hardens a run rather than stopping it, so the sweep has to be a deny-list and not an
         // allow-list. `--culture` is this front's own row and is on neither.
-        SandboxRefusal.For(SandboxPolicy.On, Parse(CliGrammar.CultureOption, "de-DE"))
+        SandboxRefusal.For(SandboxPolicy.On, Parse(CliGrammar.CultureOption, "de-DE"), CliRun.Host)
             .ShouldBeEmpty();
     }
 
@@ -56,9 +59,12 @@ public sealed class SandboxRefusalTests
     {
         using var diagnostics = new StringWriter();
 
-        Should.Throw<ArgumentNullException>(static () => SandboxRefusal.For(null!, Parse()));
         Should.Throw<ArgumentNullException>(
-            static () => SandboxRefusal.For(SandboxPolicy.On, null!));
+            static () => SandboxRefusal.For(null!, Parse(), CliRun.Host));
+        Should.Throw<ArgumentNullException>(
+            static () => SandboxRefusal.For(SandboxPolicy.On, null!, CliRun.Host));
+        Should.Throw<ArgumentNullException>(
+            static () => SandboxRefusal.For(SandboxPolicy.On, Parse(), null!));
         Should.Throw<ArgumentNullException>(() => SandboxRefusal.Refuse(null!, ["W8112: x"]));
         Should.Throw<ArgumentNullException>(() => SandboxRefusal.Refuse(diagnostics, null!));
     }

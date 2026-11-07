@@ -538,11 +538,12 @@ public sealed partial class ConvertDeterminismLimitsTests
     [Fact]
     public void The_presentation_flags_are_read_as_typed()
     {
-        var none = CliVerbosity.From(Parse(["in.xlsx", "-o", "out.pdf"]));
+        var none = CliVerbosity.From(Parse(["in.xlsx", "-o", "out.pdf"]), CliRun.Host);
         none.ShouldBe(CliVerbosity.Default);
 
-        var both = CliVerbosity.From(Parse(
-            ["in.xlsx", "-o", "out.pdf", CliGrammar.QuietOption, CliGrammar.VerboseOption]));
+        var both = CliVerbosity.From(
+            Parse(["in.xlsx", "-o", "out.pdf", CliGrammar.QuietOption, CliGrammar.VerboseOption]),
+            CliRun.Host);
 
         // Recorded, not resolved. FS-10 §2 gives the two flags one row and states no rule for a
         // command line carrying both, and the stderr semantics that would need one are FS-10 §6's,
