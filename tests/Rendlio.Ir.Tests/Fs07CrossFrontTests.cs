@@ -135,6 +135,12 @@ public sealed class Fs07CrossFrontTests
     /// <summary>FS-10 §2's <c>--format</c> values, which §7 maps onto the §1 profile enum.</summary>
     private static readonly string[] FormatValues = ["pdf", "pdfa", "png"];
 
+    /// <summary>
+    /// The <c>PdfProfile</c> members FS-07 §1 declares, longest first so that a scan for the
+    /// nearest one cannot stop on a prefix of a longer name.
+    /// </summary>
+    private static readonly string[] ProfileNames = ["PdfA2b", "Pdf17"];
+
     /// <summary>The cap set FS-08 §3.1 admits and <c>Rendlio.Ir</c> ships, in declaration order.</summary>
     private static readonly string[] Caps = ["Butt", "Round", "Square"];
 
@@ -282,6 +288,46 @@ public sealed class Fs07CrossFrontTests
         Assert.Contains("PdfProfile.Pdf17", section, StringComparison.Ordinal);
         Assert.Contains("PdfProfile.PdfA2b", section, StringComparison.Ordinal);
         Assert.Contains("public enum PdfProfile { Pdf17, PdfA2b }", Section(Fs07, "## 1."), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_shipped_profile_selector_states_the_mapping_FS10_and_section_7_publish()
+    {
+        // RE-762. The sibling above holds FS-07 §7's mapping to FS-10 §2's row; this holds the
+        // third statement of it, the one a consumer actually reads. `PdfProfile`'s summary is
+        // where `--pdf-profile` survived RE-661's retirement for months precisely because no
+        // census read it: the FS guard pins docs/FS, and the retired-flag sweep is a negative —
+        // it proves a dead spelling is absent, never that what replaced it is true. Inverting
+        // this summary's mapping leaves the whole suite green, so the replacement text is held
+        // by nothing until here.
+        string summary = Plain(ProfileSelectorSummary());
+
+        foreach (string value in FormatValues)
+        {
+            Assert.Contains($"`{value}`", summary, StringComparison.Ordinal);
+        }
+
+        // The pairing, not the prose: each value's profile is the next profile named after it, so
+        // the two clauses may be reordered or reworded but not crossed.
+        Assert.Equal("Pdf17", ProfileAfter(summary, "`pdf`"));
+        Assert.Equal("PdfA2b", ProfileAfter(summary, "`pdfa`"));
+
+        // `png` reaches no profile at all — FS-07 §7's third clause, and the reason this enum has
+        // two members and the format table three rows.
+        Assert.Null(ProfileAfter(summary, "`png`"));
+
+        // And which value is the default, read off FS-10 rather than restated. Kept separate from
+        // the pairing above: a summary that crossed the mapping but kept "default" on the right
+        // value would otherwise be carried by the pairing assertion, and vice versa.
+        string formatRow = Single(
+            LinesOf(Section(Fs10, "## 2.")).Where(line => line.TrimStart().StartsWith("| `--format`", StringComparison.Ordinal)),
+            "FS-10 §2 `--format` row");
+
+        string published = Single(
+            FormatValues.Where(value => formatRow.Contains($"`{value}` (default)", StringComparison.Ordinal)),
+            "FS-10 §2's default `--format` value");
+
+        Assert.Contains("default", Between(summary, $"`{published}`", ProfileAfter(summary, $"`{published}`")!), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -825,6 +871,54 @@ public sealed class Fs07CrossFrontTests
     private static string TitleRow() => Single(
         Lines(Fs07).Where(line => line.TrimStart().StartsWith("| Title |", StringComparison.Ordinal)),
         "FS-07 §9 Title row");
+
+    /// <summary>
+    /// The <c>PdfProfile</c> summary, bounded like <see cref="TitleRemarks"/>: from the
+    /// <c>&lt;summary&gt;</c> that opens the enum's doc comment to the <c>&lt;/summary&gt;</c>
+    /// that closes it. Bounded rather than read whole because <c>PdfDocMeta</c>'s own remarks,
+    /// further down the same file, name the format values too.
+    /// </summary>
+    private static string ProfileSelectorSummary()
+    {
+        string[] lines = LinesOf(RepoText(PdfEmitter));
+        int start = Array.FindIndex(lines, line => line.Contains("The conformance profile one emission targets", StringComparison.Ordinal));
+        Assert.True(start >= 0, $"{PdfEmitter} has no PdfProfile summary.");
+
+        int end = Array.FindIndex(lines, start, line => line.TrimStart().StartsWith("/// </summary>", StringComparison.Ordinal));
+        Assert.True(end > start, $"{PdfEmitter}'s PdfProfile summary is never closed.");
+
+        return string.Join('\n', lines[start..end]);
+    }
+
+    /// <summary>
+    /// The first <c>PdfProfile</c> member named after <paramref name="value"/> in
+    /// <paramref name="summary"/>, or <see langword="null"/> when none is — which is the answer
+    /// for the value that selects the rasteriser instead.
+    /// </summary>
+    private static string? ProfileAfter(string summary, string value)
+    {
+        int at = summary.IndexOf(value, StringComparison.Ordinal);
+        Assert.True(at >= 0, $"{PdfEmitter}'s PdfProfile summary does not name {value}.");
+
+        return ProfileNames
+            .Select(name => (Name: name, At: summary.IndexOf(name, at, StringComparison.Ordinal)))
+            .Where(hit => hit.At >= 0)
+            .OrderBy(hit => hit.At)
+            .Select(hit => hit.Name)
+            .FirstOrDefault();
+    }
+
+    /// <summary>The text between the first <paramref name="from"/> and the <paramref name="to"/> that follows it.</summary>
+    private static string Between(string text, string from, string to)
+    {
+        int start = text.IndexOf(from, StringComparison.Ordinal);
+        Assert.True(start >= 0, $"the summary does not name {from}.");
+
+        int end = text.IndexOf(to, start, StringComparison.Ordinal);
+        Assert.True(end > start, $"the summary does not name {to} after {from}.");
+
+        return text[start..end];
+    }
 
     /// <summary>
     /// The <c>PdfDocMeta</c> remarks paragraph about <see cref="string"/> <c>Title</c>: from the
