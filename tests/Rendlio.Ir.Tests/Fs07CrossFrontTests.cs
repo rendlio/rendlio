@@ -37,6 +37,15 @@ public sealed class Fs07CrossFrontTests
     private const string ZOrderStandard = "IR/zorder-standard/expected.ir.json";
 
     /// <summary>
+    /// The shipped seam whose XML doc comments state two of FS-07's rules to a consumer's
+    /// IntelliSense: <c>PdfProfile</c>'s selector and <c>PdfDocMeta.Title</c>'s null contract.
+    /// </summary>
+    private const string PdfEmitter = "src/Rendlio.Render.Pdf/IPdfEmitter.cs";
+
+    /// <summary>The directory a shipped doc comment lives in — everything the package compiles.</summary>
+    private const string ShippedSource = "src";
+
+    /// <summary>
     /// The decision record FS-07 §2's review checkpoint and its OPEN-1 row both send a reader to,
     /// by the identifier "an ADR-001 addendum".
     /// </summary>
@@ -66,6 +75,16 @@ public sealed class Fs07CrossFrontTests
 
     /// <summary>A tracked item id as FS-07 cites one.</summary>
     private static readonly Regex FiledId = new(@"RE-[0-9]{3,}");
+
+    /// <summary>
+    /// FS-10 §2's condition for omitting the Title, taken off its own row rather than restated:
+    /// <c>Omitted when the input is stdin and no `--title` is given</c>, up to the semicolon that
+    /// hands the rest of the row to FS-07 OPEN-4.
+    /// </summary>
+    private static readonly Regex StdinClause = new(@"Omitted when[^;.|]*");
+
+    /// <summary>A path segment under a project's build output, which the source census skips.</summary>
+    private static readonly Regex BuildOutput = new(@"/(bin|obj)/");
 
     /// <summary>
     /// The flag names RE-661 retired from FS-07 that are still retired. They stay in the text — a
@@ -162,6 +181,50 @@ public sealed class Fs07CrossFrontTests
     }
 
     [Fact]
+    public void A_retired_flag_does_not_reappear_in_the_shipped_source_either()
+    {
+        // RE-762. The theory above keeps a retired spelling out of the FS; this keeps it out of
+        // the thing a user actually reads. `--pdf-profile` was retired from FS-07 §7 by
+        // RE-661 — "has never existed on any FS-10 surface" — and was still sitting in
+        // `PdfProfile`'s XML doc comment in src/Rendlio.Render.Pdf/IPdfEmitter.cs, telling
+        // IntelliSense that a flag FS-10 §2 does not publish selects the profile, and citing
+        // FS-10 §2 for it. No FS census could see it: the guard pinned docs/FS and a doc comment
+        // ships from src/. The profile is selected by `--format`, which is what the line says now.
+        (string Path, int Number, string Line)[] hits =
+        [
+            .. ShippedSourceLines()
+                .Where(hit => RetiredFlags.Any(flag => RetiredSpelling(flag).IsMatch(hit.Line))),
+        ];
+
+        Assert.True(
+            hits.Length == 0,
+            "shipped source names a flag FS-07 retired: "
+            + string.Join("; ", hits.Select(hit => $"{hit.Path}:{hit.Number} {hit.Line.Trim()}")));
+    }
+
+    [Fact]
+    public void The_shipped_source_sweep_reads_the_file_the_retired_flag_was_hiding_in()
+    {
+        // Firing control for the sweep above, which passes trivially if it walks nothing. Two
+        // halves, because two different mistakes make it vacuous: `--format` is a published flag
+        // named in shipped source, so a walk that finds none has stopped reading files at all;
+        // and it is named in IPdfEmitter.cs itself, so a walk that misses that path has stopped
+        // covering the project the defect was found in while still looking healthy.
+        (string Path, int Number, string Line)[] hits =
+        [
+            .. ShippedSourceLines().Where(hit => hit.Line.Contains("--format", StringComparison.Ordinal)),
+        ];
+
+        Assert.NotEmpty(hits);
+        Assert.Contains(hits, hit => hit.Path == PdfEmitter);
+
+        // And the matcher is a matcher: it finds a flag that is there, so a zero above is an
+        // absence rather than a regex that has quietly stopped matching anything.
+        Assert.Contains(hits, hit => RetiredSpelling("--format").IsMatch(hit.Line));
+        Assert.False(RetiredSpelling("--form").IsMatch("--format"), "the spelling matcher matches a prefix.");
+    }
+
+    [Fact]
     public void The_retirement_marker_is_not_a_predicate_every_line_satisfies()
     {
         // The firing control for the theory above. `--dpi` and `--png-pattern` are named in §10 as
@@ -220,10 +283,75 @@ public sealed class Fs07CrossFrontTests
         Assert.Contains("Rendlio Sheets <semver>", section, StringComparison.Ordinal);
         Assert.DoesNotContain("`Rendlio <semver>`", section, StringComparison.Ordinal);
 
-        string titleRow = Single(
-            Lines(Fs07).Where(line => line.TrimStart().StartsWith("| Title |", StringComparison.Ordinal)),
-            "FS-07 §9 Title row");
+        string titleRow = TitleRow();
         Assert.DoesNotContain("--title", titleRow, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_Title_rule_is_one_rule_on_the_three_surfaces_that_state_it()
+    {
+        // RE-762. The rule is written three times — §9's row, FS-10 §2's row for the flag that
+        // feeds it, and the `PdfDocMeta.Title` remarks a consumer reads in IntelliSense — and the
+        // three did not say the same thing. §9's row read "omitted when the input is stdin" flat,
+        // which discards a Title a piped run explicitly asked for; FS-10 §2 qualifies it with
+        // "and no `--title` is given"; the shipped remark had already resolved the ambiguity the
+        // narrow way, on its own authority, citing no FS-10 anchor. The discriminating case is
+        // the one all three now have to admit: stdin *with* a Title emits it.
+        //
+        // The cross-check is the point. Asserting three literals would pass on three documents
+        // that had each been edited separately — so FS-10's clause is lifted out of FS-10 and
+        // required to be in the shipped remark verbatim, which is the direction the drift ran.
+        string flagRow = Single(
+            LinesOf(Section(Fs10, "## 2.")).Where(line => line.TrimStart().StartsWith("| `--title`", StringComparison.Ordinal)),
+            "FS-10 §2 `--title` row");
+
+        string clause = Single(
+            [.. StdinClause.Matches(flagRow).Select(match => match.Value)],
+            "FS-10 §2's stdin clause for `--title`");
+
+        Assert.Contains("no `--title` is given", clause, StringComparison.Ordinal);
+        Assert.Contains(clause, Plain(TitleRemarks()), StringComparison.OrdinalIgnoreCase);
+
+        // §9's row may not name the flag (the test above), so it states the same condition off
+        // the IR: the stdin case is the null case, not an override that outranks a Title.
+        string titleRow = TitleRow();
+        Assert.Contains("in order", titleRow, StringComparison.Ordinal);
+        Assert.Contains("the **null** case only", titleRow, StringComparison.Ordinal);
+        Assert.Contains("FS-10 §2", titleRow, StringComparison.Ordinal);
+
+        // And the remark points back at the FS-07 row it is downstream of, so a reader who finds
+        // it in IntelliSense can reach the contract rather than infer one from a comment.
+        Assert.Contains("FS-07 §9", TitleRemarks(), StringComparison.Ordinal);
+        Assert.Contains("FS-07 OPEN-4", TitleRemarks(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_collision_that_rule_exposed_on_FS10_is_resolved_in_the_row_it_changes()
+    {
+        // FS-10 OPEN-8 asked how a piped run and a file run of the same bytes could both be
+        // byte-identical and carry §9's stem. They cannot; the fixture that wanted it gives both
+        // runs a Title instead. A resolution recorded only in the decision row is how the fixture
+        // still gets written to the superseded reading, so the `CLI/stdin-stdout` row has to
+        // carry the choice — and the row is struck rather than deleted, on FS-06 OPEN-13's and
+        // FS-08 OPEN-1's precedent, because a deleted row takes its evidence with it.
+        string open8 = Single(
+            Lines(Fs10).Where(line => line.TrimStart().StartsWith("| ~~OPEN-8~~", StringComparison.Ordinal)),
+            "FS-10 OPEN-8 row");
+        Assert.Contains("**RESOLVED**", open8, StringComparison.Ordinal);
+
+        string fixtureRow = Single(
+            Lines(Fs10).Where(line => line.TrimStart().StartsWith("| CLI/stdin-stdout |", StringComparison.Ordinal)),
+            "FS-10 `CLI/stdin-stdout` fixture row");
+        Assert.Contains("--title", fixtureRow, StringComparison.Ordinal);
+        Assert.Contains("OPEN-8", fixtureRow, StringComparison.Ordinal);
+
+        // The half it deliberately did not answer stays open on this front, and stays this
+        // front's: a resolution that had quietly closed OPEN-4 too would have answered another
+        // module's row from outside it, which is what OPEN-8's rejected second candidate was.
+        Match open4 = OpenRows()["OPEN-4"];
+        Assert.Contains("Open", open4.Groups["state"].Value, StringComparison.Ordinal);
+        Assert.Contains("stdin", open4.Groups["decision"].Value, StringComparison.Ordinal);
+        Assert.Contains("This front", open4.Groups["owner"].Value, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -610,6 +738,71 @@ public sealed class Fs07CrossFrontTests
         Assert.Contains("FontResolver.GetFace(int irFontId)", section, StringComparison.Ordinal);
         Assert.Contains("FS-07 §11", section, StringComparison.Ordinal);
         Assert.DoesNotContain("injected delegate", section, StringComparison.Ordinal);
+    }
+
+    /// <summary>FS-07 §9's Title row, which the module's own rule against naming a flag applies to.</summary>
+    private static string TitleRow() => Single(
+        Lines(Fs07).Where(line => line.TrimStart().StartsWith("| Title |", StringComparison.Ordinal)),
+        "FS-07 §9 Title row");
+
+    /// <summary>
+    /// The <c>PdfDocMeta</c> remarks paragraph about <see cref="string"/> <c>Title</c>: from the
+    /// sentence that opens it to the <c>&lt;/para&gt;</c> that closes it. Bounded rather than
+    /// read whole, so an assertion cannot be satisfied by a sentence elsewhere in the file.
+    /// </summary>
+    private static string TitleRemarks()
+    {
+        string[] lines = LinesOf(RepoText(PdfEmitter));
+        int start = Array.FindIndex(lines, line => line.Contains("is the resolved title", StringComparison.Ordinal));
+        Assert.True(start >= 0, $"{PdfEmitter} has no PdfDocMeta.Title remarks paragraph.");
+
+        int end = Array.FindIndex(lines, start, line => line.TrimStart().StartsWith("/// </para>", StringComparison.Ordinal));
+        Assert.True(end > start, $"{PdfEmitter}'s Title remarks paragraph is never closed.");
+
+        return string.Join('\n', lines[start..end]);
+    }
+
+    /// <summary>
+    /// An XML doc comment as the Markdown it restates: <c>&lt;c&gt;</c> becomes a backtick and the
+    /// comment marker and its wrapping become single spaces, so a clause lifted out of the FS can
+    /// be looked for in it without either document having to spell the other's markup.
+    /// </summary>
+    private static string Plain(string xmlDoc) => string.Join(
+        ' ',
+        xmlDoc
+            .Replace("<c>", "`", StringComparison.Ordinal)
+            .Replace("</c>", "`", StringComparison.Ordinal)
+            .Replace("///", " ", StringComparison.Ordinal)
+            .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+    /// <summary>
+    /// One retired flag as it would reappear: the exact spelling, not a prefix of a longer flag.
+    /// </summary>
+    private static Regex RetiredSpelling(string flag) => new(Regex.Escape(flag) + "(?![a-z0-9-])");
+
+    /// <summary>
+    /// Every line of every C# file the package compiles, with where it came from. Build output is
+    /// skipped: <c>obj/</c> holds generated sources that are present only after a build, and a
+    /// census whose result depends on whether the tree is warm is not a census.
+    /// </summary>
+    private static IEnumerable<(string Path, int Number, string Line)> ShippedSourceLines()
+    {
+        string root = Repo(ShippedSource);
+
+        foreach (string absolute in Directory
+            .EnumerateFiles(root, "*.cs", SearchOption.AllDirectories)
+            .Where(path => !BuildOutput.IsMatch(path.Replace(Path.DirectorySeparatorChar, '/')))
+            .OrderBy(path => path, StringComparer.Ordinal))
+        {
+            string relative = ShippedSource + '/'
+                + Path.GetRelativePath(root, absolute).Replace(Path.DirectorySeparatorChar, '/');
+
+            int number = 0;
+            foreach (string line in File.ReadLines(absolute))
+            {
+                yield return (relative, ++number, line);
+            }
+        }
     }
 
     private static Dictionary<string, Match> OpenRows() =>
