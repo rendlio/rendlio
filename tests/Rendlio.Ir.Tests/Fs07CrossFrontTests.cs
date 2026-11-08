@@ -43,7 +43,7 @@ public sealed class Fs07CrossFrontTests
     private const string PdfEmitter = "src/Rendlio.Render.Pdf/IPdfEmitter.cs";
 
     /// <summary>
-    /// The other shipped seam that states this rule: the engine option record whose <c>Title</c>
+    /// A second shipped seam that states this rule: the engine option record whose <c>Title</c>
     /// remarks say what the request does <em>not</em> answer, and which cites the two open rows
     /// the answer is split across.
     /// </summary>
@@ -140,6 +140,13 @@ public sealed class Fs07CrossFrontTests
 
     /// <summary>The join set FS-08 §3.1 admits and <c>Rendlio.Ir</c> ships, in declaration order.</summary>
     private static readonly string[] Joins = ["Miter", "Round", "Bevel"];
+
+    /// <summary>
+    /// Every shipped seam this file bounds a Title-rule assertion to. FS-07's record of what this
+    /// reconciliation touched has to name each of them: a surface that moves with the rule and is
+    /// not on that record is a surface the next contributor to edit it moves alone.
+    /// </summary>
+    private static readonly string[] TitleSeams = [PdfEmitter, EngineOptions];
 
     /// <summary>The two emitter projects FS-07 §11 keeps free of a <c>Rendlio.Text</c> reference.</summary>
     private static readonly string[] EmitterProjects =
@@ -295,15 +302,16 @@ public sealed class Fs07CrossFrontTests
     }
 
     [Fact]
-    public void The_Title_rule_is_one_rule_on_the_three_surfaces_that_state_it()
+    public void The_Title_rule_is_one_rule_on_the_two_FS_rows_and_the_emitter_seam()
     {
-        // RE-762. The rule is written three times — §9's row, FS-10 §2's row for the flag that
-        // feeds it, and the `PdfDocMeta.Title` remarks a consumer reads in IntelliSense — and the
-        // three did not say the same thing. §9's row read "omitted when the input is stdin" flat,
-        // which discards a Title a piped run explicitly asked for; FS-10 §2 qualifies it with
-        // "and no `--title` is given"; the shipped remark had already resolved the ambiguity the
-        // narrow way, on its own authority, citing no FS-10 anchor. The discriminating case is
-        // the one all three now have to admit: stdin *with* a Title emits it.
+        // RE-762. Three of the surfaces that state the rule are cross-checked here — §9's row,
+        // FS-10 §2's row for the flag that feeds it, and the `PdfDocMeta.Title` remarks a consumer
+        // reads in IntelliSense — and they did not say the same thing. §9's row read "omitted when
+        // the input is stdin" flat, which discards a Title a piped run explicitly asked for;
+        // FS-10 §2 qualifies it with "and no `--title` is given"; the shipped remark had already
+        // resolved the ambiguity the narrow way, on its own authority, citing no FS-10 anchor. The
+        // discriminating case is the one all three cross-checked here now have to admit: stdin
+        // *with* a Title emits it.
         //
         // The cross-check is the point. Asserting three literals would pass on three documents
         // that had each been edited separately — so FS-10's clause is lifted out of FS-10 and
@@ -391,6 +399,40 @@ public sealed class Fs07CrossFrontTests
                 Lines(Fs10).Where(line => line.TrimStart().StartsWith("| ~~OPEN-8~~", StringComparison.Ordinal)),
                 "FS-10 OPEN-8 row"),
             StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_record_of_what_this_reconciliation_touched_names_every_seam_it_moved()
+    {
+        // RE-762. The "Filed to other fronts" row is not prose — it is this module's durable
+        // record of which surfaces state one rule, and it is what the next contributor to edit any one
+        // of them reads to learn about the others. It enumerated three, and the same item then
+        // edited a fourth without coming back to it: the register of a touch list, under-counting
+        // the touch list, inside the one item whose whole subject is that rule not drifting.
+        //
+        // So the pairing is pinned rather than the wording. Every seam this file bounds a Title
+        // assertion to has to be named in that row, and a fifth surface cannot be asserted here
+        // without a constant to bound its paragraph — which reds this until the row names it
+        // too. That closes the class; asserting today's four would only close this instance.
+        string row = Single(
+            LinesOf(Section(Fs07, "### Filed to other fronts"))
+                .Where(line => line.StartsWith("| RE-762 |", StringComparison.Ordinal)),
+            "FS-07's RE-762 row");
+
+        foreach (string seam in TitleSeams)
+        {
+            Assert.Contains(seam, row, StringComparison.Ordinal);
+        }
+
+        // And no count beside them, because the count is what went stale and not the list. Even a
+        // corrected "four" is a claim the next surface falsifies, and one is already in reach:
+        // `CanonicalOptions.TitleKey` states the echo half of the same rule and needed no edit,
+        // so it is not on the list above and would not make the row wrong — a cardinal would.
+        // `Cardinals` is the vocabulary FS-07 spells one in; digits do not read as English here.
+        foreach (string cardinal in Cardinals)
+        {
+            Assert.DoesNotContain($"{cardinal} surfaces", row, StringComparison.OrdinalIgnoreCase);
+        }
     }
 
     [Fact]
