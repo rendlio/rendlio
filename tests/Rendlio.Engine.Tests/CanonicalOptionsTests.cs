@@ -186,6 +186,12 @@ public sealed class CanonicalOptionsTests
 
         form.ShouldContain("effective value (precedence flag > env > default, defaults included)", Case.Sensitive);
         form.ShouldContain("carries the **request**", Case.Sensitive);
+
+        // The citation only — deliberately, and not by omission. Whether that row is open or
+        // struck is FS-10's state and is pinned once, in the assembly that reads the FS tables:
+        // Fs07CrossFrontTests.The_collision_that_rule_exposed_on_FS10_is_resolved_in_the_row_it_changes
+        // matches `| ~~OPEN-8~~` and `**RESOLVED**` directly. What this row owes is that §7.1
+        // still sends a reader to the row for the reasoning, which the struck row keeps verbatim.
         form.ShouldContain("OPEN-8", Case.Sensitive);
 
         Text(CanonicalOptions.From(new ConvertOptions(), ResourceLimits.Defaults), CanonicalOptions.TitleKey)

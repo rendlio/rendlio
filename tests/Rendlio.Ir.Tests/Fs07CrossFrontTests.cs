@@ -42,6 +42,13 @@ public sealed class Fs07CrossFrontTests
     /// </summary>
     private const string PdfEmitter = "src/Rendlio.Render.Pdf/IPdfEmitter.cs";
 
+    /// <summary>
+    /// The other shipped seam that states this rule: the engine option record whose <c>Title</c>
+    /// remarks say what the request does <em>not</em> answer, and which cites the two open rows
+    /// the answer is split across.
+    /// </summary>
+    private const string EngineOptions = "src/Rendlio.Engine/ConvertOptions.cs";
+
     /// <summary>The directory a shipped doc comment lives in — everything the package compiles.</summary>
     private const string ShippedSource = "src";
 
@@ -356,6 +363,34 @@ public sealed class Fs07CrossFrontTests
         Assert.Contains("Open", open4.Groups["state"].Value, StringComparison.Ordinal);
         Assert.Contains("stdin", open4.Groups["decision"].Value, StringComparison.Ordinal);
         Assert.Contains("This front", open4.Groups["owner"].Value, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_engine_seam_names_which_of_the_two_rows_is_still_open()
+    {
+        // `ConvertOptions.Title` is the fourth surface of this rule and the only one that makes a
+        // claim about an open row's *state*: it says which row still carries the unanswered half.
+        // That is the claim which goes stale the moment a row moves, and it did — the remark read
+        // "FS-10 OPEN-8 carries what the two documents leave unsettled" while the branch next door
+        // was striking OPEN-8. The retired-flag sweep cannot see it: that matches flag spellings,
+        // and a stale claim about a struck row contains no flag.
+        //
+        // So the pairing is pinned, not the prose. The remark has to name the open row and the FS
+        // has to agree it is open; it has to call the other one resolved and the FS has to agree it
+        // is struck. Neither half is satisfiable alone, and either row changing state reds this —
+        // which is the point, because the next edit to either is where the drift would restart.
+        string remarks = Plain(TitleRequestRemarks());
+
+        Assert.Contains("Still unsettled is FS-07 OPEN-4", remarks, StringComparison.Ordinal);
+        Assert.Contains("Open", OpenRows()["OPEN-4"].Groups["state"].Value, StringComparison.Ordinal);
+
+        Assert.Contains("was FS-10 OPEN-8, and it is resolved", remarks, StringComparison.Ordinal);
+        Assert.Contains(
+            "**RESOLVED**",
+            Single(
+                Lines(Fs10).Where(line => line.TrimStart().StartsWith("| ~~OPEN-8~~", StringComparison.Ordinal)),
+                "FS-10 OPEN-8 row"),
+            StringComparison.Ordinal);
     }
 
     [Fact]
@@ -762,6 +797,24 @@ public sealed class Fs07CrossFrontTests
 
         int end = Array.FindIndex(lines, start, line => line.TrimStart().StartsWith("/// </para>", StringComparison.Ordinal));
         Assert.True(end > start, $"{PdfEmitter}'s Title remarks paragraph is never closed.");
+
+        return string.Join('\n', lines[start..end]);
+    }
+
+    /// <summary>
+    /// The <c>ConvertOptions.Title</c> remarks paragraph that says what the request does not
+    /// answer, bounded like <see cref="TitleRemarks"/>. Bounding matters more here: the paragraph
+    /// before it names FS-07 §9 and FS-10 §7.1 too, so a whole-file read would let the paragraph
+    /// this test is about be deleted outright without the assertions noticing.
+    /// </summary>
+    private static string TitleRequestRemarks()
+    {
+        string[] lines = LinesOf(RepoText(EngineOptions));
+        int start = Array.FindIndex(lines, line => line.Contains("resolves FS-07 §9's field", StringComparison.Ordinal));
+        Assert.True(start >= 0, $"{EngineOptions} has no ConvertOptions.Title resolution paragraph.");
+
+        int end = Array.FindIndex(lines, start, line => line.TrimStart().StartsWith("/// </para>", StringComparison.Ordinal));
+        Assert.True(end > start, $"{EngineOptions}'s Title resolution paragraph is never closed.");
 
         return string.Join('\n', lines[start..end]);
     }
