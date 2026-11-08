@@ -319,8 +319,12 @@ public sealed class Fs07CrossFrontTests
         Assert.Contains("the **null** case only", titleRow, StringComparison.Ordinal);
         Assert.Contains("FS-10 §2", titleRow, StringComparison.Ordinal);
 
-        // And the remark points back at the FS-07 row it is downstream of, so a reader who finds
-        // it in IntelliSense can reach the contract rather than infer one from a comment.
+        // And the remark cites both rows it is downstream of, so a reader who meets it in
+        // IntelliSense can reach the contract instead of taking a comment's word for it. Both
+        // anchors, separately: the clause check above passes on a remark that quotes FS-10
+        // correctly and attributes it to nobody, which is what the comment did before RE-762 —
+        // it had resolved an ambiguity on its own authority and named no row for the reading.
+        Assert.Contains("FS-10 §2", TitleRemarks(), StringComparison.Ordinal);
         Assert.Contains("FS-07 §9", TitleRemarks(), StringComparison.Ordinal);
         Assert.Contains("FS-07 OPEN-4", TitleRemarks(), StringComparison.Ordinal);
     }
