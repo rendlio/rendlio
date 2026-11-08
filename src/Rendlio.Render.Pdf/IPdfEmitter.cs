@@ -4,7 +4,9 @@ namespace Rendlio.Render.Pdf;
 
 /// <summary>
 /// The conformance profile one emission targets (FS-07 §7), selected by the CLI
-/// <c>--pdf-profile</c> flag (FS-10 §2).
+/// <c>--format</c> flag (FS-10 §2): <c>pdf</c> — the default — gives <see cref="Pdf17"/> and
+/// <c>pdfa</c> gives <see cref="PdfA2b"/>. <c>png</c> selects the FS-07 §10 rasteriser instead
+/// and reaches no profile at all.
 /// </summary>
 public enum PdfProfile
 {
@@ -32,9 +34,13 @@ public enum PdfProfile
 /// <para>
 /// <see cref="Title"/> is the resolved title, not the IR's. <c>IrMeta.Title</c> is
 /// <see langword="null"/> when the title is "the filename stem" (FS-08 §3); this one is
-/// <see langword="null"/> only when FS-07 §9 says to omit Title altogether — stdin input with no
-/// <c>--title</c>. The two nulls mean different things, so the resolution happens above the
-/// emitter and the result arrives here.
+/// <see langword="null"/> only when FS-07 §9 says to omit Title altogether, which is its third
+/// rule and its third rule only — a stdin input whose IR carries no Title. A piped run that
+/// <em>was</em> given one emits it exactly as a file-based run does: FS-10 §2's <c>--title</c>
+/// row states the same condition from the CLI's side ("omitted when the input is stdin and no
+/// <c>--title</c> is given"), and FS-07 OPEN-4 owns only what a stdin run that asked for nothing
+/// should get. The two nulls mean different things, so the resolution happens above the emitter
+/// and the result arrives here.
 /// </para>
 /// </remarks>
 /// <param name="Title">Document title, or <see langword="null"/> to omit it entirely (FS-07 §9).</param>
