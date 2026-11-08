@@ -205,22 +205,22 @@ public sealed class Fs07CrossFrontTests
     [Fact]
     public void The_shipped_source_sweep_reads_the_file_the_retired_flag_was_hiding_in()
     {
-        // Firing control for the sweep above, which passes trivially if it walks nothing. Two
-        // halves, because two different mistakes make it vacuous: `--format` is a published flag
-        // named in shipped source, so a walk that finds none has stopped reading files at all;
-        // and it is named in IPdfEmitter.cs itself, so a walk that misses that path has stopped
-        // covering the project the defect was found in while still looking healthy.
-        (string Path, int Number, string Line)[] hits =
+        // Firing control for the sweep above, which passes trivially if it walks nothing. Three
+        // halves, because three different mistakes make it vacuous, and they are kept apart so
+        // that a legitimate rewording cannot red the control: the walk has to reach the file the
+        // phantom was in — asserted on the path alone, whatever that file goes on to say — it has
+        // to be reading content and not yielding empty lines, and the matcher has to match.
+        Assert.Contains(ShippedSourceLines(), hit => hit.Path == PdfEmitter);
+
+        (string Path, int Number, string Line)[] flags =
         [
-            .. ShippedSourceLines().Where(hit => hit.Line.Contains("--format", StringComparison.Ordinal)),
+            .. ShippedSourceLines().Where(hit => RetiredSpelling("--format").IsMatch(hit.Line)),
         ];
 
-        Assert.NotEmpty(hits);
-        Assert.Contains(hits, hit => hit.Path == PdfEmitter);
+        Assert.NotEmpty(flags);
 
-        // And the matcher is a matcher: it finds a flag that is there, so a zero above is an
-        // absence rather than a regex that has quietly stopped matching anything.
-        Assert.Contains(hits, hit => RetiredSpelling("--format").IsMatch(hit.Line));
+        // And it is a spelling and not a prefix: under a bare `Contains`, retiring one flag would
+        // silently retire every longer flag that starts with it.
         Assert.False(RetiredSpelling("--form").IsMatch("--format"), "the spelling matcher matches a prefix.");
     }
 
