@@ -134,8 +134,12 @@ public sealed record ConvertOptions
     /// </para>
     /// <para>
     /// So the emitter resolves FS-07 §9's field from this value <em>and</em> the input's name, and
-    /// this record answers only the first half. FS-10 OPEN-8 carries what the two documents leave
-    /// unsettled.
+    /// this record answers only the first of that row's three ordered rules. The collision that
+    /// pairing raised on this contract — §7.1 admitting every row's effective value against
+    /// class 1 excluding the input — was FS-10 OPEN-8, and it is resolved (RE-762): the echo
+    /// carries the request, and the fixture that wanted a piped run and a file run byte-identical
+    /// gives both an explicit Title. Still unsettled is FS-07 OPEN-4, what a stdin run that asked
+    /// for no Title at all should get; FS-07 §9's third rule omits the field meanwhile.
     /// </para>
     /// </remarks>
     public string? Title { get; init; }
