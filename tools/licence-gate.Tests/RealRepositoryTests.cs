@@ -674,6 +674,70 @@ public sealed class RealRepositoryTests
             + "— otherwise it is scoped by nothing but prose");
     }
 
+    /// <summary>
+    /// The rest of PdfSharp's forced closure: the two non-<c>Microsoft.Extensions.*</c> ids ADR-001
+    /// §A.7 closing note item 3 added rows for. They are the half of the ruling
+    /// <see cref="SharedPdfSharpTransitives"/> does not reach — <c>restriction: none</c> with no
+    /// <c>projects</c> list, matching <c>PDFsharp</c> itself, so neither the restriction assertion
+    /// nor the directory one has anything to say about them.
+    /// </summary>
+    private static readonly string[] ForcedPdfSharpSystemTransitives =
+    [
+        "System.Diagnostics.DiagnosticSource",
+        "System.Security.Cryptography.Pkcs",
+    ];
+
+    [Fact]
+    public void Every_System_transitive_PdfSharp_forces_is_pinned_with_a_policy_row()
+    {
+        // These two rows are the whole of definition-of-done step 3, and they are the only part of
+        // §A.7 that a single edit can undo in silence. DEP003 fires on a PINNED id with no row and
+        // DEP010 on a row that matches no pin, so pin and row hold each other up — but they fall
+        // together: with the System.Security.Cryptography.Pkcs pin AND its row removed, measured
+        // rather than reasoned about, `check --require-nuspec` reports `clean — 132 packages across
+        // 52 projects … 0 errors` and this suite is 205/205. Nothing in the tree references PdfSharp
+        // yet, so no graph misses the package; the red arrives on the emitter child's first restore,
+        // as DEP003 in a repo whose diff contains nothing to explain it — which is the exact
+        // blocked-arc state this item exists to have cleared.
+        //
+        // Asserted from both sides for the same reason its Microsoft.Extensions.* siblings are: the
+        // pin is what makes the row obligatory, and the row is what makes the reference landable.
+        // Neither the restriction nor the `projects` list is pinned here — `none` matching PDFsharp,
+        // SkiaSharp and HarfBuzzSharp is deliberate (§A.7 closing note item 3), and a later
+        // tightening to projects-only naming the engine six would be a legitimate one to allow.
+        DependencyPolicy policy = LoadPolicy();
+
+        ForcedPdfSharpSystemTransitives.ShouldNotBeEmpty();
+
+        var pinned = new HashSet<string>(
+            XDocument
+                .Load(Path.Combine(RepoRoot.Path, Message.PinsRelativePath))
+                .Descendants()
+                .Where(element =>
+                    string.Equals(element.Name.LocalName, "PackageVersion", StringComparison.Ordinal))
+                .Select(element => element.Attribute("Include")?.Value ?? string.Empty),
+            StringComparer.Ordinal);
+
+        pinned.ShouldNotBeEmpty("the root pins file declares no PackageVersion, so this asserts nothing");
+
+        string[] unheld =
+        [
+            .. ForcedPdfSharpSystemTransitives
+                .Select(id => (Id: id, Pinned: pinned.Contains(id), Row: policy.Find(id)))
+                .Where(held => !held.Pinned || held.Row is null)
+                .Select(held => $"{held.Id} -> pinned={held.Pinned}, policy row={held.Row is not null}")
+                .Order(StringComparer.Ordinal),
+        ];
+
+        unheld.ShouldBeEmpty(
+            "PdfSharp 6.2.0 declares System.Security.Cryptography.Pkcs in all three of its nuspec "
+            + "dependency groups and System.Diagnostics.DiagnosticSource arrives one level down under "
+            + "Microsoft.Extensions.Logging.Abstractions on net8.0, so each needs a "
+            + "Directory.Packages.props pin AND a spec/dependency-policy.json row before the FS-07 "
+            + "emitter can take the reference — ADR-001 §A.7 landed both ahead of that consumer, and "
+            + "dropping a pin and its row together is clean to the gate and red on the emitter branch");
+    }
+
     [Fact]
     public void The_licence_services_domain_project_resolves_no_Functions_host_package()
     {
