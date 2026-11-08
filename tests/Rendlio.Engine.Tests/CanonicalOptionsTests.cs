@@ -176,8 +176,8 @@ public sealed class CanonicalOptionsTests
         // row the input file name's stem as its default, and class 1 keeps the input out of the
         // form, so what enters is the request. The code has behaved that way since the row
         // landed; what was missing was the sentence — and a rule that only the code states is one
-        // the next implementer reads off the preamble instead and "corrects", at the cost of
-        // putting a path fragment into every FS-07 §8.2 document ID.
+        // the next reader takes off the preamble instead and "corrects", at the cost of putting a
+        // path fragment into every FS-07 §8.2 document ID.
         //
         // Both halves are asserted because either alone is satisfiable by the defect: the
         // preamble without the qualification is the contradiction OPEN-8 raised, and the
