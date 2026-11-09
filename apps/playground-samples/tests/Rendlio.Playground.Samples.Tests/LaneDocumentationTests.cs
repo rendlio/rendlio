@@ -341,6 +341,19 @@ public sealed partial class LaneDocumentationTests
             $"the README puts the ladder at {ladder.Groups["seconds"].Value} s and "
             + "LocalAssetServer's remarks put it at something else. They are one measurement, and "
             + "the remarks are where the README sends a reader for the detail.");
+
+        // The ladder is only HALF the rewind, and the missing half is what round 1 of the review
+        // caught: a row instant is one further delay out again, and that one is teardown rather
+        // than the stack. Offering the ladder as the whole rewind points the next probe up to a
+        // minute wide of the moment — the same class of error as the reading this round replaced,
+        // committed by the document that replaced it. So the second delay is held too.
+        readme.ShouldContain(
+            "has to rewind both delays",
+            Case.Sensitive,
+            "the README offers the ladder as the whole rewind again. A row instant is later than "
+            + "the abort by a teardown lag measured at 1.1 s to about 51 s, so a reader who "
+            + "rewinds only the ladder lands short by up to a minute.");
+        readme.ShouldContain("teardown lag", Case.Sensitive);
     }
 
     [Fact]
@@ -379,16 +392,22 @@ public sealed partial class LaneDocumentationTests
 
     /// <summary>
     /// How long the README says the retransmission ladder takes, as a bolded number in front of the
-    /// clause that says what it is a delay ON.
+    /// clause naming the two events it is the delay BETWEEN.
     /// </summary>
     /// <returns>The matcher, with the seconds in <c>seconds</c>.</returns>
     /// <remarks>
     /// Anchored on that clause rather than on the number alone: the same figure appears in the
     /// section as a millisecond range too, and a matcher that took the first number it saw would be
     /// pinning the evidence instead of the conclusion drawn from it.
+    /// <para>The clause names <b>loss to abort</b> and not "the instant that caused it", which is a
+    /// correction rather than a rewording. A row instant is one delay further out again — teardown,
+    /// measured at 1.1 s to about 51 s — so a document that offered this figure as the whole rewind
+    /// would send a reader to the wrong moment by up to a minute, which is the specific failure this
+    /// section exists to stop. The anchor moves with the meaning so the two cannot drift apart.
+    /// </para>
     /// </remarks>
     [GeneratedRegex(
-        @"\*\*(?<seconds>[0-9]+\.[0-9]+)\*\* seconds later than the one that caused it",
+        @"\*\*(?<seconds>[0-9]+\.[0-9]+)\*\* seconds after the loss that caused it",
         RegexOptions.CultureInvariant)]
     private static partial Regex StatedLadder();
 
