@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Globalization;
 using System.Text;
 
 namespace Rendlio.Render.Pdf;
@@ -110,11 +111,11 @@ internal sealed class IccProfileHeader
     /// </summary>
     internal string VersionText =>
         string.Concat(
-            ((RawVersion >> 24) & 0xFF).ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ((RawVersion >> 24) & 0xFF).ToString(CultureInfo.InvariantCulture),
             ".",
-            ((RawVersion >> 20) & 0x0F).ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ((RawVersion >> 20) & 0x0F).ToString(CultureInfo.InvariantCulture),
             ".",
-            ((RawVersion >> 16) & 0x0F).ToString(System.Globalization.CultureInfo.InvariantCulture));
+            ((RawVersion >> 16) & 0x0F).ToString(CultureInfo.InvariantCulture));
 
     /// <summary>
     /// The <c>/N</c> entry of the <c>/DestOutputProfile</c> stream dictionary: the number of

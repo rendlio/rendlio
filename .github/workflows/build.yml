@@ -8,8 +8,9 @@
 #      the run actually covered the suite, since a crashed test host reads as green (step 3b).
 #   4. Feature-registry check: spec/features.yaml is valid and Features.g.cs has no drift.
 #   5. CLI spec snapshot check: the CLI surface cannot change without a deliberate spec update.
-#   6. Dependency licence-policy gate: no dependency outside MIT/Apache-2.0/BSD/OFL, and the
-#      two documented FS-00 §5 exceptions hold (FS-12 §15.6).
+#   6. Dependency licence-policy gate: no dependency outside MIT/Apache-2.0/BSD/OFL (plus CC0-1.0
+#      for public-domain dedications, ADR-016), and the two documented FS-00 §5 exceptions hold
+#      (FS-12 §15.6).
 #   7. CycloneDX SBOM, uploaded as an artifact on every build (FS-12 §15.3).
 #
 # This workflow needs NO secrets and NO cloud access. Keep it that way: anything that
@@ -82,7 +83,9 @@ jobs:
       #
       #   * check      — every package in every packages.lock.json (direct AND transitive) plus
       #                  every Directory.Packages.props pin has a licence recorded in
-      #                  spec/dependency-policy.json; the licence is MIT/Apache-2.0/BSD/OFL;
+      #                  spec/dependency-policy.json; the licence is MIT/Apache-2.0/BSD/OFL, or
+      #                  CC0-1.0 for a public-domain dedication (ADR-016 — no NuGet package has
+      #                  ever claimed it, only a vendored file);
       #                  no banned id (iText*, HyperFormula*, *GPL*); PdfPig appears only in
       #                  tests/Rendlio.Harness; veraPDF and CycloneDX appear nowhere as NuGet
       #                  dependencies. --require-nuspec additionally re-reads each restored
