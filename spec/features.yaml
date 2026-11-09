@@ -204,7 +204,7 @@ features:
   - { id: F-PDF-images,         area: PDF, title: "image XObjects (DCT passthrough / Flate)",             milestone: M1S, fs: FS-07 }
   - { id: F-PDF-ir-emit,        area: PDF, title: "canonical IR emission (--emit-ir)",                    milestone: M1,  fs: FS-08, fixtures: [IR/roundtrip-minimal, IR/zorder-standard, PARSE/cli-deterministic] }
   - { id: F-PDF-metadata,       area: PDF, title: "DocInfo + XMP metadata rules",                         milestone: M1,  fs: FS-07 }
-  - { id: F-PDF-outputintent,   area: PDF, title: "embedded ICC sRGB OutputIntent",                       milestone: M1,  fs: FS-07 }
+  - { id: F-PDF-outputintent,   area: PDF, title: "embedded ICC sRGB OutputIntent",                       milestone: M1,  fs: FS-07, fixtures: [PDF/a2b-verapdf] }
   - { id: F-PDF-size-budget,    area: PDF, title: "50 MB output warning",                                 milestone: M1,  fs: FS-07 }
   - { id: F-PDF-tounicode,      area: PDF, title: "ToUnicode CMaps for text extraction",                  milestone: M1,  fs: FS-07 }
 

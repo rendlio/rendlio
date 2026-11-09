@@ -44,7 +44,7 @@ Three inputs, all already in the repo:
 | `spec/dependency-policy.json` | the policy: allowed licences, banned licences, banned ids, CI-only tools, vendored non-NuGet components, and one recorded licence attestation per package |
 | the local NuGet cache (`$NUGET_PACKAGES` or `~/.nuget/packages`) | each restored package's own nuspec, for the licence cross-check |
 | each `vendoredAssets` entry's provenance manifest | one row per vendored file: its SPDX licence, upstream coordinates and SHA-256 (§9) |
-| every `*.ttf` / `*.otf` / `*.ttc` under `src/` | the inverse check — a vendored binary no entry declares (§9) |
+| every `*.icc` / `*.icm` / `*.ttf` / `*.otf` / `*.ttc` under `src/` | the inverse check — a vendored binary no entry declares (§9) |
 
 Pins are policed as well as resolved packages — for the banned-id check, the missing-entry check
 **and the licence checks** — because central package management makes the pin the point where a
@@ -159,7 +159,7 @@ usage:
 | DEP012 | The restored package declares no licence at all — no SPDX expression, no licence file, no `licenseUrl`. It cannot satisfy FS-00 §5 under any attestation. |
 | DEP013 | `--require-nuspec` and the package is not in the local cache, so nothing was cross-checked. |
 | DEP014 | A path a `vendoredAssets` entry declares is not in the tree. Paths are compared ordinally against a directory listing, never with `File.Exists`, so a difference of **case** counts — that drift passes on Windows and reds the case-sensitive runner (§9). |
-| DEP015 | A `*.ttf` / `*.otf` / `*.ttc` under `src/` that no `vendoredAssets` entry declares. An undeclared vendored binary ships without its licence, its evidence or the ADR that recorded it (`docs/DEVELOPMENT.md` §5). |
+| DEP015 | A `*.icc` / `*.icm` / `*.ttf` / `*.otf` / `*.ttc` under `src/` that no `vendoredAssets` entry declares. An undeclared vendored binary ships without its licence, its evidence or the ADR that recorded it (`docs/DEVELOPMENT.md` §5). The message renders the list from `VendoredAssetScanner.VendorableExtensions`, so it names whatever the sweep currently covers. |
 | DEP016 | The policy and the manifest do not describe the same files, in either direction: a declared path with no manifest row, or a manifest row no entry declares. Either way the gate and the SBOM would be describing different sets. |
 
 ## 6. The two FS-00 §5 exceptions, as executed assertions
@@ -221,8 +221,11 @@ a prefix pattern would ban it.
   structural `src/**` floor `not-in-src` gave for free; and that every `projects` entry in the
   policy names a directory with a committed `packages.lock.json` — a `projects` path matching
   nothing is never *outside* the list, so DEP008 cannot see it, and the row silently scopes its
-  package to nothing at all; that every vendorable binary in the tree is declared, each family with
-  its own OFL text; and that every `vendoredAssets` entry's `manifest` and cited `docs/adr/`
+  package to nothing at all; that every vendorable binary in the tree is declared, that every entry
+  declares exactly one licence text and that the OFL families each declare their own OFL 1.1 text;
+  that the whole `allowedLicences` list is what FS-00 §5 says it is and that the reciprocal
+  creative-commons family is banned — `CC0-1.0` was added for one component (ADR-016), and an
+  allow-list is only worth asserting whole; and that every `vendoredAssets` entry's `manifest` and cited `docs/adr/`
   document actually exist — `evidence` is an opaque attestation to the gate, so a pointer at a
   deleted ADR is the FS-00 §5 licence check reduced back to a reviewer's memory.
 
@@ -243,7 +246,7 @@ dependency, as a test dependency, and CycloneDX as a tool dependency; a CI-only 
 entry; and seven on the vendored section — a licence outside the allow list, a licence in a banned
 family, a component relicensed in its own manifest, a declared file that is not in the tree, a file
 in the tree its manifest does not record, a manifest row the policy does not declare, and an
-undeclared font binary under `src/`.
+undeclared vendorable binary under `src/`.
 
 The vendored scenarios take the real policy's first entry, and **synthesise one when the policy
 declares none**, the way `Entry()` synthesises a package. A matrix whose scenarios quietly drop out
@@ -296,9 +299,13 @@ Four rules, and the fourth is what keeps the other three alive:
 3. **Policy and manifest describe the same files** (DEP014, DEP016). A declared path must be in the
    tree; a declared path must have a row; a row must be declared. Without the last two the gate and
    the SBOM could describe different sets and neither would say so.
-4. **Every `*.ttf` / `*.otf` / `*.ttc` under `src/` is declared by some entry** (DEP015). A section
-   nobody is forced to update stops describing the tree in one commit; this is what makes vendoring
-   a font without declaring it a red build.
+4. **Every `*.icc` / `*.icm` / `*.ttf` / `*.otf` / `*.ttc` under `src/` is declared by some
+   entry** (DEP015). A section nobody is forced to update stops describing the tree in one commit;
+   this is what makes vendoring a font — or a colour profile — without declaring it a red build.
+   The extension list is `VendoredAssetScanner.VendorableExtensions` and widening it is a
+   deliberate edit: ADR-016 is the worked instance, where FS-07 §7 row 3's bundled sRGB profile
+   could otherwise have shipped under `src/` with no entry, no licence, no evidence and no ADR
+   while this gate printed exactly what it prints for a clean tree.
 
 Three boundaries, stated because each is a deliberate choice rather than an omission:
 

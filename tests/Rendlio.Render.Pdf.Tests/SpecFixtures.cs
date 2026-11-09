@@ -35,6 +35,30 @@ internal static class SpecFixtures
     /// <summary>Its golden content stream — the operator text of the one page.</summary>
     internal const string ClipNestingGolden = ClipNesting + "/expected.content.txt";
 
+    /// <summary>
+    /// The <c>PDF/a2b-verapdf</c> fixture — FS-07's §7 rows 1–10 row, opened here by the row 3
+    /// child and completed by its named siblings. Its README states which rows are asserted today.
+    /// </summary>
+    internal const string A2bVeraPdf = "PDF/a2b-verapdf";
+
+    /// <summary>Its hand-authored display list (REG004's <c>input.ir.json</c> slot).</summary>
+    internal const string A2bVeraPdfInput = A2bVeraPdf + "/input.ir.json";
+
+    /// <summary>The golden <c>/OutputIntent</c> dictionary — FS-07 §7 row 3's one array element.</summary>
+    internal const string A2bVeraPdfOutputIntentGolden = A2bVeraPdf + "/expected.outputintent.txt";
+
+    /// <summary>The golden <c>/DestOutputProfile</c> stream dictionary — its <c>/N</c>, <c>/Alternate</c>, filter and length.</summary>
+    internal const string A2bVeraPdfDestOutputProfileGolden = A2bVeraPdf + "/expected.destoutputprofile.txt";
+
+    /// <summary>The vendored profile as committed, so the embedded copy can be checked against the tree's.</summary>
+    internal const string BundledIccProfilePath = "src/Rendlio.Render.Pdf/Assets/Icc/sRGB-v2-magic.icc";
+
+    /// <summary>Its provenance manifest, as committed.</summary>
+    internal const string BundledIccManifestPath = "src/Rendlio.Render.Pdf/Assets/manifest.json";
+
+    /// <summary>The ADR that records the licence check and the retrieval (FS-00 §5).</summary>
+    internal const string BundledIccAdrPath = "docs/adr/016-bundled-srgb-icc-profile.md";
+
     private static readonly string RepositoryRoot = LocateRepositoryRoot();
 
     private static readonly string FixturesRoot = Path.Combine(RepositoryRoot, "spec", "fixtures");
@@ -56,6 +80,12 @@ internal static class SpecFixtures
     /// <returns>The file text.</returns>
     internal static string ReadRepositoryText(string relativePath) =>
         File.ReadAllText(ResolveRepositoryPath(relativePath));
+
+    /// <summary>Reads a repository file exactly as committed.</summary>
+    /// <param name="relativePath">Path under the repository root, forward-slashed.</param>
+    /// <returns>The file bytes.</returns>
+    internal static byte[] ReadRepositoryBytes(string relativePath) =>
+        File.ReadAllBytes(ResolveRepositoryPath(relativePath));
 
     /// <summary>The <c>IR/zorder-standard</c> document, read through the canonical reader.</summary>
     /// <returns>The parsed document.</returns>

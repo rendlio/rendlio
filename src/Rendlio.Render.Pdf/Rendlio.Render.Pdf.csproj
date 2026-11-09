@@ -37,6 +37,47 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- FS-07 §7 row 3's bundled sRGB profile and the CC0 1.0 text that licenses it. Provenance,
+         hashes and the licence verification are Assets/manifest.json and
+         docs/adr/016-bundled-srgb-icc-profile.md; the directory's own rules are Assets/README.md.
+
+         Embedded rather than copied beside the assembly, for the reason FS-06 §2's faces are
+         (ADR-011): FS-07 §5 makes every colour operand device-independent *by* this profile, and a
+         bundled asset that a deployment could edit, or that a single-file publish could lose, would
+         make that promise conditional on the packaging. URS-SEC-02 forbids fetching it at run time
+         and nothing fetches it at build time either — the retrieval happened once, by hand, and the
+         ADR records how to re-derive both hashes.
+
+         LogicalName is stated rather than left to the SDK's default of
+         $(RootNamespace).<dotted path>. The default is identical to these strings today, which is
+         exactly the problem — renaming Assets/Icc/ would silently rename the runtime contract that
+         Assets/manifest.json's `resource` column, BundledIccProfile's three constants and
+         BundledIccProfileTests all spell out. Same trap, same treatment, as the bundled-fonts
+         project's own asset block — which is deliberately NOT named here by its project file:
+         Fs07CrossFrontTests asserts that no emitter project file contains that name as plain
+         text, because a prose mention and a ProjectReference read identically to a scan, and the
+         reference itself would hand the emitter a transitive path to the spreadsheet model
+         (FS-00 §3 R1). That project's own header warns about the same trap from the other side.
+
+         The licence text is *additionally* copied to build output under `licenses/`, beside the two
+         OFL texts Rendlio.Text puts there. CC0 1.0 asks for nothing — it is a public-domain
+         dedication, so unlike the OFL there is no notice this discharges — but a distribution whose
+         `licenses/` directory enumerated some of its third-party components and not others is worse
+         than one that enumerates all of them. -->
+    <None Remove="Assets\**" />
+    <None Include="Assets\README.md" />
+    <EmbeddedResource Include="Assets\manifest.json"
+                      LogicalName="Rendlio.Render.Pdf.Assets.manifest.json" />
+    <EmbeddedResource Include="Assets\Icc\*.icc"
+                      LogicalName="Rendlio.Render.Pdf.Assets.Icc.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Assets\Licenses\*.txt"
+                      LogicalName="Rendlio.Render.Pdf.Assets.Licenses.%(Filename)%(Extension)" />
+    <None Include="Assets\Licenses\*.txt"
+          Link="licenses\%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- FS-07 §8.4's Flate shows exactly two types and hides the rest on purpose: IFlate and
          PinnedFlate are the seam and are public, while the RFC 1951 machinery behind them
          (DeflateEncoder, HuffmanCode, DeflateBitWriter) is an internal implementation nobody

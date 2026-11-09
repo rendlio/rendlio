@@ -4,12 +4,14 @@
     "Apache-2.0",
     "BSD-2-Clause",
     "BSD-3-Clause",
+    "CC0-1.0",
     "MIT",
     "OFL-1.1"
   ],
   "bannedLicencePatterns": [
     "AGPL-*",
     "BUSL-*",
+    "CC-BY-SA-*",
     "Commercial",
     "GPL-*",
     "LGPL-*",
@@ -94,6 +96,17 @@
       ],
       "evidence": "docs/adr/011-bundled-fonts-carlito-caladea.md §Licence check: Assets/Licenses/Carlito-OFL.txt carries 'SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007' and google/fonts ofl/carlito/METADATA.pb reads license: \"OFL\". The Reserved Font Name clause is discharged in the same section: Rendlio never renames a bundled face.",
       "why": "FS-06 §3 metric substitute for Calibri, the §3 target for Aptos / Arial / Helvetica and the §1 step 6 last resort — four faces plus the family's full OFL text, vendored into src/Rendlio.Text/Assets and embedded in the assembly (ADR-011). Not a NuGet package, so nothing in the packages list above can see it: this entry is what puts it in the SBOM and under the gate (docs/DEVELOPMENT.md §5)."
+    },
+    {
+      "id": "CompactIccProfiles",
+      "licence": "CC0-1.0",
+      "manifest": "src/Rendlio.Render.Pdf/Assets/manifest.json",
+      "paths": [
+        "src/Rendlio.Render.Pdf/Assets/Icc/sRGB-v2-magic.icc",
+        "src/Rendlio.Render.Pdf/Assets/Licenses/CompactIccProfiles-CC0.txt"
+      ],
+      "evidence": "docs/adr/016-bundled-srgb-icc-profile.md §Licence check: Assets/Licenses/CompactIccProfiles-CC0.txt is the verbatim Creative Commons CC0 1.0 Universal legal text, the upstream readme.md states 'All profiles in this collection are released to the public domain under the Creative Commons CC0 license', and the profile's own cprt tag reads 'CC0'. Read from the text actually fetched: the two sRGB profiles whose desc tag carries the long 'sRGB IEC61966-2.1' form were rejected on their licences, and the ADR records that CC0-1.0 was added to allowedLicences for this component with the argument for widening the list.",
+      "why": "FS-07 §7 row 3's bundled sRGB IEC61966-2.1 profile — the /DestOutputProfile of the single GTS_PDFA1 OutputIntent FS-07 §5 writes into BOTH conformance profiles — plus the full CC0 1.0 text as the record of its terms, vendored into src/Rendlio.Render.Pdf/Assets and embedded in the assembly (ADR-016). Not a NuGet package, so nothing in the packages list above can see it: this entry is what puts it in the SBOM and under the gate (docs/DEVELOPMENT.md §5)."
     },
     {
       "id": "Liberation",

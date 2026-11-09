@@ -40,6 +40,14 @@
 *.woff binary
 *.woff2 binary
 
+# Colour profiles (the FS-07 §7 row 3 bundled sRGB profile; CC0-1.0 per the dependency policy).
+# `.icm` is the same format under Microsoft's spelling of the extension and is declared with it so
+# a profile taken from a Windows colour directory cannot arrive as text — nothing in the tree has
+# one today (ADR-016 rejected that source on its licence), and a rule that only covers what is
+# already here is a rule that stops covering the tree on the next commit.
+*.icc binary
+*.icm binary
+
 # The FS-06 §2 bundled licence texts, beside the faces above. Their bytes are pinned by a sha256
 # in src/Rendlio.Text/Assets/manifest.json and by tests/Rendlio.Text.Tests/BundledAssetsTests, so
 # a checkout that rewrote their line endings would redden a build over a diff nobody can see —
@@ -48,6 +56,17 @@
 # it makes byte-exactness definitional rather than incidental. The .ttf faces themselves are
 # already covered by `*.ttf binary`, and manifest.json is ordinary text that must stay LF.
 src/Rendlio.Text/Assets/Licenses/** -text
+
+# The FS-07 §7 row 3 bundled profile's CC0 1.0 text, beside it, for exactly the same reason: its
+# bytes are pinned by a sha256 in src/Rendlio.Render.Pdf/Assets/manifest.json and by
+# tests/Rendlio.Render.Pdf.Tests/BundledIccProfileTests, so a checkout that rewrote its line
+# endings would redden a build over a diff nobody can see. It arrived from upstream as LF **and
+# with no trailing newline** — the last three bytes are `.0/`, the tail of the deed's URL — so
+# unlike the OFL texts this one is not merely stating what git already does: `* text=auto eol=lf`
+# would leave the missing terminator alone, but nothing else here may touch it either, because both
+# the sha256 and the git blob SHA-1 that tie these bytes to upstream's history depend on it
+# (ADR-016 §Provenance). The .icc itself is covered by `*.icc binary` above.
+src/Rendlio.Render.Pdf/Assets/Licenses/** -text
 
 # The FS-13 §2.5 ofl-only profile's licence texts, for exactly the same reason. Their bytes are
 # pinned by a sha256 in spec/font-profiles/ofl-only/manifest.json and asserted by

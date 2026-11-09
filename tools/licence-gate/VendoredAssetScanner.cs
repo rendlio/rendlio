@@ -17,12 +17,20 @@ namespace Rendlio.Tools.LicenceGate;
 internal static class VendoredAssetScanner
 {
     /// <summary>
-    /// Extensions that only vendoring produces: a font binary is never generated, never restored
-    /// and never authored here, so one appearing under <c>src/</c> is a third-party component that
-    /// ships. Widening this list is a deliberate edit, because every extension added to it turns
-    /// a class of file into a DEP015 until it is declared.
+    /// Extensions that only vendoring produces: a font binary or a colour profile is never
+    /// generated, never restored and never authored here, so one appearing under <c>src/</c> is a
+    /// third-party component that ships. Widening this list is a deliberate edit, because every
+    /// extension added to it turns a class of file into a DEP015 until it is declared.
     /// </summary>
-    internal static readonly string[] VendorableExtensions = [".otf", ".ttc", ".ttf"];
+    /// <remarks>
+    /// <c>.icc</c> and <c>.icm</c> — the two spellings of an ICC colour profile — were the second
+    /// deliberate widening (ADR-016). Until they were here, FS-07 §7 row 3's bundled sRGB profile
+    /// could have been committed under <c>src/</c> with no policy entry, no licence, no evidence
+    /// and no ADR, and this gate would have stayed green: the section existed and simply could not
+    /// see the file. <c>.icm</c> carries no file in the tree today and is declared anyway, because
+    /// a list that covers only what has already arrived stops covering the tree on the next commit.
+    /// </remarks>
+    internal static readonly string[] VendorableExtensions = [".icc", ".icm", ".otf", ".ttc", ".ttf"];
 
     /// <summary>The directory the vendorable-binary sweep covers, repo-relative.</summary>
     private const string ShippingRoot = "src";

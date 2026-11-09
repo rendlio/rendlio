@@ -36,7 +36,7 @@ it, exactly as the rest of the tree is (see §11 of the licence).
 - **No silent approximation.** Every deviation from faithful rendering is a `ReportBuilder` entry at the moment of decision (FS-09).
 - **No network, no clock, no randomness** in engine code (`src/Rendlio.*`) — analyzer-enforced (RENDLIO001/002). Determinism is a product feature (FS-00 §3 R4).
 - **Feature IDs** only via generated `Features.*` constants; new features go in `spec/features.yaml` first.
-- **Dependency licences:** MIT/Apache-2.0/BSD/OFL only. Adding a package requires an ADR note in `docs/adr/`.
+- **Dependency licences:** MIT/Apache-2.0/BSD/OFL, plus CC0-1.0 for public-domain dedications (ADR-016; share-alike such as CC-BY-SA is banned like the GPL family). Adding a package — or a vendored file — requires an ADR note in `docs/adr/`, and widening the allow-list again requires the argument in one too.
 - **Fixtures before implementation.** Every feature: `spec/fixtures/<AREA>/<name>/` with `input.xlsx`, `README.md`, and golden `expected.ir.json` or targeted assertions. Golden IR uses the canonical serializer only (FS-08 §6).
 - Units: points everywhere; top-left origin; colors resolved sRGB before IR. See FS-00 §6 before writing any geometry code.
 

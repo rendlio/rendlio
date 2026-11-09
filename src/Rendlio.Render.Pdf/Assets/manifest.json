@@ -1,0 +1,46 @@
+{
+  "manifestVersion": 1,
+  "components": [
+    {
+      "kind": "iccProfile",
+      "name": "CompactIccProfiles",
+      "version": "2018-03-20",
+      "colourSpace": "RGB ",
+      "iccVersion": "2.1.0",
+      "deviceClass": "mntr",
+      "licence": "CC0-1.0",
+      "licenceFile": "Licenses/CompactIccProfiles-CC0.txt",
+      "copyright": "CC0 1.0 Universal public-domain dedication by Clinton Ingram; the profile's own cprt tag reads \"CC0\"",
+      "supplier": "Compact ICC Profiles",
+      "originator": "Clinton Ingram",
+      "upstreamUrl": "https://github.com/saucecontrol/Compact-ICC-Profiles",
+      "upstreamCommit": "bdd84663061bc4ae95ca70decff54f581e27f702",
+      "upstreamPath": "profiles/sRGB-v2-magic.icc",
+      "upstreamBlobSha1": "b29f729dbff1d6eae55aa62418f79b42b1fce9e8",
+      "retrieved": "2026-11-06",
+      "file": "Icc/sRGB-v2-magic.icc",
+      "resource": "Rendlio.Render.Pdf.Assets.Icc.sRGB-v2-magic.icc",
+      "sizeBytes": 736,
+      "sha256": "af4efe28f6d311799865f325ba39184a2e978b113ca74124d60af7de22b105f4"
+    },
+    {
+      "kind": "licence",
+      "name": "CompactIccProfiles",
+      "version": "2018-03-20",
+      "licence": "CC0-1.0",
+      "licenceFile": "Licenses/CompactIccProfiles-CC0.txt",
+      "copyright": "CC0 1.0 Universal public-domain dedication by Clinton Ingram; the profile's own cprt tag reads \"CC0\"",
+      "supplier": "Compact ICC Profiles",
+      "originator": "Clinton Ingram",
+      "upstreamUrl": "https://github.com/saucecontrol/Compact-ICC-Profiles",
+      "upstreamCommit": "bdd84663061bc4ae95ca70decff54f581e27f702",
+      "upstreamPath": "license",
+      "upstreamBlobSha1": "550e190e5c9ddeff82695fd411ca16edc5e4980e",
+      "retrieved": "2026-11-06",
+      "file": "Licenses/CompactIccProfiles-CC0.txt",
+      "resource": "Rendlio.Render.Pdf.Assets.Licenses.CompactIccProfiles-CC0.txt",
+      "sizeBytes": 6552,
+      "sha256": "469d87b5fa48f8aaf69e25f4fcac3a309c97dbb7d561b917638abdb640e004d9"
+    }
+  ]
+}
