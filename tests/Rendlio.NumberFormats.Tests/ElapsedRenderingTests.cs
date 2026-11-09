@@ -349,6 +349,38 @@ public sealed class ElapsedRenderingTests
         Render(code, value, date1904: true).Segments.ShouldBe([new OutText(renders1904)], code);
     }
 
+    /// <summary>
+    /// The <b>zero row</b> of the same 1900 grid, which is the only row of it that renders — and
+    /// therefore the control that says rule 4's hashing half is gated on the sign rather than on a
+    /// small magnitude. Excel printed these three
+    /// (<c>docs/internal/oracle-probes/FS-01-open-4-10.md</c> §7.2, the 1900 table's `0` row).
+    /// </summary>
+    /// <remarks>
+    /// The date half of the same row is
+    /// <c>DateRenderingTests.The_1900_grids_zero_row_renders_under_every_date_code</c>. The theory
+    /// above and <c>Rule_4_renders_the_1904_grid_the_way_Excel_printed_it</c> assert the grid's six
+    /// negative rows in both systems and skip this one behind their <c>value &lt; 0</c> guard, so
+    /// without this the 1900 column's only rendering cells would be unpinned.
+    /// </remarks>
+    /// <param name="code">An elapsed code from the grid.</param>
+    /// <param name="expected">What Excel printed for zero under it in a 1900 workbook.</param>
+    [Theory]
+    [InlineData("[h]:mm", "0:00")]
+    [InlineData("[h]:mm:ss", "0:00:00")]
+    [InlineData("[mm]:ss", "00:00")]
+    public void The_1900_grids_zero_row_renders_under_every_elapsed_code(
+        string code,
+        string expected)
+    {
+        FormatResult result = Render(code, 0d, date1904: false);
+
+        result.Segments.ShouldBe([new OutText(expected)], code);
+        result.Diagnostics.ShouldBeEmpty(code);
+
+        // Negative zero is the same cell: `-0.0 < 0` is false, so nothing about it reaches rule 4.
+        Render(code, -0.0, date1904: false).Segments.ShouldBe([new OutText(expected)], code);
+    }
+
     // ---- §10.5 rule 7: what bounds an elapsed section ----
 
     /// <summary>
@@ -410,6 +442,35 @@ public sealed class ElapsedRenderingTests
         result.Segments.ShouldBe([new OutFill('#')]);
         result.Diagnostics.ShouldHaveSingleItem().Code.ShouldBe(code);
     }
+
+    /// <summary>
+    /// A non-finite value has no decimal expansion, so it has no unit count and no sign to read
+    /// either: <see cref="DateSerial.DecomposeElapsed"/> answers
+    /// <see cref="DateSerialStatus.OutOfRange"/> for −∞ as well as for +∞ and NaN, on <em>both</em>
+    /// arms of rule 4. This is <c>DateRenderingTests.A_non_finite_value_has_no_serial</c>'s claim
+    /// reaching the other decomposer, and it is what makes rule 4's gate on <c>v</c> deliberately
+    /// the <b>second</b> question this function asks rather than the first.
+    /// </summary>
+    /// <remarks>
+    /// Asked of the decomposer rather than through <c>Format</c>, which never gets this far: the
+    /// engine refuses a non-finite Number at its own boundary, section-kind-independently, and
+    /// FS-01 §4.3 keeps one from arriving there at all (W1019). Since RE-864 the gate is
+    /// <c>v &lt; 0</c> rather than a test of step 2's count, and −∞ satisfies it — so a gate hoisted
+    /// ahead of the decimal conversion would report W2106 for a value with no serial, and nothing
+    /// else in this assembly would have moved.
+    /// </remarks>
+    /// <param name="value">A value with no decimal expansion.</param>
+    /// <param name="negatable">Rule 4's flag — §5's <c>Elapsed1904Negatable</c>, i.e. the system.</param>
+    [Theory]
+    [InlineData(double.NaN, false)]
+    [InlineData(double.NaN, true)]
+    [InlineData(double.PositiveInfinity, false)]
+    [InlineData(double.PositiveInfinity, true)]
+    [InlineData(double.NegativeInfinity, false)]
+    [InlineData(double.NegativeInfinity, true)]
+    public void A_non_finite_value_has_no_elapsed_count(double value, bool negatable) =>
+        DateSerial.DecomposeElapsed(value, DisplayUnit.Minute, negatable).Status
+            .ShouldBe(DateSerialStatus.OutOfRange);
 
     // ---- §10.6, and the tokens rule 5 sends to §10.2 step 4 ----
 

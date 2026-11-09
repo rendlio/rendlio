@@ -202,6 +202,7 @@ public sealed class DateRenderingTests
     // `mm:ss` carries no elapsed token, so it is a DATE section (§5 step 3) reached with a
     // sub-day unit — the arm where rule 7 keeps §10.2 step 2 rather than flooring.
     [InlineData("mm:ss", -0.5, "-00:00")]
+    [InlineData("mm:ss", -1d, "-00:00")]
     [InlineData("mm:ss", -1.5, "-00:00")]
     [InlineData("mm:ss", -2.25, "-00:00")]
     [InlineData("mm:ss", -36d, "-00:00")]
@@ -272,6 +273,38 @@ public sealed class DateRenderingTests
         rule1.MessageArgs.ShouldBeEmpty(code);
 
         Render(code, value, date1904: true).Segments.ShouldBe([new OutText(renders1904)], code);
+    }
+
+    /// <summary>
+    /// The <b>zero row</b> of the same 1900 grid, which is the only row of it that renders — and
+    /// therefore the control that says rule 1's gate is the sign rather than a small magnitude.
+    /// Excel printed these three
+    /// (<c>docs/internal/oracle-probes/FS-01-open-4-10.md</c> §7.2, the 1900 table's `0` row), and
+    /// they are the values a gate spelled <c>v &lt;= 0</c>, or read off a sign bit, or moved ahead
+    /// of the decimal conversion, would have hashed instead.
+    /// </summary>
+    /// <remarks>
+    /// The elapsed half of the same row is
+    /// <c>ElapsedRenderingTests.The_1900_grids_zero_row_renders_under_every_elapsed_code</c>.
+    /// Between them the two make §7.2's claim — every cell of its six format columns, in both
+    /// systems — checkable rather than asserted in prose: the negatives of both systems are the two
+    /// grid theories above, and this row is what those theories' <c>value &lt; 0</c> guard skips.
+    /// </remarks>
+    /// <param name="code">A date code from the grid.</param>
+    /// <param name="expected">What Excel printed for zero under it in a 1900 workbook.</param>
+    [Theory]
+    [InlineData("m/d/yyyy", "1/0/1900")]
+    [InlineData("d-mmm-yy", "0-Jan-00")]
+    [InlineData("mm:ss", "00:00")]
+    public void The_1900_grids_zero_row_renders_under_every_date_code(string code, string expected)
+    {
+        FormatResult result = Render(code, 0d, date1904: false);
+
+        result.Segments.ShouldBe([new OutText(expected)], code);
+        result.Diagnostics.ShouldBeEmpty(code);
+
+        // Negative zero is the same cell: `-0.0 < 0` is false, so nothing about it reaches rule 1.
+        Render(code, -0.0, date1904: false).Segments.ShouldBe([new OutText(expected)], code);
     }
 
     /// <summary>
