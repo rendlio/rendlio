@@ -4,17 +4,19 @@ namespace Rendlio.Render.Png.Tests;
 
 /// <summary>
 /// The substitution one layer below FS-07 §10.4's branches: that a token is replaced everywhere it
-/// is written rather than once, that two tokens back to back stay two tokens, which brace an
-/// unknown run is quoted back from, and that the ambient culture reaches none of it.
+/// is written rather than once, that two tokens back to back stay two tokens, that a stem which
+/// spells a token is substituted as text rather than read as one, which brace an unknown run is
+/// quoted back from, and that the ambient culture reaches none of it.
 /// </summary>
 /// <remarks>
 /// <para>
 /// <see cref="PngNamePatternTests"/> covers what §10.4 states and the three questions it leaves
 /// open; <see cref="PngNamePatternFixtureTests"/> covers the two the fixture exists for. Every
 /// pattern in either of them writes literal text between its tokens and writes <c>{page}</c> at
-/// most once, so the reader that splits a pattern into segments is never handed the two shapes
-/// below — and a substitution that replaced only a token's first occurrence, or that supplied a
-/// separator of its own between two adjacent ones, would pass both classes whole.
+/// most once, and every stem in either is plain text — so the reader that splits a pattern into
+/// segments is never handed the shapes below, and a substitution that replaced only a token's
+/// first occurrence, that supplied a separator of its own between two adjacent ones, or that
+/// re-read its own output would pass both classes whole.
 /// </para>
 /// </remarks>
 public sealed class PngNamePatternSubstitutionTests
@@ -63,6 +65,41 @@ public sealed class PngNamePatternSubstitutionTests
         Assert.NotNull(names);
         Assert.Equal(3, names.Count);
         Assert.Equal(expectedFirstName, names[0]);
+    }
+
+    [Theory]
+    [InlineData("{page}")]
+    [InlineData("{pages}")]
+    [InlineData("{stem}")]
+    [InlineData("{sheet}")]
+    public void AStemThatSpellsATokenIsSubstitutedAsText_NotRescanned(string stem)
+    {
+        // The stem is the one segment whose text this rule does not choose. FS-10 §2 makes it the
+        // input file name's stem, and `{page}.xlsx` is a legal file name on both platforms, so a
+        // stem that spells a token is ordinary user data — it has already been read as a name by
+        // the time it arrives, and re-reading it here would expand a brace the user typed into
+        // their own file name.
+        //
+        // `TryExpand` reads the PATTERN once into segments and appends the stem into the result,
+        // so nothing it produces is scanned again. The shape this rule is most naturally rewritten
+        // into does the opposite: `pattern.Replace(StemToken, stem).Replace(PageToken, number)` is
+        // shorter, reads the same, and re-reads its own output — for stem `{page}` it returns
+        // `1-1.png` and `2-2.png`, which is the stem silently deleted from every name of the
+        // document. Every other stem in this assembly is plain text (`book`, `quarterly-report`),
+        // so that rewrite would pass all three classes whole. The `{sheet}` row is the same
+        // property from the other side: an unknown token is refused in a PATTERN, and must NOT be
+        // refused when it is merely what the file was called.
+        Assert.True(
+            PngNamePattern.TryExpand(
+                "{stem}-{page}.png",
+                stem,
+                2,
+                out IReadOnlyList<string>? names,
+                out PngNamePatternError? error),
+            error?.Message);
+
+        Assert.Null(error);
+        Assert.Equal([stem + "-1.png", stem + "-2.png"], names);
     }
 
     [Fact]
