@@ -209,6 +209,41 @@ public sealed partial class BuiltInFormatCodesTests
     }
 
     [Fact]
+    public void The_machine_composed_predicate_answers_for_every_id_the_ladder_resolves()
+    {
+        // `IsMachineComposed` is §16.3's question in public form — "true when the caller owes
+        // W2112 for this id" — and it was the one member of this table nothing held to an answer
+        // of TRUE. The set is asserted by membership, the flag by `Resolve`, and the predicate
+        // itself only ever by `ShouldBeFalse`, so `=> false` was a green mutation: measured, 1 980
+        // of 1 980 in this assembly, and no other assembly names the member. What that took with
+        // it is the alias clause, which is the whole reason the method exists rather than a set
+        // lookup at each call site.
+        //
+        // Pinned as the identity with the ladder's own answer, across §16's whole index space, so
+        // the two cannot drift: whichever a caller reads, id 33 gets the same verdict as id 21.
+        foreach (int id in Enumerable.Range(0, 59))
+        {
+            BuiltInFormatCodes.IsMachineComposed(id).ShouldBe(
+                BuiltInFormatCodes.Resolve(null, id).MachineComposed,
+                Invariant(id));
+        }
+
+        // Non-vacuity, and the two arms named one each: id 14 is listed in the set, id 33 reaches
+        // the same answer only through §16.2's alias onto id 21, and id 2 is pinned and fixed. The
+        // loop above holds just as well for a predicate and a ladder that both answered false.
+        BuiltInFormatCodes.IsMachineComposed(14).ShouldBeTrue();
+        BuiltInFormatCodes.IsMachineComposed(33).ShouldBeTrue();
+        BuiltInFormatCodes.IsMachineComposed(2).ShouldBeFalse();
+
+        // "Ids outside §16's index space are never machine-composed" — the member's own documented
+        // contract, and the one claim the loop cannot make.
+        foreach (int id in (int[])[int.MinValue, -1, 59, 164, 300, int.MaxValue])
+        {
+            BuiltInFormatCodes.IsMachineComposed(id).ShouldBeFalse(Invariant(id));
+        }
+    }
+
+    [Fact]
     public void A_workbooks_own_numFmt_makes_an_id_neither_approximated_nor_machine_composed()
     {
         // §16.3: "A workbook's own `numFmt` suppresses it, as it suppresses everything else in
