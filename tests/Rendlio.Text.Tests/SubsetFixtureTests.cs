@@ -294,6 +294,24 @@ public sealed class SubsetFixtureTests
     }
 
     [Fact]
+    public void The_fixtures_handoff_carries_an_advance_for_every_retained_gid_and_the_faces_em()
+    {
+        // FS-06 §11.6's fifth member on the fixture's own face (RE-765). Total where the unicode
+        // map above is partial — gid 0 draws nothing and has no cluster string, and FS-07 §4 still
+        // needs its width, because `.notdef` is a glyph a document can put on a page.
+        FontSubset subset = SubsetTheFixture();
+
+        subset.UnitsPerEm.ShouldBe((ushort)CarlitoTables.UnitsPerEm);
+        subset.GidToAdvance.ShouldBe(new Dictionary<ushort, ushort>
+        {
+            [CarlitoTables.Notdef] = CarlitoTables.AdvanceNotdef,
+            [CarlitoTables.Space] = CarlitoTables.AdvanceSpace,
+            [CarlitoTables.FiLigature] = CarlitoTables.AdvanceFiLigature,
+            [CarlitoTables.SmallEAcute] = CarlitoTables.AdvanceSmallEAcute,
+        });
+    }
+
+    [Fact]
     public void The_fixture_resolves_through_the_bundled_set_and_reports_no_deviation()
     {
         // Every warning this fixture's suite could see would be §11's, because §1 answers the

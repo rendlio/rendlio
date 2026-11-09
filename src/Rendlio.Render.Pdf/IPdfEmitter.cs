@@ -152,11 +152,19 @@ public sealed record PdfDocMeta(
 /// it.
 /// </para>
 /// <para>
-/// <b>Font bytes arrive as parameters, not through a project reference.</b> The five
-/// <see cref="EmbedFont"/> arguments are <c>Rendlio.Text.FontSubset</c>'s five members in order
+/// <b>Font bytes arrive as parameters, not through a project reference.</b> The seven
+/// <see cref="EmbedFont"/> arguments are <c>Rendlio.Text.FontSubset</c>'s seven members in order
 /// (FS-06 §11.6), but <c>Rendlio.Text</c> references <c>Rendlio.Ooxml</c> and <c>Rendlio.Model</c>,
 /// so an emitter that named the type would reach stages 1 and 2 and break FS-00 §3 R1. The engine
 /// — the one project that references everything — does the mapping.
+/// </para>
+/// <para>
+/// <b>The last two are why the parameter list grew, and they are not derivable here.</b> FS-07 §4's
+/// <c>/W</c> array and its <c>TJ</c> adjustments both need the <em>font's</em> advance per gid.
+/// It is inside <c>subsetBytes</c>, and the only way to reach it from this assembly is a second
+/// sfnt reader — two implementations of one format, free to disagree about a face both fronts must
+/// agree on. FS-06 §11.6 hands it over instead, for the same reason it hands over the subset tag
+/// (RE-765, closing FS-07 OPEN-6).
 /// </para>
 /// <para>
 /// <b>Lifetime.</b> An emitter holds the document under construction, so it is
@@ -182,10 +190,21 @@ public interface IPdfEmitter : IDisposable
     /// <param name="fontId">The <c>IrFont.Id</c> this subset belongs to; <c>IrTextOp.FontId</c> resolves to it.</param>
     /// <param name="subsetBytes">The subset font file (FS-06 §11.2–§11.4).</param>
     /// <param name="subsetTag">The six-letter subset tag, used as <c>TAG+Family</c> (FS-06 §11.5).</param>
-    /// <param name="usedGids">The retained gids, ascending; feeds the <c>/W</c> array and the PDF/A-2b <c>CIDSet</c>.</param>
+    /// <param name="usedGids">The retained gids, ascending; feeds the PDF/A-2b <c>CIDSet</c>.</param>
     /// <param name="gidToUnicode">Gid to cluster string, ascending by gid; feeds the <c>ToUnicode</c> CMap (FS-07 §4).</param>
+    /// <param name="gidToAdvance">
+    /// The face's own advance per retained gid in font design units, ascending by gid and total over
+    /// <paramref name="usedGids"/>. With <paramref name="unitsPerEm"/> it is what §4's <c>/W</c>
+    /// array and its <c>TJ</c> rule are written from; the emitter does not read it out of
+    /// <paramref name="subsetBytes"/>, which would be a second sfnt reader (FS-06 §11.6).
+    /// </param>
+    /// <param name="unitsPerEm">
+    /// The face's <c>head.unitsPerEm</c>: the em <paramref name="gidToAdvance"/> is measured in, so
+    /// a <c>/W</c> entry is <c>advance × 1000 / unitsPerEm</c> (FS-07 §4). Never zero.
+    /// </param>
     public void EmbedFont(int fontId, ReadOnlyMemory<byte> subsetBytes, string subsetTag,
-                   IReadOnlyList<ushort> usedGids, IReadOnlyDictionary<ushort, string> gidToUnicode);
+                   IReadOnlyList<ushort> usedGids, IReadOnlyDictionary<ushort, string> gidToUnicode,
+                   IReadOnlyDictionary<ushort, ushort> gidToAdvance, ushort unitsPerEm);
 
     /// <summary>
     /// Registers one image. Called once per <c>DocumentIr.Images</c> entry, in array order, after

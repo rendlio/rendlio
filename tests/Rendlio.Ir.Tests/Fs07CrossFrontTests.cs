@@ -577,6 +577,40 @@ public sealed class Fs07CrossFrontTests
     }
 
     [Fact]
+    public void The_advance_OPEN6_tracked_arrives_through_the_declaration_and_the_row_says_so()
+    {
+        // RE-765. §4's TJ rule and its /W array both need the font's own advance per gid; the
+        // handoff carried four members and none of them was it, and §4 said so while shipping a
+        // fallback. FS-06 §11.6 answered by growing the handoff, so three things had to move
+        // together and this is what keeps them together: the declaration carries the two values,
+        // §4 says what it does with them, and the row records an answer rather than a wait.
+        //
+        // The row is the half that rots silently. A state still reading "documented fallback in
+        // force" over a rule §4 now states outright would send an emitter child to implement the
+        // fallback — exact, but not the rule — and nothing else in the tree would object.
+        string declared = Declaration(Fs07, "void EmbedFont(");
+
+        Assert.Equal(
+            "void EmbedFont(int fontId, ReadOnlyMemory<byte> subsetBytes, string subsetTag, "
+            + "IReadOnlyList<ushort> usedGids, IReadOnlyDictionary<ushort, string> gidToUnicode, "
+            + "IReadOnlyDictionary<ushort, ushort> gidToAdvance, ushort unitsPerEm)",
+            declared);
+
+        string mapping = Section(Fs07, "## 4.");
+        Assert.Contains("gidToAdvance", mapping, StringComparison.Ordinal);
+        Assert.Contains("advance × 1000 / unitsPerEm", mapping, StringComparison.Ordinal);
+        Assert.DoesNotContain("Nothing hands that number over", mapping, StringComparison.Ordinal);
+
+        string open6 = OpenRows()["OPEN-6"].Value;
+        Assert.Contains("Resolved", open6, StringComparison.Ordinal);
+        Assert.Contains("FS-06", open6, StringComparison.Ordinal);
+        Assert.False(
+            open6.Contains("documented fallback in force", StringComparison.Ordinal),
+            "OPEN-6 still advertises a fallback for a question §4 now answers, which is the one "
+            + "state that tells a child to build the wrong thing.");
+    }
+
+    [Fact]
     public void Section_8_2_defers_the_options_digest_to_the_front_that_defines_it()
     {
         // RE-661 item 3, and the round-1 finding behind it: the operand looked undefined and was

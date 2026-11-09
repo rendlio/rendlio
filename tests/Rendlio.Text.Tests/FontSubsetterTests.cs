@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using HarfBuzzSharp;
+using Rendlio.Ir;
 using Rendlio.Report;
 using SkiaSharp;
 
@@ -8,7 +9,7 @@ namespace Rendlio.Text.Tests;
 
 /// <summary>
 /// FS-06 §11's six rules, each against the thing it is a rule about: the tables the subset carries,
-/// the ids it keeps, the code points it maps, the tag it derives, and the four members it hands
+/// the ids it keeps, the code points it maps, the tag it derives, and the six members it hands
 /// FS-07 §1's <c>EmbedFont</c>.
 /// </summary>
 /// <remarks>
@@ -615,7 +616,7 @@ public sealed class FontSubsetterTests
     // ---- Rule 6: the handoff record ----
 
     [Fact]
-    public void The_handoff_carries_the_four_members_EmbedFont_takes_beside_the_font_id()
+    public void The_handoff_carries_the_six_members_EmbedFont_takes_beside_the_font_id()
     {
         using var run = new ShaperRun(TestOptions.Default);
         var usage = new GlyphUsage();
@@ -631,6 +632,8 @@ public sealed class FontSubsetterTests
         subset.UsedGids.ShouldBe(FixtureRetainedGids);
         subset.GidToUnicode.Keys.ShouldBe(
             [CarlitoTables.Space, CarlitoTables.FiLigature, CarlitoTables.SmallEAcute]);
+        subset.GidToAdvance.Keys.ShouldBe(FixtureRetainedGids);
+        subset.UnitsPerEm.ShouldBe((ushort)CarlitoTables.UnitsPerEm);
     }
 
     [Fact]
@@ -775,6 +778,167 @@ public sealed class FontSubsetterTests
 
         run.Feature(Features.F_TXT_Subset, FeatureStatus.Rendered).ShouldNotBeNull();
         run.Report.Warnings.ShouldBeEmpty();
+    }
+
+    // ---- Rule 6's fifth member: the advances FS-07 §4 writes /W and its TJ rule from (RE-765) ----
+
+    [Fact]
+    public void The_advances_handed_over_are_the_faces_own_hmtx_values()
+    {
+        // §11.6's fifth member. Held against CarlitoTables' pinned design units — read out of the
+        // face's own hmtx and written down before this member existed — rather than against
+        // whatever the subsetter produced, so agreement here is agreement about the font.
+        using var run = new ShaperRun(TestOptions.Default);
+        var usage = new GlyphUsage();
+        usage.Add(run.ShapeText(TextFixtures.SubsetText));
+
+        FontSubset subset = new FontSubsetter(run.Resolver, run.Builder)
+            .SubsetAll(usage, Location)
+            .ShouldHaveSingleItem();
+
+        subset.GidToAdvance[CarlitoTables.Notdef].ShouldBe((ushort)CarlitoTables.AdvanceNotdef);
+        subset.GidToAdvance[CarlitoTables.Space].ShouldBe((ushort)CarlitoTables.AdvanceSpace);
+        subset.GidToAdvance[CarlitoTables.FiLigature].ShouldBe((ushort)CarlitoTables.AdvanceFiLigature);
+        subset.GidToAdvance[CarlitoTables.SmallEAcute].ShouldBe((ushort)CarlitoTables.AdvanceSmallEAcute);
+    }
+
+    [Fact]
+    public void The_advance_map_is_total_over_the_retained_set_and_ascends_by_gid()
+    {
+        // Two claims §11.6 makes and FS-07 §4 leans on. Total, so a /W entry exists for every glyph
+        // the document draws and PDF's /DW default is never the source for one — this is where the
+        // map differs from the gid → unicode one, which is partial by design because only a
+        // cluster's lead glyph has a string. Ascending, so a deterministic /W array needs no sort
+        // on the far side (FS-00 §3 R4).
+        using var run = new ShaperRun(TestOptions.Default);
+        var usage = new GlyphUsage();
+        usage.Add(run.ShapeText("VA fi é"));
+
+        FontSubset subset = new FontSubsetter(run.Resolver, run.Builder)
+            .SubsetAll(usage, Location)
+            .ShouldHaveSingleItem();
+
+        subset.GidToAdvance.Keys.ShouldBe(subset.UsedGids);
+        subset.GidToAdvance.Keys.ShouldBeInOrder();
+        subset.GidToUnicode.Count.ShouldBeLessThan(
+            subset.GidToAdvance.Count,
+            "the unicode map is partial and the advance map is not, so the two cannot be one member");
+    }
+
+    [Fact]
+    public void The_advance_handed_over_is_not_the_shaped_advance_which_is_what_gives_FS07_4s_TJ_rule_work()
+    {
+        // The substance of RE-765. FS-07 §4's adjustments encode (nominalAdvance − adv_k), where
+        // adv_k is the IR's shaped advance; if the handoff carried adv_k every adjustment would be
+        // zero and the rule vacuous. Carlito kerns A before V by −89 design units, so the run's own
+        // advance for A and the face's advance for A are two different numbers — and this member is
+        // the second one, which is the only one a TJ adjustment can correct.
+        using var run = new ShaperRun(TestOptions.Default);
+        ShapedLine line = run.ShapeText("AV");
+        var usage = new GlyphUsage();
+        usage.Add(line);
+
+        FontSubset subset = new FontSubsetter(run.Resolver, run.Builder)
+            .SubsetAll(usage, Location)
+            .ShouldHaveSingleItem();
+
+        IrGlyph kerned = line.Ops.ShouldHaveSingleItem().Glyphs[0];
+        kerned.Gid.ShouldBe(CarlitoTables.CapitalA);
+        kerned.AdvPt.ShouldBe(CarlitoTables.Pt(CarlitoTables.AdvanceA + CarlitoTables.KernAV));
+
+        subset.GidToAdvance[CarlitoTables.CapitalA].ShouldBe((ushort)CarlitoTables.AdvanceA);
+        CarlitoTables.Pt(subset.GidToAdvance[CarlitoTables.CapitalA]).ShouldNotBe(kerned.AdvPt);
+    }
+
+    [Fact]
+    public void The_unitsPerEm_handed_over_is_the_faces_own_and_not_a_constant()
+    {
+        // §11.6 sends the em with the advances because the advances mean nothing without it, and
+        // FS-07 cannot read head.unitsPerEm without a second sfnt reader. Two faces with two
+        // different ems, so a hard-coded 1000 — or a hard-coded 2048 — is visible.
+        SubsetFace(SubsetFaces.TrueType(), [0, SubsetFaces.SimpleGid])
+            .UnitsPerEm.ShouldBe(SubsetFaces.UnitsPerEm);
+
+        using var run = new ShaperRun(TestOptions.Default);
+        var usage = new GlyphUsage();
+        usage.Add(run.ShapeText("A"));
+
+        new FontSubsetter(run.Resolver, run.Builder)
+            .SubsetAll(usage, Location)
+            .ShouldHaveSingleItem()
+            .UnitsPerEm.ShouldBe((ushort)CarlitoTables.UnitsPerEm);
+    }
+
+    [Fact]
+    public void An_em_of_1000_hands_the_faces_integers_over_unscaled()
+    {
+        // Why §11.6 hands design units rather than thousandths: a CIDFontType2's glyph space is
+        // 1/1000 of text space, so for a face whose em is already 1000 the /W values are the
+        // font's own integers and FS-07 scales by one. Pre-scaling here would have routed those
+        // integers through a division and a multiplication for no gain.
+        FontSubset subset = SubsetFace(SubsetFaces.TrueType(), [0, SubsetFaces.SimpleGid]);
+
+        subset.UnitsPerEm.ShouldBe((ushort)1000);
+        subset.GidToAdvance[0].ShouldBe((ushort)500);
+        subset.GidToAdvance[SubsetFaces.SimpleGid].ShouldBe((ushort)503);
+    }
+
+    [Fact]
+    public void A_retained_gid_in_the_trailing_advance_run_is_handed_the_last_entrys_advance()
+    {
+        // hmtx is numberOfHMetrics (advance, bearing) pairs followed by bearings alone, and a glyph
+        // past the count repeats the last pair's advance. Read as a flat array it yields a left
+        // side bearing instead — zero on this face — so a /W array built that way would tell a
+        // viewer that every glyph of a monospaced tail is zero-wide. No bundled face has such a
+        // run (SfntFontTests asserts that of all eight), so only a synthetic one reaches it.
+        FontSubset subset = SubsetFace(
+            SubsetFaces.TrueTypeWithTrailingAdvanceRun(),
+            [0, SubsetFaces.FirstComponentGid, SubsetFaces.SimpleGid, SubsetFaces.UnusedGid]);
+
+        subset.GidToAdvance[0].ShouldBe((ushort)500);
+        subset.GidToAdvance[SubsetFaces.FirstComponentGid].ShouldBe((ushort)501);
+        subset.GidToAdvance[SubsetFaces.SimpleGid].ShouldBe(
+            (ushort)501, "the first retained glyph of the trailing run");
+        subset.GidToAdvance[SubsetFaces.UnusedGid].ShouldBe(
+            (ushort)501, "the last glyph of the trailing run");
+    }
+
+    [Fact]
+    public void The_advances_are_the_ones_inside_the_bytes_that_travel_with_them()
+    {
+        // The property §11.6 states and the reason the map is read out of the subset rather than
+        // out of the source face: PDF requires a /W array and the font program it describes to
+        // state one number, and §11.2's verbatim hmtx copy plus §11.3's original glyph ids are what
+        // make that true. Re-read here through a parse of the handed-over bytes, so the claim is
+        // about the two things FS-07 actually receives.
+        using var run = new ShaperRun(TestOptions.Default);
+        var usage = new GlyphUsage();
+        usage.Add(run.ShapeText(TextFixtures.SubsetText));
+
+        FontSubset subset = new FontSubsetter(run.Resolver, run.Builder)
+            .SubsetAll(usage, Location)
+            .ShouldHaveSingleItem();
+
+        var embedded = SfntHorizontalMetrics.Read(SfntFont.Read(subset.SubsetBytes));
+
+        subset.UnitsPerEm.ShouldBe(embedded.UnitsPerEm);
+        foreach ((ushort gid, ushort advance) in subset.GidToAdvance)
+        {
+            advance.ShouldBe(embedded.AdvanceWidth(gid), $"gid {gid}");
+        }
+    }
+
+    [Fact]
+    public void A_CFF_flavoured_face_hands_advances_over_too()
+    {
+        // FS-06 §11.2's CFF clause keeps "the analogous CFF/hmtx set", so the advances come from
+        // the same table on that flavour and the handoff is not TrueType-only — which is also where
+        // most of the 1000-em faces the design-unit choice is for come from.
+        FontSubset subset = SubsetFace(SubsetFaces.Cff(), [0, SubsetFaces.SimpleGid]);
+
+        subset.UnitsPerEm.ShouldBe(SubsetFaces.UnitsPerEm);
+        subset.GidToAdvance.Keys.ShouldBe([(ushort)0, SubsetFaces.SimpleGid]);
+        subset.GidToAdvance[SubsetFaces.SimpleGid].ShouldBe((ushort)503);
     }
 
     // ---- Validity: the subset still parses, in the engines that will be asked ----

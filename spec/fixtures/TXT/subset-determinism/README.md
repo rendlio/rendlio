@@ -111,6 +111,7 @@ letters. Both are in this fixture and both are asserted.
 | `cmap` round-trips the original code points | §11.4 — three disjoint segments and a terminator; no format 12, because nothing retained is above the BMP |
 | `name` ids 1/2/6 only, `post` v3.0 | §11.2 — Carlito declares ids 0–14, and three survive |
 | the handoff maps the cluster to its lead glyph | §11.6 — `"fi"` on glyph 67, `" "` on 2, `"é"` on 2007 |
+| the handoff carries an advance per retained gid, and the em | §11.6's fifth member — Carlito's own `hmtx` design units on all four retained gids including `.notdef`, over `unitsPerEm` 2048; total where the map above is partial, because FS-07 §4 writes a `/W` entry for every glyph a page can carry |
 | resolution and shaping reported no deviation | `Source = Bundled`, reason null, no warnings, no `fonts.substitutions[]`, no `fonts.missing[]`, and `features[]` exactly `F-TXT-resolution` + `F-TXT-shaping` + `F-TXT-subset`, all `rendered` |
 | two files and no golden | REG004's pair, and the deliberate absence of a committed subset |
 | under the input-size limit | < 200 KB |
@@ -119,7 +120,8 @@ letters. Both are in this fixture and both are asserted.
 per-`IrFontId` separation, `SubsetAll`'s index alignment with FS-08 §3's `fonts[]`, the format 12
 subtable, the CFF stance, the format's checksum procedure, the reload through HarfBuzz and SkiaSharp,
 the culture case, and every refusal.
-`tests/Rendlio.Text.Tests/Fs06SubsetContractTests.cs` holds §11.5 and §11.6's text against FS-07 §1.
+`tests/Rendlio.Text.Tests/Fs06SubsetContractTests.cs` holds §11.5 and §11.6's text against FS-07 §1,
+and computes both the §11.5 tag and FS-07 §4's `/W`-to-`TJ` chain out of the prose on this face.
 
 ## Provenance of the workbook
 

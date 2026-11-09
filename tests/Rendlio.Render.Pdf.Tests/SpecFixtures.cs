@@ -130,7 +130,7 @@ internal static class SpecFixtures
     /// </summary>
     /// <remarks>
     /// The values are derived from the id so that a driver mixing two fonts up is visible: the tag
-    /// spells the id, the bytes are the id, and the gid map's one entry names it.
+    /// spells the id, the bytes are the id, and each map's entries and the em are offset by it.
     /// </remarks>
     /// <param name="document">The document whose fonts need payloads.</param>
     /// <returns>The payload lookup.</returns>
@@ -153,7 +153,9 @@ internal static class SpecFixtures
         new byte[] { (byte)fontId, 0x00, 0x01, 0x00 },
         "SUBSE" + (char)('A' + fontId),
         [(ushort)0, (ushort)(fontId + 1)],
-        new Dictionary<ushort, string> { [(ushort)(fontId + 1)] = fontId.ToString(CultureInfo.InvariantCulture) });
+        new Dictionary<ushort, string> { [(ushort)(fontId + 1)] = fontId.ToString(CultureInfo.InvariantCulture) },
+        new Dictionary<ushort, ushort> { [0] = (ushort)(400 + fontId), [(ushort)(fontId + 1)] = (ushort)(500 + fontId) },
+        (ushort)(1000 + fontId));
 
     private static string LocateRepositoryRoot()
     {
