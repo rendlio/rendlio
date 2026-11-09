@@ -990,14 +990,9 @@ public sealed class Fs02SeamContractTests
         int leadIn = Array.FindIndex(lines, line => ConsequenceLeadIn.IsMatch(line));
         int claimed = CountedWord(lines[leadIn], ConsequenceLeadIn.ToString());
 
-        // The list is the bullets that follow the lead-in, taken until the block ends: `- ` starts
-        // one and a two-space indent continues one, so a wrapped bullet counts once and the
-        // paragraph after the list ends the walk. §16.3 writes them tight and unwrapped today.
-        int listed = lines.Skip(leadIn + 1)
-            .SkipWhile(static line => line.Length == 0)
-            .TakeWhile(static line => line.StartsWith("- ", StringComparison.Ordinal)
-                || line.StartsWith("  ", StringComparison.Ordinal))
-            .Count(static line => line.StartsWith("- ", StringComparison.Ordinal));
+        // The list is the items of the one markdown list that follows the lead-in — see
+        // `BulletsAfter` for what ends it, which is the part a blank line gets wrong.
+        int listed = BulletsAfter(lines, leadIn);
 
         listed.ShouldBe(
             claimed,
@@ -1005,6 +1000,43 @@ public sealed class Fs02SeamContractTests
                 + $"{listed.ToString(CultureInfo.InvariantCulture)}. Fix the word or the list — "
                 + "the FS text IS the requirement, and a miscounted list is the one defect in a "
                 + "normative section that a green suite used to say nothing about.");
+    }
+
+    /// <summary>
+    /// How many items the one markdown list following <paramref name="leadIn"/> holds.
+    /// </summary>
+    /// <param name="lines">The document's lines.</param>
+    /// <param name="leadIn">Index of the line that states the list's length.</param>
+    /// <returns>The number of <c>- </c> items in that list.</returns>
+    /// <remarks>
+    /// A blank line does <b>not</b> end the walk, and that is the whole point of spelling this out
+    /// rather than composing it from <c>TakeWhile</c>: CommonMark ends a list at the first block
+    /// that is neither an item nor an item's continuation, and a blank line is neither — it makes
+    /// the list <em>loose</em>, and the next <c>- </c> is still the list's next item. A walk that
+    /// stopped there would compare the word against the list's tight prefix, so a sixth bullet
+    /// added with one blank line before it read as no sixth bullet at all and this guard stayed
+    /// green over a miscounted list. Measured on §16.3 itself before it was fixed.
+    /// What ends the walk is the first line that is neither an item, a two-space continuation nor
+    /// blank — §16.3's closing paragraph today, and a heading otherwise, so the walk cannot run on
+    /// into §17's own bullets.
+    /// </remarks>
+    private static int BulletsAfter(string[] lines, int leadIn)
+    {
+        int bullets = 0;
+        for (int index = leadIn + 1; index < lines.Length; index++)
+        {
+            string line = lines[index];
+            if (line.StartsWith("- ", StringComparison.Ordinal))
+            {
+                bullets++;
+            }
+            else if (line.Length != 0 && !line.StartsWith("  ", StringComparison.Ordinal))
+            {
+                break;
+            }
+        }
+
+        return bullets;
     }
 
     [Fact]
