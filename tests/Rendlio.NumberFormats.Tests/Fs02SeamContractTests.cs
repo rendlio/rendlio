@@ -80,10 +80,14 @@ public sealed class Fs02SeamContractTests
         @"^Ids (?<a1>[0-9]+)–(?<a2>[0-9]+) and (?<b1>[0-9]+)–(?<b2>[0-9]+) are reserved",
         RegexOptions.Multiline);
 
-    /// <summary>§16's unpinned-block sentence — the Seam 5 answer.</summary>
-    private static readonly Regex UnpinnedBlock = new(
-        @"\*\*Ids (?<a>[0-9]+)–(?<b>[0-9]+) have no pinned code in this FS",
-        RegexOptions.None);
+    /// <summary>
+    /// One row of §16.2's alias table: a reserved id or range, and the built-in id it resolves as.
+    /// The alias is what replaced the two fallback code strings §16 used to spell, so this is the
+    /// regex that reads the second half of the partition.
+    /// </summary>
+    private static readonly Regex AliasRow = new(
+        @"^\|\s*(?<ids>[0-9]+(?:–[0-9]+)?(?:,\s*[0-9]+(?:–[0-9]+)?)*)\s*\|\s*id \*\*(?<alias>[0-9]+)\*\*\s*\|",
+        RegexOptions.Multiline);
 
     /// <summary>A member line of §1's <c>DiagnosticKind</c> index: member, code, feature id, status.</summary>
     private static readonly Regex DiagnosticKindMember = new(
@@ -471,7 +475,20 @@ public sealed class Fs02SeamContractTests
                 .Distinct(StringComparer.Ordinal)
                 .Order(StringComparer.Ordinal),
         ];
-        indexed.ShouldBe(published);
+
+        // W2112 is published and deliberately absent from the index: §16.3 raises it only at
+        // id → code resolution, upstream of Compile, so there is no CompiledFormat for a
+        // DiagnosticKind to ride on. W2103 is in the index because its OTHER half — §15 rule 1's
+        // LCID high bits — does fire inside Compile; W2112 has no such half.
+        //
+        // The exemption is asserted, not assumed: §1's own comment has to still declare it, and
+        // the list is exact, so a SECOND code quietly dropping out of the index fails here.
+        string[] upstreamOnly = ["W2112"];
+        fs02.ShouldContain(
+            "and all of W2112,",
+            Case.Sensitive,
+            "§1's DiagnosticKind comment no longer declares W2112 absent from the index");
+        indexed.ShouldBe([.. published.Except(upstreamOnly, StringComparer.Ordinal)]);
 
         // W2103 is the one code the carrier table splits, because §15 rule 1 raises it inside
         // Compile while §16 raises it upstream at id → code resolution. Every other code rides on
@@ -886,9 +903,11 @@ public sealed class Fs02SeamContractTests
     public void S16_accounts_for_every_built_in_id_in_0_to_58_exactly_once()
     {
         // §16 calls itself "the complete index for the id space 0–58" and says no other document
-        // enumerates the set. Two fixtures assert "every id 0–49 renders per §16" and could not
-        // be written while 41–44 had neither a code nor a fallback. What makes them writable is
-        // that this is a partition, so it has to be one: no gaps, no id in two buckets.
+        // enumerates the set. Two fixtures assert "every id 0–49 renders per §16", and what makes
+        // them writable is that this is a partition, so it has to be one: no gaps, no id in two
+        // buckets. Since RE-777 there are exactly TWO buckets rather than three — an id is printed
+        // in the table or aliased onto one that is — and the third, "no pinned code in this FS",
+        // is gone because 41–44 are pinned. A reader who finds a third has found a regression.
         string fs02 = RepoPaths.Text(Fs02);
         string section = Section(fs02, "## 16. ", "## 17. ");
 
@@ -900,28 +919,43 @@ public sealed class Fs02SeamContractTests
         printed.Distinct().Count().ShouldBe(printed.Length);
         section.ShouldContain($"**{printed.Length.ToString(CultureInfo.InvariantCulture)} ids printed below**");
 
+        // The reserved ranges are still declared in one sentence, and §16.2's table then says what
+        // each resolves as. Both are read: the sentence bounds the block, the table partitions it,
+        // and a range in one but not the other is exactly the drift this test exists for.
         Match reserved = ReservedBlocks.Match(section);
-        reserved.Success.ShouldBeTrue();
-        Match unpinned = UnpinnedBlock.Match(section);
-        unpinned.Success.ShouldBeTrue();
+        reserved.Success.ShouldBeTrue("§16.2 no longer declares its reserved ranges in one sentence");
+        List<int> declared = [.. Range(reserved, "a1", "a2"), .. Range(reserved, "b1", "b2")];
 
-        int[] unpinnedIds = [.. Range(unpinned, "a", "b")];
-        List<int> accounted = [.. printed, .. Range(reserved, "a1", "a2"), .. Range(reserved, "b1", "b2"), .. unpinnedIds];
+        List<int> aliased = [];
+        foreach (Match row in AliasRow.Matches(section))
+        {
+            int alias = int.Parse(row.Groups["alias"].Value, CultureInfo.InvariantCulture);
 
+            // Every alias target is itself a printed id. An alias onto an unprinted id would leave
+            // the reserved arm resolving to nothing, which is the failure the compositional
+            // encoding replaced two hard-coded fallback strings to make impossible.
+            printed.ShouldContain(alias, $"§16.2 aliases onto id {alias}, which §16 does not print");
+            aliased.AddRange(Ids(row.Groups["ids"].Value));
+        }
+
+        aliased.Order().ShouldBe(
+            declared.Order(),
+            "§16.2's alias table and its reserved-range sentence describe different id sets");
+
+        List<int> accounted = [.. printed, .. aliased];
         accounted.Distinct().Count().ShouldBe(accounted.Count);
         accounted.Order().ShouldBe(Enumerable.Range(0, 59));
 
-        // The unpinned block ships the reserved block's fallback rather than an invented code,
-        // and OPEN-12 keeps the transcription visible instead of settled by default.
-        section.ShouldContain("map to `General`, emit W2103 once per id, report `approximated`");
+        // The alias arm still ships a documented fallback and still reports it, and OPEN-12 — now
+        // narrowed to the ECMA-376 cross-check rather than the codes themselves — stays visible.
+        section.ShouldContain("emits W2103 once per id, and reports `approximated`");
         section.ShouldContain("OPEN-12");
-        printed.Intersect(unpinnedIds).ShouldBeEmpty();
 
-        // W2103's row has to admit the second trigger, or those ids report a code no table
-        // documents.
+        // W2103's row must no longer claim 41–44: those four are pinned, so a row still naming
+        // them describes a warning the engine cannot raise.
         WarningRow.Matches(fs02)
             .Single(static row => string.Equals(row.Groups["code"].Value, "W2103", StringComparison.Ordinal))
-            .Groups["when"].Value.ShouldContain("41–44");
+            .Groups["when"].Value.ShouldNotContain("41–44");
     }
 
     [Fact]
@@ -961,10 +995,12 @@ public sealed class Fs02SeamContractTests
             row.Groups["task"].Value.Trim().ShouldNotBeEmpty();
         }
 
-        // Both new rows name the fallback that ships meanwhile, which is what keeps the gap from
-        // reading as a blocked feature.
+        // Both new rows say what ships while they stay open, which is what keeps a gap from
+        // reading as a blocked feature. OPEN-11 still ships a fallback; OPEN-12 no longer does —
+        // RE-777 pinned 41–44 from the oracle, so what it now has to state is the shipped answer,
+        // and the row is narrowed to the ECMA-376 cross-check that was never available.
         Row(rows, "11").ShouldContain("documented fallback");
-        Row(rows, "12").ShouldContain("approximated");
+        Row(rows, "12").ShouldContain("Transcribed and shipped");
     }
 
     [Fact]
@@ -1098,6 +1134,27 @@ public sealed class Fs02SeamContractTests
         int first = int.Parse(match.Groups[from].Value, CultureInfo.InvariantCulture);
         int last = int.Parse(match.Groups[to].Value, CultureInfo.InvariantCulture);
         return Enumerable.Range(first, last - first + 1);
+    }
+
+    /// <summary>
+    /// One cell of §16.2's alias table read as the ids it names — a comma-separated list of single
+    /// ids and en-dash ranges, which is the form the section states its reserved groups in.
+    /// </summary>
+    /// <param name="cell">The cell text, e.g. <c>27–31, 36, 50–58</c>.</param>
+    /// <returns>Every id the cell names.</returns>
+    private static IEnumerable<int> Ids(string cell)
+    {
+        foreach (string part in cell.Split(',', StringSplitOptions.TrimEntries))
+        {
+            string[] ends = part.Split('–');
+            int first = int.Parse(ends[0], CultureInfo.InvariantCulture);
+            int last = int.Parse(ends[^1], CultureInfo.InvariantCulture);
+
+            for (int id = first; id <= last; id++)
+            {
+                yield return id;
+            }
+        }
     }
 
     private static string Section(string document, string from, string to)

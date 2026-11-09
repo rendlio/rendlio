@@ -54,28 +54,41 @@ fixture: §6.3 owns the id → code step and stops there.
    `StyleTable.IsKnownNumberFormatId`.
 2. `The_custom_entry_wins_over_the_built_in_id_it_collides_with` — `StyleTable.NumberFormats` holds
    exactly id 5, its code is the workbook's, and §6.3's ladder answers `Custom` for it. Asserted
-   about id 5 specifically rather than about the run: the workbook also names §16's fallback ids, and
-   those do warn.
+   about id 5 specifically rather than about the run: the workbook also names §16's aliased ids, and
+   those do warn. Id 5 is deliberately one of §16.3's machine-composed ids, so this also carries
+   that section's suppression rule — the file said what it wanted, so nothing was composed from a
+   machine and no W2112 is owed.
 3. `The_reserved_number_ids_resolve_to_General_and_are_reported_approximated` — ids 23–26 →
    `General`, each with its own W2103.
-4. `The_reserved_date_ids_resolve_to_the_East_Asian_fallback_and_are_reported_approximated` — ids
-   27–36 → `m/d/yyyy`, each with its own W2103. (§16's other reserved date block, 50–58, is outside
+4. `The_reserved_date_ids_resolve_to_the_East_Asian_fallback_and_are_reported_approximated` — the
+   two groups inside 27–36, which §16.2 aliases onto **different** ids: 27–31 and 36 → id 14's
+   `m/d/yyyy`, and **32–35 → id 21's `h:mm:ss`**, the long *time* id. Each with its own W2103, and
+   each with a W2112 as well, because ids 14 and 21 are both machine-composed and an alias carries
+   that with it. The split is the assertion — this block read as one date range until RE-34 read
+   Excel's own writer renumbering 32–35 onto id 21. (§16's other reserved block, 50–58, is outside
    this workbook's 0–49 range and is pinned by `BuiltInFormatCodesTests`.)
-5. `The_unpinned_ids_take_the_reserved_blocks_fallback_and_assert_no_code_string` — ids 41–44 →
-   `General` + W2103, and **no code string is asserted for them**. §16 prints no row for these four
-   and forbids inventing one; FS-02 **OPEN-12** carries the ECMA-376 §18.8.30 transcription, and
-   asserting a code here is the error that open decision exists to prevent. When it lands, this is
-   the assertion that flips.
+5. `The_accounting_ids_resolve_to_the_codes_section_16_now_pins_for_them` — ids 41–44 against the
+   four accounting codes §16 pins, **not** against `General`, and with no W2103 at all. This is the
+   assertion FS-02 **OPEN-12** said would flip, flipped: §16 printed no row for these four and
+   forbade inventing one, and now pins all four from the `numFmt` elements Excel's own writer
+   materialises on save. Only **42 and 44** report a W2112 — they embed the machine's currency
+   symbol and 41 and 43 do not, which is the finest-grained consequence of §16.3 in this fixture.
 6. `The_pinned_accounting_and_elapsed_ids_resolve_to_the_codes_section_16_prints` — ids 37–40 and 47
-   against §16's strings verbatim: `#,##0 ;(#,##0)`, `#,##0 ;[Red](#,##0)`, `#,##0.00;(#,##0.00)`,
-   `#,##0.00;[Red](#,##0.00)`, `mmss.0`. Note that only **37 and 38** carry the literal space before
-   `;` — FS-01's fixture-table shorthand once called all four "the literal-space forms", which §16's
-   own text does not bear out, and §17 reads a literal space as content. None of the five warns.
+   against §16's strings verbatim: `#,##0_);(#,##0)`, `#,##0_);[Red](#,##0)`, `#,##0.00_);(#,##0.00)`,
+   `#,##0.00_);[Red](#,##0.00)`, `mm:ss.0`. All four of 37–40 end section 1 with the `_)` skip and
+   none carries a literal space; §16.1 records that these five rows pin Excel's spelling against
+   ECMA-376 §18.8.30's, because both differences print. None of the five warns, and none is
+   machine-composed — which is exactly why §16.1 treats their disagreement with the standard as a
+   transcription question rather than a locale one.
 7. `The_fallback_ids_are_reported_once_each_and_graded_against_FS_02s_feature` — the **exact set** of
-   eighteen W2103 messages (23–36 and 41–44, one each, wording and severity from FS-02's own row),
-   one `approximated` occurrence of `F-NUM-builtin`, no `rendered` occurrence of it, and exit 1. This
-   is §16's cardinality rule, "emit W2103 once per id", and §5's carrier row placing the emitter at
-   this resolution rather than inside `Compile`.
+   fourteen W2103 messages (23–36, one each, wording and severity from FS-02's own row) *and* the
+   exact set of twenty-two W2112 messages, one `approximated` occurrence of `F-NUM-builtin` carrying
+   both deviation sentences, no `rendered` occurrence of it, and exit 1. This is §16's cardinality
+   rule, "emit W2103 once per id", §16.3's identical rule for W2112, and §5's carrier row placing
+   both emitters at this resolution rather than inside `Compile`. Ten ids are in both sets — 27–36,
+   aliased and machine-composed at once — which is how the fixture holds §16.3's "one id can owe
+   both". Id 5 is the control on the other side: machine-composed, but overridden by the workbook's
+   own `numFmt`, so it reports nothing.
 
 The id list and the override's code live in `StyleFixtures.BuiltInNumberFormatIds`,
 `StyleFixtures.OverriddenBuiltInId` and `StyleFixtures.OverriddenFormatCode`, which are also what

@@ -114,10 +114,28 @@ public static class StyleTableReader
     /// <see cref="UnknownNumberFormatDetail"/>.
     /// </summary>
     internal const string ApproximatedNumberFormatDetail =
-        "A cell format names a built-in numFmtId that FS-02 §16 gives a fallback code rather than a "
-        + "pinned one — the reserved CJK/Thai blocks 23–36 and 50–58, or the four ids 41–44 whose "
-        + "ECMA-376 rows FS-02 has not transcribed (OPEN-12). The warnings beside this entry name "
-        + "each id and the code substituted for it.";
+        "A cell format names a built-in numFmtId that FS-02 §16 resolves by aliasing another "
+        + "built-in id rather than by pinning a code of its own — the reserved CJK/Thai blocks "
+        + "23–36 and 50–58. The warnings beside this entry name each id and the code substituted "
+        + "for it.";
+
+    /// <summary>
+    /// The deviation wording for <c>F-NUM-builtin</c> when §6.3's second step landed on one of the
+    /// thirteen ids Excel composes from the authoring machine's regional settings. One sentence for
+    /// every occurrence, for the same reason as <see cref="UnknownNumberFormatDetail"/>.
+    /// </summary>
+    /// <remarks>
+    /// A separate wording from <see cref="ApproximatedNumberFormatDetail"/> because it is a
+    /// different deviation: nothing was substituted for want of data, one of several equally real
+    /// answers was chosen. A workbook can earn both, and a reserved id aliasing a machine-composed
+    /// one earns both by itself.
+    /// </remarks>
+    internal const string MachineComposedNumberFormatDetail =
+        "A cell format names a built-in numFmtId whose code Excel composes from the authoring "
+        + "machine's regional settings — the currency symbol for ids 5–8/42/44, the short-date and "
+        + "time patterns for 14–17/20–22 — so it has no single code to render. FS-02 §16 pins one, "
+        + "because a deterministic renderer has no machine to read (FS-00 §3 R4). The warnings "
+        + "beside this entry name each id and the string pinned for it.";
 
     /// <summary>
     /// Reads the workbook's style part.
@@ -385,6 +403,14 @@ public static class StyleTableReader
             List<EffectiveNumberFormat> approximated =
                 [.. effective.Where(static one => one.Origin == NumberFormatOrigin.Approximated)];
 
+            // §16 point 4's ids, and a *second* list over the same resolutions rather than a branch
+            // inside the first: an id can be both — a reserved id that aliases a machine-composed
+            // one is approximated for want of CJK data AND pinned out of several real answers, and
+            // OPEN-25 (c) requires both to be said. Filtering one list two ways would make the pair
+            // exclusive and silently drop whichever test ran second.
+            List<EffectiveNumberFormat> machineComposed =
+                [.. effective.Where(static one => one.MachineComposed)];
+
             foreach (EffectiveNumberFormat one in unknown)
             {
                 report.Warn(ParseWarnings.UnknownNumberFormatId, WarningSeverity.Warn, [one.Id], _location);
@@ -409,24 +435,52 @@ public static class StyleTableReader
                 }
             }
 
+            // §16 point 4's half, on the same cadence and for the same reason the row above gives:
+            // "an id this section pins is reported by nobody, so a workbook authored where the
+            // short date is dd/MM/yyyy renders as m/d/yyyy here with nothing said, and that is the
+            // shape FS-00 §3's no-silent-approximation rule exists to catch."
+            if (machineComposed.Count > 0)
+            {
+                WarningSeverity severity =
+                    NumberFormatMessages.Severity(NumberFormatWarnings.BuiltInMachineComposed);
+                foreach (EffectiveNumberFormat one in machineComposed)
+                {
+                    report.Warn(
+                        NumberFormatWarnings.BuiltInMachineComposed,
+                        severity,
+                        [one.Id, one.Code],
+                        _location);
+                }
+            }
+
             report.Add(
                 Features.F_STY_NumfmtTable,
                 unknown.Count > 0 ? FeatureStatus.Approximated : FeatureStatus.Rendered,
                 _location,
                 unknown.Count > 0 ? UnknownNumberFormatDetail : null);
 
-            // FS-02's feature, graded from FS-01's ladder — §16 says the fallback path reports
-            // `approximated`, and this is the step that substituted the code. Only that arm: an id
-            // §16 pins a code for was not approximated *here*, and claiming `rendered` for
+            // FS-02's feature, graded from FS-01's ladder — §16 says both of its deviation paths
+            // report `approximated`, and this is the step that took them. Only those arms: an id
+            // §16 pins a fixed code for was not approximated *here*, and claiming `rendered` for
             // F-NUM-builtin would be this stage vouching for a rendering it never performs — the
             // pinned code still has to compile and format, which is FS-02's and FS-03's to grade.
-            if (approximated.Count > 0)
+            //
+            // One Add, with the detail composed from which arms fired, rather than one Add per arm:
+            // ReportBuilder.Add keeps the FIRST non-null detail for an aggregate, so two calls
+            // would silently drop the second sentence in exactly the workbook that earned both.
+            if (approximated.Count > 0 || machineComposed.Count > 0)
             {
                 report.Add(
                     Features.F_NUM_Builtin,
                     FeatureStatus.Approximated,
                     _location,
-                    ApproximatedNumberFormatDetail);
+                    (approximated.Count > 0, machineComposed.Count > 0) switch
+                    {
+                        (true, true) =>
+                            ApproximatedNumberFormatDetail + " " + MachineComposedNumberFormatDetail,
+                        (true, false) => ApproximatedNumberFormatDetail,
+                        _ => MachineComposedNumberFormatDetail,
+                    });
             }
 
             // §6.2 read as written. `rendered` even when an `@xfId` was out of range: the section

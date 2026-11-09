@@ -335,8 +335,12 @@ public class NumberFormatParserTargetTests
         // so §3's 2-section rule, §4's `_)` skip and §14's modifier finally sit in a code with one
         // section boundary for a byte flip to move. Four pairs differ by the `[Red]` alone and two
         // by a single literal space, which gives AFL adjacent seeds to walk between.
-        // `minute-second-subsecond-unseparated.fmt` is the one §16 code with no separator between
-        // two date fields, so `mmss` is four letters the tokenizer has to split unaided.
+        // The four `accounting-full-*` seeds are ids 41–44, pinned when RE-777 read them out of the
+        // oracle: the corpus's only four-section fixture codes, and its only ones putting a `_(`
+        // skip, a `*` fill, a quoted literal and an `@` section in one code.
+        // `minute-second-subsecond-unseparated.fmt` is the one code here with no separator between
+        // two date fields, so `mmss` is four letters the tokenizer has to split unaided; it is
+        // seeded beside `minute-second-subsecond.fmt`, which is what §16 pins for id 47 now.
         "accounting-currency.fmt",
         "accounting-currency-red.fmt",
         "accounting-currency-cents.fmt",
@@ -352,6 +356,11 @@ public class NumberFormatParserTargetTests
         "accounting-plain-red.fmt",
         "accounting-plain-cents.fmt",
         "accounting-plain-cents-red.fmt",
+        "accounting-full-plain.fmt",
+        "accounting-full-currency.fmt",
+        "accounting-full-plain-cents.fmt",
+        "accounting-full-currency-cents.fmt",
+        "minute-second-subsecond.fmt",
         "minute-second-subsecond-unseparated.fmt",
     ];
 

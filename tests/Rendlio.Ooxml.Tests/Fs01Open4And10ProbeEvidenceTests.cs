@@ -15,7 +15,14 @@ namespace Rendlio.Ooxml.Tests;
 /// from claiming either half alone. The 1904 half has since been moved (RE-778, FS-02 §10.1 rule
 /// 7), so what the trail now has to hold is a document recording "Excel does X" beside two modules
 /// that split X between them: FS-02 renders it and FS-01 states why its own gate did not move.
-/// §16's four are still in the first shape.
+/// §16's four have since moved too (RE-777): it pins 41–44 and 37–40/47 from the oracle, aliases
+/// 32–35 onto the time id, and reports the thirteen machine-composed pins as W2112.
+/// </para>
+/// <para>
+/// The record itself is <b>not</b> edited by a correction that consumes it. It states what was
+/// measured at one build on one box; the FS states what Rendlio does. Where a test below reads
+/// both, it reads the record for the measurement and the FS or the fixture for the decision, and
+/// the two are allowed to differ — that difference is what the OPEN rows carry.
 /// </para>
 /// <para>Five kinds of drift would each leave the FS citing evidence about something else:</para>
 /// <list type="bullet">
@@ -127,9 +134,13 @@ public sealed class Fs01Open4And10ProbeEvidenceTests
         @"`(?<value>[^`]*)` is what §16's \*pinned\* `h:mm:ss` for id 21 renders",
         RegexOptions.None);
 
-    /// <summary>…and the date the reserved-block fallback prints, the other half of the contrast.</summary>
+    /// <summary>
+    /// …and the date this fixture asserted for those four ids <b>before</b> RE-777, which is the
+    /// other half of the contrast and is now the golden of the cells around them rather than of
+    /// theirs.
+    /// </summary>
     private static readonly Regex FallbackRendering = new(
-        @"reserved-block fallback has them printing the date `(?<value>[^`]*)`",
+        @"asserted the date `(?<value>[^`]*)` for them",
         RegexOptions.None);
 
     /// <summary>
@@ -335,15 +346,28 @@ public sealed class Fs01Open4And10ProbeEvidenceTests
                 + "pinned code rendering, `08:42:27` is the machine-composed one the probe box "
                 + "produced, and OPEN-25 (c) turns on their being different.");
 
+        // The pinned string is now the golden of TWO cell ranges — id 21's own cell and the four
+        // reserved ids that alias it — and both are read. That pairing is the whole of RE-777's
+        // correction expressed as fixture data: before it, A33–A36's golden was the date below.
         Quoted(readme, PinnedRendering, "what §16's pinned code renders").ShouldBe(
             Golden(readme, "`A22`"),
             "the README's pinned-code rendering is no longer its own golden for A22 — which is what "
                 + "makes that string the pinned one rather than a second measured one.");
 
-        Quoted(readme, FallbackRendering, "what the reserved-block fallback prints").ShouldBe(
-            Golden(readme, "`A28`–`A37`"),
-            "the README's reserved-block date is no longer its own golden for A28–A37, so the "
-                + "date-versus-time contrast is drawn against a string this fixture does not emit.");
+        Quoted(readme, PinnedRendering, "what §16's pinned code renders").ShouldBe(
+            Golden(readme, "`A33`–`A36`"),
+            "ids 32–35 no longer render id 21's pinned code. §16.2 aliases them onto id 21, so "
+                + "their golden and A22's are the same string by construction — if they have "
+                + "diverged, either the alias was respelled as a code of its own or the four were "
+                + "moved back onto the reserved DATE block, which is the error RE-34 measured.");
+
+        Quoted(readme, FallbackRendering, "the date this fixture asserted before the correction")
+            .ShouldBe(
+                Golden(readme, "`A28`–`A32`"),
+                "the README's pre-correction date is no longer its own golden for A28–A32, so the "
+                    + "date-versus-time contrast is drawn against a string this fixture does not "
+                    + "emit. Those five cells are 32–35's block neighbours and still render it, "
+                    + "which is what makes the contrast readable at all.");
 
         // Non-vacuity, and the reason the paragraph exists: the two time strings are not the same
         // string. An edit that reconciles them leaves every assertion above still parsing a

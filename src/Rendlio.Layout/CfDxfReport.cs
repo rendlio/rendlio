@@ -237,7 +237,16 @@ internal static class CfDxfReport
         if (SubstitutedNumberFormat(dxf, styles) is EffectiveNumberFormat substituted)
         {
             WarnSubstitutedNumberFormat(report, substituted, location);
-            deviates = true;
+
+            // A machine-composed pin is NOT a deviation of this dxf's composition and must not
+            // grade F-CF-Dxf: the dxf asked for an id and got that id's code, so nothing of its own
+            // content failed to reach the cell. FS-02 §16.3's deviation is about the code the id
+            // names, and it belongs to F-NUM-builtin, which this front does not grade. So W2112 can
+            // ride alone here — FS-02 §1's "Status = null, and the warning alone, which is still a
+            // ReportBuilder entry at the decision point". Grading it would put every dated CF rule
+            // in the report as an approximated *composition*, which is a different and false claim.
+            deviates |= substituted.Origin
+                is NumberFormatOrigin.Approximated or NumberFormatOrigin.Unknown;
         }
 
         if (!deviates && !CfDxfFacets.Of(dxf).Any())
@@ -292,8 +301,9 @@ internal static class CfDxfReport
         EffectiveNumberFormat effective = BuiltInFormatCodes.Resolve(styles.NumberFormats, id);
 
         return effective.Origin is NumberFormatOrigin.Approximated or NumberFormatOrigin.Unknown
-            ? effective
-            : null;
+            || effective.MachineComposed
+                ? effective
+                : null;
     }
 
     /// <summary>Raises the ladder's own code for a substituted <c>@numFmtId</c>.</summary>
@@ -330,10 +340,26 @@ internal static class CfDxfReport
             return;
         }
 
-        report.Warn(
-            NumberFormatWarnings.BuiltInApproximated,
-            NumberFormatMessages.Severity(NumberFormatWarnings.BuiltInApproximated),
-            [effective.Id, effective.Code],
-            location);
+        if (effective.Origin == NumberFormatOrigin.Approximated)
+        {
+            report.Warn(
+                NumberFormatWarnings.BuiltInApproximated,
+                NumberFormatMessages.Severity(NumberFormatWarnings.BuiltInApproximated),
+                [effective.Id, effective.Code],
+                location);
+        }
+
+        // Not an `else`: FS-02 §16.3 makes the two independent, and a reserved id that aliases a
+        // machine-composed one earns both. This front resolves ids the style read cannot reach
+        // (see the remarks above), so leaving W2112 out here would make §16.3's rule — stated over
+        // id → code resolution, not over one caller — false about a dxf's numFmtId.
+        if (effective.MachineComposed)
+        {
+            report.Warn(
+                NumberFormatWarnings.BuiltInMachineComposed,
+                NumberFormatMessages.Severity(NumberFormatWarnings.BuiltInMachineComposed),
+                [effective.Id, effective.Code],
+                location);
+        }
     }
 }

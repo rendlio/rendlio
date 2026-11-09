@@ -437,11 +437,15 @@ public class FuzzSeedProvenanceTests
         //    between numeric fields), and `h:mm:ss`/`h:mm:ss AM/PM` its first unpadded hour with a
         //    seconds field — §10.3's disambiguation reads the tokens on both sides of every `m`
         //    run, so each of these is a different walk through that step.
-        //  - `mmss.0`, which is the one §16 code with no separator at all between two date fields.
-        //    Every other subsecond seed spells `hh:mm:ss.0`, where the run boundaries are punctuated;
-        //    here `mmss` is four letters the tokenizer has to split by itself, and the `.0` follows
-        //    it directly. `percent-two-fraction-digits.fmt` is the plainest of the sixteen and is
-        //    here for completeness: §16 assigns it to id 10 and the invariant admits no exceptions.
+        //  - The four ids 41–44, which §16 pinned when RE-777 read them out of the oracle. They are
+        //    this corpus's only FOUR-section codes drawn from a fixture, and its only ones combining
+        //    a `_(` skip, a `*` fill, a quoted literal and an `@` text section in one code — four of
+        //    §4's token kinds whose interaction nothing else here reaches.
+        //  - `mm:ss.0`, id 47. Every other subsecond seed spells `hh:mm:ss.0`, so this is the
+        //    corpus's first two-field subsecond code, and its unseparated twin below is what id 47
+        //    read as until the same probe corrected it.
+        //    `percent-two-fraction-digits.fmt` is the plainest of the seventeen and is here for
+        //    completeness: §16 assigns it to id 10 and the invariant admits no exceptions.
         new("accounting-currency.fmt", BuiltinsFixture, "$#,##0_);($#,##0)"),
         new("accounting-currency-red.fmt", BuiltinsFixture, "$#,##0_);[Red]($#,##0)"),
         new("accounting-currency-cents.fmt", BuiltinsFixture, "$#,##0.00_);($#,##0.00)"),
@@ -453,21 +457,43 @@ public class FuzzSeedProvenanceTests
         new("time-12-hour-seconds.fmt", BuiltinsFixture, "h:mm:ss AM/PM"),
         new("time-hour-minute-second.fmt", BuiltinsFixture, "h:mm:ss"),
         new("date-us-short-year-time.fmt", BuiltinsFixture, "m/d/yy h:mm"),
-        new("accounting-plain.fmt", BuiltinsFixture, "#,##0 ;(#,##0)"),
-        new("accounting-plain-red.fmt", BuiltinsFixture, "#,##0 ;[Red](#,##0)"),
-        new("accounting-plain-cents.fmt", BuiltinsFixture, "#,##0.00;(#,##0.00)"),
-        new("accounting-plain-cents-red.fmt", BuiltinsFixture, "#,##0.00;[Red](#,##0.00)"),
-        new("minute-second-subsecond-unseparated.fmt", BuiltinsFixture, "mmss.0"),
+        new("accounting-plain.fmt", BuiltinsFixture, "#,##0_);(#,##0)"),
+        new("accounting-plain-red.fmt", BuiltinsFixture, "#,##0_);[Red](#,##0)"),
+        new("accounting-plain-cents.fmt", BuiltinsFixture, "#,##0.00_);(#,##0.00)"),
+        new("accounting-plain-cents-red.fmt", BuiltinsFixture, "#,##0.00_);[Red](#,##0.00)"),
+        new("accounting-full-plain.fmt", BuiltinsFixture, "_(* #,##0_);_(* (#,##0);_(* \"-\"_);_(@_)"),
+        new(
+            "accounting-full-currency.fmt",
+            BuiltinsFixture,
+            "_($* #,##0_);_($* (#,##0);_($* \"-\"_);_(@_)"),
+        new(
+            "accounting-full-plain-cents.fmt",
+            BuiltinsFixture,
+            "_(* #,##0.00_);_(* (#,##0.00);_(* \"-\"??_);_(@_)"),
+        new(
+            "accounting-full-currency-cents.fmt",
+            BuiltinsFixture,
+            "_($* #,##0.00_);_($* (#,##0.00);_($* \"-\"??_);_(@_)"),
+        new("minute-second-subsecond.fmt", BuiltinsFixture, "mm:ss.0"),
 
         // FS-02 §4 and §15 shapes with no NUM fixture case behind them. Like the four hand-authored
         // part seeds, they assert nothing and are not spec fixtures: no Excel behaviour is claimed
         // for them, and none is inferred from them.
+        //
+        // `mmss.0` is here rather than deleted, and it is the one seed in this group with a history:
+        // §16 pinned it for id 47 until RE-777 read `mm:ss.0` out of the oracle. It stays because
+        // what makes it worth fuzzing was never the id — it is the only code in the corpus with no
+        // separator at all between two date fields, so `mmss` is four letters the tokenizer has to
+        // split unaided, and §10.3's disambiguation reaches minutes with nothing to lean on. Losing
+        // that walk as a side effect of a spec correction would be a quiet regression; what it lost
+        // is its provenance, which is exactly what moving it here records.
         //
         // 0x0FFF is unassigned, and that is deliberate: 0x0407 was the corpus's W2104 seed until
         // §15.4's snapshot landed and made it resolve, and an LCID no real culture claims is the
         // only kind a later snapshot cannot take away. The fixture's own rule-3 seed,
         // `locale-outside-snapshot.fmt`, carries the real-but-unlisted 0x0463 instead, so the two
         // fail for different reasons and a snapshot edit cannot silence both.
+        new("minute-second-subsecond-unseparated.fmt", null, "mmss.0"),
         new("unknown-locale.fmt", null, "[$-0FFF]#,##0.00"),
         new("thai-calendar-bare.fmt", null, "B2"),
         new("four-section-numeric.fmt", null, "#,##0.00_);[Red](#,##0.00);\"-\";@"),
@@ -625,11 +651,13 @@ public class FuzzSeedProvenanceTests
         // §15 shapes that deliberately have no fixture, and
         // `A_format_code_seed_decodes_to_the_code_it_claims` already pins which rows claim one.
         FormatCodes.Count(origin => origin.Fixture is null).ShouldBe(
-            5,
+            6,
             "The FS-02 §4 and §15 shapes with no NUM fixture behind them. Keep this number honest: "
                 + "it is the corpus's debt to the fixture tree, in the same sense as the four "
                 + "hand-authored part seeds below. It fell from six when NUM/locale-lcid landed and "
-                + "gave `currency-locale.fmt` a source.");
+                + "gave `currency-locale.fmt` a source, and rose to six again when RE-777 corrected "
+                + "id 47 to `mm:ss.0` — `mmss.0` kept its place in the corpus and lost its "
+                + "provenance, which is a debt of exactly this kind and not a seed to delete.");
     }
 
     [Fact]

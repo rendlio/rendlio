@@ -212,23 +212,38 @@ public sealed class CfDxfReportTests
     }
 
     [Theory]
-    [InlineData(27, "m/d/yyyy")]
-    [InlineData(23, "General")]
-    [InlineData(41, "General")]
-    public void A_numFmt_claiming_a_reserved_or_unpinned_built_in_id_raises_FS_02s_W2103(
+    [InlineData(27, "m/d/yyyy", true)]
+    [InlineData(33, "h:mm:ss", true)]
+    [InlineData(23, "General", false)]
+    public void A_numFmt_claiming_a_reserved_built_in_id_raises_FS_02s_W2103(
         int id,
-        string substituted)
+        string substituted,
+        bool alsoMachineComposed)
     {
-        // FS-02 §16's two fallback blocks, through the same ladder: the reserved CJK/Thai date ids
-        // take m/d/yyyy, the reserved number ids and the four OPEN-12 ids take General, and both
-        // owe W2103 with the code that was substituted. The message is FS-02's published row, so a
-        // reader sees the same sentence here as for a cellXfs id that resolved the same way.
+        // FS-02 §16.2's alias arm, through the same ladder: a reserved id takes the code of the
+        // built-in id it aliases and owes W2103 with that code. The message is FS-02's published
+        // row, so a reader sees the same sentence here as for a cellXfs id that resolved the same
+        // way. Three rows, one per alias group — 27 → id 14, 33 → id 21, 23 → id 0 — because §16.2
+        // resolves them to three different codes and a single row could not tell the groups apart.
+        //
+        // The third column is §16.3's half, and it is what makes ids 23–26 worth a row of their
+        // own: they alias id 0, which no regional setting moves, so they owe W2103 and NOTHING
+        // else, while the other two owe both codes. Id 41 sat in this theory until §16 pinned the
+        // accounting codes; it is not aliased any more and cannot raise W2103 at all.
         CompatibilityReport report = Report(Rule(CfRuleType.NotContainsBlanks), NumberFormat(id));
 
-        ReportWarning warning = report.Warnings.ShouldHaveSingleItem();
+        ReportWarning warning = report.Warnings[0];
         warning.Code.ShouldBe(NumberFormatWarnings.BuiltInApproximated);
         warning.Severity.ShouldBe(WarningSeverity.Warn);
         warning.Message.ShouldBe($"Built-in numFmtId {id} approximated with '{substituted}'");
+
+        report.Warnings.Count.ShouldBe(alsoMachineComposed ? 2 : 1);
+        if (alsoMachineComposed)
+        {
+            report.Warnings[1].Code.ShouldBe(NumberFormatWarnings.BuiltInMachineComposed);
+            report.Warnings[1].Message
+                .ShouldBe($"Built-in numFmtId {id} has no single code; pinned to '{substituted}'");
+        }
 
         report.Features.ShouldHaveSingleItem().Status.ShouldBe(FeatureStatus.Approximated);
         CfComposition.CodeOf(new DxfNumberFormat(id, Code: null), StyleTable.Synthetic)
@@ -236,13 +251,42 @@ public sealed class CfDxfReportTests
     }
 
     [Fact]
+    public void A_numFmt_claiming_a_machine_composed_id_warns_without_grading_the_composition()
+    {
+        // FS-02 §16.3's rule at this front, and the one place its grading differs from W2103's.
+        // The dxf asked for id 14 and got id 14's code, so nothing of the dxf's own composition was
+        // approximated — F-CF-Dxf stays `rendered`, and the warning rides alone under §1's
+        // "Status = null" shape. Grading it would put every dated CF rule in the report as an
+        // approximated composition, which is a different and false claim.
+        CompatibilityReport report = Report(Rule(CfRuleType.NotContainsBlanks), NumberFormat(id: 14));
+
+        ReportWarning warning = report.Warnings.ShouldHaveSingleItem();
+        warning.Code.ShouldBe(NumberFormatWarnings.BuiltInMachineComposed);
+        warning.Severity.ShouldBe(WarningSeverity.Info);
+        warning.Message.ShouldBe("Built-in numFmtId 14 has no single code; pinned to 'm/d/yyyy'");
+
+        FeatureEntry entry = report.Features.ShouldHaveSingleItem();
+        entry.Id.ShouldBe(Features.F_CF_Dxf);
+        entry.Status.ShouldBe(FeatureStatus.Rendered);
+        entry.Detail.ShouldBeNull();
+
+        // The control: a pinned id that is NOT machine-composed says nothing at all, so the warning
+        // above is about id 14's membership of §16.3's set and not about dxf number formats.
+        Report(Rule(CfRuleType.NotContainsBlanks), NumberFormat(id: 2)).Warnings.ShouldBeEmpty();
+    }
+
+    [Fact]
     public void The_ladders_two_authoritative_arms_substitute_nothing_and_are_silent()
     {
         // §6.3 step 1 and step 2. A workbook numFmts entry answering the id is the file's own word,
         // valid per ECMA-376 even where it redefines a built-in — "no warning", says §6.3 — and one
-        // of FS-02 §16's 32 pinned ids is the table answering, not a fallback. Reporting either
-        // would put a deviation in the report that no substitution stands behind.
-        Report(Rule(CfRuleType.NotContainsBlanks), NumberFormat(id: 14))
+        // of FS-02 §16's 36 pinned ids is the table answering, not an alias. Reporting either would
+        // put a deviation in the report that no substitution stands behind.
+        //
+        // Id 2 rather than id 14 for the pinned arm: id 14 is pinned AND machine-composed, so it
+        // owes W2112 under §16.3 and cannot carry "the pinned arm is silent" any more. Id 2 is
+        // pinned and fixed, which is the arm this test is about — the test above owns id 14.
+        Report(Rule(CfRuleType.NotContainsBlanks), NumberFormat(id: 2))
             .Warnings.ShouldBeEmpty();
 
         Report(
