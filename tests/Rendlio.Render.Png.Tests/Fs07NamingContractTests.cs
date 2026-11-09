@@ -17,6 +17,12 @@ namespace Rendlio.Render.Png.Tests;
 /// id would then fail for a reason that is not the defect — while a test keyed on the question
 /// still fires when the question is deleted, which is the defect.
 /// </para>
+/// <para>
+/// Uniqueness is the one property of the ids themselves that is pinned, and it does not contradict
+/// the paragraph above: it names no number, so a renumber keeps it green, and it fires only when
+/// one id has been given to two decisions — the outcome that same merge produces just as quietly,
+/// and the only one a citation cannot be read through.
+/// </para>
 /// </remarks>
 public sealed class Fs07NamingContractTests
 {
@@ -90,6 +96,53 @@ public sealed class Fs07NamingContractTests
         // above searching an empty set, and Single() is what would notice — but only if the set is
         // meant to be non-empty, which is what this says.
         Assert.True(OpenRows().Count >= 10, "FS-07's Open table parsed as " + OpenRows().Count + " rows.");
+    }
+
+    [Fact]
+    public void TheOpenRowIdsAreDistinct()
+    {
+        // Not keyed on any particular number: a renumber is not a defect, which is why every other
+        // Open assertion here matches on the question instead. A COLLISION is the defect, and it is
+        // the one shape this table cannot survive silently. Two branches amending one FS module each
+        // take the next free number, and the merge that brings them together says nothing — both
+        // rows are real and keeping both is the natural resolution. FS-12's table paid for that four
+        // times and FS-13's once, each before a uniqueness pin was added there
+        // (`Fs12RatioContractTests`, `Fs13OpenRowTests`); FS-07's had no pin, and this front is the
+        // change that hands it three new rows at once.
+        //
+        // Nothing else in THIS assembly would see it: `TheOpenRowsAreFoundAtAll` asserts a MINIMUM
+        // count, so a stranded extra row passes it, and a question-keyed assertion still finds both
+        // questions when the two rows wearing one id are both present. Measured with a second
+        // `OPEN-8` injected: of this assembly's tests, only this one fails.
+        //
+        // The repo as a whole is not silent, and the difference is diagnosis rather than detection.
+        // `Rendlio.Ir.Tests.Fs07CrossFrontTests` builds FS-07's Open table into a dictionary keyed
+        // by id, so the same injection throws `ArgumentException: An item with the same key has
+        // already been added. Key: OPEN-8` out of three of its tests — named for owners, vocabulary
+        // and cross-front citations, none of them for uniqueness, in a foreign assembly that has no
+        // stake in these rows. What this adds is a failure that names the defect and the remedy in
+        // the assembly whose change created it.
+        string[] ids = [.. OpenRows().Select(row => row.Split('|')[1].Trim())];
+
+        // The firing control: the id is the row's first cell, so an extraction that stopped working
+        // would yield empty strings — which collide with each other and fail loudly — but one that
+        // yielded nothing at all would pass vacuously.
+        Assert.True(ids.Length >= 10, "FS-07's Open ids parsed as " + ids.Length + " ids.");
+
+        string[] duplicated =
+        [
+            .. ids
+                .GroupBy(id => id, StringComparer.Ordinal)
+                .Where(group => group.Count() > 1)
+                .Select(group => group.Key)
+                .Order(StringComparer.Ordinal),
+        ];
+
+        Assert.True(
+            duplicated.Length == 0,
+            "FS-07's Open table has two decisions wearing one id: "
+                + string.Join(", ", duplicated)
+                + ". Both rows are real; renumber the newer one and sweep every site that cites it.");
     }
 
     /// <summary>FS-07 §10's item 4 — the paragraph this whole front implements.</summary>
