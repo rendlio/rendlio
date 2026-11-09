@@ -95,7 +95,9 @@ internal sealed class ContentStreamEmitter : IPdfEmitter
         ReadOnlyMemory<byte> subsetBytes,
         string subsetTag,
         IReadOnlyList<ushort> usedGids,
-        IReadOnlyDictionary<ushort, string> gidToUnicode) =>
+        IReadOnlyDictionary<ushort, string> gidToUnicode,
+        IReadOnlyDictionary<ushort, ushort> gidToAdvance,
+        ushort unitsPerEm) =>
         throw Unimplemented("EmbedFont", "F-PDF-embed-subset");
 
     /// <inheritdoc/>
