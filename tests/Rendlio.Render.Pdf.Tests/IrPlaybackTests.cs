@@ -169,6 +169,16 @@ public class IrPlaybackTests
         Assert.Equal<byte>([1, 0x00, 0x01, 0x00], recorder.Fonts[1].SubsetBytes.ToArray());
         Assert.Equal<ushort>([0, 2], recorder.Fonts[1].UsedGids);
         Assert.Equal("1", recorder.Fonts[1].GidToUnicode[2]);
+
+        // RE-765's two arguments, pinned the way the five above are. They need their own assertions
+        // more than the others do, not less: the type checker is the only thing standing behind
+        // `gidToAdvance`, and behind `unitsPerEm` — the one `ushort` in the payload — there is
+        // nothing at all. Handing every emitter an empty map and a literal 1000 in place of both
+        // leaves this assembly entirely green, so the em is asserted across both fonts rather than
+        // one, which is what makes a hard-coded value visible.
+        Assert.Equal<ushort>([1000, 1001], recorder.Fonts.Select(static font => font.UnitsPerEm));
+        Assert.Equal<ushort>(401, recorder.Fonts[1].GidToAdvance[0]);
+        Assert.Equal<ushort>(501, recorder.Fonts[1].GidToAdvance[2]);
     }
 
     [Fact]
