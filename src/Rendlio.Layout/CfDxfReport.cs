@@ -32,7 +32,7 @@ namespace Rendlio.Layout;
 /// inventing one would be a second code for one fact; see
 /// <see cref="WarnReportableNumberFormat"/> for why this front is the caller that pays, and
 /// <see cref="ReportableNumberFormat"/> for why only the first two of the three also grade
-/// <c>F-CF-Dxf</c>.</para>
+/// <c>F-CF-dxf</c>.</para>
 /// </remarks>
 internal static class CfDxfReport
 {
@@ -242,7 +242,7 @@ internal static class CfDxfReport
             WarnReportableNumberFormat(report, reportable, location);
 
             // A machine-composed pin is NOT a deviation of this dxf's composition and must not
-            // grade F-CF-Dxf: the dxf asked for an id and got that id's code, so nothing of its own
+            // grade F-CF-dxf: the dxf asked for an id and got that id's code, so nothing of its own
             // content failed to reach the cell. FS-02 §16.3's deviation is about the code the id
             // names, and it belongs to F-NUM-builtin, which this front does not grade. So W2112 can
             // ride alone here — FS-02 §1's "Status = null, and the warning alone, which is still a
@@ -294,7 +294,7 @@ internal static class CfDxfReport
     /// §16.2 aliases it onto — or it answered with §16's pinned code and that code is
     /// machine-composed, where nothing was substituted for want of data and one of several equally
     /// real answers was chosen (§16.3). <see cref="WarnReportableNumberFormat"/> decides which
-    /// codes each earns; <see cref="Report"/> grades <c>F-CF-Dxf</c> for the substituting reasons
+    /// codes each earns; <see cref="Report"/> grades <c>F-CF-dxf</c> for the substituting reasons
     /// only, because only those are a deviation of this dxf's own composition.</para>
     /// <para>So <see cref="NumberFormatOrigin.BuiltIn"/> is no longer wholly silent — it is silent
     /// exactly when its pinned code is not machine-composed. The one arm that is always silent is

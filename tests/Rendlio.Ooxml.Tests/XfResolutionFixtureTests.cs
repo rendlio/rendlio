@@ -456,9 +456,8 @@ public sealed class XfResolutionFixtureTests
         // §16.3's half, on the same cadence and over the same run. Twenty-two ids: twelve
         // machine-composed pinned ids — the ones the workbook names, less id 5, whose declared
         // numFmt wins — plus the ten reserved ids in 27–36 that inherit machine-dependence
-        // through their alias. Asserted as
-        // the exact set for the same reason the W2103 half is — a count alone would pass with the
-        // wrong ids in it.
+        // through their alias. Asserted as the exact set for the same reason the W2103 half is —
+        // a count alone would pass with the wrong ids in it.
         int[] machineComposed =
         [
             6, 7, 8, 14, 15, 16, 17, 20, 21, 22, 42, 44, .. Enumerable.Range(27, 10),

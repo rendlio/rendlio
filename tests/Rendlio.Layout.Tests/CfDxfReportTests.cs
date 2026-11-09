@@ -255,7 +255,7 @@ public sealed class CfDxfReportTests
     {
         // FS-02 §16.3's rule at this front, and the one place its grading differs from W2103's.
         // The dxf asked for id 14 and got id 14's code, so nothing of the dxf's own composition was
-        // approximated — F-CF-Dxf stays `rendered`, and the warning rides alone under §1's
+        // approximated — F-CF-dxf stays `rendered`, and the warning rides alone under §1's
         // "Status = null" shape. Grading it would put every dated CF rule in the report as an
         // approximated composition, which is a different and false claim.
         CompatibilityReport report = Report(Rule(CfRuleType.NotContainsBlanks), NumberFormat(id: 14));
