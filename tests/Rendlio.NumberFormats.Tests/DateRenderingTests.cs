@@ -221,11 +221,10 @@ public sealed class DateRenderingTests
         result.Diagnostics.ShouldBeEmpty(code);
 
         // The 1900 control, which is what makes the asymmetry observed rather than assumed: the
-        // same bytes, the same code, and every negative hash-fills. −1×10⁻⁷ is held out and
-        // asserted by the test below instead — it is the one grid cell this engine does not yet
-        // reproduce on the 1900 side, and that is a statement worth making on its own.
+        // same bytes, the same code, and every negative hash-fills — −1×10⁻⁷ included, which is the
+        // row that says rule 1 is read off `v` rather than off the count §10.2 step 2 made of it.
         FormatResult under1900 = Render(code, value, date1904: false);
-        if (value < 0 && value != -1e-7)
+        if (value < 0)
         {
             under1900.Segments.ShouldBe([new OutFill('#')], code);
             under1900.Diagnostics.ShouldHaveSingleItem().Code
@@ -234,34 +233,45 @@ public sealed class DateRenderingTests
     }
 
     /// <summary>
-    /// The one cell of RE-34's grid this engine does not reproduce, pinned as the deviation it is.
-    /// Excel hash-filled <b>−1×10⁻⁷</b> under 1900 along with every other negative
-    /// (<c>docs/internal/oracle-probes/FS-01-open-4-10.md</c> §7.2); §10.1 rule 1 says the same
-    /// thing about it, because <c>v</c> is negative. What ships prints <c>1/0/1900</c>, because the
-    /// rule is applied to the serial §10.2 step 2 produced and step 2 rounded that magnitude to
-    /// zero first.
+    /// §10.1 rule 1's <b>subject</b>: the serial the cell carries, read ahead of §10.2 step 2 — not
+    /// the count step 2 made of it. Every value here rounds to a magnitude of <b>zero</b> at the
+    /// section's displayed unit, so a rule 1 asked about that count finds it non-negative and
+    /// prints the 1900 epoch's day zero; asked about <c>v</c> it hashes, which is what Excel did
+    /// (<c>docs/internal/oracle-probes/FS-01-open-4-10.md</c> §7.2 hash-filled −1×10⁻⁷ under every
+    /// date and elapsed code it carried).
     /// </summary>
     /// <remarks>
-    /// <para>Not fixed here, and not silently either. It is §10.2 step 2's composition rather than
-    /// rule 1's wording, <b>FS-02 OPEN-20</b> owns it and now states it, and moving it moves
-    /// <c>NUM/date-tokens</c> <c>A23</c>'s golden (<c>-0.4</c> → <c>1/0/1900</c>) — a fixture
-    /// RE-778 does not touch. Rule 7's arm reads its sign off <c>v</c> for exactly this reason, so
-    /// the 1904 half of the grid is reproduced in full.</para>
-    /// <para>This test fails the day that composition is corrected, which is the point: whoever
-    /// corrects it deletes a test that says the engine is wrong, rather than editing one that says
-    /// it is right.</para>
+    /// <para>The 1904 half of each row is the control that keeps this from passing for the wrong
+    /// reason — the same value, the same rounding to zero, and rule 7's minus in front of the
+    /// epoch. A renderer that had merely stopped rounding, or that treated a tiny magnitude as a
+    /// special case, would move both halves rather than one.</para>
+    /// <para><c>-0.4</c> is <c>NUM/date-tokens</c> <c>A23</c>'s value, and <c>-1e-7</c> the grid's
+    /// own. The elapsed side of the same reading is
+    /// <c>ElapsedRenderingTests.Rule_4s_1900_arm_reads_its_sign_off_the_value</c>.</para>
     /// </remarks>
-    [Fact]
-    public void A_negative_that_rounds_to_zero_under_1900_is_a_known_deviation_OPEN_20_owns()
+    /// <param name="code">A date code whose displayed unit rounds the value below away.</param>
+    /// <param name="value">A negative whose magnitude is under half a displayed unit.</param>
+    /// <param name="renders1904">What rule 7 prints for the same value under 1904.</param>
+    [Theory]
+    [InlineData("m/d/yyyy", -1e-7, "-1/1/1904")]
+    [InlineData("m/d/yyyy", -0.4, "-1/1/1904")]
+    [InlineData("d-mmm-yy", -0.4, "-1-Jan-04")]
+    [InlineData("mm:ss", -1e-7, "-00:00")]
+    public void Rule_1_is_read_off_the_value_and_not_off_step_2s_count(
+        string code,
+        double value,
+        string renders1904)
     {
-        FormatResult result = Render("m/d/yyyy", -1e-7, date1904: false);
+        FormatResult result = Render(code, value, date1904: false);
 
-        result.Segments.ShouldBe([new OutText("1/0/1900")]);
-        result.Diagnostics.ShouldBeEmpty();
+        result.Segments.ShouldBe([new OutFill('#')], code);
+        result.Class.ShouldBe(ValueClass.Date, code);
+        result.NumericHashEligible.ShouldBeTrue(code);
+        FormatDiagnostic rule1 = result.Diagnostics.ShouldHaveSingleItem();
+        rule1.Code.ShouldBe(NumberFormatWarnings.NegativeDateUnder1900, code);
+        rule1.MessageArgs.ShouldBeEmpty(code);
 
-        // The 1904 arm of the same value is measured and does reproduce, which is what says the
-        // deviation is step 2's composition and not something about tiny magnitudes.
-        Render("m/d/yyyy", -1e-7, date1904: true).Segments.ShouldBe([new OutText("-1/1/1904")]);
+        Render(code, value, date1904: true).Segments.ShouldBe([new OutText(renders1904)], code);
     }
 
     /// <summary>
@@ -421,6 +431,12 @@ public sealed class DateRenderingTests
     /// <see cref="DateSerialStatus.Negative"/>, even for −∞, because a value with no decimal
     /// expansion has no sign to read either.
     /// </summary>
+    /// <remarks>
+    /// This is what makes rule 1's gate on <c>v</c> deliberately the <em>second</em> question the
+    /// decomposer asks and not the first: −∞ is negative, so a gate hoisted ahead of the decimal
+    /// conversion would answer W2106 for it and claim a 1900 calendar reading of a value that has
+    /// none.
+    /// </remarks>
     /// <param name="value">A value with no decimal expansion.</param>
     [Theory]
     [InlineData(double.NaN)]
@@ -463,17 +479,55 @@ public sealed class DateRenderingTests
     }
 
     /// <summary>
-    /// §10.2 step 3 is <c>floor</c>, not truncation. A value just below zero rounds to a negative
-    /// unit count, and only flooring turns that into serial −1 and rule 1's hash; truncating
-    /// towards zero would render it as day zero.
+    /// §10.2 step 3's <c>floor</c> and plain truncation coincide, because no negative count reaches
+    /// step 3: §10.1 rule 1 refuses one arm outright and rule 7 takes the sign off the other, and
+    /// the population the two operators disagree over is exactly the negatives. That is what
+    /// licenses the decomposer's plain <c>/</c> — this test is the claim, across every unit either
+    /// decomposition can be given and both date systems.
     /// </summary>
+    /// <remarks>
+    /// Asked of <see cref="DateSerial.Decompose"/> rather than through a rendering, because a
+    /// rendering cannot show a count that never arrives. Before rule 1 read its subject off
+    /// <c>v</c>, step 3 <em>did</em> see negative counts and the difference was observable — a
+    /// truncating step 3 rendered <c>-0.0003</c> under <c>hh:mm</c> as day zero where flooring
+    /// hashed it. Both now hash for rule 1's own reason, so the operator is unobservable and the
+    /// invariant that makes it so is what has to be pinned instead.
+    /// </remarks>
     [Fact]
-    public void The_serial_is_floored_rather_than_truncated()
+    public void No_negative_count_reaches_step_3_so_floor_and_truncation_coincide()
     {
-        Render("hh:mm", -0.0004, date1904: false).Segments.ShouldBe([new OutFill('#')]);
+        DisplayUnit[] units =
+        [
+            DisplayUnit.Day, DisplayUnit.Hour, DisplayUnit.Minute, DisplayUnit.Second,
+            DisplayUnit.SubSecond(3),
+        ];
 
-        // The control: a shade less and it rounds to zero minutes, so serial 0 and a real render.
-        Render("hh:mm", -0.0003, date1904: false).Segments.ShouldBe([new OutText("00:00")]);
+        double[] values = [-1e-7, -0.0003, -0.0004, -0.5, -1.5, -2.25, -36d];
+
+        foreach (DisplayUnit unit in units)
+        {
+            foreach (double value in values)
+            {
+                string where = FormattableString.Invariant($"{unit} at {value}");
+
+                // Rule 1's arm: no decomposition at all, so step 3 was never reached.
+                DateSerial.Decompose(value, unit, date1904: false).Status
+                    .ShouldBe(DateSerialStatus.Negative, where);
+
+                // Rule 7's arm: a decomposition, and every field of it a magnitude — the sign is
+                // carried by `Negative` alone, which is what leaves step 3 nothing signed to floor.
+                DateSerialParts parts = DateSerial.Decompose(value, unit, date1904: true);
+                parts.Status.ShouldBe(DateSerialStatus.Mapped, where);
+                parts.Negative.ShouldBeTrue(where);
+                parts.Year.ShouldBeGreaterThanOrEqualTo(1904, where);
+                parts.Month.ShouldBeGreaterThanOrEqualTo(1, where);
+                parts.Day.ShouldBeGreaterThanOrEqualTo(1, where);
+                parts.Hour24.ShouldBeGreaterThanOrEqualTo(0, where);
+                parts.Minute.ShouldBeGreaterThanOrEqualTo(0, where);
+                parts.Second.ShouldBeGreaterThanOrEqualTo(0, where);
+                parts.SubSecond.ShouldBeGreaterThanOrEqualTo(0L, where);
+            }
+        }
     }
 
     // ---- §10.4 and §10.6: the token rules the fixture does not spell out ----
@@ -1019,9 +1073,9 @@ public sealed class DateRenderingTests
     // the calendar never had, 60.5 rounds up off it.
     [InlineData("m/d/yyyy", 59.5, "2/29/1900")]
     [InlineData("m/d/yyyy", 60.5, "3/1/1900")]
-    // And onto day zero from below. NUM/date-tokens A23 pins -0.4; the half itself is the boundary
-    // between that cell and A21's hash fill, and the Fact below is its other side.
-    [InlineData("m/d/yyyy", -0.4999, "1/0/1900")]
+    // And onto day zero from below, which since RE-864 only a non-negative value can do: the Fact
+    // below fixes the boundary at zero, where §10.1 rule 1 now draws it.
+    [InlineData("m/d/yyyy", 0.4999, "1/0/1900")]
     [InlineData("m/d/yyyy", 0.5, "1/1/1900")]
     // §10.1 rule 2's day token renders a zero, padded like any other day when the code says so.
     [InlineData("mm/dd/yyyy", 0d, "01/00/1900")]
@@ -1032,25 +1086,47 @@ public sealed class DateRenderingTests
         Render(code, value, date1904: false).Segments.ShouldBe([new OutText(expected)], code);
 
     /// <summary>
-    /// The other side of that half: <c>roundHalfAway(-0.5)</c> is −1, so §10.2 step 3 floors to
-    /// serial −1 and §10.1 rule 1 words it. With the theory above this fixes the exact boundary
-    /// between <c>NUM/date-tokens</c> A21's hash fill and A23's <c>1/0/1900</c>.
+    /// Where the theory above stops: §10.1 rule 1 draws its line at <b>zero</b>, and §10.2 step 2's
+    /// rounding cannot move it in either direction. Below zero every magnitude hashes, however
+    /// small — the two values here bracket the half step 2 rounds at — and at and above zero the
+    /// rounding is the only thing deciding the day, which is what is left of <b>OPEN-20</b>.
     /// </summary>
+    /// <remarks>
+    /// This is the boundary <c>NUM/date-tokens</c> A21–A23 sit on: all three of those cells are now
+    /// on the hashing side, so the fixture alone no longer says where the line is and this does.
+    /// The negative-zero rows are the sharp end — <c>-0.0 &lt; 0</c> is false, so a rule 1 spelled
+    /// with <c>&lt;=</c> or read off a sign bit would hash the 1900 epoch's own day zero.
+    /// </remarks>
     [Fact]
-    public void The_half_below_zero_rounds_away_from_zero_and_hashes()
+    public void Rule_1s_boundary_is_zero_and_step_2_cannot_move_it()
     {
-        FormatResult result = Render("m/d/yyyy", -0.5, date1904: false);
+        foreach (double below in new[] { -0.4999, -0.5 })
+        {
+            string where = FormattableString.Invariant($"{below}");
+            FormatResult hashed = Render("m/d/yyyy", below, date1904: false);
 
-        result.Segments.ShouldBe([new OutFill('#')]);
-        result.Diagnostics.ShouldHaveSingleItem().Code
-            .ShouldBe(NumberFormatWarnings.NegativeDateUnder1900);
+            hashed.Segments.ShouldBe([new OutFill('#')], where);
+            hashed.Diagnostics.ShouldHaveSingleItem().Code
+                .ShouldBe(NumberFormatWarnings.NegativeDateUnder1900, where);
+        }
+
+        foreach (double atOrAbove in new[] { -0.0, 0d, 0.4999 })
+        {
+            string where = FormattableString.Invariant($"{atOrAbove}");
+            FormatResult rendered = Render("m/d/yyyy", atOrAbove, date1904: false);
+
+            rendered.Segments.ShouldBe([new OutText("1/0/1900")], where);
+            rendered.Diagnostics.ShouldBeEmpty(where);
+        }
     }
 
     /// <summary>
     /// A negative serial reaches §10.1 by one of two roads — the magnitude early-out, which reads
-    /// the sign off the decimal triple before any multiply, and §10.2 step 3's <c>floor</c> — and
-    /// both have to word it the same way. Nothing else crosses them: −9 999 999 and −10⁷ straddle
-    /// the early-out's threshold exactly, at <c>MagnitudeExponent</c> 6 and 7.
+    /// the sign off the decimal triple before any multiply, and rule 1's own gate on <c>v</c>,
+    /// which runs after it — and both have to word it the same way. Nothing else crosses them:
+    /// −9 999 999 and −10⁷ straddle the early-out's threshold exactly, at
+    /// <c>MagnitudeExponent</c> 6 and 7, so this theory is what says the road taken does not decide
+    /// whether the answer is W2106 or W2111.
     /// </summary>
     /// <remarks>
     /// Under 1904 the same straddle separates rule 7 from rule 6, which is the sharper half of the

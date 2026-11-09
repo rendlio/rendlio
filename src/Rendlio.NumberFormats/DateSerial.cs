@@ -246,31 +246,51 @@ internal static class DateSerial
     /// The decomposition, or a <see cref="DateSerialParts.Status"/> saying why there is none.
     /// </returns>
     /// <remarks>
-    /// <para><b>Rule 7's sign is read off <paramref name="value"/> itself, ahead of step 2.</b>
-    /// Excel prints <c>-1/1/1904</c> for −1×10⁻⁷ under <c>m/d/yyyy</c>, so a rounding that takes
-    /// the magnitude to zero does not take the minus with it. Rule 1's 1900 arm is still read off
-    /// the rounded serial below; the same grid contradicts <em>that</em> composition for
-    /// <c>|v| &lt; ½</c>, which is §10.2 step 2's own unmeasured half — <b>OPEN-20</b>, with
-    /// <c>NUM/date-tokens</c> <c>A23</c> pinning it meanwhile.</para>
+    /// <para><b>The sign is read off <paramref name="value"/> itself, ahead of step 2 — on both
+    /// arms.</b> Rule 1 and rule 7 ask the same question of the serial the cell carries and part
+    /// only on the answer, so neither is read off step 2's rounded count: Excel prints
+    /// <c>-1/1/1904</c> for −1×10⁻⁷ under <c>m/d/yyyy</c> and hash-fills the same value under 1900,
+    /// and a rounding that takes the magnitude to zero takes neither the minus nor the refusal with
+    /// it. Both halves are measured — RE-34's 7×7 grid in each system,
+    /// <c>docs/internal/oracle-probes/FS-01-open-4-10.md</c> §7.2. What §10.2 step 2 still ships
+    /// unmeasured is its <em>non-negative</em> arm's day-level rounding, and that alone is
+    /// <b>OPEN-20</b>.</para>
     /// </remarks>
     internal static DateSerialParts Decompose(double value, DisplayUnit unit, bool date1904)
     {
-        // §10.1 rule 7: under 1904 the sign comes out ahead of the whole rendering and the rest of
-        // §10 runs on |v| — §10.5 rule 4's own shape, reaching date sections. Under 1900 the value
-        // goes through signed, so rule 1's own case still arrives as a negative serial below.
-        bool negative = date1904 && value < 0;
+        // §10.1 rule 1 and rule 7 read this one bit and part on the date system: under 1904 the
+        // sign comes out ahead of the whole rendering and the rest of §10 runs on |v| — §10.5 rule
+        // 4's own shape, reaching date sections — while under 1900 the value renders nothing.
+        bool negative = value < 0;
 
-        UnitCount count = Units(negative ? -value : value, unit);
+        // The 1900 arm hands `Units` the value as it stands, which is what keeps its magnitude
+        // early-out answering rule 1 rather than rule 6 for a negative past 10⁷: rule 1's case is
+        // the sign, whatever the magnitude, and W2106 is not W2111.
+        UnitCount count = Units(negative && date1904 ? -value : value, unit);
         if (count.Status != DateSerialStatus.Mapped)
         {
             return new DateSerialParts { Status = count.Status };
         }
 
+        if (negative && !date1904)
+        {
+            // Rule 1, asked about `v` and not about step 2's count. Measured: the 1900 control
+            // hash-filled every negative it was given, −1×10⁻⁷ included, and step 2 rounds that
+            // one to zero at every unit — so a rule 1 read off the rounded serial prints
+            // 1900-01-00 for a value Excel refuses.
+            return new DateSerialParts { Status = DateSerialStatus.Negative };
+        }
+
+        // Every negative is answered above, so the count from here down is non-negative: step 3's
+        // floor is plain division and no serial reaches §10.1's ladder that rule 1 owns.
         long units = count.Units;
         long serial;
         long unitsIntoDay;
         if (negative && unit.UnitsPerDay == 1)
         {
+            // Rule 7's arm, and only ever that: the 1900 half of `negative` returned above, so
+            // reaching here with one means a 1904 workbook without re-reading `date1904`.
+            //
             // Rule 7's serial is §10.1's own floor(|S|), not step 2's nearer day: measured, −1.5
             // prints the date of serial 1 and −0.5 the date of serial 0, where rounding to the
             // nearer day would print serials 2 and 1. A date-only section displays nothing below
@@ -285,14 +305,11 @@ internal static class DateSerial
         }
         else
         {
-            // §10.2 step 3.
-            serial = FloorDiv(units, unit.UnitsPerDay);
+            // §10.2 step 3. `floor` and `/` agree here because `units` is non-negative, which is
+            // rule 1's doing: the population the two operators disagree over is exactly the one it
+            // refused above.
+            serial = units / unit.UnitsPerDay;
             unitsIntoDay = units - (serial * unit.UnitsPerDay);
-        }
-
-        if (serial < 0)
-        {
-            return new DateSerialParts { Status = DateSerialStatus.Negative };
         }
 
         if (serial > (date1904 ? MaxSerial1904 : MaxSerial1900))
@@ -351,20 +368,24 @@ internal static class DateSerial
     internal static ElapsedParts DecomposeElapsed(double value, DisplayUnit unit, bool negatable)
     {
         // Rule 4's sign is read off `value` itself, ahead of step 2's rounding, for the reason
-        // Decompose reads rule 7's off it: measured, −1×10⁻⁷ prints `-0:00` under `[h]:mm`, so a
-        // count that rounds to zero still carries the minus. Rules 1–3 then run on |t|.
-        bool negative = negatable && value < 0;
+        // Decompose reads rule 1's and rule 7's off it: measured, −1×10⁻⁷ prints `-0:00` under
+        // `[h]:mm` in a 1904 workbook and hash-fills in a 1900 one, so a count that rounds to zero
+        // carries neither the minus nor the refusal away with it. Rules 1–3 then run on |t|.
+        bool negative = value < 0;
 
-        UnitCount count = Units(negative ? -value : value, unit);
+        // As in Decompose: the hashing arm hands `Units` the value as it stands, so the magnitude
+        // early-out still answers rule 4's 1900 half for a negative past 10⁷.
+        UnitCount count = Units(negative && negatable ? -value : value, unit);
         if (count.Status != DateSerialStatus.Mapped)
         {
             return new ElapsedParts { Status = count.Status };
         }
 
-        if (count.Units < 0)
+        if (negative && !negatable)
         {
-            // Rule 4's other half, reachable only while `negatable` is false: a negative value
-            // under the 1900 system is §10.1 rule 1's hash fill and never renders.
+            // Rule 4's other half: a negative value under the 1900 system is §10.1 rule 1's hash
+            // fill and never renders, and rule 1 is asked about `t` rather than about the count
+            // step 2 made of it.
             return new ElapsedParts { Status = DateSerialStatus.Negative };
         }
 
@@ -566,16 +587,5 @@ internal static class DateSerial
         }
 
         return days;
-    }
-
-    /// <summary>
-    /// Floor division. <c>/</c> truncates towards zero in C#, and §10.2 step 3 is <c>floor(t)</c>:
-    /// they disagree for every negative non-integral <c>t</c>, which is the whole population
-    /// §10.1 rule 1 has to catch.
-    /// </summary>
-    private static long FloorDiv(long value, long divisor)
-    {
-        long quotient = value / divisor;
-        return value % divisor < 0 ? quotient - 1 : quotient;
     }
 }

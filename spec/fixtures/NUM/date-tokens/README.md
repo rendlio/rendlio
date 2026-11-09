@@ -25,12 +25,14 @@ The cases fall into six groups.
 4. **§10.1's weekday table** across serials 0, 59, 60 and 61 — the fictitious 1900-01-00 and
    1900-02-29 and the real dates either side of them — plus serial 44927, where the table has caught
    up with the real calendar.
-5. **§10.1 rule 1's hash fill**, and the two values that decide what the ladder is applied to.
-   `-0.4` under `hh:mm` displays minutes, so it rounds to −576 minutes, `floor` gives serial −1, and
-   the cell hashes with W2106. The same `-0.4` under `m/d/yyyy` displays whole days, so §10.2 step 2
-   rounds it to serial 0 and it prints `1/0/1900`. A renderer that truncated towards zero instead of
-   flooring, or that read §10.1 against the raw value instead of the rounded serial, gets one of the
-   two wrong.
+5. **§10.1 rule 1's hash fill, and what the rule is applied to.** `-0.4` is here twice, under
+   `hh:mm` and under `m/d/yyyy`, and **both** cells hash with W2106. That pair is the assertion:
+   the two codes give §10.2 step 2 two different units, and step 2 takes the value to −576 minutes
+   under one and to serial 0 under the other, so a renderer that read rule 1 off step 2's rounded
+   serial would hash the first and print `1/0/1900` for the second. Rule 1's subject is the serial
+   the cell carries — measured, RE-34's 1900 control hash-filled every negative it was given down
+   to −1×10⁻⁷ — so the displayed unit cannot move the answer, and a renderer that let it would
+   part these two cells.
 6. **§10.4**, at an AM and a PM hour for each of the four designator spellings, plus midnight and
    noon (both `12`) and a code with no designator at all (`18`, so the switch really is opt-in).
 
@@ -43,22 +45,20 @@ for the seven §18 rows, from §18's own "expected output" column, which is the 
 Two consequences of the FS text are worth naming, because a reader could otherwise mistake them for
 transcription slips:
 
-- **`m/d/yyyy` on `-0.4` prints a date.** §10.2 step 2 rounds *before* §10.2 step 3 takes the serial
-  and §10.1 reads it, and −0.4 rounds to 0 at the day. §10.1 rule 1 tests the serial, which is then
-  not negative.
+- **`m/d/yyyy` on `-0.4` hashes even though §10.2 step 2 rounds it to serial 0.** Step 2 runs
+  *before* step 3 takes the serial, so a rule 1 read off *that* serial would find it non-negative
+  and print `1/0/1900`. Rule 1 is read off the value the cell carries instead, and that is not a
+  transcription slip but the reading RE-34's grid measured: the 1900 column hash-filled −1×10⁻⁷, a
+  magnitude step 2 rounds away at *every* unit either kind of section can display
+  (`docs/internal/oracle-probes/FS-01-open-4-10.md` §7.2).
 - **`yyyy-mm-dd` on a fractional serial rounds the day rather than truncating it.** §10.2 step 1
   makes the finest displayed unit 86 400 s for a date-only code and step 2 rounds at it. The value
   used here (`44927.3628125`) is below the half-day mark so the day does not move, but a value above
   it would move; no §18 row exercises that, and this fixture makes no claim about it.
 
-Two cases are **provisional readings** the FS ships while a probe is owed, and each names the row
-that owns it, so the probe's owner finds every site it has to flip:
+One case is a **provisional reading** the FS ships while a probe is owed, and it names the row that
+owns it so the probe's owner finds every site it has to flip:
 
-- **`A23` (`-0.4` under `m/d/yyyy` → `1/0/1900`) rests on the rounding above — OPEN-20.** The bullet
-  before this one is that row's subject: whether a date-only code rounds its serial at all is
-  unmeasured, and `A23` is a golden only because step 2 took −0.4 to serial 0. If OPEN-20 measures
-  truncation, this cell hashes with W2106 instead and moves with §10.2 step 2. `NUM/invalid-formats`
-  `A9` is the other site.
 - **`A30` (`h:mm am/pm` → `6:00 PM`) is the lowercase-designator reading — OPEN-7.** §10.4 says
   `AM/PM` in *any* letter case renders the culture designators, so the lowercase spelling prints
   `PM` here. Whether Excel lowercases them for the lowercase spelling is unmeasured; OPEN-7's own
