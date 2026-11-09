@@ -6,7 +6,8 @@ namespace Rendlio.Text;
 /// <summary>
 /// FS-06 §11: the deterministic glyph-subsetting contract FS-07 consumes. One resolved face and one
 /// document's glyph usage in, one <see cref="FontSubset"/> out — subset bytes, the §11.5 tag, the
-/// retained gid set and the <c>gid → unicode string</c> map.
+/// retained gid set, the <c>gid → unicode string</c> map, and the <c>gid → advance</c> map with the
+/// face's <c>unitsPerEm</c>.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -29,7 +30,8 @@ namespace Rendlio.Text;
 /// foreach (FontSubset subset in subsetter.SubsetAll(usage, location))
 /// {
 ///     emitter.EmbedFont(
-///         subset.IrFontId, subset.SubsetBytes, subset.SubsetTag, subset.UsedGids, subset.GidToUnicode);
+///         subset.IrFontId, subset.SubsetBytes, subset.SubsetTag, subset.UsedGids,
+///         subset.GidToUnicode, subset.GidToAdvance, subset.UnitsPerEm);
 /// }
 /// </code>
 /// <para>
@@ -195,6 +197,7 @@ public sealed class FontSubsetter
         byte[] digest = DigestBytes(font.SourceSha256, nameof(font));
         byte[] subsetBytes = SfntSubsetWriter.Write(font.FontBytes, retained);
         string tag = SubsetTag(digest, retained);
+        var metrics = SfntHorizontalMetrics.Read(SfntFont.Read(subsetBytes));
 
         // FS-09 §6, at the moment of decision: a subset that was produced is a rendered occurrence
         // of F-TXT-subset. Nothing here is an approximation — FS-06 §11.3's size cost is a stated
@@ -202,7 +205,50 @@ public sealed class FontSubsetter
         // warning and FS-06's W5xxx table has no code for one.
         _report.Add(Features.F_TXT_Subset, FeatureStatus.Rendered, location);
 
-        return new FontSubset(font.IrFontId, subsetBytes, tag, retained, gidToUnicode);
+        return new FontSubset(
+            font.IrFontId,
+            subsetBytes,
+            tag,
+            retained,
+            gidToUnicode,
+            Advances(metrics, retained),
+            metrics.UnitsPerEm);
+    }
+
+    /// <summary>
+    /// FS-06 §11.6's <c>gid → advance</c> map: one design-unit advance per retained gid, ascending.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Read from the <em>subset's</em> <c>hmtx</c>, which is what makes the number FS-07 puts in a
+    /// <c>/W</c> array and the number inside the font file it describes provably one number. §11.2
+    /// copies <c>hmtx</c> verbatim and §11.3 keeps original glyph ids, so it is also the source
+    /// face's advance; reading it here is the reading that survives whichever of those two rules
+    /// moves.
+    /// </para>
+    /// <para>
+    /// Total rather than sparse: <c>hmtx</c> defines an advance for every glyph the face declares —
+    /// past <c>hhea.numberOfHMetrics</c> the trailing-advance run repeats the last one — so there is
+    /// no retained gid without an answer, and FS-07 never has to fall back on <c>/DW</c> for a glyph
+    /// the document draws. <see cref="SortedDictionary{TKey, TValue}"/> for the ascending
+    /// enumeration FS-06 §11.6 promises (FS-00 §3 R4), the shape <c>GlyphUsage</c> already hands the
+    /// unicode map over in.
+    /// </para>
+    /// </remarks>
+    /// <param name="metrics">The subset's horizontal metrics.</param>
+    /// <param name="retained">The retained gid set, ascending.</param>
+    /// <returns>The map, ascending by gid.</returns>
+    private static SortedDictionary<ushort, ushort> Advances(
+        SfntHorizontalMetrics metrics,
+        IReadOnlyList<ushort> retained)
+    {
+        var advances = new SortedDictionary<ushort, ushort>();
+        foreach (ushort gid in retained)
+        {
+            advances[gid] = metrics.AdvanceWidth(gid);
+        }
+
+        return advances;
     }
 
     /// <summary>

@@ -27,6 +27,15 @@ namespace Rendlio.Text.Tests;
 /// misreadings §11.5 forecloses are not hypothetical — each produces a different six-letter tag
 /// from the same font and the same glyphs.
 /// </para>
+/// <para>
+/// RE-765 added a second arithmetic half, for the same reason and in the same shape. §11.6 now
+/// hands over the face's own advance per gid, and FS-07 §4 turns it into a <c>/W</c> entry and a
+/// <c>TJ</c> adjustment — a chain of three rules across two documents with no code on either side
+/// of it yet. <see cref="The_handed_over_advance_lands_FS07_4s_pen_on_the_shaped_advance"/> is that
+/// chain computed out of the prose on the real face, and
+/// <see cref="Deriving_the_adjustment_from_the_exact_quotient_leaves_the_pen_off"/> is the
+/// reading §4 forecloses, shown to differ.
+/// </para>
 /// </summary>
 public sealed class Fs06SubsetContractTests
 {
@@ -49,6 +58,8 @@ public sealed class Fs06SubsetContractTests
         ("subsetTag", "subset tag"),
         ("usedGids", "used-gid set"),
         ("gidToUnicode", "gid → unicode string"),
+        ("gidToAdvance", "gid → advance"),
+        ("unitsPerEm", "unitsPerEm"),
     ];
 
     /// <summary>
@@ -89,6 +100,11 @@ public sealed class Fs06SubsetContractTests
         // end to end. FS-07 §2's ADR-001 swap criteria price that outcome: "inability to honour
         // the FS-06 §11 subset/tag contract byte-exactly" is what triggers building an in-house
         // emitter at M4.
+        //
+        // RE-765 made the same defect twice over: §4's `nominalAdvance` and its `/W` array both
+        // want the font's own advance per gid, and the four-member handoff carried none. The map
+        // and its `unitsPerEm` are now members five and six, and this loop is what keeps them
+        // written down on the producing side.
         string handoff = HandoffEnumeration();
 
         foreach ((string parameter, string words) in HandoffMembers)
@@ -154,6 +170,171 @@ public sealed class Fs06SubsetContractTests
         // The determinism rule the whole clause exists to serve, and the one RENDLIO002 enforces
         // once there is code to enforce it against.
         subsetting.ShouldContain("Content-derived, never random");
+    }
+
+    [Fact]
+    public void The_advance_member_states_its_unit_and_that_the_em_travels_with_it()
+    {
+        // RE-765's done-when, as an assertion. A `gid → advance` map whose unit is unstated is
+        // worse than no member at all: design units and thousandths-of-an-em differ by a factor
+        // this front and FS-07 would each supply once, and the resulting /W array would be wrong by
+        // upem/1000 with nothing in either document to catch it. The em has to be named for the
+        // same reason — it is the denominator, and it is not on the far side.
+        string subsetting = Section(Doc(Fs06), "## 11. Subsetting contract");
+
+        subsetting.ShouldContain(
+            "in font design units",
+            customMessage:
+                "FS-06 §11.6 no longer states the unit of the advance it hands over. Design units "
+                + "and PDF's thousandths-of-an-em are the two readings, and they differ by "
+                + "unitsPerEm/1000.");
+
+        // Against the enumeration rather than the section, because the section also holds the
+        // quoted EmbedFont signature — where `unitsPerEm` is a parameter name and would satisfy a
+        // whole-section search on a document whose prose had stopped saying the em travels.
+        HandoffEnumeration().ShouldContain(
+            "unitsPerEm",
+            customMessage:
+                "FS-06 §11.6 no longer names the em the advances are measured in. FS-07 cannot "
+                + "read head.unitsPerEm without a second sfnt reader, which is the thing this "
+                + "handoff exists to avoid.");
+
+        subsetting.ShouldContain(
+            "total over the retained gid set",
+            customMessage:
+                "FS-06 §11.6 no longer says the advance map is total. FS-07 §4 writes a /W entry "
+                + "per drawn glyph from it, so a partial map would silently leave glyphs to PDF's "
+                + "/DW default — which is 1000, not the face's advance.");
+    }
+
+    [Fact]
+    public void FS07_4_takes_nominalAdvance_from_the_handoff_and_not_from_nowhere()
+    {
+        // The other side of the same seam. FS-07 §4's TJ rule needs the font's own advance per gid
+        // and, until RE-765, said so while naming no source — the state OPEN-6 tracked. What must
+        // stay written on that side is that the number arrives, and that /W is derived from it by
+        // the 1/1000-em scaling rather than by a second reading of the subset bytes.
+        string mapping = Section(Doc(Fs07), "## 4. Op → PDF operator mapping");
+
+        mapping.ShouldContain(
+            "advance × 1000 / unitsPerEm",
+            customMessage:
+                "FS-07 §4 no longer states how a design-unit advance becomes a /W entry. Without "
+                + "it the handoff's unit and PDF's differ by a factor neither document supplies.");
+
+        mapping.ShouldContain(
+            "gidToAdvance",
+            customMessage:
+                "FS-07 §4 no longer names the handoff member `nominalAdvance` comes from, which is "
+                + "the gap OPEN-6 tracked and RE-765 closed.");
+
+        // The load-bearing half, and the one a reader is likeliest to drop as pedantry: §4 fixes
+        // the derivation but not the spelling, so the only thing standing between a rounded /W and
+        // a pen that drifts along the run is this sentence.
+        mapping.ShouldContain(
+            "the number written into `/W`",
+            customMessage:
+                "FS-07 §4 no longer says `nominalAdvance` is taken from the value written into /W "
+                + "rather than from the exact quotient. §4 fixes no spelling for that value, so "
+                + "without this sentence the two readings are both open and they disagree.");
+    }
+
+    [Fact]
+    public void Exactly_one_project_in_src_carries_an_sfnt_reader()
+    {
+        // §11.6's closing claim, and the reason the handoff grew instead of the tree. Both rejected
+        // candidates end in a second reader: (c) writes one outright, and (b)'s InternalsVisibleTo
+        // grant is only useful beside the project reference FS-07 §1 forbids. Two implementations
+        // of one binary format are free to disagree about a face both fronts have to agree on, and
+        // each would be self-consistent while doing it.
+        //
+        // A census by file name, not by token: the prose that argues all of the above necessarily
+        // spells `hmtx` in both FS documents and in IPdfEmitter's own remarks, so a content search
+        // would report the argument as the defect. The limit of the check is the naming convention
+        // — a reader called something else would pass it — which is why §11.6 states the claim in
+        // words as well.
+        string[] readers =
+        [
+            .. Directory
+                .EnumerateFiles(Path.Combine(TextRepoPaths.Root, "src"), "Sfnt*.cs", SearchOption.AllDirectories)
+                .Select(path => Path.GetRelativePath(TextRepoPaths.Root, path).Replace('\\', '/'))
+                .Order(StringComparer.Ordinal),
+        ];
+
+        readers.ShouldNotBeEmpty("this project's own sfnt reader has been renamed away from Sfnt*");
+        readers.ShouldAllBe(
+            path => path.StartsWith("src/Rendlio.Text/", StringComparison.Ordinal),
+            $"a second sfnt reader has appeared in src/: {string.Join(", ", readers)}");
+    }
+
+    [Theory]
+    [InlineData(4)]
+    [InlineData(2)]
+    [InlineData(0)]
+    public void The_handed_over_advance_lands_FS07_4s_pen_on_the_shaped_advance(int writtenDecimals)
+    {
+        // §11.6's member is only worth handing over if §4's rule is exact with it, so this is that
+        // rule as arithmetic, on the real face: Carlito kerns A before V by −89 design units, so
+        // the shaped advance and the font's advance are two different numbers and the adjustment
+        // has real work to do.
+        //
+        // A viewer advances by (w − t)/1000 × size, where w is the /W entry and t the TJ
+        // adjustment. §4 sets t = (nominalAdvance − adv_k) × 1000 / size with nominalAdvance taken
+        // from the written w, so the pen lands exactly on adv_k.
+        //
+        // Theoried over three spellings of w because §4 deliberately fixes none: the requirement is
+        // that the written number and the corrected-against number are one number, and a test tied
+        // to a digit count would be pinning a constant the FS does not state. Two decimals is
+        // coarser than any emitter would choose and zero is absurd; both still land the pen, which
+        // is what "one number" buys.
+        const double sizePt = 11.0;
+        double advK = (CarlitoTables.AdvanceA + CarlitoTables.KernAV) * sizePt / CarlitoTables.UnitsPerEm;
+
+        double written = WidthEntry(CarlitoTables.AdvanceA, writtenDecimals);
+        double nominal = written * sizePt / 1000.0;
+        double adjustment = (nominal - advK) * 1000.0 / sizePt;
+
+        adjustment.ShouldNotBe(0.0, "the whole rule is vacuous if it is");
+        ((written - adjustment) / 1000.0 * sizePt).ShouldBe(advK, tolerance: 1e-12);
+    }
+
+    [Fact]
+    public void Deriving_the_adjustment_from_the_exact_quotient_leaves_the_pen_off()
+    {
+        // Why §4 says "the number written into /W, not the exact quotient it came from". A viewer
+        // only ever sees the written value, so an emitter that corrected against the quotient would
+        // leave every glyph off by the difference — the same sign for one gid every time, so it
+        // accumulates along a run rather than cancelling.
+        //
+        // Reachable on any face whose em does not divide 1000, which is most of them: Carlito's is
+        // 2048, so `1185 × 1000 / 2048` is 578.61328125 and no finite spelling an emitter picks is
+        // obliged to be that.
+        const double sizePt = 11.0;
+        double advK = (CarlitoTables.AdvanceA + CarlitoTables.KernAV) * sizePt / CarlitoTables.UnitsPerEm;
+
+        double written = WidthEntry(CarlitoTables.AdvanceA, decimals: 4);
+        double exact = CarlitoTables.AdvanceA * 1000.0 / CarlitoTables.UnitsPerEm;
+
+        written.ShouldNotBe(exact, "otherwise this face cannot show the difference at all");
+
+        double wrong = (exact * sizePt / 1000.0 - advK) * 1000.0 / sizePt;
+
+        ((written - wrong) / 1000.0 * sizePt).ShouldNotBe(advK);
+    }
+
+    [Fact]
+    public void An_em_of_1000_needs_no_spelling_decision_at_all()
+    {
+        // The class of faces the design-unit choice is for, and the one where §4's unfixed spelling
+        // costs nothing: glyph space is 1/1000 of text space, so a face whose em is already 1000
+        // has /W entries that are the integers its hmtx holds — no scaling, no rounding, nothing to
+        // choose. Pre-scaling in FS-06 would have sent those integers through a division and a
+        // multiplication in binary floating point to arrive back at themselves.
+        foreach (int advance in (int[])[0, 1, 500, 1185, 65535])
+        {
+            WidthEntry(advance, decimals: 4, unitsPerEm: 1000).ShouldBe((double)advance);
+            WidthEntry(advance, decimals: 0, unitsPerEm: 1000).ShouldBe((double)advance);
+        }
     }
 
     [Fact]
@@ -274,6 +455,29 @@ public sealed class Fs06SubsetContractTests
         return string.Concat(
             Enumerable.Range(0, 6).Select(index => (char)('A' + (hash[index] % 26))));
     }
+
+    /// <summary>
+    /// FS-07 §4's <c>/W</c> entry for one design-unit advance — <c>advance × 1000 / unitsPerEm</c>,
+    /// as an emitter would write it at some finite precision.
+    /// </summary>
+    /// <remarks>
+    /// This file's own reading of the clause, in the shape <see cref="Tag"/> already uses for
+    /// §11.5: computed from the prose so that agreement with an emitter is agreement about the FS
+    /// rather than a capture of either. <paramref name="decimals"/> is a parameter and not a
+    /// constant on purpose — §4 fixes the derivation and the <em>one-number</em> rule and expressly
+    /// leaves the spelling to the emitter, so a helper that hard-coded a digit count would be
+    /// asserting something the FS does not say. The midpoint rule is likewise the caller's and is
+    /// not exercised: nothing here depends on which way a tie goes.
+    /// </remarks>
+    /// <param name="advance">The advance in font design units.</param>
+    /// <param name="decimals">How many decimal places the emitter writes.</param>
+    /// <param name="unitsPerEm">The face's em square.</param>
+    /// <returns>The <c>/W</c> entry as written.</returns>
+    private static double WidthEntry(
+        int advance,
+        int decimals,
+        int unitsPerEm = CarlitoTables.UnitsPerEm) =>
+        Math.Round(advance * 1000.0 / unitsPerEm, decimals);
 
     /// <summary>The pinned first operand: the 32 raw digest bytes.</summary>
     /// <returns>The digest bytes.</returns>

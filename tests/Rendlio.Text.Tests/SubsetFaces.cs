@@ -130,6 +130,42 @@ internal static class SubsetFaces
     }
 
     /// <summary>
+    /// <see cref="TrueType"/> with a trailing-advance run: <c>hhea.numberOfHMetrics</c> is 2 against
+    /// six glyphs, so glyphs 2 upwards repeat glyph 1's advance.
+    /// </summary>
+    /// <remarks>
+    /// The one shape none of FS-06 §2's eight bundled faces has — <c>SfntFontTests</c> asserts that
+    /// of all eight — and the one a flat reading of <c>hmtx</c> gets wrong, since past the count the
+    /// table holds left side bearings and this face's are zero. Everything else is
+    /// <see cref="TrueType"/>'s, so an assertion that differs between the two faces is about the run
+    /// and nothing else.
+    /// </remarks>
+    /// <returns>The font file.</returns>
+    internal static byte[] TrueTypeWithTrailingAdvanceRun()
+    {
+        (byte[] glyf, byte[] loca) = SyntheticSfnt.Outlines(
+            SyntheticSfnt.SimpleGlyph(100),                                     // 0 — .notdef
+            SyntheticSfnt.SimpleGlyph(200),                                     // 1 — component
+            SyntheticSfnt.SimpleGlyph(300),                                     // 2 — component
+            SyntheticSfnt.SimpleGlyph(400),                                     // 3 — simple, mapped
+            SyntheticSfnt.CompositeGlyph(FirstComponentGid, SecondComponentGid), // 4 — composite
+            SyntheticSfnt.SimpleGlyph(500));                                    // 5 — unused
+
+        return SyntheticSfnt.Assemble(
+            SyntheticSfnt.TrueTypeVersion,
+            ("OS/2", SyntheticSfnt.Os2(fsType: 0, fsSelection: 0x0040)),
+            ("cmap", BmpCmap()),
+            ("glyf", glyf),
+            ("head", SyntheticSfnt.Head(UnitsPerEm)),
+            ("hhea", SyntheticSfnt.Hhea(horizontalMetricCount: 2)),
+            ("hmtx", SyntheticSfnt.Hmtx(500, 501)),
+            ("loca", loca),
+            ("maxp", SyntheticSfnt.Maxp(GlyphCount)),
+            ("name", Name()),
+            ("post", SyntheticSfnt.Post()));
+    }
+
+    /// <summary>
     /// The hinting program <see cref="TrueTypeHinted"/> puts on every simple glyph.
     /// </summary>
     /// <remarks>

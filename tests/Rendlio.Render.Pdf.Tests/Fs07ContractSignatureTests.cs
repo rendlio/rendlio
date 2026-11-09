@@ -95,9 +95,9 @@ public class Fs07ContractSignatureTests
     [Fact]
     public void The_font_payload_carries_EmbedFonts_arguments_after_the_id_in_its_order()
     {
-        // FS-06 §11.6 hands the emitter five values and EmbedFont takes them in that order; the id
-        // is the lookup key here, so PdfFontPayload is the other four and must stay in step with
-        // arguments two through five. The Engine child copies them positionally.
+        // FS-06 §11.6 hands the emitter seven values and EmbedFont takes them in that order; the id
+        // is the lookup key here, so PdfFontPayload is the other six and must stay in step with
+        // arguments two through seven. The Engine child copies them positionally.
         string[] payload =
         [
             .. Assert.Single(typeof(PdfFontPayload).GetConstructors())
@@ -114,7 +114,9 @@ public class Fs07ContractSignatureTests
                 .Select(static parameter => parameter.Name ?? string.Empty),
         ];
 
-        Assert.Equal(["SubsetBytes", "SubsetTag", "UsedGids", "GidToUnicode"], payload);
+        Assert.Equal(
+            ["SubsetBytes", "SubsetTag", "UsedGids", "GidToUnicode", "GidToAdvance", "UnitsPerEm"],
+            payload);
         Assert.Equal(
             arguments,
             payload.Select(static name => char.ToLower(name[0], CultureInfo.InvariantCulture) + name[1..]));

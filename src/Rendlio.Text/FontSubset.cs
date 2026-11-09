@@ -2,18 +2,20 @@ namespace Rendlio.Text;
 
 /// <summary>
 /// What FS-06 hands FS-07 for one font (FS-06 §11.6): the subset bytes, the §11.5 subset tag, the
-/// used-gid set and the <c>gid → unicode string</c> map — keyed by the <c>IrFontId</c> the four
-/// belong to.
+/// used-gid set, the <c>gid → unicode string</c> map and the <c>gid → advance</c> map with the
+/// face's <c>unitsPerEm</c> — keyed by the <c>IrFontId</c> they belong to.
 /// </summary>
 /// <remarks>
 /// <para>
 /// <b>This is the FS-06↔FS-07 seam, and it is settled.</b> The consumer is
 /// <c>IPdfEmitter.EmbedFont(int fontId, ReadOnlyMemory&lt;byte&gt; subsetBytes, string subsetTag,
-/// IReadOnlyList&lt;ushort&gt; usedGids, IReadOnlyDictionary&lt;ushort, string&gt; gidToUnicode)</c>
+/// IReadOnlyList&lt;ushort&gt; usedGids, IReadOnlyDictionary&lt;ushort, string&gt; gidToUnicode,
+/// IReadOnlyDictionary&lt;ushort, ushort&gt; gidToAdvance, ushort unitsPerEm)</c>
 /// (FS-07 §1), called once per <c>DocumentIr.fonts[]</c> entry in array order and before any page.
 /// Every member below is one of its arguments, in that order — so playing the seam is
 /// <c>emitter.EmbedFont(subset.IrFontId, subset.SubsetBytes, subset.SubsetTag, subset.UsedGids,
-/// subset.GidToUnicode)</c> and there is nothing left for the consuming front to derive.
+/// subset.GidToUnicode, subset.GidToAdvance, subset.UnitsPerEm)</c> and there is nothing left for
+/// the consuming front to derive.
 /// </para>
 /// <para>
 /// <b>Why the tag rides along.</b> FS-06 §11.6 lists it because FS-07 consumes it and never derives
@@ -24,17 +26,30 @@ namespace Rendlio.Text;
 /// building an in-house emitter at M4.
 /// </para>
 /// <para>
+/// <b>Why the advances ride along.</b> The tag's argument again, and RE-765's answer. FS-07 §4's
+/// <c>TJ</c> adjustments encode <c>(nominalAdvance − adv_k) × 1000 / size</c> and its CIDFont
+/// <c>/W</c> array records the face's own advance per gid; <c>adv_k</c> is the IR's shaped advance
+/// (FS-08 §3.1), so <c>nominalAdvance</c> can only be the <em>font's</em>, and read as
+/// <c>adv_k</c> every adjustment is zero and the rule is vacuous. The number is inside
+/// <see cref="SubsetBytes"/> — FS-06 §11.2 retains <c>head</c>, <c>hhea</c> and <c>hmtx</c> — and
+/// FS-07 cannot reach it: FS-07 §1 keeps <c>Rendlio.Render.Pdf</c> on <c>Rendlio.Ir</c> and
+/// <c>Rendlio.Report</c> alone, so an <c>InternalsVisibleTo</c> grant would not help (visibility is
+/// not a reference) and parsing <c>hmtx</c> on the far side would put a second sfnt reader in the
+/// tree. So the advance is handed over rather than derived twice.
+/// </para>
+/// <para>
 /// <b>What FS-07 does with each.</b> The bytes become the embedded font file stream (FS-07 §4); the
 /// tag becomes the <c>TAG+Family</c> prefix of <c>BaseFont</c>, composed there from this tag and
 /// <c>IrFont.Family</c> so that exactly one place spells it; <see cref="UsedGids"/> feeds the
-/// <c>/W</c> array and the PDF/A-2b <c>CIDSet</c>; <see cref="GidToUnicode"/> feeds the
-/// <c>ToUnicode</c> CMap (FS-07 §7). None of that happens here — FS-06 emits no PDF objects.
+/// PDF/A-2b <c>CIDSet</c>; <see cref="GidToUnicode"/> feeds the <c>ToUnicode</c> CMap (FS-07 §4);
+/// <see cref="GidToAdvance"/> over <see cref="UnitsPerEm"/> feeds the <c>/W</c> array and the
+/// <c>TJ</c> rule. None of that happens here — FS-06 emits no PDF objects.
 /// </para>
 /// <para>
-/// <b>Determinism.</b> Every member is ordered: the gids ascend, and
-/// <see cref="GidToUnicode"/> enumerates ascending by gid, so a consumer writing a <c>ToUnicode</c>
-/// CMap or a <c>CIDSet</c> from them produces the same bytes on every run and on every host
-/// without having to sort first (FS-00 §3 R4).
+/// <b>Determinism.</b> Every member is ordered: the gids ascend, and <see cref="GidToUnicode"/> and
+/// <see cref="GidToAdvance"/> both enumerate ascending by gid, so a consumer writing a
+/// <c>ToUnicode</c> CMap, a <c>CIDSet</c> or a <c>/W</c> array from them produces the same bytes on
+/// every run and on every host without having to sort first (FS-00 §3 R4).
 /// </para>
 /// </remarks>
 public sealed class FontSubset
@@ -44,13 +59,17 @@ public sealed class FontSubset
         ReadOnlyMemory<byte> subsetBytes,
         string subsetTag,
         IReadOnlyList<ushort> usedGids,
-        IReadOnlyDictionary<ushort, string> gidToUnicode)
+        IReadOnlyDictionary<ushort, string> gidToUnicode,
+        IReadOnlyDictionary<ushort, ushort> gidToAdvance,
+        ushort unitsPerEm)
     {
         IrFontId = irFontId;
         SubsetBytes = subsetBytes;
         SubsetTag = subsetTag;
         UsedGids = usedGids;
         GidToUnicode = gidToUnicode;
+        GidToAdvance = gidToAdvance;
+        UnitsPerEm = unitsPerEm;
     }
 
     /// <summary>
@@ -59,7 +78,7 @@ public sealed class FontSubset
     /// </summary>
     /// <remarks>
     /// FS-06 §11.6's handoff is "per font", and this is what that means. It is the key rather than
-    /// a fifth payload member: the four members after it are the ones the clause enumerates.
+    /// a payload member: the members after it are the ones the clause enumerates.
     /// </remarks>
     public int IrFontId { get; }
 
@@ -91,7 +110,8 @@ public sealed class FontSubset
 
     /// <summary>
     /// FS-06 §11.5's retained gid set: the gids the document's shaped runs used, plus the gid 0
-    /// §11.1 always retains, ascending and without repeats.
+    /// §11.1 always retains, ascending and without repeats. It is also the domain of
+    /// <see cref="GidToAdvance"/>.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -130,4 +150,46 @@ public sealed class FontSubset
     /// </para>
     /// </remarks>
     public IReadOnlyDictionary<ushort, string> GidToUnicode { get; }
+
+    /// <summary>
+    /// FS-06 §11.6's <c>gid → advance</c> map: the face's own horizontal advance for each retained
+    /// gid, in font design units over <see cref="UnitsPerEm"/>, exactly as <c>hmtx</c> states it.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Total over <see cref="UsedGids"/>, and enumerating ascending by gid.</b> Every retained
+    /// gid has an entry and no other gid does — unlike <see cref="GidToUnicode"/>, which is partial
+    /// because only a cluster's lead glyph has a string. <c>hmtx</c> defines an advance for every
+    /// glyph a face declares, including the trailing-advance run past
+    /// <c>hhea.numberOfHMetrics</c>, so totality costs nothing and it is what lets FS-07 write a
+    /// <c>/W</c> entry for every drawn glyph instead of falling back on <c>/DW</c>.
+    /// </para>
+    /// <para>
+    /// <b>Design units, not thousandths.</b> PDF wants <c>advance × 1000 / unitsPerEm</c> for
+    /// <c>/W</c>, and that scaling is FS-07's to do: the design units are what the retained
+    /// <c>hmtx</c> inside <see cref="SubsetBytes"/> holds, so the handoff and the embedded font
+    /// program state one number rather than two — the agreement PDF requires of a <c>/W</c> array
+    /// and the font it describes. Pre-scaling here would also round-trip an exact integer through
+    /// binary floating point for the whole class of faces whose em is already 1000, where the
+    /// design units <em>are</em> the <c>/W</c> values.
+    /// </para>
+    /// <para>
+    /// Read out of the subset rather than out of the source face, so the property above holds by
+    /// construction and not by comment. FS-06 §11.2 copies <c>hmtx</c> verbatim and §11.3 keeps
+    /// original glyph ids, so the two are the same numbers either way.
+    /// </para>
+    /// </remarks>
+    public IReadOnlyDictionary<ushort, ushort> GidToAdvance { get; }
+
+    /// <summary>
+    /// <c>head.unitsPerEm</c> of the face: the em square <see cref="GidToAdvance"/>'s design units
+    /// are measured in, and the denominator FS-07 §4 scales them by.
+    /// </summary>
+    /// <remarks>
+    /// It travels with the advances because the advances mean nothing without it and FS-07 cannot
+    /// read it: it is in <see cref="SubsetBytes"/>' <c>head</c> table, and reaching it there is the
+    /// second sfnt reader FS-06 §11.6 declines to put in the tree. Never zero — a face declaring
+    /// zero is refused at FS-06 §1 step 1, long before a subset is asked for.
+    /// </remarks>
+    public ushort UnitsPerEm { get; }
 }
