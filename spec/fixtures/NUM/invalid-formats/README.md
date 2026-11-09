@@ -44,8 +44,10 @@ serial 1235 under §10.1 rule 4, the `.5` having rounded up at §10.2 step 2's d
 for a date-only code is the whole day. That rounding is FS-02 §10.2's numbered rule and nothing here
 claims Excel was asked; this fixture claims no Excel parity at all (see §"Excel verdict"). Whether
 Excel rounds a date-only code's serial at all is **OPEN-20** — the day the probe measures truncation,
-this cell's `05/19/1903` becomes `05/18/1903` and moves with §10.2 step 2. `NUM/date-tokens` `A23` is
-the other site pinning the same reading.
+this cell's `05/19/1903` becomes `05/18/1903` and moves with §10.2 step 2. Since RE-864 read §10.1
+rule 1 off the value rather than off step 2's serial, this is the **only** cell in the fixture tree
+that row still reaches: `NUM/date-tokens` `A23` used to be the second site and is now a measured
+hash fill, which is why the row is narrowed to the non-negative arm the value here sits on.
 
 `A6` says it for §10.6, and it is the **only** end-to-end assertion of §4's subsecond clamp in the
 fixture tree: `s.0000` keeps its whole section, so after the clamp the code displays a second and

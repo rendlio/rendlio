@@ -148,12 +148,10 @@ public sealed class ElapsedRenderingTests
     /// (<c>docs/internal/oracle-probes/FS-01-open-4-10.md</c> §7.2).
     /// </summary>
     /// <remarks>
-    /// The 1900 rows are the contrast and are deliberately <em>not</em> the same reading: rule 1 is
-    /// still applied to the rounded serial there, so −0.0003 renders <c>0:00</c> where the same
-    /// grid hash-filled every negative it was given. That composition is §10.2 step 2's own
-    /// unmeasured half — FS-02 OPEN-20 — and moving it moves <c>NUM/date-tokens</c> <c>A23</c>'s
-    /// golden with it, so it is not moved here. Asserted rather than skipped: the pair is the whole
-    /// statement of which arm reads which.
+    /// The 1900 rows are the same reading reaching the other arm: rule 4's hashing half is read off
+    /// <c>v</c> too, so −0.0003 hashes where a rule read off the rounded count would render
+    /// <c>0:00</c>. Both halves are asserted rather than one skipped — the pair is the whole
+    /// statement that step 2's count decides the magnitude and never the sign.
     /// </remarks>
     [Fact]
     public void The_sign_is_read_off_the_value_and_not_the_rounded_count()
@@ -168,9 +166,13 @@ public sealed class ElapsedRenderingTests
         Render("[h]:mm", 0, date1904: true).Segments.ShouldBe([new OutText("0:00")]);
         Render("[h]:mm", -0.0, date1904: true).Segments.ShouldBe([new OutText("0:00")]);
 
-        // Under 1900 the count is still what rule 1 is read off — OPEN-20, unmoved.
+        // Under 1900 the rounding is just as powerless: the count either side of the minute makes
+        // no difference, because rule 4's other half asks the same question of `v`.
         Render("[h]:mm", -0.0004, date1904: false).Segments.ShouldBe([new OutFill('#')]);
-        Render("[h]:mm", -0.0003, date1904: false).Segments.ShouldBe([new OutText("0:00")]);
+        Render("[h]:mm", -0.0003, date1904: false).Segments.ShouldBe([new OutFill('#')]);
+
+        // And the negative zero from that side too: it renders, so the gate really is `v < 0`.
+        Render("[h]:mm", -0.0, date1904: false).Segments.ShouldBe([new OutText("0:00")]);
     }
 
     /// <summary>
@@ -288,11 +290,11 @@ public sealed class ElapsedRenderingTests
         // Rule 4's 1904 arm is a rendering and not a deviation, so nothing is reported for it.
         result.Diagnostics.ShouldBeEmpty(code);
 
-        // The 1900 column of the same grid: every negative hashes, under every elapsed code.
-        // −1×10⁻⁷ is held out and asserted by the test below — it is the one elapsed cell of the
-        // grid this engine does not reproduce, and that is worth saying on its own.
+        // The 1900 column of the same grid: every negative hashes, under every elapsed code —
+        // −1×10⁻⁷ included, which is the row that says rule 4's hashing half is read off `v` and
+        // not off the count §10.2 step 2 made of it.
         FormatResult under1900 = Render(code, value, date1904: false);
-        if (value < 0 && value != -1e-7)
+        if (value < 0)
         {
             under1900.Segments.ShouldBe([new OutFill('#')], code);
             under1900.Diagnostics.ShouldHaveSingleItem().Code
@@ -301,28 +303,50 @@ public sealed class ElapsedRenderingTests
     }
 
     /// <summary>
-    /// The elapsed cells of RE-34's grid this engine does not reproduce, pinned as the deviation
-    /// they are. Excel hash-filled <b>−1×10⁻⁷</b> under 1900 along with every other negative, and
-    /// §10.1 rule 1 says the same thing about it because <c>v</c> is negative; what ships renders a
-    /// zero count, because rule 1 is applied to the count §10.2 step 2 produced and step 2 rounded
-    /// that magnitude away first.
+    /// §10.5 rule 4's hashing half has the same <b>subject</b> as its rendering one — <c>v</c>, and
+    /// not the count §10.2 step 2 made of it. The −1×10⁻⁷ rows count <b>zero</b> units at the
+    /// section's displayed unit, so a rule read off that count renders <c>0:00</c> for them; read
+    /// off <c>v</c> they hash, which is what Excel did — the 1900 column of RE-34's grid
+    /// hash-filled −1×10⁻⁷ under every elapsed code it carried
+    /// (<c>docs/internal/oracle-probes/FS-01-open-4-10.md</c> §7.2).
     /// </summary>
     /// <remarks>
-    /// The same deviation on the date side is
-    /// <c>DateRenderingTests.A_negative_that_rounds_to_zero_under_1900_is_a_known_deviation_OPEN_20_owns</c>,
-    /// and it is one composition rather than two: <b>FS-02 OPEN-20</b> owns both, and correcting it
-    /// deletes these tests rather than editing them.
+    /// <para>The <c>-0.4</c> row is the control that makes the claim the <em>subject</em> rather
+    /// than a special case for small magnitudes: no elapsed code displays a unit as coarse as the
+    /// day, so 0.4 days is 576 whole minutes and the count is nowhere near zero — yet the 1900
+    /// answer is the same hash fill and the 1904 one a real duration. The count therefore decides
+    /// the magnitude and never the sign, in both directions.</para>
+    /// <para>One reading, reaching two renderers: the date side of it is
+    /// <c>DateRenderingTests.Rule_1_is_read_off_the_value_and_not_off_step_2s_count</c>, where
+    /// <c>-0.4</c> is the value that rounds away because a date-only code's unit <em>is</em> the
+    /// day. <b>FS-02 OPEN-20</b> — narrowed to §10.2 step 2's non-negative arm — no longer owns
+    /// either.</para>
     /// </remarks>
-    [Fact]
-    public void Rule_4s_1900_arm_renders_a_negative_that_rounds_to_zero_OPEN_20_owns()
+    /// <param name="code">An elapsed code from the grid.</param>
+    /// <param name="value">A negative value, one rounding to no units and one to many.</param>
+    /// <param name="renders1904">What rule 4's rendering half prints for the same value.</param>
+    [Theory]
+    [InlineData("[h]:mm", -1e-7, "-0:00")]
+    [InlineData("[h]:mm:ss", -1e-7, "-0:00:00")]
+    [InlineData("[mm]:ss", -1e-7, "-00:00")]
+    [InlineData("[h]:mm", -0.4, "-9:36")]
+    [InlineData("[mm]:ss", -0.4, "-576:00")]
+    public void Rule_4s_1900_arm_reads_its_sign_off_the_value(
+        string code,
+        double value,
+        string renders1904)
     {
-        Render("[h]:mm", -1e-7, date1904: false).Segments.ShouldBe([new OutText("0:00")]);
-        Render("[h]:mm:ss", -1e-7, date1904: false).Segments.ShouldBe([new OutText("0:00:00")]);
-        Render("[mm]:ss", -1e-7, date1904: false).Segments.ShouldBe([new OutText("00:00")]);
+        FormatResult result = Render(code, value, date1904: false);
 
-        // The 1904 arm of the same value is measured and does reproduce, which is what says the
-        // deviation is step 2's composition and not something about tiny magnitudes.
-        Render("[h]:mm", -1e-7, date1904: true).Segments.ShouldBe([new OutText("-0:00")]);
+        result.Segments.ShouldBe([new OutFill('#')], code);
+        result.Class.ShouldBe(ValueClass.Date, code);
+        result.NumericHashEligible.ShouldBeTrue(code);
+        result.Diagnostics.ShouldHaveSingleItem().Code
+            .ShouldBe(NumberFormatWarnings.NegativeDateUnder1900, code);
+
+        // The 1904 arm of the same value is measured and reproduces, which is what says the
+        // subject is `v` on both arms rather than something about tiny magnitudes.
+        Render(code, value, date1904: true).Segments.ShouldBe([new OutText(renders1904)], code);
     }
 
     // ---- §10.5 rule 7: what bounds an elapsed section ----

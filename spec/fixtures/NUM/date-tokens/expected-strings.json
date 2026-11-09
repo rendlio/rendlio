@@ -457,13 +457,15 @@
       "expect": {
         "segments": [
           {
-            "text": "1/0/1900"
+            "fill": "#"
           }
         ],
         "class": "Date",
         "colorOverride": null,
         "numericHashEligible": true,
-        "warnings": []
+        "warnings": [
+          "W2106"
+        ]
       }
     },
     {
