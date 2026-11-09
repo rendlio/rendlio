@@ -144,10 +144,14 @@ public static class BuiltInFormatCodes
     /// literal space as content; id 47's colon is a printed character), and the regional sweep
     /// established that neither difference is a locale variant. Both are load-bearing and must
     /// survive a reformat.</para>
-    /// <para>Ids <b>41–44</b> are the accounting formats, read out of Excel's own saved file rather
-    /// than transcribed — <c>OPEN-12</c>'s task named that as a sanctioned route. 42 and 44 embed
-    /// the machine's currency symbol and are in <see cref="MachineComposedIds"/> because of it; 41
-    /// and 43 do not and are not.</para>
+    /// <para>Ids <b>41–44</b> are the accounting formats, read off a live Excel rather than
+    /// transcribed — <c>OPEN-12</c>'s task named that as a sanctioned route. The strings are the
+    /// probe record's §3.1 <c>Range.NumberFormat</c> column, the same column the other 32 rows were
+    /// checked against; Excel's saved file (record §4) carries the same four codes in its own
+    /// escaped-and-quoted spelling, <c>_("$"* \(#,##0\)…</c> where this table has
+    /// <c>_($* (#,##0)…</c>, which §16.1 explains and ids <b>5–8</b> show the same way. 42 and 44
+    /// embed the machine's currency symbol and are in <see cref="MachineComposedIds"/> because of
+    /// it; 41 and 43 do not and are not.</para>
     /// </remarks>
     public static IReadOnlyDictionary<int, string> Pinned { get; } = new Dictionary<int, string>
     {
@@ -194,10 +198,12 @@ public static class BuiltInFormatCodes
     /// </summary>
     /// <remarks>
     /// <para>23–26 → id 0, 27–31/36/50 → id 14 and 32–35 → id 21 are Excel's own writer's
-    /// renumbering, read out of a saved file (probe record §4). Ids <b>51–58</b> were reached by no
+    /// renumbering, read out of a saved file (probe record §4). Ids <b>51–57</b> were reached by no
     /// probe input in either direction — the sweep workbook carries 50 and 58 and nothing between —
-    /// and keep §16's standing grouping with 50 until FS-01 <b>OPEN-37</b>'s rig can measure them.
-    /// That is a documented fallback, and the alias arm reports it as one.</para>
+    /// and id <b>58</b>, which it does carry, was read there as a declared <c>numFmt</c> and never as
+    /// a reserved id, so the whole of 51–58 keeps §16's standing grouping with 50 until FS-01
+    /// <b>OPEN-37</b>'s rig can measure it. That is a documented fallback, and the alias arm reports
+    /// it as one.</para>
     /// <para>Every value here is a key of <see cref="Pinned"/>, and no key here is: an id is pinned
     /// or aliased, never both, which is what makes §16 an index rather than two overlapping tables.
     /// <c>BuiltInFormatCodesTests</c> asserts both halves of that.</para>

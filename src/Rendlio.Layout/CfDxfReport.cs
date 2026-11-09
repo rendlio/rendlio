@@ -7,9 +7,9 @@ namespace Rendlio.Layout;
 
 /// <summary>
 /// What FS-04 §6 owes the compat report about one rule's differential format: the content it does
-/// not compose (<b>W2510</b>), the gradient it folds to a solid (<b>W2511</b>), the format code it
-/// claims by an id no table names (<b>W2001</b> / <b>W2103</b>), and the <c>F-CF-dxf</c> occurrence
-/// that grades the composition.
+/// not compose (<b>W2510</b>), the gradient it folds to a solid (<b>W2511</b>), what FS-01 §6.3's
+/// ladder made of a format code it claims by <c>@numFmtId</c> alone (<b>W2001</b> / <b>W2103</b> /
+/// <b>W2112</b>), and the <c>F-CF-dxf</c> occurrence that grades the composition.
 /// </summary>
 /// <remarks>
 /// <para><b>Once per rule, not once per cell.</b> "This dxf carries an alignment" and "this dxf's
@@ -23,13 +23,16 @@ namespace Rendlio.Layout;
 /// about the other. Locations are what separate the occurrences (FS-09 §6), which is why the
 /// <c>approximated</c> detail below is one fixed sentence rather than a per-rule summary:
 /// <see cref="ReportBuilder.Add"/> keeps the first detail of an aggregate and drops the rest.</para>
-/// <para><b>Two of the four codes are not FS-04's.</b> A <c>numFmt</c> claiming a facet by
+/// <para><b>Three of the five codes are not FS-04's.</b> A <c>numFmt</c> claiming a facet by
 /// <c>@numFmtId</c> alone is resolved through FS-01 §6.3's ladder (see
-/// <see cref="CfComposition.CodeOf"/>), and that ladder's own two reporting arms are FS-01's
-/// <b>W2001</b> and FS-02 §16's <b>W2103</b> — the codes
-/// <see cref="NumberFormatOrigin"/> names as "what the caller owes". FS-04's table has no row for
-/// a substituted format code and inventing one would be a second code for one fact; see
-/// <see cref="WarnSubstitutedNumberFormat"/> for why this front is the caller that pays.</para>
+/// <see cref="CfComposition.CodeOf"/>), and that ladder's own reporting arms are FS-01's
+/// <b>W2001</b>, FS-02 §16's <b>W2103</b> and FS-02 §16.3's <b>W2112</b> — what
+/// <see cref="NumberFormatOrigin"/> and <see cref="EffectiveNumberFormat.MachineComposed"/> between
+/// them name as "what the caller owes". FS-04's table has no row for a substituted format code and
+/// inventing one would be a second code for one fact; see
+/// <see cref="WarnReportableNumberFormat"/> for why this front is the caller that pays, and
+/// <see cref="ReportableNumberFormat"/> for why only the first two of the three also grade
+/// <c>F-CF-Dxf</c>.</para>
 /// </remarks>
 internal static class CfDxfReport
 {
@@ -234,9 +237,9 @@ internal static class CfDxfReport
             deviates = true;
         }
 
-        if (SubstitutedNumberFormat(dxf, styles) is EffectiveNumberFormat substituted)
+        if (ReportableNumberFormat(dxf, styles) is EffectiveNumberFormat reportable)
         {
-            WarnSubstitutedNumberFormat(report, substituted, location);
+            WarnReportableNumberFormat(report, reportable, location);
 
             // A machine-composed pin is NOT a deviation of this dxf's composition and must not
             // grade F-CF-Dxf: the dxf asked for an id and got that id's code, so nothing of its own
@@ -245,7 +248,7 @@ internal static class CfDxfReport
             // ride alone here — FS-02 §1's "Status = null, and the warning alone, which is still a
             // ReportBuilder entry at the decision point". Grading it would put every dated CF rule
             // in the report as an approximated *composition*, which is a different and false claim.
-            deviates |= substituted.Origin
+            deviates |= reportable.Origin
                 is NumberFormatOrigin.Approximated or NumberFormatOrigin.Unknown;
         }
 
@@ -274,22 +277,31 @@ internal static class CfDxfReport
 
     /// <summary>
     /// The effective format for a <c>numFmt</c> claiming its code by <c>@numFmtId</c> alone, when
-    /// FS-01 §6.3's ladder answered with a code the file did not ask for — or
-    /// <see langword="null"/> when nothing was substituted.
+    /// FS-01 §6.3's ladder answered with something this front must report — or
+    /// <see langword="null"/> when it answered silently.
     /// </summary>
     /// <param name="dxf">A differential format.</param>
     /// <param name="styles">The workbook's style table.</param>
-    /// <returns>The substituted resolution, or <see langword="null"/>.</returns>
+    /// <returns>The reportable resolution, or <see langword="null"/>.</returns>
     /// <remarks>
-    /// The guard is <see cref="CfComposition.CodeOf"/>'s, member for member: a stated
-    /// <c>@formatCode</c> wins over the id beside it, so an id the ladder would have substituted
-    /// for is not consulted and nothing was substituted. The two silent arms are the ladder's own:
-    /// <see cref="NumberFormatOrigin.Custom"/> is the workbook's table answering (§6.3 step 1,
-    /// valid per ECMA-376 and warning-free even where it redefines a built-in id) and
-    /// <see cref="NumberFormatOrigin.BuiltIn"/> is FS-02 §16's pinned code, which substitutes
-    /// nothing.
+    /// <para>The guard is <see cref="CfComposition.CodeOf"/>'s, member for member: a stated
+    /// <c>@formatCode</c> wins over the id beside it, so an id the ladder would have answered for
+    /// is not consulted and there is nothing to report.</para>
+    /// <para><b>Two unlike reasons reach the non-null return, and conflating them is the mistake
+    /// this wording exists to prevent.</b> Either the ladder <em>substituted</em> a code the file
+    /// did not ask for — <see cref="NumberFormatOrigin.Unknown"/>, no table naming the id, and
+    /// <see cref="NumberFormatOrigin.Approximated"/>, a reserved id taking the code of the id FS-02
+    /// §16.2 aliases it onto — or it answered with §16's pinned code and that code is
+    /// machine-composed, where nothing was substituted for want of data and one of several equally
+    /// real answers was chosen (§16.3). <see cref="WarnReportableNumberFormat"/> decides which
+    /// codes each earns; <see cref="Report"/> grades <c>F-CF-Dxf</c> for the substituting reasons
+    /// only, because only those are a deviation of this dxf's own composition.</para>
+    /// <para>So <see cref="NumberFormatOrigin.BuiltIn"/> is no longer wholly silent — it is silent
+    /// exactly when its pinned code is not machine-composed. The one arm that is always silent is
+    /// <see cref="NumberFormatOrigin.Custom"/>: the workbook's own table answering (§6.3 step 1,
+    /// valid per ECMA-376 and warning-free even where it redefines a built-in id).</para>
     /// </remarks>
-    private static EffectiveNumberFormat? SubstitutedNumberFormat(DxfRecord dxf, StyleTable styles)
+    private static EffectiveNumberFormat? ReportableNumberFormat(DxfRecord dxf, StyleTable styles)
     {
         if (dxf.NumberFormat is not DxfNumberFormat numberFormat
             || numberFormat.Code is not null
@@ -306,9 +318,10 @@ internal static class CfDxfReport
                 : null;
     }
 
-    /// <summary>Raises the ladder's own code for a substituted <c>@numFmtId</c>.</summary>
+    /// <summary>Raises the ladder's own codes for a reportable <c>@numFmtId</c>.</summary>
     /// <param name="report">The run accumulator.</param>
-    /// <param name="effective">A resolution whose origin substituted a code.</param>
+    /// <param name="effective">A resolution the ladder substituted for, composed from the machine,
+    /// or both.</param>
     /// <param name="location">The rule's range.</param>
     /// <remarks>
     /// <para><b>Why this front pays a debt FS-02 §5's carrier table books elsewhere.</b> That row
@@ -329,7 +342,7 @@ internal static class CfDxfReport
     /// call site holds no second copy of either table. W2001's severity is spelt here for the one
     /// reason <c>StyleTableReader</c> spells it: FS-01's table is a document, not a type.</para>
     /// </remarks>
-    private static void WarnSubstitutedNumberFormat(
+    private static void WarnReportableNumberFormat(
         ReportBuilder report,
         EffectiveNumberFormat effective,
         ReportLocation location)
