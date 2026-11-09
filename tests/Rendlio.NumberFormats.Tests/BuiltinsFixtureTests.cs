@@ -38,15 +38,19 @@ public sealed class BuiltinsFixtureTests
     private static readonly int[] RedSecondSectionIds = [6, 8, 38, 40];
 
     /// <summary>
-    /// Every id §16 accounts for with a <b>fallback</b> rather than a printed row: the reserved
-    /// CJK/Thai blocks 23–36 and 50–58, and the four ids OPEN-12 owns. Spelled from §16's two
-    /// fallback paragraphs rather than derived from <see cref="BuiltInFormatCodes.Resolve"/>, which
-    /// is the thing under test three assertions down.
+    /// Every id §16 accounts for with an <b>alias</b> rather than a printed row: the reserved
+    /// CJK/Thai blocks 23–36 and 50–58. Spelled from §16.2's ranges rather than derived from
+    /// <see cref="BuiltInFormatCodes.Resolve"/>, which is the thing under test three assertions
+    /// down.
     /// </summary>
+    /// <remarks>
+    /// Ids 41–44 were here until RE-777 and are not any more: §16 pins the accounting codes for
+    /// them now, so they are printed rows like any other and an entry here would assert they still
+    /// raise W2103.
+    /// </remarks>
     private static readonly int[] FallbackIds =
     [
         .. Enumerable.Range(23, 14),
-        .. Enumerable.Range(41, 4),
         .. Enumerable.Range(50, 9),
     ];
 
@@ -108,8 +112,8 @@ public sealed class BuiltinsFixtureTests
     [Fact]
     public void Only_the_fallback_ids_the_fixture_uses_are_approximated()
     {
-        // The partition FS-02's fixture row states — "the 32 printed ids against their code
-        // strings, and the 18 fallback ids against §16's fallbacks" — over the ids this workbook
+        // The partition FS-02's fixture row states — "the 36 printed ids against their code
+        // strings, and the 14 aliased ids against §16.2's aliases" — over the ids this workbook
         // actually references, and both ways round. An id that quietly gained a pinned code would
         // stop being approximated; one that lost its row would start.
         foreach (int id in ReferencedIds())
@@ -126,28 +130,44 @@ public sealed class BuiltinsFixtureTests
         }
 
         // The counts the fixture README states, so a silently narrowed workbook is not silently
-        // fine. The two numbers differ by exactly the override: the workbook names TWENTY of §16's
-        // fallback ids (23–36, 41–44, 50, 58), and NINETEEN of them are still approximated, because
+        // fine. The two numbers differ by exactly the override: the workbook names SIXTEEN of
+        // §16.2's aliased ids (23–36, 50, 58), and FIFTEEN of them are still approximated, because
         // 58's declared numFmt wins and takes that id's substitution — and its W2103 — away.
-        ReferencedIds().Count(FallbackIds.Contains).ShouldBe(20);
+        ReferencedIds().Count(FallbackIds.Contains).ShouldBe(16);
         ReferencedIds().Count(id =>
             BuiltInFormatCodes.Resolve(NumFixtures.BuiltinOverrides, id).Origin
-                == NumberFormatOrigin.Approximated).ShouldBe(19);
+                == NumberFormatOrigin.Approximated).ShouldBe(15);
     }
 
     [Fact]
-    public void The_unpinned_ids_are_asserted_against_the_fallback_and_never_a_code_string()
+    public void The_accounting_ids_are_asserted_against_the_measured_codes_and_not_against_General()
     {
-        // FS-02 OPEN-12, stated as a property of the fixture rather than trusted to review: §16
-        // "must not assert a code string for these four, and asserting one is the error OPEN-12
-        // exists to prevent". The only string 41–44 may carry here is the General fallback they
-        // share with 23–26, and General is a fallback rather than their code.
+        // The inverse of the guard this replaces. Until RE-777 the fixture asserted 41–44 against
+        // the General fallback and a test here stopped anyone supplying a code string, because §16
+        // pinned none and a written-from-memory row is what OPEN-12 exists to prevent. §16 now
+        // pins all four from Excel's own saved file, so what has to be guarded is the opposite
+        // slip: a revert to General would put the fixture back to asserting a substitution the
+        // engine no longer makes, and it would do so silently — General renders, so only the id's
+        // origin gives it away.
         foreach (int id in Enumerable.Range(41, 4))
         {
-            BuiltInFormatCodes.Pinned.ShouldNotContainKey(id);
+            BuiltInFormatCodes.Pinned.ShouldContainKey(id);
             NumBuiltinCase one = NumFixtures.BuiltinCases.Single(entry => entry.Id == id);
-            one.Cell.Code.ShouldBe(BuiltInFormatCodes.General, Invariant(id));
-            NumFixtures.BuiltinCases.Single(entry => entry.Id == 23).Cell.Code.ShouldBe(one.Cell.Code);
+
+            one.Cell.Code.ShouldBe(BuiltInFormatCodes.Pinned[id], Invariant(id));
+            one.Cell.Code.ShouldNotBe(BuiltInFormatCodes.General, Invariant(id));
+            BuiltInFormatCodes.Resolve(NumFixtures.BuiltinOverrides, id).Origin.ShouldBe(
+                NumberFormatOrigin.BuiltIn,
+                Invariant(id));
+        }
+
+        // All four are §16's only four-section codes, which is what makes them reachable by a text
+        // value as well as a number — and is the structural difference from every other pinned row.
+        foreach (int id in Enumerable.Range(41, 4))
+        {
+            BuiltInFormatCodes.Pinned[id].Count(static character => character == ';').ShouldBe(
+                3,
+                Invariant(id));
         }
     }
 

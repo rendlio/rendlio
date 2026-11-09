@@ -415,8 +415,14 @@ public sealed class StyleTableReaderTests
         Approximations(run).ShouldBe(["Built-in numFmtId 27 approximated with 'm/d/yyyy'"]);
         run.Feature(Features.F_STY_NumfmtTable, FeatureStatus.Approximated).Detail
             .ShouldBe(StyleTableReader.UnknownNumberFormatDetail);
+
+        // Id 27 aliases id 14, which is machine-composed, so this run earns both of §16's deviation
+        // sentences on one occurrence — the composed detail, in the order the emitter writes it.
         run.Feature(Features.F_NUM_Builtin, FeatureStatus.Approximated).Detail
-            .ShouldBe(StyleTableReader.ApproximatedNumberFormatDetail);
+            .ShouldBe(
+                StyleTableReader.ApproximatedNumberFormatDetail
+                + " "
+                + StyleTableReader.MachineComposedNumberFormatDetail);
         run.ExitCode.ShouldBe(1);
     }
 
@@ -461,10 +467,13 @@ public sealed class StyleTableReaderTests
         // order would look ascending on any workbook a generator wrote. Twice over the same bytes
         // for FS-00 §3 R4: a report whose warning order moved between runs would make two
         // conversions of one file differ in a way no later stage can normalise.
+        // Ids 41 and 44 sat here until §16 pinned them; ids 50 and 33 replace them, and are better
+        // for the purpose than the pair they replace — 33 aliases id 21 rather than id 14, and 50
+        // is above the implicit range, so the five ids now span every alias group §16.2 has.
         string body = MinimalTables + StylePackage.CellFormats(
-            """<xf numFmtId="44"/>""",
+            """<xf numFmtId="50"/>""",
             """<xf numFmtId="27"/>""",
-            """<xf numFmtId="41"/>""",
+            """<xf numFmtId="33"/>""",
             """<xf numFmtId="23"/>""",
             """<xf numFmtId="36"/>""");
 
@@ -475,11 +484,25 @@ public sealed class StyleTableReaderTests
         first.ShouldBe([
             "Built-in numFmtId 23 approximated with 'General'",
             "Built-in numFmtId 27 approximated with 'm/d/yyyy'",
+            "Built-in numFmtId 33 approximated with 'h:mm:ss'",
             "Built-in numFmtId 36 approximated with 'm/d/yyyy'",
-            "Built-in numFmtId 41 approximated with 'General'",
-            "Built-in numFmtId 44 approximated with 'General'",
+            "Built-in numFmtId 50 approximated with 'm/d/yyyy'",
         ]);
         Approximations(StyleRun.Build(container)).ShouldBe(first);
+
+        // The second code the same walk emits, on the same rule and over the same bytes. Four of
+        // the five ids owe it — 23 aliases id 0, which no regional setting moves — so this list is
+        // not a copy of the one above with a different template, and an emitter that ordered its
+        // two loops differently would show up here rather than nowhere.
+        IReadOnlyList<string> composed = MachineComposed(StyleRun.Build(container));
+
+        composed.ShouldBe([
+            "Built-in numFmtId 27 has no single code; pinned to 'm/d/yyyy'",
+            "Built-in numFmtId 33 has no single code; pinned to 'h:mm:ss'",
+            "Built-in numFmtId 36 has no single code; pinned to 'm/d/yyyy'",
+            "Built-in numFmtId 50 has no single code; pinned to 'm/d/yyyy'",
+        ]);
+        MachineComposed(StyleRun.Build(container)).ShouldBe(composed);
     }
 
     [Theory]
@@ -950,6 +973,19 @@ public sealed class StyleTableReaderTests
             .Where(static warning => string.Equals(
                 warning.Code,
                 NumberFormatWarnings.BuiltInApproximated,
+                StringComparison.Ordinal))
+            .Select(static warning => warning.Message),
+    ];
+
+    /// <summary>The run's W2112 messages, in emission order — §16.3's half of the same walk.</summary>
+    /// <param name="run">The style read.</param>
+    /// <returns>Every machine-composed warning, in the order the reader wrote them.</returns>
+    private static IReadOnlyList<string> MachineComposed(StyleRunResult run) =>
+    [
+        .. run.Warnings
+            .Where(static warning => string.Equals(
+                warning.Code,
+                NumberFormatWarnings.BuiltInMachineComposed,
                 StringComparison.Ordinal))
             .Select(static warning => warning.Message),
     ];

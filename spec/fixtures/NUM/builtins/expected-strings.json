@@ -661,11 +661,11 @@
         "kind": "number",
         "number": 44927.3628125
       },
-      "formatCode": "m/d/yyyy",
+      "formatCode": "h:mm:ss",
       "expect": {
         "segments": [
           {
-            "text": "1/1/2023"
+            "text": "8:42:27"
           }
         ],
         "class": "Date",
@@ -681,11 +681,11 @@
         "kind": "number",
         "number": 44927.3628125
       },
-      "formatCode": "m/d/yyyy",
+      "formatCode": "h:mm:ss",
       "expect": {
         "segments": [
           {
-            "text": "1/1/2023"
+            "text": "8:42:27"
           }
         ],
         "class": "Date",
@@ -701,11 +701,11 @@
         "kind": "number",
         "number": 44927.3628125
       },
-      "formatCode": "m/d/yyyy",
+      "formatCode": "h:mm:ss",
       "expect": {
         "segments": [
           {
-            "text": "1/1/2023"
+            "text": "8:42:27"
           }
         ],
         "class": "Date",
@@ -721,11 +721,11 @@
         "kind": "number",
         "number": 44927.3628125
       },
-      "formatCode": "m/d/yyyy",
+      "formatCode": "h:mm:ss",
       "expect": {
         "segments": [
           {
-            "text": "1/1/2023"
+            "text": "8:42:27"
           }
         ],
         "class": "Date",
@@ -761,11 +761,14 @@
         "kind": "number",
         "number": 1234.5
       },
-      "formatCode": "#,##0 ;(#,##0)",
+      "formatCode": "#,##0_);(#,##0)",
       "expect": {
         "segments": [
           {
-            "text": "1,235 "
+            "text": "1,235"
+          },
+          {
+            "skip": ")"
           }
         ],
         "class": "Number",
@@ -781,11 +784,14 @@
         "kind": "number",
         "number": 1234.5
       },
-      "formatCode": "#,##0 ;[Red](#,##0)",
+      "formatCode": "#,##0_);[Red](#,##0)",
       "expect": {
         "segments": [
           {
-            "text": "1,235 "
+            "text": "1,235"
+          },
+          {
+            "skip": ")"
           }
         ],
         "class": "Number",
@@ -801,11 +807,14 @@
         "kind": "number",
         "number": 1234.5
       },
-      "formatCode": "#,##0.00;(#,##0.00)",
+      "formatCode": "#,##0.00_);(#,##0.00)",
       "expect": {
         "segments": [
           {
             "text": "1,234.50"
+          },
+          {
+            "skip": ")"
           }
         ],
         "class": "Number",
@@ -821,11 +830,14 @@
         "kind": "number",
         "number": 1234.5
       },
-      "formatCode": "#,##0.00;[Red](#,##0.00)",
+      "formatCode": "#,##0.00_);[Red](#,##0.00)",
       "expect": {
         "segments": [
           {
             "text": "1,234.50"
+          },
+          {
+            "skip": ")"
           }
         ],
         "class": "Number",
@@ -841,11 +853,20 @@
         "kind": "number",
         "number": 1234.5
       },
-      "formatCode": "General",
+      "formatCode": "_(* #,##0_);_(* (#,##0);_(* \"-\"_);_(@_)",
       "expect": {
         "segments": [
           {
-            "text": "1234.5"
+            "skip": "("
+          },
+          {
+            "fill": " "
+          },
+          {
+            "text": "1,235"
+          },
+          {
+            "skip": ")"
           }
         ],
         "class": "Number",
@@ -861,11 +882,23 @@
         "kind": "number",
         "number": 1234.5
       },
-      "formatCode": "General",
+      "formatCode": "_($* #,##0_);_($* (#,##0);_($* \"-\"_);_(@_)",
       "expect": {
         "segments": [
           {
-            "text": "1234.5"
+            "skip": "("
+          },
+          {
+            "text": "$"
+          },
+          {
+            "fill": " "
+          },
+          {
+            "text": "1,235"
+          },
+          {
+            "skip": ")"
           }
         ],
         "class": "Number",
@@ -881,11 +914,20 @@
         "kind": "number",
         "number": 1234.5
       },
-      "formatCode": "General",
+      "formatCode": "_(* #,##0.00_);_(* (#,##0.00);_(* \"-\"??_);_(@_)",
       "expect": {
         "segments": [
           {
-            "text": "1234.5"
+            "skip": "("
+          },
+          {
+            "fill": " "
+          },
+          {
+            "text": "1,234.50"
+          },
+          {
+            "skip": ")"
           }
         ],
         "class": "Number",
@@ -901,11 +943,23 @@
         "kind": "number",
         "number": 1234.5
       },
-      "formatCode": "General",
+      "formatCode": "_($* #,##0.00_);_($* (#,##0.00);_($* \"-\"??_);_(@_)",
       "expect": {
         "segments": [
           {
-            "text": "1234.5"
+            "skip": "("
+          },
+          {
+            "text": "$"
+          },
+          {
+            "fill": " "
+          },
+          {
+            "text": "1,234.50"
+          },
+          {
+            "skip": ")"
           }
         ],
         "class": "Number",
@@ -961,11 +1015,11 @@
         "kind": "number",
         "number": 44927.3630625
       },
-      "formatCode": "mmss.0",
+      "formatCode": "mm:ss.0",
       "expect": {
         "segments": [
           {
-            "text": "4248.6"
+            "text": "42:48.6"
           }
         ],
         "class": "Date",
@@ -1101,7 +1155,7 @@
         "kind": "number",
         "number": -1234.5
       },
-      "formatCode": "#,##0 ;(#,##0)",
+      "formatCode": "#,##0_);(#,##0)",
       "expect": {
         "segments": [
           {
@@ -1121,7 +1175,7 @@
         "kind": "number",
         "number": -1234.5
       },
-      "formatCode": "#,##0 ;[Red](#,##0)",
+      "formatCode": "#,##0_);[Red](#,##0)",
       "expect": {
         "segments": [
           {
@@ -1141,7 +1195,7 @@
         "kind": "number",
         "number": -1234.5
       },
-      "formatCode": "#,##0.00;(#,##0.00)",
+      "formatCode": "#,##0.00_);(#,##0.00)",
       "expect": {
         "segments": [
           {
@@ -1161,7 +1215,7 @@
         "kind": "number",
         "number": -1234.5
       },
-      "formatCode": "#,##0.00;[Red](#,##0.00)",
+      "formatCode": "#,##0.00_);[Red](#,##0.00)",
       "expect": {
         "segments": [
           {

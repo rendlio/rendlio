@@ -119,11 +119,18 @@ public sealed class CfCompositionCultureInvarianceTests
     [InlineData("ar-SA")]
     public void The_approximated_numFmtId_is_reported_the_same_under_a_real_foreign_culture(string culture)
     {
-        // FS-02 §16's fallback arm and the other of the two holes this front fills: an id and the
+        // FS-02 §16.2's alias arm and the other of the two holes this front fills: an id and the
         // code substituted for it. The code is a format string, which is the member a culture-aware
         // comparer or casing would reach.
-        InCulture(culture, () => Warn(id: 27).Message)
+        //
+        // Id 27 raises W2112 as well — it aliases id 14, which §16.3 makes machine-composed — and
+        // that row has the same two holes, so it is held to the same standard here rather than
+        // left as the one message in this front nothing checks.
+        InCulture(culture, () => Warn(id: 27, NumberFormatWarnings.BuiltInApproximated).Message)
             .ShouldBe("Built-in numFmtId 27 approximated with 'm/d/yyyy'");
+
+        InCulture(culture, () => Warn(id: 27, NumberFormatWarnings.BuiltInMachineComposed).Message)
+            .ShouldBe("Built-in numFmtId 27 has no single code; pinned to 'm/d/yyyy'");
     }
 
     [Fact]
@@ -175,7 +182,21 @@ public sealed class CfCompositionCultureInvarianceTests
     }
 
     /// <summary>The one warning §6 raises for a rule whose dxf claims its format by id alone.</summary>
-    private static ReportWarning Warn(int id)
+    private static ReportWarning Warn(int id) => Warn(id, code: null);
+
+    /// <summary>
+    /// The one warning this front raises for an id, or — when <paramref name="code"/> is given —
+    /// the one it raises under that code.
+    /// </summary>
+    /// <param name="id">The dxf's <c>numFmtId</c>.</param>
+    /// <param name="code">
+    /// The warning code to select, for an id that raises more than one. Since FS-02 §16.3 landed,
+    /// a reserved id aliasing a machine-composed one raises both W2103 and W2112, so a caller that
+    /// wants one of them has to say which — and one that expects a single warning still gets the
+    /// single-item check.
+    /// </param>
+    /// <returns>The warning.</returns>
+    private static ReportWarning Warn(int id, string? code)
     {
         var report = new ReportBuilder(CfRun.Messages);
         CfDxfReport.Report(
@@ -185,7 +206,11 @@ public sealed class CfCompositionCultureInvarianceTests
             DxfRecord.None with { NumberFormat = new DxfNumberFormat(id, Code: null) },
             StyleTable.Synthetic);
 
-        return CfRun.Seal(report).Warnings.ShouldHaveSingleItem();
+        IReadOnlyList<ReportWarning> warnings = CfRun.Seal(report).Warnings;
+
+        return code is null
+            ? warnings.ShouldHaveSingleItem()
+            : warnings.Single(warning => string.Equals(warning.Code, code, StringComparison.Ordinal));
     }
 
     /// <summary>A rule of the shape §6's report reads — its kind and its range.</summary>

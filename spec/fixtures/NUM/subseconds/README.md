@@ -67,7 +67,7 @@ RENDLIO_WRITE_FIXTURES=1 dotnet test tests/Rendlio.NumberFormats.Tests --filter 
 ## Excel verdict: opens
 
 Every code here is an ordinary Excel time format — three of them carry the fractional-second shape
-FS-02 §16 pins `numFmtId` 47 to (`mmss.0`) — and every value is a plain number, so the workbook is a
+FS-02 §16 pins `numFmtId` 47 to (`mm:ss.0`) — and every value is a plain number, so the workbook is a
 plain readable one. `spec/excel-verdicts.json` records the observation and the Excel build that made
 it.
 

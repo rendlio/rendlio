@@ -66,10 +66,14 @@ public static class NumberFormatWarnings
     public const string UnsupportedModifier = "W2102";
 
     /// <summary>
-    /// A built-in <c>numFmtId</c> approximated with a fallback code (§16). Raised by FS-01 §6.3's
-    /// id → code resolution for the reserved and unpinned ids, and by §15 rule 1 for an LCID whose
-    /// calendar/numeral high bits were stripped.
+    /// A built-in <c>numFmtId</c> approximated with the code of the id it aliases (§16.2). Raised
+    /// by FS-01 §6.3's id → code resolution for the reserved ids, and by §15 rule 1 for an LCID
+    /// whose calendar/numeral high bits were stripped.
     /// </summary>
+    /// <remarks>
+    /// Independent of <see cref="BuiltInMachineComposed"/>, and not exclusive with it: a reserved
+    /// id aliasing a machine-composed one owes both (§16.3).
+    /// </remarks>
     public const string BuiltInApproximated = "W2103";
 
     /// <summary>An LCID outside the culture snapshot; the engine culture is used (§15 rule 3).</summary>
@@ -102,6 +106,21 @@ public static class NumberFormatWarnings
     public const string DateSerialOutOfRange = "W2111";
 
     /// <summary>
+    /// A built-in <c>numFmtId</c> whose code Excel composes from the authoring machine's regional
+    /// settings, pinned by §16 to one string because FS-00 §3 R4 forbids the engine a machine to
+    /// read (§16 point 4). Raised by FS-01 §6.3's id → code resolution, once per distinct id.
+    /// </summary>
+    /// <remarks>
+    /// <b>Info, not warn, and the severity is the decision.</b> Ids 14 and 22 are the ordinary date
+    /// formats, so this fires on very nearly every real workbook — a <c>warn</c> there would drown
+    /// <see cref="BuiltInApproximated"/>'s genuine substitutions in a message no reader can act on.
+    /// The fidelity claim is not carried by the severity anyway: §16 records an <c>approximated</c>
+    /// occurrence of <c>F-NUM-builtin</c> beside this row, and FS-10's ladder reaches exit 1 on that
+    /// alone.
+    /// </remarks>
+    public const string BuiltInMachineComposed = "W2112";
+
+    /// <summary>
     /// FS-02's Warning-codes table, in FS order. The referencing project's adapter turns these into
     /// the report's own <c>WarningMessageTable</c>; see the remarks on this type.
     /// </summary>
@@ -130,5 +149,9 @@ public static class NumberFormatWarnings
             DateSerialOutOfRange,
             DiagnosticSeverity.Warn,
             "Date/time value {0} is outside the renderable serial range for the workbook date system; cell hashed"),
+        new(
+            BuiltInMachineComposed,
+            DiagnosticSeverity.Info,
+            "Built-in numFmtId {0} has no single code; pinned to '{1}'"),
     ];
 }

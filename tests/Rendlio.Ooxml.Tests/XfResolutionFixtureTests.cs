@@ -328,59 +328,102 @@ public sealed class XfResolutionFixtureTests
     [Fact]
     public void The_reserved_date_ids_resolve_to_the_East_Asian_fallback_and_are_reported_approximated()
     {
-        // "27–36 → m/d/yyyy East-Asian fallback + W2103". §16: "they are all date ids in the
-        // reserved CJK block: 27–36, 50–58 → m/d/yyyy". Ids 50–58 are outside this fixture's
-        // 0–49 range and are BuiltInFormatCodesTests' to pin.
+        // "27–31/36 → id 14's m/d/yyyy + W2103; 32–35 → id 21's h:mm:ss". §16.2 resolves every
+        // reserved id by ALIASING a printed one, and the two groups inside 27–36 alias different
+        // ids: Excel's own writer files 32–35 under the long-TIME id, so those four render a time
+        // where the other six render a date. Both groups here, in one test, because the split is
+        // the claim — this block read as one date range until RE-34 measured it.
+        //
+        // Every one of the ten is also machine-composed, inherited through the alias: ids 14 and 21
+        // are both in §16.3's set, so a reserved id resolving through them owes W2112 as well as
+        // W2103. Ids 50–58 are outside this fixture's 0–49 range.
         StyleRunResult run = NumberFormats();
 
-        foreach (int id in Enumerable.Range(27, 10))
+        foreach (int id in (int[])[27, 28, 29, 30, 31, 36])
         {
             Effective(run, id).ShouldBe(
                 new EffectiveNumberFormat(
                     id,
                     BuiltInFormatCodes.ReservedDateFallback,
-                    NumberFormatOrigin.Approximated),
+                    NumberFormatOrigin.Approximated,
+                    MachineComposed: true),
                 Invariant(id));
             Warned(run, id, BuiltInFormatCodes.ReservedDateFallback);
+            MachineComposedWarned(run, id, BuiltInFormatCodes.ReservedDateFallback);
+        }
+
+        foreach (int id in Enumerable.Range(32, 4))
+        {
+            Effective(run, id).ShouldBe(
+                new EffectiveNumberFormat(
+                    id,
+                    BuiltInFormatCodes.ReservedTimeFallback,
+                    NumberFormatOrigin.Approximated,
+                    MachineComposed: true),
+                Invariant(id));
+            Warned(run, id, BuiltInFormatCodes.ReservedTimeFallback);
+            MachineComposedWarned(run, id, BuiltInFormatCodes.ReservedTimeFallback);
         }
     }
 
     [Fact]
-    public void The_unpinned_ids_take_the_reserved_blocks_fallback_and_assert_no_code_string()
+    public void The_accounting_ids_resolve_to_the_codes_section_16_now_pins_for_them()
     {
-        // FS-02 OPEN-12: §16 prints no row for 41–44 and forbids inventing one — "a fixture …
-        // must not assert a code string for these four, and asserting one is the error OPEN-12
-        // exists to prevent". So the claim is the *fallback*, identical to 23–26's, and the
-        // absence of any pinned code. When OPEN-12 lands, this is the assertion that flips.
+        // The assertion OPEN-12 said would flip, flipped. §16 printed no row for 41–44 and forbade
+        // inventing one; it now pins all four from the `numFmt` elements Excel's own writer
+        // materialises on save, so these ids are ordinary printed rows and raise no W2103 at all.
+        //
+        // 42 and 44 carry the machine's currency symbol and 41 and 43 do not, which is why only
+        // two of the four report anything — the finest-grained consequence of §16.3 in this file,
+        // and the one a "make them uniform" edit would erase.
         StyleRunResult run = NumberFormats();
 
         foreach (int id in Enumerable.Range(41, 4))
         {
-            BuiltInFormatCodes.Pinned.ContainsKey(id).ShouldBeFalse(Invariant(id));
-            Effective(run, id).ShouldBe(
-                new EffectiveNumberFormat(id, BuiltInFormatCodes.General, NumberFormatOrigin.Approximated),
+            BuiltInFormatCodes.Pinned.ContainsKey(id).ShouldBeTrue(Invariant(id));
+            Effective(run, id).Code.ShouldBe(BuiltInFormatCodes.Pinned[id], Invariant(id));
+            Effective(run, id).Origin.ShouldBe(NumberFormatOrigin.BuiltIn, Invariant(id));
+            Approximations(run).ShouldNotContain(
+                ApproximationMessage(id, Effective(run, id).Code),
                 Invariant(id));
-            Warned(run, id, BuiltInFormatCodes.General);
+        }
+
+        foreach (int id in (int[])[42, 44])
+        {
+            MachineComposedWarned(run, id, BuiltInFormatCodes.Pinned[id]);
+        }
+
+        foreach (int id in (int[])[41, 43])
+        {
+            MachineComposed(run).ShouldNotContain(
+                MachineComposedMessage(id, BuiltInFormatCodes.Pinned[id]),
+                Invariant(id));
         }
     }
 
     [Fact]
     public void The_pinned_accounting_and_elapsed_ids_resolve_to_the_codes_section_16_prints()
     {
-        // "37–40 render with the literal-space forms; 47 = mmss.0" — read against §16's own text,
-        // which puts the literal space in 37 and 38 and none in 39 and 40. Four strings verbatim
-        // rather than a shape, because the space is the thing that would go missing.
+        // "37–40 end section 1 with `_)`; 47 = mm:ss.0" — §16.1's rows, which pin Excel's spelling
+        // against ECMA-376 §18.8.30's. Five strings verbatim rather than a shape, because what
+        // would go missing is a single skip token and a single colon, and both print.
         StyleRunResult run = NumberFormats();
 
-        Effective(run, 37).Code.ShouldBe("#,##0 ;(#,##0)");
-        Effective(run, 38).Code.ShouldBe("#,##0 ;[Red](#,##0)");
-        Effective(run, 39).Code.ShouldBe("#,##0.00;(#,##0.00)");
-        Effective(run, 40).Code.ShouldBe("#,##0.00;[Red](#,##0.00)");
-        Effective(run, 47).Code.ShouldBe("mmss.0");
+        Effective(run, 37).Code.ShouldBe("#,##0_);(#,##0)");
+        Effective(run, 38).Code.ShouldBe("#,##0_);[Red](#,##0)");
+        Effective(run, 39).Code.ShouldBe("#,##0.00_);(#,##0.00)");
+        Effective(run, 40).Code.ShouldBe("#,##0.00_);[Red](#,##0.00)");
+        Effective(run, 47).Code.ShouldBe("mm:ss.0");
 
         foreach (int id in (int[])[37, 38, 39, 40, 47])
         {
             Effective(run, id).Origin.ShouldBe(NumberFormatOrigin.BuiltIn, Invariant(id));
+
+            // None of the five is machine-composed, and that is load-bearing rather than
+            // incidental: it is exactly why §16.1 treats their disagreement with the standard as a
+            // transcription question. An id that started reporting W2112 here would mean the
+            // regional sweep had been re-read, and §16.1's argument would need re-making.
+            Effective(run, id).MachineComposed.ShouldBeFalse(Invariant(id));
         }
     }
 
@@ -388,12 +431,12 @@ public sealed class XfResolutionFixtureTests
     public void The_fallback_ids_are_reported_once_each_and_graded_against_FS_02s_feature()
     {
         // FS-02 §16's cardinality rule, "emit W2103 once per id", and §5's carrier row placing the
-        // emitter at this resolution. The fixture names ids 0–49, so eighteen of them are fallback
-        // ids: 23–26, 27–36 and 41–44. One warning each, one aggregate occurrence, exit 1 — an
-        // approximation is rendered-with-warnings, not unsupported content.
+        // emitter at this resolution. The fixture names ids 0–49, so fourteen of them are aliased
+        // ids: 23–36. One warning each, one aggregate occurrence, exit 1 — an approximation is
+        // rendered-with-warnings, not unsupported content.
         StyleRunResult run = NumberFormats();
 
-        int[] fallback = [.. Enumerable.Range(23, 14), .. Enumerable.Range(41, 4)];
+        int[] fallback = [.. Enumerable.Range(23, 14)];
 
         // The exact set, not just the count: an equal-sized list naming id 5 or one of §16's
         // pinned ids would pass a count check, and "no W2103 for an id §16 pins a code for" is
@@ -410,9 +453,47 @@ public sealed class XfResolutionFixtureTests
             .Distinct()
             .ShouldBe([WarningSeverity.Warn]);
 
+        // §16.3's half, on the same cadence and over the same run. Twelve ids: the machine-composed
+        // pinned ids the workbook names less id 5, whose declared numFmt wins, plus the ten
+        // reserved ids in 27–36 that inherit machine-dependence through their alias. Asserted as
+        // the exact set for the same reason the W2103 half is — a count alone would pass with the
+        // wrong ids in it.
+        int[] machineComposed =
+        [
+            6, 7, 8, 14, 15, 16, 17, 20, 21, 22, 42, 44, .. Enumerable.Range(27, 10),
+        ];
+
+        MachineComposed(run).ShouldBe(
+            [.. machineComposed.Select(id => MachineComposedMessage(id, Effective(run, id).Code))],
+            ignoreOrder: true);
+
+        // Id 5 is machine-composed and does NOT report, because the workbook declares a numFmt for
+        // it. The one case in this fixture that separates "the id is machine-composed" from "this
+        // workbook reads it from §16", and the control that keeps the set above meaningful.
+        BuiltInFormatCodes.MachineComposedIds.ShouldContain(StyleFixtures.OverriddenBuiltInId);
+        MachineComposed(run).ShouldNotContain(MachineComposedMessage(
+            StyleFixtures.OverriddenBuiltInId,
+            StyleFixtures.OverriddenFormatCode));
+
+        run.Warnings
+            .Where(warning => string.Equals(
+                warning.Code,
+                NumberFormatWarnings.BuiltInMachineComposed,
+                StringComparison.Ordinal))
+            .Select(static warning => warning.Severity)
+            .Distinct()
+            .ShouldBe([WarningSeverity.Info]);
+
+        // Ten ids are in BOTH lists — 27–36, aliased and machine-composed at once — so the two
+        // warnings are not exclusive and the workbook earns both details on one occurrence.
+        fallback.Intersect(machineComposed).Count().ShouldBe(10);
+
         FeatureEntry entry = run.Feature(Features.F_NUM_Builtin, FeatureStatus.Approximated);
         entry.Count.ShouldBe(1);
-        entry.Detail.ShouldBe(StyleTableReader.ApproximatedNumberFormatDetail);
+        entry.Detail.ShouldBe(
+            StyleTableReader.ApproximatedNumberFormatDetail
+            + " "
+            + StyleTableReader.MachineComposedNumberFormatDetail);
         run.HasFeature(Features.F_NUM_Builtin, FeatureStatus.Rendered).ShouldBeFalse();
         run.ExitCode.ShouldBe(1);
     }
@@ -494,6 +575,35 @@ public sealed class XfResolutionFixtureTests
 
     private static void Warned(StyleRunResult run, int id, string code) =>
         Approximations(run).ShouldContain(ApproximationMessage(id, code), Invariant(id));
+
+    /// <summary>
+    /// The run's W2112 messages — §16.3's half, which is independent of
+    /// <see cref="Approximations"/> and can name the same id.
+    /// </summary>
+    /// <param name="run">The style read.</param>
+    /// <returns>Every machine-composed warning the run raised, in emission order.</returns>
+    private static IReadOnlyList<string> MachineComposed(StyleRunResult run) =>
+    [
+        .. run.Warnings
+            .Where(static warning => string.Equals(
+                warning.Code,
+                NumberFormatWarnings.BuiltInMachineComposed,
+                StringComparison.Ordinal))
+            .Select(static warning => warning.Message),
+    ];
+
+    /// <summary>
+    /// W2112 as FS-02's own row words it, formatted through the report's table for the same reason
+    /// <see cref="ApproximationMessage"/> is.
+    /// </summary>
+    /// <param name="id">The built-in id.</param>
+    /// <param name="code">The code §16 pinned for it.</param>
+    /// <returns>The message.</returns>
+    private static string MachineComposedMessage(int id, string code) =>
+        NumberFormatMessages.Messages.Format(NumberFormatWarnings.BuiltInMachineComposed, [id, code]);
+
+    private static void MachineComposedWarned(StyleRunResult run, int id, string code) =>
+        MachineComposed(run).ShouldContain(MachineComposedMessage(id, code), Invariant(id));
 
     private static StyleRunResult ApplyFlagsRun() => StyleRun.BuildFile(Workbook(ApplyFlags));
 

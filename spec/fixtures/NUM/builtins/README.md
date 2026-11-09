@@ -20,7 +20,10 @@ would be about custom formats instead. The one exception is §16's closing sente
 
 ### Rows 1–50 — the implicit sweep, ids 0–49 in order
 
-`·` marks a required space and `⌴(x)` an `OutSkip` of char x, as §18's own notation does.
+`·` marks a required space, `⌴(x)` an `OutSkip` of char x — as §18's own notation does — and
+`fill(x)` an `OutFill` of char x, spelled as `NUM/fill-skip`'s table spells it. Ids 41–44 are the
+only rows here that carry a fill, and `NUM/fill-skip`'s `A3` is the same accounting shape read
+against §17 directly, so their segment lists are pinned twice from two directions.
 
 | cell | id | code §16 resolves it to | value | expected | class |
 |---|---|---|---|---|---|
@@ -47,16 +50,21 @@ would be about custom formats instead. The one exception is §16's closing sente
 | `A21` | 20 | `h:mm` | `44927.3628125` | `8:42` | Date |
 | `A22` | 21 | `h:mm:ss` | `44927.3628125` | `8:42:27` | Date |
 | `A23` | 22 | `m/d/yy h:mm` | `44927.3628125` | `1/1/23·8:42` | Date |
-| `A24`–`A27` | 23–26 | `General` *(fallback)* | `1234.5` | `1234.5` | Number |
-| `A28`–`A37` | 27–36 | `m/d/yyyy` *(fallback)* | `44927.3628125` | `1/1/2023` | Date |
-| `A38` | 37 | `#,##0 ;(#,##0)` | `1234.5` | `1,235·` | Number |
-| `A39` | 38 | `#,##0 ;[Red](#,##0)` | `1234.5` | `1,235·` | Number |
-| `A40` | 39 | `#,##0.00;(#,##0.00)` | `1234.5` | `1,234.50` | Number |
-| `A41` | 40 | `#,##0.00;[Red](#,##0.00)` | `1234.5` | `1,234.50` | Number |
-| `A42`–`A45` | 41–44 | `General` *(fallback, **no pinned code** — OPEN-12)* | `1234.5` | `1234.5` | Number |
+| `A24`–`A27` | 23–26 | `General` *(alias → id 0)* | `1234.5` | `1234.5` | Number |
+| `A28`–`A32` | 27–31 | `m/d/yyyy` *(alias → id 14)* | `44927.3628125` | `1/1/2023` | Date |
+| `A33`–`A36` | 32–35 | `h:mm:ss` *(alias → id 21)* | `44927.3628125` | `8:42:27` | Date |
+| `A37` | 36 | `m/d/yyyy` *(alias → id 14)* | `44927.3628125` | `1/1/2023` | Date |
+| `A38` | 37 | `#,##0_);(#,##0)` | `1234.5` | `1,235` + `⌴())` | Number |
+| `A39` | 38 | `#,##0_);[Red](#,##0)` | `1234.5` | `1,235` + `⌴())` | Number |
+| `A40` | 39 | `#,##0.00_);(#,##0.00)` | `1234.5` | `1,234.50` + `⌴())` | Number |
+| `A41` | 40 | `#,##0.00_);[Red](#,##0.00)` | `1234.5` | `1,234.50` + `⌴())` | Number |
+| `A42` | 41 | `_(* #,##0_);_(* (#,##0);_(* "-"_);_(@_)` | `1234.5` | `⌴(()` + fill(`·`) + `1,235` + `⌴())` | Number |
+| `A43` | 42 | `_($* #,##0_);_($* (#,##0);_($* "-"_);_(@_)` | `1234.5` | `⌴(()` + `$` + fill(`·`) + `1,235` + `⌴())` | Number |
+| `A44` | 43 | `_(* #,##0.00_);_(* (#,##0.00);_(* "-"??_);_(@_)` | `1234.5` | `⌴(()` + fill(`·`) + `1,234.50` + `⌴())` | Number |
+| `A45` | 44 | `_($* #,##0.00_);_($* (#,##0.00);_($* "-"??_);_(@_)` | `1234.5` | `⌴(()` + `$` + fill(`·`) + `1,234.50` + `⌴())` | Number |
 | `A46` | 45 | `mm:ss` | `44927.3628125` | `42:27` | Date |
 | `A47` | 46 | `[h]:mm:ss` | `44927.3628125` | `1078256:42:27` | Date |
-| `A48` | 47 | `mmss.0` | `44927.3630625` | `4248.6` | Date |
+| `A48` | 47 | `mm:ss.0` | `44927.3630625` | `42:48.6` | Date |
 | `A49` | 48 | `##0.0E+0` | `12200000` | `12.2E+6` | Number |
 | `A50` | 49 | `@` | `"abc"` | `abc` | Text |
 
@@ -77,6 +85,10 @@ them put `[Red]` there, and §14 resolves it to `#FF0000FF`.
 | `A57` | 39 | `(#,##0.00)` | `-1234.5` | `(1,234.50)` | `null` |
 | `A58` | 40 | `[Red](#,##0.00)` | `-1234.5` | `(1,234.50)` | `#FF0000FF` |
 
+Section 2 of all eight is unchanged by the §16.1 correction to 37–40: what gained a `_)` is
+**section 1**, so these four rows read exactly as they did before it — which is worth knowing,
+because it means a revert of that correction would show up in the positive halves alone.
+
 Both probes of all eight ids state `colorOverride` **explicitly**, `null` included. The positive
 halves in the first table state `null` too: `[Red]` sits in section 2 only, so "the positive probe is
 uncoloured" is a claim about where §16 puts the modifier, not an omission.
@@ -85,8 +97,8 @@ uncoloured" is a claim about where §16 puts the modifier, not an omission.
 
 | cell | id | code | value | expected | why it is here |
 |---|---|---|---|---|---|
-| `A59` | 50 | `m/d/yyyy` *(fallback)* | `44927.3628125` | `1/1/2023` | §16 indexes **0–58**, not 0–49; the reserved date block continues above the implicit range and every fixture before this one stopped at 49 |
-| `A60` | 30 | `m/d/yyyy` *(fallback)* | `45000` | `3/15/2023` | a **second** `cellXfs` entry on one reserved id — what makes §16's "emit W2103 once per id" falsifiable |
+| `A59` | 50 | `m/d/yyyy` *(alias → id 14)* | `44927.3628125` | `1/1/2023` | §16 indexes **0–58**, not 0–49; the reserved block continues above the implicit range and every fixture before this one stopped at 49 |
+| `A60` | 30 | `m/d/yyyy` *(alias → id 14)* | `45000` | `3/15/2023` | a **second** `cellXfs` entry on one reserved id — what makes §16's "emit W2103 once per id" falsifiable |
 | `A61` | 58 | `yyyy-mm-dd` *(declared)* | `44927.3628125` | `2023-01-01` | §16's closing sentence: "a workbook that redefines a built-in id via an explicit `numFmt` element wins over this table" |
 
 `A61` is the workbook's only declared `numFmt`, and its id is deliberately a **reserved** one outside
@@ -112,7 +124,7 @@ One value per section kind, so a difference between two cells is attributable to
 - **`44927.3628125`** — every Date-section id: 2023-01-01 08:42:27, `NUM/date-tokens`' day carrying
   `NUM/elapsed`' time of day. Year, month, day, hour, minute and second are all different numbers,
   and 8 a.m. makes §10.4's 12-hour switch visible as something other than a no-op.
-- **`44927.3630625`** — id 47 alone: the same day at 08:42:48.6. `mmss.0` is §16's only code with a
+- **`44927.3630625`** — id 47 alone: the same day at 08:42:48.6. `mm:ss.0` is §16's only code with a
   subsecond field, and on the shared serial its digit would be `0` — which cannot tell a rendered
   remainder from a hard-coded zero.
 - **`45000`** — `A60` only: 2023-03-15, so the two cells on id 30 cannot be told apart only by id.
@@ -144,37 +156,43 @@ which:
 
 ### The three ids worth reading twice
 
-- **41–44 are asserted against a fallback and never against a code string.** §16 prints no row for
-  them and says so deliberately: "writing them from memory would be a guess, which this module's
-  standing rules forbid however confident the writer feels." **OPEN-12** carries the transcription
-  task. So `A42`–`A45` claim exactly what `A24`–`A27` claim — `General`, W2103, `approximated` — and
-  `BuiltinsFixtureTests.The_unpinned_ids_are_asserted_against_the_fallback_and_never_a_code_string`
-  is the test that stops a later edit quietly supplying one. When OPEN-12 lands, those four rows and
-  that test are what move.
-- **The reserved codes are M1's, not per-locale truth.** §16's fallback maps 23–26 to `General` and
-  27–36/50–58 to `m/d/yyyy` and says "M5 replaces this with real CJK data". **RE-34's probe has since
-  run** on this very workbook, at Excel 16.0.20326.20100
-  (`docs/internal/oracle-probes/FS-01-open-4-10.md` §§3–6), so FS-01 **OPEN-4** is measured and
-  closed and it is **OPEN-37** that now holds the unrun half — the CJK-locale reading and ids 51–57,
-  which need a rig with the language packs. What the probe settled on an `en-US` box, and what this
-  fixture therefore now asserts *against a known deviation*: Excel renumbers 23–26 onto id **0**
-  (`General`, so `A24`–`A27` match), 27–31/36/50 onto id **14**, and **32–35 onto id 21** — the
-  long-**time** id. Those four ids are cells `A33`–`A36`, inside the `A28`–`A37` row above, and §16's
-  reserved-block fallback has them printing the date `1/1/2023` where Excel prints the time
-  `08:42:27`. The leading zero is not a slip, and it is the one clue in this file worth keeping:
-  `8:42:27` is what §16's *pinned* `h:mm:ss` for id 21 renders — this fixture's own golden for
-  `A22` — whereas `08:42:27` is what id 21's **machine-composed** code printed on the probe box. So
-  the settled half is the *kind*, a time and not a date; which time string §16 should pin is a
-  second question, because the regional sweep that separates a pinned string from a machine-composed
-  one never covered 32–35. FS-02 **OPEN-25** carries both — its task (c) says not to answer the
-  second by alias — and those four cells move when it lands. The same
-  row also carries **37–40 and 47**, whose §16 strings Excel contradicts with no locale involved:
-  `_)` where the table prints a literal space (`A38`–`A41`), and `mm:ss.0` where it prints `mmss.0`,
-  so Excel shows `42:48.6` for `A48` where this fixture expects `4248.6`. Ids 51–57 are reached by no
-  cell here at all — this workbook carries 50 and 58 and nothing between — which is one of the two
-  gaps OPEN-37 names. Until OPEN-25 and OPEN-12 land, this fixture asserts the FS's current text —
-  which is the point of a fixture — and the deviations are named here rather than left to be
-  rediscovered.
+- **41–44 are asserted against the codes §16 now pins, and never against `General`.** They shipped
+  unpinned until RE-777: §16 printed no row for them, because "writing them from memory would be a
+  guess, which this module's standing rules forbid however confident the writer feels", and
+  `A42`–`A45` claimed exactly what `A24`–`A27` claimed. §16 now pins all four from the `numFmt`
+  elements Excel's own writer **materialises** when it saves — a reading of a file rather than a
+  memory — and the four cells assert those codes, raise no W2103, and are this fixture's only cells
+  carrying a `*` fill.
+  `BuiltinsFixtureTests.The_accounting_ids_are_asserted_against_the_measured_codes_and_not_against_General`
+  is the test that stops a revert to the fallback going unnoticed, which would otherwise be silent —
+  `General` renders, so only the id's origin gives it away. What OPEN-12 still carries is narrower
+  and is not about these strings: the cross-check against ECMA-376 §18.8.30, which this tree has no
+  citable copy of, and which is the one route to these rows that stays forbidden.
+- **The reserved codes are aliases, and 32–35 alias a time.** §16.2 resolves every reserved id by
+  naming another built-in id — 23–26 → id 0, 27–31/36/50–58 → id 14, 32–35 → id 21 — and still says
+  "M5 replaces this with real CJK data". **RE-34's probe ran on this very workbook**, at Excel
+  16.0.20326.20100 (`docs/internal/oracle-probes/FS-01-open-4-10.md` §§3–6), so FS-01 **OPEN-4** is
+  measured and closed and it is **OPEN-37** that holds the unrun half — the CJK-locale reading and
+  ids 51–57, which need a rig with the language packs. The three groups are Excel's own writer's
+  renumbering, read out of a file it saved on an `en-US` box, which is why the correction needed no
+  rig. Cells `A33`–`A36` are the four that moved: this fixture asserted the date `1/1/2023` for them
+  until RE-777, and asserts the time `8:42:27` now.
+
+  **What has *not* changed is the residual gap, and this is the one clue in this file worth
+  keeping.** `8:42:27` is what §16's *pinned* `h:mm:ss` for id 21 renders — this fixture's own
+  golden for `A22`, and now for `A33`–`A36` too — whereas `08:42:27` is what id 21's
+  **machine-composed** code printed on the probe box, where Excel prints the time `08:42:27`. The
+  leading zero is not a slip: the *kind* is settled (a time, not a date), and the *string* is
+  inherited from id 21 by alias rather than measured, because the regional sweep that separates a
+  pinned string from a machine-composed one never covered 32–35. That is exactly what FS-02
+  **OPEN-25** is now narrowed to, and it is why these four cells report **W2112** as well as W2103 —
+  §16.3's answer to the half that would otherwise be silent. Ids 51–57 are reached by no cell here
+  at all — this workbook carries 50 and 58 and nothing between — which is one of the two gaps
+  OPEN-37 names.
+
+  The same measurement carried **37–40 and 47**, whose §16 strings Excel contradicted with no locale
+  involved, and both are corrected here: `A38`–`A41` now assert the `_)` skip where the table
+  printed a literal space or nothing, and `A48` asserts `42:48.6` where it expected `4248.6`.
 
   **Read that citation carefully: it is FS-01's OPEN-4, not FS-02's.** Both modules number an
   OPEN-4 and RE-34 owns a probe for each, so an unqualified "OPEN-4" in an FS-02 fixture is a trap.
@@ -188,18 +206,22 @@ which:
   with the 32–35/37–40/47 corrections above. The gap this bullet used to describe as unfiled is
   therefore filed, in §16's own table where it belongs; the tier-2 item `4f7825a1` raised for it is
   likely redundant now, and whoever picks that item up should read OPEN-25 first.
-- **Id 47 is a §10.3 case, not a number.** `mmss.0` has no separator, and the `mm` run is minutes
-  because "the nearest date-field token after it is a seconds token" — so `4248.6` is 42 minutes,
-  48 seconds and six tenths, and a reader who took `mm` for a month would expect `0148.6`.
+- **Id 47 is a §10.3 case, not a number.** The `mm` run is minutes because "the nearest date-field
+  token after it is a seconds token" — so `42:48.6` is 42 minutes, 48 seconds and six tenths, and a
+  reader who took `mm` for a month would expect `01:48.6`. **The colon does not decide that**, and
+  it is worth saying because §16 gained one here: §10.3 step 1 ignores literals outright, so
+  `mmss.0` — what §16 printed for this id until RE-777 — reaches minutes by exactly the same step.
+  Same field, different separator, different printed string.
 
 ## Provenance
 
 `input.xlsx` is written by `tests/Rendlio.Harness/NumFixtures.cs` — the same six OPC parts as every
 other `NUM/*` workbook, with a third `styles.xml` writer: one `cellXfs` entry per **cell** naming
 that cell's built-in `numFmtId`, and a `numFmts` element carrying only the id-58 override. The other
-two writers key the styles part by format code, which cannot express this fixture — nine of this
-workbook's ids resolve to `General` and twelve to `m/d/yyyy`, so a code-keyed table would collapse
-each group into one entry and the workbook would no longer say which id each cell used.
+two writers key the styles part by format code, which cannot express this fixture — five of this
+workbook's ids resolve to `General`, eight to `m/d/yyyy` and five to `h:mm:ss`, so a code-keyed
+table would collapse each group into one entry and the workbook would no longer say which id each
+cell used.
 
 Values are written round-trip (`"R"`) in the invariant culture, which is the grammar FS-01 §4.3
 parses `c/v` with; so the double a case names and the double the workbook holds are the same bits,
@@ -251,10 +273,11 @@ Rendering, `tests/Rendlio.NumberFormats.Tests`:
    complete and unrepeated.
 6. `BuiltinsFixtureTests.The_declared_numFmt_wins_over_the_fallback_its_id_would_take` — §16's
    closing sentence at the id tier.
-7. `BuiltinsFixtureTests.Only_the_fallback_ids_the_fixture_uses_are_approximated` — the 32/18
+7. `BuiltinsFixtureTests.Only_the_fallback_ids_the_fixture_uses_are_approximated` — the 36/14
    partition over the ids this workbook names, both ways round.
-8. `BuiltinsFixtureTests.The_unpinned_ids_are_asserted_against_the_fallback_and_never_a_code_string`
-   — OPEN-12's guard.
+8. `BuiltinsFixtureTests.The_accounting_ids_are_asserted_against_the_measured_codes_and_not_against_General`
+   — the guard that replaced OPEN-12's, pointing the other way: 41–44 carry §16's pinned codes and
+   a revert to `General` fails here rather than silently rendering.
 9. `BuiltinsFixtureTests.Each_two_section_id_is_probed_from_both_sides_and_only_the_red_negatives_colour`
    — both probes per two-section id, and `colorOverride` stated on every case in the file.
 10. `BuiltinsFixtureTests.The_fixture_reaches_every_value_class_section_16_can_produce` — Number,
@@ -274,16 +297,23 @@ Reporting, `tests/Rendlio.Ooxml.Tests` (the real emitter, `StyleTableReader`):
 15. `NumBuiltinsFixtureTests.A_declared_numFmt_on_a_reserved_id_wins_and_takes_its_W2103_with_it` —
     the override silences the warning its id would have earned.
 16. `NumBuiltinsFixtureTests.The_workbook_reports_one_W2103_per_fallback_id_and_one_graded_occurrence`
-    — nineteen W2103 warnings by exact message, one `approximated` occurrence of `F-NUM-builtin`,
-    exit 1.
+    — fifteen W2103 warnings by exact message, one `approximated` occurrence of `F-NUM-builtin`
+    carrying both deviation sentences, exit 1.
 17. `NumBuiltinsFixtureTests.No_pinned_id_the_workbook_uses_is_approximated` — the other direction:
-    an id §16 prints a code for owes the report nothing.
+    an id §16 prints a code for owes the report no W2103.
+18. `NumBuiltinsFixtureTests.The_reserved_time_ids_render_a_time_where_their_block_neighbours_render_a_date`
+    — §16.2's split inside 27–36, at the id tier and on one serial: 32–35 → id 21, their neighbours
+    → id 14, and the two answers required to be different strings.
+19. `NumBuiltinsFixtureTests.Every_machine_composed_id_reports_once_and_the_two_warnings_are_independent`
+    — §16.3's cardinality rule: twenty-four W2112 warnings by exact message, the eleven ids that owe
+    **both** codes named from both sides, and ids 23–26 as the control that owes only W2103 because
+    id 0 is not machine-composed.
 
 ## Expectation at this milestone
 
 All 61 cases run **render tier**; none is compile tier and none is staged. The engine tier is silent
-by design — the W2103 the fallback ids earn is emitted upstream, and assertions 13–17 are where it is
-read. What is deferred is the **end-to-end** tier: `A61`'s override is the cell that needs it, since
+by design — the W2103 the aliased ids earn and the W2112 the machine-composed ones earn are both
+emitted upstream, and assertions 13–19 are where they are read. What is deferred is the **end-to-end** tier: `A61`'s override is the cell that needs it, since
 the expected-strings driver is code-driven and cannot see a workbook's `numFmts` at all. Until that
 tier exists, `A61`'s precedence claim is carried at the id tier by assertions 6 and 15, and its
 rendering by assertion 1 — the two halves of one sentence, in two places.

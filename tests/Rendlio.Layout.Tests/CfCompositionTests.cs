@@ -152,21 +152,26 @@ public sealed class CfCompositionTests
 
     [Theory]
     [InlineData(27, "m/d/yyyy", NumberFormatOrigin.Approximated)]
+    [InlineData(33, "h:mm:ss", NumberFormatOrigin.Approximated)]
     [InlineData(23, "General", NumberFormatOrigin.Approximated)]
-    [InlineData(41, "General", NumberFormatOrigin.Approximated)]
     [InlineData(9999, "General", NumberFormatOrigin.Unknown)]
     public void The_ladders_other_two_arms_substitute_a_code_and_are_reported_by_CfDxfReport(
         int id,
         string substituted,
         NumberFormatOrigin origin)
     {
-        // The two arms that reach past §6.3's own tables: a reserved or unpinned built-in id
-        // (FS-02 §16's two fallback blocks) and an id nothing declares at all. Both hand the cell a
-        // code the file did not ask for, which on the numFmt facet is a changed numeric token, so
-        // neither is silent — FS-04 Open 25 says where they are reported and CfDxfReport raises
-        // FS-01's W2001 and FS-02's W2103 at the rule's range. What is pinned HERE is the value,
-        // because a substituted code that this method resolved differently from the reporter would
-        // put a warning in the report about a code the cell never took.
+        // The two arms that reach past §6.3's own tables: a reserved built-in id (FS-02 §16.2's
+        // alias block) and an id nothing declares at all. Both hand the cell a code the file did
+        // not ask for, which on the numFmt facet is a changed numeric token, so neither is silent —
+        // FS-04 Open 25 says where they are reported and CfDxfReport raises FS-01's W2001 and
+        // FS-02's W2103 at the rule's range. What is pinned HERE is the value, because a
+        // substituted code that this method resolved differently from the reporter would put a
+        // warning in the report about a code the cell never took.
+        //
+        // One row per alias group: 27 → id 14, 33 → id 21 (a TIME, which is what RE-34 corrected)
+        // and 23 → id 0. Id 41 was a row here until §16 pinned the accounting codes, and its
+        // replacement is deliberately from the group whose code changed rather than a fourth
+        // spelling of `m/d/yyyy`.
         BuiltInFormatCodes.Resolve(customFormats: null, id).Origin.ShouldBe(origin);
         CfComposition.CodeOf(new DxfNumberFormat(id, Code: null), Styles()).ShouldBe(substituted);
 

@@ -74,8 +74,9 @@ public enum DiagnosticKind
 
     /// <summary>
     /// W2103 | <c>F-NUM-locale</c> | Approximated | §15 rule 1 — LCID calendar/numeral high bits
-    /// stripped. §16's reserved/unpinned-id half of W2103 is not a member of this enum: it fires
-    /// upstream of <c>Compile</c>, in FS-01 §6.3's id → code resolution. The two holes the shared
+    /// stripped. §16.2's reserved-id half of W2103 is not a member of this enum, and neither is any
+    /// of W2112: both fire upstream of <c>Compile</c>, in FS-01 §6.3's id → code resolution, where
+    /// no <c>CompiledFormat</c> exists to carry a kind. The two holes the shared
     /// template prints are filled from this path's own facts — see
     /// <c>FormatSectionScanner.StripHighBits</c>.
     /// </summary>

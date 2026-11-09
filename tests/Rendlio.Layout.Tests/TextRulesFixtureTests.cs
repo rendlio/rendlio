@@ -272,20 +272,28 @@ public sealed class TextRulesFixtureTests
     }
 
     [Fact]
-    public void Evaluating_the_sheet_reports_the_ten_needled_rules_as_rendered_and_warns_about_nothing()
+    public void Evaluating_the_sheet_reports_the_ten_needled_rules_as_rendered_and_flags_no_cf_content()
     {
         // FS-09 §3: `rendered` is "faithful per the FS rule for this feature", and the occurrence
         // count is the number of RULES — the cadence §3 step 6 and W2503 already use — so ten rules
         // owe ten occurrences whatever the cell count is. Column D's four are NOT among them, which
         // is what keeps `rendered` a statement about rules this module honoured.
         //
-        // No warning: nothing here is malformed or approximated, and FS-04's table carries no code
-        // for a rule stating no needle (OPEN-23). A warning appearing would mean the module had
-        // started flagging content it handles.
+        // Nothing here is malformed or approximated as CF content, and FS-04's table carries no
+        // code for a rule stating no needle (OPEN-23), so no W2xxx of FS-04's may appear — a
+        // W25xx here would mean the module had started flagging content it handles.
+        //
+        // The run is NOT silent, and that is FS-02 §16.3 rather than anything this fixture does:
+        // the workbook's styles part names built-in numFmtId 14, whose code Excel composes from the
+        // authoring machine's short-date pattern, so the style read pins one and says so. Asserted
+        // by exact content rather than by count, because "the CF module flags nothing" is the claim
+        // and an empty-list check can no longer carry it.
         CfRunResult run = Run();
 
         run.Feature(Features.F_CF_TextMatch, FeatureStatus.Rendered).Count.ShouldBe(10);
-        run.Warnings.ShouldBeEmpty();
+        run.Warnings.Select(static warning => warning.Code)
+            .ShouldBe([Rendlio.NumberFormats.NumberFormatWarnings.BuiltInMachineComposed]);
+        run.Warnings.ShouldAllBe(warning => warning.Severity == WarningSeverity.Info);
     }
 
     [Fact]

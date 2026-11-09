@@ -52,6 +52,9 @@ public sealed partial class Fs01StagedFixtureClosureTests
         run.Count(NumberFormatWarnings.BuiltInApproximated).ShouldBe(
             Spelled(declared.Groups["warnings"].Value),
             "the W2103 count FS-01's fixture row states");
+        run.Count(NumberFormatWarnings.BuiltInMachineComposed).ShouldBe(
+            Spelled(declared.Groups["composed"].Value),
+            "the W2112 count FS-01's fixture row states");
         run.Feature(Features.F_NUM_Builtin, FeatureStatus.Approximated).Count.ShouldBe(
             Spelled(declared.Groups["occurrences"].Value),
             "the F-NUM-builtin occurrence count FS-01's fixture row states");
@@ -60,9 +63,9 @@ public sealed partial class Fs01StagedFixtureClosureTests
             "the exit code FS-01's fixture row states");
 
         // The clause of the row that is FS-01 §6.3's own rather than §16's, and the one the fixture
-        // exists to catch: eighteen ids taking a *substituted* code must not also be eighteen ids
-        // that name nothing. Read off the row too, so a row that stopped claiming it stops being
-        // asserted here at the same moment.
+        // exists to catch: an id taking a *substituted* code must not also be an id that names
+        // nothing. Read off the row too, so a row that stopped claiming it stops being asserted
+        // here at the same moment.
         row.ShouldContain("no W2001", Case.Sensitive);
         run.Has(ParseWarnings.UnknownNumberFormatId).ShouldBeFalse();
     }
@@ -113,23 +116,35 @@ public sealed partial class Fs01StagedFixtureClosureTests
         // to become false: the settled answer is that it never reaches it at all. The same
         // assertion is live as the split's invariant — FS-01's table holds no second wording of
         // FS-02's row — and it fails the day somebody adds one to stop threading the constant.
-        ParseWarnings.Messages.Contains(NumberFormatWarnings.BuiltInApproximated).ShouldBeFalse(
-            "FS-00 §8 gives W2100–W2199 to FS-02: a row in FS-01's table is a second wording of "
-            + "FS-02's, and the two collide at composition");
+        // Both codes this front emits and does not own, for the same reason and with the same
+        // consequence. W2112 joined W2103 when §16.3 landed; the invariant is per-code, so a third
+        // would have to be added here deliberately rather than sliding in under one of these.
+        string[] borrowed =
+        [
+            NumberFormatWarnings.BuiltInApproximated,
+            NumberFormatWarnings.BuiltInMachineComposed,
+        ];
+
+        foreach (string code in borrowed)
+        {
+            ParseWarnings.Messages.Contains(code).ShouldBeFalse(
+                $"FS-00 §8 gives W2100–W2199 to FS-02: a row for {code} in FS-01's table is a "
+                + "second wording of FS-02's, and the two collide at composition");
+        }
 
         StyleRunResult run = Run();
 
-        run.Count(NumberFormatWarnings.BuiltInApproximated).ShouldBeGreaterThan(
-            0,
-            "the fixture whose subject is the fallback ids raises no fallback warning");
+        foreach (string code in borrowed)
+        {
+            run.Count(code).ShouldBeGreaterThan(
+                0,
+                $"the fixture whose subject is the built-in id table raises no {code}");
+        }
 
         foreach (ReportWarning warning in run.Warnings)
         {
             bool front = ParseWarnings.Messages.Contains(warning.Code);
-            bool formats = string.Equals(
-                warning.Code,
-                NumberFormatWarnings.BuiltInApproximated,
-                StringComparison.Ordinal);
+            bool formats = borrowed.Contains(warning.Code, StringComparer.Ordinal);
 
             // Exclusive, both ways: a code neither table words is a literal somebody typed at a
             // call site, and a code both word is the twin the assertion above forbids.
@@ -178,7 +193,9 @@ public sealed partial class Fs01StagedFixtureClosureTests
         [
             "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
             "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen",
-            "eighteen", "nineteen", "twenty",
+            "eighteen", "nineteen", "twenty", "twenty-one", "twenty-two", "twenty-three",
+            "twenty-four", "twenty-five", "twenty-six", "twenty-seven", "twenty-eight",
+            "twenty-nine", "thirty",
         ];
 
         int value = Array.FindIndex(
@@ -193,12 +210,18 @@ public sealed partial class Fs01StagedFixtureClosureTests
     }
 
     /// <summary>
-    /// The three counts FS-01's fixture row states about the completed fixture: "Eighteen W2103
-    /// warnings, one <c>approximated</c> occurrence of <c>F-NUM-builtin</c>, exit 1."
+    /// The four counts FS-01's fixture row states about the completed fixture: "Fourteen W2103
+    /// warnings, twenty-two W2112 warnings, one <c>approximated</c> occurrence of
+    /// <c>F-NUM-builtin</c>, exit 1."
     /// </summary>
+    /// <remarks>
+    /// The count group admits a hyphen because the W2112 count passed twenty when §16.3 landed and
+    /// the row spells its numbers as words. A group that stopped at <c>[A-Za-z]+</c> would match
+    /// "twenty" out of "twenty-two" and silently assert the wrong number.
+    /// </remarks>
     [GeneratedRegex(
-        @"(?<warnings>[A-Za-z]+) W2103 warnings, (?<occurrences>[A-Za-z]+) `approximated` "
-        + @"occurrence of `F-NUM-builtin`, exit (?<exit>[0-9])",
+        @"(?<warnings>[A-Za-z-]+) W2103 warnings, (?<composed>[A-Za-z-]+) W2112 warnings, "
+        + @"(?<occurrences>[A-Za-z-]+) `approximated` occurrence of `F-NUM-builtin`, exit (?<exit>[0-9])",
         RegexOptions.CultureInvariant)]
     private static partial Regex RowCounts();
 

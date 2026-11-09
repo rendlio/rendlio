@@ -39,12 +39,21 @@ public sealed class NumBuiltinsFixtureTests
     private const int ReservedIdAboveTheImplicitRange = 50;
 
     /// <summary>
-    /// How many distinct ids of this workbook take one of §16's fallbacks: 23–26 and 27–36 (the
-    /// reserved blocks inside the sweep), 41–44 (OPEN-12's unpinned four) and 50. Id 58 is a
-    /// twentieth fallback id the workbook names and is <b>not</b> counted — its <c>numFmt</c>
-    /// declaration wins, which is the assertion two tests down.
+    /// How many distinct ids of this workbook resolve through one of §16.2's aliases: 23–36 (the
+    /// reserved block inside the sweep) and 50. Id 58 is a sixteenth aliased id the workbook names
+    /// and is <b>not</b> counted — its <c>numFmt</c> declaration wins, which is the assertion two
+    /// tests down. Ids 41–44 were counted here until RE-777 pinned them.
     /// </summary>
-    private const int FallbackIdCount = 19;
+    private const int FallbackIdCount = 15;
+
+    /// <summary>
+    /// How many distinct ids of this workbook resolve to a code Excel composes from the machine
+    /// (§16.3): the thirteen pinned ones, all of which this workbook names, plus the eleven
+    /// reserved ids that inherit it through an alias onto id 14 or id 21 — 27–36 and 50. Id 58
+    /// again is not counted, and this workbook overrides no machine-composed id, so unlike
+    /// <c>STY/numfmt-builtin-ids</c> every one of the thirteen reports.
+    /// </summary>
+    private const int MachineComposedIdCount = 24;
 
     [Fact]
     public void Two_cellXfs_entries_on_one_reserved_id_raise_W2103_once()
@@ -75,22 +84,120 @@ public sealed class NumBuiltinsFixtureTests
     public void The_reserved_id_above_the_implicit_range_is_reported_like_the_ones_below_it()
     {
         // §16 indexes 0–58 while only 0–49 are implicit, and every fixture before this one stopped
-        // at 49. The reserved date block does not: "27–36, 50–58 → m/d/yyyy". One id from the upper
-        // half, resolved and reported exactly as its lower-half twins are.
+        // at 49. §16.2's alias table does not: "27–31, 36, 50–58 → id 14". One id from the upper
+        // half, resolved and reported exactly as its lower-half twins are — both warnings, since
+        // id 14 is machine-composed and the alias carries that with it.
         StyleRunResult run = Run();
 
         BuiltInFormatCodes.Resolve(run.Table.NumberFormats, ReservedIdAboveTheImplicitRange).ShouldBe(
             new EffectiveNumberFormat(
                 ReservedIdAboveTheImplicitRange,
                 BuiltInFormatCodes.ReservedDateFallback,
-                NumberFormatOrigin.Approximated));
+                NumberFormatOrigin.Approximated,
+                MachineComposed: true));
 
         Approximations(run).ShouldContain(ApproximationMessage(
+            ReservedIdAboveTheImplicitRange,
+            BuiltInFormatCodes.ReservedDateFallback));
+        MachineComposed(run).ShouldContain(MachineComposedMessage(
             ReservedIdAboveTheImplicitRange,
             BuiltInFormatCodes.ReservedDateFallback));
 
         // And it is a built-in to FS-01's ladder too, so it is not also a W2001.
         run.Has(ParseWarnings.UnknownNumberFormatId).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void The_reserved_time_ids_render_a_time_where_their_block_neighbours_render_a_date()
+    {
+        // The correction RE-34 forced, at the id tier and in the one workbook that carries both
+        // groups on the SAME serial. Until then §16 called the whole 27–36 block dates and these
+        // four printed `1/1/2023` for a cell Excel resolves to a long time.
+        //
+        // Asserted as a contrast rather than as four codes: what makes this a finding is that
+        // 32–35 and their neighbours differ, so the neighbours are read too and the two answers
+        // are required to be different strings. Four ShouldBes on `h:mm:ss` alone would still pass
+        // if the whole block had been moved onto id 21 by mistake.
+        StyleRunResult run = Run();
+
+        foreach (int id in Enumerable.Range(32, 4))
+        {
+            BuiltInFormatCodes.Resolve(run.Table.NumberFormats, id).ShouldBe(
+                new EffectiveNumberFormat(
+                    id,
+                    BuiltInFormatCodes.ReservedTimeFallback,
+                    NumberFormatOrigin.Approximated,
+                    MachineComposed: true),
+                Invariant(id));
+        }
+
+        foreach (int id in (int[])[27, 28, 29, 30, 31, 36])
+        {
+            BuiltInFormatCodes.Resolve(run.Table.NumberFormats, id).Code.ShouldBe(
+                BuiltInFormatCodes.ReservedDateFallback,
+                Invariant(id));
+        }
+
+        BuiltInFormatCodes.ReservedTimeFallback.ShouldNotBe(BuiltInFormatCodes.ReservedDateFallback);
+
+        // The alias targets, so the contrast is anchored to §16.2's ids rather than to two strings
+        // that happen to differ today.
+        BuiltInFormatCodes.ReservedAliases[33].ShouldBe(21);
+        BuiltInFormatCodes.ReservedAliases[31].ShouldBe(14);
+    }
+
+    [Fact]
+    public void Every_machine_composed_id_reports_once_and_the_two_warnings_are_independent()
+    {
+        // §16.3's cardinality rule, and the claim §16.3 spells out that nothing else in the tree
+        // can break: W2103 and W2112 are not exclusive. Eleven of this workbook's ids owe both —
+        // the reserved ids that alias a machine-composed one — and a reader that filtered one list
+        // out of the other would emit only the first.
+        StyleRunResult run = Run();
+
+        int[] composed =
+        [
+            .. run.Table.CellFormats
+                .Select(static format => format.NumberFormatId)
+                .Distinct()
+                .Where(id => BuiltInFormatCodes.Resolve(run.Table.NumberFormats, id).MachineComposed)
+                .Order(),
+        ];
+
+        composed.Length.ShouldBe(MachineComposedIdCount);
+        MachineComposed(run).ShouldBe(
+            [
+                .. composed.Select(id => MachineComposedMessage(
+                    id,
+                    BuiltInFormatCodes.Resolve(run.Table.NumberFormats, id).Code)),
+            ],
+            ignoreOrder: true);
+
+        // The overlap, named: every id in 27–36 and 50 is in both lists, and the counts say so from
+        // both sides — so neither warning can be suppressing the other.
+        int[] both = [.. composed.Where(id =>
+            BuiltInFormatCodes.Resolve(run.Table.NumberFormats, id).Origin
+                == NumberFormatOrigin.Approximated)];
+
+        both.ShouldBe([.. Enumerable.Range(27, 10), ReservedIdAboveTheImplicitRange]);
+        foreach (int id in both)
+        {
+            string code = BuiltInFormatCodes.Resolve(run.Table.NumberFormats, id).Code;
+
+            Approximations(run).ShouldContain(ApproximationMessage(id, code), Invariant(id));
+            MachineComposed(run).ShouldContain(MachineComposedMessage(id, code), Invariant(id));
+        }
+
+        // Ids 23–26 are the control: aliased, so approximated, but onto id 0 — which no regional
+        // setting moves. They owe W2103 and no W2112, which is what stops "aliased" and
+        // "machine-composed" from being the same predicate spelled twice.
+        foreach (int id in Enumerable.Range(23, 4))
+        {
+            composed.ShouldNotContain(id);
+            Approximations(run).ShouldContain(
+                ApproximationMessage(id, BuiltInFormatCodes.General),
+                Invariant(id));
+        }
     }
 
     [Fact]
@@ -147,7 +254,10 @@ public sealed class NumBuiltinsFixtureTests
 
         FeatureEntry entry = run.Feature(Features.F_NUM_Builtin, FeatureStatus.Approximated);
         entry.Count.ShouldBe(1);
-        entry.Detail.ShouldBe(StyleTableReader.ApproximatedNumberFormatDetail);
+        entry.Detail.ShouldBe(
+            StyleTableReader.ApproximatedNumberFormatDetail
+            + " "
+            + StyleTableReader.MachineComposedNumberFormatDetail);
         run.HasFeature(Features.F_NUM_Builtin, FeatureStatus.Rendered).ShouldBeFalse();
         run.Status.ShouldNotBe(ReportStatus.UnsupportedContent);
         run.ExitCode.ShouldBe(1);
@@ -156,9 +266,13 @@ public sealed class NumBuiltinsFixtureTests
     [Fact]
     public void No_pinned_id_the_workbook_uses_is_approximated()
     {
-        // The other direction of the partition, over the thirty-two ids §16 prints a code for: the
-        // id resolved, nothing was substituted, and this stage owes the report nothing. A pinned id
-        // that started warning would mean §16's table lost a row.
+        // The other direction of the partition, over the thirty-six ids §16 prints a code for: the
+        // id resolved, nothing was substituted, and this stage owes the report no W2103. A pinned
+        // id that started warning would mean §16's table lost a row.
+        //
+        // W2112 is a different question and deliberately not asserted away here: thirteen of the
+        // pinned ids ARE machine-composed and do report, which is §16.3 rather than §16.2 — the
+        // test above owns that half.
         StyleRunResult run = Run();
 
         foreach (int id in run.Table.CellFormats.Select(static format => format.NumberFormatId).Distinct())
@@ -169,7 +283,11 @@ public sealed class NumBuiltinsFixtureTests
             }
 
             BuiltInFormatCodes.Resolve(run.Table.NumberFormats, id).ShouldBe(
-                new EffectiveNumberFormat(id, code, NumberFormatOrigin.BuiltIn),
+                new EffectiveNumberFormat(
+                    id,
+                    code,
+                    NumberFormatOrigin.BuiltIn,
+                    BuiltInFormatCodes.MachineComposedIds.Contains(id)),
                 Invariant(id));
             Approximations(run).ShouldNotContain(ApproximationMessage(id, code), Invariant(id));
         }
@@ -196,6 +314,21 @@ public sealed class NumBuiltinsFixtureTests
     /// </summary>
     private static string ApproximationMessage(int id, string code) =>
         NumberFormatMessages.Messages.Format(NumberFormatWarnings.BuiltInApproximated, [id, code]);
+
+    /// <summary>Every W2112 message the run recorded, as the composed table worded them.</summary>
+    private static IReadOnlyList<string> MachineComposed(StyleRunResult run) =>
+    [
+        .. run.Warnings
+            .Where(static warning => string.Equals(
+                warning.Code,
+                NumberFormatWarnings.BuiltInMachineComposed,
+                StringComparison.Ordinal))
+            .Select(static warning => warning.Message),
+    ];
+
+    /// <summary>W2112 as FS-02's own row words it, formatted through the report's table.</summary>
+    private static string MachineComposedMessage(int id, string code) =>
+        NumberFormatMessages.Messages.Format(NumberFormatWarnings.BuiltInMachineComposed, [id, code]);
 
     private static string Invariant(int value) => value.ToString(CultureInfo.InvariantCulture);
 }

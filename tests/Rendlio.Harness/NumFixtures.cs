@@ -224,7 +224,7 @@ internal static class NumFixtures
 
     /// <summary>
     /// <see cref="Builtins"/>'s probe for id 47 alone: 2023-01-01 08:42:48.6, the same day with a
-    /// non-zero tenth of a second. <c>mmss.0</c> is the one §16 code with a subsecond field, and on
+    /// non-zero tenth of a second. <c>mm:ss.0</c> is the one §16 code with a subsecond field, and on
     /// <see cref="BuiltinDateProbe"/> its digit would be <c>0</c> — which cannot tell a rendered
     /// remainder from a hard-coded zero.
     /// </summary>
@@ -1067,9 +1067,14 @@ internal static class NumFixtures
     /// asserted by <c>BuiltinsFixtureTests</c>; this project references no engine project on purpose
     /// (<see cref="LegacyPaletteEntryCount"/> says why), so the two lists are independent and their
     /// agreement is a fact rather than a tautology.</para>
-    /// <para><b>Ids 41–44 carry <c>General</c> and no invented code.</b> §16 pins no code for them
-    /// and tracks the transcription as OPEN-12; asserting a code string for those four is the error
-    /// that open decision exists to prevent.</para>
+    /// <para><b>Ids 41–44 carry the accounting codes, read out of Excel's own saved file.</b> §16
+    /// pins them on that reading rather than on a transcription of ECMA-376 §18.8.30, and says so;
+    /// what OPEN-12 forbade — and still forbids — is a code string written from memory, which is a
+    /// different thing from one measured. The four are also the only cells here whose code has four
+    /// sections.</para>
+    /// <para><b>Ids 32–35 carry id 21's code, not id 14's.</b> §16 resolves every reserved id by
+    /// aliasing another built-in id, and Excel's own writer files these four under the long-time
+    /// id — so they render a time on the same serial their neighbours render a date on.</para>
     /// </remarks>
     internal static IReadOnlyList<NumBuiltinCase> BuiltinCases { get; } =
     [
@@ -1112,37 +1117,50 @@ internal static class NumFixtures
         NumBuiltinCase.OfNumber(25, "General", BuiltinNumberProbe),
         NumBuiltinCase.OfNumber(26, "General", BuiltinNumberProbe),
 
-        // Ids 27–36: §16's reserved CJK date block — m/d/yyyy, so a serial.
+        // Ids 27–31 and 36: §16's reserved block aliased onto id 14 — the short date, so a serial.
         NumBuiltinCase.OfNumber(27, "m/d/yyyy", BuiltinDateProbe),
         NumBuiltinCase.OfNumber(28, "m/d/yyyy", BuiltinDateProbe),
         NumBuiltinCase.OfNumber(29, "m/d/yyyy", BuiltinDateProbe),
         NumBuiltinCase.OfNumber(30, "m/d/yyyy", BuiltinDateProbe),
         NumBuiltinCase.OfNumber(31, "m/d/yyyy", BuiltinDateProbe),
-        NumBuiltinCase.OfNumber(32, "m/d/yyyy", BuiltinDateProbe),
-        NumBuiltinCase.OfNumber(33, "m/d/yyyy", BuiltinDateProbe),
-        NumBuiltinCase.OfNumber(34, "m/d/yyyy", BuiltinDateProbe),
-        NumBuiltinCase.OfNumber(35, "m/d/yyyy", BuiltinDateProbe),
+
+        // Ids 32–35: the same block, aliased onto id 21 — the long TIME id, not a date. The same
+        // serial as its neighbours on purpose: the difference between these four cells and the six
+        // around them is the id alone, so the rendering names which alias §16 gives them.
+        NumBuiltinCase.OfNumber(32, "h:mm:ss", BuiltinDateProbe),
+        NumBuiltinCase.OfNumber(33, "h:mm:ss", BuiltinDateProbe),
+        NumBuiltinCase.OfNumber(34, "h:mm:ss", BuiltinDateProbe),
+        NumBuiltinCase.OfNumber(35, "h:mm:ss", BuiltinDateProbe),
         NumBuiltinCase.OfNumber(36, "m/d/yyyy", BuiltinDateProbe),
 
-        // Ids 37–40: the second accounting block's positive half. 37 and 38 carry a literal space
-        // before the `;` and 39 and 40 do not — §16's own text, and a rendering difference.
-        NumBuiltinCase.OfNumber(37, "#,##0 ;(#,##0)", BuiltinNumberProbe),
-        NumBuiltinCase.OfNumber(38, "#,##0 ;[Red](#,##0)", BuiltinNumberProbe),
-        NumBuiltinCase.OfNumber(39, "#,##0.00;(#,##0.00)", BuiltinNumberProbe),
-        NumBuiltinCase.OfNumber(40, "#,##0.00;[Red](#,##0.00)", BuiltinNumberProbe),
+        // Ids 37–40: the second accounting block's positive half. All four end section 1 with the
+        // `_)` skip that keeps a positive number's right edge level with a parenthesised negative's
+        // — §16's rows, corrected against Excel, where 37 and 38 used to carry a literal space and
+        // 39 and 40 nothing at all.
+        NumBuiltinCase.OfNumber(37, "#,##0_);(#,##0)", BuiltinNumberProbe),
+        NumBuiltinCase.OfNumber(38, "#,##0_);[Red](#,##0)", BuiltinNumberProbe),
+        NumBuiltinCase.OfNumber(39, "#,##0.00_);(#,##0.00)", BuiltinNumberProbe),
+        NumBuiltinCase.OfNumber(40, "#,##0.00_);[Red](#,##0.00)", BuiltinNumberProbe),
 
-        // Ids 41–44: no pinned code (OPEN-12), so §16's General fallback and a number — the same
-        // treatment 23–26 take, and no code string of their own.
-        NumBuiltinCase.OfNumber(41, "General", BuiltinNumberProbe),
-        NumBuiltinCase.OfNumber(42, "General", BuiltinNumberProbe),
-        NumBuiltinCase.OfNumber(43, "General", BuiltinNumberProbe),
-        NumBuiltinCase.OfNumber(44, "General", BuiltinNumberProbe),
+        // Ids 41–44: the accounting formats, and §16's only four-section codes. Each opens with a
+        // `_(` skip and a `*` fill, which is why these are the fixture's only cells whose segment
+        // list starts with a skip and carries a fill at all.
+        NumBuiltinCase.OfNumber(41, "_(* #,##0_);_(* (#,##0);_(* \"-\"_);_(@_)", BuiltinNumberProbe),
+        NumBuiltinCase.OfNumber(42, "_($* #,##0_);_($* (#,##0);_($* \"-\"_);_(@_)", BuiltinNumberProbe),
+        NumBuiltinCase.OfNumber(
+            43,
+            "_(* #,##0.00_);_(* (#,##0.00);_(* \"-\"??_);_(@_)",
+            BuiltinNumberProbe),
+        NumBuiltinCase.OfNumber(
+            44,
+            "_($* #,##0.00_);_($* (#,##0.00);_($* \"-\"??_);_(@_)",
+            BuiltinNumberProbe),
 
         // Ids 45–47: the time-only block. 45 and 47 are both §10.3 cases — an `mm` run whose
         // nearest following date field is `ss`, so minutes — and 46 is §16's one elapsed code.
         NumBuiltinCase.OfNumber(45, "mm:ss", BuiltinDateProbe),
         NumBuiltinCase.OfNumber(46, "[h]:mm:ss", BuiltinDateProbe),
-        NumBuiltinCase.OfNumber(47, "mmss.0", BuiltinSubSecondProbe),
+        NumBuiltinCase.OfNumber(47, "mm:ss.0", BuiltinSubSecondProbe),
 
         // Ids 48–49: the engineering exponent, and §16's only text code.
         NumBuiltinCase.OfNumber(48, "##0.0E+0", BuiltinScientificProbe),
@@ -1154,10 +1172,10 @@ internal static class NumFixtures
         NumBuiltinCase.OfNumber(6, "$#,##0_);[Red]($#,##0)", BuiltinNegativeProbe),
         NumBuiltinCase.OfNumber(7, "$#,##0.00_);($#,##0.00)", BuiltinNegativeProbe),
         NumBuiltinCase.OfNumber(8, "$#,##0.00_);[Red]($#,##0.00)", BuiltinNegativeProbe),
-        NumBuiltinCase.OfNumber(37, "#,##0 ;(#,##0)", BuiltinNegativeProbe),
-        NumBuiltinCase.OfNumber(38, "#,##0 ;[Red](#,##0)", BuiltinNegativeProbe),
-        NumBuiltinCase.OfNumber(39, "#,##0.00;(#,##0.00)", BuiltinNegativeProbe),
-        NumBuiltinCase.OfNumber(40, "#,##0.00;[Red](#,##0.00)", BuiltinNegativeProbe),
+        NumBuiltinCase.OfNumber(37, "#,##0_);(#,##0)", BuiltinNegativeProbe),
+        NumBuiltinCase.OfNumber(38, "#,##0_);[Red](#,##0)", BuiltinNegativeProbe),
+        NumBuiltinCase.OfNumber(39, "#,##0.00_);(#,##0.00)", BuiltinNegativeProbe),
+        NumBuiltinCase.OfNumber(40, "#,##0.00_);[Red](#,##0.00)", BuiltinNegativeProbe),
 
         // Past the sweep. §16 indexes 0–58, so one id from the half of the reserved date block
         // that sits above 49 is here to show the table does not stop where the implicit ids do.
