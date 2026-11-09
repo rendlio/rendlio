@@ -33,7 +33,10 @@ Never resolve an OPEN item by reading a competitor's source or docs (clean-room 
 
 - `.editorconfig` conformance via `dotnet format --verify-no-changes` — the file-level rules
   (charset, EOL, final newline, trailing whitespace) that `EnforceCodeStyleInBuild` does not see.
-  `*.sln` is the one documented charset exception (Visual Studio always writes it BOM-first).
+  `*.sln` is the one documented charset exception (Visual Studio always writes it BOM-first), and
+  `packages.lock.json` is the documented final-newline exception — NuGet regenerates those files
+  and writes no trailing newline, so `.editorconfig` sets `insert_final_newline = false` for them.
+  Never hand-edit a lock file to satisfy a whitespace rule; the next `dotnet restore` reverts it.
 - `spec/features.yaml` ↔ code constants ↔ report output ↔ fixtures cross-validated.
 - Every committed workbook under `spec/` has exactly one `spec/excel-verdicts.json` row and its recorded SHA-256 matches the bytes (`tools/fixture-verdicts check`, run by `dotnet test`).
 - Warning-code uniqueness and range ownership (FS-00 §8).

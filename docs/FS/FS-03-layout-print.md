@@ -269,7 +269,7 @@ A column wider / row taller than the printable area is clipped at the page edge 
 
 For cell rect `[x, y, w, h]` (pt, at scale 1 in sheet space):
 
-- Horizontal text insets: **1.5 pt (2 px) on each side** → inner width `wIn = w − 3`. 
+- Horizontal text insets: **1.5 pt (2 px) on each side** → inner width `wIn = w − 3`.
 - Vertical insets: **0.75 pt (1 px)** top and bottom → `hIn = h − 1.5`.
 - Borders and gridlines are stroked centered on the cell boundary coordinates and do not move the inner box.
 - The number-format `*` fill marker (FS-02 hands layout an `OutFill(char)` segment, FS-02 §17) expands here: `copies = max(0, Floor((wIn − otherContentW + EPS) / adv(char)))`.

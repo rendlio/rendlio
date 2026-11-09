@@ -50,7 +50,8 @@ internal static class Message
     internal static string Fnt003Unregistered(string profile, string lockPath) =>
         $"FNT003: profile '{profile}' is unregistered — {lockPath} records no font. "
         + "FS-13 §2.5 makes a profile a closed set of locked bytes, so nothing may be scored under "
-        + "it until the lock is recorded on the rig (tools/font-profiles/README.md §Recording ms-fonts).";
+        + "it until the lock is recorded on the rig "
+        + "(tools/font-profiles/README.md §Materialising a profile).";
 
     internal static string Fnt003NoFonts(string profile, string lockPath) =>
         $"FNT003: profile '{profile}' is locked but {lockPath} lists no font — an empty closed set "

@@ -19,6 +19,14 @@ indent_size = 4
 [*.{yml,yaml,json}]
 indent_size = 2
 
+[packages.lock.json]
+# The documented exception to `insert_final_newline` above: NuGet owns these
+# files. `dotnet restore` regenerates them and writes no trailing newline, so
+# inheriting `insert_final_newline = true` would make every committed lock file
+# read as a violation and invite a hand-edit the next restore silently reverts.
+# Never hand-edit a lock file to satisfy a whitespace rule — regenerate it.
+insert_final_newline = false
+
 [*.{csproj,props,targets}]
 indent_size = 2
 

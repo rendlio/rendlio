@@ -48,8 +48,8 @@ internal sealed record ActiveFontProfile(string Name, string Directory, FontLock
 /// by default precisely so machine state cannot leak into output. Adding it would make the
 /// scoreboard a property of the runner. <see cref="Arguments"/> asserts its own absence rather than
 /// leaving that to a reader.</para>
-/// <para>The CLI is a stub in this build, so nothing here is executed yet — the pipeline children
-/// carry that edge. What is settled now is the argument vector, which is the part a later change
+/// <para>The harness's own <c>score</c> and <c>run</c> verbs are stubs in this build, so nothing
+/// here is executed yet — the pipeline children carry that edge. What is settled now is the argument vector, which is the part a later change
 /// would otherwise get to invent.</para>
 /// </remarks>
 internal static class CandidateRender
