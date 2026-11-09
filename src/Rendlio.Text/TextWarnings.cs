@@ -109,7 +109,8 @@ public static class TextWarnings
 
     /// <summary>
     /// The <c>{location}</c> hole three FS-06 codes carry inside their own sentence — W5004's
-    /// "in {location}", W5006's "detected in {location}", and W5005's when it lands.
+    /// "in {location}", and W5005's and W5006's "detected in {location}". FS-06's warning table
+    /// retires W5005 at M4, leaving the hole to the other two.
     /// </summary>
     /// <remarks>
     /// <para>
