@@ -66,7 +66,7 @@ namespace Rendlio.Playground.Samples.Tests;
 /// of this server's can be.</b> <c>maxParallelThreads</c> caps concurrent COLLECTIONS, and the cell
 /// that reproduces filters to <see cref="ColdCacheRenderTests"/> - one class, one collection - so
 /// every reset it measures happens with the cap not in force. What the cell established about the
-/// mechanism is that it is not in this process: the failures arrive in BURSTS. One of them ended
+/// mechanism is that it is not this server's to decline: the failures arrive in BURSTS. One of them ended
 /// ten rows in ten different operating-system processes within 277 ms, on rows that had been
 /// running for between 53 s and 348 s; another ended five within 136 ms, on rows aged 41 s to
 /// 490 s. That is measured rather than argued, and it is why the five candidates RE-571 and
@@ -77,15 +77,22 @@ namespace Rendlio.Playground.Samples.Tests;
 /// 300 ms minimum-RTO ladder, then <c>terminating: retransmission timeout expired</c>, then
 /// <c>sent RST ... Reason = Connection aborted</c>, and on the peer
 /// <c>connection terminated: received RST</c> - which is the <c>IOException</c> the row reports.
-/// So the reset is issued by the SENDING side's own TCP stack, in this process, after it has given
-/// up retransmitting a segment to a peer one loopback hop away. This server's user-mode code is
-/// never consulted and has nothing to decline, which is the demonstrated form of the paragraph
-/// above rather than a second argument for it. Each retransmission is followed some 220
-/// microseconds later by <c>Network layer dropped 1 packet(s) on interface 1 ... SourceAddress =
-/// 127.0.0.1 ... Reason = Bad source address, Direction = Receive</c>, on a packet the stack logs
-/// as <c>Header corrupt / not parsed</c> - 49 of 52 retransmissions in an isolated repro, where
-/// attribution is unambiguous because one flow is in flight at a time. Loopback has no wire on
-/// which to corrupt a packet.</para>
+/// So the reset is issued by the SENDING side's own TCP stack - the same OS process as the client,
+/// since both ends of this fixture live in the test host - after it has given up retransmitting a
+/// segment to a peer one loopback hop away. No user-mode code of this server's is consulted and
+/// none of it has anything to decline, which is the demonstrated form of the paragraph above rather
+/// than a second argument for it. Each retransmission is followed 122-321 microseconds later by
+/// <c>Network layer dropped 1 packet(s) on interface 1 ... SourceAddress = 127.0.0.1 ... Reason =
+/// Bad source address, Direction = Receive</c> - 49 of 52 retransmissions in an isolated repro,
+/// where attribution is unambiguous because one flow is in flight at a time.</para>
+/// <para><b>One field of that drop event is NOT established, and it is left open on purpose.</b>
+/// The same event renders its protocol as <c>Protocol Unknown (Header corrupt / not parsed)</c>,
+/// which reads like a damaged packet and may instead be a protocol classification that was simply
+/// unavailable on the discard path. Nothing sources the field's meaning, and nothing above depends
+/// on it: <c>Reason = Bad source address</c> carries the drop on its own. It is written down this
+/// way rather than as a corrupt header because this whole chain is four rounds of prose that
+/// misdirected the round after it, and "the stack says the header was corrupt" would send the next
+/// one hunting a driver that mangles packets on the strength of an unsourced field.</para>
 /// <para><b>And the ladder is why a burst looks instantaneous.</b> First loss to abort is
 /// 18,620-18,670 ms across 24 connections in 16 processes over nine minutes: a machine constant,
 /// because the minimum RTO and the retransmission count belong to the machine and not to the
@@ -94,9 +101,13 @@ namespace Rendlio.Playground.Samples.Tests;
 /// 18.65 seconds later. Measured on one arm: eight rows in eight distinct operating-system PIDs
 /// aborted within 47 ms of one another, and the losses that condemned them fell within 78 ms. Two
 /// consequences worth keeping. The burst is a burst of LOSSES rather than of tear-downs, so nothing
-/// that declines a tear-down can reach it. And every instant these rounds have measured is 18.65
-/// seconds late, including the row instants above: a probe that samples the box when the rows fail
-/// is looking well past the only moment that mattered.</para>
+/// that declines a tear-down can reach it. And a probe that wants the moment which mattered must
+/// rewind TWO delays, not one: that ladder, and then the gap between the abort and the ROW instant
+/// that reports it - which is teardown rather than the stack, and measured 1.1 s for that eight-row
+/// burst against about 51 s for three other rows in the same arm. So the row instants at the head
+/// of these remarks are the loosest clock here. They are right that there was a burst and can be a
+/// minute out about when, which is why the instants that matter are read off ETW and not off a
+/// TRX.</para>
 /// <para><b>What is exposed, and why this fixture maximises it.</b> Four long-lived loopback flows
 /// ran beside that arm in a process that is not a test host: a sender permanently blocked in
 /// <c>send</c>, a continuous 64-byte trickle, an idle established connection, and the blocked
