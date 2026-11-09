@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Rendlio.Report.Tests;
 
 /// <summary>
@@ -30,6 +32,15 @@ public sealed class RepoEncodingHygieneTests
 {
     /// <summary>The one extension <c>.editorconfig</c> excepts from <c>charset = utf-8</c>.</summary>
     private const string SolutionExtension = ".sln";
+
+    /// <summary>The one filename <c>.editorconfig</c> excepts from <c>insert_final_newline</c>.</summary>
+    private const string LockFileName = "packages.lock.json";
+
+    private const string MarkdownExtension = ".md";
+
+    private const string CharsetKey = "charset";
+
+    private const string FinalNewlineKey = "insert_final_newline";
 
     /// <summary>
     /// Directories under the repo root that hold committed sources. <c>legal</c> holds no source but
@@ -113,8 +124,101 @@ public sealed class RepoEncodingHygieneTests
     [Fact]
     public void The_editorconfig_still_declares_the_charset_contract_these_tests_enforce()
     {
-        DeclaredCharset("[*]").ShouldBe("utf-8");
-        DeclaredCharset($"[*{SolutionExtension}]").ShouldBe("utf-8-bom");
+        Declared("[*]", CharsetKey).ShouldBe("utf-8");
+        Declared($"[*{SolutionExtension}]", CharsetKey).ShouldBe("utf-8-bom");
+    }
+
+    /// <summary>
+    /// No Markdown line ends in whitespace that cannot be a hard break. <c>.editorconfig</c> sets
+    /// <c>trim_trailing_whitespace = false</c> for <c>[*.md]</c> because two trailing spaces are a
+    /// hard line break and stripping them would change what the prose renders as — so the automatic
+    /// strip is off for exactly the case where trailing whitespace means something, and off for
+    /// every case where it means nothing too.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Nothing else can see it. <c>dotnet format</c> reads the documents a project contains, which
+    /// no <c>.md</c> file is, so a stray space in a <em>normative</em> FS module — the one this test
+    /// was written for sat at the end of FS-03 §8.1's horizontal-inset line — survives every gate
+    /// in the tree and every review that reads rendered Markdown rather than bytes.
+    /// </para>
+    /// <para>
+    /// A run of two or more spaces is left alone: that is the hard break <c>.editorconfig</c>
+    /// documents, and forbidding it here would be this suite overruling that file. The rule is the
+    /// residue — a single trailing space, or a run holding a tab — which renders as nothing and
+    /// says nothing. Invisible characters <em>inside</em> a line are a different defect class and
+    /// are not this sweep's subject; only what sits between the last glyph and the newline is.
+    /// </para>
+    /// </remarks>
+    [Fact]
+    public void No_markdown_line_ends_in_whitespace_that_is_not_a_hard_break()
+    {
+        List<string> offenders = [];
+        int swept = 0;
+        foreach (string file in TextFiles().Where(IsMarkdown))
+        {
+            swept++;
+            string[] lines = File.ReadAllLines(file);
+            for (int index = 0; index < lines.Length; index++)
+            {
+                if (EndsInWhitespaceNoReaderCanSee(lines[index]))
+                {
+                    offenders.Add($"{Relative(file)}:{index + 1}");
+                }
+            }
+        }
+
+        swept.ShouldBeGreaterThan(
+            200,
+            $"The sweep reached only {swept.ToString(CultureInfo.InvariantCulture)} *.md files — "
+                + "update ScannedDirectories or TextExtensions.");
+
+        offenders.Sort(StringComparer.Ordinal);
+        string report = string.Join(", ", offenders);
+        report.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// The <c>[packages.lock.json]</c> exception, in both directions: <c>.editorconfig</c> must
+    /// declare it and the tree must actually hold files it applies to. NuGet regenerates a lock file
+    /// on restore and writes no trailing newline, so inheriting <c>[*]</c>'s
+    /// <c>insert_final_newline = true</c> would make the committed lock files read as violations and
+    /// invite a hand-edit the next restore reverts.
+    /// </summary>
+    /// <remarks>
+    /// Asserted the way the <c>[*.sln]</c> BOM exception above is, and for the same reason: a
+    /// declaration nothing exercises is a comment, and a decorative exception is one a contributor
+    /// deletes on the way to "fixing" seventy files. The positive half is deliberately <em>some</em>
+    /// rather than <em>every</em> lock file — the sweep currently finds one that carries a final
+    /// newline anyway, which is the churn this exception exists to stop rather than a reason to
+    /// hand-edit bytes NuGet owns.
+    /// </remarks>
+    [Fact]
+    public void The_editorconfig_still_excepts_the_lock_files_nuget_writes()
+    {
+        Declared("[*]", FinalNewlineKey).ShouldBe("true");
+        Declared($"[{LockFileName}]", FinalNewlineKey).ShouldBe(
+            "false",
+            customMessage: $"[{LockFileName}] no longer excepts {FinalNewlineKey}; a lock file is "
+                + "regenerated by NuGet, so the rule would be permanent churn.");
+
+        List<string> reached = [];
+        List<string> unterminated = [];
+        foreach (string file in TextFiles().Where(IsLockFile))
+        {
+            reached.Add(Relative(file));
+            if (!EndsWithNewline(file))
+            {
+                unterminated.Add(Relative(file));
+            }
+        }
+
+        reached.ShouldNotBeEmpty(
+            $"The sweep reached no {LockFileName} — update ScannedDirectories or TextExtensions.");
+        unterminated.ShouldNotBeEmpty(
+            $"Every {LockFileName} the sweep reached ends in a newline, so the "
+                + $"{FinalNewlineKey} exception is describing nothing. Either NuGet's output "
+                + "changed or the files were hand-edited.");
     }
 
     /// <summary>
@@ -135,12 +239,12 @@ public sealed class RepoEncodingHygieneTests
     }
 
     /// <summary>
-    /// Reads the <c>charset</c> declared for one <c>.editorconfig</c> section, or
-    /// <see langword="null"/> when the section is absent or declares no charset. Deliberately a
-    /// plain line walk rather than a real parser: the assertion is about one literal line existing
-    /// under one literal header, and a parser would be a second implementation to keep honest.
+    /// Reads one setting declared for one <c>.editorconfig</c> section, or <see langword="null"/>
+    /// when the section is absent or declares no such setting. Deliberately a plain line walk
+    /// rather than a real parser: the assertion is about one literal line existing under one
+    /// literal header, and a parser would be a second implementation to keep honest.
     /// </summary>
-    private static string? DeclaredCharset(string sectionHeader)
+    private static string? Declared(string sectionHeader, string key)
     {
         bool inSection = false;
         foreach (string raw in File.ReadAllLines(Path.Combine(RepoPaths.Root, ".editorconfig")))
@@ -152,7 +256,7 @@ public sealed class RepoEncodingHygieneTests
                 continue;
             }
 
-            if (!inSection || !line.StartsWith("charset", StringComparison.Ordinal))
+            if (!inSection || !line.StartsWith(key, StringComparison.Ordinal))
             {
                 continue;
             }
@@ -169,6 +273,41 @@ public sealed class RepoEncodingHygieneTests
 
     private static bool IsSolution(string path) =>
         string.Equals(Path.GetExtension(path), SolutionExtension, StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsMarkdown(string path) =>
+        string.Equals(Path.GetExtension(path), MarkdownExtension, StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsLockFile(string path) =>
+        string.Equals(Path.GetFileName(path), LockFileName, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Whether a line ends in trailing whitespace that renders as nothing: a run of one space, or a
+    /// run holding anything but spaces. Two or more spaces are Markdown's hard line break and the
+    /// documented reason <c>[*.md]</c> turns the automatic strip off, so they are left alone.
+    /// </summary>
+    private static bool EndsInWhitespaceNoReaderCanSee(string line)
+    {
+        int start = line.Length;
+        while (start > 0 && line[start - 1] is ' ' or '\t')
+        {
+            start--;
+        }
+
+        int run = line.Length - start;
+        return run == 1 || (run > 1 && line.AsSpan(start).ContainsAnyExcept(' '));
+    }
+
+    private static bool EndsWithNewline(string path)
+    {
+        using FileStream stream = File.OpenRead(path);
+        if (stream.Length == 0)
+        {
+            return false;
+        }
+
+        stream.Seek(-1, SeekOrigin.End);
+        return stream.ReadByte() == '\n';
+    }
 
     private static string Relative(string path) =>
         Path.GetRelativePath(RepoPaths.Root, path).Replace(Path.DirectorySeparatorChar, '/');
