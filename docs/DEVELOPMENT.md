@@ -55,7 +55,7 @@ Never resolve an OPEN item by reading a competitor's source or docs (clean-room 
 
 These protect the provenance of the code (URS SEC-06, GOV-*):
 
-- **Clean room:** never paste, port, or paraphrase code from Aspose, GemBox, Syncfusion, IronPDF, or any non-permissive project. Never install competitor products in the dev environment or accept their EULAs. Permissively-licensed OSS (MIT/Apache/BSD/OFL) may be used *as dependencies* or with attribution-compliant vendoring — record it in an ADR + SBOM.
+- **Clean room:** never paste, port, or paraphrase code from Aspose, GemBox, Syncfusion, IronPDF, or any non-permissive project. Never install competitor products in the dev environment or accept their EULAs. Permissively-licensed OSS (MIT/Apache/BSD/OFL, plus CC0-1.0 for public-domain dedications — FS-00 §5 is the list, ADR-016 argued the CC0 addition) may be used *as dependencies* or with attribution-compliant vendoring — record it in an ADR + SBOM. Share-alike is not permissive for this purpose: `CC-BY-SA-*` is banned alongside the GPL family, and the `licence-gate` patterns enforce both.
 - **Look-alike hygiene:** if a change contains code suspiciously identical to a known project, flag it in the PR; reviewers reject verbatim look-alikes.
 - **No secrets in the repo, ever** (CI secret-scans; see MANAGER-TODO for the secrets inventory and where each lives).
 
