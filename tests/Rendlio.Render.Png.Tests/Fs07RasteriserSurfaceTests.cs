@@ -190,8 +190,14 @@ public sealed class Fs07RasteriserSurfaceTests
         // FS-07 §10: "the rasteriser likewise yields encoded bytes per page … No emitter opens a
         // FileStream", and FS-12 §10 makes PartialOutputScope the single write site so a multi-page
         // PNG set is promoted all at once or not at all. This front therefore hands back a surface
-        // and stops: §10.3's encoder options and §10.4's naming pattern are separate children, and a
-        // rasteriser that had already chosen either would have pre-empted them.
+        // and stops: §10.3's encoder options are a separate child, and a rasteriser that had already
+        // chosen them would have pre-empted it.
+        //
+        // §10.4's naming pattern was pinned here the same way and is not any more: RE-674 landed it
+        // in this project as PngNamePattern, so `png-pattern` is a flag name its XML docs are right
+        // to spell, and what that token guarded — the rasteriser not pre-empting the naming child —
+        // is no longer a claim there is anything left to make. The four write-site tokens below are
+        // untouched and unmatched, and they are the half of this test FS-07 §10 actually states.
         string[] sources = Directory
             .EnumerateFiles(
                 SpecFixtures.RepositoryPath("src/Rendlio.Render.Png"),
@@ -214,7 +220,6 @@ public sealed class Fs07RasteriserSurfaceTests
                 "File.Create",
                 "File.Open",
                 "SKPngEncoderOptions",
-                "png-pattern",
             })
             {
                 Assert.DoesNotContain(forbidden, text, StringComparison.Ordinal);
