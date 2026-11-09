@@ -69,10 +69,43 @@ namespace Rendlio.Playground.Samples.Tests;
 /// mechanism is that it is not in this process: the failures arrive in BURSTS. One of them ended
 /// ten rows in ten different operating-system processes within 277 ms, on rows that had been
 /// running for between 53 s and 348 s; another ended five within 136 ms, on rows aged 41 s to
-/// 490 s. No property of a socket - its age, its response size, its position in a row, whether this
-/// server closed it - is shared across ten processes or could synchronise them to a quarter of a
-/// second. That is measured here rather than argued, and it is why the five candidates RE-571 and
+/// 490 s. That is measured rather than argued, and it is why the five candidates RE-571 and
 /// RE-602 built and rejected inside this class were always going to be rejected.</para>
+/// <para><b>What the reset IS, from the stack's own trace (RE-824).</b> An ETW session on
+/// <c>Microsoft-Windows-TCPIP</c> across a reddening arm records the same four events for every
+/// connection that dies and no others: five <c>retransmitting data</c> events on this machine's
+/// 300 ms minimum-RTO ladder, then <c>terminating: retransmission timeout expired</c>, then
+/// <c>sent RST ... Reason = Connection aborted</c>, and on the peer
+/// <c>connection terminated: received RST</c> - which is the <c>IOException</c> the row reports.
+/// So the reset is issued by the SENDING side's own TCP stack, in this process, after it has given
+/// up retransmitting a segment to a peer one loopback hop away. This server's user-mode code is
+/// never consulted and has nothing to decline, which is the demonstrated form of the paragraph
+/// above rather than a second argument for it. Each retransmission is followed some 220
+/// microseconds later by <c>Network layer dropped 1 packet(s) on interface 1 ... SourceAddress =
+/// 127.0.0.1 ... Reason = Bad source address, Direction = Receive</c>, on a packet the stack logs
+/// as <c>Header corrupt / not parsed</c> - 49 of 52 retransmissions in an isolated repro, where
+/// attribution is unambiguous because one flow is in flight at a time. Loopback has no wire on
+/// which to corrupt a packet.</para>
+/// <para><b>And the ladder is why a burst looks instantaneous.</b> First loss to abort is
+/// 18,620-18,670 ms across 24 connections in 16 processes over nine minutes: a machine constant,
+/// because the minimum RTO and the retransmission count belong to the machine and not to the
+/// socket. It is therefore exactly a property every process on the box shares, and it is a rigid
+/// delay line - losses falling inside one window produce aborts inside a window of the same width,
+/// 18.65 seconds later. Measured on one arm: eight rows in eight distinct operating-system PIDs
+/// aborted within 47 ms of one another, and the losses that condemned them fell within 78 ms. Two
+/// consequences worth keeping. The burst is a burst of LOSSES rather than of tear-downs, so nothing
+/// that declines a tear-down can reach it. And every instant these rounds have measured is 18.65
+/// seconds late, including the row instants above: a probe that samples the box when the rows fail
+/// is looking well past the only moment that mattered.</para>
+/// <para><b>What is exposed, and why this fixture maximises it.</b> Four long-lived loopback flows
+/// ran beside that arm in a process that is not a test host: a sender permanently blocked in
+/// <c>send</c>, a continuous 64-byte trickle, an idle established connection, and the blocked
+/// sender again over <c>::1</c>. Not one was ever aborted - 150 s outside the arm, 560 s inside it.
+/// The only shape that dies is a request/response exchange holding unacknowledged data in flight
+/// while its reader is starved, which is this fixture's shape: <see cref="FetchColdAsync"/> takes a
+/// FRESH connection for every request because "from a cold cache" requires one. The coldness is not
+/// the defect and is not negotiable, and it is why these two rows are the only ones in the assembly
+/// that meet this at all.</para>
 /// </remarks>
 internal sealed class LocalAssetServer : IDisposable
 {
