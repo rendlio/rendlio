@@ -66,11 +66,11 @@ namespace Rendlio.Playground.Samples.Tests;
 /// of this server's can be.</b> <c>maxParallelThreads</c> caps concurrent COLLECTIONS, and the cell
 /// that reproduces filters to <see cref="ColdCacheRenderTests"/> - one class, one collection - so
 /// every reset it measures happens with the cap not in force. What the cell established about the
-/// mechanism is that it is not this server's to decline: the failures arrive in BURSTS. One of them ended
-/// ten rows in ten different operating-system processes within 277 ms, on rows that had been
-/// running for between 53 s and 348 s; another ended five within 136 ms, on rows aged 41 s to
-/// 490 s. That is measured rather than argued, and it is why the five candidates RE-571 and
-/// RE-602 built and rejected inside this class were always going to be rejected.</para>
+/// mechanism is that it is not this server's to decline: the failures arrive in BURSTS. One of
+/// them ended ten rows in ten different operating-system processes within 277 ms, on rows that
+/// had been running for between 53 s and 348 s; another ended five within 136 ms, on rows aged
+/// 41 s to 490 s. That is measured rather than argued, and it is why the five candidates RE-571
+/// and RE-602 built and rejected inside this class were always going to be rejected.</para>
 /// <para><b>What the reset IS, from the stack's own trace (RE-824).</b> An ETW session on
 /// <c>Microsoft-Windows-TCPIP</c> across a reddening arm records the same four events for every
 /// connection that dies and no others: five <c>retransmitting data</c> events on this machine's
