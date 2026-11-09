@@ -126,6 +126,33 @@ public sealed class BundledIccProfileTests
     }
 
     [Fact]
+    public void The_licence_text_ships_beside_the_assembly()
+    {
+        // The csproj embeds the CC0 text *and* copies it to `licenses/` in the build output, and
+        // argues for the second: a distribution whose `licenses/` directory enumerates some of its
+        // third-party components and not others is worse than one that enumerates all of them.
+        // Every other assertion in this file reads the embedded copy, so that
+        // `None`/`CopyToOutputDirectory` item is the one part of the block an MSBuild edit can drop
+        // in silence — the profile would still be embedded, the output intent would still carry it,
+        // and only the record of the terms would have gone missing. Same assertion and same failure
+        // mode as `Rendlio.Text.Tests.BundledAssetsTests.The_licence_texts_ship_beside_the_assembly`
+        // for FS-06 §2's OFL texts, which is what puts the `licenses/` directory there at all;
+        // CC0 1.0 attaches no notice obligation, so here it is the enumeration argument rather than
+        // a licence condition being discharged.
+        string fileName = Path.GetFileName(LicencePath);
+        string shipped = Path.Combine(AppContext.BaseDirectory, "licenses", fileName);
+
+        Assert.True(
+            File.Exists(shipped),
+            $"'licenses/{fileName}' is not in the build output at '{shipped}'. Rendlio.Render.Pdf's "
+                + "csproj copies it there for every project that references it (ADR-016).");
+
+        // And byte for byte the committed file the manifest hashes, so a reader of the shipped copy
+        // is reading the text ADR-016 verified rather than a re-encoded or line-ending-rewritten one.
+        Assert.Equal(SpecFixtures.ReadRepositoryBytes(LicencePath), File.ReadAllBytes(shipped));
+    }
+
+    [Fact]
     public void The_ADR_records_the_upstream_pin_the_manifest_carries()
     {
         // FS-00 §5 puts the licence check in an ADR, and tools/licence-gate reads the `evidence`
