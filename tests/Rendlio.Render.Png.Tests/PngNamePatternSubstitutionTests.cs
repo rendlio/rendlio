@@ -164,7 +164,7 @@ public sealed class PngNamePatternSubstitutionTests
         // this rule performs. It cannot fire on today's code — `int.ToString()` consults no
         // `NumberFormatInfo` field for a value that is not negative, and neither a page number nor
         // a page count ever is — so what is written here is a guard armed for the next number this
-        // rule formats, not a defect caught. FS-07 OPEN-9 names that next number: padding `{page}`
+        // rule formats, not a defect caught. FS-07 OPEN-10 names that next number: padding `{page}`
         // to the width of `{pages}` is one of the two ways out the row lists, and a width applied
         // through the ambient culture is precisely what every other assertion in this assembly
         // would let past. The `1200` row is already live against the narrower version of the same

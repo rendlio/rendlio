@@ -14,14 +14,14 @@ public enum PngNamePatternErrorCode
     /// <summary>
     /// The pattern carries no <c>{page}</c> and the document has more than one page, so every page
     /// would be written to one name. FS-07 §10.4 states this refusal; the others are documented
-    /// fallbacks (FS-07 OPEN-8).
+    /// fallbacks (FS-07 OPEN-9).
     /// </summary>
     MissingPageToken,
 
     /// <summary>
     /// A <c>{</c> that opens none of the three tokens — <c>{sheet}</c>, <c>{Page}</c>, an unclosed
     /// <c>{</c>. FS-07 §10.4 lists the tokens it accepts and says nothing about a fourth; refusing
-    /// is the documented fallback in force, and FS-07 OPEN-8 is where it is open.
+    /// is the documented fallback in force, and FS-07 OPEN-9 is where it is open.
     /// </summary>
     UnknownToken,
 }
@@ -58,7 +58,7 @@ public sealed record PngNamePatternError(PngNamePatternErrorCode Code, string Me
 /// which characters separate one: <c>\</c> separates on Windows and is an ordinary name character
 /// on Linux, so a refusal written here would make the engine's answer depend on its host, which
 /// FS-00 §3 R4 forbids. Where a name becomes a path — FS-12 §10, which already compares output
-/// paths case-insensitively — is where that question belongs, and FS-07 OPEN-10 is where it is
+/// paths case-insensitively — is where that question belongs, and FS-07 OPEN-11 is where it is
 /// recorded as open.
 /// </para>
 /// <para>
@@ -266,7 +266,7 @@ public static class PngNamePattern
         + " does");
 
     /// <summary>
-    /// The documented fallback of FS-07 OPEN-8, refusing rather than keeping the run as text.
+    /// The documented fallback of FS-07 OPEN-9, refusing rather than keeping the run as text.
     /// </summary>
     /// <remarks>
     /// The run quoted back is <c>{</c> up to and including the next <c>}</c>, or the rest of the

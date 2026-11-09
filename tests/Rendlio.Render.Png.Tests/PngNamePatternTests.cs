@@ -23,7 +23,7 @@ public sealed class PngNamePatternTests
     [InlineData(100, "book-100.png")]
     public void PageToken_IsTheDecimalPageNumberAndNothingElse(int page, string expected)
     {
-        // FS-07 OPEN-9's documented fallback: §10.4 says "1-based page number" and fixes no width,
+        // FS-07 OPEN-10's documented fallback: §10.4 says "1-based page number" and fixes no width,
         // so page 9 of 100 is `9`. The literal reading, and the cost of it is right here — these
         // names sort 1, 10, 100, 2 in every file browser, which is why the row is open rather than
         // closed by the reading.
@@ -130,7 +130,7 @@ public sealed class PngNamePatternTests
     [InlineData("{stem}-{page}.png{", "{")]
     public void UnknownToken_IsRefusedAndQuotedBack(string pattern, string quoted)
     {
-        // FS-07 OPEN-8's documented fallback. §10.4 lists three tokens and says nothing about a
+        // FS-07 OPEN-9's documented fallback. §10.4 lists three tokens and says nothing about a
         // fourth; a `{` that opens none of them is refused rather than kept as text, because a
         // refusal reverses into acceptance without breaking a promise while a literal reading that
         // later narrowed would break every name already in use — and because `{Page}` is a typo
@@ -163,7 +163,7 @@ public sealed class PngNamePatternTests
     public void UnknownToken_IsRefusedOnASinglePageDocumentToo()
     {
         // The firing control for the row above: a single page is what §10.4 admits without {page},
-        // so a refusal that arrived only through the multi-page rule would leave OPEN-8's fallback
+        // so a refusal that arrived only through the multi-page rule would leave OPEN-9's fallback
         // untested and this pattern accepted.
         Assert.False(PngNamePattern.TryExpand("{sheet}.png", Stem, 1, out _, out PngNamePatternError? error));
 
@@ -182,7 +182,7 @@ public sealed class PngNamePatternTests
     [InlineData("", "")]
     public void ExpansionIsTextual_AndLeavesEveryOtherCharacterAlone(string pattern, string expectedFirstName)
     {
-        // FS-07 OPEN-10's documented fallback. A `}` outside a token closes nothing and is ordinary
+        // FS-07 OPEN-11's documented fallback. A `}` outside a token closes nothing and is ordinary
         // text; so is a separator, a rooted path, a `..` segment, and the empty pattern. None of
         // them is judged here, and the reason is not modesty: `\` separates on Windows and is an
         // ordinary name character on Linux, so a refusal written into this front would make the
@@ -201,7 +201,7 @@ public sealed class PngNamePatternTests
     [InlineData(250)]
     public void NoTwoPagesOfOneDocumentAreEverHandedTheSameName(int pageCount)
     {
-        // The property that makes the collision half of OPEN-10 a closed question rather than an
+        // The property that makes the collision half of OPEN-11 a closed question rather than an
         // open one: {page} is injective over the pages and every other segment is constant, so an
         // expansion that succeeds cannot collide with itself — case-folded either, since decimal
         // digits fold to themselves. FS-12 §10's case-insensitive rule still owns the comparison
