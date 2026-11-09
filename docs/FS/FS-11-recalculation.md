@@ -17,7 +17,7 @@
 2. **All-or-nothing.** If any cell in the print closure cannot be recalculated within the published Supported Profile, recalculation is refused for the whole workbook (exit 2). Fresh and cached values are never mixed in one output.
 3. **Determinism.** Strict-v1 evaluates with a frozen clock, timezone and RNG seed regardless of the `--deterministic` flag (§3.5). Off mode is trivially deterministic (values come from the file).
 4. **Honest reporting.** Every refusal lists the offending functions/features and their locations in the compat report. Rendering an empty cell for a missing cached value is always reported (never silent).
-5. **Licensing.** Engine candidates and the shim crate must satisfy the dependency licence policy (MIT/Apache-2.0/BSD/OFL only). Both candidates qualify.
+5. **Licensing.** Engine candidates and the shim crate must satisfy the dependency licence policy (MIT/Apache-2.0/BSD/OFL, plus `CC0-1.0` for public-domain dedications — FS-00 §5). Both candidates qualify.
 
 ## 2. Mode `--recalculate=off` (M1, default)
 
@@ -348,7 +348,7 @@ URS identifiers follow the signed URS numbering; the exact ID binding is verifie
 | URS-REC-03 | Recalculation ships only through the 10-day sub-gate | §7 |
 | URS-REC-04 | Honest compat reporting of missing/stale/unsupported formula content | §2.2–2.4, §3.3, warning table |
 | URS-DET-01 | Deterministic output mode | §3.5 |
-| URS-LIC-02 | Dependency licence policy (MIT/Apache-2.0/BSD/OFL only) | §1.5, §5 |
+| URS-LIC-02 | Dependency licence policy (MIT/Apache-2.0/BSD/OFL, plus CC0-1.0 for public-domain dedications) | §1.5, §5 |
 
 ## Open decisions
 

@@ -103,6 +103,49 @@ public sealed class SupplyChainWiringTests
     }
 
     [Fact]
+    public void The_FS_clause_that_specifies_the_sweep_names_exactly_the_extensions_it_covers()
+    {
+        // FS-12 §15.6 is the clause FS-00 §5 points at ("See FS-12 §15.6 and ADR-007"), and its
+        // extension list was pure prose: none of the files that cite §15.6 — Program.cs,
+        // LockFileReader.cs, DependencyPolicy.cs, UsageTests, this class — read it, so it could
+        // quietly stop describing the sweep. It did: the list still said `*.ttf`/`*.otf`/`*.ttc`
+        // for the whole commit in which ADR-016 added `.icc`/`.icm` for FS-07 §7 row 3's bundled
+        // sRGB profile, and CONTRIBUTING.md rule 1 makes the FS text the requirement.
+        //
+        // Sorted on both sides, so reordering the prose does not red while an addition or a
+        // removal on either side does. The clause's other mention of `.icc`/`.icm` is deliberately
+        // written without the `*` glob: it is a historical statement about ADR-016 that stays true
+        // whatever the current list is, so it is not part of what this pins.
+        string fs12 = Read("docs/FS/FS-12-security-hostile-files.md");
+        int section = fs12.IndexOf("## 15. Supply chain", StringComparison.Ordinal);
+        section.ShouldBeGreaterThan(-1, "FS-12 has no '## 15. Supply chain' section");
+
+        int clause = fs12.IndexOf("6. **Licence policy gate.**", section, StringComparison.Ordinal);
+        clause.ShouldBeGreaterThan(-1, "FS-12 §15 has no item 6 — the clause that specifies this gate");
+
+        int next = fs12.IndexOf("\n## ", clause, StringComparison.Ordinal);
+        string item = next < 0 ? fs12[clause..] : fs12[clause..next];
+
+        string[] named =
+        [
+            .. Regex.Matches(item, @"`\*(\.[a-z]+)`")
+                .Select(match => match.Groups[1].Value)
+                .Distinct(StringComparer.Ordinal)
+                .Order(StringComparer.Ordinal),
+        ];
+        string[] covered = [.. VendoredAssetScanner.VendorableExtensions.Order(StringComparer.Ordinal)];
+
+        named.ShouldNotBeEmpty(
+            "FS-12 §15.6 names no `*.ext` at all, so the DEP015 sweep it specifies is undocumented");
+        named.ShouldBe(
+            covered,
+            "FS-12 §15.6's extension list and VendoredAssetScanner.VendorableExtensions disagree. "
+            + "Whichever of the two moved, the other is now wrong — and a vendored binary the "
+            + "sweep does not recognise is a component that can ship with no licence, no evidence "
+            + "and no ADR while every gate stays green.");
+    }
+
+    [Fact]
     public void Build_ci_emits_a_cyclonedx_sbom_and_uploads_it_as_an_artifact()
     {
         string workflow = Read(BuildWorkflow);
