@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace Rendlio.Playground.Samples.Tests;
@@ -357,6 +358,64 @@ public sealed partial class LaneDocumentationTests
     }
 
     [Fact]
+    public void The_ladder_both_documents_conclude_is_the_one_they_measured()
+    {
+        // The row above holds the CONCLUSION — a bolded 18.65 s — in both documents and against
+        // each other. Nothing held the measurement it is drawn from, and this round wrote that
+        // into both documents too: a millisecond range over a connection count and a process
+        // count, once in the README and once in the remarks. Three reasons it is held here.
+        //
+        // It is two more independent literals in the two documents this lane has already watched
+        // drift twice, and LaneFiles' remarks name both occasions. It is the EVIDENCE for the
+        // bolded figure, so a range that moves without the figure leaves a document that disproves
+        // its own conclusion. And "a machine constant" is a claim about the SPREAD over connections
+        // and processes: a reader who finds 24 and 16 can weigh it, and one who finds the counts
+        // gone cannot.
+        //
+        // The last assertion is the one no string comparison can make. Two documents can agree
+        // with each other perfectly and still contradict the measurement, so the figure is required
+        // to fall INSIDE the range it is the average of.
+        string readme = Prose(LaneFiles.ReadText(LaneFiles.Readme));
+        string remarks = Prose(LaneFiles.ReadText(LaneFiles.LocalAssetServerSource));
+
+        Match measured = MeasuredLadder().Match(readme);
+        measured.Success.ShouldBeTrue(
+            "the README no longer states the ladder as a millisecond range over a connection and "
+            + "a process count, which is the evidence the bolded figure beside it is drawn from");
+
+        Match copied = MeasuredLadder().Match(remarks);
+        copied.Success.ShouldBeTrue(
+            "LocalAssetServer's remarks no longer state the ladder measurement the README sends a "
+            + "reader to them for");
+
+        foreach (string field in new[] { "min", "max", "connections", "processes" })
+        {
+            copied.Groups[field].Value.ShouldBe(
+                measured.Groups[field].Value,
+                $"the README's ladder measurement puts {field} at {measured.Groups[field].Value} "
+                + $"and LocalAssetServer's remarks put it at {copied.Groups[field].Value}. It is "
+                + "one measurement written twice.");
+        }
+
+        // And the conclusion against its own evidence, in milliseconds so the two compare.
+        Match concluded = StatedLadder().Match(readme);
+        concluded.Success.ShouldBeTrue(
+            "the README no longer states the ladder as a bolded figure, so there is nothing to "
+            + "check the range against");
+
+        decimal stated = decimal.Parse(
+            concluded.Groups["seconds"].Value, CultureInfo.InvariantCulture) * 1000m;
+
+        stated.ShouldBeInRange(
+            Milliseconds(measured.Groups["min"].Value),
+            Milliseconds(measured.Groups["max"].Value),
+            $"the README concludes {concluded.Groups["seconds"].Value} s from a measured "
+            + $"{measured.Groups["min"].Value}–{measured.Groups["max"].Value} ms. A figure "
+            + "outside its own range is either a re-measurement that updated one number or "
+            + "arithmetic nobody re-did, and both send the next probe to the wrong instant.");
+    }
+
+    [Fact]
     public void The_committed_served_document_is_still_the_marked_placeholder()
     {
         // The flip is swap day's, coordinated with B1 — not this lane's to make quietly. Until then
@@ -410,6 +469,58 @@ public sealed partial class LaneDocumentationTests
         @"\*\*(?<seconds>[0-9]+\.[0-9]+)\*\* seconds after the loss that caused it",
         RegexOptions.CultureInvariant)]
     private static partial Regex StatedLadder();
+
+    /// <summary>
+    /// The ladder as the documents MEASURED it: a millisecond range over a connection count and a
+    /// process count.
+    /// </summary>
+    /// <returns>
+    /// The matcher, with <c>min</c>, <c>max</c>, <c>connections</c> and <c>processes</c>.
+    /// </returns>
+    /// <remarks>
+    /// The dash and the preposition are both loose — an en dash in the README against a hyphen in
+    /// the remarks, "over" against "across" — because what this row is about is the four numbers,
+    /// and requiring the two documents to word one sentence identically would be a pin on
+    /// typesetting that reddens for a copy-edit.
+    /// </remarks>
+    [GeneratedRegex(
+        @"(?<min>[0-9,]+)\p{Pd}(?<max>[0-9,]+) ms (?:over|across) (?<connections>[0-9]+) "
+        + @"connections in (?<processes>[0-9]+) processes",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex MeasuredLadder();
+
+    /// <summary>Doc-comment markers and runs of whitespace, as one token.</summary>
+    /// <returns>The matcher.</returns>
+    [GeneratedRegex(@"(?:\s|///)+", RegexOptions.CultureInvariant)]
+    private static partial Regex ProseBreaks();
+
+    /// <summary>Milliseconds as the documents write them, with a thousands separator.</summary>
+    /// <param name="written">The number as it appears in the prose.</param>
+    /// <returns>The value.</returns>
+    /// <remarks>
+    /// The provider is explicit rather than ambient. <c>InvariantGlobalization</c> is on for every
+    /// executable in this repository (<c>Directory.Build.props</c>), so a test process cannot in
+    /// fact hold a culture whose group separator is anything else — which makes an ambient parse
+    /// here correct today and correct for a reason that is not this row's to rely on.
+    /// </remarks>
+    private static decimal Milliseconds(string written) =>
+        decimal.Parse(written, NumberStyles.AllowThousands, CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// Prose as a reader sees it: doc-comment markers dropped and every run of whitespace collapsed
+    /// to one space, so a clause spanning a wrap is still one clause.
+    /// </summary>
+    /// <param name="text">A document, or a source file whose remarks are one.</param>
+    /// <returns>The text on a single line.</returns>
+    /// <remarks>
+    /// The rows above search the raw text, and round 1 of this round's own review found the cost of
+    /// that: a figure the pin could not reach because the line broke between the number and its
+    /// unit. A wrap is a typesetting decision and the numbers are this row's subject, so it reads
+    /// through one. The row beside it still holds the README's wrap, which is the right division —
+    /// the two documents must agree in words a reader can find, and the numbers must agree whatever
+    /// the wrap.
+    /// </remarks>
+    private static string Prose(string text) => ProseBreaks().Replace(text, " ");
 
     /// <summary>The text with whole-line comments removed, so a header may name what it forbids.</summary>
     private static string Executable(string workflow) =>
