@@ -89,6 +89,16 @@ public sealed class Fs02SeamContractTests
         @"^\|\s*(?<ids>[0-9]+(?:–[0-9]+)?(?:,\s*[0-9]+(?:–[0-9]+)?)*)\s*\|\s*id \*\*(?<alias>[0-9]+)\*\*\s*\|",
         RegexOptions.Multiline);
 
+    /// <summary>
+    /// §16.3's lead-in, which states how many bullets follow it. The count group is a word because
+    /// the subsection spells its cardinals out, and it is deliberately unanchored: the phrase has
+    /// to be unique in the document for this to read the one the bullets belong to, which is
+    /// asserted rather than assumed.
+    /// </summary>
+    private static readonly Regex ConsequenceLeadIn = new(
+        @"(?<count>[A-Za-z]+) things follow, and they are stated rather than left to be derived:",
+        RegexOptions.None);
+
     /// <summary>A member line of §1's <c>DiagnosticKind</c> index: member, code, feature id, status.</summary>
     private static readonly Regex DiagnosticKindMember = new(
         @"^\s{4}(?<member>[A-Za-z][A-Za-z0-9]*)[,\s}]+//\s*(?<code>W2[0-9]{3})\s*\|(?<id>[^|]*)\|(?<status>[^|]*)\|",
@@ -956,6 +966,45 @@ public sealed class Fs02SeamContractTests
         WarningRow.Matches(fs02)
             .Single(static row => string.Equals(row.Groups["code"].Value, "W2103", StringComparison.Ordinal))
             .Groups["when"].Value.ShouldNotContain("41–44");
+    }
+
+    [Fact]
+    public void S16_3_counts_the_consequences_it_then_lists()
+    {
+        // §16.3 states the length of its own bullet list, and both the word and the list are
+        // prose, so nothing in the tree could tell they had come apart. They had: RE-777 shipped
+        // "Four things follow" over five bullets and five review passes read past it — the only
+        // cardinal in that branch that was wrong, in the subsection the branch existed to author.
+        // Every other count in §16 is already pinned (the 36 printed ids by
+        // `S16_accounts_for_every_built_in_id_in_0_to_58_exactly_once`, the thirteen
+        // machine-composed ids by `BuiltInFormatCodesTests`), which is why this one survived.
+        string[] lines = RepoPaths.Lines(Fs02);
+
+        // Read before it is used: a second copy of the lead-in is one that can go stale while this
+        // test keeps reading the other, which is the defect `OPEN_15_counts_the_same_list_in_all_
+        // four_places` exists for on the other side of the same file.
+        lines.Count(line => ConsequenceLeadIn.IsMatch(line)).ShouldBe(
+            1,
+            $"{Fs02} must state the length of §16.3's list exactly once.");
+
+        int leadIn = Array.FindIndex(lines, line => ConsequenceLeadIn.IsMatch(line));
+        int claimed = CountedWord(lines[leadIn], ConsequenceLeadIn.ToString());
+
+        // The list is the bullets that follow the lead-in, taken until the block ends: `- ` starts
+        // one and a two-space indent continues one, so a wrapped bullet counts once and the
+        // paragraph after the list ends the walk. §16.3 writes them tight and unwrapped today.
+        int listed = lines.Skip(leadIn + 1)
+            .SkipWhile(static line => line.Length == 0)
+            .TakeWhile(static line => line.StartsWith("- ", StringComparison.Ordinal)
+                || line.StartsWith("  ", StringComparison.Ordinal))
+            .Count(static line => line.StartsWith("- ", StringComparison.Ordinal));
+
+        listed.ShouldBe(
+            claimed,
+            $"§16.3 promises {NumberWord(claimed)} things and then lists "
+                + $"{listed.ToString(CultureInfo.InvariantCulture)}. Fix the word or the list — "
+                + "the FS text IS the requirement, and a miscounted list is the one defect in a "
+                + "normative section that a green suite used to say nothing about.");
     }
 
     [Fact]
