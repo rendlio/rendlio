@@ -107,15 +107,15 @@ That last part is stated, not inferred. `poi-batch-1.md` §4 writes the tagging 
 — **"a tag is written when the workbook contains the construct the feature names"** — and then names
 the three classes that are therefore never tagged. Those three classes are §2.2's first three rows.
 
-### 2.4 One correction: **30** of the 41 have a fixture, not 39
+### 2.4 One correction: **31** of the 41 have a fixture, not 39
 
 `OPEN-18`'s discovery column, as filed, prices its second shape on the claim that "39 of the 41
 already have one". **That number is wrong, and the shape it is recommending rests on it.** Measured
 on this tree by `gen-features validate --gate G1`, whose REG002 rows are §1.1's ≥ 1-fixture-per-id
 requirement mechanised:
 
-**11 of the 41 have no fixture at all.** The run emits 62 REG002 rows in all, spanning M1 and M1S
-across every area; these are the 11 that fall inside the 41:
+**10 of the 41 have no fixture at all.** The run emits 61 REG002 rows in all, spanning M1 and M1S
+across every area; these are the 10 that fall inside the 41:
 
 ```
 REG002: 'F-LAY-spill' (milestone M1) needs at least one fixture at gate G1 — create spec/fixtures/LAY/<name>/ and list it in the entry's fixtures field
@@ -125,7 +125,6 @@ REG002: 'F-PDF-a2b' (milestone M1) needs at least one fixture at gate G1 — cre
 REG002: 'F-PDF-alpha' (milestone M1) needs at least one fixture at gate G1 — create spec/fixtures/PDF/<name>/ and list it in the entry's fixtures field
 REG002: 'F-PDF-embed-subset' (milestone M1) needs at least one fixture at gate G1 — create spec/fixtures/PDF/<name>/ and list it in the entry's fixtures field
 REG002: 'F-PDF-metadata' (milestone M1) needs at least one fixture at gate G1 — create spec/fixtures/PDF/<name>/ and list it in the entry's fixtures field
-REG002: 'F-PDF-outputintent' (milestone M1) needs at least one fixture at gate G1 — create spec/fixtures/PDF/<name>/ and list it in the entry's fixtures field
 REG002: 'F-PDF-size-budget' (milestone M1) needs at least one fixture at gate G1 — create spec/fixtures/PDF/<name>/ and list it in the entry's fixtures field
 REG002: 'F-PDF-tounicode' (milestone M1) needs at least one fixture at gate G1 — create spec/fixtures/PDF/<name>/ and list it in the entry's fixtures field
 REG002: 'F-PNG-naming' (milestone M1) needs at least one fixture at gate G1 — create spec/fixtures/PNG/<name>/ and list it in the entry's fixtures field
@@ -134,20 +133,23 @@ REG002: 'F-PNG-naming' (milestone M1) needs at least one fixture at gate G1 — 
 Two instruments agree: those rows, and a direct read of the `fixtures:` field in
 `spec/features.yaml` — the binding REG002 actually checks (`docs/FEATURE-REGISTRY-TOOLING.md` §6.3:
 an entry satisfies REG002 when its `fixtures` list is non-empty, and only the yaml list counts) and
-the one that document's §9 tells an author to extend. Three of the 14 `F-PDF-*` entries carry a
-fixture, and two of the three borrow it from another area (`F-PDF-deterministic` →
+the one that document's §9 tells an author to extend. Four of the 14 `F-PDF-*` entries carry a
+fixture, and two of the four borrow it from another area (`F-PDF-deterministic` →
 `NUM/cache-determinism`; `F-PDF-ir-emit` → `IR/roundtrip-minimal`, `IR/zorder-standard`,
-`PARSE/cli-deterministic`); `spec/fixtures/PDF/` holds exactly one directory, `clip-nesting`.
+`PARSE/cli-deterministic`); `spec/fixtures/PDF/` holds two directories, `a2b-verapdf` and
+`clip-nesting`.
 
-**This count is a function of the registry on the day, and it moved while the document was in
-review.** It read 12 when this section was first written and 11 at `83c880a2d`, and RE-676 is the
-whole of the difference: `ba0557f37` added `spec/fixtures/PDF/clip-nesting` and listed it on
-`F-PDF-17`, which left the list. Nothing else among the 41 changed and the M1 population is still
-142, so §2.1's coverage figures are unaffected. The consequence for §5's ask 3 is that the steward
-should be given a re-measurement taken on the day of the ruling — the command above — rather than the
-number printed here.
+**This count is a function of the registry on the day, and it has now moved twice — once while the
+document was in review.** It read 12 when this section was first written and 11 at `83c880a2d`, and
+RE-676 is the whole of that first difference: `ba0557f37` added `spec/fixtures/PDF/clip-nesting` and
+listed it on `F-PDF-17`, which left the list. It reads 10 as of RE-686, which is the whole of the
+second: `spec/fixtures/PDF/a2b-verapdf`, listed on `F-PDF-outputintent`. Neither change touched
+anything else among the 41 and the M1 population is still 142, so §2.1's coverage figures are
+unaffected by either. The consequence for §5's ask 3 is that the steward should be given a
+re-measurement taken on the day of the ruling — the command above — rather than the number printed
+here.
 
-Note the shape of the 11: **8 of them are from the 14-strong output-side class** — the class that is
+Note the shape of the 10: **7 of them are from the 14-strong output-side class** — the class that is
 least able to be corpus-covered is also the class least held by a fixture. The tier that Option A2
 wants to hand the work to is thinnest exactly where A2 leans on it hardest.
 
@@ -158,9 +160,9 @@ wants to hand the work to is thinnest exactly where A2 leans on it hardest.
 `Features.g.cs` against the yaml (GEN100/GEN101, `Program.cs:81-95`) and whose exit code has no
 relation to the gate file at all. What does run is `build.yml:143-145` — `validate --gate G1` under
 `continue-on-error: true`, added expressly so that "REG002's output IS the M1 fixture-writing
-backlog" (the step's own comment, `build.yml:139-140`) — so the 11 rows above are printed in every CI
+backlog" (the step's own comment, `build.yml:139-140`) — so the 10 rows above are printed in every CI
 log today, non-blocking rather than unseen.
-Under any of the three shapes those 11 M1 ids are held by no oracle at either tier; flipping
+Under any of the three shapes those 10 M1 ids are held by no oracle at either tier; flipping
 `gate.current` to `G1` is what turns a printed backlog into a red build.
 
 ### 2.5 What the M4 and M5 rows inherit
@@ -183,7 +185,7 @@ The row's population becomes the selectable ids; the other 41 are outside it.
 - **Against.** It needs a *stated* basis for "can select", and §2.3 shows the closest thing to one
   today is a batch record's sentence rather than a spec rule. More seriously, A1 deletes an
   obligation without naming a destination: the 41 would be required by nothing anywhere. §2.4 shows
-  12 of them are in fact covered by nothing already, so A1 would ratify that silently.
+  10 of them are in fact covered by nothing already, so A1 would ratify that silently.
 - **Cost.** `CoverageMatrix` must learn the classification, and the classification must live
   somewhere reviewable.
 
@@ -199,12 +201,12 @@ remainder are discharged by §1.1's fixture requirement.
   being carved out; they are ids that were in the wrong tier's requirement from the start, and A2 is
   the division of labour §1.1 already describes being made to bind.
 - **Against.** It needs A1's stated basis too — something must decide which id goes to which tier —
-  so A2 is A1 plus a destination, not an alternative to it. And §2.4's correction lands here: for 11
+  so A2 is A1 plus a destination, not an alternative to it. And §2.4's correction lands here: for 10
   ids the destination is currently empty.
 - **Cost.** A1's cost, plus a new modelled field in the feature registry — `corpusSelectable` is
   rejected by `tools/gen-features` today, and accepting it, reading it, policing its value and
   carrying it as far as `CoverageMatrix` is a nine-site edit across both tools, priced in §3.4's
-  rider 1 — plus authoring or explicitly deferring 11 fixtures.
+  rider 1 — plus authoring or explicitly deferring 10 fixtures.
 
 ### 3.3 Option A3 — keep the rule, record that the gate is advisory at M1
 
@@ -279,7 +281,7 @@ and says nothing about any field's presence or value.
 output should name all 142: the selectable ones against the ≥ 3 rule, the rest shown as discharged
 at the fixture tier, with an id that is reassigned *and* has no fixture reported as a gap. Without
 this, A2 turns 41 rows into silence and the verb prints a green line saying the corpus is covered —
-the one outcome the module says is worse than a failing gate. With it, §2.4's 11 stay visible until
+the one outcome the module says is worse than a failing gate. With it, §2.4's 10 stay visible until
 they are closed.
 
 Riders 1 and 2 are what make A2 different from A1 in practice. A ruling for A2 without them is a
@@ -384,10 +386,10 @@ assertion already waiting for it.
    A2 without them is a ruling for A1 (§3.4).
 2. **The M4/M5 clause** (§3.6) — one sentence confirming the two rows extend the amended rule
    including its split.
-3. **The 11 IDs of §2.4** — authored as fixtures in the change that applies the ruling, or deferred
+3. **The 10 IDs of §2.4** — authored as fixtures in the change that applies the ruling, or deferred
    to a named milestone. They are covered by nothing at either tier today, under every shape, so
    this answer is owed whichever way ask A is ruled. Re-measure the list before ruling on it: it is
-   a function of the registry on the day and it has already moved once (§2.4).
+   a function of the registry on the day and it has already moved twice (§2.4).
 4. **Ask B** (§4) — confirm the check rides `corpus-nightly.yml` and that §1.7's cadence word moves
    accordingly.
 
@@ -397,8 +399,8 @@ Asks 3 and 4 do not depend on ask 1 and can be answered separately.
 
 The edits landing with this document are the ones that state measured fact and nothing else: §1.7
 now says that no workflow runs the verb and why (§4), that the M4 and M5 rows inherit the problem
-(§2.5), and that 11 of the 41 have no fixture (§2.4, with the list); `OPEN-18`'s discovery column
-carries this RFC's path, the corrected 30-not-39, and the arbitration owner. No requirement moved,
+(§2.5), and that 10 of the 41 have no fixture (§2.4, with the list); `OPEN-18`'s discovery column
+carries this RFC's path, the corrected 31-not-39, and the arbitration owner. No requirement moved,
 no row was resolved, and `harness coverage` is untouched — it reports every gap as HRN007 and exits
 1, as `OPEN-18`'s documented fallback requires until this is ruled.
 
@@ -417,7 +419,7 @@ restated for the two areas that caveat does not reach, and where the ratio is wo
 
 | Class | Feature IDs | No fixture |
 | --- | --- | --- |
-| Output-side, PDF area (10) | `F-PDF-17`, `F-PDF-a2b` ·, `F-PDF-alpha` ·, `F-PDF-deterministic`, `F-PDF-embed-subset` ·, `F-PDF-ir-emit`, `F-PDF-metadata` ·, `F-PDF-outputintent` ·, `F-PDF-size-budget` ·, `F-PDF-tounicode` · | 7 |
+| Output-side, PDF area (10) | `F-PDF-17`, `F-PDF-a2b` ·, `F-PDF-alpha` ·, `F-PDF-deterministic`, `F-PDF-embed-subset` ·, `F-PDF-ir-emit`, `F-PDF-metadata` ·, `F-PDF-outputintent`, `F-PDF-size-budget` ·, `F-PDF-tounicode` · | 6 |
 | Output-side, PNG area (4) | `F-PNG-cli-pages`, `F-PNG-dpi`, `F-PNG-naming` ·, `F-PNG-raster` | 1 |
 | Licensing, LIC area (8) | `F-LIC-discovery`, `F-LIC-enterprise-affiliates`, `F-LIC-jws-verify`, `F-LIC-key-table`, `F-LIC-license-info`, `F-LIC-release-date-rule`, `F-LIC-trial-expiry`, `F-LIC-watermark` · | 1 |
 | Runtime guards, SEC area (7) | `F-SEC-cancellation`, `F-SEC-limits`, `F-SEC-memory-cap`, `F-SEC-sandbox`, `F-SEC-timeout`, `F-SEC-xml-guard`, `F-SEC-zip-guard` | 0 |
@@ -426,6 +428,6 @@ restated for the two areas that caveat does not reach, and where the ratio is wo
 | Layout consequence, no markup (2) | `F-LAY-spill` ·, `F-NUM-hash-fill` | 1 |
 | Input the corpus may not hold (2) | `F-PARSE-encrypted-detect`, `F-PARSE-xlsb-refusal` | 0 |
 
-41 IDs, 11 of them with no fixture. The first seven rows are §2.2's first three classes (39); the last
+41 IDs, 10 of them with no fixture. The first seven rows are §2.2's first three classes (39); the last
 row is its fourth. PDF and PNG are one class in §2.2 and two rows here, split only by area; LIC, SEC,
 TXT and PARSE are one class there (23) and four rows here for the same reason.
