@@ -34,6 +34,16 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Rendlio.Ir is the FIXTURE READER's edge: `spec/fixtures/PNG/pattern-naming/input.ir.json`
+         is a DocumentIr, and the page count the naming rule is asserted over has to come out of the
+         committed document rather than be retyped here as a number that could drift away from it.
+         It is declared here directly rather than leaned on transitively because this project reads
+         the IR itself. FS-07 §10.4's rule is a pattern, a stem and a count and reads none of it, so
+         the product project does not carry this edge for the naming rule's sake; it carries it for
+         the rasteriser's — RE-673 landed §10/§11 in src/Rendlio.Render.Png and declared Rendlio.Ir
+         and Rendlio.Report there. FS-07 §11's reasoning about what an emitter may NOT reference
+         (Rendlio.Text, and through it the spreadsheet model) is unaffected either way. -->
+    <ProjectReference Include="..\..\src\Rendlio.Ir\Rendlio.Ir.csproj" />
     <ProjectReference Include="..\..\src\Rendlio.Render.Png\Rendlio.Render.Png.csproj" />
   </ItemGroup>
 

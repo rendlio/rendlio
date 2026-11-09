@@ -259,6 +259,11 @@ public sealed class CliPagesFixtureTests
         // test's own doing — while all four rows stayed genuinely pending. Pinned rather than
         // deleted: a wrong conjunct reds on a day when nothing about the rows has changed, and the
         // next reader has to be told which fact the README is actually resting on.
+        //
+        // RE-674's FS-07 §10.4 naming rule landed in the same project and is the third row's
+        // rule stated a second time, against the page count it is handed. It moves no row
+        // either: a pattern expanded into names opens no stream and is handed no display list,
+        // so a name is not a written file. Same argument, same omission.
         string readme = File.ReadAllText(FixtureFile(Fixture, "README.md"), Encoding.UTF8);
         int pending = readme.Split("**pending**", StringSplitOptions.None).Length - 1;
 

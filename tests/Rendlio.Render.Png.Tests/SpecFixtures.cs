@@ -3,20 +3,39 @@ using Rendlio.Ir;
 namespace Rendlio.Render.Png.Tests;
 
 /// <summary>
-/// Locates <c>spec/fixtures/</c> and reads the emitter fixture this front owns.
+/// Locates <c>spec/fixtures/</c> and reads the emitter fixtures this front owns.
 /// </summary>
 /// <remarks>
+/// <para>
 /// <c>PNG/dpi-scaling</c> is FS-07's worked emitter fixture: a hand-authored <c>DocumentIr</c> in
 /// the canonical form of FS-08 §6, with no workbook, because §10 rasterises from a display list and
 /// never from a workbook or from the PDF (<c>docs/FEATURE-REGISTRY-TOOLING.md</c> §6.5). The input
 /// side of it is pinned by <c>tests/Rendlio.Ir.Tests/EmitterFixtureInputTests.cs</c>, which is all
 /// that could be checked before this project held code; the pixel-dimension and refusal assertions
 /// of FS-07 §Fixtures are here.
+/// </para>
+/// <para>
+/// <c>PNG/pattern-naming</c> is FS-07 §10.4's, and is a display list for the same reason plus one
+/// of its own: the page count the naming rule expands against comes out of the committed document
+/// rather than being retyped here as a number that could drift away from it.
+/// </para>
+/// <para>
+/// The root recogniser is the one <c>tools/gen-features</c>, <c>tests/Rendlio.Ir.Tests/Goldens.cs</c>
+/// and <c>tests/Rendlio.Render.Pdf.Tests/SpecFixtures.cs</c> all use — the directory holding
+/// <c>spec/features.yaml</c> — so a moved test binary or a different output tree finds the same
+/// root or none at all.
+/// </para>
 /// </remarks>
 internal static class SpecFixtures
 {
     /// <summary>The fixture directory, under <c>spec/fixtures/</c>.</summary>
     internal const string DpiScaling = "PNG/dpi-scaling";
+
+    /// <summary>The fixture FS-07 §10.4's row names, as the registry lists it.</summary>
+    internal const string PatternNaming = "PNG/pattern-naming";
+
+    /// <summary>Its input: the multi-page display list the naming rule is asserted over.</summary>
+    internal const string PatternNamingInput = PatternNaming + "/input.ir.json";
 
     private static readonly string RepositoryRoot = LocateRepositoryRoot();
 
@@ -27,6 +46,12 @@ internal static class SpecFixtures
     /// <returns>The file bytes.</returns>
     internal static byte[] ReadAllBytes(string relativePath) =>
         File.ReadAllBytes(Path.Combine(FixturesRoot, relativePath.Replace('/', Path.DirectorySeparatorChar)));
+
+    /// <summary>Reads a fixture file as text.</summary>
+    /// <param name="relativePath">Path under <c>spec/fixtures/</c>, forward-slashed.</param>
+    /// <returns>The file text.</returns>
+    internal static string ReadText(string relativePath) =>
+        System.Text.Encoding.UTF8.GetString(ReadAllBytes(relativePath));
 
     /// <summary>Resolves a path relative to the repository root.</summary>
     /// <param name="relativePath">Path under the repository root, forward-slashed.</param>
@@ -44,6 +69,10 @@ internal static class SpecFixtures
     /// <returns>The parsed display list.</returns>
     internal static DocumentIr DpiScalingInput() =>
         IrJson.ReadUtf8(ReadAllBytes(DpiScaling + "/input.ir.json"));
+
+    /// <summary>The <c>PNG/pattern-naming</c> document, read through the canonical reader.</summary>
+    /// <returns>The parsed document.</returns>
+    internal static DocumentIr PatternNamingDocument() => IrJson.ReadUtf8(ReadAllBytes(PatternNamingInput));
 
     private static string LocateRepositoryRoot()
     {

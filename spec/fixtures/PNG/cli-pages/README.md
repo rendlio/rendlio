@@ -89,6 +89,11 @@ is part of what this section claims, and naming either here would only be a way 
 stale without any of the rows changing — which is what happened when the rasteriser landed against a
 version of this paragraph that did name one.
 
+FS-07 §10.4's naming rule (RE-674) landed in `src/Rendlio.Render.Png` too, and is the third row
+above stated a second time — `PngNamePattern` expands `{stem}` / `{page}` / `{pages}` against a page
+count it is handed and returns strings. That row is unmoved for the same reason as the rest: it is
+still a rule nothing here can call, because nothing here can supply the count.
+
 `CliPagesFixtureTests.The_pending_rows_are_exactly_the_ones_this_build_cannot_paginate` holds that
 claim against the tree, the way `PARSE/cli-exitcodes-ladder`'s README does for its own three rows:
 the day a layout stage lands, the test reds and this section has to be brought with it.
