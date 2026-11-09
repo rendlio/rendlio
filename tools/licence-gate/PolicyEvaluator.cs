@@ -305,7 +305,9 @@ internal static class PolicyEvaluator
     /// <item>every vendorable binary under <c>src/</c> is declared by SOME entry (DEP015).</item>
     /// </list>
     /// Without the last one the section is a place to write things down, which rots in one commit;
-    /// with it, vendoring a font without declaring it is a red build.
+    /// with it, vendoring a font — or a colour profile, or anything else
+    /// <see cref="VendoredAssetScanner.VendorableExtensions"/> covers — without declaring it is a
+    /// red build.
     /// </summary>
     private static void CheckVendoredAssets(
         DependencyPolicy policy,

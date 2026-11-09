@@ -106,13 +106,17 @@ internal static class Message
         $"DEP003: {PinsRelativePath}: '{id}' {version} is pinned but has no entry in {PolicyRelativePath} — "
         + AdrHint;
 
+    // The tail cites FS-00 §5 rather than restating its list, because the list is already in the
+    // message: `allowed` is the committed allowedLicences, and a second hardcoded spelling of it
+    // went stale the moment ADR-016 added CC0-1.0 — telling a reader the policy "permits MIT /
+    // Apache-2.0 / BSD / OFL only" over a parenthesis that says otherwise.
     internal static string Dep004(string file, string id, string version, string licence, string allowed) =>
         $"DEP004: {file}: '{id}' {version}: licence '{licence}' is not in the allowed list ({allowed}) — "
-        + "FS-00 §5 permits MIT / Apache-2.0 / BSD / OFL only";
+        + "FS-00 §5 is the policy and docs/adr/ is where an addition to it is argued";
 
     internal static string Dep004Vendored(string id, string licence, string allowed) =>
         $"DEP004: {PolicyRelativePath}: {VendoredSection} '{id}': licence '{licence}' is not in the allowed "
-        + $"list ({allowed}) — FS-00 §5 permits MIT / Apache-2.0 / BSD / OFL only";
+        + $"list ({allowed}) — FS-00 §5 is the policy and docs/adr/ is where an addition to it is argued";
 
     internal static string Dep005Package(string file, string id, string version, string licence, string pattern) =>
         $"DEP005: {file}: '{id}' {version}: licence '{licence}' matches banned family '{pattern}' — "

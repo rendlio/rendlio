@@ -1,7 +1,10 @@
 # dependabot.yml — Rendlio engine repo
 #
-# Dependency licence policy (FS-00, normative): MIT / Apache-2.0 / BSD / OFL ONLY.
-# GPL, LGPL and AGPL in any form are banned, as are iText and HyperFormula.
+# Dependency licence policy (FS-00, normative): MIT / Apache-2.0 / BSD / OFL ONLY for the
+# packages this file updates. GPL, LGPL and AGPL in any form are banned, as are iText,
+# HyperFormula and share-alike (CC-BY-SA). FS-00 §5's list also carries CC0-1.0, added by ADR-016
+# for one vendored FILE — no NuGet package has ever claimed it, and nothing Dependabot can propose
+# should be the first.
 #
 # Dependabot cannot check licences, but this is no longer a manual review step: the
 # licence-policy gate (`tools/licence-gate`, FS-12 §15.6, ADR-007) runs in build.yml on

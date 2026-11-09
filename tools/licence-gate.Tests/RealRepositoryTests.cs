@@ -121,7 +121,17 @@ public sealed class RealRepositoryTests
     {
         DependencyPolicy policy = LoadPolicy();
 
-        policy.AllowedLicences.ShouldBe(["Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "MIT", "OFL-1.1"]);
+        // The whole list, ordinally, rather than a ShouldContain per entry: FS-00 §5 is an
+        // allow-list, so what matters is that nothing has been *added* to it without an argument.
+        // CC0-1.0 is the one addition to date and ADR-016 carries the case for it — a public-domain
+        // dedication attaches no condition to redistribution, so it grants strictly more than the
+        // four originals. A seventh family cannot arrive without this line changing.
+        policy.AllowedLicences.ShouldBe(["Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "CC0-1.0", "MIT", "OFL-1.1"]);
+
+        // And the reciprocal creative-commons family stays out, which is the distinction the
+        // addition above turns on: CC0 waives, CC-BY-SA obliges. Without this the allow-list looks
+        // like it admitted "creative commons".
+        policy.BannedLicencePatterns.ShouldContain("CC-BY-SA-*");
         policy.BannedPackagePatterns.ShouldContain("iText*");
         policy.BannedPackagePatterns.ShouldContain("HyperFormula*");
         policy.BannedLicencePatterns.ShouldContain("GPL-*");
@@ -225,18 +235,28 @@ public sealed class RealRepositoryTests
     }
 
     [Fact]
-    public void The_committed_policy_declares_the_vendored_font_set_the_gate_cannot_infer()
+    public void The_committed_policy_declares_the_vendored_component_set_the_gate_cannot_infer()
     {
         // docs/DEVELOPMENT.md §5 requires vendored permissively-licensed OSS to be recorded "in
         // an ADR + SBOM". The gate enforces the second half once the components are declared; that
         // they ARE declared is what this asserts, from the tree rather than from a list: every
         // vendorable binary the scanner can see must be covered, and so must the licence text that
-        // travels with each family (OFL §1's first obligation, ADR-011).
+        // travels with each component (OFL §1's first obligation, ADR-011; a record of the terms,
+        // ADR-016).
         DependencyPolicy policy = LoadPolicy();
 
         policy.VendoredAssets.ShouldNotBeEmpty(
-            "the repo vendors font binaries under src/, so the policy has to declare them");
-        policy.VendoredAssets.ShouldAllBe(asset => asset.Licence == "OFL-1.1");
+            "the repo vendors third-party binaries under src/, so the policy has to declare them");
+
+        // The census, not a per-entry predicate. Two licence families are vendored today and each
+        // was argued in its own ADR — OFL-1.1 for the FS-06 §2 faces (ADR-011), CC0-1.0 for the
+        // FS-07 §7 row 3 sRGB profile (ADR-016) — so a third arriving without one shows up here
+        // rather than passing an `is it in allowedLicences` check the gate already makes.
+        policy.VendoredAssets
+            .Select(asset => asset.Licence)
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal)
+            .ShouldBe(["CC0-1.0", "OFL-1.1"]);
 
         var declared = new HashSet<string>(
             policy.VendoredAssets.SelectMany(asset => asset.Paths),
@@ -250,16 +270,35 @@ public sealed class RealRepositoryTests
                 .Order(StringComparer.Ordinal),
         ];
 
-        undeclared.ShouldBeEmpty("these font binaries ship and no vendoredAssets entry declares them");
+        undeclared.ShouldBeEmpty("these binaries ship and no vendoredAssets entry declares them");
 
+        // Every entry ships its own licence text, and the count is per entry rather than per
+        // family so that adding an entry without one fails. The OFL clause is kept scoped to the
+        // OFL entries: FS-06 §2 is what obliges those, and CC0 obliges nothing — its text is
+        // vendored so `evidence` points into this tree rather than at a URL that can rot
+        // (ADR-016), which is a different reason for the same file being there.
         declared
-            .Where(path => path.EndsWith("-OFL.txt", StringComparison.Ordinal))
-            .Count()
+            .Count(path => LicenceTextNames.Any(name => path.EndsWith(name, StringComparison.Ordinal)))
             .ShouldBe(
                 policy.VendoredAssets.Count,
-                "each vendored family ships its own full OFL 1.1 text (FS-06 §2), so each entry "
-                + "declares one alongside its faces");
+                "each vendored component declares exactly one licence text alongside its binaries");
+
+        declared
+            .Count(path => path.EndsWith("-OFL.txt", StringComparison.Ordinal))
+            .ShouldBe(
+                policy.VendoredAssets.Count(asset => asset.Licence == "OFL-1.1"),
+                "each vendored OFL family ships its own full OFL 1.1 text (FS-06 §2), so each such "
+                + "entry declares one alongside its faces");
     }
+
+    /// <summary>
+    /// The licence-text filename suffixes a vendored entry may declare, one per SPDX family in the
+    /// policy. Listed rather than matched on a <c>licenses/</c> directory segment because the two
+    /// families live in differently-cased directories (<c>Assets/Licenses/</c> and
+    /// <c>font-profiles/*/licenses/</c>) and a case-insensitive path match is exactly what
+    /// <c>docs/DEVELOPMENT.md</c> §6 row 2 warns about.
+    /// </summary>
+    private static readonly string[] LicenceTextNames = ["-CC0.txt", "-OFL.txt"];
 
     [Fact]
     public void Every_vendored_entry_points_at_documents_that_exist()

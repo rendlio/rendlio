@@ -320,8 +320,11 @@ public sealed class SbomMergeTests
     {
         // The invocation build.yml runs, against the committed policy and the committed manifest —
         // over a copy of what dotnet-CycloneDX writes, since the generator itself is a CI-only tool.
-        // The ten FS-06 §2 files are the whole point of the step, so the count is asserted from the
-        // policy rather than written down.
+        // The FS-06 §2 files and the FS-07 §7 row 3 profile are the whole point of the step, so the
+        // count AND the licence set are asserted from the policy rather than written down: the
+        // claim is that the merged BOM says what the policy says, and a literal here just records
+        // which components happened to be vendored the day it was typed (it said ["OFL-1.1"] until
+        // ADR-016 added a CC0 one).
         using var scratch = TestRepo.Create();
         scratch.Write(Bom, BomJson(""));
 
@@ -337,10 +340,19 @@ public sealed class SbomMergeTests
         JsonElement[] merged = VendoredIn(Parse(scratch.Absolute(Bom)));
         merged.Length.ShouldBe(declared);
         merged.ShouldAllBe(component => component.GetProperty("hashes")[0].GetProperty("content").GetString()!.Length == 64);
-        merged
-            .Select(component => component.GetProperty("licenses")[0].GetProperty("license").GetProperty("id").GetString())
-            .Distinct(StringComparer.Ordinal)
-            .ShouldBe(["OFL-1.1"]);
+        // The merged components must carry the policy's own SPDX ids — that agreement is DEP011's
+        // whole subject. No custom message: the string-collection ShouldBe overload takes a `Case`
+        // in that position, so one binds there instead and the call does not compile.
+        string?[] mergedLicences =
+        [
+            .. merged
+                .Select(component => component.GetProperty("licenses")[0].GetProperty("license").GetProperty("id").GetString())
+                .Distinct(StringComparer.Ordinal)
+                .Order(StringComparer.Ordinal),
+        ];
+
+        mergedLicences.ShouldBe(
+            [.. policy.VendoredAssets.Select(asset => asset.Licence).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)]);
     }
 
     // ---- Fixtures ----

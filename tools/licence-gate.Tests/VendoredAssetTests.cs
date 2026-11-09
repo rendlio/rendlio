@@ -77,7 +77,7 @@ public sealed class VendoredAssetTests
     }
 
     [Fact]
-    public void DEP015_a_font_binary_no_entry_declares_fails()
+    public void DEP015_a_vendorable_binary_no_entry_declares_fails()
     {
         // The inverse check, and the one that keeps the section from rotting: a `vendoredAssets`
         // nobody is forced to update stops describing the tree in one commit.
@@ -85,7 +85,30 @@ public sealed class VendoredAssetTests
 
         Codes(findings).ShouldBe(["DEP015"]);
         findings[0].File.ShouldBe(Ttf);
-        findings[0].Text.ShouldContain(".otf / .ttc / .ttf");
+
+        // The message lists the sweep's extensions, and it renders them from
+        // VendorableExtensions rather than from a literal — so the assertion is written that way
+        // too. A hardcoded ".otf / .ttc / .ttf" here is what made widening the list to .icc
+        // (ADR-016) red this test, which is right, but the *next* widening should not have to.
+        findings[0].Text.ShouldContain(
+            string.Join(" / ", VendoredAssetScanner.VendorableExtensions),
+            Case.Sensitive);
+    }
+
+    [Fact]
+    public void DEP015_covers_a_colour_profile_and_not_only_a_font()
+    {
+        // The widening ADR-016 made, asserted rather than assumed. FS-07 §7 row 3 vendors an .icc
+        // under src/, and until the sweep recognised the extension that file could have shipped
+        // with no policy entry, no licence, no evidence and no ADR while this gate printed exactly
+        // what it prints for a clean tree — the same present-and-inert failure mode
+        // RealRepositoryTests guards the interop ban against.
+        const string Profile = "src/Rendlio.Render.Pdf/Assets/Icc/Contoso-sRGB.icc";
+
+        IReadOnlyList<Finding> findings = Evaluate(Policy(), Inventory([], [], [Profile]));
+
+        Codes(findings).ShouldBe(["DEP015"]);
+        findings[0].File.ShouldBe(Profile);
     }
 
     [Fact]
