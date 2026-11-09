@@ -284,6 +284,66 @@ public sealed partial class LaneDocumentationTests
     }
 
     [Fact]
+    public void The_lane_readme_names_the_mechanism_the_reset_actually_is()
+    {
+        // RE-824 read the stack's own trace of one of those bursts, and it contradicted the reading
+        // the README carried for three rounds: the reset is the SENDING side's TCP stack giving up
+        // on a segment nobody acknowledged, not something tearing connections down. A document that
+        // stops at "the connection went away" sends the next reader hunting a tear-down there is
+        // none of — which is what the three rounds before this one did.
+        //
+        // Both halves are required. The abort alone reads as a machine that is merely slow; the
+        // drop alone reads as ordinary congestion. It is the pair — a retransmission ladder expiring
+        // over packets discarded one loopback hop away — that names the defect.
+        string readme = LaneFiles.ReadText(LaneFiles.Readme);
+
+        readme.ShouldContain(
+            "terminating: retransmission timeout expired",
+            Case.Sensitive,
+            "the README no longer quotes the abort the stack names, which is the whole mechanism");
+        readme.ShouldContain(
+            "Bad source address",
+            Case.Sensitive,
+            "the README no longer names the drop that starts the ladder, so the abort in it reads "
+            + "as a slow machine rather than as packets going missing on loopback");
+        readme.ShouldContain("minimum-RTO ladder", Case.Sensitive);
+
+        // And the correction itself. Losing this clause puts the document back on the claim three
+        // rounds spent measuring, with a fourth round's evidence sitting unused beside it.
+        readme.ShouldContain(
+            "burst of dropped packets rather than of tear-downs",
+            Case.Sensitive,
+            "the README no longer states that the burst is of losses and not of tear-downs");
+    }
+
+    [Fact]
+    public void The_fixture_remarks_state_the_same_ladder_as_the_readme()
+    {
+        // A third measurement now written down twice, and held the same way the budget above is:
+        // LIFTED out of the README and looked for in the fixture, so the row cannot pass with the
+        // two documents naming different delays. A pair of independent literals would.
+        //
+        // Why this number earns a row of its own: it is the one that says every instant the earlier
+        // rounds measured is late, and by how much. A reader who has the mechanism but not the delay
+        // would go on sampling the machine at the moment the rows fail, which is 18-odd seconds
+        // after the only moment that explains them.
+        string readme = LaneFiles.ReadText(LaneFiles.Readme);
+        string fixtureSource = LaneFiles.ReadText(LaneFiles.LocalAssetServerSource);
+
+        Match ladder = StatedLadder().Match(readme);
+        ladder.Success.ShouldBeTrue(
+            "the README no longer states how long the retransmission ladder takes, which is the "
+            + "number that turns a burst of losses into a burst of failures one delay later");
+
+        fixtureSource.ShouldContain(
+            ladder.Groups["seconds"].Value + " seconds",
+            Case.Sensitive,
+            $"the README puts the ladder at {ladder.Groups["seconds"].Value} s and "
+            + "LocalAssetServer's remarks put it at something else. They are one measurement, and "
+            + "the remarks are where the README sends a reader for the detail.");
+    }
+
+    [Fact]
     public void The_committed_served_document_is_still_the_marked_placeholder()
     {
         // The flip is swap day's, coordinated with B1 — not this lane's to make quietly. Until then
@@ -316,6 +376,21 @@ public sealed partial class LaneDocumentationTests
         @"different processes within (?<spread>[0-9]+) ms",
         RegexOptions.CultureInvariant)]
     private static partial Regex BurstSpread();
+
+    /// <summary>
+    /// How long the README says the retransmission ladder takes, as a bolded number in front of the
+    /// clause that says what it is a delay ON.
+    /// </summary>
+    /// <returns>The matcher, with the seconds in <c>seconds</c>.</returns>
+    /// <remarks>
+    /// Anchored on that clause rather than on the number alone: the same figure appears in the
+    /// section as a millisecond range too, and a matcher that took the first number it saw would be
+    /// pinning the evidence instead of the conclusion drawn from it.
+    /// </remarks>
+    [GeneratedRegex(
+        @"\*\*(?<seconds>[0-9]+\.[0-9]+)\*\* seconds later than the one that caused it",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex StatedLadder();
 
     /// <summary>The text with whole-line comments removed, so a header may name what it forbids.</summary>
     private static string Executable(string workflow) =>

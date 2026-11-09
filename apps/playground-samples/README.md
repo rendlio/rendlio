@@ -278,9 +278,27 @@ documented budget sits at half the measured cliff and below every count that has
 
 **This is not a defect in the fixture, and it is not fixable there.** The failures arrive in bursts:
 one of them ended ten rows in ten different processes within 277 ms, on rows that had been running
-for anywhere between 53 s and 348 s. Nothing about one socket is shared across ten processes, so no
-change to the loopback server reaches it — which is what six candidate fixes measured over three
-rounds have separately found. `LocalAssetServer`'s remarks carry the detail.
+for anywhere between 53 s and 348 s. No change to the loopback server reaches it — which is what six
+candidate fixes measured over three rounds separately found.
+
+**What the reset actually is.** RE-824 put an ETW session on `Microsoft-Windows-TCPIP` across a
+reddening arm and read the stack's own trace of a burst. Every connection that dies dies the same
+way: its sending side retransmits a segment five times on this machine's 300 ms minimum-RTO ladder,
+gives up with `terminating: retransmission timeout expired`, and sends the RST the row then reports
+as `An existing connection was forcibly closed by the remote host`. The segments are being dropped
+one loopback hop away, with the reason `Bad source address`, on packets the stack logs as
+`Header corrupt / not parsed` — which loopback has no wire on which to do. So the burst is a
+burst of dropped packets rather than of tear-downs, and no conduct of a user-mode server is
+involved in the abort at all.
+
+The ladder from the loss to the abort is 18,620–18,670 ms over 24 connections in 16 processes — a
+machine constant, since the minimum RTO and the retransmission count are the machine's. It is a
+rigid delay line, so losses inside one window become failures inside a window of the same width:
+one arm aborted eight connections in eight distinct process ids within 47 ms, on losses that fell
+within 78 ms. So every instant these rounds have measured is
+**18.65** seconds later than the one that caused it, which is where the next probe of this should
+point. `LocalAssetServer`'s remarks carry the rest, including the four long-lived loopback flows
+that were never aborted and what that says about which shape is exposed.
 
 ---
 
