@@ -1067,11 +1067,13 @@ internal static class NumFixtures
     /// asserted by <c>BuiltinsFixtureTests</c>; this project references no engine project on purpose
     /// (<see cref="LegacyPaletteEntryCount"/> says why), so the two lists are independent and their
     /// agreement is a fact rather than a tautology.</para>
-    /// <para><b>Ids 41–44 carry the accounting codes, read out of Excel's own saved file.</b> §16
-    /// pins them on that reading rather than on a transcription of ECMA-376 §18.8.30, and says so;
-    /// what OPEN-12 forbade — and still forbids — is a code string written from memory, which is a
-    /// different thing from one measured. The four are also the only cells here whose code has four
-    /// sections.</para>
+    /// <para><b>Ids 41–44 carry the accounting codes, read off a live Excel.</b> §16 pins them on
+    /// that reading rather than on a transcription of ECMA-376 §18.8.30, and says so; what OPEN-12
+    /// forbade — and still forbids — is a code string written from memory, which is a different
+    /// thing from one measured. The spelling here is §16's, which is the probe record's §3.1
+    /// <c>Range.NumberFormat</c> column; Excel's saved file spells the same codes escaped and
+    /// quoted (record §4, and §16.1 on why the table pins the one it does). The four are also the
+    /// only cells here whose code has four sections.</para>
     /// <para><b>Ids 32–35 carry id 21's code, not id 14's.</b> §16 resolves every reserved id by
     /// aliasing another built-in id, and Excel's own writer files these four under the long-time
     /// id — so they render a time on the same serial their neighbours render a date on.</para>
