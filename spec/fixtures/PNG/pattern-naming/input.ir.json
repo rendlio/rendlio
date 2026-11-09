@@ -1,0 +1,121 @@
+{
+  "irVersion": "1.0",
+  "meta": {
+    "engineVersion": "0.0.0",
+    "sourceSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "deterministic": true,
+    "title": null
+  },
+  "fonts": [],
+  "images": [],
+  "pages": [
+    {
+      "widthPt": 216,
+      "heightPt": 144,
+      "ops": [
+        {
+          "op": "fillRect",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "w": 216,
+            "h": 144
+          },
+          "rgba": "#ffffffff"
+        },
+        {
+          "op": "fillRect",
+          "rect": {
+            "x": 36,
+            "y": 54,
+            "w": 36,
+            "h": 36
+          },
+          "rgba": "#4472c4ff"
+        }
+      ]
+    },
+    {
+      "widthPt": 216,
+      "heightPt": 144,
+      "ops": [
+        {
+          "op": "fillRect",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "w": 216,
+            "h": 144
+          },
+          "rgba": "#ffffffff"
+        },
+        {
+          "op": "fillRect",
+          "rect": {
+            "x": 36,
+            "y": 54,
+            "w": 36,
+            "h": 36
+          },
+          "rgba": "#4472c4ff"
+        },
+        {
+          "op": "fillRect",
+          "rect": {
+            "x": 90,
+            "y": 54,
+            "w": 36,
+            "h": 36
+          },
+          "rgba": "#4472c4ff"
+        }
+      ]
+    },
+    {
+      "widthPt": 216,
+      "heightPt": 144,
+      "ops": [
+        {
+          "op": "fillRect",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "w": 216,
+            "h": 144
+          },
+          "rgba": "#ffffffff"
+        },
+        {
+          "op": "fillRect",
+          "rect": {
+            "x": 36,
+            "y": 54,
+            "w": 36,
+            "h": 36
+          },
+          "rgba": "#4472c4ff"
+        },
+        {
+          "op": "fillRect",
+          "rect": {
+            "x": 90,
+            "y": 54,
+            "w": 36,
+            "h": 36
+          },
+          "rgba": "#4472c4ff"
+        },
+        {
+          "op": "fillRect",
+          "rect": {
+            "x": 144,
+            "y": 54,
+            "w": 36,
+            "h": 36
+          },
+          "rgba": "#4472c4ff"
+        }
+      ]
+    }
+  ]
+}
