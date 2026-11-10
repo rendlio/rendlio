@@ -88,7 +88,7 @@ public sealed class CliProcessContractTests
     /// <summary>
     /// The host the in-process half of each comparison runs against. <see cref="CliRun.Host"/> with
     /// a staging path of this suite's own, because the <c>-</c> row pipes: the default is
-    /// per-process (FS-10 OPEN-12) and one test host runs every class in this assembly, so leaving
+    /// per-process (FS-10 OPEN-13) and one test host runs every class in this assembly, so leaving
     /// it at the default would mean sharing a <see cref="FileShare.None"/> handle with the next
     /// class that pipes — and a staging failure looks like a run, prints ASCII on stderr, and would
     /// quietly replace what these two comparisons measure.

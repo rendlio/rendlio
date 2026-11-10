@@ -49,7 +49,7 @@ internal sealed record CliRun(int ExitCode, string Diagnostics)
     /// <para>
     /// <c>StandardInput</c> and <c>StdinStagingPath</c> are left at <see cref="CliHost"/>'s own
     /// defaults: nothing piped in, staged where a real process would stage it. <b>A suite that
-    /// pipes must supply its own staging path</b> — the default is per-process (FS-10 OPEN-12) and
+    /// pipes must supply its own staging path</b> — the default is per-process (FS-10 OPEN-13) and
     /// one test host runs every class in this assembly, so two classes piping through this host at
     /// once would meet on a <see cref="FileShare.None"/> handle.
     /// <c>CliStdinStdoutFixtureTests</c> is the worked example.

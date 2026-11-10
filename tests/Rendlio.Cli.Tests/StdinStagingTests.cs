@@ -159,7 +159,7 @@ public sealed class StdinStagingTests
     [Fact]
     public void A_leftover_at_the_staging_path_is_truncated_rather_than_appended_to()
     {
-        // The staging name is fixed (FS-10 OPEN-12), so residue from a crashed prior run is a case
+        // The staging name is fixed (FS-10 OPEN-13), so residue from a crashed prior run is a case
         // that will happen. FileMode.Create is what makes the fixed name safe to reuse, and the
         // ceiling here says why it matters rather than merely being tidy: the length the walk
         // compares is this file's, so 5 000 stale bytes under a 100-byte ceiling would refuse a run
