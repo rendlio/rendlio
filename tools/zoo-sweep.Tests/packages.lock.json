@@ -130,6 +130,13 @@
           "xunit.extensibility.core": "[2.9.3]"
         }
       },
+      "rendlio.charts": {
+        "type": "Project",
+        "dependencies": {
+          "Rendlio.Ooxml": "[1.0.0, )",
+          "Rendlio.Report": "[1.0.0, )"
+        }
+      },
       "rendlio.model": {
         "type": "Project"
       },
@@ -150,6 +157,7 @@
       "zoo-sweep": {
         "type": "Project",
         "dependencies": {
+          "Rendlio.Charts": "[1.0.0, )",
           "Rendlio.Ooxml": "[1.0.0, )"
         }
       }

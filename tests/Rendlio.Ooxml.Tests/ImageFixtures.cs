@@ -316,7 +316,7 @@ internal static class ImageFixtures
     /// Bottom row blue, top row red — two rows, so a decoder that ignores the bottom-up order is
     /// visibly wrong rather than merely wrong.
     /// </summary>
-    private static byte[] Bmp()
+    internal static byte[] Bmp()
     {
         const int headerSize = 14 + 40;
         const int rowStride = 8;           // 2 px × 3 B = 6, padded to a 4-byte boundary

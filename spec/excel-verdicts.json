@@ -226,6 +226,30 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/CHT/detect-families/dialect.xlsx",
+      "sha256": "17c643a7addde2252285430d52a328c8e234653468dd06f59c5f7ae46c492752",
+      "verdict": "refuses-by-design",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/CHT/detect-families/README.md §\"dialect.xlsx — §12's chartEx row, without guessing a URI\" — REFUSED BY DESIGN. The one chart part has a cx:chartSpace root in the namespace urn:rendlio-tests:chart-dialect, which no consumer knows: FS-05 §12 decides F-CHT-other from \"the root is not ChartML\" rather than from the chartEx URI, because no in-tree artefact states that URI (FS-05 Open 13). A urn: namespace rather than a plausible http: one so the fixture can never be mistaken for a record of the real thing — and so an Excel that opened it would mean the fixture had stopped being a dialect part. Separate from input.xlsx for the same reason as malformed.xlsx. Probed with the probe verb on the committed bytes.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/CHT/detect-families/input.xlsx",
+      "sha256": "a0d5f08993805c84f42b97d0825eaaa98003b2e675f34d8b8382e2d902031013",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/CHT/detect-families/README.md §\"Desktop Excel verdicts\" — the FS-05 §12 detection package: eight well-formed ChartML parts on one sheet, one per detection row, whose union is the whole F-CHT registry. Nothing in it is meant to be refused. Its first draft WAS refused, and measurably so: CT_*Ser puts c:tx immediately after c:order and c:cat/c:val at the end, and a series that spelled all three in one string put c:tx after c:explosion/c:marker/c:dLbls in three of the eight parts; the same draft gave chart7 an orphan third c:valAx no series was bound to. With the sequence corrected and the orphan replaced by a real area+line combo on two axis pairs, Excel opens it without a repair prompt. Probed with the probe verb on the committed bytes.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/CHT/detect-families/malformed.xlsx",
+      "sha256": "6be04d7c1da4c208fc9b2e7804145e7d034c436cb1da33c593febf254501079f",
+      "verdict": "refuses-by-design",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/CHT/detect-families/README.md §\"malformed.xlsx — §12's W4020 row\" — REFUSED BY DESIGN. The one chart part is a complete c:pieChart followed by a c:barChart element that is never closed, which is the construct FS-05 W4020 is published for (\"Chart XML malformed ({detail}); chart skipped\"). With DisplayAlerts off the repair prompt a human would see becomes a failed Open, and an Excel that opened this file would mean the fixture had stopped being a malformed chart part. It is a separate workbook from input.xlsx for exactly that reason: the eight well-formed parts must not be refused along with it. Probed with the probe verb on the committed bytes.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/IMG/raster-transcode/input.xlsx",
       "sha256": "9af9a87191d800c70a5bd87342182c6f6b9114e3afbb65d490073381d8f86822",
       "verdict": "opens",

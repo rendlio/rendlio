@@ -23,7 +23,7 @@ Purpose: Defines how Rendlio.Charts renders DrawingML charts (ChartML, `c:` name
 
 - A chart is referenced from `xl/drawings/drawingN.xml` via `xdr:graphicFrame/a:graphic/a:graphicData/c:chart/@r:id` → relationship to `xl/charts/chartN.xml` (`c:chartSpace`). Anchor geometry (twoCellAnchor/oneCellAnchor → frame rectangle in points, EMU/12700) is computed by the layout module (FS-03 §14, drawing anchors); Rendlio.Charts receives `frameRect` (pt, page coordinates).
 - Chart style parts (`chartStyleN.xml`, `colorsN.xml`, MS extensions) are ignored at M1S; built-in defaults in §7 approximate the Office 2013+ look (W4018). `chartEx` parts (`cx:` treemap/sunburst/etc.) → W4002, F-CHT-other.
-- Structure consumed: `c:chartSpace/c:chart` → `c:title`, `c:autoTitleDeleted`, `c:plotArea` (one or more chart-type children + `c:catAx`/`c:valAx`/`c:dateAx`), `c:legend`, `c:dispBlanksAs`, `c:spPr`, `c:txPr`.
+- Structure consumed: `c:chartSpace/c:chart` → `c:title`, `c:autoTitleDeleted`, `c:plotArea` (one or more chart-type children + `c:catAx`/`c:valAx`/`c:dateAx`), `c:legend`, `c:dispBlanksAs`, `c:spPr`, `c:txPr`. **At M1 the part is opened for detection only** — element names and six attributes, no cached values, nothing rendered: **§12**, which is what the compat report carries until the families below land.
 - Combo plots: every supported chart-type child of `c:plotArea` renders in document order on the shared axes; unsupported children → W4002. Series whose `c:axId` pair resolves to a second value axis → W4019, not rendered (M4).
 
 ## 2. Series data extraction (cached values only)
@@ -126,6 +126,86 @@ Shared assertions S1–S8 (all families): S1 chart area rect/fill/border; S2 tit
 | area | F1 polygon vertices incl. baseline; F2 gap splits polygons; F3 overpaint order = series order; F4 baseline at zero crossing; F5 forced zero on value axis; F6 category x at slot centres |
 | scatter | F1 x from xVal, y from yVal mapping; F2 no include-zero on either axis; F3 scatterStyle line/marker combinations; F4 smooth styles → straight + W4004; F5 ordinal fallback for string xVal + W4009; F6 point order by idx; F7 marker geometry per §8 |
 
+## 12. Chart detection at M1 (before any family renders)
+
+Everything above is written for **M1S** and none of it runs at M1: no chart is drawn, so a chart's
+frame is left as the sheet beneath it renders. That absence is **reported per construct**, because
+`docs/RUBRIC.md` §8 builds *O(f)* from **tag ids** and requires a `features[]` entry whose `id` is
+the tag — so a single "a chart is present" id would leave every per-family tag failing. §12 is that
+reporting stage. It renders nothing and it is replaced construct by construct as the families land.
+
+**What is read.** For every part reached by a `chart` relationship, one forward-only pass over the
+part's **element names**, plus the six attributes named below. Nothing else: no `c:numCache`, no
+`c:strCache`, no `c:pt`, no `c:f`, no `a:t` text. The part is therefore `streamed` in FS-01 §2.1's
+table rather than `recorded` — the chart part is now opened at M1, which is the one change §12 makes
+to the parse. Only elements in the ChartML namespace (`…/drawingml/2006/chart`) are dispatched on, so
+the DrawingML a chart embeds — `a:ln`, `a:solidFill`, a title's `a:p`/`a:r`/`a:t` — decides nothing.
+No other namespace is named: a part whose **root** is outside ChartML is `F-CHT-other` by that fact
+alone, and the chartEx URI is deliberately not written down here because no in-tree artefact states
+it (**Open 13**).
+
+**One sentence per part.** **W4021** (warn), whose `{name}` is the OPC part name and whose `{types}`
+is the comma-joined local names of the chart-type children the pass recognised — distinct, in
+document order — or `unknown` when it recognises none. A part reached by a `chart` relationship is
+reported even then: something was going to be drawn in that frame and nothing is. A part two graphic frames embed is one chart and is reported once. The
+family-specific codes above — W4002, W4003, W4007, W4013 — are **not** raised here: each says
+something about a *rendering* ("plot omitted", "series not rendered"), and at M1 nothing is rendered
+whatever the grouping, so W4021 is the whole sentence and the `features[]` entries carry which
+constructs were in it.
+
+**Every occurrence is `unsupported`.** FS-01 §7's status policy puts "would change printed output and
+is not rendered" at `unsupported` (exit 2), and there is nothing in a chart with no visual
+contribution, so no chart construct reaches §7's `skipped` band. An id whose milestone is M4 or M6 is
+`unsupported` here for the same reason a M1S one is: the chart it sits in is absent entirely.
+
+**A malformed chart part is W4020, and the chart is skipped.** The pass catches only
+`XmlException`; FS-12's container guards travel unchanged (a DOCTYPE is W8009, a depth breach W8010),
+and FS-01 §1.4's W1005 is not raised for a chart part because FS-05 publishes a code of its own for
+exactly this. The `features[]` entries the part had already produced **stand** — they were in the
+file — and the construct whose reading the break cut off is **not** reported: a `c:barChart` is
+column-clustered because its `c:barDir` and `c:grouping` were *absent*, and a truncation is not
+absence. So a chart part cut short mid-plot yields W4021 naming the element (`{types}` is what the
+file said) and no family id for it, with W4020 at severity `error` saying why. The eight rows §12
+decides at an element's end — the seven a chart-type element yields between them, and
+`F-CHT-data-labels` — are the ones this can reach.
+
+| evidence in the chart part | feature id | source of the reading |
+|---|---|---|
+| `c:barChart` with `c:barDir` `col` or absent, grouping `clustered` or absent | `F-CHT-column-clustered` | §3.1 |
+| `c:barChart` with `c:barDir` `bar`, grouping `clustered` or absent | `F-CHT-bar-clustered` | §3.1's transposed half |
+| `c:lineChart`, grouping `standard` or absent | `F-CHT-line` | §3.2 |
+| `c:pieChart` | `F-CHT-pie` | §3.3 |
+| `c:areaChart`, grouping `standard` or absent | `F-CHT-area` | §3.4 |
+| `c:scatterChart` | `F-CHT-scatter` | §3.5 |
+| `c:grouping` `stacked` or `percentStacked` on a bar, line or area plot | `F-CHT-stacked` | W4003's own row |
+| `c:doughnutChart`, `c:radarChart`, `c:bubbleChart`, `c:stockChart`, `c:surfaceChart`, `c:surface3DChart`, `c:ofPieChart`, `c:bar3DChart`, `c:line3DChart`, `c:pie3DChart`, `c:area3DChart`, **or a root element outside the ChartML namespace** — a `cx:chartSpace` chartEx part, or any later dialect | `F-CHT-other` | §1 and the scope table's last row; **Open 13** for how a chartEx part is reached |
+| `c:valAx` | `F-CHT-axis-value` | §5 |
+| `c:catAx` | `F-CHT-axis-category` | §5 |
+| `c:dateAx` | `F-CHT-date-axis` | §5, W4017 |
+| more than two axis elements in one `c:plotArea` | `F-CHT-secondary-axis` | §1, W4019 — a proxy, **Open 9** |
+| `c:majorGridlines` | `F-CHT-gridlines` | §5 |
+| `c:legend` | `F-CHT-legend` | §9 |
+| `c:title`, at chart or axis level | `F-CHT-title` | §4.2, and the registry row's own title |
+| `c:symbol` whose `@val` is not `none` | `F-CHT-markers` | §8, **Open 10** |
+| `c:numFmt` whose parent is `c:valAx`, `c:catAx` or `c:dateAx` | `F-CHT-axis-numfmt` | §5's axis-number-format paragraph |
+| `c:ser` | `F-CHT-series-colors` | §7 — a series has to be given a colour and §7 is the rule that gives it, **Open 11** |
+| `c:smooth` `@val` `1`, or `c:scatterStyle` `smooth`/`smoothMarker` | `F-CHT-smooth` | §3.2, §3.5, W4004 |
+| `c:manualLayout` whose parent chain is `c:plotArea`/`c:layout` | `F-CHT-manual-layout` | §4.5, W4005 |
+| `c:dLbls` carrying no `c:delete` `@val` `1` | `F-CHT-data-labels` | §4.8's "requests them", W4013 |
+| `c:explosion` `@val` greater than 0 | `F-CHT-pie-explosion` | §3.3, W4007's own row |
+
+The ten M1S rows this table shares with `tests/Rendlio.Harness/CorpusBatch.cs` carry the evidence
+that batch already declares for them (`Tag("F-CHT-pie", "<c:pieChart>")` and its nine neighbours), so
+the mapping is the corpus tagger's, not this section's invention.
+
+**The picture fill of a chart is the chart's, and W4021 is its sentence.** FS-01 §2.1 leaves an
+`image` part reached from a **chart** part to this module, and §7's picture-fill rule (W4015,
+`approximated`) is a rendering rule that does not run at M1: nothing in the chart's frame is painted,
+picture fill included. So the chart's own W4021 and its `features[]` entries are what the report owes
+it, and the media part gets no second entry of its own — one construct, one sentence, the reason
+FS-01 §2.1 gives for keeping the sheet background out of `F-IMG-*`. Whether a chart-sourced picture
+fill deserves a registry id once the families render is **Open 12**.
+
 ## Feature registry entries
 
 | id | title | milestone |
@@ -177,6 +257,7 @@ Shared assertions S1–S8 (all families): S1 chart area rect/fill/border; S2 tit
 | W4018 | info | Chart style part ignored; built-in defaults used | chartStyleN.xml present |
 | W4019 | warn | Series bound to secondary axis not rendered | second valAx pair |
 | W4020 | error | Chart XML malformed ({detail}); chart skipped | parse failure in chart part |
+| W4021 | warn | Chart '{name}' ({types}) not rendered. | §12: a chart part is present at M1, before any family renders |
 
 ## Fixtures
 
@@ -197,6 +278,7 @@ Shared assertions S1–S8 (all families): S1 chart area rect/fill/border; S2 tit
 | CHT/no-cache-detect | series without caches; empty chart | no-data render; W4001; empty default axis |
 | CHT/unsupported-detect | stacked, doughnut, 3-D, chartEx, secondary axis | W4002/W4003/W4019; report statuses |
 | CHT/title-legend-text | rich-run title, axis titles, txPr overrides | fonts/sizes/colours; vertical stack + W4010 |
+| CHT/detect-families | one chart part per §12 row: the six M1S families, a stacked grouping, an M6 family, a chartEx, both axis kinds, a date axis, a secondary pair, gridlines, legend, titles, markers, an axis numFmt, smooth, a manual layout, live and deleted data labels, an explosion — and a malformed part | §12's whole table: one W4021 per part naming its chart-type children, every listed id `unsupported`, W4020 on the malformed part, exit 2 |
 
 ## Traceability
 
@@ -221,3 +303,8 @@ Shared assertions S1–S8 (all families): S1 chart area rect/fill/border; S2 tit
 | 6 | Axis padding fraction (0.05 assumed) and single-value expansion | Fixture matrix vs Excel-rendered axis bounds; calibrate §5 steps 2 and 4 |
 | 7 | Legend metrics (sample sizes, gaps, caps) calibration | Overlay Excel screenshots for r/b positions; tune §9 constants |
 | 8 | dateAx label/tick behaviour when treated as category axis | Date-axis fixture; compare label density vs c:tickLblSkip; refine §5 |
+| 9 | §12 detects a secondary value axis as "more than two axis elements in one c:plotArea". §1's rule is narrower — a *series* whose `c:axId` pair resolves to the second value axis — so a plot that declares four axes and binds every series to the primary pair is over-reported, and a combo of two scatter plots on separate pairs (four `c:valAx`, no `c:catAx`) is the case the axis count catches and an "extra valAx" test would miss | Build a two-axis combo chart and a scatter-on-secondary chart in Excel, save, read the `c:axId`/`c:crossAx` graph out of each; decide whether §12 resolves axIds or keeps the count, and encode it |
+| 10 | §12 keys `F-CHT-markers` on `c:symbol` with `@val` not `none`. §3.2 also gives a marker to `c:marker` with **no** `c:symbol` child (symbol `auto` → circle), and `<c:marker val="1"/>` under `c:lineChart` is a different element — a show-markers flag, not a marker spec. So a legacy chart that shows auto markers through the flag alone is not detected | Save a line chart in Excel with markers on and no explicit symbol; read the written `c:marker`/`c:symbol` shape; extend §12's row to cover the auto arm (and Open 2 settles what `auto` draws) |
+| 11 | §12 reads a `c:ser` as evidence of `F-CHT-series-colors`, on the ground that §7 is what gives a series its colour and nothing paints it at M1. The narrower reading — that the *accent cycle* is only exercised when a series has no explicit `c:spPr` solidFill — would report the id on fewer charts | Decide the id's scope against §7 rather than by fixture: whether "accent cycle + tint/shade variants" is the title of "how a series is coloured" or of "the default when nothing overrides it". Until then §12's reading over-reports rather than staying silent, which is the direction FS-00 §7 prefers |
+| 12 | Whether a chart-sourced picture fill deserves a registry id of its own once the families render. §12 reports it under the chart's own W4021; §7 will render it as a solid (W4015, `approximated`), which is a per-fill claim the chart-level entry cannot make | Pie/bar fixture with `a:blipFill` on a `c:dPt` and on the chart area; decide with §7's gradient/pattern row, which has the same shape and the same absence of an id |
+| 13 | Which relationship type reaches a `chartEx` part, and whether FS-01 §2.1's table needs a row for it. §12 detects a chartEx by its root being outside the ChartML namespace, which only fires when the part was reached by an ordinary `chart` relationship; reached by an MS-namespaced type of its own it is `PartRole.Unknown`, raises FS-01's W1009 and is not opened — an honest sentence, but not `F-CHT-other`. No in-tree artefact states the URI, so it is not written down here | Save a treemap or sunburst from Excel 2016+; read `xl/_rels/*.rels` and `[Content_Types].xml` out of the package; add the relationship type to FS-01 §2.1 with `PartRole.Chart` if that is what it turns out to be, and commit the workbook as `CHT/chartex` |

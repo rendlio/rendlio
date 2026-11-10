@@ -1,3 +1,4 @@
+using Rendlio.Charts;
 using Rendlio.Model;
 using Rendlio.Ooxml;
 using Rendlio.Recalc;
@@ -122,6 +123,12 @@ public static class WorkbookInspection
             // fact about the package, and the report owes it a sentence whether or not the sheets
             // parse.
             MediaParts.Report(graph, report);
+
+            // FS-05 §12, beside the two above and for the same reason. Unlike them it opens a part,
+            // which is why it takes the package and the governor: per-family attribution needs the
+            // chart's element names, and RUBRIC §8 builds O(f) from tag ids, so one "a chart is
+            // present" entry would leave every per-family tag failing.
+            ChartParts.Report(package, graph, governor, report);
 
             WorkbookParts read = WorkbookReader.ReadWithParts(package, graph, governor, report);
             workbookPart = graph.Workbook?.Part?.Name ?? WorkbookPartFallback;

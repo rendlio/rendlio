@@ -23,7 +23,11 @@
         "contentHash": "IwC9yx36lOdXVT2DjgmWHl1qkVspfj8ctd4+li8CNnvqdfaTolXCOh6TLznURcPAvzatx9K/tLOB7zT6T8EA9w=="
       },
       "rendlio.charts": {
-        "type": "Project"
+        "type": "Project",
+        "dependencies": {
+          "Rendlio.Ooxml": "[1.0.0, )",
+          "Rendlio.Report": "[1.0.0, )"
+        }
       },
       "rendlio.engine": {
         "type": "Project",
