@@ -425,8 +425,15 @@ public sealed class ChartPartsTests
         // FS-05's scope table gives stacked a row of its own rather than a variant of the clustered
         // row, so a leak does not merely mislabel — it drops a §12 row from the report.
         //
-        // Two arms, one per field, each with the other absent: a single arm setting both would stay
-        // green with either reset removed, and the whole claim is that each is doing its own work.
+        // Two arms, one per field, each with the other absent — otherwise one leaked field would
+        // mask the other and a single assertion could not say which had leaked.
+        //
+        // Each field is cleared at TWO sites, `Open`'s and `Finish`'s, and they are redundant: with
+        // either one alone the arms below stay green, because a plot that closes normally is
+        // finished before the next one opens. Measured, both ways round — removing both
+        // `_barDirection = null` reds this test and nothing else (76 of 77 still pass), and so does
+        // removing both `_grouping = null`. So the arms are not vacuous and they are the only thing
+        // standing on the behaviour; what they do not do is pin either site on its own.
 
         // `c:barDir` alone. Second plot has neither child: §3.1's "col or absent" row, which is
         // column-clustered. Leak the direction and the second plot is bar-clustered too, and
