@@ -42,26 +42,79 @@
 
 name: apps-ci
 
+# THE TRIGGER LISTS BELOW ARE IN TWO HALVES, and the second half is the one that keeps being
+# forgotten. The lanes' BUILD inputs are obvious — apps/ itself, and the root files a restore reads.
+# Their READ inputs are not: a lane suite deliberately opens files in the ENGINE's tree, so an
+# engine-side merge that moves one reddens a lane. With no row for that file the merge starts no run
+# at all, the red lands on `main` invisibly, and it is then blamed on whichever apps/ commit next
+# drags this workflow in.
+#
+# So every read-input row names the JOB that reads it. A new cross-tree read needs a new row here
+# in the same commit, because the rows name individual files rather than whole directories.
 on:
   push:
     branches: [main]
     paths:
+      # ── Build inputs ────────────────────────────────────────────────────────────────────────
       - 'apps/**'
-      - '.github/workflows/apps-ci.yml'
       - 'Directory.Build.props'
+      # licence-service — LaneFiles reads these pins as the list ADR-009's policy is held against.
       - 'Directory.Packages.props'
       # Both are inputs to the playground-email image build, which restores from the repo root.
       - 'global.json'
       - '.dockerignore'
+      # ── Read inputs: engine-tree files a lane SUITE opens (see the header above) ─────────────
+      # playground — every lane suite walks up to this file to find the repo root.
+      - 'rendlio.sln'
+      # playground — RealLegRosterTests and AzuriteFixtureReportTests read this file.
+      - '.github/workflows/apps-ci.yml'
+      # playground — playground-samples' LaneFiles and converter-worker's WorkerImageTests read
+      # the release-time workflow that runs the sample generator.
+      - '.github/workflows/apps-publish.yml'
+      # playground — playground-samples' LaneDocumentationTests reads the apps/ review routing.
+      - '.github/CODEOWNERS'
+      # playground — CONFORMANCE.md §2's row T8 and the two stub-hook rows name this tree as their
+      # swap-day input (RealLegGaps, Integration/FixtureLedgerTests). No row opens it yet; the row
+      # is here so the leg that will cannot be enabled against an untriggered lane.
+      - 'spec/fixtures/SEC/**'
+      # playground — playground-telemetry reads the registry as the FS-16 §9 id-cardinality bound.
+      - 'spec/features.yaml'
+      # playground — cli-conformance, playground-samples, playground-telemetry and converter-worker
+      # all read the FS-09 report schema verbatim.
+      - 'schemas/compat-report.v1.schema.json'
+      # playground — ConformanceDocumentTests reads the RFC CONFORMANCE.md's OPEN-B cites.
+      - 'docs/rfc/0001-vba-status-fs16-vs-fs09.md'
   pull_request:
     paths:
+      # ── Build inputs ────────────────────────────────────────────────────────────────────────
       - 'apps/**'
-      - '.github/workflows/apps-ci.yml'
       - 'Directory.Build.props'
+      # licence-service — LaneFiles reads these pins as the list ADR-009's policy is held against.
       - 'Directory.Packages.props'
       # Both are inputs to the playground-email image build, which restores from the repo root.
       - 'global.json'
       - '.dockerignore'
+      # ── Read inputs: engine-tree files a lane SUITE opens (see the header above) ─────────────
+      # playground — every lane suite walks up to this file to find the repo root.
+      - 'rendlio.sln'
+      # playground — RealLegRosterTests and AzuriteFixtureReportTests read this file.
+      - '.github/workflows/apps-ci.yml'
+      # playground — playground-samples' LaneFiles and converter-worker's WorkerImageTests read
+      # the release-time workflow that runs the sample generator.
+      - '.github/workflows/apps-publish.yml'
+      # playground — playground-samples' LaneDocumentationTests reads the apps/ review routing.
+      - '.github/CODEOWNERS'
+      # playground — CONFORMANCE.md §2's row T8 and the two stub-hook rows name this tree as their
+      # swap-day input (RealLegGaps, Integration/FixtureLedgerTests). No row opens it yet; the row
+      # is here so the leg that will cannot be enabled against an untriggered lane.
+      - 'spec/fixtures/SEC/**'
+      # playground — playground-telemetry reads the registry as the FS-16 §9 id-cardinality bound.
+      - 'spec/features.yaml'
+      # playground — cli-conformance, playground-samples, playground-telemetry and converter-worker
+      # all read the FS-09 report schema verbatim.
+      - 'schemas/compat-report.v1.schema.json'
+      # playground — ConformanceDocumentTests reads the RFC CONFORMANCE.md's OPEN-B cites.
+      - 'docs/rfc/0001-vba-status-fs16-vs-fs09.md'
 
 # Least privilege, same as build.yml: this workflow only reads the repository.
 permissions:
@@ -336,8 +389,8 @@ jobs:
   # │ leaving only the stub-only roster of RealLegRosterTests behind).                           │
   # │                                                                                            │
   # │ Flip the `paths:` filter at the top in the same commit. This leg exists to catch ENGINE    │
-  # │ drift, and today the workflow only triggers on apps/** — so enabled but unwidened it would │
-  # │ run on every change except the ones it is for. Add `src/**` and `schemas/**`.              │
+  # │ drift, and the lists up there name the engine files the lanes READ, not the engine         │
+  # │ sources this leg BUILDS. Add `src/**`; the report schema is already a row.                 │
   # └───────────────────────────────────────────────────────────────────────────────────────────┘
   #
   # Caveat, stated rather than discovered later: a skipped job's steps never execute, so nothing
