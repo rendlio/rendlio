@@ -9,11 +9,12 @@ namespace Rendlio.Cli.Tests;
 /// <para>
 /// <see cref="CliStdinStdoutFixtureTests"/> holds <c>spec/fixtures/PARSE/cli-stdin-stdout</c>'s rows
 /// and reaches this type through <c>convert</c>, which is the right level for what a user meets. It
-/// is the wrong level for the copy loop, and in two directions. Every one of those rows hands the
-/// staging a <see cref="MemoryStream"/> over 75 fixture bytes, so the loop runs <b>once</b> — one
-/// read, one hash block, one comparison against the ceiling — and the arithmetic that spans
-/// iterations is never asked to be right. And a payload the size a real ceiling admits (FS-12 §5
-/// defaults to 500 MB) cannot go through <c>convert</c> in a unit test at all.
+/// is the wrong level for the copy loop, and in two directions. Its in-process rows hand the staging
+/// a <see cref="MemoryStream"/> over the fixture's 75 bytes and its spawned rows put the same 75
+/// through a real pipe, so in both the loop takes <b>one</b> read that carries anything — one hash
+/// block, one comparison against the ceiling — and the arithmetic that spans iterations is never
+/// asked to be right. And a payload the size a real ceiling admits (FS-12 §5 defaults to 500 MB)
+/// cannot go through <c>convert</c> in a unit test at all.
 /// </para>
 /// <para>
 /// So the rows here are the ones that need many iterations or an unfriendly stream:
