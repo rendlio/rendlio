@@ -9,8 +9,16 @@ namespace Rendlio.Cli.Tests;
 /// that stdout was silent for the invocations it thought to try, while the contract is that stdout is
 /// silent for every invocation that is not writing a document. One <c>Console.WriteLine</c> added to
 /// a future command would corrupt the piped output of <c>cat in.xlsx | rendlio sheets convert - -o -
-/// &gt; out.pdf</c> — a documented FS-10 §2 example — and no test of that command would notice,
-/// because the command would work.
+/// &gt; out.pdf</c> — a documented FS-10 §2 example, and one this build now runs — and no test of
+/// that command would notice, because the command would work.
+/// </para>
+/// <para>
+/// The sweep covers <b>every project under <c>src/</c></b> and not only <c>Rendlio.Cli</c>, because
+/// FS-10 §1's rule is about the process: under <c>-o -</c> the document is on stdout and every
+/// assembly the run loads is in a position to corrupt it. <c>spec/fixtures/PARSE/cli-stdin-stdout</c>
+/// row 9 is where that claim is registered, and its rows 10–12 are why it matters before an emitter
+/// exists — the hazard those pending rows name is exactly a stray write, and this is the half of
+/// them that does not have to wait.
 /// </para>
 /// <para>
 /// The other half is encoding. A published apphost writes redirected stderr in the console's OEM code
@@ -24,8 +32,10 @@ public sealed class StreamDisciplineTests
 {
     /// <summary>
     /// Fragments that reach standard output. <c>Console.Error</c> is the one member of
-    /// <see cref="Console"/> this project may touch, so the list names the rest rather than
-    /// allowlisting.
+    /// <see cref="Console"/> anything under <c>src/</c> may touch, so the list names the rest
+    /// rather than allowlisting. <c>Console.OpenStandardInput</c> is deliberately absent and
+    /// deliberately not a fifth row: FS-10 §2's <c>-</c> has to read the process's own standard
+    /// input, and reading it cannot put a byte on the stream this list protects.
     /// </summary>
     private static readonly string[] StandardOutputFragments =
     [
@@ -37,6 +47,20 @@ public sealed class StreamDisciplineTests
 
     /// <summary>An input the engine refuses: the FS-10 §4 exit-3 row of the ladder fixture.</summary>
     private static string Refused { get; } = Fixture("PARSE", "cli-exitcodes-ladder");
+
+    /// <summary>
+    /// The host these runs use. It differs from <see cref="CliRun.Host"/> in one row: the FS-10 §2
+    /// staging path for a piped input, which is per-process by default (FS-10 OPEN-12) and would
+    /// therefore be shared with every other class in this assembly. xUnit runs the two theories
+    /// below in sequence — they are one collection — so one path of this suite's own is enough, and
+    /// the file deletes itself when the run closes it.
+    /// </summary>
+    private static CliHost Host { get; } = CliRun.Host with
+    {
+        StdinStagingPath = Path.Combine(
+            Path.GetTempPath(),
+            "rendlio-stream-discipline" + StdinStaging.NameSuffix),
+    };
 
     /// <summary>An input the engine accepts, which this build still cannot render.</summary>
     private static string Accepted { get; } = Fixture("PARSE", "workbook-sheets");
@@ -56,10 +80,17 @@ public sealed class StreamDisciplineTests
     /// interim refusal, and — since <c>convert</c> reads its input — each way a conversion can end.
     /// </summary>
     /// <remarks>
-    /// The last three rows are the ones a <see cref="StringWriter"/> can see and a fixture cannot
-    /// cover cheaply: an input the engine refuses, an input it accepts, and an FS-12 §5 override it
-    /// cannot read. Their exit codes are <c>CliExitCodeLadderTests</c>'; what is asserted here is
-    /// that whatever they print is ASCII and is not empty.
+    /// The rows naming a fixture are the ones a <see cref="StringWriter"/> can see and a fixture
+    /// cannot cover cheaply: an input the engine refuses, an input it accepts, and an FS-12 §5
+    /// override it cannot read. Their exit codes are <c>CliExitCodeLadderTests</c>'; what is
+    /// asserted here is that whatever they print is ASCII and is not empty.
+    /// <para>
+    /// The two <c>-o -</c> rows are why this list is worth extending rather than only widening the
+    /// sweep: they are the invocations where a stray character is not merely noise but corruption,
+    /// and one of them reads standard input as well. Neither writes a document in this build, so
+    /// what they add here is the ASCII-and-not-silent claim on the branch that will one day be
+    /// carrying one.
+    /// </para>
     /// </remarks>
     public static TheoryData<string[]> PrintingInvocations { get; } = new()
     {
@@ -74,6 +105,8 @@ public sealed class StreamDisciplineTests
         new[] { "sheets", "convert", "in.xlsx", "-o" },
         new[] { "sheets", "convert", "-o", "out.pdf" },
         new[] { "sheets", "convert", "-", "-o", "out.pdf" },
+        new[] { "sheets", "convert", "-", "-o", "-" },
+        new[] { "sheets", "convert", Refused, "-o", "-" },
         new[] { "sheets", "convert", "in.xlsx", "-o", "out.pdf", "--max-memory", "0" },
         new[] { "sheets", "convert", Refused, "-o", Unwritten },
         new[] { "sheets", "convert", Accepted, "-o", Unwritten },
@@ -83,14 +116,22 @@ public sealed class StreamDisciplineTests
     };
 
     [Fact]
-    public void No_source_in_the_cli_project_writes_to_standard_output()
+    public void No_source_in_any_engine_project_writes_to_standard_output()
     {
-        string project = Path.Combine(CliTestPaths.Root, "src", "Rendlio.Cli");
-
-        // Authored sources only: obj/ holds SDK-generated files whose content is not this repo's.
+        // Every project under src/, and not only Rendlio.Cli. FS-10 §1's rule is about the
+        // *process*: under `-o -` the document is on stdout and every assembly the run loads is in
+        // a position to corrupt it, so a Console.WriteLine added to Rendlio.Ooxml would break a
+        // piped conversion exactly as one added here would. Widened with the front that implemented
+        // the pipe (spec/fixtures/PARSE/cli-stdin-stdout, row 9), which is what made the difference
+        // between the two scopes observable rather than theoretical.
         string[] sources =
         [
-            .. Directory.EnumerateFiles(project, "*.cs", SearchOption.AllDirectories)
+            // Authored sources only: obj/ holds SDK-generated files whose content is not this
+            // repo's, and bin/ holds copies of them.
+            .. Directory.EnumerateFiles(
+                    Path.Combine(CliTestPaths.Root, "src"),
+                    "*.cs",
+                    SearchOption.AllDirectories)
                 .Where(static path => !path.Contains(
                     Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar,
                     StringComparison.Ordinal))
@@ -100,6 +141,17 @@ public sealed class StreamDisciplineTests
         ];
 
         sources.ShouldNotBeEmpty();
+
+        // A guard on the widening itself: the sweep passing over one project would look exactly
+        // like the sweep passing over fifteen, and the count is the only thing that tells them
+        // apart. src/ carries a project per FS-00 §4 module and the analyzer package.
+        Directory.EnumerateDirectories(Path.Combine(CliTestPaths.Root, "src"))
+            .Count(static directory => Path.GetFileName(directory)
+                .StartsWith("Rendlio.", StringComparison.Ordinal))
+            .ShouldBeGreaterThan(
+                1,
+                "the sweep is meant to cover the whole process image, not just Rendlio.Cli.");
+
         foreach (string source in sources)
         {
             string text = File.ReadAllText(source);
@@ -127,7 +179,7 @@ public sealed class StreamDisciplineTests
     [MemberData(nameof(PrintingInvocations))]
     public void Everything_the_build_prints_is_ascii(string[] args)
     {
-        var run = CliRun.Of(args);
+        var run = CliRun.With(Host, args);
 
         const char LastAscii = (char)0x7F;
         char[] outside = [.. run.Diagnostics.Where(static character => character > LastAscii).Distinct()];
@@ -144,7 +196,7 @@ public sealed class StreamDisciplineTests
     {
         // FS-10 §4: exit 3's message "says exactly what and the remedy", so an invocation that exits
         // non-zero in silence fails the contract even though the code is right.
-        var run = CliRun.Of(args);
+        var run = CliRun.With(Host, args);
 
         run.Diagnostics.ShouldNotBeNullOrWhiteSpace(string.Join(' ', args));
     }

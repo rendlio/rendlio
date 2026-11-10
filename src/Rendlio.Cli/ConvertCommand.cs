@@ -24,21 +24,33 @@ internal sealed record ConvertOutcome(int ExitCode, CompatibilityReport? Report)
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>What this build does.</b> It resolves the run's FS-12 §5 limits, establishes the input's
-/// FS-09 §2 identity, and runs the FS-12 §10 output protocol over an <b>input-acceptance</b> body:
-/// the guarded container walk (FS-12 §3.1) and the workbook part (FS-01 §4.1). That is enough to
-/// answer two rows of the FS-10 §4 exit-code table for real — <b>exit 3</b> when the input is not
-/// a workbook this engine accepts, and <b>exit 4</b> when a resource limit trips — and the code it
-/// returns is the report's own <see cref="ConversionResult.ExitCode"/> rather than a literal typed
-/// here.
+/// <b>What this build does.</b> It resolves the run's FS-12 §5 limits, stages a piped input,
+/// establishes the input's FS-09 §2 identity, and runs the FS-12 §10 output protocol over an
+/// <b>input-acceptance</b> body: the guarded container walk (FS-12 §3.1) and the workbook part
+/// (FS-01 §4.1). That is enough to answer two rows of the FS-10 §4 exit-code table for real —
+/// <b>exit 3</b> when the input is not a workbook this engine accepts, and <b>exit 4</b> when a
+/// resource limit trips — and the code it returns is the report's own
+/// <see cref="ConversionResult.ExitCode"/> rather than a literal typed here.
+/// </para>
+/// <para>
+/// <b>FS-10 §2's <c>-</c>, on both sides.</b> As the input it is served in full:
+/// <see cref="StdinStaging"/> buffers the pipe into the guarded temp file §2 calls for, under this
+/// run's <c>RENDLIO_MAX_FILE_SIZE</c>, and the container walk reads the staged stream. The FS-09
+/// §2 identity of such a run carries no <c>fileName</c> — §2's one deliberate omission — and the
+/// staging file is deleted however the run ends. As the output it is admitted and validated and
+/// nothing is written to it, for the reason the paragraph below gives: FS-12 §10.5's
+/// <c>PartialOutputScope.WriteBuffered</c> is the primitive that will carry the document, and this
+/// build has no document. What FS-10 §1 asks of it meanwhile — that stdout stay byte-silent — is a
+/// property of the whole process rather than of this file, and <c>StreamDisciplineTests</c> holds
+/// it over every project under <c>src/</c>.
 /// </para>
 /// <para>
 /// <b>What it does not do, and why it still refuses.</b> The FS-00 §3 stages after the workbook
 /// model do not exist in this tree: <c>Rendlio.Layout</c> publishes <c>ILayoutEngine</c> with no
-/// implementation, and <c>Rendlio.Render.Pdf</c> holds no code at all. So an input this engine
-/// accepts still produces no document, and the invocation is refused with FS-10 §2's own wording
-/// for a surface a build does not carry — the <c>--recalculate strict-v1</c> row's "not available
-/// in this build", exit 3. <b>No report is emitted on that branch</b>, deliberately: FS-10 §4's
+/// implementation, and <c>Rendlio.Render.Pdf</c> publishes FS-07 §1's <c>IPdfEmitter</c> with no
+/// implementation of the seam. So an input this engine accepts still produces no document, and the
+/// invocation is refused with FS-10 §2's own wording for a surface a build does not carry — the
+/// <c>--recalculate strict-v1</c> row's "not available in this build", exit 3. <b>No report is emitted on that branch</b>, deliberately: FS-10 §4's
 /// scripting contract is that exit ≤ 2 means the document exists, and a report claiming
 /// <c>success</c> for a run that wrote nothing would be the one lie the whole report exists to
 /// prevent. A refusal is not a conversion, so there is nothing for it to disagree with.
@@ -137,19 +149,7 @@ internal static class ConvertCommand
         }
 
         string input = commandLine.Arguments[0];
-
-        if (string.Equals(input, CliGrammar.StreamToken, StringComparison.Ordinal))
-        {
-            // FS-10 §2 buffers stdin to a guarded temp file under the FS-12 limits. That buffering
-            // is F-PARSE-cli-stdin-stdout's own work and is not written here; refusing is what
-            // keeps this build from reporting on a stream it never opened.
-            return Refused(NotInThisBuild(
-                diagnostics,
-                $"reading the input from '{CliGrammar.StreamToken}' (standard input)",
-                "Piping a workbook in is the stdin half of the convert grammar; it arrives with "
-                + "the streaming command.",
-                reportPath));
-        }
+        bool piped = string.Equals(input, CliGrammar.StreamToken, StringComparison.Ordinal);
 
         // FS-10 §2's two diagnostic destinations, before anything ambient is read and long before
         // the input is opened. Both are checked here rather than discovered at the end of the run
@@ -185,100 +185,156 @@ internal static class ConvertCommand
             return Refused(Refuse(diagnostics, exception.Message, Remedy.Override));
         }
 
-        InputInfo identity;
+        // FS-12 §10.3's top-level `finally`, for the one file the output protocol does not own: the
+        // guarded temp file FS-10 §2 stages a piped input into. It has to outlive the run — the
+        // container walk seeks over it (FS-12 §3.1 step 6) — and it has to be gone however the run
+        // ends, including the exit-4 breach that is the reason it is capped at all.
+        StdinStaging? staging = null;
         try
         {
-            identity = Identify(input);
-        }
-        catch (Exception exception)
-            when (exception is IOException or UnauthorizedAccessException
-                or ArgumentException or NotSupportedException)
-        {
-            // Not the engine's refusal and not one of FS-09 §4's terminal conditions: the run
-            // never began, because there was nothing to hand it. FS-10 §4 puts it on the same row
-            // as a usage error, which is where the message and the exit code come from.
-            return Refused(Refuse(diagnostics, $"cannot read '{input}': {exception.Message}", Remedy.Path));
-        }
-
-        // Filled by the body below, and read after it: FS-10 §2's `--sheets` filter matches the
-        // workbook's sheet names, and this is the only way out of a pipeline delegate whose shape
-        // the engine fixes.
-        List<string> sheetNames = [];
-
-        ConversionOutcome outcome;
-        try
-        {
-            outcome = ConversionEngine.ConvertFromConsole(
-                new ConversionRequest
-                {
-                    Input = identity,
-                    Options = options,
-                    Limits = limits,
-                },
-                (context, _) => AcceptInput(input, context, sheetNames, license),
-                report => Publish(diagnostics, reportPath, report));
-        }
-        catch (Exception failure) when (ReportDestination.IsWriteFailure(failure))
-        {
-            // The run itself finished; what failed is the destination the user named for its
-            // report. FS-10 §4 puts that on the invalid-usage row rather than the engine's — and
-            // the verdict went with the report, so saying so is the honest outcome.
-            diagnostics.WriteLine(
-                $"{CliGrammar.Binary}: the report could not be written to '{reportPath}': "
-                + failure.Message);
-            diagnostics.WriteLine("  " + Remedy.Destination);
-            return Refused(ReportStatus.InvalidInput.ToExitCode());
-        }
-
-        if (outcome.Failure is null)
-        {
-            // FS-10 §2's "unknown name → exit 3", now that there is a workbook for a name to be
-            // unknown to. Ahead of the build's own refusal, because what is wrong is a value the
-            // user typed, and "this build cannot convert" is not what is wrong with it.
-            if (ConvertOptionsReader.ForWorkbook(options, sheetNames) is UsageError unknownSheet)
+            InputInfo identity;
+            try
             {
-                return Refused(Refuse(diagnostics, unknownSheet.Message, Remedy.Sheet));
+                // Ordered after the limits above, and it must be: FS-10 §2 stages the piped bytes
+                // "under the FS-12 limits", so the ceiling the buffering respects is this run's
+                // resolved RENDLIO_MAX_FILE_SIZE rather than the registry's default.
+                if (piped)
+                {
+                    staging = StdinStaging.Capture(
+                        host.StandardInput(),
+                        host.StdinStagingPath,
+                        limits.MaxFileSizeBytes);
+                    identity = staging.Identity;
+                }
+                else
+                {
+                    identity = Identify(input);
+                }
+            }
+            catch (Exception exception)
+                when (exception is IOException or UnauthorizedAccessException
+                    or ArgumentException or NotSupportedException)
+            {
+                // Not the engine's refusal and not one of FS-09 §4's terminal conditions: the run
+                // never began, because there was nothing to hand it. FS-10 §4 puts it on the same
+                // row as a usage error, which is where the message and the exit code come from. The
+                // two halves differ only in what a user can do about it, so they differ only in the
+                // remedy — a piped run's failure is never about the path they typed.
+                return Refused(piped
+                    ? Refuse(
+                        diagnostics,
+                        $"the piped input could not be staged at '{host.StdinStagingPath}': "
+                        + exception.Message,
+                        Remedy.Staging)
+                    : Refuse(diagnostics, $"cannot read '{input}': {exception.Message}", Remedy.Path));
             }
 
-            // The input is one this engine accepts, and there is still no renderer behind it.
-            return Refused(NotInThisBuild(
-                diagnostics,
-                $"'{CliGrammar.ProductSegment} {CliGrammar.Convert}'",
-                "The workbook was read and accepted; this build carries no layout stage and no "
-                + "output stage, so no document was written.",
-                reportPath));
-        }
+            // Filled by the body below, and read after it: FS-10 §2's `--sheets` filter matches the
+            // workbook's sheet names, and this is the only way out of a pipeline delegate whose
+            // shape the engine fixes.
+            List<string> sheetNames = [];
 
-        Describe(diagnostics, outcome);
+            // One conversion body, two ways in. A path is opened by name so FS-12 §3.1 step 1's
+            // size check costs one stat call on an input far over the ceiling; a piped run is
+            // already staged, and it is handed as the open stream rather than re-opened by path so
+            // that exactly one handle exists on it — see StdinStaging, which is what lets the file
+            // delete itself.
+            Func<ResourceGovernor, GuardedPackage> open = staging is null
+                ? governor => GuardedPackage.Open(input, governor)
+                : governor => GuardedPackage.Open(staging.Bytes, governor);
 
-        // FS-10 §6's block closes "every convert", and this is the one branch of this method that
-        // reaches its end with a report to summarise: the three above refuse before a run, or
-        // suppress the report of a run whose verdict would claim a document this build never wrote
-        // (see Publish). A refusal has nothing to summarise — FS-09 §1 gives a report to
-        // conversions — so §6's block belongs here rather than beside each `return`.
-        //
-        // After Describe and not instead of it. The two say different things: §4 requires the
-        // message that names the terminal condition and its remedy, and §6 requires the one-screen
-        // summary of what the report holds. The overlap is one line for a run that ended on a
-        // warning, and dropping either would drop a stated requirement.
-        CliDiagnostics.Summarize(
-            diagnostics,
-            outcome.Report,
-            new SummaryContext
+            ConversionOutcome outcome;
+            try
             {
-                OutputPath = commandLine.ValueOf(CliGrammar.OutputOption),
-                ReportPath = ReportDestination.Names(reportPath),
-                Verbosity = CliVerbosity.From(commandLine, host),
-                Glyphs = host.Glyphs,
-            });
+                outcome = ConversionEngine.ConvertFromConsole(
+                    new ConversionRequest
+                    {
+                        Input = identity,
+                        Options = options,
+                        Limits = limits,
+                    },
+                    (context, _) => AcceptInput(open, context, sheetNames, license),
+                    report => Publish(diagnostics, reportPath, report));
+            }
+            catch (Exception failure) when (ReportDestination.IsWriteFailure(failure))
+            {
+                // The run itself finished; what failed is the destination the user named for its
+                // report. FS-10 §4 puts that on the invalid-usage row rather than the engine's —
+                // and the verdict went with the report, so saying so is the honest outcome.
+                diagnostics.WriteLine(
+                    $"{CliGrammar.Binary}: the report could not be written to '{reportPath}': "
+                    + failure.Message);
+                diagnostics.WriteLine("  " + Remedy.Destination);
+                return Refused(ReportStatus.InvalidInput.ToExitCode());
+            }
 
-        return new ConvertOutcome(outcome.ExitCode, outcome.Report);
+            if (outcome.Failure is null)
+            {
+                // FS-10 §2's "unknown name → exit 3", now that there is a workbook for a name to be
+                // unknown to. Ahead of the build's own refusal, because what is wrong is a value
+                // the user typed, and "this build cannot convert" is not what is wrong with it.
+                if (ConvertOptionsReader.ForWorkbook(options, sheetNames) is UsageError unknownSheet)
+                {
+                    return Refused(Refuse(diagnostics, unknownSheet.Message, Remedy.Sheet));
+                }
+
+                // The input is one this engine accepts, and there is still no renderer behind it.
+                return Refused(NotInThisBuild(
+                    diagnostics,
+                    $"'{CliGrammar.ProductSegment} {CliGrammar.Convert}'",
+                    "The workbook was read and accepted; this build carries no layout stage and no "
+                    + "output stage, so no document was written.",
+                    reportPath));
+            }
+
+            Describe(diagnostics, outcome);
+
+            // FS-10 §6's block closes "every convert", and this is the one branch of this method
+            // that reaches its end with a report to summarise: the three above refuse before a run,
+            // or suppress the report of a run whose verdict would claim a document this build never
+            // wrote (see Publish). A refusal has nothing to summarise — FS-09 §1 gives a report to
+            // conversions — so §6's block belongs here rather than beside each `return`.
+            //
+            // After Describe and not instead of it. The two say different things: §4 requires the
+            // message that names the terminal condition and its remedy, and §6 requires the
+            // one-screen summary of what the report holds. The overlap is one line for a run that
+            // ended on a warning, and dropping either would drop a stated requirement.
+            //
+            // Inside the staging `try` and not after it: the `finally` below owns the one file the
+            // output protocol does not, and a summary written outside it would be a summary printed
+            // after the staged input had already been released.
+            CliDiagnostics.Summarize(
+                diagnostics,
+                outcome.Report,
+                new SummaryContext
+                {
+                    OutputPath = commandLine.ValueOf(CliGrammar.OutputOption),
+                    ReportPath = ReportDestination.Names(reportPath),
+                    Verbosity = CliVerbosity.From(commandLine, host),
+                    Glyphs = host.Glyphs,
+                });
+
+            return new ConvertOutcome(outcome.ExitCode, outcome.Report);
+        }
+        finally
+        {
+            staging?.Dispose();
+        }
     }
 
     /// <summary>
     /// The input-acceptance body: the guarded container walk and the workbook part, between the
     /// stage checkpoints FS-12 §6 item 1 requires.
     /// </summary>
+    /// <param name="open">
+    /// Opens the container under the run's governor — by path for a file input, over the staged
+    /// stream for FS-10 §2's <c>-</c>. A delegate rather than two overloads of this body, because
+    /// what differs between a file and a pipe is one line and the FS-12 §5 size check has to stay
+    /// <c>GuardedPackage</c>'s either way.
+    /// </param>
+    /// <param name="context">Everything the stages share.</param>
+    /// <param name="sheetNames">Receives the workbook's sheet names, for FS-10 §2's <c>--sheets</c>.</param>
+    /// <param name="license">What FS-15 §5 concluded for this run, recorded into the report first.</param>
     /// <remarks>
     /// <para>
     /// Deliberately <b>not</b> called a pipeline and deliberately not the whole of FS-00 §3's PARSE
@@ -295,7 +351,7 @@ internal static class ConvertCommand
     /// </para>
     /// </remarks>
     private static ReportEnvelope AcceptInput(
-        string path,
+        Func<ResourceGovernor, GuardedPackage> open,
         ConversionContext context,
         List<string> sheetNames,
         LicenseOutcome license)
@@ -310,7 +366,7 @@ internal static class ConvertCommand
 
         context.Governor.RunStage(PipelineStage.Parse, () =>
         {
-            using var package = GuardedPackage.Open(path, context.Governor);
+            using GuardedPackage package = open(context.Governor);
             var graph = OpcPartGraph.Build(package, context.Governor, context.Report);
             WorkbookModel workbook = WorkbookReader.Read(package, graph, context.Governor, context.Report);
 
@@ -375,7 +431,10 @@ internal static class ConvertCommand
     /// The hash is taken before the run because the envelope carries it into a report that FS-12
     /// §10.4 produces however the run ends, including for an input the FS-12 §3.1 step 1 size
     /// ceiling refuses. Streamed rather than buffered: the ceiling is enforced inside the run, so
-    /// this read must stay bounded in memory for an input above it.
+    /// this read must stay bounded in memory for an input above it. The piped half of the same
+    /// block is <see cref="StdinStaging.Identity"/>, which hashes while it buffers and reaches the
+    /// same value for the same bytes — the FS-10 Fixtures table's <c>CLI/stdin-stdout</c> row
+    /// compares the two.
     /// </remarks>
     private static InputInfo Identify(string path)
     {
@@ -524,6 +583,20 @@ internal static class ConvertCommand
         /// <summary>Exit 3, the input could not be read at all.</summary>
         internal const string Path =
             "Check the path, and that the file exists and is readable, then run the command again.";
+
+        /// <summary>
+        /// Exit 3, FS-10 §2's piped input could not be written to its guarded temp file.
+        /// </summary>
+        /// <remarks>
+        /// Separate from <see cref="Path"/> although both are "the input never arrived": there is
+        /// no path for the user to check — they typed <c>-</c> — so that instruction would send
+        /// them looking at the wrong thing. What they can change is where the staging file goes,
+        /// and on every platform this build targets that is <c>TMPDIR</c> or <c>TEMP</c>.
+        /// </remarks>
+        internal const string Staging =
+            "Standard input is buffered to a temporary file before it is read. Check that the "
+            + "temporary directory exists and is writable (TMPDIR, or TEMP on Windows), or convert "
+            + "from a path instead of a pipe. No document was written.";
 
         /// <summary>
         /// Exit 3, <c>--sheets</c> named a sheet the workbook has not got (FS-10 §2).

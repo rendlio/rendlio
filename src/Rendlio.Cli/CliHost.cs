@@ -1,3 +1,4 @@
+using System.Globalization;
 using Rendlio.Licensing;
 using Rendlio.Ooxml;
 
@@ -5,12 +6,13 @@ namespace Rendlio.Cli;
 
 /// <summary>
 /// Everything this binary reads from outside its own arguments: the FS-12 §16 sandbox policy,
-/// today's date, the environment, and FS-15 §4's licence-discovery inputs.
+/// today's date, the environment, FS-15 §4's licence-discovery inputs, and — for FS-10 §2's
+/// <c>-</c> input — standard input and where its bytes are staged.
 /// </summary>
 /// <remarks>
 /// <para>
-/// FS-00 §3 R4 keeps ambient state out of the engine, so every read of it is the host's. Naming the
-/// three as one value rather than passing them one by one does two things: it is what a later
+/// FS-00 §3 R4 keeps ambient state out of the engine, so every read of it is the host's. Naming them
+/// as one value rather than passing them one by one does two things: it is what a later
 /// command (<c>convert</c>) will need whole, and it puts the environment behind a
 /// function a test can supply — a test that set <c>RENDLIO_TIMEOUT</c> in the process would be
 /// setting it for every other test in the assembly, and for whichever of them the runner happened to
@@ -82,6 +84,53 @@ public sealed record CliHost(
     public SummaryGlyphs Glyphs { get; init; } = SummaryGlyphs.Ascii;
 
     /// <summary>
+    /// Opens the process's standard input — FS-10 §2's <c>&lt;input&gt; = -</c>. Nothing else in
+    /// this binary reads it, and a run that names a path never calls it.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A byte stream and not <c>Console.In</c>: a workbook is bytes, and a <see cref="TextReader"/>
+    /// would decode them in the console's code page and hand back characters. <see cref="Stream"/>
+    /// also means no newline translation, which on Windows would rewrite every <c>0x0A</c> inside a
+    /// deflate stream.
+    /// </para>
+    /// <para>
+    /// An <c>init</c> property with a default rather than a fourth positional parameter, so a row
+    /// can be added without breaking a caller — <c>ConversionRequest</c>'s rule (FS-14 §7 rule 3).
+    /// The default is <see cref="Stream.Null"/>, which is what "nothing was piped in" is: zero
+    /// bytes, staged, and refused by FS-01 §1.1's sniff like any other non-workbook.
+    /// </para>
+    /// </remarks>
+    public Func<Stream> StandardInput { get; init; } = static () => Stream.Null;
+
+    /// <summary>
+    /// Where FS-10 §2's piped bytes are staged: an absolute path, fixed for the life of the process
+    /// (FS-10 <b>OPEN-12</b>).
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A value on the host and not a name <see cref="StdinStaging"/> composes for itself, for the
+    /// reason <see cref="Today"/> is one: resolving it needs the temp directory and the process id,
+    /// both ambient, and FS-00 §3 R4 puts every ambient read at this boundary. It also lets a test
+    /// name its own directory, which is the only way "the staging file is gone afterwards" can be
+    /// asserted without racing whatever else is in <c>TEMP</c>.
+    /// </para>
+    /// <para>
+    /// <b>Why the process id is in the name.</b> Neither FS-10 §2 nor FS-12 §10 states a naming rule
+    /// for this file — §10.1's <c>.rendlio-partial</c> is the output protocol's — so FS-10
+    /// <b>OPEN-12</b> carries the question and this is its documented fallback. A wholly fixed name
+    /// would be silently wrong: two <c>rendlio</c> processes piped in parallel by one build script
+    /// would interleave their inputs into one file. Per-process is the right granularity and not
+    /// merely a safe one, because a process has exactly one standard input — two concurrent piped
+    /// conversions inside a single process are reading the same stream and are already incoherent.
+    /// The id is ambient but neither a clock nor a random source, so RENDLIO002 is untouched and the
+    /// name stays predictable enough to clean up after a crash, which is FS-12 §10.1's own reason
+    /// for a fixed suffix.
+    /// </para>
+    /// </remarks>
+    public string StdinStagingPath { get; init; } = DefaultStdinStagingPath();
+
+    /// <summary>
     /// The values this process actually has.
     /// </summary>
     /// <returns>The host context for a real run.</returns>
@@ -107,6 +156,7 @@ public sealed record CliHost(
     {
         License = LicenseProbe.FromProcess(),
         Glyphs = ConsoleGlyphs(),
+        StandardInput = Console.OpenStandardInput,
     };
 
     /// <summary>
@@ -148,6 +198,22 @@ public sealed record CliHost(
             return SummaryGlyphs.Ascii;
         }
     }
+
+    /// <summary>
+    /// The staging path a real process uses: <c>rendlio-stdin-&lt;pid&gt;.rendlio-input</c> in the
+    /// OS temp directory.
+    /// </summary>
+    /// <returns>The absolute path.</returns>
+    /// <remarks>
+    /// Kept short deliberately. A CI agent's temp directory can already be most of a Windows
+    /// <c>MAX_PATH</c>, and a staging file that cannot be created is a piped conversion that cannot
+    /// run at all.
+    /// </remarks>
+    public static string DefaultStdinStagingPath() => System.IO.Path.Combine(
+        System.IO.Path.GetTempPath(),
+        StdinStaging.NamePrefix
+            + System.Environment.ProcessId.ToString(CultureInfo.InvariantCulture)
+            + StdinStaging.NameSuffix);
 
     /// <summary>
     /// The FS-12 §5 limits registry for this run, after the environment.

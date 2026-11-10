@@ -75,6 +75,13 @@ internal static class CliBinary
     /// <param name="workingDirectory">
     /// The child's working directory, or <see langword="null"/> for the repo root.
     /// </param>
+    /// <param name="standardInput">
+    /// Bytes to pipe into the child, or <see langword="null"/> to leave standard input inherited.
+    /// This is the only way to exercise FS-10 §2's <c>&lt;input&gt; = -</c> as a user meets it —
+    /// <c>cat in.xlsx | rendlio sheets convert - -o -</c> — because an in-process run can hand the
+    /// host a <see cref="MemoryStream"/> but cannot show that the real
+    /// <c>Console.OpenStandardInput</c> is wired to it.
+    /// </param>
     /// <param name="inherited">
     /// Variables to place in the child's environment <em>before</em> the <c>RENDLIO_*</c> scrub, as
     /// if the shell that started this test host had exported them. Only
@@ -87,6 +94,7 @@ internal static class CliBinary
         IReadOnlyList<string> args,
         IReadOnlyDictionary<string, string?>? environment = null,
         string? workingDirectory = null,
+        byte[]? standardInput = null,
         IReadOnlyDictionary<string, string>? inherited = null)
     {
         string binary = Binary();
@@ -95,6 +103,7 @@ internal static class CliBinary
             WorkingDirectory = workingDirectory ?? CliTestPaths.Root,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
+            RedirectStandardInput = standardInput is not null,
             UseShellExecute = false,
         };
 
@@ -141,7 +150,7 @@ internal static class CliBinary
             }
         }
 
-        return Drain(binary, args, Start(binary, startInfo));
+        return Drain(binary, args, Start(binary, startInfo), standardInput);
     }
 
     /// <summary>
@@ -176,12 +185,37 @@ internal static class CliBinary
         }
     }
 
-    private static BinaryRun Drain(string binary, IReadOnlyList<string> args, Process started)
+    private static BinaryRun Drain(
+        string binary,
+        IReadOnlyList<string> args,
+        Process started,
+        byte[]? toWrite)
     {
         using (started)
         {
             using var standardOutput = new MemoryStream();
             using var standardError = new MemoryStream();
+
+            // The write goes on its own task for the same reason the two reads do: a child that
+            // fills its stdout pipe while this thread is still pushing bytes into its stdin never
+            // drains either, and both sides block forever. Closing the pipe afterwards is what a
+            // real `cat in.xlsx |` does at end of file, and it is what tells the buffering loop in
+            // StdinStaging to stop reading.
+            Task writeDrain = toWrite is null ? Task.CompletedTask : Task.Run(async () =>
+            {
+                await using Stream pipe = started.StandardInput.BaseStream;
+                try
+                {
+                    await pipe.WriteAsync(toWrite).ConfigureAwait(false);
+                }
+                catch (IOException)
+                {
+                    // The child stopped reading and closed its end. That is a documented outcome
+                    // and not a failure: FS-12 §5's file-size ceiling is what makes the CLI stop
+                    // buffering one byte past the limit, so the oversize row of every piped fixture
+                    // reaches this by design. Anything that is not a broken pipe still propagates.
+                }
+            });
 
             // Both pipes go to a reader BEFORE the wait, and the wait is bounded. Draining them in
             // turn — one to the end, then the other, then an unbounded WaitForExit() — is the
@@ -207,6 +241,7 @@ internal static class CliBinary
 
             outDrain.GetAwaiter().GetResult();
             errDrain.GetAwaiter().GetResult();
+            writeDrain.GetAwaiter().GetResult();
 
             return new BinaryRun(started.ExitCode, standardOutput.ToArray(), standardError.ToArray());
         }

@@ -1,0 +1,559 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using Rendlio.Engine;
+using Rendlio.Ooxml;
+using Rendlio.Report;
+
+namespace Rendlio.Cli.Tests;
+
+/// <summary>
+/// <c>spec/fixtures/PARSE/cli-stdin-stdout</c> — FS-10 §2's <c>-</c> on both sides of a conversion.
+/// </summary>
+/// <remarks>
+/// <para>
+/// The fixture's README carries the row table and says which rows this tree can serve. The input
+/// side is live end to end: the bytes are staged into the FS-10 §2 guarded temp file under the
+/// FS-12 §5 ceiling, walked from there, and identified for FS-09 §2 with no <c>fileName</c> — the
+/// one case §2 omits it by design. The output side is live as far as admitting <c>-o -</c> for a
+/// single-document format and keeping stdout byte-silent, because this tree writes no document to
+/// put on it: rows 10–12 are marked <b>pending</b> there and
+/// <see cref="The_pending_rows_are_exactly_the_ones_this_build_cannot_write"/> holds that claim
+/// against the tree.
+/// </para>
+/// <para>
+/// <b>Two ways of running, and the split is not a preference.</b> A row about a report object or a
+/// source tree runs in process. A row about what the operating system saw — bytes on a stream, the
+/// exit code, a real pipe reaching the real <c>Console.OpenStandardInput</c> — spawns the built
+/// binary, because an in-process host handing itself a <see cref="MemoryStream"/> would pass with
+/// the wiring cut.
+/// </para>
+/// <para>
+/// <b>Every in-process row stages into a directory of its own.</b> The real
+/// <see cref="CliHost.StdinStagingPath"/> is per-process (FS-10 OPEN-12), and one test host runs
+/// this class beside every other in the assembly: two piped runs sharing that path would meet on a
+/// <see cref="FileShare.None"/> handle and one of them would report a staging failure instead of
+/// what it was measuring. <see cref="Staging"/> is the scratch directory that avoids it, and it is
+/// also what makes "the staging file is gone afterwards" a statement about an empty directory
+/// rather than about a name somebody remembered to check.
+/// </para>
+/// </remarks>
+public sealed class CliStdinStdoutFixtureTests
+{
+    /// <summary>The fixture, as FS-00 §7 spells a fixture id.</summary>
+    private const string Fixture = "PARSE/cli-stdin-stdout";
+
+    /// <summary>The fixture whose bytes these are, and whose ledger row carries the probe.</summary>
+    private const string Source = "PARSE/cli-exitcodes-ladder";
+
+    /// <summary>FS-10 §4 row 3 — invalid input. No output.</summary>
+    private const int InvalidInput = 3;
+
+    /// <summary>FS-10 §4 row 4 — resource limit. Partial outputs deleted.</summary>
+    private const int ResourceLimit = 4;
+
+    /// <summary>
+    /// An <c>RENDLIO_MAX_FILE_SIZE</c> far below the fixture's 75 bytes, so the ceiling is crossed
+    /// while the bytes are still buffering rather than after they are all on disk. Load-independent
+    /// for the reason the ladder's memory cap is: the margin is a factor, not a race.
+    /// </summary>
+    private const long SmallCeiling = 10;
+
+    /// <summary>The last character of ASCII (<c>docs/DEVELOPMENT.md</c> §6 row 5).</summary>
+    private const byte LastAscii = 0x7F;
+
+    [Fact]
+    public void The_input_is_the_byte_for_byte_copy_its_ledger_row_says_it_is()
+    {
+        // Row 0 of the ledger's bargain: only a probe run against desktop Excel can write an
+        // observed verdict (spec/fixtures/README.md §4), so this fixture reuses bytes that already
+        // have one. One sha256 stands for two paths in spec/excel-verdicts.json, and the day either
+        // file is regenerated the ledger's hash stops describing one of them — this is the named
+        // test that says so, rather than XLV032 on a file nobody touched.
+        Convert.ToHexStringLower(SHA256.HashData(Bytes)).ShouldBe(
+            Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(CliTestPaths.FixtureInput(Source)))),
+            $"'{Fixture}/input.xlsx' and '{Source}/input.xlsx' are one file under two names, and "
+            + "spec/excel-verdicts.json gives them one hash. One of the two has been regenerated.");
+    }
+
+    [Fact]
+    public void Standard_input_is_read_staged_and_walked_to_a_verdict()
+    {
+        // Row 1. `-` is no longer refused as a surface this build does not carry: the bytes are
+        // staged and the run reaches the engine's own verdict on them, which for these bytes is
+        // FS-01 §1.1's sniff — W1001, exit 3. What this row pins is that the refusal is the
+        // *engine's* and not the CLI's: a build that still refused the stream would also exit 3.
+        using var staging = new Staging();
+        (ConvertOutcome outcome, string diagnostics) = Invoke(staging.Host(Bytes), "-", "-o", "-");
+
+        outcome.ExitCode.ShouldBe(InvalidInput, diagnostics);
+        diagnostics.ShouldContain(
+            ParseWarnings.NotAZipArchive,
+            Case.Sensitive,
+            "the piped bytes reached FS-01 §1.1's file-identity sniff, so the refusal names W1001. "
+            + "A refusal of the stream itself would exit 3 too and say nothing about the content.");
+
+        diagnostics.ShouldNotContain(
+            "not available in this build",
+            Case.Sensitive,
+            "FS-10 §2's stdin half is implemented; the interim refusal it replaced must be gone.");
+    }
+
+    [Fact]
+    public void The_staged_bytes_hash_to_the_same_identity_as_the_same_bytes_from_a_path()
+    {
+        // Row 2, and the first operand of FS-07 §8.2's document ID. If a piped run and a file run
+        // of one workbook disagreed here, the FS-10 Fixtures table's byte-identity row could never
+        // pass whatever the emitter did.
+        using var staging = new Staging();
+        CompatibilityReport piped = Reported(staging.Host(Bytes), "-");
+        CompatibilityReport file = Reported(CliRun.Host, CliTestPaths.FixtureInput(Fixture));
+
+        piped.Input.Sha256.ShouldBe(file.Input.Sha256);
+        piped.Input.SizeBytes.ShouldBe(file.Input.SizeBytes);
+        piped.Input.SizeBytes.ShouldBe(Bytes.Length);
+    }
+
+    [Fact]
+    public void The_piped_runs_report_omits_input_fileName_and_the_file_runs_carries_it()
+    {
+        // Row 3. FS-09 §2 omits `input.fileName` for stdin and for nothing else, so both halves are
+        // asserted: an omission that was really a bug would satisfy the first half alone.
+        using var staging = new Staging();
+        CompatibilityReport piped = Reported(staging.Host(Bytes), "-");
+        CompatibilityReport file = Reported(CliRun.Host, CliTestPaths.FixtureInput(Fixture));
+
+        piped.Input.FileName.ShouldBeNull(
+            "FS-09 §2 omits input.fileName for stdin — a pipe has no name, and the staging file's "
+            + "is an implementation detail that must never reach a report.");
+        file.Input.FileName.ShouldBe("input.xlsx");
+
+        Serialized(piped).ShouldNotContain(
+            "\"fileName\"",
+            Case.Sensitive,
+            "the serializer drops the key rather than writing a null, so a consumer reads 'this "
+            + "run was piped' rather than 'this run had no name'.");
+        Serialized(file).ShouldContain("\"fileName\"", Case.Sensitive);
+
+        Serialized(piped).ShouldNotContain(
+            StdinStaging.NameSuffix,
+            Case.Sensitive,
+            "the staging file's name is nowhere in the report of the run that used it.");
+    }
+
+    [Fact]
+    public void The_two_runs_canonical_options_echo_is_byte_identical()
+    {
+        // Row 4 — the second operand of FS-07 §8.2's document ID, and the reason FS-10 §7.1 class 1
+        // excludes stream endpoints: "a path in the form would make them differ by construction".
+        // With row 2 this settles both operands, so the two documents' /ID values already cannot
+        // differ and the pending byte-identity row is left owing only the body.
+        //
+        // `--title` on both sides is FS-10 OPEN-8's ruling, taken by this front because OPEN-8's own
+        // discovery task named it: FS-07 §9 defaults the Title to the input file name's stem, a pipe
+        // has no stem, and reading the Fixtures row's "same options" as including an explicit
+        // --title is the one candidate of the three that does not move another module's contract.
+        using var staging = new Staging();
+        string[] options = ["--deterministic", "--title", "ladder", "--reference-date", "2026-08-19"];
+
+        CompatibilityReport piped = Reported(staging.Host(Bytes), "-", options);
+        CompatibilityReport file = Reported(CliRun.Host, CliTestPaths.FixtureInput(Fixture), options);
+
+        CanonicalOptions.ToJson(piped.Options).ShouldBe(
+            CanonicalOptions.ToJson(file.Options),
+            "FS-10 §7.1 class 1 keeps <input> and -o out of the canonical form precisely so that "
+            + "these two runs canonicalize identically. If this ever differs, the Fixtures table's "
+            + "byte-identity row is unpassable and the defect is in the echo.");
+
+        CanonicalOptions.ToJson(piped.Options).ShouldContain("\"title\":\"ladder\"", Case.Sensitive);
+        CanonicalOptions.ToJson(piped.Options).ShouldContain("\"deterministic\":true", Case.Sensitive);
+    }
+
+    [Fact]
+    public void A_piped_input_over_the_file_size_ceiling_is_exit_4_naming_W8001()
+    {
+        // Row 5. FS-10 §2 stages the bytes "under the FS-12 limits", and FS-12 §5's file-size row
+        // is W8001 / exit 4. The ceiling arrives through the host's environment rather than the
+        // process's: Environment.SetEnvironmentVariable is process scope and xUnit runs this class
+        // beside others that would then get exit 4 for an expected 3.
+        using var staging = new Staging();
+        (ConvertOutcome outcome, string diagnostics) = Invoke(staging.Capped(Bytes, SmallCeiling), "-", "-o", "-");
+
+        outcome.ExitCode.ShouldBe(ResourceLimit, diagnostics);
+        diagnostics.ShouldContain(
+            SecurityWarnings.FileTooLarge,
+            Case.Sensitive,
+            "FS-10 §4's exit-4 row requires the message to name the limit, and W8001 is the "
+            + "file-size cap's code.");
+
+        diagnostics.ShouldContain(
+            ResourceLimitRegistry.For(LimitKind.FileSize).EnvironmentVariable,
+            Case.Sensitive,
+            "FS-10 §4's exit-4 row requires the override to be named beside the limit.");
+
+        outcome.Report.ShouldNotBeNull("FS-12 §10.4 produces a report for every terminal condition.");
+        outcome.Report.Result.ExitCode.ShouldBe(outcome.ExitCode);
+        outcome.Report.Input.FileName.ShouldBeNull();
+    }
+
+    [Fact]
+    public void The_staging_stops_one_byte_past_the_ceiling_rather_than_draining_the_pipe()
+    {
+        // The half of row 5 that is the point of the guard: FS-12's defence is worthless if a
+        // hostile pipe is read to its end first, so the count is checked as the bytes buffer and
+        // the read stops. The identity block is what makes that observable — it describes the
+        // staged bytes, ceiling + 1 of them, which FS-10 OPEN-12 records as the consequence.
+        using var staging = new Staging();
+        (ConvertOutcome outcome, _) = Invoke(staging.Capped(Bytes, SmallCeiling), "-", "-o", "-");
+
+        outcome.Report.ShouldNotBeNull();
+        outcome.Report.Input.SizeBytes.ShouldBe(
+            SmallCeiling + 1,
+            $"{Bytes.Length} bytes were offered and the ceiling is {SmallCeiling}: exactly one byte "
+            + "past it is staged, which is the least that makes the breach visible to FS-12 §3.1 "
+            + "step 1 and the most a hostile pipe gets to cost.");
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(SmallCeiling)]
+    public void The_staging_file_is_gone_after_the_run(long? ceiling)
+    {
+        // Row 6. FS-12 §10.3's promise is "no leftover", not "usually no leftover", and it has to
+        // hold on the breach path as much as on the ordinary one — the breach is the run that
+        // wrote the most.
+        using var staging = new Staging();
+        CliHost host = ceiling is null ? staging.Host(Bytes) : staging.Capped(Bytes, ceiling.Value);
+
+        _ = Invoke(host, "-", "-o", "-");
+
+        staging.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_staging_path_that_cannot_be_written_is_exit_3_and_never_reported_as_a_missing_input()
+    {
+        // The failure mode a user meets when TMPDIR is not writable. Both halves are exit 3, so
+        // only the message distinguishes "your path is wrong" from "the pipe could not be staged" —
+        // and the user typed no path at all, so the path remedy would send them looking at nothing.
+        using var staging = new Staging();
+        CliHost host = staging.Host(Bytes) with
+        {
+            StdinStagingPath = Path.Combine(staging.Directory, "no-such-directory", "staged.rendlio-input"),
+        };
+
+        (ConvertOutcome outcome, string diagnostics) = Invoke(host, "-", "-o", "-");
+
+        outcome.ExitCode.ShouldBe(InvalidInput, diagnostics);
+        diagnostics.ShouldContain("piped input could not be staged", Case.Sensitive);
+        diagnostics.ShouldNotContain(
+            "cannot read '-'",
+            Case.Sensitive,
+            $"'{CliGrammar.StreamToken}' is not a path and must not be reported as one.");
+    }
+
+    [Fact]
+    public void An_empty_pipe_is_the_engines_refusal_and_not_a_crash()
+    {
+        // `rendlio sheets convert - -o - < /dev/null`. Zero bytes stage cleanly and are then
+        // classified by FS-01 §1.1 like any other non-workbook, which is the honest answer: nothing
+        // about an empty pipe is a usage error, and exit 5 would call a user's shell a bug.
+        using var staging = new Staging();
+        (ConvertOutcome outcome, string diagnostics) = Invoke(staging.Host([]), "-", "-o", "-");
+
+        outcome.ExitCode.ShouldBe(InvalidInput, diagnostics);
+        diagnostics.ShouldContain(ParseWarnings.NotAZipArchive, Case.Sensitive);
+        staging.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("pdf")]
+    [InlineData("pdfa")]
+    public void A_single_document_format_may_be_piped_out(string format)
+    {
+        // Row 8's admitting half, at the level a user meets it rather than at the option reader's.
+        // `cat in.xlsx | rendlio sheets convert - -o -` is an example FS-10 §2 documents verbatim,
+        // and it must reach the engine rather than a usage error.
+        using var staging = new Staging();
+        (ConvertOutcome outcome, string diagnostics) = Invoke(
+            staging.Host(Bytes),
+            "-",
+            "-o",
+            "-",
+            "--format",
+            format);
+
+        outcome.ExitCode.ShouldBe(InvalidInput, diagnostics);
+        diagnostics.ShouldContain(ParseWarnings.NotAZipArchive, Case.Sensitive);
+    }
+
+    [Fact]
+    public void Png_piped_out_is_refused_before_standard_input_is_touched()
+    {
+        // Row 8's refusing half — FS-10 OPEN-9's shipped branch — and the ordering that makes it
+        // worth its own row here: the refusal is a usage error, so it happens before a byte is
+        // read and before a staging file exists. A build that staged first would drain a pipe for
+        // a command line it was never going to run.
+        using var staging = new Staging();
+        (ConvertOutcome outcome, string diagnostics) = Invoke(
+            staging.Host(Bytes),
+            "-",
+            "-o",
+            "-",
+            "--format",
+            "png");
+
+        outcome.ExitCode.ShouldBe(InvalidInput, diagnostics);
+        diagnostics.ShouldContain("one file per page", Case.Sensitive);
+        staging.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void The_staging_path_is_fixed_per_process_and_carries_no_random_component()
+    {
+        // FS-10 OPEN-12's documented fallback, pinned so that changing it is deliberate. Two calls
+        // returning one string is the whole no-randomness claim (FS-00 §9, RENDLIO002): a name
+        // nobody can predict is a name nobody can clean up after a crash, which is FS-12 §10.1's
+        // own reason for a fixed suffix.
+        string first = CliHost.DefaultStdinStagingPath();
+
+        first.ShouldBe(CliHost.DefaultStdinStagingPath());
+        Path.IsPathFullyQualified(first).ShouldBeTrue();
+        Path.GetDirectoryName(first).ShouldBe(Path.TrimEndingDirectorySeparator(Path.GetTempPath()));
+
+        Path.GetFileName(first).ShouldBe(
+            StdinStaging.NamePrefix
+                + Environment.ProcessId.ToString(CultureInfo.InvariantCulture)
+                + StdinStaging.NameSuffix,
+            "the process id is what keeps two rendlio processes piped in parallel by one build "
+            + "script from interleaving their inputs into one file (FS-10 OPEN-12).");
+
+        Path.GetFileName(first).ShouldNotContain(
+            PartialOutputScope.PartialSuffix,
+            Case.Sensitive,
+            "FS-12 §10.1's suffix is the output protocol's: a run that found one of those beside an "
+            + "output deletes it as a leftover, and this file is an input promoted onto nothing.");
+    }
+
+    [Fact]
+    public void The_documented_pipeline_reaches_the_real_standard_input_and_leaves_stdout_empty()
+    {
+        // Rows 1 and 7 on the built binary — `cat in.xlsx | rendlio sheets convert - -o -`, the
+        // example FS-10 §2 documents verbatim. Spawned because everything that could be wrong here
+        // is invisible in process: that Console.OpenStandardInput is what the host actually reads,
+        // that the pipe is opened as bytes rather than decoded text, and that the run put nothing
+        // on the stream a shell is redirecting into out.pdf.
+        BinaryRun run = CliBinary.Spawn(
+            ["sheets", CliGrammar.Convert, CliGrammar.StreamToken, CliGrammar.ShortOutputOption, CliGrammar.StreamToken],
+            standardInput: Bytes);
+
+        run.ExitCode.ShouldBe(
+            InvalidInput,
+            $"exit {run.ExitCode}, stderr: {run.Diagnostics.Trim()}");
+
+        run.StandardOutput.ShouldBeEmpty(
+            "FS-10 §1: under '-o -' stdout carries the document bytes and nothing else. This run "
+            + "wrote no document, so a single byte here is a corrupted pipeline.");
+
+        run.Diagnostics.ShouldContain(ParseWarnings.NotAZipArchive, Case.Sensitive);
+
+        byte[] outside = [.. run.StandardError.Where(static value => value > LastAscii).Distinct()];
+        outside.ShouldBeEmpty(
+            $"{outside.Length} non-ASCII byte value(s) on stderr: a published apphost encodes "
+            + "redirected stderr in the console's OEM code page on Windows and UTF-8 on Linux "
+            + "(docs/DEVELOPMENT.md §6 row 5), so those read as mojibake on one of them.");
+    }
+
+    [Fact]
+    public void An_oversized_pipe_leaves_stdout_empty_and_costs_the_writer_a_closed_pipe()
+    {
+        // Row 5 and row 7 together, on the binary: the breach path is the one that has written the
+        // most and is therefore the one a stray byte is likeliest to escape on. The child stops
+        // reading at the ceiling, so the parent's write ends on a closed pipe — see CliBinary,
+        // where that is the documented outcome rather than a failure.
+        BinaryRun run = CliBinary.Spawn(
+            ["sheets", CliGrammar.Convert, CliGrammar.StreamToken, CliGrammar.ShortOutputOption, CliGrammar.StreamToken],
+            new Dictionary<string, string?>(StringComparer.Ordinal)
+            {
+                [ResourceLimitRegistry.For(LimitKind.FileSize).EnvironmentVariable] =
+                    SmallCeiling.ToString(CultureInfo.InvariantCulture),
+            },
+            standardInput: Bytes);
+
+        run.ExitCode.ShouldBe(
+            ResourceLimit,
+            $"exit {run.ExitCode}, stderr: {run.Diagnostics.Trim()}");
+
+        run.StandardOutput.ShouldBeEmpty(
+            "FS-10 §1 again, on the path that wrote the most: a resource-limit refusal puts every "
+            + "byte of its diagnosis on stderr.");
+
+        run.Diagnostics.ShouldContain(SecurityWarnings.FileTooLarge, Case.Sensitive);
+    }
+
+    [Fact]
+    public void The_pending_rows_are_exactly_the_ones_this_build_cannot_write()
+    {
+        // The README's table marks three rows pending because this tree writes no document. That
+        // claim is about the tree, so it is checked against the tree: the day an emitter lands,
+        // this reds and the README has to be brought with it rather than quietly outliving its
+        // reason. Same probe, same pair of facts, as CliExitCodeLadderTests' own.
+        bool noLayoutEngine = !Sources("Rendlio.Layout").Any(
+            static file => File.ReadAllText(file, Encoding.UTF8).Contains(": ILayoutEngine", StringComparison.Ordinal));
+
+        bool noEmitter = !Sources("Rendlio.Render.Pdf").Any(
+            static file => File.ReadAllText(file, Encoding.UTF8).Contains(": IPdfEmitter", StringComparison.Ordinal));
+
+        string readme = File.ReadAllText(
+            Path.Combine(FixtureDirectory, "README.md"),
+            Encoding.UTF8);
+
+        int pending = readme.Split("**pending**", StringSplitOptions.None).Length - 1;
+
+        (noLayoutEngine && noEmitter).ShouldBe(
+            pending == 3,
+            "the fixture README marks three rows pending because this tree has no layout "
+            + "implementation and no PDF emitter. One of those two facts has changed and the other "
+            + "has not: either a stage landed and the byte-identity rows are now assertable, or the "
+            + "README was edited without them being.");
+    }
+
+    /// <summary>The fixture's committed bytes.</summary>
+    private static byte[] Bytes { get; } = File.ReadAllBytes(CliTestPaths.FixtureInput(Fixture));
+
+    private static string FixtureDirectory { get; } = Path.Combine(
+        CliTestPaths.Root,
+        "spec",
+        "fixtures",
+        Fixture.Replace('/', Path.DirectorySeparatorChar));
+
+    /// <summary>A project's committed C#, without the two build trees the compiler writes into.</summary>
+    private static IEnumerable<string> Sources(string project) => Directory
+        .EnumerateFiles(Path.Combine(CliTestPaths.Root, "src", project), "*.cs", SearchOption.AllDirectories)
+        .Where(static file => !file.Contains(
+                $"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}",
+                StringComparison.OrdinalIgnoreCase)
+            && !file.Contains(
+                $"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}",
+                StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>The FS-09 JSON a report serializes to.</summary>
+    private static string Serialized(CompatibilityReport report)
+    {
+        using var buffer = new MemoryStream();
+        CompatibilityReportSerializer.Write(buffer, report);
+        return Encoding.UTF8.GetString(buffer.ToArray());
+    }
+
+    /// <summary>
+    /// Runs <c>convert</c> against a stated host, through the same reader a real invocation uses.
+    /// </summary>
+    /// <remarks>
+    /// The options come from <c>ConvertOptionsReader</c> rather than from a hand-built
+    /// <see cref="ConvertOptions"/>, which is also a free assertion that every command line below
+    /// carries values FS-10 §2 admits: a row that started being refused at the option table would
+    /// otherwise reach <c>ConvertCommand.Run</c> defaulted and look like the fixture still passing.
+    /// </remarks>
+    private static (ConvertOutcome Outcome, string Diagnostics) Invoke(
+        CliHost host,
+        params string[] argv)
+    {
+        CommandLineParser.TryParse(
+            CliGrammar.Convert,
+            CliGrammar.ConvertOptionTable,
+            argv,
+            out ParsedCommandLine? commandLine,
+            out UsageError? error).ShouldBeTrue(error?.Message);
+
+        using var diagnostics = new StringWriter();
+
+        if (!ConvertOptionsReader.TryRead(
+                commandLine!,
+                host,
+                out ConvertOptions? resolved,
+                out UsageError? inadmissible))
+        {
+            CliDiagnostics.Refuse(diagnostics, inadmissible);
+            return (new ConvertOutcome(CliDiagnostics.InvalidUsage, null), Text(diagnostics));
+        }
+
+        // Resolved through the gate rather than hand-built, as CliExitCodeLadderTests does:
+        // this host's licence probe reads nothing, so every row here runs under FS-15 §5's
+        // "nothing found" outcome, the same one as every other in-process conversion here.
+        ConvertOutcome outcome = ConvertCommand.Run(
+            diagnostics,
+            commandLine!,
+            resolved,
+            LicenseGate.Resolve(host, explicitPath: null),
+            host);
+        return (outcome, Text(diagnostics));
+    }
+
+    /// <summary>The report of a run that reached a verdict, which for these bytes every run does.</summary>
+    /// <param name="host">The host the run reads from.</param>
+    /// <param name="input">The <c>&lt;input&gt;</c> argument — a path, or <c>-</c>.</param>
+    /// <param name="options">Anything after <c>-o -</c>, which every run here writes to.</param>
+    private static CompatibilityReport Reported(CliHost host, string input, params string[] options)
+    {
+        (ConvertOutcome outcome, string diagnostics) = Invoke(
+            host,
+            [input, CliGrammar.ShortOutputOption, CliGrammar.StreamToken, .. options]);
+
+        return outcome.Report.ShouldNotBeNull(
+            "these bytes end in FS-01 §1.1's terminal condition, and FS-12 §10.4 gives every "
+            + $"terminal condition a report. Got: {diagnostics}");
+    }
+
+    private static string Text(StringWriter diagnostics) =>
+        diagnostics.ToString().Replace("\r\n", "\n", StringComparison.Ordinal);
+
+    /// <summary>
+    /// A staging directory of this test's own, and the hosts that pipe into it.
+    /// </summary>
+    /// <remarks>
+    /// A directory rather than a path, for <c>ScratchOutput</c>'s reason: "the staging file is
+    /// gone" is a statement about an empty directory rather than about the one name somebody
+    /// remembered to check. A leftover under any other name is exactly the defect FS-12 §10.3
+    /// forbids, and only the directory sees it.
+    /// </remarks>
+    private sealed class Staging : IDisposable
+    {
+        /// <summary>The scratch directory the staging file lives in.</summary>
+        internal string Directory { get; } =
+            System.IO.Directory.CreateTempSubdirectory("rendlio-stdin-fixture-").FullName;
+
+        /// <summary>A host that pipes these bytes in, with the FS-12 §5 defaults in force.</summary>
+        /// <param name="bytes">What standard input carries.</param>
+        /// <returns>The host.</returns>
+        internal CliHost Host(byte[] bytes) => CliRun.Host with
+        {
+            StandardInput = () => new MemoryStream(bytes, writable: false),
+            StdinStagingPath = Path.Combine(Directory, "staged" + StdinStaging.NameSuffix),
+        };
+
+        /// <summary>The same, under a stated <c>RENDLIO_MAX_FILE_SIZE</c>.</summary>
+        /// <param name="bytes">What standard input carries.</param>
+        /// <param name="ceiling">The file-size ceiling, in bytes.</param>
+        /// <returns>The host.</returns>
+        internal CliHost Capped(byte[] bytes, long ceiling) => Host(bytes) with
+        {
+            Environment = name => string.Equals(
+                name,
+                ResourceLimitRegistry.For(LimitKind.FileSize).EnvironmentVariable,
+                StringComparison.Ordinal)
+                    ? ceiling.ToString(CultureInfo.InvariantCulture)
+                    : null,
+        };
+
+        /// <summary>Asserts the run left no staging file behind.</summary>
+        internal void ShouldBeEmpty() =>
+            System.IO.Directory.EnumerateFileSystemEntries(Directory)
+                .Select(Path.GetFileName)
+                .ShouldBeEmpty(
+                    "FS-12 §10.3's top-level finally owns the FS-10 §2 staging file too: a piped "
+                    + "run leaves nothing behind, however it ended.");
+
+        /// <inheritdoc/>
+        public void Dispose() => System.IO.Directory.Delete(Directory, recursive: true);
+    }
+}
