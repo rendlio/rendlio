@@ -142,15 +142,30 @@ public sealed class StreamDisciplineTests
 
         sources.ShouldNotBeEmpty();
 
-        // A guard on the widening itself: the sweep passing over one project would look exactly
-        // like the sweep passing over fifteen, and the count is the only thing that tells them
-        // apart. src/ carries a project per FS-00 §4 module and the analyzer package.
-        Directory.EnumerateDirectories(Path.Combine(CliTestPaths.Root, "src"))
-            .Count(static directory => Path.GetFileName(directory)
-                .StartsWith("Rendlio.", StringComparison.Ordinal))
-            .ShouldBeGreaterThan(
-                1,
-                "the sweep is meant to cover the whole process image, not just Rendlio.Cli.");
+        // A guard on the widening itself: the sweep passing over one project looks exactly like the
+        // sweep passing over fifteen, so how many projects the swept files actually came from is the
+        // only thing that tells them apart. Counted out of `sources` and deliberately not off the
+        // filesystem — src/ has held a project per FS-00 §4 module since long before this sweep was
+        // widened, so a count of what is on disk passes just as happily for a sweep narrowed back to
+        // Rendlio.Cli, which is the one mutation this guard exists to catch.
+        string tree = Path.Combine(CliTestPaths.Root, "src") + Path.DirectorySeparatorChar;
+
+        string[] swept =
+        [
+            .. sources
+                .Select(path => path[tree.Length..].Split(Path.DirectorySeparatorChar)[0])
+                .Distinct(StringComparer.Ordinal)
+                .Order(StringComparer.Ordinal),
+        ];
+
+        swept.Length.ShouldBeGreaterThan(
+            1,
+            "the sweep is meant to cover the whole process image, not just Rendlio.Cli. It read "
+            + $"files from: {string.Join(", ", swept)}.");
+
+        swept.Contains("Rendlio.Ooxml", StringComparer.Ordinal).ShouldBeTrue(
+            "a Console.WriteLine in Rendlio.Ooxml corrupts a piped document exactly as one in "
+            + "Rendlio.Cli would, and only a sweep that reads that project's sources can see it.");
 
         foreach (string source in sources)
         {
