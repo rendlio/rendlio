@@ -95,6 +95,14 @@ public sealed class Fs10OpenRowTests
     {
         OpenRow[] rows = OpenRows();
 
+        // Resolved rows are in scope, which is what gives this assertion its reach. Two fronts
+        // resolving one decision is the same collision as two fronts appending one id, and it
+        // arrived here: RE-762 struck OPEN-8 on `main` while this front was resolving it too, on the
+        // same candidate. Merging both rows is a clean automerge that no other gate can see — the
+        // cross-front guard reads the struck spelling with `Single`, and only one of the two rows
+        // wears it — so the duplicate id is the only surviving tell, and `OpenRows` has to parse
+        // through the strike for it to be one.
+        //
         // Self-check first. A heading rename or a change to the row grammar would leave the
         // assertion below grouping an empty list, which is the shape a census fails in silently.
         rows.Length.ShouldBeGreaterThanOrEqualTo(
@@ -195,7 +203,14 @@ public sealed class Fs10OpenRowTests
                 break;
             }
 
-            if (!line.StartsWith("| " + Marker, StringComparison.Ordinal))
+            // Wrappers come off before the id is read rather than after. A resolved row strikes its
+            // id in place — FS-10's is `| ~~OPEN-8~~ **RESOLVED** (RE-762) |` — so matching the raw
+            // text skips exactly the rows the no-gap assertion needs to see, and reads a resolution
+            // as a deleted row. That spelling is not ours to change either: `Rendlio.Ir.Tests`'
+            // Fs07CrossFrontTests matches `| ~~OPEN-8~~` on this file by path, so the front that
+            // resolved the row pins how it is written and the parser is what has to learn it.
+            string plain = Plain(line);
+            if (!plain.StartsWith("| " + Marker, StringComparison.Ordinal))
             {
                 continue;
             }
@@ -203,11 +218,11 @@ public sealed class Fs10OpenRowTests
             // "| OPEN-17 | Neither §2 nor …" -> "OPEN-17". Taken off the front rather than by
             // splitting on '|': these rows carry pipes inside their prose the day one of them wants
             // to write `yes|no`, and a cell count would then be a property of the wording.
-            string body = line[2..];
+            string body = plain[2..];
             int stop = body.IndexOf(' ', StringComparison.Ordinal);
             string id = stop < 0 ? body : body[..stop];
 
-            rows.Add(new OpenRow(id, Number(id), Plain(line)));
+            rows.Add(new OpenRow(id, Number(id), plain));
         }
 
         return [.. rows];
@@ -228,7 +243,11 @@ public sealed class Fs10OpenRowTests
         return number;
     }
 
-    /// <summary>Text with the wrappers off, so every spelling of one citation is one citation.</summary>
+    /// <summary>
+    /// Text with the wrappers off, so every spelling of one citation is one citation. Strike-through
+    /// is one of them: a resolved row keeps its id and strikes it in place, so <c>~~OPEN-8~~</c> and
+    /// a bare <c>OPEN-8</c> are the same id and this is where they become the same string.
+    /// </summary>
     /// <param name="text">The raw text.</param>
     /// <returns>The stripped text.</returns>
     private static string Plain(string text) =>
@@ -237,6 +256,7 @@ public sealed class Fs10OpenRowTests
             .Replace("<b>", string.Empty, StringComparison.Ordinal)
             .Replace("</b>", string.Empty, StringComparison.Ordinal)
             .Replace("**", string.Empty, StringComparison.Ordinal)
+            .Replace("~~", string.Empty, StringComparison.Ordinal)
             .Replace("`", string.Empty, StringComparison.Ordinal);
 
     /// <summary>A repo-relative file, LF-normalised.</summary>

@@ -57,17 +57,25 @@ stdout was clean for the invocations it thought to try; the source sweep shows i
 process image, which is the assembly set a `-o -` run loads. That sweep is the reason row 12 can
 wait for an emitter without the risk waiting with it.
 
-### FS-10 OPEN-8, settled here
+### FS-10 OPEN-8, resolved by RE-762 and carried by row 10
 
-FS-10 OPEN-8 asks how `--title` composes with row 10 and names "the front that implements
-`CLI/stdin-stdout`" as the one that settles it. The collision: FS-07 §9 defaults the PDF Title to
-the input file name's stem, a piped run has no file name, so the two runs of row 10 would differ in
-DocInfo whatever FS-10 §7.1 echoes. Of OPEN-8's three candidates this fixture takes the first —
-**row 10's "same options" includes an explicit `--title`** — because it is the only one inside this
-front's authority: the second moves FS-07 §9's default and the third narrows FS-07 §8's claim, and
-both belong to FS-07's owner. Row 10's command lines therefore carry `--title` on both sides, which
-makes the Fixtures-table row's claim exactly true without moving anything else. The ruling is
-recorded in FS-10's Open-decisions table.
+FS-10 OPEN-8 asks how `--title` composes with row 10, and its discovery task named "the front that
+implements `CLI/stdin-stdout`" — this one — as the one that would settle it. It was settled before
+this fixture landed: **RE-762 resolved it in FS-10's Open-decisions table**, on the same candidate
+row 10 needs, and struck the row there rather than deleting it. What is left here is conformance,
+not a ruling.
+
+The collision it closed: FS-07 §9 defaults the PDF Title to the input file name's stem, a piped run
+has no file name, so the two runs of row 10 would differ in DocInfo whatever FS-10 §7.1 echoes. Of
+the three candidates the row listed, the resolution takes the first — **row 10's "same options"
+includes an explicit `--title`** — because it is the only one inside FS-10's own authority: the
+second moves FS-07 §9's default and the third narrows FS-07 §8's claim, and both belong to FS-07's
+owner. FS-10's Fixtures row now says so, and row 10's command lines carry `--title` on both sides,
+which makes that row's claim exactly true without moving anything else.
+
+**What the resolution deliberately left open is FS-07 OPEN-4** — what a piped run that asks for no
+Title should get. Row 10 gives both runs a Title precisely so that this fixture does not have to
+answer it.
 
 ### FS-10 OPEN-17, opened here
 
