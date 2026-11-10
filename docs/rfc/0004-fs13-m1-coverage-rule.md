@@ -107,15 +107,15 @@ That last part is stated, not inferred. `poi-batch-1.md` §4 writes the tagging 
 — **"a tag is written when the workbook contains the construct the feature names"** — and then names
 the three classes that are therefore never tagged. Those three classes are §2.2's first three rows.
 
-### 2.4 One correction: **31** of the 41 have a fixture, not 39
+### 2.4 One correction: **32** of the 41 have a fixture, not 39
 
 `OPEN-18`'s discovery column, as filed, prices its second shape on the claim that "39 of the 41
 already have one". **That number is wrong, and the shape it is recommending rests on it.** Measured
 on this tree by `gen-features validate --gate G1`, whose REG002 rows are §1.1's ≥ 1-fixture-per-id
 requirement mechanised:
 
-**10 of the 41 have no fixture at all.** The run emits 61 REG002 rows in all, spanning M1 and M1S
-across every area; these are the 10 that fall inside the 41:
+**9 of the 41 have no fixture at all.** The run emits 60 REG002 rows in all, spanning M1 and M1S
+across every area; these are the 9 that fall inside the 41:
 
 ```
 REG002: 'F-LAY-spill' (milestone M1) needs at least one fixture at gate G1 — create spec/fixtures/LAY/<name>/ and list it in the entry's fixtures field
@@ -161,7 +161,7 @@ relation to the gate file at all. What does run is `build.yml:143-145` — `vali
 `continue-on-error: true`, added expressly so that "REG002's output IS the M1 fixture-writing
 backlog" (the step's own comment, `build.yml:139-140`) — so the 10 rows above are printed in every CI
 log today, non-blocking rather than unseen.
-Under any of the three shapes those 10 M1 ids are held by no oracle at either tier; flipping
+Under any of the three shapes those 9 M1 ids are held by no oracle at either tier; flipping
 `gate.current` to `G1` is what turns a printed backlog into a red build.
 
 ### 2.5 What the M4 and M5 rows inherit
@@ -398,7 +398,7 @@ Asks 3 and 4 do not depend on ask 1 and can be answered separately.
 
 The edits landing with this document are the ones that state measured fact and nothing else: §1.7
 now says that no workflow runs the verb and why (§4), that the M4 and M5 rows inherit the problem
-(§2.5), and that 10 of the 41 have no fixture (§2.4, with the list); `OPEN-18`'s discovery column
+(§2.5), and that 9 of the 41 have no fixture (§2.4, with the list); `OPEN-18`'s discovery column
 carries this RFC's path, the corrected 31-not-39, and the arbitration owner. No requirement moved,
 no row was resolved, and `harness coverage` is untouched — it reports every gap as HRN007 and exits
 1, as `OPEN-18`'s documented fallback requires until this is ruled.
@@ -427,6 +427,6 @@ restated for the two areas that caveat does not reach, and where the ratio is wo
 | Layout consequence, no markup (2) | `F-LAY-spill` ·, `F-NUM-hash-fill` | 1 |
 | Input the corpus may not hold (2) | `F-PARSE-encrypted-detect`, `F-PARSE-xlsb-refusal` | 0 |
 
-41 IDs, 10 of them with no fixture. The first seven rows are §2.2's first three classes (39); the last
+41 IDs, 9 of them with no fixture. The first seven rows are §2.2's first three classes (39); the last
 row is its fourth. PDF and PNG are one class in §2.2 and two rows here, split only by area; LIC, SEC,
 TXT and PARSE are one class there (23) and four rows here for the same reason.
