@@ -49,11 +49,19 @@ public sealed class CliProcessContractTests
     /// file: the banner both ways, each class of usage error, and an interim refusal.
     /// </summary>
     /// <remarks>
-    /// The one <c>convert</c> line that gets past the grammar names an input that is not there, so
-    /// the whole set still writes nothing and reads nothing but a directory entry: safe to run
-    /// inside <c>dotnet test</c>. The rows that do reach a conversion are
-    /// <c>CliExitCodeLadderTests</c>', where the fixture says which file and the assertions say
-    /// what must not be left behind.
+    /// <para>
+    /// The <c>convert</c> lines that get past the grammar name an input that is not there, so the
+    /// whole set still writes nothing and reads nothing but a directory entry: safe to run inside
+    /// <c>dotnet test</c>. The rows that do reach a conversion are <c>CliExitCodeLadderTests</c>',
+    /// where the fixture says which file and the assertions say what must not be left behind.
+    /// </para>
+    /// <para>
+    /// The exception is the <c>-</c> row, which reads standard input to end of file (FS-10 §2) — it
+    /// is here because it is a branch of the grammar, and it is safe for the reason
+    /// <see cref="CliBinary"/> gives: the child's standard input is a pipe of the harness's own,
+    /// closed with nothing in it, and never the test host's inherited handle. An inherited console
+    /// handle is one this row would wait on until <see cref="CliBinary.PatienceMilliseconds"/>.
+    /// </para>
     /// </remarks>
     public static TheoryData<string[]> Invocations { get; } = new()
     {
@@ -77,6 +85,19 @@ public sealed class CliProcessContractTests
     /// </summary>
     private static ConcurrentDictionary<string, BinaryRun> Runs { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>
+    /// The host the in-process half of each comparison runs against. <see cref="CliRun.Host"/> with
+    /// a staging path of this suite's own, because the <c>-</c> row pipes: the default is
+    /// per-process (FS-10 OPEN-12) and one test host runs every class in this assembly, so leaving
+    /// it at the default would mean sharing a <see cref="FileShare.None"/> handle with the next
+    /// class that pipes — and a staging failure looks like a run, prints ASCII on stderr, and would
+    /// quietly replace what these two comparisons measure.
+    /// </summary>
+    private static CliHost Host { get; } = CliRun.Host with
+    {
+        StdinStagingPath = CliTestPaths.StagingPath("rendlio-process-contract"),
+    };
+
     [Theory]
     [MemberData(nameof(Invocations))]
     public void The_exit_code_the_process_returns_is_the_one_the_entry_point_computed(string[] args)
@@ -84,7 +105,7 @@ public sealed class CliProcessContractTests
         BinaryRun spawned = Run(args);
 
         spawned.ExitCode.ShouldBe(
-            CliRun.Of(args).ExitCode,
+            CliRun.With(Host, args).ExitCode,
             $"'rendlio {string.Join(' ', args)}' exited {spawned.ExitCode} and RendlioCli.Run "
             + "answered something else, so Program.cs is not returning what it computed. That file "
             + "is one statement and dropping its 'return' still compiles, which would exit 0 for "
@@ -131,7 +152,7 @@ public sealed class CliProcessContractTests
         BinaryRun spawned = Run(args);
 
         spawned.Diagnostics.ShouldBe(
-            CliRun.Of(args).Diagnostics,
+            CliRun.With(Host, args).Diagnostics,
             $"'rendlio {string.Join(' ', args)}' put something other than RendlioCli.Run's own "
             + "output on standard error. Either Program.cs is not handing Console.Error in, or "
             + "something else in the process is writing to the stream FS-10 §1 gives to the user.");

@@ -351,6 +351,19 @@ public sealed class CliStdinStdoutFixtureTests
             InvalidInput,
             $"exit {run.ExitCode}, stderr: {run.Diagnostics.Trim()}");
 
+        // The write half of the pipeline, asserted rather than assumed: a `cat` that wrote nothing
+        // ends the same way this row does. The refusal below is FS-01 §1.1's verdict on these bytes
+        // and it is also its verdict on an empty pipe — An_empty_pipe_is_the_engines_refusal_and_not
+        // _a_crash asserts precisely that — so exit 3 and W1001 are true of a harness whose write
+        // silently failed. This is the count that reached the pipe. What it does not claim is that
+        // the child read them: that half is An_oversized_pipe's, whose exit 4 is only reachable by
+        // reading past the ceiling.
+        run.PipedBytes.ShouldBe(
+            Bytes.Length,
+            $"{run.PipedBytes} of the fixture's {Bytes.Length} bytes reached the child's standard "
+            + "input, so this row is measuring a pipe that was never filled rather than FS-10 §2's "
+            + "example.");
+
         run.StandardOutput.ShouldBeEmpty(
             "FS-10 §1: under '-o -' stdout carries the document bytes and nothing else. This run "
             + "wrote no document, so a single byte here is a corrupted pipeline.");
@@ -365,12 +378,18 @@ public sealed class CliStdinStdoutFixtureTests
     }
 
     [Fact]
-    public void An_oversized_pipe_leaves_stdout_empty_and_costs_the_writer_a_closed_pipe()
+    public void An_oversized_pipe_is_refused_with_nothing_on_standard_output()
     {
         // Row 5 and row 7 together, on the binary: the breach path is the one that has written the
         // most and is therefore the one a stray byte is likeliest to escape on. The child stops
-        // reading at the ceiling, so the parent's write ends on a closed pipe — see CliBinary,
-        // where that is the documented outcome rather than a failure.
+        // reading one byte past the ceiling, which is also what makes this the row that pins the
+        // wiring — exit 4 is unreachable unless more than SmallCeiling bytes came off the real pipe.
+        //
+        // Deliberately no assertion on PipedBytes here, unlike the row above. The fixture is 75
+        // bytes and an OS pipe buffers far more, so whether the parent's write completes or breaks
+        // depends on whether it reaches the pipe before a child that stops reading at 11 bytes
+        // exits — a race the parent wins by orders of magnitude and would still be a race to assert.
+        // CliBinary tolerates both outcomes, and this row asserts what does not depend on which.
         BinaryRun run = CliBinary.Spawn(
             ["sheets", CliGrammar.Convert, CliGrammar.StreamToken, CliGrammar.ShortOutputOption, CliGrammar.StreamToken],
             new Dictionary<string, string?>(StringComparer.Ordinal)
