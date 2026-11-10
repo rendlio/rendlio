@@ -130,6 +130,65 @@ public sealed class ChartFixtureTests
     }
 
     [Fact]
+    public void One_chart_part_two_graphic_frames_embed_is_one_chart()
+    {
+        // FS-05 §12: "A part two graphic frames embed is one chart and is reported once." The graph
+        // is keyed by RELATIONSHIP — OpcPartGraph.Parts is every relationship the walk followed —
+        // so a chart part two frames embed arrives at the stage twice, and the `seen` set in
+        // ChartParts.Report is the only thing that collapses it. Without this arm the committed
+        // fixture cannot say so: its eight parts are embedded once each, so deleting that guard
+        // reddens nothing while every count and every W4021 sentence for a shared part doubles.
+        //
+        // Two rIds in one drawing's .rels pointing at one chart part is how two frames sharing a
+        // chart serialise. The sibling arm is MediaPartsTests.One_media_part_two_drawings_embed_is_
+        // one_picture, and it is keyed by target for the same reason: a chart drawn in two frames is
+        // one chart missing from the output, and a count of two would overstate the damage.
+        ChartRunResult run = ChartRun.Parts(
+            (
+                "[Content_Types].xml",
+                """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/></Types>"""),
+            ("_rels/.rels", Rels(("rId1", "officeDocument", "xl/workbook.xml"))),
+            (
+                "xl/workbook.xml",
+                """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>"""),
+            ("xl/_rels/workbook.xml.rels", Rels(("rId1", "worksheet", "worksheets/sheet1.xml"))),
+            (
+                "xl/worksheets/sheet1.xml",
+                """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData/></worksheet>"""),
+            ("xl/worksheets/_rels/sheet1.xml.rels", Rels(("rId1", "drawing", "../drawings/drawing1.xml"))),
+            ("xl/drawings/drawing1.xml", "<wsDr/>"),
+            (
+                "xl/drawings/_rels/drawing1.xml.rels",
+                Rels(
+                    ("rId1", "chart", "../charts/chart1.xml"),
+                    ("rId2", "chart", "../charts/chart1.xml"))),
+            (
+                "xl/charts/chart1.xml",
+                $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><c:chartSpace xmlns:c="{ChartParts.ChartNamespace}"><c:chart><c:plotArea><c:layout/><c:pieChart><c:ser><c:idx val="0"/><c:order val="0"/></c:ser></c:pieChart></c:plotArea></c:chart></c:chartSpace>"""));
+
+        // The graph really does hand the stage the same part twice — otherwise the guard would be
+        // dead code and this test would pass for the wrong reason.
+        IReadOnlyList<GraphPart> charts = [.. run.Graph.OfRole(PartRole.Chart)];
+        charts.Count.ShouldBe(2);
+        charts.Select(static part => part.Part?.Name).Distinct(StringComparer.Ordinal)
+            .ShouldHaveSingleItem()
+            .ShouldBe(Chart1);
+
+        // And the report says "one chart", in all three of the places it could have said two.
+        run.All(ChartWarnings.ChartNotRendered).Count.ShouldBe(1);
+        run.Warning(ChartWarnings.ChartNotRendered).Message.ShouldContain(Chart1);
+        run.Feature(Features.F_CHT_Pie).Count.ShouldBe(1);
+        run.Feature(Features.F_CHT_SeriesColors).Count.ShouldBe(1);
+    }
+
+    /// <summary>A <c>.rels</c> part carrying <c>officeDocument</c>-family relationships.</summary>
+    private static string Rels(params (string Id, string Kind, string Target)[] relationships) =>
+        """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">"""
+        + string.Concat(relationships.Select(static rel =>
+            $"""<Relationship Id="{rel.Id}" Type="{ChartRun.Office(rel.Kind)}" Target="{rel.Target}"/>"""))
+        + "</Relationships>";
+
+    [Fact]
     public void A_feature_entrys_locations_say_which_chart_it_came_from()
     {
         ChartRunResult run = ChartRun.Fixture(Fixture, Main);

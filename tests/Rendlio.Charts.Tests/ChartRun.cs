@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using System.Xml;
@@ -83,6 +84,59 @@ internal static class ChartRun
 
         byte[] bytes = System.IO.File.ReadAllBytes(path);
         return new ChartRunResult(builder.Build(Envelope(bytes)), graph);
+    }
+
+    /// <summary>
+    /// Runs the stage over a package assembled in memory, for the arms a committed fixture cannot
+    /// state.
+    /// </summary>
+    /// <param name="parts">Part name and content, in the order they enter the container.</param>
+    /// <returns>The outcome.</returns>
+    /// <remarks>
+    /// The counterpart of <c>Rendlio.Ooxml.Tests.TestPackage.Of</c>, and here for the same reason:
+    /// some claims are about the <em>shape of the part graph</em> rather than about markup, and a
+    /// fixture cannot carry them without changing bytes desktop Excel has already been asked about.
+    /// A package built here is deliberately <b>not</b> a fixture — nothing reads it but the test
+    /// that builds it, so it needs no <c>spec/excel-verdicts.json</c> row and no probe.
+    /// </remarks>
+    internal static ChartRunResult Parts(params (string Name, string Content)[] parts)
+    {
+        byte[] container = Zip(parts);
+
+        var builder = new ReportBuilder(Messages);
+
+        using var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None);
+        using var stream = new MemoryStream(container, writable: false);
+        using var package = GuardedPackage.Open(stream, governor);
+
+        var graph = OpcPartGraph.Build(package, governor, builder);
+
+        MediaParts.Report(graph, builder);
+        ChartParts.Report(package, graph, governor, builder);
+
+        return new ChartRunResult(builder.Build(Envelope(container)), graph);
+    }
+
+    /// <summary>A relationship type in the <c>officeDocument</c> family.</summary>
+    /// <param name="kind">The last segment, such as <c>drawing</c> or <c>chart</c>.</param>
+    /// <returns>The full type URI.</returns>
+    internal static string Office(string kind) =>
+        "http://schemas.openxmlformats.org/officeDocument/2006/relationships/" + kind;
+
+    /// <summary>Stored (never deflated) so the container is the parts and nothing else.</summary>
+    private static byte[] Zip((string Name, string Content)[] parts)
+    {
+        using var buffer = new MemoryStream();
+        using (var archive = new ZipArchive(buffer, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            foreach ((string name, string content) in parts)
+            {
+                using Stream entry = archive.CreateEntry(name, CompressionLevel.NoCompression).Open();
+                entry.Write(System.Text.Encoding.UTF8.GetBytes(content));
+            }
+        }
+
+        return buffer.ToArray();
     }
 
     /// <summary>

@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Rendlio.Ooxml;
 using Rendlio.Report;
 
 namespace Rendlio.Charts.Tests;
@@ -22,6 +23,11 @@ namespace Rendlio.Charts.Tests;
 /// </remarks>
 public sealed class ChartPartsTests
 {
+    /// <summary>The committed package, for the boundary arms that need a real graph to reach.</summary>
+    private const string Fixture = "CHT/detect-families";
+
+    private const string Main = "input.xlsx";
+
     /// <summary>
     /// One row per FS-05 §12 construct: what to call it, the construct, the feature id §12's table
     /// gives it, and a chart part that carries it.
@@ -439,8 +445,25 @@ public sealed class ChartPartsTests
     {
         var builder = new ReportBuilder(ChartRun.Messages);
 
-        Should.Throw<ArgumentNullException>(() => ChartParts.Detect(null!));
-        Should.Throw<ArgumentNullException>(() => ChartParts.Report(null!, null!, null!, builder));
+        Should.Throw<ArgumentNullException>(() => ChartParts.Detect(null!))
+            .ParamName.ShouldBe("reader");
+
+        // One arm per parameter, each with the other three real, and the ParamName asserted. Four
+        // nulls in one call only ever proves the FIRST guard fires: `package` throws and the other
+        // three are never reached, so they could be missing entirely and this test would pass.
+        // `MediaPartsTests` splits its two guards for the same reason.
+        using var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None);
+        using var package = GuardedPackage.Open(RepoPaths.FixtureFile(Fixture, Main), governor);
+        var graph = OpcPartGraph.Build(package, governor, builder);
+
+        Should.Throw<ArgumentNullException>(() => ChartParts.Report(null!, graph, governor, builder))
+            .ParamName.ShouldBe("package");
+        Should.Throw<ArgumentNullException>(() => ChartParts.Report(package, null!, governor, builder))
+            .ParamName.ShouldBe("graph");
+        Should.Throw<ArgumentNullException>(() => ChartParts.Report(package, graph, null!, builder))
+            .ParamName.ShouldBe("governor");
+        Should.Throw<ArgumentNullException>(() => ChartParts.Report(package, graph, governor, null!))
+            .ParamName.ShouldBe("report");
     }
 
     /// <summary>A whole chart part whose <c>c:plotArea</c> holds <paramref name="plot"/>.</summary>

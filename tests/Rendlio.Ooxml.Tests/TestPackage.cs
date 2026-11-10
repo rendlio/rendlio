@@ -271,7 +271,8 @@ internal static class TestPackage
 
         /// <summary>
         /// Sheet → drawing → chart → media: a chart's picture fill. FS-05's, with the rest of the
-        /// chart. The chart part is <see cref="PartReadMode.Recorded"/> and
+        /// chart. The chart part is <see cref="PartReadMode.Streamed"/> since FS-05 §12 began
+        /// opening it, and
         /// <see cref="OpcPartGraph"/>'s walk follows everything that is not <c>Detected</c> or
         /// <c>Unknown</c>, so its <c>.rels</c> really are read and the media part really does reach
         /// the graph — which is what makes the silence worth asserting.

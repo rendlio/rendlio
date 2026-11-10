@@ -17,7 +17,7 @@ namespace Rendlio.Charts;
 /// <c>F-CHT-axis-category</c> and sixteen more — so one aggregate id would leave every one of those
 /// pairs still failing while adding a registry row for nothing. §12's table is therefore
 /// construct-by-construct, and <see cref="Detect"/> is the pass that reads it.</para>
-/// <para><b>Element names, and six attributes.</b> The pass reads what an element <em>is</em> and,
+/// <para><b>Element names, and seven attributes.</b> The pass reads what an element <em>is</em> and,
 /// where §12's row turns on one, its <c>@val</c>: <c>c:barDir</c>, <c>c:grouping</c>,
 /// <c>c:symbol</c>, <c>c:smooth</c>, <c>c:scatterStyle</c>, <c>c:explosion</c> and the
 /// <c>c:delete</c> that switches a <c>c:dLbls</c> off. No cached series values, no category
@@ -566,7 +566,11 @@ public static class ChartParts
             }
         }
 
-        /// <summary>The two rows §12 decides at an element's end, plus the plot's own family.</summary>
+        /// <summary>
+        /// The one row §12 decides at an element's end besides the seven a chart-type element
+        /// yields between them — <c>F-CHT-data-labels</c> — plus the plot's own family, which is
+        /// where those seven are settled. Eight rows in all.
+        /// </summary>
         private void Finish(string name)
         {
             if (string.Equals(name, "dLbls", StringComparison.Ordinal))

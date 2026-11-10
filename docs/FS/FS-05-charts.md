@@ -23,7 +23,7 @@ Purpose: Defines how Rendlio.Charts renders DrawingML charts (ChartML, `c:` name
 
 - A chart is referenced from `xl/drawings/drawingN.xml` via `xdr:graphicFrame/a:graphic/a:graphicData/c:chart/@r:id` → relationship to `xl/charts/chartN.xml` (`c:chartSpace`). Anchor geometry (twoCellAnchor/oneCellAnchor → frame rectangle in points, EMU/12700) is computed by the layout module (FS-03 §14, drawing anchors); Rendlio.Charts receives `frameRect` (pt, page coordinates).
 - Chart style parts (`chartStyleN.xml`, `colorsN.xml`, MS extensions) are ignored at M1S; built-in defaults in §7 approximate the Office 2013+ look (W4018). `chartEx` parts (`cx:` treemap/sunburst/etc.) → W4002, F-CHT-other.
-- Structure consumed: `c:chartSpace/c:chart` → `c:title`, `c:autoTitleDeleted`, `c:plotArea` (one or more chart-type children + `c:catAx`/`c:valAx`/`c:dateAx`), `c:legend`, `c:dispBlanksAs`, `c:spPr`, `c:txPr`. **At M1 the part is opened for detection only** — element names and six attributes, no cached values, nothing rendered: **§12**, which is what the compat report carries until the families below land.
+- Structure consumed: `c:chartSpace/c:chart` → `c:title`, `c:autoTitleDeleted`, `c:plotArea` (one or more chart-type children + `c:catAx`/`c:valAx`/`c:dateAx`), `c:legend`, `c:dispBlanksAs`, `c:spPr`, `c:txPr`. **At M1 the part is opened for detection only** — element names and seven attributes, no cached values, nothing rendered: **§12**, which is what the compat report carries until the families below land.
 - Combo plots: every supported chart-type child of `c:plotArea` renders in document order on the shared axes; unsupported children → W4002. Series whose `c:axId` pair resolves to a second value axis → W4019, not rendered (M4).
 
 ## 2. Series data extraction (cached values only)
@@ -135,7 +135,7 @@ the tag — so a single "a chart is present" id would leave every per-family tag
 reporting stage. It renders nothing and it is replaced construct by construct as the families land.
 
 **What is read.** For every part reached by a `chart` relationship, one forward-only pass over the
-part's **element names**, plus the six attributes named below. Nothing else: no `c:numCache`, no
+part's **element names**, plus the seven attributes named below. Nothing else: no `c:numCache`, no
 `c:strCache`, no `c:pt`, no `c:f`, no `a:t` text. The part is therefore `streamed` in FS-01 §2.1's
 table rather than `recorded` — the chart part is now opened at M1, which is the one change §12 makes
 to the parse. Only elements in the ChartML namespace (`…/drawingml/2006/chart`) are dispatched on, so
