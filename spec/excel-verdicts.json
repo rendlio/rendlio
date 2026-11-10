@@ -570,6 +570,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/PARSE/cli-stdin-stdout/input.xlsx",
+      "sha256": "fb9d042d390d82012bc81e27714ac4ae5ed2d3089cce89001ca65e23ef387419",
+      "verdict": "refuses-by-design",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/PARSE/cli-stdin-stdout/README.md §Intent — byte-for-byte spec/fixtures/PARSE/cli-exitcodes-ladder/input.xlsx (same sha256), whose own row carries the probe and the declaration: 75 bytes of ASCII prose, named .xlsx on purpose (docs/FEATURE-REGISTRY-TOOLING.md §6.5: the filename is an input contract, not a validity claim), refused by FS-01 §1.1's sniff with W1001 and by desktop Excel with \"the file format or file extension is not valid\". Copied rather than authored because every live row of this fixture is about what the CLI does with bytes on their way in — the piped run and the file run are compared against each other and neither reads a cell — and because XLV021 wants an observed verdict, which only a probe run against local Excel can write (spec/fixtures/README.md §4). The same shape as spec/fixtures/PARSE/cli-diagnose and spec/fixtures/PNG/cli-pages, which also record a second path over one workbook's bytes.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/PARSE/date-1900-serial60/input.xlsx",
       "sha256": "8a9d94119dd04e2f4f6b1fea162d6c69154b890906978069189468b60a64f096",
       "verdict": "opens",

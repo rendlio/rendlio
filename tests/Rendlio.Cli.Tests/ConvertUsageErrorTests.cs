@@ -284,22 +284,44 @@ public sealed class ConvertUsageErrorTests
     }
 
     [Fact]
-    public void Interim_a_convert_reading_stdin_is_refused_as_the_stream_and_not_as_a_missing_path()
+    public void A_convert_reading_stdin_is_never_reported_as_a_missing_path()
     {
-        // FS-10 §2's `-` arrives with the streaming command. Until then it is refused — and it has
-        // to be refused as the stream it names, because the fallthrough is a path lookup that
-        // reports a file called "-" is missing. Both are exit 3, so only the message tells a user
-        // whether piping is unsupported or mistyped.
-        var run = CliRun.Of("sheets", "convert", CliGrammar.StreamToken, "-o", "out.pdf");
+        // FS-10 §2's `-` is implemented (spec/fixtures/PARSE/cli-stdin-stdout), and what survives
+        // from the interim refusal this replaced is the half that was never about the interim: `-`
+        // must not fall through to a path lookup that reports a file called "-" is missing. This
+        // run pipes nothing, so it ends in the engine's own W1001 — also exit 3, which is exactly
+        // why the message and not the code is what distinguishes the two.
+        string directory = Directory.CreateTempSubdirectory("rendlio-usage-stdin-").FullName;
+        try
+        {
+            var run = CliRun.With(
+                CliRun.Host with
+                {
+                    StdinStagingPath = Path.Combine(directory, "staged" + StdinStaging.NameSuffix),
+                },
+                "sheets",
+                "convert",
+                CliGrammar.StreamToken,
+                "-o",
+                CliGrammar.StreamToken);
 
-        run.ExitCode.ShouldBe(InvalidUsage);
-        run.Diagnostics.ShouldContain("standard input", Case.Sensitive);
-        run.Diagnostics.ShouldContain("not available in this build", Case.Sensitive);
+            run.ExitCode.ShouldBe(InvalidUsage);
+            run.Diagnostics.ShouldContain(ParseWarnings.NotAZipArchive, Case.Sensitive);
 
-        run.Diagnostics.ShouldNotContain(
-            "cannot read",
-            Case.Sensitive,
-            $"'{CliGrammar.StreamToken}' is not a path and must not be reported as one.");
+            run.Diagnostics.ShouldNotContain(
+                "cannot read",
+                Case.Sensitive,
+                $"'{CliGrammar.StreamToken}' is not a path and must not be reported as one.");
+
+            run.Diagnostics.ShouldNotContain(
+                "not available in this build",
+                Case.Sensitive,
+                "the interim refusal is gone: FS-10 §2's stdin half is served.");
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
     }
 
     /// <summary>The ladder fixture's exit-3 input — bytes this engine refuses, on any platform.</summary>

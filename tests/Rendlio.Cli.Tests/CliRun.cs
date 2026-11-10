@@ -12,9 +12,9 @@ namespace Rendlio.Cli.Tests;
 /// purpose — every human line to stderr, stdout reserved for document bytes under <c>-o -</c> — and
 /// what a test can observe of that split from outside is limited by which invocations it thought to
 /// try. Driving <see cref="RendlioCli.Run(IReadOnlyList{string}, TextWriter)"/> with a writer of its own asserts the routing directly,
-/// and <c>StreamDisciplineTests</c> asserts the other half at the source level, where "nothing in
-/// this project touches standard output" is a statement about the whole project rather than about a
-/// sample of it.
+/// and <c>StreamDisciplineTests</c> asserts the other half at the source level, where "nothing under
+/// <c>src/</c> touches standard output" is a statement about every assembly a run loads rather than
+/// about a sample of them.
 /// </para>
 /// <para>
 /// It also keeps these tests runnable under the no-build step CI drives this project with
@@ -44,6 +44,16 @@ internal sealed record CliRun(int ExitCode, string Diagnostics)
     /// <remarks>
     /// An empty environment rather than the process's, so an FS-12 §5 override set on the machine
     /// running the suite — or by a sibling test — cannot change what these assertions measure.
+    /// </remarks>
+    /// <remarks>
+    /// <para>
+    /// <c>StandardInput</c> and <c>StdinStagingPath</c> are left at <see cref="CliHost"/>'s own
+    /// defaults: nothing piped in, staged where a real process would stage it. <b>A suite that
+    /// pipes must supply its own staging path</b> — the default is per-process (FS-10 OPEN-12) and
+    /// one test host runs every class in this assembly, so two classes piping through this host at
+    /// once would meet on a <see cref="FileShare.None"/> handle.
+    /// <c>CliStdinStdoutFixtureTests</c> is the worked example.
+    /// </para>
     /// </remarks>
     internal static CliHost Host { get; } = new(SandboxPolicy.Off, Today, static _ => null);
 
