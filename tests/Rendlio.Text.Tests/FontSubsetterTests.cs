@@ -941,6 +941,49 @@ public sealed class FontSubsetterTests
         subset.GidToAdvance[SubsetFaces.SimpleGid].ShouldBe((ushort)503);
     }
 
+    /// <summary>
+    /// FS-06 §11.6's advance map, produced on each of §2's eight faces rather than on the one a
+    /// shaped run reaches.
+    /// </summary>
+    /// <param name="file">The face's file name.</param>
+    [Theory]
+    [MemberData(nameof(SfntFontTests.VendoredFaces), MemberType = typeof(SfntFontTests))]
+    public void Every_bundled_face_hands_over_the_advances_its_own_hmtx_states(string file)
+    {
+        // §11.6's map is read back out of the subset the writer just produced, and that read is the
+        // one thing on this front that sees a whole font file. Every other assertion about it
+        // reaches exactly one real face: Carlito Regular, the only one the resolver hands a Latin
+        // shaped run. The all-glyphs sweep below covers the other seven, but it calls the writer
+        // directly and never builds a FontSubset, so no GidToAdvance is produced for them at all.
+        //
+        // The oracle is the source face's own hmtx, read before subsetting — §11.2 copies the table
+        // verbatim and §11.3 keeps original glyph ids, so those are the numbers §11.6 promises
+        // FS-07, and a writer that re-indexed or truncated hmtx for one face is what this catches.
+        // Per face because the two families do not share the em the design units are measured in:
+        // Carlito's is 2048 and Caladea's is 1000, the class FS-07 §4 scales by one.
+        byte[] source = BundledFonts.Faces
+            .Single(face => face.ResourceName == FontResourcePrefix + file)
+            .ReadBytes();
+
+        var stated = SfntHorizontalMetrics.Read(SfntFont.Read(source));
+
+        // Every glyph the face declares, so the retained set is closed under §11.1's composite rule
+        // whatever each face's outlines reference, and totality is asserted over the whole domain
+        // rather than a sample of it.
+        ushort[] retained = [.. Enumerable.Range(0, stated.GlyphCount).Select(static id => (ushort)id)];
+
+        FontSubset subset = SubsetFace(source, retained);
+
+        subset.UnitsPerEm.ShouldBe(stated.UnitsPerEm, customMessage: file);
+        subset.GidToAdvance.Keys.ShouldBe(retained, customMessage: file);
+
+        foreach (ushort gid in retained)
+        {
+            subset.GidToAdvance[gid].ShouldBe(
+                stated.AdvanceWidth(gid), customMessage: $"{file} gid {gid}");
+        }
+    }
+
     // ---- Validity: the subset still parses, in the engines that will be asked ----
 
     [Fact]
