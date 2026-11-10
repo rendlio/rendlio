@@ -89,7 +89,7 @@ public sealed class CliProcessContractTests
     /// <summary>
     /// The host the in-process half of each comparison runs against. <see cref="CliRun.Host"/> with
     /// a staging path of this suite's own, because the <c>-</c> row pipes: the default is
-    /// per-process (FS-10 OPEN-15) and one test host runs every class in this assembly, so leaving
+    /// per-process (FS-10 OPEN-17) and one test host runs every class in this assembly, so leaving
     /// it at the default would mean sharing a <see cref="FileShare.None"/> handle with the next
     /// class that pipes — and a staging failure looks like a run, prints ASCII on stderr, and would
     /// quietly replace what these two comparisons measure.
@@ -216,7 +216,7 @@ public sealed class CliProcessContractTests
         // Hence the source, and the same reasoning as the row above: the one place a choice
         // invisible to every gated host can be observed is where it is taken. `StdinStagingPath` is
         // deliberately not on the list — its default already *is* the real per-process value
-        // (FS-10 OPEN-15), so it needs no entry and a test demanding one would be wrong.
+        // (FS-10 OPEN-17), so it needs no entry and a test demanding one would be wrong.
         string source = File.ReadAllText(
             Path.Combine(CliTestPaths.Root, "src", "Rendlio.Cli", "CliHost.cs"),
             Encoding.UTF8);

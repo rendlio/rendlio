@@ -50,7 +50,7 @@ public sealed class StreamDisciplineTests
 
     /// <summary>
     /// The host these runs use. It differs from <see cref="CliRun.Host"/> in one row: the FS-10 §2
-    /// staging path for a piped input, which is per-process by default (FS-10 OPEN-15) and would
+    /// staging path for a piped input, which is per-process by default (FS-10 OPEN-17) and would
     /// therefore be shared with every other class in this assembly. xUnit runs the two theories
     /// below in sequence — they are one collection — so one path of this suite's own is enough, and
     /// the file deletes itself when the run closes it. <see cref="CliTestPaths.StagingPath"/> is
