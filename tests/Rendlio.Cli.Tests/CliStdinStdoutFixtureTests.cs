@@ -214,6 +214,37 @@ public sealed class CliStdinStdoutFixtureTests
             + "step 1 and the most a hostile pipe gets to cost.");
     }
 
+    [Fact]
+    public void A_piped_input_exactly_at_the_ceiling_is_admitted_rather_than_refused()
+    {
+        // Row 5's other side, and the one a user notices: FS-12 §5's row is a ceiling and not a
+        // target, and FS-12 §3.1 step 1 refuses on greater-than. So the largest legal input is the
+        // one exactly at the limit, and a piped run of it has to reach the engine — the staging
+        // asks for one byte more than the ceiling, does not get it, and the length the walk
+        // compares is the payload's own. A guard that refused here would cost a piped conversion
+        // the last byte of every operator-configured cap.
+        using var staging = new Staging();
+        (ConvertOutcome outcome, string diagnostics) = Invoke(
+            staging.Capped(Bytes, Bytes.Length),
+            "-",
+            "-o",
+            "-");
+
+        outcome.ExitCode.ShouldBe(InvalidInput, diagnostics);
+        diagnostics.ShouldContain(
+            ParseWarnings.NotAZipArchive,
+            Case.Sensitive,
+            "these bytes are refused by FS-01 §1.1's sniff, which is a run that got past the cap.");
+
+        diagnostics.ShouldNotContain(
+            SecurityWarnings.FileTooLarge,
+            Case.Sensitive,
+            $"{Bytes.Length} bytes under a {Bytes.Length}-byte ceiling is not over it.");
+
+        outcome.Report.ShouldNotBeNull();
+        outcome.Report.Input.SizeBytes.ShouldBe(Bytes.Length);
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData(SmallCeiling)]
@@ -250,6 +281,33 @@ public sealed class CliStdinStdoutFixtureTests
             "cannot read '-'",
             Case.Sensitive,
             $"'{CliGrammar.StreamToken}' is not a path and must not be reported as one.");
+    }
+
+    [Fact]
+    public void A_pipe_that_breaks_mid_transfer_is_exit_3_and_leaves_no_staging_file()
+    {
+        // The other way staging fails, and the one no path check can anticipate: the writer on the
+        // far side of the pipe dies with bytes still to come. It reaches the same FS-10 §4 row as
+        // an unwritable temp directory — exit 3, the staging remedy, never the path remedy — and it
+        // is the one failure where nothing outside StdinStaging.Capture holds a handle to clean up,
+        // because the constructor never returned for the top-level finally to have anything to
+        // dispose. FS-12 §10.3 owes an empty directory all the same.
+        using var staging = new Staging();
+        CliHost host = staging.Host(Bytes) with
+        {
+            StandardInput = () => new PipedInput(Bytes, chunk: 16, failAfter: 32),
+        };
+
+        (ConvertOutcome outcome, string diagnostics) = Invoke(host, "-", "-o", "-");
+
+        outcome.ExitCode.ShouldBe(InvalidInput, diagnostics);
+        diagnostics.ShouldContain("piped input could not be staged", Case.Sensitive);
+        diagnostics.ShouldNotContain(
+            "cannot read '-'",
+            Case.Sensitive,
+            $"'{CliGrammar.StreamToken}' is not a path and must not be reported as one.");
+
+        staging.ShouldBeEmpty();
     }
 
     [Fact]
@@ -302,6 +360,31 @@ public sealed class CliStdinStdoutFixtureTests
             "-",
             "--format",
             "png");
+
+        outcome.ExitCode.ShouldBe(InvalidInput, diagnostics);
+        diagnostics.ShouldContain("one file per page", Case.Sensitive);
+        staging.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Png_piped_out_is_refused_even_when_the_page_pattern_is_valid()
+    {
+        // The half of row 8 that a reader of FS-10 §2 would expect to go the other way, so it is
+        // worth stating rather than leaving to be inferred from the row above. §2's `--png-pattern`
+        // row says the pattern is "required when `-o -` with multi-page PNG", which reads as: supply
+        // a valid one and the combination is admitted. OPEN-9 is that collision, and the branch it
+        // records as shipped refuses `--format png` with `-o -` outright — so the refusal must not
+        // turn on the pattern, and a later reading of that row must not quietly make it.
+        using var staging = new Staging();
+        (ConvertOutcome outcome, string diagnostics) = Invoke(
+            staging.Host(Bytes),
+            "-",
+            "-o",
+            "-",
+            "--format",
+            "png",
+            "--png-pattern",
+            "page-{page}.png");
 
         outcome.ExitCode.ShouldBe(InvalidInput, diagnostics);
         diagnostics.ShouldContain("one file per page", Case.Sensitive);
