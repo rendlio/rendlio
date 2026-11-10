@@ -23,6 +23,17 @@ namespace Rendlio.Cli.Tests;
 /// and the duplicate id was the only trace.
 /// </para>
 /// <para>
+/// And a third time, differently. The sibling front took <b>OPEN-15</b> for its
+/// <c>RENDLIO_FONTS_DIR</c> path-list row and appended <b>OPEN-16</b>, moving this module's staging
+/// row to <b>OPEN-17</b>. Unlike the first two rounds this one did <em>not</em> automerge: both
+/// fronts had appended to the table in the same hunk, so the collision arrived as a real conflict
+/// rather than as a silent duplicate. That makes the table the easy half and this gate's subject the
+/// hard one — the citations never conflict, in any round. They sit in comments and constants neither
+/// branch touched, so resolving the table by hand and stopping there leaves every citation resolving
+/// to the sibling front's row, which is the state
+/// <c>The_row_the_staging_file_cites_states_the_decision_the_code_implements</c> below fails on.
+/// </para>
+/// <para>
 /// What this covers that nothing else does: <see cref="CliGrammarContractTests"/> locates FS-10 by
 /// <c>## N.</c> headings and never reads this table, so a duplicated id is invisible to it and to
 /// every other gate in this repo — the build, both suites, the format gate and <c>gen-features</c>
@@ -52,7 +63,7 @@ public sealed class Fs10OpenRowTests
     private const int RowsWhenWritten = 13;
 
     /// <summary>The row FS-10 §2's <c>-</c> staging file resolves to.</summary>
-    private const string StagingRow = "OPEN-15";
+    private const string StagingRow = "OPEN-17";
 
     /// <summary>
     /// A phrase out of the decision that row states, backticks already off. It names the subject
@@ -189,7 +200,7 @@ public sealed class Fs10OpenRowTests
                 continue;
             }
 
-            // "| OPEN-15 | Neither §2 nor …" -> "OPEN-15". Taken off the front rather than by
+            // "| OPEN-17 | Neither §2 nor …" -> "OPEN-17". Taken off the front rather than by
             // splitting on '|': these rows carry pipes inside their prose the day one of them wants
             // to write `yes|no`, and a cell count would then be a property of the wording.
             string body = line[2..];

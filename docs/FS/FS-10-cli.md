@@ -17,7 +17,7 @@
 rendlio sheets convert <input> -o <output> [options]
 ```
 
-- `<input>`: path to `.xlsx`/`.xlsm`, or `-` for stdin (bytes buffered to a guarded temp file, FS-12 limits apply — the file's name and location are **OPEN-15**).
+- `<input>`: path to `.xlsx`/`.xlsm`, or `-` for stdin (bytes buffered to a guarded temp file, FS-12 limits apply — the file's name and location are **OPEN-17**).
 - `-o, --output <path>`: output path, or `-` for stdout (single-document formats only). Extension does not infer format; `--format` does (default `pdf`).
 
 | Option | Values / default | Semantics |
