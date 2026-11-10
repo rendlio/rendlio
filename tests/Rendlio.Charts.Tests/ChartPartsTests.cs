@@ -127,6 +127,15 @@ public sealed class ChartPartsTests
             Plot("""<c:dateAx><c:numFmt formatCode="yyyy" sourceLinked="0"/></c:dateAx>""")
         },
         {
+            // §12's row names all three axis elements as parents, and `AxisElements` is the only
+            // reader of the set — the c:valAx and c:dateAx arms above go through their own switch
+            // cases, so dropping `catAx` from the set reddens nothing without this row.
+            "numFmt inside a category axis",
+            ChartConstruct.AxisNumberFormat,
+            Features.F_CHT_AxisNumfmt,
+            Plot("""<c:catAx><c:numFmt formatCode="mmm" sourceLinked="0"/></c:catAx>""")
+        },
+        {
             "ser",
             ChartConstruct.SeriesColors,
             Features.F_CHT_SeriesColors,
@@ -404,6 +413,34 @@ public sealed class ChartPartsTests
         // second sentence.
         detection.Types.ShouldBe(["barChart", "lineChart", "doughnutChart"]);
         detection.TypeList.ShouldBe("barChart, lineChart, doughnutChart");
+    }
+
+    [Fact]
+    public void In_a_combo_plot_each_family_is_decided_from_its_own_direction_and_grouping()
+    {
+        // §12 settles a chart type's family at that element's END, from `c:barDir` and `c:grouping`
+        // children the pass saw while it was open — so the two fields have to be cleared when the
+        // NEXT one opens. A combo plot area is where that matters and it is not hypothetical:
+        // chart7 of the fixture is a real combo (area on one axis pair, line on a second), and
+        // FS-05's scope table gives stacked a row of its own rather than a variant of the clustered
+        // row, so a leak does not merely mislabel — it drops a §12 row from the report.
+        //
+        // Two arms, one per field, each with the other absent: a single arm setting both would stay
+        // green with either reset removed, and the whole claim is that each is doing its own work.
+
+        // `c:barDir` alone. Second plot has neither child: §3.1's "col or absent" row, which is
+        // column-clustered. Leak the direction and the second plot is bar-clustered too, and
+        // F-CHT-column-clustered is never reported for a package that carries one.
+        ChartRun.Detect(Plot("""<c:barChart><c:barDir val="bar"/></c:barChart><c:barChart/>"""))
+            .Constructs
+            .ShouldBe([ChartConstruct.ColumnClustered, ChartConstruct.BarClustered]);
+
+        // `c:grouping` alone. Leak it and the second plot is stacked as well — the M6 row standing
+        // in for an M1S one, which is the direction that hides a family rather than inventing one.
+        ChartRun.Detect(
+                Plot("""<c:barChart><c:grouping val="stacked"/></c:barChart><c:barChart><c:barDir val="col"/></c:barChart>"""))
+            .Constructs
+            .ShouldBe([ChartConstruct.ColumnClustered, ChartConstruct.Stacked]);
     }
 
     [Fact]

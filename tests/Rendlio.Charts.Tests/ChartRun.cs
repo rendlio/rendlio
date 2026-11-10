@@ -123,6 +123,15 @@ internal static class ChartRun
     internal static string Office(string kind) =>
         "http://schemas.openxmlformats.org/officeDocument/2006/relationships/" + kind;
 
+    /// <summary>A <c>.rels</c> part carrying <c>officeDocument</c>-family relationships.</summary>
+    /// <param name="relationships">Id, the type's last segment, and the target, in file order.</param>
+    /// <returns>The part's XML.</returns>
+    internal static string Rels(params (string Id, string Kind, string Target)[] relationships) =>
+        """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">"""
+        + string.Concat(relationships.Select(static rel =>
+            $"""<Relationship Id="{rel.Id}" Type="{Office(rel.Kind)}" Target="{rel.Target}"/>"""))
+        + "</Relationships>";
+
     /// <summary>Stored (never deflated) so the container is the parts and nothing else.</summary>
     private static byte[] Zip((string Name, string Content)[] parts)
     {
