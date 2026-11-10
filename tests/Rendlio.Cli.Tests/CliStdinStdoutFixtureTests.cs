@@ -149,10 +149,12 @@ public sealed class CliStdinStdoutFixtureTests
         // With row 2 this settles both operands, so the two documents' /ID values already cannot
         // differ and the pending byte-identity row is left owing only the body.
         //
-        // `--title` on both sides is FS-10 OPEN-8's ruling, taken by this front because OPEN-8's own
-        // discovery task named it: FS-07 §9 defaults the Title to the input file name's stem, a pipe
-        // has no stem, and reading the Fixtures row's "same options" as including an explicit
-        // --title is the one candidate of the three that does not move another module's contract.
+        // `--title` on both sides is FS-10 OPEN-8's ruling, and the ruling is RE-762's rather than
+        // this front's — OPEN-8's discovery task named this front as the settler, and the row was
+        // struck before this fixture landed, on the same candidate: FS-07 §9 defaults the Title to
+        // the input file name's stem, a pipe has no stem, and reading the Fixtures row's "same
+        // options" as including an explicit --title is the one candidate of the three that does not
+        // move another module's contract.
         using var staging = new Staging();
         string[] options = ["--deterministic", "--title", "ladder", "--reference-date", "2026-08-19"];
 
