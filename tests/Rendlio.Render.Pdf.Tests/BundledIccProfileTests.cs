@@ -99,7 +99,8 @@ public sealed class BundledIccProfileTests
     [Fact]
     public void Every_manifest_row_is_licensed_CC0_1_0()
     {
-        // FS-00 §5's allow-list admits CC0-1.0 for exactly this component (ADR-016), and the
+        // FS-00 §5's allow-list admits CC0-1.0, and this is the component the widening was argued
+        // for (ADR-016; FS-18 §7 rule 4c's vendored list is the other one claiming it). The
         // dependency policy's own entry is asserted by tools/licence-gate.Tests. This is the
         // manifest side of DEP011: the SBOM carries the row's licence, so a row that said anything
         // else would put an unchecked attestation into the artifact.

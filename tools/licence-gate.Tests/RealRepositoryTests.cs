@@ -241,22 +241,24 @@ public sealed class RealRepositoryTests
         // an ADR + SBOM". The gate enforces the second half once the components are declared; that
         // they ARE declared is what this asserts, from the tree rather than from a list: every
         // vendorable binary the scanner can see must be covered, and so must the licence text that
-        // travels with each component (OFL §1's first obligation, ADR-011; a record of the terms,
-        // ADR-016).
+        // travels with each component (OFL §1's first obligation, ADR-011; MIT's notice condition,
+        // ADR-009; a record of the terms, ADR-016).
         DependencyPolicy policy = LoadPolicy();
 
         policy.VendoredAssets.ShouldNotBeEmpty(
             "the repo vendors third-party binaries under src/, so the policy has to declare them");
 
-        // The census, not a per-entry predicate. Two licence families are vendored today and each
+        // The census, not a per-entry predicate. Three licence families are vendored today and each
         // was argued in its own ADR — OFL-1.1 for the FS-06 §2 faces (ADR-011), CC0-1.0 for the
-        // FS-07 §7 row 3 sRGB profile (ADR-016) — so a third arriving without one shows up here
-        // rather than passing an `is it in allowedLicences` check the gate already makes.
+        // FS-07 §7 row 3 sRGB profile (ADR-016) and for FS-18 §7 rule 4c's disposable-address list,
+        // MIT for FS-18 §7 rule 4b's free-provider list (both ADR-009) — so a fourth arriving
+        // without one shows up here rather than passing an `is it in allowedLicences` check the
+        // gate already makes.
         policy.VendoredAssets
             .Select(asset => asset.Licence)
             .Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal)
-            .ShouldBe(["CC0-1.0", "OFL-1.1"]);
+            .ShouldBe(["CC0-1.0", "MIT", "OFL-1.1"]);
 
         var declared = new HashSet<string>(
             policy.VendoredAssets.SelectMany(asset => asset.Paths),
@@ -273,10 +275,12 @@ public sealed class RealRepositoryTests
         undeclared.ShouldBeEmpty("these binaries ship and no vendoredAssets entry declares them");
 
         // Every entry ships its own licence text, and the count is per entry rather than per
-        // family so that adding an entry without one fails. The OFL clause is kept scoped to the
-        // OFL entries: FS-06 §2 is what obliges those, and CC0 obliges nothing — its text is
-        // vendored so `evidence` points into this tree rather than at a URL that can rot
-        // (ADR-016), which is a different reason for the same file being there.
+        // family so that adding an entry without one fails. The three families are here for three
+        // different reasons and only one of them is an obligation to redistribute the text: FS-06
+        // §2 and OFL §1 oblige the font entries, MIT's notice condition obliges the FS-18 §7 rule
+        // 4b list (ADR-009), and CC0 obliges nothing at all — those texts are vendored so
+        // `evidence` points into this tree rather than at a URL that can rot (ADR-016, ADR-009).
+        // The OFL clause below is therefore kept scoped to the OFL entries.
         declared
             .Count(path => LicenceTextNames.Any(name => path.EndsWith(name, StringComparison.Ordinal)))
             .ShouldBe(
@@ -292,13 +296,13 @@ public sealed class RealRepositoryTests
     }
 
     /// <summary>
-    /// The licence-text filename suffixes a vendored entry may declare, one per SPDX family in the
-    /// policy. Listed rather than matched on a <c>licenses/</c> directory segment because the two
-    /// families live in differently-cased directories (<c>Assets/Licenses/</c> and
-    /// <c>font-profiles/*/licenses/</c>) and a case-insensitive path match is exactly what
-    /// <c>docs/DEVELOPMENT.md</c> §6 row 2 warns about.
+    /// The licence-text filename suffixes a vendored entry may declare. Listed rather than matched
+    /// on a <c>licenses/</c> directory segment because the components live in differently-cased
+    /// directories (<c>Assets/Licenses/</c>, <c>font-profiles/*/licenses/</c>) or in none at all
+    /// (the UAX #14 data keeps its licence text beside the data), and a case-insensitive path
+    /// match is exactly what <c>docs/DEVELOPMENT.md</c> §6 row 2 warns about.
     /// </summary>
-    private static readonly string[] LicenceTextNames = ["-CC0.txt", "-OFL.txt"];
+    private static readonly string[] LicenceTextNames = ["-CC0.txt", "-OFL.txt", ".LICENSE.md", ".LICENSE.txt"];
 
     [Fact]
     public void Every_vendored_entry_points_at_documents_that_exist()
