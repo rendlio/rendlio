@@ -69,13 +69,13 @@ both belong to FS-07's owner. Row 10's command lines therefore carry `--title` o
 makes the Fixtures-table row's claim exactly true without moving anything else. The ruling is
 recorded in FS-10's Open-decisions table.
 
-### FS-10 OPEN-13, opened here
+### FS-10 OPEN-15, opened here
 
 Neither FS-10 §2 nor FS-12 §10 states a name for the staging file. FS-12 §10.1's fixed
 `.rendlio-partial` suffix is the **output** protocol's — that file is a document waiting to be
 promoted onto a final path, and a run that found one beside an output would delete it as a leftover
 — so it cannot be reused for an input that is promoted onto nothing. The documented fallback this
-build ships, and the two questions it leaves, are FS-10 **OPEN-13**:
+build ships, and the two questions it leaves, are FS-10 **OPEN-15**:
 
 - the name is `rendlio-stdin-<pid>.rendlio-input` in the OS temp directory. Fixed and not random
   (FS-00 §9 forbids randomness in `src/Rendlio.*`, and a name nobody can predict is a name nobody
@@ -87,7 +87,7 @@ build ships, and the two questions it leaves, are FS-10 **OPEN-13**:
 - for the one run that breaches the ceiling, `input.sizeBytes` and `input.sha256` describe the
   **staged** bytes — the ceiling plus one — and not the whole of what the writer was holding.
   Reading the rest to report an honest total is what the guard exists to avoid, and the refusal is
-  the report's real content. OPEN-13 carries whether the report should say so in words.
+  the report's real content. OPEN-15 carries whether the report should say so in words.
 
 ## Intent
 
