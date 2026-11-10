@@ -126,9 +126,12 @@ public sealed class DiagnoseCommandTests
     [Fact]
     public void Stdin_is_refused_rather_than_read_without_the_guard_FS10_section_2_asks_for()
     {
-        // FS-10 §2 requires piped bytes to be buffered to a guarded temp file; that buffering is
-        // the convert path's and has not landed. Refusing says so rather than reading the pipe
-        // into memory past FS-12's limits.
+        // The buffering FS-10 §2 requires has landed (spec/fixtures/PARSE/cli-stdin-stdout), and
+        // this refusal is still right — for a reason that has nothing to do with whether the guard
+        // exists. FS-10 scopes `-` = stdin to §2's `convert` grammar; `diagnose`'s own grammar (§3)
+        // offers `-` for `--report <path|->` and says nothing about a piped input. Reusing
+        // StdinStaging here would be implementing an unstated rule, which this project forbids, so
+        // "not available in this build" stays the honest answer until FS-10 §3 asks for one.
         var run = CliRun.Of("sheets", "diagnose", CliGrammar.StreamToken);
 
         run.ExitCode.ShouldBe(InvalidUsage);
