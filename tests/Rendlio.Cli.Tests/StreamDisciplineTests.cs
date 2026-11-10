@@ -53,13 +53,13 @@ public sealed class StreamDisciplineTests
     /// staging path for a piped input, which is per-process by default (FS-10 OPEN-12) and would
     /// therefore be shared with every other class in this assembly. xUnit runs the two theories
     /// below in sequence — they are one collection — so one path of this suite's own is enough, and
-    /// the file deletes itself when the run closes it.
+    /// the file deletes itself when the run closes it. <see cref="CliTestPaths.StagingPath"/> is
+    /// what makes it this suite's own on both axes: the stem separates it from the other classes in
+    /// this test host, the process id from the parallel checkouts this project runs from.
     /// </summary>
     private static CliHost Host { get; } = CliRun.Host with
     {
-        StdinStagingPath = Path.Combine(
-            Path.GetTempPath(),
-            "rendlio-stream-discipline" + StdinStaging.NameSuffix),
+        StdinStagingPath = CliTestPaths.StagingPath("rendlio-stream-discipline"),
     };
 
     /// <summary>An input the engine accepts, which this build still cannot render.</summary>

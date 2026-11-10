@@ -11,7 +11,14 @@ namespace Rendlio.Cli.Tests;
 /// <param name="ExitCode">The process exit code.</param>
 /// <param name="StandardOutput">Standard output, raw — the stream FS-10 §1 reserves.</param>
 /// <param name="StandardError">Standard error, raw.</param>
-internal sealed record BinaryRun(int ExitCode, byte[] StandardOutput, byte[] StandardError)
+/// <param name="PipedBytes">
+/// How many of the bytes handed to <see cref="CliBinary.Spawn"/> reached the child's standard input.
+/// Counted after each chunk is flushed onto the pipe, so short of what was handed in means the write
+/// really did not get there — which is the one thing that otherwise looks exactly like a pipe that
+/// carried the whole input: both leave the child at end of file, and for a workbook both end in the
+/// same FS-01 §1.1 refusal.
+/// </param>
+internal sealed record BinaryRun(int ExitCode, byte[] StandardOutput, byte[] StandardError, int PipedBytes)
 {
     /// <summary>Standard error as text, newlines normalised to LF as <c>CliRun</c> does.</summary>
     internal string Diagnostics =>
@@ -60,6 +67,12 @@ internal static class CliBinary
     internal const string EngineVariablePrefix = "RENDLIO_";
 
     /// <summary>
+    /// How much of a piped input is pushed into the child at a time — the framework's own
+    /// <c>Stream.CopyTo</c> default, which is also <c>StdinStaging</c>'s read size on the other end.
+    /// </summary>
+    private const int ChunkBytes = 81_920;
+
+    /// <summary>
     /// The muxer that launched this test host. Same resolution as
     /// <c>ReleaseDateStampPlumbingTests</c>, so both spawn under the <c>global.json</c>-pinned SDK.
     /// </summary>
@@ -76,11 +89,13 @@ internal static class CliBinary
     /// The child's working directory, or <see langword="null"/> for the repo root.
     /// </param>
     /// <param name="standardInput">
-    /// Bytes to pipe into the child, or <see langword="null"/> to leave standard input inherited.
-    /// This is the only way to exercise FS-10 §2's <c>&lt;input&gt; = -</c> as a user meets it —
-    /// <c>cat in.xlsx | rendlio sheets convert - -o -</c> — because an in-process run can hand the
-    /// host a <see cref="MemoryStream"/> but cannot show that the real
-    /// <c>Console.OpenStandardInput</c> is wired to it.
+    /// Bytes to pipe into the child, or <see langword="null"/> for none. Either way the child's
+    /// standard input is a pipe of this method's own that is closed when the bytes — if any — have
+    /// been written, never the inherited handle; see the <c>RedirectStandardInput</c> row below for
+    /// why that is not an option. Piping is the only way to exercise FS-10 §2's
+    /// <c>&lt;input&gt; = -</c> as a user meets it — <c>cat in.xlsx | rendlio sheets convert - -o -</c>
+    /// — because an in-process run can hand the host a <see cref="MemoryStream"/> but cannot show
+    /// that the real <c>Console.OpenStandardInput</c> is wired to it.
     /// </param>
     /// <param name="inherited">
     /// Variables to place in the child's environment <em>before</em> the <c>RENDLIO_*</c> scrub, as
@@ -103,7 +118,22 @@ internal static class CliBinary
             WorkingDirectory = workingDirectory ?? CliTestPaths.Root,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
-            RedirectStandardInput = standardInput is not null,
+
+            // Always, including for the invocations that pipe nothing. Inheriting standard input
+            // hands the child whatever the test host's happens to be, and one of this project's
+            // invocations reads it: `sheets convert -` buffers standard input to end of file
+            // (FS-10 §2). Under `dotnet test` from a terminal, vstest does not redirect the host's
+            // stdin, so that is an open console handle nobody writes and nobody closes — measured on
+            // this build, `sheets convert - -o out.pdf` given one never exits and is killed at
+            // PatienceMilliseconds, while the same handle closed exits in under a second. The
+            // outcome of a test row would then be a property of the ambient shell.
+            //
+            // It is a failure no gate here could show: CI (ubuntu-latest), linux-gate's `docker run`
+            // and the developer shells all attach the null device, which reads end of file immediately —
+            // green everywhere we look and eight red minutes on a developer's terminal, the class
+            // CONTRIBUTING.md §"Platform-sensitivity gate" is about. An unwritten pipe, closed, is exactly
+            // the end of file every row already assumes.
+            RedirectStandardInput = true,
             UseShellExecute = false,
         };
 
@@ -201,21 +231,7 @@ internal static class CliBinary
             // drains either, and both sides block forever. Closing the pipe afterwards is what a
             // real `cat in.xlsx |` does at end of file, and it is what tells the buffering loop in
             // StdinStaging to stop reading.
-            Task writeDrain = toWrite is null ? Task.CompletedTask : Task.Run(async () =>
-            {
-                await using Stream pipe = started.StandardInput.BaseStream;
-                try
-                {
-                    await pipe.WriteAsync(toWrite).ConfigureAwait(false);
-                }
-                catch (IOException)
-                {
-                    // The child stopped reading and closed its end. That is a documented outcome
-                    // and not a failure: FS-12 §5's file-size ceiling is what makes the CLI stop
-                    // buffering one byte past the limit, so the oversize row of every piped fixture
-                    // reaches this by design. Anything that is not a broken pipe still propagates.
-                }
-            });
+            Task<int> writeDrain = Task.Run(() => Pipe(started, toWrite ?? []));
 
             // Both pipes go to a reader BEFORE the wait, and the wait is bounded. Draining them in
             // turn — one to the end, then the other, then an unbounded WaitForExit() — is the
@@ -241,10 +257,68 @@ internal static class CliBinary
 
             outDrain.GetAwaiter().GetResult();
             errDrain.GetAwaiter().GetResult();
-            writeDrain.GetAwaiter().GetResult();
 
-            return new BinaryRun(started.ExitCode, standardOutput.ToArray(), standardError.ToArray());
+            return new BinaryRun(
+                started.ExitCode,
+                standardOutput.ToArray(),
+                standardError.ToArray(),
+                writeDrain.GetAwaiter().GetResult());
         }
+    }
+
+    /// <summary>
+    /// Pushes the piped bytes into the child, closes its standard input, and reports how many bytes
+    /// got there.
+    /// </summary>
+    /// <returns>The count of bytes flushed onto the pipe.</returns>
+    private static async Task<int> Pipe(Process started, byte[] toWrite)
+    {
+        Stream pipe = started.StandardInput.BaseStream;
+        int written = 0;
+
+        try
+        {
+            try
+            {
+                // Chunk, flush, then count — in that order, so the number describes bytes that
+                // reached the pipe rather than bytes handed to a buffer. `BaseStream` is a
+                // FileStream with a 4 KiB buffer of its own, so a payload smaller than that reaches
+                // the child only when the stream is flushed or closed; counting on the way in would
+                // report a full write for bytes that never left this process.
+                while (written < toWrite.Length)
+                {
+                    int wanted = Math.Min(ChunkBytes, toWrite.Length - written);
+                    await pipe.WriteAsync(toWrite.AsMemory(written, wanted)).ConfigureAwait(false);
+                    await pipe.FlushAsync().ConfigureAwait(false);
+                    written += wanted;
+                }
+            }
+            finally
+            {
+                // End of file, however the write ended — the child is reading to one and a pipe left
+                // open is a hang rather than a failed assertion. Inside the outer try because this
+                // is the other place a broken pipe surfaces: for a payload that fit in the buffer
+                // above, the close is the flush.
+                await pipe.DisposeAsync().ConfigureAwait(false);
+            }
+        }
+        catch (IOException)
+        {
+            // Every IOException on this pipe, and the catch is deliberately that wide because it
+            // cannot be narrower honestly: a child that has stopped reading breaks the pipe as
+            // ERROR_BROKEN_PIPE or ERROR_NO_DATA on Windows and as EPIPE on Linux, and .NET surfaces
+            // all three as a plain IOException with a platform-dependent HResult, so a narrowing
+            // written here could only be verified on the platform it was written on. What makes that
+            // safe is that there is exactly one stream in this method and it goes to a child this
+            // class started, so a write failure on it is that child having closed its end — the
+            // documented outcome of FS-12 §5's ceiling, which stops the CLI buffering one byte past
+            // the limit and is therefore reached by design on the oversize row of every piped
+            // fixture. What the caller loses to the swallow it gets back as a count: `written` is
+            // how far the write actually got, and a row that means to assert the wiring asserts that
+            // rather than reading a refusal that an unwritten pipe would have produced too.
+        }
+
+        return written;
     }
 
     /// <summary>

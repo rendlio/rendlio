@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -220,6 +221,37 @@ internal static class CliTestPaths
     /// CI's deterministic-source-path rewriting breaks.
     /// </remarks>
     internal static string Root { get; } = Locate();
+
+    /// <summary>
+    /// A staging path of one suite's own for <c>CliHost.StdinStagingPath</c>, when that suite pipes
+    /// in process.
+    /// </summary>
+    /// <param name="stem">A name for the suite, as short as it can be and still say which.</param>
+    /// <returns>The absolute path.</returns>
+    /// <remarks>
+    /// <para>
+    /// Two things have to be true of it, and the real
+    /// <see cref="CliHost.DefaultStdinStagingPath"/> gives only one of them. The process id keeps
+    /// the parallel checkouts this project runs from meeting on a
+    /// <see cref="FileShare.None"/> handle; the stem keeps the classes <em>inside</em> one test host
+    /// apart, which the default cannot, because a test host is one process running all of them and
+    /// xUnit parallelises across classes.
+    /// </para>
+    /// <para>
+    /// A collision does not red a suite — a staging failure is still a diagnostic on stderr, still
+    /// ASCII, still non-empty — so what it costs is coverage: the row stops exercising the pipe and
+    /// starts exercising <c>Remedy.Staging</c>, silently. Suites needing the stronger claim that the
+    /// staging directory is <em>empty</em> afterwards use a scratch directory instead
+    /// (<c>CliStdinStdoutFixtureTests</c>); this is for the ones that only need a name nobody else
+    /// has.
+    /// </para>
+    /// </remarks>
+    internal static string StagingPath(string stem) => Path.Combine(
+        Path.GetTempPath(),
+        stem
+            + "-"
+            + Environment.ProcessId.ToString(CultureInfo.InvariantCulture)
+            + StdinStaging.NameSuffix);
 
     /// <summary>The committed <c>input.xlsx</c> of a fixture.</summary>
     /// <param name="fixture">The <c>AREA/name</c> id, e.g. <c>PARSE/cli-diagnose</c>.</param>
