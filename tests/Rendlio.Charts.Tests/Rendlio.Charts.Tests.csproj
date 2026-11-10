@@ -11,14 +11,21 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="Shouldly" />
   </ItemGroup>
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <Using Include="Shouldly" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Rendlio.Charts\Rendlio.Charts.csproj" />
+
+    <!-- Declared rather than inherited through Rendlio.Charts: FS-05 §12's end-to-end assertions
+         open the committed fixture with GuardedPackage, build the FS-01 §2 part graph and hand both
+         to ChartParts.Report, so types from the front are named directly here. -->
+    <ProjectReference Include="..\..\src\Rendlio.Ooxml\Rendlio.Ooxml.csproj" />
   </ItemGroup>
 
 </Project>

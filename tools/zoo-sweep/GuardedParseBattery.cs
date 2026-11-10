@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json.Nodes;
+using Rendlio.Charts;
 using Rendlio.Model;
 using Rendlio.Ooxml;
 using Rendlio.Report;
@@ -24,9 +25,15 @@ namespace Rendlio.Tools.ZooSweep;
 /// </remarks>
 internal static class GuardedParseBattery
 {
-    /// <summary>The FS-12 and FS-01 tables an engine composes before any guard can warn.</summary>
-    internal static WarningMessageTable Messages { get; } =
-        SecurityWarnings.Messages.Combine(ParseWarnings.Messages);
+    /// <summary>
+    /// The FS-12, FS-01 and FS-05 tables an engine composes before any guard can warn. FS-05's
+    /// joined the set with its §12 detection stage below: <see cref="ReportBuilder.Warn"/> throws on
+    /// a code its table does not know, so a stage added without its table is a crash this battery
+    /// would report as an engine defect.
+    /// </summary>
+    internal static WarningMessageTable Messages { get; } = SecurityWarnings.Messages
+        .Combine(ParseWarnings.Messages)
+        .Combine(ChartWarnings.Messages);
 
     /// <summary>Parses one file and classifies the outcome.</summary>
     /// <param name="bytes">The file's bytes.</param>
@@ -134,6 +141,7 @@ internal static class GuardedParseBattery
         var graph = OpcPartGraph.Build(package, governor, builder);
         DetectOnlyParts.Report(graph, builder);
         MediaParts.Report(graph, builder);
+        ChartParts.Report(package, graph, governor, builder);
 
         WorkbookModel workbook = WorkbookReader.Read(package, graph, governor, builder);
         ResolvedTheme? theme = ThemeReader.Read(package, graph, governor, builder);

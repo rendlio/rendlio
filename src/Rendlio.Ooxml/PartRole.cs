@@ -34,7 +34,10 @@ public enum PartRole
     /// <summary>A DrawingML part, recorded at M1 and handed to the drawings module at M1S.</summary>
     Drawing,
 
-    /// <summary>A ChartML part, recorded at M1 and handed to the charts module at M1S.</summary>
+    /// <summary>
+    /// A ChartML part. Streamed at M1 for FS-05 §12's detection — element names only, no cached
+    /// series values — and fully parsed by the charts module at M1S.
+    /// </summary>
     Chart,
 
     /// <summary>An image part. Bytes are exposed by id; decoding is the images module's at M1S.</summary>
@@ -93,9 +96,11 @@ public enum PartReadMode
     MetadataOnly,
 
     /// <summary>
-    /// Present in the graph by id with its bytes untouched. Drawings, charts and media are
-    /// recorded at M1 and decoded at M1S — recording them now is what lets the later
-    /// milestone attach without re-walking the container.
+    /// Present in the graph by id with its bytes untouched. Drawings and media are recorded at
+    /// M1 and decoded at M1S — recording them now is what lets the later milestone attach
+    /// without re-walking the container. Charts left this mode with FS-05 §12, which opens the
+    /// part to attribute its constructs; the walk treats the two identically, because it skips
+    /// only <see cref="Detected"/>.
     /// </summary>
     Recorded,
 }

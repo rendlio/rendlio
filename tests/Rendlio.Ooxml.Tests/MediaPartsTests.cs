@@ -224,15 +224,22 @@ public sealed class MediaPartsTests
     public void A_chart_sourced_image_is_left_to_FS_05()
     {
         // The second arm of the source filter, and the one a reader would assume is theoretical: a
-        // chart's picture fill. It is not theoretical. PartRole.Chart is PartReadMode.Recorded and
+        // chart's picture fill. It is not theoretical. PartRole.Chart is PartReadMode.Streamed and
         // OpcPartGraph.Walk skips only Detected and Unknown, so a chart part's own .rels ARE read
         // and its media does arrive as a PartRole.Image node whose Source is the chart.
         //
         // FS-05 owns everything reached from a chart part, so reporting it here would put two
-        // sentences about one object in the report — F-IMG-transcode beside the F-CHT-* entry the
-        // charts front will raise for the same picture fill — and take a chart-only workbook to
-        // exit 2 by way of the images module. Exactly the double-report
+        // sentences about one object in the report — F-IMG-transcode beside the F-CHT-* entries
+        // FS-05 §12 raises for the same chart — and take a chart-only workbook to exit 2 by way of
+        // the images module. Exactly the double-report
         // A_worksheet_sourced_image_is_left_to_FS_03 exists to prevent, one module over.
+        //
+        // This is now half of a pair. §12 landed the other half: the chart the fill belongs to IS
+        // reported (W4021 + a features[] entry per construct), so the boundary is a hand-off rather
+        // than a silence, and Rendlio.Charts.Tests.ChartFixtureTests
+        // .The_chart_sourced_picture_fill_is_left_to_FS_05_and_FS_05_speaks_for_it asserts both
+        // sides over a committed package. What stays here is the FS-01 side: this front says
+        // nothing.
         //
         // Declared image/bmp, so a silence here is the filter's doing and not the pass-through arm's.
         byte[] container = TestPackage.WithAnchoredMedia(
@@ -256,6 +263,12 @@ public sealed class MediaPartsTests
         image.Target.ShouldBe("xl/media/chartfill.bmp");
         image.Source.ShouldBe("xl/charts/chart1.xml");
         image.ReadMode.ShouldBe(PartReadMode.Recorded);
+
+        // The chart part it came through, whose mode moved with FS-05 §12. Asserted here because
+        // this test's whole premise is that the walk follows a chart part's relationships, and the
+        // mode is the thing a future edit would change without meaning to.
+        Graph(container).OfRole(PartRole.Chart).ShouldHaveSingleItem().ReadMode
+            .ShouldBe(PartReadMode.Streamed);
     }
 
     [Fact]

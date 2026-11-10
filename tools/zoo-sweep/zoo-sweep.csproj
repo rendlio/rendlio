@@ -38,6 +38,12 @@
          graph, and the FS-01 §3 streamed worksheet pass — rather than a copy of it. A crash
          found here is a crash in the engine or it is nothing. -->
     <ProjectReference Include="..\..\src\Rendlio.Ooxml\Rendlio.Ooxml.csproj" />
+
+    <!-- FS-05 §12's detection stage, which is the reason this reference exists rather than the
+         chart renderer: §12 OPENS the chart part, so a hostile chart part reaches an XmlReader in
+         the shipped engine, and a battery that stopped at the worksheets would never hand it one.
+         Every other stage this file drives got here the same way. -->
+    <ProjectReference Include="..\..\src\Rendlio.Charts\Rendlio.Charts.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -158,6 +158,48 @@ public sealed class FixtureRegeneration
             static fixture => File.WriteAllBytes(RepoPaths.FixtureInput(fixture), TextFixtures.Build(fixture)));
 
     /// <summary>
+    /// The same opt-in for the FS-05 §12 CHT fixture. Three workbooks in the one directory — a
+    /// malformed chart part and a chart part in a dialect this engine does not read are both things
+    /// desktop Excel may refuse, and the eight well-formed parts must not be refused with them — so
+    /// the writer walks the generator's file list, like the STY, CF and value ones. Their
+    /// expectations live in <c>tests/Rendlio.Charts.Tests</c>: FS-05 owns what the workbooks are
+    /// for; this project owns only how a package is put together.
+    /// </summary>
+    [Fact]
+    public void Rewrites_the_CHT_fixtures_only_when_asked() =>
+        Rewrite(
+            ChartFixtures.All,
+            ChartFixtures.All,
+            static fixture =>
+            {
+                foreach ((string fileName, byte[] bytes) in ChartFixtures.Files(fixture))
+                {
+                    File.WriteAllBytes(Path.Combine(RepoPaths.Fixture(fixture), fileName), bytes);
+                }
+            });
+
+    /// <summary>Every committed CHT workbook is its generator's output, byte for byte.</summary>
+    /// <remarks>
+    /// The same claim, and the same reason, as
+    /// <see cref="The_committed_CF_bytes_are_what_the_generator_produces"/>: without it the
+    /// generator is a comment, and the <c>spec/excel-verdicts.json</c> hash pin only catches the
+    /// half where the bytes move. The half where the generator moves and the bytes do not is this.
+    /// </remarks>
+    [Fact]
+    public void The_committed_CHT_bytes_are_what_the_generator_produces()
+    {
+        foreach (string fixture in ChartFixtures.All)
+        {
+            foreach ((string fileName, byte[] bytes) in ChartFixtures.Files(fixture))
+            {
+                string path = Path.Combine(RepoPaths.Fixture(fixture), fileName);
+                File.Exists(path).ShouldBeTrue(path);
+                File.ReadAllBytes(path).ShouldBe(bytes, $"{fixture}/{fileName}");
+            }
+        }
+    }
+
+    /// <summary>
     /// The same opt-in for the FS-03 LAY fixtures. One workbook per directory, like the PARSE
     /// generator. Their expectations live in <c>tests/Rendlio.Layout.Tests</c> — FS-03 owns what the
     /// workbooks are for; this project owns only how a package is put together.

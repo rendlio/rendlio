@@ -5,4 +5,35 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <ItemGroup>
+    <!-- FS-05 §12's detection stage names a type from each of these two, and both edges point
+         downward in FS-00 §4's pipeline order: OOXML is stage 1, this project is stage 5, and
+         Rendlio.Report is a leaf library with no project references at all.
+
+         Rendlio.Ooxml  — §12 opens the chart part, so it takes the container (GuardedPackage), the
+                          part graph (OpcPartGraph), the run's governor and PartReader, which is the
+                          single owner of FS-01 §1.4's required-versus-optional rule. Nothing here
+                          opens a ZIP entry itself: the FS-12 §4 hardened reader is what a chart
+                          part is read through, which is why the edge is to the front rather than to
+                          System.IO.Compression.
+         Rendlio.Report — FS-00 §3 R2 and FS-05 §1: every deviation is written to the ReportBuilder
+                          at the moment of decision, so the accumulator is threaded in rather than
+                          returned. ChartWarnings publishes FS-05's own table into it.
+
+         Rendlio.Model is NOT referenced. §12 reads element names out of a part and records feature
+         occurrences; it builds no model and resolves no colour, and the M1S renderer's edges are
+         the change that first needs one. -->
+    <ProjectReference Include="..\Rendlio.Ooxml\Rendlio.Ooxml.csproj" />
+    <ProjectReference Include="..\Rendlio.Report\Rendlio.Report.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- ChartWarning is internal and stays internal: it is one row of FS-05's Warning-codes table
+         carrying the severity column, and the only consumers are this assembly's own emitters.
+         What leaves the assembly is ChartWarnings.Messages, which is all an engine composing the
+         tables needs. The grant is what lets every row be pinned against the FS text that states
+         it — the same reason and the same shape as src/Rendlio.Layout. -->
+    <InternalsVisibleTo Include="Rendlio.Charts.Tests" />
+  </ItemGroup>
+
 </Project>

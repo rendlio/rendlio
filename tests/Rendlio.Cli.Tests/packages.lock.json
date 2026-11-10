@@ -151,7 +151,11 @@
         }
       },
       "rendlio.charts": {
-        "type": "Project"
+        "type": "Project",
+        "dependencies": {
+          "Rendlio.Ooxml": "[1.0.0, )",
+          "Rendlio.Report": "[1.0.0, )"
+        }
       },
       "rendlio.cli": {
         "type": "Project",

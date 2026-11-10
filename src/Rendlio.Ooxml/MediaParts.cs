@@ -50,9 +50,11 @@ public enum MediaFormat
 /// sentences about one picture in the report and take a background-only workbook to exit 2, which
 /// §10 explicitly does not want — Excel never prints one). An image reached from a <b>chart</b> part
 /// belongs to FS-05 with the rest of the chart, and that path is live rather than hypothetical:
-/// <see cref="PartRole.Chart"/> is <see cref="PartReadMode.Recorded"/>, which
+/// <see cref="PartRole.Chart"/> is <see cref="PartReadMode.Streamed"/>, which
 /// <see cref="OpcPartGraph"/>'s walk follows, so a chart's own <c>.rels</c> are read and its picture
-/// fill does arrive here. <see cref="Report"/> therefore matches each image's
+/// fill does arrive here. It is no longer a silence either: FS-05 §12 reports the chart it belongs
+/// to — <b>W4021</b> and a <c>features[]</c> entry per construct — so the hand-off has somewhere to
+/// land. <see cref="Report"/> therefore matches each image's
 /// <see cref="GraphPart.Source"/> — a part <em>name</em> — against the names of the parts whose role
 /// is <see cref="PartRole.Drawing"/>. Both negative arms are pinned:
 /// <c>MediaPartsTests.A_worksheet_sourced_image_is_left_to_FS_03</c> and
