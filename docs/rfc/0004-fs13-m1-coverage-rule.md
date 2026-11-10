@@ -120,7 +120,6 @@ across every area; these are the 10 that fall inside the 41:
 ```
 REG002: 'F-LAY-spill' (milestone M1) needs at least one fixture at gate G1 — create spec/fixtures/LAY/<name>/ and list it in the entry's fixtures field
 REG002: 'F-LIC-watermark' (milestone M1) needs at least one fixture at gate G1 — create spec/fixtures/LIC/<name>/ and list it in the entry's fixtures field
-REG002: 'F-PARSE-cli-stdin-stdout' (milestone M1) needs at least one fixture at gate G1 — create spec/fixtures/PARSE/<name>/ and list it in the entry's fixtures field
 REG002: 'F-PDF-a2b' (milestone M1) needs at least one fixture at gate G1 — create spec/fixtures/PDF/<name>/ and list it in the entry's fixtures field
 REG002: 'F-PDF-alpha' (milestone M1) needs at least one fixture at gate G1 — create spec/fixtures/PDF/<name>/ and list it in the entry's fixtures field
 REG002: 'F-PDF-embed-subset' (milestone M1) needs at least one fixture at gate G1 — create spec/fixtures/PDF/<name>/ and list it in the entry's fixtures field
@@ -139,17 +138,17 @@ fixture, and two of the four borrow it from another area (`F-PDF-deterministic` 
 `PARSE/cli-deterministic`); `spec/fixtures/PDF/` holds two directories, `a2b-verapdf` and
 `clip-nesting`.
 
-**This count is a function of the registry on the day, and it has now moved twice — once while the
+**This count is a function of the registry on the day, and it has now moved three times — twice while the
 document was in review.** It read 12 when this section was first written and 11 at `83c880a2d`, and
 RE-676 is the whole of that first difference: `ba0557f37` added `spec/fixtures/PDF/clip-nesting` and
-listed it on `F-PDF-17`, which left the list. It reads 10 as of RE-686, which is the whole of the
-second: `spec/fixtures/PDF/a2b-verapdf`, listed on `F-PDF-outputintent`. Neither change touched
+listed it on `F-PDF-17`, which left the list. It read 10 as of RE-686, which is the whole of the
+second: `spec/fixtures/PDF/a2b-verapdf`, listed on `F-PDF-outputintent`. It reads 9 as of RE-677, whose `spec/fixtures/PARSE/cli-stdin-stdout` is listed on `F-PARSE-cli-stdin-stdout`. None of the three changes touched
 anything else among the 41 and the M1 population is still 142, so §2.1's coverage figures are
-unaffected by either. The consequence for §5's ask 3 is that the steward should be given a
+unaffected by any of them. The consequence for §5's ask 3 is that the steward should be given a
 re-measurement taken on the day of the ruling — the command above — rather than the number printed
 here.
 
-Note the shape of the 10: **7 of them are from the 14-strong output-side class** — the class that is
+Note the shape of the 9: **7 of them are from the 14-strong output-side class** — the class that is
 least able to be corpus-covered is also the class least held by a fixture. The tier that Option A2
 wants to hand the work to is thinnest exactly where A2 leans on it hardest.
 
@@ -424,7 +423,7 @@ restated for the two areas that caveat does not reach, and where the ratio is wo
 | Licensing, LIC area (8) | `F-LIC-discovery`, `F-LIC-enterprise-affiliates`, `F-LIC-jws-verify`, `F-LIC-key-table`, `F-LIC-license-info`, `F-LIC-release-date-rule`, `F-LIC-trial-expiry`, `F-LIC-watermark` · | 1 |
 | Runtime guards, SEC area (7) | `F-SEC-cancellation`, `F-SEC-limits`, `F-SEC-memory-cap`, `F-SEC-sandbox`, `F-SEC-timeout`, `F-SEC-xml-guard`, `F-SEC-zip-guard` | 0 |
 | Font pipeline, TXT area (4) | `F-TXT-bundled`, `F-TXT-fonts-dir`, `F-TXT-subset`, `F-TXT-system-fonts` | 0 |
-| CLI surface, PARSE area (4) | `F-PARSE-cli-convert`, `F-PARSE-cli-stdin-stdout` ·, `F-PARSE-diagnose`, `F-PARSE-report-emit` | 1 |
+| CLI surface, PARSE area (4) | `F-PARSE-cli-convert`, `F-PARSE-cli-stdin-stdout`, `F-PARSE-diagnose`, `F-PARSE-report-emit` | 0 |
 | Layout consequence, no markup (2) | `F-LAY-spill` ·, `F-NUM-hash-fill` | 1 |
 | Input the corpus may not hold (2) | `F-PARSE-encrypted-detect`, `F-PARSE-xlsb-refusal` | 0 |
 

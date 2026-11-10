@@ -10,9 +10,10 @@ namespace Rendlio.Ooxml.Tests;
 /// that have no fixture either — copied into two documents and joined to the registry by nothing.
 /// </summary>
 /// <remarks>
-/// <para>The 11-count is the number the ruling actually turns on, because it prices the RFC's
-/// recommended shape (point the 41 at §1.1's fixture tier), and it has already been wrong once:
-/// <c>OPEN-18</c> was filed claiming "39 of the 41 already have one", and §2.4 corrects that to 30.
+/// <para>The no-fixture count is the number the ruling actually turns on, because it prices the
+/// RFC's recommended shape (point the 41 at §1.1's fixture tier), and it has already been wrong
+/// once: <c>OPEN-18</c> was filed claiming "39 of the 41 already have one", and §2.4 corrects that
+/// to the value measured on the day — which is why no number is written down here.
 /// A transcription that was wrong when filed and is re-derived from a registry that moves every
 /// time a fixture lands is exactly the thing that should not be guarded by proof-reading.</para>
 /// <para><strong>This suite does not freeze the number — it makes drift loud.</strong> Every count
