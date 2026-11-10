@@ -112,6 +112,34 @@ internal static class CliBinary
         byte[]? standardInput = null,
         IReadOnlyDictionary<string, string>? inherited = null)
     {
+        ProcessStartInfo startInfo = StartInfo(args, environment, workingDirectory, inherited);
+        string binary = startInfo.FileName;
+
+        return Drain(binary, args, Start(binary, startInfo), standardInput);
+    }
+
+    /// <summary>
+    /// Everything a run is started with, built without starting one: the resolved binary, the
+    /// redirects, the argument list and the composed environment.
+    /// </summary>
+    /// <param name="args">The arguments, without the executable name.</param>
+    /// <param name="environment">The caller's own variables, as <see cref="Spawn"/> takes them.</param>
+    /// <param name="workingDirectory">The child's working directory, or <see langword="null"/>.</param>
+    /// <param name="inherited">What stands in for the shell's exports, as <see cref="Spawn"/> takes it.</param>
+    /// <returns>The start info <see cref="Spawn"/> would run.</returns>
+    /// <remarks>
+    /// Split out of <see cref="Spawn"/> so that the two decisions taken here which no run can
+    /// reveal are assertable: the standard-input redirect below, whose absence is a hang on one
+    /// class of host and nothing at all on the hosts this repo gates on, and the order the
+    /// environment is composed in. <c>CliProcessContractTests</c> and
+    /// <see cref="SpawnedEnvironmentTests"/> hold one each.
+    /// </remarks>
+    internal static ProcessStartInfo StartInfo(
+        IReadOnlyList<string> args,
+        IReadOnlyDictionary<string, string?>? environment = null,
+        string? workingDirectory = null,
+        IReadOnlyDictionary<string, string>? inherited = null)
+    {
         string binary = Binary();
         var startInfo = new ProcessStartInfo(binary)
         {
@@ -180,7 +208,7 @@ internal static class CliBinary
             }
         }
 
-        return Drain(binary, args, Start(binary, startInfo), standardInput);
+        return startInfo;
     }
 
     /// <summary>

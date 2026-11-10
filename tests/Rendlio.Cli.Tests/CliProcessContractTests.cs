@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Text;
 
 namespace Rendlio.Cli.Tests;
@@ -156,6 +157,36 @@ public sealed class CliProcessContractTests
             $"'rendlio {string.Join(' ', args)}' put something other than RendlioCli.Run's own "
             + "output on standard error. Either Program.cs is not handing Console.Error in, or "
             + "something else in the process is writing to the stream FS-10 §1 gives to the user.");
+    }
+
+    [Fact]
+    public void Every_spawned_row_reads_a_standard_input_of_the_harnesss_own()
+    {
+        // The remarks on Invocations above rest on this, and until now nothing but a comment held
+        // it: CliBinary redirects the child's standard input for every invocation, including the
+        // ones that pipe nothing. Reverted to redirecting only when a row hands bytes over, the
+        // rest inherit the test host's handle — and `sheets convert -` reads standard input to end
+        // of file (FS-10 §2), which an open console handle nobody writes never reaches. Measured
+        // before the line was made unconditional: killed at 8 000 ms and again at 15 074 ms.
+        //
+        // Asserted on the start info rather than on a run, because a run cannot tell the two
+        // spellings apart on any host this project gates: CI (ubuntu-latest), linux-gate's
+        // `docker run` and the developer shells all attach the null device to a test host, which reads
+        // end of file immediately. That is the whole hazard — green everywhere we look, and a
+        // wedged row on a developer's terminal, the class CONTRIBUTING.md's platform-sensitivity gate is
+        // about. The one place it can be observed is where the decision is taken.
+        ProcessStartInfo startInfo = CliBinary.StartInfo(["sheets", "convert", "-", "-o", "out.pdf"]);
+
+        startInfo.RedirectStandardInput.ShouldBeTrue(
+            "CliBinary has to hand every child a standard input of its own, closed with nothing in "
+            + "it. An inherited console handle turns the outcome of the '-' rows into a property of "
+            + "the shell that started the test host.");
+
+        startInfo.RedirectStandardOutput.ShouldBeTrue(
+            "the bytes on stdout are what half of this class asserts on.");
+
+        startInfo.RedirectStandardError.ShouldBeTrue(
+            "the bytes on stderr are what the other half asserts on.");
     }
 
     [Fact]
