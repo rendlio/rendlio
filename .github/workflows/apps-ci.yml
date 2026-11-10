@@ -56,12 +56,25 @@ on:
     branches: [main]
     paths:
       # ── Build inputs ────────────────────────────────────────────────────────────────────────
+      # Every row here names the JOB that consumes it, exactly as the read half does — and on this
+      # half the naming is DERIVED too: the image build's COPY sources are read out of the
+      # Dockerfile and each row selecting one is held to naming `playground-email-image`. The
+      # `apps/**` row is exempt and has to be — it IS the lane tree, and every job here is an apps
+      # job, so a comment on it would name all of them and mean nothing.
       - 'apps/**'
+      # playground + playground-email-image — the repo-wide MSBuild properties.
+      # TreatWarningsAsErrors and EnforceCodeStyleInBuild live here, so a change can redden either
+      # lane's `-warnaserror` build; the image build COPYs it beside the two files below.
       - 'Directory.Build.props'
-      # licence-service — LaneFiles reads these pins as the list ADR-009's policy is held against.
+      # playground + playground-email-image — the central package pins every restore here reads,
+      # policy is held against, and the image build COPYs them before its `--locked-mode` restore.
       - 'Directory.Packages.props'
-      # Both are inputs to the playground-email image build, which restores from the repo root.
+      # playground + playground-email-image — the SDK pin every `dotnet` in this
+      # workflow resolves through, and the image build COPYs it into the restore layer.
       - 'global.json'
+      # playground-email-image — what the daemon keeps OUT of that build's context. It is not a
+      # COPY source, so no scan derives this row; it is here because a change to it changes what
+      # the image is built from.
       - '.dockerignore'
       # playground + playground-email-image — the ROOT config, and an input to
       # all three. `root = true` lives here and apps/.editorconfig's own first line says so, so the
@@ -99,12 +112,25 @@ on:
   pull_request:
     paths:
       # ── Build inputs ────────────────────────────────────────────────────────────────────────
+      # Every row here names the JOB that consumes it, exactly as the read half does — and on this
+      # half the naming is DERIVED too: the image build's COPY sources are read out of the
+      # Dockerfile and each row selecting one is held to naming `playground-email-image`. The
+      # `apps/**` row is exempt and has to be — it IS the lane tree, and every job here is an apps
+      # job, so a comment on it would name all of them and mean nothing.
       - 'apps/**'
+      # playground + playground-email-image — the repo-wide MSBuild properties.
+      # TreatWarningsAsErrors and EnforceCodeStyleInBuild live here, so a change can redden either
+      # lane's `-warnaserror` build; the image build COPYs it beside the two files below.
       - 'Directory.Build.props'
-      # licence-service — LaneFiles reads these pins as the list ADR-009's policy is held against.
+      # playground + playground-email-image — the central package pins every restore here reads,
+      # policy is held against, and the image build COPYs them before its `--locked-mode` restore.
       - 'Directory.Packages.props'
-      # Both are inputs to the playground-email image build, which restores from the repo root.
+      # playground + playground-email-image — the SDK pin every `dotnet` in this
+      # workflow resolves through, and the image build COPYs it into the restore layer.
       - 'global.json'
+      # playground-email-image — what the daemon keeps OUT of that build's context. It is not a
+      # COPY source, so no scan derives this row; it is here because a change to it changes what
+      # the image is built from.
       - '.dockerignore'
       # playground + playground-email-image — the ROOT config, and an input to
       # all three. `root = true` lives here and apps/.editorconfig's own first line says so, so the
