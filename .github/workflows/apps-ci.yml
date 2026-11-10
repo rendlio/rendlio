@@ -63,6 +63,18 @@ on:
       # Both are inputs to the playground-email image build, which restores from the repo root.
       - 'global.json'
       - '.dockerignore'
+      # playground + playground-email-image — the ROOT config, and an input to
+      # all three. `root = true` lives here and apps/.editorconfig's own first line says so, so the
+      # file-level rules both `Format check (.editorconfig)` steps enforce — charset, end_of_line,
+      # insert_final_newline, trim_trailing_whitespace — are read from THIS file, and
+      # EnforceCodeStyleInBuild (Directory.Build.props) puts its severities into both `-warnaserror`
+      # builds. The image build COPYs it too, beside the MSBuild files above
+      # (apps/playground-email/Dockerfile, whose context is the repository root). `apps/**` already
+      # selects the second row; it is listed anyway, because a filter that depends on how a matcher
+      # treats a leading dot is a filter nobody can read — apps-publish.yml carries the same pair
+      # for the same reason.
+      - '.editorconfig'
+      - 'apps/.editorconfig'
       # ── Read inputs: engine-tree files a lane SUITE opens (see the header above) ─────────────
       # playground — every lane suite walks up to this file to find the repo root.
       - 'rendlio.sln'
@@ -94,6 +106,18 @@ on:
       # Both are inputs to the playground-email image build, which restores from the repo root.
       - 'global.json'
       - '.dockerignore'
+      # playground + playground-email-image — the ROOT config, and an input to
+      # all three. `root = true` lives here and apps/.editorconfig's own first line says so, so the
+      # file-level rules both `Format check (.editorconfig)` steps enforce — charset, end_of_line,
+      # insert_final_newline, trim_trailing_whitespace — are read from THIS file, and
+      # EnforceCodeStyleInBuild (Directory.Build.props) puts its severities into both `-warnaserror`
+      # builds. The image build COPYs it too, beside the MSBuild files above
+      # (apps/playground-email/Dockerfile, whose context is the repository root). `apps/**` already
+      # selects the second row; it is listed anyway, because a filter that depends on how a matcher
+      # treats a leading dot is a filter nobody can read — apps-publish.yml carries the same pair
+      # for the same reason.
+      - '.editorconfig'
+      - 'apps/.editorconfig'
       # ── Read inputs: engine-tree files a lane SUITE opens (see the header above) ─────────────
       # playground — every lane suite walks up to this file to find the repo root.
       - 'rendlio.sln'
