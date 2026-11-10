@@ -190,6 +190,85 @@ public sealed class CliProcessContractTests
     }
 
     [Fact]
+    public void The_real_process_host_names_every_ambient_row_its_record_gives_a_safe_default()
+    {
+        // `CliHost.Process()` is the one place this binary reads the ambient state FS-00 §3 R4 keeps
+        // out of the engine, and each row it fills has a *safe default* on the record — FS-10 §6's
+        // ASCII fallback, and a standard input of `Stream.Null`. Safe defaults are the right design and they are also why an entry can go
+        // missing in silence: dropping one compiles, and the run degrades to the fallback instead
+        // of failing.
+        //
+        // That is not hypothetical here. These three lines sit in one object initialiser that
+        // arrived from two different fronts, and it is the hunk every replay of this branch has had
+        // to resolve by hand — either side taken whole compiles and disables the other's row.
+        // Measured on this tree, whole assembly each time:
+        //
+        //   `StandardInput = Console.OpenStandardInput` dropped -> 1 red, and only one:
+        //   CliStdinStdoutFixtureTests.An_oversized_pipe_is_refused_with_nothing_on_standard_output,
+        //   whose exit 4 is unreachable unless bytes came off a real pipe.
+        //
+        //   `Glyphs = ConsoleGlyphs()` dropped -> *nothing*. 703 of 703 green. Every host this
+        //   project gates redirects stderr, and a redirected stderr is exactly the case
+        //   ConsoleGlyphs() answers with the ASCII fallback — which is also the property's default.
+        //   The two spellings are indistinguishable precisely where we look, so there is no run to
+        //   assert on, only the decision.
+        //
+        // Hence the source, and the same reasoning as the row above: the one place a choice
+        // invisible to every gated host can be observed is where it is taken. `StdinStagingPath` is
+        // deliberately not on the list — its default already *is* the real per-process value
+        // (FS-10 OPEN-15), so it needs no entry and a test demanding one would be wrong.
+        string source = File.ReadAllText(
+            Path.Combine(CliTestPaths.Root, "src", "Rendlio.Cli", "CliHost.cs"),
+            Encoding.UTF8);
+
+        const string Opening = "public static CliHost Process() => new(";
+        int start = source.IndexOf(Opening, StringComparison.Ordinal);
+        start.ShouldBeGreaterThanOrEqualTo(
+            0,
+            $"no '{Opening}' in CliHost.cs. The factory was renamed or resplit, and this assertion "
+            + "covers nothing until it is pointed at the new shape.");
+
+        int end = source.IndexOf("};", start, StringComparison.Ordinal);
+        end.ShouldBeGreaterThan(
+            start,
+            "CliHost.Process()'s object initialiser does not close after it opens.");
+
+        string initialiser = source[start..end];
+
+        // The slice is the factory and not the file. Both ends are checked, because a sweep that
+        // silently widened to the whole of CliHost.cs would find every string below in the property
+        // declarations and their remarks and read as clean while asserting nothing about the one
+        // expression that fills them in.
+        initialiser.ShouldContain(
+            "SandboxPolicy.Current",
+            Case.Sensitive,
+            "the slice does not start at the factory's own arguments.");
+
+        initialiser.ShouldNotContain(
+            "private static SummaryGlyphs ConsoleGlyphs()",
+            Case.Sensitive,
+            "the slice ran past the initialiser into the method that follows it.");
+
+        string[] rows =
+        [
+            "License = LicenseProbe.FromProcess()",
+            "Glyphs = ConsoleGlyphs()",
+            "StandardInput = Console.OpenStandardInput",
+        ];
+
+        foreach (string row in rows)
+        {
+            initialiser.ShouldContain(
+                row,
+                Case.Sensitive,
+                $"CliHost.Process() no longer sets '{row}', so a real run takes the record's safe "
+                + "default for it instead of reading the process. Every entry in this initialiser "
+                + "belongs to a different FS row and only one of them is observable from a gated "
+                + "test host, so the initialiser is asserted as a whole.");
+        }
+    }
+
+    [Fact]
     public void A_usage_error_exits_3_with_the_usage_block_on_standard_error()
     {
         // The two codes asserted as literals rather than against the in-process run, which would be
