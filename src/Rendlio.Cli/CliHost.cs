@@ -105,7 +105,7 @@ public sealed record CliHost(
 
     /// <summary>
     /// Where FS-10 §2's piped bytes are staged: an absolute path, fixed for the life of the process
-    /// (FS-10 <b>OPEN-12</b>).
+    /// (FS-10 <b>OPEN-13</b>).
     /// </summary>
     /// <remarks>
     /// <para>
@@ -118,7 +118,7 @@ public sealed record CliHost(
     /// <para>
     /// <b>Why the process id is in the name.</b> Neither FS-10 §2 nor FS-12 §10 states a naming rule
     /// for this file — §10.1's <c>.rendlio-partial</c> is the output protocol's — so FS-10
-    /// <b>OPEN-12</b> carries the question and this is its documented fallback. A wholly fixed name
+    /// <b>OPEN-13</b> carries the question and this is its documented fallback. A wholly fixed name
     /// would be silently wrong: two <c>rendlio</c> processes piped in parallel by one build script
     /// would interleave their inputs into one file. Per-process is the right granularity and not
     /// merely a safe one, because a process has exactly one standard input — two concurrent piped

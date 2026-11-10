@@ -24,7 +24,7 @@ namespace Rendlio.Cli;
 /// as the bytes buffer — which is what keeps a hostile pipe from filling the disk — and W8001 is
 /// raised in the one place FS-12 §5's rows are enforced, rather than a second time here where it
 /// could come to disagree. The consequence is stated in this fixture's README and in FS-10
-/// <b>OPEN-12</b>: for the one run that breaches, <see cref="Identity"/> describes the
+/// <b>OPEN-13</b>: for the one run that breaches, <see cref="Identity"/> describes the
 /// <em>staged</em> bytes — ceiling + 1 of them — and not the whole of what the writer was holding,
 /// because those bytes were deliberately never read.
 /// </para>
@@ -33,13 +33,13 @@ namespace Rendlio.Cli;
 /// name comes in as a value from <see cref="CliHost.StdinStagingPath"/>, which is where this
 /// binary's one ambient read of it happens — the same seam <see cref="CliHost.Today"/> and
 /// <see cref="CliHost.Environment"/> already use. Why the name is what it is, and what happens when
-/// two conversions want it at once, is FS-10 <b>OPEN-12</b>.
+/// two conversions want it at once, is FS-10 <b>OPEN-13</b>.
 /// </para>
 /// </remarks>
 internal sealed class StdinStaging : IDisposable
 {
     /// <summary>
-    /// The prefix of the staging file's fixed name (FS-10 OPEN-12). Short on purpose: a developer's or
+    /// The prefix of the staging file's fixed name (FS-10 OPEN-13). Short on purpose: a developer's or
     /// a CI runner's temp directory can already be most of a Windows <c>MAX_PATH</c>.
     /// </summary>
     internal const string NamePrefix = "rendlio-stdin-";

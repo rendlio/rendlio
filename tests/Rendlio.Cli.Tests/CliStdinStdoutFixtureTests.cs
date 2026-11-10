@@ -30,7 +30,7 @@ namespace Rendlio.Cli.Tests;
 /// </para>
 /// <para>
 /// <b>Every in-process row stages into a directory of its own.</b> The real
-/// <see cref="CliHost.StdinStagingPath"/> is per-process (FS-10 OPEN-12), and one test host runs
+/// <see cref="CliHost.StdinStagingPath"/> is per-process (FS-10 OPEN-13), and one test host runs
 /// this class beside every other in the assembly: two piped runs sharing that path would meet on a
 /// <see cref="FileShare.None"/> handle and one of them would report a staging failure instead of
 /// what it was measuring. <see cref="Staging"/> is the scratch directory that avoids it, and it is
@@ -202,7 +202,7 @@ public sealed class CliStdinStdoutFixtureTests
         // The half of row 5 that is the point of the guard: FS-12's defence is worthless if a
         // hostile pipe is read to its end first, so the count is checked as the bytes buffer and
         // the read stops. The identity block is what makes that observable — it describes the
-        // staged bytes, ceiling + 1 of them, which FS-10 OPEN-12 records as the consequence.
+        // staged bytes, ceiling + 1 of them, which FS-10 OPEN-13 records as the consequence.
         using var staging = new Staging();
         (ConvertOutcome outcome, _) = Invoke(staging.Capped(Bytes, SmallCeiling), "-", "-o", "-");
 
@@ -394,7 +394,7 @@ public sealed class CliStdinStdoutFixtureTests
     [Fact]
     public void The_staging_path_is_fixed_per_process_and_carries_no_random_component()
     {
-        // FS-10 OPEN-12's documented fallback, pinned so that changing it is deliberate. Two calls
+        // FS-10 OPEN-13's documented fallback, pinned so that changing it is deliberate. Two calls
         // returning one string is the whole no-randomness claim (FS-00 §9, RENDLIO002): a name
         // nobody can predict is a name nobody can clean up after a crash, which is FS-12 §10.1's
         // own reason for a fixed suffix.
@@ -409,7 +409,7 @@ public sealed class CliStdinStdoutFixtureTests
                 + Environment.ProcessId.ToString(CultureInfo.InvariantCulture)
                 + StdinStaging.NameSuffix,
             "the process id is what keeps two rendlio processes piped in parallel by one build "
-            + "script from interleaving their inputs into one file (FS-10 OPEN-12).");
+            + "script from interleaving their inputs into one file (FS-10 OPEN-13).");
 
         Path.GetFileName(first).ShouldNotContain(
             PartialOutputScope.PartialSuffix,
