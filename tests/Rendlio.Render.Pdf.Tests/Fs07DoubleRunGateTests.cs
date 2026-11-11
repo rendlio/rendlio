@@ -34,8 +34,27 @@ namespace Rendlio.Render.Pdf.Tests;
 /// a private Azure Blob container, <c>.gitignore</c> keeps <c>corpus/</c> out of the tree, and
 /// FS-13 §1.7 records that the fetch sits behind a disabled workflow, a self-hosted runner and a
 /// <c>CORPUS_STORAGE_ACCOUNT</c> that does not exist. And <c>spec/harness-config.yaml</c> defines no
-/// <em>sample</em>: which files constitute one is FS-13's to say (§1.2), and two PDF fixtures are
-/// not a corpus sample.
+/// <em>sample</em> — nor does anything else in the repository. The word is FS-07's own: it appears
+/// in §8's acceptance sentence and in §7's veraPDF CI-gate row ("runs on every PdfA2b fixture and
+/// on the corpus sample"), and in neither place is a subset named. The module that would hold the
+/// definition does not carry it either — FS-13 §1.2 annotates <c>harness-config.yaml</c> with
+/// exactly what that file holds (the oracle build and channel, the active font profiles, the three
+/// paths, the fixed reference date, and the rubric version with its signature date) and a sample is
+/// not among them. That gap is filed as FS-13's Open-decisions row OPEN-20, which is what the
+/// assertions below cite and where a definition belongs. Two PDF fixtures are not a corpus sample
+/// standing in for one: FS-13 §1.1 makes authored fixtures the unit tier, a different tier from the
+/// corpus, with no duplication between them.
+/// </para>
+/// <para>
+/// <b>Three of the four detectors are keyed on committed content. The first is not, deliberately.</b>
+/// A <c>corpus/</c> tree is git-ignored and arrives by blob fetch, so it never lands in a commit at
+/// all and no check of tracked content can see one. What that assertion watches for is the day the
+/// tree becomes <em>reachable</em>, which is the day the work below becomes possible — and on the
+/// operator's own rig, where FS-13 §1.1 puts a local working mirror at exactly <c>corpus/</c>, that
+/// day arrives before anything in this repository changes. A red there is the tripwire doing its
+/// job on the one machine where a sample can first be defined, not a fault in the tree; its message
+/// names both readings. The cost is that this assembly is red on such a machine for reasons no diff
+/// explains, which is why the other three are keyed on what is committed.
 /// </para>
 /// <para>
 /// <b>When one of these reddens, replace it — do not adjust it.</b> A tripwire that has fired is a
@@ -59,6 +78,20 @@ public sealed class Fs07DoubleRunGateTests
 
     /// <summary>The fixture area this assembly owns; §8's first half is a claim about its rows.</summary>
     private const string PdfFixtures = "spec/fixtures/PDF";
+
+    /// <summary>
+    /// Every top-level key <see cref="HarnessConfig"/> declares today — the whole set, not a
+    /// selection. FS-13 §1.2 annotates the file with the same list in prose.
+    /// </summary>
+    private static readonly string[] ConfigPins =
+        ["version", "oracle", "fontProfiles", "paths", "referenceDate", "rubric"];
+
+    /// <summary>
+    /// What a corpus subset would be called below the top level. FS-07 §8 says <em>sample</em> and
+    /// this task's description says <em>subset</em>; both are matched, and neither list can be complete,
+    /// which is why the top-level arm is a set instead.
+    /// </summary>
+    private static readonly string[] SampleWords = ["sample", "subset"];
 
     /// <summary>
     /// The corpus half of FS-07 §8's acceptance row, unclaimed. Reddens the day a <c>corpus/</c>
@@ -86,22 +119,52 @@ public sealed class Fs07DoubleRunGateTests
 
         // And the absence is policy rather than accident. Without this the assertion above would go
         // quiet the moment somebody deleted the ignore rule and committed a tree by hand.
-        Assert.Contains("corpus/", SpecFixtures.ReadRepositoryText(".gitignore"), StringComparison.Ordinal);
+        //
+        // Matched as a whole LINE, because the rule is not the only place those eight characters
+        // occur: the block comment above it names `corpus/public`, and the fuzzing block names
+        // `spec/fuzz-corpus/`. A whole-file substring test is therefore satisfied by prose and stays
+        // green with the rule itself deleted — the one mutation this assertion exists to catch. No
+        // control is needed here for once: a reader that went blind returns no lines at all, and
+        // that reddens rather than passes.
+        string[] ignoreRules =
+        [
+            .. SpecFixtures.ReadRepositoryText(".gitignore").Split('\n').Select(line => line.TrimEnd('\r')),
+        ];
+
+        Assert.True(
+            ignoreRules.Contains("corpus/", StringComparer.Ordinal),
+            ".gitignore no longer carries `corpus/` as a rule of its own — the two other mentions of "
+            + "those characters in that file are prose. Either the corpus tier moved (FS-13 §1.1 "
+            + "keeps it in a private Azure Blob container and out of git, and URS SEC-07 is why), or "
+            + "a rule was dropped and the absence the assertion above reports has become an accident "
+            + "nobody is holding in place.");
     }
 
     /// <summary>
     /// Scope item 1 of the corpus work — a named subset in a committed file — has not been written.
-    /// Reddens on the key that would carry it.
+    /// Reddens on any top-level key the file does not already pin, and on a sample-shaped key at any
+    /// depth.
     /// </summary>
+    /// <remarks>
+    /// The top-level arm is a <em>set</em> rather than a search for a word, because the word is not
+    /// knowable in advance: <c>subset</c>, <c>determinismSet</c> and <c>crossOsSet</c> are all the
+    /// same work under another name, and a tripwire the natural implementation walks past has failed
+    /// at its one job. Pinning the whole set is what the file's own header argues for — "every value
+    /// below is a pin whose movement is a reviewed procedure" — and it costs an unrelated key one
+    /// line here, in the change that adds it. The nesting arm is the weaker half by necessity: a
+    /// <c>sample:</c> under <c>paths:</c> is invisible to a top-level set, so it is caught by name,
+    /// and by name only.
+    /// </remarks>
     [Fact]
     public void The_harness_config_names_no_corpus_sample()
     {
-        IReadOnlyList<string> keys = TopLevelKeys(SpecFixtures.ReadRepositoryText(HarnessConfig));
+        string yaml = SpecFixtures.ReadRepositoryText(HarnessConfig);
+        IReadOnlyList<string> keys = TopLevelKeys(yaml);
 
         // Control: the reader understood the file that is actually there. "No sample key" is also
         // what a reader that found no keys at all — moved file, changed indentation, a comment
         // character this scanner does not know — would report.
-        foreach (string pin in new[] { "version", "oracle", "fontProfiles", "paths", "referenceDate", "rubric" })
+        foreach (string pin in ConfigPins)
         {
             Assert.True(
                 keys.Contains(pin, StringComparer.Ordinal),
@@ -110,13 +173,28 @@ public sealed class Fs07DoubleRunGateTests
                 + $"reader, not the count. Keys seen: {string.Join(", ", keys)}");
         }
 
-        string? sample = keys.FirstOrDefault(key => key.Contains("sample", StringComparison.OrdinalIgnoreCase));
+        string[] added = [.. keys.Except(ConfigPins, StringComparer.Ordinal).Order(StringComparer.Ordinal)];
 
         Assert.True(
-            sample is null,
-            $"{HarnessConfig} now declares '{sample}'. FS-13 §1.2 owns which files constitute the "
-            + "corpus sample, and FS-07 §8's acceptance is what consumes it: the emission and the "
-            + "cross-compare are RE-906, and this test is what that change replaces.");
+            added.Length == 0,
+            $"{HarnessConfig} declares top-level keys this file does not pin: {string.Join(", ", added)}. "
+            + "If one of them is the corpus sample, that is the definition FS-07 §8's acceptance and "
+            + "§7's veraPDF CI gate both consume and neither defines — FS-13 OPEN-20 is the row that "
+            + "holds the gap. The emission and the cross-compare are RE-906, and this test is what "
+            + "that change replaces: read this class's remarks for the shape the compare has to take "
+            + "and for FS-13 §1.6, which decides whether a sampled file's digest may be committed at "
+            + "all. If it is something else, add it to this pin in the same change, so what is left "
+            + "here still means what it says.");
+
+        string? nested = KeyNames(yaml).FirstOrDefault(key =>
+            SampleWords.Any(word => key.Contains(word, StringComparison.OrdinalIgnoreCase)));
+
+        Assert.True(
+            nested is null,
+            $"{HarnessConfig} declares '{nested}' somewhere below the top level. Nested or not, that "
+            + "is scope item 1 of RE-906 — the named subset FS-07 §8's acceptance emits on linux-x64 "
+            + "and win-x64 and cross-compares, filed as FS-13 OPEN-20 for want of a definition. Write "
+            + "the compare and replace this test with it.");
     }
 
     /// <summary>
@@ -180,10 +258,15 @@ public sealed class Fs07DoubleRunGateTests
 
         Assert.True(
             digest is null,
-            $"A PDF fixture now carries '{digest}'. That means an emitter exists — ADR-001's, behind "
-            + "IPdfEmitter — and FS-07 §8's first half ('every fixture is emitted twice in CI and "
-            + "byte-compared') became writable for whole documents. Write it, on both platforms "
-            + "against the one committed constant, and replace this test with it.");
+            $"A PDF fixture now carries '{digest}': a PDF document, or a digest of one, is committed "
+            + "under this area for the first time. If an emitter produced it — ADR-001's, behind "
+            + "IPdfEmitter — then FS-07 §8's first half ('every fixture is emitted twice in CI and "
+            + "byte-compared') became writable for whole documents: write it, on both platforms "
+            + "against the one committed constant, and replace this test with it. If something else "
+            + "produced it (a veraPDF input, a reference render from the oracle rig), say what in "
+            + "the same change and narrow this walk to what stays absent — the emitter is what this "
+            + "assertion was reporting on, and a file it cannot account for is a false reading of "
+            + "the tree either way.");
     }
 
     /// <summary>
@@ -205,6 +288,40 @@ public sealed class Fs07DoubleRunGateTests
         {
             string line = raw.TrimEnd('\r');
             if (line.Length == 0 || char.IsWhiteSpace(line[0]) || line[0] is '#' or '-')
+            {
+                continue;
+            }
+
+            int colon = line.IndexOf(':');
+            if (colon > 0)
+            {
+                keys.Add(line[..colon]);
+            }
+        }
+
+        return keys;
+    }
+
+    /// <summary>
+    /// Every key name in a YAML document, at any indent — the token before the first colon on any
+    /// line that is not blank, a comment or a sequence entry.
+    /// </summary>
+    /// <remarks>
+    /// The same hand-written scanner as <see cref="TopLevelKeys"/>, with the column-0 condition
+    /// dropped, and with the same limits: it does not know a block scalar from a mapping, so a
+    /// colon inside a multi-line string value would read as a key. <c>harness-config.yaml</c>
+    /// contains none, and a false positive here is a red that names the line rather than a silence.
+    /// </remarks>
+    /// <param name="yaml">The document text.</param>
+    /// <returns>The key names, in file order, including nested ones.</returns>
+    private static List<string> KeyNames(string yaml)
+    {
+        List<string> keys = [];
+
+        foreach (string raw in yaml.Split('\n'))
+        {
+            string line = raw.TrimEnd('\r').Trim();
+            if (line.Length == 0 || line[0] is '#' or '-')
             {
                 continue;
             }
