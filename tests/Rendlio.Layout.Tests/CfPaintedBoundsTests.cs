@@ -153,9 +153,22 @@ public sealed class CfPaintedBoundsTests
             Blank("C3"));
 
         CfEvaluator evaluator = Evaluator(sheet);
+        var facets = new CfPaintedBounds(evaluator);
 
-        new CfPaintedBounds(evaluator).PaintedBounds(sheet).ShouldBe(TestSheets.Range("A1", "C3"));
+        facets.PaintedBounds(sheet).ShouldBe(TestSheets.Range("A1", "C3"));
         evaluator.Caps.Evaluations.ShouldBe(10);
+
+        // The five cells the comment above names, and the six rows entered to reach them: the first
+        // rule's three, then the second rule's three, each skipped as a unit by the prune this test
+        // is about. The row count is read here because this is the only arrangement in the file
+        // where the prune runs while the walk continues, and it is therefore the only one that can
+        // see WHERE `RowsVisited` is counted: above the prune, so a pruned row still counts as
+        // entered. That position is what lets the counter see the per-row `Spent` check at all —
+        // move the increment below the prune and this reads 3 while every other assertion in this
+        // file, and the whole rest of the solution, holds still, which would return the tree to a
+        // per-row check pinned by nothing.
+        facets.CellsWalked.ShouldBe(5);
+        facets.RowsVisited.ShouldBe(6);
     }
 
     [Fact]
