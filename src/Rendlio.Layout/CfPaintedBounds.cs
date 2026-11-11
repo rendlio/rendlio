@@ -35,22 +35,36 @@ namespace Rendlio.Layout;
 /// discovery task is in FS-03's Open-decisions table.
 /// </para>
 /// <para>
-/// <b>Why the walk cannot degenerate.</b> Every cell it hands to <see cref="CfEvaluator.Evaluate"/>
-/// lies inside the ranges of a rule that is neither refused nor skipped, so that rule is reached,
-/// <c>CfCaps.MayEvaluate</c> is called for it, and the cell costs <b>at least one</b> unit of FS-04
-/// §8's per-sheet evaluation budget (<c>RENDLIO_MAX_CF_EVALUATIONS</c>, 10 000 000 by default).
-/// Once that budget is spent nothing can be evaluated at any index, the walk asks
-/// (<c>CfCaps.Exhausted</c>) and stops. The number of evaluations this pass can perform is
-/// therefore bounded by that documented, tunable cap and by nothing about the file — a whole-column
-/// <c>@sqref</c> included.
+/// <b>Why the walk cannot degenerate.</b> Two guards, because FS-04 §8's three caps do not end a
+/// walk the same way, and the difference is not a detail.
+/// </para>
+/// <list type="number">
+/// <item><description><b>The budget.</b> Every cell handed to <see cref="CfEvaluator.Evaluate"/>
+/// lies inside the ranges of a rule that is neither refused nor skipped nor filtered out, so that
+/// rule is reached, <c>CfCaps.MayEvaluate</c> is called for it, and the cell costs at least one unit
+/// of §8's per-sheet evaluation budget (<c>RENDLIO_MAX_CF_EVALUATIONS</c>, 10 000 000 by default).
+/// Once it is spent, nothing can be evaluated at any index and the walk stops
+/// (<c>CfCaps.Exhausted</c>).</description></item>
+/// <item><description><b>The rule's own index.</b> The budget argument does <em>not</em> cover the
+/// domain cap, which fires through <c>CfCaps.MeterDomain</c> and refuses the rule <em>before</em>
+/// the counter is incremented — so it charges nothing and leaves <c>Exhausted</c> false. It is also
+/// the cap that fires on exactly the rectangles that need bounding, since a rule's rectangle is over
+/// four million cells precisely when its domain is. So the walk asks whether the rule it is walking
+/// is still live (<c>at &gt;= CfCaps.SkipFrom</c>), per row and per cell.</description></item>
+/// </list>
+/// <para>
+/// Between them the work this pass can do is bounded by documented, tunable caps and by nothing
+/// about the file — a whole-column <c>@sqref</c> included. <c>CellsWalked</c> is the quantity that
+/// bound is on, published because the evaluation counter is not a proxy for it.
 /// </para>
 /// <para>
 /// <b>Three prunes keep the common case far below that ceiling</b>, and each is exact rather than
 /// approximate. The clip above. A rule that cannot claim one of (d)'s four <em>at any cell</em> is
 /// not walked at all (<c>CanPaint</c>) — which is what stops a whole-column <c>expression</c> rule,
-/// or one whose dxf is font-only, from costing a million evaluations for an answer settled before
-/// the first of them. And a cell already inside the running rectangle cannot move a bounding box,
-/// so it is skipped — a row at a time where the whole span is inside.
+/// a <c>colorScale</c> outside §5.8's stop counts, or one whose dxf is font-only, from walking a
+/// million cells for an answer settled before the first of them. And a cell already inside the
+/// running rectangle cannot move a bounding box, so it is skipped — a row at a time where the whole
+/// span is inside.
 /// </para>
 /// <para>
 /// <b>The budget is shared with FS-04 §7's paint pass</b>, and that is §8's own word: the cap is
@@ -67,6 +81,7 @@ internal sealed class CfPaintedBounds : IConditionalFormatFacets
 {
     private readonly CfEvaluator _evaluator;
     private readonly Lazy<CellRange?> _painted;
+    private long _cellsWalked;
 
     /// <summary>Binds §4.2(d) to one sheet's evaluation. Nothing is walked until something asks.</summary>
     /// <param name="evaluator">
@@ -81,6 +96,19 @@ internal sealed class CfPaintedBounds : IConditionalFormatFacets
         _evaluator = evaluator;
         _painted = new Lazy<CellRange?>(Walk);
     }
+
+    /// <summary>
+    /// How many cells the walk has handed to <see cref="CfEvaluator.Evaluate"/> — the quantity this
+    /// type's bound is a bound on.
+    /// </summary>
+    /// <remarks>
+    /// Published because FS-04 §8's evaluation counter is <b>not</b> a proxy for it, and reading it
+    /// as one is how the bound came to be argued and not held: a cap that fires through
+    /// <c>CfCaps.MeterDomain</c> refuses the rule <em>before</em> the counter is incremented, so a
+    /// walk spinning over four million cells for nothing leaves <c>CfCaps.Evaluations</c> exactly
+    /// where it was. A bounded-work assertion has to read the work.
+    /// </remarks>
+    internal long CellsWalked => Interlocked.Read(ref _cellsWalked);
 
     /// <inheritdoc/>
     /// <exception cref="ArgumentException">
@@ -144,9 +172,12 @@ internal sealed class CfPaintedBounds : IConditionalFormatFacets
                     continue;
                 }
 
-                WalkRectangle(clipped, caps, ref painted);
+                WalkRectangle(at, clipped, caps, ref painted);
 
-                if (Spent(caps))
+                // Nothing is left to walk in either arm. `Exhausted` refuses every rule at every
+                // index; and `at >= SkipFrom` means this rule is out of the run, which settles every
+                // later one too — the index only ever falls, so no `at' > at` can be below it.
+                if (Spent(caps, at))
                 {
                     return painted;
                 }
@@ -163,10 +194,18 @@ internal sealed class CfPaintedBounds : IConditionalFormatFacets
     /// thread, and the answer is a bounding box, so the order changes only the work and never the
     /// rectangle.
     /// </remarks>
-    private void WalkRectangle(CellRange clipped, CfCaps caps, ref CellRange? painted)
+    private void WalkRectangle(int at, CellRange clipped, CfCaps caps, ref CellRange? painted)
     {
         for (int row = clipped.From.Row1; row <= clipped.To.Row1; row++)
         {
+            // Asked per row as well as per cell, because the `continue` below is an exit the inner
+            // loop never reaches: a rectangle whose every remaining row is already covered would
+            // otherwise iterate its rows to the end after the caps had closed the rule.
+            if (Spent(caps, at))
+            {
+                return;
+            }
+
             // The row's whole span is already inside the rectangle: nothing in it can move a corner,
             // so the row is skipped as a unit rather than a cell at a time. This is the prune that
             // keeps a rule stated twice, or two rules over one block, from costing two walks.
@@ -182,14 +221,14 @@ internal sealed class CfPaintedBounds : IConditionalFormatFacets
                     continue;
                 }
 
-                // §8 again, per cell, and this is the walk's bound rather than a courtesy: the cell
-                // about to be evaluated costs at least one unit of the sheet's evaluation budget,
-                // so a walk that stops the moment the budget is spent cannot perform more
-                // evaluations than the budget allows — whatever the @sqref says.
-                if (Spent(caps))
+                // §8 again, per cell, and this is the walk's bound rather than a courtesy. Both
+                // arms are load-bearing and they catch different orders — see Spent.
+                if (Spent(caps, at))
                 {
                     return;
                 }
+
+                Interlocked.Increment(ref _cellsWalked);
 
                 var cell = new CellRef(row, column);
                 if (_evaluator.Evaluate(cell).AppliesVisibleFormatting)
@@ -217,18 +256,23 @@ internal sealed class CfPaintedBounds : IConditionalFormatFacets
     /// <para>
     /// <b>What it declines.</b> An <c>expression</c> rule, which needs a recalculated value (§5,
     /// M4) and which <see cref="CfMatcher"/> declines at every cell — the shape that would otherwise
-    /// cost one evaluation per covered cell for an answer settled before any of them. A rule §4 or
-    /// §5.10 refused outright. And the case §4.2(d) is specifically about: a rule whose
+    /// cost one evaluation per covered cell for an answer settled before any of them. A
+    /// <c>colorScale</c> whose stop count is outside §5.8's 2 or 3, which is the same shape: reported
+    /// unsupported, not marked refused, and declined at every cell because there is no ramp. A rule
+    /// §4 or §5.10 refused outright. And the case §4.2(d) is specifically about: a rule whose
     /// <c>@dxfId</c> claims only font or number-format properties, which changes nothing a cell with
     /// no content has to show — (d)'s counterpart to §4.2(b)'s "font-only or number-format-only
     /// styling does not count".
     /// </para>
     /// <para>
-    /// <b>What it accepts without looking further.</b> A <c>colorScale</c>, whose fill claim depends
-    /// on a ramp that §4's statistics walk builds — forcing it here would buy exactly the walk §8's
-    /// domain cap exists to meter, and being conservative costs work rather than correctness. Same
-    /// for a <c>dataBar</c> or <c>iconSet</c> that states its child element: whether the cell holds
-    /// a number is the cell's business.
+    /// <b>What it accepts without looking further.</b> A <c>colorScale</c> §5.8 does define an
+    /// <c>m</c> for. Whether its ramp then <em>builds</em> depends on §4's statistics, and forcing
+    /// that here would buy exactly the walk §8's domain cap exists to meter — so the test reads the
+    /// parsed element and stops, and a ramp that a threshold with no §4 value would defeat is
+    /// conservatively accepted. Same for a <c>dataBar</c> or <c>iconSet</c> that states its child
+    /// element: whether the cell holds a number is the cell's business. Being conservative here
+    /// costs work rather than correctness; being conservative about the <em>arity</em> cost a
+    /// million evaluations per whole-column rule, which is why that half is decided.
     /// </para>
     /// </remarks>
     private static bool CanPaint(CfCompiledRule compiled)
@@ -247,7 +291,13 @@ internal sealed class CfPaintedBounds : IConditionalFormatFacets
             // compiled.Dxf. A rule of one of these types stating no child element paints nothing.
             CfRuleType.DataBar => compiled.Rule.DataBar is not null,
             CfRuleType.IconSet => compiled.Rule.IconSet is not null,
-            CfRuleType.ColorScale => true,
+
+            // §5.8 defines the thresholds for 2 or 3 cfvos with a matching colour count and for
+            // nothing else, and FS-01's reader keeps every other shape so that §5.8 is what decides
+            // (OPEN-30). A rule outside it is reported unsupported but is NOT marked refused, so
+            // this is the arm that has to decline it. The test reads the parsed element only — it
+            // does not force the ramp, so the paragraph below still holds.
+            CfRuleType.ColorScale => CfColorScaleRamp.IsApplicable(compiled.Rule.ColorScale),
 
             _ => compiled.Dxf is DxfRecord dxf
                 && CfDxfFacets.Of(dxf).Any(CfDxfFacets.PaintsUnderUsedRangeTrimming),
@@ -255,16 +305,30 @@ internal sealed class CfPaintedBounds : IConditionalFormatFacets
     }
 
     /// <summary>
-    /// Whether §8 leaves any cell that a rule could still paint — the two ways the walk ends early.
+    /// Whether §8 has closed the rule at <paramref name="at"/> — the two ways the walk of one
+    /// rule's rectangle ends early.
     /// </summary>
     /// <remarks>
-    /// <c>SkipFrom == 0</c> is every rule skipped, which the rule-count and domain caps reach by
-    /// lowering the index; <c>Exhausted</c> is the evaluation budget spent, which refuses every
-    /// rule whatever the index is. The second is not implied by the first — a budget spent while
-    /// rule 5 was being metered leaves <c>SkipFrom</c> at 5 with rules 0–4 nominally live and
-    /// nothing left to spend on them — so both are asked.
+    /// <para>
+    /// <b>It has to be asked of the rule being walked, not of the sheet.</b>
+    /// <see cref="CfCaps.SkipFrom"/> lands on the <em>tripping rule's own index</em>, so a cap that
+    /// fires on rule 3 leaves it at 3, and a guard reading only <c>SkipFrom == 0</c> sees a sheet
+    /// that is still going while the very rectangle it is walking has been taken out of the run.
+    /// </para>
+    /// <para>
+    /// <b>And the counter cannot stand in for it.</b> The domain cap fires through
+    /// <c>CfCaps.MeterDomain</c>, which refuses the rule <em>before</em> the evaluation counter is
+    /// incremented — so it charges nothing, <see cref="CfCaps.Exhausted"/> stays false, and the
+    /// "every cell costs a unit of the budget" argument that bounds this walk simply does not apply
+    /// to it. That is the one cap for which it matters most: a rule's rectangle is over four million
+    /// cells precisely when its domain is, and the domain cap is what fires on exactly those.
+    /// </para>
+    /// <para>
+    /// <c>at &gt;= SkipFrom</c> subsumes the old <c>SkipFrom == 0</c> reading, which was the special
+    /// case of a cap that happened to fire on the first rule.
+    /// </para>
     /// </remarks>
-    private static bool Spent(CfCaps caps) => caps.SkipFrom == 0 || caps.Exhausted;
+    private static bool Spent(CfCaps caps, int at) => at >= caps.SkipFrom || caps.Exhausted;
 
     /// <summary>
     /// One range under OPEN-23's clip, or <see langword="null"/> when it covers no cell of the
