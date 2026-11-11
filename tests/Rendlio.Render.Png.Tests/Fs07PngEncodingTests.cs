@@ -196,6 +196,75 @@ public sealed class Fs07PngEncodingTests
     }
 
     [Theory]
+    [InlineData("tEXt")]
+    [InlineData("zTXt")]
+    [InlineData("iTXt")]
+    [InlineData("tIME")]
+    public void A_forbidden_chunk_spliced_into_the_stream_is_seen_by_the_two_checks_above(string forbidden)
+    {
+        // The positive control the two absence assertions need, and without it neither is a claim.
+        // "No chunk of this type is in the list" is satisfied just as well by a walker that returns
+        // an empty list, a walker that stops at the first chunk, or a `ForbiddenChunks` array
+        // somebody emptied — and every one of those failures is GREEN. So the same instrument is
+        // run over a file that provably does carry the chunk: a well-formed one, correct length and
+        // correct CRC, spliced in after IHDR where PNG admits all four of these.
+        //
+        // A_reader_that_walks_past_a_chunk_boundary_refuses_the_file falsifies the reader from the
+        // other side — it proves a wrong walk throws rather than lying. This proves a right walk
+        // reports what is there. The absence in the encoder's own output is only evidence with both.
+        byte[] clean = EncodePage(0);
+        byte[] spliced = SpliceAfterHeader(clean, PngChunks.Chunk(forbidden, PayloadFor(forbidden)));
+
+        IReadOnlyList<string> types = PngChunks.TypesOf(spliced);
+
+        // Exactly the predicate The_encoded_page_carries_no_text_and_no_timestamp_chunk asserts is
+        // false, asserted true here, so that test cannot pass over a walk that finds nothing.
+        Assert.True(
+            types.Contains(forbidden, StringComparer.Ordinal),
+            $"a '{forbidden}' chunk was spliced into the file and the walk did not report it — so the "
+            + $"absence of '{forbidden}' in an unmodified encode is not evidence of anything. "
+            + $"Chunks: {string.Join(", ", types)}.");
+
+        // And the sequence assertion notices it too, which is what makes that one a check on
+        // anything NEW rather than only on the five chunks it happens to list. This is its exact
+        // inverse: same two operands, same xUnit comparer — which is structural rather than
+        // reference-based, as the sibling Assert.Equal passing on two distinct arrays shows.
+        Assert.NotEqual(ExpectedChunkShape, CollapseIdat(types));
+
+        // The clean file is the control's control: the splice is what put the chunk there.
+        Assert.DoesNotContain(forbidden, PngChunks.TypesOf(clean), StringComparer.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(300)]
+    [InlineData(600)]
+    public void Two_encodes_of_one_page_are_byte_identical_at_the_resolutions_deferred_to_this_child(int dpi)
+    {
+        // PngRasterDeterminismTests runs its double-rasterisation at 96 and 150 and says in as many
+        // words that "300 and 600 are the same claim over sixteen times the pixels and are left to
+        // the §10.3 child, which has to read them all anyway". This child pins its bytes at 144 dpi,
+        // for the exact-scale reason FixtureDpi's remarks give, so that deferral would otherwise
+        // have been made to a test that never took it. It is taken here.
+        //
+        // Byte-identity of the encode is the stronger form of the deferred claim: the encoded stream
+        // is a function of every pixel, so two encodes agreeing means the two rasterisations agreed
+        // everywhere and not merely everywhere a probe looked. No digest is pinned at these two
+        // resolutions — a pinned constant is a cross-OS claim, and this one has been measured on one.
+        foreach (int pageIndex in Enumerable.Range(0, Pinned.Length))
+        {
+            byte[] first = EncodePage(pageIndex, dpi);
+            byte[] second = EncodePage(pageIndex, dpi);
+
+            Assert.Equal(first.Length, second.Length);
+            Assert.True(
+                first.AsSpan().SequenceEqual(second),
+                $"page {(pageIndex + 1).ToString(CultureInfo.InvariantCulture)} at {dpi.ToString(CultureInfo.InvariantCulture)} dpi "
+                + $"encoded to different bytes twice in one process, first differing at byte "
+                + $"{FirstDifference(first, second).ToString(CultureInfo.InvariantCulture)}.");
+        }
+    }
+
+    [Theory]
     [MemberData(nameof(Pages))]
     public void The_encoded_page_carries_exactly_the_chunks_this_encode_is_known_to_write(int pageIndex)
     {
@@ -345,14 +414,59 @@ public sealed class Fs07PngEncodingTests
     /// <summary>Rasterises one committed page at <see cref="FixtureDpi"/> and encodes it per §10.3.</summary>
     /// <param name="pageIndex">The 0-based page index.</param>
     /// <returns>The encoded PNG.</returns>
-    private static byte[] EncodePage(int pageIndex)
+    private static byte[] EncodePage(int pageIndex) => EncodePage(pageIndex, FixtureDpi);
+
+    /// <summary>Rasterises one committed page at a given resolution and encodes it per §10.3.</summary>
+    /// <param name="pageIndex">The 0-based page index.</param>
+    /// <param name="dpi">The resolution to rasterise at.</param>
+    /// <returns>The encoded PNG.</returns>
+    private static byte[] EncodePage(int pageIndex, int dpi)
     {
         using SKSurface surface = PngRasteriser.RasterisePage(
             SpecFixtures.DeterministicEncodeDocument().Pages[pageIndex],
-            FixtureDpi);
+            dpi);
 
         return PngEncoding.Encode(surface);
     }
+
+    /// <summary>Puts one chunk immediately after <c>IHDR</c>, where PNG admits all four forbidden types.</summary>
+    /// <param name="png">The encoded bytes.</param>
+    /// <param name="chunk">A well-formed chunk from <see cref="PngChunks.Chunk"/>.</param>
+    /// <returns>A new file carrying the chunk.</returns>
+    private static byte[] SpliceAfterHeader(byte[] png, byte[] chunk)
+    {
+        // IHDR is fixed-size and always first: 8 signature bytes, then 4 length + 4 type + 13
+        // payload + 4 CRC. Asserted rather than assumed, because a splice at the wrong offset would
+        // corrupt the file and the control would then pass for the wrong reason.
+        const int AfterIhdr = 8 + 12 + 13;
+
+        Assert.Equal("IHDR", System.Text.Encoding.ASCII.GetString(png, 12, 4));
+
+        byte[] spliced = new byte[png.Length + chunk.Length];
+        png.AsSpan(0, AfterIhdr).CopyTo(spliced);
+        chunk.CopyTo(spliced.AsSpan(AfterIhdr));
+        png.AsSpan(AfterIhdr).CopyTo(spliced.AsSpan(AfterIhdr + chunk.Length));
+
+        return spliced;
+    }
+
+    /// <summary>A payload each forbidden chunk type would plausibly carry.</summary>
+    /// <param name="type">The chunk type.</param>
+    /// <returns>The payload bytes.</returns>
+    private static byte[] PayloadFor(string type) => type switch
+    {
+        // tIME is seven bytes — year big-endian, then month, day, hour, minute, second. The values
+        // are a fixed date rather than a clock read: FS-00 §3 R4 forbids one in engine code, and a
+        // test that read the clock to prove the engine does not would be its own contradiction.
+        "tIME" => [0x07, 0xE6, 0x01, 0x02, 0x03, 0x04, 0x05],
+
+        // A keyword, a NUL, and the producer string a text chunk is exactly where somebody would
+        // put. zTXt and iTXt really carry more than this — a compression method, a language tag —
+        // and deliberately do not get it: the walk reads lengths, types and CRCs and never decodes a
+        // payload, so a structurally complete one would test nothing extra while suggesting the
+        // reader parses more than it does.
+        _ => [.. "Software"u8.ToArray(), 0x00, .. "Rendlio Sheets"u8.ToArray()],
+    };
 
     /// <summary>The same page through options that are deliberately not §10.3's.</summary>
     /// <param name="pageIndex">The 0-based page index.</param>

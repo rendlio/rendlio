@@ -122,6 +122,42 @@ public sealed class PngRasterCultureInvarianceTests
         }
     }
 
+    [Fact]
+    public void The_fixtures_pages_encode_to_the_same_bytes_under_a_hostile_culture()
+    {
+        // The test above stops at the pixels, which was the whole of this front until FS-07 §10.3's
+        // encode landed. The encode is a second surface for a culture to leak through and it is the
+        // one whose output ships: PngEncoding formats a width, a height and a zlib level into its
+        // two refusal sentences, each with an explicit InvariantCulture that is one keystroke from
+        // being dropped, and §10.3's byte-stability claim is about the bytes rather than the pixels.
+        //
+        // Compared invariant-against-hostile rather than against the digests Fs07PngEncodingTests
+        // pins: the claim here is that the ambient culture cannot move the bytes, and re-typing two
+        // constants that already live one file away would only couple this test to a SkiaSharp bump
+        // it has no opinion about.
+        DocumentIr document = SpecFixtures.DeterministicEncodeDocument();
+
+        foreach (IrPage page in document.Pages)
+        {
+            byte[] invariant = Encoded(page);
+            byte[] hostile = InCommaDecimalCulture(() => Encoded(page));
+
+            Assert.Equal(invariant.Length, hostile.Length);
+            Assert.True(
+                invariant.AsSpan().SequenceEqual(hostile),
+                "the encoded page differs under a comma-decimal culture, which FS-00 §3 R4 forbids.");
+        }
+    }
+
+    private static byte[] Encoded(IrPage page)
+    {
+        // 144 dpi, the resolution Fs07PngEncodingTests takes its pins at, so a leak this catches is
+        // a leak in the encode those pins describe.
+        using SKSurface surface = PngRasteriser.RasterisePage(page, 144);
+
+        return PngEncoding.Encode(surface);
+    }
+
     private static SKColor[] Pixels(IrPage page)
     {
         using RasterisedPage raster = new(page, 96);
