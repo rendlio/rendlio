@@ -78,12 +78,15 @@ public sealed class CfPaintedBoundsTests
             Number("B3", 7));
 
         CfEvaluator evaluator = Evaluator(sheet);
+        var facets = new CfPaintedBounds(evaluator);
 
         // A2 and A3 hold no `c` element; A1 holds text, so containsBlanks declines it.
-        new CfPaintedBounds(evaluator).PaintedBounds(sheet).ShouldBe(TestSheets.Range("A2", "A3"));
+        facets.PaintedBounds(sheet).ShouldBe(TestSheets.Range("A2", "A3"));
 
-        // One rule × the three rows of the extent that lie in column A. Not 1 048 576, and not a
-        // number that grows with the `@sqref`.
+        // The three rows of the extent that lie in column A. Not 1 048 576, and not a number that
+        // grows with the `@sqref`. Read off the walk itself rather than off the budget: no cap fires
+        // here so the two agree, but they do not always, and the work is what the claim is about.
+        facets.CellsWalked.ShouldBe(3);
         evaluator.Caps.Evaluations.ShouldBe(3);
         evaluator.Caps.Tripped.ShouldBeFalse();
     }
@@ -104,8 +107,9 @@ public sealed class CfPaintedBoundsTests
         ResourceLimits limits = ResourceLimits.Defaults with { MaxCfEvaluations = 500 };
         var report = new ReportBuilder(CfWarnings.Messages);
         CfEvaluator evaluator = Evaluator(sheet, report, limits);
+        var facets = new CfPaintedBounds(evaluator);
 
-        CellRange? painted = new CfPaintedBounds(evaluator).PaintedBounds(sheet);
+        CellRange? painted = facets.PaintedBounds(sheet);
 
         // Every cell the walk reached did paint — they are all blank and the rule covers them all —
         // so the answer is a prefix of the column rather than the whole of it. That it is a prefix
@@ -115,7 +119,10 @@ public sealed class CfPaintedBoundsTests
         painted.Value.To.Row1.ShouldBeLessThan(CellRef.MaxRow);
 
         // The bound, stated as the inequality it is: the budget plus the one evaluation that
-        // discovers it is spent.
+        // discovers it is spent. Asserted on the walk as well as on the meter, because this cap is
+        // the one for which the two do agree — it charges before it refuses — and the domain cap
+        // above is the one for which they do not.
+        facets.CellsWalked.ShouldBeLessThanOrEqualTo(limits.MaxCfEvaluations + 1);
         evaluator.Caps.Evaluations.ShouldBeLessThanOrEqualTo(limits.MaxCfEvaluations + 1);
         evaluator.Caps.Exhausted.ShouldBeTrue();
 
@@ -251,6 +258,144 @@ public sealed class CfPaintedBoundsTests
             .ShouldBe(TestSheets.Range("A1", "D4"));
     }
 
+    [Fact]
+    public void The_domain_cap_ends_the_walk_of_the_rule_it_fired_on()
+    {
+        // Round 1's High finding. The three caps do not end a walk the same way, and the domain cap
+        // is the one that matters most here: a rule's rectangle is huge *because* its domain is, so
+        // for the shape this pass has to survive the domain cap is the only guard that fires.
+        //
+        // It fires through CfCaps.MeterDomain, which refuses the rule BEFORE
+        // Interlocked.Increment(_evaluations) — so it charges nothing, and a guard that reads
+        // "SkipFrom == 0 || Exhausted" sees neither: SkipFrom lands on the tripping rule's own
+        // index, which is 1 here and not 0. The walk of that rule's own rectangle then runs to the
+        // end for free.
+        //
+        // Rule 0's range is disjoint from rule 1's ON PURPOSE. It is what lets the outer loop reach
+        // at = 1 with SkipFrom still unset, which is the only way the walk gets inside the huge
+        // rectangle at all — see the test below for the near-miss that does not reproduce.
+        Sheet sheet = Painted(
+            [
+                Rule(priority: 1, LayoutFixtures.CfFillDxf, "E1:E1"),
+                Rule(priority: 2, LayoutFixtures.CfFillDxf, "A1:D100"),
+            ],
+            Blank("A1"),
+            Blank("E100"));
+
+        // 400 cells in rule 1's domain against a cap of 100. Lowered rather than sized up to the
+        // published 4 000 000, for the reason the evaluation-budget test lowers its own.
+        ResourceLimits limits = ResourceLimits.Defaults with { MaxCfStatsDomainCells = 100 };
+        var report = new ReportBuilder(CfWarnings.Messages);
+        CfEvaluator evaluator = Evaluator(sheet, report, limits);
+        var facets = new CfPaintedBounds(evaluator);
+
+        // E1 from rule 0, and nothing from rule 1 — which the cap took out of the run before it
+        // matched a cell. The answer is the same either way: this is a bound on the WORK, and the
+        // walk that runs on past the cap paints exactly nothing extra while it does so.
+        facets.PaintedBounds(sheet).ShouldBe(TestSheets.Range("E1", "E1"));
+
+        // E1 for rule 0, then A1 for rule 1 — the cell whose evaluation trips the cap. Rule 1's
+        // remaining 399 cells are not walked. Before the fix this was 401.
+        facets.CellsWalked.ShouldBe(2);
+
+        // And the reason the walk could not see it: the budget never moved. One charge, for E1.
+        // A_whole_column_sqref_costs_the_extent_and_not_the_column reads Caps.Evaluations as a
+        // proxy for work and is right to, because no cap fires there; here the two come apart, and
+        // that is the whole finding.
+        evaluator.Caps.Evaluations.ShouldBe(1);
+        evaluator.Caps.Tripped.ShouldBeTrue();
+        evaluator.Caps.Exhausted.ShouldBeFalse();
+
+        // FS-04 §8's breach is still reported — the walk stopping is not the walk hiding it.
+        CfRun.Seal(report).Warnings
+            .Count(warning => string.Equals(warning.Code, CfWarnings.LimitExceeded, StringComparison.Ordinal))
+            .ShouldBe(1);
+    }
+
+    [Fact]
+    public void A_domain_cap_that_fires_while_an_earlier_rule_is_walked_never_reaches_the_big_rectangle()
+    {
+        // The near-miss, pinned so nobody rebuilds the regression above out of it. Round 1's finding
+        // described this arrangement — rule 0 over A1:A1, rule 1 over the big rectangle — and it
+        // does NOT reproduce: A1 is inside rule 1's range, so rule 1's domain is metered while rule
+        // 0's own one-cell rectangle is being walked, SkipFrom becomes 1, and the outer loop's
+        // `at >= SkipFrom` break stops rule 1 before its rectangle is entered.
+        //
+        // Both guards are load-bearing and they catch different orders. This one is the outer.
+        Sheet sheet = Painted(
+            [
+                Rule(priority: 1, LayoutFixtures.CfFillDxf, "A1:A1"),
+                Rule(priority: 2, LayoutFixtures.CfFillDxf, "A1:D100"),
+            ],
+            Blank("A1"),
+            Blank("D100"));
+
+        ResourceLimits limits = ResourceLimits.Defaults with { MaxCfStatsDomainCells = 100 };
+        CfEvaluator evaluator = Evaluator(sheet, limits: limits);
+        var facets = new CfPaintedBounds(evaluator);
+
+        facets.PaintedBounds(sheet).ShouldBe(TestSheets.Range("A1", "A1"));
+        facets.CellsWalked.ShouldBe(1);
+        evaluator.Caps.Tripped.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void A_colour_scale_stating_no_ramp_of_its_own_is_never_walked()
+    {
+        // Round 1's Medium finding. FS-04 §5.8 defines a scale's thresholds for 2 or 3 cfvos with a
+        // matching colour count and for nothing else (OPEN-30), and a rule outside that is reported
+        // unsupported WITHOUT being marked refused — so it reaches the walk, and Evaluate's
+        // ColorScale arm then declines it at every cell because the ramp is null. Over a whole
+        // column that is 1 048 576 charged evaluations of the shared per-sheet budget spent on an
+        // answer settled before the first of them, which is the shape the expression arm beside it
+        // already exists for.
+        Sheet sheet = Painted(
+            [ColourScale(priority: 1, "A1:A1048576", cfvos: 0)],
+            Blank("A1"),
+            Blank("A1048576"));
+
+        CfEvaluator evaluator = Evaluator(sheet);
+        var facets = new CfPaintedBounds(evaluator);
+
+        facets.PaintedBounds(sheet).ShouldBeNull();
+        facets.CellsWalked.ShouldBe(0);
+        evaluator.Caps.Evaluations.ShouldBe(0);
+    }
+
+    [Fact]
+    public void A_colour_scale_whose_stop_count_is_outside_5_8s_two_or_three_is_never_walked_either()
+    {
+        // The same arm reading the count rather than the element's presence — the half a bare
+        // `is not null` would miss. One cfvo is inside FS-01's parse and outside §5.8's `m`.
+        Sheet sheet = Painted(
+            [ColourScale(priority: 1, "A1:A1048576", cfvos: 1)],
+            Blank("A1"),
+            Blank("A1048576"));
+
+        CfEvaluator evaluator = Evaluator(sheet);
+        var facets = new CfPaintedBounds(evaluator);
+
+        facets.PaintedBounds(sheet).ShouldBeNull();
+        facets.CellsWalked.ShouldBe(0);
+    }
+
+    [Fact]
+    public void A_colour_scale_5_8_does_define_a_ramp_for_is_still_walked()
+    {
+        // The other direction, so the arm above is a filter and not a blanket refusal: two cfvos and
+        // two colours is §5.8's `m = 2`, the rule can claim the fill facet, and the walk takes it.
+        Sheet sheet = Painted(
+            [ColourScale(priority: 1, "A1:A2", cfvos: 2)],
+            Number("A1", 1),
+            Number("A2", 9));
+
+        CfEvaluator evaluator = Evaluator(sheet);
+        var facets = new CfPaintedBounds(evaluator);
+
+        facets.PaintedBounds(sheet).ShouldBe(TestSheets.Range("A1", "A2"));
+        facets.CellsWalked.ShouldBe(2);
+    }
+
     private static CellRange? Bounds(Sheet sheet) =>
         new CfPaintedBounds(Evaluator(sheet)).PaintedBounds(sheet);
 
@@ -287,34 +432,67 @@ public sealed class CfPaintedBoundsTests
         string sqref,
         CfRuleType type = CfRuleType.ContainsBlanks)
     {
+        CellRange range = ParseRange(sqref);
+        return new CfBlock([range], [Bare(priority, type, dxfId, range)], Pivot: false);
+    }
+
+    /// <summary>One rule stating nothing but its type, its priority, its dxf and its range.</summary>
+    private static CfRule Bare(int priority, CfRuleType type, int? dxfId, CellRange range) => new(
+        priority,
+        type,
+        StopIfTrue: false,
+        dxfId,
+        [range],
+        Operator: null,
+        Text: null,
+        TimePeriod: null,
+        Rank: null,
+        Percent: false,
+        Bottom: false,
+        AboveAverage: false,
+        EqualAverage: false,
+        StdDev: null,
+        Operands: [],
+        ColorScale: null,
+        DataBar: null,
+        IconSet: null,
+        TwinId: null);
+
+    /// <summary>An <c>A1</c> or <c>A1:B2</c> reference as a range.</summary>
+    private static CellRange ParseRange(string sqref)
+    {
         string[] corners = sqref.Split(':');
-        CellRange range = corners.Length == 2
+        return corners.Length == 2
             ? TestSheets.Range(corners[0], corners[1])
             : TestSheets.Range(corners[0], corners[0]);
+    }
+
+    /// <summary>
+    /// One block holding one <c>colorScale</c> rule, with a stated number of <c>cfvo</c>/colour
+    /// pairs — <c>0</c> for a rule whose <c>colorScale</c> child is absent altogether.
+    /// </summary>
+    /// <remarks>
+    /// The count is the whole variable: FS-04 §5.8 defines <c>m</c> for 2 and 3 and for nothing
+    /// else, and FS-01's reader keeps the rest of the shapes so that §5.8 is the one that decides.
+    /// A <c>colorScale</c> rule carries no <c>@dxfId</c> — it paints from its own child — so
+    /// <see cref="CfRule.DxfId"/> stays null.
+    /// </remarks>
+    private static CfBlock ColourScale(int priority, string sqref, int cfvos)
+    {
+        CellRange range = ParseRange(sqref);
+        ColorScaleSpec? scale = cfvos == 0
+            ? null
+            : new ColorScaleSpec(
+                [.. Enumerable.Range(0, cfvos).Select(static at => new Cfvo(
+                    at == 0 ? CfvoType.Min : CfvoType.Max,
+                    Val: null,
+                    Gte: true))],
+                [.. Enumerable.Range(0, cfvos).Select(static at => at == 0 ? Rgba.White : Rgba.Black)]);
 
         return new CfBlock(
             [range],
             [
-                new CfRule(
-                    priority,
-                    type,
-                    StopIfTrue: false,
-                    dxfId,
-                    [range],
-                    Operator: null,
-                    Text: null,
-                    TimePeriod: null,
-                    Rank: null,
-                    Percent: false,
-                    Bottom: false,
-                    AboveAverage: false,
-                    EqualAverage: false,
-                    StdDev: null,
-                    Operands: [],
-                    ColorScale: null,
-                    DataBar: null,
-                    IconSet: null,
-                    TwinId: null),
+                Bare(priority, CfRuleType.ColorScale, dxfId: null, range) with { ColorScale = scale },
             ],
             Pivot: false);
     }
