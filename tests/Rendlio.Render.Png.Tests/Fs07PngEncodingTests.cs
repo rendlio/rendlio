@@ -510,10 +510,22 @@ public sealed class Fs07PngEncodingTests
             FixtureDpi);
 
         byte[] first = PngEncoding.Encode(surface);
+
+        // Caught by READING the handle, and read before the surface is used again. Measured, on the
+        // mutation that puts a `surface.Dispose()` at the end of Encode: the second call below then
+        // becomes a use-after-free inside `sk_surface_peek_pixels`, and an 0xC0000005 there aborts
+        // the test host — 193 of 207 tests reported, under a "Passed!" line, with no failing test
+        // named anywhere. That is the worst possible way to detect a real defect, and CONTRIBUTING.md's
+        // re-run rule would send the next reader after a flake that is not one. So the ownership
+        // violation is asserted one step before it can become a crash.
+        Assert.NotEqual(IntPtr.Zero, surface.Handle);
+
         byte[] second = PngEncoding.Encode(surface);
 
-        // Both encodes, not just the first: an Encode that consumed the surface would throw here,
-        // and one that merely damaged it would come back with something other than the pinned page.
+        Assert.NotEqual(IntPtr.Zero, surface.Handle);
+
+        // Both encodes, not just the first: an Encode that merely damaged the surface rather than
+        // freeing it would come back with something other than the pinned page.
         Assert.Equal(Pinned[0].Digest, Sha256(first));
         Assert.Equal(Pinned[0].Digest, Sha256(second));
 
