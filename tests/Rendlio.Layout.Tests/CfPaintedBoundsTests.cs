@@ -777,6 +777,45 @@ public sealed class CfPaintedBoundsTests
     }
 
     [Fact]
+    public void A_jumped_band_ends_at_its_last_row_and_the_row_below_it_is_still_walked()
+    {
+        // Where the band jump LANDS, asserted on the rectangle rather than on a step count.
+        //
+        // The column jump above is already pinned that way: overshoot its run by one and column Z
+        // is never walked, so the answer loses a column and `PaintedBounds` is the assertion that
+        // reds. The row jump is not, and a bounding box is why — a row skipped between two rows
+        // that paint moves no corner, so every rectangle in this file holds still while the walk
+        // silently drops a row. Overshooting the band (`band.To.Row1 + 1`), or landing on the
+        // clipped rectangle's own last row (`clipped.To.Row1`) rather than the band's, reds the
+        // suite only in `RowsVisited` — which leaves the landing position resting entirely on a
+        // work counter, and work counters are the thing a later round is most likely to relax.
+        //
+        // This is the one arrangement where the row after the band is the only cell left that can
+        // move a corner. Rule 1 paints A1:A3; rule 2 runs one row further, so its row 1 is inside
+        // that rectangle and carries the walk to row 3 in one step, and the loop's own increment
+        // lands on row 4. Land anywhere past it and the walk ends with the answer a row short.
+        Sheet sheet = Painted(
+            [
+                Rule(priority: 1, LayoutFixtures.CfFillDxf, "A1:A3"),
+                Rule(priority: 2, LayoutFixtures.CfFillDxf, "A1:A4"),
+            ],
+            Blank("A1"),
+            Blank("A4"));
+
+        CfEvaluator evaluator = Evaluator(sheet);
+        var facets = new CfPaintedBounds(evaluator);
+
+        facets.PaintedBounds(sheet).ShouldBe(TestSheets.Range("A1", "A4"));
+
+        // And the walk that produced it, so the answer above cannot be reached the long way round:
+        // rule 1's three rows, then ONE step for rule 2's band and one for the row below it. Restore
+        // the row-at-a-time `continue` and this reads 7 while the rectangle stays right, which is
+        // the other direction the same line can be wrong in.
+        facets.RowsVisited.ShouldBe(5);
+        facets.CellsWalked.ShouldBe(4);
+    }
+
+    [Fact]
     public void An_area_stating_its_corners_the_other_way_round_is_clipped_rather_than_dropped()
     {
         // Clip reads both corners either way round, for the reason CfRanges.Contains does:
