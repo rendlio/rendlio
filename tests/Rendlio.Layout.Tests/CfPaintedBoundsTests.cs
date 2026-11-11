@@ -158,17 +158,28 @@ public sealed class CfPaintedBoundsTests
         facets.PaintedBounds(sheet).ShouldBe(TestSheets.Range("A1", "C3"));
         evaluator.Caps.Evaluations.ShouldBe(10);
 
-        // The five cells the comment above names, and the six rows entered to reach them: the first
-        // rule's three, then the second rule's three, each skipped as a unit by the prune this test
-        // is about. The row count is read here because this is the only arrangement in the file
-        // where the prune runs while the walk continues, and it is therefore the only one that can
-        // see WHERE `RowsVisited` is counted: above the prune, so a pruned row still counts as
-        // entered. That position is what lets the counter see the per-row `Spent` check at all —
-        // move the increment below the prune and this reads 3 while every other assertion in this
-        // file, and the whole rest of the solution, holds still, which would return the tree to a
-        // per-row check pinned by nothing.
+        // The five cells the comment above names, and the four row-loop steps taken to reach them:
+        // the first rule's three, and then ONE for the second rule, whose whole range lies inside
+        // the rectangle the first produced and is therefore left as a band rather than a row at a
+        // time. Both halves of that number are pinned here.
+        //
+        // Three, because this is the only arrangement in the file where the prune runs while the
+        // walk continues, so it is the only one that can see WHERE `RowsVisited` is counted: above
+        // the prune, so a skipped band still counts as one step. That position is what lets the
+        // counter see the per-row `Spent` check at all — move the increment below the prune and
+        // this reads 3 while every other assertion in this file, and the whole rest of the
+        // solution, holds still, which would return the tree to a per-row check pinned by nothing.
+        //
+        // And one rather than three, because the band is left in a single step. Restore the
+        // row-at-a-time `continue` and this reads 6 — which is the amplification the multi-area
+        // tests below measure at the scale that makes it a hazard.
         facets.CellsWalked.ShouldBe(5);
-        facets.RowsVisited.ShouldBe(6);
+        facets.RowsVisited.ShouldBe(4);
+
+        // The column loop's counterpart, in the one row where it runs: rule 1's rows 2 and 3 each
+        // walk column A and then meet a covered run over B and C, which costs one step apiece
+        // rather than two. Nine steps a column at a time, seven as runs.
+        facets.ColumnsVisited.ShouldBe(7);
     }
 
     [Fact]
@@ -447,7 +458,10 @@ public sealed class CfPaintedBoundsTests
 
         // The assertion that pins the check: rule 1's eight rows, then rule 2's rows 1 and 2. Row 3
         // of rule 2 is where it fires. With the per-row `Spent` removed the walk reaches `Covers`
-        // instead and skips rows 3..10 one at a time, so this reads 18.
+        // instead and leaves rows 3..10 as one band, so this reads 11 — one step, and the only
+        // margin this check has left now that a covered band costs one step rather than eight. It
+        // is still the only quantity that can see it: `CellsWalked`, `Caps.Evaluations`, the
+        // rectangle and the warning count are all green under that mutation.
         facets.RowsVisited.ShouldBe(10);
 
         // And the two quantities the other bound tests read, neither of which can see it: the
@@ -643,6 +657,123 @@ public sealed class CfPaintedBoundsTests
 
         // One cell per area and nothing between them: the union is a rectangle, the walk is not.
         facets.CellsWalked.ShouldBe(2);
+    }
+
+    [Theory]
+    [InlineData(1, 10)]
+    [InlineData(2, 11)]
+    [InlineData(5, 14)]
+    [InlineData(200, 209)]
+    public void A_rule_restating_one_area_pays_one_step_for_each_restatement(int areas, int steps)
+    {
+        // The amplification the caps could not see. `@sqref` is a space-separated list (FS-01 §4.6)
+        // with no dedup and no cap on how many areas it names, and `Walk` walks one rectangle per
+        // area — so restating the SAME area N times used to cost N walks of it. Every walk after
+        // the first found each row already inside the rectangle and skipped it one row at a time,
+        // which charges nothing: `CellsWalked`, `Caps.Evaluations`, the rectangle and the warning
+        // count all stand still while the row loop runs `N x extent-rows` times. At the extent's
+        // ceiling that is 1 048 576 free iterations per unit of §8's budget, bought with about
+        // twelve bytes of `@sqref` apiece.
+        //
+        // What it costs now is one step per restatement. The extent is ten rows, so the first area
+        // pays ten and each of the others pays one: `9 + N`, against `10 x N` a row at a time.
+        Sheet sheet = Painted(
+            [RuleOverAreas(priority: 1, LayoutFixtures.CfFillDxf, Restated("A1:A10", areas))],
+            Blank("A1"),
+            Blank("A10"));
+
+        CfEvaluator evaluator = Evaluator(sheet);
+        var facets = new CfPaintedBounds(evaluator);
+
+        // The answer does not move — the band a jump skips is exactly the run of rows the
+        // row-at-a-time skip skipped, because `Covers` reads the row as an interval and the
+        // rectangle only ever grows.
+        facets.PaintedBounds(sheet).ShouldBe(TestSheets.Range("A1", "A10"));
+
+        facets.RowsVisited.ShouldBe(steps);
+
+        // And the quantities that could not see the defect, held here so this test cannot be
+        // mistaken for a second reading of them: the walk reaches the extent's ten cells once,
+        // however many times the rule names them.
+        facets.CellsWalked.ShouldBe(10);
+        facets.ColumnsVisited.ShouldBe(10);
+        evaluator.Caps.Evaluations.ShouldBe(10);
+        evaluator.Caps.Tripped.ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData(1, 1000, 1000)]
+    [InlineData(2, 1003, 1002)]
+    [InlineData(6, 1015, 1010)]
+    [InlineData(50, 1147, 1098)]
+    public void A_restated_area_the_rectangle_never_covers_is_still_left_as_a_band(
+        int areas,
+        int steps,
+        int cells)
+    {
+        // The same defect in the arrangement that defeats the cheap fix for it. Hoisting `Covers`
+        // to the rectangle — "skip this area if the running rectangle already contains it" — is the
+        // first repair that suggests itself, and it fires only on a FULLY covered area. Give the
+        // extent two ends that never paint and no area is ever fully covered: the rectangle is
+        // A2:A999 for ever, every one of the `A1:A1000` restatements fails the containment test,
+        // and the row loop is back to walking a thousand rows for the two cells it charges.
+        //
+        // The band jump does not care. Row 1 is above the rectangle and charges; row 2 is inside it
+        // and carries the walk to row 999 in one step; row 1000 is below it and charges. Three
+        // steps and two cells per restatement, against a thousand steps for the same two cells.
+        Sheet sheet = Painted(
+            [RuleOverAreas(priority: 1, LayoutFixtures.CfFillDxf, Restated("A1:A1000", areas))],
+            TestSheets.Text("A1", "Alpha"),
+            TestSheets.Text("A1000", "Omega"));
+
+        CfEvaluator evaluator = Evaluator(sheet);
+        var facets = new CfPaintedBounds(evaluator);
+
+        // A1 and A1000 hold text, which containsBlanks declines — which is what keeps the
+        // rectangle short of the area at both ends, and is therefore the whole arrangement.
+        facets.PaintedBounds(sheet).ShouldBe(TestSheets.Range("A2", "A999"));
+
+        // `997 + 3N` steps for `998 + 2N` charges: a constant per restatement, and the constant is
+        // not the extent. A row at a time this reads `1000 x N`.
+        facets.RowsVisited.ShouldBe(steps);
+        facets.CellsWalked.ShouldBe(cells);
+        evaluator.Caps.Tripped.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void A_row_running_one_column_past_the_rectangle_leaves_the_covered_run_in_one_step()
+    {
+        // The column loop's own way to degenerate, which `CellsWalked` cannot see for the reason
+        // `RowsVisited` exists: a covered column is skipped BEFORE the counter is incremented. Take
+        // a row whose span runs one column past the rectangle's right edge. The row-span test fails
+        // on that one column, so the walk enters the column loop and meets the covered run — every
+        // column of it — for the single cell it charges. The run is as wide as the rectangle, so
+        // the ratio goes to 16 383:1 on a full-width sheet, and it multiplies the row loop's.
+        //
+        // Two rules over the same three rows, the second one column wider. Rule 1 paints A1:Y3;
+        // rule 2's row 1 then meets a 25-column covered run before column Z.
+        Sheet sheet = Painted(
+            [
+                Rule(priority: 1, LayoutFixtures.CfFillDxf, "A1:Y3"),
+                Rule(priority: 2, LayoutFixtures.CfFillDxf, "A1:Z3"),
+            ],
+            Blank("A1"),
+            Blank("Z3"));
+
+        CfEvaluator evaluator = Evaluator(sheet);
+        var facets = new CfPaintedBounds(evaluator);
+
+        facets.PaintedBounds(sheet).ShouldBe(TestSheets.Range("A1", "Z3"));
+
+        // Rule 1: twenty-five columns across row 1, then column A and one covered run in each of
+        // rows 2 and 3 — twenty-nine. Rule 2: one covered run and column Z in row 1 — thirty-one.
+        // A column at a time this reads 101, for the same twenty-eight charged cells.
+        facets.ColumnsVisited.ShouldBe(31);
+        facets.CellsWalked.ShouldBe(28);
+
+        // The row loop's share of the same arrangement, so that reverting either jump alone is
+        // visible: rule 1's three rows, rule 2's row 1, and rows 2-3 of rule 2 as one band.
+        facets.RowsVisited.ShouldBe(5);
     }
 
     [Fact]
@@ -869,6 +1000,15 @@ public sealed class CfPaintedBoundsTests
             [Bare(priority, CfRuleType.ContainsBlanks, dxfId, ranges[0]) with { Ranges = ranges }],
             Pivot: false);
     }
+
+    /// <summary>One <c>@sqref</c>'s worth of areas: the same area, named the given number of times.</summary>
+    /// <remarks>
+    /// <c>ConditionalFormattingReader.ReadSqref</c> splits <c>@sqref</c> on whitespace and keeps
+    /// every token — no dedup, no cap — so this is a shape an ordinary <c>.xlsx</c> reaches, and the
+    /// cheapest one that used to multiply the walk by the extent.
+    /// </remarks>
+    private static string[] Restated(string sqref, int areas) =>
+        [.. Enumerable.Repeat(sqref, areas)];
 
     /// <summary>
     /// One block holding one rule over the area two corners name, in the order given — so a caller
