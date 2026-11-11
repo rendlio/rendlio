@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Globalization;
 using Rendlio.Ir;
 using Rendlio.Report;
@@ -33,12 +34,15 @@ namespace Rendlio.Render.Png;
 /// same deliberate omissions as <c>Rendlio.Render.Pdf</c>'s <c>IrPlayback</c>.
 /// </para>
 /// <para>
-/// <b>Two ops are refused rather than drawn, and each refusal names its owner.</b> <c>text</c>
-/// needs the <c>fontId</c> → face lookup FS-07 §11 declares as an injected delegate, which lands
-/// with the TextRun child; <c>image</c> has an M1 fallback in FS-07 §6 whose <c>ReportBuilder</c>
-/// entry needs a location the IR does not carry and the <c>RegisterImage</c> count that makes it
-/// truthful, both of which are the images child's (OPEN-7). Inventing a rendering for either would
-/// be the silent approximation FS-00 §10 forbids, so neither is invented.
+/// <b><c>text</c> needs the seam, and <c>image</c> is still refused.</b> A <c>text</c> op is drawn
+/// only by <see cref="RasterisePage(IrPage, int, IFontFaceSource)"/>: FS-07 §11's <c>fontId</c> →
+/// face lookup is an <see cref="IFontFaceSource"/> the caller supplies, because a project
+/// reference to <c>Rendlio.Text</c> would break FS-00 §3 R1. The overload without one refuses a
+/// <c>text</c> op rather than drawing it in some other face. <c>image</c> is refused by both:
+/// FS-07 §6's M1 fallback is a <c>ReportBuilder</c> entry that needs a location the IR does not
+/// carry and the <c>RegisterImage</c> count that makes it truthful, both of which are the images
+/// child's (OPEN-7). Inventing a rendering for either would be the silent approximation FS-00 §10
+/// forbids, so neither is invented.
 /// </para>
 /// </remarks>
 public static class PngRasteriser
@@ -68,6 +72,18 @@ public static class PngRasteriser
     private static readonly SKColorSpace SrgbColorSpace = SKColorSpace.CreateSrgb();
 
     /// <summary>
+    /// How many glyph positions a run resolves on the stack before renting a buffer instead.
+    /// </summary>
+    /// <remarks>
+    /// 2 KB of stack — a cell's worth of text several times over, so the pool is reached by a run
+    /// long enough that renting is the cheaper of the two anyway. Not a rule of FS-07; the number
+    /// changes nothing a caller can observe, because
+    /// <see cref="GlyphPlacement.Resolve(IrTextOp, Span{GlyphOrigin})"/> writes the same
+    /// positions into whichever buffer it is handed.
+    /// </remarks>
+    private const int StackGlyphs = 128;
+
+    /// <summary>
     /// Rasterises one page onto a new surface: FS-07 §10.1's dimensions, §10.2's surface and canvas
     /// prefix, then §11's mapping for every op in order.
     /// </summary>
@@ -90,14 +106,63 @@ public static class PngRasteriser
     /// finite number of points.
     /// </exception>
     /// <exception cref="NotSupportedException">
-    /// The page carries a <c>text</c> or an <c>image</c> op. Both are named holes with named owners
-    /// — see the type's remarks — and neither is drawn wrongly to avoid the throw.
+    /// The page carries a <c>text</c> or an <c>image</c> op. <c>text</c> needs FS-07 §11's
+    /// <c>fontId</c> → face lookup, which this overload has not been given — pass one to
+    /// <see cref="RasterisePage(IrPage, int, IFontFaceSource)"/>. <c>image</c> is a named hole with
+    /// a named owner; see the type's remarks. Neither is drawn wrongly to avoid the throw.
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// The surface could not be allocated, or the page carries an op outside IR 1.0 or a path
     /// segment FS-08 §3.1 does not define.
     /// </exception>
-    public static SKSurface RasterisePage(IrPage page, int dpi)
+    public static SKSurface RasterisePage(IrPage page, int dpi) => Rasterise(page, dpi, faces: null);
+
+    /// <summary>
+    /// Rasterises one page whose <c>text</c> ops are drawn through FS-07 §11's <c>fontId</c> → face
+    /// lookup.
+    /// </summary>
+    /// <param name="page">The page to draw. Its ops are played in array order.</param>
+    /// <param name="dpi">The resolution, as <see cref="RasterisePage(IrPage, int)"/> takes it.</param>
+    /// <param name="faces">
+    /// The seam FS-07 §11 declares: <c>text.fontId</c> → the face's bytes. <c>Rendlio.Engine</c>
+    /// wires <c>FontResolver.GetFace</c> into it; this project must not reference the resolver
+    /// itself (FS-00 §3 R1), which is why it arrives as an argument.
+    /// </param>
+    /// <returns>The finished surface, which the caller owns and disposes.</returns>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="page"/> or <paramref name="faces"/> is <see langword="null"/>.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="dpi"/> is outside FS-07 §10.1's range, or a page side is not a positive
+    /// finite number of points.
+    /// </exception>
+    /// <exception cref="NotSupportedException">The page carries an <c>image</c> op (FS-07 OPEN-7).</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The surface could not be allocated, a face's bytes are not one SkiaSharp can build a
+    /// typeface from, or the page carries an op outside IR 1.0 or a path segment FS-08 §3.1 does
+    /// not define.
+    /// </exception>
+    /// <remarks>
+    /// An overload rather than an optional parameter on the one above: the pages of
+    /// <c>PNG/dpi-scaling</c> and every geometry assertion in this front carry no text and need no
+    /// seam, and a caller that has one always has it. Both go through the same body, so there is
+    /// one playback and not two.
+    /// </remarks>
+    public static SKSurface RasterisePage(IrPage page, int dpi, IFontFaceSource faces)
+    {
+        ArgumentNullException.ThrowIfNull(faces);
+        return Rasterise(page, dpi, faces);
+    }
+
+    /// <summary>The body both public overloads share.</summary>
+    /// <param name="page">The page to draw.</param>
+    /// <param name="dpi">The resolution.</param>
+    /// <param name="faces">
+    /// The face lookup, or <see langword="null"/> when the caller supplied none — which is a page
+    /// that may carry no <c>text</c> op.
+    /// </param>
+    /// <returns>The finished surface.</returns>
+    private static SKSurface Rasterise(IrPage page, int dpi, IFontFaceSource? faces)
     {
         ArgumentNullException.ThrowIfNull(page);
 
@@ -148,7 +213,7 @@ public static class PngRasteriser
             // UnbalancedRestore, so the document is refused upstream rather than drawn at 1:1 here.
             canvas.Scale(PngGeometry.ScaleFor(dpi));
 
-            Play(canvas, page.Ops);
+            Play(canvas, page.Ops, faces);
             return surface;
         }
         catch
@@ -161,7 +226,8 @@ public static class PngRasteriser
     /// <summary>Plays a page's ops into a prepared canvas, one call each, in array order.</summary>
     /// <param name="canvas">A canvas already carrying the §10.2 prefix.</param>
     /// <param name="ops">The page's ops.</param>
-    private static void Play(SKCanvas canvas, IReadOnlyList<IrOp> ops)
+    /// <param name="faces">FS-07 §11's face lookup, or <see langword="null"/>.</param>
+    private static void Play(SKCanvas canvas, IReadOnlyList<IrOp> ops, IFontFaceSource? faces)
     {
         // Two paints for the whole page rather than one per op. Every op of a kind wants the same
         // paint but for its colour — and its width and dash, for a stroke — so the alternative is a
@@ -185,19 +251,24 @@ public static class PngRasteriser
             StrokeMiter = (float)EmitterStrokeState.MiterLimit,
         };
 
+        // The page's typefaces and fonts, built on first use and released with the page. Nothing is
+        // built for a page with no text, so the pages every geometry assertion in this front draws
+        // pay nothing for this.
+        using TextFaces text = new(faces);
+
         try
         {
             foreach (IrOp op in ops)
             {
-                PlayOp(canvas, op, fill, stroke);
+                PlayOp(canvas, op, fill, stroke, text);
             }
         }
         finally
         {
             // Disposing an SKPaint does not dispose the effect attached to it, and ApplyStroke only
             // releases the one it replaces — so the last dashed op's effect is this method's to
-            // release. In a finally rather than after the loop because two of the §11 rows throw:
-            // a page whose first op is `text` would otherwise leave the handle to the finalizer.
+            // release. In a finally rather than after the loop because a §11 row still throws:
+            // a page whose first op is `image` would otherwise leave the handle to the finalizer.
             stroke.PathEffect?.Dispose();
             stroke.PathEffect = null;
         }
@@ -208,7 +279,8 @@ public static class PngRasteriser
     /// <param name="op">The op to play.</param>
     /// <param name="fill">The page's fill paint; its colour is set per op.</param>
     /// <param name="stroke">The page's stroke paint; colour, width and dash are set per op.</param>
-    private static void PlayOp(SKCanvas canvas, IrOp op, SKPaint fill, SKPaint stroke)
+    /// <param name="text">The page's typeface and font cache over FS-07 §11's face lookup.</param>
+    private static void PlayOp(SKCanvas canvas, IrOp op, SKPaint fill, SKPaint stroke, TextFaces text)
     {
         switch (op)
         {
@@ -280,16 +352,9 @@ public static class PngRasteriser
                     stroke);
                 break;
 
-            case IrTextOp:
-                throw new NotSupportedException(
-                    "FS-07 §11's TextRun row draws a shaped run through an SKFont over the face for "
-                    + "the run's fontId, and this build has no way to get one: §11 makes the "
-                    + "fontId -> face lookup an injected delegate declared by this front precisely "
-                    + "so the rasteriser does not reference Rendlio.Text (FS-00 §3 R1), and that "
-                    + "delegate lands with the TextRun child together with GlyphPlacement.Resolve. "
-                    + "Refused rather than skipped: a page silently missing its text is the "
-                    + "deviation FS-00 §10 forbids, and drawing it with a substituted face would "
-                    + "be worse.");
+            case IrTextOp textRun:
+                DrawTextRun(canvas, textRun, fill, text);
+                break;
 
             case IrImageOp:
                 throw new NotSupportedException(
@@ -308,6 +373,102 @@ public static class PngRasteriser
                     $"IR op '{op.Op}' ({op.GetType().Name}) is outside the frozen nine of FS-08 "
                     + "§3.1, so no SkiaSharp call is defined for it. A document reaching here has "
                     + "come from a producer this build does not know.");
+        }
+    }
+
+    /// <summary>FS-07 §11's TextRun row: one shaped run, at FS-07 §4's shared glyph positions.</summary>
+    /// <param name="canvas">The canvas to draw on.</param>
+    /// <param name="run">The op: font, size, colour, pen origin, direction and visual-order glyphs.</param>
+    /// <param name="fill">The page's fill paint; its colour is set to the run's.</param>
+    /// <param name="faces">The page's typeface and font cache.</param>
+    /// <exception cref="NotSupportedException">No face lookup was supplied — see <see cref="TextFaces"/>.</exception>
+    /// <exception cref="InvalidOperationException">Skia refused the blob.</exception>
+    /// <remarks>
+    /// <para>
+    /// <b>Raw gids, and no reshaping.</b> §11's row is <c>AllocRunPos</c> "with raw gids", which is
+    /// FS-08 §3.1's contract read out: the IR carries glyphs a shaper already produced, in visual
+    /// order, so this back-end neither maps characters to glyphs nor reorders them. Drawing the
+    /// run's <c>unicode</c> string through one of Skia's text APIs would re-shape it with Skia's
+    /// own itemisation and produce a different line from the PDF's — which is the disagreement
+    /// <c>PNG/pdf-raster-agreement</c> exists to catch, arriving through the one path that looks
+    /// like the obvious way to draw text.
+    /// </para>
+    /// <para>
+    /// <b><c>dir</c> is not read, and that is the rule rather than an omission.</b> FS-08 §3.1
+    /// puts the glyphs in visual order, so an <c>rtl</c> run is already laid out and a back-end
+    /// that reversed it would lay it out twice.
+    /// <see cref="GlyphPlacement.Resolve(IrTextOp, Span{GlyphOrigin})"/> does not read
+    /// <see cref="IrTextOp.Dir"/> either; <c>spec/fixtures/PNG/text-placement</c> carries the same
+    /// glyphs under both directions so that a back-end which started reading it reddens.
+    /// </para>
+    /// <para>
+    /// <b>The positions come from <see cref="GlyphPlacement"/> and are not re-derived here.</b> The
+    /// arithmetic is four terms and writing it inline would be shorter than the buffer below — and
+    /// it is exactly what FS-07 §4 forbids, because the two back-ends agree only while they share
+    /// one implementation. The scratch buffer is the price of that: <c>Rendlio.Ir</c> knows no
+    /// <c>SKPoint</c>, so the positions are resolved in points and narrowed to Skia's single
+    /// precision here, at this front's own boundary.
+    /// </para>
+    /// </remarks>
+    private static void DrawTextRun(SKCanvas canvas, IrTextOp run, SKPaint fill, TextFaces faces)
+    {
+        int count = run.Glyphs.Count;
+        if (count == 0)
+        {
+            // A run with no glyphs is valid IR — IrValidator only ties `unicode` to a run that has
+            // some — and it paints nothing. Returning before the face lookup keeps it from being
+            // the one op that can fail on a document that draws nothing.
+            return;
+        }
+
+        SKFont font = faces.FontFor(run.FontId, run.SizePt);
+
+        GlyphOrigin[]? rented = null;
+        Span<GlyphOrigin> placed = count <= StackGlyphs
+            ? stackalloc GlyphOrigin[StackGlyphs]
+            : (rented = ArrayPool<GlyphOrigin>.Shared.Rent(count));
+
+        try
+        {
+            GlyphPlacement.Resolve(run, placed);
+
+            using SKTextBlobBuilder builder = new();
+
+            // FS-07 §11 names Skia's own `AllocRunPos`; SkiaSharp 3.119 spells that entry point
+            // AllocatePositionedRun. One position per glyph, which is what makes the §4 formula
+            // reach the raster — a horizontal run buffer would carry x alone and quietly drop
+            // every `dy`.
+            SKPositionedRunBuffer buffer = builder.AllocatePositionedRun(font, count);
+            Span<ushort> gids = buffer.Glyphs;
+            Span<SKPoint> positions = buffer.Positions;
+
+            for (int k = 0; k < count; k++)
+            {
+                gids[k] = run.Glyphs[k].Gid;
+                positions[k] = new SKPoint((float)placed[k].XPt, (float)placed[k].YPt);
+            }
+
+            using SKTextBlob blob = builder.Build()
+                ?? throw new InvalidOperationException(string.Format(
+                    CultureInfo.InvariantCulture,
+                    "Skia built no text blob for a run of {0} glyph(s) in font {1} at {2} pt.",
+                    count,
+                    run.FontId,
+                    run.SizePt));
+
+            fill.Color = ColorOf(run.Rgba);
+
+            // (0, 0) because every position in the blob is already absolute in IR points: §4
+            // resolves them against the run's own origin, so the offset Skia would add here is one
+            // the placement has already applied.
+            canvas.DrawText(blob, 0f, 0f, fill);
+        }
+        finally
+        {
+            if (rented is not null)
+            {
+                ArrayPool<GlyphOrigin>.Shared.Return(rented);
+            }
         }
     }
 
@@ -561,4 +722,162 @@ public static class PngRasteriser
             $"Line join {(int)join} is outside IrLineJoin, which IrValidator reports as "
             + "UndefinedEnumValue (FS-08 §7)."),
     };
+
+    /// <summary>
+    /// One page's typefaces and <see cref="SKFont"/>s, built on first use over FS-07 §11's face
+    /// lookup and released with the page.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Cached because the page is the unit, not the op.</b> A sheet is thousands of short runs
+    /// over two or three faces at two or three sizes, so building a typeface per op would parse the
+    /// same sfnt thousands of times and leak a native handle per parse if any of them threw. The
+    /// key is <c>(fontId, sizePt)</c> because §11's <c>SKFont</c> is over both, and both come off
+    /// the op verbatim.
+    /// </para>
+    /// <para>
+    /// <b>Per page, and deliberately not per document.</b> <see cref="RasterisePage(IrPage, int,
+    /// IFontFaceSource)"/> hands back one surface and owns nothing across calls (FS-07 §10: this
+    /// front writes no file and holds no document), so a document-level cache would need a
+    /// disposable rasteriser and an owner for it. What that costs is one sfnt parse per face per
+    /// page; what it buys is that nothing survives a page, which is the property
+    /// <c>PngRasterDeterminismTests</c> is about.
+    /// </para>
+    /// <para>
+    /// <b>The <see cref="SKData"/> is held, not disposed after construction.</b>
+    /// <c>SKTypeface.FromData</c> builds a face that reads those bytes; keeping the copy alive for
+    /// exactly as long as the typeface removes the question of whether the native side took its
+    /// own reference, and costs nothing — the typeface does not copy them, so this is the one copy
+    /// either way.
+    /// </para>
+    /// </remarks>
+    /// <param name="faces">The seam, or <see langword="null"/> when the caller supplied none.</param>
+    private sealed class TextFaces(IFontFaceSource? faces) : IDisposable
+    {
+        private readonly IFontFaceSource? _faces = faces;
+
+        private Dictionary<int, (SKTypeface Face, SKData Bytes)>? _typefaces;
+
+        private Dictionary<(int FontId, double SizePt), SKFont>? _fonts;
+
+        /// <summary>FS-07 §11's <c>SKFont</c> over the face for a run's <c>fontId</c>, at its size.</summary>
+        /// <param name="fontId">The run's <c>fontId</c>.</param>
+        /// <param name="sizePt">The run's <c>sizePt</c>.</param>
+        /// <returns>The font. This cache owns it; the caller does not dispose it.</returns>
+        /// <exception cref="NotSupportedException">No face lookup was supplied.</exception>
+        /// <exception cref="InvalidOperationException">The face's bytes are not a typeface.</exception>
+        internal SKFont FontFor(int fontId, double sizePt)
+        {
+            if (_faces is null)
+            {
+                throw new NotSupportedException(
+                    "FS-07 §11's TextRun row draws a shaped run through an SKFont over the face "
+                    + "for the run's fontId, and this call was given no way to get one. §11 makes "
+                    + "the fontId -> face lookup a seam this front declares — IFontFaceSource — "
+                    + "precisely so the rasteriser does not reference Rendlio.Text (FS-00 §3 R1), "
+                    + "and Rendlio.Engine wires the resolver into it. Pass one to the "
+                    + "RasterisePage overload that takes it. Refused rather than skipped: a page "
+                    + "silently missing its text is the deviation FS-00 §10 forbids, and drawing "
+                    + "it with a substituted face would be worse.");
+            }
+
+            _fonts ??= [];
+            if (_fonts.TryGetValue((fontId, sizePt), out SKFont? cached))
+            {
+                return cached;
+            }
+
+            SKFont font = new(TypefaceFor(fontId), (float)sizePt)
+            {
+                // FS-07 §11's three constants for this row, and none of them is a preference.
+                //
+                // Why: hinting off is load-bearing. FS-06 §11.2 drops the hinting programs from the
+                // embedded subset, so the PDF's viewer draws unhinted outlines; a raster that
+                // hinted would grid-fit stems this front's sibling does not, and the two back-ends
+                // would disagree by a fraction of a pixel per stem — over a page of text, visibly.
+                // "Hinting off keeps glyph geometry identical to the PDF outlines" is §11's own
+                // note, and it is the reason PNG/pdf-raster-agreement can be measured at all.
+                Hinting = SKFontHinting.None,
+
+                // Subpixel positioning: a glyph whose resolved x is 12.37 pt is drawn there, not
+                // snapped to a whole pixel. §4's advances are real numbers and snapping would
+                // quantise every one of them, which is the same disagreement by another route.
+                Subpixel = true,
+
+                // Greyscale antialiasing rather than SubpixelAntialias: FS-07 §10.2's surface is
+                // RGBA and its pixels are the artefact, so LCD-style filtering would bake a
+                // particular subpixel layout into a file that has no display attached to it.
+                Edging = SKFontEdging.Antialias,
+            };
+
+            _fonts[(fontId, sizePt)] = font;
+            return font;
+        }
+
+        /// <summary>Releases the page's fonts and typefaces.</summary>
+        public void Dispose()
+        {
+            if (_fonts is not null)
+            {
+                // Fonts first: each holds the typeface below it, and disposing a face out from
+                // under a live font is the one ordering that could reach freed native memory.
+                foreach (SKFont font in _fonts.Values)
+                {
+                    font.Dispose();
+                }
+
+                _fonts = null;
+            }
+
+            if (_typefaces is not null)
+            {
+                foreach ((SKTypeface face, SKData bytes) in _typefaces.Values)
+                {
+                    face.Dispose();
+                    bytes.Dispose();
+                }
+
+                _typefaces = null;
+            }
+        }
+
+        /// <summary>The typeface for one IR font id, built from the bytes the seam hands over.</summary>
+        /// <param name="fontId">The run's <c>fontId</c>.</param>
+        /// <returns>The typeface. This cache owns it.</returns>
+        /// <exception cref="InvalidOperationException">The bytes are not a typeface SkiaSharp can read.</exception>
+        private SKTypeface TypefaceFor(int fontId)
+        {
+            _typefaces ??= [];
+            if (_typefaces.TryGetValue(fontId, out (SKTypeface Face, SKData Bytes) cached))
+            {
+                return cached.Face;
+            }
+
+            ReadOnlyMemory<byte> face = _faces!.FaceBytes(fontId);
+            var bytes = SKData.CreateCopy(face.Span);
+
+            SKTypeface typeface;
+            try
+            {
+                typeface = SKTypeface.FromData(bytes, 0)
+                    ?? throw new InvalidOperationException(string.Format(
+                        CultureInfo.InvariantCulture,
+                        "SkiaSharp could not read font id {0}'s {1:N0} byte(s) as a typeface. The "
+                        + "bytes come from FS-07 §11's face lookup, which FS-06 §11 fills with a "
+                        + "complete sfnt — so this is a wiring fault or a corrupt source face, and "
+                        + "it is raised rather than answered with a substitute, which would render "
+                        + "the page in a font the document never asked for.",
+                        fontId,
+                        face.Length));
+            }
+            catch
+            {
+                bytes.Dispose();
+                throw;
+            }
+
+            _typefaces[fontId] = (typeface, bytes);
+            return typeface;
+        }
+    }
 }

@@ -1,0 +1,163 @@
+{
+  "irVersion": "1.0",
+  "meta": {
+    "engineVersion": "0.0.0",
+    "sourceSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "deterministic": true,
+    "title": null
+  },
+  "fonts": [
+    {
+      "id": 0,
+      "family": "Carlito",
+      "weight": 400,
+      "italic": false,
+      "sourceSha256": "f6418f708baede9789daef5d458c0f53d2a888af9820e8062934e504fedc6595"
+    }
+  ],
+  "images": [],
+  "pages": [
+    {
+      "widthPt": 144,
+      "heightPt": 132,
+      "ops": [
+        {
+          "op": "fillRect",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "w": 144,
+            "h": 132
+          },
+          "rgba": "#ffffffff"
+        },
+        {
+          "op": "line",
+          "x1": 0,
+          "y1": 54,
+          "x2": 144,
+          "y2": 54,
+          "rgba": "#b0b0b0ff",
+          "widthPt": 0.5
+        },
+        {
+          "op": "text",
+          "fontId": 0,
+          "sizePt": 32,
+          "rgba": "#1f3864ff",
+          "xPt": 24,
+          "yBaselinePt": 54,
+          "dir": "ltr",
+          "unicode": "Rendlio",
+          "glyphs": [
+            {
+              "gid": 33,
+              "advPt": 17.375,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 59,
+              "advPt": 15.9219,
+              "dxPt": -2,
+              "dyPt": -3
+            },
+            {
+              "gid": 109,
+              "advPt": 16.8125,
+              "dxPt": 0,
+              "dyPt": -6
+            },
+            {
+              "gid": 55,
+              "advPt": 16.8125,
+              "dxPt": 2.5,
+              "dyPt": -8
+            },
+            {
+              "gid": 1140,
+              "advPt": 7.3438,
+              "dxPt": 0,
+              "dyPt": -6
+            },
+            {
+              "gid": 98,
+              "advPt": 7.3438,
+              "dxPt": 0,
+              "dyPt": -3
+            },
+            {
+              "gid": 111,
+              "advPt": 16.875,
+              "dxPt": 0,
+              "dyPt": 0
+            }
+          ]
+        },
+        {
+          "op": "line",
+          "x1": 0,
+          "y1": 108,
+          "x2": 144,
+          "y2": 108,
+          "rgba": "#b0b0b0ff",
+          "widthPt": 0.5
+        },
+        {
+          "op": "text",
+          "fontId": 0,
+          "sizePt": 32,
+          "rgba": "#1f3864ff",
+          "xPt": 24,
+          "yBaselinePt": 108,
+          "dir": "rtl",
+          "unicode": "Rendlio",
+          "glyphs": [
+            {
+              "gid": 33,
+              "advPt": 17.375,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 59,
+              "advPt": 15.9219,
+              "dxPt": -2,
+              "dyPt": -3
+            },
+            {
+              "gid": 109,
+              "advPt": 16.8125,
+              "dxPt": 0,
+              "dyPt": -6
+            },
+            {
+              "gid": 55,
+              "advPt": 16.8125,
+              "dxPt": 2.5,
+              "dyPt": -8
+            },
+            {
+              "gid": 1140,
+              "advPt": 7.3438,
+              "dxPt": 0,
+              "dyPt": -6
+            },
+            {
+              "gid": 98,
+              "advPt": 7.3438,
+              "dxPt": 0,
+              "dyPt": -3
+            },
+            {
+              "gid": 111,
+              "advPt": 16.875,
+              "dxPt": 0,
+              "dyPt": 0
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

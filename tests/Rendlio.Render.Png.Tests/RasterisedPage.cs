@@ -7,7 +7,7 @@ namespace Rendlio.Render.Png.Tests;
 /// One rasterised page, held open for pixel assertions.
 /// </summary>
 /// <remarks>
-/// <see cref="PngRasteriser.RasterisePage"/> hands the surface to its caller (FS-07 §10: the
+/// <see cref="PngRasteriser.RasterisePage(IrPage, int)"/> hands the surface to its caller (FS-07 §10: the
 /// rasteriser writes no file), so every test owns and disposes one. This wrapper exists so a test
 /// reads as a claim about pixels rather than as three lines of Skia lifetime management, and so the
 /// surface's own image info — the half of §10.2 that is not a pixel — is reachable in one place.
@@ -21,8 +21,29 @@ internal sealed class RasterisedPage : IDisposable
     /// <param name="page">The page to draw.</param>
     /// <param name="dpi">The resolution.</param>
     internal RasterisedPage(IrPage page, int dpi)
+        : this(PngRasteriser.RasterisePage(page, dpi))
     {
-        _surface = PngRasteriser.RasterisePage(page, dpi);
+    }
+
+    /// <summary>Rasterises a page whose <c>text</c> ops are drawn through FS-07 §11's face lookup.</summary>
+    /// <param name="page">The page to draw.</param>
+    /// <param name="dpi">The resolution.</param>
+    /// <param name="faces">The seam the Engine wires in a real run.</param>
+    internal RasterisedPage(IrPage page, int dpi, IFontFaceSource faces)
+        : this(PngRasteriser.RasterisePage(page, dpi, faces))
+    {
+    }
+
+    /// <summary>Opens an already-drawn surface for reading, and takes ownership of it.</summary>
+    /// <param name="surface">The surface — the rasteriser's, or a reference render's.</param>
+    /// <remarks>
+    /// The reference renders of <see cref="ReferenceText"/> are compared against rasterised pages
+    /// pixel for pixel, so both sides want the same reader. Taking ownership keeps a test to one
+    /// <c>using</c> per page either way.
+    /// </remarks>
+    internal RasterisedPage(SKSurface surface)
+    {
+        _surface = surface;
 
         // PeekPixels borrows the surface's own memory rather than copying it, which is what makes
         // Info below the surface's image info and not a bitmap's re-description of it.

@@ -34,10 +34,13 @@ public sealed class Fs07OpMappingTests
 
     /// <summary>Every concrete op of FS-08 §3.1's frozen nine, and whether §11 draws it at M1.</summary>
     /// <remarks>
-    /// The census below holds this list against the hierarchy by reflection, so a tenth op — or one
-    /// of these two holes being filled — reddens here rather than going unnoticed in a switch.
+    /// The census below holds this list against the hierarchy by reflection, so a tenth op — or the
+    /// one remaining hole being filled — reddens here rather than going unnoticed in a switch.
+    /// <c>text</c> was on this list until FS-07 §11's TextRun row landed with the
+    /// <see cref="IFontFaceSource"/> seam; <c>image</c> stays, because FS-07 §6's M1 fallback needs
+    /// a <c>ReportLocation</c> the IR does not carry (OPEN-7).
     /// </remarks>
-    private static readonly string[] RefusedOps = [nameof(IrTextOp), nameof(IrImageOp)];
+    private static readonly string[] RefusedOps = [nameof(IrImageOp)];
 
     [Fact]
     public void Save_ClipRect_and_Restore_intersect_the_clip_and_then_give_it_back()
@@ -557,22 +560,30 @@ public sealed class Fs07OpMappingTests
     }
 
     [Fact]
-    public void A_text_op_is_refused_and_the_refusal_names_the_child_that_lands_it()
+    public void A_text_op_is_drawn_when_the_page_is_rasterised_through_section_11s_face_lookup()
     {
-        NotSupportedException failure = Assert.Throws<NotSupportedException>(
-            () => Rasterise(new IrTextOp(
-                FontId: 0,
-                SizePt: 11.0,
-                Rgba: Black,
-                XPt: 10.0,
-                YBaselinePt: 20.0,
-                Dir: IrTextDirection.Ltr,
-                Unicode: "Rendlio",
-                Glyphs: [new IrGlyph(53, 6.0, 0.0, 0.0)])));
+        // §11's TextRun row lands here rather than in the refusal census below: `text` is drawn,
+        // and the overload that carries no IFontFaceSource still refuses it. Both halves and the
+        // row's own constants are Fs07TextRunTests'; this is the census's view of them, so that
+        // the RefusedOps list above cannot go on claiming a hole that has been filled.
+        IrTextOp run = new(
+            FontId: 0,
+            SizePt: 24.0,
+            Rgba: Black,
+            XPt: 10.0,
+            YBaselinePt: 60.0,
+            Dir: IrTextDirection.Ltr,
+            Unicode: "Ren",
+            Glyphs: [new IrGlyph(33, 15.0, 0.0, 0.0), new IrGlyph(59, 15.0, 0.0, 0.0)]);
 
-        Assert.Contains("FS-07 §11", failure.Message, StringComparison.Ordinal);
-        Assert.Contains("injected delegate", failure.Message, StringComparison.Ordinal);
-        Assert.Contains("GlyphPlacement.Resolve", failure.Message, StringComparison.Ordinal);
+        using RasterisedPage raster = new(
+            new IrPage(100.0, 100.0, [run]),
+            TwoPixelsPerPoint,
+            new CarlitoFaceSource());
+
+        Assert.NotEqual(PngRasteriser.PageBackground, FirstInk(raster));
+
+        Assert.Throws<NotSupportedException>(() => Rasterise(run));
     }
 
     [Fact]
@@ -648,7 +659,7 @@ public sealed class Fs07OpMappingTests
     }
 
     [Fact]
-    public void Section_11s_rows_cover_every_op_of_the_closed_hierarchy_and_two_of_them_are_refusals()
+    public void Section_11s_rows_cover_every_op_of_the_closed_hierarchy_and_one_of_them_is_a_refusal()
     {
         // The same guard IrPlaybackTests puts on the PDF driver's switch, from the raster side. IrOp's
         // constructor is private protected, so no test can build a tenth op to drive the final arm
@@ -690,11 +701,26 @@ public sealed class Fs07OpMappingTests
                 IrLineCap.Round,
                 IrLineJoin.Bevel),
             new IrLineOp(0.0, 90.0, 100.0, 90.0, Black, 0.5),
+            new IrTextOp(
+                FontId: 0,
+                SizePt: 12.0,
+                Rgba: Black,
+                XPt: 12.0,
+                YBaselinePt: 30.0,
+                Dir: IrTextDirection.Ltr,
+                Unicode: "Ren",
+                Glyphs: [new IrGlyph(33, 7.0, 0.0, 0.0), new IrGlyph(59, 6.0, 0.0, 0.0)]),
             new IrRestoreOp(),
         ];
 
         // Every drawable row in one page: the ops are the fixture and rasterising is the assertion.
-        using RasterisedPage raster = Rasterise(drawn);
+        // Through the seam, because `text` is one of them now — the overload without one is the
+        // refusal A_text_op_is_drawn_when_the_page_is_rasterised_through_section_11s_face_lookup
+        // asserts, and it is not what this census is about.
+        using RasterisedPage raster = new(
+            new IrPage(100.0, 100.0, drawn),
+            TwoPixelsPerPoint,
+            new CarlitoFaceSource());
         Assert.Equal(200, raster.Width);
 
         string[] covered =
@@ -712,6 +738,26 @@ public sealed class Fs07OpMappingTests
     /// <returns>Its lines.</returns>
     private static string[] Lines(string relativePath) =>
         SpecFixtures.ReadRepositoryText(relativePath).Split('\n');
+
+    /// <summary>The first pixel of a page that is not the background, scanning rows top-down.</summary>
+    /// <param name="raster">The page to scan.</param>
+    /// <returns>That pixel, or the background when the page has none.</returns>
+    private static SKColor FirstInk(RasterisedPage raster)
+    {
+        for (int y = 0; y < raster.Height; y++)
+        {
+            for (int x = 0; x < raster.Width; x++)
+            {
+                SKColor pixel = raster.At(x, y);
+                if (pixel != PngRasteriser.PageBackground)
+                {
+                    return pixel;
+                }
+            }
+        }
+
+        return PngRasteriser.PageBackground;
+    }
 
     /// <summary>The colour a probe reads when a cap or join does, or does not, reach it.</summary>
     /// <param name="painted">Whether the value under test paints the probe.</param>

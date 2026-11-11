@@ -34,6 +34,9 @@ internal static class SpecFixtures
     /// <summary>The fixture FS-07 §10.4's row names, as the registry lists it.</summary>
     internal const string PatternNaming = "PNG/pattern-naming";
 
+    /// <summary>FS-07 §4's row: the run whose per-glyph positions the shared placement resolves.</summary>
+    internal const string TextPlacement = "PNG/text-placement";
+
     /// <summary>Its input: the multi-page display list the naming rule is asserted over.</summary>
     internal const string PatternNamingInput = PatternNaming + "/input.ir.json";
 
@@ -86,6 +89,11 @@ internal static class SpecFixtures
     /// <summary>The <c>PNG/deterministic-encode</c> document, read through the canonical reader.</summary>
     /// <returns>The parsed document.</returns>
     internal static DocumentIr DeterministicEncodeDocument() => IrJson.ReadUtf8(ReadAllBytes(DeterministicEncodeInput));
+
+    /// <summary>The <c>PNG/text-placement</c> input, read through the canonical reader.</summary>
+    /// <returns>The parsed display list.</returns>
+    internal static DocumentIr TextPlacementInput() =>
+        IrJson.ReadUtf8(ReadAllBytes(TextPlacement + "/input.ir.json"));
 
     private static string LocateRepositoryRoot()
     {
