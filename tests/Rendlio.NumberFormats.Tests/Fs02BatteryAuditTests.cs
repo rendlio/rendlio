@@ -52,6 +52,31 @@ public sealed class Fs02BatteryAuditTests
     private const int ReadmeWindow = 140;
 
     /// <summary>
+    /// The record of RE-369's refused attempt at §18's Excel half — why no row is oracle-verified,
+    /// measured rather than argued. Read by
+    /// <see cref="The_battery_record_reports_the_oracle_pass_unrun_exactly_while_no_row_cites_an_export_id"/>.
+    /// </summary>
+    private const string BatteryRecord = "docs/internal/oracle-probes/FS-02-S18-battery.md";
+
+    /// <summary>The harness config whose unset FS-13 §2.3 pin is why that record holds no reading.</summary>
+    private const string HarnessConfig = "spec/harness-config.yaml";
+
+    /// <summary>
+    /// The banner <see cref="BatteryRecord"/> carries while no §18 row has been read on the rig.
+    /// Its presence is a claim about the battery, not a decoration.
+    /// </summary>
+    private const string UnrunBanner = "Status: not run";
+
+    /// <summary>
+    /// An oracle export id, as FS-13 §2.2 rule 3 keys a sidecar: the corpus id
+    /// <c>CorpusValidator.IsWellFormedId</c> accepts — <c>PUB-</c> or <c>CNF-</c> and exactly four
+    /// ASCII digits. Stated here rather than reached for across the harness seam, and controlled by
+    /// <see cref="The_export_id_pattern_matches_a_corpus_id_and_nothing_looser"/> so that a guard
+    /// which finds nothing cannot be a guard which can find nothing.
+    /// </summary>
+    private static readonly Regex ExportId = new(@"\b(?:PUB|CNF)-[0-9]{4}\b", RegexOptions.None);
+
+    /// <summary>
     /// A row of FS-02's Fixtures table: <c>| NUM/name | ids | key assertions |</c>. The same anchor
     /// <see cref="Fs02SeamContractTests"/> uses, extended to capture the third cell — which is where
     /// the table says which §18 rows the fixture carries.
@@ -264,6 +289,69 @@ public sealed class Fs02BatteryAuditTests
                 + $"{Describe(missing)}, which its expected-strings.json claims.");
         }
     }
+
+    [Fact]
+    public void The_battery_record_reports_the_oracle_pass_unrun_exactly_while_no_row_cites_an_export_id()
+    {
+        // The other half of the provenance line above, and the half §18's header sentence is really
+        // about: "verified against real Excel". RE-369's dispatch pre-check found the FS-13 rig
+        // uncommissioned — docs/ops/oracle-rig.md's registration record is blank in every row,
+        // HarnessConfig pins no build, and `oracle-runner plan` exits 2 instead of producing a
+        // queue — so no row is oracle-verified and no export id exists to record. BatteryRecord is
+        // that refusal written down.
+        //
+        // The failure this guards is quiet and expensive: an export id appearing beside a row with
+        // no reading behind it reads, to every later reader, as fifty rows checked against Excel,
+        // and an unpinned answer to a settled-looking row is harder to remove later than an
+        // unanswered row is to leave unanswered.
+        //
+        // Written as an equivalence rather than as "no README cites an id", so the run that finally
+        // takes these readings does not have to delete a test: writing the ids and striking the
+        // banner is one commit either way round. Doing half of it is what this catches.
+        string recordText = RepoPaths.Text(BatteryRecord);
+
+        recordText.Contains("FS-02 §18", StringComparison.Ordinal).ShouldBeTrue(
+            $"{BatteryRecord} no longer names the section it records, so it is not the record this "
+            + "guard reads. Re-derive both from whatever replaced it.");
+
+        string[] cited = [.. CitedExportIds().Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+        bool unrun = recordText.Contains(UnrunBanner, StringComparison.Ordinal);
+
+        (cited.Length > 0).ShouldBe(
+            !unrun,
+            unrun
+                ? $"{BatteryRecord} says \"{UnrunBanner}\" while a §18 provenance line already cites "
+                    + $"an oracle export id ({string.Join(", ", cited)}). One of the two is wrong: "
+                    + "either the battery was read on the rig and the banner should be struck in the "
+                    + "same commit that writes the ids, or the id names a sidecar no run produced."
+                : $"{BatteryRecord} has dropped its \"{UnrunBanner}\" banner while no §18 provenance "
+                    + "line cites an oracle export id. A record with no banner reads as a battery "
+                    + "verified against Excel, so the ids go in with it.");
+
+        // And the blocker itself, which no edit to either document can talk past: FS-13 §2.3 keys
+        // every oracle.json to the pinned build, so while the harness pins none there is no
+        // oracle/<build>-<channelCode>/ tree and no sidecar for an id to name. Asserted in that
+        // direction only — a pinned build does not oblige these fifty rows to have been read, and a
+        // guard that said so would red main the moment the operator commissions the rig.
+        if (PinnedOracleBuild() is null)
+        {
+            cited.ShouldBeEmpty(
+                $"{HarnessConfig} pins no oracle build, so FS-13 §2.3 has no baseline tree and no "
+                + "oracle.json sidecar exists to be cited — yet a §18 provenance line names an "
+                + $"export id ({string.Join(", ", cited)}). {BatteryRecord} §1 carries the runner's "
+                + "refusal verbatim.");
+        }
+    }
+
+    [Theory]
+    [InlineData("PUB-0001", true)]
+    [InlineData("CNF-4210", true)]
+    [InlineData("PUB-abcd", false)]
+    [InlineData("PUB-001", false)]
+    [InlineData("PUB-00012", false)]
+    [InlineData("NUM/fractions", false)]
+    public void The_export_id_pattern_matches_a_corpus_id_and_nothing_looser(string candidate, bool matches) =>
+        ExportId.IsMatch(candidate).ShouldBe(matches, candidate);
 
     // ---- The ledger's other half: the twenty-two fixture directories ----
 
@@ -609,6 +697,76 @@ public sealed class Fs02BatteryAuditTests
         }
 
         return [.. rows];
+    }
+
+    /// <summary>
+    /// Every oracle export id cited in a §18 provenance window of a claiming fixture's README,
+    /// tagged with the fixture that cites it.
+    /// </summary>
+    /// <returns>The citations, one per match, in claim order.</returns>
+    /// <remarks>
+    /// The same window <see cref="Every_fixture_that_claims_S18_rows_records_them_in_its_README"/>
+    /// reads the row numbers out of, for the same reason: the provenance line is what is being
+    /// guarded, and a corpus id elsewhere in a README is that README's own business.
+    /// </remarks>
+    private static IEnumerable<string> CitedExportIds()
+    {
+        foreach (IGrouping<string, RowClaim> fixture in Claims.GroupBy(static claim => claim.Fixture, StringComparer.Ordinal))
+        {
+            string readme = RepoPaths.Text($"spec/fixtures/{fixture.Key}/README.md");
+
+            foreach (Match reference in Regex.Matches(readme, "§18"))
+            {
+                int from = reference.Index;
+                int to = Math.Min(readme.Length, from + ReadmeWindow);
+
+                foreach (Match id in ExportId.Matches(readme[from..to]))
+                {
+                    yield return $"{fixture.Key} → {id.Value}";
+                }
+            }
+        }
+    }
+
+    /// <summary>The oracle build FS-13 §2.3 pins, or null when the harness pins none.</summary>
+    /// <returns>The <c>&lt;build&gt;</c> half of the pin, or null.</returns>
+    /// <remarks>
+    /// Read as the block it is rather than by matching <c>build:</c> anywhere in the file: the
+    /// comment above the key says the word too, and the key is only the pin under <c>oracle:</c>.
+    /// A YAML null is spelled <c>null</c> there today; <c>~</c> and an empty value are the other two
+    /// spellings of the same thing and are read as null rather than as a build called "~".
+    /// </remarks>
+    private static string? PinnedOracleBuild()
+    {
+        string[] lines = RepoPaths.Lines(HarnessConfig);
+        int block = Array.FindIndex(lines, static line => line.StartsWith("oracle:", StringComparison.Ordinal));
+
+        block.ShouldBeGreaterThanOrEqualTo(
+            0,
+            $"{HarnessConfig} has no top-level 'oracle:' block, so FS-13 §2.3's pin is not where this "
+            + "guard reads it. Re-derive it from the shape that replaced it.");
+
+        for (int index = block + 1; index < lines.Length; index++)
+        {
+            // A line that starts in column zero has dedented out of the block, so the pin is absent
+            // rather than further down under some later key of the same name.
+            if (lines[index].Length > 0 && !char.IsWhiteSpace(lines[index][0]))
+            {
+                break;
+            }
+
+            string trimmed = lines[index].Trim();
+            if (!trimmed.StartsWith("build:", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            string value = trimmed["build:".Length..].Trim();
+            return value is "null" or "~" or "" ? null : value;
+        }
+
+        throw new InvalidOperationException(
+            $"{HarnessConfig}'s 'oracle:' block carries no 'build:' key, which FS-13 §2.3 requires.");
     }
 
     /// <summary>A row set as a failure message names it.</summary>
