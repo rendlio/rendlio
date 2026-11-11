@@ -27,7 +27,7 @@ precedent is FS-09 OPEN-4's, whose own `REPORT/` rows became `PARSE/report-*`.
 | 7 | a failing piped run puts **zero** bytes on standard output | FS-10 §1 | **live** |
 | 8 | `-o -` is admitted for `pdf`/`pdfa` and refused for `png`, exit 3 | FS-10 §2, OPEN-9 | **live** |
 | 9 | no source in any `src/Rendlio.*` project can reach standard output | FS-10 §1 | **live** |
-| 10 | `cat in.xlsx \| rendlio sheets convert - -o -` under `--deterministic` produces bytes identical to the file-based run | FS-10 §2, FS-07 §8 | **pending** — needs LAYOUT + EMIT |
+| 10 | `cat in.xlsx \| rendlio sheets convert - -o - --deterministic --title ladder` produces bytes identical to the file-based run given those same options — the whole file, DocInfo included | FS-10 §2, FS-07 §8 | **pending** — needs LAYOUT + EMIT |
 | 11 | stdout carries exactly the document bytes: byte-count == PDF length, nothing before or after | FS-10 §1, FS-12 §10.5 | **pending** — needs LAYOUT + EMIT |
 | 12 | a warning-heavy conversion to `-o -` still yields a clean document | FS-10 §1 | **pending** — needs LAYOUT + EMIT |
 
