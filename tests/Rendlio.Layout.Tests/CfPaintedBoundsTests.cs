@@ -550,6 +550,48 @@ public sealed class CfPaintedBoundsTests
         inverted.ShouldBe(upright);
     }
 
+    [Fact]
+    public void An_inverted_area_is_clipped_to_the_rectangle_it_names_and_not_to_one_corner()
+    {
+        // The test above states its inverted area down one column, and its painted cell sits on the
+        // row a clip that dropped the corner normalisation would collapse to — so the two spellings
+        // agree there even when the normalisation is gone. Clip normalises BOTH pairs, and a
+        // bounding box is at its least sensitive exactly where the answer is one cell: the union of
+        // "the whole area" and the union of "its bottom-right corner alone" are the same rectangle
+        // whenever nothing between them paints.
+        //
+        // So: invert both axes over a 3x3, and put the one blank the containsBlanks rule can claim
+        // at A1 — the corner furthest from the one a lost normalisation collapses to. Every other
+        // cell of the area holds a number, so the answer is one cell and it is the cell the mutant
+        // never reaches.
+        static Sheet Area(string from, string to) => Painted(
+            [Corners(priority: 1, LayoutFixtures.CfFillDxf, from, to)],
+            Blank("A1"),
+            Number("A2", 1),
+            Number("A3", 2),
+            Number("B1", 3),
+            Number("B2", 4),
+            Number("B3", 5),
+            Number("C1", 6),
+            Number("C2", 7),
+            Number("C3", 8));
+
+        Sheet upright = Area(from: "A1", to: "C3");
+        Sheet inverted = Area(from: "C3", to: "A1");
+
+        var uprightFacets = new CfPaintedBounds(Evaluator(upright));
+        var invertedFacets = new CfPaintedBounds(Evaluator(inverted));
+
+        uprightFacets.PaintedBounds(upright).ShouldBe(TestSheets.Range("A1", "A1"));
+        invertedFacets.PaintedBounds(inverted).ShouldBe(uprightFacets.PaintedBounds(upright));
+
+        // And the same rectangle rather than merely the same union: the clip has to hand the walk
+        // all nine cells of the area either way round. Reading the work is the only thing that
+        // separates "clipped to A1:C3" from "clipped to a corner that happened to answer the same".
+        uprightFacets.CellsWalked.ShouldBe(9);
+        invertedFacets.CellsWalked.ShouldBe(uprightFacets.CellsWalked);
+    }
+
     private static CellRange? Bounds(Sheet sheet) =>
         new CfPaintedBounds(Evaluator(sheet)).PaintedBounds(sheet);
 
