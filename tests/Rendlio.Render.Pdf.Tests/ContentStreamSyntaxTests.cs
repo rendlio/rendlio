@@ -109,6 +109,13 @@ public sealed class ContentStreamSyntaxTests
         // whitespace as one separator, so a viewer would have drawn this correctly — which is why it
         // survived a green suite and had to be found by reading. It is still two spellings of one
         // stream, and FS-07 §8's byte-identical guarantee is over the bytes.
+
+        // A blank line is the same defect one level up, and it has to be read off the raw text:
+        // `Lines` splits with RemoveEmptyEntries, so no per-line assertion can ever see one.
+        Assert.True(
+            !text.Contains("\n\n", StringComparison.Ordinal),
+            $"{name}: the stream carries an empty line");
+
         foreach (string line in Lines(text))
         {
             Assert.True(
@@ -116,7 +123,16 @@ public sealed class ContentStreamSyntaxTests
                 $"{name}: '{line}' separates two tokens with more than one space");
 
             Assert.True(line.Trim() == line, $"{name}: '{line}' has leading or trailing whitespace");
-            Assert.True(line.Length > 0, $"{name}: the stream carries an empty line");
+
+            // The total form of "one space between tokens": a line IS its tokens joined by exactly
+            // one. This is the rule that catches the doubled space's mirror — a missing separator.
+            // §7.2.3 makes `]` self-delimiting, so `[9 4.5]5.5 d` is three tokens to a viewer and
+            // satisfies every other rule here (a valid §7.3.3 number, arity still two); it is not
+            // the spelling §4 fixes, and only the round trip says so. The doubled space itself
+            // round-trips through the empty token it produces, which is what the next rule holds.
+            Assert.True(
+                string.Join(' ', Tokenise(line)) == line,
+                $"{name}: '{line}' is not its tokens separated by exactly one space");
 
             Assert.All(
                 Tokenise(line),
@@ -205,6 +221,13 @@ public sealed class ContentStreamSyntaxTests
     // The doubled space that actually happened, and the same stream with one space.
     [InlineData(nameof(Every_line_lexes_into_operands_and_the_operator_that_consumes_them), "24 60  m\n", "24 60 m\n")]
 
+    // Its mirror: no separator at all between a dash array and the phase. This is the row that
+    // holds the round trip — delete that assertion and the broken arm lexes and counts cleanly.
+    [InlineData(nameof(Every_line_lexes_into_operands_and_the_operator_that_consumes_them), "[9 4.5]0 d\n", "[9 4.5] 0 d\n")]
+
+    // A blank line, which `Lines` drops and so no per-line rule can reach.
+    [InlineData(nameof(Every_line_lexes_into_operands_and_the_operator_that_consumes_them), "0 0 m\n\n", "0 0 m\n")]
+
     // `v` is PDF's other cubic — a real operator, and not one any FS-07 §4 row maps onto.
     [InlineData(nameof(Operators_are_all_ones_FS_07_4_maps_a_row_onto), "1 2 3 4 v\n", "1 2 3 4 5 6 c\n")]
 
@@ -266,6 +289,23 @@ public sealed class ContentStreamSyntaxTests
         string[] named = [.. Arity.Keys.Order(StringComparer.Ordinal)];
 
         Assert.Equal(named, reached);
+    }
+
+    [Fact]
+    public void An_array_operand_the_next_token_abuts_lexes_without_dropping_a_character()
+    {
+        // The four rules above are only as truthful as the tokens they are handed, so the lexer is
+        // asserted on its own and not only through them. `]` closes the operand, which means the
+        // scan resumes AT the next character and not after it: resuming after it dropped a
+        // character, and `[9 4.5]5.5 d` came out carrying `.5` for its phase — still a valid
+        // §7.3.3 number, still arity two, so all four rules read a stream the file does not hold.
+        string[] abutted = [.. Tokenise("[9 4.5]5.5 d")];
+        Assert.Equal(["[9 4.5]", "5.5", "d"], abutted);
+
+        // And the separator is still consumed when there is one, which is the shape every real
+        // stream takes: the array, one space, the phase.
+        string[] separated = [.. Tokenise("[9 4.5] 0 d")];
+        Assert.Equal(["[9 4.5]", "0", "d"], separated);
     }
 
     [Fact]
@@ -378,8 +418,11 @@ public sealed class ContentStreamSyntaxTests
 
             yield return line[at..end];
 
-            // One space between tokens, and the emptiness check above is what holds it to one.
-            at = end < line.Length && line[end] == ' ' ? end + 1 : end + 1;
+            // Consume the separator when there is one. When there is not — a `]` the next token
+            // abuts — the operand still ended, so the scan resumes AT that character rather than
+            // after it; `end + 1` on this branch dropped it. Holding the separator to exactly one
+            // space is the rules' job, not this loop's.
+            at = end < line.Length && line[end] == ' ' ? end + 1 : end;
         }
     }
 }
