@@ -366,15 +366,30 @@ public sealed class Fs02BatteryAuditTests
         // an id written ahead of the token, which is the more natural way to write the line, was
         // invisible. Synthetic text rather than a README, so no fixture has to carry a fabricated id
         // for this to be asserted.
-        string filler = new('x', gap);
+        string filler = new(' ', gap);
         string text = before
             ? $"Oracle export PUB-0123{filler} covers FS-02 §18 row 19."
             : $"FS-02 §18 row 19 — oracle export {filler}PUB-0123.";
 
+        // The filler has to be a non-word character, and the rows beyond the window are worthless
+        // without it. It was 400 `x` characters abutting the id, so `ExportId`'s `\b` anchor had
+        // nothing to anchor against and `PUB-0123xxx…` matched nothing anywhere in the string at any
+        // width: both far rows asserted "the scan does not reach this" about text in which no scan
+        // could reach anything, and deleting the bound outright — `from = 0`, `to = text.Length`,
+        // i.e. read the whole README whenever a §18 appears in it — left this class green at 22/22.
+        // So the id's findability is asserted before its position, and the window is what is left to
+        // decide the answer. Spaces are one way to keep the boundary; this is what makes it the
+        // property rather than the literal.
+        ExportId.IsMatch(text).ShouldBeTrue(
+            $"gap {gap}, id {(before ? "before" : "after")} the reference: the filler must not abut "
+            + "the id with word characters, or ExportId's word boundary is destroyed and this row "
+            + "asserts nothing about the window.");
+
         ExportIdsNear(text).Any().ShouldBe(
             found,
             $"gap {gap}, id {(before ? "before" : "after")} the reference: the scan reads "
-            + $"{ReadmeWindow} characters each way from a §18 reference.");
+            + $"{ReadmeWindow} characters each way from a §18 reference, so an id {gap} characters "
+            + $"from it is {(found ? "inside" : "outside")} the window.");
     }
 
     [Fact]
