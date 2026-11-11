@@ -353,6 +353,37 @@ public sealed class Fs02BatteryAuditTests
     public void The_export_id_pattern_matches_a_corpus_id_and_nothing_looser(string candidate, bool matches) =>
         ExportId.IsMatch(candidate).ShouldBe(matches, candidate);
 
+    [Theory]
+    [InlineData(0, false, true)]
+    [InlineData(0, true, true)]
+    [InlineData(400, false, false)]
+    [InlineData(400, true, false)]
+    public void The_export_id_scan_reaches_both_sides_of_a_S18_reference(int gap, bool before, bool found)
+    {
+        // The other half of "a guard which finds nothing cannot be a guard which can find nothing":
+        // the pattern above says what an id looks like, and this says where the scan will see one.
+        // The `before` rows are the regression pin — the scan was forward-only from the reference, so
+        // an id written ahead of the token, which is the more natural way to write the line, was
+        // invisible. Synthetic text rather than a README, so no fixture has to carry a fabricated id
+        // for this to be asserted.
+        string filler = new('x', gap);
+        string text = before
+            ? $"Oracle export PUB-0123{filler} covers FS-02 §18 row 19."
+            : $"FS-02 §18 row 19 — oracle export {filler}PUB-0123.";
+
+        ExportIdsNear(text).Any().ShouldBe(
+            found,
+            $"gap {gap}, id {(before ? "before" : "after")} the reference: the scan reads "
+            + $"{ReadmeWindow} characters each way from a §18 reference.");
+    }
+
+    [Fact]
+    public void An_export_id_with_no_S18_reference_near_it_is_not_a_citation() =>
+        // The scope the window states: what is guarded is §18's provenance line, and a corpus id
+        // elsewhere in a README — spec/fixtures/HARNESS/harness-meta-invalid/README.md carries
+        // PUB-0001 as its own subject — is that README's own business.
+        ExportIdsNear("The intake fixture's own id is PUB-0001, which FS-13 §1.5 keys.").ShouldBeEmpty();
+
     // ---- The ledger's other half: the twenty-two fixture directories ----
 
     [Fact]
@@ -700,6 +731,36 @@ public sealed class Fs02BatteryAuditTests
     }
 
     /// <summary>
+    /// Every oracle export id sitting within <see cref="ReadmeWindow"/> characters of a <c>§18</c>
+    /// reference, on <em>either</em> side of it.
+    /// </summary>
+    /// <param name="text">A README's text.</param>
+    /// <returns>The ids, one per match, in the order the text carries them.</returns>
+    /// <remarks>
+    /// Both sides, because the provenance line RE-369's completion bar asks for reads as naturally
+    /// with the id first — "Oracle export <c>PUB-0123</c> covers FS-02 §18 rows 19–23" — as with the id
+    /// last, and a forward-only window sees only the second spelling. Measured, not supposed: the
+    /// first spelling appended to <c>spec/fixtures/NUM/fractions/README.md</c> left this class green
+    /// at 17/17 while the id it carried named a sidecar no run produced, which is the one thing
+    /// <see cref="The_battery_record_reports_the_oracle_pass_unrun_exactly_while_no_row_cites_an_export_id"/>
+    /// exists to prevent. <see cref="The_export_id_scan_reaches_both_sides_of_a_S18_reference"/>
+    /// holds the symmetry without needing a README to carry an id.
+    /// </remarks>
+    private static IEnumerable<string> ExportIdsNear(string text)
+    {
+        foreach (Match reference in Regex.Matches(text, "§18"))
+        {
+            int from = Math.Max(0, reference.Index - ReadmeWindow);
+            int to = Math.Min(text.Length, reference.Index + ReadmeWindow);
+
+            foreach (Match id in ExportId.Matches(text[from..to]))
+            {
+                yield return id.Value;
+            }
+        }
+    }
+
+    /// <summary>
     /// Every oracle export id cited in a §18 provenance window of a claiming fixture's README,
     /// tagged with the fixture that cites it.
     /// </summary>
@@ -715,15 +776,9 @@ public sealed class Fs02BatteryAuditTests
         {
             string readme = RepoPaths.Text($"spec/fixtures/{fixture.Key}/README.md");
 
-            foreach (Match reference in Regex.Matches(readme, "§18"))
+            foreach (string id in ExportIdsNear(readme))
             {
-                int from = reference.Index;
-                int to = Math.Min(readme.Length, from + ReadmeWindow);
-
-                foreach (Match id in ExportId.Matches(readme[from..to]))
-                {
-                    yield return $"{fixture.Key} → {id.Value}";
-                }
+                yield return $"{fixture.Key} → {id}";
             }
         }
     }
