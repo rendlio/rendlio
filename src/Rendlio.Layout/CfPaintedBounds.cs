@@ -55,7 +55,9 @@ namespace Rendlio.Layout;
 /// <para>
 /// Between them the work this pass can do is bounded by documented, tunable caps and by nothing
 /// about the file — a whole-column <c>@sqref</c> included. <c>CellsWalked</c> is the quantity that
-/// bound is on, published because the evaluation counter is not a proxy for it.
+/// bound is on, published because the evaluation counter is not a proxy for it; <c>RowsVisited</c>
+/// is its counterpart for the row loop, which the row-span prune below can carry to the end of a
+/// rectangle without ever entering the column loop.
 /// </para>
 /// <para>
 /// <b>Three prunes keep the common case far below that ceiling</b>, and each is exact rather than
@@ -82,6 +84,7 @@ internal sealed class CfPaintedBounds : IConditionalFormatFacets
     private readonly CfEvaluator _evaluator;
     private readonly Lazy<CellRange?> _painted;
     private long _cellsWalked;
+    private long _rowsVisited;
 
     /// <summary>Binds §4.2(d) to one sheet's evaluation. Nothing is walked until something asks.</summary>
     /// <param name="evaluator">
@@ -109,6 +112,21 @@ internal sealed class CfPaintedBounds : IConditionalFormatFacets
     /// where it was. A bounded-work assertion has to read the work.
     /// </remarks>
     internal long CellsWalked => Interlocked.Read(ref _cellsWalked);
+
+    /// <summary>
+    /// How many rows of a clipped rectangle the walk has entered — the quantity the <em>row</em>
+    /// loop's bound is on.
+    /// </summary>
+    /// <remarks>
+    /// Published against the same mistake as <see cref="CellsWalked"/>, one level up.
+    /// <see cref="CellsWalked"/> is incremented inside the column loop, and the row-span prune skips
+    /// a row <em>as a unit</em> without ever entering that loop — so a rectangle whose every
+    /// remaining row is already covered can iterate to its last row after the caps have closed the
+    /// rule while leaving <see cref="CellsWalked"/>, <c>CfCaps.Evaluations</c>, the rectangle and the
+    /// warning count all exactly where they were. The per-row <c>Spent</c> check is what stops that,
+    /// and this is the only quantity in which it is visible.
+    /// </remarks>
+    internal long RowsVisited => Interlocked.Read(ref _rowsVisited);
 
     /// <inheritdoc/>
     /// <exception cref="ArgumentException">
@@ -205,6 +223,8 @@ internal sealed class CfPaintedBounds : IConditionalFormatFacets
             {
                 return;
             }
+
+            Interlocked.Increment(ref _rowsVisited);
 
             // The row's whole span is already inside the rectangle: nothing in it can move a corner,
             // so the row is skipped as a unit rather than a cell at a time. This is the prune that
