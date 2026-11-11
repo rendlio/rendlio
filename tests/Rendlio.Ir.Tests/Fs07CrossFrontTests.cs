@@ -608,6 +608,25 @@ public sealed class Fs07CrossFrontTests
             open6.Contains("documented fallback in force", StringComparison.Ordinal),
             "OPEN-6 still advertises a fallback for a question §4 now answers, which is the one "
             + "state that tells a child to build the wrong thing.");
+
+        // RE-862. The Decision cell is the half that rots the other way, and the three assertions
+        // above cannot see it — they are satisfied by the State cell alone. It holds the question's
+        // premise as filed ("hands over exactly four members ... and §1's `EmbedFont` takes exactly
+        // those"), which was true when the row was opened and is false now, so it is scoped to
+        // filing time rather than corrected. Both halves of that are pinned because either edit
+        // alone still satisfies the other: correcting the cardinal in place reads as current text
+        // and destroys the record of what was asked, which no other cell keeps, while leaving it
+        // unscoped is a present-tense assertion contradicting §1 of this same document.
+        string decision = OpenRows()["OPEN-6"].Groups["decision"].Value;
+
+        Assert.True(
+            decision.Contains("exactly four members", StringComparison.Ordinal),
+            "OPEN-6's Decision cell no longer preserves the four-member handoff the row was filed "
+            + "against. That cardinal is the question's premise, not a fact to keep current.");
+        Assert.True(
+            decision.Contains("as filed", StringComparison.OrdinalIgnoreCase),
+            "OPEN-6's Decision cell states the four-member handoff without scoping it to filing "
+            + "time, so it reads as current and contradicts §1's seven-argument EmbedFont.");
     }
 
     [Fact]
