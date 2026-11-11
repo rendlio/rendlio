@@ -89,6 +89,10 @@ public sealed class CfPaintedBoundsTests
         facets.CellsWalked.ShouldBe(3);
         evaluator.Caps.Evaluations.ShouldBe(3);
         evaluator.Caps.Tripped.ShouldBeFalse();
+
+        // The same claim one level up, because the row loop has its own way to degenerate: the
+        // clipped rectangle is three rows tall, not 1 048 576.
+        facets.RowsVisited.ShouldBe(3);
     }
 
     [Fact]
@@ -384,6 +388,63 @@ public sealed class CfPaintedBoundsTests
         evaluator.Caps.SkipFrom.ShouldBe(1);
 
         // FS-04 section 8's breach is still reported once for the sheet.
+        CfRun.Seal(report).Warnings
+            .Count(warning => string.Equals(warning.Code, CfWarnings.LimitExceeded, StringComparison.Ordinal))
+            .ShouldBe(1);
+    }
+
+    [Fact]
+    public void The_caps_end_a_walk_whose_remaining_rows_are_already_covered()
+    {
+        // The *per-row* `Spent` check, which nothing in this file could reach until `RowsVisited`
+        // existed. Its own comment names the shape it exists for: a row whose whole span is already
+        // inside the rectangle is skipped as a unit and never enters the column loop, so with the
+        // check removed the walk runs to the last row of the rectangle while `CellsWalked`,
+        // `Caps.Evaluations`, the rectangle and the warning count all stay exactly where they are.
+        // Every assertion below except `RowsVisited` is green under that mutation.
+        //
+        // The arrangement, and every number in it is forced. Rule 1 covers A3:A10 and rule 2 covers
+        // A1:A10, so A3..A10 charge two evaluations each while A1 and A2 charge one. Rule 1's walk
+        // costs 8 cells x 2 = 16 and leaves the rectangle at A3:A10 -- each of its rows extends the
+        // rectangle by exactly one, so none of them is ever covered. A budget of 17 is therefore
+        // still unspent when rule 2 is reached. Rule 2's rows 1 and 2 lie above the rectangle, so
+        // both are walked: A1 charges the 17th evaluation and A2 the 18th, which breaches. Rows
+        // 3..10 of rule 2 are all inside A3:A10, so the row-span prune -- not the column loop -- is
+        // what they would meet.
+        //
+        // A1 and A2 hold text, which containsBlanks declines. That is load-bearing twice over: it
+        // keeps the rectangle at A3:A10 whatever the budget does, so the answer assertion is not a
+        // second reading of the cap; and had A1 painted, the rectangle would have grown to A1:A10
+        // and covered row 2, which would have pruned the very cell whose evaluation breaches.
+        Sheet sheet = Painted(
+            [
+                Rule(priority: 1, LayoutFixtures.CfFillDxf, "A3:A10"),
+                Rule(priority: 2, LayoutFixtures.CfFillDxf, "A1:A10"),
+            ],
+            TestSheets.Text("A1", "Alpha"),
+            TestSheets.Text("A2", "Beta"),
+            Blank("A10"));
+
+        ResourceLimits limits = ResourceLimits.Defaults with { MaxCfEvaluations = 17 };
+        var report = new ReportBuilder(CfWarnings.Messages);
+        CfEvaluator evaluator = Evaluator(sheet, report, limits);
+        var facets = new CfPaintedBounds(evaluator);
+
+        facets.PaintedBounds(sheet).ShouldBe(TestSheets.Range("A3", "A10"));
+
+        // The assertion that pins the check: rule 1's eight rows, then rule 2's rows 1 and 2. Row 3
+        // of rule 2 is where it fires. With the per-row `Spent` removed the walk reaches `Covers`
+        // instead and skips rows 3..10 one at a time, so this reads 18.
+        facets.RowsVisited.ShouldBe(10);
+
+        // And the two quantities the other bound tests read, neither of which can see it: the
+        // column loop is never entered for a covered row, so no further cell is walked or charged.
+        facets.CellsWalked.ShouldBe(10);
+        evaluator.Caps.Evaluations.ShouldBe(18);
+
+        // The configuration that leaves the per-row check as the only exit from the row loop.
+        evaluator.Caps.Exhausted.ShouldBeTrue();
+
         CfRun.Seal(report).Warnings
             .Count(warning => string.Equals(warning.Code, CfWarnings.LimitExceeded, StringComparison.Ordinal))
             .ShouldBe(1);
