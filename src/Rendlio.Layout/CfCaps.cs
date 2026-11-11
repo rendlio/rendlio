@@ -115,6 +115,21 @@ internal sealed class CfCaps
     internal bool Tripped => SkipFrom != int.MaxValue;
 
     /// <summary>
+    /// Whether §8's evaluation budget for this sheet is spent, so no further (rule, cell) pair can
+    /// be evaluated whatever its index.
+    /// </summary>
+    /// <remarks>
+    /// The third cap is the one that outlives <see cref="SkipFrom"/>: the other two lower the index
+    /// and leave every rule above it live, while a spent budget refuses <see cref="MayEvaluate"/>
+    /// for all of them. A caller that decides which cells to ask about — FS-03 §4.2(d)'s pass,
+    /// which sweeps rectangles rather than following §7's cell list — needs to know the difference,
+    /// because "some rules are still live" is a reason to keep walking and "the budget is gone" is
+    /// the end of the sheet. Derived rather than stored: the counter is the state, and a second
+    /// flag beside it could disagree with it.
+    /// </remarks>
+    internal bool Exhausted => Evaluations > _limits.MaxCfEvaluations;
+
+    /// <summary>
     /// Hands the sheet's rules to the meters and applies §8's rule-count cap.
     /// </summary>
     /// <param name="rules">

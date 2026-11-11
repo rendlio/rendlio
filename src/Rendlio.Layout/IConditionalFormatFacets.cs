@@ -22,23 +22,24 @@ namespace Rendlio.Layout;
 /// arrives to fill it.
 /// </para>
 /// <para>
-/// <b>It ships empty, and that is not a stub.</b> FS-04 §4 computes a rule's statistics "over the
-/// union of that rule's ranges, <em>intersected with the sheet's used range</em>", so §4.2(d) and
-/// FS-04 are mutually referential: the used range this module computes is an input to the
-/// evaluation whose output (d) reads. <see cref="NoConditionalFormatFacets"/> is the fixed point to
-/// start from — the range a workbook has before any rule is evaluated — and the front that lands
-/// FS-04's record wires the real implementation in behind this same call.
+/// <b>Two implementations, and the pair is the test.</b> <see cref="CfPaintedBounds"/> is FS-04's
+/// evaluation read through <see cref="CfResolvedFacets.AppliesVisibleFormatting"/>, which is exactly
+/// (d)'s question; <see cref="NoConditionalFormatFacets"/> is the fixed point a workbook has before
+/// any rule is evaluated. A sheet whose used range moves when the two are swapped is a sheet whose
+/// (d) contribution is doing something — <c>LAY/used-range-cf</c> is the fixture that shows one.
 /// </para>
 /// <para>
-/// <b>That front has since landed.</b> <see cref="CfEvaluator.Evaluate(CellRef)"/> answers per cell and
-/// <see cref="CfResolvedFacets.AppliesVisibleFormatting"/> is exactly (d)'s question, so an
-/// implementation of this seam is now a named follow-up rather than a hypothetical one. It is not a
-/// wiring change: the mutual reference above is its whole substance, and which of the two passes
-/// runs first — or what fixed point they meet at — is a decision FS-03 §4.2 and FS-04 §4 have to
-/// take together. A second reason it is not mechanical: a rule's <c>sqref</c> may be a whole column
-/// (FS-04 raises W2509 for one), so an implementation that asked <see cref="CfEvaluator.Evaluate(CellRef)"/>
-/// once per covered cell would walk 1 048 576 of them per rule. Until that is settled this stays at
-/// the fixed point, which loses nothing a measurement could not add back.
+/// <b>The mutual reference this seam shipped empty for turned out not to be one.</b> FS-04 §4
+/// computes a rule's statistics "over the union of that rule's ranges, <em>intersected with the
+/// sheet's used range</em>", and it now names which used range: FS-01 §3's, the extent the sheet's
+/// cells span, "and not FS-03 §4.2's trimmed print range, whose clause (d) counts a cell as
+/// significant when an evaluated CF rule formats it and would therefore define a rule's domain in
+/// terms of its own output". That sentence landed <em>after</em> this file did. Evaluation is
+/// therefore a pure function of the model, (d) reads its output, and neither pass waits on the
+/// other. What was genuinely unstated is a different question — which cells (d) is evaluated over,
+/// given that a rule's <c>sqref</c> may be a whole column (FS-04's W2509 names the shape) — and that
+/// is <b>FS-03 OPEN-23</b>, answered in <see cref="CfPaintedBounds"/> and in FS-03's Open-decisions
+/// table.
 /// </para>
 /// </remarks>
 internal interface IConditionalFormatFacets
@@ -63,10 +64,11 @@ internal interface IConditionalFormatFacets
 /// sheet.
 /// </summary>
 /// <remarks>
-/// The default this milestone's layout runs against, and the control every §4.2 assertion about
-/// (a), (b) and (c) is taken with — a sheet whose used range moves when the CF seam is swapped is
-/// a sheet whose (d) contribution is doing something, which is exactly the thing a later child has
-/// to be able to show.
+/// The control every §4.2 assertion about (a), (b) and (c) is taken with — a sheet whose used range
+/// moves when the CF seam is swapped for <see cref="CfPaintedBounds"/> is a sheet whose (d)
+/// contribution is doing something, and that A/B is what <c>LAY/used-range-cf</c> asserts. It is
+/// also the honest answer for a caller that has no evaluation to offer: a sheet stating no
+/// <c>conditionalFormatting</c> at all, or a stage running before FS-04's rules are collected.
 /// </remarks>
 internal sealed class NoConditionalFormatFacets : IConditionalFormatFacets
 {

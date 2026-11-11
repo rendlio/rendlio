@@ -99,7 +99,8 @@ public sealed class LayoutFixtureRegeneration
 
         // The sweep is only worth having if it swept something, and a fixture whose cells all
         // vanished would otherwise pass it in silence.
-        seen.Count.ShouldBe(16);
+        seen.Count.ShouldBe(20);
         seen.ShouldContain("K3");
+        seen.ShouldContain("E6");
     }
 }

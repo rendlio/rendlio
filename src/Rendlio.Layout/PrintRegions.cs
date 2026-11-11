@@ -100,8 +100,10 @@ internal static class PrintRegions
     /// </param>
     /// <param name="styles">The workbook's style tables, for §4.2(b)'s fills and borders.</param>
     /// <param name="facets">
-    /// §4.2(d)'s conditional-formatting contribution. Pass
-    /// <see cref="NoConditionalFormatFacets.Instance"/> until FS-04's evaluation is wired in.
+    /// §4.2(d)'s conditional-formatting contribution: <see cref="CfPaintedBounds"/> over the
+    /// <see cref="CfEvaluator"/> built for this same sheet, or
+    /// <see cref="NoConditionalFormatFacets.Instance"/> for a sheet with no conditional formatting
+    /// to evaluate.
     /// </param>
     /// <param name="report">The accumulator, written to at the moment each decision is made.</param>
     /// <returns>The sheet's print rectangles, or <see cref="SheetPrintRegions.None"/>.</returns>
@@ -222,8 +224,14 @@ internal static class PrintRegions
         CellRange? bounds = SignificantBounds(sheet, styles);
 
         // (d) "an evaluated CF rule (FS-04, from cached values) currently applies a fill, border,
-        // icon, or data bar to it". Empty at this milestone — see IConditionalFormatFacets, which
-        // also records why the emptiness is a fixed point rather than a gap.
+        // icon, or data bar to it". A union of one more rectangle, which is the whole of what (d)
+        // contributes — CfPaintedBounds is FS-04's evaluation behind this call, and FS-03 OPEN-23
+        // records which cells it is taken over and why that clip is not stated by §4.2 itself.
+        //
+        // Unioned *after* (a), (b) and (c) and not before: the two are order-independent — a
+        // bounding box is — but the seam's answer is a function of the model alone, so nothing
+        // here is a fixed point being iterated towards. FS-04 §4's statistics read FS-01 §3's used
+        // range rather than this one, which is what makes that true and is stated in §4's own text.
         Extend(ref bounds, facets.PaintedBounds(sheet));
 
         // (e) "(M1S) a drawing anchor rectangle (FS-05) intersects it" — the no-op branch, and the

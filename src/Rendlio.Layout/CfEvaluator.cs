@@ -437,6 +437,17 @@ public sealed class CfEvaluator
     internal IReadOnlyList<CfCompiledRule> Compiled => _rules;
 
     /// <summary>
+    /// The sheet this evaluator was built for — the grid every address it answers about is on.
+    /// </summary>
+    /// <remarks>
+    /// Published so a consumer holding both can check they hold the same one:
+    /// <see cref="CfPaintedBounds"/> is handed a sheet by FS-03 §4.2's own signature and would
+    /// otherwise answer for whichever sheet it was constructed over, which is a rectangle on the
+    /// wrong grid rather than a wrong rectangle.
+    /// </remarks>
+    internal Sheet Sheet => _sheet;
+
+    /// <summary>
     /// FS-04 §4's domain for this sheet — one used range for all its rules, and the size of any
     /// rule's domain without walking a cell of it (§8's cap, metered before the walk).
     /// </summary>

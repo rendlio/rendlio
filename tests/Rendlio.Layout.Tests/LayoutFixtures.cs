@@ -54,11 +54,21 @@ internal static class LayoutFixtures
     /// </summary>
     internal const string UsedRangeTrim = "LAY/used-range-trim";
 
+    /// <summary>
+    /// FS-03 §4.2(d) — the clause the sibling fixture cannot state: a sheet whose trimmed rectangle
+    /// is larger with FS-04's evaluation wired in than without it, because its only content past the
+    /// data block is a cell conditional formatting paints and nothing else does.
+    /// </summary>
+    internal const string UsedRangeCf = "LAY/used-range-cf";
+
     /// <summary>The one sheet of <see cref="PrintAreaMulti"/>.</summary>
     internal const string PrintAreaSheetName = "Areas";
 
     /// <summary>The one sheet of <see cref="UsedRangeTrim"/>.</summary>
     internal const string UsedRangeSheetName = "Used";
+
+    /// <summary>The one sheet of <see cref="UsedRangeCf"/>.</summary>
+    internal const string CfUsedSheetName = "CfUsed";
 
     /// <summary>
     /// <see cref="PrintAreaMulti"/>'s <c>_xlnm.Print_Area</c> text, exactly as the workbook writes
@@ -91,6 +101,17 @@ internal static class LayoutFixtures
 
     /// <summary>The column <see cref="UsedRangeTrim"/> styles through <c>col/@style</c>.</summary>
     internal const int StyledColumn = 11;
+
+    /// <summary>
+    /// The <c>dxfs</c> record that claims FS-04 §6's <b>fill</b> facet — one of §4.2(d)'s four.
+    /// </summary>
+    internal const int CfFillDxf = 0;
+
+    /// <summary>
+    /// The <c>dxfs</c> record that claims a font facet and none of §4.2(d)'s four — (d)'s
+    /// counterpart to §4.2(b)'s "font-only … styling does not count".
+    /// </summary>
+    internal const int CfFontOnlyDxf = 1;
 
     private const string Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 
@@ -225,8 +246,51 @@ internal static class LayoutFixtures
             """<xf numFmtId="0" fontId="0" fillId="0" borderId="2" xfId="0" applyBorder="1"/>"""),
     ];
 
+    /// <summary>
+    /// <see cref="UsedRangeCf"/>'s <c>dxfs</c>, record beside markup — the two a CF rule's
+    /// <c>@dxfId</c> reaches, and the pair FS-03 §4.2(d)'s "fill, border, icon, or data bar" is read
+    /// against.
+    /// </summary>
+    /// <remarks>
+    /// Only this fixture's package carries a <c>dxfs</c> group. The other two share
+    /// <c>xl/styles.xml</c> with each other and neither states a CF rule, so writing the group into
+    /// theirs would change committed bytes that <c>spec/excel-verdicts.json</c> pins for no gain.
+    /// </remarks>
+    private static readonly (DxfRecord Record, string Xml)[] Dxfs =
+    [
+        (
+            new DxfRecord(
+                Font: null,
+                NumberFormat: null,
+                new Fill.Pattern(PatternType.Solid, Rgba.Black, Rgba.FromRgb(0xC6, 0xEF, 0xCE)),
+                Border: null,
+                Alignment: null,
+                Protection: null),
+            """<dxf><fill><patternFill patternType="solid"><bgColor rgb="FFC6EFCE"/></patternFill></fill></dxf>"""),
+        (
+            new DxfRecord(
+                new DxfFont(
+                    Name: null,
+                    SizePt: null,
+                    Bold: true,
+                    Italic: null,
+                    Underline: null,
+                    Strike: null,
+                    VertAlign: null,
+                    Color: null,
+                    Family: null,
+                    Charset: null,
+                    Scheme: null),
+                NumberFormat: null,
+                Fill: null,
+                Border: null,
+                Alignment: null,
+                Protection: null),
+            """<dxf><font><b/></font></dxf>"""),
+    ];
+
     /// <summary>Every fixture this generator produces, in ordinal id order.</summary>
-    internal static IReadOnlyList<string> All => [PrintAreaMulti, UsedRangeTrim];
+    internal static IReadOnlyList<string> All => [PrintAreaMulti, UsedRangeCf, UsedRangeTrim];
 
     /// <summary>
     /// §4.2's answer for <see cref="UsedRangeTrim"/>: <c>C4:G10</c>.
@@ -251,6 +315,31 @@ internal static class LayoutFixtures
         new(new CellRef(Row1: 1, Col1: 1), new CellRef(Row1: 40, Col1: 6)),
     ];
 
+    /// <summary>
+    /// §4.2's answer for <see cref="UsedRangeCf"/> with clause (d) left at
+    /// <see cref="NoConditionalFormatFacets"/>: <c>B2:C3</c>, the data block and nothing else.
+    /// </summary>
+    /// <remarks>
+    /// The <b>control</b> arm of the fixture's A/B. Every other cell of the sheet is a bare
+    /// <c>c</c> element with no value and no <c>@s</c>, which (a) and (b) both decline, so this is
+    /// the whole of what §4.2 can say before FS-04 is asked.
+    /// </remarks>
+    internal static CellRange UsedRangeCfWithoutFacets { get; } =
+        new(new CellRef(Row1: 2, Col1: 2), new CellRef(Row1: 3, Col1: 3));
+
+    /// <summary>
+    /// §4.2's answer for <see cref="UsedRangeCf"/> with clause (d) answered by
+    /// <see cref="CfPaintedBounds"/>: <c>B2:E6</c>.
+    /// </summary>
+    /// <remarks>
+    /// <c>E6</c> is the cell CF alone makes significant — the rectangle's bottom edge and its right
+    /// edge, both moved by (d) and by nothing else. <c>G8</c> is the negative and sits outside both:
+    /// its rule matches too, and claims a font facet, which §4.2(d)'s "fill, border, icon, or data
+    /// bar" excludes — so counting it would move two edges rather than pass unnoticed.
+    /// </remarks>
+    internal static CellRange UsedRangeCfExpected { get; } =
+        new(new CellRef(Row1: 2, Col1: 2), new CellRef(Row1: 6, Col1: 5));
+
     /// <summary>The sheet a fixture declares.</summary>
     /// <param name="fixture">One of <see cref="All"/>.</param>
     /// <returns>The sheet, as FS-01 would build it from this fixture's <c>input.xlsx</c>.</returns>
@@ -259,6 +348,7 @@ internal static class LayoutFixtures
     {
         PrintAreaMulti => PrintAreaWorksheet(),
         UsedRangeTrim => UsedRangeWorksheet(),
+        UsedRangeCf => CfUsedWorksheet(),
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, "Unknown LAY fixture."),
     };
 
@@ -280,22 +370,27 @@ internal static class LayoutFixtures
                 ]),
         ],
         UsedRangeTrim => [],
+        UsedRangeCf => [],
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, "Unknown LAY fixture."),
     };
 
-    /// <summary>The style table both fixtures share (FS-01 §6.1).</summary>
+    /// <summary>The style table the two §4.2 fixtures without conditional formatting share (FS-01 §6.1).</summary>
     /// <returns>The table, built from the records this file declares beside their markup.</returns>
-    internal static StyleTable Styles() => new(
-        cellFormats: [.. CellFormats.Select(static entry => entry.Record)],
-        namedFormats: [CellFormat.Default],
-        namedStyles: [new NamedCellStyle("Normal", StyleXfId: 0, BuiltInId: StyleTable.NormalBuiltInId)],
-        numberFormats: new Dictionary<int, string>(),
-        fonts: [.. Fonts.Select(static entry => entry.Record)],
-        fills: [.. Fills.Select(static entry => entry.Record)],
-        borders: [.. Borders.Select(static entry => entry.Record)],
-        differentialFormats: [],
-        tableStyleCount: 0,
-        IndexedPalette.Default);
+    internal static StyleTable Styles() => Table(differentialFormats: []);
+
+    /// <summary>The style table one fixture's package states.</summary>
+    /// <param name="fixture">One of <see cref="All"/>.</param>
+    /// <returns>
+    /// <see cref="Styles()"/> for the two that state no <c>dxfs</c>, and that table plus
+    /// <see cref="Dxfs"/> for <see cref="UsedRangeCf"/>.
+    /// </returns>
+    /// <exception cref="ArgumentOutOfRangeException">The id is not one this generator knows.</exception>
+    internal static StyleTable Styles(string fixture) => fixture switch
+    {
+        PrintAreaMulti or UsedRangeTrim => Styles(),
+        UsedRangeCf => Table([.. Dxfs.Select(static entry => entry.Record)]),
+        _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, "Unknown LAY fixture."),
+    };
 
     /// <summary>A fixture's <c>input.xlsx</c>, written from the records above.</summary>
     /// <param name="fixture">One of <see cref="All"/>.</param>
@@ -310,8 +405,20 @@ internal static class LayoutFixtures
             ZipEntrySpec.Text("xl/workbook.xml", WorkbookPart(sheet, DefinedNames(fixture))),
             ZipEntrySpec.Text("xl/_rels/workbook.xml.rels", WorkbookRels()),
             ZipEntrySpec.Text("xl/worksheets/sheet1.xml", WorksheetPart(sheet)),
-            ZipEntrySpec.Text("xl/styles.xml", StylesPart()));
+            ZipEntrySpec.Text("xl/styles.xml", StylesPart(fixture)));
     }
+
+    private static StyleTable Table(IReadOnlyList<DxfRecord> differentialFormats) => new(
+        cellFormats: [.. CellFormats.Select(static entry => entry.Record)],
+        namedFormats: [CellFormat.Default],
+        namedStyles: [new NamedCellStyle("Normal", StyleXfId: 0, BuiltInId: StyleTable.NormalBuiltInId)],
+        numberFormats: new Dictionary<int, string>(),
+        fonts: [.. Fonts.Select(static entry => entry.Record)],
+        fills: [.. Fills.Select(static entry => entry.Record)],
+        borders: [.. Borders.Select(static entry => entry.Record)],
+        differentialFormats,
+        tableStyleCount: 0,
+        IndexedPalette.Default);
 
     private static Sheet PrintAreaWorksheet() => new(
         Index: 0,
@@ -401,6 +508,91 @@ internal static class LayoutFixtures
         ConditionalFormattingExtensions: [],
         Print: null,
         Detections: SheetDetections.None);
+
+    /// <summary>
+    /// <see cref="UsedRangeCf"/>'s sheet: a two-cell data block, and two cells that exist in
+    /// <c>sheetData</c> holding nothing at all.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Every cell past <c>C3</c> is a bare <c>&lt;c/&gt;</c>.</b> That is what makes the A/B
+    /// legible: (a) declines a cell with no cached value, (b) declines one with no cell-level
+    /// <c>@s</c>, and (c) has no merge to work from — so §4.2 without clause (d) can only answer
+    /// <c>B2:C3</c>, and any larger rectangle is (d)'s doing and nobody else's.
+    /// </para>
+    /// <para>
+    /// <b>They are <em>present</em> rather than absent</b>, which is the point FS-03 OPEN-23 turns
+    /// on: FS-01 §3's used range is the extent the sheet's cells span, so writing <c>E6</c> and
+    /// <c>G8</c> into <c>sheetData</c> puts them inside the clip (d) is taken over. A fixture whose
+    /// painted cell was outside that extent would assert the clip rather than the clause.
+    /// </para>
+    /// <para>
+    /// <b>Two rules, one matching kind, two dxfs.</b> Both are <c>containsBlanks</c> and both match
+    /// — the difference between the cells is entirely which facets their <c>@dxfId</c> claims, so
+    /// the fixture separates "a CF rule applies to it" from "a CF rule applies <em>one of §4.2(d)'s
+    /// four</em> to it" and nothing else varies with it.
+    /// </para>
+    /// </remarks>
+    private static Sheet CfUsedWorksheet() => new(
+        Index: 0,
+        SheetId: 1,
+        Name: CfUsedSheetName,
+        Kind: SheetKind.Worksheet,
+        Visibility: SheetVisibility.Visible,
+        RightToLeft: false,
+        Format: SheetFormat.Unspecified,
+        Columns: [],
+        Rows:
+        [
+            // (a). The data block, and the whole of the control arm's rectangle.
+            PlainRow(2, TestSheets.Text("B2", "Alpha")),
+            PlainRow(3, Number("C3", 7)),
+
+            // Painted by CF, and by nothing else: the cell that moves the bottom and right edges.
+            PlainRow(6, Blank("E6", style: null)),
+
+            // Matched by CF, claiming a font facet only — outside both edges above, so a (d) that
+            // counted a font claim would move them.
+            PlainRow(8, Blank("G8", style: null)),
+        ],
+        Merges: [],
+        Hyperlinks: [],
+        ConditionalFormatting:
+        [
+            new CfBlock(
+                [Range("E6", "E6")],
+                [ContainsBlanks(priority: 1, dxfId: CfFillDxf, Range("E6", "E6"))],
+                Pivot: false),
+            new CfBlock(
+                [Range("G8", "G8")],
+                [ContainsBlanks(priority: 2, dxfId: CfFontOnlyDxf, Range("G8", "G8"))],
+                Pivot: false),
+        ],
+        ConditionalFormattingExtensions: [],
+        Print: null,
+        Detections: SheetDetections.None);
+
+    /// <summary>One <c>containsBlanks</c> rule over one range (FS-04 §5.3).</summary>
+    private static CfRule ContainsBlanks(int priority, int dxfId, CellRange range) => new(
+        priority,
+        CfRuleType.ContainsBlanks,
+        StopIfTrue: false,
+        dxfId,
+        [range],
+        Operator: null,
+        Text: null,
+        TimePeriod: null,
+        Rank: null,
+        Percent: false,
+        Bottom: false,
+        AboveAverage: false,
+        EqualAverage: false,
+        StdDev: null,
+        Operands: [],
+        ColorScale: null,
+        DataBar: null,
+        IconSet: null,
+        TwinId: null);
 
     private static string ContentTypes()
     {
@@ -513,9 +705,49 @@ internal static class LayoutFixtures
             xml.Append("</mergeCells>");
         }
 
+        // CT_Worksheet's sequence again: `conditionalFormatting` follows `mergeCells`. Every rule of
+        // a block carries the block's own `@sqref`, which is FS-01 §4.1's arrangement and why the
+        // block's ranges are written and the rules' are not.
+        foreach (CfBlock block in sheet.ConditionalFormatting)
+        {
+            xml.Append(
+                CultureInfo.InvariantCulture,
+                $"""<conditionalFormatting sqref="{Sqref(block.Ranges)}">""");
+            foreach (CfRule rule in block.Rules)
+            {
+                xml.Append(CfRuleXml(rule));
+            }
+
+            xml.Append("</conditionalFormatting>");
+        }
+
         xml.Append("</worksheet>");
         return xml.ToString();
     }
+
+    /// <summary>A block's <c>@sqref</c> — its ranges, space separated, in document order.</summary>
+    private static string Sqref(IReadOnlyList<CellRange> ranges) =>
+        string.Join(' ', ranges.Select(static range => range.From == range.To
+            ? range.From.ToA1()
+            : range.From.ToA1() + ":" + range.To.ToA1()));
+
+    /// <summary>
+    /// One <c>cfRule</c>, for the rule kinds these fixtures state.
+    /// </summary>
+    /// <remarks>
+    /// The <c>default</c> arm throws rather than writing an empty element: a fixture that gained a
+    /// rule type this writer does not spell would otherwise ship a package whose markup and whose
+    /// declaration say different things, which is the one failure "one declaration, two spellings"
+    /// exists to make impossible.
+    /// </remarks>
+    private static string CfRuleXml(CfRule rule) => rule.Type switch
+    {
+        CfRuleType.ContainsBlanks => string.Create(
+            CultureInfo.InvariantCulture,
+            $"<cfRule type=\"containsBlanks\" dxfId=\"{rule.DxfId}\" priority=\"{rule.Priority}\"/>"),
+        _ => throw new NotSupportedException(
+            $"LayoutFixtures writes no markup for a {rule.Type} rule; add the arm with the fixture."),
+    };
 
     private static string CellXml(Cell cell)
     {
@@ -543,7 +775,7 @@ internal static class LayoutFixtures
         };
     }
 
-    private static string StylesPart()
+    private static string StylesPart(string fixture)
     {
         var xml = new StringBuilder();
         xml.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
@@ -554,6 +786,14 @@ internal static class LayoutFixtures
         xml.Append("""<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>""");
         Group(xml, "cellXfs", CellFormats.Select(static entry => entry.Xml));
         xml.Append("""<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>""");
+
+        // CT_Stylesheet's sequence puts `dxfs` after `cellStyles`, which is where a desktop Excel
+        // writes it and where an out-of-order group is a package Excel repairs rather than opens.
+        if (string.Equals(fixture, UsedRangeCf, StringComparison.Ordinal))
+        {
+            Group(xml, "dxfs", Dxfs.Select(static entry => entry.Xml));
+        }
+
         xml.Append("</styleSheet>");
         return xml.ToString();
     }

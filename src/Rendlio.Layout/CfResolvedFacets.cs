@@ -188,12 +188,7 @@ public sealed record CfResolvedFacets(
     public bool AppliesVisibleFormatting =>
         DataBar is not null
         || Icon is not null
-        || Claims.Any(static claim => claim.Facet
-            is CfFacet.Fill
-            or CfFacet.BorderLeft
-            or CfFacet.BorderRight
-            or CfFacet.BorderTop
-            or CfFacet.BorderBottom);
+        || Claims.Any(static claim => CfDxfFacets.PaintsUnderUsedRangeTrimming(claim.Facet));
 
     /// <summary>The claim on one facet, or <see langword="null"/> when no rule claimed it.</summary>
     /// <param name="facet">The facet to look up.</param>
