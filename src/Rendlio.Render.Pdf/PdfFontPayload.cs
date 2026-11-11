@@ -11,8 +11,8 @@ namespace Rendlio.Render.Pdf;
 /// second design of it: <c>Rendlio.Text</c> references <c>Rendlio.Ooxml</c> and <c>Rendlio.Model</c>,
 /// so <c>Rendlio.Render.Pdf</c> naming <c>FontSubset</c> would put stages 1 and 2 in an emitter's
 /// reference closure and break FS-00 §3 R1 — the rule that the IR is the only interface the
-/// emitters see. <c>Rendlio.Engine</c> is the one project that references everything, so the
-/// four-member copy is made there, once, and the mapping is mechanical.
+/// emitters see. <c>Rendlio.Engine</c> is the one project that references everything, so the copy
+/// is made there, once, and the mapping is mechanical.
 /// </para>
 /// <para>
 /// The alternative was moving <c>FontSubset</c> down to a leaf. It is FS-06's output and FS-06 owns
