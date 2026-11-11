@@ -256,7 +256,9 @@ Rasterised from the **same** `DocumentIr` via SkiaSharp — never from the PDF.
 
 **The `fontId` → face lookup.** `FontResolver.GetFace(int irFontId)` in `Rendlio.Text` is the accessor: it returns the `ResolvedFont` whose `FontBytes` the `SKTypeface` is built from (FS-06 §11). An earlier draft of the table above called it `typefaceFromFontId` and defined it nowhere; that name is retired.
 
-**The rasteriser does not take a project reference to reach it.** `Rendlio.Text` references `Rendlio.Model` and `Rendlio.Ooxml` — `src/Rendlio.Text/Rendlio.Text.csproj` states why for each — so a reference from `Rendlio.Render.Png` would hand the rasteriser a transitive path to the spreadsheet model, and FS-00 §3 R1 is that emitters know nothing about spreadsheets. The lookup is therefore taken as an **injected delegate or interface**, declared by this front over the font id and the bytes alone, and the Engine wires the resolver into it. The PDF emitter needs no equivalent: §1's `EmbedFont` already hands it the subset bytes, for the same reason.
+**The rasteriser does not take a project reference to reach it.** `Rendlio.Text` references `Rendlio.Model` and `Rendlio.Ooxml` — `src/Rendlio.Text/Rendlio.Text.csproj` states why for each — so a reference from `Rendlio.Render.Png` would hand the rasteriser a transitive path to the spreadsheet model, and FS-00 §3 R1 is that emitters know nothing about spreadsheets. The lookup is therefore taken as an **injected delegate or interface**, declared by this front over the font id and the bytes alone, and the Engine wires the resolver into it. The PDF emitter needs no equivalent: §1's `EmbedFont` already hands it the subset bytes, for the same reason. The shipped seam is `IFontFaceSource` in `src/Rendlio.Render.Png/IFontFaceSource.cs`, and `RasterisePage` takes it as an argument: the overload without one refuses a `text` op rather than drawing it in some other face.
+
+**Two cells of the TextRun row name Skia's own spelling, and SkiaSharp renamed both.** `AllocRunPos` and `DrawTextBlob` are the C++ entry points; the pinned SkiaSharp 3.119 (ADR-012, `Directory.Packages.props`) reaches the same two as `SKTextBlobBuilder.AllocatePositionedRun` and `SKCanvas.DrawText(SKTextBlob, …)`. The row is left in Skia's vocabulary because that is what makes it a requirement rather than a binding — the requirement is a positioned run of raw gids and a blob draw, and a managed wrapper that renames a method has changed nothing about either. Recorded here so a reader who greps the package for `AllocRunPos` and finds nothing knows which of the two moved.
 
 ## 12. Size budget
 
@@ -305,6 +307,7 @@ After `EndDoc`, if the PDF byte length exceeds 50 MB (52,428,800 bytes) emit W70
 | PDF/image-png-alpha | §6 row 4 | SMask present, veraPDF clean under PdfA2b |
 | PDF/size-budget | §12 | 51 MB synthetic output → W7001 |
 | PNG/dpi-scaling | §10.1 | 96 vs 300 dpi pixel dimensions per formula; dpi=601 → exit 3 |
+| PNG/text-placement | shared `GlyphPlacement`; §11 TextRun | per-glyph absolute positions match §4's formula including a non-zero `dy`; raster is byte-stable |
 | PNG/deterministic-encode | §10.3 | double-run byte-identical; no tIME/tEXt chunks |
 | PNG/pattern-naming | §10.4 | {stem}-{page} names; missing {page} multi-page → exit 3 |
 | PNG/pdf-raster-agreement | shared GlyphPlacement; §4/§11 cap+join agreement | PNG at 600 dpi vs rasterised PDF page: pixel diff below harness threshold, over a display list carrying all three `cap` and all three `join` values — the pair of tables above agrees only if the two back-ends draw each of the six the same way |

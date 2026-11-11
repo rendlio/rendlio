@@ -15,7 +15,7 @@ namespace Rendlio.Ir.Tests;
 /// </para>
 /// <para>
 /// The kind-wide checks run over the inputs <em>discovered</em> under <c>spec/fixtures/</c> rather
-/// than over a list. FS-07's Fixtures table names thirteen more rows than this tree has, every one
+/// than over a list. FS-07's Fixtures table names ten more rows than this tree has, every one
 /// of them an emitter fixture, and each has to inherit this contract without its author
 /// remembering to add itself here — the kind is keyed on the filename, so the filename is what
 /// finds them. <see cref="Inputs_AreDiscovered_AndIncludeTheWorkedExample"/> is what stops that
@@ -27,10 +27,15 @@ public sealed class EmitterFixtureInputTests
     /// <summary>The filename that declares the emitter kind and fills its REG004 slot (§6.5).</summary>
     private const string EmitterInputFileName = "input.ir.json";
 
-    /// <summary>The worked example FS-07's other thirteen rows will be copied from.</summary>
+    /// <summary>The worked example FS-07's other rows are copied from.</summary>
     private const string DpiScaling = "PNG/dpi-scaling";
 
     private const string DpiScalingInput = DpiScaling + "/" + EmitterInputFileName;
+
+    /// <summary>FS-07 §4's row: the run whose per-glyph positions the shared placement resolves.</summary>
+    private const string TextPlacement = "PNG/text-placement";
+
+    private const string TextPlacementInput = TextPlacement + "/" + EmitterInputFileName;
 
     /// <summary>The page whose sides are whole inches, so FS-07 §10.1's ceil never fires.</summary>
     private const int ExactPage = 0;
@@ -168,8 +173,8 @@ public sealed class EmitterFixtureInputTests
     {
         // The README's "Provenance". `engineVersion` matters most: it is pinned to 0.0.0 so the
         // committed input does not churn on every release (FS-08 OPEN-4), and a regeneration that
-        // stamped a real version would put this fixture — and the thirteen FS-07 rows copied from
-        // it — into the diff of every release from then on.
+        // stamped a real version would put this fixture — and the FS-07 rows copied from it — into
+        // the diff of every release from then on.
         DocumentIr document = IrJson.ReadUtf8(Goldens.ReadAllBytes(DpiScalingInput));
 
         Assert.Equal("0.0.0", document.Meta.EngineVersion);
@@ -178,6 +183,101 @@ public sealed class EmitterFixtureInputTests
         Assert.Empty(document.Fonts);
         Assert.Empty(document.Images);
     }
+
+    [Fact]
+    public void TextPlacement_CarriesTheRunItsReadmeTabulates()
+    {
+        // spec/fixtures/PNG/text-placement/README.md, "The run": seven glyphs of Carlito Regular at
+        // 32 pt, with the gids and advances read out of the face's own cmap and hmtx and the
+        // offsets chosen for the arithmetic. Transcribed here so that numbers edited in the file
+        // cannot leave the README describing a run that is no longer in it — the rasteriser's own
+        // assertions and GlyphPlacementTests are both written against this table.
+        IrTextOp run = Runs()[0];
+
+        Assert.Equal(0, run.FontId);
+        Assert.Equal(32.0, run.SizePt);
+        Assert.Equal(24.0, run.XPt);
+        Assert.Equal(54.0, run.YBaselinePt);
+        Assert.Equal(IrTextDirection.Ltr, run.Dir);
+        Assert.Equal("Rendlio", run.Unicode);
+
+        Assert.Equal(
+            [
+                new IrGlyph(33, 17.375, 0.0, 0.0),
+                new IrGlyph(59, 15.9219, -2.0, -3.0),
+                new IrGlyph(109, 16.8125, 0.0, -6.0),
+                new IrGlyph(55, 16.8125, 2.5, -8.0),
+                new IrGlyph(1140, 7.3438, 0.0, -6.0),
+                new IrGlyph(98, 7.3438, 0.0, -3.0),
+                new IrGlyph(111, 16.875, 0.0, 0.0),
+            ],
+            run.Glyphs);
+
+        // The face the README's Provenance names, by its real digest rather than a stand-in: the
+        // rasteriser's assertions hand the bytes behind this digest to FS-07 §11's seam, so a
+        // fixture naming some other face would be asserting about a font nothing renders.
+        IrFont font = Assert.Single(Document(TextPlacementInput).Fonts);
+        Assert.Equal(new IrFont(0, "Carlito", 400, Italic: false, CarlitoRegularSha256), font);
+    }
+
+    [Fact]
+    public void TextPlacement_CarriesBothDirectionsOverIdenticalGlyphs()
+    {
+        // The rtl control, and the whole of what makes it one: FS-08 §3.1 puts glyphs in visual
+        // order, so `dir` changes nothing, and the page proves it by carrying the same seven glyphs
+        // twice — once ltr, once rtl — at the same x, 54 pt apart. Two runs that had drifted apart
+        // would still rasterise to two lines of text and would compare nothing.
+        IrTextOp[] runs = Runs();
+
+        Assert.Equal(2, runs.Length);
+        Assert.Equal(IrTextDirection.Ltr, runs[0].Dir);
+        Assert.Equal(IrTextDirection.Rtl, runs[1].Dir);
+
+        Assert.Equal(runs[0].Glyphs, runs[1].Glyphs);
+        Assert.Equal(runs[0].XPt, runs[1].XPt);
+        Assert.Equal(runs[0].SizePt, runs[1].SizePt);
+        Assert.Equal(runs[0].FontId, runs[1].FontId);
+        Assert.Equal(runs[0].Rgba, runs[1].Rgba);
+        Assert.Equal(54.0, runs[1].YBaselinePt - runs[0].YBaselinePt);
+    }
+
+    [Fact]
+    public void TextPlacement_CarriesAGlyphWithBothOffsetsNonZero()
+    {
+        // The firing control for this fixture's whole subject. A run whose every dx and dy is 0
+        // is valid IR, is its own canonical form, carries pages that carry ops — so every check
+        // above passes — and leaves FS-07 §4's formula indistinguishable from a naive pen walk,
+        // which is the one reading this directory exists to exclude. At least one glyph has to
+        // carry both, because the PDF path branches on dy alone (§4: a run whose dy are all 0 is
+        // one TJ array) and the x half would then never be exercised on the branch that matters.
+        foreach (IrTextOp run in Runs())
+        {
+            Assert.Contains(run.Glyphs, glyph => glyph.DxPt != 0.0 && glyph.DyPt != 0.0);
+            Assert.Contains(run.Glyphs, glyph => glyph.DxPt < 0.0);
+            Assert.Contains(run.Glyphs, glyph => glyph.DxPt > 0.0);
+
+            // And the advances are not all equal either: a run of one repeated advance cannot tell
+            // Σ_{i<k} from k × adv.
+            Assert.True(
+                run.Glyphs.Select(static glyph => glyph.AdvPt).Distinct().Count() >= 3,
+                "the run's advances no longer separate a running sum from a constant step");
+        }
+    }
+
+    /// <summary>The digest of the vendored <c>Carlito-Regular.ttf</c> its manifest records.</summary>
+    private const string CarlitoRegularSha256 =
+        "f6418f708baede9789daef5d458c0f53d2a888af9820e8062934e504fedc6595";
+
+    /// <summary>The text runs of <c>PNG/text-placement</c>'s single page, in op order.</summary>
+    /// <returns>The two runs.</returns>
+    private static IrTextOp[] Runs() =>
+        [.. Assert.Single(Document(TextPlacementInput).Pages).Ops.OfType<IrTextOp>()];
+
+    /// <summary>Reads one committed emitter input.</summary>
+    /// <param name="relativePath">Path under <c>spec/fixtures/</c>.</param>
+    /// <returns>The document.</returns>
+    private static DocumentIr Document(string relativePath) =>
+        IrJson.ReadUtf8(Goldens.ReadAllBytes(relativePath));
 
     /// <summary>Asserts the three ops the README describes, against the page's own dimensions.</summary>
     /// <param name="page">The page to check.</param>

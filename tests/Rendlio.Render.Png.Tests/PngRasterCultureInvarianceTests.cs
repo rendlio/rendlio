@@ -158,9 +158,40 @@ public sealed class PngRasterCultureInvarianceTests
         return PngEncoding.Encode(surface);
     }
 
+    [Fact]
+    public void A_page_of_text_rasterises_to_the_same_pixels_under_a_hostile_culture()
+    {
+        // The §11 TextRun row adds a path the test above cannot reach: an SKFont built at a size
+        // read off the op, and one SKPoint per glyph narrowed from a resolved position. None of
+        // that formats a number today — which is exactly why it is worth a guard, since a size or
+        // a coordinate that started going through a string on this path would move glyphs on a
+        // German host and nowhere else.
+        IrPage page = SpecFixtures.TextPlacementInput().Pages[0];
+
+        SKColor[] invariant = Pixels(page, new CarlitoFaceSource());
+        SKColor[] hostile = InCommaDecimalCulture(() => Pixels(page, new CarlitoFaceSource()));
+
+        Assert.Equal(invariant.Length, hostile.Length);
+        Assert.Equal(invariant, hostile);
+
+        // Firing control: the page drew something. Two blank pages agree under any culture.
+        Assert.Contains(invariant, pixel => pixel != PngRasteriser.PageBackground);
+    }
+
     private static SKColor[] Pixels(IrPage page)
     {
         using RasterisedPage raster = new(page, 96);
+        return Read(raster);
+    }
+
+    private static SKColor[] Pixels(IrPage page, IFontFaceSource faces)
+    {
+        using RasterisedPage raster = new(page, 96, faces);
+        return Read(raster);
+    }
+
+    private static SKColor[] Read(RasterisedPage raster)
+    {
 
         var pixels = new SKColor[raster.Width * raster.Height];
         for (int y = 0; y < raster.Height; y++)
