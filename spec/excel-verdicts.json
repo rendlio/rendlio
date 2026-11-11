@@ -338,6 +338,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/LAY/used-range-cf/input.xlsx",
+      "sha256": "1dd52c0896efa043bf5fb39672383e4286ae1428a9328ca2ca69216cd4bc7a14",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/used-range-cf/README.md — \"Excel verdict\" — one ordinary worksheet: a two-cell data block, two <c> elements with no value and no @s, two conditionalFormatting blocks written after sheetData where CT_Worksheet's sequence puts them, and a styleSheet carrying a dxfs group of two after cellStyles where CT_Stylesheet's puts it. Observed opening in desktop Excel by a tools/fixture-verdicts probe run on the build named below, which is what settles that the construct the fixture is made of — a <c> element holding nothing at all, painted only by a containsBlanks rule — really loads, since a package Excel repaired would take FS-03 §4.2(d)'s subject with it. The expected rectangles come from §4.2 and FS-04 §5.3, not from Excel; the one thing §4.2 does not state is which cells (d) is evaluated over, and that is FS-03 OPEN-23 rather than an assertion.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/LAY/used-range-trim/input.xlsx",
       "sha256": "6eef7caebac227c637dbdf6e7782cb39a4b711bb88ac090b777e741327767180",
       "verdict": "opens",

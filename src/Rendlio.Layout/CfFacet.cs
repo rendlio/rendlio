@@ -180,4 +180,23 @@ internal static class CfDxfFacets
             yield return CfFacet.NumberFormat;
         }
     }
+
+    /// <summary>
+    /// Whether a facet is one of FS-03 §4.2(d)'s four — "a fill, border, icon, or data bar".
+    /// </summary>
+    /// <param name="facet">The facet.</param>
+    /// <returns>Whether §4.2(d) counts a cell the facet is claimed on.</returns>
+    /// <remarks>
+    /// The single place that list is spelled. <see cref="CfResolvedFacets.AppliesVisibleFormatting"/>
+    /// asks it of a cell's claims and <see cref="CfPaintedBounds"/> asks it of a rule's dxf before
+    /// walking a cell at all, and the two must name the same four or the walk would skip cells the
+    /// answer counts. The icon and the data bar are not facets and are not here — they are their
+    /// own members of <see cref="CfResolvedFacets"/>, which is where that half is read.
+    /// </remarks>
+    internal static bool PaintsUnderUsedRangeTrimming(CfFacet facet) => facet
+        is CfFacet.Fill
+        or CfFacet.BorderLeft
+        or CfFacet.BorderRight
+        or CfFacet.BorderTop
+        or CfFacet.BorderBottom;
 }
