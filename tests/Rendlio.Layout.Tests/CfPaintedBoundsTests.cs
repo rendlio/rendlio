@@ -396,6 +396,160 @@ public sealed class CfPaintedBoundsTests
         facets.CellsWalked.ShouldBe(2);
     }
 
+    [Fact]
+    public void A_data_bar_rule_stating_no_child_element_is_never_walked()
+    {
+        // CanPaint's DataBar arm, which the round-1 fix left as the one visual kind nothing asserts.
+        // FS-04 §3 step 5 gives dataBar its own arm in Evaluate and that arm reads the rule's own
+        // child element, never a dxf — so a `dataBar` rule stating none paints nothing at every cell
+        // it covers, and it is not `Refused` on the way in (CfCfvo.Of returns no cfvo for an absent
+        // child, so §4 finds nothing malformed to refuse it for). Over a whole column that is
+        // 1 048 576 charged evaluations of the shared per-sheet budget for an answer settled before
+        // the first of them — the shape the expression and colour-scale arms beside it exist for.
+        Sheet sheet = Painted(
+            [Visual(priority: 1, CfRuleType.DataBar, "A1:A1048576")],
+            Blank("A1"),
+            Blank("A1048576"));
+
+        CfEvaluator evaluator = Evaluator(sheet);
+        var facets = new CfPaintedBounds(evaluator);
+
+        facets.PaintedBounds(sheet).ShouldBeNull();
+        facets.CellsWalked.ShouldBe(0);
+        evaluator.Caps.Evaluations.ShouldBe(0);
+    }
+
+    [Fact]
+    public void A_data_bar_rule_that_states_its_child_element_is_walked()
+    {
+        // The other direction, so the arm above is a filter and not a blanket refusal — the same
+        // pairing A_colour_scale_5_8_does_define_a_ramp_for_is_still_walked gives the scale arm.
+        // §4.2(d) names the data bar among its four, and CfResolvedFacets carries it as its own
+        // member rather than as a facet claim, so this is also the half of AppliesVisibleFormatting
+        // that PaintsUnderUsedRangeTrimming does not spell.
+        Sheet sheet = Painted(
+            [Visual(priority: 1, CfRuleType.DataBar, "A1:A2", bar: ClassicBar())],
+            Number("A1", 1),
+            Number("A2", 9));
+
+        CfEvaluator evaluator = Evaluator(sheet);
+        var facets = new CfPaintedBounds(evaluator);
+
+        facets.PaintedBounds(sheet).ShouldBe(TestSheets.Range("A1", "A2"));
+        facets.CellsWalked.ShouldBe(2);
+    }
+
+    [Fact]
+    public void An_icon_set_rule_stating_no_child_element_is_never_walked()
+    {
+        // CanPaint's IconSet arm, the third of the three visual kinds and the last one unasserted.
+        // §5.10 withholds a rule whose `@iconSet` names no built-in set, or whose cfvo count that
+        // set does not take — but a rule stating no `iconSet` child at all reaches neither test
+        // (ReportIconSetRule returns early on `rule.IconSet is not IconSetSpec`), so it is not
+        // Refused and this arm is what declines it.
+        Sheet sheet = Painted(
+            [Visual(priority: 1, CfRuleType.IconSet, "A1:A1048576")],
+            Blank("A1"),
+            Blank("A1048576"));
+
+        CfEvaluator evaluator = Evaluator(sheet);
+        var facets = new CfPaintedBounds(evaluator);
+
+        facets.PaintedBounds(sheet).ShouldBeNull();
+        facets.CellsWalked.ShouldBe(0);
+        evaluator.Caps.Evaluations.ShouldBe(0);
+    }
+
+    [Fact]
+    public void A_rule_5_10_refused_outright_is_never_walked()
+    {
+        // CanPaint's first line — `compiled.Refused` — which no test reached, because every rule the
+        // other arms decline is one FS-04 leaves un-refused on purpose. This one is refused: the
+        // `@iconSet` names no set in §5.10's table, so CfIconSelection.Refusal returns W2508's and
+        // CfRuleCollection marks the rule.
+        //
+        // It is the arm's own regression rather than a duplicate of the one above it, because the
+        // rule does state an `iconSet` child: without the Refused line the IconSet arm answers true
+        // and the walk takes the whole column.
+        Sheet sheet = Painted(
+            [
+                Visual(
+                    priority: 1,
+                    CfRuleType.IconSet,
+                    "A1:A1048576",
+                    icons: new IconSetSpec("NoSuchIconSetName", [], ShowValue: true, Reverse: false)),
+            ],
+            Blank("A1"),
+            Blank("A1048576"));
+
+        var report = new ReportBuilder(CfWarnings.Messages);
+        CfEvaluator evaluator = Evaluator(sheet, report);
+        var facets = new CfPaintedBounds(evaluator);
+
+        facets.PaintedBounds(sheet).ShouldBeNull();
+        facets.CellsWalked.ShouldBe(0);
+        evaluator.Caps.Evaluations.ShouldBe(0);
+
+        // And the rule really is the refused shape rather than an arm of convenience: §5.10 said so
+        // in the report, once, before a cell was looked at.
+        CfRun.Seal(report).Warnings
+            .Count(warning => string.Equals(warning.Code, CfWarnings.UnknownIconSet, StringComparison.Ordinal))
+            .ShouldBe(1);
+    }
+
+    [Fact]
+    public void A_rule_stating_several_areas_is_walked_over_every_one_of_them()
+    {
+        // An `@sqref` is a space-separated list of areas (FS-01 §4.6) and Walk loops over
+        // `Rule.Ranges`, but every other test here states one area — so a walk that read only the
+        // first would answer a rectangle that is right at its top-left corner and short everywhere
+        // else, which is the failure mode a bounding box is worst at showing.
+        //
+        // Two disjoint one-cell areas, so the rectangle they force is a corner-to-corner union that
+        // neither area produces alone.
+        Sheet sheet = Painted(
+            [RuleOverAreas(priority: 1, LayoutFixtures.CfFillDxf, "A1", "C3")],
+            Blank("A1"),
+            Blank("C3"));
+
+        CfEvaluator evaluator = Evaluator(sheet);
+        var facets = new CfPaintedBounds(evaluator);
+
+        facets.PaintedBounds(sheet).ShouldBe(TestSheets.Range("A1", "C3"));
+
+        // One cell per area and nothing between them: the union is a rectangle, the walk is not.
+        facets.CellsWalked.ShouldBe(2);
+    }
+
+    [Fact]
+    public void An_area_stating_its_corners_the_other_way_round_is_clipped_rather_than_dropped()
+    {
+        // Clip reads both corners either way round, for the reason CfRanges.Contains does:
+        // CellRange is a public struct over two CellRefs with no ordering invariant, so a clip that
+        // took `From` for the smaller corner would intersect an inverted area to nothing and drop it
+        // in silence — a rule that paints, reported as painting nowhere.
+        //
+        // Stated as the A/B against the upright spelling of the same rectangle, so what is asserted
+        // is "the two agree" rather than a second copy of the answer.
+        CellRange upright = Bounds(
+            Painted(
+                [Corners(priority: 1, LayoutFixtures.CfFillDxf, from: "A1", to: "A3")],
+                TestSheets.Text("A1", "Alpha"),
+                Number("A2", 7),
+                Number("B3", 1)))
+            .ShouldNotBeNull();
+
+        CellRange? inverted = Bounds(
+            Painted(
+                [Corners(priority: 1, LayoutFixtures.CfFillDxf, from: "A3", to: "A1")],
+                TestSheets.Text("A1", "Alpha"),
+                Number("A2", 7),
+                Number("B3", 1)));
+
+        upright.ShouldBe(TestSheets.Range("A3", "A3"));
+        inverted.ShouldBe(upright);
+    }
+
     private static CellRange? Bounds(Sheet sheet) =>
         new CfPaintedBounds(Evaluator(sheet)).PaintedBounds(sheet);
 
@@ -497,6 +651,68 @@ public sealed class CfPaintedBoundsTests
             Pivot: false);
     }
 
+
+    /// <summary>
+    /// One block holding one rule of a visual kind — <c>dataBar</c> or <c>iconSet</c> — which paints
+    /// from its own child element and therefore carries no <c>@dxfId</c>.
+    /// </summary>
+    /// <remarks>
+    /// The child element is the variable, exactly as the stop count is <see cref="ColourScale"/>'s:
+    /// FS-04 §3 step 5 gives each of the three visual kinds its own arm in <c>Evaluate</c> and none
+    /// of those arms reads a dxf, so a rule of one of these types stating no child paints nothing.
+    /// </remarks>
+    private static CfBlock Visual(
+        int priority,
+        CfRuleType type,
+        string sqref,
+        DataBarSpec? bar = null,
+        IconSetSpec? icons = null)
+    {
+        CellRange range = ParseRange(sqref);
+        return new CfBlock(
+            [range],
+            [Bare(priority, type, dxfId: null, range) with { DataBar = bar, IconSet = icons }],
+            Pivot: false);
+    }
+
+    /// <summary>FS-04 §1's classic default column, as the parse leaves a <c>dataBar</c> with no twin.</summary>
+    private static DataBarSpec ClassicBar() => new(
+        Min: new Cfvo(CfvoType.Min, Val: null, Gte: true),
+        Max: new Cfvo(CfvoType.Max, Val: null, Gte: true),
+        Fill: Rgba.FromRgb(0x00_638EC6u),
+        MinLength: 10,
+        MaxLength: 90,
+        ShowValue: true,
+        Gradient: true,
+        Border: false,
+        BorderColor: null,
+        NegativeFill: null,
+        NegativeBorderColor: null,
+        AxisColor: null,
+        Direction: DataBarDirection.Context,
+        AxisPosition: DataBarAxisPosition.None,
+        NegativeSameAsPositive: true,
+        NegativeBorderSameAsPositive: true);
+
+    /// <summary>One block holding one rule whose <c>@sqref</c> states more than one area.</summary>
+    private static CfBlock RuleOverAreas(int priority, int dxfId, params string[] sqrefs)
+    {
+        CellRange[] ranges = [.. sqrefs.Select(ParseRange)];
+        return new CfBlock(
+            ranges,
+            [Bare(priority, CfRuleType.ContainsBlanks, dxfId, ranges[0]) with { Ranges = ranges }],
+            Pivot: false);
+    }
+
+    /// <summary>
+    /// One block holding one rule over the area two corners name, in the order given — so a caller
+    /// can state the bottom-right one first.
+    /// </summary>
+    private static CfBlock Corners(int priority, int dxfId, string from, string to)
+    {
+        var range = new CellRange(TestSheets.Ref(from), TestSheets.Ref(to));
+        return new CfBlock([range], [Bare(priority, CfRuleType.ContainsBlanks, dxfId, range)], Pivot: false);
+    }
     private static Cell Blank(string a1) => TestSheets.Blank(a1, style: null);
 
     private static Cell Number(string a1, double value) => TestSheets.Number(a1, value);
