@@ -30,6 +30,8 @@ precedent is FS-09 OPEN-4's, whose own `REPORT/` rows became `PARSE/report-*`.
 | 10 | `cat in.xlsx \| rendlio sheets convert - -o - --deterministic --title ladder` produces bytes identical to the file-based run given those same options — the whole file, DocInfo included | FS-10 §2, FS-07 §8 | **pending** — needs LAYOUT + EMIT |
 | 11 | stdout carries exactly the document bytes: byte-count == PDF length, nothing before or after | FS-10 §1, FS-12 §10.5 | **pending** — needs LAYOUT + EMIT |
 | 12 | a warning-heavy conversion to `-o -` still yields a clean document | FS-10 §1 | **pending** — needs LAYOUT + EMIT |
+| 13 | a piped input the engine **accepts** is walked out of the staging file past FS-01 §1.1's sniff, to the same verdict and the same diagnosis as the file run | FS-10 §2, FS-12 §3.1 | **live** |
+| 14 | row 13 on the built binary: the container walk, the part inflation and the workbook read all run, and stdout still carries **zero** bytes | FS-10 §1 | **live** |
 
 ### Why rows 10, 11 and 12 are pending
 
@@ -51,11 +53,26 @@ cannot differ — which is exactly why FS-10 §7.1's class 1 excludes stream end
 unpassable, and the defect is in the echo rather than in this fixture. What rows 10–12 still owe is
 everything about the document that is *not* its ID.
 
-**Row 12's other half is row 9, and that one is live.** The hazard row 12 names is a stray
+**Row 12's other half is rows 9 and 14, and both are live.** The hazard row 12 names is a stray
 `Console.Write` interleaving human text into a piped document. A behavioural test can only show
 stdout was clean for the invocations it thought to try; the source sweep shows it for the whole
 process image, which is the assembly set a `-o -` run loads. That sweep is the reason row 12 can
-wait for an emitter without the risk waiting with it.
+wait for an emitter without the risk waiting with it. Row 14 is the behavioural half taken as far as
+it goes today — the same `-o -` invocation on an input that makes the run do all of its work — and
+it catches what a source sweep cannot: a byte reaching stdout by a route that never spells
+`Console.Out`.
+
+### Rows 13 and 14 use another fixture's bytes, on purpose
+
+These bytes are not a container (see **Intent** below), so every other piped row here ends at
+FS-01 §1.1's sniff and the staging file is read only in its first four bytes. That leaves the
+operation FS-10 §2 stages to a *file* for — seeking, which a pipe cannot serve — asserted by nothing:
+`ZipCentralDirectory.Read` seeks to the end-of-central-directory and `GuardedPackage.OpenPart` seeks
+to each local header. Rows 13 and 14 pipe `spec/fixtures/PARSE/workbook-sheets/input.xlsx` instead,
+which walks. Borrowed and not copied: both rows are about what the CLI does with bytes on their way
+in and read no cell, so they need *a* container rather than a particular one, and a second copy would
+owe `spec/excel-verdicts.json` a second row for bytes whose verdict is already recorded.
+`StreamDisciplineTests` already names that same fixture "an input the engine accepts".
 
 ### FS-10 OPEN-8, resolved by RE-762 and carried by row 10
 
@@ -102,8 +119,10 @@ build ships, and the two questions it leaves, are FS-10 **OPEN-17**:
 The input is a **byte-for-byte copy of `spec/fixtures/PARSE/cli-exitcodes-ladder/input.xlsx`** —
 same 75 bytes, same SHA-256 — and it is a copy rather than a new file on purpose. Every live row
 above is about what the CLI does with bytes *on their way in*, and none of them reads a cell: rows
-2, 3 and 4 compare a piped run against a file run of the same bytes, and rows 1, 5, 6 and 7 need
-only a run that reaches a verdict. Copying keeps the fixture's Excel verdict a fact already
+2, 3 and 4 compare a piped run against a file run of the same bytes, rows 1, 5, 6 and 7 need only a
+run that reaches a verdict, row 9 reads no bytes at all, and rows 13 and 14 need a container these
+bytes are deliberately not — they borrow one rather than copying it, for the reason their own
+section gives. Copying keeps the fixture's Excel verdict a fact already
 established against these exact bytes (`spec/excel-verdicts.json`) instead of a second probe run,
 which is the treatment `PNG/cli-pages` and `PARSE/cli-diagnose` already have.
 
@@ -133,10 +152,10 @@ cover.
 
 ## Assertions
 
-`tests/Rendlio.Cli.Tests/CliStdinStdoutFixtureTests.cs` carries rows 1–8 and the pending-row probe.
-The rows that are about what the operating system saw — bytes on a stream, a process exit code, a
-real pipe into a real `Console.OpenStandardInput` — spawn the built binary; the rows that are about
-a report object run in process.
+`tests/Rendlio.Cli.Tests/CliStdinStdoutFixtureTests.cs` carries rows 1–8, 13, 14 and the
+pending-row probe. The rows that are about what the operating system saw — bytes on a stream, a
+process exit code, a real pipe into a real `Console.OpenStandardInput` — spawn the built binary; the
+rows that are about a report object run in process.
 
 Row 9 is `tests/Rendlio.Cli.Tests/StreamDisciplineTests.cs`, which already owned the sweep for
 `src/Rendlio.Cli` and was widened to every project under `src/` with this fixture: FS-10 §1's rule
