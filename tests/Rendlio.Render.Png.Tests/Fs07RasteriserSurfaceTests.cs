@@ -185,19 +185,21 @@ public sealed class Fs07RasteriserSurfaceTests
     }
 
     [Fact]
-    public void The_rasteriser_opens_no_file_and_encodes_nothing()
+    public void The_front_opens_no_file_and_leaves_the_single_write_site_to_FS12_10()
     {
         // FS-07 §10: "the rasteriser likewise yields encoded bytes per page … No emitter opens a
         // FileStream", and FS-12 §10 makes PartialOutputScope the single write site so a multi-page
-        // PNG set is promoted all at once or not at all. This front therefore hands back a surface
-        // and stops: §10.3's encoder options are a separate child, and a rasteriser that had already
-        // chosen them would have pre-empted it.
+        // PNG set is promoted all at once or not at all. That is what these four tokens hold, and
+        // it is the whole of what this test still claims.
         //
-        // §10.4's naming pattern was pinned here the same way and is not any more: RE-674 landed it
-        // in this project as PngNamePattern, so `png-pattern` is a flag name its XML docs are right
-        // to spell, and what that token guarded — the rasteriser not pre-empting the naming child —
-        // is no longer a claim there is anything left to make. The four write-site tokens below are
-        // untouched and unmatched, and they are the half of this test FS-07 §10 actually states.
+        // Two tokens that used to sit beside them are gone, both for the same reason and by the
+        // same precedent. `png-pattern` went when RE-674 landed §10.4 here as PngNamePattern;
+        // `SKPngEncoderOptions` goes now that RE-680 has landed §10.3 here as PngEncoding. Each was
+        // guarding against this front pre-empting a child that had not been written yet, and once
+        // the child lands IN this project the token stops being a guard and becomes a bar on the
+        // very file that satisfies the section. The write-site tokens are different in kind: no
+        // child of FS-07 §10 will ever make a FileStream here correct, because FS-12 §10 owns that
+        // seam permanently.
         string[] sources = Directory
             .EnumerateFiles(
                 SpecFixtures.RepositoryPath("src/Rendlio.Render.Png"),
@@ -219,7 +221,6 @@ public sealed class Fs07RasteriserSurfaceTests
                 "File.Write",
                 "File.Create",
                 "File.Open",
-                "SKPngEncoderOptions",
             })
             {
                 Assert.DoesNotContain(forbidden, text, StringComparison.Ordinal);

@@ -1,0 +1,231 @@
+{
+  "irVersion": "1.0",
+  "meta": {
+    "engineVersion": "0.0.0",
+    "sourceSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "deterministic": true,
+    "title": null
+  },
+  "fonts": [],
+  "images": [],
+  "pages": [
+    {
+      "widthPt": 216,
+      "heightPt": 144,
+      "ops": [
+        {
+          "op": "fillRect",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "w": 216,
+            "h": 144
+          },
+          "rgba": "#ffffffff"
+        },
+        {
+          "op": "fillRect",
+          "rect": {
+            "x": 12,
+            "y": 12,
+            "w": 18,
+            "h": 120
+          },
+          "rgba": "#4472c4ff"
+        },
+        {
+          "op": "fillRect",
+          "rect": {
+            "x": 36,
+            "y": 12,
+            "w": 10,
+            "h": 120
+          },
+          "rgba": "#ed7d31ff"
+        },
+        {
+          "op": "fillRect",
+          "rect": {
+            "x": 54,
+            "y": 12,
+            "w": 26,
+            "h": 120
+          },
+          "rgba": "#a5a5a5ff"
+        },
+        {
+          "op": "fillRect",
+          "rect": {
+            "x": 88,
+            "y": 12,
+            "w": 6,
+            "h": 120
+          },
+          "rgba": "#ffc000ff"
+        },
+        {
+          "op": "fillRect",
+          "rect": {
+            "x": 102,
+            "y": 12,
+            "w": 22,
+            "h": 120
+          },
+          "rgba": "#5b9bd5ff"
+        },
+        {
+          "op": "fillRect",
+          "rect": {
+            "x": 132,
+            "y": 12,
+            "w": 14,
+            "h": 120
+          },
+          "rgba": "#70ad47ff"
+        },
+        {
+          "op": "fillRect",
+          "rect": {
+            "x": 12,
+            "y": 36,
+            "w": 192,
+            "h": 8
+          },
+          "rgba": "#000000ff"
+        },
+        {
+          "op": "fillRect",
+          "rect": {
+            "x": 12,
+            "y": 60,
+            "w": 192,
+            "h": 16
+          },
+          "rgba": "#ffffffff"
+        },
+        {
+          "op": "fillRect",
+          "rect": {
+            "x": 12,
+            "y": 92,
+            "w": 192,
+            "h": 4
+          },
+          "rgba": "#c00000ff"
+        }
+      ]
+    },
+    {
+      "widthPt": 144,
+      "heightPt": 96,
+      "ops": [
+        {
+          "op": "fillRect",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "w": 144,
+            "h": 96
+          },
+          "rgba": "#ffffffff"
+        },
+        {
+          "op": "line",
+          "x1": 6,
+          "y1": 6,
+          "x2": 138,
+          "y2": 90,
+          "rgba": "#000000ff",
+          "widthPt": 1
+        },
+        {
+          "op": "line",
+          "x1": 6,
+          "y1": 90,
+          "x2": 138,
+          "y2": 6,
+          "rgba": "#c00000ff",
+          "widthPt": 2.5
+        },
+        {
+          "op": "fillPath",
+          "path": [
+            {
+              "cmd": "M",
+              "args": [
+                24,
+                72
+              ]
+            },
+            {
+              "cmd": "L",
+              "args": [
+                72,
+                18
+              ]
+            },
+            {
+              "cmd": "L",
+              "args": [
+                120,
+                72
+              ]
+            },
+            {
+              "cmd": "Z",
+              "args": []
+            }
+          ],
+          "rgba": "#4472c4ff",
+          "fillRule": "nonzero"
+        },
+        {
+          "op": "save"
+        },
+        {
+          "op": "clipRect",
+          "rect": {
+            "x": 12,
+            "y": 12,
+            "w": 120,
+            "h": 72
+          }
+        },
+        {
+          "op": "strokePath",
+          "path": [
+            {
+              "cmd": "M",
+              "args": [
+                12,
+                84
+              ]
+            },
+            {
+              "cmd": "C",
+              "args": [
+                48,
+                12,
+                96,
+                96,
+                132,
+                24
+              ]
+            }
+          ],
+          "rgba": "#70ad47ff",
+          "widthPt": 1.5,
+          "dash": [
+            4,
+            2
+          ],
+          "cap": "round",
+          "join": "bevel"
+        },
+        {
+          "op": "restore"
+        }
+      ]
+    }
+  ]
+}

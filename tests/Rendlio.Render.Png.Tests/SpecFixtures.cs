@@ -37,6 +37,15 @@ internal static class SpecFixtures
     /// <summary>Its input: the multi-page display list the naming rule is asserted over.</summary>
     internal const string PatternNamingInput = PatternNaming + "/input.ir.json";
 
+    /// <summary>The fixture FS-07 §10.3's row names, as the registry lists it.</summary>
+    internal const string DeterministicEncode = "PNG/deterministic-encode";
+
+    /// <summary>Its input: the two pages §10.3's encode is pinned over.</summary>
+    internal const string DeterministicEncodeInput = DeterministicEncode + "/input.ir.json";
+
+    /// <summary>Its README, which is where OPEN-2's provisional answer is recorded.</summary>
+    internal const string DeterministicEncodeReadme = DeterministicEncode + "/README.md";
+
     private static readonly string RepositoryRoot = LocateRepositoryRoot();
 
     private static readonly string FixturesRoot = Path.Combine(RepositoryRoot, "spec", "fixtures");
@@ -73,6 +82,10 @@ internal static class SpecFixtures
     /// <summary>The <c>PNG/pattern-naming</c> document, read through the canonical reader.</summary>
     /// <returns>The parsed document.</returns>
     internal static DocumentIr PatternNamingDocument() => IrJson.ReadUtf8(ReadAllBytes(PatternNamingInput));
+
+    /// <summary>The <c>PNG/deterministic-encode</c> document, read through the canonical reader.</summary>
+    /// <returns>The parsed document.</returns>
+    internal static DocumentIr DeterministicEncodeDocument() => IrJson.ReadUtf8(ReadAllBytes(DeterministicEncodeInput));
 
     private static string LocateRepositoryRoot()
     {

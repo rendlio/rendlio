@@ -1,0 +1,433 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using Rendlio.Ir;
+using SkiaSharp;
+
+namespace Rendlio.Render.Png.Tests;
+
+/// <summary>
+/// FS-07 §10.3, over <c>spec/fixtures/PNG/deterministic-encode</c>: the encoder settings, the chunks
+/// the clause forbids, and the bytes both platforms assert against.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>§10.3 makes a claim it does not itself verify</b> — "byte-stability is guaranteed by the
+/// pinned SkiaSharp version and verified by the CI double-run and cross-OS comparisons of §8" — so
+/// this suite verifies it rather than restating it, in the two forms §8 names. The double-run is
+/// <see cref="Two_encodes_of_one_page_are_byte_identical"/>: rasterise and encode the same committed
+/// page twice, compare. The cross-OS comparison is <see cref="Pinned"/>: one table of lengths and
+/// digests, which the Windows run and the Ubuntu run each assert against — never against each other.
+/// <c>spec/fixtures/TXT/subset-determinism</c>'s README states why that asymmetry is the whole
+/// point, and the PDF front's <c>Fs07FlateDeterminismTests</c> is the same instrument on the other
+/// back-end.
+/// </para>
+/// <para>
+/// <b>These digests are not an oracle.</b> Nothing outside this repository knows what a SkiaSharp
+/// 3.119.0 encode of this display list should hash to. They are change detectors, and what they
+/// detect is the thing §10.3 exists to forbid: bytes moving without a commit. What makes them
+/// <i>right</i> rather than merely stable is everything else here — the chunk walk says the
+/// container is well formed and carries nothing §10.3 excludes, and
+/// <see cref="Fs07GeometryTests"/> and <see cref="Fs07OpMappingTests"/> say the pixels underneath
+/// are the ones §10.1 and §11 describe.
+/// </para>
+/// <para>
+/// <b>The fixture's first page is deliberately un-antialiasable and its second deliberately is
+/// not.</b> At <see cref="FixtureDpi"/> the canvas scale is exactly <c>2f</c>, so page 1's
+/// whole-point rectangles land on exact pixel boundaries and no rasteriser has a second way to draw
+/// them: a cross-OS difference there is the encoder's, which is what §10.3 is about. Page 2 is
+/// diagonals, a cubic and a dash, every edge of it antialiased, so it carries the risk page 1
+/// excludes — and pinning both is what tells the two apart if one ever moves.
+/// </para>
+/// <para>
+/// <b>OPEN-2 is open and this suite does not close it.</b> FS-07's row says the colour-signalling
+/// question is settled by rendering both variants in four viewers, not by reading back what the
+/// encoder emits — so <see cref="The_colour_is_signalled_by_an_sRGB_chunk_which_does_not_close_OPEN2"/>
+/// records the variant in force as a fallback, and says so in its own failure message.
+/// </para>
+/// </remarks>
+public sealed class Fs07PngEncodingTests
+{
+    /// <summary>
+    /// The resolution the pinned bytes are taken at.
+    /// </summary>
+    /// <remarks>
+    /// 144 rather than §10.1's default of 150 for one reason: <c>144f / 72f</c> is exactly <c>2f</c>
+    /// in binary32, so the fixture's whole-point geometry scales to whole pixels with no rounding at
+    /// all. 150 would put every edge a hair off an integer, which is a rasteriser question this
+    /// child does not own.
+    /// </remarks>
+    private const int FixtureDpi = 144;
+
+    /// <summary>
+    /// Encoded length and SHA-256 per fixture page. <b>One table, both platforms.</b>
+    /// </summary>
+    private static readonly (int Length, string Digest)[] Pinned =
+    [
+        (1554, "33f95833ecca357c4be39e0e04caedb1a493c1922416079b855bea11c394ebfb"),
+        (7193, "13ba638a6f75d5689bb10025ff1d5804b1bac71350b84391f440c5a0eee435ac"),
+    ];
+
+    /// <summary>The chunk sequence §10.3 admits, with the <c>IDAT</c> run collapsed to one entry.</summary>
+    private static readonly string[] ExpectedChunkShape = ["IHDR", "sRGB", "sBIT", "IDAT", "IEND"];
+
+    /// <summary>Every PNG chunk that carries text or a timestamp — the three §10.3 names, and the
+    /// two spellings of a text chunk it does not, which are the ones a byte search would miss.</summary>
+    private static readonly string[] ForbiddenChunks = ["tEXt", "zTXt", "iTXt", "tIME"];
+
+    /// <summary>One index per committed page.</summary>
+    public static TheoryData<int> Pages
+    {
+        get
+        {
+            TheoryData<int> data = [];
+            for (int index = 0; index < SpecFixtures.DeterministicEncodeDocument().Pages.Count; index++)
+            {
+                data.Add(index);
+            }
+
+            return data;
+        }
+    }
+
+    [Fact]
+    public void The_fixture_carries_the_two_pages_the_pins_are_indexed_by()
+    {
+        // The self-check every theory below leans on: a fixture edited down to one page would leave
+        // Pages yielding one row and the second pin asserted by nothing at all, and the suite would
+        // report a clean pass over half its subject.
+        IReadOnlyList<IrPage> pages = SpecFixtures.DeterministicEncodeDocument().Pages;
+
+        Assert.Equal(Pinned.Length, pages.Count);
+    }
+
+    [Fact]
+    public void The_encoder_options_are_the_two_settings_FS07_1003_pins()
+    {
+        // §10.3, first clause, word for word: "zlib level 6, all standard filters enabled".
+        Assert.Equal(6, PngEncoding.ZlibLevel);
+        Assert.Equal(SKPngEncoderFilterFlags.AllFilters, PngEncoding.Filters);
+
+        SKPngEncoderOptions options = PngEncoding.Options;
+        Assert.Equal(PngEncoding.ZlibLevel, options.ZLibLevel);
+        Assert.Equal(PngEncoding.Filters, options.FilterFlags);
+    }
+
+    [Fact]
+    public void SkiaSharps_own_default_currently_equals_the_pin_which_is_why_the_pin_is_written()
+    {
+        // Not a requirement — a requirement would be §10.3's, and §10.3 says nothing about
+        // SkiaSharp's defaults. This is the measurement that makes PngEncoding's constants worth
+        // having: today they are invisible in the output, so nothing about the bytes would notice
+        // if they were deleted, and the only thing that can notice is an assertion on the constants
+        // themselves. When this reddens, §10.3 is still satisfied and the pin has simply started to
+        // bite; the fix is to update this test and PngEncoding's remarks, not the constants.
+        SKPngEncoderOptions skiaDefault = SKPngEncoderOptions.Default;
+
+        Assert.True(
+            skiaDefault.ZLibLevel == PngEncoding.ZlibLevel
+                && skiaDefault.FilterFlags == PngEncoding.Filters,
+            $"SkiaSharp's default is now ({skiaDefault.FilterFlags}, {skiaDefault.ZLibLevel.ToString(CultureInfo.InvariantCulture)}) "
+            + $"and no longer equals FS-07 §10.3's ({PngEncoding.Filters}, {PngEncoding.ZlibLevel.ToString(CultureInfo.InvariantCulture)}). "
+            + "That is not a defect: it is the day the pin started doing work. Update this test and "
+            + "the remarks on PngEncoding that cite the old equality.");
+    }
+
+    [Theory]
+    [MemberData(nameof(Pages))]
+    public void Two_encodes_of_one_page_are_byte_identical(int pageIndex)
+    {
+        // §8's double-run, in the form one test process can take it: two independent passes through
+        // rasterise-and-encode over the same committed page. It is the weaker half of the claim —
+        // the cross-process and cross-OS half is the pinned table, which two runs of one process
+        // cannot reach — and it is the half that catches a surface, a paint or an encoder option
+        // that carried state from the previous page.
+        byte[] first = EncodePage(pageIndex);
+        byte[] second = EncodePage(pageIndex);
+
+        Assert.Equal(first.Length, second.Length);
+        Assert.True(
+            first.AsSpan().SequenceEqual(second),
+            $"page {(pageIndex + 1).ToString(CultureInfo.InvariantCulture)} encoded to different bytes twice in one process, "
+            + $"first differing at byte {FirstDifference(first, second).ToString(CultureInfo.InvariantCulture)}.");
+    }
+
+    [Fact]
+    public void Every_page_encodes_to_the_bytes_both_platforms_assert_against()
+    {
+        List<string> moved = [];
+        for (int index = 0; index < Pinned.Length; index++)
+        {
+            byte[] encoded = EncodePage(index);
+            string digest = Sha256(encoded);
+            if (encoded.Length != Pinned[index].Length
+                || !string.Equals(digest, Pinned[index].Digest, StringComparison.Ordinal))
+            {
+                moved.Add($"({encoded.Length.ToString(CultureInfo.InvariantCulture)}, \"{digest}\"),");
+            }
+        }
+
+        Assert.True(
+            moved.Count == 0,
+            "FS-07 §10.3's pinned encode moved. A deliberate change — the fixture, the encoder "
+            + "options, or a SkiaSharp bump — replaces the whole Pinned table below, and the Linux "
+            + "leg (tools/linux-gate/linux-gate.ps1 engine) re-runs before it is believed. A move "
+            + "that is red on ONE platform only is not a stale pin: it is a finding against §10.3's "
+            + "byte-stability claim, and it is reported with both hashes rather than tolerated.\n"
+            + string.Join("\n", moved));
+    }
+
+    [Theory]
+    [MemberData(nameof(Pages))]
+    public void The_encoded_page_carries_no_text_and_no_timestamp_chunk(int pageIndex)
+    {
+        // §10.3's third clause. A tIME chunk is a clock read and a tEXt chunk is where a producer
+        // string lands, so both are FS-00 §3 R4 questions and not cosmetic ones — and zTXt and iTXt
+        // are text chunks too, deliberately included because a compressed one is exactly what a
+        // search for the four letters "tEXt" in the file would fail to find.
+        IReadOnlyList<string> types = PngChunks.TypesOf(EncodePage(pageIndex));
+
+        foreach (string forbidden in ForbiddenChunks)
+        {
+            Assert.False(
+                types.Contains(forbidden, StringComparer.Ordinal),
+                $"page {(pageIndex + 1).ToString(CultureInfo.InvariantCulture)} carries a '{forbidden}' chunk, which FS-07 §10.3 excludes. "
+                + $"Chunks: {string.Join(", ", types)}.");
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Pages))]
+    public void The_encoded_page_carries_exactly_the_chunks_this_encode_is_known_to_write(int pageIndex)
+    {
+        // Stronger than the forbidden list above and for a different reason: that one holds §10.3's
+        // own words, this one notices anything NEW. A SkiaSharp version that started writing a gAMA,
+        // a cHRM, a pHYs or an iCCP would pass every named check and change what consumers do with
+        // the file, so the whole sequence is the assertion. The IDAT run is collapsed because its
+        // length is libpng's buffering and not a property of this front.
+        IReadOnlyList<string> types = PngChunks.TypesOf(EncodePage(pageIndex));
+
+        Assert.Equal(ExpectedChunkShape, CollapseIdat(types));
+    }
+
+    [Fact]
+    public void The_colour_is_signalled_by_an_sRGB_chunk_which_does_not_close_OPEN2()
+    {
+        // FS-07 OPEN-2 asks sRGB chunk vs embedded iCCP profile, and §10.3 pins neither — so an
+        // encoder ships one by omission, and this is the one it ships. The row's own Discovery
+        // column is what closes it: encode both, render in Chrome, Firefox, Windows Photos and
+        // macOS Preview, pick the variant with consistent colour and the smaller size. None of that
+        // happens here, and reading back what the encoder emitted is explicitly NOT the evidence
+        // that closes the row.
+        foreach (int pageIndex in Enumerable.Range(0, Pinned.Length))
+        {
+            IReadOnlyList<PngChunk> chunks = PngChunks.Read(EncodePage(pageIndex));
+
+            Assert.DoesNotContain(chunks, chunk => string.Equals(chunk.Type, "iCCP", StringComparison.Ordinal));
+
+            PngChunk srgb = Assert.Single(chunks, chunk => string.Equals(chunk.Type, "sRGB", StringComparison.Ordinal));
+
+            // The payload is one byte: PNG's rendering intent, of which 0 is perceptual.
+            byte intent = Assert.Single(srgb.Data);
+            Assert.Equal(0, intent);
+        }
+    }
+
+    [Fact]
+    public void The_fixtures_readme_records_that_variant_as_provisional_and_names_the_row()
+    {
+        // The other half of leaving OPEN-2 open: a fallback that is only in the code is a decision
+        // nobody can find. spec/fixtures/PNG/deterministic-encode/README.md is where a reader of
+        // the fixture meets it, so the words have to be there and this is what keeps them there.
+        string readme = SpecFixtures.ReadText(SpecFixtures.DeterministicEncodeReadme);
+
+        Assert.Contains("OPEN-2", readme, StringComparison.Ordinal);
+        Assert.Contains("provisional", readme, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("`sRGB`", readme, StringComparison.Ordinal);
+        Assert.Contains("`iCCP`", readme, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(5)]
+    [InlineData(7)]
+    [InlineData(9)]
+    public void The_zlib_level_is_load_bearing_on_this_fixture(int level)
+    {
+        // Without this, "zlib level 6" is a constant nothing can distinguish from any other. The
+        // page is the rectilinear one, whose content is chosen partly so the levels separate on it.
+        byte[] pinned = EncodePage(0);
+        byte[] other = EncodeWith(0, new SKPngEncoderOptions(PngEncoding.Filters, level));
+
+        Assert.False(
+            pinned.AsSpan().SequenceEqual(other),
+            $"zlib level {level.ToString(CultureInfo.InvariantCulture)} produces the same bytes as FS-07 §10.3's level "
+            + $"{PngEncoding.ZlibLevel.ToString(CultureInfo.InvariantCulture)} on this fixture, so the pin is unfalsifiable here. "
+            + "Give the fixture content the levels separate on rather than deleting the case.");
+    }
+
+    [Theory]
+    [InlineData(SKPngEncoderFilterFlags.None)]
+    [InlineData(SKPngEncoderFilterFlags.Sub)]
+    [InlineData(SKPngEncoderFilterFlags.Up)]
+    [InlineData(SKPngEncoderFilterFlags.Avg)]
+    [InlineData(SKPngEncoderFilterFlags.Paeth)]
+    public void The_filter_set_is_load_bearing_on_this_fixture(SKPngEncoderFilterFlags narrowed)
+    {
+        // "All standard filters enabled" is a choice only if narrowing it changes the file. Each of
+        // the five admits exactly one filter type where §10.3 admits all five.
+        byte[] pinned = EncodePage(0);
+        byte[] other = EncodeWith(0, new SKPngEncoderOptions(narrowed, PngEncoding.ZlibLevel));
+
+        Assert.False(
+            pinned.AsSpan().SequenceEqual(other),
+            $"a filter set narrowed to {narrowed} produces the same bytes as FS-07 §10.3's {PngEncoding.Filters} "
+            + "on this fixture, so the pin is unfalsifiable here.");
+    }
+
+    [Fact]
+    public void The_empty_filter_flag_set_is_not_a_narrowing_and_is_not_the_mutation_to_use()
+    {
+        // A trap worth a test rather than a comment. SKPngEncoderFilterFlags.NoFilters is 0 — the
+        // empty set, not "filter type None" — and it encodes byte-identically to AllFilters, so a
+        // load-bearing test written against it would pass no matter what PngEncoding.Filters said.
+        // SKPngEncoderFilterFlags.None, the flag for filter type 0, is the real narrowing and is
+        // the one the theory above uses. If this ever reddens, NoFilters has become a real
+        // narrowing and belongs in that theory instead.
+        byte[] pinned = EncodePage(0);
+        byte[] empty = EncodeWith(0, new SKPngEncoderOptions(SKPngEncoderFilterFlags.NoFilters, PngEncoding.ZlibLevel));
+
+        Assert.True(pinned.AsSpan().SequenceEqual(empty));
+    }
+
+    [Theory]
+    [MemberData(nameof(Pages))]
+    public void The_header_the_walk_reads_is_the_geometry_1001_computes(int pageIndex)
+    {
+        // What keeps the chunk walk from being a parser certifying its own output: IHDR's declared
+        // dimensions are checked against PngGeometry's formula, which is derived from the committed
+        // page and not from the file. A mis-stepped walk cannot agree with both.
+        IrPage page = SpecFixtures.DeterministicEncodeDocument().Pages[pageIndex];
+        IReadOnlyList<PngChunk> chunks = PngChunks.Read(EncodePage(pageIndex));
+
+        PngChunk header = chunks[0];
+        Assert.Equal("IHDR", header.Type);
+        Assert.Equal(13, header.Data.Length);
+        Assert.Equal(PngGeometry.PixelWidthOf(page, FixtureDpi), ReadBigEndian(header.Data, 0));
+        Assert.Equal(PngGeometry.PixelHeightOf(page, FixtureDpi), ReadBigEndian(header.Data, 4));
+        Assert.Equal(8, header.Data[8]);      // bit depth: FS-07 §10.2's 8-bit channels
+        Assert.Equal(6, header.Data[9]);      // colour type 6: truecolour with alpha, §10.2's RGBA
+        Assert.Equal(0, header.Data[10]);     // compression method 0, the only one PNG defines
+        Assert.Equal(0, header.Data[12]);     // not interlaced
+        Assert.Equal("IEND", chunks[^1].Type);
+    }
+
+    [Fact]
+    public void A_reader_that_walks_past_a_chunk_boundary_refuses_the_file()
+    {
+        // The falsification of the instrument. Flip one byte inside IDAT's payload: every length in
+        // the file still leads where it did, so the walk still finds five chunks and would happily
+        // report that none of them is a tEXt — except that the CRC it recomputes no longer holds.
+        byte[] encoded = EncodePage(0);
+        int idatPayload = OffsetOfFirstIdatPayload(encoded);
+        encoded[idatPayload] ^= 0xFF;
+
+        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => PngChunks.Read(encoded));
+
+        Assert.Contains("CRC-32", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Encode_refuses_a_null_surface()
+    {
+        Assert.Throws<ArgumentNullException>(() => PngEncoding.Encode(null!));
+    }
+
+    /// <summary>Rasterises one committed page at <see cref="FixtureDpi"/> and encodes it per §10.3.</summary>
+    /// <param name="pageIndex">The 0-based page index.</param>
+    /// <returns>The encoded PNG.</returns>
+    private static byte[] EncodePage(int pageIndex)
+    {
+        using SKSurface surface = PngRasteriser.RasterisePage(
+            SpecFixtures.DeterministicEncodeDocument().Pages[pageIndex],
+            FixtureDpi);
+
+        return PngEncoding.Encode(surface);
+    }
+
+    /// <summary>The same page through options that are deliberately not §10.3's.</summary>
+    /// <param name="pageIndex">The 0-based page index.</param>
+    /// <param name="options">The options to encode with.</param>
+    /// <returns>The encoded PNG.</returns>
+    private static byte[] EncodeWith(int pageIndex, SKPngEncoderOptions options)
+    {
+        using SKSurface surface = PngRasteriser.RasterisePage(
+            SpecFixtures.DeterministicEncodeDocument().Pages[pageIndex],
+            FixtureDpi);
+        using SKPixmap pixels = surface.PeekPixels()
+            ?? throw new InvalidOperationException("The surface's pixels cannot be read directly.");
+        using SKData encoded = pixels.Encode(options)
+            ?? throw new InvalidOperationException($"Skia refused an encode at ({options.FilterFlags}, {options.ZLibLevel.ToString(CultureInfo.InvariantCulture)}).");
+
+        return encoded.ToArray();
+    }
+
+    /// <summary>The chunk types with any run of <c>IDAT</c> reduced to a single entry.</summary>
+    /// <param name="types">The chunk types in file order.</param>
+    /// <returns>The collapsed sequence.</returns>
+    private static string[] CollapseIdat(IReadOnlyList<string> types)
+    {
+        List<string> collapsed = [];
+        foreach (string type in types)
+        {
+            if (collapsed.Count > 0
+                && string.Equals(type, "IDAT", StringComparison.Ordinal)
+                && string.Equals(collapsed[^1], "IDAT", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            collapsed.Add(type);
+        }
+
+        return [.. collapsed];
+    }
+
+    /// <summary>The file offset of the first <c>IDAT</c> chunk's payload.</summary>
+    /// <param name="png">The encoded bytes.</param>
+    /// <returns>The offset of the payload's first byte.</returns>
+    private static int OffsetOfFirstIdatPayload(byte[] png)
+    {
+        int at = PngChunks.Signature.Length;
+        while (at < png.Length)
+        {
+            int length = ReadBigEndian(png, at);
+            if (string.Equals(System.Text.Encoding.ASCII.GetString(png, at + 4, 4), "IDAT", StringComparison.Ordinal))
+            {
+                return at + 8;
+            }
+
+            at += 12 + length;
+        }
+
+        throw new InvalidOperationException("The encoded page carries no IDAT chunk.");
+    }
+
+    private static int ReadBigEndian(byte[] bytes, int offset) =>
+        System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(offset, 4));
+
+    private static string Sha256(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
+
+    private static int FirstDifference(byte[] left, byte[] right)
+    {
+        int shared = Math.Min(left.Length, right.Length);
+        for (int index = 0; index < shared; index++)
+        {
+            if (left[index] != right[index])
+            {
+                return index;
+            }
+        }
+
+        return left.Length == right.Length ? -1 : shared;
+    }
+}
