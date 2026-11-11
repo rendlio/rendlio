@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -76,6 +77,15 @@ public sealed class CliStdinStdoutFixtureTests
 
     /// <summary>The last character of ASCII (<c>docs/DEVELOPMENT.md</c> §6 row 5).</summary>
     private const byte LastAscii = 0x7F;
+
+    /// <summary>How long <see cref="WaitFor"/> sleeps between polls, in milliseconds.</summary>
+    /// <remarks>
+    /// Short enough that the killed-process row costs milliseconds when it passes, and the
+    /// deadline it polls to is <see cref="CliBinary.PatienceMilliseconds"/> — the same one every
+    /// spawned row in this assembly already waits on — so a genuine leftover fails rather than
+    /// hanging the assembly.
+    /// </remarks>
+    private const int PollMilliseconds = 15;
 
     [Fact]
     public void The_input_is_the_byte_for_byte_copy_its_ledger_row_says_it_is()
@@ -334,6 +344,96 @@ public sealed class CliStdinStdoutFixtureTests
         _ = Invoke(host, "-", "-o", "-");
 
         staging.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void The_staging_file_is_gone_when_the_process_is_killed_where_it_stands_on_Windows()
+    {
+        // Row 6's other path, and the only one that can tell this build's deletion mechanism apart
+        // from the obvious alternative. <see cref="StdinStaging.Capture"/> gives
+        // <see cref="FileOptions.DeleteOnClose"/> a reason no other mechanism has, and states it as
+        // a Windows fact: "on Windows it is a kernel flag on the handle, so the file goes even when
+        // the process is terminated where it stands — which is exactly what FS-12 §8 item 4's
+        // watchdog does to a pipeline that will not unwind, and the one path a `finally` cannot
+        // cover." Row 6 covers every run that *ends*, on both of its paths; a `File.Delete` in a
+        // finally would pass row 6 on both of them and leave the file here, so until this row the
+        // sentence above was the only thing asserting the choice.
+        //
+        // xunit v2 has no runtime skip, so the guard is a return and the name carries the platform
+        // — DiagnoseCommandTests' convention for the rows this repo's two platforms disagree about
+        // (docs/DEVELOPMENT.md §6 row 4). The scoping is the code's own: on Unix there is no such
+        // flag to set and .NET unlinks in Dispose, so a killed process there does leave the file.
+        // Asserting it cross-platform would pin a promise this build does not make.
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var staging = new Staging();
+
+        // CliHost.DefaultStdinStagingPath() reads Path.GetTempPath(), which on Windows is TMP then
+        // TEMP. Pointing both at this test's own directory is what makes the assertion below "the
+        // directory is empty" rather than "the one name I predicted is gone", and it keeps a
+        // killed run's leftover out of the temp directory every other spawned row stages into.
+        ProcessStartInfo startInfo = CliBinary.StartInfo(
+            [
+                "sheets",
+                CliGrammar.Convert,
+                CliGrammar.StreamToken,
+                CliGrammar.ShortOutputOption,
+                CliGrammar.StreamToken,
+            ],
+            new Dictionary<string, string?>(StringComparer.Ordinal)
+            {
+                ["TMP"] = staging.Directory,
+                ["TEMP"] = staging.Directory,
+            });
+
+        Process child = Process.Start(startInfo)
+            ?? throw new InvalidOperationException($"'{startInfo.FileName}' did not start.");
+
+        try
+        {
+            // Half the fixture, and the pipe deliberately left open. Capture creates the staging
+            // file before it reads a byte and then reads to end of file, so a child given some
+            // bytes and no close is inside Buffer() holding the handle — the state the watchdog
+            // finds a pipeline in, reached without depending on how fast the child got there.
+            child.StandardInput.BaseStream.Write(Bytes.AsSpan(0, Bytes.Length / 2));
+            child.StandardInput.BaseStream.Flush();
+
+            WaitFor(() => StagedEntries(staging).Length > 0).ShouldBeTrue(
+                "the child never created a staging file, so this row would assert the deletion of "
+                + "something that was never there. Under -o - the run stages before it reads "
+                + "(FS-10 §2), so this is a wiring failure rather than a race.");
+
+            // Terminated where it stands: no unwinding, no finally, no Dispose.
+            child.Kill(entireProcessTree: true);
+
+            child.WaitForExit(CliBinary.PatienceMilliseconds).ShouldBeTrue(
+                "the killed child did not exit within "
+                + CliBinary.PatienceMilliseconds.ToString(CultureInfo.InvariantCulture)
+                + " ms, so nothing below is a statement about a closed handle.");
+
+            // The kernel closes the handle as it tears the process down, and the flag on it is what
+            // deletes the file. Polled rather than read once: the teardown is the operating
+            // system's and WaitForExit does not promise it has finished.
+            WaitFor(() => StagedEntries(staging).Length == 0).ShouldBeTrue(
+                "FS-12 §10.3's promise has to hold for a run that never unwinds, which is the one "
+                + "FS-12 §8 item 4's watchdog produces. Left behind: "
+                + string.Join(", ", StagedEntries(staging)));
+
+            staging.ShouldBeEmpty();
+        }
+        finally
+        {
+            if (!child.HasExited)
+            {
+                child.Kill(entireProcessTree: true);
+                child.WaitForExit(CliBinary.PatienceMilliseconds);
+            }
+
+            child.Dispose();
+        }
     }
 
     [Fact]
@@ -731,6 +831,40 @@ public sealed class CliStdinStdoutFixtureTests
 
     private static string Text(StringWriter diagnostics) =>
         diagnostics.ToString().Replace("\r\n", "\n", StringComparison.Ordinal);
+
+    /// <summary>What is sitting in a staging directory right now, by file name.</summary>
+    /// <param name="staging">The directory.</param>
+    /// <returns>The entry names, for an assertion message that says what was left behind.</returns>
+    private static string[] StagedEntries(Staging staging) =>
+        [.. System.IO.Directory.EnumerateFileSystemEntries(staging.Directory).Select(Path.GetFileName)!];
+
+    /// <summary>
+    /// Polls a condition to <see cref="CliBinary.PatienceMilliseconds"/>.
+    /// </summary>
+    /// <param name="condition">What to wait for.</param>
+    /// <returns>Whether it came true.</returns>
+    /// <remarks>
+    /// Only the killed-process row needs this, and it needs it twice, because both of the facts it
+    /// asserts are the operating system's rather than this process's: a child creating a file, and
+    /// a kernel closing the handles of a process it has torn down. Everything else in this class
+    /// reads a value a call already returned.
+    /// </remarks>
+    private static bool WaitFor(Func<bool> condition)
+    {
+        var elapsed = Stopwatch.StartNew();
+
+        while (elapsed.ElapsedMilliseconds < CliBinary.PatienceMilliseconds)
+        {
+            if (condition())
+            {
+                return true;
+            }
+
+            Thread.Sleep(PollMilliseconds);
+        }
+
+        return condition();
+    }
 
     /// <summary>
     /// A staging directory of this test's own, and the hosts that pipe into it.
