@@ -340,6 +340,56 @@ public sealed class CfPaintedBoundsTests
     }
 
     [Fact]
+    public void A_budget_spent_by_a_later_rule_ends_the_walk_of_the_rule_above_it()
+    {
+        // `Spent`'s second arm, which the two tests above cannot reach. Both of them stop on
+        // `at >= SkipFrom`: the domain cap refuses a rule *before* it charges an evaluation, so
+        // SkipFrom lands on the tripping rule's own index and the outer loop reads it there. The
+        // evaluation budget is the one that comes apart, because it is spent inside
+        // CfEvaluator.Evaluate, which runs the whole priority order for a single cell -- so it can
+        // breach at a rule BELOW the one whose rectangle is being walked. SkipFrom then lands on
+        // that lower-priority index, `at >= SkipFrom` is false at the rule still being walked, and
+        // `Exhausted` is the only guard left that can end the sheet.
+        //
+        // Two rules over the same four cells, so every cell costs two evaluations against a budget
+        // of three: A1 charges the 1st and 2nd, A2 charges the 3rd and then the 4th, which breaches
+        // at index 1 while the outer loop is still at index 0.
+        Sheet sheet = Painted(
+            [
+                Rule(priority: 1, LayoutFixtures.CfFillDxf, "A1:A4"),
+                Rule(priority: 2, LayoutFixtures.CfFillDxf, "A1:A4"),
+            ],
+            Blank("A1"),
+            Blank("A4"));
+
+        ResourceLimits limits = ResourceLimits.Defaults with { MaxCfEvaluations = 3 };
+        var report = new ReportBuilder(CfWarnings.Messages);
+        CfEvaluator evaluator = Evaluator(sheet, report, limits);
+        var facets = new CfPaintedBounds(evaluator);
+
+        // A1 and A2 are painted by the higher-priority rule before the breach; A3 and A4 are never
+        // evaluated, so the answer is a prefix of the rule's range rather than the whole of it.
+        facets.PaintedBounds(sheet).ShouldBe(TestSheets.Range("A1", "A2"));
+
+        // The assertion that pins the arm: two cells walked, not three. With `|| caps.Exhausted`
+        // removed the row loop reads `0 >= 1` as false, walks A3, and only then stops -- because
+        // A3's own evaluation lowers SkipFrom to 0. Every other assertion in this test is green
+        // under that mutation, including the rectangle and the warning count, which is why the
+        // walk is what this one reads.
+        facets.CellsWalked.ShouldBe(2);
+
+        // And the configuration that leaves the arm as the only live guard: the budget is gone
+        // while the index the caps skip from is still below the rule being walked.
+        evaluator.Caps.Exhausted.ShouldBeTrue();
+        evaluator.Caps.SkipFrom.ShouldBe(1);
+
+        // FS-04 section 8's breach is still reported once for the sheet.
+        CfRun.Seal(report).Warnings
+            .Count(warning => string.Equals(warning.Code, CfWarnings.LimitExceeded, StringComparison.Ordinal))
+            .ShouldBe(1);
+    }
+
+    [Fact]
     public void A_colour_scale_stating_no_ramp_of_its_own_is_never_walked()
     {
         // Round 1's Medium finding. FS-04 §5.8 defines a scale's thresholds for 2 or 3 cfvos with a
