@@ -521,6 +521,23 @@ public sealed class PdfContentWriterTests
     }
 
     [Fact]
+    public void Line_refuses_a_present_but_empty_dash_array_on_the_same_rule()
+    {
+        // §4's Line row says "same paint state", and the row above asserts the refusal on
+        // `strokePath` alone — so `Line`'s own documented `EmptyDash` contract held by reading the
+        // shared helper and by nothing that runs. That the two rows agree on the paint they *write*
+        // is asserted by `Line_writes_the_two_shared_constants_rather_than_a_literal_pair`; this is
+        // the other half, and it is the half a re-implemented `Line` could drop while still passing
+        // that one.
+        var stream = new PdfContentWriter(10.0);
+
+        InvalidOperationException error = Assert.Throws<InvalidOperationException>(
+            () => stream.Line(1.0, 2.0, 3.0, 4.0, 0x000000FFu, 1.0, []));
+
+        Assert.Contains("EmptyDash", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_value_outside_one_of_the_three_enums_is_refused_rather_than_cast()
     {
         // The mapping is a switch and not a cast of the underlying value precisely so that this
