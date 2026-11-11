@@ -53,11 +53,31 @@ namespace Rendlio.Layout;
 /// is still live (<c>at &gt;= CfCaps.SkipFrom</c>), per row and per cell.</description></item>
 /// </list>
 /// <para>
-/// Between them the work this pass can do is bounded by documented, tunable caps and by nothing
-/// about the file — a whole-column <c>@sqref</c> included. <c>CellsWalked</c> is the quantity that
-/// bound is on, published because the evaluation counter is not a proxy for it; <c>RowsVisited</c>
-/// is its counterpart for the row loop, which the row-span prune below can carry to the end of a
-/// rectangle without ever entering the column loop.
+/// Between them every cell handed to the evaluator costs a unit of §8's budget, so
+/// <c>CellsWalked</c> is bounded by that budget. <b>That is a bound on the cells and not on the
+/// loops</b>, and the difference is the whole of this type's cost argument: a prune that skips a
+/// cell skips its charge too, so a loop that skips <em>one row or one column at a time</em> does
+/// work no cap meters. Measured, the row loop cost the same area restated in one <c>@sqref</c> the
+/// extent's row count in unmetered iterations apiece — up to 1 048 576 of them for one unit of the
+/// budget — while the rectangle, <c>CellsWalked</c> and <c>CfCaps.Evaluations</c> all stood still.
+/// So neither loop skips a step at a time: each leaves a covered run in <b>one</b> step, which is
+/// sound because <c>Covers</c>'s two tests are independent, and makes every iteration either a
+/// charged cell or one of at most one skip — per rectangle for the rows, per row for the columns:
+/// </para>
+/// <list type="bullet">
+/// <item><description><c>RowsVisited</c> is at most <c>CellsWalked</c> plus one per clipped area
+/// walked (every row that enters the column loop charges a cell there, and after a band is jumped
+/// the rectangle's last row is behind the walk for the rest of that area).</description></item>
+/// <item><description><c>ColumnsVisited</c> is at most twice <c>CellsWalked</c> (a covered run ends
+/// at the rectangle's right edge, and painting a cell can only move that edge to the column just
+/// walked).</description></item>
+/// </list>
+/// <para>
+/// The work is therefore a function of §8's documented, tunable budget and of how many areas the
+/// sheet's own <c>@sqref</c>s declare — and of <b>nothing about what those areas cover</b>. A whole
+/// column costs the extent, not the column; the same area restated ten thousand times costs ten
+/// thousand steps, not ten thousand times its extent. The three counters are published for exactly
+/// this claim, because §8's evaluation counter is a proxy for none of them.
 /// </para>
 /// <para>
 /// <b>Three prunes keep the common case far below that ceiling</b>, and each is exact rather than
@@ -65,8 +85,8 @@ namespace Rendlio.Layout;
 /// not walked at all (<c>CanPaint</c>) — which is what stops a whole-column <c>expression</c> rule,
 /// a <c>colorScale</c> outside §5.8's stop counts, or one whose dxf is font-only, from walking a
 /// million cells for an answer settled before the first of them. And a cell already inside the
-/// running rectangle cannot move a bounding box, so it is skipped — a row at a time where the whole
-/// span is inside.
+/// running rectangle cannot move a bounding box, so the run it lies in is skipped — as a band of
+/// rows where whole spans are inside, and as a run of columns where they are not.
 /// </para>
 /// <para>
 /// <b>The budget is shared with FS-04 §7's paint pass</b>, and that is §8's own word: the cap is
@@ -85,6 +105,7 @@ internal sealed class CfPaintedBounds : IConditionalFormatFacets
     private readonly Lazy<CellRange?> _painted;
     private long _cellsWalked;
     private long _rowsVisited;
+    private long _columnsVisited;
 
     /// <summary>Binds §4.2(d) to one sheet's evaluation. Nothing is walked until something asks.</summary>
     /// <param name="evaluator">
@@ -101,8 +122,8 @@ internal sealed class CfPaintedBounds : IConditionalFormatFacets
     }
 
     /// <summary>
-    /// How many cells the walk has handed to <see cref="CfEvaluator.Evaluate(CellRef)"/> — the quantity this
-    /// type's bound is a bound on.
+    /// How many cells the walk has handed to <see cref="CfEvaluator.Evaluate(CellRef)"/> — the one
+    /// quantity §8's budget bounds directly, and the one the other two are stated against.
     /// </summary>
     /// <remarks>
     /// Published because FS-04 §8's evaluation counter is <b>not</b> a proxy for it, and reading it
@@ -114,19 +135,38 @@ internal sealed class CfPaintedBounds : IConditionalFormatFacets
     internal long CellsWalked => Interlocked.Read(ref _cellsWalked);
 
     /// <summary>
-    /// How many rows of a clipped rectangle the walk has entered — the quantity the <em>row</em>
-    /// loop's bound is on.
+    /// How many times the walk's <em>row</em> loop has iterated, over every rectangle of every rule
+    /// — the quantity that loop's bound is on.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// Published against the same mistake as <see cref="CellsWalked"/>, one level up.
-    /// <see cref="CellsWalked"/> is incremented inside the column loop, and the row-span prune skips
-    /// a row <em>as a unit</em> without ever entering that loop — so a rectangle whose every
-    /// remaining row is already covered can iterate to its last row after the caps have closed the
-    /// rule while leaving <see cref="CellsWalked"/>, <c>CfCaps.Evaluations</c>, the rectangle and the
-    /// warning count all exactly where they were. The per-row <c>Spent</c> check is what stops that,
-    /// and this is the only quantity in which it is visible.
+    /// <see cref="CellsWalked"/> is incremented inside the column loop, and the covered-band jump
+    /// leaves a row without ever entering that loop — so a row loop doing work no cap meters leaves
+    /// <see cref="CellsWalked"/>, <c>CfCaps.Evaluations</c>, the rectangle and the warning count all
+    /// exactly where they were. That is not a hypothetical: it is how the same area restated in one
+    /// <c>@sqref</c> came to buy the extent's row count in free iterations apiece, and this counter
+    /// is the only quantity in which either the jump or the per-row <c>Spent</c> check is visible.
+    /// </para>
+    /// <para>
+    /// It counts <em>iterations</em> and not rows, which is the point: a covered band is one
+    /// iteration however many rows it spans, and the gap between this and the band's height is the
+    /// whole of what the jump buys.
+    /// </para>
     /// </remarks>
     internal long RowsVisited => Interlocked.Read(ref _rowsVisited);
+
+    /// <summary>
+    /// How many times the walk's <em>column</em> loop has iterated — <see cref="RowsVisited"/>'s
+    /// counterpart one level down, and the quantity between it and <see cref="CellsWalked"/>.
+    /// </summary>
+    /// <remarks>
+    /// A covered column is skipped before <see cref="CellsWalked"/> is incremented, so that counter
+    /// cannot see the column loop's own way to degenerate — a row whose span runs one column past
+    /// the rectangle meets the covered run for every column of it and charges for one. The run is
+    /// left in a single step for that reason, and this is where the step is measurable.
+    /// </remarks>
+    internal long ColumnsVisited => Interlocked.Read(ref _columnsVisited);
 
     /// <inheritdoc/>
     /// <exception cref="ArgumentException">
@@ -216,9 +256,9 @@ internal sealed class CfPaintedBounds : IConditionalFormatFacets
     {
         for (int row = clipped.From.Row1; row <= clipped.To.Row1; row++)
         {
-            // Asked per row as well as per cell, because the `continue` below is an exit the inner
-            // loop never reaches: a rectangle whose every remaining row is already covered would
-            // otherwise iterate its rows to the end after the caps had closed the rule.
+            // Asked per row as well as per cell, because the jump below is an exit the inner loop
+            // never reaches: a rectangle whose remaining rows are all covered would otherwise take
+            // one more iteration after the caps had closed the rule.
             if (Spent(caps, at))
             {
                 return;
@@ -226,18 +266,27 @@ internal sealed class CfPaintedBounds : IConditionalFormatFacets
 
             Interlocked.Increment(ref _rowsVisited);
 
-            // The row's whole span is already inside the rectangle: nothing in it can move a corner,
-            // so the row is skipped as a unit rather than a cell at a time. This is the prune that
-            // keeps a rule stated twice, or two rules over one block, from costing two walks.
-            if (Covers(painted, row, clipped.From.Col1, clipped.To.Col1))
+            // The row's whole span is already inside the rectangle, and so is every row of it down
+            // to the rectangle's last: nothing in any of them can move a corner. So the walk leaves
+            // the covered band in ONE step — `row` lands on its last row and the loop's own
+            // increment resumes below it. Skipping a row at a time instead is what made this loop's
+            // work a function of the area's extent rather than of the cells it reaches.
+            if (painted is { } band && Covers(band, row, clipped.From.Col1, clipped.To.Col1))
             {
+                row = band.To.Row1;
                 continue;
             }
 
             for (int column = clipped.From.Col1; column <= clipped.To.Col1; column++)
             {
-                if (Covers(painted, row, column, column))
+                Interlocked.Increment(ref _columnsVisited);
+
+                // The same jump one level down, and needed for the same reason: `Covers`'s row test
+                // does not read the column, so the covered columns of a row are the contiguous run
+                // ending at the rectangle's right edge, and the walk leaves it in one step.
+                if (painted is { } inside && Covers(inside, row, column, column))
                 {
+                    column = inside.To.Col1;
                     continue;
                 }
 
@@ -373,12 +422,18 @@ internal sealed class CfPaintedBounds : IConditionalFormatFacets
     }
 
     /// <summary>Whether one row's span between two columns is already inside the running rectangle.</summary>
-    private static bool Covers(CellRange? painted, int row, int left, int right) =>
-        painted is { } bounds
-        && row >= bounds.From.Row1
-        && row <= bounds.To.Row1
-        && left >= bounds.From.Col1
-        && right <= bounds.To.Col1;
+    /// <remarks>
+    /// The two tests are independent — the row test reads no column and the column test reads no
+    /// row — which is what lets both loops leave a covered run in one step instead of an iteration
+    /// at a time: hold the columns fixed and the rows this answers <see langword="true"/> for are
+    /// the interval <c>[From.Row1, To.Row1]</c>, and hold the row fixed and the columns are
+    /// <c>[From.Col1, To.Col1]</c>.
+    /// </remarks>
+    private static bool Covers(CellRange painted, int row, int left, int right) =>
+        row >= painted.From.Row1
+        && row <= painted.To.Row1
+        && left >= painted.From.Col1
+        && right <= painted.To.Col1;
 
     /// <summary>Unions one cell into the running rectangle.</summary>
     private static void Extend(ref CellRange? painted, CellRef cell)
