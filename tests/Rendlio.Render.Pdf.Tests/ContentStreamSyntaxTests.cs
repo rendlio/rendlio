@@ -1,0 +1,385 @@
+using System.Text.RegularExpressions;
+using Rendlio.Ir;
+
+namespace Rendlio.Render.Pdf.Tests;
+
+/// <summary>
+/// The content stream as ISO 32000-1 §7.8.2 reads it: a sequence of operands followed by the
+/// operator that consumes them, over the operators FS-07 §4 maps its rows onto.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>Why this exists next to the goldens rather than inside them.</b> A golden pins the emitter to
+/// bytes a human once read, and nothing more — regenerate it from a broken emitter and it agrees
+/// with the break. That is not hypothetical here: <c>PDF/dash-strokes</c> was first emitted with a
+/// doubled space before every path-construction operator (<c>24 60  m</c>), which was caught by
+/// deriving the golden from §4's table by hand and comparing. That derivation is provenance, and
+/// provenance is not executable — this is, and it fails on a doubled space whichever file the
+/// doubled space is in.
+/// </para>
+/// <para>
+/// The checks are syntactic, so they hold no opinion about which operator a row should have
+/// produced — <see cref="PdfContentWriterTests"/> and the two fixture classes own that. What they
+/// add is the layer underneath: whatever the rows emit has to lex, has to give every operator the
+/// operand count ISO 32000-1 fixes for it, and has to write every number in the one form §7.3.3
+/// admits. A stream can be wrong against §4 and still valid here; it cannot be valid against §4 and
+/// invalid here.
+/// </para>
+/// </remarks>
+public sealed class ContentStreamSyntaxTests
+{
+    /// <summary>
+    /// The operand count ISO 32000-1 fixes for each operator FS-07 §4's rows can currently emit.
+    /// </summary>
+    /// <remarks>
+    /// A closed table on purpose: an operator that is not in it fails
+    /// <see cref="Operators_are_all_ones_FS_07_4_maps_a_row_onto"/> rather than being skipped, so
+    /// the two rows §4 still owes — <c>TextRun</c> and <c>Image</c> — extend this deliberately
+    /// instead of arriving unchecked.
+    /// </remarks>
+    private static readonly Dictionary<string, int> Arity = new(StringComparer.Ordinal)
+    {
+        ["cm"] = 6,  // §8.3.2 concatenate matrix — FS-07 §3's flip prefix
+        ["q"] = 0,   // §8.4.2 save
+        ["Q"] = 0,   // §8.4.2 restore
+        ["re"] = 4,  // §8.5.2.1 rectangle
+        ["W"] = 0,   // §8.5.4 clip, nonzero
+        ["n"] = 0,   // §8.5.3.1 end path, no paint
+        ["m"] = 2,   // §8.5.2.1 moveto
+        ["l"] = 2,   // §8.5.2.1 lineto
+        ["c"] = 6,   // §8.5.2.2 cubic, both control points
+        ["h"] = 0,   // §8.5.2.1 closepath
+        ["f"] = 0,   // §8.5.3.2 fill, nonzero
+        ["f*"] = 0,  // §8.5.3.2 fill, even-odd
+        ["S"] = 0,   // §8.5.3.1 stroke
+        ["rg"] = 3,  // §8.6.8 non-stroking DeviceRGB
+        ["RG"] = 3,  // §8.6.8 stroking DeviceRGB
+        ["w"] = 1,   // §8.4.3.2 line width
+        ["d"] = 2,   // §8.4.3.6 dash: array then phase
+        ["J"] = 1,   // §8.4.3.3 line cap
+        ["j"] = 1,   // §8.4.3.4 line join
+        ["M"] = 1,   // §8.4.3.5 miter limit
+    };
+
+    /// <summary>
+    /// ISO 32000-1 §7.3.3's numeric syntax, which is the whole of it: an optional sign, digits, and
+    /// at most one <c>.</c>. No exponent — <c>1E-05</c> is a valid <see langword="double"/>
+    /// round-trip and not a valid PDF number — and no <c>,</c>, which is what a culture leak writes.
+    /// </summary>
+    private static readonly Regex PdfNumber = new(@"^[+-]?(\d+\.?\d*|\.\d+)$", RegexOptions.CultureInvariant);
+
+    /// <summary>Every content stream this assembly can put in front of the checks, named.</summary>
+    /// <returns>One case per stream: a name for the failure message, and the stream's text.</returns>
+    public static TheoryData<string, string> Streams()
+    {
+        TheoryData<string, string> streams = [];
+
+        foreach ((string name, string text) in AllStreams())
+        {
+            streams.Add(name, text);
+        }
+
+        return streams;
+    }
+
+    /// <summary>The theory's cases, as the sequence the coverage assertion also reads.</summary>
+    /// <returns>One case per stream.</returns>
+    private static IEnumerable<(string Name, string Text)> AllStreams()
+    {
+        // The two committed goldens. Checked as files rather than as emitter output, because the
+        // failure this catches is a golden regenerated from a broken emitter — at which point the
+        // emitter and the golden agree and only an outside rule can tell.
+        yield return (SpecFixtures.ClipNestingGolden, GoldenText(SpecFixtures.ClipNestingGolden));
+        yield return (SpecFixtures.DashStrokesGolden, GoldenText(SpecFixtures.DashStrokesGolden));
+
+        // And the emitter directly, one case per FS-07 §4 row implemented so far, so the table above
+        // is exercised by the type that has to satisfy it and not only by two files.
+        foreach ((string name, PdfContentWriter stream) in Rows())
+        {
+            yield return (name, stream.ToStreamText());
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Streams))]
+    public void Every_line_lexes_into_operands_and_the_operator_that_consumes_them(string name, string text)
+    {
+        // The doubled-space defect, as a rule rather than as a golden: `24 60  m` splits to an empty
+        // token between the operands and the operator. ISO 32000-1 §7.2.3 does treat a run of
+        // whitespace as one separator, so a viewer would have drawn this correctly — which is why it
+        // survived a green suite and had to be found by reading. It is still two spellings of one
+        // stream, and FS-07 §8's byte-identical guarantee is over the bytes.
+        foreach (string line in Lines(text))
+        {
+            Assert.True(
+                !line.Contains("  ", StringComparison.Ordinal),
+                $"{name}: '{line}' separates two tokens with more than one space");
+
+            Assert.True(line.Trim() == line, $"{name}: '{line}' has leading or trailing whitespace");
+            Assert.True(line.Length > 0, $"{name}: the stream carries an empty line");
+
+            Assert.All(
+                Tokenise(line),
+                token => Assert.True(token.Length > 0, $"{name}: '{line}' lexes to an empty token"));
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Streams))]
+    public void Operators_are_all_ones_FS_07_4_maps_a_row_onto(string name, string text)
+    {
+        // Closed rather than open: an operator outside the table is a row that arrived without
+        // extending it, and this is the assertion that makes extending it deliberate.
+        List<string> unknown =
+        [
+            .. Tokens(text)
+                .Where(token => !PdfNumber.IsMatch(token) && !token.StartsWith('['))
+                .Where(token => !Arity.ContainsKey(token))
+                .Distinct(StringComparer.Ordinal),
+        ];
+
+        Assert.True(
+            unknown.Count == 0,
+            $"{name}: {string.Join(", ", unknown)} — not an operator any FS-07 §4 row maps onto");
+    }
+
+    [Theory]
+    [MemberData(nameof(Streams))]
+    public void Every_operator_is_handed_the_operand_count_ISO_32000_1_fixes_for_it(string name, string text)
+    {
+        // The layer a golden cannot state. A dropped operand still lexes and still looks like a
+        // plausible stream — `1 2 3 4 5 c` is five numbers and a `c`, and a viewer rejects the page
+        // rather than the segment, so the report names neither the op nor the row.
+        int operands = 0;
+        int checkedOperators = 0;
+
+        foreach (string token in Tokens(text))
+        {
+            if (Arity.TryGetValue(token, out int expected))
+            {
+                Assert.True(
+                    expected == operands,
+                    $"{name}: '{token}' takes {expected} operand(s) and was handed {operands}");
+
+                operands = 0;
+                checkedOperators++;
+                continue;
+            }
+
+            operands++;
+        }
+
+        // A stream ends on an operator, never mid-group: a trailing operand is an incomplete
+        // sequence the viewer discards silently.
+        Assert.True(operands == 0, $"{name}: {operands} operand(s) follow the last operator");
+        Assert.True(checkedOperators > 0, $"{name}: no operator was reached, so nothing was checked");
+    }
+
+    [Theory]
+    [MemberData(nameof(Streams))]
+    public void Every_number_is_written_in_the_one_form_ISO_32000_1_7_3_3_admits(string name, string text)
+    {
+        // Two failures land here and neither is visible in a golden read by eye on this host: a
+        // culture leak writing `4,25`, which lexes as two operands and shifts every operand after
+        // it, and an exponent — `1E-05` is what "R" gives a small double and is not a PDF number.
+        List<string> numbers =
+        [
+            .. Tokens(text)
+                .Where(token => !Arity.ContainsKey(token))
+                .SelectMany(token => token.StartsWith('[')
+                    ? token.Trim('[', ']').Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                    : [token]),
+        ];
+
+        Assert.All(
+            numbers,
+            number => Assert.True(
+                PdfNumber.IsMatch(number),
+                $"{name}: '{number}' is not a number ISO 32000-1 §7.3.3 admits"));
+
+        Assert.True(numbers.Count > 0, $"{name}: no operand was reached, so nothing was checked");
+    }
+
+    [Theory]
+
+    // The doubled space that actually happened, and the same stream with one space.
+    [InlineData(nameof(Every_line_lexes_into_operands_and_the_operator_that_consumes_them), "24 60  m\n", "24 60 m\n")]
+
+    // `v` is PDF's other cubic — a real operator, and not one any FS-07 §4 row maps onto.
+    [InlineData(nameof(Operators_are_all_ones_FS_07_4_maps_a_row_onto), "1 2 3 4 v\n", "1 2 3 4 5 6 c\n")]
+
+    // A `c` one operand short, which is the shape a mis-mapped `C` segment would take.
+    [InlineData(nameof(Every_operator_is_handed_the_operand_count_ISO_32000_1_fixes_for_it), "1 2 3 4 5 c\n", "1 2 3 4 5 6 c\n")]
+
+    // A trailing operand: the last group never reaches its operator.
+    [InlineData(nameof(Every_operator_is_handed_the_operand_count_ISO_32000_1_fixes_for_it), "0 0 m 5\n", "0 0 m\n")]
+
+    // A culture leak, which lexes as two operands and shifts every operand after it.
+    [InlineData(nameof(Every_number_is_written_in_the_one_form_ISO_32000_1_7_3_3_admits), "4,25 w\n", "4.25 w\n")]
+
+    // An exponent: what "R" gives a small double, and not a PDF number.
+    [InlineData(nameof(Every_number_is_written_in_the_one_form_ISO_32000_1_7_3_3_admits), "1E-05 w\n", "0.0001 w\n")]
+
+    // And one inside a dash array, which is the operand form the other rows never produce.
+    [InlineData(nameof(Every_number_is_written_in_the_one_form_ISO_32000_1_7_3_3_admits), "[9 4,5] 0 d\n", "[9 4.5] 0 d\n")]
+    public void Each_check_fails_on_a_stream_that_breaks_it_and_passes_on_the_one_that_does_not(
+        string check,
+        string broken,
+        string fixedUp)
+    {
+        // Without this, a checker that tokenised everything into nothing would pass all four
+        // theories over every stream and assert exactly nothing. Both arms are asserted and that is
+        // the point: the broken one proves the rule fires, and the corrected one proves it fired on
+        // the defect rather than on some incidental property of a hand-written stream.
+        Action<string, string> rule = check switch
+        {
+            nameof(Every_line_lexes_into_operands_and_the_operator_that_consumes_them) =>
+                Every_line_lexes_into_operands_and_the_operator_that_consumes_them,
+            nameof(Operators_are_all_ones_FS_07_4_maps_a_row_onto) =>
+                Operators_are_all_ones_FS_07_4_maps_a_row_onto,
+            nameof(Every_operator_is_handed_the_operand_count_ISO_32000_1_fixes_for_it) =>
+                Every_operator_is_handed_the_operand_count_ISO_32000_1_fixes_for_it,
+            _ => Every_number_is_written_in_the_one_form_ISO_32000_1_7_3_3_admits,
+        };
+
+        Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => rule(check, broken));
+
+        rule(check, fixedUp);
+    }
+
+    [Fact]
+    public void The_cases_cover_every_operator_the_arity_table_names()
+    {
+        // The theories are only as broad as their data. Seven rows are implemented — Save, Restore,
+        // ClipRect, FillRect, FillPath, StrokePath and Line — and the two goldens plus the per-row
+        // streams have to reach every operator the table names, or the arity of the ones they miss
+        // is unasserted.
+        string[] reached =
+        [
+            .. AllStreams()
+                .SelectMany(stream => Tokens(stream.Text))
+                .Where(Arity.ContainsKey)
+                .Distinct(StringComparer.Ordinal)
+                .Order(StringComparer.Ordinal),
+        ];
+
+        string[] named = [.. Arity.Keys.Order(StringComparer.Ordinal)];
+
+        Assert.Equal(named, reached);
+    }
+
+    [Fact]
+    public void A_line_and_a_strokePath_carrying_the_same_paint_write_the_same_paint_state()
+    {
+        // FS-07 §4's Line row is spelled "same paint state", and the whole of that claim is the four
+        // groups above the path — colour, width, dash, cap/join/miter-limit. The row's own tests pin
+        // its cap and join line; this pins the other three with it, so a Line that stopped writing a
+        // dash, or wrote `rg` for `RG`, would fail here rather than only inside a golden.
+        var line = new PdfContentWriter(10.0);
+        line.Line(1.0, 2.0, 3.0, 4.0, 0x4472C4FFu, 2.5, [3.0, 1.5]);
+
+        var strokePath = new PdfContentWriter(10.0);
+        strokePath.StrokePath(
+            [new IrPathSeg('M', [1.0, 2.0]), new IrPathSeg('L', [3.0, 4.0])],
+            0x4472C4FFu,
+            2.5,
+            [3.0, 1.5],
+            EmitterStrokeState.LineOpCap,
+            EmitterStrokeState.LineOpJoin);
+
+        // Lines 1..4 of each: everything between the flip prefix and the path construction.
+        Assert.Equal(Lines(strokePath.ToStreamText())[1..5], Lines(line.ToStreamText())[1..5]);
+        Assert.Equal(
+            ["0.2667 0.4471 0.7686 RG", "2.5 w", "[3 1.5] 0 d", "0 J 0 j 10 M"],
+            Lines(line.ToStreamText())[1..5]);
+    }
+
+    /// <summary>One stream per FS-07 §4 row <see cref="PdfContentWriter"/> implements.</summary>
+    /// <returns>The row's name and a stream carrying only it.</returns>
+    private static IEnumerable<(string Name, PdfContentWriter Stream)> Rows()
+    {
+        IrPathSeg[] path =
+        [
+            new IrPathSeg('M', [0.0, 0.0]),
+            new IrPathSeg('L', [10.0, 0.0]),
+            new IrPathSeg('C', [1.5, 2.25, 3.0, 4.0, 5.0, 6.0]),
+            new IrPathSeg('Z', []),
+        ];
+
+        var saveRestore = new PdfContentWriter(10.0);
+        saveRestore.Save();
+        saveRestore.ClipRect(new IrRect(1.0, 2.0, 3.0, 4.0));
+        saveRestore.Restore();
+        yield return ("Save/ClipRect/Restore", saveRestore);
+
+        var fillRect = new PdfContentWriter(10.0);
+        fillRect.FillRect(new IrRect(1.0, 2.0, 3.0, 4.0), 0x4472C4FFu);
+        yield return ("FillRect", fillRect);
+
+        var fillPath = new PdfContentWriter(10.0);
+        fillPath.FillPath(path, 0x4472C4FFu, IrFillRule.Nonzero);
+        fillPath.FillPath(path, 0x4472C4FFu, IrFillRule.Evenodd);
+        yield return ("FillPath", fillPath);
+
+        var strokePath = new PdfContentWriter(10.0);
+        strokePath.StrokePath(path, 0x4472C4FFu, 2.5, [3.0, 1.5], IrLineCap.Square, IrLineJoin.Bevel);
+        strokePath.StrokePath(path, 0x4472C4FFu, 1.0, null, IrLineCap.Round, IrLineJoin.Round);
+        yield return ("StrokePath", strokePath);
+
+        var line = new PdfContentWriter(10.0);
+        line.Line(1.0, 2.0, 3.0, 4.0, 0x4472C4FFu, 0.5, [2.0]);
+        yield return ("Line", line);
+    }
+
+    /// <summary>One committed golden's text.</summary>
+    /// <param name="relativePath">Its path under <c>spec/fixtures</c>.</param>
+    /// <returns>The decoded text.</returns>
+    private static string GoldenText(string relativePath) =>
+        System.Text.Encoding.UTF8.GetString(SpecFixtures.ReadAllBytes(relativePath));
+
+    /// <summary>A stream's lines, without the trailing empty one the final LF produces.</summary>
+    /// <param name="text">The stream.</param>
+    /// <returns>One entry per operator sequence.</returns>
+    private static string[] Lines(string text) => text.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+
+    /// <summary>Every token of a stream, in order, across all its lines.</summary>
+    /// <param name="text">The stream.</param>
+    /// <returns>The tokens.</returns>
+    private static IEnumerable<string> Tokens(string text) => Lines(text).SelectMany(Tokenise);
+
+    /// <summary>
+    /// One line's tokens, with a <c>[…]</c> array held together as one — it is a single operand
+    /// however many numbers it carries, and splitting it on spaces would make <c>[9 12] 0 d</c> look
+    /// like a <c>d</c> with four.
+    /// </summary>
+    /// <param name="line">The line.</param>
+    /// <returns>The tokens, in order.</returns>
+    private static IEnumerable<string> Tokenise(string line)
+    {
+        int at = 0;
+
+        while (at < line.Length)
+        {
+            int end;
+
+            if (line[at] == '[')
+            {
+                end = line.IndexOf(']', at);
+
+                // An unclosed array is a malformed operand rather than a token; report it as one
+                // token to the end of the line so the arity check fails on it.
+                end = end < 0 ? line.Length : end + 1;
+            }
+            else
+            {
+                end = line.IndexOf(' ', at);
+                end = end < 0 ? line.Length : end;
+            }
+
+            yield return line[at..end];
+
+            // One space between tokens, and the emptiness check above is what holds it to one.
+            at = end < line.Length && line[end] == ' ' ? end + 1 : end + 1;
+        }
+    }
+}
