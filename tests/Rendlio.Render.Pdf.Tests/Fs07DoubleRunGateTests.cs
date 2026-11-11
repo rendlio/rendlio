@@ -11,9 +11,11 @@ namespace Rendlio.Render.Pdf.Tests;
 /// <b>Why a gate rather than a memo.</b> That sentence is a standing scoreboard row ("Determinism
 /// proof") whose bar is two consecutive clean nightly runs in the final week, and a row reported
 /// green off a sentence nobody re-checked is the failure this file exists to make impossible.
-/// Every assertion below pins an <em>absence</em>, so none of them can report progress that has not
-/// happened, and each names what to write when it fires. RE-906 is the tracker key for the corpus
-/// half.
+/// Four of the five tests below pin an <em>absence</em>, so none of them can report progress that
+/// has not happened, and each names what to write when it fires. The fifth pins the sentence itself,
+/// because four tripwires anchored to a quotation nothing re-reads would stay green through a
+/// rewording of the very row they guard — measured, not supposed. RE-906 is the tracker key for the
+/// corpus half.
 /// </para>
 /// <para>
 /// <b>What IS pinned today, so that this file is not read as saying "no determinism work exists".</b>
@@ -50,7 +52,7 @@ namespace Rendlio.Render.Pdf.Tests;
 /// A <c>corpus/</c> tree is git-ignored and arrives by blob fetch, so it never lands in a commit at
 /// all and no check of tracked content can see one. What that assertion watches for is the day the
 /// tree becomes <em>reachable</em>, which is the day the work below becomes possible — and on the
-/// operator's own rig, where FS-13 §1.1 puts a local working mirror at exactly <c>corpus/</c>, that
+/// operator's own rig, where FS-13 §1.2 puts a local working mirror at exactly <c>corpus/</c>, that
 /// day arrives before anything in this repository changes. A red there is the tripwire doing its
 /// job on the one machine where a sample can first be defined, not a fault in the tree; its message
 /// names both readings. The cost is that this assembly is red on such a machine for reasons no diff
@@ -70,6 +72,9 @@ namespace Rendlio.Render.Pdf.Tests;
 /// </remarks>
 public sealed class Fs07DoubleRunGateTests
 {
+    /// <summary>The module whose §7 and §8 rows this class is written against.</summary>
+    private const string Fs07 = "docs/FS/FS-07-pdf-png-output.md";
+
     /// <summary>FS-13 §1.2's pins, and the file scope item 1 of the corpus work would edit.</summary>
     private const string HarnessConfig = "spec/harness-config.yaml";
 
@@ -94,6 +99,33 @@ public sealed class Fs07DoubleRunGateTests
     private static readonly string[] SampleWords = ["sample", "subset"];
 
     /// <summary>
+    /// What an artefact carrying a leg of §8 would be named for. <c>pdf</c> is this module's word;
+    /// <c>determinism</c> is the sentence's own, and the one scope item 3 would reach for in
+    /// <c>corpus-nightly.yml</c>, where the run is a corpus run and nothing in its name need say
+    /// "pdf" at all. Measured: with <c>pdf</c> alone, an artefact named <c>corpus-determinism</c>
+    /// walked past this test. No artefact in the tree matches either word today.
+    /// </summary>
+    private static readonly string[] ArtefactWords = ["pdf", "determinism"];
+
+    /// <summary>Both spellings GitHub accepts for a workflow file.</summary>
+    private static readonly string[] WorkflowExtensions = [".yml", ".yaml"];
+
+    /// <summary>
+    /// The two rows of FS-07 this class serves, quoted from the module rather than paraphrased. Both
+    /// consume "the corpus sample"; neither defines it, which is what FS-13 OPEN-20 records.
+    /// </summary>
+    private static readonly (string Section, string Sentence)[] AcceptanceRows =
+    [
+        (
+            "## 8. Determinism",
+            "Acceptance: every fixture is emitted twice in CI and byte-compared; the corpus sample "
+            + "is emitted on linux-x64 and win-x64 (osx-arm64 added M4) and cross-compared."),
+        (
+            "## 7. PDF/A-2b conformance checklist",
+            "runs on every PdfA2b fixture and on the corpus sample"),
+    ];
+
+    /// <summary>
     /// The corpus half of FS-07 §8's acceptance row, unclaimed. Reddens the day a <c>corpus/</c>
     /// tree can be reached from the repository root.
     /// </summary>
@@ -111,7 +143,7 @@ public sealed class Fs07DoubleRunGateTests
         Assert.False(
             Directory.Exists(SpecFixtures.ResolveRepositoryPath("corpus")),
             "A corpus/ tree is reachable. Either the FS-13 corpus front landed, or this is a local "
-            + "working copy of it (FS-13 §1.1 puts one exactly there). Both make FS-07 §8's second "
+            + "working copy of it (FS-13 §1.2 puts one exactly there). Both make FS-07 §8's second "
             + "half — the sample emitted on linux-x64 and win-x64 and cross-compared — reachable, "
             + "and it is not written. RE-906 is that work, and this test is what it replaces: see "
             + "this class's remarks for the shape the compare has to take and for FS-13 §1.6, which "
@@ -216,7 +248,8 @@ public sealed class Fs07DoubleRunGateTests
                 + $"on a PDF artefact is worth nothing. Names seen: {string.Join(", ", artefacts)}");
         }
 
-        string? emitted = artefacts.FirstOrDefault(name => name.Contains("pdf", StringComparison.OrdinalIgnoreCase));
+        string? emitted = artefacts.FirstOrDefault(name =>
+            ArtefactWords.Any(word => name.Contains(word, StringComparison.OrdinalIgnoreCase)));
 
         Assert.True(
             emitted is null,
@@ -267,6 +300,76 @@ public sealed class Fs07DoubleRunGateTests
             + "the same change and narrow this walk to what stays absent — the emitter is what this "
             + "assertion was reporting on, and a file it cannot account for is a false reading of "
             + "the tree either way.");
+    }
+
+    /// <summary>
+    /// The requirement itself is still the one this class transcribes: FS-07 §8's acceptance
+    /// sentence, and §7's veraPDF row, each still in the section the class cites it from.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Every other assertion here pins an absence in the <em>tree</em>. This one pins the
+    /// <em>requirement</em>, and without it the four are anchored to a sentence nothing re-reads: the
+    /// corpus half could be reworded, narrowed or struck from FS-07 and all four would stay green
+    /// while the thing they guard had changed underneath them. Measured before this test existed —
+    /// replacing "the corpus sample is emitted on linux-x64 and win-x64" left the class 4/4 green.
+    /// </para>
+    /// <para>
+    /// Matched inside the section rather than anywhere in the file, because the point is that the
+    /// sentence is still <em>that row's</em>: a quotation of §8 surviving in a §12 aside or in an
+    /// Open-decisions row would be the citation going stale in the way it reads as holding.
+    /// </para>
+    /// </remarks>
+    [Fact]
+    public void The_acceptance_rows_this_gate_serves_are_still_what_fs07_says()
+    {
+        string[] lines = [.. SpecFixtures.ReadRepositoryText(Fs07).Split('\n').Select(line => line.TrimEnd('\r'))];
+
+        foreach ((string section, string sentence) in AcceptanceRows)
+        {
+            string[] body = [.. Section(lines, section)];
+
+            // Control: the section was found and has prose in it. A heading rename would otherwise
+            // report the sentence missing for a reason that has nothing to do with the sentence.
+            Assert.True(
+                body.Length > 0,
+                $"{Fs07} has no '{section}' section, so this test cannot say whether the row it "
+                + "holds still reads as this class claims. Fix the slice, not the quotation.");
+
+            Assert.True(
+                body.Any(line => line.Contains(sentence, StringComparison.Ordinal)),
+                $"{Fs07}'s '{section}' no longer contains: \"{sentence}\". This class — its remarks, "
+                + "its four absence assertions and FS-13 OPEN-20, which cites both rows — is written "
+                + "against that wording. If the corpus half was reworded, re-quote it here and in the "
+                + "remarks in the same change. If it was struck, these tripwires are guarding a "
+                + "requirement that no longer exists and belong deleted with it, not re-pointed. "
+                + "RE-906 is the tracker key either way.");
+        }
+    }
+
+    /// <summary>
+    /// The body of a markdown section: the lines between a <c>##</c> heading and the next one.
+    /// </summary>
+    /// <param name="lines">The document's lines.</param>
+    /// <param name="heading">The heading line, matched whole.</param>
+    /// <returns>The lines under it, empty when the heading is not there.</returns>
+    private static IEnumerable<string> Section(string[] lines, string heading)
+    {
+        int start = Array.FindIndex(lines, line => string.Equals(line, heading, StringComparison.Ordinal));
+        if (start < 0)
+        {
+            yield break;
+        }
+
+        for (int index = start + 1; index < lines.Length; index++)
+        {
+            if (lines[index].StartsWith("## ", StringComparison.Ordinal))
+            {
+                yield break;
+            }
+
+            yield return lines[index];
+        }
     }
 
     /// <summary>
@@ -321,6 +424,17 @@ public sealed class Fs07DoubleRunGateTests
         foreach (string raw in yaml.Split('\n'))
         {
             string line = raw.TrimEnd('\r').Trim();
+
+            // A sequence entry can itself be a mapping — `- sample: PUB-0001` declares `sample` —
+            // so the dash is stripped rather than used to skip the line. Measured before it was:
+            // that one shape was invisible to both arms of the caller, and a list of file ids under
+            // an already-pinned block is the most natural way to write the very thing this watches
+            // for. A scalar entry (`- ms-fonts`) still carries no colon and still adds nothing.
+            if (line.StartsWith("- ", StringComparison.Ordinal))
+            {
+                line = line[2..];
+            }
+
             if (line.Length == 0 || line[0] is '#' or '-')
             {
                 continue;
@@ -346,7 +460,15 @@ public sealed class Fs07DoubleRunGateTests
         SortedSet<string> names = new(StringComparer.Ordinal);
         string root = SpecFixtures.ResolveRepositoryPath(Workflows);
 
-        foreach (string path in Directory.EnumerateFiles(root, "*.yml"))
+        // Both spellings, though every workflow here is `.yml` today: GitHub accepts either, and a
+        // `*.yml` glob is a scanner that a new file's extension alone can blind. Measured before it
+        // read both: a `.yaml` workflow uploading `pdf-determinism` walked past this test.
+        foreach (string path in Directory
+            .EnumerateFiles(root, "*", SearchOption.TopDirectoryOnly)
+            .Where(candidate => WorkflowExtensions.Contains(
+                Path.GetExtension(candidate),
+                StringComparer.OrdinalIgnoreCase))
+            .Order(StringComparer.Ordinal))
         {
             string[] lines = File.ReadAllLines(path);
 
