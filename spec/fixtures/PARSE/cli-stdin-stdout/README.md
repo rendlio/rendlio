@@ -32,6 +32,7 @@ precedent is FS-09 OPEN-4's, whose own `REPORT/` rows became `PARSE/report-*`.
 | 12 | a warning-heavy conversion to `-o -` still yields a clean document | FS-10 §1 | **pending** — needs LAYOUT + EMIT |
 | 13 | a piped input the engine **accepts** is walked out of the staging file past FS-01 §1.1's sniff, to the same verdict and the same diagnosis as the file run | FS-10 §2, FS-12 §3.1 | **live** |
 | 14 | row 13 on the built binary: the container walk, the part inflation and the workbook read all run, and stdout still carries **zero** bytes | FS-10 §1 | **live** |
+| 15 | row 6 on the run that never unwinds: the staging file is gone after the process is **killed where it stands** | FS-12 §8 item 4, §10.3 | **live** (Windows) |
 
 ### Why rows 10, 11 and 12 are pending
 
@@ -61,6 +62,28 @@ wait for an emitter without the risk waiting with it. Row 14 is the behavioural 
 it goes today — the same `-o -` invocation on an input that makes the run do all of its work — and
 it catches what a source sweep cannot: a byte reaching stdout by a route that never spells
 `Console.Out`.
+
+### Row 15 is the row that names the deletion mechanism
+
+Row 6 asserts the staging file is gone after a run, on the ordinary path and on the breach path.
+Both of those paths *end*, so both would also pass a build that deleted the file with a
+`File.Delete` in a `finally` — and that build is not what ships. `StdinStaging.Capture` uses
+`FileOptions.DeleteOnClose` and gives its reason in the source: on Windows the flag lives on the
+handle, so the kernel removes the file even when the process is terminated where it stands, "which
+is exactly what FS-12 §8 item 4's watchdog does to a pipeline that will not unwind, and the one
+path a `finally` cannot cover." Until row 15 that sentence was the only thing asserting the choice.
+
+Row 15 spawns the binary, writes half the fixture without closing the pipe so the child is inside
+the buffering loop holding the handle, kills it, and asserts the staging directory is empty. It
+points the child's `TMP`/`TEMP` at a directory of the test's own, so the claim is about an empty
+directory rather than about one predicted name — the same bargain the in-process rows make.
+
+**The row carries `on_Windows` in its name and returns early elsewhere,** which is this repo's
+convention for the rows its two platforms disagree about (`docs/DEVELOPMENT.md` §6 row 4;
+`DiagnoseCommandTests` has the other one). The scoping is the code's own rather than a convenience:
+on Unix there is no such flag to set and .NET unlinks in `Dispose`, so a killed process there does
+leave the file behind. Asserting row 15 cross-platform would pin a promise this build does not
+make. What FS-12 §10.3 requires of *every* platform is row 6, and row 6 is live on both.
 
 ### Rows 13 and 14 use another fixture's bytes, on purpose
 
@@ -152,10 +175,10 @@ cover.
 
 ## Assertions
 
-`tests/Rendlio.Cli.Tests/CliStdinStdoutFixtureTests.cs` carries rows 1–8, 13, 14 and the
+`tests/Rendlio.Cli.Tests/CliStdinStdoutFixtureTests.cs` carries rows 1–8, 13, 14, 15 and the
 pending-row probe. The rows that are about what the operating system saw — bytes on a stream, a
-process exit code, a real pipe into a real `Console.OpenStandardInput` — spawn the built binary; the
-rows that are about a report object run in process.
+process exit code, a real pipe into a real `Console.OpenStandardInput`, a process torn down
+mid-buffer — spawn the built binary; the rows that are about a report object run in process.
 
 Row 9 is `tests/Rendlio.Cli.Tests/StreamDisciplineTests.cs`, which already owned the sweep for
 `src/Rendlio.Cli` and was widened to every project under `src/` with this fixture: FS-10 §1's rule
