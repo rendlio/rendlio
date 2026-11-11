@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Reflection;
+using System.Text.RegularExpressions;
 
 namespace Rendlio.Render.Pdf.Tests;
 
@@ -28,6 +29,12 @@ public class Fs07ContractSignatureTests
 
     private const string ContractSection = "## 1. IPdfEmitter contract";
 
+    private const string PayloadSource = "src/Rendlio.Render.Pdf/PdfFontPayload.cs";
+
+    /// <summary>A spelled cardinal qualifying "member(s)" — how the payload's remarks state its arity.</summary>
+    private const string MemberCardinal =
+        @"\b(?<word>one|two|three|four|five|six|seven|eight|nine|ten)[ -]+(?:payload )?members?\b";
+
     /// <summary>The projects an emitter may never reach — FS-00 §3 R1, §4.</summary>
     private static readonly string[] ForbiddenAssemblies =
     [
@@ -52,6 +59,21 @@ public class Fs07ContractSignatureTests
         [typeof(string)] = "string",
         [typeof(uint)] = "uint",
         [typeof(ushort)] = "ushort",
+    };
+
+    /// <summary>Cardinals spelled the way prose spells them, for the arities a seam record reaches.</summary>
+    private static readonly Dictionary<int, string> NumberWords = new()
+    {
+        [1] = "one",
+        [2] = "two",
+        [3] = "three",
+        [4] = "four",
+        [5] = "five",
+        [6] = "six",
+        [7] = "seven",
+        [8] = "eight",
+        [9] = "nine",
+        [10] = "ten",
     };
 
     [Fact]
@@ -120,6 +142,42 @@ public class Fs07ContractSignatureTests
         Assert.Equal(
             arguments,
             payload.Select(static name => char.ToLower(name[0], CultureInfo.InvariantCulture) + name[1..]));
+    }
+
+    [Fact]
+    public void The_payload_remarks_state_one_member_cardinal_and_it_is_the_records_own()
+    {
+        // RE-862. The test above pins the arity; the remarks transcribe it in prose ("Its six
+        // members are ... six payload members"). Nothing held those two together, and they have
+        // already parted once: RE-765 grew the record from four members to six, corrected the
+        // sentence at the top of that paragraph, and left "the four-member copy is made there" six
+        // lines below — one paragraph, two cardinals, and no test able to see either. Spelling the
+        // expected word out of the constructor is what stops this pin going stale with the record
+        // it describes; the `///` markers go first because the phrase wraps across them.
+        int arity = Assert.Single(typeof(PdfFontPayload).GetConstructors()).GetParameters().Length;
+
+        Assert.True(
+            NumberWords.TryGetValue(arity, out string? expected),
+            $"PdfFontPayload takes {arity} members, which this test cannot spell. Extend "
+            + "NumberWords — the arity and the prose must never be spelled apart.");
+
+        string prose = Normalise(
+            SpecFixtures.ReadRepositoryText(PayloadSource).Replace("///", " ", StringComparison.Ordinal));
+
+        string stated = string.Join(
+            ", ",
+            Regex.Matches(prose, MemberCardinal, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)
+                .Select(static match => match.Groups["word"].Value)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Order(StringComparer.OrdinalIgnoreCase));
+
+        // Equality rather than containment, and it bites in both directions on purpose: an empty
+        // reading is remarks that stopped stating the cardinal, and a second entry is the RE-765
+        // shape — two numbers for one record, in one file, both reading as current.
+        Assert.True(
+            string.Equals(expected, stated, StringComparison.OrdinalIgnoreCase),
+            $"PdfFontPayload has {arity} members, so {PayloadSource}'s remarks must state "
+            + $"'{expected}' and nothing else. They state '{stated}'.");
     }
 
     [Fact]
