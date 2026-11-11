@@ -46,6 +46,21 @@ public sealed class CliStdinStdoutFixtureTests
     /// <summary>The fixture whose bytes these are, and whose ledger row carries the probe.</summary>
     private const string Source = "PARSE/cli-exitcodes-ladder";
 
+    /// <summary>
+    /// A container this engine <b>accepts</b>, for the two rows that need the staged bytes read past
+    /// FS-01 §1.1's sniff.
+    /// </summary>
+    /// <remarks>
+    /// This fixture's own input is deliberately not one — its 75 bytes are ASCII prose, so every
+    /// other piped row here ends at the sniff and the staging file is never read beyond its first
+    /// four bytes. Borrowed rather than copied: rows 13 and 14 assert what the CLI does with bytes
+    /// on their way in and read no cell, so they need a container and not a particular one, and a
+    /// second copy of a workbook would owe <c>spec/excel-verdicts.json</c> a second row for bytes
+    /// already carrying a verdict. <c>StreamDisciplineTests</c> already names this same fixture "an
+    /// input the engine accepts".
+    /// </remarks>
+    private const string WorkbookSource = "PARSE/workbook-sheets";
+
     /// <summary>FS-10 §4 row 3 — invalid input. No output.</summary>
     private const int InvalidInput = 3;
 
@@ -97,6 +112,64 @@ public sealed class CliStdinStdoutFixtureTests
             "not available in this build",
             Case.Sensitive,
             "FS-10 §2's stdin half is implemented; the interim refusal it replaced must be gone.");
+    }
+
+    [Fact]
+    public void A_piped_workbook_the_engine_accepts_is_walked_past_the_sniff_to_the_file_runs_verdict()
+    {
+        // Row 13. Every other piped row on this branch pipes bytes that die at FS-01 §1.1's sniff —
+        // this fixture's 75 (not a container), an empty pipe, or StdinStagingTests' synthetic
+        // payloads — so the staging file is only ever read in its first four bytes. This row is the
+        // one that makes the walk read the rest of it: `PARSE/workbook-sheets` is a container, so
+        // ZipCentralDirectory.Read seeks to its end-of-central-directory and OpenPart seeks to each
+        // local header and inflates, all over the staged temp file. That seeking is the whole stated
+        // reason FS-10 §2 stages to a file rather than consuming the pipe (StdinStaging's own
+        // remarks say so), and until this row nothing asserted it happened.
+        using var staging = new Staging();
+        (ConvertOutcome piped, string pipedDiagnostics) = Invoke(
+            staging.Host(Workbook),
+            "-",
+            CliGrammar.ShortOutputOption,
+            CliGrammar.StreamToken);
+
+        (ConvertOutcome file, string fileDiagnostics) = Invoke(
+            CliRun.Host,
+            CliTestPaths.FixtureInput(WorkbookSource),
+            CliGrammar.ShortOutputOption,
+            CliGrammar.StreamToken);
+
+        pipedDiagnostics.ShouldNotContain(
+            ParseWarnings.NotAZipArchive,
+            Case.Sensitive,
+            "these bytes ARE a container, so a run that still reports W1001 read the staging file "
+            + "as something other than what was piped into it.");
+
+        pipedDiagnostics.ShouldContain(
+            "not available in this build",
+            Case.Sensitive,
+            "the walk reached the workbook part and this build has no layout or output stage, "
+            + $"which is the accepted-input refusal. Got: {pipedDiagnostics}");
+
+        // The load-bearing half, and the reason this row compares rather than pattern-matches:
+        // FS-10 §2's `-` is an alias for the input, so a run given one has nothing of its own to
+        // say. The two messages name no path — the accepted-input refusal quotes the command, not
+        // the input — so any difference here is the pipe leaking into the diagnosis.
+        pipedDiagnostics.ShouldBe(
+            fileDiagnostics,
+            "a piped run and a file run of one workbook differ in where the bytes came from and in "
+            + "nothing a user is told.");
+
+        piped.ExitCode.ShouldBe(file.ExitCode);
+        piped.ExitCode.ShouldBe(InvalidInput);
+
+        // FS-10 §4's scripting contract on the piped path too: exit <= 2 means a document exists,
+        // so the branch that accepts an input this build cannot render emits no report to disagree
+        // with. Asserted on both runs, because a report that appeared on only one of them would be
+        // the piped path having taken a different branch.
+        piped.Report.ShouldBeNull();
+        file.Report.ShouldBeNull();
+
+        staging.ShouldBeEmpty();
     }
 
     [Fact]
@@ -463,6 +536,51 @@ public sealed class CliStdinStdoutFixtureTests
     }
 
     [Fact]
+    public void The_documented_pipeline_on_a_workbook_the_engine_accepts_leaves_stdout_empty()
+    {
+        // Row 14 — the row above, on the built binary and on the longest path a piped run has.
+        // `cat workbook.xlsx | rendlio sheets convert - -o -` is the FS-10 §2 example given an
+        // input that actually parses, so the child stages the bytes, walks the container out of the
+        // staging file, builds the workbook model, and only then refuses. Every byte of that is
+        // work the row above does in process; what this one adds is the operating system's view of
+        // it — that stdout stayed byte-empty across the whole of it, which is the claim FS-10 §1
+        // makes and the one a stray write on any of those stages would break.
+        BinaryRun run = CliBinary.Spawn(
+            ["sheets", CliGrammar.Convert, CliGrammar.StreamToken, CliGrammar.ShortOutputOption, CliGrammar.StreamToken],
+            standardInput: Workbook);
+
+        run.ExitCode.ShouldBe(
+            InvalidInput,
+            $"exit {run.ExitCode}, stderr: {run.Diagnostics.Trim()}");
+
+        run.PipedBytes.ShouldBe(
+            Workbook.Length,
+            $"{run.PipedBytes} of the workbook's {Workbook.Length} bytes reached the child's "
+            + "standard input, so this row is measuring a truncated pipe rather than FS-10 §2's "
+            + "example. Unlike the 75-byte row, a short write here is not merely unmeasured: a "
+            + "container missing its tail loses the central directory the walk seeks to.");
+
+        run.StandardOutput.ShouldBeEmpty(
+            "FS-10 §1 on the path that does the most work before it refuses: the container walk, "
+            + "the part inflation and the workbook read all ran, and stdout still carries nothing. "
+            + "A single byte here is a corrupted pipeline.");
+
+        run.Diagnostics.ShouldNotContain(
+            ParseWarnings.NotAZipArchive,
+            Case.Sensitive,
+            "the bytes that reached the child are a container, so a W1001 means the staging file "
+            + "did not hold what the pipe delivered.");
+
+        run.Diagnostics.ShouldContain("not available in this build", Case.Sensitive);
+
+        byte[] outside = [.. run.StandardError.Where(static value => value > LastAscii).Distinct()];
+        outside.ShouldBeEmpty(
+            $"{outside.Length} non-ASCII byte value(s) on stderr: a published apphost encodes "
+            + "redirected stderr in the console's OEM code page on Windows and UTF-8 on Linux "
+            + "(docs/DEVELOPMENT.md §6 row 5), so those read as mojibake on one of them.");
+    }
+
+    [Fact]
     public void An_oversized_pipe_is_refused_with_nothing_on_standard_output()
     {
         // Row 5 and row 7 together, on the binary: the breach path is the one that has written the
@@ -524,6 +642,9 @@ public sealed class CliStdinStdoutFixtureTests
 
     /// <summary>The fixture's committed bytes.</summary>
     private static byte[] Bytes { get; } = File.ReadAllBytes(CliTestPaths.FixtureInput(Fixture));
+
+    /// <summary>The committed bytes of <see cref="WorkbookSource"/> — a container that walks.</summary>
+    private static byte[] Workbook { get; } = File.ReadAllBytes(CliTestPaths.FixtureInput(WorkbookSource));
 
     private static string FixtureDirectory { get; } = Path.Combine(
         CliTestPaths.Root,
