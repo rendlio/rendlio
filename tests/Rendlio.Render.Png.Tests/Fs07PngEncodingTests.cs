@@ -315,6 +315,68 @@ public sealed class Fs07PngEncodingTests
         Assert.Contains("`iCCP`", readme, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void The_fixtures_readme_quotes_the_same_pins_this_suite_asserts()
+    {
+        // The README carries the length and digest of each page as a prose table, which is a second
+        // copy of Pinned above — and the two are kept in step by nothing. A SkiaSharp bump moves the
+        // constants, whoever takes the bump re-blesses them, and the prose is left describing bytes
+        // that no longer exist anywhere. A reader of the fixture meets the prose first, so it is
+        // asserted against the constants rather than trusted alongside them.
+        //
+        // Matched a row at a time — both values on one line — rather than as two independent
+        // substring searches: a digest and a length that appear in the file but in different rows
+        // would satisfy the loose form while describing a page-to-bytes pairing that is wrong.
+        string[] lines = SpecFixtures.ReadText(SpecFixtures.DeterministicEncodeReadme).Split('\n');
+
+        foreach ((int Length, string Digest) pin in Pinned)
+        {
+            // The table writes the length space-grouped ("1 554 bytes"); the bare form is accepted
+            // too, so that re-typing the table without the separator is not a failure.
+            string bare = pin.Length.ToString(CultureInfo.InvariantCulture);
+            string grouped = pin.Length.ToString("#,##0", CultureInfo.InvariantCulture).Replace(',', ' ');
+
+            Assert.True(
+                lines.Any(line =>
+                    line.Contains(pin.Digest, StringComparison.Ordinal)
+                    && (line.Contains(grouped, StringComparison.Ordinal)
+                        || line.Contains(bare, StringComparison.Ordinal))),
+                $"spec/fixtures/PNG/deterministic-encode/README.md has no row carrying both {grouped} and "
+                + $"{pin.Digest}, so its pinned table no longer describes the bytes this suite asserts. "
+                + "The table and the Pinned constants move together or not at all.");
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Pages))]
+    public void Encode_writes_the_bytes_FS07_1003s_two_settings_produce(int pageIndex)
+    {
+        // The control the nine mutation rows below are missing, and the only assertion here that
+        // ties an option value to the bytes Encode actually emits. Each of those rows asserts a
+        // DIFFERENCE — pinned != narrowed — and a difference is produced just as well by an
+        // EncodeWith that has drifted onto the wrong page, the wrong resolution or a broken surface:
+        // nine green rows measuring the harness. This is their positive control, run at the one
+        // option value where the two must agree.
+        //
+        // It is written from §10.3's words rather than from PngEncoding's constants on purpose, so
+        // it is not the same claim as The_encoder_options_are_the_two_settings_FS07_1003_pins with
+        // an encode attached. That test says the constants are the clause; this one says the bytes
+        // are, whatever the constants say. An Encode that quietly stopped passing Options — or
+        // passed different ones — moves the pinned digests, and a digest is a constant somebody can
+        // re-bless; this cannot be reconciled by editing a hash.
+        byte[] fromEncode = EncodePage(pageIndex);
+        byte[] fromTheClause = EncodeWith(pageIndex, new SKPngEncoderOptions(SKPngEncoderFilterFlags.AllFilters, 6));
+
+        Assert.Equal(fromEncode.Length, fromTheClause.Length);
+        Assert.True(
+            fromEncode.AsSpan().SequenceEqual(fromTheClause),
+            $"page {(pageIndex + 1).ToString(CultureInfo.InvariantCulture)} encodes differently through PngEncoding.Encode "
+            + "than through FS-07 §10.3's own two settings (all standard filters, zlib level 6), first differing at byte "
+            + $"{FirstDifference(fromEncode, fromTheClause).ToString(CultureInfo.InvariantCulture)}. Either Encode is not "
+            + "using the settings the clause names, or EncodeWith is no longer the same encode with one value changed — "
+            + "and in the second case every load-bearing row below is measuring itself.");
+    }
+
     [Theory]
     [InlineData(1)]
     [InlineData(5)]
@@ -409,6 +471,57 @@ public sealed class Fs07PngEncodingTests
     public void Encode_refuses_a_null_surface()
     {
         Assert.Throws<ArgumentNullException>(() => PngEncoding.Encode(null!));
+    }
+
+    [Fact]
+    public void Encode_refuses_a_surface_whose_pixels_it_cannot_read()
+    {
+        // Encode's other documented failure, and the only branch in it that is neither the happy
+        // path nor the null check. Skia's null surface accepts every draw and keeps nothing, so it
+        // has no pixel storage to peek — the same shape a GPU-backed surface has, and neither is the
+        // raster surface FS-07 §10.2 describes. Asserted on the sentence as well as the type,
+        // because the sentence is what names §10.2 to whoever reads the failure, and because
+        // InvalidOperationException alone would not tell this branch from the Skia-refused-the-
+        // encode one beside it.
+        using var nowhere = SKSurface.CreateNull(64, 64);
+        Assert.NotNull(nowhere);
+
+        // The precondition, without which this test is about nothing: were PeekPixels ever to hand
+        // back a pixmap here, the branch below would be unreachable and this test would be green
+        // having asserted neither half of it.
+        Assert.Null(nowhere.PeekPixels());
+
+        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => PngEncoding.Encode(nowhere));
+
+        Assert.Contains("FS-07 §10.2", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Encode_reads_the_surface_and_leaves_it_to_the_caller()
+    {
+        // Encode's parameter is documented as read and not consumed — "the caller still owns it and
+        // still disposes it" — and that is a contract every call site's `using` already depends on.
+        // It is also the contract nothing else here can see: every other test in this file hands
+        // Encode a surface inside a `using` and never touches it again, so an Encode that disposed
+        // what it was given, or that disposed the pixmap's borrowed backing store, would be
+        // invisible to all of them and would double-dispose in FS-12 §10's write site instead.
+        using SKSurface surface = PngRasteriser.RasterisePage(
+            SpecFixtures.DeterministicEncodeDocument().Pages[0],
+            FixtureDpi);
+
+        byte[] first = PngEncoding.Encode(surface);
+        byte[] second = PngEncoding.Encode(surface);
+
+        // Both encodes, not just the first: an Encode that consumed the surface would throw here,
+        // and one that merely damaged it would come back with something other than the pinned page.
+        Assert.Equal(Pinned[0].Digest, Sha256(first));
+        Assert.Equal(Pinned[0].Digest, Sha256(second));
+
+        // And the surface is still the caller's afterwards — it still hands back its own pixels,
+        // and the `using` above is what disposes it.
+        using SKPixmap? after = surface.PeekPixels();
+        Assert.NotNull(after);
+        Assert.Equal(PngGeometry.PixelWidthOf(SpecFixtures.DeterministicEncodeDocument().Pages[0], FixtureDpi), after.Width);
     }
 
     /// <summary>Rasterises one committed page at <see cref="FixtureDpi"/> and encodes it per §10.3.</summary>

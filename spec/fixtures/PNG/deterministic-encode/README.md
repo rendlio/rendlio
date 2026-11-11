@@ -162,6 +162,14 @@ assertion becomes a requirement instead of an observation.
 | `NoFilters` does **not** move the bytes | the trap above, so nobody writes the mutation test against it |
 | `IHDR` matches §10.1's computed pixel dimensions | the walk is reading the file and not agreeing with itself |
 | a corrupted chunk is refused | the walker's own falsification |
+| a spliced `tEXt`, `zTXt`, `iTXt` or `tIME` chunk **is** reported | the positive control the two absence rows need: a walk that found nothing would satisfy them just as well |
+| `Encode`'s bytes are the bytes §10.3's two settings produce | the clause tied to the output directly, so a hardcoded option set cannot be reconciled by re-blessing a digest |
+| two encodes of one page agree at 300 and 600 dpi as well | the deferral `PngRasterDeterminismTests` makes to this child, taken |
+| `Encode` refuses a surface whose pixels it cannot read | the `InvalidOperationException` the method documents, and the §10.2 sentence it names |
+| `Encode` leaves the surface to its caller | the parameter's “read, not consumed” contract, which every call site's `using` depends on |
+| this table's own pinned values are the suite's | the length and digest rows above, asserted against the constants rather than trusted beside them |
+
+And in `tests/Rendlio.Render.Png.Tests/PngRasterCultureInvarianceTests.cs`: the same two pages encode to the same bytes under a comma-decimal current culture, which is FS-00 §3 R4 over the encode rather than only over the pixels.
 
 ## Not in scope
 
