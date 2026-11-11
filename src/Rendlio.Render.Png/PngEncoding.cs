@@ -103,7 +103,7 @@ public static class PngEncoding
     /// Encodes one rasterised page to PNG bytes with FS-07 §10.3's settings.
     /// </summary>
     /// <param name="surface">
-    /// A surface from <see cref="PngRasteriser.RasterisePage"/>. It is read, not consumed: the
+    /// A surface from <see cref="PngRasteriser.RasterisePage(Rendlio.Ir.IrPage, int)"/>. It is read, not consumed: the
     /// caller still owns it and still disposes it.
     /// </param>
     /// <returns>
