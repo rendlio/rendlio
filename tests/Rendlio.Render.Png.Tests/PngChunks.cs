@@ -95,6 +95,40 @@ internal static class PngChunks
     /// <returns>One entry per chunk.</returns>
     internal static IReadOnlyList<string> TypesOf(byte[] png) => [.. Read(png).Select(chunk => chunk.Type)];
 
+    /// <summary>
+    /// Builds one well-formed chunk — length, type, payload, CRC-32 — for a test that needs the
+    /// walk to be given a chunk that is genuinely there.
+    /// </summary>
+    /// <param name="type">The four ASCII letters naming the chunk.</param>
+    /// <param name="payload">The payload, without the length, the type or the CRC.</param>
+    /// <returns>The chunk's bytes, ready to splice into an encoded file.</returns>
+    /// <remarks>
+    /// <b>This is the positive control's other half, and it reuses <see cref="Crc32"/> on purpose.</b>
+    /// A separate CRC routine written for the control could agree with the walker only by being the
+    /// same algorithm, and could disagree with it by being wrong — while the routine below is
+    /// already checked from the outside on every run, because it recomputes and matches the CRCs
+    /// libpng wrote into every real chunk of every encoded page this suite reads. Reusing a routine
+    /// that real PNG data validates is stronger than duplicating one that nothing does.
+    /// </remarks>
+    internal static byte[] Chunk(string type, ReadOnlySpan<byte> payload)
+    {
+        ArgumentNullException.ThrowIfNull(type);
+        if (type.Length != 4)
+        {
+            throw new ArgumentException("A PNG chunk type is exactly four ASCII letters.", nameof(type));
+        }
+
+        byte[] chunk = new byte[12 + payload.Length];
+        BinaryPrimitives.WriteInt32BigEndian(chunk.AsSpan(0, 4), payload.Length);
+        Encoding.ASCII.GetBytes(type, chunk.AsSpan(4, 4));
+        payload.CopyTo(chunk.AsSpan(8, payload.Length));
+        BinaryPrimitives.WriteUInt32BigEndian(
+            chunk.AsSpan(8 + payload.Length, 4),
+            Crc32(chunk.AsSpan(4, 4 + payload.Length)));
+
+        return chunk;
+    }
+
     private static uint Crc32(ReadOnlySpan<byte> data)
     {
         uint crc = 0xFFFFFFFF;
