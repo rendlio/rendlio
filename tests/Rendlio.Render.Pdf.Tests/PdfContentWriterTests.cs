@@ -22,6 +22,22 @@ public sealed class PdfContentWriterTests
 
     private static readonly IrRect Unit = new(1.0, 2.0, 3.0, 4.0);
 
+    /// <summary>
+    /// A closed path over three of FS-08 §3.1's four commands, for the rows that take one.
+    /// </summary>
+    /// <remarks>
+    /// Closed with a <c>Z</c> so <c>h</c> is on every path row's output; the fourth command,
+    /// <c>C</c>, has its own test because its six operands are the only place an operand order can
+    /// be got wrong.
+    /// </remarks>
+    private static readonly IrPathSeg[] Triangle =
+    [
+        new IrPathSeg('M', [0.0, 0.0]),
+        new IrPathSeg('L', [10.0, 0.0]),
+        new IrPathSeg('L', [5.0, 8.0]),
+        new IrPathSeg('Z', []),
+    ];
+
     [Theory]
     [InlineData(144.0, "1 0 0 -1 0 144 cm")]
     [InlineData(841.89, "1 0 0 -1 0 841.89 cm")]
@@ -239,6 +255,312 @@ public sealed class PdfContentWriterTests
         // And the census has to have walked the type: four §4 rows, the prefix, the two outputs and
         // the three private helpers are more than this.
         Assert.True(members.Length >= 10, $"the census only found {members.Length} members");
+    }
+
+    [Theory]
+    [InlineData(IrFillRule.Nonzero, "f")]
+    [InlineData(IrFillRule.Evenodd, "f*")]
+    public void FillPath_is_rg_then_the_path_then_the_fill_rules_own_operator(IrFillRule rule, string paint)
+    {
+        // PDF has no operand for the winding rule, it has two operators — so the `*` carries the
+        // whole of `fillRule`, and an emitter that ignored the field would still produce a
+        // well-formed page.
+        var stream = new PdfContentWriter(10.0);
+
+        stream.FillPath(Triangle, OpaqueBlue, rule);
+
+        Assert.Equal(
+            [
+                "1 0 0 -1 0 10 cm",
+                "0.2667 0.4471 0.7686 rg",
+                "0 0 m",
+                "10 0 l",
+                "5 8 l",
+                "h",
+                paint,
+            ],
+            Lines(stream));
+    }
+
+    [Fact]
+    public void A_cubic_reaches_the_stream_as_c_with_its_six_operands_in_order()
+    {
+        // FS-08 §3.1's `C` and PDF's `c` take the same six numbers in the same order — two control
+        // points and an endpoint — so the mapping is the letter and nothing else. Six distinct
+        // values, so a transposed pair shows.
+        var stream = new PdfContentWriter(10.0);
+
+        stream.FillPath(
+            [new IrPathSeg('M', [0.0, 0.0]), new IrPathSeg('C', [1.0, 2.0, 3.0, 4.0, 5.0, 6.0])],
+            0x000000FFu,
+            IrFillRule.Nonzero);
+
+        Assert.Equal("1 2 3 4 5 6 c", Lines(stream)[3]);
+    }
+
+    [Fact]
+    public void StrokePath_writes_FS_07_4s_four_paint_groups_then_the_path_then_S()
+    {
+        // The row in full and in order: colour, width, dash, then cap/join/miter-limit. A reader
+        // checks this against §4 one line at a time, which is why the groups are not run together.
+        var stream = new PdfContentWriter(10.0);
+
+        stream.StrokePath(Triangle, OpaqueBlue, 2.5, [3.0, 1.5], IrLineCap.Square, IrLineJoin.Bevel);
+
+        Assert.Equal(
+            [
+                "1 0 0 -1 0 10 cm",
+                "0.2667 0.4471 0.7686 RG",
+                "2.5 w",
+                "[3 1.5] 0 d",
+                "2 J 2 j 10 M",
+                "0 0 m",
+                "10 0 l",
+                "5 8 l",
+                "h",
+                "S",
+            ],
+            Lines(stream));
+    }
+
+    [Fact]
+    public void A_stroke_sets_the_stroking_colour_and_not_the_filling_one()
+    {
+        // `rg` and `RG` are two graphics-state parameters. An emitter that wrote the lower-case one
+        // on a stroke row sets the fill colour and then strokes in whatever the page last stroked
+        // with — a page that is wrong only where something was stroked before.
+        var stream = new PdfContentWriter(10.0);
+
+        stream.StrokePath(Triangle, 0x336699FFu, 1.0, null, IrLineCap.Butt, IrLineJoin.Miter);
+
+        Assert.Equal("0.2000 0.4000 0.6000 RG", Lines(stream)[1]);
+    }
+
+    [Fact]
+    public void A_solid_stroke_writes_the_empty_dash_array_rather_than_no_operator()
+    {
+        // The dash pattern is a graphics-state parameter (ISO 32000-1 §8.4.3.6), so omitting the
+        // operator does not reset it — it leaves whatever the last stroke set. `[] 0 d` is that
+        // clause's own spelling of an unbroken line, hence the faithful rendering of FS-08 §3.1's
+        // absent `dash`; the raster back-end assigns its path effect on every op for the same
+        // reason (FS-07 §11).
+        var stream = new PdfContentWriter(10.0);
+
+        stream.StrokePath(Triangle, 0x000000FFu, 1.0, null, IrLineCap.Butt, IrLineJoin.Miter);
+
+        Assert.Equal(["0.0000 0.0000 0.0000 RG", "1 w", "[] 0 d", "0 J 0 j 10 M"], Lines(stream)[1..5]);
+    }
+
+    [Fact]
+    public void A_solid_stroke_after_a_dashed_one_is_solid()
+    {
+        // The measured defect this rule exists for, as a test: two ops on one stream, the second
+        // solid. Rendered in Chrome without the `[] 0 d`, the second came out dashed in the first's
+        // pattern — one display list, two renderings, which FS-00 §3 R4 forbids. Butt caps here on
+        // purpose: a round or square cap projects half the stroke width past each dash end and can
+        // close a narrow gap entirely, so a wider stroke would hide the difference.
+        var stream = new PdfContentWriter(10.0);
+
+        stream.StrokePath(Triangle, 0x000000FFu, 1.0, [3.0, 1.5], IrLineCap.Butt, IrLineJoin.Miter);
+        stream.StrokePath(Triangle, 0x000000FFu, 1.0, null, IrLineCap.Butt, IrLineJoin.Miter);
+
+        string[] dashes = [.. Lines(stream).Where(line => line.EndsWith(" 0 d", StringComparison.Ordinal))];
+
+        Assert.Equal(["[3 1.5] 0 d", "[] 0 d"], dashes);
+    }
+
+    [Theory]
+    [InlineData(IrLineCap.Butt, "0")]
+    [InlineData(IrLineCap.Round, "1")]
+    [InlineData(IrLineCap.Square, "2")]
+    public void The_J_operand_is_FS_07_4s_value_for_the_ops_own_cap(IrLineCap cap, string operand)
+    {
+        // FS-07 OPEN-5 resolved to drawing the op's own cap — all three, none approximated, and no
+        // report entry because nothing is deviated from. The operand order is ISO 32000-1
+        // §8.4.3.3's, which is the order IrLineCap declares.
+        var stream = new PdfContentWriter(10.0);
+
+        stream.StrokePath(Triangle, 0x000000FFu, 1.0, null, cap, IrLineJoin.Miter);
+
+        Assert.Equal(operand + " J 0 j 10 M", Lines(stream)[4]);
+    }
+
+    [Theory]
+    [InlineData(IrLineJoin.Miter, "0")]
+    [InlineData(IrLineJoin.Round, "1")]
+    [InlineData(IrLineJoin.Bevel, "2")]
+    public void The_j_operand_is_FS_07_4s_value_for_the_ops_own_join(IrLineJoin join, string operand)
+    {
+        // The join half of the same answer; ISO 32000-1 §8.4.3.4's order, which is IrLineJoin's.
+        var stream = new PdfContentWriter(10.0);
+
+        stream.StrokePath(Triangle, 0x000000FFu, 1.0, null, IrLineCap.Butt, join);
+
+        Assert.Equal("0 J " + operand + " j 10 M", Lines(stream)[4]);
+    }
+
+    [Fact]
+    public void Line_writes_the_two_shared_constants_rather_than_a_literal_pair()
+    {
+        // FS-08 §3.1 puts no cap and no join on `line`, so §4's row draws EmitterStrokeState's
+        // values — the same two the raster back-end draws (FS-07 §11). Asserted against the
+        // constants rather than against "0 J 0 j": moving either constant should move this row, and
+        // a literal here would silently keep the two back-ends apart.
+        var stream = new PdfContentWriter(10.0);
+
+        stream.Line(1.0, 2.0, 3.0, 4.0, 0x000000FFu, 1.0, null);
+
+        var writer = new PdfContentWriter(10.0);
+        writer.StrokePath(
+            Triangle,
+            0x000000FFu,
+            1.0,
+            null,
+            EmitterStrokeState.LineOpCap,
+            EmitterStrokeState.LineOpJoin);
+
+        Assert.Equal(writer.ToStreamText().Split('\n')[4], Lines(stream)[4]);
+        Assert.Equal("0 J 0 j 10 M", Lines(stream)[4]);
+    }
+
+    [Fact]
+    public void Line_is_m_l_S_on_one_line_with_its_four_operands_in_order()
+    {
+        // §4's Line row spells the construction and the stroke as one group where the StrokePath
+        // row separates them, and this is that. Four distinct operands, so a transposed pair shows.
+        var stream = new PdfContentWriter(10.0);
+
+        stream.Line(1.0, 2.0, 3.0, 4.0, 0x000000FFu, 0.5, [2.0]);
+
+        Assert.Equal(
+            ["0.0000 0.0000 0.0000 RG", "0.5 w", "[2] 0 d", "0 J 0 j 10 M", "1 2 m 3 4 l S"],
+            Lines(stream)[1..]);
+    }
+
+    [Theory]
+    [InlineData(0x4472C400u)]
+    [InlineData(0x4472C4FEu)]
+    public void Every_paint_row_refuses_a_translucent_colour(uint rgba)
+    {
+        // §4 prefixes each of these rows with the same `[gs]`, so the rule is one rule; F-PDF-alpha
+        // lands it. Painting the colour opaque instead is the silent approximation FS-00 §10
+        // forbids.
+        var stream = new PdfContentWriter(10.0);
+
+        Assert.Contains(
+            "F-PDF-alpha",
+            Assert.Throws<NotSupportedException>(
+                () => stream.FillPath(Triangle, rgba, IrFillRule.Nonzero)).Message,
+            StringComparison.Ordinal);
+
+        Assert.Contains(
+            "F-PDF-alpha",
+            Assert.Throws<NotSupportedException>(
+                () => stream.StrokePath(Triangle, rgba, 1.0, null, IrLineCap.Butt, IrLineJoin.Miter)).Message,
+            StringComparison.Ordinal);
+
+        Assert.Contains(
+            "F-PDF-alpha",
+            Assert.Throws<NotSupportedException>(
+                () => stream.Line(0.0, 0.0, 1.0, 1.0, rgba, 1.0, null)).Message,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_path_command_outside_FS_08s_four_is_refused()
+    {
+        // `Q` is SVG's quadratic, the most plausible thing a producer would reach for, and there is
+        // no PDF operator this type would map it to. Emitting nothing for it would drop a segment
+        // and leave a plausible-looking path.
+        var stream = new PdfContentWriter(10.0);
+
+        InvalidOperationException error = Assert.Throws<InvalidOperationException>(
+            () => stream.FillPath(
+                [new IrPathSeg('M', [0.0, 0.0]), new IrPathSeg('Q', [1.0, 1.0, 2.0, 2.0])],
+                0x000000FFu,
+                IrFillRule.Nonzero));
+
+        Assert.Contains("InvalidPathCommand", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData('M', 1)]
+    [InlineData('L', 3)]
+    [InlineData('C', 4)]
+    [InlineData('Z', 2)]
+    public void A_segment_whose_argument_count_its_command_does_not_admit_is_refused(char cmd, int args)
+    {
+        // A short `C` would otherwise emit a `c` with four operands, which is a malformed stream a
+        // viewer reports against the whole page rather than against this segment.
+        var stream = new PdfContentWriter(10.0);
+
+        InvalidOperationException error = Assert.Throws<InvalidOperationException>(
+            () => stream.StrokePath(
+                [new IrPathSeg(cmd, new double[args])],
+                0x000000FFu,
+                1.0,
+                null,
+                IrLineCap.Butt,
+                IrLineJoin.Miter));
+
+        Assert.Contains("InvalidPathArgumentCount", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_present_but_empty_dash_array_is_refused()
+    {
+        // ISO 32000-1 §8.4.3.6 reads `[] 0 d` as a solid line, so emitting it would turn a document
+        // FS-08 §7 rejects into a page that renders — the wrong direction for a validation error to
+        // travel.
+        var stream = new PdfContentWriter(10.0);
+
+        InvalidOperationException error = Assert.Throws<InvalidOperationException>(
+            () => stream.StrokePath(Triangle, 0x000000FFu, 1.0, [], IrLineCap.Butt, IrLineJoin.Miter));
+
+        Assert.Contains("EmptyDash", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_value_outside_one_of_the_three_enums_is_refused_rather_than_cast()
+    {
+        // The mapping is a switch and not a cast of the underlying value precisely so that this
+        // throws instead of emitting `3 J`, `3 j` or nothing — operands no viewer defines, in a
+        // stream that would otherwise look well-formed.
+        var stream = new PdfContentWriter(10.0);
+
+        Assert.Contains(
+            "UndefinedEnumValue",
+            Assert.Throws<InvalidOperationException>(
+                () => stream.StrokePath(Triangle, 0x000000FFu, 1.0, null, (IrLineCap)42, IrLineJoin.Miter)).Message,
+            StringComparison.Ordinal);
+
+        Assert.Contains(
+            "UndefinedEnumValue",
+            Assert.Throws<InvalidOperationException>(
+                () => stream.StrokePath(Triangle, 0x000000FFu, 1.0, null, IrLineCap.Butt, (IrLineJoin)42)).Message,
+            StringComparison.Ordinal);
+
+        Assert.Contains(
+            "UndefinedEnumValue",
+            Assert.Throws<InvalidOperationException>(
+                () => stream.FillPath(Triangle, 0x000000FFu, (IrFillRule)42)).Message,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_null_path_is_refused_at_the_call_that_passed_it()
+    {
+        var stream = new PdfContentWriter(10.0);
+
+        Assert.Equal(
+            "path",
+            Assert.Throws<ArgumentNullException>(
+                () => stream.FillPath(null!, 0x000000FFu, IrFillRule.Nonzero)).ParamName);
+
+        Assert.Equal(
+            "path",
+            Assert.Throws<ArgumentNullException>(
+                () => stream.StrokePath(null!, 0x000000FFu, 1.0, null, IrLineCap.Butt, IrLineJoin.Miter)).ParamName);
     }
 
     /// <summary>The stream's lines, without the trailing empty one the final LF produces.</summary>

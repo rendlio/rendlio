@@ -10,11 +10,19 @@ namespace Rendlio.Render.Pdf;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Rows of FS-07 §4 implemented here:</b> <c>Save</c>, <c>Restore</c>, <c>ClipRect</c> and
-/// <c>FillRect</c>. The other five rows — <c>FillPath</c>, <c>StrokePath</c>, <c>Line</c>,
-/// <c>TextRun</c>, <c>Image</c> — are named siblings and land as further methods on this type, not
-/// as further types: §4 is one table, and an operator sequence assembled in two places is two
-/// spellings of one row.
+/// <b>Rows of FS-07 §4 implemented here:</b> <c>Save</c>, <c>Restore</c>, <c>ClipRect</c>,
+/// <c>FillRect</c>, <c>FillPath</c>, <c>StrokePath</c> and <c>Line</c> — the whole paint half of
+/// the table. The two rows left are <c>TextRun</c> and <c>Image</c>; they are named siblings and
+/// land as further methods on this type, not as further types: §4 is one table, and an operator
+/// sequence assembled in two places is two spellings of one row.
+/// </para>
+/// <para>
+/// <b>Where a row's operator sequence is broken across lines is §4's own grouping.</b> The table
+/// separates a row's groups with a double space — <c>[gs] r g b rg  x y w h re f</c>,
+/// <c>[gs] R G B RG  w w  [d…] 0 d  &lt;cap&gt; J &lt;join&gt; j 10 M</c> — and each of those groups
+/// becomes one line here, with the path construction of a path row occupying one line per segment
+/// between the paint state and the painting operator. Nothing a viewer does depends on it; what it
+/// buys is a golden that is read against §4 one group at a time.
 /// </para>
 /// <para>
 /// <b>This type names no PdfSharp type, and that is a rule rather than a coincidence.</b> Nothing
@@ -61,7 +69,7 @@ internal sealed class PdfContentWriter
     internal PdfContentWriter(double pageHeightPt)
     {
         _pageHeightPt = pageHeightPt;
-        Line(FlipPrefix(pageHeightPt));
+        Sequence(FlipPrefix(pageHeightPt));
     }
 
     /// <summary>
@@ -108,7 +116,7 @@ internal sealed class PdfContentWriter
     internal void Save()
     {
         _saveDepth++;
-        Line("q");
+        Sequence("q");
     }
 
     /// <summary>FS-07 §4 row <c>Restore</c>: <c>Q</c>.</summary>
@@ -129,7 +137,7 @@ internal sealed class PdfContentWriter
         }
 
         _saveDepth--;
-        Line("Q");
+        Sequence("Q");
     }
 
     /// <summary>FS-07 §4 row <c>ClipRect</c>: <c>x y w h re W n</c>.</summary>
@@ -140,7 +148,7 @@ internal sealed class PdfContentWriter
     /// the path open and the clip unapplied.
     /// </remarks>
     /// <param name="rect">The clip rectangle in points, IR coordinates (FS-07 §3).</param>
-    internal void ClipRect(IrRect rect) => Line(Rectangle(rect) + " re W n");
+    internal void ClipRect(IrRect rect) => Sequence(Rectangle(rect) + " re W n");
 
     /// <summary>FS-07 §4 row <c>FillRect</c>: <c>r g b rg</c> then <c>x y w h re f</c>.</summary>
     /// <remarks>
@@ -159,17 +167,147 @@ internal sealed class PdfContentWriter
     /// </exception>
     internal void FillRect(IrRect rect, uint rgba)
     {
-        byte alpha = (byte)(rgba & 0xFFu);
-        if (alpha != 0xFF)
-        {
-            throw new NotSupportedException(
-                $"fillRect carries alpha {alpha}; FS-07 §4 prefixes the fill with a 'gs' when alpha "
-                + "< 255 and FS-07 §5 defines the shared ExtGStates it names. Both land with "
-                + "F-PDF-alpha; this change implements the opaque half of the row only.");
-        }
+        RequireOpaque(rgba, "fillRect");
 
-        Line(FillColor(rgba));
-        Line(Rectangle(rect) + " re f");
+        Sequence(FillColor(rgba));
+        Sequence(Rectangle(rect) + " re f");
+    }
+
+    /// <summary>
+    /// FS-07 §4 row <c>FillPath</c>: <c>rg</c>, then the path built from FS-08 §3.1's four
+    /// commands, then <c>f</c> for <c>nonzero</c> and <c>f*</c> for <c>evenodd</c>.
+    /// </summary>
+    /// <remarks>
+    /// The painting operator is the whole of the fill rule: PDF has no operand for the winding
+    /// rule, it has two operators, and the <c>*</c> is the difference between a self-intersecting
+    /// star drawn solid and one drawn with its centre punched out. That is why
+    /// <c>spec/fixtures/PDF/dash-strokes</c> carries a self-intersecting subpath under
+    /// <c>evenodd</c> — with a convex path the two operators produce the same pixels and a golden
+    /// that had them swapped would still look right.
+    /// </remarks>
+    /// <param name="path">Path segments in the FS-08 §3.1 SVG subset — only <c>M</c>, <c>L</c>, <c>C</c> and <c>Z</c>.</param>
+    /// <param name="rgba">Fill colour, 0xRRGGBBAA (FS-08 §4).</param>
+    /// <param name="fillRule">The winding rule (FS-08 §3.1).</param>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    /// <exception cref="NotSupportedException">The colour is not opaque — see <see cref="FillRect"/>.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// A segment carries a command outside <c>M</c>, <c>L</c>, <c>C</c>, <c>Z</c> or the wrong
+    /// number of arguments for its command, or <paramref name="fillRule"/> is outside
+    /// <see cref="IrFillRule"/> — FS-08 §7's <c>InvalidPathCommand</c>,
+    /// <c>InvalidPathArgumentCount</c> and <c>UndefinedEnumValue</c>.
+    /// </exception>
+    internal void FillPath(IReadOnlyList<IrPathSeg> path, uint rgba, IrFillRule fillRule)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        RequireOpaque(rgba, "fillPath");
+
+        Sequence(FillColor(rgba));
+        AppendPath(path);
+        Sequence(PaintOperator(fillRule));
+    }
+
+    /// <summary>
+    /// FS-07 §4 row <c>StrokePath</c>: <c>R G B RG</c>, <c>w w</c>, <c>[d…] 0 d</c>,
+    /// <c>&lt;cap&gt; J &lt;join&gt; j 10 M</c>, then the path, then <c>S</c>.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>The cap and the join are the op's own, and none of the six is approximated.</b> FS-07
+    /// OPEN-5 asked whether the emitters honour FS-08 §3.1's three caps and three joins or narrow
+    /// them to butt and miter, and it resolved to honouring all six — so §4 carries a six-row
+    /// operand table, <see cref="CapOperand"/> and <see cref="JoinOperand"/> are that table, and
+    /// there is no <c>ReportBuilder</c> entry here because nothing is deviated from. An emitter
+    /// that wrote <c>0 J</c> for a <c>round</c> cap would be wrong twice over: unfaithful, and
+    /// silent about it, with no feature row and no <c>W7xxx</c> code to raise (FS-00 §10).
+    /// </para>
+    /// <para>
+    /// <b>The miter limit and the dash phase are not the op's</b>, because FS-08 §3.1 puts neither
+    /// on it; they come from <see cref="EmitterStrokeState"/>, which is also where the raster
+    /// back-end reads them, so §11's "constants must equal §4's PDF stroke state" holds by
+    /// construction rather than by two files agreeing.
+    /// </para>
+    /// </remarks>
+    /// <param name="path">Path segments in the FS-08 §3.1 SVG subset.</param>
+    /// <param name="rgba">Stroke colour, 0xRRGGBBAA (FS-08 §4).</param>
+    /// <param name="widthPt">Stroke width, pt.</param>
+    /// <param name="dash">On/off dash lengths in pt, or <see langword="null"/> for a solid stroke.</param>
+    /// <param name="cap">The end-cap style the op carries (FS-08 §3.1).</param>
+    /// <param name="join">The join style the op carries (FS-08 §3.1).</param>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    /// <exception cref="NotSupportedException">The colour is not opaque — see <see cref="FillRect"/>.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// A path segment is malformed, the dash array is present but empty, or the cap or join is
+    /// outside its enum — FS-08 §7's <c>InvalidPathCommand</c>, <c>InvalidPathArgumentCount</c>,
+    /// <c>EmptyDash</c> and <c>UndefinedEnumValue</c>.
+    /// </exception>
+    internal void StrokePath(
+        IReadOnlyList<IrPathSeg> path,
+        uint rgba,
+        double widthPt,
+        IReadOnlyList<double>? dash,
+        IrLineCap cap,
+        IrLineJoin join)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+
+        AppendStrokeState(rgba, widthPt, dash, cap, join);
+        AppendPath(path);
+        Sequence("S");
+    }
+
+    /// <summary>
+    /// FS-07 §4 row <c>Line</c>: the same paint state, at <c>0 J 0 j</c>, then
+    /// <c>x1 y1 m x2 y2 l S</c>.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The two constants are <see cref="EmitterStrokeState.LineOpCap"/> and
+    /// <see cref="EmitterStrokeState.LineOpJoin"/>, not literals: FS-08 §3.1 gives <c>line</c> no
+    /// <c>cap</c> and no <c>join</c>, so §4's "same paint state" would otherwise leave a
+    /// <c>line</c> painted with whatever the preceding <c>strokePath</c> set — one display list,
+    /// two renderings, which FS-00 §3 R4 forbids. They are written unconditionally for that
+    /// reason, even though they are the PDF default state, and they are read from the same place
+    /// the raster back-end reads them.
+    /// </para>
+    /// <para>
+    /// The construction and the stroke are one line here rather than the two a <c>strokePath</c>
+    /// gets, because §4's <c>Line</c> row spells <c>x1 y1 m x2 y2 l S</c> as one group where the
+    /// <c>StrokePath</c> row separates its path from its <c>S</c>.
+    /// </para>
+    /// </remarks>
+    /// <param name="x1">Start x, pt.</param>
+    /// <param name="y1">Start y, pt.</param>
+    /// <param name="x2">End x, pt.</param>
+    /// <param name="y2">End y, pt.</param>
+    /// <param name="rgba">Stroke colour, 0xRRGGBBAA (FS-08 §4).</param>
+    /// <param name="widthPt">Stroke width, pt.</param>
+    /// <param name="dash">On/off dash lengths in pt, or <see langword="null"/> for a solid stroke.</param>
+    /// <exception cref="NotSupportedException">The colour is not opaque — see <see cref="FillRect"/>.</exception>
+    /// <exception cref="InvalidOperationException">The dash array is present but empty — FS-08 §7's <c>EmptyDash</c>.</exception>
+    internal void Line(
+        double x1,
+        double y1,
+        double x2,
+        double y2,
+        uint rgba,
+        double widthPt,
+        IReadOnlyList<double>? dash)
+    {
+        AppendStrokeState(
+            rgba,
+            widthPt,
+            dash,
+            EmitterStrokeState.LineOpCap,
+            EmitterStrokeState.LineOpJoin);
+
+        Sequence(string.Join(
+            ' ',
+            PdfOperands.Coordinate(x1),
+            PdfOperands.Coordinate(y1),
+            "m",
+            PdfOperands.Coordinate(x2),
+            PdfOperands.Coordinate(y2),
+            "l S"));
     }
 
     /// <summary>
@@ -204,12 +342,275 @@ internal sealed class PdfContentWriter
     /// <summary>The <c>r g b rg</c> paint-state sequence for one opaque colour (FS-07 §5).</summary>
     /// <param name="rgba">The colour, 0xRRGGBBAA.</param>
     /// <returns>The sequence, without a line terminator.</returns>
-    private static string FillColor(uint rgba) => string.Join(
+    private static string FillColor(uint rgba) => Color(rgba, "rg");
+
+    /// <summary>The <c>R G B RG</c> paint-state sequence for one opaque colour (FS-07 §5).</summary>
+    /// <remarks>
+    /// The upper-case operator is the stroking colour and the lower-case one the non-stroking
+    /// colour; they are separate graphics-state parameters, so a stroke row that wrote <c>rg</c>
+    /// would set the fill colour and stroke in whatever colour the page last stroked with.
+    /// </remarks>
+    /// <param name="rgba">The colour, 0xRRGGBBAA.</param>
+    /// <returns>The sequence, without a line terminator.</returns>
+    private static string StrokeColor(uint rgba) => Color(rgba, "RG");
+
+    /// <summary>FS-07 §5's three components and a colour-setting operator.</summary>
+    /// <param name="rgba">The colour, 0xRRGGBBAA. The alpha byte is not an operand — §5 carries it
+    /// on an <c>ExtGState</c> instead — and <see cref="RequireOpaque"/> is what keeps it from being
+    /// dropped silently.</param>
+    /// <param name="setColor">The operator: <c>rg</c> to fill with, <c>RG</c> to stroke with.</param>
+    /// <returns>The sequence, without a line terminator.</returns>
+    private static string Color(uint rgba, string setColor) => string.Join(
         ' ',
         PdfOperands.ColorComponent((byte)((rgba >> 24) & 0xFFu)),
         PdfOperands.ColorComponent((byte)((rgba >> 16) & 0xFFu)),
         PdfOperands.ColorComponent((byte)((rgba >> 8) & 0xFFu)),
-        "rg");
+        setColor);
+
+    /// <summary>
+    /// Refuses a colour whose alpha FS-07 §4 would need a <c>gs</c> for, naming the row it arrived
+    /// on.
+    /// </summary>
+    /// <remarks>
+    /// Every paint row of §4 carries the same <c>[gs]</c> prefix, so the rule is one rule and is
+    /// written once. Refusing is the point — dropping the alpha and painting the colour opaque
+    /// would put a wrong-looking page in front of a fixture that passed, which is the silent
+    /// approximation FS-00 §10 forbids.
+    /// </remarks>
+    /// <param name="rgba">The colour, 0xRRGGBBAA.</param>
+    /// <param name="opName">The FS-08 §3.1 op token, for the message.</param>
+    /// <exception cref="NotSupportedException">
+    /// The colour is not opaque. FS-07 §4's rows prefix the paint with a <c>gs</c> when alpha &lt;
+    /// 255 and §5 defines the shared <c>ExtGState</c> objects they name; both are
+    /// <c>F-PDF-alpha</c>'s, a named sibling of this change.
+    /// </exception>
+    private static void RequireOpaque(uint rgba, string opName)
+    {
+        byte alpha = (byte)(rgba & 0xFFu);
+        if (alpha != 0xFF)
+        {
+            throw new NotSupportedException(
+                $"{opName} carries alpha {alpha}; FS-07 §4 prefixes the paint with a 'gs' when "
+                + "alpha < 255 and FS-07 §5 defines the shared ExtGStates it names. Both land with "
+                + "F-PDF-alpha; this change implements the opaque half of the row only.");
+        }
+    }
+
+    /// <summary>
+    /// FS-07 §4's stroke paint state, one line per group of the table's row:
+    /// <c>R G B RG</c>, <c>w w</c>, <c>[d…] 0 d</c> — <c>[] 0 d</c> when the stroke is solid — and
+    /// <c>&lt;cap&gt; J &lt;join&gt; j 10 M</c>.
+    /// </summary>
+    /// <remarks>
+    /// Shared by the <c>StrokePath</c> and <c>Line</c> rows because §4's <c>Line</c> row says
+    /// "same paint state" — written twice, the two rows could drift on a dash spelling or a miter
+    /// limit while both still passed their own assertions.
+    /// </remarks>
+    /// <param name="rgba">Stroke colour, 0xRRGGBBAA.</param>
+    /// <param name="widthPt">Stroke width, pt.</param>
+    /// <param name="dash">On/off lengths in pt, or <see langword="null"/> for a solid stroke.</param>
+    /// <param name="cap">The cap to draw: a <c>strokePath</c>'s own, or
+    /// <see cref="EmitterStrokeState.LineOpCap"/> for a <c>line</c>.</param>
+    /// <param name="join">The join to draw: a <c>strokePath</c>'s own, or
+    /// <see cref="EmitterStrokeState.LineOpJoin"/> for a <c>line</c>.</param>
+    /// <exception cref="NotSupportedException">The colour is not opaque.</exception>
+    /// <exception cref="InvalidOperationException">The dash array is present but empty, or the cap or join is outside its enum.</exception>
+    private void AppendStrokeState(
+        uint rgba,
+        double widthPt,
+        IReadOnlyList<double>? dash,
+        IrLineCap cap,
+        IrLineJoin join)
+    {
+        RequireOpaque(rgba, "strokePath/line");
+
+        Sequence(StrokeColor(rgba));
+        Sequence(PdfOperands.Coordinate(widthPt) + " w");
+
+        // A solid stroke writes `[] 0 d` and not nothing, and that is measured rather than argued:
+        // the dash pattern is a graphics-state parameter (ISO 32000-1 §8.4.3.6), so omitting the
+        // operator does not reset it — it leaves whatever the last stroke on the page set. Rendered
+        // in Chrome, `spec/fixtures/PDF/dash-strokes`' solid `line` came out dashed in the pattern
+        // of the `line` above it. That is FS-00 §3 R4's one-display-list-two-renderings exactly, it
+        // is the same argument §4's Line row already makes for the cap and the join, and it would
+        // put this back-end's page a visible distance from FS-07 §11's, whose `ApplyStroke` assigns
+        // the path effect on every op. The empty array is ISO 32000-1 §8.4.3.6's own spelling of an
+        // unbroken line, so it is the faithful rendering of FS-08 §3.1's absent `dash` rather than
+        // an invention; what FS-08 §7 rejects is an empty array in the *IR*, which is a different
+        // statement and is still refused below.
+        Sequence(DashArray(dash) + " " + PdfOperands.Coordinate(EmitterStrokeState.DashPhase) + " d");
+
+        Sequence(string.Join(
+            ' ',
+            CapOperand(cap),
+            "J",
+            JoinOperand(join),
+            "j",
+            PdfOperands.Coordinate(EmitterStrokeState.MiterLimit),
+            "M"));
+    }
+
+    /// <summary>The <c>[d…]</c> operand of a <c>d</c>: the op's on/off lengths, in its order.</summary>
+    /// <remarks>
+    /// <para>
+    /// Written verbatim, including an odd-length array — ISO 32000-1 §8.4.3.6 cycles through the
+    /// array, so <c>[3] 0 d</c> is 3 on, 3 off, which is what FS-08 §3.1's array means. The raster
+    /// back-end doubles an odd array because Skia requires an even count; that is a change of
+    /// spelling and not of period, and this side needs neither.
+    /// </para>
+    /// <para>
+    /// <b>A <see langword="null"/> dash is <c>[]</c>, and an empty one is refused.</b> The two look
+    /// alike and are opposite: FS-08 §3.1 spells a solid stroke as an absent <c>dash</c>, and
+    /// ISO 32000-1 §8.4.3.6 spells it as the empty array — so <c>[]</c> is the faithful rendering
+    /// of the first. An empty array in the *IR* is a validation error (FS-08 §7's
+    /// <c>EmptyDash</c>), and emitting <c>[]</c> for it would turn a document the validator rejects
+    /// into a page that renders.
+    /// </para>
+    /// </remarks>
+    /// <param name="dash">The lengths, or <see langword="null"/> for a solid stroke.</param>
+    /// <returns>The array operand, e.g. <c>[9 12]</c>, or <c>[]</c>.</returns>
+    /// <exception cref="InvalidOperationException">The array is present and empty — FS-08 §7's <c>EmptyDash</c>.</exception>
+    private static string DashArray(IReadOnlyList<double>? dash)
+    {
+        if (dash is null)
+        {
+            return "[]";
+        }
+
+        if (dash.Count == 0)
+        {
+            throw new InvalidOperationException(
+                "An empty dash array is not a solid stroke: FS-08 §3.1 omits `dash` for one and "
+                + "IrValidator reports EmptyDash (FS-08 §7), so a document reaching here was never "
+                + "validated.");
+        }
+
+        return "[" + string.Join(' ', dash.Select(PdfOperands.Coordinate)) + "]";
+    }
+
+    /// <summary>FS-07 §4's <c>J</c> operand for an IR cap.</summary>
+    /// <remarks>
+    /// §4's table, value for value: butt <c>0</c>, round <c>1</c>, square <c>2</c> — the order
+    /// ISO 32000-1 §8.4.3.3 enumerates the operand in, and the order <see cref="IrLineCap"/>
+    /// declares its values in. Written as a switch rather than a cast of the enum's underlying
+    /// value: the two orders agreeing is what makes the mapping total, and a cast would keep
+    /// working — emitting <c>3 J</c>, which no viewer defines — on the day a fourth cap is added.
+    /// </remarks>
+    /// <param name="cap">The cap the op carries.</param>
+    /// <returns>The operand.</returns>
+    /// <exception cref="InvalidOperationException">The value is outside <see cref="IrLineCap"/>.</exception>
+    private static string CapOperand(IrLineCap cap) => cap switch
+    {
+        IrLineCap.Butt => "0",
+        IrLineCap.Round => "1",
+        IrLineCap.Square => "2",
+        _ => throw new InvalidOperationException(
+            $"Line cap {(int)cap} is outside IrLineCap, which IrValidator reports as "
+            + "UndefinedEnumValue (FS-08 §7)."),
+    };
+
+    /// <summary>FS-07 §4's <c>j</c> operand for an IR join.</summary>
+    /// <remarks>
+    /// §4's table again: miter <c>0</c>, round <c>1</c>, bevel <c>2</c>, the order ISO 32000-1
+    /// §8.4.3.4 enumerates and the order <see cref="IrLineJoin"/> declares. The same reasoning as
+    /// <see cref="CapOperand"/>.
+    /// </remarks>
+    /// <param name="join">The join the op carries.</param>
+    /// <returns>The operand.</returns>
+    /// <exception cref="InvalidOperationException">The value is outside <see cref="IrLineJoin"/>.</exception>
+    private static string JoinOperand(IrLineJoin join) => join switch
+    {
+        IrLineJoin.Miter => "0",
+        IrLineJoin.Round => "1",
+        IrLineJoin.Bevel => "2",
+        _ => throw new InvalidOperationException(
+            $"Line join {(int)join} is outside IrLineJoin, which IrValidator reports as "
+            + "UndefinedEnumValue (FS-08 §7)."),
+    };
+
+    /// <summary>FS-07 §4's painting operator for a fill rule: <c>f</c> or <c>f*</c>.</summary>
+    /// <param name="fillRule">The rule the op carries.</param>
+    /// <returns>The operator.</returns>
+    /// <exception cref="InvalidOperationException">The value is outside <see cref="IrFillRule"/>.</exception>
+    private static string PaintOperator(IrFillRule fillRule) => fillRule switch
+    {
+        IrFillRule.Nonzero => "f",
+        IrFillRule.Evenodd => "f*",
+        _ => throw new InvalidOperationException(
+            $"Fill rule {(int)fillRule} is outside IrFillRule, which IrValidator reports as "
+            + "UndefinedEnumValue (FS-08 §7)."),
+    };
+
+    /// <summary>
+    /// Builds a path from FS-08 §3.1's four commands, one PDF construction operator per segment
+    /// and one per line: <c>M</c> → <c>m</c>, <c>L</c> → <c>l</c>, <c>C</c> → <c>c</c>,
+    /// <c>Z</c> → <c>h</c>.
+    /// </summary>
+    /// <remarks>
+    /// Cubic Béziers only, and the whole of §4's "cubic Béziers only; FS-08 paths carry no arcs" is
+    /// that there is no fifth arm below: producers pre-flatten arcs, so an arc reaching here is a
+    /// producer that broke the contract rather than a case to approximate. Both operand orders are
+    /// the same in the two languages — <c>C x1 y1 x2 y2 x y</c> is PDF's <c>x1 y1 x2 y2 x3 y3 c</c>
+    /// — so the mapping is a re-ordering of the letter and nothing else.
+    /// </remarks>
+    /// <param name="path">The op's segments.</param>
+    /// <exception cref="InvalidOperationException">
+    /// A segment carries a command outside the four, or the wrong number of arguments for its
+    /// command — FS-08 §7's <c>InvalidPathCommand</c> and <c>InvalidPathArgumentCount</c>.
+    /// </exception>
+    private void AppendPath(IReadOnlyList<IrPathSeg> path)
+    {
+        foreach (IrPathSeg segment in path)
+        {
+            switch (segment.Cmd)
+            {
+                case 'M':
+                    Sequence(Args(segment, 2) + "m");
+                    break;
+
+                case 'L':
+                    Sequence(Args(segment, 2) + "l");
+                    break;
+
+                case 'C':
+                    Sequence(Args(segment, 6) + "c");
+                    break;
+
+                case 'Z':
+                    Sequence(Args(segment, 0) + "h");
+                    break;
+
+                default:
+                    throw new InvalidOperationException(
+                        $"Path command '{segment.Cmd}' is not one of FS-08 §3.1's four (M, L, C, "
+                        + "Z), which IrValidator reports as InvalidPathCommand.");
+            }
+        }
+    }
+
+    /// <summary>One segment's operands, in order, refusing a count its command does not admit.</summary>
+    /// <param name="segment">The segment.</param>
+    /// <param name="expected">The count FS-08 §3.1 fixes for the command.</param>
+    /// <returns>The operands separated by spaces, with a trailing space when there is at least one.</returns>
+    /// <exception cref="InvalidOperationException">
+    /// The count differs — FS-08 §7's <c>InvalidPathArgumentCount</c>. Checked rather than assumed
+    /// because a short <c>C</c> would otherwise emit a <c>c</c> with four operands, which is a
+    /// malformed stream a viewer reports against the whole page.
+    /// </exception>
+    private static string Args(IrPathSeg segment, int expected)
+    {
+        if (segment.Args.Length != expected)
+        {
+            throw new InvalidOperationException(
+                $"Path command '{segment.Cmd}' takes {expected} argument(s) and carries "
+                + $"{segment.Args.Length}, which IrValidator reports as InvalidPathArgumentCount "
+                + "(FS-08 §3.1).");
+        }
+
+        return expected == 0
+            ? string.Empty
+            : string.Join(' ', segment.Args.Select(PdfOperands.Coordinate)) + " ";
+    }
 
     /// <summary>The four operands of an <c>re</c>, in IR coordinates (FS-07 §3).</summary>
     /// <param name="rect">The rectangle.</param>
@@ -222,6 +623,12 @@ internal sealed class PdfContentWriter
         PdfOperands.Coordinate(rect.H));
 
     /// <summary>Appends one operator sequence and its LF.</summary>
+    /// <remarks>
+    /// Named for what it appends rather than for the line it ends: FS-07 §4 has a row called
+    /// <c>Line</c>, and this type now has a method that is it. Two members named <c>Line</c> on one
+    /// type — one an operator row, the other the thing every row is written through — resolve fine
+    /// and read badly, which is the whole of the reason for the rename.
+    /// </remarks>
     /// <param name="operators">The sequence.</param>
-    private void Line(string operators) => _text.Append(operators).Append('\n');
+    private void Sequence(string operators) => _text.Append(operators).Append('\n');
 }

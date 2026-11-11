@@ -20,6 +20,13 @@ namespace Rendlio.Render.Pdf.Tests;
 /// table. Its input is an emitter fixture's — a hand-authored display list, not a workbook — and its
 /// expectation is a golden content stream, which is the part of a PDF FS-07 §2 makes ours.
 /// </para>
+/// <para>
+/// <c>PDF/dash-strokes</c> is the second, and it carries §4's three remaining paint rows —
+/// <c>FillPath</c>, <c>StrokePath</c> and <c>Line</c>. The two are deliberately separate rather
+/// than one grown fixture: <c>clip-nesting</c>'s subject is the graphics-state stack and this one's
+/// is the paint state, and a page that had to show both would have to be read as two fixtures
+/// anyway.
+/// </para>
 /// </remarks>
 internal static class SpecFixtures
 {
@@ -58,6 +65,15 @@ internal static class SpecFixtures
 
     /// <summary>The ADR that records the licence check and the retrieval (FS-00 §5).</summary>
     internal const string BundledIccAdrPath = "docs/adr/016-bundled-srgb-icc-profile.md";
+
+    /// <summary>The <c>PDF/dash-strokes</c> fixture, as <c>spec/features.yaml</c> lists it.</summary>
+    internal const string DashStrokes = "PDF/dash-strokes";
+
+    /// <summary>Its hand-authored display list (REG004's <c>input.ir.json</c> slot).</summary>
+    internal const string DashStrokesInput = DashStrokes + "/input.ir.json";
+
+    /// <summary>Its golden content stream — the operator text of the one page.</summary>
+    internal const string DashStrokesGolden = DashStrokes + "/expected.content.txt";
 
     private static readonly string RepositoryRoot = LocateRepositoryRoot();
 

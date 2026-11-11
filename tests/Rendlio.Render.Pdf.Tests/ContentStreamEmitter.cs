@@ -4,8 +4,8 @@ namespace Rendlio.Render.Pdf.Tests;
 
 /// <summary>
 /// An <see cref="IPdfEmitter"/> that drives <see cref="PdfContentWriter"/> and keeps each page's
-/// operator text — the four rows of FS-07 §4 this change implements, reached through the real
-/// playback seam rather than by calling the content stream directly.
+/// operator text — the paint rows of FS-07 §4, reached through the real playback seam rather than
+/// by calling the content stream directly.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -105,7 +105,7 @@ internal sealed class ContentStreamEmitter : IPdfEmitter
 
     /// <inheritdoc/>
     public void FillPath(IReadOnlyList<IrPathSeg> path, uint rgba, IrFillRule fillRule) =>
-        throw Unimplemented("FillPath", "the FS-07 §4 path child");
+        Current.FillPath(path, rgba, fillRule);
 
     /// <inheritdoc/>
     public void StrokePath(
@@ -115,7 +115,7 @@ internal sealed class ContentStreamEmitter : IPdfEmitter
         IReadOnlyList<double>? dash,
         IrLineCap cap,
         IrLineJoin join) =>
-        throw Unimplemented("StrokePath", "the FS-07 §4 stroke child (OPEN-5)");
+        Current.StrokePath(path, rgba, widthPt, dash, cap, join);
 
     /// <inheritdoc/>
     public void Line(
@@ -126,7 +126,7 @@ internal sealed class ContentStreamEmitter : IPdfEmitter
         uint rgba,
         double widthPt,
         IReadOnlyList<double>? dash) =>
-        throw Unimplemented("Line", "the FS-07 §4 stroke child");
+        Current.Line(x1, y1, x2, y2, rgba, widthPt, dash);
 
     /// <inheritdoc/>
     public void TextRun(IrTextOp run) => throw Unimplemented("TextRun", "F-PDF-tounicode");
