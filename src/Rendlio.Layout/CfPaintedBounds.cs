@@ -39,7 +39,7 @@ namespace Rendlio.Layout;
 /// walk the same way, and the difference is not a detail.
 /// </para>
 /// <list type="number">
-/// <item><description><b>The budget.</b> Every cell handed to <see cref="CfEvaluator.Evaluate"/>
+/// <item><description><b>The budget.</b> Every cell handed to <see cref="CfEvaluator.Evaluate(CellRef)"/>
 /// lies inside the ranges of a rule that is neither refused nor skipped nor filtered out, so that
 /// rule is reached, <c>CfCaps.MayEvaluate</c> is called for it, and the cell costs at least one unit
 /// of §8's per-sheet evaluation budget (<c>RENDLIO_MAX_CF_EVALUATIONS</c>, 10 000 000 by default).
@@ -98,7 +98,7 @@ internal sealed class CfPaintedBounds : IConditionalFormatFacets
     }
 
     /// <summary>
-    /// How many cells the walk has handed to <see cref="CfEvaluator.Evaluate"/> — the quantity this
+    /// How many cells the walk has handed to <see cref="CfEvaluator.Evaluate(CellRef)"/> — the quantity this
     /// type's bound is a bound on.
     /// </summary>
     /// <remarks>
@@ -246,7 +246,7 @@ internal sealed class CfPaintedBounds : IConditionalFormatFacets
     /// <remarks>
     /// <para>
     /// <b>Why it is sound to skip a rule this declines.</b> Take a cell only such rules cover.
-    /// <see cref="CfEvaluator.Evaluate"/> would still run the whole priority order for it, but every
+    /// <see cref="CfEvaluator.Evaluate(CellRef)"/> would still run the whole priority order for it, but every
     /// rule it can reach there is one of these — so no data bar, no icon and no fill-or-border claim
     /// comes back, and <see cref="CfResolvedFacets.AppliesVisibleFormatting"/> is false. A cell that
     /// <em>is</em> covered by a rule this accepts is walked for that rule and evaluated in full,
