@@ -142,6 +142,113 @@ internal static class CliEnvironment
     }
 
     /// <summary>
+    /// One line on what a recognised variable does, for the FS-10 §8 spec's
+    /// <c>environmentVariables</c> table.
+    /// </summary>
+    /// <param name="name">One of <see cref="Names"/>.</param>
+    /// <returns>The description, ASCII, one line.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="name"/> is not one of <see cref="Names"/> — the same guard
+    /// <see cref="Value"/> applies, for the same reason.
+    /// </exception>
+    /// <remarks>
+    /// The FS-12 §5 rows are described from the registry row itself — the limit's name as §5's
+    /// table prints it and the code its breach raises — rather than typed per variable, so a limit
+    /// added to the registry is described here in the same edit. The two rows with a §2 flag say
+    /// so, because their unit is the surprise: <c>RENDLIO_MAX_MEMORY</c> counts bytes where
+    /// <c>--max-memory</c> counts megabytes (FS-12 §5).
+    /// </remarks>
+    internal static string Describe(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+
+        if (!Names.Contains(name, StringComparer.Ordinal))
+        {
+            throw new ArgumentOutOfRangeException(nameof(name), name, null);
+        }
+
+        if (string.Equals(name, LicenseVariable, StringComparison.Ordinal))
+        {
+            return $"a licence file path or an inline licence; the environment form of "
+                + $"{LicenseProbe.CommandLineOption}, read second in FS-15's discovery order";
+        }
+
+        if (string.Equals(name, FontsDirVariable, StringComparison.Ordinal))
+        {
+            return $"a path-list of user font directories, separated by the host's PATH separator; "
+                + $"the environment form of {CliGrammar.FontsDirOption}";
+        }
+
+        if (string.Equals(name, CultureVariable, StringComparison.Ordinal))
+        {
+            return $"the environment form of {CliGrammar.CultureOption}";
+        }
+
+        if (string.Equals(name, RecalculateVariable, StringComparison.Ordinal))
+        {
+            return $"the environment form of {CliGrammar.RecalculateOption}";
+        }
+
+        if (string.Equals(name, ResourceLimitRegistry.SandboxVariable, StringComparison.Ordinal))
+        {
+            return "=1 selects the FS-12 sandbox mode for untrusted-upload hosts: user and system "
+                + "fonts refused, strict-v1 refused, a 60 s default timeout, and every refused option "
+                + "reported as W8112 at exit 3";
+        }
+
+        if (string.Equals(name, NoColorVariable, StringComparison.Ordinal))
+        {
+            return "the cross-vendor convention for no colour on stderr; presentation only, so it "
+                + "never enters the options echo";
+        }
+
+        LimitDefinition row = ResourceLimitRegistry.All.First(
+            row => string.Equals(row.EnvironmentVariable, name, StringComparison.Ordinal));
+
+        string limit = $"the FS-12 {LimitName(row.Kind)} limit; a breach raises {row.WarningCode}";
+        return row.Kind switch
+        {
+            LimitKind.Timeout => $"{limit}. Whole seconds; the environment form of {ResourceLimits.TimeoutFlag}",
+            LimitKind.Memory => $"{limit}. Bytes, where {ResourceLimits.MaxMemoryFlag} counts megabytes; "
+                + "no cap unless one is set",
+            _ => $"overrides {limit}",
+        };
+    }
+
+    /// <summary>
+    /// The limit's name as FS-12 §5's registry table prints it, in ASCII.
+    /// </summary>
+    /// <remarks>
+    /// One phrase per <see cref="LimitKind"/> rather than a rendering of the enum member, because
+    /// the table's first column is what an operator reading FS-12 looks a variable up by.
+    /// <c>CliSpecModelContractTests</c> holds every phrase against that column.
+    /// </remarks>
+    private static string LimitName(LimitKind kind) => kind switch
+    {
+        LimitKind.FileSize => "input file size",
+        LimitKind.ZipEntries => "ZIP entry count",
+        LimitKind.UncompressedTotal => "total uncompressed bytes",
+        LimitKind.EntryUncompressed => "per-entry uncompressed bytes",
+        LimitKind.CompressionRatio => "per-entry compression ratio",
+        LimitKind.XmlDepth => "XML element depth",
+        LimitKind.SharedStrings => "shared-string entries",
+        LimitKind.StringLength => "single string length",
+        LimitKind.Styles => "style records (cellXfs entries)",
+        LimitKind.MergedRanges => "merged ranges",
+        LimitKind.ImagesPerSheet => "images per sheet",
+        LimitKind.ImagePixels => "pixels per image decode",
+        LimitKind.Sheets => "sheet count",
+        LimitKind.UsedRangeCells => "used-range cells (workbook total)",
+        LimitKind.Timeout => "wall-clock timeout",
+        LimitKind.Memory => "memory soft cap",
+        LimitKind.CfRulesPerSheet => "CF rules per sheet (FS-04)",
+        LimitKind.CfStatsDomainCells => "cells in one CF rule's statistics domain (FS-04)",
+        LimitKind.CfEvaluations => "CF (rule x cell) evaluations per sheet (FS-04)",
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
+    };
+
+    /// <summary>
     /// Splits a path-list into its entries, in the order the host wrote them.
     /// </summary>
     /// <param name="value">The variable's value, or <see langword="null"/> when it is not set.</param>

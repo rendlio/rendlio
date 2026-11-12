@@ -1,0 +1,499 @@
+{
+  "schemaVersion": 1,
+  "binary": "rendlio",
+  "family": {
+    "product": "sheets",
+    "commandPrefix": "rendlio sheets"
+  },
+  "version": "1.0.0",
+  "globalOptions": [],
+  "environmentVariables": [
+    {
+      "name": "RENDLIO_FONTS_DIR",
+      "description": "a path-list of user font directories, separated by the host's PATH separator; the environment form of --fonts-dir"
+    },
+    {
+      "name": "RENDLIO_CULTURE",
+      "description": "the environment form of --culture"
+    },
+    {
+      "name": "RENDLIO_RECALCULATE",
+      "description": "the environment form of --recalculate"
+    },
+    {
+      "name": "RENDLIO_MAX_FILE_SIZE",
+      "description": "overrides the FS-12 input file size limit; a breach raises W8001"
+    },
+    {
+      "name": "RENDLIO_MAX_ZIP_ENTRIES",
+      "description": "overrides the FS-12 ZIP entry count limit; a breach raises W8002"
+    },
+    {
+      "name": "RENDLIO_MAX_UNCOMPRESSED_TOTAL",
+      "description": "overrides the FS-12 total uncompressed bytes limit; a breach raises W8003"
+    },
+    {
+      "name": "RENDLIO_MAX_ENTRY_UNCOMPRESSED",
+      "description": "overrides the FS-12 per-entry uncompressed bytes limit; a breach raises W8013"
+    },
+    {
+      "name": "RENDLIO_MAX_COMPRESSION_RATIO",
+      "description": "overrides the FS-12 per-entry compression ratio limit; a breach raises W8004"
+    },
+    {
+      "name": "RENDLIO_MAX_XML_DEPTH",
+      "description": "overrides the FS-12 XML element depth limit; a breach raises W8010"
+    },
+    {
+      "name": "RENDLIO_MAX_SHARED_STRINGS",
+      "description": "overrides the FS-12 shared-string entries limit; a breach raises W8101"
+    },
+    {
+      "name": "RENDLIO_MAX_STRING_LENGTH",
+      "description": "overrides the FS-12 single string length limit; a breach raises W8102"
+    },
+    {
+      "name": "RENDLIO_MAX_STYLES",
+      "description": "overrides the FS-12 style records (cellXfs entries) limit; a breach raises W8103"
+    },
+    {
+      "name": "RENDLIO_MAX_MERGED_RANGES",
+      "description": "overrides the FS-12 merged ranges limit; a breach raises W8104"
+    },
+    {
+      "name": "RENDLIO_MAX_IMAGES_PER_SHEET",
+      "description": "overrides the FS-12 images per sheet limit; a breach raises W8105"
+    },
+    {
+      "name": "RENDLIO_MAX_IMAGE_PIXELS",
+      "description": "overrides the FS-12 pixels per image decode limit; a breach raises W8106"
+    },
+    {
+      "name": "RENDLIO_MAX_SHEETS",
+      "description": "overrides the FS-12 sheet count limit; a breach raises W8107"
+    },
+    {
+      "name": "RENDLIO_MAX_CELLS",
+      "description": "overrides the FS-12 used-range cells (workbook total) limit; a breach raises W8108"
+    },
+    {
+      "name": "RENDLIO_TIMEOUT",
+      "description": "the FS-12 wall-clock timeout limit; a breach raises W8109. Whole seconds; the environment form of --timeout"
+    },
+    {
+      "name": "RENDLIO_MAX_MEMORY",
+      "description": "the FS-12 memory soft cap limit; a breach raises W8110. Bytes, where --max-memory counts megabytes; no cap unless one is set"
+    },
+    {
+      "name": "RENDLIO_MAX_CF_RULES",
+      "description": "overrides the FS-12 CF rules per sheet (FS-04) limit; a breach raises W2512"
+    },
+    {
+      "name": "RENDLIO_MAX_CF_STATS_CELLS",
+      "description": "overrides the FS-12 cells in one CF rule's statistics domain (FS-04) limit; a breach raises W2512"
+    },
+    {
+      "name": "RENDLIO_MAX_CF_EVALUATIONS",
+      "description": "overrides the FS-12 CF (rule x cell) evaluations per sheet (FS-04) limit; a breach raises W2512"
+    },
+    {
+      "name": "RENDLIO_SANDBOX",
+      "description": "=1 selects the FS-12 sandbox mode for untrusted-upload hosts: user and system fonts refused, strict-v1 refused, a 60 s default timeout, and every refused option reported as W8112 at exit 3"
+    },
+    {
+      "name": "NO_COLOR",
+      "description": "the cross-vendor convention for no colour on stderr; presentation only, so it never enters the options echo"
+    }
+  ],
+  "exitCodes": [
+    {
+      "code": 0,
+      "meaning": "clean"
+    },
+    {
+      "code": 1,
+      "meaning": "rendered with warnings"
+    },
+    {
+      "code": 2,
+      "meaning": "unsupported content"
+    },
+    {
+      "code": 3,
+      "meaning": "invalid input / invalid usage"
+    },
+    {
+      "code": 4,
+      "meaning": "resource limit"
+    },
+    {
+      "code": 5,
+      "meaning": "internal error"
+    }
+  ],
+  "commands": [
+    {
+      "name": "convert",
+      "summary": "render a workbook to PDF, PDF/A-2b or PNG",
+      "arguments": [
+        {
+          "name": "input",
+          "valueHint": "path",
+          "required": true,
+          "description": "a .xlsx or .xlsm workbook; '-' reads stdin"
+        }
+      ],
+      "options": [
+        {
+          "long": "--output",
+          "short": "-o",
+          "valueHint": "path",
+          "envVar": null,
+          "default": null,
+          "required": true,
+          "repeatable": false,
+          "milestone": "M1",
+          "description": "where to write; '-' for stdout (single-document formats only)"
+        },
+        {
+          "long": "--format",
+          "short": null,
+          "valueHint": "pdf|pdfa|png",
+          "envVar": null,
+          "default": "pdf",
+          "required": false,
+          "repeatable": false,
+          "milestone": "M1",
+          "description": "output format; the output path's extension never infers it"
+        },
+        {
+          "long": "--pages",
+          "short": null,
+          "valueHint": "value",
+          "envVar": null,
+          "default": "all",
+          "required": false,
+          "repeatable": false,
+          "milestone": "M1",
+          "description": "page selection after pagination, e.g. 1-5,8"
+        },
+        {
+          "long": "--sheets",
+          "short": null,
+          "valueHint": "value",
+          "envVar": null,
+          "default": null,
+          "required": false,
+          "repeatable": false,
+          "milestone": "M1",
+          "description": "sheet filter by name, exact and case-sensitive; default is every sheet with print content"
+        },
+        {
+          "long": "--dpi",
+          "short": null,
+          "valueHint": "n",
+          "envVar": null,
+          "default": "150",
+          "required": false,
+          "repeatable": false,
+          "milestone": "M1",
+          "description": "raster resolution 96-600, PNG only"
+        },
+        {
+          "long": "--png-pattern",
+          "short": null,
+          "valueHint": "value",
+          "envVar": null,
+          "default": "{stem}-{page}.png",
+          "required": false,
+          "repeatable": false,
+          "milestone": "M1",
+          "description": "PNG file names; tokens {stem}, {page}, {pages}"
+        },
+        {
+          "long": "--title",
+          "short": null,
+          "valueHint": "value",
+          "envVar": null,
+          "default": null,
+          "required": false,
+          "repeatable": false,
+          "milestone": "M1",
+          "description": "PDF Title metadata; defaults to the input file name without its extension"
+        },
+        {
+          "long": "--culture",
+          "short": null,
+          "valueHint": "value",
+          "envVar": "RENDLIO_CULTURE",
+          "default": "en-US",
+          "required": false,
+          "repeatable": false,
+          "milestone": "M1",
+          "description": "BCP-47 tag for format tokens carrying no explicit locale"
+        },
+        {
+          "long": "--fonts-dir",
+          "short": null,
+          "valueHint": "path",
+          "envVar": "RENDLIO_FONTS_DIR",
+          "default": null,
+          "required": false,
+          "repeatable": true,
+          "milestone": "M1",
+          "description": "prepend a user font directory; repeatable"
+        },
+        {
+          "long": "--use-system-fonts",
+          "short": null,
+          "valueHint": null,
+          "envVar": null,
+          "default": "off",
+          "required": false,
+          "repeatable": false,
+          "milestone": "M1",
+          "description": "add OS fonts to resolution, at the cost of determinism"
+        },
+        {
+          "long": "--recalculate",
+          "short": null,
+          "valueHint": "off|strict-v1",
+          "envVar": "RENDLIO_RECALCULATE",
+          "default": "off",
+          "required": false,
+          "repeatable": false,
+          "milestone": "M1",
+          "description": "recalculation mode"
+        },
+        {
+          "long": "--reference-date",
+          "short": null,
+          "valueHint": "yyyy-mm-dd",
+          "envVar": null,
+          "default": null,
+          "required": false,
+          "repeatable": false,
+          "milestone": "M1",
+          "description": "anchor for timePeriod conditional formats; default is today UTC"
+        },
+        {
+          "long": "--deterministic",
+          "short": null,
+          "valueHint": null,
+          "envVar": null,
+          "default": null,
+          "required": false,
+          "repeatable": false,
+          "milestone": "M1",
+          "description": "fixed dates and a document ID derived from the input and the options"
+        },
+        {
+          "long": "--timeout",
+          "short": null,
+          "valueHint": "n",
+          "envVar": "RENDLIO_TIMEOUT",
+          "default": "300",
+          "required": false,
+          "repeatable": false,
+          "milestone": "M1",
+          "description": "wall-clock budget in seconds"
+        },
+        {
+          "long": "--max-memory",
+          "short": null,
+          "valueHint": "n",
+          "envVar": "RENDLIO_MAX_MEMORY",
+          "default": null,
+          "required": false,
+          "repeatable": false,
+          "milestone": "M1",
+          "description": "memory soft cap in MB; no cap by default"
+        },
+        {
+          "long": "--report",
+          "short": null,
+          "valueHint": "path",
+          "envVar": null,
+          "default": null,
+          "required": false,
+          "repeatable": false,
+          "milestone": "M1",
+          "description": "write the compatibility report here; '-' for stderr"
+        },
+        {
+          "long": "--emit-ir",
+          "short": null,
+          "valueHint": "path",
+          "envVar": null,
+          "default": null,
+          "required": false,
+          "repeatable": false,
+          "milestone": "M1",
+          "description": "write the canonical layout IR here; diagnostic"
+        },
+        {
+          "long": "--quiet",
+          "short": null,
+          "valueHint": null,
+          "envVar": null,
+          "default": null,
+          "required": false,
+          "repeatable": false,
+          "milestone": "M1",
+          "description": "suppress everything on stderr except errors"
+        },
+        {
+          "long": "--verbose",
+          "short": null,
+          "valueHint": null,
+          "envVar": null,
+          "default": null,
+          "required": false,
+          "repeatable": false,
+          "milestone": "M1",
+          "description": "more detail on stderr"
+        },
+        {
+          "long": "--log-json",
+          "short": null,
+          "valueHint": null,
+          "envVar": null,
+          "default": null,
+          "required": false,
+          "repeatable": false,
+          "milestone": "M1",
+          "description": "emit stderr as NDJSON events"
+        }
+      ],
+      "examples": [
+        {
+          "command": "rendlio sheets convert report.xlsx -o report.pdf",
+          "description": "the defaults: PDF, every sheet with print content, the stderr summary only"
+        },
+        {
+          "command": "rendlio sheets convert book.xlsm -o book.pdf --format pdfa --report report.json",
+          "description": "PDF/A-2b with a machine-readable compatibility report; the shape for automation"
+        },
+        {
+          "command": "cat in.xlsx | rendlio sheets convert - -o - > out.pdf",
+          "description": "streams both ways; only document bytes reach stdout, so the pipe is safe"
+        },
+        {
+          "command": "rendlio sheets convert big.xlsx -o pages/ --format png --dpi 200 --png-pattern \"p{page}.png\"",
+          "description": "one PNG per page at 200 dpi, named by the pattern"
+        },
+        {
+          "command": "docker run ghcr.io/rendlio/sheets sheets convert report.xlsx -o report.pdf",
+          "description": "the same grammar in the container: the ENTRYPOINT is the bare binary, so the product segment is typed"
+        }
+      ]
+    },
+    {
+      "name": "diagnose",
+      "summary": "report what a workbook contains; writes no document",
+      "arguments": [
+        {
+          "name": "input",
+          "valueHint": "path",
+          "required": true,
+          "description": "a .xlsx or .xlsm workbook to inspect"
+        }
+      ],
+      "options": [
+        {
+          "long": "--report",
+          "short": null,
+          "valueHint": "path",
+          "envVar": null,
+          "default": null,
+          "required": false,
+          "repeatable": false,
+          "milestone": "M1",
+          "description": "write the compatibility report here; '-' for stderr"
+        },
+        {
+          "long": "--culture",
+          "short": null,
+          "valueHint": "value",
+          "envVar": "RENDLIO_CULTURE",
+          "default": "en-US",
+          "required": false,
+          "repeatable": false,
+          "milestone": "M1",
+          "description": "BCP-47 tag for format tokens carrying no explicit locale"
+        }
+      ],
+      "examples": []
+    },
+    {
+      "name": "fonts",
+      "summary": "show the resolved font table",
+      "arguments": [
+        {
+          "name": "subcommand",
+          "valueHint": "list",
+          "required": true,
+          "description": "'list' is the one subcommand"
+        }
+      ],
+      "options": [
+        {
+          "long": "--fonts-dir",
+          "short": null,
+          "valueHint": "path",
+          "envVar": "RENDLIO_FONTS_DIR",
+          "default": null,
+          "required": false,
+          "repeatable": true,
+          "milestone": "M1",
+          "description": "prepend a user font directory; repeatable"
+        },
+        {
+          "long": "--use-system-fonts",
+          "short": null,
+          "valueHint": null,
+          "envVar": null,
+          "default": "off",
+          "required": false,
+          "repeatable": false,
+          "milestone": "M1",
+          "description": "add OS fonts to resolution, at the cost of determinism"
+        }
+      ],
+      "examples": [
+        {
+          "command": "rendlio sheets fonts list",
+          "description": "the resolved font table; run it and paste the output into a support request"
+        }
+      ]
+    },
+    {
+      "name": "version",
+      "summary": "print this build's version banner",
+      "arguments": [],
+      "options": [
+        {
+          "long": "--json",
+          "short": null,
+          "valueHint": null,
+          "envVar": null,
+          "default": null,
+          "required": false,
+          "repeatable": false,
+          "milestone": "M1",
+          "description": "print the same facts as one JSON object"
+        }
+      ],
+      "examples": [
+        {
+          "command": "rendlio sheets version",
+          "description": "the banner line, then irVersion and reportSchemaVersion"
+        },
+        {
+          "command": "rendlio --version",
+          "description": "the same banner line; the one invocation valid without the product segment"
+        }
+      ]
+    }
+  ]
+}

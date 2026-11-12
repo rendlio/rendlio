@@ -150,6 +150,12 @@
           "xunit.extensibility.core": "[2.9.3]"
         }
       },
+      "cli-spec": {
+        "type": "Project",
+        "dependencies": {
+          "Rendlio.Cli": "[1.0.0, )"
+        }
+      },
       "rendlio.charts": {
         "type": "Project",
         "dependencies": {

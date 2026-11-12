@@ -381,9 +381,11 @@ internal static class CliBinary
     /// box and the Release run in the Linux container each find their own build.
     /// <c>RepoBuildConfigurationTests</c> pins the <c>bin/&lt;Configuration&gt;/&lt;TFM&gt;/</c>
     /// layout this reads, and the TFM is resolved rather than assumed because the CLI and the test
-    /// project are free to move apart.
+    /// project are free to move apart. Internal because <c>CliSpecSnapshotTests</c> reads the
+    /// FS-10 §8 artifact the build writes beside the binary, and "beside the binary" has to mean
+    /// the same directory this type would run the binary from.
     /// </remarks>
-    private static string OutputDirectory()
+    internal static string OutputDirectory()
     {
         string[] segments = Path.GetRelativePath(CliTestPaths.Root, AppContext.BaseDirectory).Split(
             [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar],
