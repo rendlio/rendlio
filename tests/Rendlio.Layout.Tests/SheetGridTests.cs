@@ -15,10 +15,11 @@ namespace Rendlio.Layout.Tests;
 /// <para>
 /// <b>Targeted assertions rather than a golden IR — a deferral this front decided, not one the FS
 /// granted.</b> FS-03's fixture table defaults to a golden <c>expected.ir.json</c> and marks none of
-/// these five *assertions*; what makes the golden impossible today is that §2 and §3.1 produce a
-/// <see cref="SheetGrid"/> and no pages, so there is no display list for one to be of. §12's
-/// page-assembly child is the first point at which these workbooks render end to end and is what
-/// backfills them. The deferral is recorded in FS-03's own Fixtures section and in each fixture's
+/// these five *assertions*; what made the golden impossible when they landed is that §2 and §3.1
+/// produce a <see cref="SheetGrid"/> and no pages, so there was no display list for one to be of.
+/// §6's engine now emits their pages with §12's layer 1 and an empty body clip, which pins nothing
+/// about a width or a height, so §12's page-assembly child is still what backfills them. The
+/// deferral is recorded in FS-03's own Fixtures section and in each fixture's
 /// README, so the absence of an <c>expected.ir.json</c> is a stated decision rather than an
 /// omission — but until §12 lands, nothing in the tree enforces the golden for these five.
 /// </para>

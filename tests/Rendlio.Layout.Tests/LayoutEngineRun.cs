@@ -1,0 +1,157 @@
+using System.Security.Cryptography;
+using System.Text.Json.Nodes;
+using Rendlio.Ir;
+using Rendlio.Model;
+using Rendlio.NumberFormats;
+using Rendlio.Ooxml;
+using Rendlio.Report;
+using Rendlio.Text;
+
+namespace Rendlio.Layout.Tests;
+
+/// <summary>What one run of <see cref="LayoutEngine"/> over a committed LAY fixture produced.</summary>
+/// <param name="Parse">The parse the engine ran over: the model, the style table, FS-01's own report.</param>
+/// <param name="Result">The engine's output — the IR and the page maps.</param>
+/// <param name="Report">
+/// The layout stage's report, sealed in <see cref="ReportMode.Diagnose"/> over a builder that saw
+/// nothing but the layout (the parse has its own — <see cref="LayoutFixtureRun"/>'s remarks say why).
+/// </param>
+/// <param name="Container">The committed bytes, whose digest is <c>meta.sourceSha256</c>.</param>
+internal sealed record LayoutEngineRunResult(
+    LayoutFixtureRunResult Parse,
+    LayoutResult Result,
+    CompatibilityReport Report,
+    byte[] Container)
+{
+    internal IReadOnlyList<ReportWarning> Warnings => Report.Warnings;
+
+    internal IReadOnlyList<FeatureEntry> Features => Report.Features;
+
+    /// <summary>The canonical bytes of the IR (FS-08 §6) — what a golden holds.</summary>
+    internal byte[] Canonical => IrJson.WriteUtf8(Result.Ir);
+
+    /// <summary>The page map of one sheet, by name.</summary>
+    internal SheetPageMap Map(string sheet) =>
+        Result.PageMaps.Single(map => string.Equals(map.SheetName, sheet, StringComparison.Ordinal));
+
+    /// <summary>Every warning carrying a code, in the report's own order.</summary>
+    internal IReadOnlyList<ReportWarning> WarningsOf(string code) =>
+        [.. Warnings.Where(warning => string.Equals(warning.Code, code, StringComparison.Ordinal))];
+
+    /// <summary>The one warning carrying a code, failing the test when there is not exactly one.</summary>
+    internal ReportWarning Warning(string code) => WarningsOf(code).ToList().ShouldHaveSingleItem();
+
+    /// <summary>The feature entry for one id and status, failing the test when it is absent.</summary>
+    internal FeatureEntry Feature(string id, FeatureStatus status) =>
+        Features.Where(entry => string.Equals(entry.Id, id, StringComparison.Ordinal) && entry.Status == status)
+            .ToList()
+            .ShouldHaveSingleItem();
+
+    /// <summary>Whether any entry names a feature id, at any status.</summary>
+    internal bool Mentions(string id) =>
+        Features.Any(entry => string.Equals(entry.Id, id, StringComparison.Ordinal));
+}
+
+/// <summary>
+/// Runs a committed LAY fixture through the real FS-01 front and then through <see cref="LayoutEngine"/>,
+/// with the inputs every §6 fixture is stated under.
+/// </summary>
+/// <remarks>
+/// <para>
+/// The parse is <see cref="LayoutFixtureRun"/>'s — one runner, so that a second reader of the same
+/// bytes cannot drift from the first — and this composes only what the
+/// engine adds on top of a parsed workbook: the resolved Normal face (Carlito, the face FS-06 §3
+/// substitutes for the Calibri every fixture declares; <see cref="MdwCalibrationTests.Font"/>), the
+/// FS-12 §5 defaults, the deterministic reference date, and a report builder of the engine's own.
+/// </para>
+/// <para>
+/// <b>Deterministic options, always.</b> The goldens are canonical IR, and FS-08 §3's <c>meta</c>
+/// carries <c>deterministic</c>; the engine version is pinned at <c>0.0.0</c> the way every committed
+/// IR golden pins it (FS-08 OPEN-4), and the source digest is the fixture's own bytes.
+/// </para>
+/// </remarks>
+internal static class LayoutEngineRun
+{
+    /// <summary>FS-08 OPEN-4's pin for committed goldens.</summary>
+    internal const string EngineVersion = "0.0.0";
+
+    /// <summary>The Normal size every LAY fixture declares, in points.</summary>
+    internal const double NormalSizePt = 11.0;
+
+    /// <summary>The options every fixture is laid out under: deterministic, en-US, a fixed date.</summary>
+    internal static RenderOptions Options { get; } = new(
+        deterministic: true,
+        referenceDateTime: new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+        culture: CultureSpec.EnUs,
+        inputFileName: "input.xlsx");
+
+    /// <summary>The resolved Normal face every fixture is measured with.</summary>
+    internal static ResolvedFont NormalFace => MdwCalibrationTests.Font(requested: "Calibri", used: "Carlito");
+
+    /// <summary>The tables a layout run can write to: FS-03's own and FS-04's, which §4.2(d)'s evaluation may reach.</summary>
+    internal static WarningMessageTable Messages { get; } = LayoutWarnings.Messages.Combine(CfWarnings.Messages);
+
+    /// <summary>The inputs for one parsed fixture.</summary>
+    /// <param name="parse">The parse.</param>
+    /// <param name="container">The committed bytes.</param>
+    /// <returns>The inputs.</returns>
+    internal static LayoutInputs Inputs(LayoutFixtureRunResult parse, byte[] container) => new(
+        parse.Styles,
+        NormalFace,
+        NormalSizePt,
+        ResourceLimits.Defaults,
+        CfReferenceDate.DeterministicReferenceDate,
+        EngineVersion,
+        Convert.ToHexString(SHA256.HashData(container)).ToLowerInvariant());
+
+    /// <summary>Parses a fixture and lays it out.</summary>
+    /// <param name="fixture">The <c>AREA/name</c> id.</param>
+    /// <returns>The outcome.</returns>
+    internal static LayoutEngineRunResult Layout(string fixture)
+    {
+        LayoutFixtureRunResult parse = LayoutFixtureRun.Read(fixture);
+        byte[] container = File.ReadAllBytes(LayoutFixtureRun.InputPath(fixture));
+
+        var builder = new ReportBuilder(Messages);
+        LayoutResult result = new LayoutEngine(Inputs(parse, container)).Layout(parse.Workbook, Options, builder);
+
+        return new LayoutEngineRunResult(parse, result, builder.Build(Envelope(container, result)), container);
+    }
+
+    /// <summary>Paginates one sheet of a parsed fixture on its own, for slice-level assertions.</summary>
+    /// <param name="parse">The parse.</param>
+    /// <param name="sheet">The sheet name.</param>
+    /// <param name="report">The accumulator, or a fresh one over <see cref="Messages"/>.</param>
+    /// <returns>The sheet's pages.</returns>
+    internal static SheetPages Paginate(LayoutFixtureRunResult parse, string sheet, ReportBuilder? report = null)
+    {
+        Sheet target = parse.Workbook.Sheets.Single(candidate => string.Equals(candidate.Name, sheet, StringComparison.Ordinal));
+
+        return SheetPaginator.Paginate(
+            target,
+            parse.Workbook.DefinedNames,
+            parse.Styles,
+            NoConditionalFormatFacets.Instance,
+            NormalFace,
+            NormalSizePt,
+            report ?? new ReportBuilder(Messages));
+    }
+
+    /// <summary>The committed golden of a fixture, if it has one.</summary>
+    /// <param name="fixture">The <c>AREA/name</c> id.</param>
+    /// <returns>The path of <c>expected.ir.json</c>.</returns>
+    internal static string GoldenPath(string fixture) => RepoPaths.FixtureFile(fixture, "expected.ir.json");
+
+    private static ReportEnvelope Envelope(byte[] container, LayoutResult result) => new(
+        new EngineInfo(EngineVersion, "1970-01-01"),
+        new InputInfo(
+            Convert.ToHexString(SHA256.HashData(container)).ToLowerInvariant(),
+            container.Length,
+            "input.xlsx"),
+        new JsonObject { ["deterministic"] = true },
+        ReportMode.Diagnose,
+        result.PageMaps.Sum(static map => map.PageCount),
+        new FormulaReport(0, 0, RecalcMode.Off, null),
+        Timings.Zero,
+        TerminalCondition.None);
+}

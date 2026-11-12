@@ -107,9 +107,9 @@ internal sealed record EnvironmentOptions(
 /// <b>What it cannot decide, and does not pretend to.</b> Two of FS-10 §2's rules are functions of
 /// the page count — a <c>--png-pattern</c> without <c>{page}</c> is only wrong for a document with
 /// more than one page, and a <c>--pages</c> selection can only overrun a document that has been
-/// paginated. This tree has no layout stage, so neither is reachable. <see cref="ForPageCount"/> is
-/// the first, written against the page count it needs, for the front that will have one to give it;
-/// the second is FS-10 OPEN-10 and is answered nowhere yet.
+/// paginated. This build's convert path runs no layout stage, so neither is reachable.
+/// <see cref="ForPageCount"/> is the first, written against the page count it needs, for the front
+/// that will have one to give it; the second is FS-10 OPEN-10 and is answered nowhere yet.
 /// </para>
 /// </remarks>
 public static class ConvertOptionsReader

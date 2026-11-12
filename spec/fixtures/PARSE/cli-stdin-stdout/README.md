@@ -36,15 +36,19 @@ precedent is FS-09 OPEN-4's, whose own `REPORT/` rows became `PARSE/report-*`.
 
 ### Why rows 10, 11 and 12 are pending
 
-All three compare **document bytes**, and this tree writes no document: `src/Rendlio.Layout`
-publishes `ILayoutEngine` with no implementation, and `src/Rendlio.Render.Pdf` publishes FS-07 §1's
-`IPdfEmitter` and the `IrPlayback` driver that walks a `DocumentIr` into it — also with no
-implementation of the seam. Asserting byte-identity today would mean stubbing an emitter, and the
-bytes compared would then be a property of the stub rather than of FS-07 §8 —
-`PARSE/cli-exitcodes-ladder` and `PARSE/cli-deterministic` hold rows of their own back for exactly
-that reason. `The_pending_rows_are_exactly_the_ones_this_build_cannot_write` holds this table's
-claim against the tree: it probes for an `ILayoutEngine` and an `IPdfEmitter` implementation and
-reds the day either lands, so a row stops being pending only when someone edits both.
+All three compare **document bytes**, and this build's `convert` path writes no document: a workbook
+it accepts is refused with FS-10 §2's "not available in this build" before any document exists. As of
+the revision that wrote this, `Rendlio.Layout.LayoutEngine` (FS-03 §6, RE-616) can produce a
+`DocumentIr` — FS-03 §12's layer 1 and the body clip per page — and nothing under `src/Rendlio.Cli`
+or `src/Rendlio.Engine` composes it, while `src/Rendlio.Render.Pdf` publishes FS-07 §1's `IPdfEmitter`
+and the `IrPlayback` driver that walks a `DocumentIr` into it with no implementation of the seam.
+Asserting byte-identity today would mean stubbing an emitter, and the bytes compared would then be a
+property of the stub rather than of FS-07 §8 — `PARSE/cli-exitcodes-ladder` and
+`PARSE/cli-deterministic` hold rows of their own back for exactly that reason.
+`The_pending_rows_are_exactly_the_ones_this_build_cannot_write` holds this table's claim against the
+binary: `ConvertPathProbe.ConvertWritesNoDocument` runs `convert` over an accepted workbook and reads
+the refusal, and reds the day a document comes out, so a row stops being pending only when someone
+edits both.
 
 **Row 4 is the load-bearing half of row 10, and it is live.** FS-07 §8.2 derives a `--deterministic`
 document ID from `SHA-256(input bytes ‖ canonicalizedOptionsJson)`. Row 2 pins the first operand

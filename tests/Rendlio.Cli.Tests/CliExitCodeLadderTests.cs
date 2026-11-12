@@ -15,8 +15,9 @@ namespace Rendlio.Cli.Tests;
 /// The fixture's README carries the whole ladder, one row per code 0–4, and says which rows this
 /// tree can serve. Two can: <b>exit 3</b> (the input is not a workbook) and <b>exit 4</b> (a
 /// resource limit trips). Both end before layout and emit, which is why they are true of an engine
-/// whose <c>ILayoutEngine</c> has no implementation and whose <c>Rendlio.Render.Pdf</c> holds no
-/// code. Rows 0, 1 and 2 all end "output written" and arrive with the fronts that can write one;
+/// whose <c>convert</c> path composes no layout stage and whose <c>Rendlio.Render.Pdf</c>
+/// implements no emitter. Rows 0, 1 and 2 all end "output written" and arrive with the fronts that
+/// can write one;
 /// <see cref="The_pending_rows_are_exactly_the_ones_this_build_cannot_write"/> holds the README's
 /// table against the tree so neither can move without the other.
 /// </para>
@@ -265,47 +266,24 @@ public sealed class CliExitCodeLadderTests
     [Fact]
     public void The_pending_rows_are_exactly_the_ones_this_build_cannot_write()
     {
-        // The README's table says rows 0-2 are pending because nothing in this tree writes a
-        // document. That claim is about the tree, so it is checked against the tree: the day an
-        // emitter lands, this test reds and the README has to be brought with it rather than
-        // quietly outliving its reason.
-        string layout = Path.Combine(CliTestPaths.Root, "src", "Rendlio.Layout");
-        string emit = Path.Combine(CliTestPaths.Root, "src", "Rendlio.Render.Pdf");
-
-        bool noLayoutEngine = !Sources(layout).Any(
-            static file => File.ReadAllText(file, Encoding.UTF8).Contains(": ILayoutEngine", StringComparison.Ordinal));
-
-        // Symmetrical with the layout probe, and it has to be: `src/Rendlio.Render.Pdf` stopped
-        // being empty when FS-07 §1's contract and its playback driver landed, and neither writes
-        // a byte of PDF. What makes rows 0-2 assertable is an *implementation* of the seam, so the
-        // probe asks for one rather than for the presence of source.
-        bool noEmitter = !Sources(emit).Any(
-            static file => File.ReadAllText(file, Encoding.UTF8).Contains(": IPdfEmitter", StringComparison.Ordinal));
-
+        // The README's table says rows 0-2 are pending because this build's convert path writes no
+        // document. That claim is about the binary, so it is checked on the binary rather than by a
+        // census of the source tree — ConvertPathProbe says why the census stopped being the fact
+        // the rows rest on. The day `convert` produces a document, this test reds and the README
+        // has to be brought with it rather than quietly outliving its reason.
         string readme = File.ReadAllText(
             Path.Combine(CliTestPaths.Root, "spec", "fixtures", "PARSE", "cli-exitcodes-ladder", "README.md"),
             Encoding.UTF8);
 
         int pending = readme.Split("**pending**", StringSplitOptions.None).Length - 1;
 
-        (noLayoutEngine && noEmitter).ShouldBe(
+        ConvertPathProbe.ConvertWritesNoDocument().ShouldBe(
             pending == 3,
-            "the fixture README marks three ladder rows pending because this tree has no layout "
-            + "implementation and no PDF emitter. One of those two facts has changed and the other "
-            + "has not: either a stage landed and rows 0-2 are now assertable, or the README was "
-            + "edited without them being.");
+            "the fixture README marks three ladder rows pending because this build's convert path "
+            + "writes no document. One of those two facts has changed and the other has not: either "
+            + "convert now produces a document and rows 0-2 are assertable, or the README was edited "
+            + "without them being.");
     }
-
-    /// <summary>A project's committed C#, without the two build trees the compiler writes into.</summary>
-    private static IEnumerable<string> Sources(string project) => Directory
-        .EnumerateFiles(project, "*.cs", SearchOption.AllDirectories)
-        .Where(static file => !Built().Any(tree => file.Contains(tree, StringComparison.OrdinalIgnoreCase)));
-
-    private static string[] Built() =>
-    [
-        $"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}",
-        $"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}",
-    ];
 
     /// <summary>Spawns the binary on the fixture's exit-3/exit-4 row.</summary>
     private static BinaryRun Convert(LadderOutput output, string? cap = null) => CliBinary.Spawn(

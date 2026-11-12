@@ -31,13 +31,18 @@ pin a code nothing is specified to produce.
 
 ### Why three rows are pending
 
-Rows 0, 1 and 2 all end "output written" (FS-10 §4), and this tree has nothing that writes one:
-`src/Rendlio.Layout` publishes `ILayoutEngine` with **no implementation**, and
-`src/Rendlio.Render.Pdf` publishes FS-07 §1's `IPdfEmitter` and the `IrPlayback` driver that walks a
-`DocumentIr` into it — also with **no implementation** of the seam. Asserting them today would mean
-stubbing an emitter, which is the one thing a ladder fixture must not do — the code the row returns
-would then be a property of the stub. They arrive with the fronts that make them true, together with their
-inputs and those inputs' `spec/excel-verdicts.json` rows.
+Rows 0, 1 and 2 all end "output written" (FS-10 §4), and this build's `convert` path writes none: a
+workbook it accepts is refused with FS-10 §2's "not available in this build" before any document
+exists. That is the fact the rows rest on, and it is measured on the binary
+(`ConvertPathProbe.ConvertWritesNoDocument`) rather than read off the source tree. The reason for it,
+as of the revision that wrote this: FS-03 §6's pagination landed (RE-616) as
+`Rendlio.Layout.LayoutEngine`, which emits FS-03 §12's layer 1 and the body clip per page and is
+composed into nothing under `src/Rendlio.Cli` or `src/Rendlio.Engine`; and `src/Rendlio.Render.Pdf`
+publishes FS-07 §1's `IPdfEmitter` and the `IrPlayback` driver that walks a `DocumentIr` into it, with
+no implementation of the seam. Asserting them today would mean stubbing an emitter, which is the one
+thing a ladder fixture must not do — the code the row returns would then be a property of the stub.
+They arrive with the fronts that make them true, together with their inputs and those inputs'
+`spec/excel-verdicts.json` rows.
 
 Rows 3 and 4 terminate **before** layout and emit, in the guarded container walk and at the
 governor's first checkpoint, so they are true of the engine that exists.
@@ -141,7 +146,7 @@ the code asserted is the one the operating system saw:
   This is the live half of the exit-0 row's second blocker: the warning that makes an unlicensed
   clean convert exit 1 rather than 0 exists and is recorded, and only the clean run is missing.
 - `The_pending_rows_are_exactly_the_ones_this_build_cannot_write` — the table above is held against
-  the tree, so a row stops being "pending" only when someone edits both.
+  the binary's own `convert` path, so a row stops being "pending" only when someone edits both.
 
 ## Excel verdict
 

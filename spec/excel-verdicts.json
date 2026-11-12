@@ -274,6 +274,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/LAY/centering/input.xlsx",
+      "sha256": "1843451af20c8906a24b455234cbe65a75a72e2b432531d121accd3bcbb8593c",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/centering/README.md §\"Excel verdict\" — the FS-03 §6.5 workbook: four A4 portrait sheets, each three 20-character columns by ten default rows with a $-anchored _xlnm.Print_Area, three of them stating printOptions/@horizontalCentered and/or @verticalCentered. Nothing in it is meant to be refused; every element sits in CT_Worksheet's sequence. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/LAY/col-default-base/input.xlsx",
       "sha256": "af1f29ee24d7d86c01c1e346a22e266b24fbc23baf9fd3e4d8c4532651216920",
       "verdict": "opens",
@@ -306,6 +314,38 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/LAY/manual-breaks/input.xlsx",
+      "sha256": "ec92adedbe0eda08b8f5bc44464732415526aaef8c5197b89b32692ece6163aa",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/manual-breaks/README.md §\"Excel verdict\" — the FS-03 §6.2 workbook: one A4 portrait sheet with a rowBreaks element of four brk children (one manual, one cached, one at the print area's edge, one outside it, with count and manualBreakCount stated), a colBreaks element of one manual brk, a hidden row, and a $-anchored _xlnm.Print_Area. Nothing in it is meant to be refused. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/LAY/oversize-column/input.xlsx",
+      "sha256": "c52bdc23ca54cd768d5296d1804aee3589850d069b781ece1dfc8aa88c2ebf7e",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/oversize-column/README.md §\"Excel verdict\" — the FS-03 §6.3 step 4 workbook: one A4 portrait sheet whose column B states width=\"152.4\" (800.25 pt at MDW 7, wider than the printable body) between two 10-character columns, with a cell in row 100 and no print area. A stored width of 152.4 characters is inside CT_Col/@width's range, so nothing in it is out of contract. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/LAY/page-order/input.xlsx",
+      "sha256": "37a4a3b48b4bfa36acd2a140a3b209dc30860160a88b1abd81a26de810b5af43",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/page-order/README.md §\"Excel verdict\" — the FS-03 §6.4 workbook: two A4 portrait sheets over the same eight 20-character columns and sixty default rows with $-anchored _xlnm.Print_Area names, the second stating pageSetup/@pageOrder=\"overThenDown\". Nothing in it is meant to be refused. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/LAY/pagination-basic/input.xlsx",
+      "sha256": "c15824193dbda43422cbe0d4cdf36dbaea3b88f341d80f9e8343cb23aa3fee27",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/pagination-basic/README.md §\"Excel verdict\" — the FS-03 §6.3 workbook: one A4 portrait sheet with seven 20-character columns of which column D is hidden=\"1\", thirty default rows and a $-anchored _xlnm.Print_Area. Nothing in it is meant to be refused. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/LAY/paper-orientation/input.xlsx",
       "sha256": "c57ff0e3ca0b13b9f46e4ec5f036aa9c31f3834396ee3fa4eb6946a15c6a832d",
       "verdict": "opens",
@@ -335,6 +375,14 @@
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/LAY/scale-clamp/README.md §Ground truth — three sheets state a pageSetup/@scale outside the 10-400 range Excel's own UI offers (500, 5, 500). CT_PageSetup/@scale is an xsd:unsignedInt with no facets, so the bytes stay schema-valid, and Excel 16.0.20326 opens the package with no repair prompt: the range is an application constraint, not a schema one.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/LAY/titles-repeat/input.xlsx",
+      "sha256": "9ae4e7d9f6f652b4d785123a7e51b13038a1e527fe86a7a61ec3b0fe253756f1",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/titles-repeat/README.md §\"Excel verdict\" — the FS-03 §6.1 workbook: two A4 portrait sheets, each with a $-anchored _xlnm.Print_Area and a sheet-scoped _xlnm.Print_Titles — a row range (Rows!$1:$2, two 30-pt customHeight rows) on the first and a column range (Cols!$A:$A) on the second — written in CT_Workbook's sequence after sheets. Nothing in it is meant to be refused; the shapes are the ones Excel itself writes for repeated rows and columns. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
       "excelBuild": "16.0.20326"
     },
     {

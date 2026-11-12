@@ -10,8 +10,8 @@ namespace Rendlio.Engine.Tests;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The convert path has no display list to give it yet — <c>Rendlio.Layout</c> publishes
-/// <c>ILayoutEngine</c> with no implementation — so this suite drives it with a hand-built
+/// The convert path has no display list to give it yet — nothing in this project composes
+/// <c>Rendlio.Layout</c>'s engine into it — so this suite drives it with a hand-built
 /// <see cref="DocumentIr"/>, which is exactly what the <c>IR/</c> fixtures already do for the
 /// serializer itself (FS-08's Fixtures table: "their input <em>is</em> a hand-authored display
 /// list"). What is asserted here is not the canonical form, which is

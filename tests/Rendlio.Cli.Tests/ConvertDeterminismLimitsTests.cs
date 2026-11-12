@@ -451,10 +451,10 @@ public sealed partial class ConvertDeterminismLimitsTests
         using var scratch = new Scratch();
 
         // The other half of the row above, and the reason it is here: an up-front check that
-        // refused every path would be indistinguishable from one that refused none. This build has
-        // no DocumentIr to serialize — Rendlio.Layout publishes ILayoutEngine with no
-        // implementation — so the run reaches the input and is refused for what the input is, and
-        // the IR path stays empty. OutputProtocolIrFileTests owns the writer itself.
+        // refused every path would be indistinguishable from one that refused none. This build's
+        // convert path has no DocumentIr to serialize — it composes no layout stage — so the run
+        // reaches the input and is refused for what the input is, and the IR path stays empty.
+        // OutputProtocolIrFileTests owns the writer itself.
         var run = CliRun.Of(
             "sheets",
             CliGrammar.Convert,
@@ -561,13 +561,8 @@ public sealed partial class ConvertDeterminismLimitsTests
     {
         // The same probe CliExitCodeLadderTests runs on its own README, for this fixture's table:
         // rows 3 and 4 want two PDFs to compare and a /ID to read, and row 5 wants a DocumentIr the
-        // convert path could hand to the writer. All three arrive with LAYOUT and the emitter.
-        bool noLayoutEngine = !Sources(Path.Combine(CliTestPaths.Root, "src", "Rendlio.Layout")).Any(
-            static file => File.ReadAllText(file, Encoding.UTF8).Contains(": ILayoutEngine", StringComparison.Ordinal));
-
-        bool noEmitter = !Sources(Path.Combine(CliTestPaths.Root, "src", "Rendlio.Render.Pdf")).Any(
-            static file => File.ReadAllText(file, Encoding.UTF8).Contains(": IPdfEmitter", StringComparison.Ordinal));
-
+        // convert path could hand to the writer. All three arrive with the change that makes
+        // `convert` produce a document, which is what ConvertPathProbe measures on the binary.
         string readme = File.ReadAllText(
             Path.Combine(
                 CliTestPaths.Root,
@@ -579,12 +574,12 @@ public sealed partial class ConvertDeterminismLimitsTests
 
         int pending = readme.Split("**pending**", StringSplitOptions.None).Length - 1;
 
-        (noLayoutEngine && noEmitter).ShouldBe(
+        ConvertPathProbe.ConvertWritesNoDocument().ShouldBe(
             pending == 2,
-            "the fixture README marks two rows pending outright because this tree has no layout "
-            + "implementation and no PDF emitter. One of those two facts has changed and the other "
-            + "has not: either a stage landed and rows 3-5 are now assertable, or the README was "
-            + "edited without them being.");
+            "the fixture README marks two rows pending outright because this build's convert path "
+            + "writes no document. One of those two facts has changed and the other has not: either "
+            + "convert now produces a document and rows 3-5 are assertable, or the README was edited "
+            + "without them being.");
     }
 
     [Fact]
@@ -912,13 +907,6 @@ public sealed partial class ConvertDeterminismLimitsTests
         int end = markdown.IndexOf("\n## ", start, StringComparison.Ordinal);
         return end < 0 ? markdown[start..] : markdown[start..end];
     }
-
-    /// <summary>A project's committed C#, without the two build trees the compiler writes into.</summary>
-    private static IEnumerable<string> Sources(string project) => Directory
-        .EnumerateFiles(project, "*.cs", SearchOption.AllDirectories)
-        .Where(static file =>
-            !file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase)
-            && !file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase));
 
     private static string Input(string fixture) => CliTestPaths.FixtureInput(fixture);
 
