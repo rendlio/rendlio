@@ -1,0 +1,11 @@
+{
+  "generator": "Rendlio.Render.Pdf.Tests.SizeBudgetDocument",
+  "fixture": "PDF/size-budget",
+  "warning": "W7001",
+  "parameters": {
+    "pages": 8,
+    "fillRectsPerPage": 103000,
+    "pageWidthPt": 612,
+    "pageHeightPt": 792
+  }
+}

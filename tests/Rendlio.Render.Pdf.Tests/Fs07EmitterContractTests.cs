@@ -52,10 +52,12 @@ public class Fs07EmitterContractTests
 
     /// <summary>
     /// Every type this assembly publishes: the seam, the shapes the seam names, the driver that
-    /// plays an IR document into one, and the two types FS-07 §8.4 states as the Flate seam.
-    /// Everything else in here — the operator writer, the number formatter, the RFC 1951 pieces —
-    /// is machinery behind them and is <see langword="internal"/>, which is what keeps ADR-001's
-    /// swap a swap rather than a rewrite of whatever a consumer bound to.
+    /// plays an IR document into one, the two types FS-07 §8.4 states as the Flate seam, and the two
+    /// the engine has to call from outside — <see cref="PdfWarnings"/> for the table it composes and
+    /// <see cref="PdfSizeBudget"/> for the FS-07 §12 rule it applies after the write. Everything
+    /// else in here — the operator writer, the number formatter, the RFC 1951 pieces — is machinery
+    /// behind them and is <see langword="internal"/>, which is what keeps ADR-001's swap a swap
+    /// rather than a rewrite of whatever a consumer bound to.
     /// </summary>
     private static readonly string[] PublishedTypes =
     [
@@ -65,6 +67,7 @@ public class Fs07EmitterContractTests
         nameof(PdfDocMeta),
         nameof(PdfFontPayload),
         nameof(PdfProfile),
+        nameof(PdfSizeBudget),
         nameof(PdfWarnings),
         nameof(PinnedFlate),
     ];

@@ -20,12 +20,12 @@
          Rendlio.Report — FS-00 §3 R2: every deviation an emitter decides is a ReportBuilder entry
                           at the moment of decision, and FS-07 owns three W7xxx codes that are
                           decided here and nowhere else (W7001 the 50 MB budget, W7002 the PDF/A-2b
-                          .notdef substitution, W7003 an image transcode). No code in this assembly
-                          writes one yet — the contract and its playback driver land before the
-                          PdfSharp adapter that raises them — so this edge is ahead of its first
-                          consumer by exactly one child, and it is declared now because the
-                          alternative is a project reference arriving in the same PR as the first
-                          warning, where it reads as incidental rather than as the rule it is.
+                          .notdef substitution, W7003 an image transcode). PdfSizeBudget is the
+                          first consumer: it raises W7001 per FS-07 §12 and records the one
+                          F-PDF-size-budget occurrence beside it. W7002 and W7003 still belong to
+                          named siblings, so this edge stays ahead of two of the three — declared
+                          with the table rather than with the first warning, because arriving
+                          together they read as incidental rather than as the rule they are.
 
          NOT referenced, and the omissions are the point: Rendlio.Text, Rendlio.Model,
          Rendlio.Ooxml and Rendlio.Layout. Rendlio.Text carries the font subsets EmbedFont takes,
