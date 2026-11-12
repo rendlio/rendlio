@@ -42,6 +42,22 @@ public sealed partial class Rfc0004M1CoverageRuleTests
     private const string AppendixA = "## Appendix A";
 
     /// <summary>
+    /// The sections that quote §2.4's count by number alone, each read by
+    /// <see cref="Section(string, string)"/>: the heading text as far as is needed to find it once.
+    /// </summary>
+    private const string Section24 = "### 2.4";
+    private const string Section31 = "### 3.1";
+    private const string Section32 = "### 3.2";
+    private const string Section34 = "### 3.4";
+    private const string Section5 = "## 5.";
+    private const string Section6 = "## 6.";
+    private const string Fs13Section17 = "### 1.7";
+    private const string Fs13OpenDecisions = "## Open decisions";
+
+    /// <summary>The class prefix of Appendix A's two PDF and PNG rows, which §2.4 sizes together.</summary>
+    private const string OutputSide = "Output-side";
+
+    /// <summary>
     /// The milestone the whole of <c>OPEN-18</c> is about. <c>M1S</c> is a different population and
     /// must never be read as this one, which is why the registry regex closes on a word boundary.
     /// </summary>
@@ -238,6 +254,126 @@ public sealed partial class Rfc0004M1CoverageRuleTests
         Ids(sample).ShouldHaveSingleItem();
     }
 
+    /// <summary>
+    /// The count §2.4 measures is quoted by number alone at sites the two lists this suite reads do
+    /// not reach: the options in §3, the asks in §5, the filing note in §6, the sentences around
+    /// FS-13 §1.7's own list and <c>OPEN-18</c>'s closing clause. RE-677 re-measured Appendix A and
+    /// both lists after two fixtures landed and left six of those sites reading the count before,
+    /// and nothing here noticed — a stale cardinal one sentence further from the table than the
+    /// list it paraphrases. Each row is one sentence, anchored to its section and matched exactly
+    /// once, so a sentence reworded out of its pattern reds by name rather than passing by absence.
+    /// </summary>
+    [Theory]
+    [InlineData(Rfc0004, Section24, @"\*\*(?<n>\d+) of the 41 have no fixture at all\.\*\*")]
+    [InlineData(Rfc0004, Section24, @"these are the (?<n>\d+) that fall inside the 41")]
+    [InlineData(Rfc0004, Section24, @"It reads (?<n>\d+) as of RE-\d+")]
+    [InlineData(Rfc0004, Section24, @"Note the shape of the (?<n>\d+):")]
+    [InlineData(Rfc0004, Section24, @"so the (?<n>\d+) rows above are printed")]
+    [InlineData(Rfc0004, Section24, @"those (?<n>\d+) M1 ids are held by no oracle")]
+    [InlineData(Rfc0004, Section31, @"(?<n>\d+) of them are in fact covered by nothing already")]
+    [InlineData(Rfc0004, Section32, @"for (?<n>\d+) ids the destination is currently empty")]
+    [InlineData(Rfc0004, Section32, @"deferring (?<n>\d+) fixtures")]
+    [InlineData(Rfc0004, Section34, @"§2\.4's (?<n>\d+) stay visible")]
+    [InlineData(Rfc0004, Section5, @"The (?<n>\d+) IDs of §2\.4")]
+    [InlineData(Rfc0004, Section6, @"that (?<n>\d+) of the 41 have no fixture \(§2\.4")]
+    [InlineData(Fs13, Fs13Section17, @"(?<n>\d+) of the 41 have no fixture to be pointed at")]
+    [InlineData(Fs13, Fs13Section17, @"those (?<n>\d+) M1 ids are held by no oracle")]
+    [InlineData(Fs13, Fs13OpenDecisions, @"the remaining (?<n>\d+) are listed in §1\.7")]
+    public void Every_sentence_quoting_the_no_fixture_count_reads_what_Appendix_A_marks(
+        string doc, string heading, string sentence)
+    {
+        int marked = AppendixRows().Sum(static row => row.MarkedNoFixture.Count);
+
+        Cardinal(doc, heading, sentence).ShouldBe(
+            marked,
+            $"{doc} '{heading}' quotes §2.4's no-fixture count and {Rfc0004} Appendix A marks "
+            + $"{marked} IDs. Re-measure with `gen-features validate --gate G1` and move every "
+            + "sentence this theory names in the same change as the two lists.");
+    }
+
+    [Theory]
+    [InlineData(Rfc0004, Section24, @"\*\*(?<n>\d+)\*\* of the 41 have a fixture, not 39")]
+    [InlineData(Rfc0004, Section6, @"the corrected (?<n>\d+)-not-39")]
+    public void Every_sentence_quoting_the_fixtured_count_reads_the_41_less_what_Appendix_A_marks(
+        string doc, string heading, string sentence)
+    {
+        List<AppendixRow> rows = AppendixRows();
+        int held = rows.Sum(static row => row.Ids.Count) - rows.Sum(static row => row.MarkedNoFixture.Count);
+
+        Cardinal(doc, heading, sentence).ShouldBe(
+            held,
+            $"{doc} '{heading}' quotes how many of the 41 have a fixture, and {Rfc0004} Appendix A "
+            + $"holds {held} unmarked IDs.");
+    }
+
+    /// <summary>
+    /// The "shape of the 8" both documents draw: how many of the unfixtured IDs sit in Appendix A's
+    /// output-side rows, out of how many IDs those rows hold. Both numbers are read from the table.
+    /// </summary>
+    [Theory]
+    [InlineData(Rfc0004, Section24, @"\*\*(?<n>\d+) of them are from the (?<of>\d+)-strong output-side class\*\*")]
+    [InlineData(Fs13, Fs13Section17, @"(?<n>\d+) of them from the (?<of>\d+)-strong output-side class")]
+    public void Every_sentence_quoting_the_output_side_share_reads_Appendix_A_s_output_side_rows(
+        string doc, string heading, string sentence)
+    {
+        List<AppendixRow> outputSide =
+            [.. AppendixRows().Where(static row => row.Class.StartsWith(OutputSide, StringComparison.Ordinal))];
+        outputSide.ShouldNotBeEmpty(
+            $"{Rfc0004} Appendix A has no row whose class starts with '{OutputSide}', so the "
+            + "output-side share has nothing to be measured against. Fix the detector, not the prose.");
+
+        Match found = Sentence(doc, heading, sentence);
+
+        int.Parse(found.Groups["n"].Value, CultureInfo.InvariantCulture).ShouldBe(
+            outputSide.Sum(static row => row.MarkedNoFixture.Count),
+            $"{doc} '{heading}' says how many of the unfixtured IDs are output-side; {Rfc0004} "
+            + "Appendix A's output-side rows mark a different number.");
+
+        int.Parse(found.Groups["of"].Value, CultureInfo.InvariantCulture).ShouldBe(
+            outputSide.Sum(static row => row.Ids.Count),
+            $"{doc} '{heading}' sizes the output-side class; {Rfc0004} Appendix A's output-side "
+            + "rows hold a different number of IDs.");
+    }
+
+    /// <summary>
+    /// §2.4 carries a third copy of the list — the REG002 rows it quotes from the tool's output —
+    /// and the two list tests above hold only the other two copies together.
+    /// </summary>
+    [Fact]
+    public void Section_2_4_quotes_a_REG002_row_for_exactly_the_ids_Appendix_A_marks()
+    {
+        string[] quoted =
+        [
+            .. Reg002Row().Matches(Section(Doc(Rfc0004), Section24))
+                .Select(static m => m.Groups["id"].Value)
+                .Order(StringComparer.Ordinal),
+        ];
+        string[] marked =
+            [.. AppendixRows().SelectMany(static row => row.MarkedNoFixture).Order(StringComparer.Ordinal)];
+
+        quoted.ShouldBe(
+            marked,
+            $"{Rfc0004} §2.4's quoted REG002 rows and Appendix A's '{NoFixtureMark}' markers are "
+            + "two copies of the same list, and they have diverged.");
+    }
+
+    /// <summary>
+    /// §5's third ask tells the steward how often the count has moved by quoting §2.4, and it went
+    /// on reading "twice" after §2.4 had recorded four moves. The two are words, so they are held
+    /// equal rather than counted.
+    /// </summary>
+    [Fact]
+    public void Section_5_quotes_the_number_of_moves_section_2_4_records()
+    {
+        string recorded = Sentence(Rfc0004, Section24, @"has now moved (?<w>twice|[a-z]+ times)").Groups["w"].Value;
+        string quoted = Sentence(Rfc0004, Section5, @"has already moved (?<w>twice|[a-z]+ times)").Groups["w"].Value;
+
+        quoted.ShouldBe(
+            recorded,
+            $"{Rfc0004} §5 says the no-fixture count has moved {quoted}; §2.4 records that it "
+            + $"moved {recorded}.");
+    }
+
     private sealed record RegistryEntry(string Id, string Milestone, bool HasFixture);
 
     private sealed record AppendixRow(
@@ -376,6 +512,32 @@ public sealed partial class Rfc0004M1CoverageRuleTests
         return end < 0 ? markdown[start..] : markdown[start..end];
     }
 
+    /// <summary>
+    /// The one sentence in <paramref name="heading"/>'s section of <paramref name="doc"/> that
+    /// matches <paramref name="pattern"/>. Exactly one, so that a sentence reworded out of its
+    /// pattern and a sentence copied twice both name their section instead of passing by absence.
+    /// A space in the pattern matches any run of whitespace: the documents are wrapped by hand, and
+    /// a line break moving through a sentence must not move this verdict.
+    /// </summary>
+    private static Match Sentence(string doc, string heading, string pattern)
+    {
+        MatchCollection found = Regex.Matches(
+            Section(Doc(doc), heading),
+            pattern.Replace(" ", @"\s+", StringComparison.Ordinal),
+            RegexOptions.ExplicitCapture);
+
+        found.Count.ShouldBe(
+            1,
+            $"{doc} '{heading}' was expected to carry exactly one sentence matching /{pattern}/ "
+            + $"and carries {found.Count}. If the sentence was reworded, move the pattern with it.");
+
+        return found[0];
+    }
+
+    /// <summary>The number the <c>n</c> group of <see cref="Sentence"/>'s match reads.</summary>
+    private static int Cardinal(string doc, string heading, string pattern) =>
+        int.Parse(Sentence(doc, heading, pattern).Groups["n"].Value, CultureInfo.InvariantCulture);
+
     [GeneratedRegex(@"^\s*- \{ id: (?<id>F-[A-Za-z0-9-]+),", RegexOptions.ExplicitCapture)]
     private static partial Regex EntryLine();
 
@@ -403,4 +565,8 @@ public sealed partial class Rfc0004M1CoverageRuleTests
 
     [GeneratedRegex(@"(?<n>\d+) of the 41 have one", RegexOptions.ExplicitCapture)]
     private static partial Regex OpenRowFixtureCount();
+
+    /// <summary>One REG002 row as §2.4 quotes it from <c>gen-features validate --gate G1</c>.</summary>
+    [GeneratedRegex(@"^REG002: '(?<id>F-[A-Za-z0-9-]+)'", RegexOptions.ExplicitCapture | RegexOptions.Multiline)]
+    private static partial Regex Reg002Row();
 }
