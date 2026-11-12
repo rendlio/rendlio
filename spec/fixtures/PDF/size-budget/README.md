@@ -87,10 +87,15 @@ which is not what the lane pays: xUnit attributes class-fixture construction —
 outside per-test durations, so the figure to quote is the clock. Filtered to this class alone the run
 is **14.1 s**, and much of that is not the fixture either — the same box takes **8.6 s** to run the
 25 unit tests next door, which is what a `dotnet test` invocation costs before it runs anything.
-Inside the assembly the 34 tests cost no measurable time at all:
-**11.5–22.9 s** for all 245 against **15.0–19.0 s** for the 211 without them, a difference that sits
-inside the spread because the two classes run in parallel with the rest. That is the case for keeping
-it in the ordinary lane — a fixture in a lane of its own is a fixture that stops being run.
+Inside the assembly these tests cost no measurable time at all:
+**11.5–22.9 s** with them against **15.0–19.0 s** without, a difference that sits inside the spread
+because the two classes run in parallel with the rest. That is the case for keeping it in the
+ordinary lane — a fixture in a lane of its own is a fixture that stops being run.
+
+Those two runs were **245** tests and **211**, and that pair is the measurement's own rather than a
+description of the assembly: it runs **289** here, because changes already on `main` added tests to
+it without touching this row. Read the ranges as what the emission cost on the tree they were taken
+on — the figure to re-take is the difference, never the totals.
 
 **Memory is the real cost.** Peak working set is **297–364 MB** for the assembly with these tests
 against **88–104 MB** without them; this class on its own peaks at **291 MB**. Almost all of the

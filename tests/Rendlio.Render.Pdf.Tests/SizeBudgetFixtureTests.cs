@@ -21,9 +21,11 @@ namespace Rendlio.Render.Pdf.Tests;
 /// <b>What it costs, measured</b> (Release, net10.0, four runs each way): 51 MB of output and a
 /// testhost peak of <b>291 MB</b> for this class, against 88–104 MB for the assembly without these
 /// tests — paid once per framework, and this assembly multi-targets two. The wall clock is the part
-/// that is free: all 245 tests run in 11.5–22.9 s against 15.0–19.0 s for the 211 without them,
-/// a difference inside the spread, because the classes run in parallel with the rest. Nearly all of
-/// the memory is inherent: 53 MB accumulating, 53 MB again because
+/// that is free: 11.5–22.9 s for the assembly with these tests against 15.0–19.0 s without them,
+/// a difference inside the spread, because the classes run in parallel with the rest. Those two runs
+/// were 245 tests and 211; the pair is the measurement's own, not the assembly's size today, which
+/// moves whenever any change adds a test here. Nearly all of the memory is inherent:
+/// 53 MB accumulating, 53 MB again because
 /// <see cref="IPdfEmitter.EndDoc"/> returns a <c>byte[]</c>, and 46 MB of op records. It stays in the
 /// ordinary lane deliberately: a fixture in a lane of its own is a fixture that stops being run. The
 /// op count is the cheapest honest route to the byte count and not a tuning choice — see
