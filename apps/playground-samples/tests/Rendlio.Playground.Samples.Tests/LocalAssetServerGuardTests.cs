@@ -486,6 +486,61 @@ public sealed class LocalAssetServerGuardTests
     }
 
     [Fact]
+    public async Task Two_servers_alive_at_once_are_told_apart_by_socket_path_and_not_by_the_origin_they_share()
+    {
+        // The one thing the shared origin costs, and no single-server row can see it. Before RE-894
+        // every server had a port of its own and the request URI carried it, so a fetch could not
+        // reach the wrong server: the authority routed it. Now every server answers on the same
+        // LocalAssetServer.Origin, and the ONLY thing that decides which one a fetch reaches is the
+        // socket path the cold handler closes over. A handler that dialled whichever socket this
+        // process bound LAST would pass every other row in this file, because every other row has
+        // exactly one server alive — and two servers alive at once is not a contrived state, it is
+        // how this assembly runs: the guard rows and the gallery rows are different collections, so
+        // on a real run a guard server and a gallery server are bound in the same process at the
+        // same time. Two trees with the same file name and different bytes, one server on each,
+        // and each server has to answer out of its own — both ways round, so that the order the
+        // servers started in is not what the row is measuring.
+        using var first = ScratchDirectory.For("guard-routing-first");
+        using var second = ScratchDirectory.For("guard-routing-second");
+        await File.WriteAllTextAsync(Path.Combine(first.Path, "a.json"), "{\"tree\":\"first\"}");
+        await File.WriteAllTextAsync(Path.Combine(second.Path, "a.json"), "{\"tree\":\"second\"}");
+
+        using var earlier = LocalAssetServer.Start(first.Path);
+        using var later = LocalAssetServer.Start(second.Path);
+
+        earlier.SocketPath.ShouldNotBe(
+            later.SocketPath,
+            "two live servers drew the same socket path, so the second bind should have failed with "
+            + "AddressAlreadyInUse — and if it did not, one of them is answering for the other");
+
+        (HttpResponseMessage response, byte[] body) fromEarlier = await earlier.FetchColdAsync("/a.json");
+        (HttpResponseMessage response, byte[] body) fromLater = await later.FetchColdAsync("/a.json");
+
+        using (fromEarlier.response)
+        using (fromLater.response)
+        {
+            fromEarlier.response.StatusCode.ShouldBe(HttpStatusCode.OK, "the fetch on the earlier server");
+            fromLater.response.StatusCode.ShouldBe(HttpStatusCode.OK, "the fetch on the later server");
+        }
+
+        Encoding.ASCII.GetString(fromEarlier.body).ShouldBe(
+            "{\"tree\":\"first\"}",
+            "a fetch made on the earlier server was answered out of another server's tree: its cold "
+            + "handler dialled a socket other than the one this server bound, and with one origin for "
+            + "every server the socket path is the only thing that routes a fetch");
+        Encoding.ASCII.GetString(fromLater.body).ShouldBe(
+            "{\"tree\":\"second\"}",
+            "a fetch made on the later server was answered out of another server's tree: its cold "
+            + "handler dialled a socket other than the one this server bound");
+
+        // And the count says the same from the servers' side: each answered exactly the one fetch
+        // made on it. A server that answered its neighbour's fetch as well would read two here, and
+        // the neighbour zero.
+        earlier.Served.ShouldBe(1, "the earlier server answered a request that was not the one fetch made on it");
+        later.Served.ShouldBe(1, "the later server answered a request that was not the one fetch made on it");
+    }
+
+    [Fact]
     public void The_runner_config_beside_the_assembly_caps_how_much_of_the_box_this_suite_takes()
     {
         // xUnit reads this file from beside the ASSEMBLY, so that is where this test reads it: a
