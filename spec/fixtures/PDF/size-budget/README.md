@@ -139,9 +139,11 @@ a literal exit code.
 
 ## Expectation once the pipeline lands
 
-The same trip through a real `IPdfEmitter`. No concrete emitter exists while ADR-001 Addendum A §A.7's
-containment decision is open, so the bytes measured here come from `ContentStreamEmitter` driving the
-`PdfContentWriter` half FS-07 §2 makes ours. When the document/xref layer lands, this fixture's
-document gains that layer's bytes on top and stays over the budget by construction; the FS-12 §10
-half — that the oversized document really is promoted to its destination — needs the CLI front and
-belongs to `F-PDF-17`'s convert path rather than here.
+The same trip through a real `IPdfEmitter`. No concrete emitter exists yet, and the reference that
+would supply one is not in the tree: ADR-001 Addendum A §A.7's containment decision is settled
+(RE-823), so the pins and the policy rows no longer block PdfSharp, but the reference itself is
+still the emitter child's to add. So the bytes measured here come from `ContentStreamEmitter`
+driving the `PdfContentWriter` half FS-07 §2 makes ours. When the document/xref layer lands, this
+fixture's document gains that layer's bytes on top and stays over the budget by construction; the
+FS-12 §10 half — that the oversized document really is promoted to its destination — needs the CLI
+front and belongs to `F-PDF-17`'s convert path rather than here.
