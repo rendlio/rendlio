@@ -1,3 +1,4 @@
+using System.Text;
 using Rendlio.Ir;
 
 namespace Rendlio.Render.Pdf.Tests;
@@ -33,19 +34,54 @@ namespace Rendlio.Render.Pdf.Tests;
 /// fixture pass because nothing was drawn, which is the failure mode FS-00 §10 exists to prevent —
 /// so each names the sibling that lands it.
 /// </para>
+/// <para>
+/// <b>Page text is retained by default and can be turned off.</b> <see cref="EndDoc"/> builds its
+/// answer from bytes appended a page at a time, so there is one spelling of "what the document's
+/// bytes are" whichever mode a caller picks. What the <c>retainPages</c> constructor drops is the
+/// UTF-16 copy <see cref="Pages"/> hands back — irrelevant for the eleven-op fixtures, and the
+/// difference between a 50 MB document costing about 220 MB of live objects and costing twice that
+/// (FS-07 §12's <c>PDF/size-budget</c> plays 824,000 ops). <see cref="Pages"/> refuses rather than
+/// returning an empty list in that mode: a harness that silently forgot what it was asked to keep
+/// is how a golden comparison passes against nothing.
+/// </para>
 /// </remarks>
 internal sealed class ContentStreamEmitter : IPdfEmitter
 {
-    private readonly List<string> _pages = [];
+    private readonly List<string>? _pages;
+
+    private readonly MemoryStream _bytes;
 
     private PdfContentWriter? _page;
 
+    /// <summary>An emitter that keeps every page's text, for the goldens that read it.</summary>
+    internal ContentStreamEmitter()
+        : this(retainPages: true, capacity: 0)
+    {
+    }
+
+    /// <summary>An emitter sized for its document, optionally without keeping the page text.</summary>
+    /// <param name="retainPages">Whether <see cref="Pages"/> is available afterwards.</param>
+    /// <param name="capacity">
+    /// Expected total byte length. Pre-sizing matters only at fixture scale, where a doubling
+    /// <see cref="MemoryStream"/> would hold the old and the new buffer at once — 107 MB of copy for
+    /// a 53 MB document.
+    /// </param>
+    internal ContentStreamEmitter(bool retainPages, int capacity)
+    {
+        _pages = retainPages ? [] : null;
+        _bytes = new MemoryStream(capacity);
+    }
+
     /// <summary>Each page's finished content-stream text, in page order.</summary>
-    internal IReadOnlyList<string> Pages => _pages;
+    /// <exception cref="InvalidOperationException">This emitter was built without page retention.</exception>
+    internal IReadOnlyList<string> Pages =>
+        _pages ?? throw new InvalidOperationException(
+            "This ContentStreamEmitter was built with retainPages: false, so the page text was "
+            + "never kept. Read the document's bytes from IrPlayback.Play's return value instead.");
 
     /// <summary>The one page's text, for the single-page fixtures.</summary>
     /// <returns>The content stream.</returns>
-    internal string SinglePage() => Assert.Single(_pages);
+    internal string SinglePage() => Assert.Single(Pages);
 
     /// <summary>The page currently open, for tests that need its state mid-play.</summary>
     internal PdfContentWriter Current =>
@@ -76,18 +112,18 @@ internal sealed class ContentStreamEmitter : IPdfEmitter
     /// <inheritdoc/>
     public void EndPage()
     {
-        _pages.Add(Current.ToStreamText());
+        // ToStreamText is what refuses an unmatched `q` (FS-08 §7), so it runs in both modes.
+        string text = Current.ToStreamText();
+        _pages?.Add(text);
+        _bytes.Write(Encoding.UTF8.GetBytes(text));
         _page = null;
     }
 
     /// <inheritdoc/>
-    public byte[] EndDoc() => System.Text.Encoding.UTF8.GetBytes(string.Concat(_pages));
+    public byte[] EndDoc() => _bytes.ToArray();
 
     /// <inheritdoc/>
-    public void Dispose()
-    {
-        // Nothing is held: the harness owns only strings.
-    }
+    public void Dispose() => _bytes.Dispose();
 
     /// <inheritdoc/>
     public void EmbedFont(
