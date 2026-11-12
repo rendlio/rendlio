@@ -320,10 +320,11 @@ public sealed class Fs02QueuedOpenRowsTests
     [Fact]
     public void The_records_claim_about_the_missing_probe_inputs_is_still_true()
     {
-        // §4 is the half of this front's work that is NOT blocked on the rig, and it is stated as a
-        // fact about the tree rather than as a plan: three of the input ids the FS's own Discovery
-        // tasks name do not exist. The moment one is authored, §4 is stale — and §6's step 2 with
-        // it — so the authoring commit has to come back here and say so.
+        // §4.1 is stated as a fact about the tree rather than as a plan: three of the input ids the
+        // FS's own Discovery tasks name do not exist. The moment one is authored, §4.1 is stale —
+        // and §4.2's audit of that row with it — so the authoring commit has to come back here and
+        // say so. What §4.1 does NOT say is that those rows have no probe input; that is §4.2's
+        // question, it has a different answer, and the fact below is deliberately not asked it.
         string record = RepoPaths.Text(Record);
 
         MatchCollection absent = AbsentInput.Matches(record);
@@ -332,16 +333,17 @@ public sealed class Fs02QueuedOpenRowsTests
         // vacuously, which is the one failure this test cannot afford.
         absent.Count.ShouldBe(
             3,
-            $"{Record} §4 should list three absent inputs; the table parsed as {absent.Count}.");
+            $"{Record} §4.1 should list three absent inputs; the table parsed as {absent.Count}.");
 
         foreach (Match input in absent)
         {
             string id = "NUM/" + input.Groups["id"].Value;
 
             Directory.Exists(RepoPaths.Fixture(id)).ShouldBeFalse(
-                $"{Record} §4 says {id} is absent, but it now exists. Authoring it is the "
-                    + "follow-up §4 and §6 step 2 describe — update both in the same commit, and "
-                    + "move the row's own 'the input does not exist yet' clause in FS-02 with them.");
+                $"{Record} §4.1 says {id} is absent, but it now exists. Authoring it is the "
+                    + "follow-up §4.2's table and §6 step 2 describe — update §4.1, that row's "
+                    + "line in §4.2 and its own 'the input does not exist yet' clause in FS-02, all "
+                    + "in the same commit.");
         }
 
         // The two inputs §3 and §4 rely on existing, which is the other half of the same claim:
@@ -359,12 +361,12 @@ public sealed class Fs02QueuedOpenRowsTests
         Match stated = StatedFixtureCount.Match(record);
 
         stated.Success.ShouldBeTrue(
-            $"{Record} §4 no longer states how many fixture directories the NUM area holds.");
+            $"{Record} §4.1 no longer states how many fixture directories the NUM area holds.");
 
         int.Parse(stated.Groups["count"].Value, System.Globalization.CultureInfo.InvariantCulture)
             .ShouldBe(
                 RepoPaths.FixturesIn("NUM").Count(),
-                $"{Record} §4's fixture-directory count disagrees with spec/fixtures/NUM/.");
+                $"{Record} §4.1's fixture-directory count disagrees with spec/fixtures/NUM/.");
     }
 
     [Fact]
