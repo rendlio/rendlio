@@ -33,8 +33,10 @@ The cases fall into six groups.
    the cell carries — measured, RE-34's 1900 control hash-filled every negative it was given down
    to −1×10⁻⁷ — so the displayed unit cannot move the answer, and a renderer that let it would
    part these two cells.
-6. **§10.4**, at an AM and a PM hour for each of the four designator spellings, plus midnight and
-   noon (both `12`) and a code with no designator at all (`18`, so the switch really is opt-in).
+6. **§10.4**'s four designator spellings — `AM/PM` at midnight and noon (both `12`), `A/P` and
+   `a/p` each at an AM and a PM hour, and the lowercase `am/pm` at a PM hour **only** (`A30`; its AM
+   hour is the one cell OPEN-7's probe input still lacks, see §"Ground truth") — plus a code with
+   no designator at all (`18`, so the switch really is opt-in).
 
 ## Ground truth
 
@@ -75,9 +77,10 @@ it. ZIP entries are written in a fixed order with every entry timestamped 1980-0
 are reproducible; `NumFixtureRegeneration` compares the committed bytes against what the generator
 produces, and `spec/excel-verdicts.json` pins them by SHA-256.
 
-`m/d/yyyy`, `yyyy-mm-dd`, `h:mm`, `h`, `ddd d mmm yyyy` and the two `A/P`/`a/p` codes each appear on
-more than one cell, over different values. The styles part declares every distinct code once and
-points each cell's `xf` at the right one, which is what a real workbook does.
+`m/d/yyyy`, `yyyy-mm-dd`, `h:mm`, `h`, `ddd d mmm yyyy`, `h:mm AM/PM` and the two `A/P`/`a/p` codes each
+appear on more than one cell, over different values; `h:mm am/pm` appears on one. The styles part
+declares every distinct code once and points each cell's `xf` at the right one, which is what a real
+workbook does.
 
 Rebuild with:
 

@@ -1,5 +1,8 @@
+using System.Globalization;
+using System.IO.Compression;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 
 namespace Rendlio.NumberFormats.Tests;
 
@@ -13,7 +16,9 @@ namespace Rendlio.NumberFormats.Tests;
 /// <see cref="Record"/>, and these assertions are what stop it rotting — nothing else in the suite
 /// reads that file. It states no measured constant, which is what a refusal is; the double-entry
 /// checks it does admit are against the tree and against <see cref="Ledger"/>, and §4.2's audit of
-/// which rows have a probe input at all is held to both here.
+/// which rows have a probe input at all is held to both here — and OPEN-7's class, which turned on
+/// what one workbook's cells carry rather than on a directory or a verdict, is held to the bytes of
+/// every workbook the ledger says opens.
 /// </para>
 /// <para>
 /// The failure this class exists for is specific and has a precedent. Desktop Excel <b>is</b>
@@ -59,6 +64,27 @@ public sealed class Fs02QueuedOpenRowsTests
     /// one width or one font short.
     /// </summary>
     private const string Variant = "variant";
+
+    /// <summary>
+    /// The four designator spellings FS-02 §10.4 names and OPEN-7's task asks for, as a format code
+    /// spells them. The lowercase pair is the row's whole subject; the other three are its controls.
+    /// </summary>
+    private static readonly string[] DesignatorSpellings = ["AM/PM", "am/pm", "A/P", "a/p"];
+
+    /// <summary>The ledger verdict under which a workbook's cells can be printed at all.</summary>
+    private const string Opens = "opens";
+
+    /// <summary>The half of the day a designator prints before noon, as §4.2's audit words it.</summary>
+    private const string Am = "AM";
+
+    /// <summary>The half of the day a designator prints from noon on, as §4.2's audit words it.</summary>
+    private const string Pm = "PM";
+
+    /// <summary>
+    /// A quoted run inside a format code, blanked before a designator is looked for: it is §4's
+    /// literal text rather than a token, so <c>"AM/PM"</c> switches nothing.
+    /// </summary>
+    private static readonly Regex QuotedLiteral = new("\"[^\"]*\"", RegexOptions.None);
 
     /// <summary>The FS-04 front's refusal, which <see cref="Record"/> cites as its precedent.</summary>
     private const string Fs04Refusal = "FS-04-open-3-11-17.md";
@@ -497,6 +523,64 @@ public sealed class Fs02QueuedOpenRowsTests
         }
     }
 
+    [Fact]
+    public void OPEN_7s_follow_up_class_is_read_off_the_designator_cells_the_opening_workbooks_carry()
+    {
+        // §4.2's OPEN-7 cell is the one row whose class turned on what a workbook's CELLS carry
+        // rather than on a directory or a ledger verdict, and the second draft of that cell stated
+        // the fact wrong — "each at an AM and a PM hour", where the lowercase spelling, the row's
+        // whole subject, has one cell, at a PM hour. The sixth fact could not see it: it derives the
+        // cardinals FROM the Follow-up column, so a wrong class is copied into the counts rather
+        // than caught by them. This reads the designator cells out of the committed bytes of every
+        // NUM workbook the ledger says Excel opens — a refusal cannot be printed however many
+        // designators it carries, which is OPEN-8's own lesson — and holds the class to them.
+        Dictionary<string, SortedSet<string>> halves = DesignatorSpellings.ToDictionary(
+            static spelling => spelling,
+            static _ => new SortedSet<string>(StringComparer.Ordinal),
+            StringComparer.Ordinal);
+        List<string> found = [];
+
+        foreach ((string id, string verdict) in Verdicts().OrderBy(static entry => entry.Key, StringComparer.Ordinal))
+        {
+            if (!string.Equals(verdict, Opens, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            foreach (DesignatorCell cell in DesignatorCells(id))
+            {
+                halves[cell.Spelling].Add(cell.Half);
+                found.Add($"{id} {cell.Cell} `{cell.Code}` on {cell.Serial} → {cell.Half}");
+            }
+        }
+
+        // Read before it is used, as every table in this class is: a reader that joined the parts
+        // wrongly would find nothing, and "nothing carried" is itself one of the three classes.
+        found.ShouldNotBeEmpty(
+            "this reader found no designator cell in any NUM workbook the ledger records as opening; "
+                + "NUM/date-tokens A24–A30 carry eight, so the reader is broken and the class below "
+                + "would be decided by a parser defect rather than by the bytes.");
+
+        string carried = string.Join("; ", DesignatorSpellings.Select(spelling =>
+            $"{spelling}: {(halves[spelling].Count == 0 ? "no cell" : string.Join(" and ", halves[spelling]))}"));
+
+        // The table's own vocabulary, decided by the bytes: every spelling at both hours is a row
+        // whose task can run as written; anything carried at all is a workbook one cell short of
+        // that; nothing carried is a workbook that does not exist.
+        string expected = halves.Values.All(static hours => hours.Count == 2) ? NoFollowUp
+            : halves.Values.Any(static hours => hours.Count > 0) ? Variant
+            : NewWorkbook;
+
+        AuditFollowUp("7").ShouldBe(
+            expected,
+            $"OPEN-7's follow-up cell should read '{expected}': in the NUM workbooks {Ledger} records "
+                + $"as opening, the designator spellings sit at — {carried}. Cells: "
+                + $"{string.Join(", ", found)}. A class that disagreed with the bytes was this "
+                + "table's second defect. If the lowercase spelling has gained its AM cell the row is "
+                + "'none', and the cardinals under the table, §3.6, §5 and RE-925's scope move with "
+                + "it; if it has not, the row is 'variant' whatever a README says the fixture carries.");
+    }
+
     // ---- helpers ----
 
     /// <summary>The whole Open-decisions line for one row number.</summary>
@@ -534,6 +618,103 @@ public sealed class Fs02QueuedOpenRowsTests
 
         return verdicts;
     }
+
+    /// <summary>OPEN-n's <c>Follow-up</c> cell in §4.2's audit table.</summary>
+    private static string AuditFollowUp(string number)
+    {
+        string[] followUps = [.. AuditRow.Matches(RepoPaths.Text(Record))
+            .Where(row => string.Equals(row.Groups["number"].Value, number, StringComparison.Ordinal))
+            .Select(static row => row.Groups["followUp"].Value.Trim())];
+
+        return followUps.ShouldHaveSingleItem($"{Record} §4.2 has no single audit row for OPEN-{number}.");
+    }
+
+    /// <summary>One designator-bearing numeric cell of a committed NUM workbook.</summary>
+    private sealed record DesignatorCell(string Cell, string Code, string Serial, string Spelling, string Half);
+
+    /// <summary>
+    /// Every numeric cell of a fixture's <c>input.xlsx</c> whose format code spells one of
+    /// <see cref="DesignatorSpellings"/> outside a quoted literal, with the half of the day its
+    /// serial falls in. Read from the bytes: the styles part's <c>numFmt</c> codes joined to the
+    /// cells through <c>cellXfs</c>, the way any reader of the workbook has to join them. A built-in
+    /// <c>numFmtId</c> has no <c>numFmt</c> element and contributes nothing — FS-02 §16 spells every
+    /// built-in designator uppercase, so none of them is the lowercase spelling. A negative serial is
+    /// skipped: §10.1 rule 1 hash-fills it and no designator is printed.
+    /// </summary>
+    private static List<DesignatorCell> DesignatorCells(string id)
+    {
+        List<DesignatorCell> cells = [];
+
+        using ZipArchive workbook = ZipFile.OpenRead(RepoPaths.FixtureInput(id));
+        XDocument styles = Part(workbook, "xl/styles.xml");
+
+        var codes = styles.Descendants()
+            .Where(static element => element.Name.LocalName == "numFmt")
+            .ToDictionary(
+                static element => AttributeValue(element, "numFmtId"),
+                static element => AttributeValue(element, "formatCode"),
+                StringComparer.Ordinal);
+
+        string[] xfs = [.. styles.Descendants()
+            .Where(static element => element.Name.LocalName == "cellXfs")
+            .Elements()
+            .Select(static element => AttributeValue(element, "numFmtId"))];
+
+        foreach (ZipArchiveEntry sheet in workbook.Entries.Where(static entry =>
+            entry.FullName.StartsWith("xl/worksheets/", StringComparison.Ordinal)
+                && entry.FullName.EndsWith(".xml", StringComparison.Ordinal)))
+        {
+            using Stream part = sheet.Open();
+
+            foreach (XElement cell in XDocument.Load(part).Descendants().Where(static element => element.Name.LocalName == "c"))
+            {
+                string type = AttributeValue(cell, "t");
+                string style = AttributeValue(cell, "s");
+                string? serial = cell.Elements().FirstOrDefault(static element => element.Name.LocalName == "v")?.Value;
+
+                if (type is not ("" or "n") || style.Length == 0 || serial is null)
+                {
+                    continue;
+                }
+
+                int xf = int.Parse(style, CultureInfo.InvariantCulture);
+                if (xf >= xfs.Length || !codes.TryGetValue(xfs[xf], out string? code))
+                {
+                    continue;
+                }
+
+                double value = double.Parse(serial, CultureInfo.InvariantCulture);
+                if (value < 0)
+                {
+                    continue;
+                }
+
+                string bare = QuotedLiteral.Replace(code, string.Empty);
+                string half = value - Math.Floor(value) >= 0.5 ? Pm : Am;
+
+                foreach (string spelling in DesignatorSpellings.Where(spelling => bare.Contains(spelling, StringComparison.Ordinal)))
+                {
+                    cells.Add(new DesignatorCell(AttributeValue(cell, "r"), code, serial, spelling, half));
+                }
+            }
+        }
+
+        return cells;
+    }
+
+    /// <summary>A part of a committed workbook, as XML.</summary>
+    private static XDocument Part(ZipArchive workbook, string name)
+    {
+        ZipArchiveEntry entry = workbook.GetEntry(name)
+            ?? throw new InvalidOperationException($"The workbook has no '{name}' part to read designators from.");
+
+        using Stream part = entry.Open();
+        return XDocument.Load(part);
+    }
+
+    /// <summary>An attribute's value, or empty when the element does not carry it.</summary>
+    private static string AttributeValue(XElement element, string name) =>
+        element.Attribute(name)?.Value ?? string.Empty;
 
     /// <summary>The head of a line, for a message that must not carry a whole FS-02 row.</summary>
     private static string Truncate(string line) =>
