@@ -314,7 +314,11 @@ directory, and a `SocketsHttpHandler.ConnectCallback` on the client so the reque
 the lane stays cross-platform. It keeps everything the rows mean — real HTTP, a real socket, the
 whole asset tree fetched back, a fresh connection per request, which is what "from a cold cache"
 requires — and it drops the TCP port. A transport with no IP receive path in it cannot meet a drop
-on one.
+on one. The handler consults no proxy either (`UseProxy = false`): a connect callback decides where
+the bytes go, not what the request line says, and with a proxy in the path — `HTTP_PROXY` set for
+the process is enough — the request goes out in absolute form and this server answers it 404, which
+would report a proxied box as a hole in the asset tree. The guard suite pins the flag and its
+consequence.
 
 **What that does NOT fix, and why the budget above still stands.** The budget counts test hosts
 because over-subscription reaches this lane two ways, and only one of them was a socket. The other

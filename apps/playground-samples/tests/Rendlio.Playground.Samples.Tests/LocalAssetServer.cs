@@ -437,10 +437,10 @@ internal sealed class LocalAssetServer : IDisposable
     /// <c>using</c> at the call site, which is what the two of them looked like before the deadline
     /// became a decision worth naming, and what CA2000 asks for rather than a handover it cannot
     /// see. The call site's <c>using</c> is the ONLY disposal of the handler - that is what
-    /// <see cref="NewColdClient"/>'s <c>disposeHandler: false</c> is for. The two flags are what
-    /// make the coldness explicit instead of incidental: this server sets no cookie and answers no
-    /// redirect, so a client that would follow either is a client whose result does not depend on
-    /// the tree being complete.</para>
+    /// <see cref="NewColdClient"/>'s <c>disposeHandler: false</c> is for. The first two flags are
+    /// what make the coldness explicit instead of incidental: this server sets no cookie and answers
+    /// no redirect, so a client that would follow either is a client whose result does not depend
+    /// on the tree being complete.</para>
     /// <para><b>An instance member rather than a static one, because a handler built here can only
     /// reach this server.</b> <see cref="SocketsHttpHandler.ConnectCallback"/> replaces the whole
     /// of the handler's connect path - name resolution included - with the socket below, so the
@@ -448,6 +448,23 @@ internal sealed class LocalAssetServer : IDisposable
     /// everything. A fresh <see cref="Socket"/> per connection, handed to the
     /// <see cref="NetworkStream"/> that returns it, which is what disposes it: on the failure path
     /// there is no stream to do that, so the <c>catch</c> does.</para>
+    /// <para><b>The third flag is what makes that callback the ONLY route out rather than nearly
+    /// the only one.</b> A connect callback decides where the bytes go; it does not decide what the
+    /// request line says. With <see cref="SocketsHttpHandler.UseProxy"/> left at its default the
+    /// handler still resolves a proxy for the origin - from <see cref="SocketsHttpHandler.Proxy"/>,
+    /// or with none set from <see cref="HttpClient.DefaultProxy"/>, which is built once per process
+    /// out of <c>HTTP_PROXY</c> and its siblings - and where it finds one it hands the callback the
+    /// PROXY's authority and writes the request in absolute form,
+    /// <c>GET http://samples.invalid/a.json HTTP/1.1</c>. The callback dials this socket whatever
+    /// authority it is handed, so the request still arrives here, where <c>RespondAsync</c> takes
+    /// that whole URI as the path, finds nothing of the kind under its root, and answers 404: "the
+    /// asset tree is incomplete", about a tree that is complete, on a box whose only fault is a
+    /// proxy setting. Measured in RE-894's review with <c>HTTP_PROXY</c> set for the process: both
+    /// cold-cache rows red on <c>NotFound</c> without this flag, green with it. That is the shape
+    /// this chain of items exists to stop producing - a fact about the machine reported as this
+    /// lane's correctness - so <c>LocalAssetServerGuardTests</c> pins the flag by name and pins its
+    /// consequence: a proxy set on this handler changes neither where a fetch goes nor what it asks
+    /// for.</para>
     /// </remarks>
     /// <returns>The handler, to be disposed by the caller.</returns>
     internal SocketsHttpHandler NewColdHandler()
@@ -458,6 +475,7 @@ internal sealed class LocalAssetServer : IDisposable
         {
             UseCookies = false,
             AllowAutoRedirect = false,
+            UseProxy = false,
             ConnectCallback = async (_, cancellationToken) =>
             {
                 var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
