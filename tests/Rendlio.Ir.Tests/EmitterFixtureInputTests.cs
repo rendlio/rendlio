@@ -15,8 +15,8 @@ namespace Rendlio.Ir.Tests;
 /// </para>
 /// <para>
 /// The kind-wide checks run over the inputs <em>discovered</em> under <c>spec/fixtures/</c> rather
-/// than over a list. FS-07's Fixtures table names ten more rows than this tree has, every one
-/// of them an emitter fixture, and each has to inherit this contract without its author
+/// than over a list. FS-07's Fixtures table names rows that have not landed in this tree yet,
+/// every one of them an emitter fixture, and each has to inherit this contract without its author
 /// remembering to add itself here — the kind is keyed on the filename, so the filename is what
 /// finds them. <see cref="Inputs_AreDiscovered_AndIncludeTheWorkedExample"/> is what stops that
 /// discovery from quietly finding nothing.
