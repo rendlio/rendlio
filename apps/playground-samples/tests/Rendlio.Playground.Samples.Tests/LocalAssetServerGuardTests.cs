@@ -124,6 +124,17 @@ public sealed class LocalAssetServerGuardTests
             "the cold handler no longer routes itself to this server's socket, so a fetch would go "
             + "wherever the request URI's authority resolves to");
 
+        // The route out that a connect callback does NOT close: a proxy. The callback decides where
+        // the bytes go, not what the request line says — a handler that consults a proxy for this
+        // origin (its Proxy property, or HTTP_PROXY in the process environment when none is set)
+        // hands the callback the proxy's authority and writes the request in absolute form, which
+        // this server answers 404 to. The flag is read here by name; the row below holds what it is
+        // for.
+        cold.UseProxy.ShouldBeFalse(
+            "the cold handler consults a proxy for this origin, so on a box with HTTP_PROXY set it "
+            + "writes an absolute-form request line this server answers 404 to — the tree reported "
+            + "as incomplete because the machine has a proxy (RE-894, review round 1)");
+
         // And that authority is a name RFC 2606 reserves as one that never resolves. It is what
         // makes "nothing in this suite reaches a network" a fact a fetch would fail on rather than
         // a claim in a comment: apps-ci.yml's header forbids a cloud endpoint, and a loopback
@@ -132,6 +143,51 @@ public sealed class LocalAssetServerGuardTests
             $"the fixture's origin is '{LocalAssetServer.Origin}', whose host can resolve. The "
             + "connect callback makes that unreachable today; a reserved name makes it unreachable "
             + "whatever the handler is later configured with.");
+    }
+
+    [Fact]
+    public async Task A_proxy_configured_on_the_cold_handler_changes_neither_where_a_fetch_goes_nor_what_it_asks_for()
+    {
+        // The consequence the flag above is for, exercised rather than read off: put a proxy where
+        // the handler would find one, fetch, and the request has to arrive on this server's socket,
+        // in origin form, and be answered out of the tree. On the handler rather than in the
+        // environment because HttpClient.DefaultProxy is built once per process from HTTP_PROXY and
+        // cached, so a variable set by a test row would be seen by nothing — and the Proxy property
+        // is what that environment feeds into anyway; UseProxy governs both.
+        //
+        // Without the flag this row reds on NotFound, not on a connection error: the callback dials
+        // this socket whatever authority it is handed, so the request DOES arrive, as
+        // "GET http://samples.invalid/a.json HTTP/1.1", and the server finds nothing of the kind
+        // under its root. RE-894's review measured exactly that with HTTP_PROXY set for the whole
+        // process — both cold-cache rows red on the same status — and a 404 here says "the asset
+        // tree is incomplete" about a tree that is complete, which is the environment reported as
+        // this lane's correctness one more time.
+        using var scratch = ScratchDirectory.For("guard-proxy");
+        await File.WriteAllTextAsync(Path.Combine(scratch.Path, "a.json"), "{}");
+
+        using var server = LocalAssetServer.Start(scratch.Path);
+
+        using SocketsHttpHandler handler = server.NewColdHandler();
+        handler.Proxy = new WebProxy(new Uri("http://proxy.example.test:3128"));
+
+        using HttpClient cold = LocalAssetServer.NewColdClient(handler);
+        using HttpResponseMessage response =
+            await cold.GetAsync(new Uri(LocalAssetServer.Origin, "/a.json"));
+
+        response.StatusCode.ShouldBe(
+            HttpStatusCode.OK,
+            "a proxy configured on the cold handler changed what the fetch asked this server for: "
+            + "an absolute-form request line, which the server cannot find under its root. The row "
+            + "is reporting the machine's proxy as a hole in the tree.");
+        (await response.Content.ReadAsByteArrayAsync()).ShouldBe(
+            Encoding.ASCII.GetBytes("{}"),
+            "the fetch was answered out of the tree rather than from nowhere");
+
+        // Exactly one request was served, and it was this one: Served counts 200s only, so an
+        // absolute-form request the server turned away would leave it at zero.
+        server.Served.ShouldBe(
+            1,
+            "the fetch above was not the request this server served, or it served none");
     }
 
     [Fact]
