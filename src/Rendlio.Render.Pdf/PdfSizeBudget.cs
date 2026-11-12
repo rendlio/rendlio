@@ -153,8 +153,12 @@ public static class PdfSizeBudget
     /// <b>One place, because the template prints the budget as an integer.</b> W7001 reads "Output
     /// PDF is {sizeMB} MB (budget 50 MB)", so a size written with no decimals would render every
     /// breach below 50.5 MB as "50 MB (budget 50 MB)" — a sentence that denies itself. One place is
-    /// the fewest that separates the two numbers, and it is the width FS-07's own worked example
-    /// uses.
+    /// the fewest that separates the two numbers, and that is the whole of the argument: it is
+    /// OPEN-9's argument and no second one, because a provisional form recorded in two places has to
+    /// be derived the same way in both. FS-07 offers no worked value to take a width from — <c>{sizeMB}</c>
+    /// occurs in it exactly twice, as the placeholder in the W7001 template row and inside OPEN-9
+    /// itself. (<c>Fs07WarningTableTests</c>'s <c>63.4</c> is a test's own operand for exercising
+    /// <c>Format</c>, not a width the FS states.)
     /// </para>
     /// <para>
     /// <b>Up, because the sentence is a claim that the budget was exceeded.</b> Rounding to nearest

@@ -132,7 +132,10 @@ internal static class SizeBudgetDocument
             for (int index = 0; index < fillRectsPerPage; index++)
             {
                 // Global rather than per-page, so (x, y) is unique across the whole document while
-                // fillRectsPerPage stays under FractionChoices squared.
+                // the op count — pages × fillRectsPerPage, not either of them alone — stays under
+                // FractionChoices squared. x cycles every FractionChoices ops and y advances once
+                // per cycle, so the pair repeats only after 9,000² = 81,000,000 ops; the fixture
+                // scale is 824,000.
                 long op = ((long)page * fillRectsPerPage) + index;
                 ops.Add(new IrFillRectOp(Rect(op), Rgba(op)));
             }
