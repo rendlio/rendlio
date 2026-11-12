@@ -114,7 +114,7 @@ already have one". **That number is wrong, and the shape it is recommending rest
 on this tree by `gen-features validate --gate G1`, whose REG002 rows are §1.1's ≥ 1-fixture-per-id
 requirement mechanised:
 
-**8 of the 41 have no fixture at all.** The run emits 59 REG002 rows in all, spanning M1 and M1S
+**8 of the 41 have no fixture at all.** The run emits 45 REG002 rows in all, spanning M1 and M1S
 across every area; these are the 8 that fall inside the 41:
 
 ```
@@ -185,7 +185,7 @@ The row's population becomes the selectable ids; the other 41 are outside it.
 - **Against.** It needs a *stated* basis for "can select", and §2.3 shows the closest thing to one
   today is a batch record's sentence rather than a spec rule. More seriously, A1 deletes an
   obligation without naming a destination: the 41 would be required by nothing anywhere. §2.4 shows
-  9 of them are in fact covered by nothing already, so A1 would ratify that silently.
+  8 of them are in fact covered by nothing already, so A1 would ratify that silently.
 - **Cost.** `CoverageMatrix` must learn the classification, and the classification must live
   somewhere reviewable.
 
@@ -201,12 +201,12 @@ remainder are discharged by §1.1's fixture requirement.
   being carved out; they are ids that were in the wrong tier's requirement from the start, and A2 is
   the division of labour §1.1 already describes being made to bind.
 - **Against.** It needs A1's stated basis too — something must decide which id goes to which tier —
-  so A2 is A1 plus a destination, not an alternative to it. And §2.4's correction lands here: for 9
+  so A2 is A1 plus a destination, not an alternative to it. And §2.4's correction lands here: for 8
   ids the destination is currently empty.
 - **Cost.** A1's cost, plus a new modelled field in the feature registry — `corpusSelectable` is
   rejected by `tools/gen-features` today, and accepting it, reading it, policing its value and
   carrying it as far as `CoverageMatrix` is a nine-site edit across both tools, priced in §3.4's
-  rider 1 — plus authoring or explicitly deferring 9 fixtures.
+  rider 1 — plus authoring or explicitly deferring 8 fixtures.
 
 ### 3.3 Option A3 — keep the rule, record that the gate is advisory at M1
 
@@ -281,7 +281,7 @@ and says nothing about any field's presence or value.
 output should name all 142: the selectable ones against the ≥ 3 rule, the rest shown as discharged
 at the fixture tier, with an id that is reassigned *and* has no fixture reported as a gap. Without
 this, A2 turns 41 rows into silence and the verb prints a green line saying the corpus is covered —
-the one outcome the module says is worse than a failing gate. With it, §2.4's 9 stay visible until
+the one outcome the module says is worse than a failing gate. With it, §2.4's 8 stay visible until
 they are closed.
 
 Riders 1 and 2 are what make A2 different from A1 in practice. A ruling for A2 without them is a
@@ -386,10 +386,10 @@ assertion already waiting for it.
    A2 without them is a ruling for A1 (§3.4).
 2. **The M4/M5 clause** (§3.6) — one sentence confirming the two rows extend the amended rule
    including its split.
-3. **The 9 IDs of §2.4** — authored as fixtures in the change that applies the ruling, or deferred
+3. **The 8 IDs of §2.4** — authored as fixtures in the change that applies the ruling, or deferred
    to a named milestone. They are covered by nothing at either tier today, under every shape, so
    this answer is owed whichever way ask A is ruled. Re-measure the list before ruling on it: it is
-   a function of the registry on the day and it has already moved three times (§2.4).
+   a function of the registry on the day and it has already moved four times (§2.4).
 4. **Ask B** (§4) — confirm the check rides `corpus-nightly.yml` and that §1.7's cadence word moves
    accordingly.
 
