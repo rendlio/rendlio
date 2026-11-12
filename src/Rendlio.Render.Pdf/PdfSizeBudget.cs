@@ -42,10 +42,12 @@ namespace Rendlio.Render.Pdf;
 /// </para>
 /// <para>
 /// <b>Nothing in <c>src/</c> calls this yet</b>, for the same reason <see cref="PdfWarnings"/>
-/// registered three codes it raised none of: no concrete <see cref="IPdfEmitter"/> exists while
-/// ADR-001 Addendum A §A.7's containment decision is open, so the only thing that can produce a
-/// <c>byte[]</c> to measure is a harness. The rule ships with its own tests and its fixture, and the
-/// engine's convert path picks it up when it has an emitter to call.
+/// registered three codes it raised none of: no concrete <see cref="IPdfEmitter"/> exists, so the
+/// only thing that can produce a <c>byte[]</c> to measure is a harness. ADR-001 Addendum A §A.7's
+/// containment decision is settled (RE-823), so the pins and the policy rows no longer block the
+/// PdfSharp reference — but the reference itself is still the emitter child's to add. The rule
+/// ships with its own tests and its fixture, and the engine's convert path picks it up when it has
+/// an emitter to call.
 /// </para>
 /// </remarks>
 public static class PdfSizeBudget
