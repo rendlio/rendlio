@@ -20,7 +20,13 @@ here: both are queued to the FS-13 rig, and the driver's `display`/`export` verb
 **OPEN-17**, and refused: FS-13 §2.1's rig has never been commissioned, so there is no machine
 entitled to answer them. Record:
 [`docs/internal/oracle-probes/FS-04-open-3-11-17.md`](../../docs/internal/oracle-probes/FS-04-open-3-11-17.md).
-It is the one record here that measures nothing.
+FS-02 **OPEN-1, 2, 3, 5, 6, 7, 8, 9** went the same way: dispatched on 2026-11-06 behind a
+dependency edge whose premise was that a pinned rig existed by then, and refused for the same
+reason, with no driver written because a read-out path that has never been executed cannot be
+claimed to work. Record:
+[`docs/internal/oracle-probes/FS-02-open-1-2-3-5-6-7-8-9.md`](../../docs/internal/oracle-probes/FS-02-open-1-2-3-5-6-7-8-9.md).
+Those two are the records here that measure nothing, and their §2s are worth reading before
+anything is queued behind the rig again.
 FS-01 **OPEN-4** and **OPEN-10** (the built-in `numFmtId` space, and negative serials in both date
 systems, measured 2026-10-27) — record:
 [`docs/internal/oracle-probes/FS-01-open-4-10.md`](../../docs/internal/oracle-probes/FS-01-open-4-10.md).
