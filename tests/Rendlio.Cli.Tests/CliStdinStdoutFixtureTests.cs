@@ -716,28 +716,23 @@ public sealed class CliStdinStdoutFixtureTests
     [Fact]
     public void The_pending_rows_are_exactly_the_ones_this_build_cannot_write()
     {
-        // The README's table marks three rows pending because this tree writes no document. That
-        // claim is about the tree, so it is checked against the tree: the day an emitter lands,
-        // this reds and the README has to be brought with it rather than quietly outliving its
-        // reason. Same probe, same pair of facts, as CliExitCodeLadderTests' own.
-        bool noLayoutEngine = !Sources("Rendlio.Layout").Any(
-            static file => File.ReadAllText(file, Encoding.UTF8).Contains(": ILayoutEngine", StringComparison.Ordinal));
-
-        bool noEmitter = !Sources("Rendlio.Render.Pdf").Any(
-            static file => File.ReadAllText(file, Encoding.UTF8).Contains(": IPdfEmitter", StringComparison.Ordinal));
-
+        // The README's table marks three rows pending because this build's convert path writes no
+        // document. That claim is about the binary, so it is checked on the binary: the day
+        // `convert` produces a document, this reds and the README has to be brought with it rather
+        // than quietly outliving its reason. Same probe, same fact, as CliExitCodeLadderTests' own —
+        // ConvertPathProbe says why it is a run and not a census of the source tree.
         string readme = File.ReadAllText(
             Path.Combine(FixtureDirectory, "README.md"),
             Encoding.UTF8);
 
         int pending = readme.Split("**pending**", StringSplitOptions.None).Length - 1;
 
-        (noLayoutEngine && noEmitter).ShouldBe(
+        ConvertPathProbe.ConvertWritesNoDocument().ShouldBe(
             pending == 3,
-            "the fixture README marks three rows pending because this tree has no layout "
-            + "implementation and no PDF emitter. One of those two facts has changed and the other "
-            + "has not: either a stage landed and the byte-identity rows are now assertable, or the "
-            + "README was edited without them being.");
+            "the fixture README marks three rows pending because this build's convert path writes "
+            + "no document. One of those two facts has changed and the other has not: either convert "
+            + "now produces a document and the byte-identity rows are assertable, or the README was "
+            + "edited without them being.");
     }
 
     /// <summary>The fixture's committed bytes.</summary>
@@ -751,16 +746,6 @@ public sealed class CliStdinStdoutFixtureTests
         "spec",
         "fixtures",
         Fixture.Replace('/', Path.DirectorySeparatorChar));
-
-    /// <summary>A project's committed C#, without the two build trees the compiler writes into.</summary>
-    private static IEnumerable<string> Sources(string project) => Directory
-        .EnumerateFiles(Path.Combine(CliTestPaths.Root, "src", project), "*.cs", SearchOption.AllDirectories)
-        .Where(static file => !file.Contains(
-                $"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}",
-                StringComparison.OrdinalIgnoreCase)
-            && !file.Contains(
-                $"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}",
-                StringComparison.OrdinalIgnoreCase));
 
     /// <summary>The FS-09 JSON a report serializes to.</summary>
     private static string Serialized(CompatibilityReport report)

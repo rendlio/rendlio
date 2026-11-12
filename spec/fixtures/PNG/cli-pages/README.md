@@ -65,9 +65,12 @@ a bug.
 
 ## Pending — the four rows that need a page count
 
-`src/Rendlio.Layout` publishes `ILayoutEngine` with no implementation, so this tree cannot paginate.
-Four of FS-10 §2's rules for these options are therefore pending, and each is a statement about a
-page count rather than about a command line:
+This build's `convert` path supplies no page count: a workbook it accepts is refused with FS-10 §2's
+"not available in this build" before any stage that could count pages runs. As of the revision that
+wrote this, `src/Rendlio.Layout` does paginate — FS-03 §6's `LayoutEngine` (RE-616) cuts the strips
+and bands and emits one page per slice — and nothing under `src/Rendlio.Cli` or `src/Rendlio.Engine`
+composes it. Four of FS-10 §2's rules for these options are therefore pending, and each is a
+statement about a page count rather than about a command line:
 
 - **pending** — `--pages 1-2,4` renders exactly those pages.
 - **pending** — `--png-pattern "p{page}.png"` names the written files exactly, and `{stem}` /
@@ -95,8 +98,11 @@ count it is handed and returns strings. That row is unmoved for the same reason 
 still a rule nothing here can call, because nothing here can supply the count.
 
 `CliPagesFixtureTests.The_pending_rows_are_exactly_the_ones_this_build_cannot_paginate` holds that
-claim against the tree, the way `PARSE/cli-exitcodes-ladder`'s README does for its own three rows:
-the day a layout stage lands, the test reds and this section has to be brought with it.
+claim against the binary, the way `PARSE/cli-exitcodes-ladder`'s README does for its own three rows:
+`ConvertPathProbe.ConvertWritesNoDocument` runs `convert` over an accepted workbook and reads the
+refusal, and the day a document comes out the test reds and this section has to be brought with it.
+A layout stage landing without being composed into `convert` does not move it — that is what
+happened with RE-616, and it is why the claim rests on the refusal rather than on the source tree.
 
 ## Coordination
 

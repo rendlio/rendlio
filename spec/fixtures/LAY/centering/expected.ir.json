@@ -1,0 +1,137 @@
+{
+  "irVersion": "1.0",
+  "meta": {
+    "engineVersion": "0.0.0",
+    "sourceSha256": "1843451af20c8906a24b455234cbe65a75a72e2b432531d121accd3bcbb8593c",
+    "deterministic": true,
+    "title": null
+  },
+  "fonts": [],
+  "images": [],
+  "pages": [
+    {
+      "widthPt": 595.2756,
+      "heightPt": 841.8898,
+      "ops": [
+        {
+          "op": "fillRect",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "w": 595.2756,
+            "h": 841.8898
+          },
+          "rgba": "#ffffffff"
+        },
+        {
+          "op": "save"
+        },
+        {
+          "op": "clipRect",
+          "rect": {
+            "x": 50.4,
+            "y": 54,
+            "w": 494.4756,
+            "h": 733.8898
+          }
+        },
+        {
+          "op": "restore"
+        }
+      ]
+    },
+    {
+      "widthPt": 595.2756,
+      "heightPt": 841.8898,
+      "ops": [
+        {
+          "op": "fillRect",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "w": 595.2756,
+            "h": 841.8898
+          },
+          "rgba": "#ffffffff"
+        },
+        {
+          "op": "save"
+        },
+        {
+          "op": "clipRect",
+          "rect": {
+            "x": 50.4,
+            "y": 54,
+            "w": 494.4756,
+            "h": 733.8898
+          }
+        },
+        {
+          "op": "restore"
+        }
+      ]
+    },
+    {
+      "widthPt": 595.2756,
+      "heightPt": 841.8898,
+      "ops": [
+        {
+          "op": "fillRect",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "w": 595.2756,
+            "h": 841.8898
+          },
+          "rgba": "#ffffffff"
+        },
+        {
+          "op": "save"
+        },
+        {
+          "op": "clipRect",
+          "rect": {
+            "x": 50.4,
+            "y": 54,
+            "w": 494.4756,
+            "h": 733.8898
+          }
+        },
+        {
+          "op": "restore"
+        }
+      ]
+    },
+    {
+      "widthPt": 595.2756,
+      "heightPt": 841.8898,
+      "ops": [
+        {
+          "op": "fillRect",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "w": 595.2756,
+            "h": 841.8898
+          },
+          "rgba": "#ffffffff"
+        },
+        {
+          "op": "save"
+        },
+        {
+          "op": "clipRect",
+          "rect": {
+            "x": 50.4,
+            "y": 54,
+            "w": 494.4756,
+            "h": 733.8898
+          }
+        },
+        {
+          "op": "restore"
+        }
+      ]
+    }
+  ]
+}

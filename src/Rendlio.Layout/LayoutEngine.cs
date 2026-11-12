@@ -1,0 +1,199 @@
+using Rendlio.Ir;
+using Rendlio.Model;
+using Rendlio.Ooxml;
+using Rendlio.Report;
+using Rendlio.Text;
+
+namespace Rendlio.Layout;
+
+/// <summary>
+/// What the layout stage needs beyond FS-03 §13's three arguments, resolved by the host before the
+/// stage runs and fixed for one conversion.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <see cref="ILayoutEngine.Layout"/> takes the model, the options and the report and nothing else —
+/// FS-03 §13 pins the signature — while three of its inputs come from stages FS-00 §3 places before
+/// LAYOUT and are not on the model: the style table (FS-01 §4.1 lists it and <c>WorkbookModel</c>
+/// omits it "until the styles front lands them"), the Normal style's resolved face (FS-06 §1's, which
+/// FS-03 §2.1 "receives"), and the FS-12 §5 registry FS-04 §8's caps travel on. The remaining three are
+/// provenance the IR carries (FS-08 §3's <c>meta</c>) and §5.7's reference date, which FS-04 wants
+/// resolved rather than defaulted. They arrive here, once, and the engine is built over them.
+/// </para>
+/// </remarks>
+/// <param name="Styles">The workbook's style table (FS-01 §6), for §4.2(b) and FS-04 §3's <c>@dxfId</c>s.</param>
+/// <param name="NormalFace">The Normal style's font as FS-06 §1 resolved it, for §2.1.</param>
+/// <param name="NormalSizePt">The Normal font record's size, in points.</param>
+/// <param name="Limits">The FS-12 §5 registry, resolved for the run.</param>
+/// <param name="CfReferenceDate">FS-04 §5.7's <b>R</b>, resolved by <see cref="CfReferenceDate.Resolve"/>.</param>
+/// <param name="EngineVersion">FS-08 §3's <c>meta.engineVersion</c>.</param>
+/// <param name="SourceSha256">FS-08 §3's <c>meta.sourceSha256</c>: the input workbook's digest, lowercase hex.</param>
+internal sealed record LayoutInputs(
+    StyleTable Styles,
+    ResolvedFont NormalFace,
+    double NormalSizePt,
+    ResourceLimits Limits,
+    DateOnly CfReferenceDate,
+    string EngineVersion,
+    string SourceSha256);
+
+/// <summary>
+/// The first implementation of FS-03 §13's <see cref="ILayoutEngine"/>: §4–§6 over every sheet in
+/// the selection, and §12's layer 1 — the page background and the body clip — on every page.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>What it emits, and what it does not.</b> Per page, in §12's order: the explicit white
+/// <c>fillRect</c> covering the page (layer 1, "never assumed"), then the <c>save</c> /
+/// <c>clipRect(printable body)</c> / <c>restore</c> that layers 2–7 draw inside. No content layer is
+/// emitted: gridlines, fills, borders, text and drawings are §7–§9's children and §12's assembly
+/// child, and they slot in between the <c>clipRect</c> and the <c>restore</c>. What this makes real
+/// is the page <em>count</em>, the page <em>size</em> and the page <em>order</em> — the three things
+/// a full-IR golden can already pin — and a <see cref="LayoutResult"/> whose <see cref="LayoutResult.PageMaps"/>
+/// are the numbers FS-09's <c>pages</c> and <c>sheets[]</c> publish.
+/// </para>
+/// <para>
+/// <b>Sheet selection is FS-10's default.</b> §4.3: "default: all visible worksheets in workbook
+/// order". <see cref="RenderOptions"/> carries no <c>--sheets</c> filter yet, so the selection is
+/// every <see cref="SheetVisibility.Visible"/> sheet of the model in order; a hidden or very-hidden
+/// sheet is not considered and has no page map, while a visible chartsheet is in the selection and
+/// contributes zero pages with <c>printed=false</c> (§4.3), its honest flag being FS-01 §4.9's.
+/// </para>
+/// <para>
+/// <b>§4.2(d) is wired</b>, per sheet: a worksheet that states conditional formatting is paginated
+/// over <see cref="CfPaintedBounds"/> built on <see cref="CfEvaluator.Create"/>, one that states none
+/// over <see cref="NoConditionalFormatFacets"/> — the honest answer for a sheet with nothing to
+/// evaluate, and one that spends none of FS-04 §8's budget.
+/// </para>
+/// <para>
+/// <b>Internal, deliberately.</b> FS-03 §13's published surface is the records and the interface;
+/// FS-14 owns the public facade, and the host that composes <see cref="LayoutInputs"/> is FS-10's
+/// orchestrator, which does not call this stage yet. The test project reaches it through the same
+/// <c>InternalsVisibleTo</c> grant the other §4–§6 passes use. Widening it is one keyword, in the
+/// change that wires the orchestrator.
+/// </para>
+/// <para>
+/// <b>Pure</b> (FS-03 §1, FS-00 §3 R4): a function of (model, options) and the inputs it was built
+/// over. Sheets are walked in model order, areas in §4.1's order, pages in §6.4's, and every report
+/// entry is written at the decision that made it (FS-00 §3 R2).
+/// </para>
+/// </remarks>
+internal sealed class LayoutEngine : ILayoutEngine
+{
+    private readonly LayoutInputs _inputs;
+
+    /// <summary>Builds the engine over one conversion's inputs.</summary>
+    /// <param name="inputs">The inputs FS-03 §13's signature does not carry.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="inputs"/> or one of its reference members is <see langword="null"/>.</exception>
+    internal LayoutEngine(LayoutInputs inputs)
+    {
+        ArgumentNullException.ThrowIfNull(inputs);
+        ArgumentNullException.ThrowIfNull(inputs.Styles);
+        ArgumentNullException.ThrowIfNull(inputs.NormalFace);
+        ArgumentNullException.ThrowIfNull(inputs.Limits);
+        ArgumentNullException.ThrowIfNull(inputs.EngineVersion);
+        ArgumentNullException.ThrowIfNull(inputs.SourceSha256);
+        _inputs = inputs;
+    }
+
+    /// <inheritdoc/>
+    public LayoutResult Layout(WorkbookModel model, RenderOptions options, ReportBuilder report)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(report);
+
+        List<IrPage> pages = [];
+        List<SheetPageMap> maps = [];
+
+        foreach (Sheet sheet in model.Sheets)
+        {
+            // FS-10's default selection: visible sheets, in workbook order. A hidden sheet is not in
+            // the run at all, so it has no page map — FS-09's sheets[] lists what was considered.
+            if (sheet.Visibility != SheetVisibility.Visible)
+            {
+                continue;
+            }
+
+            SheetPages paginated = SheetPaginator.Paginate(
+                sheet,
+                model.DefinedNames,
+                _inputs.Styles,
+                Facets(sheet, model.DateSystem, report),
+                _inputs.NormalFace,
+                _inputs.NormalSizePt,
+                report);
+
+            foreach (PagePlacement page in paginated.Pages)
+            {
+                // Setup is non-null wherever a page exists: a sheet §4.3 never lays out has no areas.
+                pages.Add(PageAssembly.Page(paginated.Setup!, page));
+            }
+
+            maps.Add(paginated.Map);
+        }
+
+        var document = new DocumentIr(
+            IrJson.IrVersion,
+            new IrMeta(_inputs.EngineVersion, _inputs.SourceSha256, options.Deterministic, Title: null),
+            Fonts: [],
+            Images: [],
+            pages);
+
+        return new LayoutResult(document, maps);
+    }
+
+    /// <summary>§4.2(d)'s seam for one sheet: FS-04's evaluation where the sheet states rules, the fixed point where it states none.</summary>
+    private IConditionalFormatFacets Facets(Sheet sheet, DateSystem dateSystem, ReportBuilder report)
+    {
+        if (sheet.Kind != SheetKind.Worksheet
+            || (sheet.ConditionalFormatting.Count == 0 && sheet.ConditionalFormattingExtensions.Count == 0))
+        {
+            return NoConditionalFormatFacets.Instance;
+        }
+
+        var evaluator = CfEvaluator.Create(
+            sheet,
+            _inputs.Styles,
+            report,
+            new CfEvaluationContext(_inputs.CfReferenceDate, dateSystem),
+            _inputs.Limits);
+
+        return new CfPaintedBounds(evaluator);
+    }
+}
+
+/// <summary>
+/// FS-03 §12's layer 1 and the clip frame around layers 2–7, as the ops one page starts with.
+/// </summary>
+/// <remarks>
+/// §12: "1. Page background: explicit white <c>fillRect</c> covering the page (never assumed)", and
+/// "The body layers 2–7 are wrapped in <c>save</c>/<c>clipRect(printable body rect)</c>/…/<c>restore</c>.
+/// Layers 8–9 emit outside that clip." So a page is <c>fillRect</c>, <c>save</c>, <c>clipRect</c>,
+/// <c>restore</c>; the children that own layers 2–7 insert between the last two, and §11's header and
+/// footer child appends after the <c>restore</c>. White is FS-00 §6's sRGB, opaque, taken from
+/// <c>Rendlio.Model.Rgba</c> unchanged (FS-08 §4).
+/// </remarks>
+internal static class PageAssembly
+{
+    /// <summary>One page's ops for layer 1 and the body clip frame.</summary>
+    /// <param name="setup">The sheet's resolved page setup, for the page size and §5.4's body rect.</param>
+    /// <param name="placement">The page's placement; carried for the children that fill the frame.</param>
+    /// <returns>The page.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="setup"/> or <paramref name="placement"/> is <see langword="null"/>.</exception>
+    internal static IrPage Page(ResolvedPageSetup setup, PagePlacement placement)
+    {
+        ArgumentNullException.ThrowIfNull(setup);
+        ArgumentNullException.ThrowIfNull(placement);
+
+        IrOp[] ops =
+        [
+            new IrFillRectOp(new IrRect(0.0, 0.0, setup.PaperWPt, setup.PaperHPt), Rgba.White.Value),
+            new IrSaveOp(),
+            new IrClipRectOp(PageGeometry.BodyRect(setup)),
+            new IrRestoreOp(),
+        ];
+
+        return new IrPage(setup.PaperWPt, setup.PaperHPt, ops);
+    }
+}

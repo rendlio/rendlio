@@ -1,0 +1,216 @@
+using Rendlio.Ir;
+using Rendlio.Model;
+using Rendlio.Ooxml;
+using Rendlio.Report;
+using static Rendlio.Layout.Tests.TestSheets;
+
+namespace Rendlio.Layout.Tests;
+
+/// <summary>
+/// The first <see cref="ILayoutEngine"/>: FS-03 §12's layer 1 and clip frame on every page, FS-10's
+/// default sheet selection, FS-08 §3's <c>meta</c>, and FS-03 §1's determinism — over models built by hand.
+/// </summary>
+public sealed class LayoutEngineTests
+{
+    private const string Fs03 = "docs/FS/FS-03-layout-print.md";
+
+    private static readonly LayoutInputs Inputs = new(
+        Styles([Xf()]),
+        MdwCalibrationTests.Font(requested: "Calibri", used: "Carlito"),
+        11.0,
+        ResourceLimits.Defaults,
+        CfReferenceDate.DeterministicReferenceDate,
+        "0.0.0",
+        new string('0', 64));
+
+    [Fact]
+    public void Every_page_starts_with_the_white_background_and_the_body_clip_frame_and_nothing_else_yet()
+    {
+        // §12: layer 1 is "explicit white fillRect covering the page (never assumed)", and layers 2–7
+        // are "wrapped in save/clipRect(printable body rect)/…/restore". Nothing is drawn inside the
+        // frame yet, so a page is exactly those four ops.
+        LayoutResult result = Layout(Model(Of([PlainRow(1, TestSheets.Text("A1", "x"))])));
+
+        IrPage page = result.Ir.Pages.ShouldHaveSingleItem();
+        page.WidthPt.ShouldBe(612.0);
+        page.HeightPt.ShouldBe(792.0);
+        page.Ops.Count.ShouldBe(4);
+        page.Ops[0].ShouldBe(new IrFillRectOp(new IrRect(0.0, 0.0, 612.0, 792.0), Rgba.White.Value));
+        page.Ops[1].ShouldBeOfType<IrSaveOp>();
+        IrRect clip = page.Ops[2].ShouldBeOfType<IrClipRectOp>().Rect;
+        clip.X.ShouldBe(50.4);
+        clip.Y.ShouldBe(54.0);
+        clip.W.ShouldBe(612.0 - 100.8, tolerance: LayoutConstants.Eps);
+        clip.H.ShouldBe(792.0 - 108.0, tolerance: LayoutConstants.Eps);
+        page.Ops[3].ShouldBeOfType<IrRestoreOp>();
+
+        Rgba.White.Value.ShouldBe(0xFFFFFFFFu);
+        Section(RepoPaths.Text(Fs03), "## 12. ", "## 13. ").ShouldContain("explicit white `fillRect` covering the page (never assumed)");
+    }
+
+    [Fact]
+    public void The_document_is_a_valid_IR_1_0_with_the_meta_the_inputs_and_options_state()
+    {
+        LayoutResult result = Layout(Model(Of([PlainRow(1, TestSheets.Text("A1", "x"))])));
+
+        IrValidator.Validate(result.Ir).Errors.ShouldBeEmpty();
+        result.Ir.IrVersion.ShouldBe(IrJson.IrVersion);
+        result.Ir.Meta.ShouldBe(new IrMeta("0.0.0", new string('0', 64), Deterministic: true, Title: null));
+        result.Ir.Fonts.ShouldBeEmpty();
+        result.Ir.Images.ShouldBeEmpty();
+
+        LayoutResult loose = Layout(Model(Of([PlainRow(1, TestSheets.Text("A1", "x"))])), deterministic: false);
+        loose.Ir.Meta.Deterministic.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Visible_sheets_are_laid_out_in_workbook_order_and_hidden_ones_are_not_considered_at_all()
+    {
+        // FS-03 §4.3 / FS-10: "default: all visible worksheets in workbook order". A hidden sheet is
+        // outside the selection — no pages and no page map — while a visible chartsheet is inside it
+        // and contributes zero pages with printed=false.
+        WorkbookModel model = Model(
+            Of([PlainRow(1, TestSheets.Text("A1", "x"))], name: "First", index: 0),
+            Of([PlainRow(1, TestSheets.Text("A1", "x"))], name: "Hidden", index: 1) with { Visibility = SheetVisibility.Hidden },
+            Of(kind: SheetKind.Chartsheet, name: "Chart", index: 2),
+            Of([PlainRow(1, TestSheets.Text("A1", "x"))], name: "VeryHidden", index: 3) with { Visibility = SheetVisibility.VeryHidden },
+            Of([PlainRow(1, TestSheets.Text("A1", "x")), PlainRow(60, TestSheets.Text("A60", "x"))], name: "Last", index: 4));
+
+        LayoutResult result = Layout(model);
+
+        result.PageMaps.ShouldBe(
+        [
+            new SheetPageMap(0, "First", Printed: true, PageCount: 1),
+            new SheetPageMap(2, "Chart", Printed: false, PageCount: 0),
+            new SheetPageMap(4, "Last", Printed: true, PageCount: 2),
+        ]);
+        result.Ir.Pages.Count.ShouldBe(3);
+    }
+
+    [Fact]
+    public void Page_maps_carry_the_sheets_own_index_not_its_position_among_those_considered()
+    {
+        WorkbookModel model = Model(
+            Of([PlainRow(1, TestSheets.Text("A1", "x"))], name: "Hidden", index: 0) with { Visibility = SheetVisibility.Hidden },
+            Of([PlainRow(1, TestSheets.Text("A1", "x"))], name: "Shown", index: 1));
+
+        Layout(model).PageMaps.ShouldHaveSingleItem().ShouldBe(new SheetPageMap(1, "Shown", Printed: true, PageCount: 1));
+    }
+
+    [Fact]
+    public void A_sheet_that_prints_nothing_is_considered_and_says_so()
+    {
+        LayoutResult result = Layout(Model(Of([PlainRow(3, Blank("C3", 0))], name: "Empty")));
+
+        result.PageMaps.ShouldHaveSingleItem().ShouldBe(new SheetPageMap(0, "Empty", Printed: false, PageCount: 0));
+        result.Ir.Pages.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Page_size_follows_each_sheets_own_setup()
+    {
+        WorkbookModel model = Model(
+            Of([PlainRow(1, TestSheets.Text("A1", "x"))], name: "A4", index: 0) with
+            {
+                Print = PageSetupRun.Print(PageSetupRun.EmptyPageSetup with { PaperSize = 9, Orientation = "landscape" }),
+            },
+            Of([PlainRow(1, TestSheets.Text("A1", "x"))], name: "Letter", index: 1));
+
+        LayoutResult result = Layout(model);
+
+        Math.Round(result.Ir.Pages[0].WidthPt, 2).ShouldBe(841.89);
+        Math.Round(result.Ir.Pages[0].HeightPt, 2).ShouldBe(595.28);
+        result.Ir.Pages[1].WidthPt.ShouldBe(612.0);
+        result.Ir.Pages[1].HeightPt.ShouldBe(792.0);
+    }
+
+    [Fact]
+    public void The_report_carries_the_layout_decisions_the_run_made()
+    {
+        var builder = new ReportBuilder(LayoutEngineRun.Messages);
+        WorkbookModel model = Model(Of([PlainRow(1, TestSheets.Text("A1", "x"))]));
+
+        new LayoutEngine(Inputs).Layout(model, LayoutEngineRun.Options, builder);
+        CompatibilityReport report = LayoutReport.Seal(builder);
+
+        report.Feature(Features.F_LAY_Pagination, FeatureStatus.Rendered).ShouldNotBeNull();
+        report.Feature(Features.F_LAY_PageOrder, FeatureStatus.Rendered).ShouldNotBeNull();
+        report.Feature(Features.F_LAY_UsedRange, FeatureStatus.Rendered).ShouldNotBeNull();
+        report.Feature(Features.F_LAY_Paper, FeatureStatus.Rendered).ShouldNotBeNull();
+        report.Warnings.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_sheet_with_conditional_formatting_is_trimmed_over_the_evaluated_facets()
+    {
+        // §4.2(d) is wired through CfPaintedBounds: a containsBlanks rule with a fill dxf on E6 makes
+        // E6 significant, so the sheet's one area is B2:E6 and not B2:C3 — the A/B LAY/used-range-cf
+        // asserts, reached through the engine.
+        StyleTable styles = LayoutFixtures.Styles(LayoutFixtures.UsedRangeCf);
+        Sheet sheet = LayoutFixtures.Worksheet(LayoutFixtures.UsedRangeCf);
+        var builder = new ReportBuilder(LayoutEngineRun.Messages);
+
+        LayoutResult result = new LayoutEngine(Inputs with { Styles = styles })
+            .Layout(Model(sheet), LayoutEngineRun.Options, builder);
+
+        result.PageMaps.ShouldHaveSingleItem().PageCount.ShouldBe(1);
+        LayoutReport.Seal(builder).Feature(Features.F_LAY_UsedRange, FeatureStatus.Rendered)!.Locations
+            .ShouldBe([ReportLocation.ForCell(LayoutFixtures.CfUsedSheetName, "B2:E6")]);
+    }
+
+    [Fact]
+    public void Two_runs_over_the_same_model_serialize_to_the_same_bytes()
+    {
+        // FS-03 §1 / FS-00 §3 R4: the IR is byte-identical when serialized canonically.
+        WorkbookModel model = Model(
+            Of([PlainRow(1, TestSheets.Text("A1", "x")), PlainRow(120, TestSheets.Text("J120", "x"))], name: "Grid", index: 0) with
+            {
+                Columns = [new ColumnSpan(1, 10, PaginationFixtures.TwentyChars, false, true, null, 0)],
+            },
+            Of([PlainRow(1, TestSheets.Text("A1", "x"))], name: "Small", index: 1));
+
+        byte[] first = IrJson.WriteUtf8(Layout(model).Ir);
+        byte[] second = IrJson.WriteUtf8(Layout(model).Ir);
+
+        first.ShouldBe(second);
+        first.Length.ShouldBeGreaterThan(200);
+    }
+
+    [Fact]
+    public void Null_arguments_are_refused()
+    {
+        var engine = new LayoutEngine(Inputs);
+        WorkbookModel model = Model(Of());
+
+        Should.Throw<ArgumentNullException>(() => new LayoutEngine(null!));
+        Should.Throw<ArgumentNullException>(() => new LayoutEngine(Inputs with { Styles = null! }));
+        Should.Throw<ArgumentNullException>(() => new LayoutEngine(Inputs with { NormalFace = null! }));
+        Should.Throw<ArgumentNullException>(() => new LayoutEngine(Inputs with { Limits = null! }));
+        Should.Throw<ArgumentNullException>(() => new LayoutEngine(Inputs with { EngineVersion = null! }));
+        Should.Throw<ArgumentNullException>(() => new LayoutEngine(Inputs with { SourceSha256 = null! }));
+        Should.Throw<ArgumentNullException>(() => engine.Layout(null!, LayoutEngineRun.Options, LayoutReport.Builder()));
+        Should.Throw<ArgumentNullException>(() => engine.Layout(model, null!, LayoutReport.Builder()));
+        Should.Throw<ArgumentNullException>(() => engine.Layout(model, LayoutEngineRun.Options, null!));
+    }
+
+    private static LayoutResult Layout(WorkbookModel model, bool deterministic = true) =>
+        new LayoutEngine(Inputs).Layout(
+            model,
+            deterministic ? LayoutEngineRun.Options : new RenderOptions(false, LayoutEngineRun.Options.ReferenceDateTime, LayoutEngineRun.Options.Culture, "input.xlsx"),
+            new ReportBuilder(LayoutEngineRun.Messages));
+
+    private static WorkbookModel Model(params Sheet[] sheets) => new(
+        DateSystem.Date1900,
+        sheets,
+        DefinedNames: [],
+        DocProps: null,
+        WorkbookDetections.None);
+
+    private static string Section(string document, string from, string to)
+    {
+        int start = document.IndexOf(from, StringComparison.Ordinal);
+        start.ShouldBeGreaterThanOrEqualTo(0, from);
+        int end = document.IndexOf(to, start, StringComparison.Ordinal);
+        return end < 0 ? document[start..] : document[start..end];
+    }
+}

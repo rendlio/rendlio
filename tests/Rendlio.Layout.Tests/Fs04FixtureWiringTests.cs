@@ -32,7 +32,16 @@ public sealed class Fs04FixtureWiringTests
         ["src/Rendlio.Layout", "tests/Rendlio.Layout.Tests"];
 
     // The files allowed to print FS-04's percentile row's number while meaning another module's.
-    private static readonly string[] CiteAnotherModulesRow = ["src/Rendlio.Layout/CfDomain.cs"];
+    // CfDomain cites FS-01's row of that number; the two ManualBreaks files cite FS-03's — the
+    // `brk` with no `@id` (RE-616) — which landed on the same number by the same coincidence of
+    // per-module numbering. Each names its module beside the citation, so a reader is not sent to
+    // FS-04's table by either.
+    private static readonly string[] CiteAnotherModulesRow =
+    [
+        "src/Rendlio.Layout/CfDomain.cs",
+        "src/Rendlio.Layout/ManualBreaks.cs",
+        "tests/Rendlio.Layout.Tests/ManualBreaksTests.cs",
+    ];
 
     [Theory]
     [InlineData(CfFixtureNames.PriorityStop)]

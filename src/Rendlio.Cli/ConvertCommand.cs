@@ -398,8 +398,8 @@ internal static class ConvertCommand
     /// <para>
     /// <b>What the exit code decides, and why it is the right question.</b> FS-10 §4's scripting
     /// contract is that <c>exit &lt;= 2</c> means "the document exists and is complete per the
-    /// report". This build writes no document — <c>Rendlio.Layout</c> publishes
-    /// <c>ILayoutEngine</c> with no implementation — so a report claiming one of those three
+    /// report". This build writes no document — its convert path composes no layout stage, and
+    /// <c>Rendlio.Render.Pdf</c> implements no emitter — so a report claiming one of those three
     /// verdicts would be exactly the lie the report exists to prevent, and the run is refused
     /// below with FS-10 §2's "not available in this build" instead. A report whose own
     /// <c>result.exitCode</c> is above 2 claims no document, describes a terminal condition the

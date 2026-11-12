@@ -34,9 +34,13 @@ precedent is FS-09 OPEN-4's, whose own `REPORT/` rows became `PARSE/report-*`.
 
 ### Why rows 3 and 4 are pending, and row 5 is half of one
 
-All three want a `DocumentIr` and a PDF, and this tree produces neither: `src/Rendlio.Layout`
-publishes `ILayoutEngine` with **no implementation**, and `src/Rendlio.Render.Pdf` publishes FS-07
-§1's `IPdfEmitter` and the `IrPlayback` driver that walks a `DocumentIr` into it — also with no
+All three want a `DocumentIr` and a PDF, and this build's `convert` path produces neither: a workbook
+it accepts is refused with FS-10 §2's "not available in this build" before any document exists, which
+is the fact the rows rest on and is measured on the binary (`ConvertPathProbe.ConvertWritesNoDocument`)
+rather than read off the source tree. As of the revision that wrote this, `Rendlio.Layout.LayoutEngine`
+(FS-03 §6, RE-616) can produce a `DocumentIr` — FS-03 §12's layer 1 and the body clip per page — and
+nothing under `src/Rendlio.Cli` or `src/Rendlio.Engine` composes it, while `src/Rendlio.Render.Pdf`
+publishes FS-07 §1's `IPdfEmitter` and the `IrPlayback` driver that walks a `DocumentIr` into it with no
 implementation of the seam. Asserting byte-identity today would mean stubbing an emitter, and the
 bytes compared would then be a property of the stub rather than of FS-07 §8.
 
@@ -185,7 +189,7 @@ Holding this file against the tree:
 
 - `Every_option_this_front_names_is_a_row_of_the_FS10_section_2_table`
 - `The_pending_rows_are_exactly_the_ones_this_build_cannot_write` — the row table above is held
-  against the tree, so a row stops being "pending" only when someone edits both.
+  against the binary's own `convert` path, so a row stops being "pending" only when someone edits both.
 - `The_assertions_this_readme_names_are_all_real_test_methods` — this section, held against the
   tree.
 

@@ -28,7 +28,8 @@ namespace Rendlio.Layout.Tests;
 internal sealed record LayoutFixtureRunResult(
     WorkbookModel Workbook,
     CompatibilityReport ParseReport,
-    IReadOnlyList<PageSetupRunResult> Sheets)
+    IReadOnlyList<PageSetupRunResult> Sheets,
+    StyleTable Styles)
 {
     /// <summary>One sheet's resolution, by the name the workbook gives it.</summary>
     /// <param name="name">The sheet name.</param>
@@ -96,12 +97,19 @@ internal static class LayoutFixtureRun
         byte[] container = File.ReadAllBytes(path);
         var parse = new ReportBuilder(ParseMessages);
         WorkbookModel workbook;
+        StyleTable styles;
 
         using (var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None))
         using (var package = GuardedPackage.Open(path, governor))
         {
             var graph = OpcPartGraph.Build(package, governor, parse);
             workbook = WorkbookReader.Read(package, graph, governor, parse);
+
+            // The style table is read beside the workbook because FS-03 §4.2(b) and §6 consume it and
+            // WorkbookModel does not carry one (FS-01 §4.1 lists the member and the model omits it
+            // until the styles front lands it). The same two calls CfRun makes, in the same order.
+            ResolvedTheme? theme = ThemeReader.Read(package, graph, governor, parse);
+            styles = StyleTableReader.Read(package, graph, governor, parse, theme);
 
             // workbook.xml names the sheets; the print markup lives in each worksheet part, so the
             // sheets have to be streamed as well or Sheet.Print is null for every one of them. Parts
@@ -132,7 +140,8 @@ internal static class LayoutFixtureRun
         return new LayoutFixtureRunResult(
             workbook,
             parse.Build(Envelope(container)),
-            [.. workbook.Sheets.Select(PageSetupRun.Resolve)]);
+            [.. workbook.Sheets.Select(PageSetupRun.Resolve)],
+            styles);
     }
 
     private static ReportEnvelope Envelope(byte[] container) => new(

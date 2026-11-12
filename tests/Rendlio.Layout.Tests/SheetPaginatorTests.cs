@@ -1,0 +1,320 @@
+using Rendlio.Model;
+using Rendlio.Report;
+using Rendlio.Text;
+using static Rendlio.Layout.Tests.TestSheets;
+
+namespace Rendlio.Layout.Tests;
+
+/// <summary>
+/// FS-03 §6 composed over §4 and §5 for one sheet: the pages an area becomes, their order, their
+/// titles, and what the pass reports — over sheets built by hand so each case turns on one rule.
+/// </summary>
+public sealed class SheetPaginatorTests
+{
+    /// <summary>Letter portrait with the Normal margins, which is what a sheet stating nothing resolves to: 511.2 × 684 pt of body.</summary>
+    private const double LetterBodyWidth = 612.0 - 100.8;
+
+    private static ResolvedFont Face => MdwCalibrationTests.Font(requested: "Calibri", used: "Carlito");
+
+    [Fact]
+    public void A_chartsheet_contributes_no_pages_no_setup_and_no_entry_of_this_module()
+    {
+        ReportBuilder builder = LayoutReport.Builder();
+
+        SheetPages pages = Paginate(Of(kind: SheetKind.Chartsheet, name: "Chart"), [], builder);
+
+        pages.Setup.ShouldBeNull();
+        pages.Areas.ShouldBeEmpty();
+        pages.PageCount.ShouldBe(0);
+        pages.Map.ShouldBe(new SheetPageMap(0, "Chart", Printed: false, PageCount: 0));
+        LayoutReport.Seal(builder).Features.ShouldBeEmpty();
+        LayoutReport.Seal(builder).Warnings.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_worksheet_with_nothing_to_print_resolves_its_setup_and_stops_at_W3021()
+    {
+        ReportBuilder builder = LayoutReport.Builder();
+
+        SheetPages pages = Paginate(Of([PlainRow(3, Blank("C3", 0))]), [], builder);
+        CompatibilityReport report = LayoutReport.Seal(builder);
+
+        pages.Setup.ShouldNotBeNull();
+        pages.Areas.ShouldBeEmpty();
+        pages.Map.Printed.ShouldBeFalse();
+        pages.Map.PageCount.ShouldBe(0);
+        report.Warnings.Select(static warning => warning.Code).ShouldBe([LayoutWarnings.SheetHasNoPrintableContent]);
+
+        // §6 decided nothing: no titles, no order, no centering, no pagination entry.
+        foreach (string id in (string[])[Features.F_LAY_Titles, Features.F_LAY_PageOrder, Features.F_LAY_Centering, Features.F_LAY_Pagination, Features.F_LAY_Breaks])
+        {
+            report.Features.ShouldNotContain(entry => entry.Id == id, id);
+        }
+    }
+
+    [Fact]
+    public void One_default_cell_is_one_page_of_one_strip_and_one_band()
+    {
+        ReportBuilder builder = LayoutReport.Builder();
+
+        SheetPages pages = Paginate(Of([PlainRow(1, TestSheets.Text("A1", "x"))]), [], builder);
+        CompatibilityReport report = LayoutReport.Seal(builder);
+
+        AreaPages area = pages.Areas.ShouldHaveSingleItem();
+        area.AreaIndex.ShouldBe(0);
+        area.Area.ShouldBe(Range("A1", "A1"));
+        area.ColStrips.ShouldBe([new PageBand(1, 1)]);
+        area.RowBands.ShouldBe([new PageBand(1, 1)]);
+        PagePlacement page = area.Pages.ShouldHaveSingleItem();
+        page.Slice.ShouldBe(new PageSlice(0, 0, 0, 1, 1, 1, 1, false, false));
+        page.BlockWidthPt.ShouldBe(48.0);
+        page.BlockHeightPt.ShouldBe(15.0, tolerance: 1e-9);
+        page.OriginXPt.ShouldBe(50.4);
+        page.OriginYPt.ShouldBe(54.0);
+        pages.Map.ShouldBe(new SheetPageMap(0, "Sheet1", Printed: true, PageCount: 1));
+
+        report.Feature(Features.F_LAY_Pagination, FeatureStatus.Rendered)!.Locations
+            .ShouldBe([ReportLocation.ForCell("Sheet1", "A1")]);
+        report.Feature(Features.F_LAY_PageOrder, FeatureStatus.Rendered)!.Count.ShouldBe(1);
+        report.Features.ShouldNotContain(entry => entry.Id == Features.F_LAY_Centering);
+        report.Warnings.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Pages_of_the_first_range_all_precede_the_pages_of_the_second_in_the_order_the_name_lists_them()
+    {
+        // §6.4: "Multiple print-area ranges: all pages of range 1 (in the sheet's page order), then
+        // range 2". The right-hand block is listed first, as LAY/print-area-multi does.
+        Sheet sheet = Of([PlainRow(1, TestSheets.Text("A1", "x"))]) with { Columns = [Wide(1, 20)] };
+        DefinedName area = new(
+            DefinedName.PrintArea,
+            LocalSheetId: 0,
+            "Sheet1!$K$1:$T$2,Sheet1!$A$1:$J$100",
+            [
+                new NameArea("Sheet1", NameAreaKind.Rectangle, Range("K1", "T2")),
+                new NameArea("Sheet1", NameAreaKind.Rectangle, Range("A1", "J100")),
+            ]);
+
+        SheetPages pages = Paginate(sheet, [area], LayoutReport.Builder());
+
+        pages.Areas.Select(static entry => entry.AreaIndex).ShouldBe([0, 1]);
+        pages.Areas[0].Area.ShouldBe(Range("K1", "T2"));
+        pages.Areas[1].Area.ShouldBe(Range("A1", "J100"));
+
+        // Ten 108.75 pt columns are three strips (4 + 3 + 3 against 511.2); two rows one band; a
+        // hundred rows are three bands (45 × 15 = 675 ≤ 684).
+        pages.Areas[0].Pages.Count.ShouldBe(3);
+        pages.Areas[1].Pages.Count.ShouldBe(9);
+        pages.PageCount.ShouldBe(12);
+        pages.Pages.Select(static page => page.Slice.AreaIndex).ShouldBe([0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1]);
+    }
+
+    [Fact]
+    public void DownThenOver_walks_a_strip_top_to_bottom_before_the_next_strip_and_OverThenDown_the_transpose()
+    {
+        // §6.4 verbatim: two strips of two bands each.
+        Sheet grid = Of([PlainRow(1, TestSheets.Text("A1", "x")), PlainRow(60, TestSheets.Text("H60", "x"))]) with { Columns = [Wide(1, 8)] };
+
+        SheetPages down = Paginate(grid, [], LayoutReport.Builder());
+        SheetPages over = Paginate(
+            grid with { Print = PageSetupRun.Print(PageSetupRun.EmptyPageSetup with { PageOrder = "overThenDown" }) },
+            [],
+            LayoutReport.Builder());
+
+        down.Areas[0].ColStrips.Count.ShouldBe(2);
+        down.Areas[0].RowBands.Count.ShouldBe(2);
+        down.Pages.Select(static page => (page.Slice.RowBand, page.Slice.ColStrip)).ShouldBe([(0, 0), (1, 0), (0, 1), (1, 1)]);
+        over.Pages.Select(static page => (page.Slice.RowBand, page.Slice.ColStrip)).ShouldBe([(0, 0), (0, 1), (1, 0), (1, 1)]);
+
+        // The same set of slices in a different sequence — which is why the slice carries its indices.
+        down.Pages.Select(static page => page.Slice).Order(SliceComparer.Instance)
+            .ShouldBe(over.Pages.Select(static page => page.Slice).Order(SliceComparer.Instance));
+    }
+
+    [Fact]
+    public void An_oversized_column_on_three_bands_is_warned_once_and_approximated_once()
+    {
+        // §6.6: "the warning (W3003/W3004) is emitted once per column/row, not per page". Column B
+        // is 800.25 pt against 511.2; a hundred rows are three bands, so B is on three pages.
+        ReportBuilder builder = LayoutReport.Builder();
+        Sheet sheet = Of([PlainRow(1, TestSheets.Text("A1", "x"), TestSheets.Text("C1", "x")), PlainRow(100, TestSheets.Text("C100", "x"))]) with
+        {
+            Columns = [Span(1, 1, PaginationFixtures.TenChars), Span(2, 2, PaginationFixtures.OversizeChars), Span(3, 3, PaginationFixtures.TenChars)],
+        };
+
+        SheetPages pages = Paginate(sheet, [], builder);
+        CompatibilityReport report = LayoutReport.Seal(builder);
+
+        pages.Areas[0].ColStrips.ShouldBe([new PageBand(1, 1), new PageBand(2, 2), new PageBand(3, 3)]);
+        pages.Areas[0].RowBands.Count.ShouldBe(3);
+        pages.Pages.Count(static page => page.Slice.C1 == 2).ShouldBe(3);
+
+        ReportWarning warning = report.Warnings.ShouldHaveSingleItem();
+        warning.Code.ShouldBe(LayoutWarnings.ColumnExceedsPrintableWidth);
+        warning.Severity.ShouldBe(WarningSeverity.Warn);
+        warning.Message.ShouldBe("Column B (800.25 pt) exceeds printable width; clipped");
+        warning.Location.ShouldBe(ReportLocation.ForCell("Sheet1", "B1:B100"));
+
+        FeatureEntry approximated = report.Feature(Features.F_LAY_Pagination, FeatureStatus.Approximated).ShouldNotBeNull();
+        approximated.Count.ShouldBe(1);
+        approximated.Detail.ShouldBe(SheetPaginator.ColumnClippedDetail);
+        approximated.Locations.ShouldBe([ReportLocation.ForCell("Sheet1", "B1:B100")]);
+        report.Feature(Features.F_LAY_Pagination, FeatureStatus.Rendered)!.Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public void The_same_oversized_column_inside_two_areas_is_still_warned_once_per_sheet()
+    {
+        ReportBuilder builder = LayoutReport.Builder();
+        Sheet sheet = Of([PlainRow(1, TestSheets.Text("A1", "x"))]) with { Columns = [Span(2, 2, PaginationFixtures.OversizeChars)] };
+        DefinedName areas = new(
+            DefinedName.PrintArea,
+            LocalSheetId: 0,
+            "Sheet1!$A$1:$C$5,Sheet1!$B$10:$B$12",
+            [
+                new NameArea("Sheet1", NameAreaKind.Rectangle, Range("A1", "C5")),
+                new NameArea("Sheet1", NameAreaKind.Rectangle, Range("B10", "B12")),
+            ]);
+
+        Paginate(sheet, [areas], builder);
+        CompatibilityReport report = LayoutReport.Seal(builder);
+
+        report.Warnings.Count(static warning => warning.Code == LayoutWarnings.ColumnExceedsPrintableWidth).ShouldBe(1);
+        report.Feature(Features.F_LAY_Pagination, FeatureStatus.Approximated)!.Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public void An_oversized_row_is_W3004_with_the_row_number_and_the_row_location()
+    {
+        // 400 pt against Letter's 684 at 400 %, whose budget is 171.
+        ReportBuilder builder = LayoutReport.Builder();
+        Sheet sheet = Of([Tall(1, 400.0, TestSheets.Text("A1", "x")), PlainRow(2, TestSheets.Text("B2", "x"))]) with
+        {
+            Print = PageSetupRun.Print(PageSetupRun.EmptyPageSetup with { Scale = 400 }),
+        };
+
+        SheetPages pages = Paginate(sheet, [], builder);
+        CompatibilityReport report = LayoutReport.Seal(builder);
+
+        pages.Areas[0].RowBands.ShouldBe([new PageBand(1, 1), new PageBand(2, 2)]);
+        ReportWarning warning = report.Warnings.ShouldHaveSingleItem();
+        warning.Code.ShouldBe(LayoutWarnings.RowExceedsPrintableHeight);
+        warning.Message.ShouldBe("Row 1 (400 pt) exceeds printable height; clipped");
+        warning.Location.ShouldBe(ReportLocation.ForCell("Sheet1", "A1:B1"));
+        report.Feature(Features.F_LAY_Pagination, FeatureStatus.Approximated)!.Detail.ShouldBe(SheetPaginator.RowClippedDetail);
+    }
+
+    [Fact]
+    public void A_manual_break_is_recorded_at_its_row_and_ignored_in_fit_mode()
+    {
+        Sheet sheet = Of([PlainRow(1, TestSheets.Text("A1", "x")), PlainRow(20, TestSheets.Text("C20", "x"))]);
+        PrintSettings breaks = PageSetupRun.Print() with { RowBreaks = [new PageBreak(Id: 10, Min: 0, Max: 16383, Manual: true)] };
+
+        ReportBuilder honoured = LayoutReport.Builder();
+        SheetPages pages = Paginate(sheet with { Print = breaks }, [], honoured);
+        pages.Areas[0].RowBands.ShouldBe([new PageBand(1, 10), new PageBand(11, 20)]);
+        FeatureEntry entry = LayoutReport.Seal(honoured).Feature(Features.F_LAY_Breaks, FeatureStatus.Rendered).ShouldNotBeNull();
+        entry.Locations.ShouldBe([ReportLocation.ForCell("Sheet1", "A10:C10")]);
+
+        // §5.3 step 3 / §6.2: "Ignored entirely in fit mode". The scale stays at the resolver's 100,
+        // so the one band is the whole area.
+        ReportBuilder fit = LayoutReport.Builder();
+        SheetPages fitted = Paginate(sheet with { Print = breaks with { FitToPage = true } }, [], fit);
+        fitted.Areas[0].RowBands.ShouldBe([new PageBand(1, 20)]);
+        LayoutReport.Seal(fit).Features.ShouldNotContain(static entry => entry.Id == Features.F_LAY_Breaks);
+    }
+
+    [Fact]
+    public void Title_rows_the_print_area_excludes_are_measured_from_the_sheet_and_repeated_on_every_page()
+    {
+        // §6.1: "Titles are taken from the sheet even when the print area excludes them". Rows 1–2
+        // are titles (30 pt each); the area is rows 10–100, so every band starts after row 2 and
+        // repeats them, and every band pays 60 of its 684 (Letter portrait).
+        ReportBuilder builder = LayoutReport.Builder();
+        Sheet sheet = Of([Tall(1, 30.0, TestSheets.Text("A1", "t")), Tall(2, 30.0, TestSheets.Text("A2", "t")), PlainRow(10, TestSheets.Text("A10", "x"))]);
+        DefinedName[] names =
+        [
+            new(DefinedName.PrintArea, 0, "Sheet1!$A$10:$C$100", [new NameArea("Sheet1", NameAreaKind.Rectangle, Range("A10", "C100"))]),
+            new(DefinedName.PrintTitles, 0, "Sheet1!$1:$2", [new NameArea("Sheet1", NameAreaKind.RowRange, new CellRange(new CellRef(1, 1), new CellRef(2, CellRef.MaxColumn)))]),
+        ];
+
+        SheetPages pages = Paginate(sheet, names, builder);
+
+        AreaPages area = pages.Areas.ShouldHaveSingleItem();
+        area.Grid.Rows[0].Index.ShouldBe(1);
+        area.Rows.TitleExtent.ShouldBe(60.0);
+        area.Rows.LastTitleIndex.ShouldBe(2);
+
+        // (684 − 60) / 15 = 41.6 → 41 rows per band: 10–50, 51–91, 92–100.
+        area.RowBands.ShouldBe([new PageBand(10, 50), new PageBand(51, 91), new PageBand(92, 100)]);
+        area.Pages.ShouldAllBe(static page => page.Slice.TitleRows);
+        area.Pages[0].BlockHeightPt.ShouldBe(60.0 + (41 * 15.0), tolerance: 1e-9);
+        LayoutReport.Seal(builder).Feature(Features.F_LAY_Titles, FeatureStatus.Rendered)!.Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public void Centering_is_recorded_only_where_the_sheet_asks_for_it()
+    {
+        Sheet sheet = Of([PlainRow(1, TestSheets.Text("A1", "x"))]);
+
+        ReportBuilder centered = LayoutReport.Builder();
+        SheetPages pages = Paginate(
+            sheet with { Print = PageSetupRun.Print() with { PrintOptions = new PrintOptions(HorizontalCentered: true, null, null, null) } },
+            [],
+            centered);
+        pages.Areas[0].Pages[0].OriginXPt.ShouldBe(50.4 + ((LetterBodyWidth - 48.0) / 2.0), tolerance: 1e-9);
+        LayoutReport.Seal(centered).Feature(Features.F_LAY_Centering, FeatureStatus.Rendered)!.Count.ShouldBe(1);
+
+        ReportBuilder anchored = LayoutReport.Builder();
+        Paginate(sheet, [], anchored);
+        LayoutReport.Seal(anchored).Features.ShouldNotContain(static entry => entry.Id == Features.F_LAY_Centering);
+    }
+
+    [Fact]
+    public void Two_runs_over_the_same_sheet_produce_the_same_pages_and_the_same_report()
+    {
+        Sheet sheet = Of([PlainRow(1, TestSheets.Text("A1", "x")), PlainRow(120, TestSheets.Text("J120", "x"))]) with { Columns = [Wide(1, 10)] };
+
+        ReportBuilder first = LayoutReport.Builder();
+        ReportBuilder second = LayoutReport.Builder();
+        SheetPages one = Paginate(sheet, [], first);
+        SheetPages two = Paginate(sheet, [], second);
+
+        one.Pages.Select(static page => (page.Slice, page.OriginXPt, page.OriginYPt, page.BlockWidthPt, page.BlockHeightPt))
+            .ShouldBe(two.Pages.Select(static page => (page.Slice, page.OriginXPt, page.OriginYPt, page.BlockWidthPt, page.BlockHeightPt)));
+        LayoutReport.Seal(first).Features.Select(static entry => (entry.Id, entry.Status, entry.Count))
+            .ShouldBe(LayoutReport.Seal(second).Features.Select(static entry => (entry.Id, entry.Status, entry.Count)));
+    }
+
+    [Fact]
+    public void Null_arguments_are_refused()
+    {
+        Sheet sheet = Of();
+        Should.Throw<ArgumentNullException>(() => SheetPaginator.Paginate(null!, [], Styles([Xf()]), NoConditionalFormatFacets.Instance, Face, 11.0, LayoutReport.Builder()));
+        Should.Throw<ArgumentNullException>(() => SheetPaginator.Paginate(sheet, null!, Styles([Xf()]), NoConditionalFormatFacets.Instance, Face, 11.0, LayoutReport.Builder()));
+        Should.Throw<ArgumentNullException>(() => SheetPaginator.Paginate(sheet, [], null!, NoConditionalFormatFacets.Instance, Face, 11.0, LayoutReport.Builder()));
+        Should.Throw<ArgumentNullException>(() => SheetPaginator.Paginate(sheet, [], Styles([Xf()]), null!, Face, 11.0, LayoutReport.Builder()));
+        Should.Throw<ArgumentNullException>(() => SheetPaginator.Paginate(sheet, [], Styles([Xf()]), NoConditionalFormatFacets.Instance, null!, 11.0, LayoutReport.Builder()));
+        Should.Throw<ArgumentNullException>(() => SheetPaginator.Paginate(sheet, [], Styles([Xf()]), NoConditionalFormatFacets.Instance, Face, 11.0, null!));
+    }
+
+    private static SheetPages Paginate(Sheet sheet, IReadOnlyList<DefinedName> names, ReportBuilder report) =>
+        SheetPaginator.Paginate(sheet, names, Styles([Xf()]), NoConditionalFormatFacets.Instance, Face, 11.0, report);
+
+    /// <summary>Columns <paramref name="min"/>..<paramref name="max"/> at 20 characters: 108.75 pt each.</summary>
+    private static ColumnSpan Wide(int min, int max) => Span(min, max, PaginationFixtures.TwentyChars);
+
+    private static ColumnSpan Span(int min, int max, double widthChars) =>
+        new(min, max, widthChars, Hidden: false, CustomWidth: true, StyleXf: null, OutlineLevel: 0);
+
+    private static Row Tall(int index1, double heightPt, params Cell[] cells) =>
+        new(index1, heightPt, Hidden: false, CustomHeight: true, StyleXf: 0, CustomFormat: false, OutlineLevel: 0, cells);
+
+    private sealed class SliceComparer : IComparer<PageSlice>
+    {
+        internal static SliceComparer Instance { get; } = new();
+
+        public int Compare(PageSlice? x, PageSlice? y) =>
+            (x!.RowBand, x.ColStrip).CompareTo((y!.RowBand, y.ColStrip));
+    }
+}

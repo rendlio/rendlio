@@ -233,15 +233,13 @@ public sealed class CliPagesFixtureTests
     [Fact]
     public void The_pending_rows_are_exactly_the_ones_this_build_cannot_paginate()
     {
-        // The fixture README marks four rows pending because this tree cannot paginate. That is a
-        // claim about the tree, so it is checked against the tree: the day a layout stage lands, this
-        // reds and the README has to be brought with it rather than quietly outliving its reason. The
-        // same shape as PARSE/cli-exitcodes-ladder's own pending check.
-        bool noLayoutEngine = !Sources(Path.Combine(CliTestPaths.Root, "src", "Rendlio.Layout"))
-            .Any(static file =>
-                File.ReadAllText(file, Encoding.UTF8).Contains(": ILayoutEngine", StringComparison.Ordinal));
-
-        // Neither emitter project is in this predicate, and both omissions are the same argument.
+        // The fixture README marks four rows pending because this build's convert path supplies no
+        // page count: it refuses an accepted workbook before any stage that could count pages runs.
+        // That is a claim about the binary, so it is checked on the binary — the same probe as
+        // PARSE/cli-exitcodes-ladder's own pending check — and the day `convert` produces a
+        // document, this reds and the README has to be brought with it rather than quietly
+        // outliving its reason.
+        //
         // Read against the four rows one at a time, every one of them needs a page count:
         //
         //   `--pages 1-2,4` renders exactly those          — needs pagination
@@ -249,29 +247,21 @@ public sealed class CliPagesFixtureTests
         //   a pattern without `{page}` on a multi-page doc — needs a page count
         //   a `--pages` selection past the last page       — needs a page count
         //
-        // So pagination is necessary for all four and sufficient to make two of them assertable,
-        // which makes it the whole predicate. FS-07 §1's `IPdfEmitter` seam and its IR playback
-        // driver landed in `src/Rendlio.Render.Pdf` without making any row assertable, and RE-673's
-        // §10/§11 rasteriser landed in `src/Rendlio.Render.Png` the same way: it hands a caller a
-        // Skia surface per page and opens no file, because FS-07 §10 and FS-12 §10 make
-        // `PartialOutputScope` the single write site. Conjoining either project's source presence
-        // therefore claimed something this README never said, and the PNG half went false — this
-        // test's own doing — while all four rows stayed genuinely pending. Pinned rather than
-        // deleted: a wrong conjunct reds on a day when nothing about the rows has changed, and the
-        // next reader has to be told which fact the README is actually resting on.
-        //
-        // RE-674's FS-07 §10.4 naming rule landed in the same project and is the third row's
-        // rule stated a second time, against the page count it is handed. It moves no row
-        // either: a pattern expanded into names opens no stream and is handed no display list,
-        // so a name is not a written file. Same argument, same omission.
+        // The predicate used to be a census of `src/Rendlio.Layout` for a type implementing
+        // `ILayoutEngine`, and it went stale the day FS-03 §6's pagination landed (RE-616): a layout
+        // stage exists and nothing under `src/Rendlio.Cli` or `src/Rendlio.Engine` composes it, so
+        // every row above stayed pending while the census flipped. Neither emitter project was ever
+        // in the predicate, for the reason the README gives: a page count is the layout stage's,
+        // and the one row that also needs a written file gets it from `PartialOutputScope`, the
+        // single write site (FS-07 §10, FS-12 §10). ConvertPathProbe's remarks carry the rest.
         string readme = File.ReadAllText(FixtureFile(Fixture, "README.md"), Encoding.UTF8);
         int pending = readme.Split("**pending**", StringSplitOptions.None).Length - 1;
 
-        noLayoutEngine.ShouldBe(
+        ConvertPathProbe.ConvertWritesNoDocument().ShouldBe(
             pending == 4,
-            "the fixture README marks four rows pending because this tree cannot paginate. That has "
-            + "changed or the README has: either a layout stage landed and the rows are now "
-            + "assertable, or the README was edited without them being.");
+            "the fixture README marks four rows pending because this build's convert path supplies "
+            + "no page count. That has changed or the README has: either convert now paginates and "
+            + "the rows are assertable, or the README was edited without them being.");
     }
 
     /// <summary>One <c>convert</c> of the fixture workbook, with the options under test.</summary>
@@ -297,13 +287,6 @@ public sealed class CliPagesFixtureTests
 
         return commandLine!;
     }
-
-    /// <summary>A project's committed C#, without the two build trees the compiler writes into.</summary>
-    private static IEnumerable<string> Sources(string project) => Directory
-        .EnumerateFiles(project, "*.cs", SearchOption.AllDirectories)
-        .Where(static file =>
-            !file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase)
-            && !file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase));
 
     private static string FixtureFile(string fixture, string name) => Path.Combine(
         CliTestPaths.Root,

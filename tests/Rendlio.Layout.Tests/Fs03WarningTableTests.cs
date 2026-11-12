@@ -45,11 +45,14 @@ public sealed partial class Fs03WarningTableTests
         }
     }
 
-    /// <summary>The codes FS-03 §4 raises, each with a drive that reaches its emit site.</summary>
+    /// <summary>The codes FS-03 §4 and §6 raise, each with a drive that reaches its emit site.</summary>
     public static TheoryData<string> EmittedCodes =>
     [
         LayoutWarnings.InvalidPrintArea,
         LayoutWarnings.SheetHasNoPrintableContent,
+        LayoutWarnings.ColumnExceedsPrintableWidth,
+        LayoutWarnings.RowExceedsPrintableHeight,
+        LayoutWarnings.InvalidPrintTitles,
     ];
 
     [Fact]
@@ -144,16 +147,59 @@ public sealed partial class Fs03WarningTableTests
             // A sheet whose only cell states a style that paints nothing.
             LayoutWarnings.SheetHasNoPrintableContent => Of([PlainRow(3, Blank("C3", 0))]),
 
+            // §6.3 step 4 for a column: 152.4 stored characters is 800.25 pt at MDW 7, past Letter
+            // portrait's 511.2 pt of printable width.
+            LayoutWarnings.ColumnExceedsPrintableWidth => Of(
+                [PlainRow(1, TestSheets.Text("A1", "x"))],
+                columns: [new ColumnSpan(1, 1, WidthChars: 152.4, Hidden: false, CustomWidth: true, StyleXf: null, OutlineLevel: 0)]),
+
+            // §6.3 step 4 for a row: a 400 pt row against a 400 % scale, whose budget is Letter
+            // portrait's 684 pt of printable height divided by four.
+            LayoutWarnings.RowExceedsPrintableHeight => Of(
+                [new Row(1, HeightPt: 400.0, Hidden: false, CustomHeight: true, StyleXf: 0, CustomFormat: false, OutlineLevel: 0, [TestSheets.Text("A1", "x")])])
+                with
+            {
+                Print = PageSetupRun.Print(PageSetupRun.EmptyPageSetup with { Scale = 400 }),
+            },
+
+            // §6.1: a Print_Titles name that parses as a rectangle, which is not a row or column range.
+            LayoutWarnings.InvalidPrintTitles => Of([PlainRow(1, TestSheets.Text("A1", "x"))]),
+
             _ => throw new InvalidOperationException(
                 $"'{code}' is in EmittedCodes with no drive: add one rather than dropping the row."),
         };
 
-        IReadOnlyList<DefinedName> names =
-            string.Equals(code, LayoutWarnings.InvalidPrintArea, StringComparison.Ordinal)
-                ? [new DefinedName(DefinedName.PrintArea, LocalSheetId: 0, "Sheet1!#REF!", Areas: [])]
-                : [];
+        IReadOnlyList<DefinedName> names = code switch
+        {
+            LayoutWarnings.InvalidPrintArea =>
+                [new DefinedName(DefinedName.PrintArea, LocalSheetId: 0, "Sheet1!#REF!", Areas: [])],
+            LayoutWarnings.InvalidPrintTitles =>
+            [
+                new DefinedName(
+                    DefinedName.PrintTitles,
+                    LocalSheetId: 0,
+                    "Sheet1!$A$1:$B$2",
+                    [new NameArea("Sheet1", NameAreaKind.Rectangle, Range("A1", "B2"))]),
+            ],
+            _ => [],
+        };
 
-        PrintRegions.For(sheet, names, Styles([Xf()]), NoConditionalFormatFacets.Instance, builder);
+        if (code is LayoutWarnings.InvalidPrintArea or LayoutWarnings.SheetHasNoPrintableContent)
+        {
+            PrintRegions.For(sheet, names, Styles([Xf()]), NoConditionalFormatFacets.Instance, builder);
+        }
+        else
+        {
+            // The three §6 codes are raised by the pagination pass, which runs §4 and §5 on its way.
+            SheetPaginator.Paginate(
+                sheet,
+                names,
+                Styles([Xf()]),
+                NoConditionalFormatFacets.Instance,
+                MdwCalibrationTests.Font(requested: "Calibri", used: "Carlito"),
+                normalSizePt: 11.0,
+                builder);
+        }
 
         return LayoutReport.Seal(builder).Warnings
             .Single(warning => string.Equals(warning.Code, code, StringComparison.Ordinal));
