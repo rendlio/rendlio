@@ -6,20 +6,22 @@ namespace Rendlio.Ir.Tests;
 /// contract over a <see cref="DocumentIr"/> and §10 rasterises PNG from the same one
 /// (<c>docs/FEATURE-REGISTRY-TOOLING.md</c> §6.5, REG004's <c>input.ir.json</c> slot).
 /// <para>
-/// The emitters do not exist yet, so what is checkable today is the input itself, and it is worth
-/// checking: an <c>input.ir.json</c> that had drifted out of canonical form, or that no longer
-/// carried the geometry its README describes, would still be a valid fixture directory to
-/// <c>gen-features</c> — REG004 asks only that the file is there — and the drift would surface as
-/// a puzzling rasteriser failure months later. These tests are the half of the contract the
-/// registry validator deliberately does not own.
+/// The emitters did not exist when these were written, so the input itself was what could be
+/// checked, and it is still worth checking: an <c>input.ir.json</c> that had drifted out of
+/// canonical form, or that no longer carried the geometry its README describes, would still be a
+/// valid fixture directory to <c>gen-features</c> — REG004 asks only that the file is there — and
+/// the drift would surface as a puzzling rasteriser failure months later. These tests are the half
+/// of the contract the registry validator deliberately does not own.
 /// </para>
 /// <para>
 /// The kind-wide checks run over the inputs <em>discovered</em> under <c>spec/fixtures/</c> rather
-/// than over a list. FS-07's Fixtures table names rows that have not landed in this tree yet,
-/// every one of them an emitter fixture, and each has to inherit this contract without its author
-/// remembering to add itself here — the kind is keyed on the filename, so the filename is what
-/// finds them. <see cref="Inputs_AreDiscovered_AndIncludeTheWorkedExample"/> is what stops that
-/// discovery from quietly finding nothing.
+/// than over a list. FS-07's Fixtures table names rows that have not landed in this tree yet —
+/// every one of them but <c>PDF/size-budget</c> an emitter fixture, that row being the generated
+/// exception that lands with <c>gen.json</c> and no <c>input.ir.json</c> — and each of those has
+/// to inherit this contract without its author remembering to add itself here: the kind is keyed
+/// on the filename, so the filename is what finds them.
+/// <see cref="Inputs_AreDiscovered_AndIncludeTheWorkedExample"/> is what stops that discovery from
+/// quietly finding nothing.
 /// </para>
 /// </summary>
 public sealed class EmitterFixtureInputTests
