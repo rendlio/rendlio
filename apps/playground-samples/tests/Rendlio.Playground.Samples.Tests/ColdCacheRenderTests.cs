@@ -9,16 +9,20 @@ namespace Rendlio.Playground.Samples.Tests;
 /// </summary>
 /// <remarks>
 /// <para>The acceptance criterion, executed against a stand-in origin. A brand-new
-/// <see cref="HttpClient"/> per request, over a loopback server that stores nothing — so what the
+/// <see cref="HttpClient"/> per request, over a local server that stores nothing — so what the
 /// row proves is that a first-time visitor gets every byte of the gallery, which is exactly what
 /// "renders from a cold cache" means and exactly what a missing or misnamed asset breaks.</para>
 /// <para><b>The one substitution, and why it is honest.</b> The document is generated with the base
 /// it would really ship with — an absolute <c>https</c> origin, because that is what the service
 /// accepts for <c>PLAY_SAMPLES_BASE_URL</c> and a document generated with anything else would not
-/// be the document under test. The loopback server cannot answer on that origin, so each URL is
+/// be the document under test. The stand-in server cannot answer on that origin, so each URL is
 /// fetched by its PATH against the local one; the row that keeps that substitution truthful is the
 /// first assertion below, which requires the URL to be the base plus that path and nothing
 /// else.</para>
+/// <para><b>What "local" is, since RE-894: a Unix domain socket.</b> These are the two rows the
+/// reset in <see cref="LocalAssetServer"/>'s remarks kept ending, and the transport is the remedy —
+/// nothing about the rows' own shape changed, because that shape is what "from a cold cache"
+/// means.</para>
 /// </remarks>
 [Collection(SharedGalleryDefinition.Name)]
 public sealed class ColdCacheRenderTests(GeneratedGallery gallery)
@@ -55,7 +59,7 @@ public sealed class ColdCacheRenderTests(GeneratedGallery gallery)
             {
                 var url = new Uri(sample.GetProperty(member).GetString().ShouldNotBeNull());
 
-                // What keeps the loopback substitution honest: the shipped URL is the configured
+                // What keeps the stand-in substitution honest: the shipped URL is the configured
                 // base plus this path, so fetching the path against another origin fetches the same
                 // asset the document names.
                 assetBase.MakeRelativeUri(url).ToString().ShouldNotStartWith("..");

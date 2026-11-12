@@ -8,7 +8,8 @@ namespace Rendlio.Playground.Samples.Tests;
 
 /// <summary>
 /// The guard around this suite's own fixture: every number that decides whether a loaded box gets
-/// reported as this lane's correctness is a chosen one, and stays one.
+/// reported as this lane's correctness is a chosen one, and stays one — and so is the transport
+/// underneath them.
 /// </summary>
 /// <remarks>
 /// <para>Nothing here asserts anything about the gallery. It exists because the defect it pins was
@@ -25,6 +26,11 @@ namespace Rendlio.Playground.Samples.Tests;
 /// closing the connection instead, for the same queued request, with the same absence of an
 /// assertion (RE-483, <c>PlaygroundServer.ServerIdleTimeout</c>). This server's end is a decision
 /// to have no clock at all, and an absence needs a guard more than a value does.</para>
+/// <para><b>And the transport itself, since RE-894.</b> The remedy for the reset the class remarks
+/// describe was to stop using IP at all, and "which address family this fixture binds" is precisely
+/// a decision that costs nothing on a quiet box to get wrong: TCP loopback passes every other row
+/// in this assembly. So it is read off a connection the server really accepted rather than left to
+/// be noticed the next time sixteen hosts share a machine.</para>
 /// </remarks>
 public sealed class LocalAssetServerGuardTests
 {
@@ -34,7 +40,14 @@ public sealed class LocalAssetServerGuardTests
         // Read off the client the fixture actually builds, not off the constant: what regresses is
         // the initializer, and a test that only compared the constant to itself would survive its
         // removal. The default this replaces is the one HttpClient assigns when nobody says.
-        using HttpClientHandler handler = LocalAssetServer.NewColdHandler();
+        //
+        // A running server for the handler to be built from, because a cold handler is a handler
+        // for ONE server: its connect callback closes over that server's socket path. Nothing here
+        // makes a request — this row is about a clock that is decided before any connection is.
+        using var scratch = ScratchDirectory.For("guard-deadline");
+        using var server = LocalAssetServer.Start(scratch.Path);
+
+        using SocketsHttpHandler handler = server.NewColdHandler();
         using HttpClient cold = LocalAssetServer.NewColdClient(handler);
         using var untouched = new HttpClient();
 
@@ -69,11 +82,121 @@ public sealed class LocalAssetServerGuardTests
     }
 
     [Fact]
+    public async Task The_transport_at_both_ends_of_this_fixture_is_a_unix_domain_socket()
+    {
+        // RE-894's whole subject, and the one property in this file that a green run on a quiet box
+        // cannot see: TCP loopback answers every other assertion in this assembly identically. What
+        // it cannot do is survive sixteen concurrent hosts, because the reset the class remarks
+        // trace is issued on the IPv4 loopback RECEIVE path with no user-mode code consulted — so
+        // an address family is not a detail here, it IS the remedy.
+        using var scratch = ScratchDirectory.For("guard-transport");
+        await File.WriteAllTextAsync(Path.Combine(scratch.Path, "a.json"), "{}");
+
+        using var server = LocalAssetServer.Start(scratch.Path);
+        (HttpResponseMessage response, byte[] body) fetched = await server.FetchColdAsync("/a.json");
+
+        using (fetched.response)
+        {
+            fetched.response.StatusCode.ShouldBe(
+                HttpStatusCode.OK,
+                "the transport below is only the transport this row means if a real request went "
+                + "over it");
+            fetched.body.ShouldBe(
+                Encoding.ASCII.GetBytes("{}"),
+                "the fetch was answered out of the tree rather than from nowhere");
+        }
+
+        // The server's end. Read off the connection that answered the fetch above rather than off a
+        // socket this row built: a listener bound to an IP endpoint cannot accept an AF_UNIX
+        // connection, so this one value pins the listener as well as the peer.
+        server.AcceptedFamily.ShouldBe(
+            AddressFamily.Unix,
+            "this fixture is back on an IP socket, which is the transport RE-824 measured the "
+            + "reset on and RE-894 removed. The rows would stay green here and redden on a box "
+            + "running sixteen of them.");
+
+        // The client's end. Without a connect callback the handler resolves the authority and dials
+        // it, which is the IP path again — and it would fail on this origin rather than reach the
+        // server, so the callback is not an optimisation to be tidied away.
+        using SocketsHttpHandler cold = server.NewColdHandler();
+
+        cold.ConnectCallback.ShouldNotBeNull(
+            "the cold handler no longer routes itself to this server's socket, so a fetch would go "
+            + "wherever the request URI's authority resolves to");
+
+        // And that authority is a name RFC 2606 reserves as one that never resolves. It is what
+        // makes "nothing in this suite reaches a network" a fact a fetch would fail on rather than
+        // a claim in a comment: apps-ci.yml's header forbids a cloud endpoint, and a loopback
+        // address in this position would satisfy that while quietly leaving DNS in the path.
+        LocalAssetServer.Origin.Host.EndsWith(".invalid", StringComparison.Ordinal).ShouldBeTrue(
+            $"the fixture's origin is '{LocalAssetServer.Origin}', whose host can resolve. The "
+            + "connect callback makes that unreachable today; a reserved name makes it unreachable "
+            + "whatever the handler is later configured with.");
+    }
+
+    [Fact]
+    public void The_socket_path_this_fixture_spends_stays_inside_the_platforms_cap()
+    {
+        // A domain-socket path is capped by the platform at 108 bytes — 104 on macOS — and the
+        // temp directory is inside that budget, not beside it. On this project's development boxes
+        // Path.GetTempPath() alone is 87 characters, which leaves twenty for everything the fixture
+        // adds: the directory, the process id that separates concurrent test hosts, and the counter
+        // that separates concurrent rows. That is why the socket does NOT live under a
+        // ScratchDirectory, whose own prefix would overrun the cap before a file name was added.
+        //
+        // The server below started, so the runtime accepted the path it built; what this row holds
+        // is the headroom, because the way a longer name arrives otherwise is an
+        // ArgumentOutOfRangeException out of a cold fetch on somebody else's machine.
+        using var scratch = ScratchDirectory.For("guard-socket-path");
+        using var server = LocalAssetServer.Start(scratch.Path);
+
+        string temp = Path.GetTempPath();
+
+        server.SocketPath.StartsWith(temp, StringComparison.Ordinal).ShouldBeTrue(
+            $"the fixture binds at '{server.SocketPath}', outside the temp directory '{temp}' this "
+            + "machine reports — so the budget below is being measured against the wrong root");
+
+        (server.SocketPath.Length - temp.Length).ShouldBeLessThanOrEqualTo(
+            20,
+            $"the fixture spends {server.SocketPath.Length - temp.Length} characters beyond the "
+            + $"temp root '{temp}'. Twenty is what a 108-byte platform cap leaves once an 87-"
+            + "character temp directory is in it, and this project has such boxes.");
+    }
+
+    [Fact]
+    public void The_socket_file_a_server_binds_is_gone_once_that_server_is_disposed()
+    {
+        // A domain socket is a file, and the two platforms this lane runs on do NOT agree about who
+        // removes it: Windows drops the entry when the listening socket closes, Linux leaves it for
+        // the process that bound it. So the fixture unlinks, that line is dead code on one leg and
+        // the only cleanup there is on the other, and a green Windows run says nothing about it.
+        // Left undone it is one file per server per run in the temp directory — the co-tenancy
+        // budget is eight hosts, each starting several — which is exactly the kind of leak nobody
+        // notices until a box is out of somewhere to put things.
+        using var scratch = ScratchDirectory.For("guard-unlink");
+        string socketPath;
+
+        using (var server = LocalAssetServer.Start(scratch.Path))
+        {
+            socketPath = server.SocketPath;
+
+            File.Exists(socketPath).ShouldBeTrue(
+                $"a running server has no socket at '{socketPath}', so the check below would pass "
+                + "on a file that was never there");
+        }
+
+        File.Exists(socketPath).ShouldBeFalse(
+            $"'{socketPath}' outlived the server that bound it. On Windows the listener closing "
+            + "removes it; on Linux only LocalAssetServer.Dispose does, and this row is the only "
+            + "thing that would notice it stopping.");
+    }
+
+    [Fact]
     public async Task The_only_clock_that_may_end_a_fetch_in_this_fixture_is_the_clients()
     {
-        // Read off a server that has really answered a request, not off a TcpClient this test
-        // built: what regresses is LocalAssetServer assigning one of these, and a guard that
-        // inspected its own socket would survive that unchanged.
+        // Read off a server that has really answered a request, not off a Socket this test built:
+        // what regresses is LocalAssetServer assigning one of these, and a guard that inspected its
+        // own socket would survive that unchanged.
         using var scratch = ScratchDirectory.For("guard-clocks");
         await File.WriteAllTextAsync(Path.Combine(scratch.Path, "a.json"), "{}");
 
@@ -87,7 +210,9 @@ public sealed class LocalAssetServerGuardTests
         // Expressed against the framework's own defaults rather than against 0 spelled out: if a
         // later runtime started shipping a finite default here, this fixture would acquire a clock
         // inside the client's deadline without anybody deciding it, and that is the whole defect.
-        using var inherited = new TcpClient();
+        // The comparison socket is the same address family the fixture accepts on, so a default
+        // that differed BY family would still be the default this fixture inherits.
+        using var inherited = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
 
         limits.Receive.ShouldBe(
             inherited.ReceiveTimeout,
@@ -110,14 +235,18 @@ public sealed class LocalAssetServerGuardTests
     [Fact]
     public void Every_wall_clock_an_accepted_connection_has_is_one_this_fixture_leaves_alone()
     {
-        // A census rather than a list. These three are the whole of TcpClient's wall-clock surface
+        // A census rather than a list. These three are the whole of Socket's wall-clock surface
         // today and the row above reads all three; if a later runtime adds a fourth, this fails
         // with its name in the message and somebody decides what it should be here. Without it, the
         // way that arrives is a red in an unrelated class on a loaded box, which is what RE-483
         // cost the sibling lane twice — once per end of the socket.
+        //
+        // Socket rather than TcpClient since RE-894: the fixture accepts a raw Socket now, and a
+        // census of a type it no longer touches would be a guard that passes whatever this class
+        // does.
         string[] clocks =
         [
-            .. typeof(TcpClient)
+            .. typeof(Socket)
                 .GetProperties(BindingFlags.Public | BindingFlags.Instance)
                 .Where(static property =>
                     property.Name.EndsWith("Timeout", StringComparison.Ordinal)
@@ -181,8 +310,8 @@ public sealed class LocalAssetServerGuardTests
             "the connection that served the fetch above was closed without its sending half being "
             + "shut down first, so its end-of-stream raced the close instead of preceding it");
 
-        // Read off the framework's own default rather than a literal: NewColdClient builds its
-        // client on a handler it makes itself, so this default IS the fixture's pool policy for the
+        // Read off the framework's own default rather than a literal: NewColdHandler builds the
+        // handler this fixture fetches on, so this default IS the fixture's pool policy for the
         // life of one fetch, and there is only ever one request on it.
         using var pooling = new SocketsHttpHandler();
 
@@ -206,8 +335,11 @@ public sealed class LocalAssetServerGuardTests
 
         using var server = LocalAssetServer.Start(scratch.Path);
 
-        using var silent = new TcpClient();
-        await silent.ConnectAsync(IPAddress.Loopback, server.Origin.Port);
+        // A peer of the fixture's own family, dialled at the path it published. This is the one
+        // thing the transport change costs these two rows: there is no port to connect to, so the
+        // socket path is the address.
+        using var silent = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+        await silent.ConnectAsync(new UnixDomainSocketEndPoint(server.SocketPath));
 
         (HttpResponseMessage response, byte[] _) fetched = await server.FetchColdAsync("/a.json");
 
@@ -225,15 +357,15 @@ public sealed class LocalAssetServerGuardTests
         // the silent connection when that fires; a serial loop then reaches the fetch, the
         // assertion above passes, and the two guard rows cover for each other.
         //
-        // Poll rather than TcpClient.Connected, which is a flag cached as of the last I/O on the
+        // Poll rather than Socket.Connected, which is a flag cached as of the last I/O on the
         // socket: no I/O ever happens on this one after ConnectAsync, so Connected reads true
         // whatever the server has since done to the connection. SelectRead goes to the socket and
         // is true when there is data OR an end-of-stream pending, so false is the actual claim here
         // — nothing sent, and nothing closed from the other end.
-        silent.Client.Poll(0, SelectMode.SelectRead).ShouldBeFalse(
+        silent.Poll(0, SelectMode.SelectRead).ShouldBeFalse(
             "the server closed the silent peer instead of holding it, so this row proves nothing "
             + "about a connection costing only itself");
-        silent.Client.Available.ShouldBe(0, "the silent peer was sent something, so it is not silent");
+        silent.Available.ShouldBe(0, "the silent peer was sent something, so it is not silent");
     }
 
     [Fact]
@@ -256,11 +388,14 @@ public sealed class LocalAssetServerGuardTests
 
         using var server = LocalAssetServer.Start(scratch.Path);
 
-        using var unanswerable = new TcpClient();
-        await unanswerable.ConnectAsync(IPAddress.Loopback, server.Origin.Port);
+        using var unanswerable = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+        await unanswerable.ConnectAsync(new UnixDomainSocketEndPoint(server.SocketPath));
 
-        using NetworkStream wire = unanswerable.GetStream();
-        await wire.WriteAsync(Encoding.ASCII.GetBytes("GET /%00 HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"));
+        // The stream does not own the socket: the `using` above does, and one owner is the same
+        // rule this fixture's own AnswerAsync follows.
+        using var wire = new NetworkStream(unanswerable, ownsSocket: false);
+        await wire.WriteAsync(Encoding.ASCII.GetBytes(
+            "GET /%00 HTTP/1.1\r\nHost: " + LocalAssetServer.Origin.Host + "\r\n\r\n"));
         await wire.FlushAsync();
 
         // The row's own premise, measured rather than assumed. This request has to be one the
