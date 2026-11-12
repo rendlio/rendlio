@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace Rendlio.NumberFormats.Tests;
@@ -10,7 +11,9 @@ namespace Rendlio.NumberFormats.Tests;
 /// was that a pinned rig exists by then. It does not: FS-13 §2.1's rig has never been commissioned,
 /// so none of the eight could be run and all eight stay open. The reason lives in
 /// <see cref="Record"/>, and these assertions are what stop it rotting — nothing else in the suite
-/// reads that file, because it carries no measured constants for a double-entry check to reach.
+/// reads that file. It states no measured constant, which is what a refusal is; the double-entry
+/// checks it does admit are against the tree and against <see cref="Ledger"/>, and §4.2's audit of
+/// which rows have a probe input at all is held to both here.
 /// </para>
 /// <para>
 /// The failure this class exists for is specific and has a precedent. Desktop Excel <b>is</b>
@@ -34,6 +37,28 @@ public sealed class Fs02QueuedOpenRowsTests
 
     /// <summary>The record of the refused run — this class's subject.</summary>
     private const string Record = "docs/internal/oracle-probes/FS-02-open-1-2-3-5-6-7-8-9.md";
+
+    /// <summary>
+    /// The per-workbook load ledger §4.2's audit rests on. A `refuses-by-design` row there means
+    /// desktop Excel will not open the file, so nothing in it can be printed — which is what parts
+    /// "the code is committed somewhere" from "the row has a probe input".
+    /// </summary>
+    private const string Ledger = "spec/excel-verdicts.json";
+
+    /// <summary>An audit cell with nothing behind it, as §4.2 spells it.</summary>
+    private const string NoCell = "—";
+
+    /// <summary>The <c>Follow-up</c> value that means the row's task needs no input edit.</summary>
+    private const string NoFollowUp = "none";
+
+    /// <summary>The <c>Follow-up</c> value for a row that needs a workbook that does not exist.</summary>
+    private const string NewWorkbook = "new workbook";
+
+    /// <summary>
+    /// The <c>Follow-up</c> value for a row a committed, loadable workbook nearly covers — one cell,
+    /// one width or one font short.
+    /// </summary>
+    private const string Variant = "variant";
 
     /// <summary>The FS-04 front's refusal, which <see cref="Record"/> cites as its precedent.</summary>
     private const string Fs04Refusal = "FS-04-open-3-11-17.md";
@@ -63,6 +88,13 @@ public sealed class Fs02QueuedOpenRowsTests
     /// <summary>An Open-decisions row by number, whole-line: the cells may carry pipes of their own.</summary>
     private static readonly Regex OpenLine = new(@"^\|\s*OPEN-(?<number>[0-9]+)\s*\|", RegexOptions.None);
 
+    /// <summary>
+    /// The row naming its interim treatment. A whole word, because the substring is carried by
+    /// words that are not this claim — six of the eight rows say "ships meanwhile" and the other two
+    /// spell it their own way, so the phrase cannot be pinned, but the verb can.
+    /// </summary>
+    private static readonly Regex ShipsAFallback = new(@"\bships\b", RegexOptions.None);
+
     /// <summary>Any repo-relative path the record cites, by the four top-level trees it may name.</summary>
     private static readonly Regex Citation = new(
         @"(?:spec|docs|tools|tests)/[A-Za-z0-9._/-]+",
@@ -77,6 +109,58 @@ public sealed class Fs02QueuedOpenRowsTests
     private static readonly Regex StatedFixtureCount = new(
         @"`spec/fixtures/NUM/` holds \*\*(?<count>[0-9]+)\*\* fixture directories",
         RegexOptions.None);
+
+    /// <summary>
+    /// One row of §4.2's audit table: the decision, the construct a committed workbook carries for
+    /// it, the load verdict claimed for that workbook, what its task still lacks, and the follow-up
+    /// class. §4.1's table cannot match this — its rows open with an input id, not with
+    /// <c>OPEN-n</c>.
+    /// </summary>
+    private static readonly Regex AuditRow = new(
+        @"^\|\s*OPEN-(?<number>[0-9]+)\s*\|(?<carried>[^|]*)\|(?<verdict>[^|]*)\|(?<missing>[^|]*)\|(?<followUp>[^|]*)\|",
+        RegexOptions.Multiline);
+
+    /// <summary>A fixture id inside one audit cell.</summary>
+    private static readonly Regex CarriedFixture = new(@"`(?<id>NUM/[a-z0-9-]+)`", RegexOptions.None);
+
+    /// <summary>A decision reference inside one of §4.2's stated cardinals.</summary>
+    private static readonly Regex OpenReference = new(@"OPEN-[0-9]+", RegexOptions.None);
+
+    /// <summary>
+    /// A run of whitespace, collapsed before the cardinals are read: the record is hard-wrapped, so
+    /// every sentence below is broken across lines at a column the prose chose and this test must
+    /// not depend on.
+    /// </summary>
+    private static readonly Regex WhitespaceRun = new(@"\s+", RegexOptions.None);
+
+    /// <summary>Number words as §4.2 spells them, over the range a count of the eight can take.</summary>
+    private static readonly string[] Cardinals =
+        ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight"];
+
+    /// <summary>
+    /// §4.2's stated cardinals, each paired with the <c>Follow-up</c> class it counts — <c>null</c>
+    /// for "every row that needs any input edit at all". Both the number word and the row list are
+    /// read back against the table, which is the check this section did not have: its heading said
+    /// five where its own enumeration said seven, and neither number was what an audit against
+    /// <see cref="Ledger"/> gives. The five had already been copied into a Ready follow-up's title
+    /// by then, which is how a prose cardinal with nothing behind it leaves the document it is
+    /// wrong in.
+    /// </summary>
+    private static readonly (string? FollowUp, Regex Claim)[] StatedCardinals =
+    [
+        (null, new Regex(
+            @"\*\*(?<word>[A-Za-z]+)\*\* of the eight need an input edit before their task can be "
+                + @"run as written: (?<rows>[^.]+)\.",
+            RegexOptions.None)),
+        (NewWorkbook, new Regex(
+            @"\*\*(?<word>[A-Za-z]+)\*\* of them need a workbook that does not exist yet: "
+                + @"(?<rows>[^.]+)\.",
+            RegexOptions.None)),
+        (Variant, new Regex(
+            @"The other \*\*(?<word>[A-Za-z]+)\*\* are one cell, one width or one font away from a "
+                + @"workbook this ledger already records as opening: (?<rows>[^.]+)\.",
+            RegexOptions.None)),
+    ];
 
     [Fact]
     public void The_eight_queued_rows_stay_open_say_they_are_queued_and_cite_the_refusal()
@@ -110,10 +194,9 @@ public sealed class Fs02QueuedOpenRowsTests
             // documented fallback while it waits, and the row is where a reader looks for it — a
             // row that states a question and no interim treatment reads as an unreported
             // approximation, which FS-00 §3 forbids outright.
-            row.ShouldContain(
-                "ships",
-                Case.Sensitive,
-                $"OPEN-{number} must name the fallback that ships while it stays open.");
+            ShipsAFallback.IsMatch(row).ShouldBeTrue(
+                $"OPEN-{number} must name the fallback that ships while it stays open. Matched as "
+                    + "a whole word, not a substring: 'airships' is not a fallback.");
         }
     }
 
@@ -133,6 +216,28 @@ public sealed class Fs02QueuedOpenRowsTests
                     + "neither of these two; a citation here would make it vouch for a row it "
                     + "does not discuss.");
         }
+
+        // The same boundary from the other side, over the whole table rather than the two rows
+        // named above: the eight are held to citing the record, so without this the rows that are
+        // neither the eight nor RE-34's two could acquire a refusal clause unnoticed — a record
+        // covering eight rows vouching for OPEN-11 or OPEN-21 by a copy-paste.
+        string[] citing = [.. RepoPaths.Lines(Fs02)
+            .Where(line => line.Contains(Record, StringComparison.Ordinal))];
+
+        foreach (string line in citing)
+        {
+            OpenLine.IsMatch(line).ShouldBeTrue(
+                $"{Fs02} cites {Record} outside the Open-decisions table: '{Truncate(line)}'. This "
+                    + "class holds the eight rows to that citation and nothing else to it.");
+        }
+
+        string[] rows = [.. citing.Select(line => OpenLine.Match(line).Groups["number"].Value)
+            .Order(StringComparer.Ordinal)];
+
+        rows.ShouldBe(
+            Queued,
+            $"{Record} is cited by rows [{string.Join(", ", rows)}]; it covers "
+                + $"[{string.Join(", ", Queued)}] and discusses no others.");
 
         // And the record has to keep saying so, so the boundary survives a later edit to it.
         string record = RepoPaths.Text(Record);
@@ -262,6 +367,134 @@ public sealed class Fs02QueuedOpenRowsTests
                 $"{Record} §4's fixture-directory count disagrees with spec/fixtures/NUM/.");
     }
 
+    [Fact]
+    public void The_records_input_audit_agrees_with_the_verdict_ledger_and_its_own_cardinals()
+    {
+        // §4.2 is the half of this front's work that is not blocked on the rig, and it is what the
+        // follow-up reads to learn what to author. Its claim per row is not "an id is absent" —
+        // that is §4.1's, and reading the two as one is how this section first stated a count that
+        // matched neither of its own enumerations. The claim here is that a COMMITTED workbook
+        // desktop Excel OPENS carries the row's construct, and both halves of that are checkable:
+        // the directory against the tree, the verdict against spec/excel-verdicts.json.
+        string record = RepoPaths.Text(Record);
+
+        MatchCollection rows = AuditRow.Matches(record);
+
+        // Read before it is used, exactly as §4.1's table is: a table this regex could not parse
+        // would make every loop below pass vacuously.
+        string[] audited = [.. rows.Select(row => row.Groups["number"].Value)];
+
+        audited.ShouldBe(
+            Queued,
+            $"{Record} §4.2 should audit this front's eight rows in the FS's order; it parsed as "
+                + $"[{string.Join(", ", audited)}].");
+
+        Dictionary<string, string> ledger = Verdicts();
+
+        foreach (Match row in rows)
+        {
+            string number = row.Groups["number"].Value;
+            string carried = row.Groups["carried"].Value.Trim();
+            string verdict = row.Groups["verdict"].Value.Trim();
+            string followUp = row.Groups["followUp"].Value.Trim();
+
+            ((string[])[NewWorkbook, Variant, NoFollowUp]).ShouldContain(
+                followUp,
+                $"OPEN-{number}'s follow-up cell reads '{followUp}'. §4.2's cardinals are counted "
+                    + "off this column, so a fourth value would go uncounted.");
+
+            string[] fixtures = [.. CarriedFixture.Matches(carried).Select(match => match.Groups["id"].Value)];
+
+            if (carried == NoCell)
+            {
+                // Nothing carries the construct, so there is no verdict to state and no reuse to
+                // find. OPEN-2 is the only row in this state today.
+                fixtures.ShouldBeEmpty(
+                    $"OPEN-{number}'s audit row is empty but names {string.Join(", ", fixtures)}.");
+
+                verdict.ShouldBe(
+                    NoCell,
+                    $"OPEN-{number} has no workbook behind it, so its verdict cell cannot state "
+                        + $"one; it reads '{verdict}'.");
+
+                continue;
+            }
+
+            fixtures.ShouldNotBeEmpty(
+                $"OPEN-{number}'s audit row claims a construct is carried today ('{carried}') but "
+                    + "names no fixture, so nothing in it can be checked against the tree.");
+
+            foreach (string id in fixtures)
+            {
+                Directory.Exists(RepoPaths.Fixture(id)).ShouldBeTrue(
+                    $"{Record} §4.2 says OPEN-{number}'s construct is carried by {id}, which is "
+                        + "not in spec/fixtures/.");
+
+                ledger.TryGetValue(id, out string? recorded).ShouldBeTrue(
+                    $"{Ledger} has no row for {id}, which {Record} §4.2 cites for OPEN-{number}. "
+                        + "Every committed workbook carries one.");
+
+                recorded.ShouldBe(
+                    verdict,
+                    $"{Record} §4.2 states '{verdict}' for {id} on OPEN-{number}'s row while "
+                        + $"{Ledger} records '{recorded}'. This is the cell that decides whether "
+                        + "the row can be probed at all: a printed observation needs a workbook "
+                        + "Excel opens, and a refusal cannot be printed however many of the row's "
+                        + "codes it carries.");
+            }
+        }
+
+        // The refusal the audit turns on, held from both ends. OPEN-8's `*x0*y` IS committed — in a
+        // workbook whose subject is that Excel rejects it — so this one ledger row is the whole
+        // reason that row still needs an input, and a later verdict flip has to reach §4.2.
+        ledger.ShouldContainKeyAndValue(
+            "NUM/invalid-formats",
+            "refuses-by-design",
+            $"{Record} §4.2 rests on NUM/invalid-formats being unopenable; {Ledger} now says "
+                + "otherwise, which would make OPEN-8's input exist.");
+
+        record.ShouldContain(
+            "`refuses-by-design`",
+            Case.Sensitive,
+            $"{Record} §4.2 must keep naming the verdict that makes OPEN-8's committed `*x0*y` "
+                + "unprintable, rather than only asserting the row needs an input.");
+
+        // And the cardinals, each derived from the table rather than trusted beside it.
+        string prose = WhitespaceRun.Replace(record, " ");
+
+        foreach ((string? followUp, Regex claim) in StatedCardinals)
+        {
+            Match stated = claim.Match(prose);
+
+            stated.Success.ShouldBeTrue(
+                $"{Record} §4.2 no longer states the '{followUp ?? "any"}' cardinal in the form "
+                    + $"this test reads it back — pattern: {claim}");
+
+            string[] expected =
+            [
+                .. rows
+                    .Where(row => followUp is null
+                        ? row.Groups["followUp"].Value.Trim() != NoFollowUp
+                        : row.Groups["followUp"].Value.Trim() == followUp)
+                    .Select(row => "OPEN-" + row.Groups["number"].Value),
+            ];
+
+            Cardinal(stated.Groups["word"].Value).ShouldBe(
+                expected.Length,
+                $"{Record} §4.2 says '{stated.Groups["word"].Value}' where its own table gives "
+                    + $"{expected.Length} rows in class '{followUp ?? "any"}'. The number and the "
+                    + "table have to agree, and the table is the one audited against the tree.");
+
+            string[] listed = [.. OpenReference.Matches(stated.Groups["rows"].Value).Select(match => match.Value)];
+
+            listed.ShouldBe(
+                expected,
+                $"{Record} §4.2 enumerates [{string.Join(", ", listed)}] for class "
+                    + $"'{followUp ?? "any"}' where its table gives "
+                    + $"[{string.Join(", ", expected)}].");
+        }
+    }
+
     // ---- helpers ----
 
     /// <summary>The whole Open-decisions line for one row number.</summary>
@@ -273,4 +506,38 @@ public sealed class Fs02QueuedOpenRowsTests
 
         return rows.ShouldHaveSingleItem($"FS-02 has no single OPEN-{number} row.");
     }
+
+    /// <summary>
+    /// Every NUM workbook's load verdict, keyed by fixture id, from the ledger §4.2 audits against.
+    /// </summary>
+    private static Dictionary<string, string> Verdicts()
+    {
+        const string area = "spec/fixtures/";
+        const string input = "/" + NumFixtures.InputFileName;
+
+        using var ledger = JsonDocument.Parse(RepoPaths.Text(Ledger));
+        Dictionary<string, string> verdicts = new(StringComparer.Ordinal);
+
+        foreach (JsonElement workbook in ledger.RootElement.GetProperty("workbooks").EnumerateArray())
+        {
+            string path = workbook.GetProperty("path").GetString() ?? string.Empty;
+
+            if (path.StartsWith(area + "NUM/", StringComparison.Ordinal)
+                && path.EndsWith(input, StringComparison.Ordinal))
+            {
+                verdicts[path[area.Length..^input.Length]] =
+                    workbook.GetProperty("verdict").GetString() ?? string.Empty;
+            }
+        }
+
+        return verdicts;
+    }
+
+    /// <summary>The head of a line, for a message that must not carry a whole FS-02 row.</summary>
+    private static string Truncate(string line) =>
+        line.Length <= 80 ? line : string.Concat(line.AsSpan(0, 80), "…");
+
+    /// <summary>The number a cardinal word spells, or −1 when it spells none.</summary>
+    private static int Cardinal(string word) =>
+        Array.FindIndex(Cardinals, spelling => string.Equals(spelling, word, StringComparison.OrdinalIgnoreCase));
 }
