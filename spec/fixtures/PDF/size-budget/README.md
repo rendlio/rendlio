@@ -137,6 +137,45 @@ threshold one byte either side, the single entry, the `rendered` occurrence and 
 hostile-culture rendering, and the verdict compared against `ReportStatusLadder` rather than against
 a literal exit code.
 
+`tests/Rendlio.Render.Pdf.Tests/SizeBudgetGeneratorTests.cs` carries what the two files above rest
+on but do not state, at a legible scale because none of it changes with the op count:
+
+- `The_generator_reproduces_the_same_display_list_and_the_same_bytes_twice` — the premise of an
+  uncommitted input (FS-00 §3 R4). `ExpectedByteLength` is fixed by the two operand widths alone, so
+  a generator that had drifted to a different display list would emit the same 53,560,144 bytes and
+  pass every other assertion listed here.
+- `The_generator_lays_the_ops_out_in_one_global_sequence_across_the_pages` — the op at an index is
+  the same op whatever the page split, so the document is 824,000 ops rather than eight copies of
+  103,000. Distinctness taken across a page boundary, not only within a page.
+- `Dropping_the_page_text_does_not_change_the_bytes_the_emitter_hands_back` — the fixture emits with
+  `retainPages: false` while every golden in the assembly reads a retained page, so the two modes
+  have to be one emitter; compared against the concatenation `EndDoc` was built from before the
+  mode existed.
+- `An_emitter_built_without_page_retention_refuses_to_hand_back_page_text` — the refusal, rather
+  than an empty list a golden would pass against.
+- `The_registry_row_for_this_feature_lists_the_fixture` — `spec/features.yaml`'s `fixtures:` entry,
+  which nothing else in this assembly reads and which REG002 only reports (`spec/gate.current` is
+  `none`).
+- `FS_07s_fixtures_table_states_this_rows_section_its_code_and_the_size_it_emits` — the row itself:
+  `§12`, W7001, and the whole-megabyte figure derived from the generator's own constants rather than
+  transcribed. Everything else in this directory *quotes* that row; nothing else reads it, so a row
+  retyped to a different size — or dropped by an edit to the section above it — would leave the FS
+  and the fixture disagreeing with every assertion green.
+- `FS_07_names_this_row_as_the_one_fixture_of_its_own_that_is_generated` — the Fixtures note that
+  excepts this row from `input.ir.json` and names `gen.json` instead, which is what decides whether
+  committing a 51 MB input here would be a defect or a fix.
+- `The_emitter_still_refuses_an_unbalanced_page_when_it_is_not_keeping_the_text` — both modes, since
+  `ToStreamText` is the only thing in the harness that refuses an unmatched `q` (FS-08 §7) and this
+  fixture is the sole caller of the dropping one. A size assertion reads a length and nothing else,
+  so an `EndPage` that stopped validating would stop silently.
+
+There is deliberately **no** end-to-end culture arm here. `{sizeMB}` reaches the template as a
+string `Megabytes` has already formatted, so `string.Format`'s culture cannot change the sentence:
+the claim would hold for any implementation at all. The pin that can fail is the operand's, and it
+is `PdfSizeBudgetTests.The_size_reads_the_same_under_a_hostile_number_culture`; the call site
+passing a formatted operand rather than a number is pinned by
+`The_message_is_the_tables_sentence_filled_with_the_documents_own_size`.
+
 ## Expectation once the pipeline lands
 
 The same trip through a real `IPdfEmitter`. No concrete emitter exists yet, and the reference that
