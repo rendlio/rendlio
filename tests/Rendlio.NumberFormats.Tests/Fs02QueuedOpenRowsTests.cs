@@ -539,6 +539,7 @@ public sealed class Fs02QueuedOpenRowsTests
             static _ => new SortedSet<string>(StringComparer.Ordinal),
             StringComparer.Ordinal);
         List<string> found = [];
+        int resolved = 0;
 
         foreach ((string id, string verdict) in Verdicts().OrderBy(static entry => entry.Key, StringComparer.Ordinal))
         {
@@ -547,19 +548,25 @@ public sealed class Fs02QueuedOpenRowsTests
                 continue;
             }
 
-            foreach (DesignatorCell cell in DesignatorCells(id))
+            (int read, List<DesignatorCell> designators) = DesignatorCells(id);
+            resolved += read;
+
+            foreach (DesignatorCell cell in designators)
             {
                 halves[cell.Spelling].Add(cell.Half);
                 found.Add($"{id} {cell.Cell} `{cell.Code}` on {cell.Serial} → {cell.Half}");
             }
         }
 
-        // Read before it is used, as every table in this class is: a reader that joined the parts
-        // wrongly would find nothing, and "nothing carried" is itself one of the three classes.
-        found.ShouldNotBeEmpty(
-            "this reader found no designator cell in any NUM workbook the ledger records as opening; "
-                + "NUM/date-tokens A24–A30 carry eight, so the reader is broken and the class below "
-                + "would be decided by a parser defect rather than by the bytes.");
+        // Read before it is used, as every table in this class is. The guard is on cells the reader
+        // RESOLVED to a code, not on designators found: "nothing carried" is itself one of the three
+        // classes below, so an empty designator list is a fact about the fixtures, and only a reader
+        // that joins no cell to any code at all is a broken one.
+        resolved.ShouldBeGreaterThan(
+            0,
+            "this reader resolved no numeric cell of any NUM workbook the ledger records as opening to "
+                + "a format code; the fixtures carry hundreds, so the reader is broken and the class "
+                + "below would be decided by a parser defect rather than by the bytes.");
 
         string carried = string.Join("; ", DesignatorSpellings.Select(spelling =>
             $"{spelling}: {(halves[spelling].Count == 0 ? "no cell" : string.Join(" and ", halves[spelling]))}"));
@@ -635,15 +642,18 @@ public sealed class Fs02QueuedOpenRowsTests
     /// <summary>
     /// Every numeric cell of a fixture's <c>input.xlsx</c> whose format code spells one of
     /// <see cref="DesignatorSpellings"/> outside a quoted literal, with the half of the day its
-    /// serial falls in. Read from the bytes: the styles part's <c>numFmt</c> codes joined to the
-    /// cells through <c>cellXfs</c>, the way any reader of the workbook has to join them. A built-in
+    /// serial falls in — and, beside them, how many numeric cells the reader resolved to a code at
+    /// all, which is what tells a workbook with no designator from a reader that sees nothing. Read
+    /// from the bytes: the styles part's <c>numFmt</c> codes joined to the cells through
+    /// <c>cellXfs</c>, the way any reader of the workbook has to join them. A built-in
     /// <c>numFmtId</c> has no <c>numFmt</c> element and contributes nothing — FS-02 §16 spells every
     /// built-in designator uppercase, so none of them is the lowercase spelling. A negative serial is
     /// skipped: §10.1 rule 1 hash-fills it and no designator is printed.
     /// </summary>
-    private static List<DesignatorCell> DesignatorCells(string id)
+    private static (int Read, List<DesignatorCell> Designators) DesignatorCells(string id)
     {
         List<DesignatorCell> cells = [];
+        int read = 0;
 
         using ZipArchive workbook = ZipFile.OpenRead(RepoPaths.FixtureInput(id));
         XDocument styles = Part(workbook, "xl/styles.xml");
@@ -683,6 +693,8 @@ public sealed class Fs02QueuedOpenRowsTests
                     continue;
                 }
 
+                read++;
+
                 double value = double.Parse(serial, CultureInfo.InvariantCulture);
                 if (value < 0)
                 {
@@ -699,7 +711,7 @@ public sealed class Fs02QueuedOpenRowsTests
             }
         }
 
-        return cells;
+        return (read, cells);
     }
 
     /// <summary>A part of a committed workbook, as XML.</summary>
