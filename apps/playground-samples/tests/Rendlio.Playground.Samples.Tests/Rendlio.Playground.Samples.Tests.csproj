@@ -4,7 +4,8 @@
     apps/playground-samples/tests/Rendlio.Playground.Samples.Tests — the sample-gallery generator's
     own suite: the fixture set's structure and reproducibility, the FS-16 §3.3 wire shape, the
     determinism promise (and the one member of the report that cannot keep it), the placeholder
-    placeholder gates, and a cold-cache rehearsal that serves the generated tree over loopback.
+    placeholder gates, and a cold-cache rehearsal that serves the generated tree over a Unix
+    domain socket and fetches it back.
 
     Nested under the lane directory, not under the repo's tests/ tree: that tree is M1-exclusive
     (apps/README.md rule 1), and apps/.editorconfig grants Given_When_Then method names to exactly

@@ -19,7 +19,7 @@ internal static class LaneFiles
     internal static string Readme => Path.Combine(Lane, "README.md");
 
     /// <summary>
-    /// This suite's own loopback fixture, read as text — its class remarks are the second copy of
+    /// This suite's own asset-server fixture, read as text — its class remarks are the second copy of
     /// the co-tenancy measurement the README states.
     /// </summary>
     /// <remarks>

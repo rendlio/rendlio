@@ -21,7 +21,7 @@ public sealed class GeneratedGallery : IDisposable
     /// <remarks>
     /// A reserved-for-testing name, and https because the SERVICE refuses anything else for
     /// <c>PLAY_SAMPLES_BASE_URL</c>. Nothing in this suite reaches it: <c>apps-ci.yml</c>'s header
-    /// forbids a cloud endpoint, and the cold-cache row serves the same tree over loopback.
+    /// forbids a cloud endpoint, and the cold-cache row serves the same tree over a local socket.
     /// </remarks>
     internal const string AssetBase = "https://assets.example.test/samples/";
 

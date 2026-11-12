@@ -249,10 +249,12 @@ carries the assets, and that one setting is the only place the origin is written
 
 **Eight**, and the budget counts every test host on the machine rather than only this suite's.
 
-Two rows in `ColdCacheRenderTests` serve the generated tree over loopback and fetch it back. On a
-machine that is already saturated those fetches are torn down mid-flight — `An existing connection
-was forcibly closed by the remote host`, out of a fetch the loopback server had already answered in
-full. It is not an assertion failing and it is not a deadline; it is the connection going away.
+Two rows in `ColdCacheRenderTests` serve the generated tree over a local socket and fetch it back.
+They used to do it over TCP loopback, and on a machine that was already saturated those fetches were
+torn down mid-flight — `An existing connection was forcibly closed by the remote host`, out of a
+fetch the server had already answered in full. It was not an assertion failing and it was not a
+deadline; it was the connection going away. RE-894 moved the two rows off IP entirely, and the
+sections below are why the budget survives that move anyway.
 
 RE-695 swept the number of concurrent runs across two cells — ten arms in all — on a 24-core Windows
 box that was also carrying 40 spinning processes and one concurrent solution-wide `dotnet test`:
@@ -276,10 +278,12 @@ arm of three here, and RE-602 reddened at twelve on a machine carrying twice as 
 processes. The variable is the machine's total concurrency and not this suite's share of it, so the
 documented budget sits at half the measured cliff and below every count that has ever reddened.
 
-**This is not a defect in the fixture, and it is not fixable there.** The failures arrive in bursts:
-one of them ended ten rows in ten different processes within 277 ms, on rows that had been running
-for anywhere between 53 s and 348 s. No change to the loopback server reaches it — which is what six
-candidate fixes measured over three rounds separately found.
+**This was not a defect in the fixture, and no conduct of the fixture's fixed it.** The failures
+arrive in bursts: one of them ended ten rows in ten different processes within 277 ms, on rows that
+had been running for anywhere between 53 s and 348 s. No change to the loopback server reaches it —
+which is what six candidate fixes measured over three rounds separately found. What did reach it was
+not a change to the server's conduct but a change of transport, and the next two sections are the
+evidence and the remedy in that order.
 
 **What the reset actually is.** RE-824 put an ETW session on `Microsoft-Windows-TCPIP` across a
 reddening arm and read the stack's own trace of a burst. Every connection that dies dies the same
@@ -302,6 +306,23 @@ teardown lag measured at 1.1 s for that burst and about 51 s for three other row
 the loosest of the three clocks: right that there was a burst, and up to a minute out about when.
 `LocalAssetServer`'s remarks carry the rest, including the one field of the drop event whose meaning
 is deliberately left unresolved, and the four long-lived loopback flows that were never aborted.
+
+**What the two rows do about it.** RE-894 took the IP receive path out of them: the fixture serves
+and fetches over a **Unix domain socket** — `AddressFamily.Unix`, a path under the machine's temp
+directory, and a `SocketsHttpHandler.ConnectCallback` on the client so the request URI stays an
+`http` origin and every response assertion is untouched. Supported on Windows 10+ and on Linux, so
+the lane stays cross-platform. It keeps everything the rows mean — real HTTP, a real socket, the
+whole asset tree fetched back, a fresh connection per request, which is what "from a cold cache"
+requires — and it drops the TCP port. A transport with no IP receive path in it cannot meet a drop
+on one.
+
+**What that does NOT fix, and why the budget above still stands.** The budget counts test hosts
+because over-subscription reaches this lane two ways, and only one of them was a socket. The other
+is `vstest.console process failed to connect to testhost process after 90 seconds` — a host the
+runner never reaches, before any test of ours runs, with no connection of this fixture's involved.
+Eight is a property of the machine and it is unchanged. The retry that is NOT in the fixture is
+unchanged too: RE-602 closed it and RE-824 said why — in the isolated repro the bad condition lasted
+about two minutes across six consecutive attempts, and each attempt costs 18.65 s before it reports.
 
 ---
 
