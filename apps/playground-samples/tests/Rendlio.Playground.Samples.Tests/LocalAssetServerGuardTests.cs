@@ -496,8 +496,8 @@ public sealed class LocalAssetServerGuardTests
         // process bound LAST would pass every other row in this file, because every other row has
         // exactly one server alive — and two servers alive at once is not a contrived state, it is
         // how this assembly runs: the guard rows and the gallery rows are different collections, so
-        // on a real run a guard server and a gallery server are bound in the same process at the
-        // same time. Two trees with the same file name and different bytes, one server on each,
+        // on a real run a guard server and a gallery server can be bound in the same process at
+        // the same time. Two trees with the same file name and different bytes, one server on each,
         // and each server has to answer out of its own — both ways round, so that the order the
         // servers started in is not what the row is measuring.
         using var first = ScratchDirectory.For("guard-routing-first");
@@ -536,8 +536,12 @@ public sealed class LocalAssetServerGuardTests
         // And the count says the same from the servers' side: each answered exactly the one fetch
         // made on it. A server that answered its neighbour's fetch as well would read two here, and
         // the neighbour zero.
-        earlier.Served.ShouldBe(1, "the earlier server answered a request that was not the one fetch made on it");
-        later.Served.ShouldBe(1, "the later server answered a request that was not the one fetch made on it");
+        earlier.Served.ShouldBe(
+            1,
+            "the earlier server answered some number of requests other than the one fetch made on it");
+        later.Served.ShouldBe(
+            1,
+            "the later server answered some number of requests other than the one fetch made on it");
     }
 
     [Fact]
