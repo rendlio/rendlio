@@ -68,7 +68,7 @@ public static class PdfSizeBudget
 
     /// <summary>
     /// Decimal places the <c>{sizeMB}</c> operand carries, and the quantum the size is rounded
-    /// <em>up</em> to. FS-07 states neither; see <see cref="Megabytes"/> and FS-07 OPEN-9.
+    /// <em>up</em> to. FS-07 states neither; see <see cref="Megabytes"/> and FS-07 OPEN-12.
     /// </summary>
     internal const int MessageDecimals = 1;
 
@@ -149,16 +149,16 @@ public static class PdfSizeBudget
     /// <para>
     /// <b>FS-07 states neither the places nor the direction</b>, and both are visible in the
     /// sentence, so neither could be left as two live readings. They are derived from the template
-    /// rather than chosen, and recorded as FS-07 OPEN-9.
+    /// rather than chosen, and recorded as FS-07 OPEN-12.
     /// </para>
     /// <para>
     /// <b>One place, because the template prints the budget as an integer.</b> W7001 reads "Output
     /// PDF is {sizeMB} MB (budget 50 MB)", so a size written with no decimals would render every
     /// breach below 50.5 MB as "50 MB (budget 50 MB)" — a sentence that denies itself. One place is
     /// the fewest that separates the two numbers, and that is the whole of the argument: it is
-    /// OPEN-9's argument and no second one, because a provisional form recorded in two places has to
+    /// OPEN-12's argument and no second one, because a provisional form recorded in two places has to
     /// be derived the same way in both. FS-07 offers no worked value to take a width from — <c>{sizeMB}</c>
-    /// occurs in it exactly twice, as the placeholder in the W7001 template row and inside OPEN-9
+    /// occurs in it exactly twice, as the placeholder in the W7001 template row and inside OPEN-12
     /// itself. (<c>Fs07WarningTableTests</c>'s <c>63.4</c> is a test's own operand for exercising
     /// <c>Format</c>, not a width the FS states.)
     /// </para>

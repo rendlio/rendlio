@@ -309,7 +309,7 @@ public sealed class PdfSizeBudgetTests : IClassFixture<SizeBudgetBuffer>
     {
         // W7001 reads "Output PDF is {sizeMB} MB (budget 50 MB)", so the operand has to be strictly
         // greater than 50 wherever the warning can fire — otherwise the sentence denies itself,
-        // which is the failure FS-07 OPEN-9 records the direction to avoid.
+        // which is the failure FS-07 OPEN-12 records the direction to avoid.
         //
         // This is a sweep of the lengths in Lengths(), not of every breach: there are two billion of
         // those. The general claim is an argument rather than a measurement — Megabytes is a ceiling
@@ -349,7 +349,7 @@ public sealed class PdfSizeBudgetTests : IClassFixture<SizeBudgetBuffer>
 
         string row = Assert.Single(
             section.Split('\n'),
-            line => line.StartsWith("| OPEN-9 |", StringComparison.Ordinal));
+            line => line.StartsWith("| OPEN-12 |", StringComparison.Ordinal));
 
         Assert.Contains("sizeMB", row, StringComparison.Ordinal);
         Assert.Contains("Provisional", row, StringComparison.Ordinal);
