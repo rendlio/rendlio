@@ -76,16 +76,31 @@ the generator's own constants there, so neither side can move alone.
 Nothing writes this fixture into the tree, and nothing should: the bytes are 51 MB and are
 reproducible from `gen.json` in a few seconds.
 
-**What it costs, measured** (Release, net10.0, testhost attributed to this worktree): the nine tests
-take under a second of test time per framework, and this assembly multi-targets two. Peak working
-set is **350 MB** for this class against **98 MB** for the rest of the assembly; with everything
-running, **337 MB**. Almost all of it is inherent to the shape §12 measures — 53 MB accumulating,
-53 MB again because `EndDoc` returns a `byte[]`, and 46 MB of op records — so the document arrives
-as an xUnit class fixture, which at least releases its 51 MB when the class finishes rather than at
-the end of the run. Serialising the two classes against the rest of the assembly with a
-`DisableParallelization` collection was tried and dropped: it moved the peak from 348 MB to 337 MB,
-which is noise. It stays in the ordinary lane on purpose — a fixture in a lane of its own is a
-fixture that stops being run.
+**What it costs, measured** — Release, net10.0, `dotnet test --no-build`, peak working set of the
+testhosts whose command line names this worktree. Four runs of the whole assembly and four of it
+without these tests, on a machine running other work, so the ranges below are the measurement's own
+spread and not a baseline to hold a later run to. Everything here is paid once per framework, and
+this assembly multi-targets two.
+
+**Wall clock, not "test time".** A run's `Duration:` line reports **~150 ms** for the nine tests,
+which is not what the lane pays: xUnit attributes class-fixture construction — the emission itself —
+outside per-test durations, so the figure to quote is the clock. Filtered to this class alone the run
+is **14.1 s**, and much of that is not the fixture either — the same box takes **8.6 s** to run the
+25 unit tests next door, which is what a `dotnet test` invocation costs before it runs anything.
+Inside the assembly the 34 tests cost no measurable time at all:
+**11.5–22.9 s** for all 245 against **15.0–19.0 s** for the 211 without them, a difference that sits
+inside the spread because the two classes run in parallel with the rest. That is the case for keeping
+it in the ordinary lane — a fixture in a lane of its own is a fixture that stops being run.
+
+**Memory is the real cost.** Peak working set is **297–364 MB** for the assembly with these tests
+against **88–104 MB** without them; this class on its own peaks at **291 MB**. Almost all of the
+difference is inherent to the shape §12 measures — 53 MB accumulating, 53 MB again because `EndDoc`
+returns a `byte[]`, and 46 MB of op records — so the document arrives as an xUnit class fixture,
+which releases its 51 MB when the class finishes rather than at the end of the run. The unit tests
+next door take the same bargain: one 51 MB `SizeBudgetBuffer`, sliced to every length they measure
+rather than allocated per test, and `PdfSizeBudgetTests` peaks at **66 MB**. Serialising the
+two classes against the rest of the assembly with a `DisableParallelization` collection was tried and
+dropped — measured then at 348 MB against 337 MB, a difference inside the spread above.
 
 Rebuild the bytes to look at them:
 

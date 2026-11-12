@@ -13,9 +13,17 @@ namespace Rendlio.Render.Pdf.Tests;
 /// The threshold is driven a single byte either side of <see cref="PdfSizeBudget.BudgetBytes"/>
 /// rather than at a comfortable distance, because "exceeds" is the whole of the clause and a
 /// <c>&gt;=</c> written where <c>&gt;</c> belongs is invisible to any test that stays 1 MB away.
-/// Those two arrays cost 52 MB each and are the cheapest possible statement of the boundary — the
-/// same boundary is driven again over real emitted bytes in <c>SizeBudgetFixtureTests</c>, where the
-/// document being measured is one the emitter produced.
+/// The same boundary is driven again over real emitted bytes in <c>SizeBudgetFixtureTests</c>,
+/// where the document being measured is one the emitter produced.
+/// </para>
+/// <para>
+/// <b>One buffer, sliced.</b> Every length below is a span over the single
+/// <see cref="SizeBudgetBuffer"/> xUnit builds for this class, because
+/// <see cref="PdfSizeBudget.Record"/> takes a <see cref="ReadOnlySpan{T}"/> and reads nothing out
+/// of it but the length. Written as a <c>new byte[…]</c> apiece, the nine measurements below — eight
+/// tests, one of which makes two — would be some 470 MB of zero-filled large-object allocation per
+/// framework, and this assembly multi-targets two. As slices they are one 51 MB buffer, dropped when
+/// the class finishes.
 /// </para>
 /// <para>
 /// <b>The exit code is asserted against <see cref="ReportStatusLadder"/>, never as a literal.</b>
@@ -25,12 +33,26 @@ namespace Rendlio.Render.Pdf.Tests;
 /// stop meaning that the day the ladder moved.
 /// </para>
 /// </remarks>
-public sealed class PdfSizeBudgetTests
+public sealed class PdfSizeBudgetTests : IClassFixture<SizeBudgetBuffer>
 {
     private const string Fs07 = "docs/FS/FS-07-pdf-png-output.md";
 
     /// <summary>SHA-256 of the empty byte string — these runs read no workbook.</summary>
     private const string EmptySha256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+
+    private readonly SizeBudgetBuffer _buffer;
+
+    /// <summary>Takes the class fixture xUnit built for this class.</summary>
+    /// <param name="buffer">The one buffer every length below is a span over.</param>
+    public PdfSizeBudgetTests(SizeBudgetBuffer buffer)
+    {
+        _buffer = buffer;
+    }
+
+    /// <summary>A document of <paramref name="length"/> bytes, as a slice of the shared buffer.</summary>
+    /// <param name="length">The length to measure — at most <see cref="SizeBudgetBuffer.Length"/>.</param>
+    /// <returns>The span.</returns>
+    private ReadOnlySpan<byte> Bytes(int length) => _buffer.Bytes.AsSpan(0, length);
 
     [Fact]
     public void The_budget_is_the_50_MB_FS_07_12_writes_out_in_bytes()
@@ -65,7 +87,7 @@ public sealed class PdfSizeBudgetTests
     {
         // "Exceeds" — so the budget itself is inside it. This is the half of the comparison a
         // `>=` would break, and it breaks nothing else in the suite.
-        CompatibilityReport report = Record(new byte[PdfSizeBudget.BudgetBytes]);
+        CompatibilityReport report = Record(Bytes(PdfSizeBudget.BudgetBytes));
 
         Assert.Empty(report.Warnings);
         Assert.Empty(report.Features);
@@ -74,7 +96,7 @@ public sealed class PdfSizeBudgetTests
     [Fact]
     public void One_byte_over_the_budget_raises_W7001_once()
     {
-        CompatibilityReport report = Record(new byte[PdfSizeBudget.BudgetBytes + 1]);
+        CompatibilityReport report = Record(Bytes(PdfSizeBudget.BudgetBytes + 1));
 
         ReportWarning warning = Assert.Single(report.Warnings);
 
@@ -96,17 +118,17 @@ public sealed class PdfSizeBudgetTests
         // FS-09 §6 puts the wording in the table and not at the call site, so the assertion is that
         // the recorded message IS the table's rendering — not a sentence transcribed here, which
         // would agree with itself whatever either said.
-        CompatibilityReport report = Record(new byte[PdfSizeBudget.BudgetBytes + 1]);
+        CompatibilityReport report = Record(Bytes(PdfSizeBudget.BudgetBytes + 1));
 
         Assert.Equal(
             PdfWarnings.Messages.Format(PdfWarnings.OutputSizeBudgetExceeded, ["50.1"]),
             Assert.Single(report.Warnings).Message);
 
         // And the operand really is the size, not a constant that happens to fit: a second document
-        // renders a second figure.
+        // renders a second figure. The buffer's whole length, one megabyte past the budget.
         Assert.Equal(
-            PdfWarnings.Messages.Format(PdfWarnings.OutputSizeBudgetExceeded, ["60.0"]),
-            Assert.Single(Record(new byte[60 * PdfSizeBudget.BytesPerMegabyte]).Warnings).Message);
+            PdfWarnings.Messages.Format(PdfWarnings.OutputSizeBudgetExceeded, ["51.0"]),
+            Assert.Single(Record(Bytes(SizeBudgetBuffer.Length)).Warnings).Message);
     }
 
     [Fact]
@@ -115,7 +137,7 @@ public sealed class PdfSizeBudgetTests
         // Diagnose mode, because FS-09 §3's convert filter drops `rendered` entries and this one is
         // rendered: the page a viewer opens is the page the display list asked for, which is what
         // §12 means by "never a refusal to emit".
-        CompatibilityReport report = Record(new byte[PdfSizeBudget.BudgetBytes + 1]);
+        CompatibilityReport report = Record(Bytes(PdfSizeBudget.BudgetBytes + 1));
 
         FeatureEntry entry = Assert.Single(report.Features);
 
@@ -153,18 +175,30 @@ public sealed class PdfSizeBudgetTests
         // caller writes what it was handed, so an oversized document must come back out of this call
         // byte for byte — a rule that would be broken by a helpful truncation as easily as by a
         // throw.
-        byte[] pdf = new byte[PdfSizeBudget.BudgetBytes + 1];
+        Span<byte> pdf = _buffer.Bytes.AsSpan(0, PdfSizeBudget.BudgetBytes + 1);
+        var builder = new ReportBuilder(PdfWarnings.Messages);
+
         pdf[0] = 0x25;
         pdf[^1] = 0x0A;
+        try
+        {
+            PdfSizeBudget.Record(pdf, builder);
 
-        var builder = new ReportBuilder(PdfWarnings.Messages);
-        PdfSizeBudget.Record(pdf, builder);
+            Assert.Equal(PdfSizeBudget.BudgetBytes + 1, pdf.Length);
+            Assert.Equal(0x25, pdf[0]);
+            Assert.Equal(0x0A, pdf[^1]);
+        }
+        finally
+        {
+            // The only test in the class that writes into the shared buffer, so it puts the two
+            // bytes back. Nothing else reads its content — Record measures the length and no more —
+            // but a buffer left dirty would make that a property of the other tests rather than of
+            // the buffer, and it is the cheaper half of the pair to keep true.
+            pdf[0] = 0;
+            pdf[^1] = 0;
+        }
 
-        Assert.Equal(PdfSizeBudget.BudgetBytes + 1, pdf.Length);
-        Assert.Equal(0x25, pdf[0]);
-        Assert.Equal(0x0A, pdf[^1]);
-
-        // And the call really did fire on this array, so the three assertions above are about the
+        // And the call really did fire on those bytes, so the three assertions above are about the
         // reporting path rather than about an early return.
         Assert.Single(Seal(builder).Warnings);
     }
@@ -175,7 +209,7 @@ public sealed class PdfSizeBudgetTests
         // §12 "adds nothing on top": the run is a warnings-only run and the ladder decides what that
         // is. Compared with the ladder's own answer rather than with the number it currently returns,
         // so a ladder change moves both sides together instead of leaving this quietly wrong.
-        CompatibilityReport report = Record(new byte[PdfSizeBudget.BudgetBytes + 1]);
+        CompatibilityReport report = Record(Bytes(PdfSizeBudget.BudgetBytes + 1));
 
         ReportStatus expected = ReportStatusLadder.Resolve(
             TerminalCondition.None,
@@ -192,7 +226,7 @@ public sealed class PdfSizeBudgetTests
     {
         // The control arm: without it the assertion above could pass for a report that was going to
         // say `warnings` whatever the size was.
-        CompatibilityReport report = Record(new byte[PdfSizeBudget.BudgetBytes]);
+        CompatibilityReport report = Record(Bytes(PdfSizeBudget.BudgetBytes));
 
         ReportStatus expected = ReportStatusLadder.Resolve(
             TerminalCondition.None,
@@ -219,7 +253,9 @@ public sealed class PdfSizeBudgetTests
     {
         // ReportBuilder.Warn formats through the caller's composed table, so a run that forgot to
         // compose PdfWarnings.Messages in fails here rather than emitting a warning with no words.
-        byte[] pdf = new byte[PdfSizeBudget.BudgetBytes + 1];
+        // The whole buffer, because a lambda cannot close over a span — and its length is past the
+        // budget, which is what carries the call as far as the table.
+        byte[] pdf = _buffer.Bytes;
 
         Assert.Throws<ArgumentException>(
             () => PdfSizeBudget.Record(pdf, new ReportBuilder(WarningMessageTable.Empty)));
@@ -249,11 +285,13 @@ public sealed class PdfSizeBudgetTests
         Assert.Equal(expected, PdfSizeBudget.Megabytes(byteLength));
 
     [Fact]
-    public void The_size_never_understates_the_document_and_never_overstates_it_by_a_tenth()
+    public void A_sweep_of_lengths_never_understates_the_document_nor_overstates_it_by_a_tenth()
     {
         // The property the table above only samples, and the reason the direction was chosen: a
         // warning that exists to be believed must not be able to print a figure below the one it
-        // measured. The bound on the other side is what makes "up" affordable.
+        // measured. The bound on the other side is what makes "up" affordable. Both hold for every
+        // length — a ceiling to a tenth is by construction in [x, x + 0.1) — and what is swept here
+        // is Lengths(), which is where an implementation that had drifted from that would show.
         foreach (int byteLength in Lengths())
         {
             decimal rendered = decimal.Parse(
@@ -267,11 +305,18 @@ public sealed class PdfSizeBudgetTests
     }
 
     [Fact]
-    public void Every_size_a_breach_can_have_reads_above_the_budget_the_template_prints()
+    public void A_sweep_of_breach_lengths_all_read_above_the_budget_the_template_prints()
     {
         // W7001 reads "Output PDF is {sizeMB} MB (budget 50 MB)", so the operand has to be strictly
-        // greater than 50 for every length the warning can fire on — otherwise the sentence denies
-        // itself, which is the failure FS-07 OPEN-9 records the direction to avoid.
+        // greater than 50 wherever the warning can fire — otherwise the sentence denies itself,
+        // which is the failure FS-07 OPEN-9 records the direction to avoid.
+        //
+        // This is a sweep of the lengths in Lengths(), not of every breach: there are two billion of
+        // those. The general claim is an argument rather than a measurement — Megabytes is a ceiling
+        // of a quotient that only rises with the length, so its smallest value over the breaches is
+        // the one at BudgetBytes + 1, and the theory above pins that at 50.1. What the sweep adds is
+        // the arithmetic being run rather than reasoned about, at ~2,000 lengths either side of the
+        // tenth boundaries where a ceiling written wrongly would show it.
         foreach (int byteLength in Lengths().Where(length => length > PdfSizeBudget.BudgetBytes))
         {
             decimal rendered = decimal.Parse(
@@ -311,7 +356,10 @@ public sealed class PdfSizeBudgetTests
         Assert.Contains("PdfSizeBudget.Megabytes", row, StringComparison.Ordinal);
     }
 
-    /// <summary>Byte lengths the two property tests sweep: the boundary, and a spread past it.</summary>
+    /// <summary>
+    /// The 2,057 byte lengths the two sweeps above run over: the boundary, a spread past it, and the
+    /// ends. A sample of the two billion a breach can have, chosen where a wrong ceiling would show.
+    /// </summary>
     /// <returns>The lengths.</returns>
     private static IEnumerable<int> Lengths()
     {
@@ -336,7 +384,7 @@ public sealed class PdfSizeBudgetTests
     /// <summary>Records one document's size and seals the report.</summary>
     /// <param name="pdf">The bytes to measure.</param>
     /// <returns>The report.</returns>
-    private static CompatibilityReport Record(byte[] pdf)
+    private static CompatibilityReport Record(ReadOnlySpan<byte> pdf)
     {
         var builder = new ReportBuilder(PdfWarnings.Messages);
         PdfSizeBudget.Record(pdf, builder);
@@ -372,4 +420,27 @@ public sealed class PdfSizeBudgetTests
         int next = document.IndexOf("\n## ", start + heading.Length, StringComparison.Ordinal);
         return next < 0 ? document[start..] : document[start..next];
     }
+}
+
+/// <summary>
+/// The one zero-filled buffer <see cref="PdfSizeBudgetTests"/> measures, at every length it needs.
+/// </summary>
+/// <remarks>
+/// A class fixture for <see cref="EmittedSizeBudgetDocument"/>'s reason: xUnit builds one per test
+/// class and drops it when the class finishes, so the 51 MB leaves the heap there rather than at the
+/// end of the assembly's run — which a <c>static readonly</c> field would not do. Eight tests
+/// measure a length at or past a 50 MB budget, nine measurements between them, and every one is a
+/// slice of this: the boundary and the byte above it, and the buffer's full length as a second,
+/// distinct size.
+/// </remarks>
+public sealed class SizeBudgetBuffer
+{
+    /// <summary>
+    /// The longest document the class measures: one megabyte past the budget, which is what leaves
+    /// room for a second breach size distinct from the boundary's.
+    /// </summary>
+    public const int Length = PdfSizeBudget.BudgetBytes + PdfSizeBudget.BytesPerMegabyte;
+
+    /// <summary>The bytes. Zero-filled and stay that way — nothing reads their content.</summary>
+    public byte[] Bytes { get; } = new byte[Length];
 }

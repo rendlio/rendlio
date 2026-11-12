@@ -10,22 +10,24 @@ namespace Rendlio.Render.Pdf.Tests;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>What this adds to <c>PdfSizeBudgetTests</c>.</b> That file drives the rule with
-/// <c>new byte[…]</c>, which is the right way to state a threshold and says nothing at all about
-/// whether an emitter can reach it. This one plays 824,000 <c>fillRect</c> ops through
+/// <b>What this adds to <c>PdfSizeBudgetTests</c>.</b> That file drives the rule with spans of
+/// zeroes, which is the right way to state a threshold and says nothing at all about whether an
+/// emitter can reach it. This one plays 824,000 <c>fillRect</c> ops through
 /// <see cref="IrPlayback.Play"/> into <see cref="PdfContentWriter"/> and measures the bytes
 /// <c>EndDoc</c> handed back — §12's own words for what is measured — so the fixture answers "does
 /// this engine produce a document past the budget, and does it then say so exactly once".
 /// </para>
 /// <para>
-/// <b>What it costs, measured</b> (Release, net10.0): 51 MB of output, under a second of emission,
-/// and a testhost peak of 350 MB for this class against 98 MB for the rest of the assembly — paid
-/// once per framework, and this assembly multi-targets two. Almost all of it is inherent: 53 MB
-/// accumulating, 53 MB again because <see cref="IPdfEmitter.EndDoc"/> returns a <c>byte[]</c>, and
-/// 46 MB of op records. It stays in the ordinary lane deliberately: a fixture in a lane of its own
-/// is a fixture that stops being run. The op count is the cheapest honest route to the byte count
-/// and not a tuning choice — see <see cref="SizeBudgetDocument"/> for why a padded stream would not
-/// do.
+/// <b>What it costs, measured</b> (Release, net10.0, four runs each way): 51 MB of output and a
+/// testhost peak of <b>291 MB</b> for this class, against 88–104 MB for the assembly without these
+/// tests — paid once per framework, and this assembly multi-targets two. The wall clock is the part
+/// that is free: all 245 tests run in 11.5–22.9 s against 15.0–19.0 s for the 211 without them,
+/// a difference inside the spread, because the classes run in parallel with the rest. Nearly all of
+/// the memory is inherent: 53 MB accumulating, 53 MB again because
+/// <see cref="IPdfEmitter.EndDoc"/> returns a <c>byte[]</c>, and 46 MB of op records. It stays in the
+/// ordinary lane deliberately: a fixture in a lane of its own is a fixture that stops being run. The
+/// op count is the cheapest honest route to the byte count and not a tuning choice — see
+/// <see cref="SizeBudgetDocument"/> for why a padded stream would not do.
 /// </para>
 /// <para>
 /// <b>Why the document is a class fixture.</b> xUnit drops the reference when the class finishes, so
