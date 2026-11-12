@@ -100,10 +100,31 @@ public sealed class ConfigTests
         // The corpus is real-world workbooks we have no right to publish and the oracle renders are
         // real Excel output; both are the project's moat (FS-13 §1.1, URS SEC-07). A committed one
         // would be a licensing incident, not a mistake.
-        string gitignore = File.ReadAllText(Absolute(".gitignore"));
-        gitignore.ShouldContain("corpus/");
-        gitignore.ShouldContain("/oracle/");
-        gitignore.ShouldContain("/runs/");
+        //
+        // Each rule is matched as a whole LINE, not as a substring of the file. `corpus/` also occurs
+        // inside .gitignore's own comments (the block naming `corpus/public`, the fuzzing block naming
+        // `spec/fuzz-corpus/`), so a whole-file substring test stayed green with the rule itself
+        // deleted — the one mutation this guard exists to catch (RE-920). The two root-anchored
+        // siblings were never ambiguous; they take the same form so the three read alike. No control
+        // is needed: a reader that goes blind returns no lines at all, and that reddens rather than
+        // passes.
+        string[] ignoreRules =
+        [
+            .. File.ReadAllText(Absolute(".gitignore")).Split('\n').Select(line => line.TrimEnd('\r')),
+        ];
+
+        ignoreRules.ShouldContain(
+            "corpus/",
+            ".gitignore no longer carries `corpus/` as a rule of its own — the other mentions of those "
+                + "characters in that file are prose. Either the corpus tier moved (FS-13 §1.1 keeps it "
+                + "out of git, and URS SEC-07 is why), or the rule was dropped and a corpus checkout at "
+                + "the FS-13 §1.2 path is one `git add -A` away from a licensing incident.");
+        ignoreRules.ShouldContain(
+            "/oracle/",
+            ".gitignore no longer carries `/oracle/` as a rule of its own (FS-13 §1.2, root-anchored).");
+        ignoreRules.ShouldContain(
+            "/runs/",
+            ".gitignore no longer carries `/runs/` as a rule of its own (FS-13 §1.2, root-anchored).");
     }
 
     [Fact]
