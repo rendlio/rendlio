@@ -80,8 +80,7 @@ which is why one directory serves both.
 checked before the rasteriser existed.
 
 Four of them are the *kind's* contract and run over every `input.ir.json` discovered under
-`spec/fixtures/`, not over a list, so the other thirteen FS-07 rows inherit them the moment they
-land:
+`spec/fixtures/`, not over a list, so the other FS-07 rows inherit them the moment they land:
 
 - `Input_IsAValidIrDocument` — `IrJson` reads it and `IrValidator` reports nothing.
 - `Input_IsItsOwnCanonicalForm` — read → write reproduces the file byte for byte, so the committed

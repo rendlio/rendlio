@@ -105,8 +105,8 @@ public static class GlyphPlacement
         int count = run.Glyphs.Count;
         if (count == 0)
         {
-            // A distinct empty array rather than [] so nothing can alias a shared instance; the JIT
-            // hands back the same singleton for Array.Empty either way, and this costs nothing.
+            // `[]` here is Array.Empty<GlyphOrigin>(), the shared zero-length singleton. A
+            // zero-length array has nothing to alias, so sharing one instance is free and correct.
             return [];
         }
 
