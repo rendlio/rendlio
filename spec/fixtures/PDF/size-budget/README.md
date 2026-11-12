@@ -60,7 +60,7 @@ converted, so halving a page halves the largest transient in the run.
 W7001 renders `Output PDF is 51.1 MB (budget 50 MB); consider --dpi/image-heavy input review.`
 
 `{sizeMB}` is one decimal place, rounded **up**, invariant culture. FS-07 states neither the places
-nor the direction, so the form is derived and recorded as **FS-07 OPEN-9**: one place is the fewest
+nor the direction, so the form is derived and recorded as **FS-07 OPEN-12**: one place is the fewest
 that separates a breach from the integer budget printed beside it, and up is the only direction that
 cannot render a breach as within budget — at one place, rounding to nearest would print
 `50.0 MB (budget 50 MB)` for every document up to 52,481,228 bytes. The cost is an overstatement
