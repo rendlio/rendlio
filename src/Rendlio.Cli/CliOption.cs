@@ -1,8 +1,9 @@
 namespace Rendlio.Cli;
 
 /// <summary>
-/// What an option takes after its name. Drives the parser's arity and, later, the <c>type</c>
-/// field of the FS-10 §8 <c>cli-spec.json</c>.
+/// What an option takes after its name. Drives the parser's arity, the placeholder a usage line
+/// prints, and the <c>valueHint</c> field of the FS-10 §8 <c>cli-spec.json</c>
+/// (<see cref="CliOption.ValueHint"/>).
 /// </summary>
 public enum OptionValue
 {
@@ -62,6 +63,45 @@ public sealed record CliOption
     public bool Repeatable { get; init; }
 
     /// <summary>
+    /// Whether the grammar requires the option on every invocation of its command.
+    /// </summary>
+    /// <remarks>
+    /// True for exactly one row: FS-10 §2 writes the command as <c>convert &lt;input&gt; -o
+    /// &lt;output&gt; [options]</c>, so <c>-o</c> is part of the command's shape where every other
+    /// row is one of the <c>[options]</c>. The refusal a missing <c>-o</c> earns is
+    /// <c>RendlioCli</c>'s, by name, because its message is about the output specifically; this
+    /// flag is what the FS-10 §8 spec reads, and <c>CliSpecModelContractTests</c> holds the two
+    /// against each other so a row cannot be required in the spec and optional in the parser.
+    /// </remarks>
+    public bool Required { get; init; }
+
+    /// <summary>
+    /// The FS-10 §7 environment variable that supplies the row's value when the flag is not
+    /// passed, or <see langword="null"/> for a row that has none.
+    /// </summary>
+    /// <remarks>
+    /// FS-10 §7's precedence — flag &gt; env &gt; default — pairs six variables with six rows, and
+    /// the pairing is recorded here so the FS-10 §8 spec can print it beside the flag. The
+    /// <em>reading</em> of each variable stays where it is (<c>ConvertOptionsReader</c>,
+    /// <see cref="Rendlio.Ooxml.ResourceLimits"/>);
+    /// every name here is one of <c>CliEnvironment.Names</c>, which is what keeps this from being a
+    /// second list of what the binary reads.
+    /// </remarks>
+    public string? EnvironmentVariable { get; init; }
+
+    /// <summary>
+    /// The milestone from which FS-10 documents the row — the leading token of the FS-10 registry
+    /// row that owns the option's command, and the <c>milestone</c> field of the FS-10 §8 spec.
+    /// </summary>
+    /// <remarks>
+    /// <c>M1</c> for every row of FS-10 §2 and §3, which is why the default is the only value in
+    /// use today: the whole surface is <c>F-PARSE-cli-convert</c>'s and that entry is M1. A row
+    /// added after first public release carries the milestone it lands in, which is how the docs
+    /// site's readers see what is new — and FS-10 §9 is what makes such a row additive only.
+    /// </remarks>
+    public string Milestone { get; init; } = "M1";
+
+    /// <summary>
     /// The default as FS-10 §2 prints it, or <see langword="null"/> when §2 states none.
     /// </summary>
     /// <remarks>
@@ -91,18 +131,30 @@ public sealed record CliOption
     public required string Help { get; init; }
 
     /// <summary>
+    /// The placeholder for the option's value — <c>pdf|pdfa|png</c>, <c>path</c>, <c>n</c>,
+    /// <c>yyyy-mm-dd</c>, <c>value</c> — or <see langword="null"/> for a flag.
+    /// </summary>
+    /// <remarks>
+    /// One rendering for two readers: <see cref="Syntax"/> wraps it in angle brackets for a usage
+    /// line, and the FS-10 §8 spec carries it as the row's <c>valueHint</c>, so the docs site and a
+    /// usage error describe a value with the same word. FS-10 §8 lists "types" among what the spec
+    /// carries; this is the type, in the form a reader can act on.
+    /// </remarks>
+    public string? ValueHint => Value switch
+    {
+        OptionValue.None => null,
+        OptionValue.Choice => string.Join('|', Choices),
+        OptionValue.Path => "path",
+        OptionValue.Number => "n",
+        OptionValue.Date => "yyyy-mm-dd",
+        _ => "value",
+    };
+
+    /// <summary>
     /// How the option is written in a usage line: <c>--format &lt;pdf|pdfa|png&gt;</c>,
     /// <c>--deterministic</c>.
     /// </summary>
-    public string Syntax => Value switch
-    {
-        OptionValue.None => Name,
-        OptionValue.Choice => $"{Name} <{string.Join('|', Choices)}>",
-        OptionValue.Path => $"{Name} <path>",
-        OptionValue.Number => $"{Name} <n>",
-        OptionValue.Date => $"{Name} <yyyy-mm-dd>",
-        _ => $"{Name} <value>",
-    };
+    public string Syntax => ValueHint is null ? Name : $"{Name} <{ValueHint}>";
 
     /// <summary>Whether a command-line token names this option, by long or short name.</summary>
     /// <param name="token">A token from argv, compared ordinally.</param>

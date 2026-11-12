@@ -1,0 +1,79 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    tools/cli-spec — writes the FS-10 §8 machine-readable CLI spec, cli-spec.json, beside the
+    rendlio binary. Contract: README.md.
+
+    The spec is rendered by Rendlio.Cli itself (CliSpec, from the CliGrammar tables), so the file
+    and the parser are one model. It is emitted by THIS project's build rather than by the
+    executable because FS-10 §1's grammar is closed — five commands and the top-level version flag — and
+    a flag that printed the spec would be a sixth thing the grammar does not have; and it cannot be
+    a target of Rendlio.Cli's own build, because the process that renders the spec has to load
+    Rendlio.Cli.dll, and a project Rendlio.Cli referenced could not reference Rendlio.Cli back.
+    So the target sits here, after Build, and writes into the referenced project's output
+    directory: `dotnet build rendlio.sln`, `dotnet build tools/cli-spec` and any build of
+    tests/Rendlio.Cli.Tests (which references this project for that reason) all leave
+    src/Rendlio.Cli/bin/<Configuration>/net10.0/cli-spec.json behind. A bare
+    `dotnet build src/Rendlio.Cli` does not, and the snapshot tests in Rendlio.Cli.Tests are what
+    hold the emitted file against the committed snapshot.
+
+    Not under src/, so the RENDLIO001-005 analyzers do not see it. It MUST behave as if they did:
+    no network, no clock, no randomness — the rendering it writes is deterministic by CliSpec's
+    contract, and this tool adds nothing to it but a file write.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <!-- Not Rendlio.Tools.CliSpec: inside a namespace of that name the simple name CliSpec resolves
+         to the namespace itself, never to the Rendlio.Cli.CliSpec type this tool exists to call. -->
+    <RootNamespace>Rendlio.Tools.CliSpecEmitter</RootNamespace>
+    <AssemblyName>cli-spec</AssemblyName>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Rendlio.Cli\Rendlio.Cli.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The snapshot tests drive `write` and `check` in-process, the arrangement gen-features.Tests
+         and test-gate.Tests use, so that a spawned host configuration is not part of the verdict. -->
+    <InternalsVisibleTo Include="Rendlio.Cli.Tests" />
+  </ItemGroup>
+
+  <!--
+    Emit cli-spec.json beside Rendlio.Cli's binary after every build of this project. No
+    Inputs/Outputs on purpose: the render costs a fraction of a second and the tool writes only when
+    the bytes differ, so an unconditional run is what keeps the artifact from ever being stale next
+    to a rebuilt Rendlio.Cli.dll. `RendlioEmitCliSpec=false` opts out, for a build that only wants
+    the tool itself.
+  -->
+  <Target Name="EmitCliSpec" AfterTargets="Build" Condition="'$(RendlioEmitCliSpec)' != 'false'">
+    <PropertyGroup>
+      <!-- The muxer that launched this build, so the spawned tool runs on the global.json-pinned
+           SDK rather than whatever `dotnet` is first on PATH. -->
+      <_RendlioDotnetHost>$(DOTNET_HOST_PATH)</_RendlioDotnetHost>
+      <_RendlioDotnetHost Condition="'$(_RendlioDotnetHost)' == ''">dotnet</_RendlioDotnetHost>
+    </PropertyGroup>
+
+    <!-- Rendlio.Cli's built assembly, as ResolveAssemblyReferences resolved it for this build —
+         Debug or Release, whichever this build is — so the spec lands beside the binary it
+         describes and never in a tree a later no-build step does not read. -->
+    <ItemGroup>
+      <_RendlioCliAssembly Include="@(ReferencePath)"
+                           Condition="'%(ReferencePath.ReferenceSourceTarget)' == 'ProjectReference' And '%(ReferencePath.Filename)' == 'Rendlio.Cli'" />
+    </ItemGroup>
+
+    <Error Condition="'@(_RendlioCliAssembly)' == ''"
+           Text="tools/cli-spec: Rendlio.Cli is not among the resolved project references, so there is no binary to write cli-spec.json beside." />
+
+    <PropertyGroup>
+      <_RendlioCliSpecPath>%(_RendlioCliAssembly.RootDir)%(_RendlioCliAssembly.Directory)cli-spec.json</_RendlioCliSpecPath>
+    </PropertyGroup>
+
+    <Exec Command="&quot;$(_RendlioDotnetHost)&quot; exec &quot;$(TargetPath)&quot; write &quot;$(_RendlioCliSpecPath)&quot;" />
+  </Target>
+
+</Project>

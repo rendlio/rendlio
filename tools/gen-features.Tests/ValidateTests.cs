@@ -991,3 +991,188 @@ public sealed class LicenceFixtureKindTests
         return repo;
     }
 }
+
+/// <summary>
+/// The CLI-spec snapshot fixture kind of §6.5 — <c>cli-spec.json</c> at the one directory
+/// <c>spec/fixtures/PARSE/cli-spec-snapshot/</c> (FS-10 §8).
+/// </summary>
+/// <remarks>
+/// Its own class because the kind is keyed on an exact directory where the others are keyed on a
+/// file, an area, or both, and the pair of negatives is what states the rule: the file fills the
+/// slot in that directory and nowhere else, so a <c>PARSE/</c> workbook fixture that lost its
+/// <c>input.xlsx</c> cannot complete itself with a stray copy of the spec, and an <c>IR/</c>
+/// fixture still owes its golden.
+/// </remarks>
+public sealed class CliSpecSnapshotFixtureKindTests
+{
+    private const string SnapshotEntry =
+        """
+        version: 1
+        features:
+          - { id: F-PARSE-cli, area: PARSE, title: "cli", milestone: M1, fs: FS-10, fixtures: [ PARSE/cli-spec-snapshot ] }
+        """;
+
+    private const string OtherParseFixture =
+        """
+        version: 1
+        features:
+          - { id: F-PARSE-cli, area: PARSE, title: "cli", milestone: M1, fs: FS-10, fixtures: [ PARSE/cli-other ] }
+        """;
+
+    private const string IrFixture =
+        """
+        version: 1
+        features:
+          - { id: F-PARSE-cli, area: PARSE, title: "cli", milestone: M1, fs: FS-10, fixtures: [ IR/roundtrip-minimal ] }
+        """;
+
+    private const string FsModule =
+        """
+        # FS-10 — CLI
+
+        ## Feature registry entries
+
+        | id | title | milestone |
+        |---|---|---|
+        | F-PARSE-cli | cli | M1 |
+
+        ## Fixtures
+        """;
+
+    /// <summary>The kind is one directory under an ordinary area, spelled like any listed fixture.</summary>
+    /// <remarks>
+    /// <c>PARSE</c> stays an ordinary feature area: no REG013 entry is added, the I3 id pattern is
+    /// unchanged, and the constant is a fixture path the I8 shape already admits. The only thing it
+    /// buys is that REG004 knows what that one directory owes.
+    /// </remarks>
+    [Fact]
+    public void The_snapshot_directory_is_one_fixture_under_an_ordinary_area()
+    {
+        string fixture = Rendlio.Tools.GenFeatures.RegistryValidator.CliSpecSnapshotFixture;
+
+        fixture.ShouldBe("PARSE/cli-spec-snapshot");
+        Rendlio.Tools.GenFeatures.RegistryAreas.All.ShouldContain(fixture.Split('/')[0]);
+        Rendlio.Tools.GenFeatures.RegistryAreas.FixturePath().IsMatch(fixture).ShouldBeTrue();
+        Rendlio.Tools.GenFeatures.RegistryValidator.CliSpecFile.ShouldBe("cli-spec.json");
+    }
+
+    [Fact]
+    public void The_snapshot_needs_cli_spec_json_and_a_readme_but_no_workbook()
+    {
+        // FS-10 §8: the fixture's expectation is the spec the build emits, and its input is the
+        // grammar the binary was built from — so cli-spec.json takes the slot input.xlsx holds for
+        // a workbook fixture, and nothing else is owed.
+        using TestRepo repo = Repo(SnapshotEntry);
+        repo.Write("spec/fixtures/PARSE/cli-spec-snapshot/README.md", "# intent\n");
+        repo.Write("spec/fixtures/PARSE/cli-spec-snapshot/cli-spec.json", "{}\n");
+        repo.Write("tests/Rendlio.Cli.Tests/CliSpecSnapshotTests.cs", "// covers PARSE/cli-spec-snapshot\n");
+
+        ToolRun run = repo.Run("validate", "--gate", "G1");
+
+        run.Stderr.ShouldBeEmpty();
+        run.ExitCode.ShouldBe(0);
+        repo.Exists("spec/fixtures/PARSE/cli-spec-snapshot/input.xlsx").ShouldBeFalse();
+    }
+
+    [Fact]
+    public void The_snapshot_missing_its_spec_is_REG004_and_is_not_offered_a_workbook_instead()
+    {
+        // The slot holds a golden, so the finding names the golden — not the three inputs a
+        // workbook-area directory is offered, none of which could stand in for it.
+        using TestRepo repo = Repo(SnapshotEntry);
+        repo.Write("spec/fixtures/PARSE/cli-spec-snapshot/README.md", "# intent\n");
+
+        ToolRun run = repo.Run("validate");
+
+        run.ExitCode.ShouldBe(1);
+        run.Findings.ShouldContain("REG004: spec/fixtures/PARSE/cli-spec-snapshot/ is missing cli-spec.json");
+        run.Findings.ShouldNotContain(
+            "REG004: spec/fixtures/PARSE/cli-spec-snapshot/ is missing input.xlsx, gen.json or input.ir.json");
+    }
+
+    [Fact]
+    public void The_snapshot_still_owes_its_readme()
+    {
+        using TestRepo repo = Repo(SnapshotEntry);
+        repo.Write("spec/fixtures/PARSE/cli-spec-snapshot/cli-spec.json", "{}\n");
+
+        ToolRun run = repo.Run("validate");
+
+        run.ExitCode.ShouldBe(1);
+        run.Findings.ShouldContain("REG004: spec/fixtures/PARSE/cli-spec-snapshot/ is missing README.md");
+        run.Findings.ShouldNotContain("REG004: spec/fixtures/PARSE/cli-spec-snapshot/ is missing cli-spec.json");
+    }
+
+    [Fact]
+    public void A_cli_spec_json_in_any_other_PARSE_directory_fills_nothing()
+    {
+        // The half of the rule that keeps the kind from being a carve-out for the area. FS-10 §8
+        // defines one artifact and its Fixtures table names one directory for it, so a PARSE
+        // workbook fixture that lost its input.xlsx must not be able to complete itself with a copy
+        // of the spec — and the finding it gets must not advertise that it could.
+        using TestRepo repo = Repo(OtherParseFixture);
+        repo.Write("spec/fixtures/PARSE/cli-other/README.md", "# intent\n");
+        repo.Write("spec/fixtures/PARSE/cli-other/cli-spec.json", "{}\n");
+
+        ToolRun run = repo.Run("validate");
+
+        run.ExitCode.ShouldBe(1);
+        run.Findings.ShouldContain(
+            "REG004: spec/fixtures/PARSE/cli-other/ is missing input.xlsx, gen.json or input.ir.json");
+        run.Findings.ShouldNotContain("REG004: spec/fixtures/PARSE/cli-other/ is missing cli-spec.json");
+    }
+
+    [Fact]
+    public void A_cli_spec_json_does_not_stand_in_for_an_IR_fixtures_golden()
+    {
+        // The IR branch returns before this kind's, so a golden is still the only slot an IR
+        // directory will accept — the same argument that keeps a gen.json out of it.
+        using TestRepo repo = Repo(IrFixture);
+        repo.Write("spec/fixtures/IR/roundtrip-minimal/README.md", "# intent\n");
+        repo.Write("spec/fixtures/IR/roundtrip-minimal/cli-spec.json", "{}\n");
+
+        ToolRun run = repo.Run("validate");
+
+        run.ExitCode.ShouldBe(1);
+        run.Findings.ShouldContain("REG004: spec/fixtures/IR/roundtrip-minimal/ is missing expected.ir.json");
+    }
+
+    [Fact]
+    public void The_snapshot_is_still_held_to_every_other_fixture_check()
+    {
+        // Narrower than a HARNESS-style exemption, as the IR kind is: an unlisted snapshot
+        // directory is still an orphan, and a listed one that is not referenced by any test is
+        // still REG005 at a gate that requires an executable expectation.
+        using TestRepo orphan = Repo(OtherParseFixture);
+        orphan.Write("spec/fixtures/PARSE/cli-other/README.md", "# intent\n");
+        orphan.Write("spec/fixtures/PARSE/cli-other/input.xlsx", "not a real workbook");
+        orphan.Write("spec/fixtures/PARSE/cli-spec-snapshot/README.md", "# intent\n");
+        orphan.Write("spec/fixtures/PARSE/cli-spec-snapshot/cli-spec.json", "{}\n");
+
+        ToolRun unlisted = orphan.Run("validate");
+
+        unlisted.ExitCode.ShouldBe(1);
+        unlisted.Findings.ShouldContain(
+            "REG006: spec/fixtures/PARSE/cli-spec-snapshot/ is not listed by any entry in spec/features.yaml — "
+            + "list it under a feature or delete it");
+
+        using TestRepo untested = Repo(SnapshotEntry);
+        untested.Write("spec/fixtures/PARSE/cli-spec-snapshot/README.md", "# intent\n");
+        untested.Write("spec/fixtures/PARSE/cli-spec-snapshot/cli-spec.json", "{}\n");
+
+        ToolRun atG1 = untested.Run("validate", "--gate", "G1");
+
+        atG1.ExitCode.ShouldBe(1);
+        atG1.Findings.ShouldContain(
+            "REG005: spec/fixtures/PARSE/cli-spec-snapshot/ has no expected.ir.json and is not referenced by any "
+            + "test under tests/ — gate G1 requires an executable expectation");
+    }
+
+    private static TestRepo Repo(string yaml)
+    {
+        var repo = TestRepo.WithRegistry(yaml);
+        repo.Write("spec/gate.current", "none\n");
+        repo.Write("docs/FS/FS-10-cli.md", FsModule);
+        return repo;
+    }
+}

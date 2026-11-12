@@ -134,7 +134,11 @@ public static class CliGrammar
     /// <summary>FS-10 §3's <c>license validate &lt;file&gt;</c> — exit 0 valid / 3 invalid.</summary>
     public const string ValidateSubcommand = "validate";
 
-    /// <summary>The five commands, in FS-10 §1's order.</summary>
+    /// <summary>
+    /// The five commands, in FS-10 §1's order, each with its positional arguments as data and the
+    /// invocations FS-10 documents for it — §2's five <c>convert</c> examples verbatim, and the
+    /// lines §3 spells for the others. The FS-10 §8 spec is rendered from these rows.
+    /// </summary>
     public static IReadOnlyList<CliCommand> CommandTable { get; } =
     [
         new()
@@ -142,30 +146,135 @@ public static class CliGrammar
             Name = Convert,
             Arguments = "<input> -o <output> [options]",
             Help = "render a workbook to PDF, PDF/A-2b or PNG",
+            PositionalArguments =
+            [
+                new()
+                {
+                    Name = "input",
+                    ValueHint = "path",
+                    Required = true,
+                    Help = $"a .xlsx or .xlsm workbook; '{StreamToken}' reads stdin",
+                },
+            ],
+            Examples =
+            [
+                new()
+                {
+                    Command = "rendlio sheets convert report.xlsx -o report.pdf",
+                    Help = "the defaults: PDF, every sheet with print content, the stderr summary only",
+                },
+                new()
+                {
+                    Command = "rendlio sheets convert book.xlsm -o book.pdf --format pdfa --report report.json",
+                    Help = "PDF/A-2b with a machine-readable compatibility report; the shape for automation",
+                },
+                new()
+                {
+                    Command = "cat in.xlsx | rendlio sheets convert - -o - > out.pdf",
+                    Help = "streams both ways; only document bytes reach stdout, so the pipe is safe",
+                },
+                new()
+                {
+                    Command = "rendlio sheets convert big.xlsx -o pages/ --format png --dpi 200 --png-pattern \"p{page}.png\"",
+                    Help = "one PNG per page at 200 dpi, named by the pattern",
+                },
+                new()
+                {
+                    Command = "docker run ghcr.io/rendlio/sheets sheets convert report.xlsx -o report.pdf",
+                    Help = "the same grammar in the container: the ENTRYPOINT is the bare binary, so the product segment is typed",
+                },
+            ],
         },
         new()
         {
             Name = Diagnose,
             Arguments = "<input> [options]",
             Help = "report what a workbook contains; writes no document",
+            PositionalArguments =
+            [
+                new()
+                {
+                    Name = "input",
+                    ValueHint = "path",
+                    Required = true,
+                    Help = "a .xlsx or .xlsm workbook to inspect",
+                },
+            ],
         },
         new()
         {
             Name = License,
             Arguments = "info | validate <file>",
             Help = "show the licence in force, or check one",
+            PositionalArguments =
+            [
+                new()
+                {
+                    Name = "subcommand",
+                    ValueHint = $"{InfoSubcommand}|{ValidateSubcommand}",
+                    Required = true,
+                    Help = $"'{InfoSubcommand}' shows the licence in force, exit 0 always; "
+                        + $"'{ValidateSubcommand}' checks a file, exit 0 valid or 3 invalid",
+                },
+                new()
+                {
+                    Name = "file",
+                    ValueHint = "path",
+                    Required = false,
+                    Help = $"the licence file '{ValidateSubcommand}' checks; '{InfoSubcommand}' takes none",
+                },
+            ],
+            Examples =
+            [
+                new()
+                {
+                    Command = "rendlio sheets license info",
+                    Help = "the licence in force: source, entity, tier, maintenance date and verdict",
+                },
+            ],
         },
         new()
         {
             Name = Fonts,
             Arguments = "list [options]",
             Help = "show the resolved font table",
+            PositionalArguments =
+            [
+                new()
+                {
+                    Name = "subcommand",
+                    ValueHint = ListSubcommand,
+                    Required = true,
+                    Help = $"'{ListSubcommand}' is the one subcommand",
+                },
+            ],
+            Examples =
+            [
+                new()
+                {
+                    Command = "rendlio sheets fonts list",
+                    Help = "the resolved font table; run it and paste the output into a support request",
+                },
+            ],
         },
         new()
         {
             Name = Version,
             Arguments = string.Empty,
             Help = "print this build's version banner",
+            Examples =
+            [
+                new()
+                {
+                    Command = "rendlio sheets version",
+                    Help = "the banner line, then irVersion and reportSchemaVersion",
+                },
+                new()
+                {
+                    Command = "rendlio --version",
+                    Help = "the same banner line; the one invocation valid without the product segment",
+                },
+            ],
         },
     ];
 
@@ -180,6 +289,7 @@ public static class CliGrammar
             Name = OutputOption,
             ShortName = ShortOutputOption,
             Value = OptionValue.Path,
+            Required = true,
             Help = "where to write; '-' for stdout (single-document formats only)",
         },
         new()
@@ -232,6 +342,7 @@ public static class CliGrammar
             Name = "--culture",
             Value = OptionValue.Text,
             Default = ConvertOptions.DefaultCulture,
+            EnvironmentVariable = CliEnvironment.CultureVariable,
             Help = "BCP-47 tag for format tokens carrying no explicit locale",
         },
         new()
@@ -239,6 +350,7 @@ public static class CliGrammar
             Name = "--fonts-dir",
             Value = OptionValue.Path,
             Repeatable = true,
+            EnvironmentVariable = CliEnvironment.FontsDirVariable,
             Help = "prepend a user font directory; repeatable",
         },
         new()
@@ -254,6 +366,7 @@ public static class CliGrammar
             Value = OptionValue.Choice,
             Choices = ["off", SandboxPolicy.StrictV1],
             Default = "off",
+            EnvironmentVariable = CliEnvironment.RecalculateVariable,
             Help = "recalculation mode",
         },
         new()
@@ -273,12 +386,19 @@ public static class CliGrammar
             Name = ResourceLimits.TimeoutFlag,
             Value = OptionValue.Number,
             Default = ResourceLimits.Defaults.Timeout.TotalSeconds.ToString(Invariant),
+            EnvironmentVariable = ResourceLimitRegistry.For(LimitKind.Timeout).EnvironmentVariable,
             Help = "wall-clock budget in seconds",
         },
         new()
         {
+            // No declared default, on purpose: FS-10 §2's cell prints 1024 MB and FS-12 §5, the
+            // single source of truth for every limit, gives the row `unset (no cap)`, which is what
+            // the engine applies (ResourceLimits.Defaults.MaxMemoryBytes is null). FS-10 OPEN-3
+            // carries the dispute; until it is settled the spec says what a run does, not what the
+            // outlier cell prints.
             Name = ResourceLimits.MaxMemoryFlag,
             Value = OptionValue.Number,
+            EnvironmentVariable = ResourceLimitRegistry.For(LimitKind.Memory).EnvironmentVariable,
             Help = "memory soft cap in MB; no cap by default",
         },
         new()
@@ -300,6 +420,7 @@ public static class CliGrammar
             // that reads it.
             Name = LicenseProbe.CommandLineOption,
             Value = OptionValue.Text,
+            EnvironmentVariable = LicenseProbe.EnvironmentVariable,
             Help = $"licence file path, or '{LicenseGate.CommunityToken}'",
         },
         new()

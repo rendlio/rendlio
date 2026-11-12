@@ -41,7 +41,12 @@ Never resolve an OPEN item by reading a competitor's source or docs (clean-room 
 - Every committed workbook under `spec/` has exactly one `spec/excel-verdicts.json` row and its recorded SHA-256 matches the bytes (`tools/fixture-verdicts check`, run by `dotnet test`).
 - Warning-code uniqueness and range ownership (FS-00 §8).
 - Canonical IR serializer is the only serializer in tests.
-- `cli-spec.json` snapshot (FS-10 §8).
+- `cli-spec.json` snapshot (FS-10 §8) — `tests/Rendlio.Cli.Tests/CliSpecSnapshotTests.cs`
+  (`Category=SpecSnapshot`, the category `build.yml`'s "CLI spec snapshot check" step re-runs
+  under its own name) holds `spec/fixtures/PARSE/cli-spec-snapshot/cli-spec.json` byte for byte
+  against the grammar's rendering and against the file `tools/cli-spec` wrote beside the binary.
+  A drift failure quotes FS-10 §9; regenerating the snapshot is a deliberate act, and
+  `tools/cli-spec/README.md` says how.
 - Public API baseline (M4+), SBOM, licence-allowlist scan on every dependency change.
 - Nightly corpus non-regression: any file dropping a RUBRIC band blocks release.
 - **The test run itself covered the suite** — `tools/test-gate check`, run by `build.yml`

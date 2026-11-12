@@ -643,9 +643,10 @@ public class FamilyContractSpineTests
     {
         // FS-10 §8's spec is the seventh family-shared surface: the site generates every CLI page
         // and example from `family.commandPrefix`, and the site lives in another repository, so
-        // this JSON is a cross-repo contract whose only copy here is a fenced block in a document.
-        // Nothing reads it — `cli-spec.json` itself is not emitted until M2 — which leaves the
-        // whole grammar resting on prose for the length of a milestone.
+        // this JSON is a cross-repo contract whose normative copy here is a fenced block in a
+        // document. The build now emits the file (`CliSpec`, `tools/cli-spec`) and
+        // `CliSpecSnapshotTests` holds the emitted block against this one; what this test keeps is
+        // the document's side — the block the generator is measured against has to keep saying it.
         string[] section = Section(ReadDoc(Fs10), 8);
         string[] fenced = [.. FencedBlocks(section, "json")];
 

@@ -21,6 +21,12 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Rendlio.Cli\Rendlio.Cli.csproj" />
+    <!-- tools/cli-spec writes the FS-10 §8 cli-spec.json beside Rendlio.Cli's binary after its own
+         build, and CliSpecSnapshotTests holds that file against the committed snapshot. Referenced
+         so that every build of this project — including the project-level `dotnet test` CI drives
+         the snapshot check with — has emitted the artifact it is about to read, and so the tests
+         can drive the tool's `write` and `check` in-process. -->
+    <ProjectReference Include="..\..\tools\cli-spec\cli-spec.csproj" />
   </ItemGroup>
 
 </Project>

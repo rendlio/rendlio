@@ -18,10 +18,10 @@ namespace Rendlio.Tools.GenFeatures;
 /// the file they carry where a workbook fixture carries `input.xlsx` — `gen.json` and
 /// `input.ir.json` respectively. Both are keyed on that file rather than on a directory because any
 /// area may need one — see RegistryValidator's REG004 check and FEATURE-REGISTRY-TOOLING.md §6.5.</para>
-/// <para>The fifth is keyed on both: a *licence vector* (FS-15 §15) carries `input.license` and is
-/// admitted only under `LIC/`, because a licence is that area's subject and nowhere else's. `LIC/`
-/// is not a reserved directory like `IR/` — FS-15 §15 puts watermark workbook fixtures there too —
-/// so the slot is an alternative within the area rather than an exemption from it.</para>
+/// <para>The fifth is keyed on one exact directory: the *CLI spec snapshot* (FS-10 §8) at
+/// <c>PARSE/cli-spec-snapshot/</c> carries `cli-spec.json`, the artifact the build emits beside the
+/// binary, and like an `IR/` fixture its slot holds a golden rather than an input. See
+/// RegistryValidator.CliSpecSnapshotFixture.</para>
 /// </remarks>
 internal static partial class RegistryAreas
 {

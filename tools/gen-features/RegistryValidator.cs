@@ -14,13 +14,23 @@ internal sealed class RegistryValidator
 
     private const string FixturesRoot = "spec/fixtures";
 
-    // Five fixture kinds, one required-file rule each (§6.5). A workbook fixture's input is
+    // Six fixture kinds, one required-file rule each (§6.5). A workbook fixture's input is
     // input.xlsx; an IR fixture's input IS its IR (FS-08 §Fixtures, resolving FS-08 OPEN-3), so
     // expected.ir.json takes that slot; a generated fixture's input is the gen.json that
     // reproduces it (FS-12 §Fixtures); an emitter fixture's input is a hand-authored display list
     // it plays back, so input.ir.json takes that slot (FS-07 §1, §10); the CLI spec snapshot's slot
-    // the licence text itself (FS-15 §15). README.md is required of all five.
+    // holds the cli-spec.json the build emits (FS-10 §8), a golden like an IR fixture's. README.md
+    // build emits (FS-10 §8), a golden like an IR fixture's. README.md is required of all six.
     private const string ReadmeFile = "README.md";
+
+    /// <summary>
+    /// The one CLI-spec snapshot fixture — FS-10's Fixtures table row <c>CLI/spec-snapshot</c>,
+    /// under the <c>CLI/&lt;name&gt;</c> → <c>PARSE/cli-&lt;name&gt;</c> mapping that table records.
+    /// </summary>
+    internal const string CliSpecSnapshotFixture = "PARSE/cli-spec-snapshot";
+
+    /// <summary>The golden that fixture's slot holds: FS-10 §8's artifact, by its own name.</summary>
+    internal const string CliSpecFile = "cli-spec.json";
 
     private const string WorkbookInputFile = "input.xlsx";
 
@@ -293,6 +303,24 @@ internal sealed class RegistryValidator
             if (!File.Exists(Path.Combine(absolutePath, IrInputFile)))
             {
                 AddIncompleteFixture(fixture, IrInputFile);
+            }
+
+            return;
+        }
+
+        // The CLI spec snapshot (FS-10 §8) is one directory, and its slot holds a golden the way
+        // an IR/ fixture's does: the cli-spec.json the build emits beside the binary, held
+        // byte-for-byte by tests/Rendlio.Cli.Tests. There is no workbook because the fixture's
+        // input is the grammar the binary was built from, and no file could stand in for that.
+        // Keyed on the exact directory rather than on the file or the area: FS-10 §8 defines one
+        // artifact and FS-10's Fixtures table names its one directory, and admitting the file
+        // anywhere under PARSE/ would let a workbook fixture that lost its input.xlsx be
+        // "completed" with a stray copy — a blanket exemption.
+        if (string.Equals(fixture, CliSpecSnapshotFixture, StringComparison.Ordinal))
+        {
+            if (!File.Exists(Path.Combine(absolutePath, CliSpecFile)))
+            {
+                AddIncompleteFixture(fixture, CliSpecFile);
             }
 
             return;
