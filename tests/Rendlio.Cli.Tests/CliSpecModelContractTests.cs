@@ -454,6 +454,93 @@ public sealed class CliSpecModelContractTests
         variables.ShouldBe([.. CliEnvironment.Names]);
     }
 
+    [Fact]
+    public void Every_rendered_field_is_the_grammar_rows_own_value()
+    {
+        // The snapshot pins the bytes; this pins the mapping. A renderer that wrote one row's field
+        // from another's — a default where the value hint goes, a summary taken from the wrong
+        // command — would move the snapshot once, be regenerated with the mistake in it, and stay
+        // green from then on. So every field is read back out of the document and compared with the
+        // grammar row it was rendered from, in the grammar's own order.
+        const string version = "3.2.1";
+        using var spec = JsonDocument.Parse(CliSpec.Render(version));
+        JsonElement root = spec.RootElement;
+
+        root.GetProperty("schemaVersion").GetInt32().ShouldBe(CliSpec.SchemaVersion);
+        root.GetProperty("binary").GetString().ShouldBe(CliGrammar.Binary);
+        root.GetProperty("family").GetProperty("product").GetString().ShouldBe(CliGrammar.ProductSegment);
+        root.GetProperty("family").GetProperty("commandPrefix").GetString().ShouldBe($"{CliGrammar.Binary} {CliGrammar.ProductSegment}");
+        root.GetProperty("version").GetString().ShouldBe(version);
+
+        JsonElement[] variables = [.. root.GetProperty("environmentVariables").EnumerateArray()];
+        variables.Length.ShouldBe(CliEnvironment.Names.Count);
+        for (int index = 0; index < variables.Length; index++)
+        {
+            string name = CliEnvironment.Names[index];
+            variables[index].GetProperty("name").GetString().ShouldBe(name);
+            variables[index].GetProperty("description").GetString().ShouldBe(CliEnvironment.Describe(name), name);
+        }
+
+        int[] codes = [.. root.GetProperty("exitCodes").EnumerateArray().Select(static exit => exit.GetProperty("code").GetInt32())];
+        codes.ShouldBe(
+            [.. Enum.GetValues<ReportStatus>().Select(static status => status.ToExitCode()).Order()],
+            "one row per FS-09 §4 status, ascending by code, and the code is the ladder's.");
+
+        JsonElement[] commands = [.. root.GetProperty("commands").EnumerateArray()];
+        commands.Length.ShouldBe(CliGrammar.CommandTable.Count);
+        for (int index = 0; index < commands.Length; index++)
+        {
+            CliCommand command = CliGrammar.CommandTable[index];
+            JsonElement rendered = commands[index];
+
+            rendered.GetProperty("name").GetString().ShouldBe(command.Name);
+            rendered.GetProperty("summary").GetString().ShouldBe(command.Help, command.Name);
+
+            JsonElement[] arguments = [.. rendered.GetProperty("arguments").EnumerateArray()];
+            arguments.Length.ShouldBe(command.PositionalArguments.Count, command.Name);
+            for (int at = 0; at < arguments.Length; at++)
+            {
+                CliArgument argument = command.PositionalArguments[at];
+                string row = $"{command.Name} <{argument.Name}>";
+                arguments[at].GetProperty("name").GetString().ShouldBe(argument.Name, row);
+                arguments[at].GetProperty("valueHint").GetString().ShouldBe(argument.ValueHint, row);
+                arguments[at].GetProperty("required").GetBoolean().ShouldBe(argument.Required, row);
+                arguments[at].GetProperty("description").GetString().ShouldBe(argument.Help, row);
+            }
+
+            IReadOnlyList<CliOption> table = CliGrammar.OptionTableFor(command.Name);
+            JsonElement[] options = [.. rendered.GetProperty("options").EnumerateArray()];
+            options.Length.ShouldBe(table.Count, command.Name);
+            for (int at = 0; at < options.Length; at++)
+            {
+                CliOption option = table[at];
+                string row = $"{command.Name} {option.Name}";
+                options[at].GetProperty("long").GetString().ShouldBe(option.Name, row);
+                options[at].GetProperty("short").GetString().ShouldBe(option.ShortName, row);
+                options[at].GetProperty("valueHint").GetString().ShouldBe(option.ValueHint, row);
+                options[at].GetProperty("envVar").GetString().ShouldBe(option.EnvironmentVariable, row);
+                options[at].GetProperty("default").GetString().ShouldBe(option.Default, row);
+                options[at].GetProperty("required").GetBoolean().ShouldBe(option.Required, row);
+                options[at].GetProperty("repeatable").GetBoolean().ShouldBe(option.Repeatable, row);
+                options[at].GetProperty("milestone").GetString().ShouldBe(option.Milestone, row);
+                options[at].GetProperty("description").GetString().ShouldBe(option.Help, row);
+            }
+
+            JsonElement[] examples = [.. rendered.GetProperty("examples").EnumerateArray()];
+            examples.Length.ShouldBe(command.Examples.Count, command.Name);
+            for (int at = 0; at < examples.Length; at++)
+            {
+                CliExample example = command.Examples[at];
+                examples[at].GetProperty("command").GetString().ShouldBe(example.Command, command.Name);
+                examples[at].GetProperty("description").GetString().ShouldBe(example.Help, example.Command);
+            }
+        }
+
+        // Self-check: the loops above compared something — twenty-plus option rows across the five
+        // commands, or this is not the grammar's rendering.
+        commands.Sum(static command => command.GetProperty("options").GetArrayLength()).ShouldBeGreaterThan(20);
+    }
+
     // ---- helpers -----------------------------------------------------------------------------
 
     private static string[] Keys(JsonElement element) => [.. element.EnumerateObject().Select(static property => property.Name)];

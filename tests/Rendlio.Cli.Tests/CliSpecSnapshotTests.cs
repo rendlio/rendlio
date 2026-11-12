@@ -1,7 +1,10 @@
+using System.Globalization;
 using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Rendlio.Report;
+using SpecDiff = Rendlio.Tools.CliSpecEmitter.SpecDiff;
 
 namespace Rendlio.Cli.Tests;
 
@@ -59,6 +62,9 @@ public sealed class CliSpecSnapshotTests
 
     /// <summary>A run of whitespace, for reading a wrapped quotation as one line.</summary>
     private static readonly Regex Whitespace = new(@"\s+", RegexOptions.None);
+
+    /// <summary>The <c>--filter "Name=Value"</c> of a <c>dotnet test</c> line in a workflow step.</summary>
+    private static readonly Regex FilterExpression = new(@"--filter\s+""([A-Za-z]+)=([A-Za-z]+)""", RegexOptions.None);
 
     /// <summary>
     /// One surface change per FS-10 §9 clause, applied to the rendering as a text edit so the gate
@@ -419,6 +425,93 @@ public sealed class CliSpecSnapshotTests
         help.Stdout.ShouldContain("cli-spec check <path>", Case.Sensitive);
     }
 
+    [Fact]
+    public void Check_holds_the_surface_and_not_the_number()
+    {
+        // release.yml runs the suite with -p:Version set to the tag, so `check` compares a file with
+        // the rendering for the FILE's own version: the surface is what is held, the number is the
+        // file's. Both READMEs say so; this is the row that makes it a measured contract rather than
+        // a described one, and the two rows above cannot — their files all carry this build's version.
+        const string other = "7.7.7-rc.1";
+        RendlioBuild.Version.ShouldNotBe(other, "the cell is about a version that is not this build's.");
+
+        using var scratch = new Scratch();
+        string current = scratch.File("other-version.json");
+        File.WriteAllBytes(current, CliSpec.Utf8Bytes(other));
+
+        ToolRun match = Tool("check", current);
+        match.ExitCode.ShouldBe(0, match.Stderr);
+        match.Stdout.ShouldContain($"(version {other})", Case.Sensitive, "check names the version it rendered for, which is the file's.");
+        match.Stderr.ShouldBeEmpty();
+
+        // The same file with one help line reworded: the number is still the file's, the surface is
+        // no longer this build's, and the surface is what reddens.
+        const string before = "\"description\": \"write the canonical layout IR here; diagnostic\"";
+        const string after = "\"description\": \"write the canonical layout IR here; for diagnosis\"";
+        string rendering = CliSpec.Render(other);
+        Occurrences(rendering, before).ShouldBe(1, "the edit has to land on one row.");
+
+        string drifted = scratch.File("other-version-drifted.json");
+        File.WriteAllBytes(drifted, Utf8NoBom.GetBytes(rendering.Replace(before, after, StringComparison.Ordinal)));
+
+        ToolRun drift = Tool("check", drifted);
+        drift.ExitCode.ShouldBe(1, drift.Stdout);
+        drift.Stderr.ShouldContain(CliSpec.StabilityPromise, Case.Sensitive);
+        drift.Stderr.ShouldContain("first difference at line", Case.Sensitive);
+        drift.Stderr.ShouldContain(after, Case.Sensitive);
+        drift.Stderr.ShouldContain(before, Case.Sensitive);
+        drift.Stderr.ShouldNotContain(other, Case.Sensitive, "the version line is not what differs, so the report does not quote it.");
+    }
+
+    [Fact]
+    public void The_drift_report_names_a_bom_or_crlf_before_any_line_and_reads_the_version_past_a_bom()
+    {
+        // SpecDiff is what `check` and The_committed_snapshot_is_the_grammar_rendered_for_its_own_version
+        // both put in front of the developer who reddened the gate. A BOM and CRLF read identically
+        // line by line, so a line comparison would quote two lines that print the same; each is named
+        // by its byte instead, and the version is read past a BOM so that the verdict is drift (exit
+        // 1) rather than "not a spec" (exit 2).
+        byte[] generated = CliSpec.Utf8Bytes();
+        string text = CliSpec.Render();
+
+        byte[] bom = [0xEF, 0xBB, 0xBF, .. generated];
+        SpecDiff.StartsWithBom(bom).ShouldBeTrue();
+        SpecDiff.StartsWithBom(generated).ShouldBeFalse();
+        SpecDiff.VersionOf(bom).ShouldBe(
+            RendlioBuild.Version,
+            "the version is read past a BOM, so a file that differs by three bytes is drift and not unreadable.");
+        SpecDiff.Describe(bom, generated).ShouldBe("the file starts with a UTF-8 byte-order mark; the generated spec carries none");
+
+        byte[] crlf = Utf8NoBom.GetBytes(text.Replace("\n", "\r\n", StringComparison.Ordinal));
+        SpecDiff.Describe(crlf, generated).ShouldBe("the file has CRLF line endings; the generated spec is LF on every host");
+
+        // And through the tool, so the sentence is what reaches stderr.
+        using var scratch = new Scratch();
+        string path = scratch.File("bom.json");
+        File.WriteAllBytes(path, bom);
+        ToolRun run = Tool("check", path);
+        run.ExitCode.ShouldBe(1, run.Stdout);
+        run.Stderr.ShouldContain("byte-order mark", Case.Sensitive);
+
+        // One line changed: the 1-based line number and both sides, the file's first.
+        string[] lines = text.Split('\n');
+        int index = Array.FindIndex(lines, static line => line.Contains("\"long\": \"--dpi\"", StringComparison.Ordinal));
+        index.ShouldBeGreaterThan(0);
+        string[] changed = [.. lines];
+        changed[index] = changed[index].Replace("--dpi", "--resolution", StringComparison.Ordinal);
+
+        string described = SpecDiff.Describe(Utf8NoBom.GetBytes(string.Join('\n', changed)), generated);
+        described.ShouldStartWith($"first difference at line {(index + 1).ToString(CultureInfo.InvariantCulture)}:");
+        described.ShouldContain($"file:      {changed[index]}", Case.Sensitive);
+        described.ShouldContain($"generated: {lines[index]}", Case.Sensitive);
+
+        // A file that lost its final newline reads line for line as the rendering and is one line
+        // short of it; the report says so in counts rather than quoting a blank first difference.
+        SpecDiff.Describe(Utf8NoBom.GetBytes(text.TrimEnd('\n')), generated).ShouldBe(
+            $"the file has {(lines.Length - 1).ToString(CultureInfo.InvariantCulture)} lines where the generated spec has "
+            + $"{lines.Length.ToString(CultureInfo.InvariantCulture)}; the shorter is a prefix of the longer");
+    }
+
     // ---- the promise -------------------------------------------------------------------------
 
     [Fact]
@@ -490,6 +583,38 @@ public sealed class CliSpecSnapshotTests
         missing.ShouldBeEmpty(
             $"spec/fixtures/{Fixture}/README.md §Assertions names {missing.Length} method(s) this "
             + $"assembly does not declare: {string.Join(", ", missing)}.");
+    }
+
+    // ---- the CI step -------------------------------------------------------------------------
+
+    [Fact]
+    public void The_ci_steps_filter_selects_this_class_by_the_trait_it_carries()
+    {
+        // build.yml's "CLI spec snapshot check" is a filtered re-run of this project, and `dotnet
+        // test` given a filter that matches nothing prints "No test matches" and exits 0 — so the
+        // step is vacuous the moment its filter and this class's trait disagree, and green while it
+        // is. The filter is read from the workflow and the trait from the class, so neither can be
+        // renamed without the other noticing.
+        string[] step = WorkflowStep("CLI spec snapshot check");
+        string run = Whitespace.Replace(string.Join(' ', step), " ");
+
+        run.ShouldContain("dotnet test tests/Rendlio.Cli.Tests", Case.Sensitive, "the step runs this project.");
+
+        Match filter = FilterExpression.Match(run);
+        filter.Success.ShouldBeTrue($"the step carries no --filter \"Name=Value\": {run}");
+
+        (string Name, string Value)[] traits =
+        [
+            .. typeof(CliSpecSnapshotTests).GetCustomAttributesData()
+                .Where(static attribute => attribute.AttributeType == typeof(TraitAttribute))
+                .Select(static attribute => (
+                    (string)attribute.ConstructorArguments[0].Value!,
+                    (string)attribute.ConstructorArguments[1].Value!)),
+        ];
+
+        traits.ShouldContain(
+            (filter.Groups[1].Value, filter.Groups[2].Value),
+            $"build.yml filters on {filter.Value} and this class carries no such trait, so the step would select nothing and exit 0.");
     }
 
     // ---- helpers -----------------------------------------------------------------------------
@@ -618,6 +743,20 @@ public sealed class CliSpecSnapshotTests
         Assert.True(start >= 0, $"No '{heading}' heading.");
         int end = Array.FindIndex(lines, start + 1, static line => line.StartsWith("## ", StringComparison.Ordinal));
         return string.Join('\n', lines[(start + 1)..(end < 0 ? lines.Length : end)]);
+    }
+
+    /// <summary>
+    /// One named step of <c>.github/workflows/build.yml</c>, from its <c>- name:</c> line to the
+    /// next step's, comment lines dropped.
+    /// </summary>
+    private static string[] WorkflowStep(string name)
+    {
+        string[] lines = Read(".github/workflows/build.yml").Split('\n');
+        int start = Array.FindIndex(lines, line => string.Equals(line.TrimStart(), $"- name: {name}", StringComparison.Ordinal));
+        Assert.True(start >= 0, $"build.yml has no step named '{name}'.");
+        int end = Array.FindIndex(lines, start + 1, static line => line.TrimStart().StartsWith("- name:", StringComparison.Ordinal));
+
+        return [.. lines[start..(end < 0 ? lines.Length : end)].Where(static line => !line.TrimStart().StartsWith('#'))];
     }
 
     /// <summary>A throwaway directory of this test's own, removed on dispose.</summary>

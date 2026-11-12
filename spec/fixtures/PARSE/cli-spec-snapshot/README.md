@@ -126,6 +126,19 @@ The tool:
 
 - `Write_puts_this_builds_rendering_at_the_path_and_is_idempotent`
 - `Check_reports_an_unreadable_file_as_exit_2_and_a_bad_command_line_as_exit_3`
+- `Check_holds_the_surface_and_not_the_number` — a file whose `version` is not this build's still
+  matches, and still drifts when one help line moves: the number is the file's, the surface is the
+  grammar's, which is what lets a tag-stamped release build run this gate.
+- `The_drift_report_names_a_bom_or_crlf_before_any_line_and_reads_the_version_past_a_bom` — the
+  sentence each byte-level difference earns, the 1-based line and both sides for a changed line,
+  and the line counts for a file that lost its final newline.
+
+The CI step:
+
+- `The_ci_steps_filter_selects_this_class_by_the_trait_it_carries` — `build.yml`'s
+  `--filter "Category=SpecSnapshot"` and this class's trait are read from their own files and
+  compared, because a `dotnet test` filter that matches nothing exits 0 and the step would go
+  vacuous without a word.
 
 The promise:
 
@@ -152,6 +165,9 @@ the file:
 - `The_rendering_is_a_pure_function_of_the_grammar_and_the_version` — twice, under a hostile culture,
   and with the version substituted.
 - `Every_option_row_carries_the_nine_fields_of_the_schema_and_no_key_is_ever_omitted`
+- `Every_rendered_field_is_the_grammar_rows_own_value` — every field of every rendered row read back
+  and compared with the grammar row it came from, in the grammar's order; the snapshot pins the
+  bytes, this pins the mapping.
 
 The document's own side — that FS-10 §8's fenced block keeps saying what this file is measured
 against — is `The_cli_spec_family_block_carries_the_product_segment_without_moving_the_binary` in
