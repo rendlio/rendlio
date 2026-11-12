@@ -93,7 +93,7 @@ because the two classes run in parallel with the rest. That is the case for keep
 ordinary lane — a fixture in a lane of its own is a fixture that stops being run.
 
 Those two runs were **245** tests and **211**, and that pair is the measurement's own rather than a
-description of the assembly: it runs **289** here, because changes already on `main` added tests to
+description of the assembly: it runs **290** here, because changes already on `main` added tests to
 it without touching this row. Read the ranges as what the emission cost on the tree they were taken
 on — the figure to re-take is the difference, never the totals.
 
@@ -140,7 +140,10 @@ dotnet test tests/Rendlio.Render.Pdf.Tests -f net10.0 \
 threshold one byte either side, the single entry, the `rendered` occurrence and its location, the
 `{sizeMB}` form and its two properties (never understates, never reads as within budget), the
 hostile-culture rendering, and the verdict compared against `ReportStatusLadder` rather than against
-a literal exit code.
+a literal exit code. The verdict is taken in both report modes: diagnose, where the `rendered`
+occurrence is visible, and convert — the mode `rendlio sheets convert` writes — where FS-09 §3
+filters that occurrence and the warning, the status and the exit code are the whole of what the
+user sees.
 
 `tests/Rendlio.Render.Pdf.Tests/SizeBudgetGeneratorTests.cs` carries what the two files above rest
 on but do not state, at a legible scale because none of it changes with the op count:

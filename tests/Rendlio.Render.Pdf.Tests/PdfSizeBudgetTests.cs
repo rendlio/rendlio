@@ -20,8 +20,8 @@ namespace Rendlio.Render.Pdf.Tests;
 /// <b>One buffer, sliced.</b> Every length below is a span over the single
 /// <see cref="SizeBudgetBuffer"/> xUnit builds for this class, because
 /// <see cref="PdfSizeBudget.Record"/> takes a <see cref="ReadOnlySpan{T}"/> and reads nothing out
-/// of it but the length. Written as a <c>new byte[…]</c> apiece, the nine measurements below — eight
-/// tests, one of which makes two — would be some 470 MB of zero-filled large-object allocation per
+/// of it but the length. Written as a <c>new byte[…]</c> apiece, the ten measurements below — nine
+/// tests, one of which makes two — would be some 520 MB of zero-filled large-object allocation per
 /// framework, and this assembly multi-targets two. As slices they are one 51 MB buffer, dropped when
 /// the class finishes.
 /// </para>
@@ -239,6 +239,42 @@ public sealed class PdfSizeBudgetTests : IClassFixture<SizeBudgetBuffer>
     }
 
     [Fact]
+    public void In_convert_mode_the_warning_and_the_verdict_survive_and_the_occurrence_is_filtered()
+    {
+        // Every other test in this class seals in diagnose mode, because that is the mode that shows
+        // the `rendered` occurrence. The user's report is the other one: `rendlio sheets convert`
+        // writes a convert-mode report, and FS-09 §3 records `rendered` entries in diagnose mode only
+        // — convert lists deviations, and §12 says outright that the budget is not one. So in the
+        // mode the user gets, the whole of what §12 produces is the warning with the size, the
+        // status and the exit code. The entry is filtered, and the verdict must not move with it:
+        // ReportBuilder resolves the ladder from what was recorded, not from what it displays.
+        var builder = new ReportBuilder(PdfWarnings.Messages);
+        PdfSizeBudget.Record(Bytes(PdfSizeBudget.BudgetBytes + 1), builder);
+        CompatibilityReport report = Seal(builder, ReportMode.Convert);
+
+        Assert.Equal(ReportMode.Convert, report.Mode);
+
+        ReportWarning warning = Assert.Single(report.Warnings);
+        Assert.Equal(PdfWarnings.OutputSizeBudgetExceeded, warning.Code);
+        Assert.Equal(
+            PdfWarnings.Messages.Format(PdfWarnings.OutputSizeBudgetExceeded, ["50.1"]),
+            warning.Message);
+
+        // Empty, not "one rendered entry": an occurrence that survived the convert filter would be
+        // one recorded under a deviation status, which is the opposite of what §12 says the budget is.
+        Assert.Empty(report.Features);
+
+        ReportStatus expected = ReportStatusLadder.Resolve(
+            TerminalCondition.None,
+            hasUnsupported: false,
+            hasApproximated: false,
+            hasWarnings: true);
+
+        Assert.Equal(expected, report.Result.Status);
+        Assert.Equal(expected.ToExitCode(), report.Result.ExitCode);
+    }
+
+    [Fact]
     public void A_missing_report_is_refused_rather_than_silently_skipped()
     {
         byte[] pdf = [];
@@ -393,20 +429,23 @@ public sealed class PdfSizeBudgetTests : IClassFixture<SizeBudgetBuffer>
     }
 
     /// <summary>
-    /// Seals a report in diagnose mode. Diagnose because FS-09 §3's convert filter drops
-    /// <c>rendered</c> entries and the size-budget occurrence is one, so a convert-mode report would
-    /// show the warning and hide the entry beside it.
+    /// Seals a report — in diagnose mode unless told otherwise. Diagnose because FS-09 §3's convert
+    /// filter drops <c>rendered</c> entries and the size-budget occurrence is one, so a convert-mode
+    /// report shows the warning and hides the entry beside it; the one test that seals in convert
+    /// mode is there to state exactly that.
     /// </summary>
     /// <param name="builder">The accumulator.</param>
+    /// <param name="mode">The mode to seal in.</param>
     /// <returns>The report.</returns>
-    private static CompatibilityReport Seal(ReportBuilder builder) => builder.Build(new ReportEnvelope(
-        new EngineInfo("0.0.0", "1970-01-01"),
-        new InputInfo(EmptySha256, 0, "input.xlsx"),
-        new JsonObject(),
-        ReportMode.Diagnose,
-        PageCount: 1,
-        FormulaReport.None,
-        Timings.Zero));
+    private static CompatibilityReport Seal(ReportBuilder builder, ReportMode mode = ReportMode.Diagnose) =>
+        builder.Build(new ReportEnvelope(
+            new EngineInfo("0.0.0", "1970-01-01"),
+            new InputInfo(EmptySha256, 0, "input.xlsx"),
+            new JsonObject(),
+            mode,
+            PageCount: 1,
+            FormulaReport.None,
+            Timings.Zero));
 
     /// <summary>One section of FS-07, from its heading to the next one.</summary>
     /// <param name="heading">The exact heading line.</param>
@@ -428,8 +467,8 @@ public sealed class PdfSizeBudgetTests : IClassFixture<SizeBudgetBuffer>
 /// <remarks>
 /// A class fixture for <see cref="EmittedSizeBudgetDocument"/>'s reason: xUnit builds one per test
 /// class and drops it when the class finishes, so the 51 MB leaves the heap there rather than at the
-/// end of the assembly's run — which a <c>static readonly</c> field would not do. Eight tests
-/// measure a length at or past a 50 MB budget, nine measurements between them, and every one is a
+/// end of the assembly's run — which a <c>static readonly</c> field would not do. Nine tests
+/// measure a length at or past a 50 MB budget, ten measurements between them, and every one is a
 /// slice of this: the boundary and the byte above it, and the buffer's full length as a second,
 /// distinct size.
 /// </remarks>
