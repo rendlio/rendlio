@@ -25,7 +25,12 @@ dependency edge whose premise was that a pinned rig existed by then, and refused
 reason, with no driver written because a read-out path that has never been executed cannot be
 claimed to work. Record:
 [`docs/internal/oracle-probes/FS-02-open-1-2-3-5-6-7-8-9.md`](../../docs/internal/oracle-probes/FS-02-open-1-2-3-5-6-7-8-9.md).
-Those two are the records here that measure nothing, and their §2s are worth reading before
+FS-02 **§18**'s fifty-row battery pass was dispatched the same day behind the same edge and refused
+for the same reason; its record adds a second blocker that commissioning does not lift — the export
+runner writes a provenance sidecar only for a corpus entry, and §18's rows live in fixture
+workbooks. Record:
+[`docs/internal/oracle-probes/FS-02-S18-battery.md`](../../docs/internal/oracle-probes/FS-02-S18-battery.md).
+Those three are the records here that measure nothing, and their §2s are worth reading before
 anything is queued behind the rig again.
 FS-01 **OPEN-4** and **OPEN-10** (the built-in `numFmtId` space, and negative serials in both date
 systems, measured 2026-10-27) — record:

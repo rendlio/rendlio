@@ -135,8 +135,8 @@ public sealed class Fs02QueuedOpenRowsTests
     private const string RefusalTitle = "**not run**";
 
     /// <summary>
-    /// RE-369's refusal of §18's battery pass, which this record was written beside and describes as
-    /// unmerged — a sentence with a shelf life the tree decides.
+    /// RE-369's refusal of §18's battery pass, which this record was written beside and, until that
+    /// front merged, described as unmerged — a sentence with a shelf life the tree decides.
     /// </summary>
     private const string Sibling = "FS-02-S18-battery.md";
 
