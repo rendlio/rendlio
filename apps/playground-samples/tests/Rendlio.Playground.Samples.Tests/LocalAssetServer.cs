@@ -459,12 +459,16 @@ internal sealed class LocalAssetServer : IDisposable
     /// authority it is handed, so the request still arrives here, where <c>RespondAsync</c> takes
     /// that whole URI as the path, finds nothing of the kind under its root, and answers 404: "the
     /// asset tree is incomplete", about a tree that is complete, on a box whose only fault is a
-    /// proxy setting. Measured in RE-894's review with <c>HTTP_PROXY</c> set for the process: both
-    /// cold-cache rows red on <c>NotFound</c> without this flag, green with it. That is the shape
-    /// this chain of items exists to stop producing - a fact about the machine reported as this
-    /// lane's correctness - so <c>LocalAssetServerGuardTests</c> pins the flag by name and pins its
-    /// consequence: a proxy set on this handler changes neither where a fetch goes nor what it asks
-    /// for.</para>
+    /// proxy setting. Measured in RE-894's review with <c>HTTP_PROXY</c> set for the process and
+    /// this flag absent: the cold-cache row that fetches every asset the gallery names and the
+    /// transport guard row red on <c>NotFound</c>, while the other cold-cache row, which expects a
+    /// 404, stayed green for the wrong reason; the whole assembly run the same way had exactly
+    /// those two, the proxy row and the two "costs only itself" rows red, every one at a fetch's
+    /// status - OK expected, <c>NotFound</c> returned. With the flag, every row green under the
+    /// same variable. That is the shape this chain of items exists to stop producing - a fact about
+    /// the machine reported as this lane's correctness - so <c>LocalAssetServerGuardTests</c> pins
+    /// the flag by name and pins its consequence: a proxy set on this handler changes neither where
+    /// a fetch goes nor what it asks for.</para>
     /// </remarks>
     /// <returns>The handler, to be disposed by the caller.</returns>
     internal SocketsHttpHandler NewColdHandler()

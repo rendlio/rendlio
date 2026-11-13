@@ -159,9 +159,12 @@ public sealed class LocalAssetServerGuardTests
         // this socket whatever authority it is handed, so the request DOES arrive, as
         // "GET http://samples.invalid/a.json HTTP/1.1", and the server finds nothing of the kind
         // under its root. RE-894's review measured exactly that with HTTP_PROXY set for the whole
-        // process — both cold-cache rows red on the same status — and a 404 here says "the asset
-        // tree is incomplete" about a tree that is complete, which is the environment reported as
-        // this lane's correctness one more time.
+        // process — the cold-cache row that fetches every asset the gallery names and the transport
+        // guard row red on NotFound, this row and the two "costs only itself" rows red beside them
+        // once the whole assembly was run that way, and the other cold-cache row, which expects a
+        // 404, green for the wrong reason — and a 404 here says "the asset tree is incomplete"
+        // about a tree that is complete, which is the environment reported as this lane's
+        // correctness one more time.
         using var scratch = ScratchDirectory.For("guard-proxy");
         await File.WriteAllTextAsync(Path.Combine(scratch.Path, "a.json"), "{}");
 
