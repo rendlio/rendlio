@@ -50,7 +50,8 @@ public interface IFontFaceSource
     /// FS-06 §11's and belongs to the PDF path, which is handed the subset through
     /// <c>IPdfEmitter.EmbedFont</c> instead. The raster path draws from the whole face, and FS-06
     /// §11.2's dropped hinting programs are exactly why that still produces the PDF's geometry:
-    /// FS-07 §11 turns hinting off, so no instruction in either byte stream moves an outline.
+    /// FS-07 §11 draws each glyph as its unhinted outline, so no instruction in either byte
+    /// stream moves one.
     /// </returns>
     /// <exception cref="ArgumentOutOfRangeException">
     /// No face carries that id. That is a wiring fault rather than bad input — the ids come out of

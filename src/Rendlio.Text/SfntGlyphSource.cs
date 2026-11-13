@@ -203,8 +203,8 @@ internal sealed class SfntGlyphSource
     /// <para>
     /// <b>And the FS asks for the unhinted outline anyway.</b> FS-06's own scope table puts "Font
     /// hinting / subpixel LCD rendering" <b>Out</b> at every milestone, and FS-07 §11 draws every
-    /// PNG text run with <c>Hinting=None</c> for the stated reason that "hinting off keeps glyph
-    /// geometry identical to the PDF outlines". A program that a PDF viewer <em>did</em> run is
+    /// PNG text run as unhinted glyph outlines, for the stated reason that this keeps glyph
+    /// geometry identical to the PDF outlines. A program that a PDF viewer <em>did</em> run is
     /// exactly what breaks that invariant: the two outputs of one conversion would grid-fit
     /// differently. Removing the program is therefore what the two clauses already say, not a
     /// reading invented here — which is why it is resolved in code rather than left as an FS-06

@@ -220,8 +220,8 @@ public sealed class FontSubsetterTests
         // §11.2's instruction rule, on the record shape that carries a program in its own header.
         // The subset has no fpgm, prep or cvt , so a program carried over would CALL definitions
         // and read control values that are not in the file — undefined at rasterization time, and
-        // FS-06's scope table puts hinting Out while FS-07 §11 draws with Hinting=None precisely to
-        // keep raster geometry identical to the PDF outlines.
+        // FS-06's scope table puts hinting Out while FS-07 §11 draws unhinted glyph outlines
+        // precisely to keep raster geometry identical to the PDF outlines.
         byte[] source = SubsetFaces.TrueTypeHinted();
         byte[] subset = Subset(source, [0, SubsetFaces.SimpleGid]);
 

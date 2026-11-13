@@ -306,7 +306,7 @@ public static class EvaluationWatermark
     /// <para>
     /// <b>Hinting is off.</b> An unhinted outline is the one both emitters are specified to draw —
     /// FS-06 §11 drops the hinting programs from every subset, and FS-07 §11 rasterizes PNG text
-    /// with hinting off "precisely so that raster geometry stays identical to the PDF outlines" —
+    /// from unhinted glyph outlines so that raster geometry stays identical to the PDF outlines —
     /// and it is also the only setting that makes the returned path a pure function of the face.
     /// </para>
     /// <para>
