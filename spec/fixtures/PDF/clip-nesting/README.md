@@ -57,7 +57,7 @@ Every fill is **opaque** (`alpha = ff`) on purpose. FS-07 §4 prefixes a fill wi
 fixture is `spec/fixtures/PDF/alpha-extgstate`. A translucent fill here would add a `gs` line to
 every sequence in the golden above and move this fixture onto that row's subject — the clip nesting
 is what this one separates, and one fixture per property is what makes a red diagnosable. The
-opacity also keeps the page inside FS-07 OPEN-9: these five fills sit at four clip depths with no
+opacity also keeps the page inside FS-07 OPEN-12: these five fills sit at four clip depths with no
 save/restore between the paint ops, which is exactly the shape whose opaque-after-translucent case
 FS-07 states no rule for.
 

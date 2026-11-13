@@ -199,7 +199,7 @@ internal sealed class PdfContentWriter
     /// <param name="rgba">Fill colour, 0xRRGGBBAA (FS-08 §4).</param>
     /// <exception cref="NotSupportedException">
     /// The fill is opaque and the enclosing graphics-state scope has a translucent alpha
-    /// established — FS-07 OPEN-9. See <see cref="EstablishAlpha"/>.
+    /// established — FS-07 OPEN-12. See <see cref="EstablishAlpha"/>.
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// The fill is translucent and the document's table holds no <c>ExtGState</c> for its alpha.
@@ -391,7 +391,7 @@ internal sealed class PdfContentWriter
     /// how a producer happened to order two fills.
     /// </para>
     /// <para>
-    /// <b>Why an opaque op after a translucent one is refused (FS-07 OPEN-9).</b> §4 prefixes a
+    /// <b>Why an opaque op after a translucent one is refused (FS-07 OPEN-12).</b> §4 prefixes a
     /// paint row with a <c>gs</c> "only when alpha &lt; 255" and §5 mints an <c>ExtGState</c> only
     /// for alphas below 255 — so there is no object an opaque op could name, and it inherits the
     /// <c>ca</c>/<c>CA</c> the last <c>gs</c> established. Two adjacent <c>fillRect</c>s, the first
@@ -429,7 +429,7 @@ internal sealed class PdfContentWriter
                     + "graphics-state scope and FS-07 §4 writes a 'gs' only when alpha < 255 — so "
                     + "the op would be painted translucent. FS-07 §5 mints no ExtGState for alpha "
                     + "255 and FS-07 states no rule for restoring full opacity, which is FS-07 "
-                    + "OPEN-9. Wrap the translucent op in save/restore so the 'Q' gives the "
+                    + "OPEN-12. Wrap the translucent op in save/restore so the 'Q' gives the "
                     + "opacity back.");
             }
 

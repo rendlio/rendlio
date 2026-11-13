@@ -188,7 +188,7 @@ public sealed class PdfContentWriterTests
     [Fact]
     public void FillRect_refuses_an_opaque_fill_under_an_established_translucent_alpha()
     {
-        // FS-07 OPEN-9. `gs` is written only for alpha < 255 and §5 mints no state for 255, so an
+        // FS-07 OPEN-12. `gs` is written only for alpha < 255 and §5 mints no state for 255, so an
         // opaque fill after a translucent one inherits the translucent `ca`/`CA` and paints wrong.
         // FS-07 states no rule for restoring opacity, so this refuses rather than inferring one:
         // a throw is diagnosable, a page that is quietly 50% transparent is not.
@@ -199,7 +199,7 @@ public sealed class PdfContentWriterTests
         NotSupportedException error =
             Assert.Throws<NotSupportedException>(() => stream.FillRect(Unit, 0x000000FFu));
 
-        Assert.Contains("OPEN-9", error.Message, StringComparison.Ordinal);
+        Assert.Contains("OPEN-12", error.Message, StringComparison.Ordinal);
         Assert.Contains("fillRect", error.Message, StringComparison.Ordinal);
     }
 
@@ -209,7 +209,7 @@ public sealed class PdfContentWriterTests
         // Why the guard above is per graphics-state scope and not per page: `Q` restores `ca`/`CA`
         // along with the rest of the state, so this sequence is well formed and must be accepted.
         // A blanket "this page has painted something translucent" guard would refuse it, and would
-        // then be refusing the one construction that already solves OPEN-9's case.
+        // then be refusing the one construction that already solves OPEN-12's case.
         var stream = new PdfContentWriter(10.0, Table(0x80));
 
         stream.Save();
