@@ -39,7 +39,7 @@ states no rule for restoring full opacity, so the emitter infers none and refuse
 
 This fixture is therefore **not** a test of that refusal, and its op order is a property rather than
 an accident: the opaque fill leads, every op after it is translucent, and
-`The_opaque_fill_is_painted_first_which_is_what_keeps_the_page_inside_OPEN_9` says so. The refusal's
+`The_opaque_fill_is_painted_first_which_is_what_keeps_the_page_inside_OPEN_12` says so. The refusal's
 own assertions are unit-level, in `PdfContentWriterTests`, because a fixture cannot carry a display
 list its owner declines to play.
 
@@ -170,7 +170,7 @@ above:
   `The_input_is_the_geometry_and_the_colours_its_readme_describes` — the op table above.
 - `The_three_bars_overlap_so_the_alphas_composite_rather_than_sit_side_by_side` — what a
   well-meaning edit would flatten.
-- `The_opaque_fill_is_painted_first_which_is_what_keeps_the_page_inside_OPEN_9` — the order the
+- `The_opaque_fill_is_painted_first_which_is_what_keeps_the_page_inside_OPEN_12` — the order the
   section above explains.
 - `The_input_is_a_valid_IR_document` — `IrValidator` reports nothing, checked in this assembly so
   the fixture does not depend on another one's discovery still finding it.
