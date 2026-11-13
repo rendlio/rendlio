@@ -171,6 +171,78 @@ puts one sentence on the failure naming the engine. `apps/testing/README.md` has
 in 30-50 s both times. Re-run the whole assembly afterwards — a red measured across the outage is
 not a verdict, and neither is a green one.
 
+### When the base moves under a round
+
+The failure this exists to prevent, named plainly: **a branch that is green on every gate, replayed
+onto a `main` that is green on every gate, producing a `main` that is red.** It has happened.
+RE-674's final round ran the whole solution on base `3499fa64f` (2026-11-06, 12:19) and came back
+clean. Three minutes after that base commit, RE-802 landed
+`tests/Rendlio.Ooxml.Tests/Rfc0004M1CoverageRuleTests.cs` (`5963c43b7`): a test that opens
+`spec/features.yaml` and holds RFC-0004's Appendix A to the set of M1 ids the registry gives no
+fixture. RE-674's one registry edit — `fixtures: [PNG/pattern-naming]` on `F-PNG-naming` — took an
+id out of that set without clearing the RFC's marker, which is exactly the disagreement the new test
+was written to catch. The branch was replayed onto the moved base and pushed at 22:19 with no gate
+taken on the replayed tree, and `main` was red in both TFMs for the next fifteen and a half hours,
+until RE-677's `505f5f31a`.
+
+Every check the round *did* make was true. The ten incoming commits touched seven files, none of
+them among the branch's twenty; `git merge-tree --write-tree` was clean; RE-802 touched neither
+`spec/features.yaml` nor any FS document the branch's tests read. That answers one direction of the
+question — **do the incoming commits change anything my tests read?** — and it was the only
+direction asked. The converse is the one that fired: **do the incoming commits add or change a test
+that reads anything I changed?** A test that reads a repo file by path — a census, in this repo's
+vocabulary — has an input no file-overlap check can see, because the input is the file it *reads*,
+not the file it lives in. Such tests are the norm here rather than the exception: a string literal
+naming a `spec/` or `docs/` path sits in nearly two hundred source files under `tests/` and
+`tools/`, before counting `RepoPaths.*`, `Doc(…)` and directory enumerations.
+
+**The rule.** A green branch plus a green base is not a green merge; the merge candidate is what
+ships. When `origin/main` moves during a round and the branch is not replayed and re-gated in place,
+the pre-measurement runs in *both* directions before the round is called finished:
+
+1. **Incoming changed files ∩ inputs of this branch's tests** — the direction taken today.
+2. **Inputs of the incoming added or changed tests ∩ this branch's changed files.**
+
+```bash
+BASE=$(git merge-base origin/main HEAD)   # the base the gates were taken on
+NEW=$(git rev-parse origin/main)          # where main is now (fetch first)
+# Direction 2, step 1: the test files the base move brings in (any *Tests* directory under
+# tests/, tools/ or apps/).
+INCOMING=$(git diff --name-only "$BASE..$NEW" -- ':(glob)**/*Tests*/**')
+# Step 2: what those files READ, intersected with what this branch changed. Any line printed means
+# the round is not finished; nothing printed (exit 1) means this direction is clear. The grep sees
+# path literals only: open each file for RepoPaths.*, Doc(…), Fixture(…) and directory
+# enumerations, whose input is everything under the directory.
+for f in $INCOMING; do git show "$NEW:$f" 2>/dev/null; done \
+  | grep -o -E '"[^"]*(spec/|docs/|tools/|src/|[.]github/)[^"]*"' | tr -d '"' \
+  | grep -F -f - <(git diff --name-only "$BASE" HEAD)
+```
+
+On RE-674's round this prints `spec/features.yaml` — the file the branch changed and the incoming
+test reads — where the direction-1 overlap was, correctly, empty. Either intersection non-empty
+means: rebase, or materialise the merge candidate as below, and re-run at least the assembly that
+owns the intersecting test — the whole solution when that test is a census, because the grep above
+is only the part of its inputs a grep can see.
+
+**Gate the tree that ships.** The fast-forward replay that merges a behind branch runs, today, no
+gate on the tree it pushes, so the round before it is the last place the merge candidate can be
+measured. It can be, without touching the branch:
+
+```bash
+TREE=$(git -c rerere.enabled=false merge-tree --write-tree --no-messages origin/main HEAD)
+SHA=$(git commit-tree "$TREE" -p origin/main -m "scratch: merge candidate")
+git worktree add --detach C:/t/candidate "$SHA"   # short path: a long TEMP path breaks MAX_PATH
+# build and test inside it — global.json and the repo tools resolve from the current directory
+git worktree remove --force C:/t/candidate && git worktree prune
+```
+
+`merge-tree` exits non-zero on a conflict, and then the replay is not mechanical and the answer is a
+rebase, not a scratch tree. Run on RE-674's own round it writes the tree the round recorded
+(`528ed80c5`), and in that tree `Rfc0004M1CoverageRuleTests` fails, 1 of 8 in each TFM — the verdict
+`main` carried for the next fifteen and a half hours, available inside the round for the cost of one
+project build. As with the platform gate above, CI runs the suite on every push to `main` — after
+the push. It is the after-the-fact instrument, not the gate.
+
 ## 7. Team topology
 
 - The maintainer is the **steward** of every front (engine areas, harness, playground, site): review, OPEN-item arbitration, and gate evidence.
