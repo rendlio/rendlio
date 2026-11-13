@@ -160,7 +160,7 @@ The moves were not caught the same way. The first was caught by proof-reading; t
 three surfaces that suite read: Appendix A's table, FS-13 §1.7's list and `OPEN-18`'s sentence. When
 the fourth move corrected those three, every prose copy of the count in this section, §3.2, §3.4, §5
 and §6 kept the third move's number, and proof-reading caught that too. Those prose copies are read
-by the suite from this change on, so a fifth move reds it rather than splitting the document against
+by the suite from this change on, so a later move reds it rather than splitting the document against
 itself.
 
 Note the shape of the 7: **5 of them are from the 14-strong output-side class** — the class that is
