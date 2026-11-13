@@ -18,7 +18,7 @@ namespace Rendlio.Render.Png.Tests;
 /// <para>
 /// The row's rendering constants are gone, and two cases below say why in pixels: the retired blob
 /// draw is a different picture from the outline draw on this platform — which is the whole of
-/// FS-07 OPEN-12, because it was a different picture on each platform — and the three
+/// FS-07 OPEN-13, because it was a different picture on each platform — and the three
 /// <see cref="SKFont"/> settings the retired row named change nothing about an outline.
 /// </para>
 /// <para>
@@ -80,13 +80,13 @@ public sealed class Fs07TextRunTests
     ];
 
     [Fact]
-    public void The_row_draws_the_run_at_section_4s_positions_as_snapped_outlines()
+    public void The_row_draws_the_run_at_section_4s_positions_as_outlines()
     {
-        // The whole row in one comparison: an SKFont over the face for the run's fontId at sizePt,
-        // each glyph's outline snapped to the design grid and translated to its position, drawn
-        // with the fill paint — against the rasteriser playing the same op. Positions are the
-        // hand-worked ones above, so a wrong formula in GlyphPlacement moves glyphs off the oracle
-        // rather than moving both together.
+        // The whole row in one comparison: each glyph's outline translated to its position and
+        // drawn with the fill paint — the oracle's outline the platform scaler's reading of the
+        // face, the rasteriser's its own reading of the same glyf record — against the rasteriser
+        // playing the same op. Positions are the hand-worked ones above, so a wrong formula in
+        // GlyphPlacement moves glyphs off the oracle rather than moving both together.
         using RasterisedPage drawn = Rasterise(Run());
         using RasterisedPage reference = Reference(ReferenceText.Unconfigured);
 
@@ -101,7 +101,7 @@ public sealed class Fs07TextRunTests
         // positioned SKTextBlob, which hands each glyph to the platform's scaler — is exactly such
         // a reference, and it has to come out as a different picture here: DirectWrite, FreeType
         // and Skia's own scan converter each compute anti-aliasing coverage their own way, which
-        // is the fact FS-07 OPEN-12 records (RE-679 measured the first two against each other).
+        // is the fact FS-07 OPEN-13 records (RE-679 measured the first two against each other).
         // A platform on which the blob and the outline agreed pixel for pixel would make this
         // control red and the comparison above vacuous, and either would be worth knowing.
         using RasterisedPage drawn = Rasterise(Run());
