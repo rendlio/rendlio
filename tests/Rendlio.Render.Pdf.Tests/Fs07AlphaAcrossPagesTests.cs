@@ -19,7 +19,7 @@ namespace Rendlio.Render.Pdf.Tests;
 /// </para>
 /// <para>
 /// The second claim is the one that runs the other way. <see cref="PdfContentWriter"/> refuses an
-/// opaque paint op under an established translucent alpha (FS-07 OPEN-9), and that guard has to be
+/// opaque paint op under an established translucent alpha (FS-07 OPEN-12), and that guard has to be
 /// per <em>page</em>: ISO 32000-1 Table 58 gives <c>ca</c> and <c>CA</c> an initial value of 1.0 in
 /// every content stream, so page two starts opaque however page one ended. A guard hoisted to the
 /// emitter or the document — the obvious place to put it if the page writer's per-instance state
@@ -78,7 +78,7 @@ public sealed class Fs07AlphaAcrossPagesTests
     [Fact]
     public void Every_page_opens_at_full_opacity_so_an_opaque_fill_on_the_next_page_is_not_refused()
     {
-        // The complement, and the reason OPEN-9's guard is per page. Page one ends translucent;
+        // The complement, and the reason OPEN-12's guard is per page. Page one ends translucent;
         // page two opens with an opaque fill, which ISO 32000-1 Table 58 makes correct — a new
         // content stream starts at ca/CA = 1.0 and the §3 flip prefix does not touch them. A guard
         // that remembered "this document painted something translucent" would throw here, and the

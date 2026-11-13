@@ -187,7 +187,7 @@ public sealed class ClipNestingFixtureTests
         // FS-07 §4 prefixes a paint row with one when alpha < 255, so a translucent fill added here
         // would change the golden and quietly move this fixture onto F-PDF-alpha's subject.
         // `PDF/alpha-extgstate` is where that subject is pinned, and this is what keeps the two
-        // fixtures separate. It also keeps the page inside FS-07 OPEN-9, whose case — an opaque
+        // fixtures separate. It also keeps the page inside FS-07 OPEN-12, whose case — an opaque
         // fill under an established translucent alpha — this page's five bare fills would reach.
         Assert.All(
             Page().Ops.OfType<IrFillRectOp>(),
