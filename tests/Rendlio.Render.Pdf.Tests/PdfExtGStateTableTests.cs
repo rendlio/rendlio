@@ -8,10 +8,12 @@ namespace Rendlio.Render.Pdf.Tests;
 /// lists that reach the cases <c>spec/fixtures/PDF/alpha-extgstate</c> cannot.
 /// </summary>
 /// <remarks>
-/// The fixture is a page of <c>fillRect</c>s, because the other four paint rows of FS-07 §4 are not
-/// implemented and refuse. §5's collection is not per-op-type, though — "each distinct alpha value
-/// &lt; 255 used in the document" — so the claim that it reads every colour-bearing op, and reads
-/// them across pages, has to be made here, over documents whose ops nothing has to be able to draw.
+/// The fixture is one page whose translucent <c>fillPath</c>, <c>strokePath</c> and <c>line</c>
+/// reuse the three alphas its <c>fillRect</c>s paint, so its table cannot tell a collector that
+/// reads those rows from one that ignores them; and <c>TextRun</c>, the fifth colour-bearing op, is
+/// not emitted yet. §5's collection is not per-op-type — "each distinct alpha value &lt; 255 used
+/// in the document" — so the claim that it reads every colour-bearing op, and reads them across
+/// pages, has to be made here, over documents whose ops nothing has to be able to draw.
 /// </remarks>
 public sealed class PdfExtGStateTableTests
 {

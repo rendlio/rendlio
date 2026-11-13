@@ -4,8 +4,9 @@ using Rendlio.Ir;
 namespace Rendlio.Render.Pdf.Tests;
 
 /// <summary>
-/// <see cref="PdfContentWriter"/> — FS-07 §3's flip prefix and the four rows of §4's operator table
-/// this change implements, each held to the operator sequence the table spells for it.
+/// <see cref="PdfContentWriter"/> — FS-07 §3's flip prefix and the seven rows of §4's operator table
+/// it implements, each held to the operator sequence the table spells for it, with §5's <c>[gs]</c>
+/// bracket asserted on the four paint rows among them.
 /// </summary>
 public sealed class PdfContentWriterTests
 {
@@ -579,31 +580,97 @@ public sealed class PdfContentWriterTests
 
     [Theory]
     [InlineData(0x4472C400u)]
+    [InlineData(0x4472C480u)]
     [InlineData(0x4472C4FEu)]
-    public void Every_paint_row_refuses_a_translucent_colour(uint rgba)
+    public void Every_paint_row_prefixes_a_translucent_colour_with_the_gs_for_its_alpha(uint rgba)
     {
-        // §4 prefixes each of these rows with the same `[gs]`, so the rule is one rule; F-PDF-alpha
-        // lands it. Painting the colour opaque instead is the silent approximation FS-00 §10
-        // forbids.
-        var stream = new PdfContentWriter(10.0, PdfExtGStateTable.Empty);
+        // FS-07 §4 puts the same `[gs]` on FillRect, FillPath and StrokePath, and Line draws
+        // StrokePath's "same paint state"; §5 applies the state "before the paint op". One rule, so
+        // it is asserted over the four rows at once and positionally: the `gs` is the line after
+        // the flip prefix and the row's colour operator is the line after that, so a `gs` written
+        // after the colour — legal PDF, wrong against §4's row — fails here. Alpha 0 and 254 for the
+        // reason FillRect's own theory gives.
+        foreach ((string row, PdfContentWriter stream) in PaintRows(Table((byte)(rgba & 0xFFu)), rgba))
+        {
+            string[] lines = Lines(stream);
 
-        Assert.Contains(
-            "F-PDF-alpha",
-            Assert.Throws<NotSupportedException>(
-                () => stream.FillPath(Triangle, rgba, IrFillRule.Nonzero)).Message,
-            StringComparison.Ordinal);
+            Assert.Equal("/GS1 gs", lines[1]);
+            Assert.EndsWith(row is IrOpNames.FillRect or IrOpNames.FillPath ? " rg" : " RG", lines[2], StringComparison.Ordinal);
+            Assert.Equal(1, lines.Count(line => line.EndsWith(" gs", StringComparison.Ordinal)));
+        }
+    }
 
-        Assert.Contains(
-            "F-PDF-alpha",
-            Assert.Throws<NotSupportedException>(
-                () => stream.StrokePath(Triangle, rgba, 1.0, null, IrLineCap.Butt, IrLineJoin.Miter)).Message,
-            StringComparison.Ordinal);
+    [Fact]
+    public void No_paint_row_writes_a_gs_for_an_opaque_colour()
+    {
+        // The other half of §4's bracket on the three rows that used to refuse translucency, over a
+        // table that DOES hold a state — so "no gs" is a decision about the colour rather than an
+        // empty table having nothing to name. The colour operator moves up into the slot the `gs`
+        // would have taken.
+        foreach ((string row, PdfContentWriter stream) in PaintRows(Table(0x80), OpaqueBlue))
+        {
+            string[] lines = Lines(stream);
 
-        Assert.Contains(
-            "F-PDF-alpha",
-            Assert.Throws<NotSupportedException>(
-                () => stream.Line(0.0, 0.0, 1.0, 1.0, rgba, 1.0, null)).Message,
-            StringComparison.Ordinal);
+            Assert.DoesNotContain(lines, line => line.EndsWith(" gs", StringComparison.Ordinal));
+            Assert.Equal("0.2667 0.4471 0.7686 " + (row is IrOpNames.FillRect or IrOpNames.FillPath ? "rg" : "RG"), lines[1]);
+        }
+    }
+
+    [Fact]
+    public void Every_paint_row_refuses_an_opaque_colour_under_an_established_translucent_alpha_and_names_itself()
+    {
+        // FS-07 OPEN-12 on the three rows that used to refuse translucency outright: the guard is
+        // one guard, so an opaque path or stroke after a translucent fill is refused exactly as an
+        // opaque fill is — and the message names the row that arrived, because "fillRect" in a
+        // refusal raised by a strokePath would send the reader to the wrong op.
+        foreach (string row in (string[])[IrOpNames.FillPath, IrOpNames.StrokePath, IrOpNames.Line])
+        {
+            var stream = new PdfContentWriter(10.0, Table(0x80));
+            stream.FillRect(Unit, 0x4472C480u);
+
+            NotSupportedException error =
+                Assert.Throws<NotSupportedException>(() => Paint(stream, row, OpaqueBlue));
+
+            Assert.Contains("OPEN-12", error.Message, StringComparison.Ordinal);
+            Assert.Contains($"'{row}'", error.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void A_translucent_path_or_stroke_establishes_the_alpha_the_guard_reads()
+    {
+        // The direction the test above cannot see: the alpha a path or stroke row writes is
+        // recorded in its scope, so an opaque fill AFTER a translucent stroke is refused too. A row
+        // that wrote the `gs` and skipped the bookkeeping would pass every positional assertion
+        // here and let the fill after it paint half-transparent.
+        foreach (string row in (string[])[IrOpNames.FillPath, IrOpNames.StrokePath, IrOpNames.Line])
+        {
+            var stream = new PdfContentWriter(10.0, Table(0x80));
+            Paint(stream, row, 0x4472C480u);
+
+            NotSupportedException error =
+                Assert.Throws<NotSupportedException>(() => stream.FillRect(Unit, OpaqueBlue));
+
+            Assert.Contains("alpha 128", error.Message, StringComparison.Ordinal);
+            Assert.Contains("'fillRect'", error.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void Every_paint_row_refuses_an_alpha_the_documents_table_never_collected()
+    {
+        // The engine-bug arm FillRect already has, on the other three rows: a page played against
+        // another document's table. Emitting no `gs` would paint the op opaque, and naming a `/GSn`
+        // that was never written would produce a PDF no viewer can render, so neither is a fallback.
+        foreach (string row in (string[])[IrOpNames.FillPath, IrOpNames.StrokePath, IrOpNames.Line])
+        {
+            var stream = new PdfContentWriter(10.0, Table(0x80));
+
+            InvalidOperationException error =
+                Assert.Throws<InvalidOperationException>(() => Paint(stream, row, 0x4472C420u));
+
+            Assert.Contains("alpha 32", error.Message, StringComparison.Ordinal);
+        }
     }
 
     [Fact]
@@ -759,6 +826,52 @@ public sealed class PdfContentWriterTests
             [],
             [],
             [new IrPage(10.0, 10.0, [.. alphas.Select(alpha => new IrFillRectOp(Unit, 0xFFFFFF00u | alpha))])]));
+
+    /// <summary>
+    /// One fresh stream per paint row of FS-07 §4 the type implements, each carrying that row once
+    /// in one colour — the shape that lets §5's bracket be asserted over all four at once.
+    /// </summary>
+    /// <param name="table">The document's table, handed to every stream.</param>
+    /// <param name="rgba">The colour every row paints with.</param>
+    /// <returns>The row's FS-08 §3.1 op name, and a stream carrying only that row.</returns>
+    private static IEnumerable<(string Row, PdfContentWriter Stream)> PaintRows(PdfExtGStateTable table, uint rgba)
+    {
+        foreach (string row in (string[])[IrOpNames.FillRect, IrOpNames.FillPath, IrOpNames.StrokePath, IrOpNames.Line])
+        {
+            var stream = new PdfContentWriter(10.0, table);
+            Paint(stream, row, rgba);
+            yield return (row, stream);
+        }
+    }
+
+    /// <summary>Writes one paint row, chosen by its FS-08 §3.1 op name.</summary>
+    /// <param name="stream">The stream to write it to.</param>
+    /// <param name="row">The op name: <c>fillRect</c>, <c>fillPath</c>, <c>strokePath</c> or <c>line</c>.</param>
+    /// <param name="rgba">The colour, 0xRRGGBBAA.</param>
+    private static void Paint(PdfContentWriter stream, string row, uint rgba)
+    {
+        switch (row)
+        {
+            case IrOpNames.FillRect:
+                stream.FillRect(Unit, rgba);
+                break;
+
+            case IrOpNames.FillPath:
+                stream.FillPath(Triangle, rgba, IrFillRule.Nonzero);
+                break;
+
+            case IrOpNames.StrokePath:
+                stream.StrokePath(Triangle, rgba, 1.0, null, IrLineCap.Butt, IrLineJoin.Miter);
+                break;
+
+            case IrOpNames.Line:
+                stream.Line(0.0, 0.0, 1.0, 1.0, rgba, 1.0, null);
+                break;
+
+            default:
+                throw new ArgumentOutOfRangeException(nameof(row), row, "not a paint row PdfContentWriter implements");
+        }
+    }
 
     /// <summary>The stream's lines, without the trailing empty one the final LF produces.</summary>
     /// <param name="stream">The stream.</param>

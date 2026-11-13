@@ -366,9 +366,10 @@ public sealed class DashStrokesFixtureTests
     [Fact]
     public void The_input_paints_only_opaque_colours()
     {
-        // FS-07 §4's `gs` prefix and §5's ExtGStates are F-PDF-alpha's, and PdfContentWriter refuses
-        // a translucent paint outright — so a fixture that acquired one would stop being playable by
-        // its own owner. Cheaper to state here than to diagnose from the throw.
+        // FS-07 §4's `gs` prefix and §5's ExtGStates are F-PDF-alpha's subject, pinned by
+        // `PDF/alpha-extgstate` — which paints a translucent fillPath, strokePath and line of its
+        // own. A translucent paint here would add a `gs` line to this golden and move the fixture
+        // onto that subject; one property per fixture is what keeps a red diagnosable.
         Assert.All(
             Page().Ops,
             op => Assert.Equal(
