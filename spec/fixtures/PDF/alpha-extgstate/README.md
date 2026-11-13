@@ -60,7 +60,7 @@ alpha and text-run children lands second.
 
 ## Why the white is first
 
-FS-07 **OPEN-12**. §4 prefixes a paint row with a `gs` only when alpha < 255, and §5 mints an
+FS-07 **OPEN-13**. §4 prefixes a paint row with a `gs` only when alpha < 255, and §5 mints an
 `ExtGState` only for alphas below 255 — so an opaque op has no object to name and inherits the
 `ca`/`CA` the last `gs` established. Two adjacent paint ops, the first translucent and the second
 opaque, would therefore paint the second one translucent, from a display list FS-08 admits. FS-07

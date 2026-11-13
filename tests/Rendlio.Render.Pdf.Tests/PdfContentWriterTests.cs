@@ -189,7 +189,7 @@ public sealed class PdfContentWriterTests
     [Fact]
     public void FillRect_refuses_an_opaque_fill_under_an_established_translucent_alpha()
     {
-        // FS-07 OPEN-12. `gs` is written only for alpha < 255 and §5 mints no state for 255, so an
+        // FS-07 OPEN-13. `gs` is written only for alpha < 255 and §5 mints no state for 255, so an
         // opaque fill after a translucent one inherits the translucent `ca`/`CA` and paints wrong.
         // FS-07 states no rule for restoring opacity, so this refuses rather than inferring one:
         // a throw is diagnosable, a page that is quietly 50% transparent is not.
@@ -200,7 +200,7 @@ public sealed class PdfContentWriterTests
         NotSupportedException error =
             Assert.Throws<NotSupportedException>(() => stream.FillRect(Unit, 0x000000FFu));
 
-        Assert.Contains("OPEN-12", error.Message, StringComparison.Ordinal);
+        Assert.Contains("OPEN-13", error.Message, StringComparison.Ordinal);
         Assert.Contains("fillRect", error.Message, StringComparison.Ordinal);
     }
 
@@ -210,7 +210,7 @@ public sealed class PdfContentWriterTests
         // Why the guard above is per graphics-state scope and not per page: `Q` restores `ca`/`CA`
         // along with the rest of the state, so this sequence is well formed and must be accepted.
         // A blanket "this page has painted something translucent" guard would refuse it, and would
-        // then be refusing the one construction that already solves OPEN-12's case.
+        // then be refusing the one construction that already solves OPEN-13's case.
         var stream = new PdfContentWriter(10.0, Table(0x80));
 
         stream.Save();
@@ -619,7 +619,7 @@ public sealed class PdfContentWriterTests
     [Fact]
     public void Every_paint_row_refuses_an_opaque_colour_under_an_established_translucent_alpha_and_names_itself()
     {
-        // FS-07 OPEN-12 on the three rows that used to refuse translucency outright: the guard is
+        // FS-07 OPEN-13 on the three rows that used to refuse translucency outright: the guard is
         // one guard, so an opaque path or stroke after a translucent fill is refused exactly as an
         // opaque fill is — and the message names the row that arrived, because "fillRect" in a
         // refusal raised by a strokePath would send the reader to the wrong op.
@@ -631,7 +631,7 @@ public sealed class PdfContentWriterTests
             NotSupportedException error =
                 Assert.Throws<NotSupportedException>(() => Paint(stream, row, OpaqueBlue));
 
-            Assert.Contains("OPEN-12", error.Message, StringComparison.Ordinal);
+            Assert.Contains("OPEN-13", error.Message, StringComparison.Ordinal);
             Assert.Contains($"'{row}'", error.Message, StringComparison.Ordinal);
         }
     }
