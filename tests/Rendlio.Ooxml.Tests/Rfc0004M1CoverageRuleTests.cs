@@ -82,6 +82,13 @@ public sealed partial class Rfc0004M1CoverageRuleTests
     private const string CoverageVerb = "coverage";
 
     /// <summary>
+    /// The prefix Appendix A's Class column gives its output-side rows — the PDF and PNG areas,
+    /// which §2.2 holds as one class and the table splits in two. Matched by prefix so that adding
+    /// a third output-side area enters the derivation instead of being silently left out of it.
+    /// </summary>
+    private const string OutputSideClass = "Output-side";
+
+    /// <summary>
     /// The English cardinal §2.4 and §5 write the move count as, indexed by the number of moves
     /// §2.4's ladder records. The count only rises — a fixture that has landed for one of the 41
     /// does not un-land — so the table starts where the two sentences are already written and
@@ -196,9 +203,11 @@ public sealed partial class Rfc0004M1CoverageRuleTests
     /// <summary>
     /// Every prose copy of the two counts, held to the registry. The tests above read three
     /// surfaces — Appendix A's table, FS-13 §1.7's ID list and <c>OPEN-18</c>'s sentence — and when
-    /// RE-674's fixture moved the count all three were corrected while eight prose copies of the
-    /// same two numbers kept the previous value, leaving §2.4 titled "33 of the 41 have a fixture"
-    /// above a body reading "9 have none". 33 + 9 is 42, and there are 41.
+    /// RE-674's fixture moved the count all three were corrected while the prose copies of the same
+    /// two numbers kept the previous value, leaving §2.4 titled "33 of the 41 have a fixture" above
+    /// a body reading "9 have none". 33 + 9 is 42, and there are 41. This summary states no count of
+    /// those copies: the sites are the argument list below, which is the only place that can be
+    /// checked against the documents, and a cardinal here would be one more thing to keep true.
     /// </summary>
     /// <remarks>
     /// Why every match rather than the first: a <c>ShouldContain</c> for the correct sentence
@@ -229,11 +238,68 @@ public sealed partial class Rfc0004M1CoverageRuleTests
         EveryCopyReads(AskThree(), rfc, none, $"{Rfc0004} §5 ask 3, 'The <n> IDs of §2.4'");
         EveryCopyReads(DeferringFixtures(), rfc, none, $"{Rfc0004} §3.2's cost, 'deferring <n> fixtures'");
 
+        // §2.4's own four further copies and §3.1's. Section_2_4_states_no_whole_registry_REG002_total
+        // rejects a stale value in the first of these, because its whitelist is derived and a stale
+        // number stops being on it — but only that one sits inside the paragraph that test slices,
+        // and a failure there names "an unexpected total" rather than the sentence to fix.
+        EveryCopyReads(RowsInsideThe41(), rfc, none, $"{Rfc0004} §2.4, 'These are the <n> rows that fall inside the 41'");
+        EveryCopyReads(ShapeOfThe(), rfc, none, $"{Rfc0004} §2.4, 'Note the shape of the <n>'");
+        EveryCopyReads(RowsAbovePrinted(), rfc, none, $"{Rfc0004} §2.4, 'the <n> rows above are printed'");
+        EveryCopyReads(CoveredByNothing(), rfc, none, $"{Rfc0004} §3.1's Against bullet, '<n> of them are in fact covered by nothing'");
+
+        // The one sentence both documents write in the same words, so one pattern over both. FS-13
+        // §1.7 carries two copies of the count on a single line: this one and the '<n> of the 41
+        // have no fixture' lead above it, which is why that lead is not the whole of §1.7's cover.
+        EveryCopyReads(HeldByNoOracle(), rfc, none, $"{Rfc0004} §2.4, 'those <n> M1 ids are held by no oracle'");
+        EveryCopyReads(HeldByNoOracle(), fs13, none, $"{Fs13} §1.7, 'those <n> M1 ids are held by no oracle'");
+
         // The held count: the other side of the same 41, and the number OPEN-18 was filed stating
         // wrongly. OPEN_18_states_how_many_of_the_41_the_fixture_tier_already_holds reads FS-13's
         // copy; these two are the RFC's.
         EveryCopyReads(HaveAFixture(), rfc, some, $"{Rfc0004} §2.4's heading, '<n> of the 41 have a fixture'");
         EveryCopyReads(CorrectedNotThirtyNine(), rfc, some, $"{Rfc0004} §6, 'the corrected <n>-not-39'");
+    }
+
+    /// <summary>
+    /// The one sentence both documents use to characterise the unfixtured set — "<c>5</c> of them
+    /// are from the <c>14</c>-strong output-side class" — held to Appendix A's table.
+    /// </summary>
+    /// <remarks>
+    /// <para>This is a third and a fourth derived number, not a restatement of the two above, and
+    /// it drifts on a strictly narrower event: the pair moves only when the fixture that lands is
+    /// for an output-side ID, so a change can correct the unfixtured count everywhere and leave
+    /// this sentence stale in both documents with every other test in this file green.</para>
+    /// <para>Both halves come off the same table the rest of the suite reads. Appendix A's class
+    /// column names an area and is prefixed by class, so the output-side rows are its PDF and PNG
+    /// rows — the share is their marker count and the population is their ID count. Neither is a
+    /// literal here, for the same reason none of the others is.</para>
+    /// </remarks>
+    [Fact]
+    public void Both_documents_state_the_output_side_share_Appendix_A_marks()
+    {
+        List<AppendixRow> outputSide =
+        [
+            .. AppendixRows()
+                .Where(static row => row.Class.StartsWith(OutputSideClass, StringComparison.Ordinal)),
+        ];
+
+        outputSide.ShouldNotBeEmpty(
+            $"{Rfc0004} Appendix A has no row whose Class column starts with '{OutputSideClass}', "
+            + "so the share both documents quote cannot be derived. The class column is the basis "
+            + "a corpusSelectable diff is reviewed against — re-anchor this on the new wording.");
+
+        string share = outputSide.Sum(static row => row.MarkedNoFixture.Count)
+            .ToString(CultureInfo.InvariantCulture);
+        string population = outputSide.Sum(static row => row.Ids.Count)
+            .ToString(CultureInfo.InvariantCulture);
+
+        string rfc = Doc(Rfc0004);
+        string fs13 = Doc(Fs13);
+
+        EveryCopyReads(OutputSideShare(), rfc, share, $"{Rfc0004} §2.4, '<n> of them are from the 14-strong'");
+        EveryCopyReads(OutputSideShare(), fs13, share, $"{Fs13} §1.7, '<n> of them from the 14-strong'");
+        EveryCopyReads(OutputSidePopulation(), rfc, population, $"{Rfc0004} §2.4, 'the <n>-strong output-side class'");
+        EveryCopyReads(OutputSidePopulation(), fs13, population, $"{Fs13} §1.7, 'the <n>-strong output-side class'");
     }
 
     /// <summary>
@@ -830,4 +896,34 @@ public sealed partial class Rfc0004M1CoverageRuleTests
 
     [GeneratedRegex(@"it has already moved (?<n>\w+) times", RegexOptions.ExplicitCapture)]
     private static partial Regex MovedAlready();
+
+    // §2.4's remaining copies, §3.1's, and the one FS-13 §1.7 writes in the same words as §2.4.
+    // Each was measured to survive a wrong value with the rest of this file green.
+
+    /// <summary>§2.4's lead-in to the fenced REG002 rows, inside the sliced paragraph.</summary>
+    [GeneratedRegex(@"These are the (?<n>\d+) rows that fall inside the 41", RegexOptions.ExplicitCapture)]
+    private static partial Regex RowsInsideThe41();
+
+    [GeneratedRegex(@"shape of the (?<n>\d+)", RegexOptions.ExplicitCapture)]
+    private static partial Regex ShapeOfThe();
+
+    [GeneratedRegex(@"the (?<n>\d+) rows above are printed", RegexOptions.ExplicitCapture)]
+    private static partial Regex RowsAbovePrinted();
+
+    /// <summary>§3.1's "Against" bullet, which wraps between the number and its verb.</summary>
+    [GeneratedRegex(@"(?<n>\d+) of them are in fact covered by nothing", RegexOptions.ExplicitCapture)]
+    private static partial Regex CoveredByNothing();
+
+    /// <summary>Written identically in both documents, so this runs over each of them.</summary>
+    [GeneratedRegex(@"those (?<n>\d+) M1 ids are held by no oracle", RegexOptions.ExplicitCapture)]
+    private static partial Regex HeldByNoOracle();
+
+    // The output-side share. Two patterns over one sentence because EveryCopyReads holds a single
+    // group: the RFC writes "are from", FS-13 writes "from", and the optional verb covers both.
+
+    [GeneratedRegex(@"(?<n>\d+) of them (?:are )?from the \d+-strong output-side class", RegexOptions.ExplicitCapture)]
+    private static partial Regex OutputSideShare();
+
+    [GeneratedRegex(@"\d+ of them (?:are )?from the (?<n>\d+)-strong output-side class", RegexOptions.ExplicitCapture)]
+    private static partial Regex OutputSidePopulation();
 }
