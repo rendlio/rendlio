@@ -94,10 +94,13 @@ public sealed class SizeBudgetGeneratorTests
         // fixture would be measuring bytes no golden has ever looked at.
         DocumentIr document = SizeBudgetDocument.Build(SmallPages, SmallOpsPerPage);
 
-        using var retaining = new ContentStreamEmitter();
+        using var retaining = new ContentStreamEmitter(PdfExtGStateTable.Collect(document));
         byte[] retained = Play(document, retaining);
 
-        using var dropping = new ContentStreamEmitter(retainPages: false, capacity: retained.Length);
+        using var dropping = new ContentStreamEmitter(
+            PdfExtGStateTable.Collect(document),
+            retainPages: false,
+            capacity: retained.Length);
         byte[] dropped = Play(document, dropping);
 
         Assert.Equal(retained, dropped);
@@ -120,8 +123,12 @@ public sealed class SizeBudgetGeneratorTests
         // dropping emitter would compare against nothing and pass, which is the one failure mode a
         // content-stream golden has. Both accessors go through the same refusal, and the message
         // names the constructor argument that caused it.
-        using var emitter = new ContentStreamEmitter(retainPages: false, capacity: 0);
-        byte[] pdf = Play(SizeBudgetDocument.Build(1, 4), emitter);
+        DocumentIr document = SizeBudgetDocument.Build(1, 4);
+        using var emitter = new ContentStreamEmitter(
+            PdfExtGStateTable.Collect(document),
+            retainPages: false,
+            capacity: 0);
+        byte[] pdf = Play(document, emitter);
 
         Assert.Contains(
             "retainPages: false",
@@ -224,7 +231,8 @@ public sealed class SizeBudgetGeneratorTests
         // The fixture is the sole caller of the dropping mode, so an EndPage that grew a
         // `_pages is null` shortcut would stop validating exactly the document §12 is measured over
         // — and, because a size assertion reads a length and nothing else, would stop silently.
-        using var emitter = new ContentStreamEmitter(retainPages, capacity: 0);
+        // Nothing is painted, so the document's ExtGState table is the empty one.
+        using var emitter = new ContentStreamEmitter(PdfExtGStateTable.Empty, retainPages, capacity: 0);
         emitter.BeginDoc(SizeBudgetFixtureTests.Meta(), PdfProfile.Pdf17, deterministic: true);
         emitter.BeginPage(SizeBudgetDocument.PageWidthPt, SizeBudgetDocument.PageHeightPt);
         emitter.Save();
@@ -267,7 +275,10 @@ public sealed class SizeBudgetGeneratorTests
     /// <returns>The bytes.</returns>
     private static byte[] Emit(DocumentIr document, bool retainPages)
     {
-        using var emitter = new ContentStreamEmitter(retainPages, capacity: 0);
+        using var emitter = new ContentStreamEmitter(
+            PdfExtGStateTable.Collect(document),
+            retainPages,
+            capacity: 0);
 
         return Play(document, emitter);
     }
