@@ -52,7 +52,7 @@ public sealed class PdfContentWriterTests
     [Fact]
     public void A_new_stream_opens_with_the_flip_prefix_and_nothing_else()
     {
-        var stream = new PdfContentWriter(144.0);
+        var stream = new PdfContentWriter(144.0, PdfExtGStateTable.Empty);
 
         Assert.Equal("1 0 0 -1 0 144 cm\n", stream.ToStreamText());
         Assert.Equal(144.0, stream.PageHeightPt);
@@ -68,14 +68,14 @@ public sealed class PdfContentWriterTests
 
         Assert.StartsWith(
             PdfContentWriter.FlipPrefix(heightPt) + "\n",
-            new PdfContentWriter(heightPt).ToStreamText(),
+            new PdfContentWriter(heightPt, PdfExtGStateTable.Empty).ToStreamText(),
             StringComparison.Ordinal);
     }
 
     [Fact]
     public void Save_and_Restore_are_q_and_Q()
     {
-        var stream = new PdfContentWriter(10.0);
+        var stream = new PdfContentWriter(10.0, PdfExtGStateTable.Empty);
 
         stream.Save();
         Assert.Equal(1, stream.SaveDepth);
@@ -91,7 +91,7 @@ public sealed class PdfContentWriterTests
         // §4's sequence in full: `re` builds the path, `W` intersects it with the current clip, `n`
         // ends the path without painting. `W` without a painting operator leaves the clip unapplied,
         // so the `n` is not decoration.
-        var stream = new PdfContentWriter(10.0);
+        var stream = new PdfContentWriter(10.0, PdfExtGStateTable.Empty);
 
         stream.Save();
         stream.ClipRect(new IrRect(36.0, 24.0, 144.0, 96.0));
@@ -103,7 +103,7 @@ public sealed class PdfContentWriterTests
     [Fact]
     public void FillRect_is_rg_then_re_f()
     {
-        var stream = new PdfContentWriter(10.0);
+        var stream = new PdfContentWriter(10.0, PdfExtGStateTable.Empty);
 
         stream.FillRect(new IrRect(0.0, 0.0, 216.0, 144.0), OpaqueBlue);
 
@@ -117,7 +117,7 @@ public sealed class PdfContentWriterTests
     {
         // 0xRRGGBBAA (FS-08 §4) into `r g b rg`. A byte-order slip is invisible on any grey or on
         // the fixture's white and black, so the check needs three distinct channels.
-        var stream = new PdfContentWriter(10.0);
+        var stream = new PdfContentWriter(10.0, PdfExtGStateTable.Empty);
 
         stream.FillRect(Unit, 0x336699FFu);
 
@@ -130,7 +130,7 @@ public sealed class PdfContentWriterTests
         // Four distinct values, so a transposed pair shows. `re`'s operands are a corner and a size,
         // not two corners — a reader who assumed x1 y1 x2 y2 would produce this same line for a
         // different rectangle.
-        var stream = new PdfContentWriter(10.0);
+        var stream = new PdfContentWriter(10.0, PdfExtGStateTable.Empty);
 
         stream.FillRect(Unit, 0x000000FFu);
 
@@ -140,31 +140,115 @@ public sealed class PdfContentWriterTests
     [Theory]
     [InlineData(0x4472C400u)]
     [InlineData(0x4472C401u)]
+    [InlineData(0x4472C480u)]
     [InlineData(0x4472C4FEu)]
-    public void FillRect_refuses_a_translucent_colour(uint rgba)
+    public void FillRect_prefixes_a_translucent_fill_with_the_gs_for_its_alpha(uint rgba)
     {
-        // FS-07 §4 prefixes the fill with a `gs` when alpha < 255 and §5 defines the shared
-        // ExtGStates; both are F-PDF-alpha's. Painting the colour opaque instead is the silent
-        // approximation FS-00 §10 forbids — and it would put a wrong-looking page behind a green
-        // fixture, which is worse than a throw.
-        var stream = new PdfContentWriter(10.0);
+        // FS-07 §4's `[gs]` bracket, filled. Alpha 0 and 254 are in the rows because §5's rule is
+        // "< 255" with no floor: a fully transparent fill still gets a state, and the value one
+        // below opaque must not be swept into the opaque arm by a `>=`/`>` slip.
+        var stream = new PdfContentWriter(10.0, Table((byte)(rgba & 0xFFu)));
 
-        NotSupportedException error =
-            Assert.Throws<NotSupportedException>(() => stream.FillRect(Unit, rgba));
+        stream.FillRect(Unit, rgba);
 
-        Assert.Contains("F-PDF-alpha", error.Message, StringComparison.Ordinal);
+        Assert.Equal(
+            ["1 0 0 -1 0 10 cm", "/GS1 gs", "0.2667 0.4471 0.7686 rg", "1 2 3 4 re f"],
+            Lines(stream));
     }
 
     [Fact]
-    public void FillRect_accepts_a_fully_opaque_colour()
+    public void FillRect_writes_no_gs_for_an_opaque_fill()
     {
-        // The complement of the theory above: alpha 255 is the only value that is not refused, so
-        // this is what keeps the guard from being a blanket refusal that would also pass it.
-        var stream = new PdfContentWriter(10.0);
+        // The other half of §4's bracket, and the reason the `[…]` is in the table at all: alpha 255
+        // gets no ExtGState (§5 collects values < 255), so it gets no operand either. Asserted over
+        // a table that DOES hold states, so "no gs" is a decision about this fill rather than an
+        // empty table having nothing to name.
+        var stream = new PdfContentWriter(10.0, Table(0x80));
 
         stream.FillRect(Unit, 0x4472C4FFu);
 
-        Assert.Equal(3, Lines(stream).Length);
+        Assert.Equal(["1 0 0 -1 0 10 cm", "0.2667 0.4471 0.7686 rg", "1 2 3 4 re f"], Lines(stream));
+    }
+
+    [Fact]
+    public void FillRect_repeats_the_gs_rather_than_coalescing_two_fills_of_one_alpha()
+    {
+        // FS-07 §5 applies the state "before the paint op", so each op writes its own. Dropping the
+        // second changes nothing a viewer does, which is exactly why it is tempting — and it would
+        // make the emitted bytes a function of how a producer happened to order two fills, so a
+        // golden could no longer be read off the display list.
+        var stream = new PdfContentWriter(10.0, Table(0x80));
+
+        stream.FillRect(Unit, 0x4472C480u);
+        stream.FillRect(Unit, 0x00000080u);
+
+        Assert.Equal(2, Lines(stream).Count(line => line == "/GS1 gs"));
+    }
+
+    [Fact]
+    public void FillRect_refuses_an_opaque_fill_under_an_established_translucent_alpha()
+    {
+        // FS-07 OPEN-9. `gs` is written only for alpha < 255 and §5 mints no state for 255, so an
+        // opaque fill after a translucent one inherits the translucent `ca`/`CA` and paints wrong.
+        // FS-07 states no rule for restoring opacity, so this refuses rather than inferring one:
+        // a throw is diagnosable, a page that is quietly 50% transparent is not.
+        var stream = new PdfContentWriter(10.0, Table(0x80));
+
+        stream.FillRect(Unit, 0x4472C480u);
+
+        NotSupportedException error =
+            Assert.Throws<NotSupportedException>(() => stream.FillRect(Unit, 0x000000FFu));
+
+        Assert.Contains("OPEN-9", error.Message, StringComparison.Ordinal);
+        Assert.Contains("fillRect", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_restore_gives_back_the_opacity_a_translucent_fill_established()
+    {
+        // Why the guard above is per graphics-state scope and not per page: `Q` restores `ca`/`CA`
+        // along with the rest of the state, so this sequence is well formed and must be accepted.
+        // A blanket "this page has painted something translucent" guard would refuse it, and would
+        // then be refusing the one construction that already solves OPEN-9's case.
+        var stream = new PdfContentWriter(10.0, Table(0x80));
+
+        stream.Save();
+        stream.FillRect(Unit, 0x4472C480u);
+        stream.Restore();
+        stream.FillRect(Unit, 0x000000FFu);
+
+        Assert.Equal(
+            ["1 0 0 -1 0 10 cm", "q", "/GS1 gs", "0.2667 0.4471 0.7686 rg", "1 2 3 4 re f", "Q", "0.0000 0.0000 0.0000 rg", "1 2 3 4 re f"],
+            Lines(stream));
+    }
+
+    [Fact]
+    public void A_save_inherits_the_alpha_the_outer_scope_established()
+    {
+        // The mirror of the test above, and the half a stack could get wrong in the other
+        // direction: `q` COPIES the graphics state, so the inner scope opens already translucent
+        // and an opaque fill inside it is refused too. A stack that pushed "opaque" on `q` would
+        // accept it and emit a wrong page.
+        var stream = new PdfContentWriter(10.0, Table(0x80));
+
+        stream.FillRect(Unit, 0x4472C480u);
+        stream.Save();
+
+        Assert.Throws<NotSupportedException>(() => stream.FillRect(Unit, 0x000000FFu));
+    }
+
+    [Fact]
+    public void FillRect_refuses_an_alpha_the_documents_table_never_collected()
+    {
+        // The engine-bug arm: a page played against another document's table. Emitting no `gs`
+        // would paint the fill opaque and naming a `/GSn` that was never written would produce a
+        // PDF no viewer can render, so neither is a fallback.
+        var stream = new PdfContentWriter(10.0, Table(0x80));
+
+        InvalidOperationException error =
+            Assert.Throws<InvalidOperationException>(() => stream.FillRect(Unit, 0x4472C420u));
+
+        Assert.Contains("alpha 32", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -172,7 +256,7 @@ public sealed class PdfContentWriterTests
     {
         // A `Q` with nothing pushed underflows the viewer's graphics-state stack: the stream is
         // malformed, which is this type's defect rather than the document's.
-        var stream = new PdfContentWriter(10.0);
+        var stream = new PdfContentWriter(10.0, PdfExtGStateTable.Empty);
 
         InvalidOperationException error = Assert.Throws<InvalidOperationException>(stream.Restore);
 
@@ -182,7 +266,7 @@ public sealed class PdfContentWriterTests
     [Fact]
     public void A_stream_that_ends_with_an_unmatched_Save_is_refused()
     {
-        var stream = new PdfContentWriter(10.0);
+        var stream = new PdfContentWriter(10.0, PdfExtGStateTable.Empty);
         stream.Save();
         stream.Save();
         stream.Restore();
@@ -196,7 +280,7 @@ public sealed class PdfContentWriterTests
     [Fact]
     public void Nesting_tracks_depth_and_returns_to_zero()
     {
-        var stream = new PdfContentWriter(10.0);
+        var stream = new PdfContentWriter(10.0, PdfExtGStateTable.Empty);
 
         stream.Save();
         stream.Save();
@@ -215,7 +299,7 @@ public sealed class PdfContentWriterTests
         // FS-07 §8 wants identical bytes everywhere, and a CR would arrive from nothing but a
         // careless edit to this type. Every operator and operand it writes is ASCII, so the UTF-8
         // encoding cannot introduce a byte that varies either.
-        var stream = new PdfContentWriter(144.0);
+        var stream = new PdfContentWriter(144.0, PdfExtGStateTable.Empty);
         stream.Save();
         stream.ClipRect(new IrRect(36.0, 24.0, 144.0, 96.0));
         stream.FillRect(new IrRect(0.0, 0.0, 216.0, 144.0), OpaqueBlue);
@@ -265,7 +349,7 @@ public sealed class PdfContentWriterTests
         // PDF has no operand for the winding rule, it has two operators — so the `*` carries the
         // whole of `fillRule`, and an emitter that ignored the field would still produce a
         // well-formed page.
-        var stream = new PdfContentWriter(10.0);
+        var stream = new PdfContentWriter(10.0, PdfExtGStateTable.Empty);
 
         stream.FillPath(Triangle, OpaqueBlue, rule);
 
@@ -288,7 +372,7 @@ public sealed class PdfContentWriterTests
         // FS-08 §3.1's `C` and PDF's `c` take the same six numbers in the same order — two control
         // points and an endpoint — so the mapping is the letter and nothing else. Six distinct
         // values, so a transposed pair shows.
-        var stream = new PdfContentWriter(10.0);
+        var stream = new PdfContentWriter(10.0, PdfExtGStateTable.Empty);
 
         stream.FillPath(
             [new IrPathSeg('M', [0.0, 0.0]), new IrPathSeg('C', [1.0, 2.0, 3.0, 4.0, 5.0, 6.0])],
@@ -303,7 +387,7 @@ public sealed class PdfContentWriterTests
     {
         // The row in full and in order: colour, width, dash, then cap/join/miter-limit. A reader
         // checks this against §4 one line at a time, which is why the groups are not run together.
-        var stream = new PdfContentWriter(10.0);
+        var stream = new PdfContentWriter(10.0, PdfExtGStateTable.Empty);
 
         stream.StrokePath(Triangle, OpaqueBlue, 2.5, [3.0, 1.5], IrLineCap.Square, IrLineJoin.Bevel);
 
@@ -329,7 +413,7 @@ public sealed class PdfContentWriterTests
         // `rg` and `RG` are two graphics-state parameters. An emitter that wrote the lower-case one
         // on a stroke row sets the fill colour and then strokes in whatever the page last stroked
         // with — a page that is wrong only where something was stroked before.
-        var stream = new PdfContentWriter(10.0);
+        var stream = new PdfContentWriter(10.0, PdfExtGStateTable.Empty);
 
         stream.StrokePath(Triangle, 0x336699FFu, 1.0, null, IrLineCap.Butt, IrLineJoin.Miter);
 
@@ -344,7 +428,7 @@ public sealed class PdfContentWriterTests
         // clause's own spelling of an unbroken line, hence the faithful rendering of FS-08 §3.1's
         // absent `dash`; the raster back-end assigns its path effect on every op for the same
         // reason (FS-07 §11).
-        var stream = new PdfContentWriter(10.0);
+        var stream = new PdfContentWriter(10.0, PdfExtGStateTable.Empty);
 
         stream.StrokePath(Triangle, 0x000000FFu, 1.0, null, IrLineCap.Butt, IrLineJoin.Miter);
 
@@ -359,7 +443,7 @@ public sealed class PdfContentWriterTests
         // pattern — one display list, two renderings, which FS-00 §3 R4 forbids. Butt caps here on
         // purpose: a round or square cap projects half the stroke width past each dash end and can
         // close a narrow gap entirely, so a wider stroke would hide the difference.
-        var stream = new PdfContentWriter(10.0);
+        var stream = new PdfContentWriter(10.0, PdfExtGStateTable.Empty);
 
         stream.StrokePath(Triangle, 0x000000FFu, 1.0, [3.0, 1.5], IrLineCap.Butt, IrLineJoin.Miter);
         stream.StrokePath(Triangle, 0x000000FFu, 1.0, null, IrLineCap.Butt, IrLineJoin.Miter);
@@ -378,7 +462,7 @@ public sealed class PdfContentWriterTests
         // FS-07 OPEN-5 resolved to drawing the op's own cap — all three, none approximated, and no
         // report entry because nothing is deviated from. The operand order is ISO 32000-1
         // §8.4.3.3's, which is the order IrLineCap declares.
-        var stream = new PdfContentWriter(10.0);
+        var stream = new PdfContentWriter(10.0, PdfExtGStateTable.Empty);
 
         stream.StrokePath(Triangle, 0x000000FFu, 1.0, null, cap, IrLineJoin.Miter);
 
@@ -392,7 +476,7 @@ public sealed class PdfContentWriterTests
     public void The_j_operand_is_FS_07_4s_value_for_the_ops_own_join(IrLineJoin join, string operand)
     {
         // The join half of the same answer; ISO 32000-1 §8.4.3.4's order, which is IrLineJoin's.
-        var stream = new PdfContentWriter(10.0);
+        var stream = new PdfContentWriter(10.0, PdfExtGStateTable.Empty);
 
         stream.StrokePath(Triangle, 0x000000FFu, 1.0, null, IrLineCap.Butt, join);
 
@@ -406,11 +490,11 @@ public sealed class PdfContentWriterTests
         // values — the same two the raster back-end draws (FS-07 §11). Asserted against the
         // constants rather than against "0 J 0 j": moving either constant should move this row, and
         // a literal here would silently keep the two back-ends apart.
-        var stream = new PdfContentWriter(10.0);
+        var stream = new PdfContentWriter(10.0, PdfExtGStateTable.Empty);
 
         stream.Line(1.0, 2.0, 3.0, 4.0, 0x000000FFu, 1.0, null);
 
-        var writer = new PdfContentWriter(10.0);
+        var writer = new PdfContentWriter(10.0, PdfExtGStateTable.Empty);
         writer.StrokePath(
             Triangle,
             0x000000FFu,
@@ -428,7 +512,7 @@ public sealed class PdfContentWriterTests
     {
         // §4's Line row spells the construction and the stroke as one group where the StrokePath
         // row separates them, and this is that. Four distinct operands, so a transposed pair shows.
-        var stream = new PdfContentWriter(10.0);
+        var stream = new PdfContentWriter(10.0, PdfExtGStateTable.Empty);
 
         stream.Line(1.0, 2.0, 3.0, 4.0, 0x000000FFu, 0.5, [2.0]);
 
@@ -445,7 +529,7 @@ public sealed class PdfContentWriterTests
         // §4 prefixes each of these rows with the same `[gs]`, so the rule is one rule; F-PDF-alpha
         // lands it. Painting the colour opaque instead is the silent approximation FS-00 §10
         // forbids.
-        var stream = new PdfContentWriter(10.0);
+        var stream = new PdfContentWriter(10.0, PdfExtGStateTable.Empty);
 
         Assert.Contains(
             "F-PDF-alpha",
@@ -472,7 +556,7 @@ public sealed class PdfContentWriterTests
         // `Q` is SVG's quadratic, the most plausible thing a producer would reach for, and there is
         // no PDF operator this type would map it to. Emitting nothing for it would drop a segment
         // and leave a plausible-looking path.
-        var stream = new PdfContentWriter(10.0);
+        var stream = new PdfContentWriter(10.0, PdfExtGStateTable.Empty);
 
         InvalidOperationException error = Assert.Throws<InvalidOperationException>(
             () => stream.FillPath(
@@ -492,7 +576,7 @@ public sealed class PdfContentWriterTests
     {
         // A short `C` would otherwise emit a `c` with four operands, which is a malformed stream a
         // viewer reports against the whole page rather than against this segment.
-        var stream = new PdfContentWriter(10.0);
+        var stream = new PdfContentWriter(10.0, PdfExtGStateTable.Empty);
 
         InvalidOperationException error = Assert.Throws<InvalidOperationException>(
             () => stream.StrokePath(
@@ -512,7 +596,7 @@ public sealed class PdfContentWriterTests
         // ISO 32000-1 §8.4.3.6 reads `[] 0 d` as a solid line, so emitting it would turn a document
         // FS-08 §7 rejects into a page that renders — the wrong direction for a validation error to
         // travel.
-        var stream = new PdfContentWriter(10.0);
+        var stream = new PdfContentWriter(10.0, PdfExtGStateTable.Empty);
 
         InvalidOperationException error = Assert.Throws<InvalidOperationException>(
             () => stream.StrokePath(Triangle, 0x000000FFu, 1.0, [], IrLineCap.Butt, IrLineJoin.Miter));
@@ -529,7 +613,7 @@ public sealed class PdfContentWriterTests
         // is asserted by `Line_writes_the_two_shared_constants_rather_than_a_literal_pair`; this is
         // the other half, and it is the half a re-implemented `Line` could drop while still passing
         // that one.
-        var stream = new PdfContentWriter(10.0);
+        var stream = new PdfContentWriter(10.0, PdfExtGStateTable.Empty);
 
         InvalidOperationException error = Assert.Throws<InvalidOperationException>(
             () => stream.Line(1.0, 2.0, 3.0, 4.0, 0x000000FFu, 1.0, []));
@@ -543,7 +627,7 @@ public sealed class PdfContentWriterTests
         // The mapping is a switch and not a cast of the underlying value precisely so that this
         // throws instead of emitting `3 J`, `3 j` or nothing — operands no viewer defines, in a
         // stream that would otherwise look well-formed.
-        var stream = new PdfContentWriter(10.0);
+        var stream = new PdfContentWriter(10.0, PdfExtGStateTable.Empty);
 
         Assert.Contains(
             "UndefinedEnumValue",
@@ -567,7 +651,7 @@ public sealed class PdfContentWriterTests
     [Fact]
     public void A_null_path_is_refused_at_the_call_that_passed_it()
     {
-        var stream = new PdfContentWriter(10.0);
+        var stream = new PdfContentWriter(10.0, PdfExtGStateTable.Empty);
 
         Assert.Equal(
             "path",
@@ -579,6 +663,25 @@ public sealed class PdfContentWriterTests
             Assert.Throws<ArgumentNullException>(
                 () => stream.StrokePath(null!, 0x000000FFu, 1.0, null, IrLineCap.Butt, IrLineJoin.Miter)).ParamName);
     }
+
+    /// <summary>
+    /// A document's <c>ExtGState</c> table holding exactly one state, for one translucent alpha.
+    /// </summary>
+    /// <remarks>
+    /// Built through <see cref="PdfExtGStateTable.Collect"/> over a one-op document rather than
+    /// handed a list: <c>Collect</c> is the only way a table comes into existence, so a test that
+    /// bypassed it would be pinning this type against a shape the emitter never sees. The single
+    /// state is always <c>/GS1</c>, which is what lets the assertions above name the operand.
+    /// </remarks>
+    /// <param name="alpha">The alpha to collect, below 255.</param>
+    /// <returns>The table.</returns>
+    private static PdfExtGStateTable Table(byte alpha) => PdfExtGStateTable.Collect(
+        new DocumentIr(
+            IrJson.IrVersion,
+            new IrMeta("0.0.0", new string('0', 64), Deterministic: true, Title: null),
+            [],
+            [],
+            [new IrPage(10.0, 10.0, [new IrFillRectOp(Unit, 0xFFFFFF00u | alpha)])]));
 
     /// <summary>The stream's lines, without the trailing empty one the final LF produces.</summary>
     /// <param name="stream">The stream.</param>

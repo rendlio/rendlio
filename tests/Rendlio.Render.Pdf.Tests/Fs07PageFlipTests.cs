@@ -103,11 +103,11 @@ public sealed class Fs07PageFlipTests
         // page 1's `q`: a document that is arithmetically balanced and wrong about which page's
         // state it restores. Here page 1 is balanced and page 2 opens with a bare restore, so the
         // shared-writer emitter accepts what a per-page one refuses.
-        using var emitter = new ContentStreamEmitter();
-
         DocumentIr document = Document(
             Page(100.0, 100.0, new IrSaveOp(), new IrRestoreOp()),
             Page(100.0, 200.0, new IrRestoreOp()));
+
+        using var emitter = new ContentStreamEmitter(PdfExtGStateTable.Collect(document));
 
         InvalidOperationException error = Assert.Throws<InvalidOperationException>(
             () => IrPlayback.Play(
@@ -149,10 +149,15 @@ public sealed class Fs07PageFlipTests
     /// <returns>Each page's content-stream text, in page order.</returns>
     private static IReadOnlyList<string> Play(params IrPage[] pages)
     {
-        using var emitter = new ContentStreamEmitter();
+        DocumentIr document = Document(pages);
+
+        // Collect, then play: FS-07 §5's two passes, in the order PdfExtGStateTable's remarks argue
+        // for. These pages are opaque, so the table comes back empty — which is the claim, not a
+        // shortcut around it.
+        using var emitter = new ContentStreamEmitter(PdfExtGStateTable.Collect(document));
 
         IrPlayback.Play(
-            Document(pages),
+            document,
             emitter,
             Meta,
             PdfProfile.Pdf17,

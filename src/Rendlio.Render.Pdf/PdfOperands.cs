@@ -22,7 +22,10 @@ namespace Rendlio.Render.Pdf;
 /// §3 says IR coordinates are "written verbatim" and fixes no digit count, so
 /// <see cref="Coordinate"/> derives its form rather than inventing one — see its own remarks. The
 /// two are separate methods rather than one with a flag because they are separate clauses, and a
-/// later edit to either should not be able to move the other.
+/// later edit to either should not be able to move the other. <see cref="AlphaConstant"/> is a
+/// third method and not a third rule: §5's <c>ca</c>/<c>CA</c> is the same <c>value / 255</c> over
+/// the same byte range, so it delegates to the colour rule rather than restating it — its remarks
+/// carry the argument.
 /// </para>
 /// <para>
 /// <b>No exponent, ever.</b> ISO 32000-1 §7.3.3 is explicit that PDF does not accept the
@@ -78,6 +81,32 @@ internal static class PdfOperands
         (component / ComponentMax).ToString(
             "F" + ColorDecimals.ToString(CultureInfo.InvariantCulture),
             CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// Formats the <c>ca</c> and <c>CA</c> value of an <c>ExtGState</c> (FS-07 §5's
+    /// <c>{ca: a/255, CA: a/255}</c>) — ISO 32000-1 §11.6.4.4's constant alpha.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Why it delegates instead of formatting.</b> §5 states the four-decimal rule on the
+    /// sentence about <c>DeviceRGB</c> operands and states <c>ca</c> as <c>a/255</c> one sentence
+    /// later, so the digit count of an alpha constant is not spelled — but the arithmetic is
+    /// identical (a <see cref="byte"/> over the same <see cref="ComponentMax"/>) and the two numbers
+    /// sit in the same content stream, so a second digit count would be two written forms of one
+    /// quantity. Deriving it from <see cref="ColorComponent"/> is what makes that impossible rather
+    /// than merely unlikely: there is one implementation, and an edit to §5's digit count moves both
+    /// operands together or neither.
+    /// </para>
+    /// <para>
+    /// It is a separate method all the same, because the two are separate clauses and a call site
+    /// writing <c>/ca</c> should not have to claim an alpha is a colour component. If §5 ever fixes
+    /// a digit count for <c>ca</c> that differs from the colour rule, this is the one line that
+    /// changes.
+    /// </para>
+    /// </remarks>
+    /// <param name="alpha">The alpha channel, 0–255, as FS-08 §4 stores it.</param>
+    /// <returns>The operand text, e.g. <c>0.5020</c>.</returns>
+    internal static string AlphaConstant(byte alpha) => ColorComponent(alpha);
 
     /// <summary>
     /// Formats one coordinate or length in points, for any operand of the FS-07 §4 operator table

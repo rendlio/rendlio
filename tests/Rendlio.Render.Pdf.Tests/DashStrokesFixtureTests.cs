@@ -564,9 +564,10 @@ public sealed class DashStrokesFixtureTests
     /// <returns>The produced content stream.</returns>
     private static string Play()
     {
-        using var emitter = new ContentStreamEmitter();
+        DocumentIr document = Document();
+        using var emitter = new ContentStreamEmitter(PdfExtGStateTable.Collect(document));
 
-        IrPlayback.Play(Document(), emitter, Meta(), PdfProfile.Pdf17, new Dictionary<int, PdfFontPayload>());
+        IrPlayback.Play(document, emitter, Meta(), PdfProfile.Pdf17, new Dictionary<int, PdfFontPayload>());
 
         return emitter.SinglePage();
     }
@@ -575,10 +576,11 @@ public sealed class DashStrokesFixtureTests
     /// <returns>The produced bytes.</returns>
     private static byte[] PlayBytes()
     {
-        using var emitter = new ContentStreamEmitter();
+        DocumentIr document = Document();
+        using var emitter = new ContentStreamEmitter(PdfExtGStateTable.Collect(document));
 
         return IrPlayback.Play(
-            Document(),
+            document,
             emitter,
             Meta(),
             PdfProfile.Pdf17,

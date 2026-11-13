@@ -75,6 +75,21 @@ internal static class SpecFixtures
     /// <summary>Its golden content stream — the operator text of the one page.</summary>
     internal const string DashStrokesGolden = DashStrokes + "/expected.content.txt";
 
+    /// <summary>The <c>PDF/alpha-extgstate</c> fixture, as <c>spec/features.yaml</c> lists it.</summary>
+    internal const string AlphaExtGState = "PDF/alpha-extgstate";
+
+    /// <summary>Its hand-authored display list (REG004's <c>input.ir.json</c> slot).</summary>
+    internal const string AlphaExtGStateInput = AlphaExtGState + "/input.ir.json";
+
+    /// <summary>Its golden content stream, with the <c>gs</c> operands of FS-07 §4's rows.</summary>
+    internal const string AlphaExtGStateGolden = AlphaExtGState + "/expected.content.txt";
+
+    /// <summary>
+    /// Its golden <c>ExtGState</c> table — the resource half of FS-07 §5, which a content stream can
+    /// only reference.
+    /// </summary>
+    internal const string AlphaExtGStateStates = AlphaExtGState + "/expected.extgstates.txt";
+
     private static readonly string RepositoryRoot = LocateRepositoryRoot();
 
     private static readonly string FixturesRoot = Path.Combine(RepositoryRoot, "spec", "fixtures");
@@ -106,6 +121,31 @@ internal static class SpecFixtures
     /// <summary>The <c>IR/zorder-standard</c> document, read through the canonical reader.</summary>
     /// <returns>The parsed document.</returns>
     internal static DocumentIr ZOrderStandard() => IrJson.ReadUtf8(ReadAllBytes(ZOrderStandardGolden));
+
+    /// <summary>
+    /// One document's <c>ExtGState</c> table as <c>expected.extgstates.txt</c> spells it: one line
+    /// per state, the PDF name then the dictionary, LF-terminated.
+    /// </summary>
+    /// <remarks>
+    /// <b>The layout is this fixture's; the strings are the emitter's.</b> FS-07 §5 says what the
+    /// objects are and §8.3 where they sit in the traversal order, but the file that carries them
+    /// into a PDF is the document layer's and does not exist yet (ADR-001 §A.7), so no committed
+    /// byte pins them. Writing the name and the dictionary side by side is what makes §5's whole
+    /// claim — count, order, names, operands — reviewable in one file meanwhile; the separator and
+    /// the line break are the only things chosen here, and neither reaches a PDF.
+    /// </remarks>
+    /// <param name="table">The table, from <c>PdfExtGStateTable.Collect</c>.</param>
+    /// <returns>The listing.</returns>
+    internal static string ExtGStateListing(PdfExtGStateTable table)
+    {
+        var text = new System.Text.StringBuilder();
+        foreach (PdfExtGState state in table.States)
+        {
+            text.Append(state.Name).Append(' ').Append(state.DictionaryText).Append('\n');
+        }
+
+        return text.ToString();
+    }
 
     /// <summary>
     /// The <c>op</c> discriminators of a golden's single page, scanned out of the committed JSON

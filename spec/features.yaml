@@ -195,7 +195,7 @@ features:
   # --- PDF (FS-07, FS-08, FS-14) ---
   - { id: F-PDF-17,             area: PDF, title: "PDF 1.7 baseline output",                              milestone: M1,  fs: FS-07, fixtures: [PDF/clip-nesting, PDF/dash-strokes] }
   - { id: F-PDF-a2b,            area: PDF, title: "PDF/A-2b profile, veraPDF-clean",                      milestone: M1,  fs: FS-07 }
-  - { id: F-PDF-alpha,          area: PDF, title: "alpha via shared ExtGStates, Normal blend only",       milestone: M1,  fs: FS-07 }
+  - { id: F-PDF-alpha,          area: PDF, title: "alpha via shared ExtGStates, Normal blend only",       milestone: M1,  fs: FS-07, fixtures: [PDF/alpha-extgstate] }
   - { id: F-PDF-annotations,    area: PDF, title: "annotations/forms/JS/embedded files",                  milestone: OUT, fs: FS-07 }
   - { id: F-PDF-api-render,     area: PDF, title: "RendlioWorkbook.RenderPdf public API",                 milestone: M4,  fs: FS-14 }
   - { id: F-PDF-deterministic,  area: PDF, title: "deterministic output mode",                            milestone: M1,  fs: FS-07, fixtures: [NUM/cache-determinism] }

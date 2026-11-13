@@ -51,23 +51,41 @@ internal sealed class ContentStreamEmitter : IPdfEmitter
 
     private readonly MemoryStream _bytes;
 
+    private readonly PdfExtGStateTable _extGStates;
+
     private PdfContentWriter? _page;
 
     /// <summary>An emitter that keeps every page's text, for the goldens that read it.</summary>
-    internal ContentStreamEmitter()
-        : this(retainPages: true, capacity: 0)
+    /// <param name="extGStates">The document's <c>ExtGState</c> table; see the three-argument constructor.</param>
+    internal ContentStreamEmitter(PdfExtGStateTable extGStates)
+        : this(extGStates, retainPages: true, capacity: 0)
     {
     }
 
-    /// <summary>An emitter sized for its document, optionally without keeping the page text.</summary>
+    /// <summary>
+    /// Takes the document's <c>ExtGState</c> table, the way a real emitter implementation will, sized
+    /// for its document and optionally without keeping the page text.
+    /// </summary>
+    /// <remarks>
+    /// FS-07 §5's names are ascending over the whole document, so the table is collected before any
+    /// page is written and the emitter carries it — <see cref="PdfExtGStateTable"/>'s remarks make
+    /// the argument. Constructing it here rather than inside <see cref="BeginPage"/> is what makes
+    /// this harness the real two-pass shape: <c>Collect</c>, then <see cref="IrPlayback.Play"/>.
+    /// </remarks>
+    /// <param name="extGStates">
+    /// The table, from <see cref="PdfExtGStateTable.Collect"/>. Pass
+    /// <see cref="PdfExtGStateTable.Empty"/> for a document that paints nothing translucent, which
+    /// is what <c>Collect</c> returns for one.
+    /// </param>
     /// <param name="retainPages">Whether <see cref="Pages"/> is available afterwards.</param>
     /// <param name="capacity">
     /// Expected total byte length. Pre-sizing matters only at fixture scale, where a doubling
     /// <see cref="MemoryStream"/> would hold the old and the new buffer at once — 107 MB of copy for
     /// a 53 MB document.
     /// </param>
-    internal ContentStreamEmitter(bool retainPages, int capacity)
+    internal ContentStreamEmitter(PdfExtGStateTable extGStates, bool retainPages, int capacity)
     {
+        _extGStates = extGStates;
         _pages = retainPages ? [] : null;
         _bytes = new MemoryStream(capacity);
     }
@@ -95,7 +113,8 @@ internal sealed class ContentStreamEmitter : IPdfEmitter
     }
 
     /// <inheritdoc/>
-    public void BeginPage(double widthPt, double heightPt) => _page = new PdfContentWriter(heightPt);
+    public void BeginPage(double widthPt, double heightPt) =>
+        _page = new PdfContentWriter(heightPt, _extGStates);
 
     /// <inheritdoc/>
     public void Save() => Current.Save();

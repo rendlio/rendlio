@@ -315,10 +315,10 @@ public sealed class ContentStreamSyntaxTests
         // groups above the path — colour, width, dash, cap/join/miter-limit. The row's own tests pin
         // its cap and join line; this pins the other three with it, so a Line that stopped writing a
         // dash, or wrote `rg` for `RG`, would fail here rather than only inside a golden.
-        var line = new PdfContentWriter(10.0);
+        var line = new PdfContentWriter(10.0, PdfExtGStateTable.Empty);
         line.Line(1.0, 2.0, 3.0, 4.0, 0x4472C4FFu, 2.5, [3.0, 1.5]);
 
-        var strokePath = new PdfContentWriter(10.0);
+        var strokePath = new PdfContentWriter(10.0, PdfExtGStateTable.Empty);
         strokePath.StrokePath(
             [new IrPathSeg('M', [1.0, 2.0]), new IrPathSeg('L', [3.0, 4.0])],
             0x4472C4FFu,
@@ -346,27 +346,27 @@ public sealed class ContentStreamSyntaxTests
             new IrPathSeg('Z', []),
         ];
 
-        var saveRestore = new PdfContentWriter(10.0);
+        var saveRestore = new PdfContentWriter(10.0, PdfExtGStateTable.Empty);
         saveRestore.Save();
         saveRestore.ClipRect(new IrRect(1.0, 2.0, 3.0, 4.0));
         saveRestore.Restore();
         yield return ("Save/ClipRect/Restore", saveRestore);
 
-        var fillRect = new PdfContentWriter(10.0);
+        var fillRect = new PdfContentWriter(10.0, PdfExtGStateTable.Empty);
         fillRect.FillRect(new IrRect(1.0, 2.0, 3.0, 4.0), 0x4472C4FFu);
         yield return ("FillRect", fillRect);
 
-        var fillPath = new PdfContentWriter(10.0);
+        var fillPath = new PdfContentWriter(10.0, PdfExtGStateTable.Empty);
         fillPath.FillPath(path, 0x4472C4FFu, IrFillRule.Nonzero);
         fillPath.FillPath(path, 0x4472C4FFu, IrFillRule.Evenodd);
         yield return ("FillPath", fillPath);
 
-        var strokePath = new PdfContentWriter(10.0);
+        var strokePath = new PdfContentWriter(10.0, PdfExtGStateTable.Empty);
         strokePath.StrokePath(path, 0x4472C4FFu, 2.5, [3.0, 1.5], IrLineCap.Square, IrLineJoin.Bevel);
         strokePath.StrokePath(path, 0x4472C4FFu, 1.0, null, IrLineCap.Round, IrLineJoin.Round);
         yield return ("StrokePath", strokePath);
 
-        var line = new PdfContentWriter(10.0);
+        var line = new PdfContentWriter(10.0, PdfExtGStateTable.Empty);
         line.Line(1.0, 2.0, 3.0, 4.0, 0x4472C4FFu, 0.5, [2.0]);
         yield return ("Line", line);
     }

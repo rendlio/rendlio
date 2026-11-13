@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using Rendlio.Ir;
 
@@ -15,6 +16,14 @@ namespace Rendlio.Render.Pdf;
 /// the table. The two rows left are <c>TextRun</c> and <c>Image</c>; they are named siblings and
 /// land as further methods on this type, not as further types: §4 is one table, and an operator
 /// sequence assembled in two places is two spellings of one row.
+/// </para>
+/// <para>
+/// <b>The <c>[gs]</c> bracket on those rows is FS-07 §5's, and its table is the document's.</b> §5
+/// names one shared <c>ExtGState</c> per distinct alpha in the <em>document</em>, in ascending
+/// alpha order, so a page cannot mint its own: the table arrives through the constructor, already
+/// collected by <see cref="PdfExtGStateTable.Collect"/>. What this type owns is the operand — a
+/// <c>gs</c> before each translucent paint op, none at all for an opaque one — and the alpha each
+/// open graphics-state scope has established, which is what <see cref="EstablishAlpha"/> reads.
 /// </para>
 /// <para>
 /// <b>Where a row's operator sequence is broken across lines is §4's own grouping.</b> The table
@@ -53,12 +62,34 @@ internal sealed class PdfContentWriter
 
     private readonly double _pageHeightPt;
 
-    private int _saveDepth;
+    private readonly PdfExtGStateTable _extGStates;
+
+    /// <summary>
+    /// The alpha established in each open graphics-state scope, innermost last — index 0 is the
+    /// page's own scope, so <c>Count - 1</c> is the save depth and there is one representation of
+    /// it rather than two.
+    /// </summary>
+    /// <remarks>
+    /// It starts <see cref="PdfExtGStateTable.Opaque"/> because that is where a PDF content stream
+    /// starts: ISO 32000-1 Table 58 gives <c>ca</c> and <c>CA</c> an initial value of 1.0, and the
+    /// §3 flip prefix does not touch them. <c>q</c> copies the whole graphics state, so a new scope
+    /// inherits the current alpha; <c>Q</c> discards it. That is what
+    /// <see cref="EstablishAlpha"/>'s guard reads — see its remarks for what it is guarding.
+    /// </remarks>
+    private readonly List<byte> _alphaByDepth = [PdfExtGStateTable.Opaque];
 
     /// <summary>
     /// Opens a page's content stream, writing the FS-07 §3 flip prefix as its first line.
     /// </summary>
     /// <param name="pageHeightPt">The page height in points — <c>H</c> in the prefix.</param>
+    /// <param name="extGStates">
+    /// The document's <c>ExtGState</c> table (FS-07 §5). It is the <em>document's</em> and not the
+    /// page's because §5 names the states in ascending alpha order across every page, so it is
+    /// collected once before any stream is written and handed to each page — see
+    /// <see cref="PdfExtGStateTable"/>. A document that paints nothing translucent passes
+    /// <see cref="PdfExtGStateTable.Empty"/>, which is what <c>Collect</c> returns for one.
+    /// </param>
+    /// <exception cref="ArgumentNullException"><paramref name="extGStates"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// <paramref name="pageHeightPt"/> is not finite. The check is delegated: the height reaches the
     /// stream as an operand like any other, so it is <see cref="PdfOperands.Coordinate"/> that
@@ -66,9 +97,12 @@ internal sealed class PdfContentWriter
     /// parameter, not this one. Re-validating here would be a second copy of one rule, and the rule
     /// belongs where every operand passes.
     /// </exception>
-    internal PdfContentWriter(double pageHeightPt)
+    internal PdfContentWriter(double pageHeightPt, PdfExtGStateTable extGStates)
     {
+        ArgumentNullException.ThrowIfNull(extGStates);
+
         _pageHeightPt = pageHeightPt;
+        _extGStates = extGStates;
         Sequence(FlipPrefix(pageHeightPt));
     }
 
@@ -110,12 +144,14 @@ internal sealed class PdfContentWriter
     internal double PageHeightPt => _pageHeightPt;
 
     /// <summary>How many <see cref="Save"/> calls are currently unmatched.</summary>
-    internal int SaveDepth => _saveDepth;
+    internal int SaveDepth => _alphaByDepth.Count - 1;
 
     /// <summary>FS-07 §4 row <c>Save</c>: <c>q</c>.</summary>
     internal void Save()
     {
-        _saveDepth++;
+        // `q` copies the graphics state, alpha included, so the new scope opens with the alpha the
+        // outer one had established.
+        _alphaByDepth.Add(_alphaByDepth[^1]);
         Sequence("q");
     }
 
@@ -128,7 +164,7 @@ internal sealed class PdfContentWriter
     /// </exception>
     internal void Restore()
     {
-        if (_saveDepth == 0)
+        if (SaveDepth == 0)
         {
             throw new InvalidOperationException(
                 "Restore at save depth 0: a 'Q' with no matching 'q' underflows the PDF graphics "
@@ -136,7 +172,7 @@ internal sealed class PdfContentWriter
                 + "reports UnbalancedRestore, so a document reaching here was never validated.");
         }
 
-        _saveDepth--;
+        _alphaByDepth.RemoveAt(_alphaByDepth.Count - 1);
         Sequence("Q");
     }
 
@@ -150,25 +186,27 @@ internal sealed class PdfContentWriter
     /// <param name="rect">The clip rectangle in points, IR coordinates (FS-07 §3).</param>
     internal void ClipRect(IrRect rect) => Sequence(Rectangle(rect) + " re W n");
 
-    /// <summary>FS-07 §4 row <c>FillRect</c>: <c>r g b rg</c> then <c>x y w h re f</c>.</summary>
+    /// <summary>
+    /// FS-07 §4 row <c>FillRect</c>: <c>[gs]</c>, then <c>r g b rg</c>, then <c>x y w h re f</c>.
+    /// </summary>
     /// <remarks>
-    /// Two lines rather than one: §4 writes the row as one sequence, and the paint state and the
-    /// path are two sequences that a golden is read one at a time. Nothing between them changes what
-    /// a viewer does.
+    /// Three lines rather than one: §4 writes the row as one sequence, and the alpha state, the
+    /// colour state and the path are three sequences that a golden is read one at a time. Nothing
+    /// between them changes what a viewer does. The first is absent for an opaque fill, which is
+    /// §4's own <c>[gs]</c> bracket — see <see cref="EstablishAlpha"/>.
     /// </remarks>
     /// <param name="rect">The rectangle in points, IR coordinates (FS-07 §3).</param>
     /// <param name="rgba">Fill colour, 0xRRGGBBAA (FS-08 §4).</param>
     /// <exception cref="NotSupportedException">
-    /// The colour is not opaque. FS-07 §4's row prefixes the fill with a <c>gs</c> when alpha &lt;
-    /// 255 and §5 defines the shared <c>ExtGState</c> objects it names; both are
-    /// <c>F-PDF-alpha</c>'s, a named sibling of this change. Refusing is the point — dropping the
-    /// alpha and painting the colour opaque would put a wrong-looking page in front of a fixture
-    /// that passed.
+    /// The fill is opaque and the enclosing graphics-state scope has a translucent alpha
+    /// established — FS-07 OPEN-9. See <see cref="EstablishAlpha"/>.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// The fill is translucent and the document's table holds no <c>ExtGState</c> for its alpha.
     /// </exception>
     internal void FillRect(IrRect rect, uint rgba)
     {
-        RequireOpaque(rgba, "fillRect");
-
+        EstablishAlpha(rgba, IrOpNames.FillRect);
         Sequence(FillColor(rgba));
         Sequence(Rectangle(rect) + " re f");
     }
@@ -320,10 +358,10 @@ internal sealed class PdfContentWriter
     /// </exception>
     internal string ToStreamText()
     {
-        if (_saveDepth != 0)
+        if (SaveDepth != 0)
         {
             throw new InvalidOperationException(
-                $"The page's content stream ends with {_saveDepth} unmatched 'q' operator(s). "
+                $"The page's content stream ends with {SaveDepth} unmatched 'q' operator(s). "
                 + "FS-08 §7 balances save and restore within a page and IrValidator reports "
                 + "UnbalancedSave, so a document reaching here was never validated.");
         }
@@ -338,6 +376,69 @@ internal sealed class PdfContentWriter
     /// <returns>The UTF-8 (hence ASCII) bytes of <see cref="ToStreamText"/>.</returns>
     /// <exception cref="InvalidOperationException">A <see cref="Save"/> is still unmatched.</exception>
     internal byte[] ToUtf8Bytes() => Encoding.UTF8.GetBytes(ToStreamText());
+
+    /// <summary>
+    /// Writes the <c>[gs]</c> half of a FS-07 §4 paint row: the document's <c>ExtGState</c> for this
+    /// colour's alpha, or nothing at all when the colour is opaque.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>A <c>gs</c> before every translucent paint op, never coalesced.</b> FS-07 §5 says the
+    /// state is "applied via <c>gs</c> before the paint op", so two consecutive fills of one alpha
+    /// each write their own — the operand is already established, so the second changes nothing a
+    /// viewer does, and dropping it would make the bytes a function of op adjacency. That is a
+    /// peephole optimisation §4 does not state, and it would put every later golden at the mercy of
+    /// how a producer happened to order two fills.
+    /// </para>
+    /// <para>
+    /// <b>Why an opaque op after a translucent one is refused (FS-07 OPEN-9).</b> §4 prefixes a
+    /// paint row with a <c>gs</c> "only when alpha &lt; 255" and §5 mints an <c>ExtGState</c> only
+    /// for alphas below 255 — so there is no object an opaque op could name, and it inherits the
+    /// <c>ca</c>/<c>CA</c> the last <c>gs</c> established. Two adjacent <c>fillRect</c>s, the first
+    /// translucent and the second opaque, would therefore paint the second one translucent: a wrong
+    /// page, from a display list FS-08 admits. FS-07 states no rule for re-establishing full
+    /// opacity, so this emitter infers none — CONTRIBUTING.md's first hard rule — and refuses instead,
+    /// because a throw is diagnosable and a wrong page is not. The refusal is reachable only from a
+    /// hand-authored display list today: FS-08 §4's two producers of alpha, the FS-15 watermark and
+    /// chart elements, are both unimplemented, so nothing in the tree paints a translucent op at
+    /// all. A <c>q</c>/<c>Q</c> pair around the translucent op restores opacity properly and is
+    /// accepted, which is why the guard is per scope rather than per page.
+    /// </para>
+    /// </remarks>
+    /// <param name="rgba">The op's colour, 0xRRGGBBAA (FS-08 §4).</param>
+    /// <param name="op">The FS-08 §3.1 op discriminator, for the refusal's message.</param>
+    /// <exception cref="NotSupportedException">The op is opaque under an established translucent alpha.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The op is translucent and the document's table holds no <c>ExtGState</c> for its alpha —
+    /// <see cref="PdfExtGStateTable.NameFor"/> raises it.
+    /// </exception>
+    private void EstablishAlpha(uint rgba, string op)
+    {
+        byte alpha = (byte)(rgba & 0xFFu);
+        string? name = _extGStates.NameFor(alpha);
+
+        if (name is null)
+        {
+            byte established = _alphaByDepth[^1];
+            if (established != PdfExtGStateTable.Opaque)
+            {
+                string establishedText = established.ToString(CultureInfo.InvariantCulture);
+
+                throw new NotSupportedException(
+                    $"'{op}' is opaque, but alpha {establishedText} is established in the enclosing "
+                    + "graphics-state scope and FS-07 §4 writes a 'gs' only when alpha < 255 — so "
+                    + "the op would be painted translucent. FS-07 §5 mints no ExtGState for alpha "
+                    + "255 and FS-07 states no rule for restoring full opacity, which is FS-07 "
+                    + "OPEN-9. Wrap the translucent op in save/restore so the 'Q' gives the "
+                    + "opacity back.");
+            }
+
+            return;
+        }
+
+        _alphaByDepth[^1] = alpha;
+        Sequence(name + " gs");
+    }
 
     /// <summary>The <c>r g b rg</c> paint-state sequence for one opaque colour (FS-07 §5).</summary>
     /// <param name="rgba">The colour, 0xRRGGBBAA.</param>
