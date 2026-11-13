@@ -59,6 +59,7 @@ public sealed class ContentStreamSyntaxTests
         ["J"] = 1,   // §8.4.3.3 line cap
         ["j"] = 1,   // §8.4.3.4 line join
         ["M"] = 1,   // §8.4.3.5 miter limit
+        ["gs"] = 1,  // §8.4.4 graphics state from a named ExtGState — FS-07 §5's [gs] bracket
     };
 
     /// <summary>
@@ -67,6 +68,13 @@ public sealed class ContentStreamSyntaxTests
     /// round-trip and not a valid PDF number — and no <c>,</c>, which is what a culture leak writes.
     /// </summary>
     private static readonly Regex PdfNumber = new(@"^[+-]?(\d+\.?\d*|\.\d+)$", RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// ISO 32000-1 §7.3.5's name syntax: a solidus and then regular characters — none of §7.2.2's
+    /// delimiters and no whitespace. The one operand FS-07 §4's rows write that is not a number:
+    /// <c>gs</c> takes the <c>ExtGState</c>'s name, <c>/GS1</c>.
+    /// </summary>
+    private static readonly Regex PdfName = new(@"^/[^\s()<>\[\]{}/%]+$", RegexOptions.CultureInvariant);
 
     /// <summary>Every content stream this assembly can put in front of the checks, named.</summary>
     /// <returns>One case per stream: a name for the failure message, and the stream's text.</returns>
@@ -86,11 +94,12 @@ public sealed class ContentStreamSyntaxTests
     /// <returns>One case per stream.</returns>
     private static IEnumerable<(string Name, string Text)> AllStreams()
     {
-        // The two committed goldens. Checked as files rather than as emitter output, because the
+        // The three committed goldens. Checked as files rather than as emitter output, because the
         // failure this catches is a golden regenerated from a broken emitter — at which point the
         // emitter and the golden agree and only an outside rule can tell.
         yield return (SpecFixtures.ClipNestingGolden, GoldenText(SpecFixtures.ClipNestingGolden));
         yield return (SpecFixtures.DashStrokesGolden, GoldenText(SpecFixtures.DashStrokesGolden));
+        yield return (SpecFixtures.AlphaExtGStateGolden, GoldenText(SpecFixtures.AlphaExtGStateGolden));
 
         // And the emitter directly, one case per FS-07 §4 row implemented so far, so the table above
         // is exercised by the type that has to satisfy it and not only by two files.
@@ -149,7 +158,7 @@ public sealed class ContentStreamSyntaxTests
         List<string> unknown =
         [
             .. Tokens(text)
-                .Where(token => !PdfNumber.IsMatch(token) && !token.StartsWith('['))
+                .Where(token => !PdfNumber.IsMatch(token) && !PdfName.IsMatch(token) && !token.StartsWith('['))
                 .Where(token => !Arity.ContainsKey(token))
                 .Distinct(StringComparer.Ordinal),
         ];
@@ -198,10 +207,12 @@ public sealed class ContentStreamSyntaxTests
         // Two failures land here and neither is visible in a golden read by eye on this host: a
         // culture leak writing `4,25`, which lexes as two operands and shifts every operand after
         // it, and an exponent — `1E-05` is what "R" gives a small double and is not a PDF number.
+        // A name operand is the one non-numeric operand §4's rows write (`/GS1 gs`) and is held to
+        // §7.3.5 by the operator check instead.
         List<string> numbers =
         [
             .. Tokens(text)
-                .Where(token => !Arity.ContainsKey(token))
+                .Where(token => !Arity.ContainsKey(token) && !PdfName.IsMatch(token))
                 .SelectMany(token => token.StartsWith('[')
                     ? token.Trim('[', ']').Split(' ', StringSplitOptions.RemoveEmptyEntries)
                     : [token]),
@@ -245,6 +256,13 @@ public sealed class ContentStreamSyntaxTests
 
     // And one inside a dash array, which is the operand form the other rows never produce.
     [InlineData(nameof(Every_number_is_written_in_the_one_form_ISO_32000_1_7_3_3_admits), "[9 4,5] 0 d\n", "[9 4.5] 0 d\n")]
+
+    // FS-07 §5's operand without its solidus: not a name, not a number, not an operator — what the
+    // `gs` line degrades to if the emitter ever drops the `/` from the ExtGState's name.
+    [InlineData(nameof(Operators_are_all_ones_FS_07_4_maps_a_row_onto), "GS1 gs\n", "/GS1 gs\n")]
+
+    // `gs` takes exactly one name; two is the shape a coalesced pair of states would take.
+    [InlineData(nameof(Every_operator_is_handed_the_operand_count_ISO_32000_1_fixes_for_it), "/GS1 /GS2 gs\n", "/GS1 gs\n")]
     public void Each_check_fails_on_a_stream_that_breaks_it_and_passes_on_the_one_that_does_not(
         string check,
         string broken,
@@ -274,9 +292,9 @@ public sealed class ContentStreamSyntaxTests
     public void The_cases_cover_every_operator_the_arity_table_names()
     {
         // The theories are only as broad as their data. Seven rows are implemented — Save, Restore,
-        // ClipRect, FillRect, FillPath, StrokePath and Line — and the two goldens plus the per-row
-        // streams have to reach every operator the table names, or the arity of the ones they miss
-        // is unasserted.
+        // ClipRect, FillRect, FillPath, StrokePath and Line — plus §5's `gs` on the four paint rows,
+        // and the three goldens plus the per-row streams have to reach every operator the table
+        // names, or the arity of the ones they miss is unasserted.
         string[] reached =
         [
             .. AllStreams()
@@ -369,7 +387,42 @@ public sealed class ContentStreamSyntaxTests
         var line = new PdfContentWriter(10.0, PdfExtGStateTable.Empty);
         line.Line(1.0, 2.0, 3.0, 4.0, 0x4472C4FFu, 0.5, [2.0]);
         yield return ("Line", line);
+
+        // And each paint row once more, translucent, so the `gs` operand FS-07 §5 puts in front of
+        // every one of them is lexed and counted on the type that writes it and not only in the
+        // committed golden. One table, one alpha: the name is /GS1 whichever row names it.
+        PdfExtGStateTable table = TableWith(0x80);
+
+        var translucentFillRect = new PdfContentWriter(10.0, table);
+        translucentFillRect.FillRect(new IrRect(1.0, 2.0, 3.0, 4.0), 0x4472C480u);
+        yield return ("FillRect, translucent", translucentFillRect);
+
+        var translucentFillPath = new PdfContentWriter(10.0, table);
+        translucentFillPath.FillPath(path, 0x4472C480u, IrFillRule.Evenodd);
+        yield return ("FillPath, translucent", translucentFillPath);
+
+        var translucentStrokePath = new PdfContentWriter(10.0, table);
+        translucentStrokePath.StrokePath(path, 0x4472C480u, 2.5, [3.0, 1.5], IrLineCap.Round, IrLineJoin.Round);
+        yield return ("StrokePath, translucent", translucentStrokePath);
+
+        var translucentLine = new PdfContentWriter(10.0, table);
+        translucentLine.Line(1.0, 2.0, 3.0, 4.0, 0x4472C480u, 0.5, null);
+        yield return ("Line, translucent", translucentLine);
     }
+
+    /// <summary>
+    /// A document's <c>ExtGState</c> table holding one state, built the only way a table comes into
+    /// existence — <see cref="PdfExtGStateTable.Collect"/> over a document that paints the alpha.
+    /// </summary>
+    /// <param name="alpha">The one alpha, below 255.</param>
+    /// <returns>The table; its one state is <c>/GS1</c>.</returns>
+    private static PdfExtGStateTable TableWith(byte alpha) => PdfExtGStateTable.Collect(
+        new DocumentIr(
+            IrJson.IrVersion,
+            new IrMeta("0.0.0", new string('0', 64), Deterministic: true, Title: null),
+            [],
+            [],
+            [new IrPage(10.0, 10.0, [new IrFillRectOp(new IrRect(1.0, 2.0, 3.0, 4.0), 0xFFFFFF00u | alpha)])]));
 
     /// <summary>One committed golden's text.</summary>
     /// <param name="relativePath">Its path under <c>spec/fixtures</c>.</param>

@@ -88,7 +88,9 @@ would set the fill colour and then stroke in whatever the page last stroked with
 
 Every paint is **opaque** (`alpha = ff`) on purpose. FS-07 §4 prefixes a paint with a `gs` when
 alpha < 255 and §5 defines the shared `ExtGState` objects it names; both belong to `F-PDF-alpha`,
-and a translucent paint here would need an operator this fixture's owner does not emit.
+whose fixture `spec/fixtures/PDF/alpha-extgstate` paints a translucent `fillPath`, `strokePath` and
+`line` of its own. A translucent paint here would add a `gs` line to the golden above and move this
+fixture onto that row's subject — the paint state is what this one separates.
 
 ## What this fixture deliberately does not carry
 

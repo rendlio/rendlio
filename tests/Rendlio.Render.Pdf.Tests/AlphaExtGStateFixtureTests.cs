@@ -26,11 +26,21 @@ namespace Rendlio.Render.Pdf.Tests;
 /// something wrong. The structural assertions are the properties §5 states, checked against the
 /// input rather than against the golden.
 /// </para>
+/// <para>
+/// The page's last three ops are a translucent <c>fillPath</c>, <c>strokePath</c> and <c>line</c>
+/// — the three paint rows that landed opaque with a placeholder refusal naming this feature, which
+/// this fixture's owner lifts. Each reuses one of the page's three alphas, so the table is
+/// unchanged and what they add is §4's <c>[gs]</c> on three more rows, with every state shared by
+/// two different rows.
+/// </para>
 /// </remarks>
 public sealed class AlphaExtGStateFixtureTests
 {
-    /// <summary>The alphas the input paints with, in the order it paints them (README's table).</summary>
-    private static readonly byte[] PaintOrder = [0xFF, 0x80, 0x20, 0xC0, 0x80];
+    /// <summary>
+    /// The alphas the input paints with, in the order it paints them (README's table): five fills,
+    /// then the path, the stroke and the line.
+    /// </summary>
+    private static readonly byte[] PaintOrder = [0xFF, 0x80, 0x20, 0xC0, 0x80, 0x80, 0xC0, 0x20];
 
     [Fact]
     public void Playing_the_input_reproduces_the_golden_content_stream()
@@ -115,13 +125,13 @@ public sealed class AlphaExtGStateFixtureTests
     [Fact]
     public void The_table_holds_one_state_per_distinct_alpha_and_no_more()
     {
-        // §5's "each distinct alpha value < 255": the page paints five fills carrying four alphas,
-        // one of which is opaque and one of which repeats — so three states is the answer only if
-        // the collection is distinct AND excludes 255. Read off the input, so an edited fixture
-        // cannot leave a stale count here.
+        // §5's "each distinct alpha value < 255": the page paints eight ops carrying four alphas,
+        // one of which is opaque and three of which repeat — the path, the stroke and the line each
+        // reuse a fill's — so three states is the answer only if the collection is distinct AND
+        // excludes 255. Read off the input, so an edited fixture cannot leave a stale count here.
         byte[] translucent = [.. Alphas().Where(alpha => alpha != PdfExtGStateTable.Opaque).Distinct()];
 
-        Assert.Equal(5, Alphas().Count);
+        Assert.Equal(8, Alphas().Count);
         Assert.Equal(3, translucent.Length);
         Assert.Equal(translucent.Length, Table().States.Count);
     }
@@ -176,16 +186,19 @@ public sealed class AlphaExtGStateFixtureTests
     }
 
     [Fact]
-    public void The_opaque_fill_carries_no_gs_and_every_translucent_one_carries_its_own()
+    public void The_opaque_fill_carries_no_gs_and_every_translucent_op_carries_its_own()
     {
-        // §4's `[gs]` bracket over the whole page: four `gs` lines for four translucent fills — the
-        // repeated 0x80 writes its own rather than riding the earlier one — and none for the white
-        // background. Counted off the golden, and the count is derived from the input.
+        // §4's `[gs]` bracket over the whole page: seven `gs` lines for seven translucent ops — a
+        // repeated alpha writes its own rather than riding the earlier one, on a path and a stroke
+        // as on a fill — and none for the white background. Counted off the golden, and the count
+        // is derived from the input.
         string[] lines = Lines();
-        int translucentFills = Alphas().Count(alpha => alpha != PdfExtGStateTable.Opaque);
+        int translucentOps = Alphas().Count(alpha => alpha != PdfExtGStateTable.Opaque);
 
-        Assert.Equal(translucentFills, lines.Count(line => line.EndsWith(" gs", StringComparison.Ordinal)));
-        Assert.Equal(["/GS2 gs", "/GS1 gs", "/GS3 gs", "/GS2 gs"], [.. lines.Where(line => line.EndsWith(" gs", StringComparison.Ordinal))]);
+        Assert.Equal(translucentOps, lines.Count(line => line.EndsWith(" gs", StringComparison.Ordinal)));
+        Assert.Equal(
+            ["/GS2 gs", "/GS1 gs", "/GS3 gs", "/GS2 gs", "/GS2 gs", "/GS3 gs", "/GS1 gs"],
+            [.. lines.Where(line => line.EndsWith(" gs", StringComparison.Ordinal))]);
 
         // The opaque fill is the first op, so its `rg` is the golden's second line with no `gs`
         // between it and the flip prefix. That is the assertion a reader of §4's bracket wants.
@@ -209,15 +222,46 @@ public sealed class AlphaExtGStateFixtureTests
     }
 
     [Fact]
-    public void The_input_paints_only_fill_rects_so_its_owner_can_play_it()
+    public void The_input_paints_every_row_that_carries_section_4s_gs_prefix_and_is_emitted()
     {
-        // §4's `[gs]` prefix is on the FillRect, FillPath, StrokePath and TextRun rows, and only
-        // FillRect is implemented — the other three refuse. A fixture that acquired a translucent
-        // path or text op would stop being playable by the change that owns it, which is worth
-        // stating here rather than diagnosing from the throw. The collector reads all five
-        // colour-bearing op types regardless; that claim is
-        // PdfExtGStateTableTests's, over a synthetic document.
-        Assert.All(Page().Ops, op => Assert.IsType<IrFillRectOp>(op));
+        // §4's `[gs]` is on FillRect, FillPath and StrokePath, and Line draws StrokePath's "same
+        // paint state"; TextRun carries it too and is not emitted yet, so it is not here. The page
+        // has to reach all four, or the golden pins §5's bracket on fewer rows than its README
+        // claims — and nothing else, so a text or image op cannot arrive and turn this fixture's
+        // red into a refusal from another row's owner. Whether the COLLECTOR reads the three
+        // non-rectangle rows is PdfExtGStateTableTests's claim, over alphas no fillRect carries.
+        string[] rows = [.. Page().Ops.Select(op => op.Op).Distinct()];
+
+        Assert.Equal([IrOpNames.FillRect, IrOpNames.FillPath, IrOpNames.StrokePath, IrOpNames.Line], rows);
+        Assert.Equal(1, Page().Ops.Count(op => op is IrFillPathOp));
+        Assert.Equal(1, Page().Ops.Count(op => op is IrStrokePathOp));
+        Assert.Equal(1, Page().Ops.Count(op => op is IrLineOp));
+    }
+
+    [Fact]
+    public void Each_state_is_shared_by_a_fill_and_by_one_of_the_three_other_rows()
+    {
+        // §5's "one shared ExtGState per distinct alpha" is a statement about the document and not
+        // about a row: the path, the stroke and the line each carry an alpha a fillRect also
+        // carries, so every name in the golden is written by two different rows. Read by pairing
+        // the golden's `gs` lines with the input's translucent ops in paint order — one each.
+        string[] gsLines = [.. Lines().Where(line => line.EndsWith(" gs", StringComparison.Ordinal))];
+        IrOp[] translucentOps = [.. Page().Ops.Where(op => AlphaOf(op) is { } alpha && alpha != PdfExtGStateTable.Opaque)];
+
+        Assert.Equal(translucentOps.Length, gsLines.Length);
+
+        var rowsByName = translucentOps
+            .Zip(gsLines, (op, gs) => (Name: gs, Row: op.Op))
+            .GroupBy(pair => pair.Name, StringComparer.Ordinal)
+            .ToDictionary(
+                group => group.Key,
+                group => group.Select(pair => pair.Row).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray(),
+                StringComparer.Ordinal);
+
+        Assert.Equal(["/GS1 gs", "/GS2 gs", "/GS3 gs"], [.. rowsByName.Keys.Order(StringComparer.Ordinal)]);
+        Assert.Equal([IrOpNames.FillRect, IrOpNames.Line], rowsByName["/GS1 gs"]);
+        Assert.Equal([IrOpNames.FillPath, IrOpNames.FillRect], rowsByName["/GS2 gs"]);
+        Assert.Equal([IrOpNames.FillRect, IrOpNames.StrokePath], rowsByName["/GS3 gs"]);
     }
 
     [Fact]
@@ -244,6 +288,33 @@ public sealed class AlphaExtGStateFixtureTests
         Assert.Equal(new IrRect(18.0, 108.0, 180.0, 24.0), fills[4].Rect);
         Assert.Equal(0x00000080u, fills[4].Rgba);
 
+        // Then the three rows that are not rectangles, in the README's order: an orange triangle
+        // over the bars, a purple arch over them, and a black band through them.
+        Assert.Equal(8, Page().Ops.Count);
+
+        IrFillPathOp triangle = Assert.IsType<IrFillPathOp>(Page().Ops[5]);
+        double[] triangleArgs = [.. triangle.Path.SelectMany(segment => segment.Args)];
+        Assert.Equal("MLLZ", new string([.. triangle.Path.Select(segment => segment.Cmd)]));
+        Assert.Equal([30.0, 138.0, 108.0, 6.0, 186.0, 138.0], triangleArgs);
+        Assert.Equal(0xED7D3180u, triangle.Rgba);
+        Assert.Equal(IrFillRule.Nonzero, triangle.FillRule);
+
+        IrStrokePathOp arch = Assert.IsType<IrStrokePathOp>(Page().Ops[6]);
+        double[] archArgs = [.. arch.Path.SelectMany(segment => segment.Args)];
+        Assert.Equal("MC", new string([.. arch.Path.Select(segment => segment.Cmd)]));
+        Assert.Equal([12.0, 132.0, 60.0, 0.0, 156.0, 0.0, 204.0, 132.0], archArgs);
+        Assert.Equal(0x7030A0C0u, arch.Rgba);
+        Assert.Equal(6.0, arch.WidthPt);
+        Assert.Null(arch.Dash);
+        Assert.Equal(IrLineCap.Round, arch.Cap);
+        Assert.Equal(IrLineJoin.Round, arch.Join);
+
+        IrLineOp band = Assert.IsType<IrLineOp>(Page().Ops[7]);
+        Assert.Equal((6.0, 72.0, 210.0, 72.0), (band.X1, band.Y1, band.X2, band.Y2));
+        Assert.Equal(0x00000020u, band.Rgba);
+        Assert.Equal(8.0, band.WidthPt);
+        Assert.Null(band.Dash);
+
         Assert.Equal(PaintOrder, Alphas());
     }
 
@@ -266,6 +337,38 @@ public sealed class AlphaExtGStateFixtureTests
         IrRect foot = Page().Ops.OfType<IrFillRectOp>().Last().Rect;
         Assert.All(bars, bar => Assert.True(Overlaps(bar.Rect, foot), "the foot bar must cross every bar"));
         Assert.True(foot.Y + foot.H > bars[0].Rect.Y + bars[0].Rect.H, "the foot bar must extend below the bars");
+    }
+
+    [Fact]
+    public void The_path_the_stroke_and_the_line_all_cross_the_bars()
+    {
+        // The same reason the bars overlap: a translucent op that sat on white alone would
+        // composite against nothing, and the three rows this fixture adds are here to be SEEN
+        // compositing over the fills. The triangle spans the bars and crosses their height, the
+        // arch's ends sit below them with its control points above so the curve passes through
+        // them, and the band runs through all three at one height.
+        List<IrFillRectOp> bars = [.. Page().Ops.OfType<IrFillRectOp>().Skip(1).Take(3)];
+        double barsLeft = bars.Min(bar => bar.Rect.X);
+        double barsRight = bars.Max(bar => bar.Rect.X + bar.Rect.W);
+        double barsTop = bars.Min(bar => bar.Rect.Y);
+        double barsBottom = bars.Max(bar => bar.Rect.Y + bar.Rect.H);
+
+        IrFillPathOp triangle = Assert.Single(Page().Ops.OfType<IrFillPathOp>());
+        double[] xs = [.. triangle.Path.Where(segment => segment.Cmd != 'Z').Select(segment => segment.Args[0])];
+        double[] ys = [.. triangle.Path.Where(segment => segment.Cmd != 'Z').Select(segment => segment.Args[1])];
+        Assert.True(xs.Min() < bars[0].Rect.X + bars[0].Rect.W && xs.Max() > bars[2].Rect.X, "the triangle must reach every bar");
+        Assert.True(ys.Min() < barsTop && ys.Max() > barsBottom, "the triangle must cross the bars top to bottom");
+
+        IrStrokePathOp arch = Assert.Single(Page().Ops.OfType<IrStrokePathOp>());
+        double[] archArgs = [.. arch.Path.SelectMany(segment => segment.Args)];
+        Assert.True(archArgs[0] < barsLeft && archArgs[^2] > barsRight, "the arch must span the bars");
+        Assert.True(archArgs[1] > barsBottom && archArgs[^1] > barsBottom, "the arch's ends must sit below the bars");
+        Assert.True(archArgs[3] < barsTop && archArgs[5] < barsTop, "the arch's control points must sit above the bars");
+
+        IrLineOp band = Assert.Single(Page().Ops.OfType<IrLineOp>());
+        Assert.Equal(band.Y1, band.Y2);
+        Assert.InRange(band.Y1, barsTop, barsBottom);
+        Assert.True(band.X1 < barsLeft && band.X2 > barsRight, "the band must cross every bar");
     }
 
     [Fact]
@@ -328,10 +431,25 @@ public sealed class AlphaExtGStateFixtureTests
     /// <returns>The table.</returns>
     private static PdfExtGStateTable Table() => PdfExtGStateTable.Collect(Document());
 
-    /// <summary>The alpha channel of every fill the page carries, in paint order.</summary>
+    /// <summary>The alpha channel of every colour-bearing op the page carries, in paint order.</summary>
     /// <returns>The alphas.</returns>
-    private static IReadOnlyList<byte> Alphas() =>
-        [.. Page().Ops.OfType<IrFillRectOp>().Select(fill => (byte)(fill.Rgba & 0xFFu))];
+    private static IReadOnlyList<byte> Alphas() => [.. Page().Ops.Select(AlphaOf).OfType<byte>()];
+
+    /// <summary>
+    /// The alpha channel of one op, or <see langword="null"/> for an op that paints no colour of its
+    /// own — the four paint rows this fixture's owner emits, spelled here rather than borrowed from
+    /// the collector under test.
+    /// </summary>
+    /// <param name="op">The op.</param>
+    /// <returns>Its alpha, or <see langword="null"/>.</returns>
+    private static byte? AlphaOf(IrOp op) => op switch
+    {
+        IrFillRectOp fill => (byte)(fill.Rgba & 0xFFu),
+        IrFillPathOp fill => (byte)(fill.Rgba & 0xFFu),
+        IrStrokePathOp stroke => (byte)(stroke.Rgba & 0xFFu),
+        IrLineOp line => (byte)(line.Rgba & 0xFFu),
+        _ => null,
+    };
 
     private static DocumentIr Document() =>
         IrJson.ReadUtf8(SpecFixtures.ReadAllBytes(SpecFixtures.AlphaExtGStateInput));

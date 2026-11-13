@@ -212,24 +212,35 @@ internal sealed class PdfContentWriter
     }
 
     /// <summary>
-    /// FS-07 §4 row <c>FillPath</c>: <c>rg</c>, then the path built from FS-08 §3.1's four
-    /// commands, then <c>f</c> for <c>nonzero</c> and <c>f*</c> for <c>evenodd</c>.
+    /// FS-07 §4 row <c>FillPath</c>: <c>[gs]</c>, then <c>rg</c>, then the path built from FS-08
+    /// §3.1's four commands, then <c>f</c> for <c>nonzero</c> and <c>f*</c> for <c>evenodd</c>.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// The painting operator is the whole of the fill rule: PDF has no operand for the winding
     /// rule, it has two operators, and the <c>*</c> is the difference between a self-intersecting
     /// star drawn solid and one drawn with its centre punched out. That is why
     /// <c>spec/fixtures/PDF/dash-strokes</c> carries a self-intersecting subpath under
     /// <c>evenodd</c> — with a convex path the two operators produce the same pixels and a golden
     /// that had them swapped would still look right.
+    /// </para>
+    /// <para>
+    /// The <c>[gs]</c> is the bracket <see cref="FillRect"/> writes, through the same method: §4
+    /// puts one prefix on every paint row and §5 states one rule for it, so it is written once
+    /// (<see cref="EstablishAlpha"/>) and not once per row.
+    /// </para>
     /// </remarks>
     /// <param name="path">Path segments in the FS-08 §3.1 SVG subset — only <c>M</c>, <c>L</c>, <c>C</c> and <c>Z</c>.</param>
     /// <param name="rgba">Fill colour, 0xRRGGBBAA (FS-08 §4).</param>
     /// <param name="fillRule">The winding rule (FS-08 §3.1).</param>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
-    /// <exception cref="NotSupportedException">The colour is not opaque — see <see cref="FillRect"/>.</exception>
+    /// <exception cref="NotSupportedException">
+    /// The fill is opaque and the enclosing graphics-state scope has a translucent alpha
+    /// established — FS-07 OPEN-12. See <see cref="EstablishAlpha"/>.
+    /// </exception>
     /// <exception cref="InvalidOperationException">
-    /// A segment carries a command outside <c>M</c>, <c>L</c>, <c>C</c>, <c>Z</c> or the wrong
+    /// The fill is translucent and the document's table holds no <c>ExtGState</c> for its alpha;
+    /// or a segment carries a command outside <c>M</c>, <c>L</c>, <c>C</c>, <c>Z</c> or the wrong
     /// number of arguments for its command, or <paramref name="fillRule"/> is outside
     /// <see cref="IrFillRule"/> — FS-08 §7's <c>InvalidPathCommand</c>,
     /// <c>InvalidPathArgumentCount</c> and <c>UndefinedEnumValue</c>.
@@ -237,7 +248,7 @@ internal sealed class PdfContentWriter
     internal void FillPath(IReadOnlyList<IrPathSeg> path, uint rgba, IrFillRule fillRule)
     {
         ArgumentNullException.ThrowIfNull(path);
-        RequireOpaque(rgba, "fillPath");
+        EstablishAlpha(rgba, IrOpNames.FillPath);
 
         Sequence(FillColor(rgba));
         AppendPath(path);
@@ -245,8 +256,8 @@ internal sealed class PdfContentWriter
     }
 
     /// <summary>
-    /// FS-07 §4 row <c>StrokePath</c>: <c>R G B RG</c>, <c>w w</c>, <c>[d…] 0 d</c>,
-    /// <c>&lt;cap&gt; J &lt;join&gt; j 10 M</c>, then the path, then <c>S</c>.
+    /// FS-07 §4 row <c>StrokePath</c>: <c>[gs]</c>, then <c>R G B RG</c>, <c>w w</c>,
+    /// <c>[d…] 0 d</c>, <c>&lt;cap&gt; J &lt;join&gt; j 10 M</c>, then the path, then <c>S</c>.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -272,9 +283,13 @@ internal sealed class PdfContentWriter
     /// <param name="cap">The end-cap style the op carries (FS-08 §3.1).</param>
     /// <param name="join">The join style the op carries (FS-08 §3.1).</param>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
-    /// <exception cref="NotSupportedException">The colour is not opaque — see <see cref="FillRect"/>.</exception>
+    /// <exception cref="NotSupportedException">
+    /// The stroke is opaque and the enclosing graphics-state scope has a translucent alpha
+    /// established — FS-07 OPEN-12. See <see cref="EstablishAlpha"/>.
+    /// </exception>
     /// <exception cref="InvalidOperationException">
-    /// A path segment is malformed, the dash array is present but empty, or the cap or join is
+    /// The stroke is translucent and the document's table holds no <c>ExtGState</c> for its alpha;
+    /// or a path segment is malformed, the dash array is present but empty, or the cap or join is
     /// outside its enum — FS-08 §7's <c>InvalidPathCommand</c>, <c>InvalidPathArgumentCount</c>,
     /// <c>EmptyDash</c> and <c>UndefinedEnumValue</c>.
     /// </exception>
@@ -288,13 +303,13 @@ internal sealed class PdfContentWriter
     {
         ArgumentNullException.ThrowIfNull(path);
 
-        AppendStrokeState(rgba, widthPt, dash, cap, join);
+        AppendStrokeState(IrOpNames.StrokePath, rgba, widthPt, dash, cap, join);
         AppendPath(path);
         Sequence("S");
     }
 
     /// <summary>
-    /// FS-07 §4 row <c>Line</c>: the same paint state, at <c>0 J 0 j</c>, then
+    /// FS-07 §4 row <c>Line</c>: <c>[gs]</c> and the same paint state, at <c>0 J 0 j</c>, then
     /// <c>x1 y1 m x2 y2 l S</c>.
     /// </summary>
     /// <remarks>
@@ -320,8 +335,14 @@ internal sealed class PdfContentWriter
     /// <param name="rgba">Stroke colour, 0xRRGGBBAA (FS-08 §4).</param>
     /// <param name="widthPt">Stroke width, pt.</param>
     /// <param name="dash">On/off dash lengths in pt, or <see langword="null"/> for a solid stroke.</param>
-    /// <exception cref="NotSupportedException">The colour is not opaque — see <see cref="FillRect"/>.</exception>
-    /// <exception cref="InvalidOperationException">The dash array is present but empty — FS-08 §7's <c>EmptyDash</c>.</exception>
+    /// <exception cref="NotSupportedException">
+    /// The line is opaque and the enclosing graphics-state scope has a translucent alpha
+    /// established — FS-07 OPEN-12. See <see cref="EstablishAlpha"/>.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// The line is translucent and the document's table holds no <c>ExtGState</c> for its alpha,
+    /// or the dash array is present but empty — FS-08 §7's <c>EmptyDash</c>.
+    /// </exception>
     internal void Line(
         double x1,
         double y1,
@@ -332,6 +353,7 @@ internal sealed class PdfContentWriter
         IReadOnlyList<double>? dash)
     {
         AppendStrokeState(
+            IrOpNames.Line,
             rgba,
             widthPt,
             dash,
@@ -399,9 +421,11 @@ internal sealed class PdfContentWriter
     /// page, from a display list FS-08 admits. FS-07 states no rule for re-establishing full
     /// opacity, so this emitter infers none — CONTRIBUTING.md's first hard rule — and refuses instead,
     /// because a throw is diagnosable and a wrong page is not. The refusal is reachable only from a
-    /// hand-authored display list today: FS-08 §4's two producers of alpha, the FS-15 watermark and
-    /// chart elements, are both unimplemented, so nothing in the tree paints a translucent op at
-    /// all. A <c>q</c>/<c>Q</c> pair around the translucent op restores opacity properly and is
+    /// hand-authored display list today. FS-08 §4 names two producers of alpha: chart elements,
+    /// which are unimplemented, and the FS-15 watermark, whose op <c>EvaluationWatermark.Compose</c>
+    /// does compose — a <c>fillPath</c> at alpha 77 — but which no page assembly appends yet, and
+    /// which FS-08 §5 step 9 makes the LAST op of its page, so no opaque op can follow it in its
+    /// scope. A <c>q</c>/<c>Q</c> pair around the translucent op restores opacity properly and is
     /// accepted, which is why the guard is per scope rather than per page.
     /// </para>
     /// </remarks>
@@ -440,12 +464,12 @@ internal sealed class PdfContentWriter
         Sequence(name + " gs");
     }
 
-    /// <summary>The <c>r g b rg</c> paint-state sequence for one opaque colour (FS-07 §5).</summary>
+    /// <summary>The <c>r g b rg</c> paint-state sequence for one colour's three channels (FS-07 §5).</summary>
     /// <param name="rgba">The colour, 0xRRGGBBAA.</param>
     /// <returns>The sequence, without a line terminator.</returns>
     private static string FillColor(uint rgba) => Color(rgba, "rg");
 
-    /// <summary>The <c>R G B RG</c> paint-state sequence for one opaque colour (FS-07 §5).</summary>
+    /// <summary>The <c>R G B RG</c> paint-state sequence for one colour's three channels (FS-07 §5).</summary>
     /// <remarks>
     /// The upper-case operator is the stroking colour and the lower-case one the non-stroking
     /// colour; they are separate graphics-state parameters, so a stroke row that wrote <c>rg</c>
@@ -457,8 +481,8 @@ internal sealed class PdfContentWriter
 
     /// <summary>FS-07 §5's three components and a colour-setting operator.</summary>
     /// <param name="rgba">The colour, 0xRRGGBBAA. The alpha byte is not an operand — §5 carries it
-    /// on an <c>ExtGState</c> instead — and <see cref="RequireOpaque"/> is what keeps it from being
-    /// dropped silently.</param>
+    /// on an <c>ExtGState</c> instead — and <see cref="EstablishAlpha"/> has already written the
+    /// <c>gs</c> that names it by the time this sequence is composed, so it is never dropped.</param>
     /// <param name="setColor">The operator: <c>rg</c> to fill with, <c>RG</c> to stroke with.</param>
     /// <returns>The sequence, without a line terminator.</returns>
     private static string Color(uint rgba, string setColor) => string.Join(
@@ -469,44 +493,19 @@ internal sealed class PdfContentWriter
         setColor);
 
     /// <summary>
-    /// Refuses a colour whose alpha FS-07 §4 would need a <c>gs</c> for, naming the row it arrived
-    /// on.
-    /// </summary>
-    /// <remarks>
-    /// Every paint row of §4 carries the same <c>[gs]</c> prefix, so the rule is one rule and is
-    /// written once. Refusing is the point — dropping the alpha and painting the colour opaque
-    /// would put a wrong-looking page in front of a fixture that passed, which is the silent
-    /// approximation FS-00 §10 forbids.
-    /// </remarks>
-    /// <param name="rgba">The colour, 0xRRGGBBAA.</param>
-    /// <param name="opName">The FS-08 §3.1 op token, for the message.</param>
-    /// <exception cref="NotSupportedException">
-    /// The colour is not opaque. FS-07 §4's rows prefix the paint with a <c>gs</c> when alpha &lt;
-    /// 255 and §5 defines the shared <c>ExtGState</c> objects they name; both are
-    /// <c>F-PDF-alpha</c>'s, a named sibling of this change.
-    /// </exception>
-    private static void RequireOpaque(uint rgba, string opName)
-    {
-        byte alpha = (byte)(rgba & 0xFFu);
-        if (alpha != 0xFF)
-        {
-            throw new NotSupportedException(
-                $"{opName} carries alpha {alpha}; FS-07 §4 prefixes the paint with a 'gs' when "
-                + "alpha < 255 and FS-07 §5 defines the shared ExtGStates it names. Both land with "
-                + "F-PDF-alpha; this change implements the opaque half of the row only.");
-        }
-    }
-
-    /// <summary>
-    /// FS-07 §4's stroke paint state, one line per group of the table's row:
+    /// FS-07 §4's stroke paint state, one line per group of the table's row: <c>[gs]</c>,
     /// <c>R G B RG</c>, <c>w w</c>, <c>[d…] 0 d</c> — <c>[] 0 d</c> when the stroke is solid — and
     /// <c>&lt;cap&gt; J &lt;join&gt; j 10 M</c>.
     /// </summary>
     /// <remarks>
     /// Shared by the <c>StrokePath</c> and <c>Line</c> rows because §4's <c>Line</c> row says
     /// "same paint state" — written twice, the two rows could drift on a dash spelling or a miter
-    /// limit while both still passed their own assertions.
+    /// limit while both still passed their own assertions. The <c>[gs]</c> is part of that state:
+    /// §5's alpha travels on the stroking constant <c>CA</c> exactly as on <c>ca</c>, from the one
+    /// object.
     /// </remarks>
+    /// <param name="op">The FS-08 §3.1 op discriminator of the row being written — <c>strokePath</c>
+    /// or <c>line</c> — so a refusal names the row that arrived and not the helper both share.</param>
     /// <param name="rgba">Stroke colour, 0xRRGGBBAA.</param>
     /// <param name="widthPt">Stroke width, pt.</param>
     /// <param name="dash">On/off lengths in pt, or <see langword="null"/> for a solid stroke.</param>
@@ -514,16 +513,17 @@ internal sealed class PdfContentWriter
     /// <see cref="EmitterStrokeState.LineOpCap"/> for a <c>line</c>.</param>
     /// <param name="join">The join to draw: a <c>strokePath</c>'s own, or
     /// <see cref="EmitterStrokeState.LineOpJoin"/> for a <c>line</c>.</param>
-    /// <exception cref="NotSupportedException">The colour is not opaque.</exception>
-    /// <exception cref="InvalidOperationException">The dash array is present but empty, or the cap or join is outside its enum.</exception>
+    /// <exception cref="NotSupportedException">The stroke is opaque under an established translucent alpha — FS-07 OPEN-12.</exception>
+    /// <exception cref="InvalidOperationException">The alpha has no <c>ExtGState</c> in the document's table, the dash array is present but empty, or the cap or join is outside its enum.</exception>
     private void AppendStrokeState(
+        string op,
         uint rgba,
         double widthPt,
         IReadOnlyList<double>? dash,
         IrLineCap cap,
         IrLineJoin join)
     {
-        RequireOpaque(rgba, "strokePath/line");
+        EstablishAlpha(rgba, op);
 
         Sequence(StrokeColor(rgba));
         Sequence(PdfOperands.Coordinate(widthPt) + " w");
