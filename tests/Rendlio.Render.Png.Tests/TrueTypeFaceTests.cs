@@ -27,7 +27,7 @@ namespace Rendlio.Render.Png.Tests;
 /// glyphs of <c>PNG/text-placement</c> and found them fine through the scaler with a snap; walking
 /// the faces found the 150 Carlito glyphs DirectWrite hands over as unfolded cubics and the
 /// Caladea glyphs FreeType's 26.6 fixed point puts off any grid — the two facts that made the row
-/// read <c>glyf</c> for itself (FS-07 OPEN-13). A sample of a face is how both stayed hidden.
+/// read <c>glyf</c> for itself (FS-07 OPEN-14). A sample of a face is how both stayed hidden.
 /// </para>
 /// </remarks>
 public sealed class TrueTypeFaceTests
@@ -453,7 +453,7 @@ public sealed class TrueTypeFaceTests
     {
         // Each of these is handed on to SkiaSharp by the rasteriser: bytes that are not an sfnt at
         // all, a 'ttcf' collection (FS-06 OPEN-7 has the resolver refuse those first), an 'OTTO'
-        // face whose outlines are charstrings — FS-07 OPEN-13's open half — and a TrueType face with
+        // face whose outlines are charstrings — FS-07 OPEN-14's open half — and a TrueType face with
         // no outline tables. None is refused here, because SkiaSharp's own refusal is the one whose
         // message a caller already knows.
         Assert.False(TrueTypeFace.TryRead("not an sfnt"u8.ToArray(), out _));

@@ -29,7 +29,7 @@ namespace Rendlio.Render.Png.Tests;
 /// run and by the Ubuntu run against the same constants — never against each other — for the
 /// reason <c>spec/fixtures/TXT/subset-determinism</c>'s README gives and <c>Fs07PngEncodingTests</c>
 /// already applies to a text-free page. This is the text-bearing page, and it is pinned because
-/// text was the one op whose bytes had been measured to differ between the two (FS-07 OPEN-13).
+/// text was the one op whose bytes had been measured to differ between the two (FS-07 OPEN-14).
 /// </para>
 /// </remarks>
 public sealed class Fs07TextPlacementFixtureTests
@@ -218,7 +218,7 @@ public sealed class Fs07TextPlacementFixtureTests
     {
         // FS-07 §8's cross-compare for a page of text, in the form Fs07PngEncodingTests gives it
         // for a text-free one: one table of constants that the win-x64 run and the linux-x64 run
-        // each assert against. It exists because the glyf route (FS-07 §11, OPEN-13) is what made
+        // each assert against. It exists because the glyf route (FS-07 §11, OPEN-14) is what made
         // these two platforms agree, and a rasteriser that drifted back to the platform's scaler
         // — a refactor that reached for GetGlyphPath or DrawText — would be caught on the platform
         // whose scaler differs before it reached main.
@@ -243,7 +243,7 @@ public sealed class Fs07TextPlacementFixtureTests
             + "glyf reader, the encoder options, or a SkiaSharp bump — replaces the whole Pinned "
             + "table below AND the table in the fixture's README, and the Linux leg "
             + "(tools/linux-gate/linux-gate.ps1 engine) re-runs before it is believed. A move that "
-            + "is red on ONE platform only is not a stale pin: it is FS-07 OPEN-13 reopening, and it "
+            + "is red on ONE platform only is not a stale pin: it is FS-07 OPEN-14 reopening, and it "
             + "is reported with both hashes rather than tolerated.\n"
             + string.Join("\n", moved));
     }
@@ -264,7 +264,7 @@ public sealed class Fs07TextPlacementFixtureTests
             Assert.True(
                 !RetiredRowDigests.Contains(raster, StringComparer.Ordinal),
                 FormattableString.Invariant(
-                    $"at {dpi} dpi the page rasterised to a digest the retired blob row produced, so glyphs are reaching the platform's scaler again (FS-07 OPEN-13)."));
+                    $"at {dpi} dpi the page rasterised to a digest the retired blob row produced, so glyphs are reaching the platform's scaler again (FS-07 OPEN-14)."));
         }
     }
 
@@ -323,7 +323,7 @@ public sealed class Fs07TextPlacementFixtureTests
         Assert.Contains("visual order", readme, StringComparison.Ordinal);
 
         // And the cross-platform claim, by the row that owns it.
-        Assert.Contains("OPEN-13", readme, StringComparison.Ordinal);
+        Assert.Contains("OPEN-14", readme, StringComparison.Ordinal);
     }
 
     [Theory]
