@@ -84,8 +84,9 @@ registry kind and its REG004 slot are `docs/FEATURE-REGISTRY-TOOLING.md` §6.5; 
 
 **`expected.extgstates.txt` is a second golden, and its layout is this fixture's own.** A content
 stream can only *reference* an `ExtGState`; the object that carries `ca`/`CA` into a PDF is written
-by the document layer, which does not exist yet (ADR-001 Addendum A §A.7 is an unsettled containment
-decision). So no committed byte would otherwise pin the count, the order, the names or the operands
+by the document layer, which does not exist yet (ADR-001 Addendum A §A.7 settled the containment
+question under RE-823; the `PackageReference` and the adapter behind it are still an emitter child's
+to write). So no committed byte would otherwise pin the count, the order, the names or the operands
 — which is §5's entire claim. Both halves of every line are strings the emitter itself produces
 (`PdfExtGState.Name` and `.DictionaryText`); the space between them and the line break are the only
 things this file chooses, and neither reaches a PDF. `SpecFixtures.ExtGStateListing` is where that
@@ -179,5 +180,6 @@ The four kind-wide checks of `tests/Rendlio.Ir.Tests/EmitterFixtureInputTests.cs
 and pages that carry ops.
 
 The produced-PDF assertions of FS-07's Fixtures table — that a viewer opens the file and the three
-translucent fills composite where the IR says — wait on the PdfSharp adapter, which is blocked on
-ADR-001 Addendum A §A.7.
+translucent fills composite where the IR says — wait on the PdfSharp adapter, which is unwritten.
+ADR-001 Addendum A §A.7 no longer blocks it: RE-823 settled the containment question and adding the
+reference now reds nothing.
