@@ -388,7 +388,7 @@ public static class PngRasteriser
     /// text blob.</b> The row used to build an <c>SKTextBlob</c> and draw it, which hands each
     /// glyph to the platform's scaler for rasterisation; DirectWrite and FreeType compute
     /// anti-aliasing coverage differently, so the same run hashed to different pixels on win-x64
-    /// and linux-x64 while a text-free page hashed the same (RE-679, RE-937 — FS-07 OPEN-13).
+    /// and linux-x64 while a text-free page hashed the same (RE-679, RE-937 — FS-07 OPEN-14).
     /// <see cref="TrueTypeFace"/> states why the outline is read out of the face's own <c>glyf</c>
     /// record rather than taken from the scaler. What this method adds is the position, and it
     /// goes into the <em>path</em>
@@ -742,10 +742,10 @@ public static class PngRasteriser
     /// <para>
     /// <b>Two outline sources, and the order between them is the row.</b> FS-07 §11 reads a glyph's
     /// outline out of the face's own <c>glyf</c> table (<see cref="TrueTypeFace"/>), which is what
-    /// makes the pixels the same on win-x64 and linux-x64 (OPEN-13). Only a face that has no such
+    /// makes the pixels the same on win-x64 and linux-x64 (OPEN-14). Only a face that has no such
     /// table — CFF-flavoured, which no vendored face is — is handed to SkiaSharp, and its outlines
     /// are then the platform scaler's as it reports them: identical within a platform and not across
-    /// them, the open half OPEN-13 states. Bytes neither reader can make a face of are refused by
+    /// them, the open half OPEN-14 states. Bytes neither reader can make a face of are refused by
     /// the SkiaSharp step, whose message names the fault, so a source that is not a font is still
     /// refused rather than answered with a substitute.
     /// </para>
@@ -904,7 +904,7 @@ public static class PngRasteriser
 
         /// <summary>
         /// The platform scaler's outline for one glyph, as it reports it — the route for a face the
-        /// <c>glyf</c> reader cannot serve (FS-07 OPEN-13's open half).
+        /// <c>glyf</c> reader cannot serve (FS-07 OPEN-14's open half).
         /// </summary>
         /// <param name="font">The font over the face at the run's size.</param>
         /// <param name="gid">The glyph id.</param>

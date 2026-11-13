@@ -9,7 +9,7 @@ namespace Rendlio.Render.Png.Tests;
 /// <remarks>
 /// The em is transcribed from <c>tests/Rendlio.Text.Tests/CarlitoTables.cs</c> and
 /// <c>CaladeaTables.cs</c> rather than read off the face, so a reader that read the wrong field is
-/// caught against a copy it did not produce. The two families are the two cases FS-07 OPEN-13
+/// caught against a copy it did not produce. The two families are the two cases FS-07 OPEN-14
 /// measured: Carlito's 2048-unit em, on which both platform scalers land exactly once snapped, and
 /// Caladea's 1000-unit em, on which FreeType's 26.6 fixed point does not — which is why the row
 /// reads <c>glyf</c> itself and why every face here is walked, not only the fixture's.

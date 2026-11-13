@@ -77,7 +77,7 @@
     <!-- FS-07 §11's TextRun row shows one thing and hides the rest on purpose: RasterisePage and
          IFontFaceSource are the seam and are public, while TrueTypeFace — the glyf reader that takes
          each glyph's outline out of the face's own record instead of from the platform's scaler,
-         and the reason win-x64 and linux-x64 rasterise a run to the same bytes (OPEN-13) — is an
+         and the reason win-x64 and linux-x64 rasterise a run to the same bytes (OPEN-14) — is an
          internal step nobody outside this assembly may bind to. The tests still have to reach it:
          the decoding rules, the composite placement and the numbers each glyph reaches Skia with
          are where a determinism defect would actually live, and pinning only the finished pixels

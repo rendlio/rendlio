@@ -196,7 +196,7 @@ internal static class ReferenceText
     /// <returns>The surface. The caller disposes it.</returns>
     /// <remarks>
     /// This is the route that rasterised the same run to different bytes on win-x64 and linux-x64
-    /// (RE-679; FS-07 OPEN-13): the blob hands each glyph to the platform's own scaler. It is kept
+    /// (RE-679; FS-07 OPEN-14): the blob hands each glyph to the platform's own scaler. It is kept
     /// only as the firing control for the outline comparison, which would otherwise pass against
     /// any picture of the right glyphs in roughly the right place.
     /// </remarks>

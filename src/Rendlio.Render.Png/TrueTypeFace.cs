@@ -15,7 +15,7 @@ namespace Rendlio.Render.Png;
 /// <b>Why the outline is read here and not asked of the scaler.</b> A text blob hands each glyph to
 /// the platform's scaler — DirectWrite on Windows, FreeType on Linux — and the two compute
 /// anti-aliasing coverage differently, so the same run hashed to different pixels on win-x64 and
-/// linux-x64 while a text-free page hashed the same (RE-679; FS-07 OPEN-13). Taking the glyph's
+/// linux-x64 while a text-free page hashed the same (RE-679; FS-07 OPEN-14). Taking the glyph's
 /// <em>outline</em> from the scaler through <c>SKFont.GetGlyphPath</c> and drawing it through
 /// <see cref="SKCanvas.DrawPath(SKPath, SKPaint)"/> closed that for the seven glyphs of
 /// <c>PNG/text-placement</c>, once every coordinate was snapped back to the half-design-unit grid
@@ -69,7 +69,7 @@ namespace Rendlio.Render.Png;
 /// <see langword="false"/> and the row falls back to the scaler's outline as it reports it, which is
 /// identical within a platform and not across them. No vendored face is CFF-flavoured and FS-06 §1
 /// admits one only through <c>--fonts-dir</c> or the opt-in system scan, so the case is stated in
-/// FS-07 OPEN-13 rather than measured, with the charstring reader as its named remedy.
+/// FS-07 OPEN-14 rather than measured, with the charstring reader as its named remedy.
 /// </para>
 /// <para>
 /// <b>Malformed input is refused, not repaired.</b> A record that ends inside a field it declares,

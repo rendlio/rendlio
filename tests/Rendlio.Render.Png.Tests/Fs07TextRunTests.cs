@@ -18,7 +18,7 @@ namespace Rendlio.Render.Png.Tests;
 /// <para>
 /// The row's rendering constants are gone, and two cases below say why in pixels: the retired blob
 /// draw is a different picture from the outline draw on this platform — which is the whole of
-/// FS-07 OPEN-13, because it was a different picture on each platform — and the three
+/// FS-07 OPEN-14, because it was a different picture on each platform — and the three
 /// <see cref="SKFont"/> settings the retired row named change nothing about an outline.
 /// </para>
 /// <para>
@@ -101,7 +101,7 @@ public sealed class Fs07TextRunTests
         // positioned SKTextBlob, which hands each glyph to the platform's scaler — is exactly such
         // a reference, and it has to come out as a different picture here: DirectWrite, FreeType
         // and Skia's own scan converter each compute anti-aliasing coverage their own way, which
-        // is the fact FS-07 OPEN-13 records (RE-679 measured the first two against each other).
+        // is the fact FS-07 OPEN-14 records (RE-679 measured the first two against each other).
         // A platform on which the blob and the outline agreed pixel for pixel would make this
         // control red and the comparison above vacuous, and either would be worth knowing.
         using RasterisedPage drawn = Rasterise(Run());

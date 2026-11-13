@@ -2,7 +2,7 @@
 
 **Exercises:** FS-07 §4's shared `GlyphPlacement.Resolve` —
 `xAbs_k = x + Σ_{i<k} adv_i + dx_k`, `yAbs_k = y + dy_k` — and FS-07 §11's `TextRun` row, which
-draws a shaped run at those positions as glyph outlines; and, since FS-07 OPEN-13, §8's
+draws a shaped run at those positions as glyph outlines; and, since FS-07 OPEN-14, §8's
 cross-platform byte identity for a page of text, pinned below.
 **Features:** `F-PNG-raster` (the raster path this row lands in). Its row lists this directory
 alongside `PNG/dpi-scaling`.
@@ -120,7 +120,7 @@ everything else is synthetic and chosen for the arithmetic above.
 - `engineVersion` is pinned to `0.0.0` so the input does not churn on every release (FS-08 OPEN-4).
 - `images` is empty: images are `PDF/image-*`'s and are unreachable at M1 (FS-07 OPEN-7).
 
-## Cross-platform pins — FS-07 OPEN-13
+## Cross-platform pins — FS-07 OPEN-14
 
 FS-07 §8's acceptance has the corpus sample "emitted on linux-x64 and win-x64 … and cross-compared",
 and this page is where that was first found to fail. §11's `TextRun` row used to draw a positioned
@@ -166,7 +166,7 @@ rasterise this display list to; they are change detectors for the two things FS-
 bytes moving without a commit, and bytes that depend on the platform. A SkiaSharp bump moves them and
 is expected to: whoever takes it replaces the constants **and this table** together (a test holds the
 two in step), and re-runs the Linux leg before believing either. A move that is red on one platform
-only is not a stale pin; it is OPEN-13 reopening, and it is reported with both hashes rather than
+only is not a stale pin; it is OPEN-14 reopening, and it is reported with both hashes rather than
 tolerated. The retired row's four digests above are pinned too, as values the raster must **never**
 equal, so a rasteriser that drifted back to the platform's scaler fails with the cause named.
 
