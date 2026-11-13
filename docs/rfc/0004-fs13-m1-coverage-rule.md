@@ -114,8 +114,12 @@ already have one". **That number is wrong, and the shape it is recommending rest
 on this tree by `gen-features validate --gate G1`, whose REG002 rows are §1.1's ≥ 1-fixture-per-id
 requirement mechanised:
 
-**7 of the 41 have no fixture at all.** The run emits 44 REG002 rows in all, spanning M1 and M1S
-across every area; these are the 7 that fall inside the 41:
+**7 of the 41 have no fixture at all.** The whole run emits many more REG002 rows than these — they
+span every milestone G1 requires a fixture from (M1, M1S and OUT) and several of the registry's
+areas, not all of them. **No total is written here, deliberately:** that figure counts the whole
+registry, so any front that lands any fixture for any id moves it, and it has already gone stale
+more than once while this document was in review. Re-measure it with the command above rather than
+quoting one. These are the 7 rows that fall inside the 41:
 
 ```
 REG002: 'F-LAY-spill' (milestone M1) needs at least one fixture at gate G1 — create spec/fixtures/LAY/<name>/ and list it in the entry's fixtures field
