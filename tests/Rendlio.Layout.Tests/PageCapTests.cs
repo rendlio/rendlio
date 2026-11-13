@@ -175,6 +175,52 @@ public sealed partial class PageCapTests
         refusal.Message.ShouldEndWith("; limit is 1000000 (RENDLIO_MAX_PAGES)");
     }
 
+    [Fact]
+    public void A_print_area_union_on_one_sheet_is_charged_per_area_and_refused_on_the_area_that_breaches()
+    {
+        // FS-03 §4.1 paginates each rectangle of a `_xlnm.Print_Area` union separately, and §6.3
+        // charges each one's strips × bands the moment it is cut — so the cap is met inside a sheet,
+        // not only at a sheet boundary. Two three-page rectangles against a cap of five: the first is
+        // paginated, the second is refused before a page of it exists, and the total W8113 quotes
+        // includes the rectangle it refused.
+        WorkbookModel model = Model([TwoColumnUnion(sheetIndex: 0)], OneCell("Sheet1", 0));
+        var builder = new ReportBuilder(LayoutEngineRun.Messages);
+
+        ResourceLimitException refusal = Should.Throw<ResourceLimitException>(
+            () => Engine(5).Layout(model, LayoutEngineRun.Options, builder));
+
+        refusal.Kind.ShouldBe(LimitKind.Pages);
+        refusal.Fault.Code.ShouldBe(SecurityWarnings.PagesExceeded);
+        refusal.Fault.ExitCode.ShouldBe(4);
+        refusal.Message.ShouldBe("W8113: Pagination reached 6 pages; limit is 5 (RENDLIO_MAX_PAGES)");
+
+        // §4 decided both rectangles — PrintRegions records the whole union before any of it is cut —
+        // and §6 paginated the first only; the sheet's §6.4 page order, recorded after its last
+        // area, was never reached. Nothing in the report claims the pages that were never built.
+        CompatibilityReport report = LayoutReport.Seal(builder);
+        report.Feature(Features.F_LAY_PrintArea, FeatureStatus.Rendered)!.Locations.ShouldBe(
+        [
+            ReportLocation.ForCell("Sheet1", "A1:A135"),
+            ReportLocation.ForCell("Sheet1", "C1:C135"),
+        ]);
+        report.Feature(Features.F_LAY_Pagination, FeatureStatus.Rendered)!.Locations
+            .ShouldBe([ReportLocation.ForCell("Sheet1", "A1:A135")]);
+        report.Feature(Features.F_LAY_PageOrder, FeatureStatus.Rendered).ShouldBeNull();
+    }
+
+    [Fact]
+    public void A_print_area_union_exactly_at_the_cap_converts_whole()
+    {
+        // The control for the case above: the same two rectangles against a cap of six are six pages
+        // on one sheet, so what the cap refused there was the sixth page and not the union.
+        WorkbookModel model = Model([TwoColumnUnion(sheetIndex: 0)], OneCell("Sheet1", 0));
+
+        LayoutResult result = Engine(6).Layout(model, LayoutEngineRun.Options, new ReportBuilder(LayoutEngineRun.Messages));
+
+        result.Ir.Pages.Count.ShouldBe(6);
+        result.PageMaps.ShouldBe([new SheetPageMap(0, "Sheet1", Printed: true, PageCount: 6)]);
+    }
+
     private static LayoutEngine Engine(int maxPages) =>
         new(Inputs with { Limits = ResourceLimits.Defaults with { MaxPages = maxPages } });
 
@@ -201,6 +247,20 @@ public sealed partial class PageCapTests
                 "Sheet1",
                 NameAreaKind.Rectangle,
                 new CellRange(new CellRef(1, 1), new CellRef(CellRef.MaxRow, CellRef.MaxColumn))),
+        ]);
+
+    /// <summary>
+    /// A sheet-scoped <c>_xlnm.Print_Area</c> that is a union of two one-column rectangles, A1:A135 and
+    /// C1:C135 — each the three pages <see cref="ThreePages"/> describes — already resolved as FS-01
+    /// §4.6 resolves it, in the order the name lists them.
+    /// </summary>
+    private static DefinedName TwoColumnUnion(int sheetIndex) => new(
+        DefinedName.PrintArea,
+        sheetIndex,
+        "Sheet1!$A$1:$A$135,Sheet1!$C$1:$C$135",
+        [
+            new NameArea("Sheet1", NameAreaKind.Rectangle, Range("A1", "A135")),
+            new NameArea("Sheet1", NameAreaKind.Rectangle, Range("C1", "C135")),
         ]);
 
     private static WorkbookModel Model(IReadOnlyList<DefinedName> names, params Sheet[] sheets) => new(
