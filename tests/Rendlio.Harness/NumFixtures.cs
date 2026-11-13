@@ -527,7 +527,9 @@ internal static class NumFixtures
     /// <see cref="DateTokens"/>'s cells, one per <c>expected-strings.json</c> case and in the same
     /// order: FS-02 §18's seven date rows, §10.3's month-versus-minute matrix, §10.1's two
     /// fictitious dates and the weekday table around them, the negative-serial hash fill, and
-    /// §10.4's four designator spellings at an AM and a PM hour.
+    /// §10.4's four designator spellings — <c>AM/PM</c>, <c>A/P</c> and <c>a/p</c> each at an AM
+    /// and a PM hour, the lowercase <c>am/pm</c> at a PM hour only (its AM cell is the probe variant
+    /// FS-02 OPEN-7 still needs).
     /// </summary>
     /// <remarks>
     /// <para>The serials carrying a time are chosen so the day fraction is an exact short decimal:
