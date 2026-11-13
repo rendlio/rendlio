@@ -293,6 +293,50 @@ public sealed partial class Rfc0004M1CoverageRuleTests
     }
 
     /// <summary>
+    /// §2.4's REG002 paragraph states no whole-registry total, and may not regain one.
+    /// </summary>
+    /// <remarks>
+    /// <para>The two counts the tests above hold are scoped to Appendix A's 41, so only a fixture
+    /// for one of <em>those</em> ids moves them. The REG002 run is not: it covers every
+    /// engine-scoped id the gate requires a fixture from, so <em>any</em> front landing
+    /// <em>any</em> fixture moves its row count. The paragraph used to print that total, and it was
+    /// wrong twice — 61 while the document said 61, then 59 after RE-865 fixtured 14 M1S chart ids
+    /// and the true figure became 45.</para>
+    /// <para><strong>The fix was to delete the number, not to correct it.</strong> Pinning it here
+    /// would red this suite every time an unrelated front landed a fixture — a gate that fires on
+    /// other people's correct work — and correcting it without a pin just re-arms the trap. So the
+    /// assertion is the absence: inside that paragraph the only standalone numbers allowed are the
+    /// two this suite already derives from Appendix A, its unfixtured count and its population.
+    /// Both bounds come from the table rather than from a literal, so neither can drift into
+    /// whitelisting a total.</para>
+    /// </remarks>
+    [Fact]
+    public void Section_2_4_states_no_whole_registry_REG002_total()
+    {
+        List<AppendixRow> rows = AppendixRows();
+        string unfixtured = rows.Sum(static row => row.MarkedNoFixture.Count)
+            .ToString(CultureInfo.InvariantCulture);
+        string population = rows.Sum(static row => row.Ids.Count)
+            .ToString(CultureInfo.InvariantCulture);
+
+        string paragraph = Reg002Paragraph(Doc(Rfc0004));
+
+        List<string> totals = [.. StandaloneNumber()
+            .Matches(paragraph)
+            .Select(static match => match.Value)
+            .Where(value => !string.Equals(value, unfixtured, StringComparison.Ordinal)
+                && !string.Equals(value, population, StringComparison.Ordinal))];
+
+        totals.ShouldBeEmpty(
+            $"{Rfc0004} §2.4's REG002 paragraph carries the number(s) {string.Join(", ", totals)}, "
+            + $"where only '{unfixtured}' (the unfixtured count) and '{population}' (Appendix A's "
+            + "population) belong. A whole-registry REG002 total does not survive here: it moves "
+            + "whenever any front lands any fixture for any id, which is why the paragraph says to "
+            + "re-measure with 'gen-features validate --gate G1' instead of quoting a figure. If "
+            + "the paragraph genuinely needs a new derived number, derive it here too.");
+    }
+
+    /// <summary>
     /// FS-13 §1.7's second finding, as a tripwire rather than as an audit: the section names
     /// <c>harness coverage</c> as what enforces its own rule, and no workflow runs it. The RFC §4
     /// asks for the schedule to land with whatever settles <c>OPEN-18</c>, so the day it is wired
@@ -638,6 +682,30 @@ public sealed partial class Rfc0004M1CoverageRuleTests
 
     private static string Doc(string relative) =>
         File.ReadAllText(Path.Combine(RepoPaths.Root, relative.Replace('/', Path.DirectorySeparatorChar)));
+
+    /// <summary>
+    /// §2.4's prose about the REG002 run: from the "&lt;n&gt; of the 41 have no fixture" lead this
+    /// suite already anchors on, up to the fenced block of rows that follows it. The fence is the
+    /// close because the rows inside it are tool output quoted verbatim — they carry milestone
+    /// names and gate tokens, and one of them would otherwise be read as a total.
+    /// </summary>
+    private static string Reg002Paragraph(string rfc)
+    {
+        string section = Section(rfc, Section24);
+
+        Match lead = NoFixtureOfThe41().Match(section);
+        lead.Success.ShouldBeTrue(
+            $"{Rfc0004} {Section24} no longer carries the '<n> of the 41 have no fixture' lead "
+            + "this paragraph is sliced from. Re-anchor it in the change that rewords the sentence.");
+
+        int fence = section.IndexOf("\n```", lead.Index, StringComparison.Ordinal);
+        fence.ShouldBeGreaterThan(
+            lead.Index,
+            $"{Rfc0004} {Section24} no longer closes that lead with a fenced block of REG002 rows, "
+            + "so there is no end to the paragraph this test reads.");
+
+        return section[lead.Index..fence];
+    }
 
     /// <summary>One <c>##</c> section, sliced by heading and closed by the next heading of any level.</summary>
     private static string Section(string markdown, string heading)
