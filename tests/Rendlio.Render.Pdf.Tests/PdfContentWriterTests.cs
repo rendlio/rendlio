@@ -238,6 +238,55 @@ public sealed class PdfContentWriterTests
     }
 
     [Fact]
+    public void A_save_two_deep_inherits_the_scope_it_was_opened_in_and_not_the_pages()
+    {
+        // The nesting the two tests above cannot separate. Both run at depth 0 or 1, where "the
+        // enclosing scope's alpha" and "the page scope's alpha" are the same slot — so a `q` that
+        // copied the page's alpha instead of the current one passes both. Here the translucent fill
+        // is at depth 1 and the `q` after it opens depth 2: the inner scope inherits 0x80 because
+        // `q` copies the graphics state, and the opaque fill inside it is therefore refused. Reading
+        // the page scope instead would find opacity and emit a fill that renders 50% transparent.
+        var stream = new PdfContentWriter(10.0, Table(0x80));
+
+        stream.Save();
+        stream.FillRect(Unit, 0x4472C480u);
+        stream.Save();
+
+        NotSupportedException error =
+            Assert.Throws<NotSupportedException>(() => stream.FillRect(Unit, 0x000000FFu));
+
+        Assert.Contains("alpha 128", error.Message, StringComparison.Ordinal);
+        Assert.Equal(2, stream.SaveDepth);
+    }
+
+    [Fact]
+    public void A_restore_gives_back_the_outer_scopes_alpha_rather_than_full_opacity()
+    {
+        // `Q` restores the graphics state the matching `q` saved — which is the OUTER scope's alpha,
+        // not opacity and not the inner scope's. Three ways to get it wrong and one right, and the
+        // page-scope translucency is what tells them apart: resetting to opaque on `Q` would accept
+        // the opaque fill below, keeping the inner 0x20 would name 32 in the refusal, and both would
+        // pass `A_restore_gives_back_the_opacity_a_translucent_fill_established`, whose outer scope
+        // is the page's own and therefore already opaque.
+        var stream = new PdfContentWriter(10.0, Table(0x20, 0x80));
+
+        stream.FillRect(Unit, 0x4472C480u);
+        stream.Save();
+        stream.FillRect(Unit, 0x00000020u);
+        stream.Restore();
+        stream.FillRect(Unit, 0x4472C480u);
+
+        Assert.Equal(
+            ["/GS2 gs", "/GS1 gs", "/GS2 gs"],
+            [.. Lines(stream).Where(line => line.EndsWith(" gs", StringComparison.Ordinal))]);
+
+        NotSupportedException error =
+            Assert.Throws<NotSupportedException>(() => stream.FillRect(Unit, 0x000000FFu));
+
+        Assert.Contains("alpha 128", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void FillRect_refuses_an_alpha_the_documents_table_never_collected()
     {
         // The engine-bug arm: a page played against another document's table. Emitting no `gs`
@@ -668,20 +717,41 @@ public sealed class PdfContentWriterTests
     /// A document's <c>ExtGState</c> table holding exactly one state, for one translucent alpha.
     /// </summary>
     /// <remarks>
-    /// Built through <see cref="PdfExtGStateTable.Collect"/> over a one-op document rather than
-    /// handed a list: <c>Collect</c> is the only way a table comes into existence, so a test that
-    /// bypassed it would be pinning this type against a shape the emitter never sees. The single
-    /// state is always <c>/GS1</c>, which is what lets the assertions above name the operand.
+    /// The single state is always <c>/GS1</c>, which is what lets the assertions above name the
+    /// operand without sorting anything.
     /// </remarks>
     /// <param name="alpha">The alpha to collect, below 255.</param>
     /// <returns>The table.</returns>
-    private static PdfExtGStateTable Table(byte alpha) => PdfExtGStateTable.Collect(
+    private static PdfExtGStateTable Table(byte alpha) => Table([alpha]);
+
+    /// <summary>
+    /// A table holding two states, so a test can tell one name from the other.
+    /// </summary>
+    /// <remarks>
+    /// The names go by FS-07 §5's ascending alpha order and not by the argument order, so a caller
+    /// naming an operand has to sort the two itself — which is the rule under test rather than a
+    /// convenience worth hiding.
+    /// </remarks>
+    /// <param name="first">One alpha, below 255.</param>
+    /// <param name="second">The other, below 255 and different.</param>
+    /// <returns>The table.</returns>
+    private static PdfExtGStateTable Table(byte first, byte second) => Table([first, second]);
+
+    /// <summary>A document's <c>ExtGState</c> table, collected over one page of translucent fills.</summary>
+    /// <remarks>
+    /// Built through <see cref="PdfExtGStateTable.Collect"/> over a synthetic document rather than
+    /// handed a list of states: <c>Collect</c> is the only way a table comes into existence, so a
+    /// test that bypassed it would be pinning this type against a shape the emitter never sees.
+    /// </remarks>
+    /// <param name="alphas">The alphas to collect, each below 255.</param>
+    /// <returns>The table.</returns>
+    private static PdfExtGStateTable Table(IReadOnlyList<byte> alphas) => PdfExtGStateTable.Collect(
         new DocumentIr(
             IrJson.IrVersion,
             new IrMeta("0.0.0", new string('0', 64), Deterministic: true, Title: null),
             [],
             [],
-            [new IrPage(10.0, 10.0, [new IrFillRectOp(Unit, 0xFFFFFF00u | alpha)])]));
+            [new IrPage(10.0, 10.0, [.. alphas.Select(alpha => new IrFillRectOp(Unit, 0xFFFFFF00u | alpha))])]));
 
     /// <summary>The stream's lines, without the trailing empty one the final LF produces.</summary>
     /// <param name="stream">The stream.</param>

@@ -7,7 +7,7 @@ namespace Rendlio.Render.Pdf.Tests;
 /// stay inside.
 /// </summary>
 /// <remarks>
-/// The load-bearing tests here are the two culture ones and
+/// The load-bearing tests here are the culture ones — one per formatter — and
 /// <see cref="Coordinate_never_writes_an_exponent"/>. A wrong decimal separator and an exponential
 /// operand are the two ways a content stream stops being parseable PDF while every value in it is
 /// arithmetically right, and neither is visible in a golden taken on an English host.
@@ -164,6 +164,57 @@ public sealed class PdfOperandsTests
         {
             Assert.Equal("0.2667", PdfOperands.ColorComponent(68));
             Assert.Equal("1.0000", PdfOperands.ColorComponent(255));
+        });
+
+    [Theory]
+    [InlineData(0, "0.0000")]
+    [InlineData(32, "0.1255")]
+    [InlineData(128, "0.5020")]
+    [InlineData(192, "0.7529")]
+    [InlineData(254, "0.9961")]
+    [InlineData(255, "1.0000")]
+    public void AlphaConstant_writes_four_decimal_places(byte alpha, string expected) =>
+        // FS-07 §5's `{ca: a/255, CA: a/255}`. The rows are the three the fixture paints plus the
+        // three boundaries: 0 is a fully transparent fill, which §5's "< 255" admits with no floor;
+        // 254 is one below opaque; 255 is the value that gets no ExtGState at all — the formatter
+        // still has to answer for it, because it is a byte like any other and a caller that reached
+        // for it must not get "1" or a throw.
+        Assert.Equal(expected, PdfOperands.AlphaConstant(alpha));
+
+    [Fact]
+    public void AlphaConstant_agrees_with_the_colour_rule_over_every_byte_at_its_declared_digit_count()
+    {
+        // Sweeping all 256 for the reason ColorComponent's own sweep gives: "4 decimal places" is a
+        // claim about every alpha a page can carry, and the theory above samples six. What the
+        // agreement CANNOT see is whether AlphaConstant delegates — a hand-written
+        // `(alpha / 255.0).ToString("F4", InvariantCulture)` is extensionally identical, so no
+        // assertion over its output can tell the two apart, and the source-level property its
+        // remarks claim is the reviewer's to keep. What IS assertable is the consequence that
+        // property exists for: the digit count is FS-07 §5's ONE number. Read off ColorDecimals
+        // rather than written as 4, so an edit to §5's count that moved only the colour operand
+        // reddens here instead of shipping a dictionary and a content stream at two precisions.
+        for (int alpha = 0; alpha <= 255; alpha++)
+        {
+            string operand = PdfOperands.AlphaConstant((byte)alpha);
+
+            Assert.Equal(PdfOperands.ColorComponent((byte)alpha), operand);
+            Assert.Matches(@"^[01]\.[0-9]+$", operand);
+            Assert.Equal(PdfOperands.ColorDecimals, operand.Split('.')[1].Length);
+        }
+    }
+
+    [Fact]
+    public void AlphaConstant_is_unchanged_by_a_hostile_number_culture() =>
+        // `ca` and `CA` are the two operands FS-07 §5 adds to a page, and they land in a dictionary
+        // rather than an operator list: on a comma-decimal host `<< /ca 0,5020 /CA 0,5020 >>` is not
+        // a parse error but a dictionary whose values are the two numbers 0 and 5020, so the entry
+        // count itself changes. Stated on the leaf as well as on the composed emission, because a
+        // formatter is the one place a later edit can reintroduce it in one line.
+        HostileCulture.Run(() =>
+        {
+            Assert.Equal("0.5020", PdfOperands.AlphaConstant(128));
+            Assert.Equal("0.0000", PdfOperands.AlphaConstant(0));
+            Assert.Equal("1.0000", PdfOperands.AlphaConstant(255));
         });
 
     /// <summary>
