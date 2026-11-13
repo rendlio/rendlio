@@ -6,7 +6,7 @@ namespace Rendlio.Ooxml.Tests;
 /// <summary>
 /// Holds RFC-0004 and FS-13 §1.7 to <c>spec/features.yaml</c>. The RFC states FS-13 §1.7's M1
 /// coverage rule is unsatisfiable (FS-13 <c>OPEN-18</c>) and asks a steward to rule on it; the
-/// argument rests on two hand-transcribed lists — Appendix A's 41 feature IDs, and the 11 of those
+/// argument rests on two hand-transcribed lists — Appendix A's 41 feature IDs, and the 10 of those
 /// that have no fixture either — copied into two documents and joined to the registry by nothing.
 /// </summary>
 /// <remarks>
