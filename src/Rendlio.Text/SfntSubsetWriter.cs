@@ -32,8 +32,8 @@ namespace Rendlio.Text;
 /// <para>
 /// <b>What no glyph brings with it.</b> Its hinting program. §11.2's table set has no <c>fpgm</c>,
 /// <c>prep</c> or <c>cvt&#160;</c> in it, and those three are what a glyph program is written
-/// against; FS-06's scope table puts font hinting <b>Out</b> and FS-07 §11 renders text with
-/// <c>Hinting=None</c> so that PNG geometry stays identical to the PDF outlines. The removal is in
+/// against; FS-06's scope table puts font hinting <b>Out</b> and FS-07 §11 renders text as
+/// unhinted glyph outlines so that PNG geometry stays identical to the PDF outlines. The removal is in
 /// <see cref="SfntGlyphSource.OutlineWithoutInstructions"/>, which states the whole reading.
 /// </para>
 /// <para>
@@ -244,7 +244,7 @@ internal static class SfntSubsetWriter
     /// (<see cref="SfntGlyphSource.OutlineWithoutInstructions"/>): §11.2's table set has no
     /// <c>fpgm</c>, <c>prep</c> or <c>cvt&#160;</c>, so a program carried over would <c>CALL</c>
     /// into definitions the subset no longer has. FS-06's scope table puts font hinting <b>Out</b>
-    /// and FS-07 §11 renders with <c>Hinting=None</c> to keep PNG geometry identical to the PDF
+    /// and FS-07 §11 renders unhinted glyph outlines to keep PNG geometry identical to the PDF
     /// outlines, so the unhinted outline is the one both fronts are specified to draw. Contours,
     /// components and ids are untouched.
     /// </para>

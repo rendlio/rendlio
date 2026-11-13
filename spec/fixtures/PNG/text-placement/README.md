@@ -2,7 +2,8 @@
 
 **Exercises:** FS-07 §4's shared `GlyphPlacement.Resolve` —
 `xAbs_k = x + Σ_{i<k} adv_i + dx_k`, `yAbs_k = y + dy_k` — and FS-07 §11's `TextRun` row, which
-draws a shaped run at those positions.
+draws a shaped run at those positions as glyph outlines; and, since FS-07 OPEN-12, §8's
+cross-platform byte identity for a page of text, pinned below.
 **Features:** `F-PNG-raster` (the raster path this row lands in). Its row lists this directory
 alongside `PNG/dpi-scaling`.
 **Owning FS section:** FS-07 §4 (the formula and where the function lives), §11 (the op → Skia
@@ -119,6 +120,64 @@ everything else is synthetic and chosen for the arithmetic above.
 - `engineVersion` is pinned to `0.0.0` so the input does not churn on every release (FS-08 OPEN-4).
 - `images` is empty: images are `PDF/image-*`'s and are unreachable at M1 (FS-07 OPEN-7).
 
+## Cross-platform pins — FS-07 OPEN-12
+
+FS-07 §8's acceptance has the corpus sample "emitted on linux-x64 and win-x64 … and cross-compared",
+and this page is where that was first found to fail. §11's `TextRun` row used to draw a positioned
+`SKTextBlob`, which hands each glyph to the platform's scaler — DirectWrite on Windows, FreeType on
+Linux — and the two compute anti-aliasing coverage differently. RE-679's review hashed this page's
+raw `Rgba8888` surface through that row on both platforms, on the same SkiaSharp 3.119.0:
+
+| dpi | win-x64 (retired blob row) | linux-x64 (retired blob row) |
+|---|---|---|
+| 144 | `e0ca5ecdd3210169526d79ed983c255b4d2065912611eb7ffe8aa00b86daaa41` | `846f2f51ce48d6bbacc426abdf1bc53cf72f02226058952dabf53697f7180e43` |
+| 300 | `acb54f083a484e9ad4801637ce5b4f85ec3c974573fb615dea4dd135aace7da6` | `a572aef0d09feef7669f69cb7bcd2b437408421f351b872a655e91ee0bd60ec9` |
+
+The text-free `PNG/dpi-scaling` hashed the same on both, so the divergence was glyph rasterisation
+alone. RE-937 answered it: §11 now draws each glyph as its outline — `SKFont.GetGlyphPath`, every
+coordinate snapped to the design grid `sizePt / (2 × unitsPerEm)`, translated to its §4 origin,
+`canvas.DrawPath` — through Skia's own scan converter, which is the same code on every platform and
+the converter every other §11 row already uses. Measured the same day, the same way, the outline route
+rasterises this page to **one** digest per resolution on both platforms, and that is what the table
+below pins.
+
+**The pinned values.** `tests/Rendlio.Render.Png.Tests/Fs07TextPlacementFixtureTests.cs`, over the
+committed page, SkiaSharp 3.119.0 — one table that the win-x64 run and the linux-x64 run each assert
+against, never against each other, for the reason `TXT/subset-determinism`'s README gives and
+`PNG/deterministic-encode` already applies to a text-free page:
+
+| dpi | surface | raw `Rgba8888` SHA-256 | encoded length | encoded PNG SHA-256 |
+|---|---|---|---|---|
+| 144 | 288 × 264 px | `cfa27acb9226c38962c192030b60f8893438e23ce706acd90c0e38c346ca5ca6` | 7 430 bytes | `d10e89cbe35376b532181270f432d2a610d9de73aa4093001e2b324e274e1c62` |
+| 300 | 600 × 550 px | `bebccb93eed2e44323625397340afdd8c2b5ede6f12910faecb6c19135d6fab2` | 15 843 bytes | `de8ecab2e9ef238571dec68edb2199d292036384425d99c383781aff441cd8e8` |
+
+Two resolutions, and not one, because they are different questions: at 144 dpi the canvas scale is
+exactly `2f`, so a glyph origin on a quarter point lands on a half pixel and nothing else rounds; at
+300 dpi the scale is `4.1666665f` and every coordinate goes through an inexact multiply before it
+reaches the scan converter. A divergence that only the inexact scale could show is the one worth a pin.
+
+**These are not an oracle.** Nothing outside this repository knows what SkiaSharp 3.119.0 should
+rasterise this display list to; they are change detectors for the two things FS-07 §8 forbids —
+bytes moving without a commit, and bytes that depend on the platform. A SkiaSharp bump moves them and
+is expected to: whoever takes it replaces the constants **and this table** together (a test holds the
+two in step), and re-runs the Linux leg before believing either. A move that is red on one platform
+only is not a stale pin; it is OPEN-12 reopening, and it is reported with both hashes rather than
+tolerated. The retired row's four digests above are pinned too, as values the raster must **never**
+equal, so a rasteriser that drifted back to the platform's scaler fails with the cause named.
+
+**Why the snap is part of the row, when this page happened not to need it.** The two scalers spell
+one outline two ways: DirectWrite returns cubics Skia converts back to quadratics, leaving a control
+point up to one binary32 ulp off its design coordinate — 1.9e-6 pt at 32 pt, on 104 of the 628
+coordinates of these seven glyphs, none of them on the line-only `l` — while FreeType lands on the
+grid exactly for a 2048-unit em and emits six extra lines back to a contour's start. Every coordinate
+a `glyf` outline carries is an integer or, for an implied on-curve midpoint, a half-integer of design
+units, so rounding to `sizePt / (2 × unitsPerEm)` recovers the same number on both platforms; on this
+page the unsnapped outlines rasterised alike as well, which is a sample and not a property, and the
+snap is what makes it one. `tests/Rendlio.Render.Png.Tests/GlyphOutlineTests.cs` pins the grid, the
+bound on how far a snap may move a coordinate of this face (`GlyphOutline.MaxSnapPt`, 1e-5 pt), and
+that the copy is verb for verb. FS-15 OPEN-10 found the same two facts on the watermark's outline at
+48 pt and took the same snap.
+
 ## Assertions
 
 ### The input contract
@@ -162,13 +221,26 @@ own case there.
   pixel of the band, with a firing control so two blank halves cannot agree.
 - `The_page_rasterises_to_the_same_pixels_twice` — byte-stability of the raster in the sense this
   front owns (FS-00 §3 R4): nothing carried between two rasterisations changes the second, which is
-  what the per-page typeface and font caches have to keep being true. The cross-OS digest is
-  `PNG/deterministic-encode`'s, with §10.3's encoder options; nothing here encodes a PNG.
+  what the per-page typeface, font and outline caches — and the scratch path outlines are translated
+  into — have to keep being true. The same-process half of the claim the pins make across platforms.
+- `The_page_rasterises_and_encodes_to_the_bytes_both_platforms_assert_against` — the table above,
+  raw surface and §10.3 encode at 144 and 300 dpi, asserted against the same constants on win-x64 and
+  linux-x64. Its failure message prints the values a re-bless would need and states the one-platform
+  rule.
+- `The_pinned_raster_is_not_the_retired_rows_on_either_platform` — the four RE-679 digests, as values
+  the raster must never come back with; a rasteriser that reached the platform's scaler again fails
+  here with the cause named rather than as an unexplained moved constant.
+- `The_fixtures_readme_quotes_the_same_pins_this_suite_asserts` — the pinned table above held against
+  the constants, one row at a time with all four values on the line, so a re-bless that forgot the
+  prose reds.
 - `The_README_still_records_the_run_the_assertions_rest_on` and
   `Every_number_the_README_tabulates_is_the_number_this_suite_transcribed` — the two copies of the
-  table held against each other, row by row. Edit either and both reds; without them the table
+  run table held against each other, row by row. Edit either and both reds; without them the table
   could be edited to whatever a wrong implementation produced.
 
-The `SKFont` constants of §11's row (`Hinting = None`, `Subpixel = true`, `Edging = Antialias`) and
-the `fontId` → face seam are pinned by `Fs07TextRunTests`, which needs no fixture of its own: their
-subject is a rule per row, not a document.
+The row's outline draw itself — that the rasteriser's page equals the same gids' snapped outlines
+drawn directly at hand-worked positions, that the retired blob row is a different picture, that the
+font's `Hinting`, `Subpixel` and `Edging` settings no longer reach a pixel, and that a glyph with no
+contours draws nothing — and the `fontId` → face seam are pinned by `Fs07TextRunTests`, which needs
+no fixture of its own: their subject is a rule per row, not a document. The snap is
+`GlyphOutlineTests`', above.

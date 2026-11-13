@@ -376,22 +376,35 @@ public static class PngRasteriser
         }
     }
 
-    /// <summary>FS-07 §11's TextRun row: one shaped run, at FS-07 §4's shared glyph positions.</summary>
+    /// <summary>FS-07 §11's TextRun row: one shaped run, glyph by glyph, at FS-07 §4's shared positions.</summary>
     /// <param name="canvas">The canvas to draw on.</param>
     /// <param name="run">The op: font, size, colour, pen origin, direction and visual-order glyphs.</param>
     /// <param name="fill">The page's fill paint; its colour is set to the run's.</param>
-    /// <param name="faces">The page's typeface and font cache.</param>
+    /// <param name="faces">The page's typeface, font and outline cache.</param>
     /// <exception cref="NotSupportedException">No face lookup was supplied — see <see cref="TextFaces"/>.</exception>
-    /// <exception cref="InvalidOperationException">Skia refused the blob.</exception>
     /// <remarks>
     /// <para>
-    /// <b>Raw gids, and no reshaping.</b> §11's row is <c>AllocRunPos</c> "with raw gids", which is
-    /// FS-08 §3.1's contract read out: the IR carries glyphs a shaper already produced, in visual
-    /// order, so this back-end neither maps characters to glyphs nor reorders them. Drawing the
-    /// run's <c>unicode</c> string through one of Skia's text APIs would re-shape it with Skia's
-    /// own itemisation and produce a different line from the PDF's — which is the disagreement
-    /// <c>PNG/pdf-raster-agreement</c> exists to catch, arriving through the one path that looks
-    /// like the obvious way to draw text.
+    /// <b>Outlines — one <see cref="SKCanvas.DrawPath(SKPath, SKPaint)"/> per glyph — and not a
+    /// text blob.</b> The row used to build an <c>SKTextBlob</c> and draw it, which hands each
+    /// glyph to the platform's scaler for rasterisation; DirectWrite and FreeType compute
+    /// anti-aliasing coverage differently, so the same run hashed to different pixels on win-x64
+    /// and linux-x64 while a text-free page hashed the same (RE-679, RE-937 — FS-07 OPEN-12).
+    /// <see cref="GlyphOutline"/> states why the outline route closes that and why its coordinates
+    /// are snapped. What this method adds is the position, and it goes into the <em>path</em>
+    /// rather than onto the canvas: the outline is cached at the origin, the translation is one
+    /// single-precision add Skia performs identically everywhere, and the CTM stays the scale-only
+    /// one §10.2 set — so text reaches Skia's scan converter through exactly the device transform
+    /// every other §11 row does, with no new arithmetic between the shared placement and the
+    /// pixels.
+    /// </para>
+    /// <para>
+    /// <b>Raw gids, and no reshaping.</b> §11's row looks each glyph up by the id the IR carries,
+    /// which is FS-08 §3.1's contract read out: the IR carries glyphs a shaper already produced, in
+    /// visual order, so this back-end neither maps characters to glyphs nor reorders them. Drawing
+    /// the run's <c>unicode</c> string through one of Skia's text APIs would re-shape it with
+    /// Skia's own itemisation and produce a different line from the PDF's — which is the
+    /// disagreement <c>PNG/pdf-raster-agreement</c> exists to catch, arriving through the one path
+    /// that looks like the obvious way to draw text.
     /// </para>
     /// <para>
     /// <b><c>dir</c> is not read, and that is the rule rather than an omission.</b> FS-08 §3.1
@@ -421,8 +434,6 @@ public static class PngRasteriser
             return;
         }
 
-        SKFont font = faces.FontFor(run.FontId, run.SizePt);
-
         GlyphOrigin[]? rented = null;
         Span<GlyphOrigin> placed = count <= StackGlyphs
             ? stackalloc GlyphOrigin[StackGlyphs]
@@ -431,37 +442,27 @@ public static class PngRasteriser
         try
         {
             GlyphPlacement.Resolve(run, placed);
-
-            using SKTextBlobBuilder builder = new();
-
-            // FS-07 §11 names Skia's own `AllocRunPos`; SkiaSharp 3.119 spells that entry point
-            // AllocatePositionedRun. One position per glyph, which is what makes the §4 formula
-            // reach the raster — a horizontal run buffer would carry x alone and quietly drop
-            // every `dy`.
-            SKPositionedRunBuffer buffer = builder.AllocatePositionedRun(font, count);
-            Span<ushort> gids = buffer.Glyphs;
-            Span<SKPoint> positions = buffer.Positions;
+            fill.Color = ColorOf(run.Rgba);
 
             for (int k = 0; k < count; k++)
             {
-                gids[k] = run.Glyphs[k].Gid;
-                positions[k] = new SKPoint((float)placed[k].XPt, (float)placed[k].YPt);
+                // The face is reached here, glyph by glyph, and not before the loop: a run of
+                // nothing but glyphs that draw nothing still asks the seam once, which is what
+                // keeps "the seam is asked only for the ids the page draws with" true either way.
+                SKPath? outline = faces.OutlineFor(run.FontId, run.SizePt, run.Glyphs[k].Gid);
+                if (outline is null)
+                {
+                    // A glyph with no contours — a space, most often — draws nothing, and its
+                    // advance has already been applied to every glyph after it by the placement.
+                    continue;
+                }
+
+                // The position is absolute in IR points already: §4 resolves it against the run's
+                // own origin, so it is the whole of the translation and nothing is added here.
+                canvas.DrawPath(
+                    faces.Translated(outline, (float)placed[k].XPt, (float)placed[k].YPt),
+                    fill);
             }
-
-            using SKTextBlob blob = builder.Build()
-                ?? throw new InvalidOperationException(string.Format(
-                    CultureInfo.InvariantCulture,
-                    "Skia built no text blob for a run of {0} glyph(s) in font {1} at {2} pt.",
-                    count,
-                    run.FontId,
-                    run.SizePt));
-
-            fill.Color = ColorOf(run.Rgba);
-
-            // (0, 0) because every position in the blob is already absolute in IR points: §4
-            // resolves them against the run's own origin, so the offset Skia would add here is one
-            // the placement has already applied.
-            canvas.DrawText(blob, 0f, 0f, fill);
         }
         finally
         {
@@ -724,16 +725,18 @@ public static class PngRasteriser
     };
 
     /// <summary>
-    /// One page's typefaces and <see cref="SKFont"/>s, built on first use over FS-07 §11's face
-    /// lookup and released with the page.
+    /// One page's typefaces, <see cref="SKFont"/>s and glyph outlines, built on first use over
+    /// FS-07 §11's face lookup and released with the page.
     /// </summary>
     /// <remarks>
     /// <para>
     /// <b>Cached because the page is the unit, not the op.</b> A sheet is thousands of short runs
     /// over two or three faces at two or three sizes, so building a typeface per op would parse the
     /// same sfnt thousands of times and leak a native handle per parse if any of them threw. The
-    /// key is <c>(fontId, sizePt)</c> because §11's <c>SKFont</c> is over both, and both come off
-    /// the op verbatim.
+    /// font key is <c>(fontId, sizePt)</c> because §11's <c>SKFont</c> is over both, and both come
+    /// off the op verbatim; the outline key adds the gid, because a page of text is the same few
+    /// hundred glyphs drawn thousands of times and <see cref="GlyphOutline.Snapped"/> walks and
+    /// rebuilds a path each time it is asked.
     /// </para>
     /// <para>
     /// <b>Per page, and deliberately not per document.</b> <see cref="RasterisePage(IrPage, int,
@@ -759,6 +762,49 @@ public static class PngRasteriser
         private Dictionary<int, (SKTypeface Face, SKData Bytes)>? _typefaces;
 
         private Dictionary<(int FontId, double SizePt), SKFont>? _fonts;
+
+        private Dictionary<(int FontId, double SizePt, ushort Gid), SKPath?>? _outlines;
+
+        private SKPath? _translated;
+
+        /// <summary>
+        /// FS-07 §11's outline for one glyph of one run — <see cref="GlyphOutline.Snapped"/>, at
+        /// the origin — cached for the page.
+        /// </summary>
+        /// <param name="fontId">The run's <c>fontId</c>.</param>
+        /// <param name="sizePt">The run's <c>sizePt</c>.</param>
+        /// <param name="gid">The glyph id, as the IR carries it.</param>
+        /// <returns>
+        /// The outline, which this cache owns and the caller does not dispose, or
+        /// <see langword="null"/> for a glyph that draws nothing.
+        /// </returns>
+        /// <exception cref="NotSupportedException">No face lookup was supplied.</exception>
+        /// <exception cref="InvalidOperationException">The face's bytes are not a typeface.</exception>
+        internal SKPath? OutlineFor(int fontId, double sizePt, ushort gid)
+        {
+            _outlines ??= [];
+            if (_outlines.TryGetValue((fontId, sizePt, gid), out SKPath? cached))
+            {
+                return cached;
+            }
+
+            SKFont font = FontFor(fontId, sizePt);
+            SKPath? outline = GlyphOutline.Snapped(font, gid, TypefaceFor(fontId).UnitsPerEm, sizePt, out _);
+            _outlines[(fontId, sizePt, gid)] = outline;
+            return outline;
+        }
+
+        /// <summary>An outline moved to a glyph's resolved origin, in a scratch path this cache owns.</summary>
+        /// <param name="outline">The cached outline, at the origin.</param>
+        /// <param name="xPt">The glyph's resolved x, in points.</param>
+        /// <param name="yPt">The glyph's resolved baseline y, in points.</param>
+        /// <returns>The translated path — the same instance on every call, valid until the next.</returns>
+        internal SKPath Translated(SKPath outline, float xPt, float yPt)
+        {
+            _translated ??= new SKPath();
+            outline.Transform(SKMatrix.CreateTranslation(xPt, yPt), _translated);
+            return _translated;
+        }
 
         /// <summary>FS-07 §11's <c>SKFont</c> over the face for a run's <c>fontId</c>, at its size.</summary>
         /// <param name="fontId">The run's <c>fontId</c>.</param>
@@ -787,36 +833,36 @@ public static class PngRasteriser
                 return cached;
             }
 
-            SKFont font = new(TypefaceFor(fontId), (float)sizePt)
-            {
-                // FS-07 §11's three constants for this row, and none of them is a preference.
-                //
-                // Why: hinting off is load-bearing. FS-06 §11.2 drops the hinting programs from the
-                // embedded subset, so the PDF's viewer draws unhinted outlines; a raster that
-                // hinted would grid-fit stems this front's sibling does not, and the two back-ends
-                // would disagree by a fraction of a pixel per stem — over a page of text, visibly.
-                // "Hinting off keeps glyph geometry identical to the PDF outlines" is §11's own
-                // note, and it is the reason PNG/pdf-raster-agreement can be measured at all.
-                Hinting = SKFontHinting.None,
-
-                // Subpixel positioning: a glyph whose resolved x is 12.37 pt is drawn there, not
-                // snapped to a whole pixel. §4's advances are real numbers and snapping would
-                // quantise every one of them, which is the same disagreement by another route.
-                Subpixel = true,
-
-                // Greyscale antialiasing rather than SubpixelAntialias: FS-07 §10.2's surface is
-                // RGBA and its pixels are the artefact, so LCD-style filtering would bake a
-                // particular subpixel layout into a file that has no display attached to it.
-                Edging = SKFontEdging.Antialias,
-            };
+            // No Hinting, Subpixel or Edging on it, and that is not an omission. This font
+            // rasterises nothing: it yields outlines through GlyphOutline, and Skia's getPath
+            // canonicalises all three — hinting off, subpixel on, its own path size — before it
+            // reads the face, so the three constants §11's row used to name cannot reach a pixel
+            // any more. The outline it yields is the unhinted one those constants were there to
+            // buy (FS-06 §11.2 drops the hinting programs from every embedded subset, so the PDF's
+            // viewer draws the same outline). Fs07TextRunTests measures that flipping each of the
+            // three on the oracle's font changes nothing.
+            SKFont font = new(TypefaceFor(fontId), (float)sizePt);
 
             _fonts[(fontId, sizePt)] = font;
             return font;
         }
 
-        /// <summary>Releases the page's fonts and typefaces.</summary>
+        /// <summary>Releases the page's outlines, fonts and typefaces.</summary>
         public void Dispose()
         {
+            _translated?.Dispose();
+            _translated = null;
+
+            if (_outlines is not null)
+            {
+                foreach (SKPath? outline in _outlines.Values)
+                {
+                    outline?.Dispose();
+                }
+
+                _outlines = null;
+            }
+
             if (_fonts is not null)
             {
                 // Fonts first: each holds the typeface below it, and disposing a face out from

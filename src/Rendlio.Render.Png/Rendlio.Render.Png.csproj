@@ -73,4 +73,17 @@
     <ProjectReference Include="..\Rendlio.Report\Rendlio.Report.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- FS-07 §11's TextRun row shows one thing and hides the rest on purpose: RasterisePage and
+         IFontFaceSource are the seam and are public, while GlyphOutline — the snap that puts every
+         glyph coordinate back on the grid its design geometry lies on, and the reason win-x64 and
+         linux-x64 rasterise a run to the same bytes (OPEN-12) — is an internal step nobody outside
+         this assembly may bind to. The tests still have to reach it: the grid, the bound on how far
+         a snap may move a coordinate, and the verb-for-verb copy are where a determinism defect
+         would actually live, and pinning only the finished pixels would leave the diagnosis to
+         whoever the cross-platform digest eventually reddens for. Same grant, same reason, as
+         Rendlio.Render.Pdf's over its Flate machinery. -->
+    <InternalsVisibleTo Include="Rendlio.Render.Png.Tests" />
+  </ItemGroup>
+
 </Project>

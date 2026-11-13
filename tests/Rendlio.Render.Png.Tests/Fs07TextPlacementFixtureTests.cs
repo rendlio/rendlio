@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Security.Cryptography;
 using Rendlio.Ir;
 using SkiaSharp;
 
@@ -5,7 +7,8 @@ namespace Rendlio.Render.Png.Tests;
 
 /// <summary>
 /// FS-07's Fixtures row for <c>PNG/text-placement</c>: "per-glyph absolute positions match §4's
-/// formula including a non-zero <c>dy</c>; raster is byte-stable".
+/// formula including a non-zero <c>dy</c>; raster is byte-stable, and byte-identical across
+/// win-x64 and linux-x64".
 /// </summary>
 /// <remarks>
 /// <para>
@@ -17,7 +20,16 @@ namespace Rendlio.Render.Png.Tests;
 /// </para>
 /// <para>
 /// 144 dpi throughout: 2 px per pt, so the two runs' 54 pt separation is exactly 108 px and the rtl
-/// control is an exact comparison rather than an approximate one.
+/// control is an exact comparison rather than an approximate one. The cross-platform pins add
+/// 300 dpi, whose scale is not exact, because a divergence that only an inexact scale can show is
+/// the one worth having a pin for.
+/// </para>
+/// <para>
+/// <b>The pins are one table, both platforms.</b> <see cref="Pinned"/> is asserted by the Windows
+/// run and by the Ubuntu run against the same constants — never against each other — for the
+/// reason <c>spec/fixtures/TXT/subset-determinism</c>'s README gives and <c>Fs07PngEncodingTests</c>
+/// already applies to a text-free page. This is the text-bearing page, and it is pinned because
+/// text was the one op whose bytes had been measured to differ between the two (FS-07 OPEN-12).
 /// </para>
 /// </remarks>
 public sealed class Fs07TextPlacementFixtureTests
@@ -53,6 +65,36 @@ public sealed class Fs07TextPlacementFixtureTests
 
     /// <summary>Its <c>yAbs</c> column.</summary>
     private static readonly double[] AbsoluteY = [54.0, 51.0, 48.0, 46.0, 48.0, 51.0, 54.0];
+
+    /// <summary>
+    /// The committed page at each pinned resolution: SHA-256 of the raw <c>Rgba8888</c> surface,
+    /// and the length and SHA-256 of its §10.3 encode. <b>One table, both platforms.</b>
+    /// </summary>
+    /// <remarks>
+    /// Not an oracle — nothing outside this repository knows what SkiaSharp 3.119.0 should
+    /// rasterise this display list to. Change detectors, for exactly what FS-07 §8 forbids: bytes
+    /// moving without a commit, and bytes that depend on the platform. The raw digest is the
+    /// rasteriser's own claim and is directly comparable with the finding that made this table
+    /// necessary (<see cref="RetiredRowDigests"/>); the encoded pair is the file a consumer gets.
+    /// </remarks>
+    private static readonly (int Dpi, string RasterDigest, int EncodedLength, string EncodedDigest)[] Pinned =
+    [
+        (144, "cfa27acb9226c38962c192030b60f8893438e23ce706acd90c0e38c346ca5ca6", 7430, "d10e89cbe35376b532181270f432d2a610d9de73aa4093001e2b324e274e1c62"),
+        (300, "bebccb93eed2e44323625397340afdd8c2b5ede6f12910faecb6c19135d6fab2", 15843, "de8ecab2e9ef238571dec68edb2199d292036384425d99c383781aff441cd8e8"),
+    ];
+
+    /// <summary>
+    /// The raw-surface digests the retired blob row produced for this page — RE-679's finding,
+    /// measured 2026-11-08 on SkiaSharp 3.119.0: one pair per platform, because the blob handed
+    /// each glyph to the platform's own scaler.
+    /// </summary>
+    private static readonly string[] RetiredRowDigests =
+    [
+        "e0ca5ecdd3210169526d79ed983c255b4d2065912611eb7ffe8aa00b86daaa41", // win-x64, 144 dpi
+        "846f2f51ce48d6bbacc426abdf1bc53cf72f02226058952dabf53697f7180e43", // linux-x64, 144 dpi
+        "acb54f083a484e9ad4801637ce5b4f85ec3c974573fb615dea4dd135aace7da6", // win-x64, 300 dpi
+        "a572aef0d09feef7669f69cb7bcd2b437408421f351b872a655e91ee0bd60ec9", // linux-x64, 300 dpi
+    ];
 
     [Fact]
     public void Every_glyph_lands_at_the_absolute_position_section_4_resolves()
@@ -159,16 +201,100 @@ public sealed class Fs07TextPlacementFixtureTests
     public void The_page_rasterises_to_the_same_pixels_twice()
     {
         // FS-00 §3 R4, in the sense this front owns: nothing carried between two rasterisations
-        // changes the second one. Text adds two things that could — the per-page typeface and font
-        // caches — and this is what keeps them from becoming state that survives a page. The
-        // cross-OS digest is PNG/deterministic-encode's, with §10.3's encoder options; nothing
-        // here encodes a PNG.
+        // changes the second one. Text adds three things that could — the per-page typeface, font
+        // and outline caches, and the scratch path the outlines are translated into — and this is
+        // what keeps them from becoming state that survives a page. The cross-OS digest is the
+        // table below; this case is the cheaper, same-process half of the same claim.
         IrPage page = SpecFixtures.TextPlacementInput().Pages[0];
 
         using RasterisedPage first = Rasterise(page);
         using RasterisedPage second = Rasterise(page);
 
         AssertSamePicture(first, second, "one page rasterised twice");
+    }
+
+    [Fact]
+    public void The_page_rasterises_and_encodes_to_the_bytes_both_platforms_assert_against()
+    {
+        // FS-07 §8's cross-compare for a page of text, in the form Fs07PngEncodingTests gives it
+        // for a text-free one: one table of constants that the win-x64 run and the linux-x64 run
+        // each assert against. It exists because the outline route (FS-07 §11, OPEN-12) is what
+        // made these two platforms agree, and a rasteriser that drifted back to the platform's
+        // scaler — a SkiaSharp whose getPath started hinting, a refactor that reached for
+        // DrawText — would be caught on the platform whose scaler differs before it reached main.
+        List<string> moved = [];
+        foreach ((int dpi, string rasterDigest, int encodedLength, string encodedDigest) in Pinned)
+        {
+            (string raster, byte[] encoded) = Digests(dpi);
+            string encodedSha = Sha256(encoded);
+
+            if (!string.Equals(raster, rasterDigest, StringComparison.Ordinal)
+                || encoded.Length != encodedLength
+                || !string.Equals(encodedSha, encodedDigest, StringComparison.Ordinal))
+            {
+                moved.Add(FormattableString.Invariant(
+                    $"({dpi}, \"{raster}\", {encoded.Length}, \"{encodedSha}\"),"));
+            }
+        }
+
+        Assert.True(
+            moved.Count == 0,
+            "PNG/text-placement's pinned raster moved. A deliberate change — the fixture, the "
+            + "outline snap, the encoder options, or a SkiaSharp bump — replaces the whole Pinned "
+            + "table below AND the table in the fixture's README, and the Linux leg "
+            + "(tools/linux-gate/linux-gate.ps1 engine) re-runs before it is believed. A move that "
+            + "is red on ONE platform only is not a stale pin: it is FS-07 OPEN-12 reopening, and it "
+            + "is reported with both hashes rather than tolerated.\n"
+            + string.Join("\n", moved));
+    }
+
+    [Fact]
+    public void The_pinned_raster_is_not_the_retired_rows_on_either_platform()
+    {
+        // The pins above are change detectors; this ties them to the change they detect. RE-679
+        // hashed this page's raw surface through the retired blob row and got a different digest
+        // per platform — the finding — and a rasteriser that went back to that row would produce
+        // one of those four here rather than the pinned value. So the failure names the cause
+        // instead of leaving it to be inferred from a moved constant.
+        foreach ((int dpi, string rasterDigest, _, _) in Pinned)
+        {
+            Assert.DoesNotContain(rasterDigest, RetiredRowDigests);
+
+            (string raster, _) = Digests(dpi);
+            Assert.True(
+                !RetiredRowDigests.Contains(raster, StringComparer.Ordinal),
+                FormattableString.Invariant(
+                    $"at {dpi} dpi the page rasterised to a digest the retired blob row produced, so glyphs are reaching the platform's scaler again (FS-07 OPEN-12)."));
+        }
+    }
+
+    [Fact]
+    public void The_fixtures_readme_quotes_the_same_pins_this_suite_asserts()
+    {
+        // The README carries the table as prose, a second copy of Pinned that nothing else keeps in
+        // step: whoever re-blesses the constants after a SkiaSharp bump leaves the prose describing
+        // bytes that no longer exist. A reader of the fixture meets the prose first, so it is
+        // asserted against the constants rather than trusted alongside them — one row at a time,
+        // all four values on one line, so two values that appear in the file in different rows
+        // cannot satisfy it while describing a pairing that is wrong.
+        string[] lines = Readme().Split('\n');
+
+        foreach ((int dpi, string rasterDigest, int encodedLength, string encodedDigest) in Pinned)
+        {
+            string bare = encodedLength.ToString(CultureInfo.InvariantCulture);
+            string grouped = encodedLength.ToString("#,##0", CultureInfo.InvariantCulture).Replace(',', ' ');
+            string dpiCell = FormattableString.Invariant($"| {dpi} |");
+
+            Assert.True(
+                lines.Any(line =>
+                    line.StartsWith(dpiCell, StringComparison.Ordinal)
+                    && line.Contains(rasterDigest, StringComparison.Ordinal)
+                    && line.Contains(encodedDigest, StringComparison.Ordinal)
+                    && (line.Contains(grouped, StringComparison.Ordinal)
+                        || line.Contains(bare, StringComparison.Ordinal))),
+                FormattableString.Invariant(
+                    $"spec/fixtures/PNG/text-placement/README.md has no row starting {dpiCell} that carries {rasterDigest}, {grouped} and {encodedDigest}, so its pinned table no longer describes the bytes this suite asserts."));
+        }
     }
 
     [Fact]
@@ -195,6 +321,9 @@ public sealed class Fs07TextPlacementFixtureTests
         // And the claim the rtl control rests on, so a reader who wonders why a Latin face carries
         // an rtl run finds the answer beside it rather than having to reconstruct it.
         Assert.Contains("visual order", readme, StringComparison.Ordinal);
+
+        // And the cross-platform claim, by the row that owns it.
+        Assert.Contains("OPEN-12", readme, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -275,7 +404,7 @@ public sealed class Fs07TextPlacementFixtureTests
             positions,
             SizePt,
             Ink,
-            ReferenceText.Section11Constants));
+            ReferenceText.Unconfigured));
     }
 
     /// <summary>Rasterises a page through the Carlito seam at this suite's resolution.</summary>
@@ -283,6 +412,27 @@ public sealed class Fs07TextPlacementFixtureTests
     /// <returns>The rasterised page.</returns>
     private static RasterisedPage Rasterise(IrPage page) =>
         new(page, TwoPixelsPerPoint, new CarlitoFaceSource());
+
+    /// <summary>
+    /// The committed page rasterised at a resolution: the raw surface's SHA-256 and its §10.3
+    /// encode.
+    /// </summary>
+    /// <param name="dpi">The resolution.</param>
+    /// <returns>The raw digest and the encoded PNG.</returns>
+    private static (string RasterDigest, byte[] Encoded) Digests(int dpi)
+    {
+        using SKSurface surface = PngRasteriser.RasterisePage(
+            SpecFixtures.TextPlacementInput().Pages[0],
+            dpi,
+            new CarlitoFaceSource());
+
+        using SKPixmap pixels = surface.PeekPixels()
+            ?? throw new InvalidOperationException("the rasterised surface's pixels cannot be read directly.");
+
+        return (Convert.ToHexStringLower(SHA256.HashData(pixels.GetPixelSpan())), PngEncoding.Encode(surface));
+    }
+
+    private static string Sha256(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
 
     /// <summary>A length in points as a whole pixel at this suite's resolution.</summary>
     /// <param name="valuePt">The length.</param>

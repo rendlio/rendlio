@@ -135,7 +135,7 @@ public sealed class Fs07TextSeamContractTests
             positions,
             LongRunSizePt,
             Ink,
-            ReferenceText.Section11Constants));
+            ReferenceText.Unconfigured));
 
         AssertSamePicture(reference, drawn, "the run's length reached its positions");
 

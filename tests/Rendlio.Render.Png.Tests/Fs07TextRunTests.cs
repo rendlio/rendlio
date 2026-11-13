@@ -4,7 +4,7 @@ using SkiaSharp;
 namespace Rendlio.Render.Png.Tests;
 
 /// <summary>
-/// FS-07 §11's <c>TextRun</c> row: the <see cref="SKFont"/> constants, the positioned run of raw
+/// FS-07 §11's <c>TextRun</c> row: the outline draw that replaced the text blob, the positioned raw
 /// gids, and the <c>fontId</c> → face seam the row is reached through.
 /// </summary>
 /// <remarks>
@@ -14,6 +14,12 @@ namespace Rendlio.Render.Png.Tests;
 /// positions worked from FS-07 §4's formula by hand — never taken from
 /// <c>GlyphPlacement.Resolve</c>, which is the function under test on the other side of the
 /// comparison.
+/// </para>
+/// <para>
+/// The row's rendering constants are gone, and two cases below say why in pixels: the retired blob
+/// draw is a different picture from the outline draw on this platform — which is the whole of
+/// FS-07 OPEN-12, because it was a different picture on each platform — and the three
+/// <see cref="SKFont"/> settings the retired row named change nothing about an outline.
 /// </para>
 /// <para>
 /// Every page is rasterised at 144 dpi, 2 px per pt, the same convention
@@ -35,6 +41,12 @@ public sealed class Fs07TextRunTests
     private const uint Red = 0xE01020FFu;
 
     /// <summary>
+    /// Carlito's space, U+0020 — gid 2, as <c>tests/Rendlio.Text.Tests/CarlitoTables.cs</c> pins it
+    /// from the face's own <c>cmap</c>. A glyph with an advance and no contours.
+    /// </summary>
+    private const ushort Space = 2;
+
+    /// <summary>
     /// Three Carlito gids — <c>R</c>, <c>e</c>, <c>n</c> — read from the vendored face's own
     /// <c>cmap</c>, as <c>spec/fixtures/PNG/text-placement/README.md</c> records.
     /// </summary>
@@ -49,9 +61,8 @@ public sealed class Fs07TextRunTests
     /// <b>Quarter points, and both halves of that matter.</b> Every value here is exact in binary64
     /// and in single precision, so the transcription below is the same number the rasteriser
     /// narrows to — a run built on tenths would compare two roundings rather than two placements.
-    /// And at 144 dpi two of the three land mid-pixel (20.5 px and 101.5 px), which is what makes
-    /// §11's <c>Subpixel = true</c> observable at all: measured, an earlier version of this run
-    /// sat on whole pixels and turning subpixel positioning off changed nothing.
+    /// And at 144 dpi two of the three land mid-pixel (20.5 px and 101.5 px), so a rasteriser that
+    /// snapped glyph origins to whole pixels would move two of them off the oracle.
     /// </remarks>
     private static readonly IrGlyph[] Glyphs =
     [
@@ -69,35 +80,66 @@ public sealed class Fs07TextRunTests
     ];
 
     [Fact]
-    public void The_row_draws_the_run_at_section_4s_positions_with_section_11s_font()
+    public void The_row_draws_the_run_at_section_4s_positions_as_snapped_outlines()
     {
         // The whole row in one comparison: an SKFont over the face for the run's fontId at sizePt,
-        // with §11's three constants, a positioned run of raw gids, and a blob draw — against the
-        // rasteriser playing the same op. Positions are the hand-worked ones above, so a wrong
-        // formula in GlyphPlacement moves glyphs off the oracle rather than moving both together.
+        // each glyph's outline snapped to the design grid and translated to its position, drawn
+        // with the fill paint — against the rasteriser playing the same op. Positions are the
+        // hand-worked ones above, so a wrong formula in GlyphPlacement moves glyphs off the oracle
+        // rather than moving both together.
         using RasterisedPage drawn = Rasterise(Run());
-        using RasterisedPage reference = Reference(ReferenceText.Section11Constants);
+        using RasterisedPage reference = Reference(ReferenceText.Unconfigured);
 
         AssertSamePicture(reference, drawn, "the TextRun row and §11's own calls");
     }
 
     [Fact]
-    public void Each_of_section_11s_font_constants_is_load_bearing_on_this_face()
+    public void The_retired_blob_row_draws_a_different_picture_so_the_comparison_above_can_tell_them_apart()
     {
-        // Firing control for the comparison above, which would pass just as well against a
-        // reference whose constants nobody had set. Each of the three is flipped in turn, and each
-        // flip has to move a pixel — otherwise the equality is measuring the glyphs and not the
-        // row's constants.
+        // Firing control for the comparison above, which would pass just as well against any
+        // reference that put the right glyphs in roughly the right place. The retired row — a
+        // positioned SKTextBlob, which hands each glyph to the platform's scaler — is exactly such
+        // a reference, and it has to come out as a different picture here: DirectWrite, FreeType
+        // and Skia's own scan converter each compute anti-aliasing coverage their own way, which
+        // is the fact FS-07 OPEN-12 records (RE-679 measured the first two against each other).
+        // A platform on which the blob and the outline agreed pixel for pixel would make this
+        // control red and the comparison above vacuous, and either would be worth knowing.
+        using RasterisedPage drawn = Rasterise(Run());
+        using RasterisedPage blob = new(ReferenceText.DrawAsBlob(
+            WidthPt,
+            HeightPt,
+            TwoPixelsPerPoint,
+            Gids,
+            Positions,
+            SizePt,
+            Ink));
+
+        Assert.True(
+            FirstDifference(drawn, blob) is not null,
+            "the retired blob row and the outline row rasterised to the same pixels, so the "
+            + "oracle comparison cannot tell which of the two the rasteriser took.");
+    }
+
+    [Fact]
+    public void The_fonts_hinting_subpixel_and_edging_settings_do_not_reach_an_outline()
+    {
+        // The three constants the retired row named, each flipped away from its old value on the
+        // oracle's font, and none of them may move a pixel: Skia's getPath canonicalises all
+        // three before it asks the scaler, which is why FS-07 §11 no longer names them and why the
+        // rasteriser's font carries no setting. This is the measurement behind that sentence —
+        // a SkiaSharp whose getPath started honouring one of them would red here rather than
+        // silently reopening the platform question the outline route closed.
         using RasterisedPage drawn = Rasterise(Run());
 
-        foreach ((string name, Action<SKFont> departure) in Departures())
+        foreach ((string name, Action<SKFont> departure) in RetiredConstantsFlipped())
         {
             using RasterisedPage other = Reference(departure);
 
-            Assert.True(
-                FirstDifference(drawn, other) is not null,
-                $"flipping {name} away from FS-07 §11's value changed no pixel, so the row's "
-                + "constants are not what the comparison above is measuring.");
+            AssertSamePicture(
+                drawn,
+                other,
+                $"flipping {name} on the oracle's font changed the outline picture, so a rendering "
+                + "setting reaches an outline and FS-07 §11's row is wrong to leave it unnamed");
         }
     }
 
@@ -191,6 +233,34 @@ public sealed class Fs07TextRunTests
     }
 
     [Fact]
+    public void A_glyph_with_no_contours_draws_nothing_and_moves_none_of_the_glyphs_after_it()
+    {
+        // A space is a glyph with an advance and no outline, and a run of text is full of them.
+        // The outline route has to meet it as "nothing to draw" rather than as a failed lookup,
+        // and its advance still has to carry into the glyphs after it — so a run of R, space, n
+        // is the same picture as a run of R and n in which R's advance covers both.
+        IrTextOp withSpace = Run() with
+        {
+            Unicode = "R n",
+            Glyphs = [new IrGlyph(Gids[0], 20.25, 0.0, 0.0), new IrGlyph(Space, 20.25, 0.0, 0.0), new IrGlyph(Gids[2], 20.25, 0.0, 0.0)],
+        };
+
+        IrTextOp withoutSpace = Run() with
+        {
+            Unicode = "Rn",
+            Glyphs = [new IrGlyph(Gids[0], 40.5, 0.0, 0.0), new IrGlyph(Gids[2], 20.25, 0.0, 0.0)],
+        };
+
+        using RasterisedPage spaced = Rasterise(withSpace);
+        using RasterisedPage unspaced = Rasterise(withoutSpace);
+
+        AssertSamePicture(unspaced, spaced, "a space drew something, or moved the glyph after it");
+
+        // Firing control: two pages with an R and an n on them, not two blank pages.
+        Assert.NotEqual(PngRasteriser.PageBackground, FirstInk(spaced));
+    }
+
+    [Fact]
     public void The_runs_colour_does_not_leak_into_the_op_after_it()
     {
         // The TextRun row sets the page's shared fill paint to the run's colour, the way every
@@ -205,28 +275,16 @@ public sealed class Fs07TextRunTests
         Assert.Equal(new SKColor(0xE0, 0x10, 0x20, 0xFF), raster.At(50, 110));
     }
 
-    /// <summary>FS-07 §11's three constants, each flipped away from its value in turn.</summary>
+    /// <summary>The retired row's three constants, each flipped away from the value it named.</summary>
     /// <returns>A name and the departure it makes.</returns>
-    private static (string Name, Action<SKFont> Departure)[] Departures() =>
+    private static (string Name, Action<SKFont> Departure)[] RetiredConstantsFlipped() =>
     [
-        ("Hinting", static font =>
-        {
-            ReferenceText.Section11Constants(font);
-            font.Hinting = SKFontHinting.Full;
-        }),
-        ("Subpixel", static font =>
-        {
-            ReferenceText.Section11Constants(font);
-            font.Subpixel = false;
-        }),
-        ("Edging", static font =>
-        {
-            ReferenceText.Section11Constants(font);
-            font.Edging = SKFontEdging.Alias;
-        }),
+        ("Hinting", static font => font.Hinting = SKFontHinting.Full),
+        ("Subpixel", static font => font.Subpixel = false),
+        ("Edging", static font => font.Edging = SKFontEdging.Alias),
     ];
 
-    /// <summary>The run these cases draw: three gids, 20 pt advances, origin (10, 40).</summary>
+    /// <summary>The run these cases draw: three gids, 20.25 pt advances, origin (10.25, 40.25).</summary>
     /// <returns>The op.</returns>
     private static IrTextOp Run() => new(
         FontId: 0,
@@ -250,7 +308,7 @@ public sealed class Fs07TextRunTests
         new(Page(op), TwoPixelsPerPoint, new CarlitoFaceSource());
 
     /// <summary>The oracle: the same three gids at the hand-worked positions, drawn directly.</summary>
-    /// <param name="font">The font configuration to draw under.</param>
+    /// <param name="font">The font configuration to take the outlines under.</param>
     /// <returns>The reference page.</returns>
     private static RasterisedPage Reference(Action<SKFont> font) => new(
         ReferenceText.Draw(WidthPt, HeightPt, TwoPixelsPerPoint, Gids, Positions, SizePt, Ink, font));
@@ -282,5 +340,24 @@ public sealed class Fs07TextRunTests
         }
 
         return null;
+    }
+
+    /// <summary>The first pixel of a page that is not the background, scanning rows top-down.</summary>
+    /// <param name="raster">The page to scan.</param>
+    /// <returns>Its colour, or the background when the page is blank.</returns>
+    private static SKColor FirstInk(RasterisedPage raster)
+    {
+        for (int y = 0; y < raster.Height; y++)
+        {
+            for (int x = 0; x < raster.Width; x++)
+            {
+                if (raster.At(x, y) != PngRasteriser.PageBackground)
+                {
+                    return raster.At(x, y);
+                }
+            }
+        }
+
+        return PngRasteriser.PageBackground;
     }
 }

@@ -219,7 +219,7 @@ public sealed class SubsetFixtureTests
         // FS-06 §11.2's instruction rule on the fixture's own cell. Carlito hints every glyph this
         // subset retains, and the subset keeps no fpgm, prep or cvt  — so a program carried over
         // would CALL into definitions that are not in the file. What the embedded font draws is the
-        // unhinted outline, which is what FS-07 §11's Hinting=None already draws in PNG and what
+        // unhinted outline, which is what FS-07 §11's outline route already draws in PNG and what
         // FS-06's scope table puts hinting Out for.
         byte[] subset = SubsetTheFixture().SubsetBytes.ToArray();
 
