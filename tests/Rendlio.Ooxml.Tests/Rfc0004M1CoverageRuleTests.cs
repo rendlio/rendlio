@@ -485,8 +485,8 @@ public sealed partial class Rfc0004M1CoverageRuleTests
     /// </summary>
     [Theory]
     [InlineData(Rfc0004, Section24, @"\*\*(?<n>\d+) of the 41 have no fixture at all\.\*\*")]
-    [InlineData(Rfc0004, Section24, @"these are the (?<n>\d+) that fall inside the 41")]
-    [InlineData(Rfc0004, Section24, @"It reads (?<n>\d+) as of RE-\d+")]
+    [InlineData(Rfc0004, Section24, @"These are the (?<n>\d+) rows that fall inside the 41")]
+    [InlineData(Rfc0004, Section24, @"landed, and (?<n>\d+) now\.")]
     [InlineData(Rfc0004, Section24, @"Note the shape of the (?<n>\d+):")]
     [InlineData(Rfc0004, Section24, @"so the (?<n>\d+) rows above are printed")]
     [InlineData(Rfc0004, Section24, @"those (?<n>\d+) M1 ids are held by no oracle")]
