@@ -110,10 +110,6 @@ internal sealed class LayoutEngine : ILayoutEngine
     }
 
     /// <inheritdoc/>
-    /// <exception cref="ResourceLimitException">
-    /// The workbook paginates to more pages than FS-12 §5's <c>RENDLIO_MAX_PAGES</c> allows: W8113,
-    /// <c>resource-limit</c>, exit 4 — thrown before any page of the breaching print area exists.
-    /// </exception>
     public LayoutResult Layout(WorkbookModel model, RenderOptions options, ReportBuilder report)
     {
         ArgumentNullException.ThrowIfNull(model);

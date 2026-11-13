@@ -157,7 +157,7 @@ This table is the single source of truth for every quantitative limit in Rendlio
 | Pixels per image decode | `RENDLIO_MAX_IMAGE_PIXELS` | — | 100,000,000 (100 MP) | W8106 warn; image skipped; exit ≥ 1 (§11) |
 | Sheet count | `RENDLIO_MAX_SHEETS` | — | 1,000 | W8107, exit 4 |
 | Used-range cells (workbook total) | `RENDLIO_MAX_CELLS` | — | 50,000,000 | W8108, graceful exit 4 |
-| Pages (workbook total; FS-03 §6.3) | `RENDLIO_MAX_PAGES` | — | 10,000 | W8113, exit 4 — charged per print area before its pages are materialised; enforced in `Rendlio.Layout` |
+| Pages (workbook total) | `RENDLIO_MAX_PAGES` | — | 10,000 | W8113, exit 4 — charged per print area before its pages are materialised; enforced in `Rendlio.Layout` (FS-03 §6.3) |
 | Wall-clock timeout | `RENDLIO_TIMEOUT` (seconds) | `--timeout` | 300 s CLI; 60 s under `RENDLIO_SANDBOX=1` | W8109, exit 4 |
 | Memory soft cap | `RENDLIO_MAX_MEMORY` (bytes) | `--max-memory` (MB) | unset (no cap); sandbox/playground sets it (§16). FS-10 §2 prints a `1024` MB CLI default instead — **FS-10 OPEN-3**; this column is what the engine applies | W8110, exit 4 |
 | CF rules per sheet (FS-04) | `RENDLIO_MAX_CF_RULES` | — | 65,536 | W2512 error; remaining rules skipped; conversion continues (defined in FS-04 §8) |
