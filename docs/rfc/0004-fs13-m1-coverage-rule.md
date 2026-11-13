@@ -121,7 +121,6 @@ across every area; these are the 7 that fall inside the 41:
 REG002: 'F-LAY-spill' (milestone M1) needs at least one fixture at gate G1 — create spec/fixtures/LAY/<name>/ and list it in the entry's fixtures field
 REG002: 'F-LIC-watermark' (milestone M1) needs at least one fixture at gate G1 — create spec/fixtures/LIC/<name>/ and list it in the entry's fixtures field
 REG002: 'F-PDF-a2b' (milestone M1) needs at least one fixture at gate G1 — create spec/fixtures/PDF/<name>/ and list it in the entry's fixtures field
-REG002: 'F-PDF-alpha' (milestone M1) needs at least one fixture at gate G1 — create spec/fixtures/PDF/<name>/ and list it in the entry's fixtures field
 REG002: 'F-PDF-embed-subset' (milestone M1) needs at least one fixture at gate G1 — create spec/fixtures/PDF/<name>/ and list it in the entry's fixtures field
 REG002: 'F-PDF-metadata' (milestone M1) needs at least one fixture at gate G1 — create spec/fixtures/PDF/<name>/ and list it in the entry's fixtures field
 REG002: 'F-PDF-tounicode' (milestone M1) needs at least one fixture at gate G1 — create spec/fixtures/PDF/<name>/ and list it in the entry's fixtures field
@@ -133,21 +132,27 @@ an entry satisfies REG002 when its `fixtures` list is non-empty, and only the ya
 the one that document's §9 tells an author to extend. Five of the 14 `F-PDF-*` entries carry a
 fixture, and two of the five borrow it from another area (`F-PDF-deterministic` →
 `NUM/cache-determinism`; `F-PDF-ir-emit` → `IR/roundtrip-minimal`, `IR/zorder-standard`,
-`PARSE/cli-deterministic`); `spec/fixtures/PDF/` holds four directories, `a2b-verapdf`,
-`clip-nesting`, `dash-strokes` and `size-budget`.
+`PARSE/cli-deterministic`); `spec/fixtures/PDF/` holds five directories, `a2b-verapdf`,
+`alpha-extgstate`, `clip-nesting`, `dash-strokes` and `size-budget`.
 
-**This count is a function of the registry on the day, and it has now moved five times — four of
-them while the document was in review.** It read 12 when this section was first written and 11 at
-`83c880a2d`, and RE-676 is the whole of that first difference: `ba0557f37` added
-`spec/fixtures/PDF/clip-nesting` and listed it on `F-PDF-17`, which left the list. It read 10 as of
-RE-686, which is the whole of the second: `spec/fixtures/PDF/a2b-verapdf`, listed on
-`F-PDF-outputintent`. It read 9 as of RE-677, whose `spec/fixtures/PARSE/cli-stdin-stdout` is listed
-on `F-PARSE-cli-stdin-stdout`. It read 8 as of RE-674, whose `spec/fixtures/PNG/pattern-naming` is
-listed on `F-PNG-naming`. It reads 7 as of RE-687, whose `spec/fixtures/PDF/size-budget` is listed
-on `F-PDF-size-budget`. None of the five changes touched anything else among the 41 and the M1
-population is still 142, so §2.1's coverage figures are unaffected by any of them. The consequence
-for §5's ask 3 is that the steward should be given a re-measurement taken on the day of the ruling —
-the command above — rather than the number printed here.
+**This count is a function of the registry on the day, and it has now moved six times — four of
+them while the document was in review.** It read 12 when this section was first written, 11 at
+`83c880a2d`, 10 once RE-686 landed, 9 once RE-677 landed, 8 once RE-674 landed, 7 once RE-687
+landed, and 6 now. RE-676 is the whole of the first difference: `ba0557f37` added
+`spec/fixtures/PDF/clip-nesting` and listed it on `F-PDF-17`, which left the list. RE-686 is the
+whole of the second: `spec/fixtures/PDF/a2b-verapdf`, listed on `F-PDF-outputintent`. RE-677 is the
+whole of the third: `spec/fixtures/PARSE/cli-stdin-stdout`, listed on `F-PARSE-cli-stdin-stdout`.
+RE-674 is the whole of the fourth: `spec/fixtures/PNG/pattern-naming`, listed on `F-PNG-naming`.
+RE-687 is the whole of the fifth: `spec/fixtures/PDF/size-budget`, listed on `F-PDF-size-budget`.
+RE-685 is the whole of the sixth: it added `spec/fixtures/PDF/alpha-extgstate` and listed it on
+`F-PDF-alpha`, which left the list in turn, and it landed after this document rather than during
+its review. Nothing else among the 41 changed on any of the six and the M1 population is still 142,
+so §2.1's coverage figures are unaffected by any of them. The consequence for §5's ask 3 is that
+the steward should be given a re-measurement taken on the day of the ruling — the command above — rather
+than the number printed here.
+
+The moves were not caught the same way: the first by a reviewer reading the document, the later ones
+by `Rfc0004M1CoverageRuleTests` reddening once a fixture landed for one of the 41.
 
 Note the shape of the 7: **5 of them are from the 14-strong output-side class** — the class that is
 least able to be corpus-covered is also the class least held by a fixture. The tier that Option A2
@@ -419,7 +424,7 @@ restated for the two areas that caveat does not reach, and where the ratio is wo
 
 | Class | Feature IDs | No fixture |
 | --- | --- | --- |
-| Output-side, PDF area (10) | `F-PDF-17`, `F-PDF-a2b` ·, `F-PDF-alpha` ·, `F-PDF-deterministic`, `F-PDF-embed-subset` ·, `F-PDF-ir-emit`, `F-PDF-metadata` ·, `F-PDF-outputintent`, `F-PDF-size-budget`, `F-PDF-tounicode` · | 5 |
+| Output-side, PDF area (10) | `F-PDF-17`, `F-PDF-a2b` ·, `F-PDF-alpha`, `F-PDF-deterministic`, `F-PDF-embed-subset` ·, `F-PDF-ir-emit`, `F-PDF-metadata` ·, `F-PDF-outputintent`, `F-PDF-size-budget`, `F-PDF-tounicode` · | 4 |
 | Output-side, PNG area (4) | `F-PNG-cli-pages`, `F-PNG-dpi`, `F-PNG-naming`, `F-PNG-raster` | 0 |
 | Licensing, LIC area (8) | `F-LIC-discovery`, `F-LIC-enterprise-affiliates`, `F-LIC-jws-verify`, `F-LIC-key-table`, `F-LIC-license-info`, `F-LIC-release-date-rule`, `F-LIC-trial-expiry`, `F-LIC-watermark` · | 1 |
 | Runtime guards, SEC area (7) | `F-SEC-cancellation`, `F-SEC-limits`, `F-SEC-memory-cap`, `F-SEC-sandbox`, `F-SEC-timeout`, `F-SEC-xml-guard`, `F-SEC-zip-guard` | 0 |
