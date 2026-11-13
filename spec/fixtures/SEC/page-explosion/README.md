@@ -57,7 +57,7 @@ At a few kilobytes this input would fit in the tree. Two reasons it is generated
 `SEC/cells-cap`'s:
 
 1. **FS-12 §Fixtures marks the row "(generated)".** The FS text is the requirement.
-2. **The hostility *is* the parameter.** `$A$1:$XFD$1048576` is the fixture — a reviewer checks one
+2. **The hostility *is* the parameter.** `$A$1:$XFD$1048576` is the fixture — a reader checks one
    string against FS-01 §4.2's addressable sheet, which is what `gen.json` puts in front of them. A
    committed workbook would bury the same string inside a ZIP container and freeze it there, and would
    also owe `spec/excel-verdicts.json` a row probed against a real Excel (`spec/fixtures/README.md` §3),

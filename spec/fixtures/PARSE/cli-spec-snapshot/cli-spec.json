@@ -77,6 +77,10 @@
       "description": "overrides the FS-12 used-range cells (workbook total) limit; a breach raises W8108"
     },
     {
+      "name": "RENDLIO_MAX_PAGES",
+      "description": "overrides the FS-12 pages (workbook total) limit; a breach raises W8113"
+    },
+    {
       "name": "RENDLIO_TIMEOUT",
       "description": "the FS-12 wall-clock timeout limit; a breach raises W8109. Whole seconds; the environment form of --timeout"
     },
