@@ -232,9 +232,10 @@ public sealed class SizeBudgetFixtureTests : IClassFixture<EmittedSizeBudgetDocu
         // The control case, and the reason the arm above is worth reading: the same code path over a
         // document a human can hold trips nothing, so the warning at fixture scale came from the
         // size and not from having played this generator at all.
-        using var emitter = new ContentStreamEmitter();
+        DocumentIr document = SizeBudgetDocument.Build(2, 32);
+        using var emitter = new ContentStreamEmitter(PdfExtGStateTable.Collect(document));
         byte[] small = IrPlayback.Play(
-            SizeBudgetDocument.Build(2, 32),
+            document,
             emitter,
             Meta(),
             PdfProfile.Pdf17,
@@ -319,10 +320,14 @@ public sealed class EmittedSizeBudgetDocument
 
         // retainPages: false — a page's operator text is 13 MB of UTF-16 and nothing reads it here;
         // the capacity is what stops the accumulating stream doubling into a second 53 MB buffer.
-        using var emitter = new ContentStreamEmitter(retainPages: false, capacity: expected);
+        DocumentIr document = SizeBudgetDocument.Build();
+        using var emitter = new ContentStreamEmitter(
+            PdfExtGStateTable.Collect(document),
+            retainPages: false,
+            capacity: expected);
 
         Bytes = IrPlayback.Play(
-            SizeBudgetDocument.Build(),
+            document,
             emitter,
             SizeBudgetFixtureTests.Meta(),
             PdfProfile.Pdf17,
