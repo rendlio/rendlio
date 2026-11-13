@@ -20,11 +20,12 @@ namespace Rendlio.Render.Pdf.Tests;
 /// was never hostile" produce the same green.
 /// </para>
 /// <para>
-/// Its own file rather than a nested class, because two test classes need it —
-/// <c>PdfOperandsTests</c> holds the leaf formatters to FS-07 §5 and §3, and
-/// <c>ClipNestingFixtureTests</c> holds the whole content stream to FS-07 §8. A second copy would
-/// be a helper that could stop being hostile in one place only, which is the failure mode the
-/// self-check exists to catch.
+/// Its own file rather than a nested class, because three test classes need it —
+/// <c>PdfOperandsTests</c> holds the leaf formatters to FS-07 §5 and §3,
+/// <c>ClipNestingFixtureTests</c> holds an opaque content stream to FS-07 §8, and
+/// <c>AlphaExtGStateFixtureTests</c> holds §5's <c>ca</c>/<c>CA</c> operands and the
+/// <c>ExtGState</c> listing beside them. A second copy would be a helper that could stop being
+/// hostile in one place only, which is the failure mode the self-check exists to catch.
 /// </para>
 /// </remarks>
 internal static class HostileCulture
