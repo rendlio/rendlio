@@ -290,16 +290,17 @@ public sealed class SheetPaginatorTests
     public void Null_arguments_are_refused()
     {
         Sheet sheet = Of();
-        Should.Throw<ArgumentNullException>(() => SheetPaginator.Paginate(null!, [], Styles([Xf()]), NoConditionalFormatFacets.Instance, Face, 11.0, LayoutReport.Builder()));
-        Should.Throw<ArgumentNullException>(() => SheetPaginator.Paginate(sheet, null!, Styles([Xf()]), NoConditionalFormatFacets.Instance, Face, 11.0, LayoutReport.Builder()));
-        Should.Throw<ArgumentNullException>(() => SheetPaginator.Paginate(sheet, [], null!, NoConditionalFormatFacets.Instance, Face, 11.0, LayoutReport.Builder()));
-        Should.Throw<ArgumentNullException>(() => SheetPaginator.Paginate(sheet, [], Styles([Xf()]), null!, Face, 11.0, LayoutReport.Builder()));
-        Should.Throw<ArgumentNullException>(() => SheetPaginator.Paginate(sheet, [], Styles([Xf()]), NoConditionalFormatFacets.Instance, null!, 11.0, LayoutReport.Builder()));
-        Should.Throw<ArgumentNullException>(() => SheetPaginator.Paginate(sheet, [], Styles([Xf()]), NoConditionalFormatFacets.Instance, Face, 11.0, null!));
+        Should.Throw<ArgumentNullException>(() => SheetPaginator.Paginate(null!, [], Styles([Xf()]), NoConditionalFormatFacets.Instance, Face, 11.0, LayoutReport.Builder(), LayoutReport.Budget()));
+        Should.Throw<ArgumentNullException>(() => SheetPaginator.Paginate(sheet, null!, Styles([Xf()]), NoConditionalFormatFacets.Instance, Face, 11.0, LayoutReport.Builder(), LayoutReport.Budget()));
+        Should.Throw<ArgumentNullException>(() => SheetPaginator.Paginate(sheet, [], null!, NoConditionalFormatFacets.Instance, Face, 11.0, LayoutReport.Builder(), LayoutReport.Budget()));
+        Should.Throw<ArgumentNullException>(() => SheetPaginator.Paginate(sheet, [], Styles([Xf()]), null!, Face, 11.0, LayoutReport.Builder(), LayoutReport.Budget()));
+        Should.Throw<ArgumentNullException>(() => SheetPaginator.Paginate(sheet, [], Styles([Xf()]), NoConditionalFormatFacets.Instance, null!, 11.0, LayoutReport.Builder(), LayoutReport.Budget()));
+        Should.Throw<ArgumentNullException>(() => SheetPaginator.Paginate(sheet, [], Styles([Xf()]), NoConditionalFormatFacets.Instance, Face, 11.0, null!, LayoutReport.Budget()));
+        Should.Throw<ArgumentNullException>(() => SheetPaginator.Paginate(sheet, [], Styles([Xf()]), NoConditionalFormatFacets.Instance, Face, 11.0, LayoutReport.Builder(), null!));
     }
 
     private static SheetPages Paginate(Sheet sheet, IReadOnlyList<DefinedName> names, ReportBuilder report) =>
-        SheetPaginator.Paginate(sheet, names, Styles([Xf()]), NoConditionalFormatFacets.Instance, Face, 11.0, report);
+        SheetPaginator.Paginate(sheet, names, Styles([Xf()]), NoConditionalFormatFacets.Instance, Face, 11.0, report, LayoutReport.Budget());
 
     /// <summary>Columns <paramref name="min"/>..<paramref name="max"/> at 20 characters: 108.75 pt each.</summary>
     private static ColumnSpan Wide(int min, int max) => Span(min, max, PaginationFixtures.TwentyChars);

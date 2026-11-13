@@ -198,7 +198,8 @@ public sealed partial class Fs03WarningTableTests
                 NoConditionalFormatFacets.Instance,
                 MdwCalibrationTests.Font(requested: "Calibri", used: "Carlito"),
                 normalSizePt: 11.0,
-                builder);
+                builder,
+                LayoutReport.Budget());
         }
 
         return LayoutReport.Seal(builder).Warnings

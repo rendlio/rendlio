@@ -12,10 +12,11 @@ namespace Rendlio.Ooxml;
 /// <remarks>
 /// <b>Resolved here, spent wherever the FS module that owns the limit spends it.</b> Most rows are
 /// enforced by <see cref="ResourceGovernor"/> inside this assembly; the three <c>MaxCf*</c> rows
-/// are FS-04 §8's and are enforced by <c>Rendlio.Layout</c>'s conditional-formatting front, which
-/// takes the record this resolution produces rather than reading a variable of its own. That is
-/// the point of putting them here: FS-12 §5's precedence — flag, then environment, then default —
-/// is applied once, in one place, for every limit the engine has.
+/// are FS-04 §8's and are enforced by <c>Rendlio.Layout</c>'s conditional-formatting front, and
+/// <see cref="MaxPages"/> is FS-12's own row spent by that assembly's FS-03 §6.3 pagination pass —
+/// both take the record this resolution produces rather than reading a variable of their own. That
+/// is the point of putting them here: FS-12 §5's precedence — flag, then environment, then default
+/// — is applied once, in one place, for every limit the engine has.
 /// </remarks>
 /// <param name="MaxFileSizeBytes">Input file size (W8001).</param>
 /// <param name="MaxZipEntries">ZIP entry count (W8002).</param>
@@ -35,6 +36,9 @@ namespace Rendlio.Ooxml;
 /// <param name="MaxImagePixels">Pixels per image decode (W8106).</param>
 /// <param name="MaxSheets">Sheet count (W8107).</param>
 /// <param name="MaxUsedRangeCells">Used-range cells across the workbook (W8108).</param>
+/// <param name="MaxPages">
+/// Pages the workbook paginates to, summed across its sheets and print areas (W8113; FS-03 §6.3).
+/// </param>
 /// <param name="Timeout">Wall-clock timeout (W8109).</param>
 /// <param name="MaxMemoryBytes">Memory soft cap, or <see langword="null"/> for no cap (W8110).</param>
 /// <param name="MaxCfRulesPerSheet">Conditional-format rules per sheet (FS-04 §8, W2512).</param>
@@ -59,6 +63,7 @@ public sealed record ResourceLimits(
     long MaxImagePixels,
     int MaxSheets,
     long MaxUsedRangeCells,
+    int MaxPages,
     TimeSpan Timeout,
     long? MaxMemoryBytes,
     int MaxCfRulesPerSheet,
@@ -92,6 +97,7 @@ public sealed record ResourceLimits(
         MaxImagePixels: 100_000_000L,
         MaxSheets: 1_000,
         MaxUsedRangeCells: 50_000_000L,
+        MaxPages: 10_000,
         Timeout: TimeSpan.FromSeconds(300),
         MaxMemoryBytes: null,
         MaxCfRulesPerSheet: 65_536,
@@ -142,6 +148,7 @@ public sealed record ResourceLimits(
             MaxImagePixels = Int64(lookup, LimitKind.ImagePixels, limits.MaxImagePixels),
             MaxSheets = Int32(lookup, LimitKind.Sheets, limits.MaxSheets),
             MaxUsedRangeCells = Int64(lookup, LimitKind.UsedRangeCells, limits.MaxUsedRangeCells),
+            MaxPages = Int32(lookup, LimitKind.Pages, limits.MaxPages),
             Timeout = Seconds(lookup, limits.Timeout),
             MaxMemoryBytes = OptionalInt64(lookup, LimitKind.Memory, limits.MaxMemoryBytes),
             MaxCfRulesPerSheet = Int32(lookup, LimitKind.CfRulesPerSheet, limits.MaxCfRulesPerSheet),
@@ -351,6 +358,7 @@ public sealed record ResourceLimits(
         LimitKind.ImagePixels => MaxImagePixels,
         LimitKind.Sheets => MaxSheets,
         LimitKind.UsedRangeCells => MaxUsedRangeCells,
+        LimitKind.Pages => MaxPages,
         LimitKind.Timeout => (long)Timeout.TotalSeconds,
         LimitKind.Memory => MaxMemoryBytes ?? 0L,
         LimitKind.CfRulesPerSheet => MaxCfRulesPerSheet,

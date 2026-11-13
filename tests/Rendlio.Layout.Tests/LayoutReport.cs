@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Rendlio.Ooxml;
 using Rendlio.Report;
 
 namespace Rendlio.Layout.Tests;
@@ -25,6 +26,13 @@ internal static class LayoutReport
     /// <summary>A fresh accumulator over the module's own message table.</summary>
     /// <returns>The builder.</returns>
     internal static ReportBuilder Builder() => new(LayoutWarnings.Messages);
+
+    /// <summary>
+    /// A fresh FS-12 §5 page budget at the published cap — one workbook's worth, for a test that
+    /// paginates one sheet on its own.
+    /// </summary>
+    /// <returns>The budget.</returns>
+    internal static PageBudget Budget() => PageBudget.For(ResourceLimits.Defaults);
 
     /// <summary>Seals an accumulator so its entries can be read.</summary>
     /// <param name="report">The accumulator.</param>

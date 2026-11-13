@@ -16,7 +16,8 @@ namespace Rendlio.Layout;
 /// FS-03 §13 pins the signature — while three of its inputs come from stages FS-00 §3 places before
 /// LAYOUT and are not on the model: the style table (FS-01 §4.1 lists it and <c>WorkbookModel</c>
 /// omits it "until the styles front lands them"), the Normal style's resolved face (FS-06 §1's, which
-/// FS-03 §2.1 "receives"), and the FS-12 §5 registry FS-04 §8's caps travel on. The remaining three are
+/// FS-03 §2.1 "receives"), and the FS-12 §5 registry FS-04 §8's caps and §6.3's page cap travel on.
+/// The remaining three are
 /// provenance the IR carries (FS-08 §3's <c>meta</c>) and §5.7's reference date, which FS-04 wants
 /// resolved rather than defaulted. They arrive here, once, and the engine is built over them.
 /// </para>
@@ -24,7 +25,10 @@ namespace Rendlio.Layout;
 /// <param name="Styles">The workbook's style table (FS-01 §6), for §4.2(b) and FS-04 §3's <c>@dxfId</c>s.</param>
 /// <param name="NormalFace">The Normal style's font as FS-06 §1 resolved it, for §2.1.</param>
 /// <param name="NormalSizePt">The Normal font record's size, in points.</param>
-/// <param name="Limits">The FS-12 §5 registry, resolved for the run.</param>
+/// <param name="Limits">
+/// The FS-12 §5 registry, resolved for the run — FS-04 §8's three caps and <c>RENDLIO_MAX_PAGES</c>
+/// are read from it here.
+/// </param>
 /// <param name="CfReferenceDate">FS-04 §5.7's <b>R</b>, resolved by <see cref="CfReferenceDate.Resolve"/>.</param>
 /// <param name="EngineVersion">FS-08 §3's <c>meta.engineVersion</c>.</param>
 /// <param name="SourceSha256">FS-08 §3's <c>meta.sourceSha256</c>: the input workbook's digest, lowercase hex.</param>
@@ -66,6 +70,15 @@ internal sealed record LayoutInputs(
 /// evaluate, and one that spends none of FS-04 §8's budget.
 /// </para>
 /// <para>
+/// <b>FS-12 §5's page cap is spent here.</b> A <see cref="PageBudget"/> is created once per call —
+/// the cap is a workbook total, and one call is one workbook — and <see cref="SheetPaginator"/>
+/// charges it with every print area's page count before the area's pages are built, so a hostile
+/// print area over the whole addressable sheet (FS-12 §2 T17) is refused with W8113,
+/// <c>resource-limit</c>, exit 4 before the loop below sees a page of it. The
+/// <see cref="ResourceLimitException"/> unwinds to FS-12 §10's handler like every other; nothing is
+/// written to the report here, because the fault carries its own entry.
+/// </para>
+/// <para>
 /// <b>Internal, deliberately.</b> FS-03 §13's published surface is the records and the interface;
 /// FS-14 owns the public facade, and the host that composes <see cref="LayoutInputs"/> is FS-10's
 /// orchestrator, which does not call this stage yet. The test project reaches it through the same
@@ -97,6 +110,10 @@ internal sealed class LayoutEngine : ILayoutEngine
     }
 
     /// <inheritdoc/>
+    /// <exception cref="ResourceLimitException">
+    /// The workbook paginates to more pages than FS-12 §5's <c>RENDLIO_MAX_PAGES</c> allows: W8113,
+    /// <c>resource-limit</c>, exit 4 — thrown before any page of the breaching print area exists.
+    /// </exception>
     public LayoutResult Layout(WorkbookModel model, RenderOptions options, ReportBuilder report)
     {
         ArgumentNullException.ThrowIfNull(model);
@@ -105,6 +122,11 @@ internal sealed class LayoutEngine : ILayoutEngine
 
         List<IrPage> pages = [];
         List<SheetPageMap> maps = [];
+
+        // FS-12 §5's page cap is a workbook total — §6.4 concatenates every sheet's areas into one
+        // document — so the budget is one per call, not one per sheet and not one per engine: an
+        // engine is built once per conversion, and this call is the conversion.
+        var budget = PageBudget.For(_inputs.Limits);
 
         foreach (Sheet sheet in model.Sheets)
         {
@@ -122,7 +144,8 @@ internal sealed class LayoutEngine : ILayoutEngine
                 Facets(sheet, model.DateSystem, report),
                 _inputs.NormalFace,
                 _inputs.NormalSizePt,
-                report);
+                report,
+                budget);
 
             foreach (PagePlacement page in paginated.Pages)
             {

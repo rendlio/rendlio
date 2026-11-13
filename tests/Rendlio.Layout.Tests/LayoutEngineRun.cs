@@ -122,8 +122,13 @@ internal static class LayoutEngineRun
     /// <param name="parse">The parse.</param>
     /// <param name="sheet">The sheet name.</param>
     /// <param name="report">The accumulator, or a fresh one over <see cref="Messages"/>.</param>
+    /// <param name="budget">The FS-12 §5 page budget, or a fresh one at the published cap.</param>
     /// <returns>The sheet's pages.</returns>
-    internal static SheetPages Paginate(LayoutFixtureRunResult parse, string sheet, ReportBuilder? report = null)
+    internal static SheetPages Paginate(
+        LayoutFixtureRunResult parse,
+        string sheet,
+        ReportBuilder? report = null,
+        PageBudget? budget = null)
     {
         Sheet target = parse.Workbook.Sheets.Single(candidate => string.Equals(candidate.Name, sheet, StringComparison.Ordinal));
 
@@ -134,7 +139,8 @@ internal static class LayoutEngineRun
             NoConditionalFormatFacets.Instance,
             NormalFace,
             NormalSizePt,
-            report ?? new ReportBuilder(Messages));
+            report ?? new ReportBuilder(Messages),
+            budget ?? PageBudget.For(ResourceLimits.Defaults));
     }
 
     /// <summary>The committed golden of a fixture, if it has one.</summary>

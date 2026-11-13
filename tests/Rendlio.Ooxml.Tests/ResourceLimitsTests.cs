@@ -34,6 +34,7 @@ public sealed class ResourceLimitsTests
         limits.MaxImagePixels.ShouldBe(100_000_000L);
         limits.MaxSheets.ShouldBe(1_000);
         limits.MaxUsedRangeCells.ShouldBe(50_000_000L);
+        limits.MaxPages.ShouldBe(10_000);
         limits.Timeout.ShouldBe(TimeSpan.FromSeconds(300));
         limits.MaxMemoryBytes.ShouldBeNull();
 

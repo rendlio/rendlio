@@ -86,6 +86,13 @@ public static class SecurityWarnings
     public const string SandboxOptionDisabled = "W8112";
 
     /// <summary>
+    /// The workbook paginates to more pages than the cap allows (§5; FS-03 §6.3). Raised by
+    /// <c>Rendlio.Layout</c>, which charges each print area's page count against a workbook-total
+    /// budget before the area's pages are materialised.
+    /// </summary>
+    public const string PagesExceeded = "W8113";
+
+    /// <summary>
     /// The FS-12 warning-code table, verbatim. Compose it with the other modules' tables
     /// through <see cref="WarningMessageTable.Combine"/> before handing the result to
     /// <see cref="ReportBuilder"/>.
@@ -122,5 +129,6 @@ public static class SecurityWarnings
         new(MemoryCapExceeded, "Memory use exceeded the {0}-byte cap"),
         new(Cancelled, "Conversion cancelled by host request"),
         new(SandboxOptionDisabled, "Option '{0}' is disabled in sandbox mode"),
+        new(PagesExceeded, "Pagination reached {0} pages; limit is {1} (RENDLIO_MAX_PAGES)"),
     ]);
 }
