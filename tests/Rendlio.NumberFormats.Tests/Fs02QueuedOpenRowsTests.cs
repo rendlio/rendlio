@@ -140,7 +140,11 @@ public sealed class Fs02QueuedOpenRowsTests
     /// </summary>
     private const string Sibling = "FS-02-S18-battery.md";
 
-    /// <summary>The three ways this record describes <see cref="Sibling"/> as unmerged.</summary>
+    /// <summary>
+    /// The three ways this record describes <see cref="Sibling"/> as unmerged, matched against the
+    /// record with its whitespace collapsed: the record is hard-wrapped, and the middle spelling sits
+    /// across a line break in it, where a raw-text match would never fire.
+    /// </summary>
     private static readonly string[] UnmergedSpellings =
         ["is **not merged**", "absent from `main` and from this tree", "(unmerged)"];
 
@@ -751,10 +755,12 @@ public sealed class Fs02QueuedOpenRowsTests
 
         // This record was written while RE-369's record was on a branch, says so, and tells whoever
         // lands second to reconcile the two. Once the sibling is in the directory the record may not
-        // keep calling it unmerged.
+        // keep calling it unmerged. Collapsed first, as the cardinals are: one of the three spellings
+        // is broken across a line in the record as written, and against the raw text that assertion
+        // was a guard that could not fire.
         if (refusals.Contains(Sibling, StringComparer.Ordinal))
         {
-            string record = RepoPaths.Text(Record);
+            string record = WhitespaceRun.Replace(RepoPaths.Text(Record), " ");
 
             foreach (string spelling in UnmergedSpellings)
             {
