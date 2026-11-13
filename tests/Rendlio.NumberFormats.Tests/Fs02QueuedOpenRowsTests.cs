@@ -153,6 +153,38 @@ public sealed class Fs02QueuedOpenRowsTests
         @"Those (?<word>[A-Za-z]+) are the records here that measure nothing",
         RegexOptions.None);
 
+    /// <summary>
+    /// The header of the record's §2 table — one row per front the dependency edge released into a
+    /// tree with no rig, in dispatch order. The two cardinals below are counted off it.
+    /// </summary>
+    private const string DispatchTableHeader = "| Dispatched | Front | Rows | Outcome |";
+
+    /// <summary>
+    /// One row of that table: a dispatch date, then the front and the edge it was dispatched
+    /// behind. Anything else between the header and the table's end is a row this test cannot
+    /// count, and says so rather than counting it.
+    /// </summary>
+    private static readonly Regex DispatchedFront = new(
+        @"^\|\s*(?<date>[0-9]{4}-[0-9]{2}-[0-9]{2})\s*\|\s*(?<front>RE-[0-9]+), behind RE-[0-9]+\s*\|",
+        RegexOptions.None);
+
+    /// <summary>
+    /// The record's count of how many times the edge has released a front early — spelled in the
+    /// introduction and again in §2's heading, and moved from "three" to "four" by hand when the
+    /// sibling's row was added. Matched over collapsed whitespace, like every cardinal here.
+    /// </summary>
+    private static readonly Regex TimesReleased = new(
+        @"why that is now (?<word>[A-Za-z]+) times",
+        RegexOptions.None);
+
+    /// <summary>
+    /// The introduction's count of the fronts released <em>since</em> the mechanism was installed —
+    /// the table less its first row, which is the front whose ruling installed it.
+    /// </summary>
+    private static readonly Regex FrontsReleasedSince = new(
+        @"has since released (?<word>[A-Za-z]+) more fronts into a tree with no rig",
+        RegexOptions.None);
+
     /// <summary>An Open-decisions row by number, whole-line: the cells may carry pipes of their own.</summary>
     private static readonly Regex OpenLine = new(@"^\|\s*OPEN-(?<number>[0-9]+)\s*\|", RegexOptions.None);
 
@@ -772,6 +804,88 @@ public sealed class Fs02QueuedOpenRowsTests
                         + "introduction asks, and restate §2's table row for RE-369 as merged.");
             }
         }
+    }
+
+    [Fact]
+    public void The_records_count_of_fronts_the_edge_released_is_read_off_its_own_table()
+    {
+        // §2's finding is a count: the dependency edge has released this many fronts into a tree
+        // with no rig. The record spells that count three times in prose — "now four times" in the
+        // introduction and in §2's heading, "three more fronts" beside it — and lists the fronts in
+        // a table under the heading. When the sibling merged, the table gained a row and all three
+        // words were moved by hand. The next refusal record's author appends a row and moves them
+        // again, or does not; nothing else reads them, and this record has already carried a heading
+        // cardinal its own enumeration contradicted once (§4's "five"). So the words are held to the
+        // table, and the table is held to the shape this test can count.
+        string[] lines = RepoPaths.Lines(Record);
+
+        int header = Array.FindIndex(lines, static line =>
+            string.Equals(line.Trim(), DispatchTableHeader, StringComparison.Ordinal));
+
+        header.ShouldBeGreaterThanOrEqualTo(
+            0,
+            $"{Record} §2 no longer carries the table headed '{DispatchTableHeader}', which is what "
+                + "its count of released fronts is read off.");
+
+        // The header, its separator, then rows until the first non-table line.
+        string[] rows = [.. lines.Skip(header + 2).TakeWhile(static line => line.StartsWith('|'))];
+
+        foreach (string row in rows)
+        {
+            DispatchedFront.IsMatch(row).ShouldBeTrue(
+                $"{Record} §2's table has a row this test cannot count as a released front: "
+                    + $"'{Truncate(row)}'. Every row is a date, then 'RE-n, behind RE-m'.");
+        }
+
+        string[] fronts = [.. rows.Select(static row => DispatchedFront.Match(row).Groups["front"].Value)];
+
+        // Read before it is used: this front is one of the released ones and its row says so, so
+        // a table without it is a table this test parsed wrong rather than a shorter history.
+        fronts.ShouldContain(
+            "RE-128",
+            $"{Record} §2's table does not list RE-128 among the fronts the edge released; it "
+                + $"parsed as [{string.Join(", ", fronts)}].");
+
+        string[] dates = [.. rows.Select(static row => DispatchedFront.Match(row).Groups["date"].Value)];
+
+        string[] ordered = [.. dates.Order(StringComparer.Ordinal)];
+
+        dates.ShouldBe(
+            ordered,
+            $"{Record} §2's table is in dispatch order, and its dates read "
+                + $"[{string.Join(", ", dates)}].");
+
+        string prose = WhitespaceRun.Replace(RepoPaths.Text(Record), " ");
+
+        MatchCollection times = TimesReleased.Matches(prose);
+
+        times.Count.ShouldBeGreaterThan(
+            0,
+            $"{Record} no longer says how many times the edge has released a front early in the "
+                + $"form this test reads it back — pattern: {TimesReleased}");
+
+        foreach (Match stated in times)
+        {
+            Cardinal(stated.Groups["word"].Value).ShouldBe(
+                rows.Length,
+                $"{Record} says the edge has done this '{stated.Groups["word"].Value}' times where "
+                    + $"its own §2 table lists {rows.Length} fronts: {string.Join(", ", fronts)}. "
+                    + "The word and the table have to agree, in the introduction and in §2's heading "
+                    + "both.");
+        }
+
+        Match since = FrontsReleasedSince.Match(prose);
+
+        since.Success.ShouldBeTrue(
+            $"{Record} no longer says how many fronts the mechanism has released since it was "
+                + $"installed in the form this test reads it back — pattern: {FrontsReleasedSince}");
+
+        Cardinal(since.Groups["word"].Value).ShouldBe(
+            rows.Length - 1,
+            $"{Record} says the mechanism has since released '{since.Groups["word"].Value}' more "
+                + $"fronts where its §2 table lists {rows.Length}, the first of them {fronts[0]}'s "
+                + "own — the front whose ruling installed the mechanism, so every later row is one "
+                + "it released.");
     }
 
     // ---- helpers ----
