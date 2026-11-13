@@ -122,6 +122,36 @@ public sealed class PdfExtGStateTableTests
     }
 
     [Fact]
+    public void The_names_pass_GS9_without_the_order_becoming_the_names_own()
+    {
+        // FS-07 §5 spells the names "/GS1…/GSn" and stops there, so a document with ten distinct
+        // alphas is inside the clause and outside every other test here — all of which hold three
+        // states or fewer, where the alpha order and the ordinal order of the names agree. They
+        // stop agreeing at ten: "/GS10" sorts between "/GS1" and "/GS2". So a later reader who
+        // "tidied" the collection by sorting the states on their own Name — which reads as the
+        // same thing and is available on the record — would produce a table whose second entry is
+        // /GS10, and no assertion in this assembly would notice. Eleven alphas, so the two-digit
+        // names outnumber the boundary rather than just reach it.
+        byte[] alphas = [0x0A, 0x14, 0x1E, 0x28, 0x32, 0x3C, 0x46, 0x50, 0x5A, 0x64, 0x6E];
+
+        // Shuffled deterministically by painting them from both ends inwards, so neither the paint
+        // order nor its reverse is the answer.
+        PdfExtGStateTable table = Collect(
+            [.. Interleave(alphas).Select(alpha => new IrFillRectOp(Unit, 0xFFFFFF00u | alpha))]);
+
+        Assert.Equal<byte>([.. alphas], [.. table.States.Select(state => state.Alpha)]);
+        Assert.Equal(
+            ["/GS1", "/GS2", "/GS3", "/GS4", "/GS5", "/GS6", "/GS7", "/GS8", "/GS9", "/GS10", "/GS11"],
+            [.. table.States.Select(state => state.Name)]);
+
+        // The firing control: the order above is NOT the ordinal order of the names, so a sort on
+        // Name reddens the assertion rather than reproducing it.
+        Assert.NotEqual<string>(
+            [.. table.States.Select(state => state.Name).Order(StringComparer.Ordinal)],
+            [.. table.States.Select(state => state.Name)]);
+    }
+
+    [Fact]
     public void Collect_reads_the_alpha_of_every_colour_bearing_op_of_the_closed_hierarchy()
     {
         // The guard against FS-08 §3.1 growing a tenth op that paints. The colour-bearing types are
@@ -217,6 +247,25 @@ public sealed class PdfExtGStateTableTests
         yield return new IrFillPathOp(Path, 0x11223330u, IrFillRule.Nonzero);
         yield return new IrStrokePathOp(Path, 0x11223320u, 1.0);
         yield return new IrTextOp(0, 10.0, 0x11223310u, 0.0, 0.0, IrTextDirection.Ltr, "a", [new IrGlyph(1, 5.0, 0.0, 0.0)]);
+    }
+
+    /// <summary>
+    /// The given values read from both ends inwards — first, last, second, second-last, … — so a
+    /// paint order can be neither ascending nor descending without a shuffle a test cannot predict.
+    /// </summary>
+    /// <param name="values">The values, in ascending order.</param>
+    /// <returns>Them, reordered.</returns>
+    private static IEnumerable<byte> Interleave(byte[] values)
+    {
+        for (int offset = 0; offset < values.Length - offset; offset++)
+        {
+            yield return values[offset];
+
+            if (offset < values.Length - offset - 1)
+            {
+                yield return values[values.Length - offset - 1];
+            }
+        }
     }
 
     /// <summary>Collects the table of a one-page document carrying the given ops.</summary>
