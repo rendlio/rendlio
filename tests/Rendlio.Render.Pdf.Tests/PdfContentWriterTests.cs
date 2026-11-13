@@ -265,25 +265,32 @@ public sealed class PdfContentWriterTests
         // `Q` restores the graphics state the matching `q` saved — which is the OUTER scope's alpha,
         // not opacity and not the inner scope's. Three ways to get it wrong and one right, and the
         // page-scope translucency is what tells them apart: resetting to opaque on `Q` would accept
-        // the opaque fill below, keeping the inner 0x20 would name 32 in the refusal, and both would
-        // pass `A_restore_gives_back_the_opacity_a_translucent_fill_established`, whose outer scope
-        // is the page's own and therefore already opaque.
+        // the opaque fill, keeping the inner 0x20 would name 32 in the refusal, and both would pass
+        // `A_restore_gives_back_the_opacity_a_translucent_fill_established`, whose outer scope is
+        // the page's own and therefore already opaque.
+        //
+        // The refusal is asserted with NOTHING between it and the `Q`, and that ordering is the
+        // test: an earlier draft painted the outer alpha again first, which re-establishes 0x80 by
+        // itself and made a `Q` that reset to opacity indistinguishable from a correct one.
         var stream = new PdfContentWriter(10.0, Table(0x20, 0x80));
 
         stream.FillRect(Unit, 0x4472C480u);
         stream.Save();
         stream.FillRect(Unit, 0x00000020u);
         stream.Restore();
-        stream.FillRect(Unit, 0x4472C480u);
-
-        Assert.Equal(
-            ["/GS2 gs", "/GS1 gs", "/GS2 gs"],
-            [.. Lines(stream).Where(line => line.EndsWith(" gs", StringComparison.Ordinal))]);
 
         NotSupportedException error =
             Assert.Throws<NotSupportedException>(() => stream.FillRect(Unit, 0x000000FFu));
 
         Assert.Contains("alpha 128", error.Message, StringComparison.Ordinal);
+
+        // The refusal writes nothing, so the restored scope still names 0x80's own state — and the
+        // three operands are the document-wide names rather than a per-scope numbering.
+        stream.FillRect(Unit, 0x4472C480u);
+
+        Assert.Equal(
+            ["/GS2 gs", "/GS1 gs", "/GS2 gs"],
+            [.. Lines(stream).Where(line => line.EndsWith(" gs", StringComparison.Ordinal))]);
     }
 
     [Fact]
