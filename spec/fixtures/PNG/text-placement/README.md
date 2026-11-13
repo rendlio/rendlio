@@ -2,7 +2,7 @@
 
 **Exercises:** FS-07 §4's shared `GlyphPlacement.Resolve` —
 `xAbs_k = x + Σ_{i<k} adv_i + dx_k`, `yAbs_k = y + dy_k` — and FS-07 §11's `TextRun` row, which
-draws a shaped run at those positions as glyph outlines; and, since FS-07 OPEN-12, §8's
+draws a shaped run at those positions as glyph outlines; and, since FS-07 OPEN-13, §8's
 cross-platform byte identity for a page of text, pinned below.
 **Features:** `F-PNG-raster` (the raster path this row lands in). Its row lists this directory
 alongside `PNG/dpi-scaling`.
@@ -120,13 +120,13 @@ everything else is synthetic and chosen for the arithmetic above.
 - `engineVersion` is pinned to `0.0.0` so the input does not churn on every release (FS-08 OPEN-4).
 - `images` is empty: images are `PDF/image-*`'s and are unreachable at M1 (FS-07 OPEN-7).
 
-## Cross-platform pins — FS-07 OPEN-12
+## Cross-platform pins — FS-07 OPEN-13
 
 FS-07 §8's acceptance has the corpus sample "emitted on linux-x64 and win-x64 … and cross-compared",
 and this page is where that was first found to fail. §11's `TextRun` row used to draw a positioned
 `SKTextBlob`, which hands each glyph to the platform's scaler — DirectWrite on Windows, FreeType on
-Linux — and the two compute anti-aliasing coverage differently. RE-679's review hashed this page's
-raw `Rgba8888` surface through that row on both platforms, on the same SkiaSharp 3.119.0:
+Linux — and the two compute anti-aliasing coverage differently. RE-679's release-shape gate hashed this
+page's raw `Rgba8888` surface through that row on both platforms, on the same SkiaSharp 3.119.0:
 
 | dpi | win-x64 (retired blob row) | linux-x64 (retired blob row) |
 |---|---|---|
@@ -134,12 +134,17 @@ raw `Rgba8888` surface through that row on both platforms, on the same SkiaSharp
 | 300 | `acb54f083a484e9ad4801637ce5b4f85ec3c974573fb615dea4dd135aace7da6` | `a572aef0d09feef7669f69cb7bcd2b437408421f351b872a655e91ee0bd60ec9` |
 
 The text-free `PNG/dpi-scaling` hashed the same on both, so the divergence was glyph rasterisation
-alone. RE-937 answered it: §11 now draws each glyph as its outline — `SKFont.GetGlyphPath`, every
-coordinate snapped to the design grid `sizePt / (2 × unitsPerEm)`, translated to its §4 origin,
-`canvas.DrawPath` — through Skia's own scan converter, which is the same code on every platform and
-the converter every other §11 row already uses. Measured the same day, the same way, the outline route
-rasterises this page to **one** digest per resolution on both platforms, and that is what the table
-below pins.
+alone. RE-937 answered it in two rounds. The first drew each glyph as its *outline* through
+`canvas.DrawPath` — Skia's own scan converter, the same code on every platform and the converter every
+other §11 row already uses — with the outline taken from the scaler (`SKFont.GetGlyphPath`) and every
+coordinate snapped back onto the design grid `sizePt / (2 × unitsPerEm)`; measured the same day, the
+same way, that rasterised this page to **one** digest per resolution on both platforms. The second
+round walked every glyph of every vendored face and found that a scaler's outline is not always the
+record's (the paragraph after the pins), so §11 now reads the outline out of the face's own `glyf`
+record instead (`src/Rendlio.Render.Png/TrueTypeFace.cs`): integer decoding, one binary64 scale, no
+scaler at all. On these seven glyphs the two routes are the same numbers — the snap had recovered
+exactly the record's geometry — so the table below is unchanged from the first round, and it is what
+the `glyf` route pins.
 
 **The pinned values.** `tests/Rendlio.Render.Png.Tests/Fs07TextPlacementFixtureTests.cs`, over the
 committed page, SkiaSharp 3.119.0 — one table that the win-x64 run and the linux-x64 run each assert
@@ -161,22 +166,41 @@ rasterise this display list to; they are change detectors for the two things FS-
 bytes moving without a commit, and bytes that depend on the platform. A SkiaSharp bump moves them and
 is expected to: whoever takes it replaces the constants **and this table** together (a test holds the
 two in step), and re-runs the Linux leg before believing either. A move that is red on one platform
-only is not a stale pin; it is OPEN-12 reopening, and it is reported with both hashes rather than
+only is not a stale pin; it is OPEN-13 reopening, and it is reported with both hashes rather than
 tolerated. The retired row's four digests above are pinned too, as values the raster must **never**
 equal, so a rasteriser that drifted back to the platform's scaler fails with the cause named.
 
-**Why the snap is part of the row, when this page happened not to need it.** The two scalers spell
-one outline two ways: DirectWrite returns cubics Skia converts back to quadratics, leaving a control
-point up to one binary32 ulp off its design coordinate — 1.9e-6 pt at 32 pt, on 104 of the 628
-coordinates of these seven glyphs, none of them on the line-only `l` — while FreeType lands on the
-grid exactly for a 2048-unit em and emits six extra lines back to a contour's start. Every coordinate
-a `glyf` outline carries is an integer or, for an implied on-curve midpoint, a half-integer of design
-units, so rounding to `sizePt / (2 × unitsPerEm)` recovers the same number on both platforms; on this
-page the unsnapped outlines rasterised alike as well, which is a sample and not a property, and the
-snap is what makes it one. `tests/Rendlio.Render.Png.Tests/GlyphOutlineTests.cs` pins the grid, the
-bound on how far a snap may move a coordinate of this face (`GlyphOutline.MaxSnapPt`, 1e-5 pt), and
-that the copy is verb for verb. FS-15 OPEN-10 found the same two facts on the watermark's outline at
-48 pt and took the same snap.
+**Why the outline is read out of the record and not taken from the scaler.** The two scalers spell one
+outline two ways. On these seven glyphs the difference was small: DirectWrite returns cubics Skia
+converts back to quadratics, leaving a control point up to one binary32 ulp off its design coordinate
+— 1.9e-6 pt at 32 pt, on 104 of the 628 coordinates, none on the line-only `l` — while FreeType lands
+on the grid exactly for a 2048-unit em and emits six extra lines back to a contour's start; a snap onto
+the half-design-unit grid recovered the record's numbers from both, and the unsnapped outlines happened
+to rasterise alike as well. Over the whole of the vendored faces the difference is not small. For 150
+of Carlito-Regular's 2754 outlines DirectWrite's cubic is one Skia's single-precision check declines
+to fold back, so the glyph reaches the scan converter as a different curve than FreeType's quadratic —
+and no snap of the coordinates changes that. And FreeType works in 26.6 fixed point at Skia's 64 px
+canonical path size, exact for Carlito's 2048-unit em and not for Caladea's 1000, where a coordinate
+lands up to half a design unit off once an implied midpoint's truncation is counted, so a snap picks
+the wrong neighbour: 12, 24, 32 and 59 glyphs of the four Caladea faces rasterised differently on the
+two platforms through the snapped scaler route. And the two scalers do not even spell one outline
+alike: FreeType's carries a line back to each contour's start, DirectWrite's none — and Skia picks
+its analytic or its supersampling anti-aliaser by the path's point count against its bounds, so the
+extra point flips a small polygon from one to the other (Carlito-Regular's 'F': 98 bytes, up to 16
+levels, between the two spellings of the same coordinates). The record itself has none of this. It
+is integers — contour ends, flags, deltas — and decoding them, scaling once in binary64 and
+spelling every contour one way (a last point that repeats the first, which is how 48 to 71 glyphs
+of each Carlito face spell a closing edge, is the edge `Close` draws and not a line) gives the same
+numbers to the same anti-aliaser on every host, which is also the outline FS-06 §11.2 embeds in
+the PDF.
+`tests/Rendlio.Render.Png.Tests/TrueTypeFaceTests.cs` pins the reader: the format's rules on records
+written by hand; every glyph of the four Carlito faces pixel-identical to the scaler's outline once
+snapped and spelled the reader's way, on both platforms; every glyph of all eight faces spelled verb
+for verb as the scaler spells it, with every coordinate within the scaler's own rounding of the
+numbers the scaler reports — pinned per family in design units, 0.00025 for Carlito, where
+DirectWrite's binary32 ulps are all there is and FreeType is exact, and 0.3711 for Caladea,
+FreeType's 26.6 reading of a 1000-unit em, measured on both platforms; and each face's decoded
+numbers hashed to one constant both platforms assert against.
 
 ## Assertions
 
@@ -238,9 +262,10 @@ own case there.
   run table held against each other, row by row. Edit either and both reds; without them the table
   could be edited to whatever a wrong implementation produced.
 
-The row's outline draw itself — that the rasteriser's page equals the same gids' snapped outlines
-drawn directly at hand-worked positions, that the retired blob row is a different picture, that the
-font's `Hinting`, `Subpixel` and `Edging` settings no longer reach a pixel, and that a glyph with no
-contours draws nothing — and the `fontId` → face seam are pinned by `Fs07TextRunTests`, which needs
-no fixture of its own: their subject is a rule per row, not a document. The snap is
-`GlyphOutlineTests`', above.
+The row's outline draw itself — that the rasteriser's page equals the same gids' outlines as the
+platform's scaler reports them, drawn directly at hand-worked positions (an independent reading of
+the same `glyf` records, which is what makes it an oracle), that the retired blob row is a different
+picture, that the font's `Hinting`, `Subpixel` and `Edging` settings no longer reach a pixel, and that
+a glyph with no contours draws nothing — and the `fontId` → face seam are pinned by
+`Fs07TextRunTests`, which needs no fixture of its own: their subject is a rule per row, not a
+document. The `glyf` reader is `TrueTypeFaceTests`', above.

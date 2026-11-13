@@ -35,8 +35,8 @@ internal sealed class CarlitoFaceSource : IFontFaceSource
 
     /// <summary>
     /// Its <c>head.unitsPerEm</c>, transcribed from <c>spec/fixtures/PNG/text-placement/README.md</c>
-    /// and <c>tests/Rendlio.Text.Tests/CarlitoTables.cs</c> rather than read off the typeface, so an
-    /// oracle built on it cannot agree with a rasteriser that read the wrong em.
+    /// and <c>tests/Rendlio.Text.Tests/CarlitoTables.cs</c> rather than read off the face, so the em
+    /// the <c>glyf</c> reader reads for itself is checked against a copy it did not produce.
     /// </summary>
     internal const int CarlitoUnitsPerEm = 2048;
 
@@ -90,14 +90,14 @@ internal sealed class NotAFontSource : IFontFaceSource
 /// rasteriser calls would agree with it however wrong both were.
 /// </para>
 /// <para>
-/// The outline step <em>is</em> shared with the rasteriser, deliberately:
-/// <see cref="GlyphOutline.Snapped"/> is what puts a glyph's coordinates on the grid on both
-/// platforms, and an oracle that skipped it would differ from a correct rasteriser by a pixel here
-/// and there on Windows for a reason that has nothing to do with where the glyph landed. The
-/// snap's own claims — the grid, the bound, the verb-for-verb copy — are pinned directly in
-/// <c>GlyphOutlineTests</c>, and the em it is given here is the transcribed
-/// <see cref="CarlitoFaceSource.CarlitoUnitsPerEm"/>, not the typeface's, so the one input the
-/// rasteriser reads for itself is still checked from outside.
+/// The outline step is <em>not</em> shared with the rasteriser, and that is the other half of the
+/// oracle: the rasteriser reads each glyph's outline out of the face's own <c>glyf</c> record
+/// (<see cref="TrueTypeFace"/>), while this reference takes it from the platform's scaler through
+/// <see cref="SKFont.GetGlyphPath(ushort)"/> — a second, independent decoder of the same bytes.
+/// The two agree to the pixel on every glyph these tests draw, on both platforms: for a 2048-unit
+/// em the scaler lands on the design grid exactly (FreeType) or within a few binary32 ulps of it
+/// (DirectWrite), and RE-937 measured that those ulps move no pixel of these pages.
+/// <c>TrueTypeFaceTests</c> makes the same comparison over every glyph of every vendored face.
 /// </para>
 /// </remarks>
 internal static class ReferenceText
@@ -120,8 +120,9 @@ internal static class ReferenceText
 
     /// <summary>
     /// Draws one run of glyphs at given absolute positions, on a white page, the way FS-07 §11's
-    /// TextRun row does: each glyph's snapped outline, translated to its position, through
-    /// <see cref="SKCanvas.DrawPath(SKPath, SKPaint)"/>.
+    /// TextRun row does — each glyph's outline, translated to its position, through
+    /// <see cref="SKCanvas.DrawPath(SKPath, SKPaint)"/> — with the outline taken from the
+    /// platform's scaler rather than from the row's own <c>glyf</c> reader.
     /// </summary>
     /// <param name="widthPt">Page width, pt.</param>
     /// <param name="heightPt">Page height, pt.</param>
@@ -161,14 +162,8 @@ internal static class ReferenceText
 
             for (int k = 0; k < gids.Length; k++)
             {
-                using SKPath? outline = GlyphOutline.Snapped(
-                    skFont,
-                    gids[k],
-                    CarlitoFaceSource.CarlitoUnitsPerEm,
-                    sizePt,
-                    out _);
-
-                if (outline is null)
+                using SKPath? outline = skFont.GetGlyphPath(gids[k]);
+                if (outline is null || outline.IsEmpty)
                 {
                     continue;
                 }
@@ -201,7 +196,7 @@ internal static class ReferenceText
     /// <returns>The surface. The caller disposes it.</returns>
     /// <remarks>
     /// This is the route that rasterised the same run to different bytes on win-x64 and linux-x64
-    /// (RE-679; FS-07 OPEN-12): the blob hands each glyph to the platform's own scaler. It is kept
+    /// (RE-679; FS-07 OPEN-13): the blob hands each glyph to the platform's own scaler. It is kept
     /// only as the firing control for the outline comparison, which would otherwise pass against
     /// any picture of the right glyphs in roughly the right place.
     /// </remarks>
