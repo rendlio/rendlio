@@ -183,9 +183,12 @@ public sealed class ClipNestingFixtureTests
     [Fact]
     public void The_input_paints_only_opaque_fills()
     {
-        // FS-07 §4's `gs` prefix and §5's ExtGStates are F-PDF-alpha's, and PdfContentWriter refuses
-        // a translucent fill outright — so a fixture that acquired one would stop being playable by
-        // its own owner. Cheaper to state here than to diagnose from the throw.
+        // The golden above carries no `gs` line, which is only right while every fill is opaque:
+        // FS-07 §4 prefixes a paint row with one when alpha < 255, so a translucent fill added here
+        // would change the golden and quietly move this fixture onto F-PDF-alpha's subject.
+        // `PDF/alpha-extgstate` is where that subject is pinned, and this is what keeps the two
+        // fixtures separate. It also keeps the page inside FS-07 OPEN-9, whose case — an opaque
+        // fill under an established translucent alpha — this page's five bare fills would reach.
         Assert.All(
             Page().Ops.OfType<IrFillRectOp>(),
             fill => Assert.Equal(0xFFu, fill.Rgba & 0xFFu));
@@ -234,9 +237,10 @@ public sealed class ClipNestingFixtureTests
     /// <returns>The produced content stream.</returns>
     private static string Play()
     {
-        using var emitter = new ContentStreamEmitter();
+        DocumentIr document = Document();
+        using var emitter = new ContentStreamEmitter(PdfExtGStateTable.Collect(document));
 
-        IrPlayback.Play(Document(), emitter, Meta(), PdfProfile.Pdf17, new Dictionary<int, PdfFontPayload>());
+        IrPlayback.Play(document, emitter, Meta(), PdfProfile.Pdf17, new Dictionary<int, PdfFontPayload>());
 
         return emitter.SinglePage();
     }
@@ -253,10 +257,11 @@ public sealed class ClipNestingFixtureTests
     /// <returns>The produced bytes.</returns>
     private static byte[] PlayBytes()
     {
-        using var emitter = new ContentStreamEmitter();
+        DocumentIr document = Document();
+        using var emitter = new ContentStreamEmitter(PdfExtGStateTable.Collect(document));
 
         return IrPlayback.Play(
-            Document(),
+            document,
             emitter,
             Meta(),
             PdfProfile.Pdf17,
