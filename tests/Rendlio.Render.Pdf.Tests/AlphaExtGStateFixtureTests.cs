@@ -374,7 +374,7 @@ public sealed class AlphaExtGStateFixtureTests
     [Fact]
     public void The_opaque_fill_is_painted_first_which_is_what_keeps_the_page_inside_OPEN_12()
     {
-        // FS-07 OPEN-12: an opaque paint op after a translucent one at the same save depth inherits
+        // FS-07 OPEN-13: an opaque paint op after a translucent one at the same save depth inherits
         // the translucent `ca`/`CA`, because §4 writes a `gs` only below 255 and §5 mints no state
         // for 255. PdfContentWriter refuses that sequence rather than painting it wrong, so this
         // fixture's white background has to come first — and that is a property of the fixture, not

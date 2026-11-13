@@ -199,7 +199,7 @@ internal sealed class PdfContentWriter
     /// <param name="rgba">Fill colour, 0xRRGGBBAA (FS-08 §4).</param>
     /// <exception cref="NotSupportedException">
     /// The fill is opaque and the enclosing graphics-state scope has a translucent alpha
-    /// established — FS-07 OPEN-12. See <see cref="EstablishAlpha"/>.
+    /// established — FS-07 OPEN-13. See <see cref="EstablishAlpha"/>.
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// The fill is translucent and the document's table holds no <c>ExtGState</c> for its alpha.
@@ -236,7 +236,7 @@ internal sealed class PdfContentWriter
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
     /// <exception cref="NotSupportedException">
     /// The fill is opaque and the enclosing graphics-state scope has a translucent alpha
-    /// established — FS-07 OPEN-12. See <see cref="EstablishAlpha"/>.
+    /// established — FS-07 OPEN-13. See <see cref="EstablishAlpha"/>.
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// The fill is translucent and the document's table holds no <c>ExtGState</c> for its alpha;
@@ -285,7 +285,7 @@ internal sealed class PdfContentWriter
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
     /// <exception cref="NotSupportedException">
     /// The stroke is opaque and the enclosing graphics-state scope has a translucent alpha
-    /// established — FS-07 OPEN-12. See <see cref="EstablishAlpha"/>.
+    /// established — FS-07 OPEN-13. See <see cref="EstablishAlpha"/>.
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// The stroke is translucent and the document's table holds no <c>ExtGState</c> for its alpha;
@@ -337,7 +337,7 @@ internal sealed class PdfContentWriter
     /// <param name="dash">On/off dash lengths in pt, or <see langword="null"/> for a solid stroke.</param>
     /// <exception cref="NotSupportedException">
     /// The line is opaque and the enclosing graphics-state scope has a translucent alpha
-    /// established — FS-07 OPEN-12. See <see cref="EstablishAlpha"/>.
+    /// established — FS-07 OPEN-13. See <see cref="EstablishAlpha"/>.
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// The line is translucent and the document's table holds no <c>ExtGState</c> for its alpha,
@@ -413,7 +413,7 @@ internal sealed class PdfContentWriter
     /// how a producer happened to order two fills.
     /// </para>
     /// <para>
-    /// <b>Why an opaque op after a translucent one is refused (FS-07 OPEN-12).</b> §4 prefixes a
+    /// <b>Why an opaque op after a translucent one is refused (FS-07 OPEN-13).</b> §4 prefixes a
     /// paint row with a <c>gs</c> "only when alpha &lt; 255" and §5 mints an <c>ExtGState</c> only
     /// for alphas below 255 — so there is no object an opaque op could name, and it inherits the
     /// <c>ca</c>/<c>CA</c> the last <c>gs</c> established. Two adjacent <c>fillRect</c>s, the first
@@ -453,7 +453,7 @@ internal sealed class PdfContentWriter
                     + "graphics-state scope and FS-07 §4 writes a 'gs' only when alpha < 255 — so "
                     + "the op would be painted translucent. FS-07 §5 mints no ExtGState for alpha "
                     + "255 and FS-07 states no rule for restoring full opacity, which is FS-07 "
-                    + "OPEN-12. Wrap the translucent op in save/restore so the 'Q' gives the "
+                    + "OPEN-13. Wrap the translucent op in save/restore so the 'Q' gives the "
                     + "opacity back.");
             }
 
@@ -513,7 +513,7 @@ internal sealed class PdfContentWriter
     /// <see cref="EmitterStrokeState.LineOpCap"/> for a <c>line</c>.</param>
     /// <param name="join">The join to draw: a <c>strokePath</c>'s own, or
     /// <see cref="EmitterStrokeState.LineOpJoin"/> for a <c>line</c>.</param>
-    /// <exception cref="NotSupportedException">The stroke is opaque under an established translucent alpha — FS-07 OPEN-12.</exception>
+    /// <exception cref="NotSupportedException">The stroke is opaque under an established translucent alpha — FS-07 OPEN-13.</exception>
     /// <exception cref="InvalidOperationException">The alpha has no <c>ExtGState</c> in the document's table, the dash array is present but empty, or the cap or join is outside its enum.</exception>
     private void AppendStrokeState(
         string op,
