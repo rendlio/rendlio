@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Text.RegularExpressions;
 using Rendlio.Ir;
 
 namespace Rendlio.Render.Pdf.Tests;
@@ -38,6 +39,12 @@ public sealed class PdfContentWriterTests
         new IrPathSeg('L', [5.0, 8.0]),
         new IrPathSeg('Z', []),
     ];
+
+    /// <summary>The module whose Open table the refusal below cites, read as text.</summary>
+    private const string Fs07 = "docs/FS/FS-07-pdf-png-output.md";
+
+    /// <summary>An Open-decisions id as FS-07's table and this type's refusal spell it.</summary>
+    private static readonly Regex OpenDecisionId = new("OPEN-[0-9]+", RegexOptions.CultureInvariant);
 
     [Theory]
     [InlineData(144.0, "1 0 0 -1 0 144 cm")]
@@ -258,6 +265,44 @@ public sealed class PdfContentWriterTests
 
         Assert.Contains("alpha 128", error.Message, StringComparison.Ordinal);
         Assert.Equal(2, stream.SaveDepth);
+    }
+
+    [Fact]
+    public void The_open_decision_the_refusal_cites_is_FS_07s_row_for_the_opaque_after_translucent_case()
+    {
+        // The tests above check that the message names OPEN-13, and OPEN-13 is the third id this
+        // row has carried: it was filed as OPEN-9, and twice since a sibling front has landed an
+        // FS-07 Open row under the number this refusal was citing, the table has kept the sibling's
+        // row under that id and this one has been renumbered — at nineteen citations in eight
+        // files, found by hand each time. A literal `Assert.Contains("OPEN-13", …)` is green on
+        // both sides of that event, so the coupling is read rather than spelled: the id in the
+        // thrown message is looked up in FS-07's table, the row it lands on has to be the one about
+        // an opaque op under an established translucent alpha, and §5's own paragraph has to send
+        // its reader to the same row. A renumber that misses the message, or the paragraph, or
+        // moves the question to another row, reddens here and names which.
+        var stream = new PdfContentWriter(10.0, Table(0x80));
+        stream.FillRect(Unit, 0x4472C480u);
+
+        NotSupportedException error =
+            Assert.Throws<NotSupportedException>(() => stream.FillRect(Unit, OpaqueBlue));
+
+        string id = Assert.Single(
+            OpenDecisionId.Matches(error.Message).Select(match => match.Value).Distinct(StringComparer.Ordinal));
+
+        string document = SpecFixtures.ReadRepositoryText(Fs07).Replace("\r\n", "\n", StringComparison.Ordinal);
+        string row = Assert.Single(
+            Section(document, "## Open decisions").Split('\n'),
+            line => line.StartsWith($"| {id} |", StringComparison.Ordinal));
+        string question = row.Split('|')[2];
+
+        Assert.Contains("opaque", question, StringComparison.Ordinal);
+        Assert.Contains("translucent", question, StringComparison.Ordinal);
+        Assert.Contains("`gs`", question, StringComparison.Ordinal);
+
+        Assert.Contains(
+            $"**{id}** owns the question",
+            Section(document, "## 5. Colour and transparency"),
+            StringComparison.Ordinal);
     }
 
     [Fact]
@@ -887,5 +932,18 @@ public sealed class PdfContentWriterTests
         IEnumerable<Type> parameters = member.GetParameters().Select(parameter => parameter.ParameterType);
 
         return member is MethodInfo method ? parameters.Append(method.ReturnType) : parameters;
+    }
+
+    /// <summary>One section of FS-07, from its heading line to the next second-level heading.</summary>
+    /// <param name="document">FS-07's text, LF-normalised.</param>
+    /// <param name="heading">The exact heading line.</param>
+    /// <returns>The section's text.</returns>
+    private static string Section(string document, string heading)
+    {
+        int start = document.IndexOf(heading, StringComparison.Ordinal);
+        Assert.True(start >= 0, $"{Fs07} no longer has the heading '{heading}'");
+
+        int next = document.IndexOf("\n## ", start + heading.Length, StringComparison.Ordinal);
+        return next < 0 ? document[start..] : document[start..next];
     }
 }
