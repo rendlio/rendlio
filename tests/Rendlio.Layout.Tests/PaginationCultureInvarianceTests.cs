@@ -83,7 +83,7 @@ public sealed class PaginationCultureInvarianceTests
     private static Outcome Run(Sheet sheet, IReadOnlyList<DefinedName> names)
     {
         ReportBuilder builder = LayoutReport.Builder();
-        SheetPages pages = SheetPaginator.Paginate(sheet, names, Styles([Xf()]), NoConditionalFormatFacets.Instance, Face, 11.0, builder);
+        SheetPages pages = SheetPaginator.Paginate(sheet, names, Styles([Xf()]), NoConditionalFormatFacets.Instance, Face, 11.0, builder, LayoutReport.Budget());
 
         return new Outcome(
             [.. pages.Pages.Select(static page => (page.Slice, page.ScaleFactor, page.BlockWidthPt, page.BlockHeightPt, page.OriginXPt, page.OriginYPt))],

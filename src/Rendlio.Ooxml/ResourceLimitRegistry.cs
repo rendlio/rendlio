@@ -55,6 +55,14 @@ public static class ResourceLimitRegistry
         new(LimitKind.ImagePixels, "RENDLIO_MAX_IMAGE_PIXELS", SecurityWarnings.ImagePixelsExceeded),
         new(LimitKind.Sheets, "RENDLIO_MAX_SHEETS", SecurityWarnings.SheetsExceeded),
         new(LimitKind.UsedRangeCells, "RENDLIO_MAX_CELLS", SecurityWarnings.UsedRangeCellsExceeded),
+
+        // FS-03 §6.3's page cap. FS-12's own row — a W8xxx code and exit 4 like every quantitative
+        // row above it — enforced in Rendlio.Layout rather than here: the page count is known only
+        // once §6.3 has cut a print area's strips and bands, and the layout stage charges that
+        // product against a workbook-total budget before the area's pages are materialised. Not
+        // graceful, unlike the FS-04 rows below: a clamped page count would be a silently truncated
+        // document, which is what FS-12 §10 exists to forbid.
+        new(LimitKind.Pages, "RENDLIO_MAX_PAGES", SecurityWarnings.PagesExceeded),
         new(LimitKind.Timeout, "RENDLIO_TIMEOUT", SecurityWarnings.TimeoutExceeded),
         new(LimitKind.Memory, "RENDLIO_MAX_MEMORY", SecurityWarnings.MemoryCapExceeded),
 

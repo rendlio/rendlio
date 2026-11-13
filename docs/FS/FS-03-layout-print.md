@@ -238,6 +238,8 @@ Column strips (row bands are the identical algorithm transposed):
 
 Result: ordered lists `colStrips[]` and `rowBands[]`; pages = their cross product. A page slice records `{r1,r2,c1,c2, hasTitleRows, hasTitleCols}`.
 
+**The cross product is capped.** Strips are bounded by the area's column count and bands by its row count, so the page count is bounded only by the addressable sheet — an explicit print area over the whole of it (§4.1 prints explicit areas untrimmed) is tens of millions of pages before any emitter runs. FS-12 §5's `RENDLIO_MAX_PAGES` row (default 10,000; W8113, exit 4) is a **workbook total** charged with each area's `strips × bands` the moment both axes are cut and before any of that area's pages is materialised, so a breaching area allocates nothing beyond its grid and its two axis passes; the run ends under FS-12 §10's no-partial-output protocol rather than emitting a clamped document. The count W8113 quotes is the total the pagination reached, including the area that breached it.
+
 ### 6.4 Page emission order
 
 `pageSetup/@pageOrder ∈ {downThenOver (default), overThenDown}`.

@@ -94,13 +94,36 @@ internal static class LayoutFixtureRun
 
         File.Exists(path).ShouldBeTrue(path);
 
-        byte[] container = File.ReadAllBytes(path);
+        return Parse(File.ReadAllBytes(path));
+    }
+
+    /// <summary>
+    /// Parses a workbook this assembly holds in memory and resolves every sheet in it — the entry
+    /// point a generated fixture takes.
+    /// </summary>
+    /// <param name="container">The <c>.xlsx</c> bytes.</param>
+    /// <returns>The outcome.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="container"/> is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// The same stages in the same order as <see cref="Read"/>, off a <see cref="MemoryStream"/>
+    /// rather than a file: a generated fixture has no bytes in the tree (its <c>gen.json</c> is the
+    /// fixture), and writing them to a temp file to read them straight back would add a failure mode
+    /// the assertion is not about. <b>The container guards are the real ones</b> — a fixture that
+    /// tripped an FS-12 §5 parse-time limit is refused here rather than reaching the layout stage
+    /// under false colours, which is what lets a layout-stage fixture claim it is hostile in exactly
+    /// one way.
+    /// </remarks>
+    internal static LayoutFixtureRunResult Parse(byte[] container)
+    {
+        ArgumentNullException.ThrowIfNull(container);
+
         var parse = new ReportBuilder(ParseMessages);
         WorkbookModel workbook;
         StyleTable styles;
 
         using (var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None))
-        using (var package = GuardedPackage.Open(path, governor))
+        using (var bytes = new MemoryStream(container, writable: false))
+        using (var package = GuardedPackage.Open(bytes, governor))
         {
             var graph = OpcPartGraph.Build(package, governor, parse);
             workbook = WorkbookReader.Read(package, graph, governor, parse);

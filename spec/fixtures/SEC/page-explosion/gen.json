@@ -1,0 +1,17 @@
+{
+  "generator": "Rendlio.Layout.Tests.PageExplosionFixture",
+  "fixture": "SEC/page-explosion",
+  "limit": "RENDLIO_MAX_PAGES",
+  "warning": "W8113",
+  "parameters": {
+    "printArea": "$A$1:$XFD$1048576",
+    "printAreaColumns": 16384,
+    "printAreaRows": 1048576,
+    "defaultRowHeightPt": 15
+  },
+  "expect": {
+    "warning": "W8113",
+    "status": "resource-limit",
+    "exitCode": 4
+  }
+}

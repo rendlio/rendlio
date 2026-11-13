@@ -1,0 +1,223 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using Rendlio.Ir;
+using Rendlio.Model;
+using Rendlio.Ooxml;
+using Rendlio.Report;
+using static Rendlio.Layout.Tests.TestSheets;
+
+namespace Rendlio.Layout.Tests;
+
+/// <summary>
+/// FS-12 §5's page cap (<c>RENDLIO_MAX_PAGES</c>, W8113) through <see cref="LayoutEngine"/>, over
+/// models built by hand: a workbook total, charged per print area before the area's pages exist,
+/// and read from the record the engine was built over rather than from a constant.
+/// </summary>
+public sealed partial class PageCapTests
+{
+    private static readonly LayoutInputs Inputs = new(
+        Styles([Xf()]),
+        MdwCalibrationTests.Font(requested: "Calibri", used: "Carlito"),
+        11.0,
+        ResourceLimits.Defaults,
+        CfReferenceDate.DeterministicReferenceDate,
+        "0.0.0",
+        new string('0', 64));
+
+    /// <summary>A worksheet stating <c>defaultRowHeight="15"</c>, so every default row is exactly 15 pt.</summary>
+    private static readonly SheetFormat FifteenPointRows = new(
+        DefaultRowHeightPt: 15.0,
+        CustomHeight: false,
+        BaseColumnWidth: null,
+        DefaultColumnWidthChars: null,
+        ZeroHeight: false);
+
+    [Fact]
+    public void Two_sheets_each_inside_the_cap_are_refused_together_because_the_cap_is_a_workbook_total()
+    {
+        // Three pages and three pages against a cap of five. Either sheet alone converts; FS-03 §6.4
+        // concatenates them into one document, and it is the document the row caps.
+        WorkbookModel model = Model([], ThreePages("First", 0), ThreePages("Second", 1));
+        var builder = new ReportBuilder(LayoutEngineRun.Messages);
+
+        ResourceLimitException refusal = Should.Throw<ResourceLimitException>(
+            () => Engine(5).Layout(model, LayoutEngineRun.Options, builder));
+
+        refusal.Kind.ShouldBe(LimitKind.Pages);
+        refusal.Fault.Code.ShouldBe(SecurityWarnings.PagesExceeded);
+        refusal.Fault.Terminal.ShouldBe(TerminalCondition.ResourceLimit);
+        refusal.Fault.ExitCode.ShouldBe(4);
+        refusal.Message.ShouldBe("W8113: Pagination reached 6 pages; limit is 5 (RENDLIO_MAX_PAGES)");
+
+        // The refusal fell between §6.3 and §6.4 of the second sheet: its rectangle was decided (§4's
+        // occurrence is there for both sheets) and never paginated (§6's are there for the first
+        // only), so nothing in the report claims pages that were never built.
+        CompatibilityReport report = LayoutReport.Seal(builder);
+        report.Feature(Features.F_LAY_UsedRange, FeatureStatus.Rendered)!.Locations.ShouldBe(
+        [
+            ReportLocation.ForCell("First", "A1:A135"),
+            ReportLocation.ForCell("Second", "A1:A135"),
+        ]);
+        report.Feature(Features.F_LAY_Pagination, FeatureStatus.Rendered)!.Locations
+            .ShouldBe([ReportLocation.ForCell("First", "A1:A135")]);
+        report.Feature(Features.F_LAY_PageOrder, FeatureStatus.Rendered)!.Locations
+            .ShouldBe([ReportLocation.ForSheet("First")]);
+    }
+
+    [Fact]
+    public void A_workbook_exactly_at_the_cap_converts_whole()
+    {
+        // "Exceeds" is strictly greater, as it is for every other FS-12 §5 row.
+        WorkbookModel model = Model([], ThreePages("First", 0), ThreePages("Second", 1));
+
+        LayoutResult result = Engine(6).Layout(model, LayoutEngineRun.Options, new ReportBuilder(LayoutEngineRun.Messages));
+
+        result.Ir.Pages.Count.ShouldBe(6);
+        result.PageMaps.Select(static map => map.PageCount).ShouldBe([3, 3]);
+    }
+
+    [Fact]
+    public void The_cap_decides_whether_the_run_finishes_and_never_what_it_emits()
+    {
+        // FS-12 §5's override is conversion-refusing, which is what lets it be tunable at all (§5's
+        // ruling on the FS-02 rows): the same model under the smallest admitting cap and under the
+        // published one is byte-identical IR.
+        WorkbookModel model = Model([], ThreePages("First", 0), ThreePages("Second", 1));
+
+        byte[] capped = IrJson.WriteUtf8(
+            Engine(6).Layout(model, LayoutEngineRun.Options, new ReportBuilder(LayoutEngineRun.Messages)).Ir);
+        byte[] published = IrJson.WriteUtf8(
+            new LayoutEngine(Inputs).Layout(model, LayoutEngineRun.Options, new ReportBuilder(LayoutEngineRun.Messages)).Ir);
+
+        capped.ShouldBe(published);
+    }
+
+    [Fact]
+    public void The_budget_is_one_per_Layout_call_and_not_one_per_engine()
+    {
+        // An engine is built once per conversion, but nothing stops a host calling Layout twice on
+        // it; a budget held by the engine would charge the second workbook for the first.
+        LayoutEngine engine = Engine(4);
+        WorkbookModel model = Model([], ThreePages("Only", 0));
+
+        engine.Layout(model, LayoutEngineRun.Options, new ReportBuilder(LayoutEngineRun.Messages)).Ir.Pages.Count.ShouldBe(3);
+        engine.Layout(model, LayoutEngineRun.Options, new ReportBuilder(LayoutEngineRun.Messages)).Ir.Pages.Count.ShouldBe(3);
+    }
+
+    [Fact]
+    public void Sheets_outside_the_selection_spend_nothing()
+    {
+        // FS-10's default selection: a hidden sheet is not in the run at all, and a visible
+        // chartsheet contributes zero pages (FS-03 §4.3). Neither reaches the budget — a hidden
+        // sheet carrying T17's full-sheet print area is never paginated, so it cannot be refused
+        // for it, and the visible sheet's three pages against a cap of three still convert.
+        WorkbookModel model = Model(
+            [FullSheetPrintArea(sheetIndex: 1)],
+            ThreePages("Shown", 0),
+            OneCell("Hidden", 1) with { Visibility = SheetVisibility.Hidden },
+            Of(kind: SheetKind.Chartsheet, name: "Chart", index: 2));
+
+        LayoutResult result = Engine(3).Layout(model, LayoutEngineRun.Options, new ReportBuilder(LayoutEngineRun.Messages));
+
+        result.Ir.Pages.Count.ShouldBe(3);
+        result.PageMaps.ShouldBe(
+        [
+            new SheetPageMap(0, "Shown", Printed: true, PageCount: 3),
+            new SheetPageMap(2, "Chart", Printed: false, PageCount: 0),
+        ]);
+    }
+
+    [Fact]
+    public void A_full_sheet_explicit_print_area_is_refused_at_the_published_cap_before_a_page_exists()
+    {
+        // FS-12 §2 T17 over a hand-built model: one cell, and `_xlnm.Print_Area` over
+        // $A$1:$XFD$1048576, which FS-03 §4.1 prints untrimmed. Under the published cap the
+        // pagination reaches tens of millions of pages and none of them is built — the grid and the
+        // two axis passes are linear in the area's extent, and what they would have multiplied to
+        // is refused instead of allocated. The exact count is PageExplosionFixtureTests' to derive;
+        // this pins the order of magnitude T17 states and the point at which the run stopped.
+        WorkbookModel model = Model([FullSheetPrintArea(sheetIndex: 0)], OneCell("Sheet1", 0));
+        var builder = new ReportBuilder(LayoutEngineRun.Messages);
+
+        ResourceLimitException refusal = Should.Throw<ResourceLimitException>(
+            () => new LayoutEngine(Inputs).Layout(model, LayoutEngineRun.Options, builder));
+
+        refusal.Kind.ShouldBe(LimitKind.Pages);
+        refusal.Fault.ExitCode.ShouldBe(4);
+        refusal.Message.ShouldEndWith(string.Create(
+            CultureInfo.InvariantCulture,
+            $"; limit is {ResourceLimits.Defaults.MaxPages} (RENDLIO_MAX_PAGES)"));
+
+        long reached = PagesReached(refusal.Message);
+        reached.ShouldBeGreaterThan(ResourceLimits.Defaults.MaxPages);
+        reached.ShouldBeGreaterThanOrEqualTo(10_000_000L);
+
+        // §4 decided the area — the whole sheet — and §6 never emitted for it.
+        CompatibilityReport report = LayoutReport.Seal(builder);
+        report.Feature(Features.F_LAY_PrintArea, FeatureStatus.Rendered)!.Locations
+            .ShouldBe([ReportLocation.ForCell("Sheet1", "A1:XFD1048576")]);
+        report.Feature(Features.F_LAY_Pagination, FeatureStatus.Rendered).ShouldBeNull();
+        report.Feature(Features.F_LAY_PageOrder, FeatureStatus.Rendered).ShouldBeNull();
+    }
+
+    [Fact]
+    public void A_cap_the_model_still_breaches_is_the_cap_the_message_names()
+    {
+        // The meter reads the record it is handed, not the defaults: the same full-sheet area under a
+        // raised cap it still breaches quotes the raised value. Raised to a number the workbook is
+        // still far past — raising it past the cross product would allocate the pages the cap exists
+        // to refuse.
+        WorkbookModel model = Model([FullSheetPrintArea(sheetIndex: 0)], OneCell("Sheet1", 0));
+
+        ResourceLimitException refusal = Should.Throw<ResourceLimitException>(
+            () => Engine(1_000_000).Layout(model, LayoutEngineRun.Options, new ReportBuilder(LayoutEngineRun.Messages)));
+
+        refusal.Message.ShouldEndWith("; limit is 1000000 (RENDLIO_MAX_PAGES)");
+    }
+
+    private static LayoutEngine Engine(int maxPages) =>
+        new(Inputs with { Limits = ResourceLimits.Defaults with { MaxPages = maxPages } });
+
+    /// <summary>
+    /// Rows 1 and 135 populated at 15 pt: one 48-pt column to a strip and three 45-row bands on Letter
+    /// (684 pt printable, FS-03 §6.3) — exactly three pages.
+    /// </summary>
+    private static Sheet ThreePages(string name, int index) =>
+        Of([PlainRow(1, TestSheets.Text("A1", "x")), PlainRow(135, TestSheets.Text("A135", "x"))], name: name, index: index) with
+        {
+            Format = FifteenPointRows,
+        };
+
+    private static Sheet OneCell(string name, int index) =>
+        Of([PlainRow(1, TestSheets.Text("A1", "x"))], name: name, index: index) with { Format = FifteenPointRows };
+
+    /// <summary>FS-12 §2 T17's name: <c>_xlnm.Print_Area</c> over the whole addressable sheet, already resolved as FS-01 §4.6 resolves it.</summary>
+    private static DefinedName FullSheetPrintArea(int sheetIndex) => new(
+        DefinedName.PrintArea,
+        sheetIndex,
+        "Sheet1!$A$1:$XFD$1048576",
+        [
+            new NameArea(
+                "Sheet1",
+                NameAreaKind.Rectangle,
+                new CellRange(new CellRef(1, 1), new CellRef(CellRef.MaxRow, CellRef.MaxColumn))),
+        ]);
+
+    private static WorkbookModel Model(IReadOnlyList<DefinedName> names, params Sheet[] sheets) => new(
+        DateSystem.Date1900,
+        sheets,
+        names,
+        DocProps: null,
+        WorkbookDetections.None);
+
+    /// <summary>W8113's <c>{n}</c> hole, read back off the message.</summary>
+    private static long PagesReached(string message)
+    {
+        Match match = Reached().Match(message);
+        match.Success.ShouldBeTrue(message);
+        return long.Parse(match.Groups["n"].Value, CultureInfo.InvariantCulture);
+    }
+
+    [GeneratedRegex(@"Pagination reached (?<n>[0-9]+) pages", RegexOptions.CultureInvariant)]
+    private static partial Regex Reached();
+}

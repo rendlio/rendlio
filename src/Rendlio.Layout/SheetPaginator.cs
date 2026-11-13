@@ -1,5 +1,6 @@
 using System.Globalization;
 using Rendlio.Model;
+using Rendlio.Ooxml;
 using Rendlio.Report;
 using Rendlio.Text;
 
@@ -99,10 +100,13 @@ internal sealed record SheetPages(
 /// (<see cref="PaginationAxis"/>); one pass over the <c>brk</c> elements per axis
 /// (<see cref="ManualBreaks"/>); and one page record per strip × band, which is at most the area's
 /// column count times its row count and in practice the area's extent over the budget on each axis.
-/// <b>No FS row caps the page count</b>: FS-12 §5 has no such limit, so a full-sheet explicit print
-/// area is bounded only by the addressable sheet and by FS-12 §5's timeout and memory rows — filed as
-/// a discovered item rather than clamped here, because a cap is a registry row and a W8xxx code
-/// before it is a line of code.
+/// <b>The page count is capped by FS-12 §5's <c>RENDLIO_MAX_PAGES</c> row</b> (W8113, exit 4), a
+/// workbook total: <see cref="PageBudget"/> is charged with each area's <c>strips × bands</c> the
+/// moment both axes are cut and before <c>Emit</c> allocates a page, so an explicit print area over
+/// the whole addressable sheet — tens of millions of pages, FS-12 §2 T17 — costs its grid and its
+/// two axis passes, linear in the area's extent, and nothing more. The charge sits before the area's
+/// <c>F-LAY-pagination</c> occurrence as well: a refused area is one §6 never paginated, and the
+/// report must not say otherwise.
 /// </para>
 /// </remarks>
 internal static class SheetPaginator
@@ -125,8 +129,17 @@ internal static class SheetPaginator
     /// <param name="normalFace">The Normal style's resolved font, for §2.1 (see <see cref="SheetGridBuilder.Build"/>).</param>
     /// <param name="normalSizePt">The Normal font record's size, in points.</param>
     /// <param name="report">The accumulator, written to at each decision.</param>
+    /// <param name="budget">
+    /// FS-12 §5's page budget for the run (<c>RENDLIO_MAX_PAGES</c>), charged with each area's page
+    /// count before that area's pages are built. One instance per workbook, because the cap is a
+    /// workbook total — <see cref="LayoutEngine"/> creates it once per <see cref="ILayoutEngine.Layout"/>.
+    /// </param>
     /// <returns>The sheet's pages, or a result with no areas for a sheet that prints nothing.</returns>
     /// <exception cref="ArgumentNullException">Any reference argument is <see langword="null"/>.</exception>
+    /// <exception cref="ResourceLimitException">
+    /// The workbook's page count passes FS-12 §5's cap: W8113, <c>resource-limit</c>, exit 4. Thrown
+    /// before any page of the breaching area exists.
+    /// </exception>
     internal static SheetPages Paginate(
         Sheet sheet,
         IReadOnlyList<DefinedName> definedNames,
@@ -134,7 +147,8 @@ internal static class SheetPaginator
         IConditionalFormatFacets facets,
         ResolvedFont normalFace,
         double normalSizePt,
-        ReportBuilder report)
+        ReportBuilder report,
+        PageBudget budget)
     {
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(definedNames);
@@ -142,6 +156,7 @@ internal static class SheetPaginator
         ArgumentNullException.ThrowIfNull(facets);
         ArgumentNullException.ThrowIfNull(normalFace);
         ArgumentNullException.ThrowIfNull(report);
+        ArgumentNullException.ThrowIfNull(budget);
 
         // §4.3 at M1: a chartsheet (or a dialog or macro sheet, out of contract) contributes zero
         // pages and no entry of this module's — PrintRegions says whose the flag is. Its page setup
@@ -223,6 +238,14 @@ internal static class SheetPaginator
                     RowAt(sheet.Name, area, row),
                     row.ToString(CultureInfo.InvariantCulture)));
 
+            // FS-12 §5's page cap, charged here and not per emitted page: the count is known the
+            // moment both axes are cut, and charging it before Emit is what keeps a breaching area
+            // from allocating the pages it is refused for. Nothing of the area is recorded past this
+            // point either — a `rendered` F-LAY-pagination occurrence for pages that never existed
+            // would be the report claiming work the run did not do.
+            long pageCount = PageBudget.Pages(strips.Count, bands.Count);
+            budget.Commit(pageCount);
+
             report.Add(Features.F_LAY_Pagination, FeatureStatus.Rendered, ReportLocation.ForCell(sheet.Name, Describe(area)));
             areas.Add(new AreaPages(
                 index,
@@ -232,7 +255,7 @@ internal static class SheetPaginator
                 rows,
                 strips,
                 bands,
-                Emit(index, setup, columns, rows, strips, bands)));
+                Emit(index, setup, columns, rows, strips, bands, (int)pageCount)));
         }
 
         // §6.4 and §6.5 are decided per sheet: the order is the sheet's attribute, and centering is
@@ -270,13 +293,20 @@ internal static class SheetPaginator
     }
 
     /// <summary>§6.4: the cross product of strips and bands in the sheet's page order, each page placed by §6.5.</summary>
+    /// <remarks>
+    /// <paramref name="pageCount"/> is <c>strips × bands</c> as the caller already charged it against
+    /// FS-12 §5's budget, so it is at most <see cref="ResourceLimits.MaxPages"/> and fits an
+    /// <see cref="int"/>; the product is not recomputed here, where the unchecked <see cref="int"/>
+    /// multiply of two axis counts could wrap on the sheet the budget exists to refuse.
+    /// </remarks>
     private static List<PagePlacement> Emit(
         int areaIndex,
         ResolvedPageSetup setup,
         PaginationAxis columns,
         PaginationAxis rows,
         IReadOnlyList<PageBand> strips,
-        IReadOnlyList<PageBand> bands)
+        IReadOnlyList<PageBand> bands,
+        int pageCount)
     {
         // The block extents once per strip and per band rather than once per page: a page's block
         // is one strip's width and one band's height, and there are strips × bands pages.
@@ -292,7 +322,7 @@ internal static class SheetPaginator
             bandHeights[i] = rows.Extent(bands[i]);
         }
 
-        List<PagePlacement> pages = new(strips.Count * bands.Count);
+        List<PagePlacement> pages = new(pageCount);
         if (setup.Order == PageOrder.DownThenOver)
         {
             // "for j in colStrips: for i in rowBands: emit(i,j)"

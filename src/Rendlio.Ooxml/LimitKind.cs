@@ -9,9 +9,10 @@ namespace Rendlio.Ooxml;
 /// <remarks>
 /// A member is not a claim that <em>this</em> assembly enforces the limit. FS-12 §5 is "the single
 /// source of truth for every quantitative limit in Rendlio", and it already carries rows another
-/// module defines and enforces; the three <c>Cf*</c> rows are the first of those to ship. What a
-/// member <em>does</em> guarantee is that the limit has exactly one default, one override name and
-/// one warning code, wherever it is spent.
+/// module defines and enforces; the three <c>Cf*</c> rows are the first of those to ship, and
+/// <see cref="Pages"/> is FS-12's own row spent by FS-03 §6.3's pagination. What a member
+/// <em>does</em> guarantee is that the limit has exactly one default, one override name and one
+/// warning code, wherever it is spent.
 /// </remarks>
 public enum LimitKind
 {
@@ -56,6 +57,12 @@ public enum LimitKind
 
     /// <summary>Used-range cells, <c>RENDLIO_MAX_CELLS</c> (W8108).</summary>
     UsedRangeCells,
+
+    /// <summary>
+    /// Pages the workbook paginates to, <c>RENDLIO_MAX_PAGES</c> (W8113). FS-12's own row, enforced
+    /// by <c>Rendlio.Layout</c> in FS-03 §6.3's pagination pass.
+    /// </summary>
+    Pages,
 
     /// <summary>Wall-clock timeout, <c>RENDLIO_TIMEOUT</c> (W8109).</summary>
     Timeout,
