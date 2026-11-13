@@ -30,6 +30,14 @@ namespace Rendlio.NumberFormats.Tests;
 /// queued <em>and</em> citing the refusal, and the refusal is held to staying one.
 /// </para>
 /// <para>
+/// Two facts face the other way — at this class's own reader, and at the index the record is filed
+/// in. The reader is held to the eight designator cells <c>NUM/date-tokens</c> commits, under the
+/// host culture and a hostile one, because OPEN-7's class reads <c>variant</c> whether the halves
+/// it computes are right or wrong; and <c>tools/oracle-probe/README.md</c>'s count of the records
+/// that measure nothing is held to the directory, because a sibling front's refusal lands there
+/// without touching this branch.
+/// </para>
+/// <para>
 /// Deliberately <b>not</b> a pair with the FS-02 records that carry readings
 /// (<c>FS-02-num-fixture-load.md</c>, <c>FS-02-era-fixture-load.md</c>): those state constants and
 /// this one states none, and an assertion treating them alike would be asking a refusal to produce
@@ -110,6 +118,36 @@ public sealed class Fs02QueuedOpenRowsTests
 
     /// <summary>The two rows RE-34 owns, asserted to have stayed outside this front's set.</summary>
     private static readonly string[] RE34Rows = ["4", "10"];
+
+    /// <summary>
+    /// The index of what has been measured, which every record that measured nothing has to appear
+    /// in as well — by link, and in its count of them.
+    /// </summary>
+    private const string ProbeIndex = "tools/oracle-probe/README.md";
+
+    /// <summary>The directory the probe records live in.</summary>
+    private const string Records = "docs/internal/oracle-probes";
+
+    /// <summary>
+    /// The marker a record that measured nothing carries in its heading. This record's, the FS-04
+    /// front's and RE-369's all spell it, and no record of a measurement does.
+    /// </summary>
+    private const string RefusalTitle = "**not run**";
+
+    /// <summary>
+    /// RE-369's refusal of §18's battery pass, which this record was written beside and describes as
+    /// unmerged — a sentence with a shelf life the tree decides.
+    /// </summary>
+    private const string Sibling = "FS-02-S18-battery.md";
+
+    /// <summary>The three ways this record describes <see cref="Sibling"/> as unmerged.</summary>
+    private static readonly string[] UnmergedSpellings =
+        ["is **not merged**", "absent from `main` and from this tree", "(unmerged)"];
+
+    /// <summary>The index's stated count of the records here that measure nothing.</summary>
+    private static readonly Regex IndexedRefusalCount = new(
+        @"Those (?<word>[A-Za-z]+) are the records here that measure nothing",
+        RegexOptions.None);
 
     /// <summary>An Open-decisions row by number, whole-line: the cells may carry pipes of their own.</summary>
     private static readonly Regex OpenLine = new(@"^\|\s*OPEN-(?<number>[0-9]+)\s*\|", RegexOptions.None);
@@ -588,6 +626,148 @@ public sealed class Fs02QueuedOpenRowsTests
                 + "it; if it has not, the row is 'variant' whatever a README says the fixture carries.");
     }
 
+    [Fact]
+    public void The_reader_behind_OPEN_7s_class_reads_NUM_date_tokens_designator_cells_as_the_bytes_have_them()
+    {
+        // The fact above decides OPEN-7's class from what DesignatorCells reads, and the committed
+        // tree reaches one of its three branches: 'variant' is the answer whether three spellings
+        // sit at both halves and the fourth at one, or every spelling sits at PM only, or the half
+        // is computed wrong for every cell. A reader wrong about the half, or about which code a
+        // cell wears, passes that fact today and decides the class wrongly on the day the AM cell
+        // lands. So its output is held here, cell by cell, to the one workbook the audit names —
+        // the code joined through cellXfs, the serial, the spelling and the half — with the
+        // expectation read from the committed bytes rather than from the audit's prose. The prose
+        // names A24–A30 and is right about them; A2 is §18 row 26's `m/d/yy h:mm AM/PM`, a
+        // designator cell at a PM hour outside that range, which moves no half.
+        const string id = "NUM/date-tokens";
+
+        string[] expected =
+        [
+            "A2 `m/d/yy h:mm AM/PM` on 44927.75 → AM/PM PM",
+            "A24 `h:mm AM/PM` on 44927 → AM/PM AM",
+            "A25 `h:mm AM/PM` on 44927.5 → AM/PM PM",
+            "A26 `hh:mm A/P` on 44927.25 → A/P AM",
+            "A27 `hh:mm A/P` on 44927.75 → A/P PM",
+            "A28 `hh:mm a/p` on 44927.25 → a/p AM",
+            "A29 `hh:mm a/p` on 44927.75 → a/p PM",
+            "A30 `h:mm am/pm` on 44927.75 → am/pm PM",
+        ];
+
+        (int read, List<DesignatorCell> designators) = DesignatorCells(id);
+
+        // Every case in the fixture's own ledger is a numeric cell wearing a custom code, so the
+        // reader has to resolve exactly that many — a sheet part skipped, or a cell whose xf points
+        // at a code the styles part does not declare, shows here before it can hide a designator.
+        read.ShouldBe(
+            ExpectedStrings.Load(id).Cases.Length,
+            $"the reader resolved {read} numeric cells of {id} to a format code where its "
+                + $"{ExpectedStrings.FileName} has one case per cell.");
+
+        string[] found = [.. designators.Select(Describe)];
+
+        found.ShouldBe(
+            expected,
+            $"the designator cells the reader finds in {id} are not the ones its bytes carry. "
+                + "OPEN-7's class is read off this list, and 'variant' is what it reads whether "
+                + "the halves are right or every cell is PM — this is the fact that says they are "
+                + "right.");
+
+        // The serial is parsed out of XML text and the half is decided on its day fraction, so
+        // the reader is run once more under a comma-decimal ambient culture and held to the same
+        // list. A parse that lost its provider would read 44927.75 as something else — or throw —
+        // here and nowhere else, since every other comparison in this class is ordinal.
+        (int hostileRead, List<DesignatorCell> hostileDesignators) =
+            HostileCultures.InCommaDecimalCulture(() => DesignatorCells(id));
+        string[] hostileFound = [.. hostileDesignators.Select(Describe)];
+
+        hostileRead.ShouldBe(
+            read,
+            $"under a comma-decimal ambient culture the reader resolved {hostileRead} cells of {id} "
+                + $"where the reading above resolved {read}.");
+
+        hostileFound.ShouldBe(
+            expected,
+            $"under a comma-decimal ambient culture the reader reads {id} differently from the "
+                + "reading above, so a serial or a half depends on the host.");
+
+        // And the reading a workbook with no designator gets: cells resolved, nothing found — the
+        // 'new workbook' class's own evidence, told apart from a reader that sees nothing, which is
+        // the distinction the vacuity guard above rests on. NUM/fractions is the control because
+        // every code it carries has a slash beside a placeholder, the nearest thing a NUM fixture
+        // has to a false `a/p`.
+        (int controlRead, List<DesignatorCell> control) = DesignatorCells("NUM/fractions");
+
+        controlRead.ShouldBeGreaterThan(0, "the reader resolved no cell of NUM/fractions to a code.");
+
+        control.ShouldBeEmpty(
+            "NUM/fractions carries no designator, but the reader found "
+                + $"{string.Join(", ", control.Select(Describe))}.");
+    }
+
+    [Fact]
+    public void The_probe_index_names_every_record_that_measures_nothing_and_counts_them_right()
+    {
+        // tools/oracle-probe/README.md is the index of what has been measured, and since this front
+        // it also says which records measured nothing — by count and by link. That is a statement a
+        // sibling front falsifies without touching this branch: RE-369's refusal of §18's battery
+        // pass landed on main while RE-128 was under test, and it landed without indexing itself.
+        // So the count and the links are held to the directory, not to the two records that were
+        // true when the sentence was written.
+        string[] refusals = [.. Directory.EnumerateFiles(RepoPaths.File(Records), "*.md")
+            .Where(static path => File.ReadLines(path).First().Contains(RefusalTitle, StringComparison.Ordinal))
+            .Select(static path => Path.GetFileName(path))
+            .Order(StringComparer.Ordinal)];
+
+        // Read before it is used: this record's own heading spells the marker, so a reader that
+        // finds no refusal record is a broken reader rather than a directory with none.
+        refusals.ShouldContain(
+            Path.GetFileName(Record),
+            $"{Record}'s heading no longer carries '{RefusalTitle}', so the refusal records cannot be "
+                + "told from the measurements by their headings any more.");
+
+        string index = RepoPaths.Text(ProbeIndex);
+
+        foreach (string refusal in refusals)
+        {
+            index.ShouldContain(
+                $"{Records}/{refusal}",
+                Case.Sensitive,
+                $"{ProbeIndex} is the index of what has been measured, and {Records}/{refusal} "
+                    + "measured nothing without being listed there — a reader of the index cannot "
+                    + "learn that the rows it refused are refused rather than unmeasured. Link it "
+                    + "beside the other refusals and restate their count.");
+        }
+
+        Match stated = IndexedRefusalCount.Match(WhitespaceRun.Replace(index, " "));
+
+        stated.Success.ShouldBeTrue(
+            $"{ProbeIndex} no longer says how many of its records measure nothing in the form this "
+                + $"test reads it back — pattern: {IndexedRefusalCount}");
+
+        Cardinal(stated.Groups["word"].Value).ShouldBe(
+            refusals.Length,
+            $"{ProbeIndex} says '{stated.Groups["word"].Value}' records here measure nothing where "
+                + $"{Records} holds {refusals.Length}: {string.Join(", ", refusals)}.");
+
+        // This record was written while RE-369's record was on a branch, says so, and tells whoever
+        // lands second to reconcile the two. Once the sibling is in the directory the record may not
+        // keep calling it unmerged.
+        if (refusals.Contains(Sibling, StringComparer.Ordinal))
+        {
+            string record = RepoPaths.Text(Record);
+
+            foreach (string spelling in UnmergedSpellings)
+            {
+                record.ShouldNotContain(
+                    spelling,
+                    Case.Sensitive,
+                    $"{Record} still says '{spelling}' of RE-369's {Sibling}, which is now in "
+                        + $"{Records} beside it. Reconcile the two records' §1s as this record's own "
+                        + "introduction asks, and restate §2's table row for RE-369 as merged.");
+            }
+        }
+    }
+
     // ---- helpers ----
 
     /// <summary>The whole Open-decisions line for one row number.</summary>
@@ -727,6 +907,10 @@ public sealed class Fs02QueuedOpenRowsTests
     /// <summary>An attribute's value, or empty when the element does not carry it.</summary>
     private static string AttributeValue(XElement element, string name) =>
         element.Attribute(name)?.Value ?? string.Empty;
+
+    /// <summary>One designator cell, as the reader's own pin and its messages spell it.</summary>
+    private static string Describe(DesignatorCell cell) =>
+        $"{cell.Cell} `{cell.Code}` on {cell.Serial} → {cell.Spelling} {cell.Half}";
 
     /// <summary>The head of a line, for a message that must not carry a whole FS-02 row.</summary>
     private static string Truncate(string line) =>
