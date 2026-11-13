@@ -6,16 +6,18 @@ namespace Rendlio.Ooxml.Tests;
 /// <summary>
 /// Holds RFC-0004 and FS-13 §1.7 to <c>spec/features.yaml</c>. The RFC states FS-13 §1.7's M1
 /// coverage rule is unsatisfiable (FS-13 <c>OPEN-18</c>) and asks a steward to rule on it; the
-/// argument rests on two hand-transcribed lists — Appendix A's 41 feature IDs, and the 10 of those
-/// that have no fixture either — copied into two documents and joined to the registry by nothing.
+/// argument rests on two hand-transcribed lists — Appendix A's 41 feature IDs, and the subset of
+/// those that have no fixture either — copied into two documents and joined to the registry by
+/// nothing.
 /// </summary>
 /// <remarks>
-/// <para>The no-fixture count is the number the ruling actually turns on, because it prices the
+/// <para>That unfixtured count is the number the ruling actually turns on, because it prices the
 /// RFC's recommended shape (point the 41 at §1.1's fixture tier), and it has already been wrong
-/// once: <c>OPEN-18</c> was filed claiming "39 of the 41 already have one", and §2.4 corrects that
-/// to the value measured on the day — which is why no number is written down here.
-/// A transcription that was wrong when filed and is re-derived from a registry that moves every
-/// time a fixture lands is exactly the thing that should not be guarded by proof-reading.</para>
+/// once: <c>OPEN-18</c> was filed claiming "39 of the 41 already have one", and §2.4 corrects it to
+/// what the registry holds. A transcription that was wrong when filed and is re-derived from a
+/// registry that moves every time a fixture lands is exactly the thing that should not be guarded
+/// by proof-reading. This comment states no live count of its own for that reason: the three it
+/// used to carry went stale the moment RE-674's fixture landed, which is the drift below.</para>
 /// <para><strong>This suite does not freeze the number — it makes drift loud.</strong> Every count
 /// is derived from <c>spec/features.yaml</c> at run time, so landing a fixture for one of the 41
 /// reds these tests and names the id; the fix is to update both documents' lists, not the test.
@@ -23,7 +25,7 @@ namespace Rendlio.Ooxml.Tests;
 /// measurement "rather than the number printed here", which is only safe advice if a stale printed
 /// number cannot survive in the tree. RE-676 is the precedent — it landed
 /// <c>spec/fixtures/PDF/clip-nesting</c> and moved the count from 12 to 11 while the document was
-/// in review, and nothing but a reviewer noticed.</para>
+/// in review, and nothing but proof-reading noticed.</para>
 /// <para>It lives in this project for the reason <see cref="Fs13OracleRigContractTests"/> records
 /// for the same choice: <see cref="RepoPaths"/> and the FS-parsing precedent are already here, and
 /// <c>tests/Rendlio.Harness</c> — the topical home — runs only on a corpus checkout, so a pin
@@ -78,6 +80,15 @@ public sealed partial class Rfc0004M1CoverageRuleTests
 
     /// <summary>The harness verb FS-13 §1.7 names as the enforcement of its own rule.</summary>
     private const string CoverageVerb = "coverage";
+
+    /// <summary>
+    /// The English cardinal §2.4 and §5 write the move count as, indexed by the number of moves
+    /// §2.4's ladder records. The count only rises — a fixture that has landed for one of the 41
+    /// does not un-land — so the table starts where the two sentences are already written and
+    /// grows upward; a value below three needs them reworded, not a longer table.
+    /// </summary>
+    private static readonly string[] MoveWords =
+        ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
 
     [Fact]
     public void Every_id_Appendix_A_lists_is_an_M1_entry_in_the_feature_registry()
@@ -180,6 +191,105 @@ public sealed partial class Rfc0004M1CoverageRuleTests
             held,
             $"{Fs13} OPEN-18 says {stated.Groups["n"].Value} of the 41 have a fixture; "
             + $"{FeaturesYaml} and {Rfc0004} Appendix A agree on {held}.");
+    }
+
+    /// <summary>
+    /// Every prose copy of the two counts, held to the registry. The tests above read three
+    /// surfaces — Appendix A's table, FS-13 §1.7's ID list and <c>OPEN-18</c>'s sentence — and when
+    /// RE-674's fixture moved the count all three were corrected while eight prose copies of the
+    /// same two numbers kept the previous value, leaving §2.4 titled "33 of the 41 have a fixture"
+    /// above a body reading "9 have none". 33 + 9 is 42, and there are 41.
+    /// </summary>
+    /// <remarks>
+    /// Why every match rather than the first: a <c>ShouldContain</c> for the correct sentence
+    /// passes while a stale second copy of it survives three sections away, which is how these
+    /// sites drifted under a suite that was already green. Each pattern is therefore required to
+    /// match — a reworded sentence fails here instead of silently leaving its count unguarded —
+    /// and every match it finds has to agree.
+    /// </remarks>
+    [Fact]
+    public void Every_prose_copy_of_the_two_counts_states_what_the_registry_states()
+    {
+        List<AppendixRow> rows = AppendixRows();
+        int unfixtured = rows.Sum(static row => row.MarkedNoFixture.Count);
+        int held = rows.Sum(static row => row.Ids.Count) - unfixtured;
+
+        string rfc = Doc(Rfc0004);
+        string fs13 = Doc(Fs13);
+        string none = unfixtured.ToString(CultureInfo.InvariantCulture);
+        string some = held.ToString(CultureInfo.InvariantCulture);
+
+        // The unfixtured count. NoFixtureOfThe41() is run over both documents on purpose: §1.7 and
+        // §2.4 write the same sentence, and only §1.7's ID list was ever joined to the registry.
+        EveryCopyReads(NoFixtureOfThe41(), rfc, none, $"{Rfc0004} '<n> of the 41 have no fixture'");
+        EveryCopyReads(NoFixtureOfThe41(), fs13, none, $"{Fs13} §1.7 '<n> of the 41 have no fixture'");
+        EveryCopyReads(LadderNow(), rfc, none, $"{Rfc0004} §2.4's ladder, 'and <n> now'");
+        EveryCopyReads(EmptyDestination(), rfc, none, $"{Rfc0004} §3.2, 'for <n> ids the destination'");
+        EveryCopyReads(StayVisible(), rfc, none, $"{Rfc0004} §3.4 rider 2, '§2.4's <n> stay visible'");
+        EveryCopyReads(AskThree(), rfc, none, $"{Rfc0004} §5 ask 3, 'The <n> IDs of §2.4'");
+        EveryCopyReads(DeferringFixtures(), rfc, none, $"{Rfc0004} §3.2's cost, 'deferring <n> fixtures'");
+
+        // The held count: the other side of the same 41, and the number OPEN-18 was filed stating
+        // wrongly. OPEN_18_states_how_many_of_the_41_the_fixture_tier_already_holds reads FS-13's
+        // copy; these two are the RFC's.
+        EveryCopyReads(HaveAFixture(), rfc, some, $"{Rfc0004} §2.4's heading, '<n> of the 41 have a fixture'");
+        EveryCopyReads(CorrectedNotThirtyNine(), rfc, some, $"{Rfc0004} §6, 'the corrected <n>-not-39'");
+    }
+
+    /// <summary>
+    /// §2.4's ladder of the count's past values, and the two sentences that summarise how many
+    /// times it has moved. The summaries are a second copy of a number the ladder already states,
+    /// and on RE-674's move the ladder was corrected in one place and neither summary was.
+    /// </summary>
+    [Fact]
+    public void The_ladder_of_past_counts_ends_at_the_current_one_and_the_prose_agrees_on_the_moves()
+    {
+        List<AppendixRow> rows = AppendixRows();
+        int unfixtured = rows.Sum(static row => row.MarkedNoFixture.Count);
+        string rfc = Doc(Rfc0004);
+
+        Match ladder = CountLadder().Match(rfc);
+        ladder.Success.ShouldBeTrue(
+            $"{Rfc0004} §2.4 no longer opens the count's history with 'It read '.");
+
+        // The ladder names the changes that moved the count by tracker key, and those digits are
+        // not values of it. Strip them before reading the values off.
+        int[] values =
+        [
+            .. StandaloneNumber()
+                .Matches(TrackerKey().Replace(ladder.Groups["ladder"].Value, string.Empty))
+                .Select(static m => int.Parse(m.Value, CultureInfo.InvariantCulture)),
+        ];
+
+        values.Length.ShouldBeGreaterThan(
+            1,
+            $"{Rfc0004} §2.4's ladder states fewer than two values, so it records no move at "
+            + $"all: '{ladder.Groups["ladder"].Value}'");
+
+        values[^1].ShouldBe(
+            unfixtured,
+            $"{Rfc0004} §2.4's ladder ends at {values[^1]} and {FeaturesYaml} says {unfixtured}. "
+            + "The last value is the count today — append the move that changed it rather than "
+            + "editing the value in place, which is what the ladder is for.");
+
+        for (int step = 1; step < values.Length; step++)
+        {
+            values[step].ShouldBeLessThan(
+                values[step - 1],
+                $"{Rfc0004} §2.4's ladder does not fall at every step: "
+                + $"[{string.Join(", ", values)}]. Oldest value first, and every step is at least "
+                + "one ID leaving the list.");
+        }
+
+        int moves = values.Length - 1;
+        moves.ShouldBeLessThan(
+            MoveWords.Length,
+            $"{Rfc0004} §2.4's ladder records {moves} moves and {nameof(MoveWords)} spells out "
+            + $"{MoveWords.Length - 1}. Extend the table.");
+
+        EveryCopyReads(MovedSoFar(), rfc, MoveWords[moves], $"{Rfc0004} §2.4, 'it has now moved <n> times'");
+        EveryCopyReads(MovesUnchanged(), rfc, MoveWords[moves], $"{Rfc0004} §2.4, 'changed on any of the <n>'");
+        EveryCopyReads(MovedAlready(), rfc, MoveWords[moves], $"{Rfc0004} §5, 'it has already moved <n> times'");
     }
 
     /// <summary>
@@ -499,6 +609,33 @@ public sealed partial class Rfc0004M1CoverageRuleTests
         return found;
     }
 
+    /// <summary>
+    /// Asserts that <paramref name="pattern"/> matches <paramref name="text"/> at least once and
+    /// that every match's <c>n</c> group reads <paramref name="expected"/>. Matching nothing is a
+    /// failure and not a pass: the sentence the pattern anchors on has been reworded, and the
+    /// number it carried is loose in the tree again.
+    /// </summary>
+    private static void EveryCopyReads(Regex pattern, string text, string expected, string where)
+    {
+        MatchCollection matches = pattern.Matches(text);
+
+        matches.Count.ShouldBeGreaterThan(
+            0,
+            $"{where} is no longer written the way this suite reads it, so the count it carries "
+            + $"is no longer held to {FeaturesYaml}. Re-anchor the pattern on the new wording, in "
+            + "the change that rewords the sentence.");
+
+        foreach (Match match in matches)
+        {
+            match.Groups["n"].Value.ShouldBe(
+                expected,
+                $"{where} reads '{match.Groups["n"].Value}' where {FeaturesYaml} and {Rfc0004} "
+                + $"Appendix A give '{expected}'. This number moves whenever a fixture lands for "
+                + "one of the 41, and it is written out in both documents in more places than the "
+                + "one this failure names — fix all of them.");
+        }
+    }
+
     private static string Doc(string relative) =>
         File.ReadAllText(Path.Combine(RepoPaths.Root, relative.Replace('/', Path.DirectorySeparatorChar)));
 
@@ -569,4 +706,60 @@ public sealed partial class Rfc0004M1CoverageRuleTests
     /// <summary>One REG002 row as §2.4 quotes it from <c>gen-features validate --gate G1</c>.</summary>
     [GeneratedRegex(@"^REG002: '(?<id>F-[A-Za-z0-9-]+)'", RegexOptions.ExplicitCapture | RegexOptions.Multiline)]
     private static partial Regex Reg002Row();
+
+    // The prose copies of the two counts. One pattern per sentence, anchored on enough of the
+    // wording that it cannot drift onto a different number, and every one of them required to
+    // match by EveryCopyReads.
+
+    [GeneratedRegex(@"(?<n>\d+) of the 41 have no fixture", RegexOptions.ExplicitCapture)]
+    private static partial Regex NoFixtureOfThe41();
+
+    [GeneratedRegex(@"and (?<n>\d+) now", RegexOptions.ExplicitCapture)]
+    private static partial Regex LadderNow();
+
+    /// <summary>§3.2's "Against" bullet, which wraps between the number and its noun.</summary>
+    [GeneratedRegex(@"for (?<n>\d+)\s+ids the destination", RegexOptions.ExplicitCapture)]
+    private static partial Regex EmptyDestination();
+
+    [GeneratedRegex(@"§2\.4's (?<n>\d+) stay visible", RegexOptions.ExplicitCapture)]
+    private static partial Regex StayVisible();
+
+    [GeneratedRegex(@"The (?<n>\d+) IDs of §2\.4", RegexOptions.ExplicitCapture)]
+    private static partial Regex AskThree();
+
+    [GeneratedRegex(@"deferring (?<n>\d+) fixtures", RegexOptions.ExplicitCapture)]
+    private static partial Regex DeferringFixtures();
+
+    /// <summary>§2.4's own heading, where the number is bold.</summary>
+    [GeneratedRegex(@"(?<n>\d+)(?:\*\*)? of the 41 have a fixture", RegexOptions.ExplicitCapture)]
+    private static partial Regex HaveAFixture();
+
+    [GeneratedRegex(@"the corrected (?<n>\d+)-not-39", RegexOptions.ExplicitCapture)]
+    private static partial Regex CorrectedNotThirtyNine();
+
+    /// <summary>
+    /// §2.4's history of the count, from "It read " to the end of that sentence. The values are
+    /// read off it rather than transcribed, so the move count cannot disagree with the ladder.
+    /// </summary>
+    [GeneratedRegex(@"It read (?<ladder>[^.]+)\.", RegexOptions.ExplicitCapture)]
+    private static partial Regex CountLadder();
+
+    [GeneratedRegex(@"RE-\d+", RegexOptions.ExplicitCapture)]
+    private static partial Regex TrackerKey();
+
+    /// <summary>
+    /// A number that is a number, and not the digits inside a commit SHA. The ladder cites
+    /// <c>83c880a2d</c>, whose leading "83" a bare <c>\d+</c> would read as a value of the count.
+    /// </summary>
+    [GeneratedRegex(@"(?<![\w-])\d+(?![\w-])", RegexOptions.ExplicitCapture)]
+    private static partial Regex StandaloneNumber();
+
+    [GeneratedRegex(@"it has now moved (?<n>\w+) times", RegexOptions.ExplicitCapture)]
+    private static partial Regex MovedSoFar();
+
+    [GeneratedRegex(@"changed on any of the (?<n>\w+)", RegexOptions.ExplicitCapture)]
+    private static partial Regex MovesUnchanged();
+
+    [GeneratedRegex(@"it has already moved (?<n>\w+) times", RegexOptions.ExplicitCapture)]
+    private static partial Regex MovedAlready();
 }

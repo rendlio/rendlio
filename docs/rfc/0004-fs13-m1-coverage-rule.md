@@ -151,8 +151,13 @@ so §2.1's coverage figures are unaffected by any of them. The consequence for �
 the steward should be given a re-measurement taken on the day of the ruling — the command above — rather
 than the number printed here.
 
-The moves were not caught the same way: the first by a reviewer reading the document, the later ones
-by `Rfc0004M1CoverageRuleTests` reddening once a fixture landed for one of the 41.
+The moves were not caught the same way. The first was caught by proof-reading; the later ones by
+`Rfc0004M1CoverageRuleTests` reddening once a fixture landed for one of the 41 — but only in the
+three surfaces that suite read: Appendix A's table, FS-13 §1.7's list and `OPEN-18`'s sentence. When
+the fourth move corrected those three, every prose copy of the count in this section, §3.2, §3.4, §5
+and §6 kept the third move's number, and proof-reading caught that too. Those prose copies are read
+by the suite from this change on, so a fifth move reds it rather than splitting the document against
+itself.
 
 Note the shape of the 7: **5 of them are from the 14-strong output-side class** — the class that is
 least able to be corpus-covered is also the class least held by a fixture. The tier that Option A2
