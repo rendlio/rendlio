@@ -12,6 +12,9 @@
 #      for public-domain dedications, ADR-016), and the two documented FS-00 §5 exceptions hold
 #      (FS-12 §15.6).
 #   7. CycloneDX SBOM, uploaded as an artifact on every build (FS-12 §15.3).
+#   8. PDF determinism evidence (FS-07 §8): the double-run byte comparison and the committed
+#      cross-platform digests run inside the test suite; this workflow's job is to archive the
+#      emitted documents as the `pdf-determinism` artifact so a nightly run can be pointed at.
 #
 # This workflow needs NO secrets and NO cloud access. Keep it that way: anything that
 # needs Azure belongs in corpus-nightly.yml, anything that needs signing in release.yml.
@@ -324,6 +327,31 @@ jobs:
           path: artifacts/sbom
           if-no-files-found: error
           retention-days: 30
+
+      # FS-07 §8's evidence pack — the "Determinism proof" row, and a standing Friday scoreboard
+      # row, so it has to be POINTABLE and not merely green. The gate itself is inside the test
+      # suite above (tests/Rendlio.Render.Pdf.Tests/Fs07DoubleRunGateTests.cs): every fixture
+      # DISCOVERED under spec/fixtures/PDF/ is emitted twice and byte-compared, and each emission
+      # is checked against the digest committed in the fixture's own expected.pdf.sha256 — one
+      # constant that THIS Linux job and the Windows gate assert against identically, which is what
+      # a cross-OS compare has to be. §8's acceptance also names the corpus sample; the corpus is
+      # not in this repository (see corpus-nightly.yml's header) and the sample is FS-13's to
+      # define, so the compare runs over this front's own fixtures and the suite asserts that the
+      # corpus half is NOT claimed.
+      #
+      # What this step adds is the artefact: the emitted PDFs and their digests, per target
+      # framework, written by the suite into a git-ignored directory. It runs on always() because a
+      # determinism failure is exactly when the bytes are worth having. if-no-files-found is a
+      # warning rather than an error precisely because of that: on a run that failed BEFORE the
+      # tests, there is nothing to collect and the test failure is already the verdict.
+      - name: Upload PDF determinism evidence (FS-07 §8)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pdf-determinism
+          path: artifacts/pdf-determinism
+          if-no-files-found: warn
+          retention-days: 90
 
       # A filtered re-run of one assembly, so it gets its own directory: dropped into
       # artifacts/test-results it would be a second result for Rendlio.Cli.Tests, and the gate

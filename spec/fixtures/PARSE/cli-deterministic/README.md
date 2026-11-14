@@ -37,12 +37,16 @@ precedent is FS-09 OPEN-4's, whose own `REPORT/` rows became `PARSE/report-*`.
 All three want a `DocumentIr` and a PDF, and this build's `convert` path produces neither: a workbook
 it accepts is refused with FS-10 §2's "not available in this build" before any document exists, which
 is the fact the rows rest on and is measured on the binary (`ConvertPathProbe.ConvertWritesNoDocument`)
-rather than read off the source tree. As of the revision that wrote this, `Rendlio.Layout.LayoutEngine`
-(FS-03 §6, RE-616) can produce a `DocumentIr` — FS-03 §12's layer 1 and the body clip per page — and
-nothing under `src/Rendlio.Cli` or `src/Rendlio.Engine` composes it, while `src/Rendlio.Render.Pdf`
-publishes FS-07 §1's `IPdfEmitter` and the `IrPlayback` driver that walks a `DocumentIr` into it with no
-implementation of the seam. Asserting byte-identity today would mean stubbing an emitter, and the
-bytes compared would then be a property of the stub rather than of FS-07 §8.
+rather than read off the source tree. As of the revision that wrote this, both stages exist and
+neither is composed: `Rendlio.Layout.LayoutEngine` (FS-03 §6, RE-616) can produce a `DocumentIr` —
+FS-03 §12's layer 1 and the body clip per page — and `src/Rendlio.Render.Pdf/PdfSharpEmitter.cs`
+(FS-07 §8, RE-689) implements FS-07 §1's `IPdfEmitter` behind the `IrPlayback` driver that walks a
+`DocumentIr` into it, while nothing under `src/Rendlio.Cli` or `src/Rendlio.Engine` composes either.
+Asserting byte-identity today would mean stubbing that composition, and the bytes compared would
+then be a property of the stub rather than of FS-07 §8. **Row 4's
+`SHA-256(input ‖ canonicalizedOptionsJson)` half is still nobody's here**: FS-07 §8.2 hands the
+emitter the finished 16 bytes and puts the digest on its caller, so that half arrives with the
+convert path and not with the emitter.
 
 Row 5 splits because only half of it depends on that. *Writing* canonical IR to a path is
 `OutputProtocol.WriteIrFile` and is asserted directly, against a hand-built `DocumentIr` — the

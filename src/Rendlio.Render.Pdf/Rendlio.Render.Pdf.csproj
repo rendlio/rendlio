@@ -78,6 +78,21 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- ADR-001: the M1 PDF emitter is PdfSharp 6.2 behind IPdfEmitter, and this is the one
+         project in the repository that may name it. The pin is Directory.Packages.props and the
+         policy row is spec/dependency-policy.json; both, and the six Microsoft.Extensions.* rows
+         PdfSharp's nuspec forces into this graph, landed under RE-823 — ADR-001 Addendum A §A.7's
+         closing note is the record, and it says which six project directories the graph reaches
+         and that a seventh is still DEP008.
+
+         ADR-001's containment rule is that no PdfSharp *type* leaves this assembly. It is a
+         review rule the licence gate cannot see, so it is also a test:
+         tests/Rendlio.Render.Pdf.Tests/Fs07PdfSharpContainmentTests.cs walks this assembly's
+         exported surface and fails on any PdfSharp type in a public signature. -->
+    <PackageReference Include="PDFsharp" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- FS-07 §8.4's Flate shows exactly two types and hides the rest on purpose: IFlate and
          PinnedFlate are the seam and are public, while the RFC 1951 machinery behind them
          (DeflateEncoder, HuffmanCode, DeflateBitWriter) is an internal implementation nobody
