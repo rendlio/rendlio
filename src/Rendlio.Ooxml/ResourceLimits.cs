@@ -13,10 +13,11 @@ namespace Rendlio.Ooxml;
 /// <b>Resolved here, spent wherever the FS module that owns the limit spends it.</b> Most rows are
 /// enforced by <see cref="ResourceGovernor"/> inside this assembly; the three <c>MaxCf*</c> rows
 /// are FS-04 §8's and are enforced by <c>Rendlio.Layout</c>'s conditional-formatting front, and
-/// <see cref="MaxPages"/> is FS-12's own row spent by that assembly's FS-03 §6.3 pagination pass —
-/// both take the record this resolution produces rather than reading a variable of their own. That
-/// is the point of putting them here: FS-12 §5's precedence — flag, then environment, then default
-/// — is applied once, in one place, for every limit the engine has.
+/// <see cref="MaxPages"/> and <see cref="MaxGridEntries"/> are FS-12's own rows spent by that
+/// assembly's FS-03 §6.3 pagination pass — all of them take the record this resolution produces
+/// rather than reading a variable of their own. That is the point of putting them here: FS-12 §5's
+/// precedence — flag, then environment, then default — is applied once, in one place, for every
+/// limit the engine has.
 /// </remarks>
 /// <param name="MaxFileSizeBytes">Input file size (W8001).</param>
 /// <param name="MaxZipEntries">ZIP entry count (W8002).</param>
@@ -38,6 +39,10 @@ namespace Rendlio.Ooxml;
 /// <param name="MaxUsedRangeCells">Used-range cells across the workbook (W8108).</param>
 /// <param name="MaxPages">
 /// Pages the workbook paginates to, summed across its sheets and print areas (W8113; FS-03 §6.3).
+/// </param>
+/// <param name="MaxGridEntries">
+/// Rows and columns the layout stage materialises, summed over every print area's grid across the
+/// workbook (W8114; FS-03 §6.3).
 /// </param>
 /// <param name="Timeout">Wall-clock timeout (W8109).</param>
 /// <param name="MaxMemoryBytes">Memory soft cap, or <see langword="null"/> for no cap (W8110).</param>
@@ -64,6 +69,7 @@ public sealed record ResourceLimits(
     int MaxSheets,
     long MaxUsedRangeCells,
     int MaxPages,
+    long MaxGridEntries,
     TimeSpan Timeout,
     long? MaxMemoryBytes,
     int MaxCfRulesPerSheet,
@@ -98,6 +104,7 @@ public sealed record ResourceLimits(
         MaxSheets: 1_000,
         MaxUsedRangeCells: 50_000_000L,
         MaxPages: 10_000,
+        MaxGridEntries: 10_000_000L,
         Timeout: TimeSpan.FromSeconds(300),
         MaxMemoryBytes: null,
         MaxCfRulesPerSheet: 65_536,
@@ -149,6 +156,7 @@ public sealed record ResourceLimits(
             MaxSheets = Int32(lookup, LimitKind.Sheets, limits.MaxSheets),
             MaxUsedRangeCells = Int64(lookup, LimitKind.UsedRangeCells, limits.MaxUsedRangeCells),
             MaxPages = Int32(lookup, LimitKind.Pages, limits.MaxPages),
+            MaxGridEntries = Int64(lookup, LimitKind.GridEntries, limits.MaxGridEntries),
             Timeout = Seconds(lookup, limits.Timeout),
             MaxMemoryBytes = OptionalInt64(lookup, LimitKind.Memory, limits.MaxMemoryBytes),
             MaxCfRulesPerSheet = Int32(lookup, LimitKind.CfRulesPerSheet, limits.MaxCfRulesPerSheet),
@@ -359,6 +367,7 @@ public sealed record ResourceLimits(
         LimitKind.Sheets => MaxSheets,
         LimitKind.UsedRangeCells => MaxUsedRangeCells,
         LimitKind.Pages => MaxPages,
+        LimitKind.GridEntries => MaxGridEntries,
         LimitKind.Timeout => (long)Timeout.TotalSeconds,
         LimitKind.Memory => MaxMemoryBytes ?? 0L,
         LimitKind.CfRulesPerSheet => MaxCfRulesPerSheet,

@@ -16,7 +16,7 @@ namespace Rendlio.Layout;
 /// FS-03 §13 pins the signature — while three of its inputs come from stages FS-00 §3 places before
 /// LAYOUT and are not on the model: the style table (FS-01 §4.1 lists it and <c>WorkbookModel</c>
 /// omits it "until the styles front lands them"), the Normal style's resolved face (FS-06 §1's, which
-/// FS-03 §2.1 "receives"), and the FS-12 §5 registry FS-04 §8's caps and §6.3's page cap travel on.
+/// FS-03 §2.1 "receives"), and the FS-12 §5 registry FS-04 §8's caps and §6.3's two caps travel on.
 /// The remaining three are
 /// provenance the IR carries (FS-08 §3's <c>meta</c>) and §5.7's reference date, which FS-04 wants
 /// resolved rather than defaulted. They arrive here, once, and the engine is built over them.
@@ -26,8 +26,8 @@ namespace Rendlio.Layout;
 /// <param name="NormalFace">The Normal style's font as FS-06 §1 resolved it, for §2.1.</param>
 /// <param name="NormalSizePt">The Normal font record's size, in points.</param>
 /// <param name="Limits">
-/// The FS-12 §5 registry, resolved for the run — FS-04 §8's three caps and <c>RENDLIO_MAX_PAGES</c>
-/// are read from it here.
+/// The FS-12 §5 registry, resolved for the run — FS-04 §8's three caps, <c>RENDLIO_MAX_PAGES</c>
+/// and <c>RENDLIO_MAX_GRID_ENTRIES</c> are read from it here.
 /// </param>
 /// <param name="CfReferenceDate">FS-04 §5.7's <b>R</b>, resolved by <see cref="CfReferenceDate.Resolve"/>.</param>
 /// <param name="EngineVersion">FS-08 §3's <c>meta.engineVersion</c>.</param>
@@ -70,11 +70,14 @@ internal sealed record LayoutInputs(
 /// evaluate, and one that spends none of FS-04 §8's budget.
 /// </para>
 /// <para>
-/// <b>FS-12 §5's page cap is spent here.</b> A <see cref="PageBudget"/> is created once per call —
-/// the cap is a workbook total, and one call is one workbook — and <see cref="SheetPaginator"/>
-/// charges it with every print area's page count before the area's pages are built, so a hostile
-/// print area over the whole addressable sheet (FS-12 §2 T17) is refused with W8113,
-/// <c>resource-limit</c>, exit 4 before the loop below sees a page of it. The
+/// <b>FS-12 §5's two layout-stage caps are spent here.</b> A <see cref="PageBudget"/> and a
+/// <see cref="GridBudget"/> are created once per call — each cap is a workbook total, and one call is
+/// one workbook — and <see cref="SheetPaginator"/> charges the grid budget with every print area's
+/// rows and columns before a sheet's first grid is built, then the page budget with every area's page
+/// count before the area's pages are built. So a hostile print area over the whole addressable sheet
+/// (FS-12 §2 T17) is refused with W8113 before the loop below sees a page of it, and a union of
+/// full-height areas that hides every row to stay under the page cap (T18) is refused with W8114
+/// before a grid of it exists — both <c>resource-limit</c>, exit 4. The
 /// <see cref="ResourceLimitException"/> unwinds to FS-12 §10's handler like every other; nothing is
 /// written to the report here, because the fault carries its own entry.
 /// </para>
@@ -119,10 +122,11 @@ internal sealed class LayoutEngine : ILayoutEngine
         List<IrPage> pages = [];
         List<SheetPageMap> maps = [];
 
-        // FS-12 §5's page cap is a workbook total — §6.4 concatenates every sheet's areas into one
-        // document — so the budget is one per call, not one per sheet and not one per engine: an
+        // FS-12 §5's two layout caps are workbook totals — §6.4 concatenates every sheet's areas into
+        // one document — so each budget is one per call, not one per sheet and not one per engine: an
         // engine is built once per conversion, and this call is the conversion.
-        var budget = PageBudget.For(_inputs.Limits);
+        var pageBudget = PageBudget.For(_inputs.Limits);
+        var gridBudget = GridBudget.For(_inputs.Limits);
 
         foreach (Sheet sheet in model.Sheets)
         {
@@ -141,7 +145,8 @@ internal sealed class LayoutEngine : ILayoutEngine
                 _inputs.NormalFace,
                 _inputs.NormalSizePt,
                 report,
-                budget);
+                pageBudget,
+                gridBudget);
 
             foreach (PagePlacement page in paginated.Pages)
             {

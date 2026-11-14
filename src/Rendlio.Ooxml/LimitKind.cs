@@ -10,9 +10,9 @@ namespace Rendlio.Ooxml;
 /// A member is not a claim that <em>this</em> assembly enforces the limit. FS-12 §5 is "the single
 /// source of truth for every quantitative limit in Rendlio", and it already carries rows another
 /// module defines and enforces; the three <c>Cf*</c> rows are the first of those to ship, and
-/// <see cref="Pages"/> is FS-12's own row spent by FS-03 §6.3's pagination. What a member
-/// <em>does</em> guarantee is that the limit has exactly one default, one override name and one
-/// warning code, wherever it is spent.
+/// <see cref="Pages"/> and <see cref="GridEntries"/> are FS-12's own rows spent by FS-03 §6.3's
+/// pagination. What a member <em>does</em> guarantee is that the limit has exactly one default, one
+/// override name and one warning code, wherever it is spent.
 /// </remarks>
 public enum LimitKind
 {
@@ -63,6 +63,13 @@ public enum LimitKind
     /// by <c>Rendlio.Layout</c> in FS-03 §6.3's pagination pass.
     /// </summary>
     Pages,
+
+    /// <summary>
+    /// Rows and columns the layout stage materialises across every print area's grid,
+    /// <c>RENDLIO_MAX_GRID_ENTRIES</c> (W8114). FS-12's own row, enforced by <c>Rendlio.Layout</c>
+    /// before FS-03 §6.3 builds a sheet's first grid.
+    /// </summary>
+    GridEntries,
 
     /// <summary>Wall-clock timeout, <c>RENDLIO_TIMEOUT</c> (W8109).</summary>
     Timeout,

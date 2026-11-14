@@ -108,6 +108,16 @@ internal sealed record SheetPages(
 /// <c>F-LAY-pagination</c> occurrence as well: a refused area is one §6 never paginated, and the
 /// report must not say otherwise.
 /// </para>
+/// <para>
+/// <b>That linear cost is capped too</b>, by FS-12 §5's <c>RENDLIO_MAX_GRID_ENTRIES</c> row (W8114,
+/// exit 4): <see cref="GridBudget"/> is charged with the rows and columns of every area's grid range
+/// — known the moment §4 has decided the rectangles and §6.1 the titles — before the sheet's first
+/// grid is built, and with the whole sheet's sum at once, because <see cref="SheetPages"/> holds
+/// every area's grid of the sheet together. So a <c>_xlnm.Print_Area</c> union of full-height areas
+/// that stays under the page cap by hiding every row (FS-12 §2 T18: one page per member, a million
+/// <see cref="RowMetric"/>s per member) allocates nothing at all — not the first member's grid, and
+/// not the report's million hidden-row entries behind it.
+/// </para>
 /// </remarks>
 internal static class SheetPaginator
 {
@@ -129,16 +139,22 @@ internal static class SheetPaginator
     /// <param name="normalFace">The Normal style's resolved font, for §2.1 (see <see cref="SheetGridBuilder.Build"/>).</param>
     /// <param name="normalSizePt">The Normal font record's size, in points.</param>
     /// <param name="report">The accumulator, written to at each decision.</param>
-    /// <param name="budget">
+    /// <param name="pageBudget">
     /// FS-12 §5's page budget for the run (<c>RENDLIO_MAX_PAGES</c>), charged with each area's page
     /// count before that area's pages are built. One instance per workbook, because the cap is a
     /// workbook total — <see cref="LayoutEngine"/> creates it once per <see cref="ILayoutEngine.Layout"/>.
     /// </param>
+    /// <param name="gridBudget">
+    /// FS-12 §5's grid budget for the run (<c>RENDLIO_MAX_GRID_ENTRIES</c>), charged with the rows and
+    /// columns of every area's grid before the sheet's first grid is built. One instance per workbook,
+    /// on the same terms.
+    /// </param>
     /// <returns>The sheet's pages, or a result with no areas for a sheet that prints nothing.</returns>
     /// <exception cref="ArgumentNullException">Any reference argument is <see langword="null"/>.</exception>
     /// <exception cref="ResourceLimitException">
-    /// The workbook's page count passes FS-12 §5's cap: W8113, <c>resource-limit</c>, exit 4. Thrown
-    /// before any page of the breaching area exists.
+    /// The print areas' grids pass FS-12 §5's grid cap — W8114, thrown before any grid of this sheet
+    /// exists — or the workbook's page count passes its page cap — W8113, thrown before any page of the
+    /// breaching area exists. Both <c>resource-limit</c>, exit 4.
     /// </exception>
     internal static SheetPages Paginate(
         Sheet sheet,
@@ -148,7 +164,8 @@ internal static class SheetPaginator
         ResolvedFont normalFace,
         double normalSizePt,
         ReportBuilder report,
-        PageBudget budget)
+        PageBudget pageBudget,
+        GridBudget gridBudget)
     {
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(definedNames);
@@ -156,7 +173,8 @@ internal static class SheetPaginator
         ArgumentNullException.ThrowIfNull(facets);
         ArgumentNullException.ThrowIfNull(normalFace);
         ArgumentNullException.ThrowIfNull(report);
-        ArgumentNullException.ThrowIfNull(budget);
+        ArgumentNullException.ThrowIfNull(pageBudget);
+        ArgumentNullException.ThrowIfNull(gridBudget);
 
         // §4.3 at M1: a chartsheet (or a dialog or macro sheet, out of contract) contributes zero
         // pages and no entry of this module's — PrintRegions says whose the flag is. Its page setup
@@ -176,6 +194,21 @@ internal static class SheetPaginator
         // §6.1 is resolved only for a sheet that prints: ignoring titles is a pagination decision,
         // and a sheet with no pages has made none.
         var titles = PrintTitles.Resolve(sheet, definedNames, report);
+
+        // FS-12 §5's grid cap, charged for the whole sheet before its first grid is built. Every
+        // area's grid range is known here — §4 decided the rectangles, §6.1 the titles — and the sum
+        // is the quantity that matters, because SheetPages holds every area's grid of this sheet at
+        // once. A union of full-height areas under zeroHeight (FS-12 §2 T18) is one page per member
+        // and a million row records per member: the page cap below sees the former, this sees the
+        // latter, before the first of those records exists. Summed in long — 2 500 such members are
+        // 2.6 × 10⁹ entries, past what an int holds.
+        long gridEntries = 0;
+        foreach (CellRange area in regions.Areas)
+        {
+            gridEntries += GridBudget.Entries(GridRange(area, titles));
+        }
+
+        gridBudget.Commit(gridEntries);
 
         // §5.3 step 3: manual breaks are ignored in fit mode. FitToWidth is non-null exactly in fit
         // mode (ResolvedPageSetup's invariant), so this is the flag and nothing is re-read from the
@@ -244,7 +277,7 @@ internal static class SheetPaginator
             // point either — a `rendered` F-LAY-pagination occurrence for pages that never existed
             // would be the report claiming work the run did not do.
             long pageCount = PageBudget.Pages(strips.Count, bands.Count);
-            budget.Commit(pageCount);
+            pageBudget.Commit(pageCount);
 
             report.Add(Features.F_LAY_Pagination, FeatureStatus.Rendered, ReportLocation.ForCell(sheet.Name, Describe(area)));
             areas.Add(new AreaPages(

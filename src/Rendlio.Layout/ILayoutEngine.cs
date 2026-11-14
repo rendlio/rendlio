@@ -49,10 +49,12 @@ public interface ILayoutEngine
     /// <returns>The IR and the page maps.</returns>
     /// <exception cref="ArgumentNullException">Any argument is <see langword="null"/>.</exception>
     /// <exception cref="Rendlio.Ooxml.ResourceLimitException">
-    /// The workbook paginates to more pages than FS-12 §5's <c>RENDLIO_MAX_PAGES</c> row allows
-    /// (W8113, <c>resource-limit</c>, exit 4). FS-03 §6.3 charges each print area's page count the
-    /// moment its axes are cut, so the throw precedes the first page of the breaching area and the
-    /// run ends under FS-12 §10's no-partial-output protocol instead of returning a clamped document.
+    /// The workbook passes one of FS-12 §5's two layout-stage caps, both <c>resource-limit</c>, exit 4:
+    /// its print areas' grids total more rows and columns than <c>RENDLIO_MAX_GRID_ENTRIES</c> allows
+    /// (W8114), charged per sheet before the first of its grids is built; or it paginates to more
+    /// pages than <c>RENDLIO_MAX_PAGES</c> allows (W8113), charged per print area the moment its axes
+    /// are cut. Either throw precedes the allocation it refuses, and the run ends under FS-12 §10's
+    /// no-partial-output protocol instead of returning a clamped document.
     /// </exception>
     public LayoutResult Layout(WorkbookModel model, RenderOptions options, ReportBuilder report);
 }

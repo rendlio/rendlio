@@ -34,6 +34,13 @@ internal static class LayoutReport
     /// <returns>The budget.</returns>
     internal static PageBudget Budget() => PageBudget.For(ResourceLimits.Defaults);
 
+    /// <summary>
+    /// A fresh FS-12 §5 grid budget at the published cap — one workbook's worth, for a test that
+    /// paginates one sheet on its own.
+    /// </summary>
+    /// <returns>The budget.</returns>
+    internal static GridBudget Grids() => GridBudget.For(ResourceLimits.Defaults);
+
     /// <summary>Seals an accumulator so its entries can be read.</summary>
     /// <param name="report">The accumulator.</param>
     /// <returns>The report.</returns>
