@@ -52,21 +52,41 @@ public class Fs07EmitterContractTests
 
     /// <summary>
     /// Every type this assembly publishes: the seam, the shapes the seam names, the driver that
-    /// plays an IR document into one, the two types FS-07 §8.4 states as the Flate seam, and the two
+    /// plays an IR document into one, the two types FS-07 §8.4 states as the Flate seam, the two
     /// the engine has to call from outside — <see cref="PdfWarnings"/> for the table it composes and
-    /// <see cref="PdfSizeBudget"/> for the FS-07 §12 rule it applies after the write. Everything
-    /// else in here — the operator writer, the number formatter, the RFC 1951 pieces — is machinery
+    /// <see cref="PdfSizeBudget"/> for the FS-07 §12 rule it applies after the write — the M1
+    /// implementation of the seam, and the one date type FS-07 §8.1's pinned instant lives on.
+    /// Everything else in here — the operator writer, the number formatter, the RFC 1951 pieces,
+    /// the §8.3 slot table, the post-save byte reader, the §8.2 UUID derivation — is machinery
     /// behind them and is <see langword="internal"/>, which is what keeps ADR-001's swap a swap
     /// rather than a rewrite of whatever a consumer bound to.
     /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <see cref="PdfSharpEmitter"/> is public because ADR-001's decision line is that the M1
+    /// emitter is reached through <see cref="IPdfEmitter"/> and <c>Rendlio.Engine</c> is the caller
+    /// that constructs one — a concrete implementation nobody outside the assembly can name is an
+    /// interface with no producer. Its <em>name</em> carries the library and its signatures do not:
+    /// <c>Fs07PdfSharpContainmentTests</c> is what holds ADR-001's "no PdfSharp type may leak
+    /// outside <c>src/Rendlio.Render.Pdf</c>" to the exported surface.
+    /// </para>
+    /// <para>
+    /// <see cref="PdfDates"/> is public for one member: FS-07 §8.1's instant, which the caller that
+    /// builds <see cref="PdfDocMeta"/> needs and which §7 row 2 requires DocInfo and XMP to agree
+    /// about. A second spelling of <c>2000-01-01T00:00:00Z</c> in the engine is a second answer to
+    /// one question.
+    /// </para>
+    /// </remarks>
     private static readonly string[] PublishedTypes =
     [
         nameof(IFlate),
         nameof(IPdfEmitter),
         nameof(IrPlayback),
+        nameof(PdfDates),
         nameof(PdfDocMeta),
         nameof(PdfFontPayload),
         nameof(PdfProfile),
+        nameof(PdfSharpEmitter),
         nameof(PdfSizeBudget),
         nameof(PdfWarnings),
         nameof(PinnedFlate),

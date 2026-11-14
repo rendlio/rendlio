@@ -1,0 +1,272 @@
+using System.Text;
+
+namespace Rendlio.Render.Pdf.Tests;
+
+/// <summary>
+/// <see cref="PdfBytes"/> — the little bit of PDF syntax the emitter reads back out of its own
+/// output to reach ADR-001 Addendum A §A.4's fixup.
+/// </summary>
+/// <remarks>
+/// <para>
+/// The happy path is covered from the other end, over real emissions, by
+/// <see cref="Fs07DeterminismTests"/>. What is here is the refusals — the cases where the file does
+/// not describe itself and the honest answer is to stop. They matter because the alternative is
+/// rewriting bytes at a position nothing vouched for: FS-07 §8's whole guarantee rests on the
+/// packet's ids being replaced <em>in place</em>, and a wrong offset would corrupt the file rather
+/// than merely fail to correct it.
+/// </para>
+/// <para>
+/// The inputs below are hand-written miniature PDFs. They are not valid documents in any other
+/// sense and are not meant to be — each one is the smallest thing that exercises one refusal.
+/// </para>
+/// </remarks>
+public class PdfBytesTests
+{
+    /// <summary>A minimal file whose catalog points at a metadata object holding two uuid literals.</summary>
+    private const string TwoIds =
+        "%PDF-1.7\n"
+        + "1 0 obj\n<<\n/Type/Catalog\n/Metadata 2 0 R\n>>\nendobj\n"
+        + "2 0 obj\n<<\n/Type/Metadata\n>>\nstream\n"
+        + "<xmpMM:DocumentID>uuid:11111111-2222-3333-4444-555555555555</xmpMM:DocumentID>\n"
+        + "<xmpMM:InstanceID>uuid:66666666-7777-8888-9999-aaaaaaaaaaaa</xmpMM:InstanceID>\n"
+        + "endstream\nendobj\n";
+
+    [Fact]
+    public void The_metadata_object_is_reached_through_the_trailer_and_the_catalog()
+    {
+        byte[] pdf = Assemble(TwoIds);
+
+        Range span = Assert.IsType<Range>(PdfBytes.MetadataObject(pdf));
+
+        Assert.StartsWith("2 0 obj", Text(pdf, span), StringComparison.Ordinal);
+        Assert.EndsWith("endobj", Text(pdf, span), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Both_literals_are_replaced_and_no_byte_moves()
+    {
+        byte[] pdf = Assemble(TwoIds);
+        int before = pdf.Length;
+        Range span = PdfBytes.MetadataObject(pdf)!.Value;
+
+        int replaced = PdfBytes.ReplaceUuidLiterals(pdf, span, "01234567-89ab-4cde-8f01-234567890abc");
+
+        Assert.Equal(2, replaced);
+        Assert.Equal(before, pdf.Length);
+
+        string text = Encoding.Latin1.GetString(pdf);
+        Assert.Equal(2, CountOf(text, "uuid:01234567-89ab-4cde-8f01-234567890abc"));
+        Assert.DoesNotContain("11111111", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("aaaaaaaaaaaa", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_literal_outside_the_span_is_left_alone()
+    {
+        // §A.4's reason for scoping the sweep, in miniature: FS-07 §9's /Title is caller-controlled
+        // and written as a literal string, and `uuid:...xlsx` is a legal filename on linux-x64. The
+        // /Title below sits in a DIFFERENT object, so a correctly scoped rewrite cannot touch it —
+        // and the length assertion would not have caught it, because the replacement is
+        // length-preserving. That is why §A.4 requires the count as well.
+        byte[] pdf = Assemble(
+            "%PDF-1.7\n"
+            + "1 0 obj\n<<\n/Type/Catalog\n/Metadata 3 0 R\n>>\nendobj\n"
+            + "2 0 obj\n<<\n/Title(uuid:0123abcd-1234-1234-1234-0123456789ab.xlsx)\n>>\nendobj\n"
+            + "3 0 obj\n<<\n/Type/Metadata\n>>\nstream\n"
+            + "<xmpMM:DocumentID>uuid:11111111-2222-3333-4444-555555555555</xmpMM:DocumentID>\n"
+            + "<xmpMM:InstanceID>uuid:66666666-7777-8888-9999-aaaaaaaaaaaa</xmpMM:InstanceID>\n"
+            + "endstream\nendobj\n");
+
+        int replaced = PdfBytes.ReplaceUuidLiterals(
+            pdf,
+            PdfBytes.MetadataObject(pdf)!.Value,
+            "01234567-89ab-4cde-8f01-234567890abc");
+
+        Assert.Equal(2, replaced);
+        Assert.Contains(
+            "/Title(uuid:0123abcd-1234-1234-1234-0123456789ab.xlsx)",
+            Encoding.Latin1.GetString(pdf),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_catalog_without_a_Metadata_entry_yields_no_span()
+    {
+        // Not an error: a PdfSharp that stopped generating a packet would leave FS-07 §7 row 1 to
+        // the XMP child and take this fixup out of the way. EndDoc reports zero replacements, and
+        // Fs07DeterminismTests is where "exactly two" is required.
+        byte[] pdf = Assemble("%PDF-1.7\n1 0 obj\n<<\n/Type/Catalog\n>>\nendobj\n");
+
+        Assert.Null(PdfBytes.MetadataObject(pdf));
+    }
+
+    [Fact]
+    public void A_uuid_of_the_wrong_length_is_refused_before_anything_is_written()
+    {
+        byte[] pdf = Assemble(TwoIds);
+        Range span = PdfBytes.MetadataObject(pdf)!.Value;
+        byte[] untouched = [.. pdf];
+
+        Assert.Throws<ArgumentException>(() => PdfBytes.ReplaceUuidLiterals(pdf, span, "too-short"));
+        Assert.Equal(untouched, pdf);
+    }
+
+    [Fact]
+    public void A_truncated_literal_at_the_end_of_the_span_is_not_rewritten()
+    {
+        // A `uuid:` so close to the end of the object that no UUID can follow it: rewriting from
+        // there would run past the span and into the next object's bytes.
+        byte[] pdf = Assemble(
+            "%PDF-1.7\n"
+            + "1 0 obj\n<<\n/Type/Catalog\n/Metadata 2 0 R\n>>\nendobj\n"
+            + "2 0 obj\n<<\n/Type/Metadata\n>>\nstream\nuuid:\nendstream\nendobj\n");
+
+        byte[] untouched = [.. pdf];
+        int replaced = PdfBytes.ReplaceUuidLiterals(
+            pdf,
+            PdfBytes.MetadataObject(pdf)!.Value,
+            "01234567-89ab-4cde-8f01-234567890abc");
+
+        Assert.Equal(0, replaced);
+        Assert.Equal(untouched, pdf);
+    }
+
+    [Fact]
+    public void A_file_with_no_startxref_is_refused()
+    {
+        byte[] pdf = Encoding.Latin1.GetBytes("%PDF-1.7\n1 0 obj\n<<\n/Type/Catalog\n>>\nendobj\n%%EOF\n");
+
+        Assert.Throws<InvalidOperationException>(() => PdfBytes.MetadataObject(pdf));
+    }
+
+    [Fact]
+    public void A_trailer_with_no_Root_is_refused()
+    {
+        byte[] pdf = Assemble("%PDF-1.7\n1 0 obj\n<<\n>>\nendobj\n", root: null);
+
+        Assert.Throws<InvalidOperationException>(() => PdfBytes.MetadataObject(pdf));
+    }
+
+    [Fact]
+    public void An_xref_offset_that_does_not_land_on_its_object_is_refused()
+    {
+        // Arm 6's check, from the failing side. This is what would catch a rewrite that moved a
+        // byte: every subsequent offset would then point one byte short of its own header.
+        byte[] pdf = Assemble(TwoIds);
+        string text = Encoding.Latin1.GetString(pdf);
+
+        // Shift OBJECT 1's xref entry by one byte, which is exactly what a non-length-preserving
+        // replacement earlier in the file would do. Object 1 is the catalog, so /Root's lookup is
+        // the one that lands off its header. Three lines to skip: the `xref` keyword, the
+        // subsection header, and object 0's mandatory free entry — which is never read, so shifting
+        // that one would prove nothing.
+        int entry = text.IndexOf("\nxref\n", StringComparison.Ordinal) + "\nxref\n".Length;
+        entry = text.IndexOf('\n', entry) + 1;
+        entry = text.IndexOf('\n', entry) + 1;
+        int shifted = int.Parse(text.AsSpan(entry, 10), System.Globalization.CultureInfo.InvariantCulture) + 1;
+        byte[] replacement = Encoding.Latin1.GetBytes(shifted.ToString("D10", System.Globalization.CultureInfo.InvariantCulture));
+        replacement.CopyTo(pdf, entry);
+
+        InvalidOperationException thrown =
+            Assert.Throws<InvalidOperationException>(() => PdfBytes.MetadataObject(pdf));
+
+        Assert.Contains("does not begin", thrown.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_cross_reference_stream_is_refused_rather_than_followed()
+    {
+        // FS-07 §8.3 requires one xref table and no incremental updates, so a file whose startxref
+        // names an object rather than an `xref` keyword is a file this front did not write. Refusing
+        // says so; following it would hide the fact.
+        byte[] pdf = Encoding.Latin1.GetBytes(
+            "%PDF-1.7\n1 0 obj\n<<\n/Type/XRef\n>>\nendobj\nstartxref\n9\n%%EOF\n");
+
+        Assert.Throws<InvalidOperationException>(() => PdfBytes.MetadataObject(pdf));
+    }
+
+    [Fact]
+    public void A_free_xref_entry_is_not_an_object()
+    {
+        // ISO 32000-1 §7.5.4 makes object 0 the free-list head, always marked `f`. A reader that
+        // treated it as an object would look for a `0 0 obj` header that no file has.
+        byte[] pdf = Assemble(TwoIds);
+
+        IReadOnlyDictionary<int, int> offsets = PdfBytes.XrefOffsets(pdf);
+
+        Assert.DoesNotContain(0, offsets.Keys);
+        Assert.Contains(1, offsets.Keys);
+        Assert.Contains(2, offsets.Keys);
+    }
+
+    /// <summary>
+    /// Wraps hand-written object text in a real xref table and trailer, with the offsets computed
+    /// from the text so the file describes itself correctly.
+    /// </summary>
+    /// <param name="body">The header line and the objects.</param>
+    /// <param name="root">The catalog's object number, or <see langword="null"/> to omit <c>/Root</c>.</param>
+    /// <returns>The file.</returns>
+    private static byte[] Assemble(string body, int? root = 1)
+    {
+        List<(int Number, int Offset)> objects = [];
+        foreach (System.Text.RegularExpressions.Match match in
+            System.Text.RegularExpressions.Regex.Matches(
+                body,
+                @"(?:^|\n)(\d+) 0 obj",
+                System.Text.RegularExpressions.RegexOptions.None))
+        {
+            int at = match.Value.StartsWith('\n') ? match.Index + 1 : match.Index;
+            objects.Add((int.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture), at));
+        }
+
+        var text = new StringBuilder(body);
+        int xrefAt = text.Length;
+
+        int highest = objects.Count == 0 ? 0 : objects.Max(o => o.Number);
+        text.Append("xref\n0 ").Append(highest + 1).Append('\n');
+        text.Append("0000000000 65535 f \n");
+
+        for (int number = 1; number <= highest; number++)
+        {
+            int offset = objects.Where(o => o.Number == number).Select(o => o.Offset).FirstOrDefault();
+            text.Append(offset.ToString("D10", System.Globalization.CultureInfo.InvariantCulture)).Append(" 00000 n \n");
+        }
+
+        text.Append("trailer\n<<\n/Size ").Append(highest + 1).Append('\n');
+        if (root is not null)
+        {
+            text.Append("/Root ").Append(root.Value).Append(" 0 R\n");
+        }
+
+        text.Append(">>\nstartxref\n").Append(xrefAt).Append("\n%%EOF\n");
+
+        return Encoding.Latin1.GetBytes(text.ToString());
+    }
+
+    /// <summary>The text of one range.</summary>
+    /// <param name="pdf">The file.</param>
+    /// <param name="span">The range.</param>
+    /// <returns>The text.</returns>
+    private static string Text(byte[] pdf, Range span)
+    {
+        (int start, int length) = span.GetOffsetAndLength(pdf.Length);
+        return Encoding.Latin1.GetString(pdf, start, length);
+    }
+
+    /// <summary>How many times a needle occurs.</summary>
+    /// <param name="haystack">The text.</param>
+    /// <param name="needle">The needle.</param>
+    /// <returns>The count.</returns>
+    private static int CountOf(string haystack, string needle)
+    {
+        int count = 0;
+        int at = 0;
+        while ((at = haystack.IndexOf(needle, at, StringComparison.Ordinal)) >= 0)
+        {
+            count++;
+            at += needle.Length;
+        }
+
+        return count;
+    }
+}

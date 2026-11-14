@@ -1,0 +1,223 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using Rendlio.Ir;
+
+namespace Rendlio.Render.Pdf.Tests;
+
+/// <summary>
+/// Emits one <c>spec/fixtures/PDF/</c> fixture into a PDF, with the metadata FS-07 §8 needs and
+/// nothing that varies between two runs.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>One derivation of the metadata, in one place, because the digests depend on it.</b> The
+/// cross-platform pins in <c>Fs07DoubleRunGateTests</c> are over whole files, so a second spelling
+/// of the emission parameters is a second set of bytes. Everything below is a function of the
+/// fixture's own committed content.
+/// </para>
+/// <para>
+/// <b>The document id here is a <em>stand-in</em>, and it is labelled as one.</b> FS-07 §8.2's rule
+/// is the first 16 bytes of <c>SHA-256(inputBytes ‖ canonicalizedOptionsJson)</c>, and §8.2 says
+/// twice over that this front neither computes that digest nor needs its definition:
+/// <see cref="PdfDocMeta"/> is <em>handed</em> the finished bytes, the canonicalization is FS-10
+/// §7.1's and <c>src/Rendlio.Engine/CanonicalOptions.cs</c> is its only implementation. So these
+/// tests hand over a value they can state — the first 16 bytes of the fixture's own
+/// <c>meta.sourceSha256</c> — which is deterministic, differs per fixture, and is not a
+/// re-implementation of anything. The fixture README says the same thing about the half of FS-07's
+/// fixture-table row this front cannot meet.
+/// </para>
+/// <para>
+/// <b>No clock and no entropy source, and that is the point rather than the convenience.</b> FS-07
+/// §8.6 makes real timestamps and a crypto-random id the <em>only</em> two differences
+/// non-deterministic mode has, and both arrive from the boundary — so the deterministic emission
+/// below hands over <see cref="PdfDates.DeterministicInstant"/> and a content-derived id, and
+/// <c>Fs07NonDeterministicModeTests</c> is where the other mode's two injected values come from.
+/// </para>
+/// </remarks>
+internal static class PdfEmission
+{
+    /// <summary>The <c>spec/fixtures/PDF/</c> subtree the double-run gate discovers.</summary>
+    internal const string PdfFixtureArea = "PDF";
+
+    /// <summary>The filename an emitter fixture's display list lives in (REG004's slot).</summary>
+    internal const string InputFileName = "input.ir.json";
+
+    /// <summary>The filename a fixture's cross-platform PDF digest lives in.</summary>
+    internal const string DigestFileName = "expected.pdf.sha256";
+
+    /// <summary>FS-07 §9's <c>Creator</c>.</summary>
+    internal const string Creator = "Rendlio Sheets";
+
+    /// <summary>
+    /// FS-07 §9's <c>Producer</c> at the fixtures' pinned engine version — <c>0.0.0</c>, which
+    /// FS-08 OPEN-4 pins so a committed input does not churn on every release.
+    /// </summary>
+    internal const string Producer = "Rendlio Sheets 0.0.0";
+
+    /// <summary>Every PDF emitter fixture in the tree, by fixture id, discovered rather than listed.</summary>
+    /// <returns>Ids like <c>PDF/clip-nesting</c>, in ordinal order.</returns>
+    /// <remarks>
+    /// FS-07 §8's acceptance is "every fixture is emitted twice in CI and byte-compared", and a set
+    /// that has to be extended by hand is a set that will be short. The kind is keyed on the
+    /// filename — the same recogniser <c>Rendlio.Ir.Tests.EmitterFixtureInputTests</c> uses — so a
+    /// new fixture directory carrying an <c>input.ir.json</c> is covered by the act of existing.
+    /// </remarks>
+    internal static IReadOnlyList<string> DiscoverFixtures()
+    {
+        string area = SpecFixtures.ResolveRepositoryPath("spec/fixtures/" + PdfFixtureArea);
+        if (!Directory.Exists(area))
+        {
+            return [];
+        }
+
+        return
+        [
+            .. Directory.EnumerateFiles(area, InputFileName, SearchOption.AllDirectories)
+                .Select(path => PdfFixtureArea + "/" + Path.GetFileName(Path.GetDirectoryName(path)!))
+                .OrderBy(id => id, StringComparer.Ordinal),
+        ];
+    }
+
+    /// <summary>Reads one fixture's display list through the canonical reader.</summary>
+    /// <param name="fixtureId">The fixture id, e.g. <c>PDF/clip-nesting</c>.</param>
+    /// <returns>The document.</returns>
+    internal static DocumentIr Input(string fixtureId) =>
+        IrJson.ReadUtf8(SpecFixtures.ReadAllBytes(fixtureId + "/" + InputFileName));
+
+    /// <summary>
+    /// The deterministic metadata for one fixture: FS-07 §8.1's pinned instant in both dates, and
+    /// the stand-in document id this type's remarks describe.
+    /// </summary>
+    /// <param name="document">The fixture's display list, for its <c>sourceSha256</c>.</param>
+    /// <returns>The metadata.</returns>
+    internal static PdfDocMeta DeterministicMeta(DocumentIr document) => new(
+        document.Meta.Title,
+        Producer,
+        Creator,
+        PdfDates.DeterministicInstant,
+        PdfDates.DeterministicInstant,
+        DocumentIdFrom(document));
+
+    /// <summary>
+    /// The stand-in document id: the first <see cref="PdfDocMeta.DocumentIdLength"/> bytes of the
+    /// fixture's committed <c>meta.sourceSha256</c>.
+    /// </summary>
+    /// <param name="document">The fixture's display list.</param>
+    /// <returns>The 16 bytes.</returns>
+    internal static byte[] DocumentIdFrom(DocumentIr document) =>
+        Convert.FromHexString(document.Meta.SourceSha256)[..PdfDocMeta.DocumentIdLength];
+
+    /// <summary>Plays one fixture into a fresh emitter and returns the file it produced.</summary>
+    /// <param name="fixtureId">The fixture id.</param>
+    /// <returns>The PDF bytes.</returns>
+    internal static byte[] Emit(string fixtureId) => Emit(Input(fixtureId));
+
+    /// <summary>Plays one document into a fresh emitter with this type's deterministic metadata.</summary>
+    /// <param name="document">The display list.</param>
+    /// <returns>The PDF bytes.</returns>
+    internal static byte[] Emit(DocumentIr document) =>
+        Emit(document, DeterministicMeta(document), deterministic: true);
+
+    /// <summary>Plays one document into a fresh emitter with metadata the caller chose.</summary>
+    /// <param name="document">The display list.</param>
+    /// <param name="meta">The metadata.</param>
+    /// <param name="deterministic">FS-07 §8's mode bit, as <c>IrPlayback.Play</c> would pass it.</param>
+    /// <returns>The PDF bytes.</returns>
+    /// <remarks>
+    /// Played through <see cref="IrPlayback.Play"/> rather than by walking the page here: FS-07 §1's
+    /// playback order is what decides which operator lands in which stream and which object is
+    /// created when, so a test that walked the document itself would pin the output against its own
+    /// walk instead of against the driver the engine uses.
+    /// </remarks>
+    internal static byte[] Emit(DocumentIr document, PdfDocMeta meta, bool deterministic)
+    {
+        using var emitter = new PdfSharpEmitter();
+        return Play(document, meta, deterministic, emitter);
+    }
+
+    /// <summary>Plays one document into an emitter the caller owns, so it can be read afterwards.</summary>
+    /// <param name="document">The display list.</param>
+    /// <param name="meta">The metadata.</param>
+    /// <param name="deterministic">FS-07 §8's mode bit.</param>
+    /// <param name="emitter">The emitter.</param>
+    /// <returns>The PDF bytes.</returns>
+    internal static byte[] Play(DocumentIr document, PdfDocMeta meta, bool deterministic, PdfSharpEmitter emitter)
+    {
+        // Deterministic mode is a property of the document in FS-08 §3 and IrPlayback reads it from
+        // there, so a test that wants the other mode says so through the IR — which is also the
+        // only way the engine can say it.
+        DocumentIr played = document with { Meta = document.Meta with { Deterministic = deterministic } };
+
+        return IrPlayback.Play(played, emitter, meta, PdfProfile.Pdf17, SpecFixtures.PayloadsFor(played));
+    }
+
+    /// <summary>The lower-case SHA-256 of a buffer, the spelling every pin in this assembly uses.</summary>
+    /// <param name="bytes">The buffer.</param>
+    /// <returns>64 lower-case hex digits.</returns>
+    internal static string Sha256(byte[] bytes) =>
+        Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+
+    /// <summary>
+    /// The committed cross-platform digest for one fixture, or <see langword="null"/> when the
+    /// fixture carries none.
+    /// </summary>
+    /// <param name="fixtureId">The fixture id.</param>
+    /// <returns>The pinned digest, trimmed, or <see langword="null"/>.</returns>
+    internal static string? PinnedDigest(string fixtureId)
+    {
+        string path = SpecFixtures.ResolveRepositoryPath(
+            "spec/fixtures/" + fixtureId + "/" + DigestFileName);
+
+        return File.Exists(path) ? File.ReadAllText(path).Trim() : null;
+    }
+
+    /// <summary>
+    /// Where an emitted PDF and its digest are written so CI can upload them and a human can open
+    /// them.
+    /// </summary>
+    /// <returns>The directory, created.</returns>
+    /// <remarks>
+    /// <para>
+    /// <c>artifacts/</c> is git-ignored, so nothing here reaches a commit; FS-07 §8's acceptance
+    /// asks for something a nightly run "can be pointed at", and <c>build.yml</c> uploads this
+    /// directory.
+    /// </para>
+    /// <para>
+    /// <b>Per target framework, because both halves of this assembly run.</b> The project
+    /// multi-targets <c>net8.0;net10.0</c> (FS-07 §8.4's pin needs the lower one) and
+    /// <c>dotnet test</c> runs them concurrently, so one shared output directory is two writers on
+    /// one path. The framework is a compile-time fact here, which is the only spelling that cannot
+    /// be wrong about which assembly wrote the file.
+    /// </para>
+    /// </remarks>
+    internal static string ArtifactDirectory()
+    {
+#if NET8_0
+        const string Framework = "net8.0";
+#else
+        const string Framework = "net10.0";
+#endif
+        string directory = SpecFixtures.ResolveRepositoryPath(
+            "artifacts/pdf-determinism/" + Framework);
+
+        Directory.CreateDirectory(directory);
+        return directory;
+    }
+
+    /// <summary>Writes one emitted document and its digest into the artefact directory.</summary>
+    /// <param name="fixtureId">The fixture id.</param>
+    /// <param name="pdf">The bytes.</param>
+    /// <returns>The path the PDF was written to.</returns>
+    internal static string WriteArtifact(string fixtureId, byte[] pdf)
+    {
+        string name = fixtureId.Replace('/', '-');
+        string path = Path.Combine(ArtifactDirectory(), name + ".pdf");
+
+        File.WriteAllBytes(path, pdf);
+        File.WriteAllText(
+            Path.Combine(ArtifactDirectory(), name + ".sha256"),
+            string.Create(CultureInfo.InvariantCulture, $"{Sha256(pdf)}  {name}.pdf  {pdf.Length} bytes\n"));
+
+        return path;
+    }
+}

@@ -1,0 +1,115 @@
+{
+  "irVersion": "1.0",
+  "meta": {
+    "engineVersion": "0.0.0",
+    "sourceSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "deterministic": true,
+    "title": null
+  },
+  "fonts": [],
+  "images": [],
+  "pages": [
+    {
+      "widthPt": 216,
+      "heightPt": 144,
+      "ops": [
+        {
+          "op": "fillRect",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "w": 216,
+            "h": 144
+          },
+          "rgba": "#ffffffff"
+        },
+        {
+          "op": "save"
+        },
+        {
+          "op": "clipRect",
+          "rect": {
+            "x": 24,
+            "y": 24,
+            "w": 168,
+            "h": 72
+          }
+        },
+        {
+          "op": "fillRect",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "w": 216,
+            "h": 144
+          },
+          "rgba": "#4472c4ff"
+        },
+        {
+          "op": "restore"
+        },
+        {
+          "op": "fillRect",
+          "rect": {
+            "x": 24,
+            "y": 108.0625,
+            "w": 168,
+            "h": 12.25
+          },
+          "rgba": "#000000ff"
+        }
+      ]
+    },
+    {
+      "widthPt": 144,
+      "heightPt": 216,
+      "ops": [
+        {
+          "op": "fillRect",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "w": 144,
+            "h": 216
+          },
+          "rgba": "#ffffffff"
+        },
+        {
+          "op": "fillRect",
+          "rect": {
+            "x": 24,
+            "y": 36,
+            "w": 96,
+            "h": 48
+          },
+          "rgba": "#c00000ff"
+        },
+        {
+          "op": "save"
+        },
+        {
+          "op": "clipRect",
+          "rect": {
+            "x": 24,
+            "y": 132,
+            "w": 96,
+            "h": 48
+          }
+        },
+        {
+          "op": "fillRect",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "w": 144,
+            "h": 216
+          },
+          "rgba": "#00b050ff"
+        },
+        {
+          "op": "restore"
+        }
+      ]
+    }
+  ]
+}

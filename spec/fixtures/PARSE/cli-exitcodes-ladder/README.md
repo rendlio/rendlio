@@ -36,12 +36,13 @@ workbook it accepts is refused with FS-10 §2's "not available in this build" be
 exists. That is the fact the rows rest on, and it is measured on the binary
 (`ConvertPathProbe.ConvertWritesNoDocument`) rather than read off the source tree. The reason for it,
 as of the revision that wrote this: FS-03 §6's pagination landed (RE-616) as
-`Rendlio.Layout.LayoutEngine`, which emits FS-03 §12's layer 1 and the body clip per page and is
-composed into nothing under `src/Rendlio.Cli` or `src/Rendlio.Engine`; and `src/Rendlio.Render.Pdf`
-publishes FS-07 §1's `IPdfEmitter` and the `IrPlayback` driver that walks a `DocumentIr` into it, with
-no implementation of the seam. Asserting them today would mean stubbing an emitter, which is the one
-thing a ladder fixture must not do — the code the row returns would then be a property of the stub.
-They arrive with the fronts that make them true, together with their inputs and those inputs'
+`Rendlio.Layout.LayoutEngine`, which emits FS-03 §12's layer 1 and the body clip per page; FS-07 §8's
+emitter landed (RE-689) as `src/Rendlio.Render.Pdf/PdfSharpEmitter.cs`, which implements FS-07 §1's
+`IPdfEmitter` behind the `IrPlayback` driver that walks a `DocumentIr` into it; and nothing under
+`src/Rendlio.Cli` or `src/Rendlio.Engine` composes either. Asserting them today would mean stubbing
+that composition, which is the one thing a ladder fixture must not do — the code the row returns
+would then be a property of the stub. They arrive with the fronts that make them true, together with
+their inputs and those inputs'
 `spec/excel-verdicts.json` rows.
 
 Rows 3 and 4 terminate **before** layout and emit, in the guarded container walk and at the
