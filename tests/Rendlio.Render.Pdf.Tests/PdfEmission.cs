@@ -204,6 +204,30 @@ internal static class PdfEmission
         return directory;
     }
 
+    /// <summary>Removes the emissions a previous run left behind in the artefact directory.</summary>
+    /// <returns>The directory, with no PDF and no digest in it.</returns>
+    /// <remarks>
+    /// Nothing between two runs clears <c>artifacts/</c> — <c>dotnet test</c> adds to it — so a
+    /// renamed or deleted fixture would leave its PDF there indefinitely. That is two problems and
+    /// not one: an assertion about the directory's contents would red for a reason unrelated to the
+    /// change that renamed the fixture, and the directory <c>build.yml</c> archives as FS-07 §8's
+    /// evidence would carry a file describing a fixture that no longer exists. Only the two
+    /// extensions this front writes are removed, so nothing else's artefacts are touched.
+    /// </remarks>
+    internal static string ClearArtifacts()
+    {
+        string directory = ArtifactDirectory();
+
+        foreach (string stale in Directory.EnumerateFiles(directory, "*.pdf")
+            .Concat(Directory.EnumerateFiles(directory, "*.sha256"))
+            .ToArray())
+        {
+            File.Delete(stale);
+        }
+
+        return directory;
+    }
+
     /// <summary>Writes one emitted document and its digest into the artefact directory.</summary>
     /// <param name="fixtureId">The fixture id.</param>
     /// <param name="pdf">The bytes.</param>

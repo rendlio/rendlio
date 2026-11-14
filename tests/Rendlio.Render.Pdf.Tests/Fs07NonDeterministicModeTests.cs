@@ -164,6 +164,14 @@ public class Fs07NonDeterministicModeTests
         Assert.Contains("<xmp:CreateDate>" + iso, packet.Body, StringComparison.Ordinal);
         Assert.Contains("<xmp:ModifyDate>" + iso, packet.Body, StringComparison.Ordinal);
         Assert.Equal(PdfDates.Format(InjectedClock), PdfFile.LiteralString(file.Info.Body, "/CreationDate"));
+
+        // TWO date entries and not three, which is a measurement and not a reading of the XMP
+        // specification: xmp:MetadataDate is a standard property and PdfSharp 6.2's packet does not
+        // write one. Asserted rather than described, because AllowedRegions below names the date
+        // spellings §8.6 permits a difference in — a third timestamp appearing in a package bump
+        // would be a fifth spelling nobody had named, and this is the row that would say so first.
+        Assert.Contains("<xmp:CreatorTool>", packet.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("MetadataDate", packet.Body, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -218,11 +226,15 @@ public class Fs07NonDeterministicModeTests
     /// <b>Four spellings, and the fourth is a measured finding rather than a guess.</b> The two
     /// obvious ones are DocInfo's PDF date and the trailer's <c>/ID</c> hex. The third is the XMP
     /// <c>uuid:</c> literal. The fourth was found by this test failing: PdfSharp's own XMP packet
-    /// carries <c>xmp:CreateDate</c>, <c>xmp:ModifyDate</c> and <c>xmp:MetadataDate</c> as ISO-8601
-    /// timestamps <em>read back out of the DocInfo entries we wrote</em> — so DocInfo and XMP agree
-    /// about the dates by construction, which is FS-07 §7 row 2's requirement met for free and is
-    /// recorded in <see cref="The_XMP_packet_echoes_the_DocInfo_dates"/>. They are timestamps, so
-    /// they are inside what §8.6 permits; they had to be named for the permission to reach them.
+    /// carries <c>xmp:CreateDate</c> and <c>xmp:ModifyDate</c> as ISO-8601 timestamps <em>read back
+    /// out of the DocInfo entries we wrote</em> — so DocInfo and XMP agree about the dates by
+    /// construction, which is FS-07 §7 row 2's requirement met for free and is recorded in
+    /// <see cref="The_XMP_packet_echoes_the_DocInfo_dates"/>. They are timestamps, so they are inside
+    /// what §8.6 permits; they had to be named for the permission to reach them. <b>Two entries and
+    /// not three</b>: the packet writes no <c>xmp:MetadataDate</c>, which is why the ISO-8601 needle
+    /// below is bounded at two occurrences rather than three — the count is measured off the produced
+    /// file, and <see cref="The_XMP_packet_echoes_the_DocInfo_dates"/> asserts the absence that makes
+    /// it two.
     /// </para>
     /// </remarks>
     private static List<(int Start, int End)> AllowedRegions(PdfFile file)
@@ -234,7 +246,7 @@ public class Fs07NonDeterministicModeTests
         // permission cannot silently become empty — a needle that stopped matching would make the
         // caller's loop pass over nothing.
         Add(PdfDates.DeterministicText, atLeast: 2);
-        Add(Iso8601(PdfDates.DeterministicInstant), atLeast: 1);
+        Add(Iso8601(PdfDates.DeterministicInstant), atLeast: 2);
         Add(Convert.ToHexString(ExpectedDocumentId()), atLeast: 2);
         Add("uuid:" + PdfDocumentId.Uuid(ExpectedDocumentId()), atLeast: 2);
 

@@ -123,14 +123,16 @@ public sealed class PdfSharpEmitter : IPdfEmitter
     /// <remarks>
     /// §A.4 requires <b>both</b> of its assertions and says neither substitutes for the other: the
     /// count bounds the sweep, the unchanged length catches a replacement of the wrong size. The
-    /// length is checked inside <see cref="EndDoc"/> — it is an invariant of the rewrite and a
-    /// caller has nothing to do about it. The count is exposed because "exactly two" is a fact about
+    /// length half is checked inside <see cref="EndDoc"/>, over the metadata object's own span
+    /// rather than over the array's length — <see cref="RefuseAMovedMetadataObject"/> is why that is
+    /// the comparison that can fail. It is an invariant of the rewrite and a caller has nothing to
+    /// do about it. The count is exposed because "exactly two" is a fact about
     /// the <em>packet PdfSharp wrote</em>, which is the thing that could change under a package
     /// bump, so a test has to be able to read it. <see cref="EndDoc"/> does not itself refuse a
     /// count other than two: a packet with one id, or three, is still a document whose ids this
     /// front set as far as they exist, and the honest place for that verdict is
-    /// <c>Fs07DeterministicEmissionTests</c>, which fails loudly with the number rather than
-    /// throwing out of an emission a user asked for.
+    /// <c>Fs07DeterminismTests.The_XMP_ids_are_the_UUID_FS_07_8_2_derives_and_there_are_exactly_two</c>,
+    /// which fails loudly with the number rather than throwing out of an emission a user asked for.
     /// </remarks>
     internal int? UuidsReplaced { get; private set; }
 
@@ -308,7 +310,8 @@ public sealed class PdfSharpEmitter : IPdfEmitter
     /// <inheritdoc/>
     /// <exception cref="InvalidOperationException">
     /// No document is open, a page is still open, this emitter already finished a document, or the
-    /// saved file cannot be walked well enough to reach the XMP object.
+    /// saved file cannot be walked well enough to reach the XMP object — which includes the case
+    /// where ADR-001 Addendum A §A.4's rewrite moved that object rather than replacing inside it.
     /// </exception>
     public byte[] EndDoc()
     {
@@ -359,7 +362,7 @@ public sealed class PdfSharpEmitter : IPdfEmitter
     /// <param name="pdf">The saved bytes. Mutated.</param>
     /// <param name="meta">The metadata the UUID is derived from.</param>
     /// <returns>How many literals were replaced.</returns>
-    /// <exception cref="InvalidOperationException">The rewrite changed the file's length, which no length-preserving replacement can do.</exception>
+    /// <exception cref="InvalidOperationException">The rewrite moved the metadata object, or left the file unable to describe where it is — see <see cref="RefuseAMovedMetadataObject"/>.</exception>
     private static int RewriteXmpIds(byte[] pdf, PdfDocMeta meta)
     {
         Range? metadata = PdfBytes.MetadataObject(pdf);
@@ -371,23 +374,63 @@ public sealed class PdfSharpEmitter : IPdfEmitter
             return 0;
         }
 
-        int lengthBefore = pdf.Length;
         int replaced = PdfBytes.ReplaceUuidLiterals(pdf, metadata.Value, PdfDocumentId.Uuid(meta.DocumentId));
 
-        // §A.4's second assertion. It cannot fail while ReplaceUuidLiterals writes a fixed-length
-        // replacement into a fixed-length literal — which is the point: the assertion is what says
-        // the invariant is load-bearing, and it is here so that a future edit to that method
-        // reddens instead of silently invalidating every xref offset in the file.
-        if (pdf.Length != lengthBefore)
+        RefuseAMovedMetadataObject(pdf, metadata.Value);
+        return replaced;
+    }
+
+    /// <summary>
+    /// ADR-001 Addendum A §A.4's second assertion — "assert the length is unchanged" — over the span
+    /// the xref offsets actually depend on.
+    /// </summary>
+    /// <param name="pdf">The rewritten bytes.</param>
+    /// <param name="before">The metadata object's span as it was located before the rewrite.</param>
+    /// <exception cref="InvalidOperationException">The object no longer occupies that span, or the file can no longer be walked to reach it.</exception>
+    /// <remarks>
+    /// <para>
+    /// <b>Not <c>pdf.Length</c>, and that is the correction rather than a preference.</b>
+    /// <paramref name="pdf"/> is a <see cref="byte"/> array the CLR fixes the length of for the
+    /// lifetime of the call, and <c>PdfBytes.ReplaceUuidLiterals</c> only ever copies into it — so a
+    /// comparison of the array's length before and after could not fail whatever that method did,
+    /// and an assertion no edit can red is not an assertion. The wrong-length <em>replacement</em> is
+    /// refused where it can be, at the source: <c>PdfBytes.ReplaceUuidLiterals</c> throws on a UUID
+    /// that is not <see cref="PdfDocumentId.UuidLength"/> characters, before it writes a byte.
+    /// </para>
+    /// <para>
+    /// <b>What is compared instead is the thing a byte-moving rewrite would move.</b> The metadata
+    /// object is re-located from the file — trailer, <c>/Root</c>, <c>/Metadata</c>, xref offset,
+    /// its own <c>N 0 obj</c> header, its <c>endobj</c> — and has to come back at the same offset
+    /// with the same length. A rewrite that compacted the object, shifted its tail, or clobbered the
+    /// <c>endobj</c> that closes it changes that span or makes the walk fail, which is exactly the
+    /// corruption §A.4's assertion exists to catch: every xref offset after the packet is stated in
+    /// bytes and stays correct only while no byte moves. Both branches are reddened by
+    /// <c>PdfSharpEmitterTests</c>.
+    /// </para>
+    /// </remarks>
+    internal static void RefuseAMovedMetadataObject(byte[] pdf, Range before)
+    {
+        ArgumentNullException.ThrowIfNull(pdf);
+
+        (int startBefore, int lengthBefore) = before.GetOffsetAndLength(pdf.Length);
+
+        Range after = PdfBytes.MetadataObject(pdf) ?? throw new InvalidOperationException(
+            "the XMP id rewrite left the catalog with no /Metadata entry to follow. ADR-001 Addendum "
+            + "A §A.4's fixup writes inside the metadata object's span and nowhere else, so a "
+            + "document that no longer names one after it ran is a document whose structure the "
+            + "rewrite damaged.");
+
+        (int startAfter, int lengthAfter) = after.GetOffsetAndLength(pdf.Length);
+
+        if (startAfter != startBefore || lengthAfter != lengthBefore)
         {
             throw new InvalidOperationException(
-                $"the XMP id rewrite changed the file length from {lengthBefore} to {pdf.Length}. "
-                + "ADR-001 Addendum A §A.4 relies on a uuid: literal being a fixed 41 characters "
-                + "whatever it holds, so every xref offset after the packet stays correct; a "
-                + "rewrite that moves a byte corrupts the file.");
+                $"the XMP id rewrite moved the metadata object: it spanned {lengthBefore} bytes at "
+                + $"offset {startBefore} and now spans {lengthAfter} at {startAfter}. ADR-001 "
+                + "Addendum A §A.4 relies on a uuid: literal being a fixed "
+                + $"{PdfBytes.UuidLiteralLength} characters whatever it holds, so every xref offset "
+                + "after the packet stays correct; a rewrite that moves a byte corrupts the file.");
         }
-
-        return replaced;
     }
 
     /// <summary>
@@ -401,7 +444,8 @@ public sealed class PdfSharpEmitter : IPdfEmitter
     /// hex-literal string, one output byte per character. ISO-8859-1 is therefore the encoding that
     /// makes the round trip exact — it maps each of the 256 byte values to the code point of the
     /// same number — and the /ID array in the file ends up holding these bytes verbatim, which is
-    /// what <c>Fs07DeterministicEmissionTests</c> reads back out of the file to check.
+    /// what <c>Fs07DeterminismTests.Both_ID_entries_are_the_same_16_bytes_and_they_are_the_ones_handed_over</c>
+    /// reads back out of the file to check.
     /// </remarks>
     private static string DocumentIdString(byte[] documentId) =>
         Encoding.Latin1.GetString(documentId);

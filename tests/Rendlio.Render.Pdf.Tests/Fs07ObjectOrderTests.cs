@@ -132,6 +132,12 @@ public class Fs07ObjectOrderTests
         // or an ExtGState table would put an object between the catalog and the first page that no
         // clause asks for, and the sibling that fills the slot would then have two things to
         // reconcile. Nothing is created for them, so the positions are free.
+        //
+        // FOUR slots, FIVE object kinds, and the mismatch is not a slip: the Fonts slot is two kinds
+        // (Font and FontDescriptor) because §8.3 puts a font's descriptor adjacent to it, and the
+        // Images slot is XObject. The fifth empty slot, XmpMetadata, is NOT here — PdfSharp fills it
+        // at save time and The_XMP_slot_is_the_one_PdfSharp_places_and_this_is_where_it_lands is
+        // where that one is measured.
         var file = new PdfFile(PdfEmission.Emit(Fixture));
 
         Assert.Empty(Kind(file, "OutputIntent"));
