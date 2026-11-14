@@ -700,12 +700,14 @@ public sealed class Fs02QueuedOpenRowsTests
     [Fact]
     public void The_reader_behind_OPEN_7s_class_reads_NUM_date_tokens_designator_cells_as_the_bytes_have_them()
     {
-        // The fact above decides OPEN-7's class from what DesignatorCells reads, and the committed
-        // tree reaches one of its three branches: 'variant' is the answer whether three spellings
-        // sit at both halves and the fourth at one, or every spelling sits at PM only, or the half
-        // is computed wrong for every cell. A reader wrong about the half, or about which code a
-        // cell wears, passes that fact today and decides the class wrongly on the day the AM cell
-        // lands. So its output is held here, cell by cell, to the one workbook the audit names —
+        // The fact above decides OPEN-7's class from what DesignatorCells reads, and since
+        // NUM/ampm-case landed the committed tree reaches the 'none' branch: all four spellings at
+        // both halves, across the workbooks the ledger records as opening. A reader that LOSES a
+        // cell reddens that fact rather than passing it — 'variant' would not match the table's
+        // 'none' — but it reddens it with the wrong reason, and a reader that finds a half no cell
+        // carries keeps 'none' true for a cell that is not there. Either way the class is then a
+        // coincidence, so the reader's output is held here, cell by cell, to the workbook the
+        // audit names —
         // the code joined through cellXfs, the serial, the spelling and the half — with the
         // expectation read from the committed bytes rather than from the audit's prose. The prose
         // names A24–A30 and is right about them; A2 is §18 row 26's `m/d/yy h:mm AM/PM`, a

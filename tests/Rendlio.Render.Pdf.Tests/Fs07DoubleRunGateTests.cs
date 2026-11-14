@@ -58,9 +58,10 @@ namespace Rendlio.Render.Pdf.Tests;
 /// names both readings. The cost is that this assembly is red on such a machine for reasons no diff
 /// explains, which is why the other three are keyed on what is committed. It is keyed on §1.2's two
 /// mirror directories, <c>corpus/public</c> and <c>corpus/confidential</c>, and not on <c>corpus/</c>
-/// itself: since RE-925 the git-ignored <c>corpus/probe/</c> holds FS-02's probe-tier inputs
-/// (<c>docs/internal/oracle-probes/FS-02-open-1-2-3-5-6-7-8-9.md</c> §4.4), and seven NUM probe
-/// workbooks make no corpus sample reachable.
+/// itself: <c>corpus/probe/</c> is the probe tier §1.2 declares beside them — local only, mirrored
+/// nowhere and outside §1.1's three corpus tiers — and since RE-925 it holds FS-02's probe inputs
+/// (<c>docs/internal/oracle-probes/FS-02-open-1-2-3-5-6-7-8-9.md</c> §4.4), which are seven NUM
+/// workbooks and no corpus sample.
 /// </para>
 /// <para>
 /// <b>When one of these reddens, replace it — do not adjust it.</b> A tripwire that has fired is a
@@ -145,9 +146,10 @@ public sealed class Fs07DoubleRunGateTests
             $"The repository root did not resolve to this repository — no {PdfFixtures} under it — "
             + "so nothing this test reports about that root is a statement about the tree.");
 
-        // The two directories FS-13 §1.2 puts a local mirror at, and not `corpus/` itself: the
-        // git-ignored `corpus/probe/` holds FS-02's probe-tier inputs since RE-925 (that record's
-        // §4.4), which are seven NUM workbooks and no corpus sample. A detector keyed on the parent
+        // The two directories FS-13 §1.2 puts a local mirror at, and not `corpus/` itself: §1.2
+        // also declares `corpus/probe/`, the probe tier, which is mirrored nowhere and has held
+        // FS-02's probe inputs since RE-925 — seven NUM workbooks and no corpus sample. A detector
+        // keyed on the parent
         // fired on them — a red for a reason no diff explains, on every box that regenerates them —
         // while the day it waits for had not come. Keying it on the tiers is what makes it fire on
         // that day and on nothing else.

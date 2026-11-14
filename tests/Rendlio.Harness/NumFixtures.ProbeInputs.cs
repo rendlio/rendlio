@@ -17,7 +17,8 @@ namespace Rendlio.Harness;
 /// <c>NUM/text-at/README.md</c> both say so in terms). A directory under <c>spec/fixtures/NUM/</c>
 /// has to carry an <c>expected-strings.json</c> with at least one case and a row in FS-02's
 /// Fixtures table, so a probe input that must assert nothing cannot live there. It lives in
-/// <c>corpus/probe/</c>, which <c>.gitignore</c> keeps out of the tree (FS-13 §1.2), and what IS
+/// <c>corpus/probe/</c> — FS-13 §1.2's probe tier, which <c>.gitignore</c> keeps out of the tree
+/// and which is mirrored by nothing and scored by nothing — and what IS
 /// committed is this generator, the SHA-256 of what it writes and the load verdict Excel gave those
 /// bytes — <c>docs/internal/oracle-probes/FS-02-num-fixture-load.md</c> §13. Six of the seven open;
 /// the seventh, <see cref="TextSectionsProbe"/>, is refused whole, and §13.1 of that record attributes
@@ -93,7 +94,7 @@ internal static partial class NumFixtures
 
     /// <summary>
     /// The <c>col/@width</c> both <see cref="PadWidthProbe"/> columns declare: room for the widest
-    /// rendering there — <c>···.???</c>'s two pads a side, and <c># ???/???</c>'s literal space, two
+    /// rendering there — <c>???.???</c>'s two pads a side, and <c># ???/???</c>'s literal space, two
     /// numerator pads and two denominator pads around <c>1/2</c> — with every pad visible, in either
     /// font.
     /// </summary>
