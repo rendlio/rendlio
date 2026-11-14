@@ -87,7 +87,7 @@ features:
 
   # --- LAY (FS-03) ---
   - { id: F-LAY-background,      area: LAY, title: "sheet background image (detected, never printed)",  milestone: M1,  fs: FS-03, fixtures: [LAY/background-image] }
-  - { id: F-LAY-borders,         area: LAY, title: "border conflict resolution & painting",             milestone: M1,  fs: FS-03 }
+  - { id: F-LAY-borders,         area: LAY, title: "border conflict resolution & painting",             milestone: M1,  fs: FS-03, fixtures: [LAY/border-conflict] }
   - { id: F-LAY-breaks,          area: LAY, title: "manual row/column breaks",                          milestone: M1,  fs: FS-03, fixtures: [LAY/manual-breaks] }
   - { id: F-LAY-bw-draft,        area: LAY, title: "blackAndWhite / draft options",                     milestone: M5,  fs: FS-03 }
   - { id: F-LAY-centering,       area: LAY, title: "horizontal/vertical centering",                     milestone: M1,  fs: FS-03, fixtures: [LAY/centering] }

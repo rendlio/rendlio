@@ -68,7 +68,8 @@ bytes:
 
 `expected.ir.json` is the canonical IR (FS-08 §6) of the workbook as laid out today: four pages, each
 FS-03 §12's layer 1 — the white page background — and the `save`/`clipRect(printable body)`/`restore`
-frame around layers 2–7, with nothing inside the frame yet. Neither the background nor the body clip
+frame around layers 2–7, whose only implemented layer is 5 (§9's borders) and which this workbook
+declares none of, so the frame is empty. Neither the background nor the body clip
 moves with the block, so the four pages are byte-identical in the golden and **the offset lives only
 in the targeted assertions** until a content layer lands; the §12 assembly child regenerates the
 golden then, and it will differ per sheet from that point on.

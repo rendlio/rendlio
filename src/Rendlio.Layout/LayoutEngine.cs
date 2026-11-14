@@ -50,11 +50,12 @@ internal sealed record LayoutInputs(
 /// <b>What it emits, and what it does not.</b> Per page, in §12's order: the explicit white
 /// <c>fillRect</c> covering the page (layer 1, "never assumed"), then the <c>save</c> /
 /// <c>clipRect(printable body)</c> / <c>restore</c> that layers 2–7 draw inside. No content layer is
-/// emitted: gridlines, fills, borders, text and drawings are §7–§9's children and §12's assembly
-/// child, and they slot in between the <c>clipRect</c> and the <c>restore</c>. What this makes real
-/// is the page <em>count</em>, the page <em>size</em> and the page <em>order</em> — the three things
-/// a full-IR golden can already pin — and a <see cref="LayoutResult"/> whose <see cref="LayoutResult.PageMaps"/>
-/// are the numbers FS-09's <c>pages</c> and <c>sheets[]</c> publish.
+/// emitted <em>except</em> layer 5: gridlines, fills, text and drawings are §7, §8 and §12's
+/// assembly child's, and they slot in between the <c>clipRect</c> and the <c>restore</c> around the
+/// borders <see cref="BorderLayer"/> already puts there. What this makes real is the page
+/// <em>count</em>, the page <em>size</em>, the page <em>order</em> and every shared edge of every
+/// page — and a <see cref="LayoutResult"/> whose <see cref="LayoutResult.PageMaps"/> are the numbers
+/// FS-09's <c>pages</c> and <c>sheets[]</c> publish.
 /// </para>
 /// <para>
 /// <b>Sheet selection is FS-10's default.</b> §4.3: "default: all visible worksheets in workbook
@@ -148,12 +149,28 @@ internal sealed class LayoutEngine : ILayoutEngine
                 pageBudget,
                 gridBudget);
 
-            foreach (PagePlacement page in paginated.Pages)
+            // §9's layer is per sheet and drawn per page: a shared edge on a strip boundary is drawn
+            // on both adjacent pages (§9.3 step 5) and is still one occurrence, so the record is
+            // written once, after the sheet's last page.
+            var borders = new BorderLayer(sheet, _inputs.Styles, NoCellFacets.Instance);
+
+            foreach (AreaPages area in paginated.Areas)
             {
-                // Setup is non-null wherever a page exists: a sheet §4.3 never lays out has no areas.
-                pages.Add(PageAssembly.Page(paginated.Setup!, page));
+                foreach (PagePlacement page in area.Pages)
+                {
+                    // Setup is non-null wherever a page exists: a sheet §4.3 never lays out has no areas.
+                    pages.Add(PageAssembly.Page(
+                        paginated.Setup!,
+                        page,
+                        borders.Page(
+                            area.Grid,
+                            page,
+                            page.Slice.TitleCols ? area.Columns.TitleExtent : 0.0,
+                            page.Slice.TitleRows ? area.Rows.TitleExtent : 0.0)));
+                }
             }
 
+            borders.Report(report);
             maps.Add(paginated.Map);
         }
 
@@ -194,27 +211,45 @@ internal sealed class LayoutEngine : ILayoutEngine
 /// §12: "1. Page background: explicit white <c>fillRect</c> covering the page (never assumed)", and
 /// "The body layers 2–7 are wrapped in <c>save</c>/<c>clipRect(printable body rect)</c>/…/<c>restore</c>.
 /// Layers 8–9 emit outside that clip." So a page is <c>fillRect</c>, <c>save</c>, <c>clipRect</c>,
-/// <c>restore</c>; the children that own layers 2–7 insert between the last two, and §11's header and
-/// footer child appends after the <c>restore</c>. White is FS-00 §6's sRGB, opaque, taken from
-/// <c>Rendlio.Model.Rgba</c> unchanged (FS-08 §4).
+/// the body layers, <c>restore</c>. Layer 5 is the only body layer emitted today; the children that
+/// own the others insert between the <c>clipRect</c> and the borders (layers 2–4) or between the
+/// borders and the <c>restore</c> (layers 6–7), and §11's header and footer child appends after the
+/// <c>restore</c>. White is FS-00 §6's sRGB, opaque, taken from <c>Rendlio.Model.Rgba</c> unchanged
+/// (FS-08 §4).
+/// <para>
+/// Layer 5's ops are passed in rather than produced here: §9.3 needs the sheet, the style table and
+/// the area's grid, none of which a page-assembly helper has any other use for, and the clip they
+/// sit inside is §9.3 step 5's own ("border ops are clipped to the page body rect").
+/// </para>
 /// </remarks>
 internal static class PageAssembly
 {
-    /// <summary>One page's ops for layer 1 and the body clip frame.</summary>
+    /// <summary>One page's ops: layer 1, the body clip frame, and the body layers inside it.</summary>
     /// <param name="setup">The sheet's resolved page setup, for the page size and §5.4's body rect.</param>
     /// <param name="placement">The page's placement; carried for the children that fill the frame.</param>
+    /// <param name="borders">
+    /// §12's layer 5 for this page (§9.3), in paint order. The other body layers are their own
+    /// children's and slot in around it — 2, 3 and 4 before it and 6 and 7 after — so the parameter
+    /// is positioned rather than appended: an empty list is a page with no border and not a page
+    /// whose layer 5 has not been implemented.
+    /// </param>
     /// <returns>The page.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="setup"/> or <paramref name="placement"/> is <see langword="null"/>.</exception>
-    internal static IrPage Page(ResolvedPageSetup setup, PagePlacement placement)
+    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
+    internal static IrPage Page(
+        ResolvedPageSetup setup,
+        PagePlacement placement,
+        IReadOnlyList<IrOp> borders)
     {
         ArgumentNullException.ThrowIfNull(setup);
         ArgumentNullException.ThrowIfNull(placement);
+        ArgumentNullException.ThrowIfNull(borders);
 
-        IrOp[] ops =
+        List<IrOp> ops =
         [
             new IrFillRectOp(new IrRect(0.0, 0.0, setup.PaperWPt, setup.PaperHPt), Rgba.White.Value),
             new IrSaveOp(),
             new IrClipRectOp(PageGeometry.BodyRect(setup)),
+            .. borders,
             new IrRestoreOp(),
         ];
 
