@@ -81,6 +81,10 @@
       "description": "overrides the FS-12 pages (workbook total) limit; a breach raises W8113"
     },
     {
+      "name": "RENDLIO_MAX_GRID_ENTRIES",
+      "description": "overrides the FS-12 grid entries (workbook total) limit; a breach raises W8114"
+    },
+    {
       "name": "RENDLIO_TIMEOUT",
       "description": "the FS-12 wall-clock timeout limit; a breach raises W8109. Whole seconds; the environment form of --timeout"
     },

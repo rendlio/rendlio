@@ -1,0 +1,19 @@
+{
+  "generator": "Rendlio.Layout.Tests.GridExplosionFixture",
+  "fixture": "SEC/grid-explosion",
+  "limit": "RENDLIO_MAX_GRID_ENTRIES",
+  "warning": "W8114",
+  "parameters": {
+    "printArea": "$A:$A",
+    "areaCount": 2500,
+    "areaRows": 1048576,
+    "areaColumns": 1,
+    "zeroHeight": true,
+    "defaultRowHeightPt": 15
+  },
+  "expect": {
+    "warning": "W8114",
+    "status": "resource-limit",
+    "exitCode": 4
+  }
+}

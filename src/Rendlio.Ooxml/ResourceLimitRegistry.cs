@@ -63,6 +63,14 @@ public static class ResourceLimitRegistry
         // graceful, unlike the FS-04 rows below: a clamped page count would be a silently truncated
         // document, which is what FS-12 §10 exists to forbid.
         new(LimitKind.Pages, "RENDLIO_MAX_PAGES", SecurityWarnings.PagesExceeded),
+
+        // FS-03 §6.3's grid cap, the page cap's sibling and charged one step earlier. The rows and
+        // columns a sheet's print areas materialise are known from §4's rectangles and §6.1's titles
+        // before any grid is built, and Rendlio.Layout charges the sheet's total against a
+        // workbook-total budget there — so a union of full-height areas that stays under the page
+        // cap by hiding every row is refused before its first row record exists. Not graceful, for
+        // the reason the row above gives.
+        new(LimitKind.GridEntries, "RENDLIO_MAX_GRID_ENTRIES", SecurityWarnings.GridEntriesExceeded),
         new(LimitKind.Timeout, "RENDLIO_TIMEOUT", SecurityWarnings.TimeoutExceeded),
         new(LimitKind.Memory, "RENDLIO_MAX_MEMORY", SecurityWarnings.MemoryCapExceeded),
 

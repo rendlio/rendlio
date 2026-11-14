@@ -241,6 +241,7 @@ internal static class CliEnvironment
         LimitKind.Sheets => "sheet count",
         LimitKind.UsedRangeCells => "used-range cells (workbook total)",
         LimitKind.Pages => "pages (workbook total)",
+        LimitKind.GridEntries => "grid entries (workbook total)",
         LimitKind.Timeout => "wall-clock timeout",
         LimitKind.Memory => "memory soft cap",
         LimitKind.CfRulesPerSheet => "CF rules per sheet (FS-04)",

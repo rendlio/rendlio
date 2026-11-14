@@ -298,7 +298,7 @@ public sealed class SheetPaginatorCompositionTests
     }
 
     private static SheetPages Paginate(Sheet sheet, IReadOnlyList<DefinedName> names, ReportBuilder report) =>
-        SheetPaginator.Paginate(sheet, names, Styles([Xf()]), NoConditionalFormatFacets.Instance, Face, 11.0, report, LayoutReport.Budget());
+        SheetPaginator.Paginate(sheet, names, Styles([Xf()]), NoConditionalFormatFacets.Instance, Face, 11.0, report, LayoutReport.Budget(), LayoutReport.Grids());
 
     /// <summary>A worksheet stating <c>defaultRowHeight="15"</c>, so every default row is exactly 15 pt.</summary>
     private static Sheet Sheet15(IReadOnlyList<Row> rows, string name = "Sheet1", int index = 0) =>

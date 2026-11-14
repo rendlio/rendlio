@@ -93,6 +93,13 @@ public static class SecurityWarnings
     public const string PagesExceeded = "W8113";
 
     /// <summary>
+    /// The print areas' grids total more rows and columns than the cap allows (§5; FS-03 §6.3).
+    /// Raised by <c>Rendlio.Layout</c>, which charges a sheet's areas against a workbook-total
+    /// budget before the first of their grids is built.
+    /// </summary>
+    public const string GridEntriesExceeded = "W8114";
+
+    /// <summary>
     /// The FS-12 warning-code table, verbatim. Compose it with the other modules' tables
     /// through <see cref="WarningMessageTable.Combine"/> before handing the result to
     /// <see cref="ReportBuilder"/>.
@@ -130,5 +137,8 @@ public static class SecurityWarnings
         new(Cancelled, "Conversion cancelled by host request"),
         new(SandboxOptionDisabled, "Option '{0}' is disabled in sandbox mode"),
         new(PagesExceeded, "Pagination reached {0} pages; limit is {1} (RENDLIO_MAX_PAGES)"),
+        new(
+            GridEntriesExceeded,
+            "Print-area grids total {0} rows and columns; limit is {1} (RENDLIO_MAX_GRID_ENTRIES)"),
     ]);
 }
