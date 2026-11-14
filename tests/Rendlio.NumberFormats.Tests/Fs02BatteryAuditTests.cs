@@ -46,7 +46,7 @@ public sealed class Fs02BatteryAuditTests
     private const int RowCount = 50;
 
     /// <summary>How many fixture ids FS-02's Fixtures table ledgers.</summary>
-    private const int LedgerCount = 22;
+    private const int LedgerCount = 23;
 
     /// <summary>How far past a <c>§18</c> reference a README's row run may sit.</summary>
     private const int ReadmeWindow = 140;
@@ -399,7 +399,7 @@ public sealed class Fs02BatteryAuditTests
         // PUB-0001 as its own subject — is that README's own business.
         ExportIdsNear("The intake fixture's own id is PUB-0001, which FS-13 §1.5 keys.").ShouldBeEmpty();
 
-    // ---- The ledger's other half: the twenty-two fixture directories ----
+    // ---- The ledger's other half: the twenty-three fixture directories ----
 
     [Fact]
     public void Every_fixture_FS02s_Fixtures_table_names_is_committed_with_its_input_readme_and_assertions()
@@ -407,7 +407,7 @@ public sealed class Fs02BatteryAuditTests
         // FS-02's Fixtures table opens "All under spec/fixtures/NUM/<id>/ (input.xlsx +
         // expected.ir.json and/or expected-strings assertions + README.md)". Every NUM fixture takes
         // the expected-strings arm, so those three files are the whole of what a ledger row promises
-        // — and this is the front's fixture-debt line: twenty-two rows, twenty-two directories, no
+        // — and this is the front's fixture-debt line: twenty-three rows, twenty-three directories, no
         // row still owed. Fs02SeamContractTests checks the registry link for the fixtures that
         // exist; what it cannot check is a row whose directory was never committed, because it skips
         // exactly those.

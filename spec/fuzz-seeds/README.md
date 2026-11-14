@@ -293,7 +293,7 @@ fixture that later carries a code with no seed fails the build, which is the mom
 whether the corpus should follow.
 
 **Five have no fixture behind them**, and are the same kind of debt as the four hand-authored part
-seeds above: FS-02 §4 and §15 name shapes the twenty-two committed NUM fixtures do not carry — an
+seeds above: FS-02 §4 and §15 name shapes the twenty-three committed NUM fixtures do not carry — an
 LCID no culture has, a bare `B2`, an unpaired surrogate — and two clean multi-section codes, which
 were the whole of this corpus's reach into the §4 token grammar until §7's rendering fixtures landed
 twenty-one clean numeric codes beside them, §10's landed twenty-one date ones, §6/§14's twenty-six

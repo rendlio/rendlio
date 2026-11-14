@@ -51,6 +51,9 @@
          Compiled in by source rather than referenced because the harness is a test project of its
          own — the same reason and the same pattern as tests/Rendlio.Ooxml.Tests. -->
     <Compile Include="..\Rendlio.Harness\NumFixtures.cs" />
+    <!-- The same class's probe-tier half: the FS-02 open-decision inputs written into the
+         git-ignored corpus/probe/FS-02/, hash-pinned here against the load record. -->
+    <Compile Include="..\Rendlio.Harness\NumFixtures.ProbeInputs.cs" />
     <Compile Include="..\Rendlio.Harness\ZipBuilder.cs" />
   </ItemGroup>
 

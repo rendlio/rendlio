@@ -402,6 +402,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/NUM/ampm-case/input.xlsx",
+      "sha256": "248220c5a387502d6abaff5931776dac9f29a252a79084fabf98f6414806c281",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/NUM/ampm-case/README.md §\"Excel verdict\" and docs/internal/oracle-probes/FS-02-num-fixture-load.md §12 — an ordinary readable workbook: eight numeric cells over FS-02 §10.4's four designator spellings (`h:mm AM/PM`, `h:mm am/pm`, `hh:mm A/P`, `hh:mm a/p`), each on the same two serials, and all four codes ones NUM/date-tokens already opens with. Nothing in it is meant to be refused. Observed opening in desktop Excel by a tools/fixture-verdicts probe run on the build named below. A load verdict only: what Excel PRINTS for the lowercase designator is FS-02 OPEN-7, queued to the FS-13 §2 rig, and the fixture asserts §10.4's own sentence rather than Excel's rendering.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/NUM/bool-error/input.xlsx",
       "sha256": "3d3cc22d9d1f056d668b534ae2fc3b6d5a02b4c54cc78e6efba87c711b716091",
       "verdict": "refuses-by-design",

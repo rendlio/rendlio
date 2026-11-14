@@ -200,9 +200,13 @@ public sealed class Fs02QueuedOpenRowsTests
         @"(?:spec|docs|tools|tests)/[A-Za-z0-9._/-]+",
         RegexOptions.None);
 
-    /// <summary>The record's §4 table: an input id the record claims is <c>absent</c>.</summary>
-    private static readonly Regex AbsentInput = new(
-        @"^\|\s*`NUM/(?<id>[a-z0-9-]+)`\s*\|[^|]*\|\s*absent\s*\|",
+    /// <summary>
+    /// The record's §4.1 table: an input id the FS's own tasks name, and the state the record
+    /// claims for it — <c>absent</c> from <c>spec/fixtures/NUM/</c>, or <c>present</c> since the
+    /// front that promoted it. Anything after the state word is the row's own gloss.
+    /// </summary>
+    private static readonly Regex NamedInput = new(
+        @"^\|\s*`NUM/(?<id>[a-z0-9-]+)`\s*\|[^|]*\|\s*\**(?<state>absent|present)\b",
         RegexOptions.Multiline);
 
     /// <summary>The record's count of the fixture directories the NUM area holds.</summary>
@@ -420,30 +424,61 @@ public sealed class Fs02QueuedOpenRowsTests
     [Fact]
     public void The_records_claim_about_the_missing_probe_inputs_is_still_true()
     {
-        // §4.1 is stated as a fact about the tree rather than as a plan: three of the input ids the
-        // FS's own Discovery tasks name do not exist. The moment one is authored, §4.1 is stale —
-        // and §4.2's audit of that row with it — so the authoring commit has to come back here and
-        // say so. What §4.1 does NOT say is that those rows have no probe input; that is §4.2's
-        // question, it has a different answer, and the fact below is deliberately not asked it.
+        // §4.1 is stated as a fact about the tree rather than as a plan: of the three input ids the
+        // FS's own Discovery tasks name, two do not exist under spec/fixtures/NUM/ and one does —
+        // NUM/ampm-case, promoted by RE-925 because it is also a gating assertion. The moment a
+        // state changes, §4.1 is stale — and §4.2's audit of that row with it — so the authoring
+        // commit has to come back here and say so. What §4.1 does NOT say is that the absent rows
+        // have no probe input; that is §4.2's and §4.4's question, it has a different answer (both
+        // live in the probe tier), and the fact below is deliberately not asked it.
         string record = RepoPaths.Text(Record);
 
-        MatchCollection absent = AbsentInput.Matches(record);
+        MatchCollection named = NamedInput.Matches(record);
 
-        // Read before it is used: a table this regex could not parse would make the loop below pass
-        // vacuously, which is the one failure this test cannot afford.
-        absent.Count.ShouldBe(
+        // Read before it is used: a table this regex could not parse would make the loops below
+        // pass vacuously, which is the one failure this test cannot afford.
+        named.Count.ShouldBe(
             3,
-            $"{Record} §4.1 should list three absent inputs; the table parsed as {absent.Count}.");
+            $"{Record} §4.1 should name three inputs; the table parsed as {named.Count}.");
 
-        foreach (Match input in absent)
+        string[] absentIds = [.. States(named, "absent")];
+        string[] presentIds = [.. States(named, "present")];
+
+        absentIds.Length.ShouldBe(
+            2,
+            $"{Record} §4.1 should call two of the three absent; it calls "
+                + $"[{string.Join(", ", absentIds)}] absent. A state changed without this test moving "
+                + "with it.");
+
+        Dictionary<string, string> ledger = Verdicts();
+
+        foreach (string id in absentIds)
         {
-            string id = "NUM/" + input.Groups["id"].Value;
-
             Directory.Exists(RepoPaths.Fixture(id)).ShouldBeFalse(
-                $"{Record} §4.1 says {id} is absent, but it now exists. Authoring it is the "
-                    + "follow-up §4.2's table and §6 step 2 describe — update §4.1, that row's "
-                    + "line in §4.2 and its own 'the input does not exist yet' clause in FS-02, all "
-                    + "in the same commit.");
+                $"{Record} §4.1 says {id} is absent, but it now exists. Promoting it is the tier "
+                    + "decision §4.2 describes — update §4.1, that row's line in §4.2 and §4.4, and "
+                    + "its own clause in FS-02, all in the same commit.");
+
+            // Absent from the fixture tree is not absent altogether: §4.4 puts every one of these
+            // in the probe tier, so the record has to say where the input lives instead.
+            record.ShouldContain(
+                $"`corpus/probe/FS-02/{id["NUM/".Length..]}/`",
+                Case.Sensitive,
+                $"{Record} says {id} is absent from spec/fixtures/NUM/ but does not name the "
+                    + "probe-tier input that carries it.");
+        }
+
+        foreach (string id in presentIds)
+        {
+            Directory.Exists(RepoPaths.Fixture(id)).ShouldBeTrue(
+                $"{Record} §4.1 says {id} is present, and spec/fixtures/{id}/ is not there.");
+
+            // A promoted probe input Excel refuses would be no input at all — OPEN-8's own lesson.
+            ledger.ShouldContainKeyAndValue(
+                id,
+                Opens,
+                $"{Record} §4.1 calls {id} a present probe input, which needs {Ledger} to record "
+                    + "it as opening.");
         }
 
         // The two inputs §3 and §4 rely on existing, which is the other half of the same claim:
@@ -480,7 +515,7 @@ public sealed class Fs02QueuedOpenRowsTests
         // the directory against the tree, the verdict against spec/excel-verdicts.json.
         string record = RepoPaths.Text(Record);
 
-        MatchCollection rows = AuditRow.Matches(record);
+        MatchCollection rows = AuditRow.Matches(AuditSection(record));
 
         // Read before it is used, exactly as §4.1's table is: a table this regex could not parse
         // would make every loop below pass vacuously.
@@ -926,10 +961,32 @@ public sealed class Fs02QueuedOpenRowsTests
         return verdicts;
     }
 
+    /// <summary>The fixture ids §4.1's table puts in one state.</summary>
+    private static IEnumerable<string> States(MatchCollection named, string state) =>
+        named.Where(input => string.Equals(input.Groups["state"].Value, state, StringComparison.Ordinal))
+            .Select(static input => "NUM/" + input.Groups["id"].Value);
+
+    /// <summary>
+    /// §4.2 of the record, which is the only section the audit rows are read out of. §4.4's table
+    /// of authored inputs leads with the input and not with <c>OPEN-n</c>, but scoping the reader
+    /// is what stops a later five-cell table led by a row number elsewhere in the record from being
+    /// counted as a second audit.
+    /// </summary>
+    private static string AuditSection(string record)
+    {
+        int start = record.IndexOf("### 4.2 ", StringComparison.Ordinal);
+        int end = record.IndexOf("### 4.3 ", StringComparison.Ordinal);
+
+        (start >= 0 && end > start).ShouldBeTrue(
+            $"{Record} no longer has a §4.2 followed by a §4.3 for the audit table to be read out of.");
+
+        return record[start..end];
+    }
+
     /// <summary>OPEN-n's <c>Follow-up</c> cell in §4.2's audit table.</summary>
     private static string AuditFollowUp(string number)
     {
-        string[] followUps = [.. AuditRow.Matches(RepoPaths.Text(Record))
+        string[] followUps = [.. AuditRow.Matches(AuditSection(RepoPaths.Text(Record)))
             .Where(row => string.Equals(row.Groups["number"].Value, number, StringComparison.Ordinal))
             .Select(static row => row.Groups["followUp"].Value.Trim())];
 
