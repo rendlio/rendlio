@@ -11,9 +11,10 @@ namespace Rendlio.Layout.Tests;
 /// </summary>
 /// <remarks>
 /// The fixture pins the §9.1 conflict over all 196 pairs and the coalescing over a whole page; these
-/// pin the rules that need a shape the fixture does not have: a horizontal edge, a merged range, a
-/// hidden row, a repeated title band, a scaled page, a CF border claim, and the two-page repeat of a
-/// band boundary.
+/// pin the rules that need a shape the fixture does not have: a horizontal edge, a merged range —
+/// including one lying wholly off the page that gathers it — a hidden row, a zero-extent edge, two
+/// <c>cols</c> spans over one column, a repeated title band, a scaled page, a CF border claim, the
+/// two-page repeat of a band boundary, and a report truncated across two pages.
 /// </remarks>
 public sealed class BorderLayerTests
 {
@@ -322,6 +323,51 @@ public sealed class BorderLayerTests
     }
 
     [Fact]
+    public void A_merge_just_outside_a_page_is_still_mapped_so_both_pages_agree_on_their_shared_edge()
+    {
+        // §9.3 step 5 makes the two pages sharing a strip boundary draw the same stroke, and step
+        // 2's gather is what makes that possible — but the gather has to see §8.9's merge mapping
+        // too. Here the merge lies wholly on page 1 and only its last column is gathered by page 2,
+        // whose own cells are not in it: a page that mapped only the merges overlapping its slice
+        // would read the member cell's own record instead of the anchor's and draw a different
+        // stroke at the same x.
+        Sheet sheet = Of(
+            [PlainRow(1, Blank("A1", 1), Blank("B1", 2), Blank("C1", 0))],
+            merges: [Range("A1", "B1")]);
+        StyleTable styles = Styles(
+            [Xf(), Xf(borderId: 1), Xf(borderId: 2)],
+            borders:
+            [
+                BorderRecord.None,
+
+                // The anchor, whose right side is the union's right side (OPEN-29's reading).
+                BorderRecord.None with { Right = Edge(BorderStyle.Thick, 0xAA0000) },
+
+                // The non-anchor member, declaring a different rank in a different colour — what a
+                // gather that skipped the mapping would find instead.
+                BorderRecord.None with { Right = Edge(BorderStyle.Thin, 0x0000AA) },
+            ]);
+
+        var layer = new BorderLayer(sheet, styles, NoCellFacets.Instance);
+        SheetGrid grid = Grid(1, 3);
+
+        List<IrLineOp> first = [.. layer.Page(grid, Slice(1, 1, 1, 2), 0.0, 0.0).Cast<IrLineOp>()];
+        List<IrLineOp> second = [.. layer.Page(grid, Slice(1, 1, 3, 3), 0.0, 0.0).Cast<IrLineOp>()];
+
+        // Page 1 draws the union's right side at its own right edge; page 2 draws the same stroke at
+        // its left edge, which is the body origin. The two interior edges of the merge draw nothing
+        // on either page, which is what makes each count one.
+        first.ShouldHaveSingleItem();
+        second.ShouldHaveSingleItem();
+        first[0].X1.ShouldBe(2 * ColumnPt, tolerance: 1e-9);
+        second[0].X1.ShouldBe(0.0);
+        second[0].Rgba.ShouldBe(first[0].Rgba, "the anchor's right side, on both pages");
+        second[0].Rgba.ShouldBe(Rgba.FromRgb(0xAA0000u).Value);
+        second[0].WidthPt.ShouldBe(first[0].WidthPt);
+        second[0].WidthPt.ShouldBe(BorderStroke.ThreePixelsPt);
+    }
+
+    [Fact]
     public void A_hidden_row_collapses_its_two_horizontal_edges_onto_one_y_and_still_wins_the_conflict()
     {
         // §3.1 resolves a hidden row to 0 pt, so its top and its bottom land at the same y — two
@@ -392,6 +438,44 @@ public sealed class BorderLayerTests
             (0.0, Rgba.FromRgb(0x0000AAu).Value),
             (0.0, Rgba.FromRgb(0x00AA00u).Value),
         ]);
+    }
+
+    [Fact]
+    public void A_zero_extent_edge_records_nothing_because_it_draws_nothing()
+    {
+        // The other half of the hidden-entry rule. BorderLayer drops a zero-length segment at
+        // emission, and its report is gated on the edge's OWN entry — the column's width for a
+        // horizontal edge — so a stroke that produced no ink earns no occurrence. It matters most
+        // for the approximated one: FS-09 §4 makes a single `approximated` occurrence exit 1, so
+        // recording §9.2's deviation for a border nobody can see would fail a conversion over ink
+        // that was never laid down.
+        Sheet sheet = Of([PlainRow(1, Blank("A1", 1))]);
+        StyleTable styles = Styles(
+            [Xf(), Xf(borderId: 1)],
+            borders:
+            [
+                BorderRecord.None,
+                BorderRecord.None with
+                {
+                    Top = Edge(BorderStyle.SlantDashDot, 0xAA0000),
+                    Bottom = Edge(BorderStyle.Thin, 0x00AA00),
+                },
+            ]);
+
+        var layer = new BorderLayer(sheet, styles, NoCellFacets.Instance);
+        var report = new ReportBuilder(LayoutWarnings.Messages);
+
+        // The one column is hidden, so both of the cell's horizontal edges have zero length.
+        layer.Page(
+            Grid(1, 1, hiddenColumns: new HashSet<int> { 1 }),
+            Slice(1, 1, 1, 1),
+            0.0,
+            0.0).ShouldBeEmpty();
+        layer.Report(report);
+
+        // Neither status: no `approximated` for the slanted top and no `rendered` for the thin
+        // bottom, because the sheet drew neither.
+        LayoutReport.Seal(report).Features.ShouldBeEmpty();
     }
 
     [Fact]
@@ -563,6 +647,36 @@ public sealed class BorderLayerTests
     }
 
     [Fact]
+    public void Two_cols_spans_covering_one_column_resolve_to_the_first_in_document_order()
+    {
+        // §6.2's third rung is spelled twice — once in StyleTable.StyleIndexFor and once in
+        // SheetBorders, which has to reach a cell no `c` element states. The schema does not stop a
+        // producer writing two spans over one column, and "first match wins" is what StyleIndexFor
+        // resolves the overlap to, so the border pass has to answer the same way: a second spelling
+        // that took the last span would border a fully-styled column differently from every other
+        // consumer of the same file.
+        Sheet sheet = Of(rows: [PlainRow(1)], columns: [StyledColumns(1, 3, 1), StyledColumns(2, 4, 2)]);
+        StyleTable styles = Styles(
+            [Xf(), Xf(borderId: 1), Xf(borderId: 2)],
+            borders:
+            [
+                BorderRecord.None,
+                BorderRecord.None with { Left = Edge(BorderStyle.Thick, 0xAA0000) },
+                BorderRecord.None with { Left = Edge(BorderStyle.Thick, 0x0000AA) },
+            ]);
+
+        // Column 2 is covered by both spans; so is column 3, which the page gathers for its right
+        // boundary. Both edges are the FIRST span's, which is the red one.
+        Paint(sheet, styles, Slice(1, 1, 2, 2), grid: Grid(1, 3))
+            .Select(static op => (op.X1, op.Rgba))
+            .ShouldBe(
+            [
+                (0.0, Rgba.FromRgb(0xAA0000u).Value),
+                (ColumnPt, Rgba.FromRgb(0xAA0000u).Value),
+            ]);
+    }
+
+    [Fact]
     public void A_rows_customFormat_style_borders_the_cells_it_states_nothing_for()
     {
         // §6.2's second rung, and its condition: the row's @s applies only with @customFormat, so
@@ -648,6 +762,55 @@ public sealed class BorderLayerTests
         entry.Status.ShouldBe(FeatureStatus.Approximated);
         entry.Count.ShouldBe(1);
         entry.Locations.ShouldBe([ReportLocation.ForCell("Sheet1", "A1")]);
+    }
+
+    [Fact]
+    public void The_twenty_locations_kept_are_the_first_twenty_in_workbook_order_and_not_in_page_order()
+    {
+        // FS-09 §6 keeps twenty locations per aggregate and keeps the twenty recorded FIRST
+        // (ReportBuilder.Record), so WHICH twenty a sheet publishes is decided by the order the
+        // border pass hands them over — and the page walk's order is not the workbook's. Here the
+        // sheet is two column strips, so the pass records every slanted cell of columns A–C before
+        // it reaches any cell of column D; ordering by (row, column) before recording is what makes
+        // the kept set a function of the workbook rather than of how it happened to paginate.
+        const int rows = 6;
+        const int columns = 4;
+
+        Sheet sheet = Of(
+        [
+            .. Enumerable.Range(1, rows).Select(row => PlainRow(
+                row,
+                [.. Enumerable.Range(1, columns).Select(column => new Cell(
+                    new CellRef(row, column),
+                    CellValue.Blank.Instance,
+                    1,
+                    Formula: null))])),
+        ]);
+        StyleTable styles = Styles(
+            [Xf(), Xf(borderId: 1)],
+            borders: [BorderRecord.None, BorderRecord.None with { Left = Edge(BorderStyle.SlantDashDot, 0xAA0000) }]);
+
+        var layer = new BorderLayer(sheet, styles, NoCellFacets.Instance);
+        var report = new ReportBuilder(LayoutWarnings.Messages);
+        SheetGrid grid = Grid(rows, columns);
+
+        layer.Page(grid, Slice(1, rows, 1, 2), 0.0, 0.0).ShouldNotBeEmpty();
+        layer.Page(grid, Slice(1, rows, 3, columns), 0.0, 0.0).ShouldNotBeEmpty();
+        layer.Report(report);
+
+        FeatureEntry entry = LayoutReport.Seal(report).Features.ShouldHaveSingleItem();
+        entry.Status.ShouldBe(FeatureStatus.Approximated);
+        entry.Count.ShouldBe(rows * columns, "every cell's left side is drawn as slantDashDot");
+        entry.LocationsTruncated.ShouldBeTrue();
+
+        // The first twenty cells of the sheet read row by row — A1..D5 — and not the first twenty
+        // the two pages happened to produce, which would reach A6..C6 before ever seeing D1.
+        entry.Locations.ShouldBe(
+            Enumerable.Range(1, rows)
+                .SelectMany(row => Enumerable.Range(1, columns).Select(column => new CellRef(row, column)))
+                .Take(ReportBuilder.MaxLocations)
+                .Select(static cell => ReportLocation.ForCell("Sheet1", cell.ToA1()))
+                .Order(ReportLocationComparer.Instance));
     }
 
     [Fact]
