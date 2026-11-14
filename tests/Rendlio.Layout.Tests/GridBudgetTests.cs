@@ -164,6 +164,47 @@ public sealed class GridBudgetTests
     }
 
     [Fact]
+    public void The_published_default_refuses_the_legitimate_workbook_FS_12_OPEN_17_names()
+    {
+        // FS-12 OPEN-17 is explicit that 10,000,000 is a first cut a legitimate file can reach:
+        // "ten sheets of a million half-point rows each are ten million cells, under 8,000 pages and
+        // 10,485,770 entries", and such a file "meets W8114 and has to raise the variable". That is
+        // the shipped behaviour rather than a defect — the row is tunable exactly so this workbook
+        // has a way out — but it is the arithmetic a later change to the default has to come back to,
+        // and nothing else in the tree holds the number. Charged against the real budget at the real
+        // default rather than paginated: nine full-height sheets fit, and the tenth is the breach.
+        var budget = GridBudget.For(ResourceLimits.Defaults);
+        for (int sheet = 1; sheet <= 9; sheet++)
+        {
+            budget.Commit(GridBudget.Entries(FullColumn));
+        }
+
+        budget.Committed.ShouldBe(9L * (CellRef.MaxRow + 1L));
+        budget.Committed.ShouldBeLessThanOrEqualTo(ResourceLimits.Defaults.MaxGridEntries);
+
+        ResourceLimitException refusal = Should.Throw<ResourceLimitException>(
+            () => budget.Commit(GridBudget.Entries(FullColumn)));
+
+        long entries = 10L * (CellRef.MaxRow + 1L);
+        entries.ShouldBe(10_485_770L);
+        refusal.Message.ShouldBe(string.Create(
+            CultureInfo.InvariantCulture,
+            $"W8114: Print-area grids total {entries} rows and columns; limit is 10000000 (RENDLIO_MAX_GRID_ENTRIES)"));
+
+        // And it is under the §5 rows that could otherwise have refused it first, which is what makes
+        // this a false positive of this row rather than a workbook some other cap catches anyway: ten
+        // whole columns are 10,485,760 used-range cells, a fifth of RENDLIO_MAX_CELLS.
+        (10L * CellRef.MaxRow).ShouldBe(10_485_760L);
+        (10L * CellRef.MaxRow).ShouldBeLessThan(ResourceLimits.Defaults.MaxUsedRangeCells);
+
+        // The code and the open decision cannot drift apart: OPEN-17 carries the same number, and
+        // stays open — a resolved row would have moved the default this test reads.
+        string fs12 = RepoPaths.Text("docs/FS/FS-12-security-hostile-files.md");
+        fs12.ShouldContain("under 8,000 pages and 10,485,770 entries");
+        fs12.ShouldContain("| OPEN-17 | open |");
+    }
+
+    [Fact]
     public void Negative_arguments_a_transposed_range_and_a_null_registry_are_refused()
     {
         Should.Throw<ArgumentOutOfRangeException>(() => new GridBudget(-1));
