@@ -42,12 +42,15 @@ internal enum Fs07ObjectSlot
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Why a table and not a comment in the emitter.</b> Four of the seven slots belong to siblings
-/// that have not landed — XMP, OutputIntent + ICC, ExtGStates, fonts, images — and each of those
-/// children has to insert objects <em>at its slot</em> rather than wherever its own code happens to
-/// run. A sequence re-derived from the clause once per child is a sequence that will be derived
-/// differently once; this is the derivation, done once, with the slots that are still empty named as
-/// empty.
+/// <b>Why a table and not a comment in the emitter.</b> Five of the seven slots hold nothing today —
+/// XMP, OutputIntent + ICC, ExtGStates, fonts, images. <b>Four</b> of those five belong to siblings
+/// that have not landed (OutputIntent, ExtGStates, fonts, images), and each of those children has to
+/// insert objects <em>at its slot</em> rather than wherever its own code happens to run; the fifth is
+/// XMP, whose ordinal PdfSharp's save-time packet takes — a different case, and the last paragraph
+/// of these remarks is its record.
+/// <see cref="PdfSharpEmitter.BeginDoc"/> carries the same census against the same five slots. A
+/// sequence re-derived from the clause once per child is a sequence that will be derived differently
+/// once; this is the derivation, done once, with the slots that are still empty named as empty.
 /// </para>
 /// <para>
 /// <b>The mechanism is creation order, and ADR-001 Addendum A arm 5 is why that is enough.</b>
@@ -82,8 +85,10 @@ internal enum Fs07ObjectSlot
 /// created after every object an emitter created, so it takes the last number rather than the second.
 /// <b>This is not ADR-001 criterion 2 firing.</b> Criterion 2 is byte-level <em>nondeterminism</em>,
 /// and where PdfSharp's packet lands is fixed: the same input produces the same number in the same
-/// place on every run and both platforms, which is what §8.3 exists to guarantee and what
-/// <c>Fs07DeterministicEmissionTests</c> asserts. What is not held is the clause's <em>ordinal</em>
+/// place on every run and both platforms, which is what §8.3 exists to guarantee. The number is
+/// asserted by <c>Fs07ObjectOrderTests.The_XMP_slot_is_the_one_PdfSharp_places_and_this_is_where_it_lands</c>
+/// and "every run and both platforms" by <c>Fs07DoubleRunGateTests</c>' byte-identity and
+/// committed cross-platform digest. What is not held is the clause's <em>ordinal</em>
 /// for that one kind. The fix is not an emitter's: it is whoever displaces PdfSharp's packet — the
 /// XMP/PDF-A child, criterion 1's territory per §A.5, whose size bound "has not been measured" — and
 /// until then filling this slot would mean adding an orphan object to satisfy an assertion, which is

@@ -134,10 +134,15 @@ Two instruments agree: those rows, and a direct read of the `fixtures:` field in
 `spec/features.yaml` — the binding REG002 actually checks (`docs/FEATURE-REGISTRY-TOOLING.md` §6.3:
 an entry satisfies REG002 when its `fixtures` list is non-empty, and only the yaml list counts) and
 the one that document's §9 tells an author to extend. Six of the 14 `F-PDF-*` entries carry a
-fixture, and two of the six borrow it from another area (`F-PDF-deterministic` →
-`NUM/cache-determinism`; `F-PDF-ir-emit` → `IR/roundtrip-minimal`, `IR/zorder-standard`,
-`PARSE/cli-deterministic`); `spec/fixtures/PDF/` holds five directories, `a2b-verapdf`,
-`alpha-extgstate`, `clip-nesting`, `dash-strokes` and `size-budget`.
+fixture, and two of the six borrow one from another area — `F-PDF-ir-emit` borrows all three of its
+(`IR/roundtrip-minimal`, `IR/zorder-standard`, `PARSE/cli-deterministic`), while
+`F-PDF-deterministic` carries `NUM/cache-determinism` alongside a fixture of its own,
+`PDF/deterministic-double-run`, which RE-689 added with FS-07 §8's determinism gate.
+`spec/fixtures/PDF/` holds six directories: `a2b-verapdf`, `alpha-extgstate`, `clip-nesting`,
+`dash-strokes`, `deterministic-double-run` and `size-budget`.
+**The REG002 count is unmoved by `deterministic-double-run`** — the entry that lists it already
+satisfied REG002 through the borrowed row, which is the same point §2's "only the yaml list counts"
+makes from the other side.
 
 **This count is a function of the registry on the day, and it has now moved six times — four of
 them while the document was in review.** It read 12 when this section was first written, 11 at

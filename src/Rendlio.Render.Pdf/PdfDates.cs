@@ -34,7 +34,7 @@ namespace Rendlio.Render.Pdf;
 /// <c>Info.Elements</c>, so the bytes in the file are the clause's own and there is no rewrite to
 /// get right. <see cref="PdfSharpEmitter"/>'s remarks record that route as measured; the assertion
 /// that it survives the save is
-/// <c>Fs07DeterministicEmissionTests.DocInfo_carries_FS_07_8_1s_date_spelling</c>.
+/// <c>Fs07DeterminismTests.DocInfo_carries_FS_07_8_1s_date_spelling_in_both_entries</c>.
 /// </para>
 /// </remarks>
 public static class PdfDates
@@ -46,7 +46,7 @@ public static class PdfDates
     /// <remarks>
     /// Held as text as well as as an instant because the clause states the text, and because a
     /// fixture asserting DocInfo has one thing to compare against. The two are tied by
-    /// <c>Fs07DeterministicEmissionTests.The_pinned_instant_formats_to_the_pinned_text</c> — a
+    /// <c>Fs07DeterminismTests.The_pinned_instant_formats_to_the_pinned_text</c> — a
     /// constant nobody checks against its own formatter is two constants.
     /// </remarks>
     public const string DeterministicText = "D:20000101000000Z";

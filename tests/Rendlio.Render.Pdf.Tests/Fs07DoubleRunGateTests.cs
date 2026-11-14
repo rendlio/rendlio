@@ -65,12 +65,21 @@ public class Fs07DoubleRunGateTests
     public void The_discovery_finds_the_fixtures_this_front_owns()
     {
         // The self-check every theory below depends on: a moved fixtures root or a renamed input
-        // slot would leave them all running over an empty set and reporting a clean pass. The two
-        // named rows are the ones in the tree today — FS-07's Fixtures table names eight more PDF
+        // slot would leave them all running over an empty set and reporting a clean pass. The three
+        // named rows are the ones in the tree today — FS-07's Fixtures table names seven more PDF
         // rows, and each will be picked up by existing rather than by editing this file.
+        //
+        // No COUNT is asserted, deliberately, and PDF/a2b-verapdf is why the distinction is worth
+        // stating: it landed from another front three hours before this suite did, so the discovery
+        // found it on its first run and the digest theory below reddened on it until its pin was
+        // committed. That red IS the mechanism — "covered by the act of existing" means a fixture
+        // arrives already inside FS-07 §8's acceptance, and the row that tells you so is a failing
+        // assertion with the remedy in its message. A count here would have added a second red
+        // saying the same thing one turn earlier, at the price of a list to maintain.
         IReadOnlyList<string> discovered = PdfEmission.DiscoverFixtures();
 
         Assert.NotEmpty(discovered);
+        Assert.Contains("PDF/a2b-verapdf", discovered);
         Assert.Contains("PDF/clip-nesting", discovered);
         Assert.Contains("PDF/deterministic-double-run", discovered);
     }
@@ -176,7 +185,15 @@ public class Fs07DoubleRunGateTests
         // directory is a green row with no evidence behind it. The emissions happen here rather than
         // relying on the theory above having run first — xUnit gives no ordering, and a filtered run
         // would leave the directory stale.
-        foreach (string fixture in PdfEmission.DiscoverFixtures())
+        //
+        // Cleared before the sweep, because nothing else clears it: `dotnet test` adds to
+        // artifacts/, so a renamed or deleted fixture would leave its PDF behind for every later run
+        // — reddening this row for a reason that has nothing to do with the change that renamed it,
+        // and putting a file describing no fixture into the archived evidence.
+        string directory = PdfEmission.ClearArtifacts();
+        IReadOnlyList<string> fixtures = PdfEmission.DiscoverFixtures();
+
+        foreach (string fixture in fixtures)
         {
             string path = PdfEmission.WriteArtifact(fixture, PdfEmission.Emit(fixture));
 
@@ -187,9 +204,22 @@ public class Fs07DoubleRunGateTests
                 "the digest beside " + path + " was not written");
         }
 
-        Assert.Equal(
-            PdfEmission.DiscoverFixtures().Count,
-            Directory.GetFiles(PdfEmission.ArtifactDirectory(), "*.pdf").Length);
+        // The set and not the count: two equal counts over the wrong names is the one failure a
+        // count cannot see, and it is what a rename produces.
+        string[] expected =
+        [
+            .. fixtures
+                .Select(fixture => fixture.Replace('/', '-') + ".pdf")
+                .OrderBy(name => name, StringComparer.Ordinal),
+        ];
+        string[] present =
+        [
+            .. Directory.GetFiles(directory, "*.pdf")
+                .Select(path => new FileInfo(path).Name)
+                .OrderBy(name => name, StringComparer.Ordinal),
+        ];
+
+        Assert.Equal(expected, present);
     }
 
     [Fact]

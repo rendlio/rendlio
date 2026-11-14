@@ -13,7 +13,10 @@ FS-07's own Fixtures table gives this row the whole of §7: *"`PDF/a2b-verapdf` 
 veraPDF reports 0 failed rules"*. **Row 3 is the only row asserted here today, and veraPDF is not
 run by anything in this repository.** Nothing in this directory is evidence that a produced
 document passes PDF/A-2b validation; the strongest claim it makes is that the two objects such a
-document will carry for row 3 are the ones §7 row 3 describes.
+document will carry for row 3 are the ones §7 row 3 describes. **That includes
+`expected.pdf.sha256`**, which arrived with FS-07 §8's determinism gate and is a cross-platform
+change detector over a document that carries neither of them yet — see "The digest is a change
+detector" below before reading it as coverage of any row.
 
 | §7 row | Requirement | State here |
 |---|---|---|
@@ -53,16 +56,44 @@ owner emits (a translucent fill would need `F-PDF-alpha`'s `gs`).
 
 ## The two objects, and why they are goldens rather than a PDF
 
-FS-07 §2 divides the emitter so the object/xref/serialisation layer is the PDF library's; the
-document assembler is blocked on ADR-001 Addendum A §A.7, so there is no `expected.pdf` to produce
-yet — the same scope boundary `PDF/clip-nesting` states. What *is* ours is the content of the two
-objects §8.3 puts in the OutputIntent's slot, and each is one line of ASCII:
+FS-07 §2 divides the emitter so the object/xref/serialisation layer is the PDF library's. What *is*
+ours is the content of the two objects §8.3 puts in the OutputIntent's slot, and each is one line of
+ASCII:
 
 | file | role |
 |---|---|
 | `input.ir.json` | the input. A hand-authored `DocumentIr` in the canonical form of FS-08 §6. |
 | `expected.outputintent.txt` | the golden `/OutputIntent` dictionary — the single element of the catalog's `/OutputIntents` array. |
 | `expected.destoutputprofile.txt` | the golden `/DestOutputProfile` stream dictionary — its `/N`, `/Alternate`, filter and length. |
+| `expected.pdf.sha256` | the SHA-256 of the **whole produced PDF** — one constant the Windows run and the Ubuntu run assert against identically. Read the section below before reading anything into it. |
+
+The row that used to stand here — that "the document assembler is blocked on ADR-001 Addendum A
+§A.7, so there is no `expected.pdf` to produce yet" — is **closed**. §A.7 was settled (RE-823) and
+the PdfSharp document/xref layer landed with FS-07 §8's determinism child, so this fixture's input
+now emits a whole document: `tests/Rendlio.Render.Pdf.Tests/Fs07DoubleRunGateTests.cs` discovers
+every `spec/fixtures/PDF/*/input.ir.json` and emits it twice, byte-compares the two, checks the
+digest above and walks the file with a reader written from ISO 32000-1. There is still no
+`expected.pdf`: a committed binary would be reviewable by nobody and would need regenerating by
+hand on every deliberate change. The emitted file is written to `artifacts/pdf-determinism/<tfm>/`
+by every run of the suite for anyone who wants to open it.
+
+### The digest is a change detector, and it is **not** PDF/A coverage
+
+**Nothing about `expected.pdf.sha256` moves a single row of the table above.** It says the emitter
+keeps producing the same bytes on both operating systems and both target frameworks; it says
+nothing about whether those bytes conform to ISO 19005-2. Read against that table specifically:
+today's emission carries **no `/OutputIntents` array at all** and **no `pdfaid` XMP properties at
+all** — the two objects this fixture pins are constructed and asserted in isolation, and the
+document layer does not yet place them (`Fs07ObjectSlot.OutputIntent` is an empty slot, and
+`src/Rendlio.Render.Pdf/Fs07TraversalOrder.cs` is where that is recorded). So rows 1–10 are exactly
+as pending as they were before the digest existed, and the row that matters — *veraPDF reports 0
+failed rules* — is still owned by `F-PDF-a2b` and still has nothing in this repository running it.
+
+What the digest is worth is this: the day someone lands `/OutputIntents` on the document, this
+constant moves, and a moved constant is a commit somebody wrote rather than a drift nobody noticed.
+`spec/fixtures/PDF/deterministic-double-run/README.md` §"The cross-platform pin, and what it is not"
+is the full statement of the pattern; this fixture is inside FS-07 §8's acceptance by the act of
+carrying an `input.ir.json`, which is the discovery working as designed and not a claim about §7.
 
 There is **no `input.xlsx`**: this is an *emitter* fixture, whose input is a display list rather
 than a workbook (`docs/FEATURE-REGISTRY-TOOLING.md` §6.5, REG004's `input.ir.json` slot).
@@ -150,6 +181,11 @@ was built from.
 
 `tests/Rendlio.Render.Pdf.Tests/IccProfileHeaderTests.cs` covers the greyscale and CMYK headers that
 tell a read `/N` from a hardcoded one.
+
+`tests/Rendlio.Render.Pdf.Tests/Fs07DoubleRunGateTests.cs` covers this directory the way it covers
+every `spec/fixtures/PDF/*` with an `input.ir.json` — two emissions byte-compared, the digest above,
+one line of lower-case hex with LF, and the produced file walked by a reader written from ISO
+32000-1. Those rows are FS-07 §8's, not §7's; none of them looks at an output intent.
 
 The four kind-wide checks of `tests/Rendlio.Ir.Tests/EmitterFixtureInputTests.cs` apply to
 `input.ir.json` here as to every emitter fixture: valid IR, its own canonical form, LF and no BOM,

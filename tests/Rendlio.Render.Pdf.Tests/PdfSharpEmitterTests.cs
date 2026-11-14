@@ -4,7 +4,8 @@ namespace Rendlio.Render.Pdf.Tests;
 
 /// <summary>
 /// <see cref="PdfSharpEmitter"/>'s own contract: the FS-07 §1 lifecycle, the §8.4 Flate route, and
-/// the five §4 rows that belong to siblings.
+/// the seven drawing and registration members that belong to siblings — seven members naming five
+/// owners between them, which is why both cardinals appear below and neither stands for the other.
 /// </summary>
 /// <remarks>
 /// The determinism clauses have their own files — <see cref="Fs07DeterminismTests"/>,
@@ -229,11 +230,16 @@ public class PdfSharpEmitterTests
     }
 
     [Fact]
-    public void The_five_unlanded_rows_throw_and_name_their_owner()
+    public void The_seven_unimplemented_members_throw_and_name_their_owner()
     {
         // A silent no-op would let a fixture pass because nothing was drawn, which is the failure
         // mode FS-00 §10 exists to prevent. Each message has to name the sibling that lands it, so
         // that whoever hits one knows where the work is rather than that it is missing.
+        //
+        // SEVEN members, FIVE owners: EmbedFont -> F-PDF-embed-subset, RegisterImage and Image ->
+        // F-PDF-images, FillPath -> the §4 path child, StrokePath and Line -> the §4 stroke child,
+        // TextRun -> F-PDF-tounicode. The row list below is the falsifiable half, so it is what the
+        // name counts.
         using var emitter = new PdfSharpEmitter();
         emitter.BeginDoc(Meta(), PdfProfile.Pdf17, true);
         emitter.BeginPage(216, 144);
@@ -256,6 +262,51 @@ public class PdfSharpEmitterTests
             Assert.Contains(member, thrown.Message, StringComparison.Ordinal);
             Assert.Contains("lands with", thrown.Message, StringComparison.Ordinal);
         }
+    }
+
+    [Fact]
+    public void The_id_rewrite_guard_refuses_an_object_that_moved()
+    {
+        // ADR-001 Addendum A §A.4's second assertion, and the row that says it can fail. The
+        // assertion this replaced compared pdf.Length before and after the rewrite, which is a
+        // length the CLR fixes for the lifetime of the call: no edit to ReplaceUuidLiterals could
+        // ever have reddened it. What a byte-moving rewrite moves is the metadata OBJECT, and this
+        // is that comparison with a span the object does not occupy.
+        byte[] pdf = PdfEmission.Emit(Fixture);
+        Range located = PdfBytes.MetadataObject(pdf) ?? throw new InvalidOperationException(
+            "the emission carries no /Metadata object, so this row has nothing to move");
+
+        (int start, int length) = located.GetOffsetAndLength(pdf.Length);
+
+        InvalidOperationException moved = Assert.Throws<InvalidOperationException>(
+            () => PdfSharpEmitter.RefuseAMovedMetadataObject(pdf, start..(start + length - 1)));
+
+        Assert.Contains("moved the metadata object", moved.Message, StringComparison.Ordinal);
+        Assert.Contains("ADR-001 Addendum A §A.4", moved.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_id_rewrite_guard_refuses_a_file_it_can_no_longer_walk()
+    {
+        // The other branch, and the reason the guard re-locates the object rather than trusting the
+        // span it was handed: a rewrite that ran past the literal and clobbered the endobj closing
+        // the object leaves a file whose structure no longer describes where that object ends. The
+        // packet takes the LAST object number here (Fs07ObjectOrderTests measures that), so there is
+        // no later endobj to find and the walk refuses instead of returning a longer span — either
+        // outcome is the guard firing, and this pins which one this document produces.
+        byte[] pdf = PdfEmission.Emit(Fixture);
+        Range located = PdfBytes.MetadataObject(pdf) ?? throw new InvalidOperationException(
+            "the emission carries no /Metadata object, so this row has nothing to damage");
+
+        (int start, int length) = located.GetOffsetAndLength(pdf.Length);
+
+        // Six bytes of `endobj`, overwritten in place, which is what a shifted tail would do to it.
+        System.Text.Encoding.Latin1.GetBytes("xxxxxx").CopyTo(pdf, start + length - "endobj".Length);
+
+        InvalidOperationException walked = Assert.Throws<InvalidOperationException>(
+            () => PdfSharpEmitter.RefuseAMovedMetadataObject(pdf, located));
+
+        Assert.Contains("is not closed by an endobj", walked.Message, StringComparison.Ordinal);
     }
 
     /// <summary>A minimal text op, only so an unimplemented row has something to refuse.</summary>
