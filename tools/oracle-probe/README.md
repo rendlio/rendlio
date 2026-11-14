@@ -25,6 +25,11 @@ dependency edge whose premise was that a pinned rig existed by then, and refused
 reason, with no driver written because a read-out path that has never been executed cannot be
 claimed to work. Record:
 [`docs/internal/oracle-probes/FS-02-open-1-2-3-5-6-7-8-9.md`](../../docs/internal/oracle-probes/FS-02-open-1-2-3-5-6-7-8-9.md).
+Their **inputs** exist since 2026-11-12 (RE-925): OPEN-7's is the committed fixture
+`spec/fixtures/NUM/ampm-case/`, and the other seven are probe-tier workbooks under the git-ignored
+`corpus/probe/FS-02/`, re-derived and load-probed by `fs02-probe-inputs.ps1` — "Excel loads these
+bytes" is a file-level fact for the ledger and not an answer to any of the eight, which stay queued;
+that record's §4.4 says which input serves which row.
 FS-02 **§18**'s fifty-row battery pass was dispatched the same day behind the same edge and refused
 for the same reason; its record adds a second blocker that commissioning does not lift — the export
 runner writes a provenance sidecar only for a corpus entry, and §18's rows live in fixture
@@ -66,6 +71,7 @@ pwsh -File tools/oracle-probe/fs04-open-9.ps1 -Verb all
 | `fs06-open-2.ps1` | FS-06 OPEN-2 — what Excel stores as `sheetFormatPr/@defaultRowHeight` across Normal-style font sizes | `author`, `read`, `fonts`, `all` |
 | `fs01-open-4-10.ps1` | FS-01 OPEN-4 — the built-in `numFmtId` space; FS-01 OPEN-10 — negative serials in both date systems | `builtins`, `resave`, `codes`, `regional`, `serials`, `all` |
 | `corpus-batch-open.ps1` | not an open decision — the FS-13 §1.5 step-5 pre-flight: does Excel open the synthetic corpus batch's workbooks at all | (none; `-First`, `-Report`) |
+| `fs02-probe-inputs.ps1` | not an open decision — the seven FS-02 probe-tier inputs (OPEN-1, 2, 3, 5, 6, 8, 9): regenerate them into `corpus/probe/FS-02/` through the test project's opt-in switch and ask Excel whether it loads them, one fresh instance per file. The one driver here whose *inputs* land outside `oracle-output/`: they go to the git-ignored `corpus/probe/`, the tier the FS-02 refusal record designates for a probe input that must assert nothing, and the record's SHA-256 table is what identifies the bytes measured | `write`, `open`, `all` |
 
 `corpus-batch-open.ps1` is the odd one out here: it settles no `OPEN-n`, it asks a yes/no question of
 every entry in the corpus mirror, and it exists because the synthetic batch's workbooks are written

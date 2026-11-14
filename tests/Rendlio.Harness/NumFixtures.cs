@@ -18,7 +18,7 @@ namespace Rendlio.Harness;
 /// <see cref="ZipBuilder"/> pins every timestamp to 1980-01-01, so identical inputs give identical
 /// files on every machine — which is what lets <c>spec/excel-verdicts.json</c> hash-pin them.</para>
 /// </remarks>
-internal static class NumFixtures
+internal static partial class NumFixtures
 {
     /// <summary>FS-02 §4/§5 — the compile-time diagnostics and their General fallback.</summary>
     internal const string InvalidFormats = "NUM/invalid-formats";
@@ -84,6 +84,12 @@ internal static class NumFixtures
 
     /// <summary>FS-02 §15 — the <c>[$cur-LCID]</c> modifier's four rules and its currency literal.</summary>
     internal const string LocaleLcid = "NUM/locale-lcid";
+
+    /// <summary>
+    /// FS-02 §10.4 — the four designator spellings, each at an AM and a PM hour: the probe input
+    /// FS-02 OPEN-7's task names, and the first of the two sites that pin its lowercase reading.
+    /// </summary>
+    internal const string AmpmCase = "NUM/ampm-case";
 
     /// <summary>The <c>input.xlsx</c> of a fixture directory.</summary>
     internal const string InputFileName = "input.xlsx";
@@ -265,6 +271,7 @@ internal static class NumFixtures
         HashFill,
         Builtins,
         LocaleLcid,
+        AmpmCase,
     ];
 
     /// <summary>
@@ -297,6 +304,7 @@ internal static class NumFixtures
         HashFill,
         Builtins,
         LocaleLcid,
+        AmpmCase,
     ];
 
     /// <summary>
@@ -528,8 +536,9 @@ internal static class NumFixtures
     /// order: FS-02 §18's seven date rows, §10.3's month-versus-minute matrix, §10.1's two
     /// fictitious dates and the weekday table around them, the negative-serial hash fill, and
     /// §10.4's four designator spellings — <c>AM/PM</c>, <c>A/P</c> and <c>a/p</c> each at an AM
-    /// and a PM hour, the lowercase <c>am/pm</c> at a PM hour only (its AM cell is the probe variant
-    /// FS-02 OPEN-7 still needs).
+    /// and a PM hour, the lowercase <c>am/pm</c> at a PM hour only (its AM cell is
+    /// <see cref="AmpmCase"/>'s, the FS-02 OPEN-7 probe input that carries all four spellings at
+    /// both hours).
     /// </summary>
     /// <remarks>
     /// <para>The serials carrying a time are chosen so the day fraction is an exact short decimal:
@@ -873,6 +882,43 @@ internal static class NumFixtures
         NumFixtureCell.OfNumber("[$-F400]", 44927.75),
         NumFixtureCell.OfNumber("[$-1F800]", 44927),
         NumFixtureCell.OfNumber("[$-F800]dddd, mmmm dd, yyyy", 44927),
+    ];
+
+    /// <summary>
+    /// <see cref="AmpmCase"/>'s cells: FS-02 §10.4's four designator spellings, each on the same
+    /// two serials — <c>44927.25</c> (2023-01-01 06:00) and <c>44927.75</c> (18:00) — so that the
+    /// spelling and the half of the day are the only two things that differ between any two cells.
+    /// </summary>
+    /// <remarks>
+    /// <para>This is the input FS-02 OPEN-7's task names, and the <b>first</b> of the two sites its
+    /// row says pin §10.4's reading — "<c>AM/PM</c> in any letter case renders the culture
+    /// designators". The lowercase <c>am/pm</c> pair is the row's whole subject; the other three
+    /// spellings are its controls, and they sit beside it so a printed page shows all four at both
+    /// hours at once. The second site is <see cref="DateTokens"/>' <c>A30</c>, which carries the
+    /// lowercase spelling at the PM hour only.</para>
+    /// <para>The codes are spelled exactly as <see cref="DateTokenCells"/> spells them — <c>h:mm</c>
+    /// for the two long designators, <c>hh:mm</c> for the two short ones — so every code here already
+    /// has its <c>spec/fuzz-seeds/NumberFormatParser/</c> seed and the two fixtures pin one reading
+    /// through one set of codes.</para>
+    /// <para>What is asserted is the documented fallback and nothing measured: what Excel prints for
+    /// the lowercase spelling is exactly what the row asks, and it is queued to the FS-13 §2 rig.
+    /// If the rig finds otherwise, §10.4 moves and both fixtures move with it.</para>
+    /// </remarks>
+    internal static IReadOnlyList<NumFixtureCell> AmpmCaseCells { get; } =
+    [
+        // The uppercase spelling, at 06:00 and at 18:00.
+        NumFixtureCell.OfNumber("h:mm AM/PM", 44927.25),
+        NumFixtureCell.OfNumber("h:mm AM/PM", 44927.75),
+
+        // OPEN-7's subject: the lowercase spelling at both hours, beside its uppercase twin.
+        NumFixtureCell.OfNumber("h:mm am/pm", 44927.25),
+        NumFixtureCell.OfNumber("h:mm am/pm", 44927.75),
+
+        // The two short designators, which §10.4 renders in the case they are written.
+        NumFixtureCell.OfNumber("hh:mm A/P", 44927.25),
+        NumFixtureCell.OfNumber("hh:mm A/P", 44927.75),
+        NumFixtureCell.OfNumber("hh:mm a/p", 44927.25),
+        NumFixtureCell.OfNumber("hh:mm a/p", 44927.75),
     ];
 
     /// <summary>
@@ -1262,6 +1308,7 @@ internal static class NumFixtures
         HashFill => HashFillCells,
         Builtins => BuiltinCells,
         LocaleLcid => LocaleLcidCells,
+        AmpmCase => AmpmCaseCells,
         _ => throw new ArgumentOutOfRangeException(
             nameof(fixture),
             fixture,

@@ -56,7 +56,11 @@ namespace Rendlio.Render.Pdf.Tests;
 /// day arrives before anything in this repository changes. A red there is the tripwire doing its
 /// job on the one machine where a sample can first be defined, not a fault in the tree; its message
 /// names both readings. The cost is that this assembly is red on such a machine for reasons no diff
-/// explains, which is why the other three are keyed on what is committed.
+/// explains, which is why the other three are keyed on what is committed. It is keyed on §1.2's two
+/// mirror directories, <c>corpus/public</c> and <c>corpus/confidential</c>, and not on <c>corpus/</c>
+/// itself: since RE-925 the git-ignored <c>corpus/probe/</c> holds FS-02's probe-tier inputs
+/// (<c>docs/internal/oracle-probes/FS-02-open-1-2-3-5-6-7-8-9.md</c> §4.4), and seven NUM probe
+/// workbooks make no corpus sample reachable.
 /// </para>
 /// <para>
 /// <b>When one of these reddens, replace it — do not adjust it.</b> A tripwire that has fired is a
@@ -126,8 +130,9 @@ public sealed class Fs07DoubleRunGateTests
     ];
 
     /// <summary>
-    /// The corpus half of FS-07 §8's acceptance row, unclaimed. Reddens the day a <c>corpus/</c>
-    /// tree can be reached from the repository root.
+    /// The corpus half of FS-07 §8's acceptance row, unclaimed. Reddens the day a
+    /// <c>corpus/public</c> or <c>corpus/confidential</c> tree can be reached from the repository
+    /// root.
     /// </summary>
     [Fact]
     public void The_corpus_sample_half_of_the_row_is_not_claimed()
@@ -140,14 +145,23 @@ public sealed class Fs07DoubleRunGateTests
             $"The repository root did not resolve to this repository — no {PdfFixtures} under it — "
             + "so nothing this test reports about that root is a statement about the tree.");
 
-        Assert.False(
-            Directory.Exists(SpecFixtures.ResolveRepositoryPath("corpus")),
-            "A corpus/ tree is reachable. Either the FS-13 corpus front landed, or this is a local "
-            + "working copy of it (FS-13 §1.2 puts one exactly there). Both make FS-07 §8's second "
-            + "half — the sample emitted on linux-x64 and win-x64 and cross-compared — reachable, "
-            + "and it is not written. RE-906 is that work, and this test is what it replaces: see "
-            + "this class's remarks for the shape the compare has to take and for FS-13 §1.6, which "
-            + "decides whether a sampled file's digest may be committed at all.");
+        // The two directories FS-13 §1.2 puts a local mirror at, and not `corpus/` itself: the
+        // git-ignored `corpus/probe/` holds FS-02's probe-tier inputs since RE-925 (that record's
+        // §4.4), which are seven NUM workbooks and no corpus sample. A detector keyed on the parent
+        // fired on them — a red for a reason no diff explains, on every box that regenerates them —
+        // while the day it waits for had not come. Keying it on the tiers is what makes it fire on
+        // that day and on nothing else.
+        foreach (string tier in new[] { "public", "confidential" })
+        {
+            Assert.False(
+                Directory.Exists(Path.Combine(SpecFixtures.ResolveRepositoryPath("corpus"), tier)),
+                $"A corpus/{tier} tree is reachable. Either the FS-13 corpus front landed, or this is "
+                + "a local working copy of it (FS-13 §1.2 puts one exactly there). Both make FS-07 "
+                + "§8's second half — the sample emitted on linux-x64 and win-x64 and cross-compared "
+                + "— reachable, and it is not written. RE-906 is that work, and this test is what it "
+                + "replaces: see this class's remarks for the shape the compare has to take and for "
+                + "FS-13 §1.6, which decides whether a sampled file's digest may be committed at all.");
+        }
 
         // And the absence is policy rather than accident. Without this the assertion above would go
         // quiet the moment somebody deleted the ignore rule and committed a tree by hand.

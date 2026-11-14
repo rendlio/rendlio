@@ -1,0 +1,166 @@
+{
+  "engineCulture": "en-US",
+  "date1904": false,
+  "cases": [
+    {
+      "row": null,
+      "cell": "Sheet1!A1",
+      "value": {
+        "kind": "number",
+        "number": 44927.25
+      },
+      "formatCode": "h:mm AM/PM",
+      "expect": {
+        "segments": [
+          {
+            "text": "6:00 AM"
+          }
+        ],
+        "class": "Date",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A2",
+      "value": {
+        "kind": "number",
+        "number": 44927.75
+      },
+      "formatCode": "h:mm AM/PM",
+      "expect": {
+        "segments": [
+          {
+            "text": "6:00 PM"
+          }
+        ],
+        "class": "Date",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A3",
+      "value": {
+        "kind": "number",
+        "number": 44927.25
+      },
+      "formatCode": "h:mm am/pm",
+      "expect": {
+        "segments": [
+          {
+            "text": "6:00 AM"
+          }
+        ],
+        "class": "Date",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A4",
+      "value": {
+        "kind": "number",
+        "number": 44927.75
+      },
+      "formatCode": "h:mm am/pm",
+      "expect": {
+        "segments": [
+          {
+            "text": "6:00 PM"
+          }
+        ],
+        "class": "Date",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A5",
+      "value": {
+        "kind": "number",
+        "number": 44927.25
+      },
+      "formatCode": "hh:mm A/P",
+      "expect": {
+        "segments": [
+          {
+            "text": "06:00 A"
+          }
+        ],
+        "class": "Date",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A6",
+      "value": {
+        "kind": "number",
+        "number": 44927.75
+      },
+      "formatCode": "hh:mm A/P",
+      "expect": {
+        "segments": [
+          {
+            "text": "06:00 P"
+          }
+        ],
+        "class": "Date",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A7",
+      "value": {
+        "kind": "number",
+        "number": 44927.25
+      },
+      "formatCode": "hh:mm a/p",
+      "expect": {
+        "segments": [
+          {
+            "text": "06:00 a"
+          }
+        ],
+        "class": "Date",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A8",
+      "value": {
+        "kind": "number",
+        "number": 44927.75
+      },
+      "formatCode": "hh:mm a/p",
+      "expect": {
+        "segments": [
+          {
+            "text": "06:00 p"
+          }
+        ],
+        "class": "Date",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    }
+  ]
+}
