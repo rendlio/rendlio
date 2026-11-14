@@ -203,10 +203,13 @@ public sealed class Fs02QueuedOpenRowsTests
     /// <summary>
     /// The record's §4.1 table: an input id the FS's own tasks name, and the state the record
     /// claims for it — <c>absent</c> from <c>spec/fixtures/NUM/</c>, or <c>present</c> since the
-    /// front that promoted it. Anything after the state word is the row's own gloss.
+    /// front that promoted it. Anything after the state word is the row's own gloss, which is
+    /// fenced off the line ends as well as the cell pipe: a negated class admits <c>\n</c>, so a
+    /// row that lost its trailing pipe would otherwise hand this group the rows below it, and the
+    /// gloss is read to decide something about the row it sits on.
     /// </summary>
     private static readonly Regex NamedInput = new(
-        @"^\|\s*`NUM/(?<id>[a-z0-9-]+)`\s*\|[^|]*\|\s*\**(?<state>absent|present)\b",
+        @"^\|\s*`NUM/(?<id>[a-z0-9-]+)`\s*\|[^|]*\|\s*\**(?<state>absent|present)\b(?<gloss>[^|\r\n]*)",
         RegexOptions.Multiline);
 
     /// <summary>The record's count of the fixture directories the NUM area holds.</summary>
@@ -452,20 +455,26 @@ public sealed class Fs02QueuedOpenRowsTests
 
         Dictionary<string, string> ledger = Verdicts();
 
-        foreach (string id in absentIds)
+        foreach (Match input in InState(named, "absent"))
         {
+            string id = "NUM/" + input.Groups["id"].Value;
+
             Directory.Exists(RepoPaths.Fixture(id)).ShouldBeFalse(
                 $"{Record} §4.1 says {id} is absent, but it now exists. Promoting it is the tier "
                     + "decision §4.2 describes — update §4.1, that row's line in §4.2 and §4.4, and "
                     + "its own clause in FS-02, all in the same commit.");
 
             // Absent from the fixture tree is not absent altogether: §4.4 puts every one of these
-            // in the probe tier, so the record has to say where the input lives instead.
-            record.ShouldContain(
+            // in the probe tier, so the row has to say where the input lives instead. Read out of
+            // the row's OWN gloss rather than the whole record: §4.4's table names all seven probe
+            // paths in full, so a whole-document form of this assertion holds however §4.1 reads —
+            // measured on RE-925, where deleting this very path from §4.1's row left the check
+            // green — and NumProbeInputTests already pins the record as a whole to those names.
+            input.Groups["gloss"].Value.ShouldContain(
                 $"`corpus/probe/FS-02/{id["NUM/".Length..]}/`",
                 Case.Sensitive,
-                $"{Record} says {id} is absent from spec/fixtures/NUM/ but does not name the "
-                    + "probe-tier input that carries it.");
+                $"{Record} §4.1's own row for {id} calls it absent from spec/fixtures/NUM/ without "
+                    + "naming the probe-tier input that carries it instead.");
         }
 
         foreach (string id in presentIds)
@@ -963,10 +972,13 @@ public sealed class Fs02QueuedOpenRowsTests
         return verdicts;
     }
 
+    /// <summary>§4.1's own rows for the inputs it puts in one state.</summary>
+    private static IEnumerable<Match> InState(MatchCollection named, string state) =>
+        named.Where(input => string.Equals(input.Groups["state"].Value, state, StringComparison.Ordinal));
+
     /// <summary>The fixture ids §4.1's table puts in one state.</summary>
     private static IEnumerable<string> States(MatchCollection named, string state) =>
-        named.Where(input => string.Equals(input.Groups["state"].Value, state, StringComparison.Ordinal))
-            .Select(static input => "NUM/" + input.Groups["id"].Value);
+        InState(named, state).Select(static input => "NUM/" + input.Groups["id"].Value);
 
     /// <summary>
     /// §4.2 of the record, which is the only section the audit rows are read out of. §4.4's table
