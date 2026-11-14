@@ -46,6 +46,25 @@ public sealed class NumProbeInputTests
         @"^\|\s*`corpus/probe/FS-02/(?<id>[a-z0-9-]+)/input\.xlsx`\s*\|\s*`(?<sha>[0-9a-f]{64})`\s*\|\s*\*\*(?<verdict>[a-z]+)\*\*",
         RegexOptions.Multiline);
 
+    /// <summary>
+    /// One row of §13.1's bisection table: the format code, an optional parenthesised note that
+    /// marks a control, the value kind and value of the cell it was probed on, and the verdict.
+    /// </summary>
+    private static readonly Regex BisectionRow = new(
+        @"^\|\s*`(?<code>[^`]+)`(?<note>[^|]*)\|\s*(?<kind>text|number)\s+`(?<value>[^`]*)`\s*\|\s*\**(?<verdict>opens|refuses)\**\s*\|$",
+        RegexOptions.Multiline);
+
+    /// <summary>The count §13.1 states for its own table, spelled out — the words this front uses.</summary>
+    private static readonly string[] Cardinals =
+        ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+         "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen",
+         "nineteen", "twenty", "twenty-one", "twenty-two", "twenty-three"];
+
+    /// <summary>§13.1's stated variant count, which the table below has to agree with.</summary>
+    private static readonly Regex StatedVariants = new(
+        @"over these (?<word>[a-z-]+) variants",
+        RegexOptions.None);
+
     public static TheoryData<string> Inputs => [.. NumFixtures.ProbeInputs];
 
     [Fact]
@@ -297,7 +316,74 @@ public sealed class NumProbeInputTests
         }
     }
 
+    [Fact]
+    public void The_bisection_tables_first_block_is_the_text_sections_input_cell_for_cell()
+    {
+        // §13.1 says its first rows are "the input's own cells … in row order" and then splits the
+        // refusal by shape off the rest — so the second column is load-bearing twice over: the two
+        // rows that show one code at both value kinds are what "the value kind moves nothing"
+        // rests on, and the attribution that sentence carries is quoted into FS-02's OPEN-6 clause
+        // and into the follow-up. The first version of that table stated `0;0;@;@` and `[<0]0;@;@`
+        // at `text` where the generator carries them on numbers: the bisection's own kind, printed
+        // where the input's belonged, and nothing in the tree could see the difference. This is
+        // that check. It compares code, kind and value, in order, so a cell added to the generator
+        // without a row here — or a row transcribed from the wrong probe — fails rather than
+        // reads.
+        (string Code, string Kind, string Value)[] rows = BisectionRows(control: false);
+        (string Code, string Kind, string Value)[] controls = BisectionRows(control: true);
+
+        // Read before it is used, as the §13 table is: a table this regex could not parse would
+        // make the comparison below pass on two empty lists.
+        rows.Length.ShouldBe(
+            NumFixtures.TextSectionCells.Count,
+            $"{LoadRecord} §13.1's table should open with one row per cell of the input it bisects, "
+                + $"before the parenthesised controls; it parsed as [{Describe(rows)}].");
+        controls.ShouldNotBeEmpty($"{LoadRecord} §13.1's table has no controls left.");
+
+        rows.ShouldBe(
+            [.. NumFixtures.TextSectionCells.Select(Row)],
+            $"{LoadRecord} §13.1's first block is not corpus/probe/FS-02/text-sections/'s cells. "
+                + "The generator is the artefact and the table is the transcript, so the table "
+                + "moves: re-derive it with tools/oracle-probe/fs02-probe-inputs.ps1 -Verb bisect, "
+                + "which reads these nine out of the input's own bytes and re-probes them.");
+
+        // And the prose count the section draws its conclusion "over" is the table's own length,
+        // so a row cannot be added or dropped and leave the sentence behind.
+        Match stated = StatedVariants.Match(RepoPaths.Text(LoadRecord));
+        stated.Success.ShouldBeTrue($"{LoadRecord} §13.1 no longer states how many variants it split.");
+        Array.IndexOf(Cardinals, stated.Groups["word"].Value).ShouldBe(
+            rows.Length + controls.Length,
+            $"{LoadRecord} §13.1 says it split '{stated.Groups["word"].Value}' variants and its "
+                + $"table has {rows.Length + controls.Length} rows.");
+    }
+
     // ---- helpers ----
+
+    /// <summary>
+    /// §13.1's table rows — the controls, or the input's own cells. A control is marked in the
+    /// record by a parenthesised note after the code, which is also what keeps the two blocks
+    /// apart when a control repeats one of the input's codes at the other value kind.
+    /// </summary>
+    private static (string Code, string Kind, string Value)[] BisectionRows(bool control) =>
+    [
+        .. BisectionRow.Matches(RepoPaths.Text(LoadRecord))
+            .Where(row => row.Groups["note"].Value.Contains('(', StringComparison.Ordinal) == control)
+            .Select(static row =>
+                (row.Groups["code"].Value, row.Groups["kind"].Value, row.Groups["value"].Value)),
+    ];
+
+    /// <summary>A generator cell as §13.1 spells it: the code, the value kind, the cached value.</summary>
+    private static (string Code, string Kind, string Value) Row(NumFixtureCell cell) =>
+    (
+        cell.Code,
+        cell.Kind == NumFixtureCellKind.Text ? "text" : "number",
+        cell.Kind == NumFixtureCellKind.Text
+            ? cell.Text!
+            : cell.Number.ToString("R", CultureInfo.InvariantCulture)
+    );
+
+    private static string Describe((string Code, string Kind, string Value)[] rows) =>
+        string.Join(", ", rows.Select(static row => $"{row.Code} / {row.Kind} {row.Value}"));
 
     private static Dictionary<string, (string Sha, string Verdict)> RecordedInputs()
     {

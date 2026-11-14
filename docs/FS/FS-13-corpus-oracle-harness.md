@@ -40,7 +40,8 @@ Fixtures are the unit-level oracle (golden IR JSON comparison). The corpus is th
 ### 1.2 Directory layout
 
 ```
-corpus/                       # LOCAL working mirror of the blob containers — git-ignored, never committed
+corpus/                       # LOCAL, git-ignored, never committed — the working mirror of the two
+                              # blob containers, and the probe tier below, which mirrors nothing
   public/
     PUB-0001/
       workbook.xlsx           # or workbook.xlsm for a macro-enabled workbook (§2.2 rule 2);
@@ -50,6 +51,17 @@ corpus/                       # LOCAL working mirror of the blob containers — 
       meta.yaml
     PUB-0003/
       ...
+  probe/                      # THE PROBE TIER — oracle-probe INPUTS, one directory per FS module
+                              # (probe/FS-02/…). Local only: never uploaded to either container,
+                              # never scored, and outside §1.1's three corpus tiers, which are the
+                              # taxonomy of corpus FILES. A probe input is a workbook authored to
+                              # ask desktop Excel a question an open decision leaves unanswered,
+                              # so it must assert nothing — which is also why it cannot live under
+                              # spec/fixtures/ — and it carries no meta.yaml and no §1.1 row.
+                              # §1.1's one-artefact-one-tier rule still binds: a workbook is a
+                              # fixture or a probe input, never both. What IS committed for one is
+                              # its generator, the SHA-256 of the bytes and the load verdict Excel
+                              # gave them, in docs/internal/oracle-probes/ — never the workbook.
 spec/
   corpus-baseline.json        # per-file band baseline used by the nightly gate (§4.2) — committed
   corpus-waivers.yaml         # recorded regression waivers (§4.2) — committed
