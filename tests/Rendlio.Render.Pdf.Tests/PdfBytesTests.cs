@@ -22,7 +22,13 @@ namespace Rendlio.Render.Pdf.Tests;
 /// </remarks>
 public class PdfBytesTests
 {
-    /// <summary>A minimal file whose catalog points at a metadata object holding two uuid literals.</summary>
+    /// <summary>The replacement UUID every rewrite below hands over.</summary>
+    private const string NewUuid = "01234567-89ab-4cde-8f01-234567890abc";
+
+    /// <summary>
+    /// A minimal file whose catalog points at a metadata object holding the two id elements, in
+    /// the shape PdfSharp writes them: opening tag, <c>uuid:</c>, the UUID, closing tag.
+    /// </summary>
     private const string TwoIds =
         "%PDF-1.7\n"
         + "1 0 obj\n<<\n/Type/Catalog\n/Metadata 2 0 R\n>>\nendobj\n"
@@ -49,44 +55,144 @@ public class PdfBytesTests
         int before = pdf.Length;
         Range span = PdfBytes.MetadataObject(pdf)!.Value;
 
-        int replaced = PdfBytes.ReplaceUuidLiterals(pdf, span, "01234567-89ab-4cde-8f01-234567890abc");
+        int replaced = PdfBytes.ReplaceXmpIdLiterals(pdf, span, NewUuid);
 
         Assert.Equal(2, replaced);
         Assert.Equal(before, pdf.Length);
 
         string text = Encoding.Latin1.GetString(pdf);
-        Assert.Equal(2, CountOf(text, "uuid:01234567-89ab-4cde-8f01-234567890abc"));
+        Assert.Contains("<xmpMM:DocumentID>uuid:" + NewUuid + "</xmpMM:DocumentID>", text, StringComparison.Ordinal);
+        Assert.Contains("<xmpMM:InstanceID>uuid:" + NewUuid + "</xmpMM:InstanceID>", text, StringComparison.Ordinal);
+        Assert.Equal(2, CountOf(text, "uuid:" + NewUuid));
         Assert.DoesNotContain("11111111", text, StringComparison.Ordinal);
         Assert.DoesNotContain("aaaaaaaaaaaa", text, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void A_literal_outside_the_span_is_left_alone()
+    public void A_uuid_literal_in_the_packets_own_title_is_left_alone()
     {
-        // §A.4's reason for scoping the sweep, in miniature: FS-07 §9's /Title is caller-controlled
-        // and written as a literal string, and `uuid:...xlsx` is a legal filename on linux-x64. The
-        // /Title below sits in a DIFFERENT object, so a correctly scoped rewrite cannot touch it —
-        // and the length assertion would not have caught it, because the replacement is
-        // length-preserving. That is why §A.4 requires the count as well.
+        // The shape the file actually has, in miniature. FS-07 §9's /Title is caller-controlled and
+        // `uuid:...xlsx` is a legal filename on linux-x64 — and PdfSharp writes the title TWICE: as
+        // DocInfo's literal string in another object, and as dc:title INSIDE the metadata object,
+        // ahead of both ids. So the span alone cannot keep a rewrite off it; only anchoring each
+        // replacement on the id element's own text can. The rewrite this replaced swept every
+        // `uuid:` in the span, rewrote this title to the document id and reported three.
+        const string Title = "uuid:0123abcd-1234-1234-1234-0123456789ab.xlsx";
         byte[] pdf = Assemble(
             "%PDF-1.7\n"
             + "1 0 obj\n<<\n/Type/Catalog\n/Metadata 3 0 R\n>>\nendobj\n"
-            + "2 0 obj\n<<\n/Title(uuid:0123abcd-1234-1234-1234-0123456789ab.xlsx)\n>>\nendobj\n"
+            + "2 0 obj\n<<\n/Title(" + Title + ")\n>>\nendobj\n"
             + "3 0 obj\n<<\n/Type/Metadata\n>>\nstream\n"
+            + "<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">" + Title + "</rdf:li></rdf:Alt></dc:title>\n"
             + "<xmpMM:DocumentID>uuid:11111111-2222-3333-4444-555555555555</xmpMM:DocumentID>\n"
             + "<xmpMM:InstanceID>uuid:66666666-7777-8888-9999-aaaaaaaaaaaa</xmpMM:InstanceID>\n"
             + "endstream\nendobj\n");
 
-        int replaced = PdfBytes.ReplaceUuidLiterals(
-            pdf,
-            PdfBytes.MetadataObject(pdf)!.Value,
-            "01234567-89ab-4cde-8f01-234567890abc");
+        int replaced = PdfBytes.ReplaceXmpIdLiterals(pdf, PdfBytes.MetadataObject(pdf)!.Value, NewUuid);
 
         Assert.Equal(2, replaced);
-        Assert.Contains(
-            "/Title(uuid:0123abcd-1234-1234-1234-0123456789ab.xlsx)",
-            Encoding.Latin1.GetString(pdf),
+
+        string text = Encoding.Latin1.GetString(pdf);
+        Assert.Contains("/Title(" + Title + ")", text, StringComparison.Ordinal);
+        Assert.Contains("<rdf:li xml:lang=\"x-default\">" + Title + "</rdf:li>", text, StringComparison.Ordinal);
+        Assert.Equal(2, CountOf(text, Title));
+        Assert.Contains("<xmpMM:DocumentID>uuid:" + NewUuid + "</xmpMM:DocumentID>", text, StringComparison.Ordinal);
+        Assert.Contains("<xmpMM:InstanceID>uuid:" + NewUuid + "</xmpMM:InstanceID>", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void An_escaped_lookalike_of_an_anchor_is_not_an_anchor()
+    {
+        // The anchor is matched byte-exact: `&lt;xmpMM:DocumentID&gt;uuid:` — the id element's text
+        // as a well-formed XML producer would write it inside dc:title — is not one, and the copy in
+        // DocInfo sits in another object, outside the span. Both keep their bytes and the count is
+        // two. PdfSharp 6.2 is NOT that producer: it writes the title into the packet raw
+        // (Fs07DeterminismTests measures it), so the shape it actually produces for this title is two
+        // byte-identical anchors, which A_packet_with_two_DocumentID_elements_is_refused refuses.
+        const string Title = "<xmpMM:DocumentID>uuid:0123abcd-1234-1234-1234-0123456789ab";
+        const string Escaped = "&lt;xmpMM:DocumentID&gt;uuid:0123abcd-1234-1234-1234-0123456789ab";
+        byte[] pdf = Assemble(
+            "%PDF-1.7\n"
+            + "1 0 obj\n<<\n/Type/Catalog\n/Metadata 3 0 R\n>>\nendobj\n"
+            + "2 0 obj\n<<\n/Title(" + Title + ")\n>>\nendobj\n"
+            + "3 0 obj\n<<\n/Type/Metadata\n>>\nstream\n"
+            + "<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">" + Escaped + "</rdf:li></rdf:Alt></dc:title>\n"
+            + "<xmpMM:DocumentID>uuid:11111111-2222-3333-4444-555555555555</xmpMM:DocumentID>\n"
+            + "<xmpMM:InstanceID>uuid:66666666-7777-8888-9999-aaaaaaaaaaaa</xmpMM:InstanceID>\n"
+            + "endstream\nendobj\n");
+
+        int replaced = PdfBytes.ReplaceXmpIdLiterals(pdf, PdfBytes.MetadataObject(pdf)!.Value, NewUuid);
+
+        Assert.Equal(2, replaced);
+
+        string text = Encoding.Latin1.GetString(pdf);
+        Assert.Contains("/Title(" + Title + ")", text, StringComparison.Ordinal);
+        Assert.Contains("<rdf:li xml:lang=\"x-default\">" + Escaped + "</rdf:li>", text, StringComparison.Ordinal);
+        Assert.Contains("<xmpMM:DocumentID>uuid:" + NewUuid + "</xmpMM:DocumentID>", text, StringComparison.Ordinal);
+        Assert.Contains("<xmpMM:InstanceID>uuid:" + NewUuid + "</xmpMM:InstanceID>", text, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("<xmpMM:DocumentID>uuid:")]
+    [InlineData("<xmpMM:InstanceID>uuid:")]
+    public void A_packet_missing_either_id_element_is_refused_and_nothing_is_written(string anchor)
+    {
+        // A packet without one of the two elements is a packet a different PdfSharp wrote: carrying
+        // on would ship a document with a random id still in it, which is the non-determinism §A.4
+        // exists to remove. Refusal has to leave the bytes as they arrived — both literals are
+        // located before either is written — so the array is compared whole.
+        string body = string.Join(
+            "\n",
+            TwoIds.Split('\n').Where(line => !line.Contains(anchor, StringComparison.Ordinal)));
+        byte[] pdf = Assemble(body);
+        byte[] untouched = [.. pdf];
+
+        InvalidOperationException thrown = Assert.Throws<InvalidOperationException>(
+            () => PdfBytes.ReplaceXmpIdLiterals(pdf, PdfBytes.MetadataObject(pdf)!.Value, NewUuid));
+
+        Assert.Contains("carries no '" + anchor + "'", thrown.Message, StringComparison.Ordinal);
+        Assert.Equal(untouched, pdf);
+    }
+
+    [Fact]
+    public void A_packet_with_two_DocumentID_elements_is_refused()
+    {
+        // Rewriting one of two would leave the other random. Two of one element is not the packet
+        // PdfSharp writes, so it is refused rather than half-corrected.
+        string body = TwoIds.Replace(
+            "endstream\nendobj\n",
+            "<xmpMM:DocumentID>uuid:77777777-8888-9999-aaaa-bbbbbbbbbbbb</xmpMM:DocumentID>\nendstream\nendobj\n",
             StringComparison.Ordinal);
+        byte[] pdf = Assemble(body);
+        byte[] untouched = [.. pdf];
+
+        InvalidOperationException thrown = Assert.Throws<InvalidOperationException>(
+            () => PdfBytes.ReplaceXmpIdLiterals(pdf, PdfBytes.MetadataObject(pdf)!.Value, NewUuid));
+
+        Assert.Contains("more than once", thrown.Message, StringComparison.Ordinal);
+        Assert.Equal(untouched, pdf);
+    }
+
+    [Theory]
+    [InlineData("zzzzzzzz-zzzz-zzzz-zzzz-zzzzzzzzzzzz")]
+    [InlineData("11111111-2222-3333-4444-5555555555555")]
+    [InlineData("11111111-2222-3333-4444-55555555555")]
+    [InlineData("11111111+2222+3333+4444+555555555555")]
+    public void A_value_that_is_not_a_UUID_closed_by_its_tag_is_refused(string value)
+    {
+        // Four ways for the 36 characters after the anchor not to be the literal §A.4's in-place
+        // replacement is sized for: the right length in the wrong alphabet, one character too many
+        // (so the closing tag is not where it must be), one too few (so the tag's `<` sits inside the
+        // 36), and the right alphabet with the wrong separators.
+        string body = TwoIds.Replace("11111111-2222-3333-4444-555555555555", value, StringComparison.Ordinal);
+        byte[] pdf = Assemble(body);
+        byte[] untouched = [.. pdf];
+
+        InvalidOperationException thrown = Assert.Throws<InvalidOperationException>(
+            () => PdfBytes.ReplaceXmpIdLiterals(pdf, PdfBytes.MetadataObject(pdf)!.Value, NewUuid));
+
+        Assert.Contains("is not a 36-character UUID closed by its tag", thrown.Message, StringComparison.Ordinal);
+        Assert.Equal(untouched, pdf);
     }
 
     [Fact]
@@ -107,27 +213,29 @@ public class PdfBytesTests
         Range span = PdfBytes.MetadataObject(pdf)!.Value;
         byte[] untouched = [.. pdf];
 
-        Assert.Throws<ArgumentException>(() => PdfBytes.ReplaceUuidLiterals(pdf, span, "too-short"));
+        Assert.Throws<ArgumentException>(() => PdfBytes.ReplaceXmpIdLiterals(pdf, span, "too-short"));
         Assert.Equal(untouched, pdf);
     }
 
     [Fact]
-    public void A_truncated_literal_at_the_end_of_the_span_is_not_rewritten()
+    public void An_id_element_whose_value_runs_off_the_end_of_the_object_is_refused()
     {
-        // A `uuid:` so close to the end of the object that no UUID can follow it: rewriting from
-        // there would run past the span and into the next object's bytes.
+        // An anchor so close to the end of the object that no UUID can follow it: rewriting from
+        // there would run past the span and into the next object's bytes. The other element is
+        // whole, so this is the truncation being refused and not the absence.
         byte[] pdf = Assemble(
             "%PDF-1.7\n"
             + "1 0 obj\n<<\n/Type/Catalog\n/Metadata 2 0 R\n>>\nendobj\n"
-            + "2 0 obj\n<<\n/Type/Metadata\n>>\nstream\nuuid:\nendstream\nendobj\n");
-
+            + "2 0 obj\n<<\n/Type/Metadata\n>>\nstream\n"
+            + "<xmpMM:InstanceID>uuid:66666666-7777-8888-9999-aaaaaaaaaaaa</xmpMM:InstanceID>\n"
+            + "<xmpMM:DocumentID>uuid:\nendstream\nendobj\n");
         byte[] untouched = [.. pdf];
-        int replaced = PdfBytes.ReplaceUuidLiterals(
-            pdf,
-            PdfBytes.MetadataObject(pdf)!.Value,
-            "01234567-89ab-4cde-8f01-234567890abc");
 
-        Assert.Equal(0, replaced);
+        InvalidOperationException thrown = Assert.Throws<InvalidOperationException>(
+            () => PdfBytes.ReplaceXmpIdLiterals(pdf, PdfBytes.MetadataObject(pdf)!.Value, NewUuid));
+
+        Assert.Contains("<xmpMM:DocumentID>uuid:", thrown.Message, StringComparison.Ordinal);
+        Assert.Contains("is not a 36-character UUID closed by its tag", thrown.Message, StringComparison.Ordinal);
         Assert.Equal(untouched, pdf);
     }
 

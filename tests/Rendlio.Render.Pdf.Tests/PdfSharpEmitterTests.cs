@@ -3,9 +3,10 @@ using Rendlio.Ir;
 namespace Rendlio.Render.Pdf.Tests;
 
 /// <summary>
-/// <see cref="PdfSharpEmitter"/>'s own contract: the FS-07 §1 lifecycle, the §8.4 Flate route, and
-/// the seven drawing and registration members that belong to siblings — seven members naming five
-/// owners between them, which is why both cardinals appear below and neither stands for the other.
+/// <see cref="PdfSharpEmitter"/>'s own contract: the FS-07 §1 lifecycle, the §7 profile it refuses,
+/// the §8.4 Flate route, and the four drawing and registration members that belong to siblings —
+/// four members naming three owners between them, which is why both cardinals appear below and
+/// neither stands for the other.
 /// </summary>
 /// <remarks>
 /// The determinism clauses have their own files — <see cref="Fs07DeterminismTests"/>,
@@ -28,6 +29,37 @@ public class PdfSharpEmitterTests
         using var emitter = new PdfSharpEmitter();
 
         Assert.Throws<ArgumentNullException>(() => emitter.BeginDoc(null!, PdfProfile.Pdf17, true));
+    }
+
+    [Fact]
+    public void The_PDF_A_profile_is_refused_rather_than_answered_with_PDF_1_7()
+    {
+        // FS-07 §7's checklist is F-PDF-a2b's. Accepting the profile and writing PDF 1.7 would be the
+        // silent skip the four members below refuse, applied to the document layer's one parameter —
+        // and this seam has no ReportBuilder to say so through, so throwing is the only honest
+        // answer. PdfOutputIntent.ForProfile (RE-686) already refuses a profile it cannot serve; this
+        // is the same rule at the document level.
+        using var emitter = new PdfSharpEmitter();
+
+        NotSupportedException thrown = Assert.Throws<NotSupportedException>(
+            () => emitter.BeginDoc(Meta(), PdfProfile.PdfA2b, true));
+
+        Assert.Contains("F-PDF-a2b", thrown.Message, StringComparison.Ordinal);
+        Assert.Contains("lands with", thrown.Message, StringComparison.Ordinal);
+
+        // Refused before any object was created: nothing is open afterwards.
+        Assert.Throws<InvalidOperationException>(() => emitter.BeginPage(216, 144));
+    }
+
+    [Fact]
+    public void A_profile_outside_the_enum_is_refused()
+    {
+        // The parameter is read in full: a value PdfProfile does not declare is an engine defect —
+        // FS-10 §2's --format maps pdf and pdfa onto the two declared values — and it is named as
+        // one rather than falling through to a PDF 1.7 document.
+        using var emitter = new PdfSharpEmitter();
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => emitter.BeginDoc(Meta(), (PdfProfile)2, true));
     }
 
     [Fact]
@@ -270,7 +302,7 @@ public class PdfSharpEmitterTests
     {
         // ADR-001 Addendum A §A.4's second assertion, and the row that says it can fail. The
         // assertion this replaced compared pdf.Length before and after the rewrite, which is a
-        // length the CLR fixes for the lifetime of the call: no edit to ReplaceUuidLiterals could
+        // length the CLR fixes for the lifetime of the call: no edit to ReplaceXmpIdLiterals could
         // ever have reddened it. What a byte-moving rewrite moves is the metadata OBJECT, and this
         // is that comparison with a span the object does not occupy.
         byte[] pdf = PdfEmission.Emit(Fixture);

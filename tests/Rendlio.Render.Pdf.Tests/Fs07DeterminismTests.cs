@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Rendlio.Ir;
 
 namespace Rendlio.Render.Pdf.Tests;
@@ -128,11 +129,12 @@ public class Fs07DeterminismTests
     [Fact]
     public void Every_uuid_literal_in_the_file_is_inside_the_metadata_object()
     {
-        // §A.4's reason for scoping the sweep: FS-07 §9 makes /Title caller-controlled and writes it
-        // as a literal string, and `uuid:0123abcd-...-0123456789ab.xlsx` is a legal filename on
-        // linux-x64. A whole-file sweep would rewrite that Title, pass a length assertion, and
-        // produce a file that is not corrupt but wrong. This says the rewrite could not have reached
-        // it — every literal in the file is in the object the catalog points at.
+        // A statement about this fixture's document rather than about the rewrite: with no title,
+        // the only two `uuid:` literals in the whole file are the packet's two ids, so the count of
+        // two above and the two element assertions account for every literal there is. The rewrite
+        // itself is anchored on the two element names and never sweeps — a `uuid:` anywhere else,
+        // in DocInfo's /Title or in the packet's own dc:title, is not a candidate — and the test
+        // below is the one that proves that on a document which carries such a literal.
         var file = new PdfFile(PdfEmission.Emit(Fixture));
         PdfObject packet = Assert.IsType<PdfObject>(file.XmpMetadata);
 
@@ -141,6 +143,84 @@ public class Fs07DeterminismTests
         Assert.All(
             offsets,
             offset => Assert.InRange(offset, packet.Offset, packet.Offset + packet.Body.Length));
+    }
+
+    [Theory]
+    [InlineData("uuid:0123abcd-1234-1234-1234-0123456789ab.xlsx")]
+    [InlineData("uuid: the scheme our quarterly finance identifiers use")]
+    public void A_title_carrying_a_uuid_literal_keeps_it_in_DocInfo_and_in_the_packets_dc_title(string title)
+    {
+        // FS-07 §9 makes /Title caller-controlled — IrMeta.Title verbatim or the input filename
+        // stem, and `uuid:0123abcd-...-0123456789ab.xlsx` is a legal filename on linux-x64 — and
+        // PdfSharp writes it twice: DocInfo's literal string, and dc:title INSIDE the metadata
+        // object, ahead of both ids. The rewrite this branch shipped before this test swept every
+        // `uuid:` in that object, so both rows here came out with dc:title rewritten to the document
+        // id (the second one truncated mid-word) while DocInfo kept the original: FS-07 §7 row 2's
+        // DocInfo/XMP agreement broken by this front's own hand, silently. Both rows now: both
+        // copies survive, they agree, and the count is two.
+        DocumentIr document = PdfEmission.Input(Fixture);
+        PdfDocMeta meta = PdfEmission.DeterministicMeta(document) with { Title = title };
+
+        using var emitter = new PdfSharpEmitter();
+        byte[] pdf = PdfEmission.Play(document, meta, deterministic: true, emitter);
+
+        Assert.Equal(2, emitter.UuidsReplaced);
+
+        var file = new PdfFile(pdf);
+        Assert.Equal(title, PdfFile.LiteralString(file.Info.Body, "/Title"));
+
+        PdfObject packet = Assert.IsType<PdfObject>(file.XmpMetadata);
+        Assert.Equal(title, DcTitle(packet));
+
+        string expected = "uuid:" + Uuid(meta.DocumentId);
+        Assert.Contains("<xmpMM:DocumentID>" + expected + "</xmpMM:DocumentID>", packet.Body, StringComparison.Ordinal);
+        Assert.Contains("<xmpMM:InstanceID>" + expected + "</xmpMM:InstanceID>", packet.Body, StringComparison.Ordinal);
+
+        // And the document with the title in it still reproduces.
+        Assert.Equal(pdf, PdfEmission.Emit(document, meta, deterministic: true));
+    }
+
+    [Fact]
+    public void A_title_that_spells_an_id_elements_own_text_is_refused_rather_than_guessed_at()
+    {
+        // PdfSharp writes the title into the packet raw (the test below measures it), so a title
+        // that spells `<xmpMM:DocumentID>uuid:` puts a second copy of the anchor inside the metadata
+        // object. This front cannot tell the id from the title by any rule that is not a guess, and
+        // a guess that picked the title would ship a random id — so EndDoc refuses, and the message
+        // names the element text and the DocInfo string that can carry it.
+        DocumentIr document = PdfEmission.Input(Fixture);
+        PdfDocMeta meta = PdfEmission.DeterministicMeta(document) with
+        {
+            Title = "<xmpMM:DocumentID>uuid:0123abcd-1234-1234-1234-0123456789ab",
+        };
+
+        InvalidOperationException thrown = Assert.Throws<InvalidOperationException>(
+            () => PdfEmission.Emit(document, meta, deterministic: true));
+
+        Assert.Contains("'<xmpMM:DocumentID>uuid:' more than once", thrown.Message, StringComparison.Ordinal);
+        Assert.Contains("/Title", thrown.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Profit & Loss")]
+    [InlineData("Q3 <draft>")]
+    public void PdfSharp_writes_the_title_into_the_packet_without_XML_escaping_it(string title)
+    {
+        // Measured, and pinned because the refusal above rests on it: an anchor in a title reaches
+        // the packet byte-for-byte, so the "exactly once" check is the guard and XML escaping is
+        // not. The same fact has a consequence this front does not own — a title carrying `&` or
+        // `<` leaves the packet not well-formed XML, which is PdfSharp's XMP writer's defect in the
+        // packet's CONTENT, ADR-001 Addendum A §A.5's criterion-1 owner's area, filed from this
+        // change as RE-943 (wi-119f9c4a, [discovered:RE-689]). The day this test reds, PdfSharp has
+        // started escaping, and both the refusal's comment and that follow-up can be revisited.
+        DocumentIr document = PdfEmission.Input(Fixture);
+        PdfDocMeta meta = PdfEmission.DeterministicMeta(document) with { Title = title };
+
+        var file = new PdfFile(PdfEmission.Emit(document, meta, deterministic: true));
+        PdfObject packet = Assert.IsType<PdfObject>(file.XmpMetadata);
+
+        Assert.Equal(title, PdfFile.LiteralString(file.Info.Body, "/Title"));
+        Assert.Equal(title, DcTitle(packet));
     }
 
     [Fact]
@@ -255,4 +335,23 @@ public class Fs07DeterminismTests
     /// <param name="documentId">The 16 bytes.</param>
     /// <returns>The UUID text.</returns>
     private static string Uuid(byte[] documentId) => PdfDocumentId.Uuid(documentId);
+
+    /// <summary>
+    /// The packet's <c>dc:title</c>: the bytes between the <c>x-default</c> alternative's tags, as
+    /// written. Not parsed as XML, because PdfSharp writes the title into the packet raw — see
+    /// <see cref="PdfSharp_writes_the_title_into_the_packet_without_XML_escaping_it"/> — and a
+    /// parser would refuse exactly the titles that test exists for.
+    /// </summary>
+    /// <param name="packet">The metadata object.</param>
+    /// <returns>The title's bytes, ISO-8859-1 decoded like the rest of the file.</returns>
+    private static string DcTitle(PdfObject packet)
+    {
+        Match match = Regex.Match(
+            packet.Body,
+            @"<dc:title>\s*<rdf:Alt>\s*<rdf:li xml:lang=""x-default"">(.*?)</rdf:li>",
+            RegexOptions.Singleline);
+
+        Assert.True(match.Success, "the packet carries no dc:title alternative: " + packet.Body);
+        return match.Groups[1].Value;
+    }
 }

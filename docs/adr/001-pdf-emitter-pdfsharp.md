@@ -220,6 +220,29 @@ workaround has a name and a shape:
 > sweep would rewrite that Title, the length assertion would pass because the replacement is
 > length-preserving, and the output would not be corrupt — it would be wrong. The length assertion
 > catches a different failure, a replacement that is not the same size; the count catches this one.
+>
+> **Measured since, and the span did not keep the sweep off the title (RE-689, 2026-11-08).**
+> PdfSharp's save-time packet echoes DocInfo `/Title` into `dc:title` *inside* the metadata object,
+> ahead of both ids — read off the emitted bytes of `PDF/dash-strokes`, whose packet carries
+> `<dc:title><rdf:Alt><rdf:li xml:lang="x-default">Dash strokes</rdf:li></rdf:Alt></dc:title>` beside
+> its DocInfo `/Title (Dash strokes)`. A sweep bounded to that object's span therefore still reached
+> `uuid:0123abcd-1234-1234-1234-0123456789ab.xlsx`, rewrote the packet's copy to the document id and
+> reported three; an `EndDoc()` that refused a count other than two would have refused a legitimate
+> document rather than kept its title. The fixup as landed anchors each replacement on the element
+> text PdfSharp writes — `<xmpMM:DocumentID>uuid:` and `<xmpMM:InstanceID>uuid:` — replaces exactly
+> the 36 characters after each, and throws out of `EndDoc()` when either anchor is absent or repeated
+> or is not followed by a UUID and its closing tag. The count is then two by construction and stays
+> exposed as a test hook; the length assertion is unchanged.
+>
+> **Measured beside it: PdfSharp writes the title into `dc:title` without XML-escaping it.** `&`,
+> `<` and `>` arrive byte-for-byte (probed through `Info.Title` on the pinned 6.2.0, both frameworks;
+> `"` and `'` need nothing, non-ASCII arrives as UTF-8). Two consequences. For criterion 2: a title
+> that spells an anchor puts a second copy of it inside the object, and the fixup refuses the
+> document — throws out of `EndDoc()`, naming `/Title` — rather than guess which copy is the id; the
+> PDF test assembly pins both the raw write and the refusal. Outside criterion 2: a title carrying
+> `&` or `<` leaves the packet not well-formed XML, which is a defect in the packet's *content* and so
+> §A.5's criterion-1 owner's; RE-689 filed it as RE-943 (`wi-119f9c4a`, `[discovered:RE-689]`),
+> depending on RE-689 so the two never edit `PdfBytes` at once.
 
 It sits inside the emitter, which is exactly where this ADR's Consequences section requires a
 PdfSharp-specific workaround to live: `EndDoc()` returns `byte[]` (FS-07 §1), so the seam above the
@@ -268,6 +291,13 @@ Written as instructions, because they are.
    not optional and it is not a nicety: no run of the engine is reproducible without it. Guard it
    with **both** of §A.4's assertions — exactly two replacements, and an unchanged length. The
    count is the one that keeps the sweep off a caller-controlled `/Title`.
+
+   *Measured otherwise since (RE-689, 2026-11-08): the title is also inside the packet, as
+   `dc:title`, so the span did not keep a sweep off it and the count only reported the damage.
+   Anchor each replacement on `<xmpMM:DocumentID>uuid:` and `<xmpMM:InstanceID>uuid:`, replace the
+   36 characters after each, and refuse a packet that does not carry each anchor exactly once —
+   PdfSharp does not XML-escape the title on its way into the packet, so a title can spell one.
+   §A.4's closing notes carry both measurements.*
 6. **Set `Info.CreationDate`/`ModificationDate` and `Internals.FirstDocumentID`/`SecondDocumentID`
    from `PdfDocMeta`** — all four land in the file unchanged. But note that FS-07 §8.1 asks for
    `D:20000101000000Z` and PdfSharp writes `D:20000101000000+00'00'`. The two denote the same

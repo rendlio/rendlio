@@ -32,6 +32,15 @@ namespace Rendlio.Render.Pdf;
 /// implementation of §1 may need it.
 /// </para>
 /// <para>
+/// <b><c>PdfProfile.PdfA2b</c> is refused, not accepted quietly.</b> FS-07 §7's checklist — the
+/// <c>pdfaid</c> packet, the OutputIntent, the rest of its rows — is <c>F-PDF-a2b</c>'s, and this
+/// emitter writes a PDF 1.7 document only. Asked for the profile, <see cref="BeginDoc"/> throws
+/// rather than writing PDF 1.7 under a PDF/A request: this seam reaches no <c>ReportBuilder</c>, so
+/// a caller could not otherwise tell it did not get what it asked for, and that is the silent skip
+/// this type refuses for §4's rows applied to the one parameter of the document layer.
+/// <c>PdfOutputIntent.ForProfile</c> refuses a profile it cannot serve the same way.
+/// </para>
+/// <para>
 /// <b>Object numbers come out in FS-07 §8.3's order because objects are created in it.</b>
 /// <see cref="Fs07TraversalOrder"/> is the table, and its remarks carry the two measured
 /// qualifications: the objects §8.3 does not list, and the XMP slot whose ordinal PdfSharp's
@@ -126,22 +135,29 @@ public sealed class PdfSharpEmitter : IPdfEmitter
     /// </summary>
     /// <remarks>
     /// §A.4 requires <b>both</b> of its assertions and says neither substitutes for the other: the
-    /// count bounds the sweep, the unchanged length catches a replacement of the wrong size. The
+    /// count bounds the rewrite, the unchanged length catches a replacement of the wrong size. The
     /// length half is checked inside <see cref="EndDoc"/>, over the metadata object's own span
     /// rather than over the array's length — <see cref="RefuseAMovedMetadataObject"/> is why that is
-    /// the comparison that can fail. It is an invariant of the rewrite and a caller has nothing to
-    /// do about it. The count is exposed because "exactly two" is a fact about
-    /// the <em>packet PdfSharp wrote</em>, which is the thing that could change under a package
-    /// bump, so a test has to be able to read it. <see cref="EndDoc"/> does not itself refuse a
-    /// count other than two: a packet with one id, or three, is still a document whose ids this
-    /// front set as far as they exist, and the honest place for that verdict is
-    /// <c>Fs07DeterminismTests.The_XMP_ids_are_the_UUID_FS_07_8_2_derives_and_there_are_exactly_two</c>,
-    /// which fails loudly with the number rather than throwing out of an emission a user asked for.
+    /// the comparison that can fail. The count half is two by construction: the rewrite anchors each
+    /// replacement on the element text PdfSharp writes ahead of the id and throws, out of
+    /// <see cref="EndDoc"/>, on a packet in which either anchor is missing or repeated — so the only
+    /// values this can hold are two and zero, and zero means the catalog carried no <c>/Metadata</c>
+    /// at all. It is exposed so a test can tell those two apart, and so a title that carries its own
+    /// <c>uuid:</c> literal can be shown to have left it at two: PdfSharp echoes the title into the
+    /// packet's <c>dc:title</c>, that copy is not an id, and
+    /// <c>Fs07DeterminismTests.A_title_carrying_a_uuid_literal_keeps_it_in_DocInfo_and_in_the_packets_dc_title</c>
+    /// reads both copies back to prove neither was touched. A sweep of the span, which is what this
+    /// type did before that test existed, rewrote the packet copy and reported three.
     /// </remarks>
     internal int? UuidsReplaced { get; private set; }
 
     /// <inheritdoc/>
     /// <exception cref="ArgumentNullException"><paramref name="meta"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="profile"/> is not a declared <see cref="PdfProfile"/>.</exception>
+    /// <exception cref="NotSupportedException">
+    /// <paramref name="profile"/> is <see cref="PdfProfile.PdfA2b"/>: FS-07 §7's checklist lands with
+    /// <c>F-PDF-a2b</c>, and this emitter writes PDF 1.7 only. Refused before any object exists.
+    /// </exception>
     /// <exception cref="InvalidOperationException">The document is already open, or this emitter has already finished one.</exception>
     /// <exception cref="ObjectDisposedException">The emitter is disposed.</exception>
     public void BeginDoc(PdfDocMeta meta, PdfProfile profile, bool deterministic)
@@ -156,6 +172,30 @@ public sealed class PdfSharpEmitter : IPdfEmitter
                 + "before everything else, and IrPlayback.Play drives exactly one document — so an "
                 + "emitter reaching here is being reused, and the second document would inherit the "
                 + "first one's objects.");
+        }
+
+        // FS-07 §7's profile is read, and the one this emitter cannot write is refused here, before
+        // any object exists — so a refused call leaves nothing open and nothing half-built.
+        switch (profile)
+        {
+            case PdfProfile.Pdf17:
+                break;
+
+            case PdfProfile.PdfA2b:
+                throw new NotSupportedException(
+                    "BeginDoc was asked for PdfProfile.PdfA2b, and this emitter writes PDF 1.7 only. "
+                    + "FS-07 §7's checklist — the pdfaid packet, the OutputIntent and the rest of its "
+                    + "rows — lands with F-PDF-a2b (FS-07 §7). It throws rather than writing a PDF 1.7 "
+                    + "document under a PDF/A request: this seam reaches no ReportBuilder, so a caller "
+                    + "could not otherwise tell it did not get what it asked for.");
+
+            default:
+                throw new ArgumentOutOfRangeException(
+                    nameof(profile),
+                    profile,
+                    "PdfProfile declares Pdf17 and PdfA2b and nothing else; a value outside them is an "
+                    + "engine defect rather than a user's input — FS-10 §2's --format maps pdf and pdfa "
+                    + "onto the two declared values.");
         }
 
         // Fs07ObjectSlot.Catalog needs no line of its own: PdfSharp's constructor creates the
@@ -209,6 +249,7 @@ public sealed class PdfSharpEmitter : IPdfEmitter
     }
 
     /// <inheritdoc/>
+    /// <exception cref="NotSupportedException">Always, naming the owner: the row lands with <c>F-PDF-embed-subset</c> (FS-07 §4 TextRun, §7 rows 4 and 6).</exception>
     public void EmbedFont(
         int fontId,
         ReadOnlyMemory<byte> subsetBytes,
@@ -220,6 +261,7 @@ public sealed class PdfSharpEmitter : IPdfEmitter
         throw Unimplemented("EmbedFont", "F-PDF-embed-subset (FS-07 §4 TextRun, §7 rows 4 and 6)");
 
     /// <inheritdoc/>
+    /// <exception cref="NotSupportedException">Always, naming the owner: the row lands with <c>F-PDF-images</c> (FS-07 §6, OPEN-7).</exception>
     public void RegisterImage(IrImage payload) =>
         throw Unimplemented("RegisterImage", "F-PDF-images (FS-07 §6, OPEN-7)");
 
@@ -248,22 +290,37 @@ public sealed class PdfSharpEmitter : IPdfEmitter
     }
 
     /// <inheritdoc/>
+    /// <exception cref="InvalidOperationException">No page is open.</exception>
     public void Save() => Content.Save();
 
     /// <inheritdoc/>
+    /// <exception cref="InvalidOperationException">No page is open, or the page has no <c>q</c> left for this <c>Q</c> to balance.</exception>
     public void Restore() => Content.Restore();
 
     /// <inheritdoc/>
+    /// <exception cref="InvalidOperationException">No page is open.</exception>
     public void ClipRect(IrRect rect) => Content.ClipRect(rect);
 
     /// <inheritdoc/>
+    /// <exception cref="InvalidOperationException">No page is open.</exception>
+    /// <exception cref="NotSupportedException">
+    /// <paramref name="rgba"/> is not opaque: FS-07 §4 prefixes a translucent fill with a <c>gs</c>
+    /// naming one of §5's shared ExtGStates, both <c>F-PDF-alpha</c>'s, and dropping the alpha would
+    /// paint the page wrong.
+    /// </exception>
     public void FillRect(IrRect rect, uint rgba) => Content.FillRect(rect, rgba);
 
     /// <inheritdoc/>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">No page is open, a segment is outside <c>M</c>/<c>L</c>/<c>C</c>/<c>Z</c> or carries the wrong argument count, or <paramref name="fillRule"/> is outside its enum.</exception>
+    /// <exception cref="NotSupportedException"><paramref name="rgba"/> is not opaque — see <see cref="FillRect"/>.</exception>
     public void FillPath(IReadOnlyList<IrPathSeg> path, uint rgba, IrFillRule fillRule) =>
         Content.FillPath(path, rgba, fillRule);
 
     /// <inheritdoc/>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">No page is open, <paramref name="dash"/> is present but empty, <paramref name="cap"/> or <paramref name="join"/> is outside its enum, or a segment is malformed as for <see cref="FillPath"/>.</exception>
+    /// <exception cref="NotSupportedException"><paramref name="rgba"/> is not opaque — see <see cref="FillRect"/>.</exception>
     public void StrokePath(
         IReadOnlyList<IrPathSeg> path,
         uint rgba,
@@ -274,6 +331,8 @@ public sealed class PdfSharpEmitter : IPdfEmitter
         Content.StrokePath(path, rgba, widthPt, dash, cap, join);
 
     /// <inheritdoc/>
+    /// <exception cref="InvalidOperationException">No page is open, or <paramref name="dash"/> is present but empty.</exception>
+    /// <exception cref="NotSupportedException"><paramref name="rgba"/> is not opaque — see <see cref="FillRect"/>.</exception>
     public void Line(
         double x1,
         double y1,
@@ -285,9 +344,11 @@ public sealed class PdfSharpEmitter : IPdfEmitter
         Content.Line(x1, y1, x2, y2, rgba, widthPt, dash);
 
     /// <inheritdoc/>
+    /// <exception cref="NotSupportedException">Always, naming the owner: the row lands with <c>F-PDF-tounicode</c> (FS-07 §4).</exception>
     public void TextRun(IrTextOp run) => throw Unimplemented("TextRun", "F-PDF-tounicode (FS-07 §4)");
 
     /// <inheritdoc/>
+    /// <exception cref="NotSupportedException">Always, naming the owner: the row lands with <c>F-PDF-images</c> (FS-07 §6, OPEN-7).</exception>
     public void Image(int imageId, IrRect rect) =>
         throw Unimplemented("Image", "F-PDF-images (FS-07 §6, OPEN-7)");
 
@@ -315,9 +376,10 @@ public sealed class PdfSharpEmitter : IPdfEmitter
 
     /// <inheritdoc/>
     /// <exception cref="InvalidOperationException">
-    /// No document is open, a page is still open, this emitter already finished a document, or the
-    /// saved file cannot be walked well enough to reach the XMP object — which includes the case
-    /// where ADR-001 Addendum A §A.4's rewrite moved that object rather than replacing inside it.
+    /// No document is open, a page is still open, this emitter already finished a document, the
+    /// saved file cannot be walked well enough to reach the XMP object, the packet in that object
+    /// does not carry both id elements in the shape ADR-001 Addendum A §A.4's rewrite is sized for,
+    /// or the rewrite moved that object rather than replacing inside it.
     /// </exception>
     public byte[] EndDoc()
     {
@@ -362,13 +424,18 @@ public sealed class PdfSharpEmitter : IPdfEmitter
     }
 
     /// <summary>
-    /// ADR-001 Addendum A §A.4's fixup: replace the two random <c>uuid:</c> literals in the packet
-    /// the catalog points at with FS-07 §8.2's UUID, in place.
+    /// ADR-001 Addendum A §A.4's fixup: replace the two random <c>uuid:</c> literals PdfSharp wrote
+    /// under <c>xmpMM:DocumentID</c> and <c>xmpMM:InstanceID</c> in the packet the catalog points at
+    /// with FS-07 §8.2's UUID, in place, each located by its own element text.
     /// </summary>
     /// <param name="pdf">The saved bytes. Mutated.</param>
     /// <param name="meta">The metadata the UUID is derived from.</param>
-    /// <returns>How many literals were replaced.</returns>
-    /// <exception cref="InvalidOperationException">The rewrite moved the metadata object, or left the file unable to describe where it is — see <see cref="RefuseAMovedMetadataObject"/>.</exception>
+    /// <returns>How many literals were replaced: two, or zero when the catalog carries no <c>/Metadata</c>.</returns>
+    /// <exception cref="InvalidOperationException">
+    /// The packet lacks either id element, repeats one, or holds a value of another shape after one
+    /// (<see cref="PdfBytes.ReplaceXmpIdLiterals"/>); or the rewrite moved the metadata object or left
+    /// the file unable to describe where it is (<see cref="RefuseAMovedMetadataObject"/>).
+    /// </exception>
     private static int RewriteXmpIds(byte[] pdf, PdfDocMeta meta)
     {
         Range? metadata = PdfBytes.MetadataObject(pdf);
@@ -380,7 +447,7 @@ public sealed class PdfSharpEmitter : IPdfEmitter
             return 0;
         }
 
-        int replaced = PdfBytes.ReplaceUuidLiterals(pdf, metadata.Value, PdfDocumentId.Uuid(meta.DocumentId));
+        int replaced = PdfBytes.ReplaceXmpIdLiterals(pdf, metadata.Value, PdfDocumentId.Uuid(meta.DocumentId));
 
         RefuseAMovedMetadataObject(pdf, metadata.Value);
         return replaced;
@@ -397,10 +464,10 @@ public sealed class PdfSharpEmitter : IPdfEmitter
     /// <para>
     /// <b>Not <c>pdf.Length</c>, and that is the correction rather than a preference.</b>
     /// <paramref name="pdf"/> is a <see cref="byte"/> array the CLR fixes the length of for the
-    /// lifetime of the call, and <c>PdfBytes.ReplaceUuidLiterals</c> only ever copies into it — so a
+    /// lifetime of the call, and <c>PdfBytes.ReplaceXmpIdLiterals</c> only ever copies into it — so a
     /// comparison of the array's length before and after could not fail whatever that method did,
     /// and an assertion no edit can red is not an assertion. The wrong-length <em>replacement</em> is
-    /// refused where it can be, at the source: <c>PdfBytes.ReplaceUuidLiterals</c> throws on a UUID
+    /// refused where it can be, at the source: <c>PdfBytes.ReplaceXmpIdLiterals</c> throws on a UUID
     /// that is not <see cref="PdfDocumentId.UuidLength"/> characters, before it writes a byte.
     /// </para>
     /// <para>

@@ -143,6 +143,25 @@ distinction cannot be lost the next time someone reads a passing suite. What it 
 this class from RE-906's tripwires, pins that file's top-level keys as a set as well, so a subset
 under any name reds it. The definition itself is FS-13 OPEN-20's to give.
 
+**`PdfProfile.PdfA2b` is refused by the M1 emitter until `F-PDF-a2b` lands.** `BeginDoc` asked for
+FS-07 §7's profile throws `NotSupportedException` naming that feature, before any object exists,
+rather than writing a PDF 1.7 document under a PDF/A request — the seam reaches no `ReportBuilder`,
+so a caller could not otherwise tell it did not get what it asked for. §7's checklist (`pdfaid`, the
+OutputIntent, the rest of its rows) is that child's; every emission in this fixture set is `Pdf17`.
+`PdfSharpEmitterTests.The_PDF_A_profile_is_refused_rather_than_answered_with_PDF_1_7` pins the
+refusal.
+
+**The XMP packet is not well-formed XML when the title carries `&` or `<`, and that is PdfSharp's,
+not this front's.** PdfSharp writes DocInfo `/Title` into the packet's `dc:title` without escaping
+it — measured on the pinned 6.2.0: `Profit & Loss` arrives with the ampersand raw, `Q3 <draft>` with
+the angle brackets raw — so a document with such a title carries a packet an XMP parser rejects, and
+one ISO 19005-2 §6.6.2 would fail for PDF/A-2b. The packet's content is ADR-001 Addendum A §A.5's
+criterion-1 owner's; the defect is filed as RE-943 (`wi-119f9c4a`, `[discovered:RE-689]`), depending
+on this change. What this front does about it is confined to its own rule: the §8.2 id rewrite requires each
+id element's text exactly once and refuses a title that spells one, rather than guess.
+`Fs07DeterminismTests.PdfSharp_writes_the_title_into_the_packet_without_XML_escaping_it` pins the
+raw write so the day it changes is noticed.
+
 ## Assertions
 
 `tests/Rendlio.Render.Pdf.Tests/` — everything below reads the produced file's **bytes**, never
@@ -159,8 +178,17 @@ headers scanned off the file.
   over an emitter that ignored the id.
 - `The_XMP_ids_are_the_UUID_FS_07_8_2_derives_and_there_are_exactly_two` — §A.4's count assertion
   and the values it left behind.
-- `Every_uuid_literal_in_the_file_is_inside_the_metadata_object` — why the sweep is scoped, in the
-  produced file rather than in prose.
+- `Every_uuid_literal_in_the_file_is_inside_the_metadata_object` — with no title, the packet's two
+  ids are the only `uuid:` literals in the file, so the count above accounts for every one.
+- `A_title_carrying_a_uuid_literal_keeps_it_in_DocInfo_and_in_the_packets_dc_title` — the rewrite
+  is anchored on the two id elements' own text, not swept over the object: PdfSharp echoes the title
+  into the packet's `dc:title`, and a title such as `uuid:0123abcd-1234-1234-1234-0123456789ab.xlsx`
+  survives in both copies, agreeing, with the count still two.
+- `A_title_that_spells_an_id_elements_own_text_is_refused_rather_than_guessed_at` and
+  `PdfSharp_writes_the_title_into_the_packet_without_XML_escaping_it` — the measured fact the
+  refusal rests on, and the refusal: a title spelling `<xmpMM:DocumentID>uuid:` reaches the packet
+  raw, so the anchor occurs twice and `EndDoc` throws, naming `/Title`, rather than guess which copy
+  is the id. See "What this fixture does NOT cover" for the consequence this front does not own.
 - `The_XMP_UUID_forces_the_RFC_4122_version_and_variant_bits` and
   `The_XMP_UUID_keeps_the_bytes_in_file_order` — the derivation, including the endianness trap that
   would have made the `/ID` hex and the UUID describe different values.
