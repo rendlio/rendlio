@@ -210,7 +210,9 @@ public sealed class PdfSharpEmitter : IPdfEmitter
         ReadOnlyMemory<byte> subsetBytes,
         string subsetTag,
         IReadOnlyList<ushort> usedGids,
-        IReadOnlyDictionary<ushort, string> gidToUnicode) =>
+        IReadOnlyDictionary<ushort, string> gidToUnicode,
+        IReadOnlyDictionary<ushort, ushort> gidToAdvance,
+        ushort unitsPerEm) =>
         throw Unimplemented("EmbedFont", "F-PDF-embed-subset (FS-07 §4 TextRun, §7 rows 4 and 6)");
 
     /// <inheritdoc/>

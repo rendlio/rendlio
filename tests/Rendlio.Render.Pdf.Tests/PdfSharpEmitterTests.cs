@@ -246,7 +246,9 @@ public class PdfSharpEmitterTests
 
         IReadOnlyList<(string Member, Action Call)> rows =
         [
-            ("EmbedFont", () => emitter.EmbedFont(0, default, "ABCDEF", [], new Dictionary<ushort, string>())),
+            ("EmbedFont", () => emitter.EmbedFont(
+                0, default, "ABCDEF", [], new Dictionary<ushort, string>(),
+                new Dictionary<ushort, ushort>(), 1000)),
             ("RegisterImage", () => emitter.RegisterImage(new IrImage(0, "png", new string('0', 64), []))),
             ("FillPath", () => emitter.FillPath([], 0xFFFFFFFFu, IrFillRule.Nonzero)),
             ("StrokePath", () => emitter.StrokePath([], 0xFFFFFFFFu, 1, null, IrLineCap.Butt, IrLineJoin.Miter)),
