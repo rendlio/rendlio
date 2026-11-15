@@ -225,6 +225,21 @@ public class PdfSharpEmitterTests
     }
 
     [Fact]
+    public void EndDoc_after_Dispose_is_refused_as_disposed()
+    {
+        // Dispose releases the PdfDocument, so the one member that would save it has to say the
+        // emitter is gone rather than that no document is open — a caller that disposed early and
+        // then asked for the bytes is a lifetime bug, and ObjectDisposedException is its name.
+        var emitter = new PdfSharpEmitter();
+        emitter.BeginDoc(Meta(), PdfProfile.Pdf17, true);
+        emitter.BeginPage(216, 144);
+        emitter.EndPage();
+        emitter.Dispose();
+
+        Assert.Throws<ObjectDisposedException>(() => emitter.EndDoc());
+    }
+
+    [Fact]
     public void An_unbalanced_restore_inside_a_page_is_refused()
     {
         // PdfContentWriter's rule, reached through the emitter: a `Q` with no `q` underflows the
