@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.IO.Compression;
 using Rendlio.Ir;
 
 namespace Rendlio.Render.Pdf.Tests;
@@ -213,28 +212,8 @@ public class Fs07DeterminismTests
             Assert.Equal("FlateDecode", streams[page].Name("/Filter"));
 
             string expected = OperatorTextFor(document.Pages[page]);
-            Assert.Equal(expected, InflateToText(StreamBytes(file, streams[page])));
+            Assert.Equal(expected, PdfStreams.InflateToText(PdfStreams.StreamBytes(file, streams[page])));
         }
-    }
-
-    /// <summary>
-    /// Inflates one PDF stream with a decoder this repository did not write, and reads it as the
-    /// ASCII operator text it is.
-    /// </summary>
-    /// <param name="compressed">The stream data, RFC 1950 as <c>/FlateDecode</c> requires.</param>
-    /// <returns>The operator text.</returns>
-    /// <remarks>
-    /// <see cref="ZLibStream"/> in decompression mode is <see cref="FlateEncoderTests"/>' standing
-    /// oracle for the same reason it is this one's: what makes the emitted bytes <em>right</em>
-    /// rather than merely stable is that something outside this tree can read them.
-    /// </remarks>
-    private static string InflateToText(byte[] compressed)
-    {
-        using MemoryStream source = new(compressed);
-        using ZLibStream decompressor = new(source, CompressionMode.Decompress);
-        using MemoryStream destination = new();
-        decompressor.CopyTo(destination);
-        return System.Text.Encoding.UTF8.GetString(destination.ToArray());
     }
 
     /// <summary>The operator text FS-07 §4 writes for one page, built by the writer that owns it.</summary>
@@ -270,35 +249,6 @@ public class Fs07DeterminismTests
 
         emitter.EndPage();
         return emitter.SinglePage();
-    }
-
-    /// <summary>The raw bytes between <c>stream</c> and <c>endstream</c> of one object.</summary>
-    /// <param name="file">The file.</param>
-    /// <param name="stream">The object.</param>
-    /// <returns>The stream data.</returns>
-    private static byte[] StreamBytes(PdfFile file, PdfObject stream)
-    {
-        int declared = int.Parse(
-            System.Text.RegularExpressions.Regex.Match(
-                stream.Body,
-                @"/Length\s+(\d+)",
-                System.Text.RegularExpressions.RegexOptions.None).Groups[1].Value,
-            CultureInfo.InvariantCulture);
-
-        int keyword = stream.Body.IndexOf("stream", StringComparison.Ordinal);
-        Assert.True(keyword >= 0, "the object carries no stream keyword");
-
-        // ISO 32000-1 §7.3.8.1: the keyword is followed by CRLF or LF, never by CR alone.
-        int data = stream.Offset + keyword + "stream".Length;
-        if (file.Bytes[data] == (byte)'\r')
-        {
-            data++;
-        }
-
-        Assert.Equal((byte)'\n', file.Bytes[data]);
-        data++;
-
-        return file.Bytes[data..(data + declared)];
     }
 
     /// <summary>The derivation under test, so a signature change lands in one place here.</summary>

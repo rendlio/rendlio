@@ -45,6 +45,12 @@ internal static class PdfEmission
     /// <summary>The filename a fixture's cross-platform PDF digest lives in.</summary>
     internal const string DigestFileName = "expected.pdf.sha256";
 
+    /// <summary>
+    /// The filename a fixture's golden content stream lives in — the operator text of its one page,
+    /// derived by the fixture's owner from FS-07 §4's table rather than from the emitter.
+    /// </summary>
+    internal const string GoldenFileName = "expected.content.txt";
+
     /// <summary>FS-07 §9's <c>Creator</c>.</summary>
     internal const string Creator = "Rendlio Sheets";
 
@@ -77,6 +83,12 @@ internal static class PdfEmission
                 .OrderBy(id => id, StringComparer.Ordinal),
         ];
     }
+
+    /// <summary>Whether a fixture commits a golden content stream beside its input.</summary>
+    /// <param name="fixtureId">The fixture id, e.g. <c>PDF/clip-nesting</c>.</param>
+    /// <returns><see langword="true"/> when <see cref="GoldenFileName"/> exists in the fixture's directory.</returns>
+    internal static bool HasGolden(string fixtureId) =>
+        File.Exists(SpecFixtures.ResolveRepositoryPath("spec/fixtures/" + fixtureId + "/" + GoldenFileName));
 
     /// <summary>Reads one fixture's display list through the canonical reader.</summary>
     /// <param name="fixtureId">The fixture id, e.g. <c>PDF/clip-nesting</c>.</param>
