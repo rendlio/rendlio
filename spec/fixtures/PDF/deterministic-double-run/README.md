@@ -135,7 +135,10 @@ to be emitted on linux-x64 and win-x64 and cross-compared; the corpus is not in 
 (`.github/workflows/corpus-nightly.yml`'s header says why) and the sample is FS-13's to define. The
 cross-compare therefore runs, really, over this front's own fixtures, and
 `Fs07DoubleRunGateTests.The_corpus_sample_half_of_the_row_is_not_claimed` asserts the absence so the
-distinction cannot be lost the next time someone reads a passing suite.
+distinction cannot be lost the next time someone reads a passing suite. What it asserts absent is a
+*committed declaration* of the sample — a key naming one in `spec/harness-config.yaml`, FS-13 §1.2's
+file of pins, or a committed path beside it under `spec/` — and not the `corpus/` mirror, which is
+git-ignored and is a local checkout anyone running `tests/Rendlio.Harness` is told to make.
 
 ## Assertions
 

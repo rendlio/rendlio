@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 
 namespace Rendlio.Render.Pdf.Tests;
 
@@ -46,6 +47,16 @@ namespace Rendlio.Render.Pdf.Tests;
 /// </remarks>
 public class Fs07DoubleRunGateTests
 {
+    /// <summary>The committed pins a harness run may not choose for itself — FS-13 §1.2's file.</summary>
+    private const string HarnessConfig = "spec/harness-config.yaml";
+
+    /// <summary>
+    /// A YAML mapping key at the start of a (trimmed) line: an identifier, optional space, a colon,
+    /// then whitespace or the end of the line — so <c>oracle:</c>, <c>build: null</c> and
+    /// <c>corpus: corpus</c> yield their keys and a <c>http://x</c> inside a value does not.
+    /// </summary>
+    private static readonly Regex YamlKey = new(@"^(?<key>[A-Za-z_][A-Za-z0-9_-]*)\s*:(?:\s|$)");
+
     /// <summary>The fixtures, discovered.</summary>
     public static TheoryData<string> Fixtures
     {
@@ -65,9 +76,13 @@ public class Fs07DoubleRunGateTests
     public void The_discovery_finds_the_fixtures_this_front_owns()
     {
         // The self-check every theory below depends on: a moved fixtures root or a renamed input
-        // slot would leave them all running over an empty set and reporting a clean pass. The three
-        // named rows are the ones in the tree today — FS-07's Fixtures table names seven more PDF
-        // rows, and each will be picked up by existing rather than by editing this file.
+        // slot would leave them all running over an empty set and reporting a clean pass. The two
+        // named rows are the ones this front owns; every other PDF fixture in the tree — the seven
+        // more rows FS-07's Fixtures table names, and any sibling's that is already there — is
+        // picked up by existing rather than by being named here. Naming one of those would couple
+        // this suite to a directory another front is free to rename, for no assertion it does not
+        // already make: the two own rows prove the walk reaches the fixtures root and reads the
+        // input slot, and a third name tests the same walk a third time.
         //
         // No COUNT is asserted, deliberately, and PDF/a2b-verapdf is why the distinction is worth
         // stating: it landed from another front three hours before this suite did, so the discovery
@@ -79,7 +94,6 @@ public class Fs07DoubleRunGateTests
         IReadOnlyList<string> discovered = PdfEmission.DiscoverFixtures();
 
         Assert.NotEmpty(discovered);
-        Assert.Contains("PDF/a2b-verapdf", discovered);
         Assert.Contains("PDF/clip-nesting", discovered);
         Assert.Contains("PDF/deterministic-double-run", discovered);
     }
@@ -233,18 +247,46 @@ public class Fs07DoubleRunGateTests
         // It asserts the absence rather than describing it, so the day a corpus sample does land in
         // the tree the assertion reddens and whoever landed it is told to extend the compare rather
         // than to delete this test.
-        string corpus = SpecFixtures.ResolveRepositoryPath("corpus");
+        //
+        // What "lands in the tree" has to mean here is a COMMITTED declaration of the sample — the
+        // thing an extended compare would read to learn which corpus files it covers — and not the
+        // corpus itself. corpus/ is the git-ignored local mirror FS-13 §1.2 describes and CONTRIBUTING.md
+        // tells a reader to check out before running tests/Rendlio.Harness, so keying on its
+        // presence made the documented local action a red row, with a message that was wrong about
+        // what had happened. FS-13 defines no sample yet, so the key is where one would be declared:
+        // spec/harness-config.yaml, the file FS-13 §1.2 gives the pins a run may not choose for
+        // itself, or a committed file beside it under spec/. Both are read here; the mirror is not.
+        string config = SpecFixtures.ReadRepositoryText(HarnessConfig);
 
-        Assert.False(
-            Directory.Exists(corpus),
+        // The firing control for a negative: the file has to be the one FS-13 §1.2 describes and the
+        // key scan has to be reading keys, or "no sample key" is true of a moved file and of an empty
+        // one. paths: / corpus: is the pair the mirror's own location is declared by.
+        string[] keys = [.. YamlKeys(config)];
+        Assert.Contains("paths", keys);
+        Assert.Contains("corpus", keys);
+
+        string[] sampleKeys = [.. keys.Where(key => key.Contains("sample", StringComparison.OrdinalIgnoreCase))];
+        string[] samplePaths =
+        [
+            .. Directory.EnumerateFileSystemEntries(SpecFixtures.ResolveRepositoryPath("spec"))
+                .Select(path => Path.GetFileName(path))
+                .Where(name => name.Contains("sample", StringComparison.OrdinalIgnoreCase))
+                .Select(name => "spec/" + name)
+                .OrderBy(name => name, StringComparer.Ordinal),
+        ];
+
+        Assert.True(
+            sampleKeys.Length == 0 && samplePaths.Length == 0,
             $"""
-             A corpus/ directory now exists, so FS-07 §8's acceptance can be met in full and the
-             cross-platform compare above should be extended over the corpus sample rather than
-             running on this front's fixtures alone.
+             A corpus sample is now declared in the tree — {HarnessConfig} key(s) [{string.Join(", ", sampleKeys)}],
+             committed path(s) [{string.Join(", ", samplePaths)}] — so FS-07 §8's acceptance can be met in
+             full and the cross-platform compare in this class should be extended over the sample rather
+             than running on this front's fixtures alone. That extension is the follow-up RE-689 filed
+             against the FS-13 front; .github/workflows/corpus-nightly.yml is where the corpus is fetched.
 
-             The sample is the FS-13 front's to define (spec/harness-config.yaml, FS-13 §1.2), and
-             .github/workflows/corpus-nightly.yml is where it is fetched. Delete this test in the
-             change that extends the compare — not before.
+             If what landed is not the corpus sample, re-aim this test's needle at whatever the sample
+             will be declared by, in the same change. Delete this test only in the change that extends
+             the compare — not before.
              """);
     }
 
@@ -271,10 +313,65 @@ public class Fs07DoubleRunGateTests
         // wiring still names it: build.yml uploads the artefact directory this file writes, and a
         // renamed directory or a deleted step would leave the row green locally and unarchived in
         // CI.
-        string workflow = SpecFixtures.ReadRepositoryText(".github/workflows/build.yml");
+        //
+        // The directory is DERIVED from the one the suite writes to, not re-spelled: two literals
+        // that are never compared catch a rename on the workflow side and miss one on the code
+        // side, which is the side that decides where the files go — rename PdfEmission's directory
+        // and the upload step, under if-no-files-found: warn, archives nothing on a green build.
+        // The repository-relative parent of ArtifactDirectory() is what the step has to name, so a
+        // rename on either side now reds this row.
+        string written = PdfEmission.ArtifactDirectory();
+        string root = SpecFixtures.ResolveRepositoryPath(string.Empty);
+        string archived = Path.GetRelativePath(root, Path.GetDirectoryName(written)!)
+            .Replace(Path.DirectorySeparatorChar, '/');
 
-        Assert.Contains("artifacts/pdf-determinism", workflow, StringComparison.Ordinal);
-        Assert.Contains("pdf-determinism", workflow, StringComparison.Ordinal);
+        // Under artifacts/, which .gitignore ignores: the evidence is archived by CI and never
+        // committed, and a directory that moved out from under that rule would be committed bytes.
+        Assert.StartsWith("artifacts/", archived, StringComparison.Ordinal);
+
+        string[] workflow = SpecFixtures.ReadRepositoryText(".github/workflows/build.yml").Split('\n');
+        int[] pathLines = [.. Enumerable.Range(0, workflow.Length).Where(index => workflow[index].Trim() == "path: " + archived)];
+        Assert.True(
+            pathLines.Length == 1,
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"{pathLines.Length} steps of .github/workflows/build.yml upload '{archived}', the directory PdfEmission writes FS-07 §8's evidence to; exactly one has to — none means the step was deleted or its path re-spelled, and a nightly run has nothing to be pointed at."));
+        int pathLine = pathLines[0];
+
+        // The step is the lines from its own `- name:` to the next one; what has to be true of it is
+        // read out of that block rather than out of the whole file, so a `name:` or an `if:`
+        // elsewhere cannot satisfy an assertion about this step.
+        int stepStart = Array.FindLastIndex(workflow, pathLine, line => line.TrimStart().StartsWith("- name:", StringComparison.Ordinal));
+        int stepEnd = Array.FindIndex(workflow, pathLine, line => line.TrimStart().StartsWith("- name:", StringComparison.Ordinal));
+        Assert.True(stepStart >= 0, "the upload path sits in no named step.");
+        string[] step = workflow[stepStart..(stepEnd < 0 ? workflow.Length : stepEnd)];
+
+        Assert.True(
+            step.Count(line => line.TrimStart().StartsWith("uses: actions/upload-artifact@", StringComparison.Ordinal)) == 1,
+            "the step naming the evidence directory is not an upload-artifact step.");
+
+        // Runs on failure too: a determinism red is exactly the run whose bytes are worth having,
+        // and an artefact that exists only on green runs cannot be pointed at when it matters.
+        Assert.True(
+            step.Any(line => line.Trim() == "if: always()"),
+            "the evidence upload does not run on a failed build, so the one run whose bytes matter archives nothing.");
+
+        // The artefact NAME is the handle a person types, and it is the second thing that has to be
+        // pinned — the path above satisfies a bare "pdf-determinism" needle on its own, so the name
+        // could change with the path intact and a nightly run would stop being pointable at it. The
+        // convention, stated once: the artefact is named after the directory it archives.
+        string indent = workflow[pathLine][..(workflow[pathLine].Length - workflow[pathLine].TrimStart().Length)];
+        string artefact = Path.GetFileName(archived);
+        string[] names = [.. step.Where(line => line.StartsWith(indent + "name:", StringComparison.Ordinal)).Select(line => line.Trim())];
+        Assert.True(
+            names.Length == 1 && names[0] == "name: " + artefact,
+            $"the upload step for '{archived}' has to name its artefact '{artefact}', after the directory it archives, so a run can be pointed at it; it names [{string.Join(", ", names)}].");
+
+        // And the workflow's own header, which is where a reader is told what to download, names
+        // the same artefact.
+        Assert.True(
+            workflow.Any(line => line.StartsWith('#') && line.Contains("`" + artefact + "` artifact", StringComparison.Ordinal)),
+            $"build.yml's header no longer tells a reader that the evidence is the `{artefact}` artifact.");
     }
 
     [Fact]
@@ -302,7 +399,9 @@ public class Fs07DoubleRunGateTests
 
         foreach (string source in sources)
         {
-            string text = File.ReadAllText(source);
+            // Code only: a remark saying "no File.Open here" is the sentence this rule wants
+            // written, not a violation of it.
+            string text = CSharpComments.Strip(File.ReadAllText(source));
             foreach (string banned in new[] { "new FileStream", "File.WriteAll", "File.Create", "File.Open" })
             {
                 Assert.False(
@@ -310,6 +409,35 @@ public class Fs07DoubleRunGateTests
                     string.Create(
                         CultureInfo.InvariantCulture,
                         $"{Path.GetFileName(source)} names '{banned}'. FS-07 §10 and FS-12 §10 make Rendlio.Engine's PartialOutputScope the single write site; an emitter that wrote its own pages would defeat the temp-then-rename protocol exactly."));
+            }
+        }
+    }
+
+    /// <summary>Every mapping key in a YAML document, at any depth, read as text.</summary>
+    /// <param name="yaml">The document.</param>
+    /// <returns>The keys, in document order.</returns>
+    /// <remarks>
+    /// Enough of YAML for a file that is a mapping of scalars, lists and mappings, which is what
+    /// FS-13 §1.2 makes <c>spec/harness-config.yaml</c>; a parser would be a dependency taken for
+    /// one negative assertion. Comment lines and list items are skipped, and a quoted key or a flow
+    /// mapping would be missed — neither is in the file, and the firing control in
+    /// <see cref="The_corpus_sample_half_of_the_row_is_not_claimed"/> reads two known keys back
+    /// through this so a shape change is a red row rather than a scan over nothing.
+    /// </remarks>
+    private static IEnumerable<string> YamlKeys(string yaml)
+    {
+        foreach (string raw in yaml.Split('\n'))
+        {
+            string line = raw.TrimStart();
+            if (line.Length == 0 || line[0] == '#' || line[0] == '-')
+            {
+                continue;
+            }
+
+            Match key = YamlKey.Match(line);
+            if (key.Success)
+            {
+                yield return key.Groups["key"].Value;
             }
         }
     }

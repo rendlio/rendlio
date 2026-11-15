@@ -66,6 +66,12 @@ public class Fs07PdfSharpContainmentTests
         // that grew a PdfSharp parameter is how a one-file swap becomes a five-file one. PdfBytes is
         // the shape that keeps it true: it reads the SAVED BYTES rather than the object model, which
         // is also §A.6 instruction 8.
+        //
+        // Read as CODE. The other files of the project mention PdfSharp in their remarks dozens of
+        // times, and this row used to hold only for as long as none of those sentences ended in the
+        // word — a period after "PdfSharp" in a comment was a containment failure with a bare
+        // collection diff for a message. Comments are stripped before the scan, so what is left is
+        // a using directive or a qualified name, which is what the rule is about.
         string[] sources =
         [
             .. Directory.EnumerateFiles(
@@ -79,15 +85,25 @@ public class Fs07PdfSharpContainmentTests
         List<string> naming = [];
         foreach (string source in sources)
         {
-            if (File.ReadAllText(source).Contains(PdfSharpPrefix + ".", StringComparison.OrdinalIgnoreCase))
+            string code = CSharpComments.Strip(File.ReadAllText(source));
+            if (code.Contains(PdfSharpPrefix + ".", StringComparison.OrdinalIgnoreCase))
             {
                 naming.Add(Path.GetFileName(source));
             }
         }
 
-        // PdfSharpEmitter.cs names the namespaces in its usings; every other file mentions PdfSharp
-        // only in prose, which carries no dot after the word.
-        Assert.Equal(["PdfSharpEmitter.cs"], naming);
+        naming.Sort(StringComparer.Ordinal);
+
+        // PdfSharpEmitter.cs names the namespaces in its usings and is the one file allowed to.
+        Assert.True(
+            naming.Count == 1 && naming[0] == "PdfSharpEmitter.cs",
+            "ADR-001 confines PdfSharp to one file of src/Rendlio.Render.Pdf, PdfSharpEmitter.cs, and "
+            + "these files name a PdfSharp namespace or type in code (comments stripped): ["
+            + string.Join(", ", naming)
+            + "]. A second file naming it is how the one-file swap ADR-001 prices becomes a several-file "
+            + "one — read the saved bytes through PdfBytes instead (Addendum A §A.6 instruction 8). "
+            + "An empty list means the emitter itself no longer names PdfSharp, which is a renamed or "
+            + "moved emitter and this test's needle needs re-aiming.");
     }
 
     [Fact]
