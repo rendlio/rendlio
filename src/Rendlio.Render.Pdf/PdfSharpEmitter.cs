@@ -66,14 +66,18 @@ namespace Rendlio.Render.Pdf;
 /// rather than leaving a green row that looks like coverage.
 /// </para>
 /// <para>
-/// <b>Five of FS-07 §4's nine rows throw.</b> <c>FillPath</c>, <c>StrokePath</c>, <c>Line</c>,
-/// <c>TextRun</c> and <c>Image</c> are named siblings of this change and land as further methods on
-/// <see cref="PdfContentWriter"/> — §4 is one table, and an operator sequence assembled in two
-/// places is two spellings of one row. Each throws and names its owner rather than no-opping: a
-/// silent skip would let a later fixture pass because nothing was drawn, which is the failure mode
-/// FS-00 §10 exists to prevent. <c>image</c> additionally owes a <c>ReportBuilder</c> entry under
-/// FS-07 §6 and OPEN-7, and OPEN-7 records why it cannot be raised yet — the
-/// <c>ReportLocation</c> it needs is not on the IR (FS-08 §2 rule 1).
+/// <b>Every paint row is <see cref="PdfContentWriter"/>'s, and two of FS-07 §4's nine rows
+/// throw.</b> §4 is one table, and an operator sequence assembled in two places is two spellings of
+/// one row, so this type writes no operator text of its own: <c>Save</c>, <c>Restore</c>,
+/// <c>ClipRect</c> and <c>FillRect</c> route to the writer's first four rows, and <c>FillPath</c>,
+/// <c>StrokePath</c> and <c>Line</c> route to the three the FS-07 §4 paths-and-strokes child
+/// (RE-683) landed beside them — <c>spec/fixtures/PDF/dash-strokes</c> is that child's fixture, and
+/// the double-run gate carries it into a whole document from the moment the route exists.
+/// <c>TextRun</c> and <c>Image</c> are still named siblings and throw, naming their owner, rather
+/// than no-opping: a silent skip would let a later fixture pass because nothing was drawn, which is
+/// the failure mode FS-00 §10 exists to prevent. <c>image</c> additionally owes a
+/// <c>ReportBuilder</c> entry under FS-07 §6 and OPEN-7, and OPEN-7 records why it cannot be raised
+/// yet — the <c>ReportLocation</c> it needs is not on the IR (FS-08 §2 rule 1).
 /// </para>
 /// </remarks>
 public sealed class PdfSharpEmitter : IPdfEmitter
@@ -257,7 +261,7 @@ public sealed class PdfSharpEmitter : IPdfEmitter
 
     /// <inheritdoc/>
     public void FillPath(IReadOnlyList<IrPathSeg> path, uint rgba, IrFillRule fillRule) =>
-        throw Unimplemented("FillPath", "the FS-07 §4 path child");
+        Content.FillPath(path, rgba, fillRule);
 
     /// <inheritdoc/>
     public void StrokePath(
@@ -267,7 +271,7 @@ public sealed class PdfSharpEmitter : IPdfEmitter
         IReadOnlyList<double>? dash,
         IrLineCap cap,
         IrLineJoin join) =>
-        throw Unimplemented("StrokePath", "the FS-07 §4 stroke child (OPEN-5, resolved)");
+        Content.StrokePath(path, rgba, widthPt, dash, cap, join);
 
     /// <inheritdoc/>
     public void Line(
@@ -278,7 +282,7 @@ public sealed class PdfSharpEmitter : IPdfEmitter
         uint rgba,
         double widthPt,
         IReadOnlyList<double>? dash) =>
-        throw Unimplemented("Line", "the FS-07 §4 stroke child");
+        Content.Line(x1, y1, x2, y2, rgba, widthPt, dash);
 
     /// <inheritdoc/>
     public void TextRun(IrTextOp run) => throw Unimplemented("TextRun", "F-PDF-tounicode (FS-07 §4)");

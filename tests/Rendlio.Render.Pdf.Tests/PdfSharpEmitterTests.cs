@@ -230,16 +230,18 @@ public class PdfSharpEmitterTests
     }
 
     [Fact]
-    public void The_seven_unimplemented_members_throw_and_name_their_owner()
+    public void The_four_unimplemented_members_throw_and_name_their_owner()
     {
         // A silent no-op would let a fixture pass because nothing was drawn, which is the failure
         // mode FS-00 §10 exists to prevent. Each message has to name the sibling that lands it, so
         // that whoever hits one knows where the work is rather than that it is missing.
         //
-        // SEVEN members, FIVE owners: EmbedFont -> F-PDF-embed-subset, RegisterImage and Image ->
-        // F-PDF-images, FillPath -> the §4 path child, StrokePath and Line -> the §4 stroke child,
-        // TextRun -> F-PDF-tounicode. The row list below is the falsifiable half, so it is what the
-        // name counts.
+        // FOUR members, THREE owners: EmbedFont -> F-PDF-embed-subset, RegisterImage and Image ->
+        // F-PDF-images, TextRun -> F-PDF-tounicode. FillPath, StrokePath and Line were rows of this
+        // list until the FS-07 §4 paths-and-strokes child (RE-683) landed them on PdfContentWriter;
+        // they route there now, and Fs07DoubleRunGateTests reads what they write back out of the
+        // produced document against PDF/dash-strokes' golden. The row list below is the falsifiable
+        // half, so it is what the name counts.
         using var emitter = new PdfSharpEmitter();
         emitter.BeginDoc(Meta(), PdfProfile.Pdf17, true);
         emitter.BeginPage(216, 144);
@@ -250,9 +252,6 @@ public class PdfSharpEmitterTests
                 0, default, "ABCDEF", [], new Dictionary<ushort, string>(),
                 new Dictionary<ushort, ushort>(), 1000)),
             ("RegisterImage", () => emitter.RegisterImage(new IrImage(0, "png", new string('0', 64), []))),
-            ("FillPath", () => emitter.FillPath([], 0xFFFFFFFFu, IrFillRule.Nonzero)),
-            ("StrokePath", () => emitter.StrokePath([], 0xFFFFFFFFu, 1, null, IrLineCap.Butt, IrLineJoin.Miter)),
-            ("Line", () => emitter.Line(0, 0, 1, 1, 0xFFFFFFFFu, 1, null)),
             ("TextRun", () => emitter.TextRun(TextOp())),
             ("Image", () => emitter.Image(0, new IrRect(0, 0, 1, 1))),
         ];
