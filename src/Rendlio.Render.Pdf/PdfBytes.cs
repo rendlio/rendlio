@@ -45,8 +45,29 @@ internal static class PdfBytes
     /// </summary>
     internal const int UuidLiteralLength = 5 + PdfDocumentId.UuidLength;
 
-    /// <summary>The XMP id literals' prefix.</summary>
-    private const string UuidPrefix = "uuid:";
+    /// <summary>
+    /// The element text PdfSharp writes immediately ahead of each of the two ids §A.4 rewrites: the
+    /// opening tag and the <c>uuid:</c> scheme, with nothing between them. Each is the anchor the
+    /// rewrite locates its literal by, and each has to occur exactly once in the packet.
+    /// </summary>
+    /// <remarks>
+    /// Anchoring on the element name is what keeps the rewrite off text that is not an id. The
+    /// packet is not only ids: PdfSharp echoes DocInfo <c>/Title</c> into <c>dc:title</c> inside the
+    /// same object, ahead of both — measured off the emitted bytes — so a sweep over every
+    /// <c>uuid:</c> in the span would have rewritten a title such as
+    /// <c>uuid:0123abcd-1234-1234-1234-0123456789ab.xlsx</c> to the document id and left DocInfo and
+    /// XMP disagreeing about the one field FS-07 §7 row 2 names first. The packet is written raw:
+    /// PdfSharp does not XML-escape the title on its way into <c>dc:title</c> — measured,
+    /// <c>&amp;</c>, <c>&lt;</c> and <c>&gt;</c> all arrive byte-for-byte — so a title that spells an
+    /// anchor puts a second copy of it inside the object. Each anchor is therefore required exactly
+    /// once and the rewrite refuses otherwise, because nothing but a guess could tell the id from the
+    /// title; <c>Fs07DeterminismTests</c> pins both the raw write and the refusal.
+    /// </remarks>
+    internal static readonly IReadOnlyList<string> XmpIdAnchors =
+    [
+        "<xmpMM:DocumentID>uuid:",
+        "<xmpMM:InstanceID>uuid:",
+    ];
 
     /// <summary>
     /// The encoding used for every text search over PDF bytes: one byte to one code point, in both
@@ -86,25 +107,41 @@ internal static class PdfBytes
     }
 
     /// <summary>
-    /// Replaces every XMP <c>uuid:</c> literal inside one span with <paramref name="uuid"/>, in
-    /// place and without moving a byte.
+    /// Replaces the UUID that follows each of the two <see cref="XmpIdAnchors"/> inside one span with
+    /// <paramref name="uuid"/>, in place and without moving a byte.
     /// </summary>
-    /// <param name="pdf">The whole saved file. Mutated.</param>
+    /// <param name="pdf">The whole saved file. Mutated only when both literals were found and checked.</param>
     /// <param name="span">The region to rewrite — the metadata object's, never the whole file.</param>
     /// <param name="uuid">The replacement UUID, exactly <see cref="PdfDocumentId.UuidLength"/> characters.</param>
-    /// <returns>How many literals were replaced.</returns>
+    /// <returns>How many literals were replaced — the number of anchors, by construction.</returns>
     /// <exception cref="ArgumentException"><paramref name="uuid"/> is the wrong length, so the rewrite would move bytes.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// An anchor is absent from the span, occurs more than once, or is not followed by a 36-character
+    /// UUID and its closing tag. Each means the packet is not the one PdfSharp 6.2 writes, so the ids
+    /// this front owes cannot be set and the document's determinism cannot be established. Nothing
+    /// is written before the last check passes.
+    /// </exception>
     /// <remarks>
-    /// The count is returned rather than checked here because the two callers want different
-    /// numbers from it and the one that matters is §A.4's: exactly two. Bounding the sweep to the
-    /// span is the other half — FS-07 §9 makes <c>/Title</c> either <c>IrMeta.Title</c> verbatim or
-    /// the input filename stem, both caller-controlled and both written as a literal string in bytes
-    /// a whole-file sweep would cross, and <c>uuid:0123abcd-1234-1234-1234-0123456789ab.xlsx</c> is
-    /// a legal filename. A whole-file sweep would rewrite that Title, pass a length assertion
-    /// because the replacement is length-preserving, and produce a file that is not corrupt but is
-    /// wrong.
+    /// <para>
+    /// <b>Anchored, not swept.</b> The literal is the 36 characters after the element text, and only
+    /// that: a <c>uuid:</c> anywhere else in the span is not a candidate. That is what makes the
+    /// count two by construction, and it is what a whole-span sweep could not do — FS-07 §9 makes
+    /// <c>/Title</c> either <c>IrMeta.Title</c> verbatim or the input filename stem, both
+    /// caller-controlled, and PdfSharp writes the title into the packet's <c>dc:title</c> as well as
+    /// into DocInfo. A sweep bounded to the span reached that copy; a count of three would then have
+    /// been the only symptom, and <see cref="PdfSharpEmitter.EndDoc"/> did not refuse one. The
+    /// remarks on <see cref="XmpIdAnchors"/> carry the measurement.
+    /// </para>
+    /// <para>
+    /// <b>Refusing is the honest outcome when an anchor is missing.</b> A packet without both
+    /// elements, or with a value of another shape after one, is a packet a different PdfSharp wrote;
+    /// carrying on would emit a document with at least one random id in it, which is exactly the
+    /// non-determinism §A.4 exists to remove. The test hook <see cref="PdfSharpEmitter.UuidsReplaced"/>
+    /// keeps reporting the count so a suite can tell a packet that was rewritten from a catalog that
+    /// carried none.
+    /// </para>
     /// </remarks>
-    internal static int ReplaceUuidLiterals(byte[] pdf, Range span, string uuid)
+    internal static int ReplaceXmpIdLiterals(byte[] pdf, Range span, string uuid)
     {
         ArgumentNullException.ThrowIfNull(pdf);
         ArgumentNullException.ThrowIfNull(uuid);
@@ -117,35 +154,89 @@ internal static class PdfBytes
                 nameof(uuid));
         }
 
-        byte[] replacement = Latin1.GetBytes(UuidPrefix + uuid);
-        ReadOnlySpan<byte> prefix = Latin1.GetBytes(UuidPrefix);
-
         (int start, int length) = span.GetOffsetAndLength(pdf.Length);
-        int replaced = 0;
-        int at = start;
-        int end = start + length;
 
-        while (true)
+        // Both literals are located and checked before either is written, so a refusal leaves the
+        // array exactly as it arrived.
+        int[] literals = new int[XmpIdAnchors.Count];
+        for (int index = 0; index < XmpIdAnchors.Count; index++)
         {
-            int found = new ReadOnlySpan<byte>(pdf, at, end - at).IndexOf(prefix);
-            if (found < 0)
-            {
-                return replaced;
-            }
-
-            int literal = at + found;
-            if (literal + UuidLiteralLength > end)
-            {
-                // A `uuid:` so close to the end of the object that no UUID can follow it is not one
-                // of the two literals: rewriting from there would run past the span. Nothing after
-                // it can be a whole literal either, so the sweep is finished.
-                return replaced;
-            }
-
-            replacement.CopyTo(pdf, literal);
-            replaced++;
-            at = literal + UuidLiteralLength;
+            literals[index] = start + LocateXmpIdLiteral(new ReadOnlySpan<byte>(pdf, start, length), XmpIdAnchors[index]);
         }
+
+        byte[] replacement = Latin1.GetBytes(uuid);
+        foreach (int literal in literals)
+        {
+            replacement.CopyTo(pdf, literal);
+        }
+
+        return literals.Length;
+    }
+
+    /// <summary>
+    /// The offset, within one span, of the UUID that follows one anchor — after checking that the
+    /// anchor occurs exactly once and that what follows it is a UUID closed by its tag.
+    /// </summary>
+    /// <param name="region">The metadata object's bytes.</param>
+    /// <param name="anchor">One of <see cref="XmpIdAnchors"/>.</param>
+    /// <returns>The offset of the literal's first character, relative to <paramref name="region"/>.</returns>
+    /// <exception cref="InvalidOperationException">The anchor is absent or repeated, or its value is not a UUID closed by a tag.</exception>
+    private static int LocateXmpIdLiteral(ReadOnlySpan<byte> region, string anchor)
+    {
+        ReadOnlySpan<byte> needle = Latin1.GetBytes(anchor);
+
+        int first = region.IndexOf(needle);
+        if (first < 0)
+        {
+            throw Malformed(
+                $"the metadata object carries no '{anchor}' — the packet is not the one PdfSharp 6.2 "
+                + "writes, and the id that element should hold cannot be set");
+        }
+
+        int literal = first + needle.Length;
+        if (region[literal..].IndexOf(needle) >= 0)
+        {
+            throw Malformed(
+                $"the metadata object carries '{anchor}' more than once. PdfSharp echoes DocInfo "
+                + "strings into the packet without XML-escaping them, so a /Title that spells an id "
+                + "element's own text puts a second copy inside the packet, and the id cannot be told "
+                + "from the title by anything but a guess — a guess that picked the title would ship "
+                + "a random id");
+        }
+
+        int end = literal + PdfDocumentId.UuidLength;
+        if (end >= region.Length || !IsUuidShaped(region[literal..end]) || region[end] != (byte)'<')
+        {
+            throw Malformed(
+                $"the value after '{anchor}' is not a {PdfDocumentId.UuidLength}-character UUID closed "
+                + "by its tag — the literal is not the shape §A.4's in-place replacement is sized for");
+        }
+
+        return literal;
+    }
+
+    /// <summary>Whether 36 bytes spell an RFC 4122 UUID: hex digits in 8-4-4-4-12 groups joined by hyphens.</summary>
+    /// <param name="candidate">The bytes, exactly <see cref="PdfDocumentId.UuidLength"/> of them.</param>
+    /// <returns>True when they do.</returns>
+    private static bool IsUuidShaped(ReadOnlySpan<byte> candidate)
+    {
+        if (candidate.Length != PdfDocumentId.UuidLength)
+        {
+            return false;
+        }
+
+        for (int index = 0; index < candidate.Length; index++)
+        {
+            char character = (char)candidate[index];
+            bool expectHyphen = index is 8 or 13 or 18 or 23;
+
+            if (expectHyphen ? character != '-' : !char.IsAsciiHexDigit(character))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>
