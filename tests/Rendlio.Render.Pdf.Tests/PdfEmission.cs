@@ -139,11 +139,13 @@ internal static class PdfEmission
     /// Played through <see cref="IrPlayback.Play"/> rather than by walking the page here: FS-07 §1's
     /// playback order is what decides which operator lands in which stream and which object is
     /// created when, so a test that walked the document itself would pin the output against its own
-    /// walk instead of against the driver the engine uses.
+    /// walk instead of against the driver the engine uses. The emitter is constructed over the same
+    /// document it is then played, which is FS-07 §5's two-pass shape — the table is collected
+    /// before the first stream is written — and the only shape <see cref="PdfSharpEmitter"/> offers.
     /// </remarks>
     internal static byte[] Emit(DocumentIr document, PdfDocMeta meta, bool deterministic)
     {
-        using var emitter = new PdfSharpEmitter();
+        using var emitter = new PdfSharpEmitter(document);
         return Play(document, meta, deterministic, emitter);
     }
 

@@ -111,7 +111,7 @@ public class Fs07DeterminismTests
         DocumentIr document = PdfEmission.Input(Fixture);
         PdfDocMeta meta = PdfEmission.DeterministicMeta(document);
 
-        using var emitter = new PdfSharpEmitter();
+        using var emitter = new PdfSharpEmitter(document);
         byte[] pdf = PdfEmission.Play(document, meta, deterministic: true, emitter);
 
         Assert.Equal(2, emitter.UuidsReplaced);
@@ -161,7 +161,7 @@ public class Fs07DeterminismTests
         DocumentIr document = PdfEmission.Input(Fixture);
         PdfDocMeta meta = PdfEmission.DeterministicMeta(document) with { Title = title };
 
-        using var emitter = new PdfSharpEmitter();
+        using var emitter = new PdfSharpEmitter(document);
         byte[] pdf = PdfEmission.Play(document, meta, deterministic: true, emitter);
 
         Assert.Equal(2, emitter.UuidsReplaced);
@@ -291,20 +291,23 @@ public class Fs07DeterminismTests
         {
             Assert.Equal("FlateDecode", streams[page].Name("/Filter"));
 
-            string expected = OperatorTextFor(document.Pages[page]);
+            string expected = OperatorTextFor(document, document.Pages[page]);
             Assert.Equal(expected, PdfStreams.InflateToText(PdfStreams.StreamBytes(file, streams[page])));
         }
     }
 
     /// <summary>The operator text FS-07 §4 writes for one page, built by the writer that owns it.</summary>
+    /// <param name="document">The document the page belongs to, for FS-07 §5's table.</param>
     /// <param name="page">The page.</param>
     /// <returns>The content stream text.</returns>
-    private static string OperatorTextFor(IrPage page)
+    private static string OperatorTextFor(DocumentIr document, IrPage page)
     {
-        // The empty table, because it is what PdfSharpEmitter.BeginPage hands its own writer while FS-07
-        // §5's document half is unbuilt: both sides of the comparison then refuse a translucent op the
-        // same way, rather than one of them painting it.
-        using var emitter = new ContentStreamEmitter(PdfExtGStateTable.Empty);
+        // The document's own table, collected the way PdfSharpEmitter's constructor collects it, so
+        // both sides of the comparison name a translucent op's state the same way. This fixture
+        // paints nothing translucent, so the table is empty here and no `gs` is written; the
+        // fixture that reaches the alpha route through a whole document is PDF/alpha-extgstate, in
+        // Fs07DoubleRunGateTests' golden theory.
+        using var emitter = new ContentStreamEmitter(PdfExtGStateTable.Collect(document));
         emitter.BeginPage(page.WidthPt, page.HeightPt);
         foreach (IrOp op in page.Ops)
         {
