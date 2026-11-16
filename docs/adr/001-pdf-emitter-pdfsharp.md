@@ -243,6 +243,19 @@ workaround has a name and a shape:
 > `&` or `<` leaves the packet not well-formed XML, which is a defect in the packet's *content* and so
 > §A.5's criterion-1 owner's; RE-689 filed it as RE-943 (`wi-119f9c4a`, `[discovered:RE-689]`),
 > depending on RE-689 so the two never edit `PdfBytes` at once.
+>
+> **Measured after both: the fixup's reader closed the object's span by a keyword search, and the
+> title reached that too (RE-689, 2026-11-12).** The reader closed the metadata object at the first
+> `endobj` after its header. The object is a stream whose data is the packet, the packet carries
+> `dc:title` ahead of both ids, and a title spelling `endobj` — `endobj.xlsx` is an ordinary
+> filename — put the first occurrence of the word inside the stream: the span closed there, held
+> neither anchor, and `EndDoc()` refused a legitimate document with a message blaming the packet's
+> shape. As landed, the reader closes an object by its own syntax — the dictionary by its
+> delimiters, then exactly the direct `/Length` its dictionary states (ISO 32000-1 §7.3.8.1), then
+> `endstream`, then `endobj` — and refuses a file in which that is not what follows. Nothing a title
+> can contain is consulted on the way; the PDF test assembly's rows that spell every structural
+> keyword into the title (`endobj`, `endstream`, `stream`, `xref`, `trailer`, `startxref`, `%%EOF`,
+> an object header, a reference) pin it.
 
 It sits inside the emitter, which is exactly where this ADR's Consequences section requires a
 PdfSharp-specific workaround to live: `EndDoc()` returns `byte[]` (FS-07 §1), so the seam above the
@@ -297,7 +310,10 @@ Written as instructions, because they are.
    Anchor each replacement on `<xmpMM:DocumentID>uuid:` and `<xmpMM:InstanceID>uuid:`, replace the
    36 characters after each, and refuse a packet that does not carry each anchor exactly once —
    PdfSharp does not XML-escape the title on its way into the packet, so a title can spell one.
-   §A.4's closing notes carry both measurements.*
+   And close the span by the object's own syntax — its dictionary's direct `/Length`, then
+   `endstream`, then `endobj` — never by the first `endobj` after the header: the title is inside
+   the stream, so it reaches a keyword search too (2026-11-12). §A.4's closing notes carry all
+   three measurements.*
 6. **Set `Info.CreationDate`/`ModificationDate` and `Internals.FirstDocumentID`/`SecondDocumentID`
    from `PdfDocMeta`** — all four land in the file unchanged. But note that FS-07 §8.1 asks for
    `D:20000101000000Z` and PdfSharp writes `D:20000101000000+00'00'`. The two denote the same

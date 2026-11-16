@@ -229,6 +229,24 @@ headers scanned off the file.
   `The_acceptance_rows_this_gate_serves_are_still_what_fs07_says` — the corpus half kept unclaimed on
   committed content, and the two FS-07 sentences this class is written against pinned in place.
 
+`Fs07InvarianceTests.cs` — §8's guarantee over the inputs that vary between hosts and callers
+without being part of the display list:
+
+- `An_A4_document_under_a_comma_decimal_culture_is_byte_identical_to_the_invariant_emission` and
+  `Every_fixture_emitted_under_a_comma_decimal_culture_matches_its_committed_digest` — the host's
+  culture moves no byte, on a page with fractional sides and on every discovered fixture.
+- `The_dates_are_written_from_the_instant_and_not_from_the_offset_they_arrived_with` — §8.1 is a
+  statement about an instant, whatever offset the caller spelled it with.
+- `A_title_that_spells_a_PDF_keyword_is_emitted_and_reproduces` — `endobj`, `endstream`, `stream`,
+  `xref`, `trailer`, `startxref`, `%%EOF`, an object header and a reference, each as the title:
+  written, both ids set, reproducible. The emitter reads its own saved bytes back to reach the
+  packet (ADR-001 Addendum A §A.4), the packet carries the title ahead of the ids, and the reader
+  used to close the metadata object at the first `endobj` after its header — so `endobj.xlsx` was
+  refused (RE-689). It closes the object by its dictionary's `/Length` now, which is what ISO
+  32000-1 §7.3.8.1 says a stream's extent is, and these rows are the regression.
+- `A_title_outside_ASCII_reproduces_and_reaches_the_packet_as_UTF_8` — a multi-byte title ahead of
+  the ids neither shifts an anchor nor is mistaken for one.
+
 The four kind-wide checks of `tests/Rendlio.Ir.Tests/EmitterFixtureInputTests.cs` apply to
 `input.ir.json` here as to every emitter fixture: valid IR, its own canonical form, LF and no BOM,
 and pages that carry ops.

@@ -473,7 +473,8 @@ public sealed class PdfSharpEmitter : IPdfEmitter
     /// <para>
     /// <b>What is compared instead is the thing a byte-moving rewrite would move.</b> The metadata
     /// object is re-located from the file — trailer, <c>/Root</c>, <c>/Metadata</c>, xref offset,
-    /// its own <c>N 0 obj</c> header, its <c>endobj</c> — and has to come back at the same offset
+    /// its own <c>N 0 obj</c> header, its dictionary's <c>/Length</c>, its <c>endstream</c> and
+    /// <c>endobj</c> — and has to come back at the same offset
     /// with the same length. A rewrite that compacted the object, shifted its tail, or clobbered the
     /// <c>endobj</c> that closes it changes that span or makes the walk fail, which is exactly the
     /// corruption §A.4's assertion exists to catch: every xref offset after the packet is stated in

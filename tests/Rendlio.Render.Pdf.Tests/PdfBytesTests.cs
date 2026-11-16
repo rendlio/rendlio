@@ -240,6 +240,131 @@ public class PdfBytesTests
     }
 
     [Fact]
+    public void A_stream_whose_data_spells_endobj_is_closed_by_its_Length_and_not_by_the_word()
+    {
+        // The shape RE-689's failing rows found, in miniature. FS-07 §9 makes /Title
+        // caller-controlled — a workbook named `endobj.xlsx` is an ordinary input — and PdfSharp
+        // echoes it into the packet's dc:title ahead of both ids. The reader used to close the
+        // object at the first `endobj` after its header, which for this title is inside the stream:
+        // the span held neither anchor and EndDoc refused the document, blaming the packet's shape.
+        // The object's dictionary states /Length, and that — not the word — is where the data ends.
+        const string Title = "endobj";
+        byte[] pdf = Assemble(
+            "%PDF-1.7\n"
+            + "1 0 obj\n<<\n/Type/Catalog\n/Metadata 3 0 R\n>>\nendobj\n"
+            + "2 0 obj\n<<\n/Title(" + Title + ")\n>>\nendobj\n"
+            + "3 0 obj\n<<\n/Type/Metadata\n>>\nstream\n"
+            + "<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">" + Title + "</rdf:li></rdf:Alt></dc:title>\n"
+            + "<xmpMM:DocumentID>uuid:11111111-2222-3333-4444-555555555555</xmpMM:DocumentID>\n"
+            + "<xmpMM:InstanceID>uuid:66666666-7777-8888-9999-aaaaaaaaaaaa</xmpMM:InstanceID>\n"
+            + "endstream\nendobj\n");
+
+        Range span = Assert.IsType<Range>(PdfBytes.MetadataObject(pdf));
+
+        string metadata = Text(pdf, span);
+        Assert.StartsWith("3 0 obj", metadata, StringComparison.Ordinal);
+        Assert.EndsWith("endstream\nendobj", metadata, StringComparison.Ordinal);
+        Assert.Contains("<xmpMM:InstanceID>uuid:", metadata, StringComparison.Ordinal);
+
+        Assert.Equal(2, PdfBytes.ReplaceXmpIdLiterals(pdf, span, NewUuid));
+
+        string text = Encoding.Latin1.GetString(pdf);
+        Assert.Contains("/Title(" + Title + ")", text, StringComparison.Ordinal);
+        Assert.Contains("<rdf:li xml:lang=\"x-default\">" + Title + "</rdf:li>", text, StringComparison.Ordinal);
+        Assert.Contains("<xmpMM:DocumentID>uuid:" + NewUuid + "</xmpMM:DocumentID>", text, StringComparison.Ordinal);
+        Assert.Contains("<xmpMM:InstanceID>uuid:" + NewUuid + "</xmpMM:InstanceID>", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_stream_keyword_followed_by_CR_LF_is_read_past_both_bytes()
+    {
+        // ISO 32000-1 §7.3.8.1 admits CR LF or LF alone after `stream`, and not CR alone. PdfSharp
+        // writes LF; the other legal spelling has to start counting the data from the same place, or
+        // the stated /Length would land one byte short of endstream on a file another producer
+        // wrote correctly.
+        byte[] pdf = Assemble(TwoIds.Replace("stream\n<xmpMM", "stream\r\n<xmpMM", StringComparison.Ordinal));
+
+        Range span = Assert.IsType<Range>(PdfBytes.MetadataObject(pdf));
+
+        Assert.EndsWith("endstream\nendobj", Text(pdf, span), StringComparison.Ordinal);
+        Assert.Equal(2, PdfBytes.ReplaceXmpIdLiterals(pdf, span, NewUuid));
+    }
+
+    [Theory]
+    [InlineData("/Type/Metadata")]
+    [InlineData("/Type/Metadata\n/Length 9 0 R")]
+    public void A_stream_object_that_states_no_direct_Length_is_refused(string dictionary)
+    {
+        // ISO 32000-1 §7.3.8.2 requires /Length, and PdfSharp writes it as a direct integer for
+        // every stream it creates. A file without one, or with a reference in its place, is not a
+        // file PdfSharp saved — and finding the end of the data by any other means would be the
+        // keyword search this reader stopped doing, over a stream that carries the title.
+        byte[] pdf = Assemble(TwoIds.Replace("/Type/Metadata", dictionary, StringComparison.Ordinal), lengths: false);
+
+        InvalidOperationException thrown = Assert.Throws<InvalidOperationException>(() => PdfBytes.MetadataObject(pdf));
+
+        Assert.Contains("states no direct /Length", thrown.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(1000000)]
+    public void A_Length_that_does_not_lead_to_endstream_is_refused(int length)
+    {
+        // Too short lands inside the data; too long runs off the file. Either way the file's own
+        // statement of where the stream ends is false, and the reader says so rather than looking
+        // for the keyword the statement should have led to.
+        string stated = length.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        byte[] pdf = Assemble(
+            TwoIds.Replace(">>\nstream\n", "/Length " + stated + "\n>>\nstream\n", StringComparison.Ordinal),
+            lengths: false);
+
+        InvalidOperationException thrown = Assert.Throws<InvalidOperationException>(() => PdfBytes.MetadataObject(pdf));
+
+        Assert.Contains("/Length " + stated, thrown.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_dictionary_is_closed_by_its_own_delimiters_and_not_by_the_first_closing_pair()
+    {
+        // The walk to the metadata object passes through the catalog. A producer may nest a
+        // dictionary in it (/ViewerPreferences), or write a string or a comment holding `>>`, or a
+        // hexadecimal string whose closing `>` runs straight into the pair — and a reader that took
+        // the first `>>` for the catalog's closer would look for endobj in the wrong place and
+        // refuse a legal file. Every one of those shapes here, and the catalog's span still runs to
+        // its own endobj, which is also what lets /Metadata be found in it.
+        byte[] pdf = Assemble(
+            "%PDF-1.7\n"
+            + "1 0 obj\n<<\n/Type/Catalog\n/ViewerPreferences\n<<\n/DisplayDocTitle true\n>>\n"
+            + "/Lang(>> is not the end \\) and nor is this)\n/Hex<3E3E>\n% >> nor a comment\n/Metadata 2 0 R\n>>\nendobj\n"
+            + "2 0 obj\n<<\n/Type/Metadata\n>>\nstream\n"
+            + "<xmpMM:DocumentID>uuid:11111111-2222-3333-4444-555555555555</xmpMM:DocumentID>\n"
+            + "<xmpMM:InstanceID>uuid:66666666-7777-8888-9999-aaaaaaaaaaaa</xmpMM:InstanceID>\n"
+            + "endstream\nendobj\n");
+
+        Range catalog = PdfBytes.ObjectSpan(pdf, PdfBytes.XrefOffsets(pdf), 1);
+        Assert.EndsWith("/Metadata 2 0 R\n>>\nendobj", Text(pdf, catalog), StringComparison.Ordinal);
+
+        Range span = Assert.IsType<Range>(PdfBytes.MetadataObject(pdf));
+        Assert.StartsWith("2 0 obj", Text(pdf, span), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("1 0 obj\n[1 2 3]\nendobj\n", "does not open with a dictionary")]
+    [InlineData("1 0 obj\n<<\n/Type/Catalog\nendobj\n", "is never closed")]
+    public void An_object_that_does_not_open_and_close_a_dictionary_is_refused(string catalog, string reason)
+    {
+        // The two objects this front walks are both dictionaries, so an object that is not one, or
+        // one whose dictionary runs to the end of the file, is a file this front did not write. The
+        // refusal names which.
+        byte[] pdf = Assemble("%PDF-1.7\n" + catalog);
+
+        InvalidOperationException thrown = Assert.Throws<InvalidOperationException>(() => PdfBytes.MetadataObject(pdf));
+
+        Assert.Contains(reason, thrown.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_file_with_no_startxref_is_refused()
     {
         byte[] pdf = Encoding.Latin1.GetBytes("%PDF-1.7\n1 0 obj\n<<\n/Type/Catalog\n>>\nendobj\n%%EOF\n");
@@ -309,13 +434,37 @@ public class PdfBytesTests
 
     /// <summary>
     /// Wraps hand-written object text in a real xref table and trailer, with the offsets computed
-    /// from the text so the file describes itself correctly.
+    /// from the text so the file describes itself correctly — and, unless <paramref name="lengths"/>
+    /// says otherwise, with each stream's <c>/Length</c> computed and written into its dictionary
+    /// for the same reason.
     /// </summary>
-    /// <param name="body">The header line and the objects.</param>
+    /// <param name="body">
+    /// The header line and the objects. A stream is written as <c>&gt;&gt;</c>, <c>stream</c> and
+    /// its end-of-line, the data, then <c>endstream</c> on its own line, with no <c>/Length</c> of
+    /// its own.
+    /// </param>
     /// <param name="root">The catalog's object number, or <see langword="null"/> to omit <c>/Root</c>.</param>
+    /// <param name="lengths">
+    /// Whether to state each stream's <c>/Length</c>. Off only for the rows about a file that does
+    /// not state it, or states it wrongly and writes the entry itself.
+    /// </param>
     /// <returns>The file.</returns>
-    private static byte[] Assemble(string body, int? root = 1)
+    private static byte[] Assemble(string body, int? root = 1, bool lengths = true)
     {
+        if (lengths)
+        {
+            // The reader closes a stream by the /Length its dictionary states (ISO 32000-1 §7.3.8.1),
+            // so every miniature has to state one. It is computed here rather than counted by hand so
+            // that a row which edits the packet — drops an element, lengthens a value — stays a file
+            // that describes itself. The miniatures are ISO-8859-1, one byte per character.
+            body = System.Text.RegularExpressions.Regex.Replace(
+                body,
+                @">>\nstream(?<eol>\r?\n)(?<data>.*?)\nendstream",
+                match => "/Length " + match.Groups["data"].Length.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                    + "\n>>\nstream" + match.Groups["eol"].Value + match.Groups["data"].Value + "\nendstream",
+                System.Text.RegularExpressions.RegexOptions.Singleline);
+        }
+
         List<(int Number, int Offset)> objects = [];
         foreach (System.Text.RegularExpressions.Match match in
             System.Text.RegularExpressions.Regex.Matches(
