@@ -1,4 +1,6 @@
 using System.Text;
+using System.Xml;
+using System.Xml.Linq;
 
 namespace Rendlio.Render.Pdf.Tests;
 
@@ -112,6 +114,37 @@ public class XmpPacketTests
         Assert.Equal(-1, XmpPacket.FirstCharacterXmlTextCannotHold(Replacement.ToString()));
         Assert.Equal(0, XmpPacket.FirstCharacterXmlTextCannotHold(FirstNonCharacter.ToString()));
         Assert.Equal(0, XmpPacket.FirstCharacterXmlTextCannotHold(LastNonCharacter.ToString()));
+    }
+
+    [Fact]
+    public void A_carriage_return_is_refused_by_choice_and_a_bell_by_impossibility()
+    {
+        // The rule above puts both characters in one refused set, and FS-07 §7, §9 and OPEN-16 turn
+        // on their not being one case. The distinction is measurable, so it is measured here rather
+        // than transcribed into prose that nothing checks — with the parser FS-07 §7 row 2 names.
+        const char CarriageReturn = (char)0x0D;
+        const char Bell = (char)0x07;
+
+        // §2.11 normalises a *literal* #xD (and a #xD#xA pair) to a single #xA "on input, before
+        // parsing"; a character reference is expanded after that, which is why Canonical XML writes
+        // a carriage return in text content as `&#xD;` rather than losing it. So a well-formed
+        // packet whose dc:title equals a /Title carrying one does exist.
+        Assert.Equal(
+            "Q3" + CarriageReturn + "report",
+            XDocument.Parse("<a>Q3&#xD;report</a>").Root!.Value);
+        Assert.Equal("Q3\nreport", XDocument.Parse("<a>Q3" + CarriageReturn + "report</a>").Root!.Value);
+
+        // A bell is not a Char under §2.2 at all, so the reference is refused by the parser too —
+        // there is no spelling for it, which is the half of the refused set that really is an
+        // impossibility.
+        Assert.Throws<XmlException>(() => XDocument.Parse("<a>alarm &#x7;</a>"));
+        Assert.Throws<XmlException>(() => XDocument.Parse("<a>alarm " + Bell + "</a>"));
+
+        // And the choice this front makes: the escape emits the three predefined entities and no
+        // numeric character reference, so a carriage return arrives at the guard unspelt and is
+        // refused with everything else. Changing that is OPEN-16's third candidate, not this test's.
+        Assert.Equal(CarriageReturn.ToString(), XmpPacket.EscapeText(CarriageReturn.ToString()));
+        Assert.Equal(0, XmpPacket.FirstCharacterXmlTextCannotHold(CarriageReturn.ToString()));
     }
 
     [Fact]

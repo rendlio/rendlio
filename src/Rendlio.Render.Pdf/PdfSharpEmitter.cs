@@ -825,12 +825,25 @@ public sealed class PdfSharpEmitter : IPdfEmitter
     /// does not equal, which is the one field FS-07 §7 row 2 names first.
     /// </para>
     /// <para>
-    /// <b>Refusing rather than replacing, and rather than emitting it anyway.</b> There is no
-    /// well-formed packet for such a title, so the alternatives are a document whose XMP an
-    /// ISO 19005-2 §6.6.2 consumer cannot parse, or a title silently changed — which is the silent
-    /// approximation FS-00 §10 forbids, and this seam reaches no <c>ReportBuilder</c> to record one.
-    /// The refusal names the member, the position and the code point, so a caller can see which
-    /// character it was.
+    /// <b>Refusing rather than replacing, and rather than emitting it anyway.</b> For a character
+    /// §2.2 excludes there is no well-formed packet at all — raw <em>or</em> as a character
+    /// reference, because a reference to one is itself refused by the parser — so the alternatives
+    /// are a document whose XMP an ISO 19005-2 §6.6.2 consumer cannot parse, or a title silently
+    /// changed, which is the silent approximation FS-00 §10 forbids and this seam reaches no
+    /// <c>ReportBuilder</c> to record. The refusal names the member, the position and the code
+    /// point, so a caller can see which character it was.
+    /// </para>
+    /// <para>
+    /// <b><c>#xD</c> is the other half of the refused set, and it is refused by choice rather than
+    /// by impossibility.</b> §2.2 admits a carriage return and §2.11 normalises only a
+    /// <em>literal</em> one, so <c>&amp;#xD;</c> — expanded after that normalisation — decodes back
+    /// to <c>#xD</c>: a well-formed packet whose <c>dc:title</c> equals a <c>/Title</c> carrying one
+    /// does exist. <see cref="XmpPacket.EscapeText"/> emits the three predefined entities and no
+    /// numeric character reference, so this guard declines that title too. What is missing is the
+    /// measurement, not the spelling: whether an XMP consumer and veraPDF accept a character
+    /// reference inside <c>dc:title</c> is untested until <c>F-PDF-a2b</c> lands, which makes it a
+    /// fixture-discovery task rather than a decision to take here. FS-07 OPEN-16 carries it as the
+    /// third candidate; do not read the paragraph above as covering this case.
     /// </para>
     /// <para>
     /// <b>It is the packet's constraint, not PdfSharp's</b>, so it is not one of ADR-001's
@@ -867,13 +880,17 @@ public sealed class PdfSharpEmitter : IPdfEmitter
 
         return
             $"PdfDocMeta.{member} carries U+{((int)value[at]).ToString("X4", CultureInfo.InvariantCulture)} "
-            + $"at index {at.ToString(CultureInfo.InvariantCulture)}, and XML text content cannot "
-            + "hold it — not raw and not as a character reference (XML 1.0 §2.2; a carriage return "
-            + "is excluded by §2.11, which normalises it away on the read). PdfSharp echoes every "
-            + "DocInfo string into the XMP packet, FS-07 §7 rows 1 and 2 make that packet a required "
-            + "artefact that has to agree with DocInfo, and ISO 19005-2 §6.6.2 requires it to be "
-            + "well-formed — so this document is refused rather than emitted with a packet no "
-            + "consumer can parse, and rather than emitted with a value silently changed.";
+            + $"at index {at.ToString(CultureInfo.InvariantCulture)}, and the XMP packet this front "
+            + "writes cannot carry it. XML 1.0 §2.2 admits #x9, #xA, #xD and #x20 upwards as "
+            + "characters at all, so anything else has no spelling in a packet, raw or as a "
+            + "character reference; a carriage return is admitted by §2.2 and refused here by "
+            + "choice, because §2.11 normalises a raw one away on the read and the escape emits no "
+            + "numeric character reference such as &#xD; (FS-07 OPEN-16 carries that as an open "
+            + "candidate). PdfSharp echoes every DocInfo string into the XMP packet, FS-07 §7 rows "
+            + "1 and 2 make that packet a required artefact that has to agree with DocInfo, and "
+            + "ISO 19005-2 §6.6.2 requires it to be well-formed — so this document is refused "
+            + "rather than emitted with a packet no consumer can parse, and rather than emitted "
+            + "with a value silently changed.";
     }
 
     /// <summary>

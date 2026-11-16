@@ -252,7 +252,10 @@ workaround has a name and a shape:
 > cannot be mistaken for it. `pdf:Producer` is deliberately not in that table, because PdfSharp
 > composes it around ours (arm 4) and modelling that wrapping is arm 7's trap; `BeginDoc` refuses a
 > `Producer` carrying one of the three instead, and refuses any DocInfo string carrying a character
-> XML 1.0 §2.2 admits no spelling for. **Escaping changes length**, so §A.4's fixed-offset technique
+> XML 1.0 §2.2 admits no spelling for — and `#xD`, which §2.2 does admit and §2.11 normalises away
+> only when it is written raw. FS-07 §7 states that second half as a **choice** not to emit `&#xD;`
+> rather than as an impossibility, and FS-07 OPEN-16 carries it; do not read the clause before the
+> dash as covering it. **Escaping changes length**, so §A.4's fixed-offset technique
 > does not apply: `PdfBytes.ReplaceMetadataPacket` splices the corrected packet in with a restated
 > stream `/Length`, every xref offset the change moved rewritten into the width its entry already
 > has, and a new `startxref` — then walks the whole table to check each offset still lands on its

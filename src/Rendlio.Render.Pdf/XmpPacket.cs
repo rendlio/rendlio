@@ -233,6 +233,16 @@ internal static class XmpPacket
     /// title would decode to something DocInfo's <c>/Title</c> does not equal, which is the one field
     /// FS-07 §7 row 2 names first. A tab and a line feed survive both and are admitted.
     /// </para>
+    /// <para>
+    /// <b>That exclusion is a choice, and unlike the paragraph above it is not an impossibility.</b>
+    /// §2.11 normalises a <em>literal</em> carriage return; <c>&amp;#xD;</c> is expanded after that
+    /// normalisation and decodes back to <c>#xD</c>, so a well-formed packet for such a title does
+    /// exist and <see cref="EscapeText"/> simply does not write one — it emits the three predefined
+    /// entities and no numeric character reference. Whether an XMP consumer and veraPDF accept a
+    /// character reference inside <c>dc:title</c> is unmeasured until <c>F-PDF-a2b</c> lands, which
+    /// is why the choice is recorded rather than taken here: FS-07 §7 states it as a choice and
+    /// OPEN-16 carries it as a third candidate answer.
+    /// </para>
     /// </remarks>
     internal static int FirstCharacterXmlTextCannotHold(string value)
     {
