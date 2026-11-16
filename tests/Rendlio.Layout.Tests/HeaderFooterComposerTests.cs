@@ -1,0 +1,507 @@
+using Rendlio.Ir;
+using Rendlio.Model;
+using Rendlio.NumberFormats;
+using Rendlio.Ooxml;
+using Rendlio.Report;
+using Rendlio.Text;
+using static Rendlio.Layout.Tests.TestSheets;
+
+namespace Rendlio.Layout.Tests;
+
+/// <summary>
+/// FS-03 §11.4's geometry, §11.1's run state and §12's layer 8, through <see cref="LayoutEngine"/>
+/// over models built by hand: Letter portrait with the Normal margins, so the span is
+/// <c>[50.4, 561.6]</c>, the header band starts at 21.6 and the footer band ends at 770.4.
+/// </summary>
+public sealed class HeaderFooterComposerTests
+{
+    private const string Fs03 = "docs/FS/FS-03-layout-print.md";
+
+    private const double Left = 50.4;
+    private const double Right = 612.0 - 50.4;
+    private const double PageHeight = 792.0;
+    private const double Band = 21.6;
+    private const double NormalSize = 11.0;
+
+    /// <summary>Carlito Regular's FS-06 §5 metrics — the face every default run resolves to.</summary>
+    private static readonly FontMetrics Carlito = FontMeasurement.ReadMetrics(LayoutEngineRun.NormalFace);
+
+    [Fact]
+    public void Header_runs_are_emitted_after_the_restore_and_outside_the_body_clip()
+    {
+        // §12: "Layers 8–9 emit outside that clip" — so after the restore, never between the
+        // clipRect and it.
+        IrPage page = Layout(Sheet("&LHello")).Result.Ir.Pages.ShouldHaveSingleItem();
+
+        page.Ops.Count.ShouldBe(PageAssembly.FrameOpCount + 1);
+        page.Ops[PageAssembly.FrameOpCount - 1].ShouldBeOfType<IrRestoreOp>();
+        page.Ops[PageAssembly.FrameOpCount].ShouldBeOfType<IrTextOp>().Unicode.ShouldBe("Hello");
+    }
+
+    [Fact]
+    public void The_left_section_starts_at_the_left_margin_and_the_header_top_is_the_header_band()
+    {
+        // §11.4: "Left section left-aligned at span start"; §5.4: "the header block's top edge sits
+        // at y = header". The baseline is that top plus the line's ascent (OPEN-33).
+        IrTextOp op = Text(Layout(Sheet("&LHello")))[0];
+
+        op.XPt.ShouldBe(Left);
+        op.YBaselinePt.ShouldBe(Band + (Carlito.Ascent * NormalSize), tolerance: 1e-9);
+        op.SizePt.ShouldBe(NormalSize);
+    }
+
+    [Fact]
+    public void The_center_section_is_centered_on_the_spans_midpoint()
+    {
+        // §11.4: "center section centered on the span's midpoint". The initial section is center
+        // (§11.1 rule 1), so no marker is needed.
+        IrTextOp op = Text(Layout(Sheet("Hello")))[0];
+
+        op.XPt.ShouldBe(((Left + Right) / 2.0) - (Advance("Hello") / 2.0), tolerance: 1e-9);
+    }
+
+    [Fact]
+    public void The_right_section_ends_at_the_right_margin()
+    {
+        // §11.4: "right section right-aligned at span end".
+        IrTextOp op = Text(Layout(Sheet("&RHello")))[0];
+
+        (op.XPt + Advance("Hello")).ShouldBe(Right, tolerance: 1e-9);
+    }
+
+    [Fact]
+    public void Colliding_sections_overlap_rather_than_reflow()
+    {
+        // §11.4: "Sections that collide simply overlap (no reflow — faithful)". Two long sections
+        // whose spans cross are each placed where their own rule puts them.
+        string wide = new('W', 60);
+        IrTextOp[] ops = Text(Layout(Sheet("&L" + wide + "&R" + wide)));
+
+        ops.Length.ShouldBe(2);
+        ops[0].XPt.ShouldBe(Left);
+        (ops[1].XPt + Advance(wide)).ShouldBe(Right, tolerance: 1e-9);
+        (ops[0].XPt + Advance(wide)).ShouldBeGreaterThan(ops[1].XPt);
+    }
+
+    [Fact]
+    public void Footer_lines_stack_upward_from_the_footer_band()
+    {
+        // §5.4: "the footer block's bottom edge sits at y = pageH − footer. Lines stack upward" —
+        // two lines of Carlito 11 end on that edge, so the block starts two pitches above it.
+        IrTextOp[] ops = Text(Layout(Sheet(header: string.Empty, footer: "&Lone\ntwo")));
+        double pitch = Carlito.LineHeightPt(NormalSize);
+        double top = PageHeight - Band - (2 * pitch);
+
+        ops.Select(static op => op.Unicode).ShouldBe(["one", "two"]);
+        ops[0].YBaselinePt.ShouldBe(top + (Carlito.Ascent * NormalSize), tolerance: 1e-9);
+        ops[1].YBaselinePt.ShouldBe(top + pitch + (Carlito.Ascent * NormalSize), tolerance: 1e-9);
+    }
+
+    [Fact]
+    public void Each_footer_section_ends_on_the_same_bottom_edge_whatever_its_line_count()
+    {
+        IrTextOp[] ops = Text(Layout(Sheet(header: string.Empty, footer: "&Lone\ntwo&Rone")));
+        double pitch = Carlito.LineHeightPt(NormalSize);
+
+        // The left section's last line and the right section's only line share a baseline.
+        ops.Select(static op => op.Unicode).ShouldBe(["one", "two", "one"]);
+        ops[2].YBaselinePt.ShouldBe(ops[1].YBaselinePt, tolerance: 1e-9);
+        ops[1].YBaselinePt.ShouldBe(ops[0].YBaselinePt + pitch, tolerance: 1e-9);
+    }
+
+    [Fact]
+    public void Line_pitch_is_the_line_height_of_the_lines_largest_font()
+    {
+        // §11.4: "Line pitch = lineHeight of each line's largest font". Line 1 carries 11 pt and
+        // 20 pt runs, so line 2 starts one 20 pt line height below the band.
+        IrTextOp[] ops = Text(Layout(Sheet("&Lsmall&20BIG\n&11next")));
+
+        ops.Select(static op => op.Unicode).ShouldBe(["small", "BIG", "next"]);
+        ops[0].YBaselinePt.ShouldBe(Band + (Carlito.Ascent * 20.0), tolerance: 1e-9);
+        ops[1].YBaselinePt.ShouldBe(ops[0].YBaselinePt);
+        ops[2].YBaselinePt.ShouldBe(Band + Carlito.LineHeightPt(20.0) + (Carlito.Ascent * NormalSize), tolerance: 1e-9);
+    }
+
+    [Fact]
+    public void An_empty_line_still_takes_a_pitch_from_the_state_font()
+    {
+        // Two consecutive breaks: the middle line has no run and still occupies a line (OPEN-33).
+        IrTextOp[] ops = Text(Layout(Sheet("&Lone\n\nthree")));
+        double pitch = Carlito.LineHeightPt(NormalSize);
+
+        ops.Select(static op => op.Unicode).ShouldBe(["one", "three"]);
+        ops[1].YBaselinePt.ShouldBe(ops[0].YBaselinePt + (2 * pitch), tolerance: 1e-9);
+    }
+
+    [Fact]
+    public void Each_line_of_a_center_section_is_centered_on_its_own()
+    {
+        IrTextOp[] ops = Text(Layout(Sheet("&Cab\nabcdef")));
+
+        ops[0].XPt.ShouldBe(((Left + Right) / 2.0) - (Advance("ab") / 2.0), tolerance: 1e-9);
+        ops[1].XPt.ShouldBe(((Left + Right) / 2.0) - (Advance("abcdef") / 2.0), tolerance: 1e-9);
+    }
+
+    [Fact]
+    public void scaleWithDoc_multiplies_the_sizes_by_the_scale_and_clear_leaves_them_alone()
+    {
+        // §11.4: "scaleWithDoc=1: multiply header/footer font sizes by s/100; =0: always 100%".
+        Sheet scaled = Sheet("&L&20Hi") with
+        {
+            Print = Print("&L&20Hi", string.Empty) with
+            {
+                PageSetup = PageSetupRun.EmptyPageSetup with { Scale = 50 },
+            },
+        };
+        Sheet unscaled = scaled with
+        {
+            Print = scaled.Print! with
+            {
+                HeaderFooter = scaled.Print!.HeaderFooter! with { ScaleWithDoc = false },
+            },
+        };
+
+        Text(Layout(scaled))[0].SizePt.ShouldBe(10.0);
+        Text(Layout(unscaled))[0].SizePt.ShouldBe(20.0);
+
+        // The pitch scales with the size: the baseline is the band plus the scaled ascent.
+        Text(Layout(scaled))[0].YBaselinePt.ShouldBe(Band + (Carlito.Ascent * 10.0), tolerance: 1e-9);
+    }
+
+    [Fact]
+    public void alignWithMargins_false_uses_the_same_span_and_says_so_once_per_sheet()
+    {
+        // §11.4: "alignWithMargins=0: provisionally treated the same, W3009 info — exact semantics is
+        // OPEN-6". Two sheets differing only in the attribute place their runs identically; the
+        // second earns the warning and an approximated occurrence, once, at the sheet.
+        Sheet aligned = Sheet("&LLeft&CCenter&RRight", name: "Aligned", index: 0);
+        Sheet unaligned = Sheet("&LLeft&CCenter&RRight", name: "Unaligned", index: 1) with
+        {
+            Print = Print("&LLeft&CCenter&RRight", string.Empty) with
+            {
+                HeaderFooter = PageSetupRun.EmptyHeaderFooter with { OddHeader = "&LLeft&CCenter&RRight", AlignWithMargins = false },
+            },
+        };
+
+        (LayoutResult result, CompatibilityReport report) = Layout(aligned, unaligned);
+
+        Text(result.Ir.Pages[1]).Select(static op => (op.XPt, op.YBaselinePt))
+            .ShouldBe(Text(result.Ir.Pages[0]).Select(static op => (op.XPt, op.YBaselinePt)));
+
+        ReportWarning warning = report.Warnings(LayoutWarnings.AlignWithMarginsTreatedAsTrue).ShouldHaveSingleItem();
+        warning.Message.ShouldBe("alignWithMargins=false treated as true (OPEN-6)");
+        warning.Severity.ShouldBe(WarningSeverity.Info);
+        warning.Location.ShouldBe(ReportLocation.ForSheet("Unaligned"));
+
+        FeatureEntry approximated = report.Feature(Features.F_LAY_Hf, FeatureStatus.Approximated).ShouldNotBeNull();
+        approximated.Count.ShouldBe(1);
+        approximated.Locations.ShouldBe([ReportLocation.ForSheet("Unaligned")]);
+        approximated.Detail.ShouldBe(HeaderFooterComposer.AlignWithMarginsDetail);
+
+        report.Feature(Features.F_LAY_Hf, FeatureStatus.Rendered).ShouldNotBeNull().Count.ShouldBe(2);
+    }
+
+    [Fact]
+    public void A_sheet_whose_pages_select_no_string_draws_nothing_and_records_nothing()
+    {
+        // §11.3: "Empty string = no header/footer". A sheet with no headerFooter at all, and one whose
+        // only stated string is a first footer no page selects, both leave the frame alone.
+        Sheet none = Of([PlainRow(1, TestSheets.Text("A1", "x"))], name: "None", index: 0);
+        Sheet unselected = Sheet(string.Empty, name: "Unselected", index: 1) with
+        {
+            Print = Print(string.Empty, string.Empty) with
+            {
+                HeaderFooter = PageSetupRun.EmptyHeaderFooter with { FirstFooter = "never", DifferentFirst = false },
+            },
+        };
+
+        (LayoutResult result, CompatibilityReport report) = Layout(none, unselected);
+
+        result.Ir.Pages.ShouldAllBe(static page => page.Ops.Count == PageAssembly.FrameOpCount);
+        result.Ir.Fonts.ShouldBeEmpty();
+        report.Features.ShouldNotContain(static entry => entry.Id == Features.F_LAY_Hf);
+        report.Features.ShouldNotContain(static entry => entry.Id == Features.F_LAY_HfVariants);
+        report.Warnings.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void An_empty_first_footer_under_differentFirst_means_no_footer_on_the_sheets_first_page()
+    {
+        // Rows 1 and 60 on Letter portrait: two pages, the first with the first header and no footer.
+        Sheet sheet = TwoPages("S", 0, "&Lodd") with
+        {
+            Print = Print("&Lodd", "&Lfoot") with
+            {
+                HeaderFooter = PageSetupRun.EmptyHeaderFooter with
+                {
+                    OddHeader = "&Lodd",
+                    OddFooter = "&Lfoot",
+                    FirstHeader = "&Lfirst",
+                    FirstFooter = string.Empty,
+                    DifferentFirst = true,
+                },
+            },
+        };
+
+        (LayoutResult result, CompatibilityReport report) = Layout(sheet);
+
+        Text(result.Ir.Pages[0]).Select(static op => op.Unicode).ShouldBe(["first"]);
+        Text(result.Ir.Pages[1]).Select(static op => op.Unicode).ShouldBe(["odd", "foot"]);
+        report.Feature(Features.F_LAY_HfVariants, FeatureStatus.Rendered).ShouldNotBeNull().Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public void The_report_records_hf_per_sheet_that_drew_one_and_variants_only_where_an_attribute_is_set()
+    {
+        Sheet plain = Sheet("&Lplain", name: "Plain", index: 0);
+        Sheet variants = Sheet("&Lodd", name: "Variants", index: 1) with
+        {
+            Print = Print("&Lodd", string.Empty) with
+            {
+                HeaderFooter = PageSetupRun.EmptyHeaderFooter with { OddHeader = "&Lodd", EvenHeader = "&Leven", DifferentOddEven = true },
+            },
+        };
+
+        (LayoutResult _, CompatibilityReport report) = Layout(plain, variants);
+
+        FeatureEntry hf = report.Feature(Features.F_LAY_Hf, FeatureStatus.Rendered).ShouldNotBeNull();
+        hf.Count.ShouldBe(2);
+        hf.Locations.ShouldBe([ReportLocation.ForSheet("Plain"), ReportLocation.ForSheet("Variants")]);
+
+        FeatureEntry hfVariants = report.Feature(Features.F_LAY_HfVariants, FeatureStatus.Rendered).ShouldNotBeNull();
+        hfVariants.Count.ShouldBe(1);
+        hfVariants.Locations.ShouldBe([ReportLocation.ForSheet("Variants")]);
+    }
+
+    [Fact]
+    public void The_logical_numbering_and_the_physical_total_reach_the_page_text()
+    {
+        // Three sheets: two pages, then two pages restarted at 10, then one page continuing — &N is
+        // the physical six throughout (§11.3).
+        Sheet first = TwoPages("First", 0, "&C&P of &N");
+        Sheet restarted = TwoPages("Restarted", 1, "&C&P of &N") with
+        {
+            Print = Print("&C&P of &N", string.Empty) with
+            {
+                PageSetup = PageSetupRun.EmptyPageSetup with { FirstPageNumber = 10, UseFirstPageNumber = true },
+            },
+        };
+        Sheet last = Sheet("&C&P of &N (&P+1, &P-1)", name: "Last", index: 2);
+
+        (LayoutResult result, CompatibilityReport _) = Layout(first, restarted, last);
+
+        result.Ir.Pages.Select(page => string.Concat(Text(page).Select(static op => op.Unicode)))
+            .ShouldBe(["1 of 5", "2 of 5", "10 of 5", "11 of 5", "12 of 5 (13, 11)"]);
+    }
+
+    [Fact]
+    public void Parity_selection_reads_the_logical_number_so_a_restarted_sheets_first_page_can_be_even()
+    {
+        Sheet restarted = TwoPages("Restarted", 0, "&Codd &P") with
+        {
+            Print = Print("&Codd &P", string.Empty) with
+            {
+                PageSetup = PageSetupRun.EmptyPageSetup with { FirstPageNumber = 10, UseFirstPageNumber = true },
+                HeaderFooter = PageSetupRun.EmptyHeaderFooter with { OddHeader = "&Codd &P", EvenHeader = "&Ceven &P", DifferentOddEven = true },
+            },
+        };
+
+        (LayoutResult result, CompatibilityReport _) = Layout(restarted);
+
+        result.Ir.Pages.Select(page => string.Concat(Text(page).Select(static op => op.Unicode)))
+            .ShouldBe(["even 10", "odd 11"]);
+    }
+
+    [Fact]
+    public void The_fonts_table_carries_every_face_the_headers_used_in_first_use_order()
+    {
+        // The default face first (Carlito, FS-06 §3's Calibri substitute), then the bold Caladea a
+        // &"Cambria,Bold" run asked for; each op's fontId resolves and the document validates.
+        (LayoutResult result, CompatibilityReport _) = Layout(Sheet("&Lplain &\"Cambria,Bold\"serif"));
+
+        result.Ir.Fonts.Select(static font => (font.Family, font.Weight, font.Italic))
+            .ShouldBe([("Carlito", 400, false), ("Caladea", 700, false)]);
+        Text(result.Ir.Pages[0]).Select(static op => op.FontId).ShouldBe([0, 1]);
+        IrValidator.Validate(result.Ir).Errors.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Toggles_flip_and_a_section_starts_from_the_default_state()
+    {
+        // §11.1 rule 5: "Toggles (flip state)". &B on, then off; and the center section is not bold
+        // although the left section's toggle was never turned off (OPEN-34: state is per section).
+        (LayoutResult result, CompatibilityReport _) = Layout(Sheet("&L&Bbold&Bregular&Cplain&L&Bagain"));
+
+        IrTextOp[] ops = Text(result.Ir.Pages[0]);
+        ops.Select(static op => op.Unicode).ShouldBe(["bold", "regular", "again", "plain"]);
+        // "&L&Bagain" is the left section's third piece (§11.1 rule 1: repeats append), so its stream
+        // is &B bold &B regular &B again and the third toggle turns bold back on for "again".
+        ops.Select(op => result.Ir.Fonts[op.FontId].Weight).ShouldBe([700, 400, 700, 400]);
+        result.Ir.Fonts.Count.ShouldBe(2);
+    }
+
+    [Fact]
+    public void Superscript_and_subscript_exclude_each_other_and_go_through_FS06_section_7()
+    {
+        // §11.1 rule 5: "X and Y are mutually exclusive: enabling one disables the other". &X then &Y
+        // is a subscript; one more &Y is back on the baseline. FS-06 §7: 2/3 size, +0.25 × size down.
+        IrTextOp[] ops = Text(Layout(Sheet("&L&X&Ysub&Ybase")));
+
+        ops.Select(static op => op.Unicode).ShouldBe(["sub", "base"]);
+        ops[0].SizePt.ShouldBe(NormalSize * 2.0 / 3.0, tolerance: 1e-9);
+        ops[0].YBaselinePt.ShouldBe(ops[1].YBaselinePt + (0.25 * NormalSize), tolerance: 1e-9);
+        ops[1].SizePt.ShouldBe(NormalSize);
+    }
+
+    [Fact]
+    public void Underline_and_strikethrough_toggles_draw_FS06_section_8s_rules_after_the_run()
+    {
+        // The decoration is FS-06 §8's fillRect, in the run's colour, after the run's text op; the
+        // §8 entry it earns is FS-06's, recorded into the same report.
+        (LayoutResult result, CompatibilityReport report) = Layout(Sheet("&L&U&KFF0000under&U&S plain"));
+
+        List<IrOp> ops = [.. result.Ir.Pages[0].Ops.Skip(PageAssembly.FrameOpCount)];
+        ops[0].ShouldBeOfType<IrTextOp>().Unicode.ShouldBe("under");
+        ops[0].ShouldBeOfType<IrTextOp>().Rgba.ShouldBe(Rgba.FromRgb(0xFF, 0x00, 0x00).Value);
+        IrFillRectOp underline = ops[1].ShouldBeOfType<IrFillRectOp>();
+        underline.Rgba.ShouldBe(Rgba.FromRgb(0xFF, 0x00, 0x00).Value);
+        underline.Rect.X.ShouldBe(Left);
+        underline.Rect.Y.ShouldBeGreaterThan(((IrTextOp)ops[0]).YBaselinePt);
+
+        // " plain" is struck through, so its text op is followed by a strike rect above the baseline.
+        ops[2].ShouldBeOfType<IrTextOp>().Unicode.ShouldBe(" plain");
+        ops[3].ShouldBeOfType<IrFillRectOp>().Rect.Y.ShouldBeLessThan(((IrTextOp)ops[2]).YBaselinePt);
+
+        report.Feature(Features.F_TXT_Underline, FeatureStatus.Rendered).ShouldNotBeNull();
+        report.Feature(Features.F_TXT_Strike, FeatureStatus.Rendered).ShouldNotBeNull();
+    }
+
+    [Fact]
+    public void The_default_font_is_the_Normal_face_at_its_size_in_black()
+    {
+        // §11.4 (OPEN-13): "Default font when no &"…"/&nn appears: the Normal style font at its size".
+        (LayoutResult result, CompatibilityReport _) = Layout(Sheet("&Lx"));
+
+        IrTextOp op = Text(result.Ir.Pages[0])[0];
+        op.SizePt.ShouldBe(LayoutEngineRun.NormalSizePt);
+        op.Rgba.ShouldBe(Rgba.Black.Value);
+        result.Ir.Fonts[op.FontId].Family.ShouldBe("Carlito");
+        result.Ir.Fonts[op.FontId].Weight.ShouldBe(400);
+    }
+
+    [Fact]
+    public void A_dash_family_returns_to_the_default_family()
+    {
+        (LayoutResult result, CompatibilityReport _) = Layout(Sheet("&L&\"Cambria,Regular\"serif&\"-,Regular\"sans"));
+
+        IrTextOp[] ops = Text(result.Ir.Pages[0]);
+        ops.Select(op => result.Ir.Fonts[op.FontId].Family).ShouldBe(["Caladea", "Carlito"]);
+    }
+
+    [Fact]
+    public void Two_runs_serialize_to_the_same_bytes_in_either_mode_and_the_injected_timestamp_is_what_a_non_deterministic_run_prints()
+    {
+        // FS-03 §1's double-run diff, twice: once deterministic, and once non-deterministic with the
+        // same injected timestamp — which is what shows that nothing ambient reached the page.
+        Sheet sheet = Sheet("&L&D &T&C&F&R&A");
+        var injected = new RenderOptions(
+            deterministic: false,
+            referenceDateTime: new DateTime(2026, 8, 19, 13, 5, 9, DateTimeKind.Utc),
+            CultureSpec.EnUs,
+            "budget.xlsx");
+
+        byte[] deterministicA = IrJson.WriteUtf8(Layout([sheet], LayoutEngineRun.Options).Result.Ir);
+        byte[] deterministicB = IrJson.WriteUtf8(Layout([sheet], LayoutEngineRun.Options).Result.Ir);
+        deterministicA.ShouldBe(deterministicB);
+
+        LayoutResult injectedA = Layout([sheet], injected).Result;
+        byte[] injectedB = IrJson.WriteUtf8(Layout([sheet], injected).Result.Ir);
+        IrJson.WriteUtf8(injectedA.Ir).ShouldBe(injectedB);
+
+        Text(injectedA.Ir.Pages[0]).Select(static op => op.Unicode).ShouldBe(["8/19/2026 13:05:09", "budget.xlsx", "S"]);
+        Text(Layout([sheet], LayoutEngineRun.Options).Result.Ir.Pages[0]).Select(static op => op.Unicode)
+            .ShouldBe(["1/1/2000 00:00:00", "input.xlsx", "S"]);
+        injectedA.Ir.Meta.Deterministic.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Section_11_4_still_states_the_rules_this_class_pins()
+    {
+        string section = Section(RepoPaths.Text(Fs03), "### 11.4 ", "## 12. ");
+
+        section.ShouldContain("`[leftMargin, pageW − rightMargin]`");
+        section.ShouldContain("Sections that collide simply overlap");
+        section.ShouldContain("Line pitch = lineHeight of each line's largest font");
+        section.ShouldContain("`scaleWithDoc=1`: multiply header/footer font sizes by `s/100`");
+        section.ShouldContain("never clipped against the body and ignore centering");
+    }
+
+    /// <summary>A Letter-portrait worksheet with one cell and the given odd header and footer.</summary>
+    private static Sheet Sheet(string header, string footer = "", string name = "S", int index = 0) =>
+        Of([PlainRow(1, TestSheets.Text("A1", "x"))], name: name, index: index) with { Print = Print(header, footer) };
+
+    /// <summary>A two-page Letter-portrait worksheet: rows 1 and 60 at 15 pt, 45 rows to a page.</summary>
+    private static Sheet TwoPages(string name, int index, string header) =>
+        Of([PlainRow(1, TestSheets.Text("A1", "x")), PlainRow(60, TestSheets.Text("A60", "x"))], name: name, index: index) with
+        {
+            Format = new SheetFormat(DefaultRowHeightPt: 15.0, CustomHeight: false, BaseColumnWidth: null, DefaultColumnWidthChars: null, ZeroHeight: false),
+            Print = Print(header, string.Empty),
+        };
+
+    private static PrintSettings Print(string header, string footer) => PageSetupRun.Print() with
+    {
+        HeaderFooter = PageSetupRun.EmptyHeaderFooter with { OddHeader = header, OddFooter = footer },
+    };
+
+    private static (LayoutResult Result, CompatibilityReport Report) Layout(params Sheet[] sheets) =>
+        Layout(sheets, LayoutEngineRun.Options);
+
+    private static (LayoutResult Result, CompatibilityReport Report) Layout(Sheet[] sheets, RenderOptions options)
+    {
+        var report = new ReportBuilder(LayoutEngineRun.Messages);
+        using var text = TextStage.Create(report);
+        var inputs = new LayoutInputs(
+            Styles([Xf()]),
+            LayoutEngineRun.NormalFace,
+            NormalSize,
+            text.Fonts,
+            text.Shaper,
+            ResourceLimits.Defaults,
+            CfReferenceDate.DeterministicReferenceDate,
+            "0.0.0",
+            new string('0', 64));
+
+        LayoutResult result = new LayoutEngine(inputs).Layout(
+            new WorkbookModel(DateSystem.Date1900, sheets, [], null, WorkbookDetections.None),
+            options,
+            report);
+
+        return (result, LayoutReport.Seal(report));
+    }
+
+    /// <summary>The layer-8 text ops of a one-page result, in paint order.</summary>
+    private static IrTextOp[] Text((LayoutResult Result, CompatibilityReport Report) run) =>
+        Text(run.Result.Ir.Pages.ShouldHaveSingleItem());
+
+    /// <summary>The layer-8 text ops of a page, in paint order.</summary>
+    private static IrTextOp[] Text(IrPage page) =>
+        [.. page.Ops.Skip(PageAssembly.FrameOpCount).OfType<IrTextOp>()];
+
+    /// <summary>The advance of a string in the default face at the Normal size — what a section's width is.</summary>
+    private static double Advance(string text)
+    {
+        using var stage = TextStage.Create();
+        return stage.Shaper.Shape(
+            [new StyledRun(text, LayoutEngineRun.NormalFace.Requested, NormalSize, Rgba.Black.Value)],
+            ReportLocation.ForSheet("S")).AdvancePt;
+    }
+
+    private static string Section(string document, string from, string to)
+    {
+        int start = document.IndexOf(from, StringComparison.Ordinal);
+        start.ShouldBeGreaterThanOrEqualTo(0, from);
+        int end = document.IndexOf(to, start, StringComparison.Ordinal);
+        end.ShouldBeGreaterThan(start, to);
+        return document[start..end];
+    }
+}

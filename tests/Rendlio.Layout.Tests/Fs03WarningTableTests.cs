@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Rendlio.Model;
+using Rendlio.Ooxml;
 using Rendlio.Report;
 using static Rendlio.Layout.Tests.TestSheets;
 
@@ -45,7 +46,7 @@ public sealed partial class Fs03WarningTableTests
         }
     }
 
-    /// <summary>The codes FS-03 §4 and §6 raise, each with a drive that reaches its emit site.</summary>
+    /// <summary>The codes FS-03 §4, §6 and §11 raise, each with a drive that reaches its emit site.</summary>
     public static TheoryData<string> EmittedCodes =>
     [
         LayoutWarnings.InvalidPrintArea,
@@ -53,6 +54,10 @@ public sealed partial class Fs03WarningTableTests
         LayoutWarnings.ColumnExceedsPrintableWidth,
         LayoutWarnings.RowExceedsPrintableHeight,
         LayoutWarnings.InvalidPrintTitles,
+        LayoutWarnings.HeaderFooterPictureNotRendered,
+        LayoutWarnings.AlignWithMarginsTreatedAsTrue,
+        LayoutWarnings.UnparseableHeaderFooterSequence,
+        LayoutWarnings.PathFieldEmpty,
     ];
 
     [Fact]
@@ -138,7 +143,57 @@ public sealed partial class Fs03WarningTableTests
     /// </summary>
     private static ReportWarning Emit(string code)
     {
-        ReportBuilder builder = LayoutReport.Builder();
+        // Over every table a layout run can reach rather than FS-03's alone: the §11 drives shape a
+        // header through FS-06, whose Calibri → Carlito substitution writes a W5xxx into the same
+        // builder, and a table without that code would throw before the W3xxx under test was read.
+        var builder = new ReportBuilder(LayoutEngineRun.Messages);
+
+        // §11.1's tokenizer is where three of the four §11 codes are decided, once per string a
+        // sheet uses — so the drive is the string itself.
+        string? headerFooter = code switch
+        {
+            LayoutWarnings.HeaderFooterPictureNotRendered => "&G",
+            LayoutWarnings.UnparseableHeaderFooterSequence => "&K01+000",
+            LayoutWarnings.PathFieldEmpty => "&Z",
+            _ => null,
+        };
+
+        if (headerFooter is not null)
+        {
+            HeaderFooterTokenizer.Tokenize(headerFooter, builder, ReportLocation.ForSheet("Sheet1"));
+            return Recorded(builder, code);
+        }
+
+        // §11.4's W3009 is a decision about a sheet that drew a header, made when the sheet's pages
+        // are done — which is the engine's second pass, so the drive is a whole layout.
+        if (code is LayoutWarnings.AlignWithMarginsTreatedAsTrue)
+        {
+            Sheet aligned = Of([PlainRow(1, TestSheets.Text("A1", "x"))]) with
+            {
+                Print = PageSetupRun.Print() with
+                {
+                    HeaderFooter = PageSetupRun.EmptyHeaderFooter with { AlignWithMargins = false, OddHeader = "x" },
+                },
+            };
+
+            using var text = TextStage.Create(builder);
+            new LayoutEngine(new LayoutInputs(
+                    Styles([Xf()]),
+                    MdwCalibrationTests.Font(requested: "Calibri", used: "Carlito"),
+                    11.0,
+                    text.Fonts,
+                    text.Shaper,
+                    ResourceLimits.Defaults,
+                    CfReferenceDate.DeterministicReferenceDate,
+                    "0.0.0",
+                    new string('0', 64)))
+                .Layout(
+                    new WorkbookModel(DateSystem.Date1900, [aligned], [], null, WorkbookDetections.None),
+                    LayoutEngineRun.Options,
+                    builder);
+            return Recorded(builder, code);
+        }
+
         Sheet sheet = code switch
         {
             // A sheet with one cell of text, so the fallback has a used range to fall back to.
@@ -203,9 +258,13 @@ public sealed partial class Fs03WarningTableTests
                 LayoutReport.Grids());
         }
 
-        return LayoutReport.Seal(builder).Warnings
-            .Single(warning => string.Equals(warning.Code, code, StringComparison.Ordinal));
+        return Recorded(builder, code);
     }
+
+    /// <summary>The one warning of a code a drive recorded.</summary>
+    private static ReportWarning Recorded(ReportBuilder builder, string code) =>
+        LayoutReport.Seal(builder).Warnings
+            .Single(warning => string.Equals(warning.Code, code, StringComparison.Ordinal));
 
     /// <summary>
     /// FS-03's "Warning codes" section, sliced out by heading so no other table in the module can

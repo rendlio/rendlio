@@ -13,18 +13,29 @@ namespace Rendlio.Layout;
 /// <remarks>
 /// <para>
 /// <see cref="ILayoutEngine.Layout"/> takes the model, the options and the report and nothing else —
-/// FS-03 §13 pins the signature — while three of its inputs come from stages FS-00 §3 places before
+/// FS-03 §13 pins the signature — while several of its inputs come from stages FS-00 §3 places before
 /// LAYOUT and are not on the model: the style table (FS-01 §4.1 lists it and <c>WorkbookModel</c>
 /// omits it "until the styles front lands them"), the Normal style's resolved face (FS-06 §1's, which
-/// FS-03 §2.1 "receives"), and the FS-12 §5 registry FS-04 §8's caps and §6.3's two caps travel on.
-/// The remaining three are
-/// provenance the IR carries (FS-08 §3's <c>meta</c>) and §5.7's reference date, which FS-04 wants
-/// resolved rather than defaulted. They arrive here, once, and the engine is built over them.
+/// FS-03 §2.1 "receives"), the conversion's font resolver and shaper (FS-06 §1 and §6, "one instance
+/// per conversion" — §11's headers and footers shape through them, and every text layer after them
+/// will), and the FS-12 §5 registry FS-04 §8's caps and §6.3's two caps travel on. The remaining
+/// three are provenance the IR carries (FS-08 §3's <c>meta</c>) and §5.7's reference date, which
+/// FS-04 wants resolved rather than defaulted. They arrive here, once, and the engine is built over
+/// them.
+/// </para>
+/// <para>
+/// <b>The resolver and the shaper share the run's <see cref="ReportBuilder"/></b> — the one the host
+/// later passes to <see cref="ILayoutEngine.Layout"/> — because FS-06 §1's substitutions and §6.7's
+/// missing glyphs are reported by them at the moment of decision, into the same report the layout
+/// writes. <see cref="NormalFace"/> is the face that resolver produced for the Normal font, so its
+/// <c>IrFontId</c> is one of the ids the IR's <c>fonts[]</c> will carry.
 /// </para>
 /// </remarks>
-/// <param name="Styles">The workbook's style table (FS-01 §6), for §4.2(b) and FS-04 §3's <c>@dxfId</c>s.</param>
-/// <param name="NormalFace">The Normal style's font as FS-06 §1 resolved it, for §2.1.</param>
+/// <param name="Styles">The workbook's style table (FS-01 §6), for §4.2(b), FS-04 §3's <c>@dxfId</c>s and §11.2's FS-02 palette.</param>
+/// <param name="NormalFace">The Normal style's font as FS-06 §1 resolved it, for §2.1 and §11.4's default font (OPEN-13).</param>
 /// <param name="NormalSizePt">The Normal font record's size, in points.</param>
+/// <param name="Fonts">The conversion's FS-06 §1 resolver: §11's line metrics and the IR's <c>fonts[]</c> come from it.</param>
+/// <param name="Shaper">The conversion's FS-06 §6 shaper, over <paramref name="Fonts"/>; §11's text runs are shaped through it.</param>
 /// <param name="Limits">
 /// The FS-12 §5 registry, resolved for the run — FS-04 §8's three caps, <c>RENDLIO_MAX_PAGES</c>
 /// and <c>RENDLIO_MAX_GRID_ENTRIES</c> are read from it here.
@@ -36,6 +47,8 @@ internal sealed record LayoutInputs(
     StyleTable Styles,
     ResolvedFont NormalFace,
     double NormalSizePt,
+    FontResolver Fonts,
+    TextShaper Shaper,
     ResourceLimits Limits,
     DateOnly CfReferenceDate,
     string EngineVersion,
@@ -43,19 +56,29 @@ internal sealed record LayoutInputs(
 
 /// <summary>
 /// The first implementation of FS-03 §13's <see cref="ILayoutEngine"/>: §4–§6 over every sheet in
-/// the selection, and §12's layer 1 — the page background and the body clip — on every page.
+/// the selection, §12's layer 1 — the page background and the body clip — on every page, and §11's
+/// headers and footers in §12's layer 8.
 /// </summary>
 /// <remarks>
 /// <para>
 /// <b>What it emits, and what it does not.</b> Per page, in §12's order: the explicit white
 /// <c>fillRect</c> covering the page (layer 1, "never assumed"), then the <c>save</c> /
 /// <c>clipRect(printable body)</c> / <c>restore</c> that layers 2–7 draw inside, holding layer 2
-/// (<see cref="GridlineLayer"/>, §7) and layer 5 (<see cref="BorderLayer"/>, §9.3). Cell fills, text
-/// and drawings are §8's and §12's assembly child's, and they slot in between those two and after
-/// them. What this makes real is the page
-/// <em>count</em>, the page <em>size</em>, the page <em>order</em> and every shared edge of every
-/// page — and a <see cref="LayoutResult"/> whose <see cref="LayoutResult.PageMaps"/> are the numbers
-/// FS-09's <c>pages</c> and <c>sheets[]</c> publish.
+/// (<see cref="GridlineLayer"/>, §7) and layer 5 (<see cref="BorderLayer"/>, §9.3), then the header
+/// and footer text runs (layer 8), outside that clip. Cell fills, cell text and drawings are §8's
+/// and §12's assembly child's, and they slot in between those two layers and after them. What this
+/// makes real is the page <em>count</em>, the page <em>size</em>, the page <em>order</em>, every
+/// shared edge of every page and the page's header and footer — the things a full-IR golden can
+/// already pin — and a <see cref="LayoutResult"/> whose <see cref="LayoutResult.PageMaps"/> are the
+/// numbers FS-09's <c>pages</c> and <c>sheets[]</c> publish.
+/// </para>
+/// <para>
+/// <b>Two passes, because §11.2 needs the whole document.</b> <c>&amp;N</c> is the physical page count
+/// of the output and §11.3's logical numbering runs across every printed sheet, so no page's header
+/// can be composed until every sheet has been paginated. The first pass paginates the selection and
+/// charges the page cap; the second numbers the pages, composes each page's header and footer and
+/// emits it. The IR's <c>fonts[]</c> is the resolver's table after the second pass — every face the
+/// headers and footers resolved, in first-use order (FS-08 §3).
 /// </para>
 /// <para>
 /// <b>Sheet selection is FS-10's default.</b> §4.3: "default: all visible worksheets in workbook
@@ -92,7 +115,8 @@ internal sealed record LayoutInputs(
 /// <para>
 /// <b>Pure</b> (FS-03 §1, FS-00 §3 R4): a function of (model, options) and the inputs it was built
 /// over. Sheets are walked in model order, areas in §4.1's order, pages in §6.4's, and every report
-/// entry is written at the decision that made it (FS-00 §3 R2).
+/// entry is written at the decision that made it (FS-00 §3 R2). §11.2's date and time come from the
+/// options alone (<see cref="HeaderFooterFields"/>).
 /// </para>
 /// </remarks>
 internal sealed class LayoutEngine : ILayoutEngine
@@ -102,14 +126,28 @@ internal sealed class LayoutEngine : ILayoutEngine
     /// <summary>Builds the engine over one conversion's inputs.</summary>
     /// <param name="inputs">The inputs FS-03 §13's signature does not carry.</param>
     /// <exception cref="ArgumentNullException"><paramref name="inputs"/> or one of its reference members is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">The Normal face's requested family is blank — a request FS-06 §1 cannot resolve.</exception>
     internal LayoutEngine(LayoutInputs inputs)
     {
         ArgumentNullException.ThrowIfNull(inputs);
         ArgumentNullException.ThrowIfNull(inputs.Styles);
         ArgumentNullException.ThrowIfNull(inputs.NormalFace);
+        ArgumentNullException.ThrowIfNull(inputs.Fonts);
+        ArgumentNullException.ThrowIfNull(inputs.Shaper);
         ArgumentNullException.ThrowIfNull(inputs.Limits);
         ArgumentNullException.ThrowIfNull(inputs.EngineVersion);
         ArgumentNullException.ThrowIfNull(inputs.SourceSha256);
+
+        // §11.4's default font is this family (OPEN-13), and FS-06 §1 refuses a request with no
+        // family — so a blank one here would surface as an ArgumentException inside the shaper on
+        // the first page with a header, naming neither the input nor the rule.
+        if (string.IsNullOrWhiteSpace(inputs.NormalFace.Requested.Family))
+        {
+            throw new ArgumentException(
+                "The Normal face's requested family is blank; FS-03 §11.4 makes it the default header/footer font.",
+                nameof(inputs));
+        }
+
         _inputs = inputs;
     }
 
@@ -120,15 +158,15 @@ internal sealed class LayoutEngine : ILayoutEngine
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(report);
 
-        List<IrPage> pages = [];
-        List<SheetPageMap> maps = [];
-
         // FS-12 §5's two layout caps are workbook totals — §6.4 concatenates every sheet's areas into
         // one document — so each budget is one per call, not one per sheet and not one per engine: an
         // engine is built once per conversion, and this call is the conversion.
         var pageBudget = PageBudget.For(_inputs.Limits);
         var gridBudget = GridBudget.For(_inputs.Limits);
 
+        // Pass 1: §4–§6 over the selection.
+        List<SheetPages> paginated = [];
+        List<SheetPageMap> maps = [];
         foreach (Sheet sheet in model.Sheets)
         {
             // FS-10's default selection: visible sheets, in workbook order. A hidden sheet is not in
@@ -138,7 +176,7 @@ internal sealed class LayoutEngine : ILayoutEngine
                 continue;
             }
 
-            SheetPages paginated = SheetPaginator.Paginate(
+            SheetPages paginatedSheet = SheetPaginator.Paginate(
                 sheet,
                 model.DefinedNames,
                 _inputs.Styles,
@@ -150,54 +188,82 @@ internal sealed class LayoutEngine : ILayoutEngine
                 gridBudget);
 
             // §7's headings half is a sheet-level fact and is flagged before any page of the sheet
-            // exists — including for a worksheet that prints none, which asked all the same. A
-            // chartsheet never reaches §5 (§4.3) and so has no resolved flag to have asked with.
-            if (paginated.Setup is { } headingsSetup)
+            // exists — including for a worksheet that prints none, which asked all the same, so it is
+            // charged here in pass 1 rather than in the pass that walks pages. A chartsheet never
+            // reaches §5 (§4.3) and so has no resolved flag to have asked with.
+            if (paginatedSheet.Setup is { } headingsSetup)
             {
                 PrintHeadings.Report(sheet, headingsSetup, report);
+            }
+
+            paginated.Add(paginatedSheet);
+            maps.Add(paginatedSheet.Map);
+        }
+
+        // Pass 2: §11.3's numbering over the whole job, then §12 per page.
+        int physicalTotal = paginated.Sum(static sheet => sheet.PageCount);
+        IReadOnlyList<IReadOnlyList<int>> logical = HeaderFooterVariants.LogicalNumbers(paginated);
+        var composer = new HeaderFooterComposer(_inputs, options, model.DateSystem, report);
+
+        List<IrPage> pages = new(physicalTotal);
+        for (int index = 0; index < paginated.Count; index++)
+        {
+            SheetPages sheet = paginated[index];
+            if (sheet.Setup is not ResolvedPageSetup setup || sheet.PageCount == 0)
+            {
+                // Setup is non-null wherever a page exists: a sheet §4.3 never lays out has no
+                // areas. A sheet with no pages has no header to compose either (§11.3's counter
+                // skips it too), and no page for §7's or §9's layer to be drawn on — neither layer's
+                // Report records anything for a sheet whose pages were never walked.
+                continue;
             }
 
             // §7's and §9's layers are per sheet and drawn per page: a shared edge on a strip
             // boundary is drawn on both adjacent pages (§9.3 step 5) and is still one occurrence, so
             // each record is written once, after the sheet's last page.
-            var borders = new BorderLayer(sheet, _inputs.Styles, NoCellFacets.Instance);
-            var gridlines = new GridlineLayer(
-                sheet,
-                _inputs.Styles,
-                paginated.Setup?.PrintGridlines ?? false);
+            var borders = new BorderLayer(sheet.Sheet, _inputs.Styles, NoCellFacets.Instance);
+            var gridlines = new GridlineLayer(sheet.Sheet, _inputs.Styles, setup.PrintGridlines);
 
-            foreach (AreaPages area in paginated.Areas)
+            HeaderFooterSheetState state = HeaderFooterComposer.Begin(sheet.Sheet, setup);
+            int pageInSheet = 0;
+            foreach (AreaPages area in sheet.Areas)
             {
-                foreach (PagePlacement page in area.Pages)
+                foreach (PagePlacement placement in area.Pages)
                 {
-                    double titleWidthPt = page.Slice.TitleCols ? area.Columns.TitleExtent : 0.0;
-                    double titleHeightPt = page.Slice.TitleRows ? area.Rows.TitleExtent : 0.0;
+                    double titleWidthPt = placement.Slice.TitleCols ? area.Columns.TitleExtent : 0.0;
+                    double titleHeightPt = placement.Slice.TitleRows ? area.Rows.TitleExtent : 0.0;
 
                     // §7 reads §9.3's per-edge decision rather than resolving §9.1 a second time, so
                     // layer 2 is collected by the walk that emits layer 5 — which is also what keeps
                     // the two layers' strokes on the same lines.
-                    GridlinePage grid = gridlines.Page(area.Grid, page.Slice);
+                    GridlinePage grid = gridlines.Page(area.Grid, placement.Slice);
                     IReadOnlyList<IrOp> strokes = borders.Page(
                         area.Grid,
-                        page,
+                        placement,
                         titleWidthPt,
                         titleHeightPt,
                         grid);
 
-                    // Setup is non-null wherever a page exists: a sheet §4.3 never lays out has no areas.
-                    pages.Add(PageAssembly.Page(paginated.Setup!, page, grid.Ops, strokes));
+                    var page = new HeaderFooterPage(logical[index][pageInSheet], physicalTotal, sheet.Sheet.Name);
+                    pageInSheet++;
+                    pages.Add(PageAssembly.Page(
+                        setup,
+                        placement,
+                        grid.Ops,
+                        strokes,
+                        composer.Compose(state, pageInSheet, page)));
                 }
             }
 
             gridlines.Report(report);
             borders.Report(report);
-            maps.Add(paginated.Map);
+            composer.End(state);
         }
 
         var document = new DocumentIr(
             IrJson.IrVersion,
             new IrMeta(_inputs.EngineVersion, _inputs.SourceSha256, options.Deterministic, Title: null),
-            Fonts: [],
+            _inputs.Fonts.ToIrFonts(),
             Images: [],
             pages);
 
@@ -225,17 +291,18 @@ internal sealed class LayoutEngine : ILayoutEngine
 }
 
 /// <summary>
-/// FS-03 §12's layer 1 and the clip frame around layers 2–7, as the ops one page starts with.
+/// FS-03 §12's layer 1, the clip frame around layers 2–7 with layers 2 and 5 inside it, and layer 8
+/// it — the ops one page is made of today.
 /// </summary>
 /// <remarks>
 /// §12: "1. Page background: explicit white <c>fillRect</c> covering the page (never assumed)", and
 /// "The body layers 2–7 are wrapped in <c>save</c>/<c>clipRect(printable body rect)</c>/…/<c>restore</c>.
 /// Layers 8–9 emit outside that clip." So a page is <c>fillRect</c>, <c>save</c>, <c>clipRect</c>,
-/// the body layers, <c>restore</c>. Layers 2 and 5 are the body layers emitted today; the children
-/// that own the others insert between the gridlines and the borders (layers 3 and 4) or between the
-/// borders and the <c>restore</c> (layers 6–7), and §11's header and footer child appends after the
-/// <c>restore</c>. White is FS-00 §6's sRGB, opaque, taken from <c>Rendlio.Model.Rgba</c> unchanged
-/// (FS-08 §4).
+/// the body layers, <c>restore</c>, then §11's header and footer runs. Layers 2 and 5 are the body
+/// layers emitted today; the children that own the others insert between the gridlines and the
+/// borders (layers 3 and 4) or between the borders and the <c>restore</c> (layers 6–7), and FS-15's
+/// watermark (layer 9) follows the header and footer. White is FS-00 §6's sRGB, opaque, taken from
+/// <c>Rendlio.Model.Rgba</c> unchanged (FS-08 §4).
 /// <para>
 /// Both layers' ops are passed in rather than produced here: §7 and §9.3 need the sheet, the style
 /// table and the area's grid, none of which a page-assembly helper has any other use for, and the
@@ -244,7 +311,20 @@ internal sealed class LayoutEngine : ILayoutEngine
 /// </remarks>
 internal static class PageAssembly
 {
-    /// <summary>One page's ops: layer 1, the body clip frame, and the body layers inside it.</summary>
+    /// <summary>
+    /// How many frame ops a page carries: the background and the three-op clip frame.
+    /// </summary>
+    /// <remarks>
+    /// This is layer 8's start index only on a page whose body layers are all empty. The gridlines
+    /// (layer 2) and the borders (layer 5) are emitted <em>inside</em> the frame, before the
+    /// <c>restore</c>, so on a page that draws either, the header and footer begin
+    /// <c>FrameOpCount + gridlines.Count + borders.Count</c> ops in. The §11 tests read it as an
+    /// offset because their fixtures declare neither; a caller that cannot promise that must count
+    /// the body layers it passed.
+    /// </remarks>
+    internal const int FrameOpCount = 4;
+
+    /// <summary>One page's ops: layer 1, the body clip frame with layers 2 and 5 inside it, and layer 8.</summary>
     /// <param name="setup">The sheet's resolved page setup, for the page size and §5.4's body rect.</param>
     /// <param name="placement">The page's placement; carried for the children that fill the frame.</param>
     /// <param name="gridlines">
@@ -257,28 +337,32 @@ internal static class PageAssembly
     /// children's and slot in around these two — 3 and 4 between them, 6 and 7 after — so the
     /// parameters are positioned rather than appended.
     /// </param>
+    /// <param name="headerFooter">§11's ops for this page, in paint order; empty when the page has neither.</param>
     /// <returns>The page.</returns>
-    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentNullException">Any argument is <see langword="null"/>.</exception>
     internal static IrPage Page(
         ResolvedPageSetup setup,
         PagePlacement placement,
         IReadOnlyList<IrOp> gridlines,
-        IReadOnlyList<IrOp> borders)
+        IReadOnlyList<IrOp> borders,
+        IReadOnlyList<IrOp> headerFooter)
     {
         ArgumentNullException.ThrowIfNull(setup);
         ArgumentNullException.ThrowIfNull(placement);
         ArgumentNullException.ThrowIfNull(gridlines);
         ArgumentNullException.ThrowIfNull(borders);
+        ArgumentNullException.ThrowIfNull(headerFooter);
 
-        List<IrOp> ops =
-        [
+        List<IrOp> ops = new(FrameOpCount + gridlines.Count + borders.Count + headerFooter.Count)
+        {
             new IrFillRectOp(new IrRect(0.0, 0.0, setup.PaperWPt, setup.PaperHPt), Rgba.White.Value),
             new IrSaveOp(),
             new IrClipRectOp(PageGeometry.BodyRect(setup)),
-            .. gridlines,
-            .. borders,
-            new IrRestoreOp(),
-        ];
+        };
+        ops.AddRange(gridlines);
+        ops.AddRange(borders);
+        ops.Add(new IrRestoreOp());
+        ops.AddRange(headerFooter);
 
         return new IrPage(setup.PaperWPt, setup.PaperHPt, ops);
     }
