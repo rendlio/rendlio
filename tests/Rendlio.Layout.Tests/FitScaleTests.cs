@@ -91,6 +91,39 @@ public sealed class FitScaleTests
     }
 
     [Fact]
+    public void A_drop_to_ten_that_meets_the_target_after_all_is_not_reported_as_unreachable()
+    {
+        // Step 7's parenthetical calls this corner impossible, so the FS states no rule for it and
+        // OPEN-26 records the reading taken. It is reachable outside the monotone regime, on the
+        // very axis PaginationAxisTests pins: [50, 30, 30, 35, 35] with the titles at columns 2–3,
+        // whose strip count against a 101 pt printable is 2 at s = 100, 3 at s = 91 and 1 at s = 10.
+        var columns = PaginationAxis.Of([50.0, 30.0, 30.0, 35.0, 35.0], first: 1, titles: new PageBand(2, 3));
+        var rows = PaginationAxis.Of([54.5, 54.5], first: 1);
+
+        columns.Count(101.0, 100).ShouldBe(2);
+        columns.Count(101.0, 91).ShouldBe(3);
+        columns.Count(101.0, 10).ShouldBe(1);
+
+        // sX = 100, because the first probe already meets fw = 2 and the search never looks lower.
+        // sY = 91, because two 54.5 pt rows are 109, which the 109.89 pt budget at 91 holds and the
+        // 108.70 pt at 92 does not. So step 7 takes 91 — where the columns need three strips, a
+        // target that neither step 5 nor step 6 flagged.
+        FitScale.LargestFitting([columns], 101.0, 2).ShouldBe(100);
+        FitScale.LargestFitting([rows], 100.0, 1).ShouldBe(91);
+
+        FitScaleResult fit = FitScale.Resolve([columns], 101.0, 2, [rows], 100.0, 1);
+
+        // The drop happens, and at 10 both axes are inside their targets — so the document is
+        // faithful and nothing may say otherwise. Reading TargetMet at min(sX, sY) instead would
+        // raise "Fit-to-page target 2x1 unreachable at 10%; emitting 1x1 pages" over a sheet that
+        // met 2x1, and grade F-LAY-fit approximated for it.
+        fit.ScalePercent.ShouldBe(10);
+        fit.ColStrips.ShouldBe(1);
+        fit.RowBands.ShouldBe(1);
+        fit.TargetMet.ShouldBeTrue();
+    }
+
+    [Fact]
     public void The_scale_is_the_smaller_of_the_two_axes_answers()
     {
         // Step 7: "s = min(sX, sY)". Width alone would allow 75; height alone 50 — 1200 pt of rows

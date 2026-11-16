@@ -97,6 +97,17 @@ internal sealed record SheetPages(
 /// drops, and <c>W3014</c> with <c>F-LAY-fit</c>.
 /// </para>
 /// <para>
+/// <b>Only fit mode makes a second pass, and it pays the cap as it goes.</b> A fixed-scale sheet
+/// runs one loop — grid, axes, breaks, split, charge, emit, per area — because its scale is settled
+/// before §6 starts. Fit mode cannot: §6.4 sums the strip and band counting across every range, so
+/// <c>Measure</c> has to build every area's grid before <c>Fit</c> can choose. FS-12 §5 requires a
+/// breaching area to allocate "nothing beyond its grid and its two axis passes — linear in
+/// <em>the area's</em> extent, not in the product", so that pass would reopen FS-12 §2 T17 for a
+/// print-area union — K rectangles, K grids, one refusal already certain after the first — if it
+/// charged nothing. It charges <see cref="FitScale.PageFloor"/> per area instead, which no scale in
+/// the range can go below, and the loop below commits only the remainder.
+/// </para>
+/// <para>
 /// <b>What bounds the work (G1 criterion 3).</b> Per area: one grid over the area plus the title
 /// band (§2's own cost, bounded by FS-01 §4.2's addressable sheet); one pass per axis to cut bands
 /// (<see cref="PaginationAxis"/>); one pass over the <c>brk</c> elements per axis
@@ -230,38 +241,33 @@ internal static class SheetPaginator
         var reportedRows = new HashSet<int>();
         var sheetLocation = ReportLocation.ForSheet(sheet.Name);
 
-        // Pass 1 — §6.3 step 1 for every area: its grid, and the two axes cut from it. Hoisted out
-        // of the pagination loop because §5.3's search reads every area's axes at once (§6.4: "Fit-
-        // mode strip/band counting sums across all ranges") and cannot run until the last one is
-        // built, while the axes are pure data that no scale went into.
-        var grids = new SheetGrid[regions.Areas.Count];
-        var columnAxes = new PaginationAxis[regions.Areas.Count];
-        var rowAxes = new PaginationAxis[regions.Areas.Count];
-        for (int index = 0; index < regions.Areas.Count; index++)
-        {
-            CellRange area = regions.Areas[index];
-            grids[index] = SheetGridBuilder.Build(sheet, GridRange(area, titles), normalFace, normalSizePt, report);
-            columnAxes[index] = PaginationAxis.Columns(grids[index], area, titles.Columns);
-            rowAxes[index] = PaginationAxis.Rows(grids[index], area, titles.Rows);
-        }
-
-        // §5.3 steps 2–7. The resolver left ScalePercent at 100 and the two targets non-null
-        // (ResolvedPageSetup's invariant); the search narrows the one integer, and from here down
-        // — pagination, §6.5's placement, and the s/100 every emitter multiplies by — nothing can
-        // tell a fit-mode sheet from a fixed-scale one.
+        // §5.3 steps 2–7, and only where the sheet is in fit mode. The search reads every area's
+        // axes at once (§6.4: "Fit-mode strip/band counting sums across all ranges"), so it needs a
+        // measuring pass of its own that the fixed-scale branch — whose scale is already final — has
+        // no reason to make: that branch drops straight into the loop below and paginates exactly as
+        // it did before this section existed, one grid at a time, each charged as it is cut.
+        SheetGrid[]? measured = null;
+        PaginationAxis[]? measuredColumns = null;
+        PaginationAxis[]? measuredRows = null;
+        long[]? floors = null;
         if (fitMode)
         {
-            setup = Fit(sheet, setup, columnAxes, rowAxes, printableWidth, printableHeight, report, sheetLocation);
+            (measured, measuredColumns, measuredRows, floors) = Measure(
+                sheet, titles, regions, normalFace, normalSizePt, printableWidth, printableHeight, report, pageBudget);
+            setup = Fit(sheet, setup, measuredColumns, measuredRows, printableWidth, printableHeight, report, sheetLocation);
         }
 
-        // Pass 2 — §6.3 steps 2–6 at the settled scale, then §6.4 and §6.5.
         List<AreaPages> areas = new(regions.Areas.Count);
         for (int index = 0; index < regions.Areas.Count; index++)
         {
             CellRange area = regions.Areas[index];
-            SheetGrid grid = grids[index];
-            PaginationAxis columns = columnAxes[index];
-            PaginationAxis rows = rowAxes[index];
+
+            // Built here for a fixed-scale sheet, and handed over by the measuring pass for a
+            // fit-mode one — where rebuilding it would be the same grid from the same inputs.
+            SheetGrid grid = measured?[index]
+                ?? SheetGridBuilder.Build(sheet, GridRange(area, titles), normalFace, normalSizePt, report);
+            PaginationAxis columns = measuredColumns?[index] ?? PaginationAxis.Columns(grid, area, titles.Columns);
+            PaginationAxis rows = measuredRows?[index] ?? PaginationAxis.Rows(grid, area, titles.Rows);
 
             SortedSet<int> columnBreaksAfter = ManualBreaks.After(columnBreaks, new PageBand(area.From.Col1, area.To.Col1));
             SortedSet<int> rowBreaksAfter = ManualBreaks.After(rowBreaks, new PageBand(area.From.Row1, area.To.Row1));
@@ -304,11 +310,14 @@ internal static class SheetPaginator
 
             // FS-12 §5's page cap, charged here and not per emitted page: the count is known the
             // moment both axes are cut, and charging it before Emit is what keeps a breaching area
-            // from allocating the pages it is refused for. Nothing of the area is recorded past this
-            // point either — a `rendered` F-LAY-pagination occurrence for pages that never existed
-            // would be the report claiming work the run did not do.
+            // from allocating the pages it is refused for. A fit-mode sheet has already committed
+            // this area's floor while measuring it, so there only the remainder is owed — never
+            // negative, FitScale.PageFloor being a lower bound at every scale in the range. Nothing
+            // of the area is recorded past this point either — a `rendered` F-LAY-pagination
+            // occurrence for pages that never existed would be the report claiming work the run did
+            // not do.
             long pageCount = PageBudget.Pages(strips.Count, bands.Count);
-            pageBudget.Commit(pageCount);
+            pageBudget.Commit(pageCount - (floors?[index] ?? 0L));
 
             report.Add(Features.F_LAY_Pagination, FeatureStatus.Rendered, ReportLocation.ForCell(sheet.Name, Describe(area)));
             areas.Add(new AreaPages(
@@ -332,6 +341,63 @@ internal static class SheetPaginator
         }
 
         return new SheetPages(sheet, setup, regions, titles, areas);
+    }
+
+    /// <summary>
+    /// §6.3 step 1 for every print area of a fit-mode sheet — the grids and axes §5.3's search needs
+    /// before it can choose a scale — with each area charged against FS-12 §5's cap as it is measured.
+    /// </summary>
+    /// <param name="sheet">The sheet.</param>
+    /// <param name="titles">§6.1's titles.</param>
+    /// <param name="regions">§4's rectangles, in §4.1's order.</param>
+    /// <param name="normalFace">The Normal style's resolved font (§2.1).</param>
+    /// <param name="normalSizePt">The Normal font record's size, in points.</param>
+    /// <param name="printableWidth">§5.4's printable width at scale 1, in points.</param>
+    /// <param name="printableHeight">§5.4's printable height at scale 1, in points.</param>
+    /// <param name="report">The accumulator.</param>
+    /// <param name="pageBudget">FS-12 §5's page budget, charged one area at a time.</param>
+    /// <returns>Each area's grid, its two axes, and the floor already committed for it.</returns>
+    /// <exception cref="ResourceLimitException">
+    /// The floors alone pass FS-12 §5's cap: W8113, exit 4, raised on the area that breached and
+    /// before the next area's grid exists.
+    /// </exception>
+    /// <remarks>
+    /// <b>The charge is what makes this pass safe to make at all.</b> FS-12 §5 requires a breaching
+    /// area to allocate "nothing beyond its grid and its two axis passes — linear in <em>the area's</em>
+    /// extent, not in the product", and a measuring pass that built every grid before the first
+    /// <see cref="PageBudget.Commit"/> would make a union of K full-sheet rectangles (FS-12 §2 T17)
+    /// cost K grids to reach a refusal that was certain after the first. The exact count is not
+    /// available here — that is the whole reason the pass exists — but <see cref="FitScale.PageFloor"/>
+    /// is, and it is enough to refuse T17 on area 0. The pagination loop commits the remainder.
+    /// </remarks>
+    private static (SheetGrid[] Grids, PaginationAxis[] Columns, PaginationAxis[] Rows, long[] Floors) Measure(
+        Sheet sheet,
+        PrintTitles titles,
+        SheetPrintRegions regions,
+        ResolvedFont normalFace,
+        double normalSizePt,
+        double printableWidth,
+        double printableHeight,
+        ReportBuilder report,
+        PageBudget pageBudget)
+    {
+        var grids = new SheetGrid[regions.Areas.Count];
+        var columns = new PaginationAxis[regions.Areas.Count];
+        var rows = new PaginationAxis[regions.Areas.Count];
+        long[] floors = new long[regions.Areas.Count];
+
+        for (int index = 0; index < regions.Areas.Count; index++)
+        {
+            CellRange area = regions.Areas[index];
+            grids[index] = SheetGridBuilder.Build(sheet, GridRange(area, titles), normalFace, normalSizePt, report);
+            columns[index] = PaginationAxis.Columns(grids[index], area, titles.Columns);
+            rows[index] = PaginationAxis.Rows(grids[index], area, titles.Rows);
+
+            floors[index] = FitScale.PageFloor(columns[index], printableWidth, rows[index], printableHeight);
+            pageBudget.Commit(floors[index]);
+        }
+
+        return (grids, columns, rows, floors);
     }
 
     /// <summary>
@@ -404,13 +470,23 @@ internal static class SheetPaginator
     }
 
     /// <summary>
-    /// Whether the sheet states a <em>manual</em> break on either axis — step 3's "if any existed".
-    /// §6.2's definition of manual, and nothing about where the break sits.
+    /// Whether the sheet states a break on either axis that fit mode is what stops from being
+    /// honoured — step 3's "if any existed".
     /// </summary>
+    /// <remarks>
+    /// <c>@man="1"</c> is §6.2's definition of manual, and a <c>brk</c> with no <c>@id</c> states no
+    /// position, so the open row <see cref="ManualBreaks"/> records drops it whatever the mode:
+    /// attributing that one to fit mode would name the wrong rule, so the two conditions here are
+    /// exactly <see cref="ManualBreaks.After"/>'s first two. Position is deliberately <em>not</em> asked
+    /// about, and that is the one difference: §6.2's "breaks at or outside the print range edges are
+    /// no-ops" is a fact about one area's edges, while this is a per-sheet entry raised before any
+    /// area is paginated — and in fit mode no break is honoured wherever it sits, so there is no
+    /// edge for one to be a no-op at.
+    /// </remarks>
     private static bool StatesAManualBreak(PrintSettings? print) =>
         print is not null
-        && (print.RowBreaks.Any(static brk => brk.Manual == true)
-            || print.ColumnBreaks.Any(static brk => brk.Manual == true));
+        && (print.RowBreaks.Any(static brk => brk is { Manual: true, Id: not null })
+            || print.ColumnBreaks.Any(static brk => brk is { Manual: true, Id: not null }));
 
     /// <summary>
     /// The rectangle the area's grid is built over: the area, widened to the first title row and

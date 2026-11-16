@@ -64,9 +64,15 @@ internal sealed record FitScaleResult(int ScalePercent, long ColStrips, long Row
 /// <b>Step 7's parenthetical is a theorem only in that regime.</b> "Only possible when step 5/6
 /// flagged" assumes <c>Count(min(sX, sY)) ≤ fw</c> whenever <c>Count(sX) ≤ fw</c>, which is
 /// monotonicity again. Outside the regime <c>min(sX, sY)</c> can exceed a target neither step
-/// flagged; step 7 is then applied as written — W3014, and the sheet proceeds at 10 — and the row
-/// records that a joint search for the largest <c>s</c> meeting both targets would be the exact
-/// generalisation, for the FS owner to rule on. Nothing here implements that reading.
+/// flagged, and step 7's drop to 10 runs there too. <see cref="FitScaleResult.TargetMet"/> is then
+/// read off the counts <em>at 10</em> rather than at <c>min(sX, sY)</c>, so W3014 describes the
+/// document and not the scale that was passed over: the drop can land inside both targets — a
+/// profile that dips at 100, peaks at <c>sY</c> and dips again at 10 does exactly that, and
+/// <c>FitScaleTests</c> builds one — and a warning reading "target 2x1 unreachable at 10%; emitting
+/// 1x1 pages" would be contradicted by its own numbers. The FS states no rule for a corner it calls
+/// impossible; of the two readings this is the one that cannot publish a false entry, and the row
+/// records it. A joint search for the largest <c>s</c> meeting both targets would be the exact
+/// generalisation, for the FS owner to rule on; nothing here implements that.
 /// </para>
 /// <para>
 /// <b>Bounded whatever the targets say (G1 criterion 3).</b> The targets are compared and never
@@ -89,7 +95,14 @@ internal static class FitScale
     internal const int MinScalePercent = PageSetupResolver.MinScalePercent;
 
     /// <summary>§5.3 step 4's ceiling: fit never enlarges, so <b>100</b> % is the largest candidate.</summary>
-    internal const int MaxScalePercent = PageSetupResolver.DefaultScalePercent;
+    /// <remarks>
+    /// Spelled out rather than aliased to <see cref="PageSetupResolver.DefaultScalePercent"/>, which
+    /// is also 100 for an unrelated reason — <c>@scale</c>'s schema default, which step 1 reads and
+    /// this branch never does. <see cref="MinScalePercent"/> <em>is</em> an alias because there the
+    /// two really are one fact: §5.3's single 10 % floor, clamped to by step 1 and searched down to
+    /// by step 4.
+    /// </remarks>
+    internal const int MaxScalePercent = 100;
 
     /// <summary>§5.3 step 2's spelling of "that axis is unconstrained": a target of <b>0</b>.</summary>
     internal const int Unconstrained = 0;
@@ -150,17 +163,28 @@ internal static class FitScale
 
         long strips = Total(columns, printableWidthPt, scale);
         long bands = Total(rows, printableHeightPt, scale);
-        bool met = Meets(strips, fitToWidth) && Meets(bands, fitToHeight);
-        if (!met && scale != MinScalePercent)
+        if (!Meets(strips, fitToWidth) || !Meets(bands, fitToHeight))
         {
-            // Step 7's "proceed at s = 10", reached without either step flagging — the regime the
-            // type's remarks describe under OPEN-26. W3014 quotes what is emitted, so the counts
-            // are re-taken at the scale the sheet proceeds at.
-            scale = MinScalePercent;
-            strips = Total(columns, printableWidthPt, scale);
-            bands = Total(rows, printableHeightPt, scale);
+            if (scale != MinScalePercent)
+            {
+                // Step 7's "proceed at s = 10", reached without either step flagging — the regime the
+                // type's remarks describe under OPEN-26. W3014 quotes what is emitted, so the counts
+                // are re-taken at the scale the sheet proceeds at.
+                scale = MinScalePercent;
+                strips = Total(columns, printableWidthPt, scale);
+                bands = Total(rows, printableHeightPt, scale);
+            }
         }
 
+        // Read off the counts this returns, and after the drop rather than before it, so that
+        // TargetMet always describes the document the sheet is emitted as. Taking it at
+        // min(sX, sY) instead lets the two disagree outside the monotone regime: a profile that
+        // dips at 100, peaks at sY and dips again at 10 would raise W3014 — "target 1x1
+        // unreachable at 10%; emitting 1x1 pages" — over a document that met the target, and
+        // grade F-LAY-fit approximated for a faithful page count. Step 7 calls that corner
+        // impossible and so states no rule for it (OPEN-26); of the two readings this is the one
+        // that cannot publish a warning contradicted by its own numbers.
+        bool met = Meets(strips, fitToWidth) && Meets(bands, fitToHeight);
         return new FitScaleResult(scale, strips, bands, met);
     }
 
@@ -274,6 +298,66 @@ internal static class FitScale
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// A lower bound on the pages one print area yields at <em>every</em> scale §5.3 step 4 admits —
+    /// the FS-12 §5 charge a fit-mode area can already justify before the search has run.
+    /// </summary>
+    /// <param name="columns">The area's column axis.</param>
+    /// <param name="printableWidthPt">§5.4's printable width at scale 1, in points.</param>
+    /// <param name="rows">The area's row axis.</param>
+    /// <param name="printableHeightPt">§5.4's printable height at scale 1, in points.</param>
+    /// <returns>The floor, at least 1.</returns>
+    /// <exception cref="ArgumentNullException">Either axis is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// <para>
+    /// <b>Why a floor exists at all.</b> FS-12 §5 charges the page cap "per print area before its
+    /// pages are materialised", so that a breaching area "allocates nothing beyond its grid and its
+    /// two axis passes — linear in <em>the area's</em> extent, not in the product". Fit mode cannot
+    /// charge the exact count there, because §6.4 sums the counting across every range and the scale
+    /// does not exist until the last area has been measured. It can charge this, which is exact
+    /// enough to refuse FS-12 §2 T17 on the first area: <see cref="SheetPaginator"/> commits it as
+    /// each area is measured and commits only the remainder once the scale is known, so the total is
+    /// the true page count on every run that is not refused, and on one that is refused it is what
+    /// FS-12 §5 already says the number is — "a lower bound on what the workbook would have printed".
+    /// </para>
+    /// <para>
+    /// <b>Why it is sound.</b> A strip never holds more than its <c>avail</c>, which is
+    /// <c>budget − titles</c> and so never more than the budget; and the budget is largest at the
+    /// smallest scale in the range, <see cref="MinScalePercent"/>. So at every candidate scale an
+    /// axis of total extent <c>E</c> needs at least <c>E / budget(10)</c> strips, and the bands the
+    /// same. The division is <b>floored</b>, never rounded up, so a boundary that lands exactly on a
+    /// multiple can only ever under-charge — over-charging would refuse a workbook the cap admits,
+    /// and this number is allowed to be low but never high. Clamped to the entry count, which no
+    /// axis can exceed (§6.3 gives at worst one strip per entry) and which is also the answer when
+    /// the printable body is empty (FS-03 OPEN-28's zero budget).
+    /// </para>
+    /// </remarks>
+    internal static long PageFloor(
+        PaginationAxis columns,
+        double printableWidthPt,
+        PaginationAxis rows,
+        double printableHeightPt)
+    {
+        ArgumentNullException.ThrowIfNull(columns);
+        ArgumentNullException.ThrowIfNull(rows);
+        return PageBudget.Pages(AxisFloor(columns, printableWidthPt), AxisFloor(rows, printableHeightPt));
+    }
+
+    /// <summary>The fewest strips or bands one axis can be cut into at any scale in [10, 100].</summary>
+    private static int AxisFloor(PaginationAxis axis, double printablePt)
+    {
+        double budget = PaginationAxis.BudgetPt(printablePt, MinScalePercent);
+        if (budget <= 0.0)
+        {
+            // No printable body: every entry is its own strip (§6.3 step 4), which is also the cap.
+            return axis.EntryCount;
+        }
+
+        double extent = axis.Extent(new PageBand(axis.First, axis.Last));
+        double strips = Math.Floor(extent / budget);
+        return strips >= axis.EntryCount ? axis.EntryCount : Math.Max(1, (int)strips);
     }
 
     /// <summary>§6.4's sum of one side's counts across the sheet's areas at one scale.</summary>

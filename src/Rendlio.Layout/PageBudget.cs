@@ -30,6 +30,18 @@ namespace Rendlio.Layout;
 /// because none of the breaching area's do.
 /// </para>
 /// <para>
+/// <b>One area may charge twice, and the first charge may be a floor.</b> FS-03 §5.3's fit search
+/// cannot know an area's page count when the area is measured — §6.4 sums the strip and band
+/// counting across every range, so the scale exists only after the last area — yet the paragraph
+/// above has to keep holding for a union of T17 rectangles. So <see cref="SheetPaginator"/> commits
+/// each area as it measures it, with <see cref="FitScale.PageFloor"/> where the scale is not settled
+/// yet and the exact product where it is, and commits the remainder once §6.3 has cut the axes.
+/// Every run that is not refused therefore totals the true page count, and one that is refused
+/// quotes a number FS-12 §5 already defines as "a lower bound on what the workbook would have
+/// printed". Whether the search's own counting should be metered here as well is FS-12
+/// <b>OPEN-16</b>'s last clause, and nothing in this module presumes an answer.
+/// </para>
+/// <para>
 /// <b>Not graceful.</b> FS-04 §8's caps skip the remaining rules and let the conversion continue;
 /// this one ends the run — <see cref="ResourceLimitException"/>, <c>resource-limit</c>, exit 4,
 /// FS-12 §10's no-partial-output protocol — because a clamped page count would be a silently
