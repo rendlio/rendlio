@@ -42,7 +42,7 @@ internal static class PdfDocumentId
     /// <remarks>
     /// <para>
     /// <b>Which version nibble, and why 4 rather than a guess.</b> FS-07 §8.2 says "with RFC 4122
-    /// version/variant bits forced" and does not name the version, so this is FS-07 OPEN-14 and the
+    /// version/variant bits forced" and does not name the version, so this is FS-07 OPEN-15 and the
     /// value in force is <em>derived</em> rather than chosen — the same standing as OPEN-8's operand
     /// form. The variant is unambiguous: RFC 4122 §4.1.1's variant is the two-bit pattern <c>10</c>
     /// in the top of octet 8, and there is nothing else to force. The version is the open half, and
@@ -57,7 +57,7 @@ internal static class PdfDocumentId
     /// of the same shape.
     /// </para>
     /// <para>
-    /// <b>What OPEN-14 still asks</b> is whether §8.2 should <em>state</em> the nibble instead of
+    /// <b>What OPEN-15 still asks</b> is whether §8.2 should <em>state</em> the nibble instead of
     /// leaving it derived, and whether a hash-derived id should eventually be RFC 9562's version 8
     /// ("custom") — which would be the honest label for a SHA-256 derivation but is not a version
     /// RFC 4122, the RFC §8.2 cites, defines at all. Both are one line here and one clause there.
