@@ -50,12 +50,22 @@ namespace Rendlio.Render.Pdf;
 /// packet's Producer text is PdfSharp's own composition around ours —
 /// <c>PDFsharp 6.2.0 (Original: Rendlio Sheets 0.0.0)</c>, ADR-001 Addendum A arm 4 — so it is not a
 /// string this front wrote and cannot be verified against one without modelling that wrapping, which
-/// arm 7 records as a trap. FS-07 §9 fixes <c>Producer</c> to <c>Rendlio Sheets &lt;semver&gt;</c>,
-/// which carries none of the three characters, so <c>PdfSharpEmitter.BeginDoc</c> refuses a Producer
-/// that does instead — the refusal cannot fire for a document this engine produces, and it is
-/// diagnosable where a malformed packet is not. Taking the entry back is the criterion-1 owner's,
-/// together with the <c>/Producer</c> rewrite and the missing <c>pdfaid</c> that live on the same
-/// object (§A.5).
+/// arm 7 records as a trap. FS-07 §9 fixes <c>Producer</c> to the product name followed by a
+/// semantic version — <c>Rendlio Sheets 1.0.0</c> is the shape §9 gives — and no semantic version
+/// carries one of the three characters, so <c>PdfSharpEmitter.BeginDoc</c> refuses a Producer that
+/// does instead: that refusal cannot fire for a document this engine produces, and it is diagnosable
+/// where a malformed packet is not. Taking the entry back is the criterion-1 owner's, together with
+/// the <c>/Producer</c> rewrite and the missing <c>pdfaid</c> that live on the same object (§A.5).
+/// </para>
+/// <para>
+/// <b>The Title guard beside it is a different case: it <em>is</em> reachable.</b> FS-07 §9's rule 2
+/// takes the input file's name stem and a POSIX filename admits every byte but <c>/</c> and NUL, so
+/// a stem carrying a character XML text content cannot hold reaches
+/// <see cref="FirstCharacterXmlTextCannotHold"/> from an ordinary input — and refusing at this seam
+/// relocates the obligation upstream rather than discharging it, because FS-07 §1 reaches no
+/// <c>ReportBuilder</c>. FS-07 <b>OPEN-16</b> owns the upstream choice; §9's paragraph on the two
+/// refusals' unequal reachability is where the difference is stated, and this note is here so the
+/// Producer sentence above is not read as covering both.
 /// </para>
 /// </remarks>
 internal static class XmpPacket
@@ -107,7 +117,7 @@ internal static class XmpPacket
         // anchor is searched from. They are two variables because they move for different reasons:
         // an echo that needed no escaping advances the search without copying anything, and an
         // output built by advancing `copied` past it would have dropped those bytes.
-        var corrected = new MemoryStream(packet.Length + 32);
+        using var corrected = new MemoryStream(packet.Length + 32);
         int copied = 0;
         int scan = 0;
 
