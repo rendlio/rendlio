@@ -57,6 +57,14 @@ namespace Rendlio.Layout;
 /// abut.
 /// </para>
 /// <para>
+/// <b>The walk publishes its per-edge decision — FS-03 §7's suppression rule (a).</b> §7 does not
+/// draw a gridline "where a border (any style ≠ none, incl. CF borders) paints that edge", so §7's
+/// layer reads what this one decided rather than resolving §9.1 over the same two cells a second
+/// time. The seam is <see cref="IEdgeWinners"/> and its own remarks give the reasons — for the
+/// dependency, for pushing each edge instead of publishing a grid of them, and for handing over the
+/// coordinates rather than letting a second layer recompute them.
+/// </para>
+/// <para>
 /// <b>Clipping is the page skeleton's.</b> §9.3 step 5 clips border ops to the page body rect and
 /// §12 already wraps layers 2–7 in <c>save</c>/<c>clipRect(printable body)</c>/<c>restore</c>
 /// (<see cref="PageAssembly"/>), so these ops are emitted inside that frame and need no clip of
@@ -146,12 +154,38 @@ internal sealed class BorderLayer
         SheetGrid grid,
         PagePlacement placement,
         double titleWidthPt,
-        double titleHeightPt)
+        double titleHeightPt) =>
+        Page(grid, placement, titleWidthPt, titleHeightPt, NoEdgeWinners.Instance);
+
+    /// <summary>
+    /// FS-03 §9.3 for one page, reporting each edge's outcome to a sink as the walk decides it.
+    /// </summary>
+    /// <param name="grid">The area's grid — every column and row of the slice, by prefix sum.</param>
+    /// <param name="placement">The page's placement (§6.5), for the block origin and §5.3's scale.</param>
+    /// <param name="titleWidthPt">The sheet-space width of the page's repeated title columns, or 0.</param>
+    /// <param name="titleHeightPt">The same for the repeated title rows.</param>
+    /// <param name="edges">
+    /// §7's seam — <see cref="NoEdgeWinners.Instance"/> for a caller that wants the ops alone. It is
+    /// told about <em>every</em> edge of both grids, painted or not, because that is the set §7 draws
+    /// a gridline on the complement of.
+    /// </param>
+    /// <returns>The ops, in paint order; empty when the page draws no border.</returns>
+    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// A title extent is negative or not finite, or the grid does not cover the page's slice.
+    /// </exception>
+    internal IReadOnlyList<IrOp> Page(
+        SheetGrid grid,
+        PagePlacement placement,
+        double titleWidthPt,
+        double titleHeightPt,
+        IEdgeWinners edges)
     {
         ArgumentNullException.ThrowIfNull(grid);
         ArgumentNullException.ThrowIfNull(placement);
+        ArgumentNullException.ThrowIfNull(edges);
 
-        return new PagePass(this, grid, placement, titleWidthPt, titleHeightPt).Run();
+        return new PagePass(this, grid, placement, titleWidthPt, titleHeightPt, edges).Run();
     }
 
     /// <summary>
@@ -265,6 +299,7 @@ internal sealed class BorderLayer
     {
         private readonly BorderLayer _layer;
         private readonly SheetGrid _grid;
+        private readonly IEdgeWinners _edges;
         private readonly PageSlice _slice;
         private readonly double _factor;
         private readonly int _width;
@@ -289,10 +324,12 @@ internal sealed class BorderLayer
             SheetGrid grid,
             PagePlacement placement,
             double titleWidthPt,
-            double titleHeightPt)
+            double titleHeightPt,
+            IEdgeWinners edges)
         {
             _layer = layer;
             _grid = grid;
+            _edges = edges;
             _slice = placement.Slice;
             _factor = placement.ScaleFactor;
             _width = _slice.C2 - _slice.C1 + 1;
@@ -370,6 +407,7 @@ internal sealed class BorderLayer
             for (int columnOffset = 0; columnOffset < _width; columnOffset++)
             {
                 int column = _slice.C1 + columnOffset;
+                double width = ColumnWidthPt(column);
 
                 // §9.1's tie-break favours the upper cell, which is the near argument.
                 BorderPaint? paint = _layer.Resolve(
@@ -377,7 +415,15 @@ internal sealed class BorderLayer
                     _current[columnOffset].Top,
                     new CellRef(lowerRow - 1, column),
                     new CellRef(lowerRow, column),
-                    ColumnWidthPt(column));
+                    width);
+
+                _edges.Horizontal(
+                    lowerRow,
+                    column,
+                    _x[columnOffset],
+                    _x[columnOffset + 1],
+                    edgeY,
+                    paint is not null && width > 0.0);
 
                 if (run is { } open && open.Paint == paint)
                 {
@@ -411,6 +457,14 @@ internal sealed class BorderLayer
                     new CellRef(row, leftColumn),
                     new CellRef(row, rightColumn),
                     height);
+
+                _edges.Vertical(
+                    row,
+                    rightColumn,
+                    _y[rowOffset],
+                    _y[rowOffset + 1],
+                    _x[boundary],
+                    paint is not null && height > 0.0);
 
                 if (_open[boundary] is { } open && open.Paint == paint)
                 {

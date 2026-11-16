@@ -72,26 +72,10 @@ internal readonly record struct CellBorders(
 /// perimeter onto its members' sides and is therefore not a fact about one cell's declaration.
 /// </para>
 /// <para>
-/// <b>§6.2's ladder reaches cells the sheet does not state, and it has to.</b>
-/// <see cref="StyleTable.StyleIndexFor"/> takes a <see cref="Cell"/> and a <see cref="Row"/>, and a
-/// border pass meets neither for most of a page: selecting a whole column in Excel and adding a
-/// border writes <c>cols/col/@style</c> and no <c>c</c> elements at all
-/// (<see cref="ColumnSpan.StyleXf"/> is "applied to cells in the span that carry no <c>@s</c> of
-/// their own"). So the ladder is spelled here over what exists — the cell's own <c>@s</c> if the
-/// cell is stated and states one, else the row's <c>@s</c> when the row is stated and carries
-/// <c>@customFormat</c>, else a covering <c>cols/col</c>'s <c>@style</c>, else 0 — which is §6.2's
-/// order with each rung skipped when its element is absent. A pass that only walked stated cells
-/// would drop every border a fully-styled column declares.
-/// </para>
-/// <para>
-/// <b>Lookups are binary searches, not a materialised index.</b> FS-01 §4.1 makes
-/// <see cref="Sheet.Rows"/> "sparse and ascending by <c>Index1</c>" and a row's
-/// <see cref="Row.Cells"/> "sparse and ascending by column", so a cell is two binary searches and
-/// no allocation. A dictionary over a sheet's cells would double the model's own footprint on the
-/// sheets FS-12 §5 sizes at a million cells, for a pass that visits each cell a bounded number of
-/// times anyway. The one memo kept is per <em>column</em>: a covering <c>cols</c> span is a linear
-/// scan of a handful of spans and the answer is the same for every row, which is the hoist
-/// <see cref="StyleTable.StyleIndexFor"/>'s own remarks ask a hot consumer to make.
+/// <b>§6.2's ladder is <see cref="CellStyleLadder"/>'s</b>, because §7's fill pass
+/// (<see cref="SheetFills"/>) asks the same question of the same sheet and a second copy is a copy
+/// a change can move in one of them. What that type carries, and why the walk cannot simply call
+/// <see cref="StyleTable.StyleIndexFor"/>, is stated there.
 /// </para>
 /// <para>
 /// <b>The CF path costs nothing when there is no CF.</b> <see cref="CfComposition.Base"/> resolves a
@@ -107,7 +91,7 @@ internal sealed class SheetBorders
     private readonly Sheet _sheet;
     private readonly StyleTable _styles;
     private readonly ICellFacets _facets;
-    private readonly Dictionary<int, int?> _columnStyles = [];
+    private readonly CellStyleLadder _ladder;
 
     /// <summary>Builds the resolver over one sheet.</summary>
     /// <param name="sheet">The sheet.</param>
@@ -122,6 +106,7 @@ internal sealed class SheetBorders
         _sheet = sheet;
         _styles = styles;
         _facets = facets;
+        _ladder = new CellStyleLadder(sheet);
     }
 
     /// <summary>What one cell declares about its borders.</summary>
@@ -138,7 +123,7 @@ internal sealed class SheetBorders
             return CellBorders.None;
         }
 
-        int styleIndex = StyleIndex(cell);
+        int styleIndex = _ladder.IndexAt(cell);
         BorderRecord border = _styles.ResolveBorder(_styles.Resolve(styleIndex).BorderId);
         var declared = new CellBorders(
             border.Left,
@@ -161,107 +146,5 @@ internal sealed class SheetBorders
             _styles);
 
         return declared.WithEdges(composed.Left, composed.Right, composed.Top, composed.Bottom);
-    }
-
-    /// <summary>FS-01 §6.2's <c>s(cell)</c>, with each rung skipped when its element is absent.</summary>
-    private int StyleIndex(CellRef cell)
-    {
-        Row? row = RowAt(cell.Row1);
-        if (row is not null)
-        {
-            if (CellAt(row, cell.Col1) is { XfIndex: int own })
-            {
-                return own;
-            }
-
-            if (row.CustomFormat)
-            {
-                return row.StyleXf;
-            }
-        }
-
-        return ColumnStyle(cell.Col1) ?? StyleTable.DefaultStyleIndex;
-    }
-
-    /// <summary>The <c>@style</c> of the first <c>cols</c> span covering a column, memoised.</summary>
-    /// <remarks>
-    /// "First in document order" is what <see cref="StyleTable.StyleIndexFor"/> resolves an overlap
-    /// to, and repeating that reading rather than choosing one keeps the two spellings of §6.2's
-    /// third rung answering alike. A span that states no <c>@style</c> does not end the search —
-    /// §6.2's condition is that a covering span <em>defines</em> one.
-    /// </remarks>
-    private int? ColumnStyle(int column)
-    {
-        if (_columnStyles.TryGetValue(column, out int? memo))
-        {
-            return memo;
-        }
-
-        int? style = null;
-        foreach (ColumnSpan span in _sheet.Columns)
-        {
-            if (column >= span.Min && column <= span.Max && span.StyleXf is int spanStyle)
-            {
-                style = spanStyle;
-                break;
-            }
-        }
-
-        _columnStyles[column] = style;
-        return style;
-    }
-
-    private Row? RowAt(int row1)
-    {
-        IReadOnlyList<Row> rows = _sheet.Rows;
-        int low = 0;
-        int high = rows.Count - 1;
-        while (low <= high)
-        {
-            int mid = low + ((high - low) / 2);
-            int index = rows[mid].Index1;
-            if (index == row1)
-            {
-                return rows[mid];
-            }
-
-            if (index < row1)
-            {
-                low = mid + 1;
-            }
-            else
-            {
-                high = mid - 1;
-            }
-        }
-
-        return null;
-    }
-
-    private static Cell? CellAt(Row row, int column)
-    {
-        IReadOnlyList<Cell> cells = row.Cells;
-        int low = 0;
-        int high = cells.Count - 1;
-        while (low <= high)
-        {
-            int mid = low + ((high - low) / 2);
-            int index = cells[mid].Ref.Col1;
-            if (index == column)
-            {
-                return cells[mid];
-            }
-
-            if (index < column)
-            {
-                low = mid + 1;
-            }
-            else
-            {
-                high = mid - 1;
-            }
-        }
-
-        return null;
     }
 }

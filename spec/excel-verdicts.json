@@ -322,6 +322,22 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/LAY/grid-color/input.xlsx",
+      "sha256": "29808e814424e7370089d72ff5412d52ff0246d9dd9863718e46e9ffaebe6dbd",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/grid-color/README.md §Excel verdict — an ordinary A4 worksheet with printOptions/@gridLines set; it is FS-03 OPEN-5's probe vehicle, so a workbook the oracle cannot open would be a fixture that cannot be probed.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/LAY/gridlines-print/input.xlsx",
+      "sha256": "5c0d552dac8b2755b7d0f97bb2f468800a7d68e3eae1c791b77f8d6f4d0c1204",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/gridlines-print/README.md §Excel verdict — six ordinary A4 worksheets differing only in printOptions and styling; printOptions, cols, CT_Border and CT_PatternFill children are all in schema sequence.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/LAY/manual-breaks/input.xlsx",
       "sha256": "ec92adedbe0eda08b8f5bc44464732415526aaef8c5197b89b32692ece6163aa",
       "verdict": "opens",
