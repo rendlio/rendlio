@@ -15,6 +15,9 @@ namespace Rendlio.Layout.Tests;
 /// </summary>
 public sealed partial class PageCapTests
 {
+    /// <summary>A grid cap far above every shape below, and far below where its sum would overflow.</summary>
+    private const long GridCapClear = 1_000_000_000L;
+
     private static readonly LayoutInputs Inputs = new(
         Styles([Xf()]),
         MdwCalibrationTests.Font(requested: "Calibri", used: "Carlito"),
@@ -375,8 +378,25 @@ public sealed partial class PageCapTests
             [.. Enumerable.Repeat(new NameArea("Sheet1", NameAreaKind.Rectangle, whole), k)]);
     }
 
+    /// <summary>
+    /// An engine whose page cap is <paramref name="maxPages"/> and whose grid cap is clear of every
+    /// shape in this class.
+    /// </summary>
+    /// <remarks>
+    /// FS-12 §5 caps these same sheets twice, and this class narrows the page cap: <c>GridCapTests</c>
+    /// owns the other one and narrows it the same way, leaving this one at its default. The default
+    /// does not survive T17 here — §6.3 charges rows + columns per union member, so sixteen full-sheet
+    /// rectangles are 17,039,360 entries against a published 10,000,000, and the sheet would be
+    /// refused with <c>W8114</c> before the page cap under test was charged at all. Raised rather than
+    /// removed, and to a bounded value: <see cref="GridBudget.Commit"/> sums with an unchecked
+    /// <c>Interlocked.Add</c>, so a sentinel near <see cref="long.MaxValue"/> would wrap negative and
+    /// stop capping anything.
+    /// </remarks>
     private static LayoutEngine Engine(int maxPages) =>
-        new(Inputs with { Limits = ResourceLimits.Defaults with { MaxPages = maxPages } });
+        new(Inputs with
+        {
+            Limits = ResourceLimits.Defaults with { MaxPages = maxPages, MaxGridEntries = GridCapClear },
+        });
 
     /// <summary>
     /// Rows 1 and 135 populated at 15 pt: one 48-pt column to a strip and three 45-row bands on Letter
