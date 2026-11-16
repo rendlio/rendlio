@@ -103,10 +103,10 @@ features:
   - { id: F-LAY-halign-fill,     area: LAY, title: "fill alignment",                                    milestone: M1,  fs: FS-03 }
   - { id: F-LAY-halign-justify,  area: LAY, title: "justify/distributed (horizontal & vertical)",       milestone: M4,  fs: FS-03 }
   - { id: F-LAY-headings,        area: LAY, title: "printed row/col headings",                          milestone: M4,  fs: FS-03, fixtures: [LAY/gridlines-print] }
-  - { id: F-LAY-hf,              area: LAY, title: "headers/footers with field codes",                  milestone: M1,  fs: FS-03 }
-  - { id: F-LAY-hf-path,         area: LAY, title: "&Z path field",                                     milestone: M4,  fs: FS-03 }
-  - { id: F-LAY-hf-picture,      area: LAY, title: "&G header/footer pictures",                         milestone: M4,  fs: FS-03 }
-  - { id: F-LAY-hf-variants,     area: LAY, title: "differentFirst / differentOddEven",                 milestone: M1,  fs: FS-03 }
+  - { id: F-LAY-hf,              area: LAY, title: "headers/footers with field codes",                  milestone: M1,  fs: FS-03, fixtures: [LAY/hf-align-margins, LAY/hf-field-codes, LAY/hf-variants] }
+  - { id: F-LAY-hf-path,         area: LAY, title: "&Z path field",                                     milestone: M4,  fs: FS-03, fixtures: [LAY/hf-field-codes] }
+  - { id: F-LAY-hf-picture,      area: LAY, title: "&G header/footer pictures",                         milestone: M4,  fs: FS-03, fixtures: [LAY/hf-field-codes] }
+  - { id: F-LAY-hf-variants,     area: LAY, title: "differentFirst / differentOddEven",                 milestone: M1,  fs: FS-03, fixtures: [LAY/hf-variants] }
   - { id: F-LAY-indent,          area: LAY, title: "indent",                                            milestone: M1,  fs: FS-03 }
   - { id: F-LAY-margins,         area: LAY, title: "page + header/footer margins",                      milestone: M1,  fs: FS-03 }
   - { id: F-LAY-mdw,             area: LAY, title: "MDW measurement & px/pt conversion",                milestone: M1,  fs: FS-03, fixtures: [LAY/col-width-mdw] }

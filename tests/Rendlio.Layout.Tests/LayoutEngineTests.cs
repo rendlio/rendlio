@@ -14,10 +14,15 @@ public sealed class LayoutEngineTests
 {
     private const string Fs03 = "docs/FS/FS-03-layout-print.md";
 
+    /// <summary>One FS-06 stage for the class: the models below have no header, so it shapes nothing and reports nothing.</summary>
+    private static readonly TextStage Text = TextStage.Create();
+
     private static readonly LayoutInputs Inputs = new(
         Styles([Xf()]),
         MdwCalibrationTests.Font(requested: "Calibri", used: "Carlito"),
         11.0,
+        Text.Fonts,
+        Text.Shaper,
         ResourceLimits.Defaults,
         CfReferenceDate.DeterministicReferenceDate,
         "0.0.0",
@@ -185,6 +190,8 @@ public sealed class LayoutEngineTests
         Should.Throw<ArgumentNullException>(() => new LayoutEngine(null!));
         Should.Throw<ArgumentNullException>(() => new LayoutEngine(Inputs with { Styles = null! }));
         Should.Throw<ArgumentNullException>(() => new LayoutEngine(Inputs with { NormalFace = null! }));
+        Should.Throw<ArgumentNullException>(() => new LayoutEngine(Inputs with { Fonts = null! }));
+        Should.Throw<ArgumentNullException>(() => new LayoutEngine(Inputs with { Shaper = null! }));
         Should.Throw<ArgumentNullException>(() => new LayoutEngine(Inputs with { Limits = null! }));
         Should.Throw<ArgumentNullException>(() => new LayoutEngine(Inputs with { EngineVersion = null! }));
         Should.Throw<ArgumentNullException>(() => new LayoutEngine(Inputs with { SourceSha256 = null! }));

@@ -281,16 +281,20 @@ public sealed class SheetPaginatorCompositionTests
             DefinedNames: [PrintAreas("Grid", 0, ("A1", "H60"), ("A1", "B2"))],
             DocProps: null,
             WorkbookDetections.None);
+        var report = new ReportBuilder(LayoutEngineRun.Messages);
+        using var text = TextStage.Create(report);
         var inputs = new LayoutInputs(
             Styles([Xf()]),
             Face,
             11.0,
+            text.Fonts,
+            text.Shaper,
             ResourceLimits.Defaults,
             CfReferenceDate.DeterministicReferenceDate,
             "0.0.0",
             new string('0', 64));
 
-        LayoutResult result = new LayoutEngine(inputs).Layout(model, LayoutEngineRun.Options, new ReportBuilder(LayoutEngineRun.Messages));
+        LayoutResult result = new LayoutEngine(inputs).Layout(model, LayoutEngineRun.Options, report);
 
         result.PageMaps.ShouldBe([new SheetPageMap(0, "Grid", Printed: true, PageCount: 5), new SheetPageMap(1, "Cell", Printed: true, PageCount: 1)]);
         result.Ir.Pages.Count.ShouldBe(6);

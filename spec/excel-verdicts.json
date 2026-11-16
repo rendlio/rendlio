@@ -343,6 +343,27 @@
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/LAY/gridlines-print/README.md §Excel verdict — six ordinary A4 worksheets differing only in printOptions and styling; printOptions, cols, CT_Border and CT_PatternFill children are all in schema sequence.",
+      "path": "spec/fixtures/LAY/hf-align-margins/input.xlsx",
+      "sha256": "d536e1918c1de9a094ae73e5b8c7f9525c3dded5939f8e510e4ccef3d4feb2e5",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/hf-align-margins/README.md §\"Excel verdict\" — the FS-03 §11.4 / OPEN-6 workbook: two A4 portrait sheets, one column, five rows, a $-anchored _xlnm.Print_Area each, pageMargins left=0.3 right=1.5, and a headerFooter stating alignWithMargins=1 on the first sheet and =0 on the second with the same &L/&C/&R odd header and footer. Nothing in it is meant to be refused; headerFooter sits in CT_Worksheet's sequence after pageSetup and both attributes are ordinary booleans. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/LAY/hf-field-codes/input.xlsx",
+      "sha256": "ab385bee08ed3e8f411a33d906510d719ed8daaf25951dd72815fd45ad34848a",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/hf-field-codes/README.md §\"Excel verdict\" — the FS-03 §11.1–§11.2 workbook: two A4 portrait sheets, one column, a $-anchored _xlnm.Print_Area each (100 rows and 5 rows), and a headerFooter whose oddHeader and oddFooter carry every M1 field code, &&, a font change, sizes, the seven toggles, an &K colour, an unparseable &K theme form, a lenient &Q, &Z, &G and one &#10; line break. The strings are exactly what Excel's own header dialog writes, and the unparseable &K01+000 is text to Excel as it is to the engine. Nothing in it is meant to be refused. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/LAY/hf-variants/input.xlsx",
+      "sha256": "7de4111aeb89423b0b1e229b302030b2c09247c97254616fdd82b22411996e22",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/hf-variants/README.md §\"Excel verdict\" — the FS-03 §11.3 workbook: three A4 portrait sheets, one column, $-anchored _xlnm.Print_Areas of 100, 60 and 60 rows; headerFooter differentFirst=1 differentOddEven=1 with five of the six section strings on the first sheet, differentOddEven=1 with pageSetup firstPageNumber=10 useFirstPageNumber=1 on the second, a plain oddHeader on the third. Nothing in it is meant to be refused; every element sits in CT_Worksheet's sequence. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
       "excelBuild": "16.0.20326"
     },
     {

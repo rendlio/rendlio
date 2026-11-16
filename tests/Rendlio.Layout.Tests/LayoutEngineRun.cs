@@ -14,7 +14,8 @@ namespace Rendlio.Layout.Tests;
 /// <param name="Result">The engine's output — the IR and the page maps.</param>
 /// <param name="Report">
 /// The layout stage's report, sealed in <see cref="ReportMode.Diagnose"/> over a builder that saw
-/// nothing but the layout (the parse has its own — <see cref="LayoutFixtureRun"/>'s remarks say why).
+/// nothing but the layout — and the FS-06 stage it shaped through, which writes to the same builder
+/// (the parse has its own — <see cref="LayoutFixtureRun"/>'s remarks say why).
 /// </param>
 /// <param name="Container">The committed bytes, whose digest is <c>meta.sourceSha256</c>.</param>
 internal sealed record LayoutEngineRunResult(
@@ -50,6 +51,50 @@ internal sealed record LayoutEngineRunResult(
     /// <summary>Whether any entry names a feature id, at any status.</summary>
     internal bool Mentions(string id) =>
         Features.Any(entry => string.Equals(entry.Id, id, StringComparison.Ordinal));
+
+    /// <summary>
+    /// The layout-stage warnings alone — FS-03's W3xxx — with the FS-06 stage's W5xxx left out, for a
+    /// fixture whose subject is what §11 decided rather than what shaping its text cost.
+    /// </summary>
+    internal IReadOnlyList<ReportWarning> LayoutWarnings =>
+        [.. Warnings.Where(static warning => warning.Code.StartsWith("W3", StringComparison.Ordinal))];
+}
+
+/// <summary>
+/// FS-06's two per-conversion objects, built over one <see cref="ReportBuilder"/> the way a host
+/// builds them: the resolver first, the shaper over it.
+/// </summary>
+/// <remarks>
+/// Disposable because <see cref="TextShaper"/> is — it holds one open HarfBuzz face per resolved
+/// font — so a run that shaped a header releases its unmanaged memory when it is done. The resolver
+/// takes <see cref="FontResolverOptions"/>' defaults: no fonts directory, no system fonts, FS-06 §3's
+/// table, no sandbox — which is bundled fonts only, and deterministic on every machine.
+/// </remarks>
+internal sealed class TextStage : IDisposable
+{
+    private TextStage(ReportBuilder report)
+    {
+        Report = report;
+        Fonts = new FontResolver(new FontResolverOptions(), report);
+        Shaper = new TextShaper(Fonts, report);
+    }
+
+    /// <summary>The FS-06 §1 resolver.</summary>
+    internal FontResolver Fonts { get; }
+
+    /// <summary>The FS-06 §6 shaper over it.</summary>
+    internal TextShaper Shaper { get; }
+
+    /// <summary>The builder both write to.</summary>
+    internal ReportBuilder Report { get; }
+
+    /// <summary>Builds the stage over a builder, or over a fresh one carrying every table a layout run can reach.</summary>
+    /// <param name="report">The builder, or <see langword="null"/> for a fresh one over <see cref="LayoutEngineRun.Messages"/>.</param>
+    /// <returns>The stage.</returns>
+    internal static TextStage Create(ReportBuilder? report = null) =>
+        new(report ?? new ReportBuilder(LayoutEngineRun.Messages));
+
+    public void Dispose() => Shaper.Dispose();
 }
 
 /// <summary>
@@ -62,12 +107,14 @@ internal sealed record LayoutEngineRunResult(
 /// bytes cannot drift from the first — and this composes only what the
 /// engine adds on top of a parsed workbook: the resolved Normal face (Carlito, the face FS-06 §3
 /// substitutes for the Calibri every fixture declares; <see cref="MdwCalibrationTests.Font"/>), the
-/// FS-12 §5 defaults, the deterministic reference date, and a report builder of the engine's own.
+/// FS-06 resolver and shaper §11's headers and footers go through, the FS-12 §5 defaults, the
+/// deterministic reference date, and a report builder of the engine's own.
 /// </para>
 /// <para>
-/// <b>Deterministic options, always.</b> The goldens are canonical IR, and FS-08 §3's <c>meta</c>
-/// carries <c>deterministic</c>; the engine version is pinned at <c>0.0.0</c> the way every committed
-/// IR golden pins it (FS-08 OPEN-4), and the source digest is the fixture's own bytes.
+/// <b>Deterministic options, always</b> — unless a test passes its own. The goldens are canonical IR,
+/// and FS-08 §3's <c>meta</c> carries <c>deterministic</c>; the engine version is pinned at
+/// <c>0.0.0</c> the way every committed IR golden pins it (FS-08 OPEN-4), and the source digest is
+/// the fixture's own bytes.
 /// </para>
 /// </remarks>
 internal static class LayoutEngineRun
@@ -88,32 +135,51 @@ internal static class LayoutEngineRun
     /// <summary>The resolved Normal face every fixture is measured with.</summary>
     internal static ResolvedFont NormalFace => MdwCalibrationTests.Font(requested: "Calibri", used: "Carlito");
 
-    /// <summary>The tables a layout run can write to: FS-03's own and FS-04's, which §4.2(d)'s evaluation may reach.</summary>
-    internal static WarningMessageTable Messages { get; } = LayoutWarnings.Messages.Combine(CfWarnings.Messages);
+    /// <summary>
+    /// The tables a layout run can write to: FS-03's own, FS-04's, which §4.2(d)'s evaluation may
+    /// reach, and FS-06's, which §11's shaping may reach.
+    /// </summary>
+    internal static WarningMessageTable Messages { get; } =
+        LayoutWarnings.Messages.Combine(CfWarnings.Messages).Combine(TextWarnings.Messages);
 
-    /// <summary>The inputs for one parsed fixture.</summary>
+    /// <summary>The inputs for one parsed fixture, over an FS-06 stage that reports into <paramref name="text"/>'s builder.</summary>
     /// <param name="parse">The parse.</param>
     /// <param name="container">The committed bytes.</param>
+    /// <param name="text">The FS-06 stage.</param>
     /// <returns>The inputs.</returns>
-    internal static LayoutInputs Inputs(LayoutFixtureRunResult parse, byte[] container) => new(
+    internal static LayoutInputs Inputs(LayoutFixtureRunResult parse, byte[] container, TextStage text) => new(
         parse.Styles,
         NormalFace,
         NormalSizePt,
+        text.Fonts,
+        text.Shaper,
         ResourceLimits.Defaults,
         CfReferenceDate.DeterministicReferenceDate,
         EngineVersion,
         Convert.ToHexString(SHA256.HashData(container)).ToLowerInvariant());
 
-    /// <summary>Parses a fixture and lays it out.</summary>
+    /// <summary>Parses a fixture and lays it out under <see cref="Options"/>.</summary>
     /// <param name="fixture">The <c>AREA/name</c> id.</param>
     /// <returns>The outcome.</returns>
-    internal static LayoutEngineRunResult Layout(string fixture)
+    internal static LayoutEngineRunResult Layout(string fixture) => Layout(fixture, Options);
+
+    /// <summary>Parses a fixture and lays it out under the given options.</summary>
+    /// <param name="fixture">The <c>AREA/name</c> id.</param>
+    /// <param name="options">The options — a non-deterministic run, another culture, another file name.</param>
+    /// <returns>The outcome.</returns>
+    internal static LayoutEngineRunResult Layout(string fixture, RenderOptions options)
     {
         LayoutFixtureRunResult parse = LayoutFixtureRun.Read(fixture);
         byte[] container = File.ReadAllBytes(LayoutFixtureRun.InputPath(fixture));
 
+        // One builder for the layout and for the FS-06 stage it shapes through — the arrangement a
+        // host has — so a header's font substitution and the page it was drawn on are one report.
         var builder = new ReportBuilder(Messages);
-        LayoutResult result = new LayoutEngine(Inputs(parse, container)).Layout(parse.Workbook, Options, builder);
+        LayoutResult result;
+        using (var text = TextStage.Create(builder))
+        {
+            result = new LayoutEngine(Inputs(parse, container, text)).Layout(parse.Workbook, options, builder);
+        }
 
         return new LayoutEngineRunResult(parse, result, builder.Build(Envelope(container, result)), container);
     }

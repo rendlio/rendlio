@@ -119,9 +119,10 @@ public sealed class PageExplosionFixtureTests
         byte[] container = PageExplosionFixture.Workbook();
         LayoutFixtureRunResult parse = LayoutFixtureRun.Parse(container);
         var builder = new ReportBuilder(LayoutEngineRun.Messages);
+        using var text = TextStage.Create(builder);
 
         ResourceLimitException refusal = Should.Throw<ResourceLimitException>(() =>
-            new LayoutEngine(LayoutEngineRun.Inputs(parse, container))
+            new LayoutEngine(LayoutEngineRun.Inputs(parse, container, text))
                 .Layout(parse.Workbook, LayoutEngineRun.Options, builder));
 
         refusal.Kind.ShouldBe(LimitKind.Pages);
@@ -255,9 +256,11 @@ public sealed class PageExplosionFixtureTests
         byte[] container = PageExplosionFixture.Workbook();
         LayoutFixtureRunResult parse = LayoutFixtureRun.Parse(container);
 
+        var builder = new ReportBuilder(LayoutEngineRun.Messages);
+        using var text = TextStage.Create(builder);
         return Should.Throw<ResourceLimitException>(() =>
-            new LayoutEngine(LayoutEngineRun.Inputs(parse, container) with { Limits = limits })
-                .Layout(parse.Workbook, LayoutEngineRun.Options, new ReportBuilder(LayoutEngineRun.Messages)));
+            new LayoutEngine(LayoutEngineRun.Inputs(parse, container, text) with { Limits = limits })
+                .Layout(parse.Workbook, LayoutEngineRun.Options, builder));
     }
 
     private static JsonObject GenJson()
