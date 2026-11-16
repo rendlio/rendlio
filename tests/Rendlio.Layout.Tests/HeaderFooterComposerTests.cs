@@ -36,6 +36,11 @@ public sealed class HeaderFooterComposerTests
         page.Ops.Count.ShouldBe(PageAssembly.FrameOpCount + 1);
         page.Ops[PageAssembly.FrameOpCount - 1].ShouldBeOfType<IrRestoreOp>();
         page.Ops[PageAssembly.FrameOpCount].ShouldBeOfType<IrTextOp>().Unicode.ShouldBe("Hello");
+
+        // The offset every §11 test skips by, named literally on a page that has a layer 8 — so the
+        // constant cannot drift into agreement with a wrong frame and take the whole suite with it.
+        PageAssembly.FrameOpCount.ShouldBe(4);
+        page.Ops.Select(static op => op.Op).ShouldBe(["fillRect", "save", "clipRect", "restore", "text"]);
     }
 
     [Fact]
