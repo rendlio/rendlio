@@ -286,7 +286,13 @@ public sealed class PdfSharpEmitter : IPdfEmitter
         page.Height = XUnitFrom(heightPt, nameof(heightPt));
 
         _openPage = page;
-        _openContent = new PdfContentWriter(heightPt);
+
+        // Fs07ObjectSlot.ExtGStates' document half — one ExtGState object per collected state in
+        // §8.3's slot, and each page's /Resources naming them — is not built here yet, so the writer
+        // is handed the empty table (F-PDF-alpha, FS-07 §5). Until that half lands, a translucent op
+        // through this emitter is refused by PdfExtGStateTable.NameFor rather than painted opaque or
+        // written against an object the document does not carry.
+        _openContent = new PdfContentWriter(heightPt, PdfExtGStateTable.Empty);
     }
 
     /// <inheritdoc/>
