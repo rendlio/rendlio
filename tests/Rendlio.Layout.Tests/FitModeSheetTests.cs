@@ -1,3 +1,4 @@
+using Rendlio.Ir;
 using Rendlio.Model;
 using Rendlio.Ooxml;
 using Rendlio.Report;
@@ -207,6 +208,58 @@ public sealed class FitModeSheetTests
         refusal.Message.ShouldBe("W8113: Pagination reached 2 pages; limit is 1 (RENDLIO_MAX_PAGES)");
     }
 
+    [Fact]
+    public void The_scale_the_search_chose_is_the_one_the_pages_content_ops_are_drawn_at()
+    {
+        // §5.3's closing paragraph applies the scale "at emission", and §9's border layer is the
+        // first content layer in the tree that reads it — off PagePlacement.ScaleFactor, which is
+        // s/100 of the setup this branch narrows before Emit. Nothing else pins that composition:
+        // §9's own scale arm (BorderLayerTests.Every_coordinate_is_multiplied_by_the_pages_scale)
+        // hands the layer a factor of its own making, and every arm above stops at the placement.
+        // A Fit that narrowed the setup after Emit — or an Emit passed the pre-search setup — would
+        // draw every border of a 78 % page at 100 % and leave the whole suite green.
+        //
+        // The sheet is the page-cap arm's, one band tall: six 108.75 pt columns against the
+        // 511.2 pt body settle at 78, because 652.5 × 0.78 = 508.95 fits and 652.5 × 0.79 = 515.48
+        // does not. A1 carries a box, so both axes are measured — a factor that reaches one of them
+        // only is a shape no single-page test of §9's can see.
+        BorderEdge thin = new(BorderStyle.Thin, Rgba.FromRgb(0xAA0000u));
+        StyleTable bordered = Styles(
+            [Xf(), Xf(borderId: 1)],
+            borders:
+            [
+                BorderRecord.None,
+                BorderRecord.None with { Left = thin, Right = thin, Top = thin, Bottom = thin },
+            ]);
+
+        WorkbookModel model = Workbook(Sheet15([PlainRow(1, TestSheets.Text("A1", "x", style: 1)), PlainRow(20, TestSheets.Text("F20", "x"))]) with
+        {
+            Columns = [Wide(1, 6)],
+            Print = PageSetupRun.Print(FitTargets(1, 0), fitToPage: true),
+        });
+
+        Run.Of(model.Sheets[0]).Pages.Setup!.ScalePercent.ShouldBe(78);
+
+        LayoutResult result = Engine(4, bordered).Layout(model, LayoutEngineRun.Options, new ReportBuilder(LayoutEngineRun.Messages));
+        IrPage page = result.Ir.Pages.ShouldHaveSingleItem();
+
+        // A1's four edges and nothing else: the cell is the only one declaring a border, and §7's
+        // gridlines are not a layer this engine emits yet.
+        List<IrLineOp> lines = [.. page.Ops.OfType<IrLineOp>()];
+        double[] verticals = [.. lines.Where(static op => op.X1 == op.X2).Select(static op => op.X1).Order()];
+        double[] horizontals = [.. lines.Where(static op => op.Y1 == op.Y2).Select(static op => op.Y1).Order()];
+        lines.Count.ShouldBe(4);
+        verticals.Length.ShouldBe(2);
+        horizontals.Length.ShouldBe(2);
+
+        // The box is the cell at 78 % on both axes — 84.825 × 11.7 pt, not sheet space's
+        // 108.75 × 15. Coordinates only: §5.3 scales "every coordinate, font size and glyph
+        // advance", and §9 states its widths absolutely (1 px = 0.75 pt), so IrLineOp.WidthPt is
+        // deliberately not asserted here.
+        (verticals[1] - verticals[0]).ShouldBe(108.75 * 0.78, LayoutConstants.Eps);
+        (horizontals[1] - horizontals[0]).ShouldBe(15.0 * 0.78, LayoutConstants.Eps);
+    }
+
     /// <summary>One sheet through <see cref="SheetPaginator"/>, with the report it wrote.</summary>
     /// <param name="Pages">The sheet's pages.</param>
     /// <param name="Report">The sealed report, in diagnose mode.</param>
@@ -272,9 +325,9 @@ public sealed class FitModeSheetTests
     private static WorkbookModel Workbook(Sheet sheet) =>
         new(DateSystem.Date1900, [sheet], [], DocProps: null, WorkbookDetections.None);
 
-    /// <summary>The engine under one FS-12 §5 page cap.</summary>
-    private static LayoutEngine Engine(int maxPages) => new(new LayoutInputs(
-        Styles([Xf()]),
+    /// <summary>The engine under one FS-12 §5 page cap, over the style table a test names.</summary>
+    private static LayoutEngine Engine(int maxPages, StyleTable? styles = null) => new(new LayoutInputs(
+        styles ?? Styles([Xf()]),
         Face,
         11.0,
         ResourceLimits.Defaults with { MaxPages = maxPages },
