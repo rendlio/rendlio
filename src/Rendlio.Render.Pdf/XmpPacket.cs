@@ -63,7 +63,7 @@ namespace Rendlio.Render.Pdf;
 /// a stem carrying a character XML text content cannot hold reaches
 /// <see cref="FirstCharacterXmlTextCannotHold"/> from an ordinary input — and refusing at this seam
 /// relocates the obligation upstream rather than discharging it, because FS-07 §1 reaches no
-/// <c>ReportBuilder</c>. FS-07 <b>OPEN-16</b> owns the upstream choice; §9's paragraph on the two
+/// <c>ReportBuilder</c>. FS-07 <b>OPEN-17</b> owns the upstream choice; §9's paragraph on the two
 /// refusals' unequal reachability is where the difference is stated, and this note is here so the
 /// Producer sentence above is not read as covering both.
 /// </para>
@@ -241,7 +241,7 @@ internal static class XmpPacket
     /// entities and no numeric character reference. Whether an XMP consumer and veraPDF accept a
     /// character reference inside <c>dc:title</c> is unmeasured until <c>F-PDF-a2b</c> lands, which
     /// is why the choice is recorded rather than taken here: FS-07 §7 states it as a choice and
-    /// OPEN-16 carries it as a third candidate answer.
+    /// OPEN-17 carries it as a third candidate answer.
     /// </para>
     /// </remarks>
     internal static int FirstCharacterXmlTextCannotHold(string value)

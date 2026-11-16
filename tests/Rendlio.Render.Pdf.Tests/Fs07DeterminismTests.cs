@@ -52,7 +52,7 @@ public class Fs07DeterminismTests
     /// <c>&amp;#x7;</c> is refused by the parser as surely as a raw one is. A carriage return is
     /// admitted by §2.2 and refused here by <em>choice</em>: §2.11 normalises a literal one away on
     /// the read, and <see cref="XmpPacket.EscapeText"/> emits no <c>&amp;#xD;</c> to write instead.
-    /// FS-07 OPEN-16 is where that choice is open, and
+    /// FS-07 OPEN-17 is where that choice is open, and
     /// <see cref="XmpPacketTests.A_carriage_return_is_refused_by_choice_and_a_bell_by_impossibility"/>
     /// is the measurement both halves rest on.
     /// </para>
@@ -436,7 +436,7 @@ public class Fs07DeterminismTests
         // well-formed packet to emit at all. #xD is the other reason and not that one: §2.2 admits
         // it, §2.11 normalises only a *literal* one away, and `&#xD;` decodes back — so the packet
         // exists and this front does not write it, because the escape emits no numeric character
-        // reference (FS-07 §7 and OPEN-16 state that as a choice; the row above says which is
+        // reference (FS-07 §7 and OPEN-17 state that as a choice; the row above says which is
         // which). Either way the document is refused at BeginDoc rather than emitted with a packet
         // no consumer can parse or with a title silently changed — this seam reaches no
         // ReportBuilder to record the second.
@@ -512,7 +512,7 @@ public class Fs07DeterminismTests
         //
         // The Title refusal above is NOT in that position and the rows must not be read as a pair:
         // §9's rule 2 takes a POSIX filename stem, so it is reachable from an ordinary input, and
-        // FS-07 OPEN-16 owns what should happen upstream when it fires.
+        // FS-07 OPEN-17 owns what should happen upstream when it fires.
         DocumentIr document = PdfEmission.Input(Fixture);
         PdfDocMeta meta = PdfEmission.DeterministicMeta(document) with
         {
