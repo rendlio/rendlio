@@ -29,6 +29,27 @@
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
     <PackageReference Include="Shouldly" />
+    <!-- HarfBuzzSharp's own nuspec brings the Win32 and macOS native satellites and never a Linux
+         one, so `libHarfBuzzSharp` is absent on the runner and the first shaping call throws
+         DllNotFoundException out of HarfBuzzSharp's own statics. FS-03 §11 is the first layout code
+         that shapes text — LayoutInputs now carries a TextShaper and every header/footer run goes
+         through FS-06 §6 — so this assembly acquired a native dependency it never had, and no csproj
+         change accompanied the one that did it. Measured, not assumed: without this line
+         `linux-gate.ps1 engine` fails exactly the 40 §11 rows that shape and passes the other 2569,
+         all 40 carrying that one message; with it the same leg is 2609/2609. Here rather than in
+         src/Rendlio.Layout because a Linux-only native package on the library would land in every
+         consumer's graph including Windows ones; the CLI's per-RID publish (FS-00 §5) is where the
+         shipping side of this belongs, and it is a separate change. Already pinned in
+         Directory.Packages.props and already recorded in spec/dependency-policy.json, so this is not
+         a dependency decision.
+         The HarfBuzz half alone, unlike tests/Rendlio.Text.Tests which carries the SkiaSharp one as
+         well: no file in this assembly names SkiaSharp, and §11 reaches neither of the two places
+         src/Rendlio.Text does — SkiaSystemFontSource, which nothing reads while UseSystemFonts is
+         off (it is off here), and EvaluationWatermark. Measured rather than reasoned:
+         `linux-gate.ps1 tests/Rendlio.Layout.Tests` is PASS 2609/2609 with this line and no
+         SkiaSharp.NativeAssets one. tests/Rendlio.Render.Png.Tests carries the other half by itself
+         for the mirror-image reason, so a project taking one and not the other is the shape here. -->
+    <PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" />
   </ItemGroup>
 
   <ItemGroup>
