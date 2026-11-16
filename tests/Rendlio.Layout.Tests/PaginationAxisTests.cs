@@ -325,6 +325,42 @@ public sealed class PaginationAxisTests
     }
 
     [Fact]
+    public void An_area_that_starts_before_its_title_band_is_not_monotone_either_which_is_OPEN_26()
+    {
+        // The second shape OPEN-26 records, and the one that decides FitScale.IsMonotone's extra
+        // clause: the band fits either budget with room to spare — 60 pt against 100 — so the
+        // counterexample above does not cover it, and a regime test that asked only "do the titles
+        // fit?" would binary-search an axis that does not admit one.
+        //
+        // Columns 2–3 are the titles (30 + 30 = 60); the area starts at column 1, BEFORE them.
+        // Budget 100: strip 1 is 50 + 30 and cannot take column 3 (110); strip 2 opens at column 3,
+        // which is INSIDE the band, so it pays nothing and holds 30 + 35 + 35 = 100 exactly. Two
+        // strips. Budget 110: strip 1 now swallows the whole band (50 + 30 + 30 = 110), so strip 2
+        // opens at column 4 — AFTER the band — with 110 − 60 = 50, which holds one 35 pt column and
+        // not two. Three strips from the larger budget.
+        var axis = PaginationAxis.Of([50.0, 30.0, 30.0, 35.0, 35.0], first: 1, titles: new PageBand(2, 3));
+
+        axis.Split(100.0, 100, NoBreaks, oversize: null)
+            .ShouldBe([new PageBand(1, 2), new PageBand(3, 5)]);
+        axis.Split(110.0, 100, NoBreaks, oversize: null)
+            .ShouldBe([new PageBand(1, 3), new PageBand(4, 4), new PageBand(5, 5)]);
+
+        axis.Count(100.0, 100).ShouldBe(2);
+        axis.Count(110.0, 100).ShouldBe(3);
+
+        // The premise the other counterexample turns on does NOT hold here: the titles fit both
+        // budgets several times over. What breaks monotonicity is where the band sits.
+        axis.TitleExtent.ShouldBe(60.0);
+        axis.TitleExtent.ShouldBeLessThan(100.0);
+        axis.FirstTitleIndex.ShouldBe(2);
+        axis.First.ShouldBe(1);
+
+        // So the fit search must not binary-search it, and does not.
+        FitScale.IsMonotone([axis], 100.0).ShouldBeFalse();
+        FitScale.IsMonotone([axis], 110.0).ShouldBeFalse();
+    }
+
+    [Fact]
     public void Ten_thousand_breaks_cost_one_lookup_per_column_and_nothing_per_break()
     {
         // G1 criterion 3: the walk is one pass over the axis; the break set is consulted once per

@@ -7,7 +7,7 @@ using static Rendlio.Layout.Tests.TestSheets;
 namespace Rendlio.Layout.Tests;
 
 /// <summary>
-/// The generator behind the six FS-03 §6 fixtures under <c>spec/fixtures/LAY/</c>, and the model each
+/// The generator behind the seven FS-03 §5.3 and §6 fixtures under <c>spec/fixtures/LAY/</c>, and the model each
 /// of them declares.
 /// </summary>
 /// <remarks>
@@ -62,9 +62,15 @@ internal static class PaginationFixtures
     /// <summary>FS-03 §6.5 — the same block on four sheets: horizontally centered, vertically, both, neither.</summary>
     internal const string Centering = "LAY/centering";
 
+    /// <summary>
+    /// FS-03 §5.3 steps 2–7 — the fit search on two sheets: one whose target the search reaches at an
+    /// exact integer with its manual breaks dropped (W3005), one whose target 10 % cannot reach (W3014).
+    /// </summary>
+    internal const string FitToWidth = "LAY/fit-to-width";
+
     /// <summary>Every fixture this generator produces, in ordinal id order.</summary>
     internal static IReadOnlyList<string> All =>
-        [Centering, ManualBreaks, OversizeColumn, PageOrder, PaginationBasic, TitlesRepeat];
+        [Centering, FitToWidth, ManualBreaks, OversizeColumn, PageOrder, PaginationBasic, TitlesRepeat];
 
     /// <summary>A 20-character column as §2.2's reverse formula stores it: 145 px, 108.75 pt at MDW 7.</summary>
     internal const double TwentyChars = 20.7109375;
@@ -106,8 +112,17 @@ internal static class PaginationFixtures
         OversizeColumn => ["Wide"],
         PageOrder => ["DownThenOver", "OverThenDown"],
         Centering => ["HCentered", "VCentered", "Both", "Neither"],
+        FitToWidth => ["Reached", "Unreachable"],
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, "Unknown LAY fixture."),
     };
+
+    /// <summary>The scale FS-03 §5.3 step 5 settles on for <see cref="FitToWidth"/>'s first sheet.</summary>
+    /// <remarks>
+    /// Six 108.75 pt columns are 652.5 pt. At <b>75</b> the budget is 494.4755905511811 / 0.75 =
+    /// 659.3 pt and they are one strip; at 76 it is 650.63 pt and column F opens a second. So 75 is
+    /// the largest integer in [10, 100] with <c>CountColStrips(s) ≤ 1</c>, and there is no other.
+    /// </remarks>
+    internal const int ReachedScalePercent = 75;
 
     /// <summary>The sheets a fixture declares, in workbook order, as FS-01 would build them.</summary>
     /// <param name="fixture">One of <see cref="All"/>.</param>
@@ -244,6 +259,54 @@ internal static class PaginationFixtures
             CenteringSheet("Neither", 3, horizontal: false, vertical: false),
         ],
 
+        FitToWidth =>
+        [
+            // Six 108.75 pt columns (652.5 pt) and a hundred default rows (1500 pt), fitToWidth=1 and
+            // fitToHeight=0. Step 5 searches the width alone: 75 is the largest integer whose budget
+            // (659.3 pt) holds all six, and 76's (650.63) does not — one strip. Step 6 leaves the
+            // height unconstrained, so the 978.52 pt budget at 75 cuts rows 1–65 (975 pt; 66 rows
+            // would be 990) and 66–100: two bands, two pages. Both manual breaks are in the file and
+            // both are dropped (step 3, W3005) — honoured they would give two strips and three bands.
+            Worksheet(
+                "Reached",
+                index: 0,
+                columns: [Span(1, 6, TwentyChars)],
+                rows:
+                [
+                    PlainRow(1, TestSheets.Text("A1", "fitToWidth=1: A-F on one strip at s=75"), TestSheets.Text("D1", "colBreaks brk id=3 man=1 is ignored")),
+                    PlainRow(50, TestSheets.Text("A50", "rowBreaks brk id=50 man=1 is ignored: no band boundary here")),
+                    PlainRow(66, TestSheets.Text("A66", "first row of band 2")),
+                    PlainRow(100, TestSheets.Text("F100", "last cell")),
+                ],
+                A4Portrait() with
+                {
+                    FitToPage = true,
+                    PageSetup = A4PageSetup with { FitToWidth = 1, FitToHeight = 0 },
+                    RowBreaks = [new PageBreak(Id: 50, Min: 0, Max: 16383, Manual: true)],
+                    ColumnBreaks = [new PageBreak(Id: 3, Min: 0, Max: 1048575, Manual: true)],
+                }),
+
+            // 46 columns (5002.5 pt) by 490 rows (7350 pt), fitToWidth=1 and fitToHeight=1. At the
+            // 10 % floor the budgets are their largest — 4944.76 × 7338.9 pt — and both are still
+            // short by one entry: columns A-AS then AT, rows 1-489 then 490. So step 7 emits W3014
+            // and proceeds at 10 on 2 × 2 = four pages.
+            Worksheet(
+                "Unreachable",
+                index: 1,
+                columns: [Span(1, 46, TwentyChars)],
+                rows:
+                [
+                    PlainRow(1, TestSheets.Text("A1", "fitToWidth=1 fitToHeight=1 over 5002.5 x 7350 pt"), TestSheets.Text("AT1", "column 46 opens strip 2 even at 10%")),
+                    PlainRow(489, TestSheets.Text("A489", "last row of band 1 at 10%")),
+                    PlainRow(490, TestSheets.Text("AT490", "row 490 opens band 2: W3014, emitting 2x2 pages")),
+                ],
+                A4Portrait() with
+                {
+                    FitToPage = true,
+                    PageSetup = A4PageSetup with { FitToWidth = 1, FitToHeight = 1 },
+                }),
+        ],
+
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, "Unknown LAY fixture."),
     };
 
@@ -274,6 +337,11 @@ internal static class PaginationFixtures
             PrintArea("VCentered", 1, Range("A1", "C10")),
             PrintArea("Both", 2, Range("A1", "C10")),
             PrintArea("Neither", 3, Range("A1", "C10")),
+        ],
+        FitToWidth =>
+        [
+            PrintArea("Reached", 0, Range("A1", "F100")),
+            PrintArea("Unreachable", 1, Range("A1", "AT490")),
         ],
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, "Unknown LAY fixture."),
     };
@@ -562,15 +630,24 @@ internal static class PaginationFixtures
     }
 
     /// <summary>
-    /// One worksheet part in <c>CT_Worksheet</c>'s sequence: <c>dimension</c>, <c>sheetViews</c>,
-    /// <c>sheetFormatPr</c>, <c>cols</c>, <c>sheetData</c>, <c>printOptions</c>, <c>pageMargins</c>,
-    /// <c>pageSetup</c>, <c>rowBreaks</c>, <c>colBreaks</c> — the order desktop Excel checks.
+    /// One worksheet part in <c>CT_Worksheet</c>'s sequence: <c>sheetPr</c>, <c>dimension</c>,
+    /// <c>sheetViews</c>, <c>sheetFormatPr</c>, <c>cols</c>, <c>sheetData</c>, <c>printOptions</c>,
+    /// <c>pageMargins</c>, <c>pageSetup</c>, <c>rowBreaks</c>, <c>colBreaks</c> — the order desktop
+    /// Excel checks.
     /// </summary>
     private static string WorksheetPart(Sheet sheet)
     {
         var xml = new StringBuilder();
         xml.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
         xml.Append(CultureInfo.InvariantCulture, $"""<worksheet xmlns="{Main}">""");
+
+        // FS-03 §5.3's fit flag is a grandchild of the sheet's own properties, not of pageSetup, and
+        // sheetPr is CT_Worksheet's first child — a file that writes it later is one Excel repairs.
+        if (sheet.Print!.FitToPage == true)
+        {
+            xml.Append("""<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>""");
+        }
+
         xml.Append(CultureInfo.InvariantCulture, $"""<dimension ref="{AddressedExtent(sheet)}"/>""");
         xml.Append("""<sheetViews><sheetView workbookViewId="0"/></sheetViews>""");
         xml.Append(
@@ -650,6 +727,16 @@ internal static class PaginationFixtures
 
         PageSetup setup = print.PageSetup!;
         xml.Append(CultureInfo.InvariantCulture, $"""<pageSetup paperSize="{setup.PaperSize!.Value}" """);
+        if (setup.FitToWidth is int fitToWidth)
+        {
+            xml.Append(CultureInfo.InvariantCulture, $"""fitToWidth="{fitToWidth}" """);
+        }
+
+        if (setup.FitToHeight is int fitToHeight)
+        {
+            xml.Append(CultureInfo.InvariantCulture, $"""fitToHeight="{fitToHeight}" """);
+        }
+
         if (setup.PageOrder is { } order)
         {
             xml.Append(CultureInfo.InvariantCulture, $"""pageOrder="{order}" """);

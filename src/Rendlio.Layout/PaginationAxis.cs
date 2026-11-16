@@ -57,10 +57,11 @@ internal sealed class PaginationAxis
     private readonly double[] _extents;
     private readonly int _first;
 
-    private PaginationAxis(double[] extents, int first, int lastTitleIndex, double titleExtent)
+    private PaginationAxis(double[] extents, int first, int firstTitleIndex, int lastTitleIndex, double titleExtent)
     {
         _extents = extents;
         _first = first;
+        FirstTitleIndex = firstTitleIndex;
         LastTitleIndex = lastTitleIndex;
         TitleExtent = titleExtent;
     }
@@ -73,6 +74,18 @@ internal sealed class PaginationAxis
 
     /// <summary>How many columns or rows the area spans, hidden ones included.</summary>
     internal int EntryCount => _extents.Length;
+
+    /// <summary>
+    /// The first title column or row this area's pages can repeat, or <b>0</b> when none can — zero
+    /// exactly when <see cref="LastTitleIndex"/> is. It may lie before <see cref="First"/>: §6.1 takes
+    /// the titles from the sheet even when the print area excludes them.
+    /// </summary>
+    /// <remarks>
+    /// Carried for FS-03 §5.3's fit search, whose binary search is sound only while every strip after
+    /// the first pays the title deduction — which needs the band to begin at or before the area's
+    /// first entry (<see cref="FitScale"/>'s remarks derive it). Nothing in §6.3's walk reads it.
+    /// </remarks>
+    internal int FirstTitleIndex { get; }
 
     /// <summary>
     /// The last title column or row this area's pages can repeat, or <b>0</b> when none can: the
@@ -155,7 +168,7 @@ internal sealed class PaginationAxis
         int last = first + copy.Length - 1;
         if (titles is not { } band || band.Last >= last)
         {
-            return new PaginationAxis(copy, first, 0, 0.0);
+            return new PaginationAxis(copy, first, 0, 0, 0.0);
         }
 
         double titleExtent = 0.0;
@@ -176,7 +189,7 @@ internal sealed class PaginationAxis
             }
         }
 
-        return new PaginationAxis(copy, first, band.Last, titleExtent);
+        return new PaginationAxis(copy, first, band.First, band.Last, titleExtent);
     }
 
     /// <summary>§6.3's inflated budget: <c>printable / (s/100)</c>, in sheet-space points.</summary>
@@ -305,7 +318,7 @@ internal sealed class PaginationAxis
         if (titles is not { } band || band.Last >= last)
         {
             // No page of this area can start after the titles, so none repeats them (§6.1).
-            return new PaginationAxis(extents, first, 0, 0.0);
+            return new PaginationAxis(extents, first, 0, 0, 0.0);
         }
 
         if (band.First < gridFirst)
@@ -319,7 +332,7 @@ internal sealed class PaginationAxis
             titleExtent += Extent(extentOf(metrics[index - gridFirst]));
         }
 
-        return new PaginationAxis(extents, first, band.Last, titleExtent);
+        return new PaginationAxis(extents, first, band.First, band.Last, titleExtent);
     }
 
     /// <summary>One extent as the walk may hold it: finite and non-negative.</summary>

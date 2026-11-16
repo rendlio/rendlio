@@ -17,7 +17,7 @@ namespace Rendlio.Layout.Tests;
 /// write a golden that differs by machine, with every comparison in the invariant culture still
 /// green. So the whole of §6 is driven twice, once in the invariant culture and once in a real
 /// foreign one, and the two runs are held equal: the placements, the report — messages included —
-/// and, for the six committed fixtures, the canonical bytes against the golden itself.
+/// and, for the seven committed fixtures, the canonical bytes against the golden itself.
 /// </para>
 /// <para>
 /// Real cultures rather than a hand-built <see cref="NumberFormatInfo"/>, for the reason
