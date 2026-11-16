@@ -842,7 +842,7 @@ public sealed class PdfSharpEmitter : IPdfEmitter
     /// numeric character reference, so this guard declines that title too. What is missing is the
     /// measurement, not the spelling: whether an XMP consumer and veraPDF accept a character
     /// reference inside <c>dc:title</c> is untested until <c>F-PDF-a2b</c> lands, which makes it a
-    /// fixture-discovery task rather than a decision to take here. FS-07 OPEN-16 carries it as the
+    /// fixture-discovery task rather than a decision to take here. FS-07 OPEN-17 carries it as the
     /// third candidate; do not read the paragraph above as covering this case.
     /// </para>
     /// <para>
@@ -854,13 +854,13 @@ public sealed class PdfSharpEmitter : IPdfEmitter
     /// </para>
     /// <para>
     /// <b>Refusing here does not discharge the obligation, and the row that owns the rest is
-    /// FS-07 OPEN-16.</b> This guard is reachable from an ordinary input — §9's rule 2 takes the
+    /// FS-07 OPEN-17.</b> This guard is reachable from an ordinary input — §9's rule 2 takes the
     /// input file's name stem, and a POSIX filename admits every byte but <c>/</c> and NUL, so
     /// <c>Q3&lt;CR&gt;report.xlsx</c> has a stem this refuses — and an emitter can only refuse,
     /// because §1 reaches no <c>ReportBuilder</c>. A conversion that ends in an exception where
     /// FS-00 §10 and FS-09 require an entry is a gap rather than a rule, so the choice between
     /// sanitising upstream with a warning and refusing upstream with a diagnostic is filed as
-    /// OPEN-16 against whoever resolves §9's Title, with this refusal as the fallback in force. It
+    /// OPEN-17 against whoever resolves §9's Title, with this refusal as the fallback in force. It
     /// is unreachable from any shipped path today only because nothing in <c>src/</c> constructs a
     /// <see cref="PdfDocMeta"/> and <c>Rendlio.Layout</c> passes a null Title.
     /// </para>
@@ -885,7 +885,7 @@ public sealed class PdfSharpEmitter : IPdfEmitter
             + "characters at all, so anything else has no spelling in a packet, raw or as a "
             + "character reference; a carriage return is admitted by §2.2 and refused here by "
             + "choice, because §2.11 normalises a raw one away on the read and the escape emits no "
-            + "numeric character reference such as &#xD; (FS-07 OPEN-16 carries that as an open "
+            + "numeric character reference such as &#xD; (FS-07 OPEN-17 carries that as an open "
             + "candidate). PdfSharp echoes every DocInfo string into the XMP packet, FS-07 §7 rows "
             + "1 and 2 make that packet a required artefact that has to agree with DocInfo, and "
             + "ISO 19005-2 §6.6.2 requires it to be well-formed — so this document is refused "
@@ -915,7 +915,7 @@ public sealed class PdfSharpEmitter : IPdfEmitter
     /// <b>Unlike the Title guard beside it, this one is genuinely unreachable</b>, and FS-07 §9's
     /// paragraph on the two refusals' unequal reachability is where that difference is stated. The
     /// Title guard <em>is</em> reachable — §9's rule 2 takes a POSIX filename stem, which admits
-    /// every byte but <c>/</c> and NUL — and FS-07 OPEN-16 owns what should happen upstream when it
+    /// every byte but <c>/</c> and NUL — and FS-07 OPEN-17 owns what should happen upstream when it
     /// fires. Do not read the two as one case.
     /// </para>
     /// </remarks>

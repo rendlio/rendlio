@@ -245,14 +245,14 @@ front's escape emits the three predefined entities and no numeric character refe
 refuses that title too, and what is missing is a measurement rather than a spelling: whether an XMP
 consumer and veraPDF accept a character reference inside `dc:title` is untested until `F-PDF-a2b`
 lands, which makes it a fixture-discovery task rather than a rule to assert in either direction.
-**OPEN-16 carries it as a candidate**, and `XmpPacketTests` holds the measurement both halves rest
+**OPEN-17 carries it as a candidate**, and `XmpPacketTests` holds the measurement both halves rest
 on. `BeginDoc` refuses such a document, naming the member and the code point, before any object
 exists. Altering the value silently is the alternative and it is forbidden: it is FS-00 §10's
 silent approximation, and §1's seam reaches no `ReportBuilder` to record one. **Refusing at this
 seam does not discharge the obligation, it relocates it** — §9's Title row is reachable from a
 POSIX filename stem, so the choice between sanitising upstream with a warning and refusing upstream
 with a diagnostic is owed by whoever resolves that row, and §9's own paragraph states it as
-**OPEN-16**. Those two are the row's *upstream* candidates; its third — the character reference
+**OPEN-17**. Those two are the row's *upstream* candidates; its third — the character reference
 above — sits on this front instead, and because it answers only `#xD` it narrows the row rather
 than closing it. The same clause covers the one echo the escape does not:
 PdfSharp composes the packet's `pdf:Producer` around ours, so it is not a string this front wrote,
@@ -312,11 +312,11 @@ refusal declines, on the platform every workflow in `.github/workflows/` runs on
 costs, and where it is owned:** the emitter can only refuse — FS-07 §1's seam reaches no
 `ReportBuilder`, and §7's escape has nothing else to write. For a character §2.2 excludes that is
 an impossibility, there being no well-formed packet to emit instead; for `#xD`, which is the
-character this stem carries, it is §7's stated choice not to emit `&#xD;`, and OPEN-16 carries that
+character this stem carries, it is §7's stated choice not to emit `&#xD;`, and OPEN-17 carries that
 as a third candidate. Either way a conversion of that input would end in an exception where
 FS-00 §10 and FS-09 require a report entry and FS-10 §4 requires an exit code. The choice between sanitising upstream with a warning and
 refusing upstream with a diagnostic belongs to whoever resolves this row's Title, and it is
-**OPEN-16**, whose documented fallback in force is the emitter's refusal. Nothing in `src/`
+**OPEN-17**, whose documented fallback in force is the emitter's refusal. Nothing in `src/`
 constructs a `PdfDocMeta` today and `src/Rendlio.Layout/LayoutEngine.cs` passes `Title: null`
 unconditionally, which is the only reason the gap is not reachable from a shipped path yet; the row
 is filed rather than left to be discovered by the child that closes it.
@@ -461,7 +461,7 @@ Every row carries an **owner** and a **state**. The owner is the front — and, 
 
 ### Filed to other fronts
 
-Every id an Open-decisions row cites is a row of the table below, and the reverse: `tests/Rendlio.Ir.Tests/Fs07CrossFrontTests.cs` holds the two sets equal, so a row arrives here the moment an OPEN row first names an id, and how many rows there are is read off the table rather than stated in this paragraph — the count is what goes stale, not the list. None of the items blocks a child of this module: each has a rule in force meanwhile, recorded where it applies. Three of the rows came out of this reconciliation — two for another front to answer, and RE-764, which is this module's own and is tabled because the reconciliation is what raised it — and **all three of those are now answered**: RE-762's, RE-764's and RE-765's rows record the answer rather than the question, because a table describing a gap that has been closed is the drift this reconciliation exists to prevent. RE-689's and RE-973's rows are not among the three and neither records an answer. Both were raised from the other direction — by implementing rather than by reconciling — and each records a value in force instead: RE-689 a **provisional** one, OPEN-15 at version 4 with its derivation, and RE-973 a **documented fallback**, OPEN-16 at the emitter's refusal with the three candidate answers stated and none chosen. That is what "raised by implementing" looks like from this table: the reconciliation rows report a gap that has been closed, and these two report a gap the implementation could not close from where it stood.
+Every id an Open-decisions row cites is a row of the table below, and the reverse: `tests/Rendlio.Ir.Tests/Fs07CrossFrontTests.cs` holds the two sets equal, so a row arrives here the moment an OPEN row first names an id, and how many rows there are is read off the table rather than stated in this paragraph — the count is what goes stale, not the list. None of the items blocks a child of this module: each has a rule in force meanwhile, recorded where it applies. Three of the rows came out of this reconciliation — two for another front to answer, and RE-764, which is this module's own and is tabled because the reconciliation is what raised it — and **all three of those are now answered**: RE-762's, RE-764's and RE-765's rows record the answer rather than the question, because a table describing a gap that has been closed is the drift this reconciliation exists to prevent. RE-689's and RE-973's rows are not among the three and neither records an answer. Both were raised from the other direction — by implementing rather than by reconciling — and each records a value in force instead: RE-689 a **provisional** one, OPEN-15 at version 4 with its derivation, and RE-973 a **documented fallback**, OPEN-17 at the emitter's refusal with the three candidate answers stated and none chosen. That is what "raised by implementing" looks like from this table: the reconciliation rows report a gap that has been closed, and these two report a gap the implementation could not close from where it stood.
 
 | Item | Owner front | The claim it reconciles | Where this module records it |
 |---|---|---|---|

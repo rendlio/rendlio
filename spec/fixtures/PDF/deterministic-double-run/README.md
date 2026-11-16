@@ -220,7 +220,7 @@ headers scanned off the file.
   `A_producer_the_packet_cannot_escape_is_refused_and_names_FS_07_9` — the three refusals escaping
   does not answer: a character XML 1.0 §2.2 admits no spelling for *and* a carriage return, which
   §2.2 does admit and which this front declines by choice rather than by impossibility (FS-07 §7 and
-  OPEN-16 — the two are not the same claim, and
+  OPEN-17 — the two are not the same claim, and
   `XmpPacketTests.A_carriage_return_is_refused_by_choice_and_a_bell_by_impossibility` is the
   measurement); half a character; and the one echo PdfSharp composes rather than copies.
 - `The_XMP_UUID_forces_the_RFC_4122_version_and_variant_bits` and

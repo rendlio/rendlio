@@ -119,7 +119,7 @@ public class XmpPacketTests
     [Fact]
     public void A_carriage_return_is_refused_by_choice_and_a_bell_by_impossibility()
     {
-        // The rule above puts both characters in one refused set, and FS-07 §7, §9 and OPEN-16 turn
+        // The rule above puts both characters in one refused set, and FS-07 §7, §9 and OPEN-17 turn
         // on their not being one case. The distinction is measurable, so it is measured here rather
         // than transcribed into prose that nothing checks — with the parser FS-07 §7 row 2 names.
         const char CarriageReturn = (char)0x0D;
@@ -142,7 +142,7 @@ public class XmpPacketTests
 
         // And the choice this front makes: the escape emits the three predefined entities and no
         // numeric character reference, so a carriage return arrives at the guard unspelt and is
-        // refused with everything else. Changing that is OPEN-16's third candidate, not this test's.
+        // refused with everything else. Changing that is OPEN-17's third candidate, not this test's.
         Assert.Equal(CarriageReturn.ToString(), XmpPacket.EscapeText(CarriageReturn.ToString()));
         Assert.Equal(0, XmpPacket.FirstCharacterXmlTextCannotHold(CarriageReturn.ToString()));
     }
