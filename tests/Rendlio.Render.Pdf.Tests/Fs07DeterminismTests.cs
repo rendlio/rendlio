@@ -493,10 +493,15 @@ public class Fs07DeterminismTests
         // The one echo XmpPacket's table deliberately omits. PdfSharp composes the packet's
         // pdf:Producer around ours — `PDFsharp 6.2.0 (Original: …)`, ADR-001 Addendum A arm 4 — so
         // it is not a string this front wrote and cannot be verified against one without modelling
-        // that wrapping, which arm 7 records as a trap. FS-07 §9 fixes Producer to
-        // `Rendlio Sheets <semver>`, which carries none of the three, so this refusal cannot fire
-        // for a document the engine produces; it exists because PdfDocMeta is public and a
-        // malformed packet is not diagnosable where an exception is.
+        // that wrapping, which arm 7 records as a trap. FS-07 §9 fixes Producer to the product name
+        // followed by a semantic version (`Rendlio Sheets 1.0.0` is §9's own example), and no
+        // semantic version carries one of the three — so this refusal cannot fire for a document
+        // the engine produces; it exists because PdfDocMeta is public and a malformed packet is not
+        // diagnosable where an exception is.
+        //
+        // The Title refusal above is NOT in that position and the rows must not be read as a pair:
+        // §9's rule 2 takes a POSIX filename stem, so it is reachable from an ordinary input, and
+        // FS-07 OPEN-16 owns what should happen upstream when it fires.
         DocumentIr document = PdfEmission.Input(Fixture);
         PdfDocMeta meta = PdfEmission.DeterministicMeta(document) with
         {

@@ -839,6 +839,18 @@ public sealed class PdfSharpEmitter : IPdfEmitter
     /// implementation that wrote no XMP packet would be refusing a title for a reason it does not
     /// have.
     /// </para>
+    /// <para>
+    /// <b>Refusing here does not discharge the obligation, and the row that owns the rest is
+    /// FS-07 OPEN-16.</b> This guard is reachable from an ordinary input — §9's rule 2 takes the
+    /// input file's name stem, and a POSIX filename admits every byte but <c>/</c> and NUL, so
+    /// <c>Q3&lt;CR&gt;report.xlsx</c> has a stem this refuses — and an emitter can only refuse,
+    /// because §1 reaches no <c>ReportBuilder</c>. A conversion that ends in an exception where
+    /// FS-00 §10 and FS-09 require an entry is a gap rather than a rule, so the choice between
+    /// sanitising upstream with a warning and refusing upstream with a diagnostic is filed as
+    /// OPEN-16 against whoever resolves §9's Title, with this refusal as the fallback in force. It
+    /// is unreachable from any shipped path today only because nothing in <c>src/</c> constructs a
+    /// <see cref="PdfDocMeta"/> and <c>Rendlio.Layout</c> passes a null Title.
+    /// </para>
     /// </remarks>
     private static string? WhyThePacketCannotHold(string member, string? value)
     {
@@ -871,14 +883,24 @@ public sealed class PdfSharpEmitter : IPdfEmitter
     /// <param name="producer">The producer string.</param>
     /// <returns>The refusal <see cref="BeginDoc"/> throws, or <see langword="null"/>.</returns>
     /// <remarks>
+    /// <para>
     /// The packet's <c>pdf:Producer</c> is PdfSharp's own composition around ours —
     /// <c>PDFsharp 6.2.0 (Original: …)</c>, ADR-001 Addendum A arm 4 — so it is not a string this
     /// front wrote and <see cref="XmpPacket"/> deliberately does not model the wrapping, which arm 7
-    /// records as a trap. FS-07 §9 fixes Producer to <c>Rendlio Sheets &lt;semver&gt;</c>, which
-    /// carries none of the three, so this refusal cannot fire for a document this engine produces —
-    /// it exists because <see cref="PdfDocMeta"/> is public and a malformed packet is not
-    /// diagnosable where an exception is. Taking the entry back at all is §A.5's criterion-1 owner's,
-    /// with the <c>/Producer</c> rewrite and the missing <c>pdfaid</c> on the same object.
+    /// records as a trap. FS-07 §9 fixes Producer to the product name followed by a semantic version
+    /// — <c>Rendlio Sheets 1.0.0</c> is the shape §9 gives — and no semantic version carries one of
+    /// the three, so this refusal cannot fire for a document this engine produces. It exists because
+    /// <see cref="PdfDocMeta"/> is public and a malformed packet is not diagnosable where an
+    /// exception is. Taking the entry back at all is §A.5's criterion-1 owner's, with the
+    /// <c>/Producer</c> rewrite and the missing <c>pdfaid</c> on the same object.
+    /// </para>
+    /// <para>
+    /// <b>Unlike the Title guard beside it, this one is genuinely unreachable</b>, and FS-07 §9's
+    /// paragraph on the two refusals' unequal reachability is where that difference is stated. The
+    /// Title guard <em>is</em> reachable — §9's rule 2 takes a POSIX filename stem, which admits
+    /// every byte but <c>/</c> and NUL — and FS-07 OPEN-16 owns what should happen upstream when it
+    /// fires. Do not read the two as one case.
+    /// </para>
     /// </remarks>
     private static string? WhyTheProducerCannotBeEscaped(string producer)
     {
@@ -894,8 +916,9 @@ public sealed class PdfSharpEmitter : IPdfEmitter
             + "pdf:Producer wrapped in its own name, so the packet's value is not a string this front "
             + "wrote and cannot be escaped against one — and left raw it leaves the packet not "
             + "well-formed XML (FS-07 §7 rows 1 and 2; ISO 19005-2 §6.6.2). FS-07 §9 fixes Producer "
-            + "to 'Rendlio Sheets <semver>', which carries none of &, < and >; a value that does is "
-            + "refused rather than emitted. /Title is the caller-controlled field and is escaped.";
+            + "to the product name followed by a semantic version — 'Rendlio Sheets 1.0.0' is the "
+            + "shape — which carries none of the three, so a value that does is refused rather than "
+            + "emitted. /Title is the caller-controlled field and is escaped.";
     }
 
     /// <summary>

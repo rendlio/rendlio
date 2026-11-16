@@ -157,10 +157,15 @@ seventh: it added `spec/fixtures/PDF/min-text` and listed it on `F-PDF-embed-sub
 `F-PDF-tounicode` both — one directory that moved the count by two — and it landed after this
 document too. RE-943 is the whole of the eighth: it added `spec/fixtures/PDF/metadata-xml-escape` —
 FS-07 §7 rows 1–2 over a title carrying the three characters XML text content has to escape — and
-listed it on `F-PDF-metadata`, which left the list in turn. Nothing else among the 41 changed on any
-of the eight and the M1 population is still 142, so §2.1's coverage figures are unaffected by any of
-them. The consequence for §5's ask 3 is that the steward should be given a re-measurement taken on
-the day of the ruling — the command above — rather than the number printed here.
+listed it on `F-PDF-metadata`, which thereby became the ninth of the 14 `F-PDF-*` entries to
+carry a fixture, the count the paragraph above states. **No ordinal is put on the ids that
+still carry none**, deliberately: six `F-PDF-*` entries had no `fixtures:` field before this
+move and only two of those were among the 41, so "the *n*th without one" has two answers
+depending on which population is meant and neither is the number this section tracks. Nothing
+else among the 41 changed on any of the eight and the M1 population is still 142, so §2.1's
+coverage figures are unaffected by any of them. The consequence for §5's ask 3 is that the
+steward should be given a re-measurement taken on the day of the ruling — the command above —
+rather than the number printed here.
 
 The moves were not caught the same way. The first was caught by proof-reading; the later ones by
 `Rfc0004M1CoverageRuleTests` reddening once a fixture landed for one of the 41 — but only in the
