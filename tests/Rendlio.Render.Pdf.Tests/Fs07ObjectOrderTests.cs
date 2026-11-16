@@ -45,6 +45,24 @@ public class Fs07ObjectOrderTests
     /// <summary>The one-page fixture whose document paints translucently, so FS-07 §5's slot is populated.</summary>
     private const string AlphaFixture = SpecFixtures.AlphaExtGState;
 
+    /// <summary>FS-07, whose §8 item 3 is the sentence <c>Fs07TraversalOrder</c> transcribes.</summary>
+    private const string Fs07 = "docs/FS/FS-07-pdf-png-output.md";
+
+    /// <summary>The opening words of FS-07 §8's third item, which is §8.3.</summary>
+    private const string TraversalItem = "3. Object numbers assigned in a fixed traversal order:";
+
+    /// <summary>The words §8.3's sentence spells each slot with, in the table's own order.</summary>
+    private static readonly (Fs07ObjectSlot Slot, string Word)[] ClauseWords =
+    [
+        (Fs07ObjectSlot.Catalog, "catalog"),
+        (Fs07ObjectSlot.XmpMetadata, "XMP metadata"),
+        (Fs07ObjectSlot.OutputIntent, "OutputIntent"),
+        (Fs07ObjectSlot.ExtGStates, "ExtGStates"),
+        (Fs07ObjectSlot.Fonts, "fonts in `fonts[]` order"),
+        (Fs07ObjectSlot.Images, "images in `images[]` order"),
+        (Fs07ObjectSlot.Pages, "page object"),
+    ];
+
     [Fact]
     public void The_slot_table_is_FS_07_8_3s_sequence()
     {
@@ -67,6 +85,45 @@ public class Fs07ObjectOrderTests
         // the table would be a slot no child could find.
         Assert.Equal(Enum.GetValues<Fs07ObjectSlot>().Length, Fs07TraversalOrder.Slots.Count);
         Assert.Equal(Enum.GetValues<Fs07ObjectSlot>(), Fs07TraversalOrder.Slots);
+    }
+
+    [Fact]
+    public void The_slot_table_is_still_the_sequence_FS_07_8_3_spells()
+    {
+        // The row above holds Fs07TraversalOrder against a second transcription of the list, which
+        // catches a drift in the TABLE and cannot catch a drift in the CLAUSE. Both copies live in
+        // this repository and neither reads the document that states the requirement, so a sibling
+        // that reordered §8.3's kinds — an OutputIntent moved behind the ExtGStates, say — would
+        // leave the table, this class and the emitter all agreeing with each other about an order
+        // the FS no longer asks for. This row reads the sentence itself.
+        string clause = TraversalSentence(out string item);
+
+        // Control: the clause found is the one that governs this table. A §8.3 rewritten to name a
+        // different implementation would otherwise pass the word order below while the sequence it
+        // constrains had moved somewhere else.
+        Assert.Contains("src/Rendlio.Render.Pdf/Fs07TraversalOrder.cs", item, StringComparison.Ordinal);
+        Assert.Contains("tests/Rendlio.Render.Pdf.Tests/Fs07ObjectOrderTests.cs", item, StringComparison.Ordinal);
+
+        // The map is held to the table rather than written beside it, so a slot added to
+        // Fs07TraversalOrder without a word here is a red row and not a silently unchecked slot.
+        Assert.Equal(Fs07TraversalOrder.Slots, ClauseWords.Select(static row => row.Slot));
+
+        int previous = -1;
+        foreach ((Fs07ObjectSlot slot, string word) in ClauseWords)
+        {
+            int at = clause.IndexOf(word, StringComparison.Ordinal);
+
+            Assert.True(
+                at >= 0,
+                $"FS-07 §8.3's traversal sentence no longer spells {slot} as \"{word}\": {clause}");
+            Assert.True(
+                at > previous,
+                $"FS-07 §8.3 lists {slot} out of the order Fs07TraversalOrder.Slots holds it in. The "
+                + "clause is the requirement — move the table and the emitter to it rather than "
+                + $"re-ordering the words here: {clause}");
+
+            previous = at;
+        }
     }
 
     [Theory]
@@ -543,4 +600,41 @@ public class Fs07ObjectOrderTests
     private static string MediaBox(double widthPt, double heightPt) => string.Create(
         CultureInfo.InvariantCulture,
         $"/MediaBox[0 0 {widthPt} {heightPt}]");
+
+    /// <summary>
+    /// FS-07 §8's third item: the ordering sentence alone as the return value, cut before
+    /// <c>xref written</c> so neither the xref clause nor the two qualification paragraphs after it
+    /// can supply a word the sentence itself lost, and the whole item through
+    /// <paramref name="item"/>.
+    /// </summary>
+    /// <param name="item">Receives the whole of item 3, its qualification paragraphs included.</param>
+    /// <returns>The ordering sentence.</returns>
+    private static string TraversalSentence(out string item)
+    {
+        string[] lines =
+        [
+            .. SpecFixtures.ReadRepositoryText(Fs07).Split('\n').Select(line => line.TrimEnd('\r')),
+        ];
+
+        int start = Array.FindIndex(lines, line => line.StartsWith(TraversalItem, StringComparison.Ordinal));
+        Assert.True(start >= 0, $"{Fs07} no longer has a line beginning \"{TraversalItem}\"");
+
+        int end = start + 1;
+        while (end < lines.Length
+            && !Regex.IsMatch(lines[end], @"^\d+\. ")
+            && !lines[end].StartsWith("## ", StringComparison.Ordinal))
+        {
+            end++;
+        }
+
+        item = string.Join('\n', lines[start..end]);
+
+        int xref = item.IndexOf("xref written", StringComparison.Ordinal);
+        Assert.True(
+            xref > 0,
+            $"{Fs07}'s item 3 no longer continues \"xref written\", so the ordering sentence cannot "
+            + "be cut from the clauses that follow it");
+
+        return item[..xref];
+    }
 }
