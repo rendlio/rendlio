@@ -104,11 +104,15 @@ public class PdfBytesTests
     public void An_escaped_lookalike_of_an_anchor_is_not_an_anchor()
     {
         // The anchor is matched byte-exact: `&lt;xmpMM:DocumentID&gt;uuid:` — the id element's text
-        // as a well-formed XML producer would write it inside dc:title — is not one, and the copy in
-        // DocInfo sits in another object, outside the span. Both keep their bytes and the count is
-        // two. PdfSharp 6.2 is NOT that producer: it writes the title into the packet raw
-        // (Fs07DeterminismTests measures it), so the shape it actually produces for this title is two
-        // byte-identical anchors, which A_packet_with_two_DocumentID_elements_is_refused refuses.
+        // as XML text content spells it inside dc:title — is not one, and the copy in DocInfo sits in
+        // another object, outside the span. Both keep their bytes and the count is two.
+        //
+        // This is the shape a real emission has, and it was not always: PdfSharp writes the title
+        // into the packet RAW, so before RE-943 such a title produced two byte-identical anchors and
+        // A_packet_with_two_DocumentID_elements_is_refused was what met it. EndDoc now escapes the
+        // packet's echoes before the id rewrite runs (XmpPacket), so the escaped lookalike is what
+        // reaches this code — which is why this row is the live one and that one is now about a
+        // packet a different PdfSharp wrote.
         const string Title = "<xmpMM:DocumentID>uuid:0123abcd-1234-1234-1234-0123456789ab";
         const string Escaped = "&lt;xmpMM:DocumentID&gt;uuid:0123abcd-1234-1234-1234-0123456789ab";
         byte[] pdf = Assemble(
@@ -419,6 +423,247 @@ public class PdfBytesTests
     }
 
     [Fact]
+    public void A_longer_packet_moves_the_stated_length_and_the_pointer_and_nothing_else()
+    {
+        // The splice RE-943 needs, in miniature. Escaping is not length-preserving — `&` becoming
+        // `&amp;` is four bytes longer — so §A.4's in-place technique does not apply and three
+        // positions have to be corrected: the stream's own /Length, every object offset the change
+        // moved, and startxref's pointer. Here the metadata object is last, which is where PdfSharp
+        // puts the packet, so no object offset moves and the pointer's does.
+        byte[] pdf = Assemble(TwoIds);
+        PdfBytes.MetadataObjectParts parts = Assert.IsType<PdfBytes.MetadataObjectParts>(PdfBytes.MetadataStream(pdf));
+        byte[] longer = Encoding.Latin1.GetBytes(Text(pdf, parts.Data) + "<dc:x>&amp;</dc:x>\n");
+
+        byte[] rewritten = PdfBytes.ReplaceMetadataPacket(pdf, parts, longer);
+
+        Assert.Equal(pdf.Length + 19, rewritten.Length);
+
+        // The file describes itself: the product's own walk, and then the oracle's, which is a
+        // reader this front does not share (§A.6 instruction 8).
+        PdfBytes.RefuseAnXrefThatNoLongerDescribesTheFile(rewritten);
+        var file = new PdfFile(rewritten);
+        Assert.Equal(1, file.XrefSections);
+        Assert.Equal(2, file.Objects.Count);
+
+        // The metadata object still states the length of the data it holds, and the data is the new
+        // packet.
+        PdfBytes.MetadataObjectParts after =
+            Assert.IsType<PdfBytes.MetadataObjectParts>(PdfBytes.MetadataStream(rewritten));
+        Assert.Equal(Encoding.Latin1.GetString(longer), Text(rewritten, after.Data));
+        Assert.Equal(parts.Object.Start.Value, after.Object.Start.Value);
+    }
+
+    [Fact]
+    public void A_longer_packet_shifts_the_offsets_of_the_objects_written_after_it()
+    {
+        // PdfSharp gives the save-time packet the last object number and writes objects in number
+        // order (ADR-001 Addendum A arm 5), so today nothing follows the packet but the table. This
+        // row does not rely on that: the arithmetic is "every offset at or after the end of a
+        // replaced region moves by that region's delta", and here two objects are written after the
+        // metadata object so that the shifted branch is the one under test rather than a branch
+        // nothing reaches.
+        byte[] pdf = Assemble(
+            "%PDF-1.7\n"
+            + "1 0 obj\n<<\n/Type/Catalog\n/Metadata 2 0 R\n>>\nendobj\n"
+            + "2 0 obj\n<<\n/Type/Metadata\n>>\nstream\n"
+            + "<xmpMM:DocumentID>uuid:11111111-2222-3333-4444-555555555555</xmpMM:DocumentID>\n"
+            + "<xmpMM:InstanceID>uuid:66666666-7777-8888-9999-aaaaaaaaaaaa</xmpMM:InstanceID>\n"
+            + "endstream\nendobj\n"
+            + "3 0 obj\n<<\n/Type/Page\n>>\nendobj\n"
+            + "4 0 obj\n<<\n/Type/Pages\n>>\nendobj\n");
+
+        PdfBytes.MetadataObjectParts parts = Assert.IsType<PdfBytes.MetadataObjectParts>(PdfBytes.MetadataStream(pdf));
+        IReadOnlyDictionary<int, int> before = PdfBytes.XrefOffsets(pdf);
+        byte[] longer = Encoding.Latin1.GetBytes(Text(pdf, parts.Data) + "0123456789");
+
+        byte[] rewritten = PdfBytes.ReplaceMetadataPacket(pdf, parts, longer);
+
+        PdfBytes.RefuseAnXrefThatNoLongerDescribesTheFile(rewritten);
+        IReadOnlyDictionary<int, int> after = PdfBytes.XrefOffsets(rewritten);
+
+        // Objects 1 and 2 begin before the replaced data and do not move; 3 and 4 are written after
+        // it and move by exactly the ten bytes the packet grew.
+        Assert.Equal(before[1], after[1]);
+        Assert.Equal(before[2], after[2]);
+        Assert.Equal(before[3] + 10, after[3]);
+        Assert.Equal(before[4] + 10, after[4]);
+
+        // And the oracle agrees, which is what makes the shift a claim rather than a hope: PdfFile
+        // asserts each offset lands on its own header while reading.
+        var file = new PdfFile(rewritten);
+        Assert.Equal([1, 2, 3, 4], file.ScannedObjectNumbers);
+    }
+
+    [Fact]
+    public void A_packet_that_pushes_the_stated_length_past_a_power_of_ten_still_leads_to_endstream()
+    {
+        // The /Length digits are spliced rather than overwritten, because a packet crossing a power
+        // of ten restates its length one digit longer and everything after those digits — the data
+        // included — moves with it. This miniature's packet is 995 bytes and grows to 1002, so the
+        // dictionary goes from `/Length 995` to `/Length 1002` and the stream still starts where the
+        // file says it does. An implementation that had assumed a fixed width would leave /Length
+        // pointing one byte short of endstream, which is the shape A_Length_that_does_not_lead_to
+        // _endstream_is_refused reds from the other side.
+        string padding = new('x', 995 - 158);
+        byte[] pdf = Assemble(
+            "%PDF-1.7\n"
+            + "1 0 obj\n<<\n/Type/Catalog\n/Metadata 2 0 R\n>>\nendobj\n"
+            + "2 0 obj\n<<\n/Type/Metadata\n>>\nstream\n"
+            + "<xmpMM:DocumentID>uuid:11111111-2222-3333-4444-555555555555</xmpMM:DocumentID>\n"
+            + "<xmpMM:InstanceID>uuid:66666666-7777-8888-9999-aaaaaaaaaaaa</xmpMM:InstanceID>\n"
+            + padding
+            + "\nendstream\nendobj\n");
+
+        PdfBytes.MetadataObjectParts parts = Assert.IsType<PdfBytes.MetadataObjectParts>(PdfBytes.MetadataStream(pdf));
+        Assert.Equal("995", Text(pdf, parts.StatedLength));
+
+        byte[] rewritten = PdfBytes.ReplaceMetadataPacket(
+            pdf,
+            parts,
+            Encoding.Latin1.GetBytes(Text(pdf, parts.Data) + "&amp;xx"));
+
+        PdfBytes.RefuseAnXrefThatNoLongerDescribesTheFile(rewritten);
+        PdfBytes.MetadataObjectParts after =
+            Assert.IsType<PdfBytes.MetadataObjectParts>(PdfBytes.MetadataStream(rewritten));
+
+        Assert.Equal("1002", Text(rewritten, after.StatedLength));
+        Assert.EndsWith("&amp;xx", Text(rewritten, after.Data), StringComparison.Ordinal);
+        Assert.Equal(2, PdfBytes.ReplaceXmpIdLiterals(rewritten, after.Object, NewUuid));
+    }
+
+    [Fact]
+    public void A_startxref_pointer_written_ahead_of_the_packet_is_refused()
+    {
+        // ISO 32000-1 §7.5.5 puts the trailer and its pointer after the objects, and the splice
+        // rewrites the pointer's own digits from where the section moved to — so a file with the
+        // pointer ahead of the data is one whose bytes the splice would move under itself. Refused
+        // rather than corrupted, which is the same call every other refusal in this file makes.
+        const string Header = "%PDF-1.7\n";
+        const string Catalog = "1 0 obj\n<<\n/Type/Catalog\n/Metadata 2 0 R\n>>\nendobj\n";
+        const string Metadata = "2 0 obj\n<<\n/Type/Metadata\n/Length 4\n>>\nstream\nabcd\nendstream\nendobj\n";
+
+        // The table sits straight after the header, so the pointer's value is the header's own
+        // length; every xref entry is a fixed twenty bytes (§7.5.4), so the objects' offsets can be
+        // computed from the shape of the table before its digits are known.
+        const string TableShape = "xref\n0 3\n0000000000 65535 f \n0000000000 00000 n \n0000000000 00000 n \n";
+        const string Tail = "trailer\n<<\n/Root 1 0 R\n>>\nstartxref\n9\n";
+
+        int catalogAt = Header.Length + TableShape.Length + Tail.Length;
+        string table = "xref\n0 3\n0000000000 65535 f \n"
+            + Digits(catalogAt, 10) + " 00000 n \n"
+            + Digits(catalogAt + Catalog.Length, 10) + " 00000 n \n";
+
+        byte[] pdf = Encoding.Latin1.GetBytes(Header + table + Tail + Catalog + Metadata + "%%EOF\n");
+
+        // The file describes itself — otherwise the refusal below could be about something else.
+        PdfBytes.RefuseAnXrefThatNoLongerDescribesTheFile(pdf);
+        PdfBytes.MetadataObjectParts parts = Assert.IsType<PdfBytes.MetadataObjectParts>(PdfBytes.MetadataStream(pdf));
+
+        InvalidOperationException thrown = Assert.Throws<InvalidOperationException>(
+            () => PdfBytes.ReplaceMetadataPacket(pdf, parts, Encoding.Latin1.GetBytes("abcde")));
+
+        Assert.Contains("ahead of the metadata object's data", thrown.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void An_offset_that_no_longer_fits_the_digits_its_entry_holds_is_refused()
+    {
+        // ISO 32000-1 §7.5.4 makes an xref entry a fixed twenty bytes with a ten-digit offset, so
+        // this cannot happen in a file PdfSharp saved — an int cannot exceed ten digits. The reader
+        // accepts the width the file states rather than assuming ten, though, so a file that states
+        // fewer has a reachable boundary: this one writes three-digit offsets and an object at 998
+        // that the splice would move past 999. Writing it short would silently point at the wrong
+        // byte, so the refusal is what the guard is for.
+        const string Header = "%PDF-1.7\n";
+        const string Catalog = "1 0 obj\n<<\n/Type/Catalog\n/Metadata 2 0 R\n>>\nendobj\n";
+        const string Metadata = "2 0 obj\n<<\n/Type/Metadata\n/Length 1\n>>\nstream\nx\nendstream\nendobj\n";
+        const string Third = "3 0 obj\n<<\n>>\nendobj\n";
+        const int ThirdAt = 998;
+
+        int catalogAt = Header.Length;
+        int metadataAt = catalogAt + Catalog.Length;
+        string body = Header + Catalog + Metadata
+            + new string(' ', ThirdAt - metadataAt - Metadata.Length) + Third;
+
+        string table = "xref\n0 4\n000 00 f \n"
+            + Digits(catalogAt, 3) + " 00 n \n"
+            + Digits(metadataAt, 3) + " 00 n \n"
+            + Digits(ThirdAt, 3) + " 00 n \n";
+
+        byte[] pdf = Encoding.Latin1.GetBytes(
+            body + table + "trailer\n<<\n/Root 1 0 R\n>>\nstartxref\n"
+            + body.Length.ToString(System.Globalization.CultureInfo.InvariantCulture) + "\n%%EOF\n");
+
+        // The hand-written table has to describe this file before the guard is the thing under test.
+        PdfBytes.RefuseAnXrefThatNoLongerDescribesTheFile(pdf);
+        PdfBytes.MetadataObjectParts parts = Assert.IsType<PdfBytes.MetadataObjectParts>(PdfBytes.MetadataStream(pdf));
+
+        // One byte of packet becomes four, so object 3 would move from 998 to 1001 and no longer
+        // fit the three digits its entry holds.
+        InvalidOperationException thrown = Assert.Throws<InvalidOperationException>(
+            () => PdfBytes.ReplaceMetadataPacket(pdf, parts, Encoding.Latin1.GetBytes("xxxx")));
+
+        Assert.Contains("needs more than the 3 digits", thrown.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void An_offset_no_other_walk_visits_is_still_checked_by_the_whole_table_walk()
+    {
+        // The check EndDoc runs after the splice, and what it adds over the walk to the metadata
+        // object is coverage: MetadataStream verifies the two entries it follows — the catalog's and
+        // the packet's — and a rewrite that shifted a byte would have broken every entry after it,
+        // most of which nothing follows. ADR-001 Addendum A arm 6 walked ALL of them and called it
+        // "what makes length-preserving a claim rather than a hope"; a splice is not
+        // length-preserving, so the same walk is what makes the shift arithmetic a claim rather than
+        // a hope. Here object 3's entry is corrupted: the metadata walk is happy and this one is not.
+        byte[] pdf = Assemble(
+            "%PDF-1.7\n"
+            + "1 0 obj\n<<\n/Type/Catalog\n/Metadata 2 0 R\n>>\nendobj\n"
+            + "2 0 obj\n<<\n/Type/Metadata\n>>\nstream\n"
+            + "<xmpMM:DocumentID>uuid:11111111-2222-3333-4444-555555555555</xmpMM:DocumentID>\n"
+            + "<xmpMM:InstanceID>uuid:66666666-7777-8888-9999-aaaaaaaaaaaa</xmpMM:InstanceID>\n"
+            + "endstream\nendobj\n"
+            + "3 0 obj\n<<\n/Type/Page\n>>\nendobj\n");
+
+        // Object 3's entry is the third `NNNNNNNNNN 00000 n` after the free-list head.
+        string text = Encoding.Latin1.GetString(pdf);
+        int table = text.IndexOf("\nxref\n", StringComparison.Ordinal) + "\nxref\n".Length;
+        int entry = table;
+        for (int line = 0; line < 4; line++)
+        {
+            entry = text.IndexOf('\n', entry) + 1;
+        }
+
+        Encoding.Latin1.GetBytes(Digits(1, 10)).CopyTo(pdf, entry);
+
+        // The walk this front does to reach the packet is unaffected — it never looks at object 3.
+        Assert.NotNull(PdfBytes.MetadataStream(pdf));
+
+        InvalidOperationException thrown = Assert.Throws<InvalidOperationException>(
+            () => PdfBytes.RefuseAnXrefThatNoLongerDescribesTheFile(pdf));
+
+        Assert.Contains("the xref offset for object 3 is 1", thrown.Message, StringComparison.Ordinal);
+        Assert.Contains("does not begin that object's own header", thrown.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_metadata_object_that_is_not_a_stream_is_refused()
+    {
+        // ISO 32000-1 §14.3.2 makes a metadata object a stream whose data is the packet. An object
+        // without one holds no packet — nothing to read the ids out of and nothing to correct — so
+        // it is refused rather than treated as an empty packet, which would then fail the id walk
+        // with a message about the wrong thing.
+        byte[] pdf = Assemble(
+            "%PDF-1.7\n"
+            + "1 0 obj\n<<\n/Type/Catalog\n/Metadata 2 0 R\n>>\nendobj\n"
+            + "2 0 obj\n<<\n/Type/Metadata\n>>\nendobj\n");
+
+        InvalidOperationException thrown = Assert.Throws<InvalidOperationException>(() => PdfBytes.MetadataStream(pdf));
+
+        Assert.Contains("carries no stream", thrown.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_free_xref_entry_is_not_an_object()
     {
         // ISO 32000-1 §7.5.4 makes object 0 the free-list head, always marked `f`. A reader that
@@ -499,6 +744,13 @@ public class PdfBytesTests
 
         return Encoding.Latin1.GetBytes(text.ToString());
     }
+
+    /// <summary>One number as a zero-padded, fixed-width xref offset field.</summary>
+    /// <param name="value">The offset.</param>
+    /// <param name="width">How many digits the field holds — ten in a file ISO 32000-1 §7.5.4 describes.</param>
+    /// <returns>The digits.</returns>
+    private static string Digits(int value, int width) =>
+        value.ToString(System.Globalization.CultureInfo.InvariantCulture).PadLeft(width, '0');
 
     /// <summary>The text of one range.</summary>
     /// <param name="pdf">The file.</param>

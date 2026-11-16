@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 using Rendlio.Ir;
 
 namespace Rendlio.Render.Pdf.Tests;
@@ -259,6 +260,39 @@ public class Fs07DoubleRunGateTests
 
         int pages = file.Objects.Count(o => string.Equals(o.Type, "Page", StringComparison.Ordinal));
         Assert.Equal(PdfEmission.Input(fixtureId).Pages.Count, pages);
+    }
+
+    [Theory]
+    [MemberData(nameof(Fixtures))]
+    public void The_metadata_packet_of_the_emission_is_well_formed_XML(string fixtureId)
+    {
+        // FS-07 §7 row 1 makes the XMP packet a required artefact and row 2 makes it agree with
+        // DocInfo, and ISO 19005-2 §6.6.2 requires it to be well-formed — so this is the same kind
+        // of claim as the row above: not a determinism assertion, and here because the double-run
+        // comparison would pass just as happily over two identical ill-formed packets.
+        //
+        // It is over the DISCOVERED set for the reason the digest theory is: a fixture arrives
+        // inside FS-07 §8's acceptance by existing, and this front's answer to a title that could
+        // break the packet must not depend on which fixture directory happens to carry one.
+        // PDF/metadata-xml-escape is the fixture whose title carries all three characters this
+        // clause turns on (RE-943), and PdfSharp's raw echo of a DocInfo string is what made the
+        // packet ill-formed before then; the emitter escapes them after the save.
+        //
+        // The parser is one this repository did not write, which is what makes it an oracle:
+        // ADR-001 Addendum A §A.6 instruction 8 forbids settling a question about the bytes by
+        // asking the writer to read them.
+        var file = new PdfFile(PdfEmission.Emit(fixtureId));
+        PdfObject metadata = Assert.IsType<PdfObject>(file.XmpMetadata);
+        string packet = System.Text.Encoding.UTF8.GetString(PdfStreams.StreamBytes(file, metadata));
+
+        var parsed = XDocument.Parse(packet);
+
+        // Parsing is the assertion; reading one value back out of it is the corroboration that what
+        // parsed is the packet rather than something the reader happened to accept.
+        Assert.Equal("xmpmeta", parsed.Root?.Name.LocalName);
+        Assert.Equal(
+            PdfEmission.Input(fixtureId).Meta.Title ?? string.Empty,
+            Assert.Single(parsed.Descendants(XName.Get("title", "http://purl.org/dc/elements/1.1/"))).Value);
     }
 
     [Fact]

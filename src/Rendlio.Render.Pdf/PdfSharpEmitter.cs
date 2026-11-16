@@ -84,6 +84,18 @@ namespace Rendlio.Render.Pdf;
 /// own bytes reach the file and no post-save rewrite of a date exists to get wrong.
 /// </para>
 /// <para>
+/// <b>The XMP packet's DocInfo echoes are escaped after the save, because PdfSharp writes them
+/// raw.</b> FS-07 §7 row 1 makes the packet a required artefact, row 2 makes it agree with DocInfo
+/// and ISO 19005-2 §6.6.2 requires it to be well-formed — and <c>&amp;</c>, <c>&lt;</c> and
+/// <c>&gt;</c> arrive in it byte-for-byte, so a title as ordinary as <c>Profit &amp; Loss.xlsx</c>'s
+/// stem produced a packet no XMP consumer can parse. <see cref="XmpPacket"/> is the correction and
+/// carries the measurement; <see cref="PdfBytes.ReplaceMetadataPacket"/> is the splice it needs,
+/// because escaping changes length and §A.4's fixed-offset technique therefore does not apply. Two
+/// things follow for a reader of <see cref="EndDoc"/>: the escape runs <em>before</em> the id fixup,
+/// on purpose, and a <see cref="PdfDocMeta"/> string carrying a character XML text content cannot
+/// hold is refused in <see cref="BeginDoc"/> rather than altered.
+/// </para>
+/// <para>
 /// <b><c>/Producer</c> is knowingly not FS-07 §9's value, and that is not this front's to fix.</b>
 /// ADR-001 Addendum A arm 4 measured it: PdfSharp rewrites the entry to
 /// <c>PDFsharp 6.2.0 (Original: …)</c> whatever is set, and the public API cannot displace it.
@@ -244,9 +256,36 @@ public sealed class PdfSharpEmitter : IPdfEmitter
     /// </remarks>
     internal int? UuidsReplaced { get; private set; }
 
+    /// <summary>
+    /// How many of the DocInfo strings PdfSharp echoed into the XMP packet arrived unescaped and
+    /// were corrected in the last <see cref="EndDoc"/>, or <see langword="null"/> when it has not
+    /// run.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Zero means every echo was already spelled as XML text, which for a title carrying none of
+    /// <c>&amp;</c>, <c>&lt;</c> and <c>&gt;</c> is the ordinary case and for one carrying them would
+    /// mean PdfSharp had started escaping. One or more means it had not, and this front corrected it
+    /// — so a green row over a title carrying an ampersand <em>is</em> the measurement that PdfSharp
+    /// writes DocInfo strings into the packet raw, taken on every run rather than recorded once.
+    /// <see cref="XmpPacket"/>'s remarks carry what is escaped and why.
+    /// </para>
+    /// <para>
+    /// It is a hook rather than a report entry because there is no deviation to report: the packet's
+    /// <c>dc:title</c> decodes to DocInfo's <c>/Title</c> either way, which is what FS-07 §7 row 2
+    /// asks for, and <see cref="IPdfEmitter"/> reaches no <c>ReportBuilder</c> (FS-07 §1).
+    /// </para>
+    /// </remarks>
+    internal int? XmpStringsEscaped { get; private set; }
+
     /// <inheritdoc/>
     /// <exception cref="ArgumentNullException"><paramref name="meta"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="profile"/> is not a declared <see cref="PdfProfile"/>.</exception>
+    /// <exception cref="ArgumentException">
+    /// A <see cref="PdfDocMeta"/> string carries a character the XMP packet cannot hold, or
+    /// <see cref="PdfDocMeta.Producer"/> carries one of <c>&amp;</c>, <c>&lt;</c> and <c>&gt;</c> —
+    /// see <see cref="WhyThePacketCannotHold"/> and <see cref="WhyTheProducerCannotBeEscaped"/>.
+    /// </exception>
     /// <exception cref="NotSupportedException">
     /// <paramref name="profile"/> is <see cref="PdfProfile.PdfA2b"/>: FS-07 §7's checklist lands with
     /// <c>F-PDF-a2b</c>, and this emitter writes PDF 1.7 only. Refused before any object exists.
@@ -257,6 +296,21 @@ public sealed class PdfSharpEmitter : IPdfEmitter
     {
         ArgumentNullException.ThrowIfNull(meta);
         ObjectDisposedException.ThrowIf(_disposed, this);
+
+        // The three FS-07 §9 strings this emitter hands to DocInfo, checked here rather than in
+        // EndDoc: PdfSharp echoes each of them into the XMP packet, so what a packet cannot hold is
+        // a property of the argument and belongs at the boundary that accepted it — refused before
+        // any object exists, so nothing is half-built.
+        string? refusal =
+            WhyThePacketCannotHold(nameof(PdfDocMeta.Title), meta.Title)
+            ?? WhyThePacketCannotHold(nameof(PdfDocMeta.Creator), meta.Creator)
+            ?? WhyThePacketCannotHold(nameof(PdfDocMeta.Producer), meta.Producer)
+            ?? WhyTheProducerCannotBeEscaped(meta.Producer);
+
+        if (refusal is not null)
+        {
+            throw new ArgumentException(refusal, nameof(meta));
+        }
 
         if (_document is not null || _finished is not null)
         {
@@ -695,8 +749,9 @@ public sealed class PdfSharpEmitter : IPdfEmitter
     /// <exception cref="InvalidOperationException">
     /// No document is open, a page is still open, this emitter already finished a document, the
     /// saved file cannot be walked well enough to reach the XMP object, the packet in that object
-    /// does not carry both id elements in the shape ADR-001 Addendum A §A.4's rewrite is sized for,
-    /// or the rewrite moved that object rather than replacing inside it.
+    /// does not echo this front's DocInfo strings in the shape PdfSharp 6.2 writes them, does not
+    /// carry both id elements in the shape ADR-001 Addendum A §A.4's rewrite is sized for, or the
+    /// rewrite moved that object rather than replacing inside it.
     /// </exception>
     public byte[] EndDoc()
     {
@@ -714,6 +769,20 @@ public sealed class PdfSharpEmitter : IPdfEmitter
         // closeStream: false — the MemoryStream is ours and ToArray must still work afterwards.
         document.Save(buffer, false);
         byte[] pdf = buffer.ToArray();
+
+        // The escaping runs FIRST, and the order is the decision rather than the sequence it
+        // happened to be written in. It changes the packet's length, so it is a splice that moves
+        // every offset after the packet (PdfBytes.ReplaceMetadataPacket); §A.4's id fixup is an
+        // in-place overwrite that requires each anchor exactly once, and running it on the corrected
+        // packet is what makes "exactly once" a statement about PdfSharp's own elements: a title
+        // that spells `<xmpMM:DocumentID>uuid:` reaches the raw packet as a second copy of that
+        // anchor and reaches the escaped one as `&lt;xmpMM:DocumentID&gt;uuid:`, which is not one.
+        // So the refusal is no longer reachable from a /Title, and this front no longer declines a
+        // document over the spelling of its title — RE-943; §A.4's closing notes carry the three
+        // measurements that got here, and PdfBytesTests still reds the refusal over a packet that
+        // repeats an anchor for any other reason.
+        pdf = EscapeXmpEchoes(pdf, Meta, out int escaped);
+        XmpStringsEscaped = escaped;
 
         UuidsReplaced = RewriteXmpIds(pdf, Meta);
 
@@ -738,6 +807,141 @@ public sealed class PdfSharpEmitter : IPdfEmitter
         // here rather than left to a finalizer.
         _document?.Dispose();
         _document = null;
+    }
+
+    /// <summary>
+    /// Why the XMP packet cannot hold one DocInfo string, or <see langword="null"/> when it can.
+    /// </summary>
+    /// <param name="member">The <see cref="PdfDocMeta"/> member, for the message.</param>
+    /// <param name="value">Its value; <see langword="null"/> is nothing to check.</param>
+    /// <returns>The refusal <see cref="BeginDoc"/> throws, or <see langword="null"/>.</returns>
+    /// <remarks>
+    /// <para>
+    /// Escaping answers <c>&amp;</c>, <c>&lt;</c> and <c>&gt;</c>; it does not answer a character XML
+    /// has no spelling for. <see cref="XmpPacket.FirstCharacterXmlTextCannotHold"/> is the rule and
+    /// carries the citations: XML 1.0 §2.2 for the characters a document may contain at all, and
+    /// §2.11 for the carriage return, which survives the file and not the read — so a title carrying
+    /// one would leave the packet's <c>dc:title</c> decoding to something DocInfo's <c>/Title</c>
+    /// does not equal, which is the one field FS-07 §7 row 2 names first.
+    /// </para>
+    /// <para>
+    /// <b>Refusing rather than replacing, and rather than emitting it anyway.</b> There is no
+    /// well-formed packet for such a title, so the alternatives are a document whose XMP an
+    /// ISO 19005-2 §6.6.2 consumer cannot parse, or a title silently changed — which is the silent
+    /// approximation FS-00 §10 forbids, and this seam reaches no <c>ReportBuilder</c> to record one.
+    /// The refusal names the member, the position and the code point, so a caller can see which
+    /// character it was.
+    /// </para>
+    /// <para>
+    /// <b>It is the packet's constraint, not PdfSharp's</b>, so it is not one of ADR-001's
+    /// PdfSharp-specific workarounds and it is not on <see cref="PdfDocMeta"/> either: FS-07 §1's
+    /// record is the frozen seam every implementation of the interface shares, and a second
+    /// implementation that wrote no XMP packet would be refusing a title for a reason it does not
+    /// have.
+    /// </para>
+    /// </remarks>
+    private static string? WhyThePacketCannotHold(string member, string? value)
+    {
+        if (value is null)
+        {
+            return null;
+        }
+
+        int at = XmpPacket.FirstCharacterXmlTextCannotHold(value);
+        if (at < 0)
+        {
+            return null;
+        }
+
+        return
+            $"PdfDocMeta.{member} carries U+{((int)value[at]).ToString("X4", CultureInfo.InvariantCulture)} "
+            + $"at index {at.ToString(CultureInfo.InvariantCulture)}, and XML text content cannot "
+            + "hold it — not raw and not as a character reference (XML 1.0 §2.2; a carriage return "
+            + "is excluded by §2.11, which normalises it away on the read). PdfSharp echoes every "
+            + "DocInfo string into the XMP packet, FS-07 §7 rows 1 and 2 make that packet a required "
+            + "artefact that has to agree with DocInfo, and ISO 19005-2 §6.6.2 requires it to be "
+            + "well-formed — so this document is refused rather than emitted with a packet no "
+            + "consumer can parse, and rather than emitted with a value silently changed.";
+    }
+
+    /// <summary>
+    /// Why <see cref="PdfDocMeta.Producer"/> would reach the packet unescaped, or
+    /// <see langword="null"/> when it would not.
+    /// </summary>
+    /// <param name="producer">The producer string.</param>
+    /// <returns>The refusal <see cref="BeginDoc"/> throws, or <see langword="null"/>.</returns>
+    /// <remarks>
+    /// The packet's <c>pdf:Producer</c> is PdfSharp's own composition around ours —
+    /// <c>PDFsharp 6.2.0 (Original: …)</c>, ADR-001 Addendum A arm 4 — so it is not a string this
+    /// front wrote and <see cref="XmpPacket"/> deliberately does not model the wrapping, which arm 7
+    /// records as a trap. FS-07 §9 fixes Producer to <c>Rendlio Sheets &lt;semver&gt;</c>, which
+    /// carries none of the three, so this refusal cannot fire for a document this engine produces —
+    /// it exists because <see cref="PdfDocMeta"/> is public and a malformed packet is not
+    /// diagnosable where an exception is. Taking the entry back at all is §A.5's criterion-1 owner's,
+    /// with the <c>/Producer</c> rewrite and the missing <c>pdfaid</c> on the same object.
+    /// </remarks>
+    private static string? WhyTheProducerCannotBeEscaped(string producer)
+    {
+        int at = producer.AsSpan().IndexOfAny('&', '<', '>');
+        if (at < 0)
+        {
+            return null;
+        }
+
+        return
+            $"PdfDocMeta.Producer carries '{producer[at]}' at index "
+            + $"{at.ToString(CultureInfo.InvariantCulture)}. PdfSharp echoes it into the XMP packet's "
+            + "pdf:Producer wrapped in its own name, so the packet's value is not a string this front "
+            + "wrote and cannot be escaped against one — and left raw it leaves the packet not "
+            + "well-formed XML (FS-07 §7 rows 1 and 2; ISO 19005-2 §6.6.2). FS-07 §9 fixes Producer "
+            + "to 'Rendlio Sheets <semver>', which carries none of &, < and >; a value that does is "
+            + "refused rather than emitted. /Title is the caller-controlled field and is escaped.";
+    }
+
+    /// <summary>
+    /// Corrects the packet PdfSharp wrote so that the DocInfo strings it echoed are spelled as XML
+    /// text, and moves the offsets a longer packet invalidates.
+    /// </summary>
+    /// <param name="pdf">The saved bytes.</param>
+    /// <param name="meta">The metadata whose strings the packet echoes.</param>
+    /// <param name="escaped">How many echoes arrived raw and were corrected.</param>
+    /// <returns>
+    /// The corrected file, or <paramref name="pdf"/> itself when the packet was already correct or
+    /// the catalog carries no <c>/Metadata</c> at all.
+    /// </returns>
+    /// <exception cref="InvalidOperationException">
+    /// The packet does not echo this front's strings in the shape PdfSharp 6.2 writes them
+    /// (<see cref="XmpPacket.Escaped"/>), or the rewrite left the file unable to describe where its
+    /// objects are (<see cref="PdfBytes.RefuseAnXrefThatNoLongerDescribesTheFile"/>).
+    /// </exception>
+    /// <remarks>
+    /// <b>Nothing is written when nothing needs writing.</b> A title carrying none of the three
+    /// characters leaves the packet as PdfSharp wrote it and the array as it arrived, so every
+    /// digest this front's fixtures pin is unchanged by the correction existing — which is what
+    /// makes the one fixture whose title carries all three the row that measures it.
+    /// </remarks>
+    private static byte[] EscapeXmpEchoes(byte[] pdf, PdfDocMeta meta, out int escaped)
+    {
+        escaped = 0;
+
+        PdfBytes.MetadataObjectParts? metadata = PdfBytes.MetadataStream(pdf);
+        if (metadata is null)
+        {
+            // No /Metadata on the catalog: no packet was generated, so there is none to correct.
+            // RewriteXmpIds says the same thing about the ids from the other side.
+            return pdf;
+        }
+
+        (int at, int length) = metadata.Value.Data.GetOffsetAndLength(pdf.Length);
+        byte[]? corrected = XmpPacket.Escaped(new ReadOnlySpan<byte>(pdf, at, length), meta, out escaped);
+        if (corrected is null)
+        {
+            return pdf;
+        }
+
+        byte[] rewritten = PdfBytes.ReplaceMetadataPacket(pdf, metadata.Value, corrected);
+        PdfBytes.RefuseAnXrefThatNoLongerDescribesTheFile(rewritten);
+        return rewritten;
     }
 
     /// <summary>

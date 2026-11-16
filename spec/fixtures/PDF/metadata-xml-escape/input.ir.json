@@ -1,0 +1,39 @@
+{
+  "irVersion": "1.0",
+  "meta": {
+    "engineVersion": "0.0.0",
+    "sourceSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "deterministic": true,
+    "title": "Profit & Loss <Q3> — Umsätze"
+  },
+  "fonts": [],
+  "images": [],
+  "pages": [
+    {
+      "widthPt": 216,
+      "heightPt": 144,
+      "ops": [
+        {
+          "op": "fillRect",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "w": 216,
+            "h": 144
+          },
+          "rgba": "#ffffffff"
+        },
+        {
+          "op": "fillRect",
+          "rect": {
+            "x": 24,
+            "y": 24,
+            "w": 168,
+            "h": 96
+          },
+          "rgba": "#4472c4ff"
+        }
+      ]
+    }
+  ]
+}
