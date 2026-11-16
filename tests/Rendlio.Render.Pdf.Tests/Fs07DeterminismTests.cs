@@ -226,7 +226,7 @@ public class Fs07DeterminismTests
     [Fact]
     public void The_XMP_UUID_forces_the_RFC_4122_version_and_variant_bits()
     {
-        // FS-07 OPEN-12: §8.2 says "with RFC 4122 version/variant bits forced" and does not name the
+        // FS-07 OPEN-13: §8.2 says "with RFC 4122 version/variant bits forced" and does not name the
         // version, so the value in force is derived and PdfDocumentId.Uuid's remarks carry the
         // derivation. What is not open is that the bits are forced at all, and this is the pair of
         // inputs that shows it: all-zero and all-ones document ids differ in every bit except the
