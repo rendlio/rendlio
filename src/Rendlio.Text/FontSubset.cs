@@ -75,7 +75,8 @@ public sealed class FontSubset
 
     /// <summary>
     /// Which face this is: the <c>IrFontId</c> FS-06 §1 assigned, which is IR <c>fonts[].id</c>
-    /// (FS-08 §3) and <c>EmbedFont</c>'s <c>fontId</c>.
+    /// (FS-08 §3) and therefore the <c>Id</c> of the <c>IrFont</c> record <c>EmbedFont</c> takes as
+    /// its first argument (FS-07 §1 consequence 5).
     /// </summary>
     /// <remarks>
     /// FS-06 §11.6's handoff is "per font", and this is what that means. It is the key rather than
