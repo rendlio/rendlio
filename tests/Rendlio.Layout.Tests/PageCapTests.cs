@@ -221,6 +221,88 @@ public sealed partial class PageCapTests
         result.PageMaps.ShouldBe([new SheetPageMap(0, "Sheet1", Printed: true, PageCount: 6)]);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_union_of_full_sheet_rectangles_is_refused_on_the_first_and_the_rest_cost_nothing(bool fit)
+    {
+        // FS-12 §5's invariant for T17, stated over a union: a breaching area allocates "nothing
+        // beyond its grid and its two axis passes — linear in THE AREA'S extent, not in the
+        // product". Restating $A$1:$XFD$1048576 K times is ~2.5 KB of defined-name text and nothing
+        // caps the union's cardinality, so if the engine measured every rectangle before charging
+        // any of them, K would multiply the memory behind a verdict that area 0 already settled.
+        //
+        // Both branches of FS-03 §5.3 are here because they reach the cap differently: a
+        // fixed-scale sheet charges each area's exact strips × bands as it cuts them, while a
+        // fit-mode sheet cannot know that count until §6.4 has summed every range, and charges
+        // FitScale.PageFloor per area on the way instead. The observable is the same either way.
+        Refusal one = Refused(k: 1, fit);
+        Refusal sixteen = Refused(k: 16, fit);
+
+        // Identical verdict: the message quotes what area 0 alone reached, so nothing the other
+        // fifteen rectangles would have contributed was ever computed.
+        sixteen.Message.ShouldBe(one.Message);
+        PagesReached(one.Message).ShouldBeGreaterThan(5);
+
+        // …and identical cost. Sixteen rectangles inside a factor of two of one is the assertion;
+        // before the cap was charged during the measuring pass this was linear, ~50 MB per
+        // rectangle, so the regression this pins reads as 16×.
+        (sixteen.Allocated < 2 * one.Allocated).ShouldBeTrue(
+            $"fit={fit}: K=1 allocated {one.Allocated} bytes, K=16 allocated {sixteen.Allocated}");
+    }
+
+    /// <summary>What one refused run cost and said.</summary>
+    private readonly record struct Refusal(long Allocated, string Message);
+
+    /// <summary>
+    /// Lays out a sheet whose <c>_xlnm.Print_Area</c> is <paramref name="k"/> copies of T17's
+    /// rectangle, and reports the bytes the refusal cost on this thread.
+    /// </summary>
+    /// <remarks>
+    /// The minimum over three rounds, not the mean: allocation is a floor plus whatever noise the
+    /// round happened to carry (a GC-triggered resize, a first-call cache fill), so the smallest
+    /// reading is the one closest to what the run actually needs and the only statistic that is
+    /// stable enough to compare across K.
+    /// </remarks>
+    private static Refusal Refused(int k, bool fit)
+    {
+        long cheapest = long.MaxValue;
+        string message = string.Empty;
+
+        for (int round = 0; round < 3; round++)
+        {
+            Sheet sheet = OneCell("Sheet1", 0);
+            WorkbookModel model = Model(
+                [FullSheetUnion(sheetIndex: 0, k)],
+                fit ? sheet with { Print = PageSetupRun.Print(fitToPage: true) } : sheet);
+            LayoutEngine engine = Engine(5);
+            var builder = new ReportBuilder(LayoutEngineRun.Messages);
+
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            ResourceLimitException refusal = Should.Throw<ResourceLimitException>(
+                () => engine.Layout(model, LayoutEngineRun.Options, builder));
+            long spent = GC.GetAllocatedBytesForCurrentThread() - before;
+
+            refusal.Fault.Code.ShouldBe(SecurityWarnings.PagesExceeded);
+            refusal.Fault.ExitCode.ShouldBe(4);
+            cheapest = Math.Min(cheapest, spent);
+            message = refusal.Message;
+        }
+
+        return new Refusal(cheapest, message);
+    }
+
+    /// <summary>FS-12 §2 T17's rectangle, restated <paramref name="k"/> times in one sheet-scoped name.</summary>
+    private static DefinedName FullSheetUnion(int sheetIndex, int k)
+    {
+        var whole = new CellRange(new CellRef(1, 1), new CellRef(CellRef.MaxRow, CellRef.MaxColumn));
+        return new DefinedName(
+            DefinedName.PrintArea,
+            sheetIndex,
+            string.Join(',', Enumerable.Repeat("Sheet1!$A$1:$XFD$1048576", k)),
+            [.. Enumerable.Repeat(new NameArea("Sheet1", NameAreaKind.Rectangle, whole), k)]);
+    }
+
     private static LayoutEngine Engine(int maxPages) =>
         new(Inputs with { Limits = ResourceLimits.Defaults with { MaxPages = maxPages } });
 
