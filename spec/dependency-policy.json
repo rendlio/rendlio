@@ -621,7 +621,8 @@
         "src/Rendlio.Render.Pdf",
         "tests/Rendlio.Cli.Tests",
         "tests/Rendlio.Engine.Tests",
-        "tests/Rendlio.Render.Pdf.Tests"
+        "tests/Rendlio.Render.Pdf.Tests",
+        "tools/cli-spec"
       ],
       "why": "Transitive via Microsoft.Extensions.Hosting, the Lane B converter worker host, and via Microsoft.Extensions.Logging in the engine's PDF graph — PDFsharp's nuspec makes that one non-declinable (ADR-001 Addendum A §A.7)."
     },
@@ -643,7 +644,8 @@
         "src/Rendlio.Render.Pdf",
         "tests/Rendlio.Cli.Tests",
         "tests/Rendlio.Engine.Tests",
-        "tests/Rendlio.Render.Pdf.Tests"
+        "tests/Rendlio.Render.Pdf.Tests",
+        "tools/cli-spec"
       ],
       "why": "Transitive: IServiceCollection, which the lane's options and ports are registered on, and part of the closure PDFsharp's nuspec forces into the engine's PDF graph (ADR-001 Addendum A §A.7)."
     },
@@ -772,7 +774,8 @@
         "src/Rendlio.Render.Pdf",
         "tests/Rendlio.Cli.Tests",
         "tests/Rendlio.Engine.Tests",
-        "tests/Rendlio.Render.Pdf.Tests"
+        "tests/Rendlio.Render.Pdf.Tests",
+        "tools/cli-spec"
       ],
       "why": "Transitive via Microsoft.Extensions.Hosting, the Lane B converter worker host, and a declared dependency of PDFsharp in all three of its nuspec groups — which is the whole reason the engine's PDF graph carries this family (ADR-001 Addendum A §A.7)."
     },
@@ -794,7 +797,8 @@
         "src/Rendlio.Render.Pdf",
         "tests/Rendlio.Cli.Tests",
         "tests/Rendlio.Engine.Tests",
-        "tests/Rendlio.Render.Pdf.Tests"
+        "tests/Rendlio.Render.Pdf.Tests",
+        "tools/cli-spec"
       ],
       "why": "ILogger for the fallback IOpsAlerter and IMetrics implementations, and the LoggerMessage source generator they use; also under Microsoft.Extensions.Logging in the engine's PDF graph (ADR-001 Addendum A §A.7)."
     },
@@ -891,7 +895,8 @@
         "src/Rendlio.Render.Pdf",
         "tests/Rendlio.Cli.Tests",
         "tests/Rendlio.Engine.Tests",
-        "tests/Rendlio.Render.Pdf.Tests"
+        "tests/Rendlio.Render.Pdf.Tests",
+        "tools/cli-spec"
       ],
       "why": "Transitive: IOptions/IValidateOptions, the typed-options model every FS-18 app setting is bound to; also under Microsoft.Extensions.Logging in the engine's PDF graph (ADR-001 Addendum A §A.7)."
     },
@@ -928,7 +933,8 @@
         "src/Rendlio.Render.Pdf",
         "tests/Rendlio.Cli.Tests",
         "tests/Rendlio.Engine.Tests",
-        "tests/Rendlio.Render.Pdf.Tests"
+        "tests/Rendlio.Render.Pdf.Tests",
+        "tools/cli-spec"
       ],
       "why": "Transitive via the Microsoft.Extensions.* family, in the Lane B hosts and in the engine's PDF graph under PDFsharp (ADR-001 Addendum A §A.7)."
     },

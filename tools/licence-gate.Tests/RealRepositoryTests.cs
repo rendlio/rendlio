@@ -559,9 +559,11 @@ public sealed class RealRepositoryTests
     /// <summary>
     /// The engine project directories that resolve PdfSharp's forced transitives the moment
     /// <c>src/Rendlio.Render.Pdf</c> takes the reference — ADR-001 §A.7's re-measurement found
-    /// DEP008 on exactly these six. No committed lock file names them yet, because §A.7 landed the
-    /// pins and the rows ahead of the reference on purpose, so until the emitter branch lands this
-    /// list is the only thing holding the rows to the number the ADR published.
+    /// DEP008 on exactly these six. §A.7 landed the pins and the rows ahead of the reference on
+    /// purpose; the reference landed with RE-689, so committed lock files name them now and this
+    /// list is the lower bound the rows are held to. <c>tools/cli-spec</c>, the seventh project to
+    /// reach the closure (2026-11-12), is named in the rows and not here: it is a build tool, not an
+    /// engine directory, and §A.7's closing note records its admission.
     /// </summary>
     private static readonly string[] EngineDirectoriesForcedOntoPdfSharp =
     [
