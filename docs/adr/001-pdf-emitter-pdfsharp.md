@@ -237,12 +237,37 @@ workaround has a name and a shape:
 > **Measured beside it: PdfSharp writes the title into `dc:title` without XML-escaping it.** `&`,
 > `<` and `>` arrive byte-for-byte (probed through `Info.Title` on the pinned 6.2.0, both frameworks;
 > `"` and `'` need nothing, non-ASCII arrives as UTF-8). Two consequences. For criterion 2: a title
-> that spells an anchor puts a second copy of it inside the object, and the fixup refuses the
-> document — throws out of `EndDoc()`, naming `/Title` — rather than guess which copy is the id; the
-> PDF test assembly pins both the raw write and the refusal. Outside criterion 2: a title carrying
-> `&` or `<` leaves the packet not well-formed XML, which is a defect in the packet's *content* and so
-> §A.5's criterion-1 owner's; RE-689 filed it as RE-943 (`wi-119f9c4a`, `[discovered:RE-689]`),
-> depending on RE-689 so the two never edit `PdfBytes` at once.
+> that spells an anchor puts a second copy of it inside the object, and the fixup refused the
+> document — threw out of `EndDoc()`, naming `/Title` — rather than guess which copy is the id.
+> Outside criterion 2: a title carrying `&` or `<` leaves the packet not well-formed XML, which is a
+> defect in the packet's *content*; RE-689 filed it as RE-943, depending on RE-689 so the two never
+> edit `PdfBytes` at once.
+>
+> **RE-943 answered it, and the answer moved the first consequence too (2026-11-12).** The escaping
+> is now the emitter's, in `XmpPacket`: each DocInfo string PdfSharp echoed is located by its
+> element's own **opening** text — never by searching for the closing tag, which a title can spell
+> (measured: a title of `</rdf:li></rdf:Alt></dc:title>` comes out as the opening text followed by
+> exactly those characters) — checked against the string the emitter handed over, and replaced with
+> its escaped form; the walk is left to right so a value spelling a *later* element's opening text
+> cannot be mistaken for it. `pdf:Producer` is deliberately not in that table, because PdfSharp
+> composes it around ours (arm 4) and modelling that wrapping is arm 7's trap; `BeginDoc` refuses a
+> `Producer` carrying one of the three instead, and refuses any DocInfo string carrying a character
+> XML 1.0 §2.2 admits no spelling for. **Escaping changes length**, so §A.4's fixed-offset technique
+> does not apply: `PdfBytes.ReplaceMetadataPacket` splices the corrected packet in with a restated
+> stream `/Length`, every xref offset the change moved rewritten into the width its entry already
+> has, and a new `startxref` — then walks the whole table to check each offset still lands on its
+> own object header, which is arm 6's check applied where a splice needs it. **Displacing the packet
+> instead was re-measured on the pinned version first, as this note's own instruction required, and
+> it is still refused:** pointing the catalog's `/Metadata` at an object of our own leaves that
+> object in the file orphaned and the catalog repointed at PdfSharp's, exactly as arm 4 found.
+>
+> **What that does to the "exactly once" refusal: it is unreachable from a `/Title`.** The escape
+> runs before the id rewrite — on purpose, and `EndDoc` says so — so a title spelling
+> `<xmpMM:DocumentID>uuid:` reaches the packet as `&lt;xmpMM:DocumentID&gt;uuid:`, which is not an
+> anchor. The refusal itself is unchanged and still reachable for the reason it exists (a packet that
+> repeats or omits an anchor for any other reason); `PdfBytesTests` reds it over synthetic packets and
+> `Fs07DeterminismTests` now pins its *absence* for that title, re-measured rather than assumed. The
+> count is still two by construction and `PdfSharpEmitter.UuidsReplaced` is still the hook.
 >
 > **Measured after both: the fixup's reader closed the object's span by a keyword search, and the
 > title reached that too (RE-689, 2026-11-12).** The reader closed the metadata object at the first
@@ -277,7 +302,20 @@ criterion-1 verdict. What the evidence does is narrow what that child faces:
 - both are reachable by the same length-preserving post-save technique (arms 6 and 7), but the XMP
   case is harder than the Producer case: the replacement packet must fit the room PdfSharp's packet
   left, and that room varies with the DocInfo fields, so it needs a bound before it can be relied
-  on. **That bound has not been measured.**
+  on. **That bound has not been measured** — ~~and does not have to be~~, see below.
+
+**The size bound is retired rather than measured — 2026-11-12, RE-943.** The third bullet priced the
+XMP case on the assumption that the rewrite had to be length-preserving, which is where §A.4's
+technique starts from. It does not: `PdfBytes.ReplaceMetadataPacket` splices the metadata object's
+stream, restating the `/Length` its own dictionary carries, moving every xref offset the change
+displaced and rewriting the pointer `startxref` holds, and then walking the whole table to check
+each offset still lands on its object header. RE-943 landed that for the escaping half of row 1 —
+the packet has to be *well-formed* before any `pdfaid` in it means anything — so criterion 1's owner
+inherits a working splice rather than an unmeasured bound. What it still has to decide is the
+packet's **content**: whether to add `pdfaid` to PdfSharp's packet or to replace the packet with one
+of ours, which is a decision about what the document says and not about how many bytes fit. The
+`/Producer` half is unchanged and arm 7's length-preserving rewrite is still available for it,
+now beside a splice that would also do.
 
 If it turns out it cannot be relied on, the M1 response is the parent's rule and is scope-shaped —
 a documented PDF/A-2b limitation plus a warning — never a silent workaround.
@@ -314,6 +352,13 @@ Written as instructions, because they are.
    `endstream`, then `endobj` — never by the first `endobj` after the header: the title is inside
    the stream, so it reaches a keyword search too (2026-11-12). §A.4's closing notes carry all
    three measurements.*
+
+   *And run the escaping of §A.4's fourth note FIRST (RE-943, 2026-11-12). It changes the packet's
+   length, so it is a splice and this fixup is not; doing it first also makes "exactly once" a
+   statement about PdfSharp's own elements, because a title that spelled an anchor arrives escaped
+   and is no longer one. The refusal stays — a packet that repeats or omits an anchor for any other
+   reason is still refused — but it is no longer reachable from a `/Title`, so do not read a
+   surviving test of it as a title being declined.*
 6. **Set `Info.CreationDate`/`ModificationDate` and `Internals.FirstDocumentID`/`SecondDocumentID`
    from `PdfDocMeta`** — all four land in the file unchanged. But note that FS-07 §8.1 asks for
    `D:20000101000000Z` and PdfSharp writes `D:20000101000000+00'00'`. The two denote the same

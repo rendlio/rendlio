@@ -155,16 +155,28 @@ OutputIntent, the rest of its rows) is that child's; every emission in this fixt
 `PdfSharpEmitterTests.The_PDF_A_profile_is_refused_rather_than_answered_with_PDF_1_7` pins the
 refusal.
 
-**The XMP packet is not well-formed XML when the title carries `&` or `<`, and that is PdfSharp's,
-not this front's.** PdfSharp writes DocInfo `/Title` into the packet's `dc:title` without escaping
-it — measured on the pinned 6.2.0: `Profit & Loss` arrives with the ampersand raw, `Q3 <draft>` with
-the angle brackets raw — so a document with such a title carries a packet an XMP parser rejects, and
-one ISO 19005-2 §6.6.2 would fail for PDF/A-2b. The packet's content is ADR-001 Addendum A §A.5's
-criterion-1 owner's; the defect is filed as RE-943 (`wi-119f9c4a`, `[discovered:RE-689]`), depending
-on this change. What this front does about it is confined to its own rule: the §8.2 id rewrite requires each
-id element's text exactly once and refuses a title that spells one, rather than guess.
-`Fs07DeterminismTests.PdfSharp_writes_the_title_into_the_packet_without_XML_escaping_it` pins the
-raw write so the day it changes is noticed.
+**PdfSharp writes DocInfo strings into the packet without escaping them, and since RE-943 the
+emitter corrects that after the save.** Measured on the pinned 6.2.0: `Profit & Loss` arrives in
+`dc:title` with the ampersand raw and `Q3 <draft>` with the angle brackets raw, so a document with
+such a title used to carry a packet an XMP parser rejects and one ISO 19005-2 §6.6.2 would fail for
+PDF/A-2b. `XmpPacket` now escapes each echoed DocInfo string in the saved bytes — anchored on the
+element's own opening text and verified against the string this front handed over — and, because
+escaping changes length, `PdfBytes.ReplaceMetadataPacket` splices the corrected packet in with a
+restated `/Length`, every moved xref offset rewritten and a new `startxref`. The fixture for it is
+`spec/fixtures/PDF/metadata-xml-escape`, whose title carries all three characters;
+`PdfSharpEmitter.XmpStringsEscaped` is the hook that says how many echoes arrived raw, so the day
+PdfSharp starts escaping reads zero rather than needing a new measurement.
+
+**Two consequences for the ids in this fixture's own rule.** The §8.2 id rewrite still requires each
+id element's text exactly once — that is unchanged and `PdfBytesTests` reds it over a packet that
+repeats an anchor — but it now runs *after* the escape, so a title that spells
+`<xmpMM:DocumentID>uuid:` reaches the packet as `&lt;xmpMM:DocumentID&gt;uuid:`, which is not an
+anchor. The refusal is therefore no longer reachable from a `/Title`, and this front no longer
+declines a document over the spelling of its title. What is still not this front's is the rest of
+the packet's *content*: no `pdfaid`, and a `pdf:Producer` that echoes PdfSharp's own composition
+rather than FS-07 §9's value. Both are ADR-001 Addendum A §A.5's criterion-1 owner's, and §A.5's
+"the replacement packet must fit the room PdfSharp's packet left" is no longer a bound that owner is
+under — the splice makes the room.
 
 ## Assertions
 
@@ -188,11 +200,26 @@ headers scanned off the file.
   is anchored on the two id elements' own text, not swept over the object: PdfSharp echoes the title
   into the packet's `dc:title`, and a title such as `uuid:0123abcd-1234-1234-1234-0123456789ab.xlsx`
   survives in both copies, agreeing, with the count still two.
-- `A_title_that_spells_an_id_elements_own_text_is_refused_rather_than_guessed_at` and
-  `PdfSharp_writes_the_title_into_the_packet_without_XML_escaping_it` — the measured fact the
-  refusal rests on, and the refusal: a title spelling `<xmpMM:DocumentID>uuid:` reaches the packet
-  raw, so the anchor occurs twice and `EndDoc` throws, naming `/Title`, rather than guess which copy
-  is the id. See "What this fixture does NOT cover" for the consequence this front does not own.
+- `A_title_that_spells_an_id_elements_own_text_is_escaped_rather_than_refused` — the row that used
+  to pin a refusal and now pins its absence. PdfSharp writes the title into the packet raw, so such
+  a title once put a second copy of `<xmpMM:DocumentID>uuid:` inside the metadata object and
+  `EndDoc` threw rather than guess which copy was the id; the escape runs first, so the title's copy
+  is `&lt;…&gt;` and the two id elements are PdfSharp's own. The refusal itself is unchanged and
+  `PdfBytesTests` still reds it.
+- `A_title_carrying_XML_metacharacters_leaves_the_packet_well_formed`,
+  `A_creator_carrying_XML_metacharacters_is_escaped_too` and
+  `A_non_ASCII_title_carrying_an_ampersand_is_escaped_and_still_decodes_to_it` — the escape from the
+  outside: `XDocument.Parse` accepts the packet and the decoded `dc:title` equals DocInfo's
+  `/Title`, which is FS-07 §7 row 2's Title from both ends. `XmpStringsEscaped` is one on each,
+  which is the measurement that PdfSharp wrote the string raw, taken on every run.
+- `A_title_carrying_none_of_the_three_characters_leaves_the_packet_exactly_as_PdfSharp_wrote_it` —
+  the other half, and the reason every digest in this fixture set is unaffected by the escape
+  existing: nothing is rewritten when nothing needs rewriting.
+- `A_title_XML_text_cannot_hold_is_refused_before_anything_is_written`,
+  `An_unpaired_surrogate_in_a_title_is_refused` and
+  `A_producer_the_packet_cannot_escape_is_refused_and_names_FS_07_9` — the three refusals escaping
+  cannot answer: a character XML 1.0 §2.2 admits no spelling for, half a character, and the one echo
+  PdfSharp composes rather than copies.
 - `The_XMP_UUID_forces_the_RFC_4122_version_and_variant_bits` and
   `The_XMP_UUID_keeps_the_bytes_in_file_order` — the derivation, including the endianness trap that
   would have made the `/ID` hex and the UUID describe different values.

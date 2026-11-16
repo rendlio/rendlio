@@ -144,9 +144,12 @@ public class Fs07InvarianceTests
     {
         // FS-07 §9 makes /Title caller-controlled — IrMeta.Title verbatim or the input filename stem
         // — and PdfSharp writes it twice: escaped into DocInfo's literal string, and raw into the
-        // packet's dc:title inside the metadata object (Fs07DeterminismTests measures the raw
-        // write). The emitter then reads its own saved bytes back to reach that object, so the words
-        // a PDF reader steers by are exactly the titles a reader could mistake for structure. Every
+        // packet's dc:title inside the metadata object, where the emitter escapes it after the save
+        // (Fs07DeterminismTests measures both). None of the titles below carries an XML
+        // metacharacter, so the escape is a no-op on every one of them and what is under test here
+        // is the PDF-structure reading alone. The emitter reads its own saved bytes back to reach
+        // that object, so the words a PDF reader steers by are exactly the titles a reader could
+        // mistake for structure. Every
         // one of them is a legal title — a workbook named `endobj.xlsx` included — and the answer to
         // each has to be the answer for any other title: written, both ids set, reproducible.
         DocumentIr document = PdfEmission.Input(Fixture);

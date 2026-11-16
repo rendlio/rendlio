@@ -196,8 +196,8 @@ Profile selected by FS-10 §2's `--format`: `pdf` (the default) → `PdfProfile.
 
 | # | Requirement | Implementation | Acceptance |
 |---|---|---|---|
-| 1 | XMP metadata packet with `pdfaid:part=2`, `pdfaid:conformance=B` | always written for PdfA2b | veraPDF |
-| 2 | DocInfo ↔ XMP consistency (Title, Producer, Creator, dates) | both generated from one `PdfDocMeta` | veraPDF + unit test |
+| 1 | XMP metadata packet with `pdfaid:part=2`, `pdfaid:conformance=B`, **well-formed XML** | always written for PdfA2b; the packet's DocInfo echoes are escaped after the save (below) | veraPDF |
+| 2 | DocInfo ↔ XMP consistency (Title, Producer, Creator, dates) | both generated from one `PdfDocMeta`; the packet's `dc:title` **decodes** to DocInfo's `/Title` | veraPDF + unit test |
 | 3 | Embedded ICC sRGB OutputIntent (`GTS_PDFA1` subtype) | bundled sRGB IEC61966-2.1 profile, single OutputIntent | veraPDF |
 | 4 | All fonts embedded and subset | always, both profiles (FS-06 §11) | veraPDF |
 | 5 | `.notdef` glyph never referenced (ISO 19005-2 §6.2.11.8) | missing glyphs follow FS-06's gid-0 (`.notdef`) rule (FS-06 §6 step 7) in both PDF and PNG so outputs stay pixel-identical; in PdfA2b the emitter draws the last-resort font's gid-0 **outline** as path ops (identical geometry — no `Tj` reference to gid 0); W7002 | veraPDF + fixture |
@@ -206,6 +206,41 @@ Profile selected by FS-10 §2's `--format`: `pdf` (the default) → `PdfProfile.
 | 8 | No JS, launch actions, embedded files, annotations, AcroForms | emitter has no code paths for them | veraPDF |
 | 9 | Transparency restricted to Normal blend + ca/CA + image SMask | §5, §6 | veraPDF |
 | 10 | Content stream operator hygiene (no undefined operators, valid ordering) | operators generated from the §4 table only | veraPDF |
+
+**Row 1's "well-formed XML" is stated because it was not free, and rows 1 and 2 are met by one
+correction.** ISO 19005-2 §6.6.2 requires the packet to be well-formed and nothing else in this
+checklist implies it, so the words are here rather than left as a property a reader would assume. The
+M1 emitter does not compose the packet — ADR-001 Addendum A arm 4 measured that PdfSharp generates
+its own at save time and that the public API cannot displace it (re-measured on the pinned 6.2.0,
+RE-943) — and **PdfSharp echoes every DocInfo string into it raw**: `&`, `<` and `>` arrive
+byte-for-byte, so a title as ordinary as `Profit & Loss.xlsx`'s stem produced a packet no XMP
+consumer can parse. §9 makes `/Title` caller-controlled, so that is an input rather than an attack.
+`src/Rendlio.Render.Pdf/XmpPacket.cs` therefore escapes each echoed string in the saved bytes,
+locating it by the element's own opening text and verifying it against the string the emitter handed
+to DocInfo — so row 2's Title is met by the packet *decoding* to `/Title` rather than by holding it
+verbatim, which is what row 2 has always meant and now says. Escaping changes length, so §A.4's
+fixed-offset technique does not apply and `PdfBytes.ReplaceMetadataPacket` splices instead: a
+restated stream `/Length`, every xref offset the change moved, and a rewritten `startxref`, checked
+by walking the whole table afterwards. `spec/fixtures/PDF/metadata-xml-escape` is the fixture, and
+`Fs07DoubleRunGateTests` parses **every** fixture's packet.
+
+**Two things about the packet's content this correction does not settle, both §A.5's.** The
+`pdfaid` schema row 1 requires is absent from the packet PdfSharp writes, and `/Producer` disagrees
+with §9's row in every variant; both are criterion 1's territory and land with `F-PDF-a2b`. What has
+changed for that owner is that §A.5's "the replacement packet must fit the room PdfSharp's packet
+left" is no longer a bound it is under — the splice makes the room, so the size bound §A.5 says
+nobody has measured no longer has to be.
+
+**A string no XMP packet can hold is refused rather than emitted or altered.** XML 1.0 §2.2 admits
+`#x9`, `#xA`, `#xD` and `#x20`–`#xD7FF`, `#xE000`–`#xFFFD`, `#x10000`–`#x10FFFF` as characters at
+all, and §2.11 normalises a literal `#xD` to `#xA` on the read — so for a `PdfDocMeta` string
+carrying any other character there is no well-formed packet whose decoded value equals DocInfo's,
+and escaping is not what it needs. `BeginDoc` refuses such a document, naming the member and the
+code point, before any object exists. Altering the value silently is the alternative and it is
+forbidden: it is FS-00 §10's silent approximation, and §1's seam reaches no `ReportBuilder` to
+record one. The same clause covers the one echo the escape does not: PdfSharp composes the packet's
+`pdf:Producer` around ours, so it is not a string this front wrote, and a `Producer` carrying one of
+the three characters is refused — §9 fixes it to `Rendlio Sheets <semver>`, which carries none.
 
 CI gate: veraPDF (approved, CI only) runs on every PdfA2b fixture and on the corpus sample; **zero** failed rules is the acceptance bar.
 
@@ -232,6 +267,21 @@ Acceptance: every fixture is emitted twice in CI and byte-compared; the corpus s
 | Producer | `Rendlio Sheets <semver>` (e.g. `Rendlio Sheets 1.0.0`) |
 | Creator | `Rendlio Sheets` |
 | Subject, Keywords, Author | never emitted |
+
+**Every field above reaches the XMP packet as well as DocInfo, and the two have to agree after
+decoding.** §7 row 2 makes that agreement a conformance requirement; what §9 adds is which strings
+it is about. PdfSharp echoes `/Title` into `dc:title`, `/Creator` into `xmp:CreatorTool` and
+`/Producer` into `pdf:Producer` — and `/Author`, `/Subject` and `/Keywords` into `dc:creator`,
+`dc:description` and `pdf:Keywords`, which this front never sets, so those three elements are
+present and empty in every document it writes. It echoes them **unescaped**, so the Title row's
+"verbatim" is a statement about DocInfo and about the packet's *decoded* value, never about the
+packet's bytes: `Profit & Loss` is `/Title (Profit & Loss)` and `<dc:title>…Profit &amp; Loss…`, and
+§7's paragraph on row 1 says where that correction lives and why it is a splice. **A Title carrying
+a character XML text content cannot hold is refused**, with the reasoning and the citation in the
+same paragraph; so is a `Producer` carrying `&`, `<` or `>`, because the packet's `pdf:Producer` is
+PdfSharp's composition around ours rather than ours. Neither refusal can fire for a document this
+engine produces — a semver carries none of the three, and an `IrMeta.Title` that reached the IR came
+through an XML parser or a command line — and neither is a licence to alter a value instead.
 
 **The IR carries the Title; no flag reaches the emitter.** `IrMeta.Title` is already `string?` with "null means use the filename stem" in FS-08 §3, so the value arrives through the IR and whoever fills it is upstream of this front. `--title <text>`, which an earlier draft of the Title row named, **is now an FS-10 §2 row** (RE-666) — and it landed the way RE-762 predicted it would: as a CLI surface that feeds `IrMeta.Title`, leaving this row unchanged. Nothing about the emitter moves; the flag's text becomes `IrMeta.Title` and its absence stays `null`, which is what this row already means by the filename stem. FS-10 §7.1's own row for the option records why the echo carries the flag's text rather than the resolved stem, and FS-10 OPEN-8 — which asked how a stdin run and a file run of the same bytes could both be byte-identical and carry this row's stem — **is resolved**: they cannot, so FS-10's `CLI/stdin-stdout` fixture gives both runs a Title explicitly and this row's default is left exactly where it is. Nothing above moved for it. What stays open on this front is OPEN-4, the fallback itself — what a piped run that asked for no Title should get — and the resolution is written so as not to answer that. The shipped seam says the same thing in the same words: `PdfDocMeta.Title` in `src/Rendlio.Render.Pdf/IPdfEmitter.cs` is `null` only for the third rule above. Producer and Creator are `Rendlio Sheets` per FS-00 §2, never the bare brand.
 
@@ -313,6 +363,7 @@ After `EndDoc`, if the PDF byte length exceeds 50 MB (52,428,800 bytes) emit W70
 | PDF/alpha-extgstate | §5; §4's `[gs]` prefix on FillRect, FillPath, StrokePath and Line; §8.3's ExtGState slot | one ExtGState per distinct alpha, ascending names; every translucent paint row carries its own `gs` and an opaque one carries none; the produced PDF carries one `ExtGState` object per state in §8.3's slot — after the catalog, before the pages, numbered in §5's order — each `<< /ca a/255 /CA a/255 >>` and nothing else, named from the page's `/Resources /ExtGState`; the file opens in a viewer and the translucent ops composite where the IR says |
 | PDF/clip-nesting | Save/ClipRect/Restore | q/W n/Q sequence matches golden content stream |
 | PDF/dash-strokes | §4 stroke state, and the `FillPath` row | dash array in content stream matches table; a solid stroke emits `[] 0 d` and a solid one after a dashed one is solid; all three `cap` and all three `join` values present, each written as §4's `J`/`j` operand for the value the op carries; a `line` op emits `0 J 0 j`; `evenodd` emits `f*` over a self-intersecting subpath, so it is distinguishable from `f` in the raster and not only in the text |
+| PDF/metadata-xml-escape | §7 rows 1–2 over §9's Title; §7's paragraph on row 1 | a title carrying `&`, `<` and `>` yields a packet `XDocument.Parse` accepts, whose decoded `dc:title` equals DocInfo's `/Title`; the corrected packet's stated `/Length`, every xref offset and `startxref` still describe the file; two emissions byte-identical and one committed digest asserted on win-x64 and linux-x64 alike |
 | PDF/image-jpeg-passthrough | §6 row 1 | DCT stream bytes identical to source JPEG |
 | PDF/image-png-alpha | §6 row 4 | SMask present, veraPDF clean under PdfA2b |
 | PDF/size-budget | §12 | 51 MB synthetic output → W7001 |
