@@ -163,5 +163,6 @@ public sealed class HeaderFooterVariantsTests
         Face,
         11.0,
         new ReportBuilder(LayoutEngineRun.Messages),
-        LayoutReport.Budget());
+        LayoutReport.Budget(),
+        LayoutReport.Grids());
 }
