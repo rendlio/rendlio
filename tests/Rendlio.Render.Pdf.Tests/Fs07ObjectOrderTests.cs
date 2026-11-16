@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Rendlio.Ir;
 
 namespace Rendlio.Render.Pdf.Tests;
@@ -17,12 +18,23 @@ namespace Rendlio.Render.Pdf.Tests;
 /// </para>
 /// <para>
 /// <b>What §8.3 constrains, exactly.</b> Its list is of the objects an emitter creates, and a
-/// document carries two more: PdfSharp's constructor makes the DocInfo dictionary and the catalog
-/// before any line of <c>BeginDoc</c> runs, and the page-tree node appears with the first page.
-/// Neither is in the clause. So these tests assert the <em>relative</em> order of the kinds §8.3
-/// lists — which is what it says — and <c>Fs07TraversalOrder</c>'s remarks carry the measurement
-/// and the numbers. A test demanding object number 1 for the catalog would be asserting something
-/// the clause does not contain and could not be satisfied without reordering a library constructor.
+/// document carries two more: PdfSharp's constructor makes the DocInfo dictionary before any line
+/// of <c>BeginDoc</c> runs, and the page-tree node appears with the first page. Neither is in the
+/// clause. The catalog is in it, first, and PdfSharp creates that one on first access — so
+/// <c>BeginDoc</c> touches it before any slot holds an object, and
+/// <see cref="The_ExtGState_objects_take_section_8_3s_slot_between_the_catalog_and_the_first_page"/>
+/// is the row that would red if it stopped. So these tests assert the <em>relative</em> order of the
+/// kinds §8.3 lists — which is what it says — and <c>Fs07TraversalOrder</c>'s remarks carry the
+/// measurement and the numbers. A test demanding object number 1 for the catalog would be asserting
+/// something the clause does not contain and could not be satisfied without reordering a library
+/// constructor.
+/// </para>
+/// <para>
+/// <b>Two fixtures, because one slot needs a document that fills it.</b> <c>PDF/deterministic-double-run</c>
+/// is opaque and two pages long: it shows the per-page pair interleaving and shows §5's slot
+/// <em>empty</em>. <c>PDF/alpha-extgstate</c> paints three alphas on one page: it is the one fixture
+/// in the tree whose document populates <see cref="Fs07ObjectSlot.ExtGStates"/>, so the slot's
+/// position, its order and its objects' contents are read off that file.
 /// </para>
 /// </remarks>
 public class Fs07ObjectOrderTests
@@ -30,10 +42,13 @@ public class Fs07ObjectOrderTests
     /// <summary>The two-page fixture: one page cannot show that §8.3's per-page pair interleaves.</summary>
     private const string Fixture = "PDF/deterministic-double-run";
 
+    /// <summary>The one-page fixture whose document paints translucently, so FS-07 §5's slot is populated.</summary>
+    private const string AlphaFixture = SpecFixtures.AlphaExtGState;
+
     [Fact]
     public void The_slot_table_is_FS_07_8_3s_sequence()
     {
-        // Fs07TraversalOrder is the derivation, done once, that four unlanded siblings will each
+        // Fs07TraversalOrder is the derivation, done once, that three unlanded siblings will each
         // insert objects into. If the table itself drifted, every child after the first would place
         // its objects by a different reading of the clause and nothing here would notice.
         Assert.Equal(
@@ -54,13 +69,15 @@ public class Fs07ObjectOrderTests
         Assert.Equal(Enum.GetValues<Fs07ObjectSlot>(), Fs07TraversalOrder.Slots);
     }
 
-    [Fact]
-    public void The_catalog_precedes_every_page_and_every_content_stream()
+    [Theory]
+    [InlineData(Fixture)]
+    [InlineData(AlphaFixture)]
+    public void The_catalog_precedes_every_page_and_every_content_stream(string fixtureId)
     {
-        // §8.3's first listed kind against its last. The two slots between them that are populated
-        // today are the pages' pair; the four that are not are asserted absent below, so this is the
-        // whole of the clause that the tree can currently reach.
-        var file = new PdfFile(PdfEmission.Emit(Fixture));
+        // §8.3's first listed kind against its last, over both fixtures: the slot between them that
+        // is populated in the alpha one has its own rows below, and the three that are not are
+        // asserted absent, so this is the whole of the clause that the tree can currently reach.
+        var file = new PdfFile(PdfEmission.Emit(fixtureId));
 
         IReadOnlyList<PdfObject> pages = Kind(file, "Page");
         IReadOnlyList<PdfObject> contents = ContentStreams(file);
@@ -126,25 +143,132 @@ public class Fs07ObjectOrderTests
     }
 
     [Fact]
-    public void The_four_unlanded_slots_are_absent_rather_than_placeheld()
+    public void The_three_unlanded_slots_are_absent_rather_than_placeheld_and_an_opaque_document_holds_no_ExtGState()
     {
         // What keeps §8.3's middle available. An emitter that created a placeholder for OutputIntent
-        // or an ExtGState table would put an object between the catalog and the first page that no
-        // clause asks for, and the sibling that fills the slot would then have two things to
-        // reconcile. Nothing is created for them, so the positions are free.
+        // or a font would put an object between the catalog and the first page that no clause asks
+        // for, and the sibling that fills the slot would then have two things to reconcile. Nothing
+        // is created for them, so the positions are free.
         //
-        // FOUR slots, FIVE object kinds, and the mismatch is not a slip: the Fonts slot is two kinds
+        // THREE slots, FOUR object kinds, and the mismatch is not a slip: the Fonts slot is two kinds
         // (Font and FontDescriptor) because §8.3 puts a font's descriptor adjacent to it, and the
-        // Images slot is XObject. The fifth empty slot, XmpMetadata, is NOT here — PdfSharp fills it
+        // Images slot is XObject. The fourth empty slot, XmpMetadata, is NOT here — PdfSharp fills it
         // at save time and The_XMP_slot_is_the_one_PdfSharp_places_and_this_is_where_it_lands is
         // where that one is measured.
         var file = new PdfFile(PdfEmission.Emit(Fixture));
 
         Assert.Empty(Kind(file, "OutputIntent"));
-        Assert.Empty(Kind(file, "ExtGState"));
         Assert.Empty(Kind(file, "Font"));
         Assert.Empty(Kind(file, "FontDescriptor"));
         Assert.Empty(Kind(file, "XObject"));
+
+        // ExtGStates is a LANDED slot that is empty for THIS document: FS-07 §5 mints a state per
+        // distinct alpha below 255 and this fixture paints none, so no object is created, no page
+        // names one, and — because an empty dictionary would be bytes no clause asks for — no page
+        // carries a /Resources entry at all. §5's dictionaries carry no /Type (PdfExtGState's
+        // remarks say why), so this kind cannot be read off a /Type key the way the four above are;
+        // what an ExtGState leaves in a file is its `/ca` operand key and the resource entry that
+        // names it, and both are what is asserted absent.
+        Assert.All(file.Objects, o => Assert.False(Regex.IsMatch(o.Body, @"/ca\s", RegexOptions.None), "an object carries an ExtGState operand: " + o.Body));
+        Assert.All(Kind(file, "Page"), page => Assert.DoesNotContain("/ExtGState", page.Body, StringComparison.Ordinal));
+        Assert.All(Kind(file, "Page"), page => Assert.DoesNotContain("/Resources", page.Body, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void The_ExtGState_objects_take_section_8_3s_slot_between_the_catalog_and_the_first_page()
+    {
+        // The slot §8.3 reserves between the XMP and OutputIntent positions and the fonts, read back
+        // the way the clause states it: the catalog ahead of every ExtGState, the ExtGStates in §5's
+        // order, every page after them. The page-tree node PdfSharp creates with the first page is
+        // not in the clause and is not asserted; every relative order the clause DOES state is. This
+        // is also the row that would red if BeginDoc stopped touching the catalog before creating
+        // these objects — measured on the saved bytes: PdfSharp creates the catalog on first access,
+        // and with nothing touching it the three dictionaries came out numbered 2, 3, 4 and the
+        // catalog 5.
+        DocumentIr document = PdfEmission.Input(AlphaFixture);
+        var file = new PdfFile(PdfEmission.Emit(document));
+
+        PdfObject page = Assert.Single(Kind(file, "Page"));
+        IReadOnlyList<(string Name, int Number)> named = ExtGStateReferences(page);
+
+        // The names are the table's, in the table's order — FS-07 §5's ascending alpha — so the
+        // object numbers ascend with the alphas by construction, and there is no gap: three states,
+        // three consecutive numbers, nothing of another kind between them.
+        IReadOnlyList<PdfExtGState> states = PdfExtGStateTable.Collect(document).States;
+        Assert.NotEmpty(states);
+        Assert.Equal(states.Select(state => state.Name), named.Select(entry => entry.Name));
+
+        int[] numbers = [.. named.Select(entry => entry.Number)];
+        Assert.Equal(Enumerable.Range(numbers[0], numbers.Length), numbers);
+        Assert.True(
+            file.Catalog.Number < numbers[0],
+            $"the catalog is object {file.Catalog.Number.ToString(CultureInfo.InvariantCulture)} and the first ExtGState is {numbers[0].ToString(CultureInfo.InvariantCulture)}: §8.3 puts the catalog first");
+        Assert.True(
+            numbers[^1] < page.Number,
+            $"the last ExtGState is object {numbers[^1].ToString(CultureInfo.InvariantCulture)} and the page is {page.Number.ToString(CultureInfo.InvariantCulture)}: §8.3 puts the ExtGStates before the pages");
+
+        // And every reference resolves to an object the xref lists — PdfSharp compacts an
+        // unreferenced object away at save time, so a dangling name here would be the sign that the
+        // resources and the objects had parted.
+        foreach ((string name, int number) in named)
+        {
+            PdfObject state = file.Object(number);
+            Assert.True(Regex.IsMatch(state.Body, @"/ca\s", RegexOptions.None), name + " references an object that is not an ExtGState: " + state.Body);
+        }
+    }
+
+    [Fact]
+    public void Each_ExtGState_object_is_the_tables_dictionary_token_for_token()
+    {
+        // FS-07 §5's object is `<< /ca a/255 /CA a/255 >>` and nothing else. PdfExtGState.DictionaryText
+        // is that spelling and expected.extgstates.txt pins it; the document layer consumes the
+        // table's two operands and composes nothing, while the delimiters and the white space
+        // between the entries are PdfSharp's (FS-07 §2). So the comparison is over TOKENS, which is
+        // what a PDF lexer sees: a PdfReal that re-spelled 0.5020 as 0.502, a third key, or a /Type
+        // would red it, and a line break where the golden has a space does not.
+        DocumentIr document = PdfEmission.Input(AlphaFixture);
+        var file = new PdfFile(PdfEmission.Emit(document));
+
+        IReadOnlyList<PdfExtGState> states = PdfExtGStateTable.Collect(document).States;
+        IReadOnlyList<(string Name, int Number)> named = ExtGStateReferences(Assert.Single(Kind(file, "Page")));
+        Assert.Equal(states.Count, named.Count);
+
+        for (int index = 0; index < states.Count; index++)
+        {
+            Assert.Equal(states[index].Name, named[index].Name);
+            Assert.Equal(Tokens(states[index].DictionaryText), DictionaryTokens(file.Object(named[index].Number)));
+        }
+
+        // The operands are the fixture's three rounding cases, so a drift in the alpha rule shows
+        // here in the file and not only in the listing golden.
+        Assert.Equal(
+            ["0.1255", "0.5020", "0.7529"],
+            named.Select(entry => DictionaryTokens(file.Object(entry.Number))[2]));
+    }
+
+    [Fact]
+    public void Every_page_names_every_state_and_each_state_is_one_object_shared_by_the_pages()
+    {
+        // FS-07 §5's "one shared ExtGState per distinct alpha" is a statement about the DOCUMENT,
+        // and the document half has to say so too: three pages painting two alphas own two objects
+        // between them, every page's /Resources /ExtGState names both under the same numbers, and
+        // page one's /GS2 and page three's are one object. A table collected per page would give
+        // three pages three resource dictionaries that are each self-consistent and collectively
+        // wrong; Fs07AlphaAcrossPagesTests makes the operand half of this claim over the same
+        // shape, and this is the object half, read out of a whole document.
+        DocumentIr document = ThreePages();
+        var file = new PdfFile(PdfEmission.Emit(document));
+
+        IReadOnlyList<PdfObject> pages = Kind(file, "Page");
+        Assert.Equal(3, pages.Count);
+
+        IReadOnlyList<(string Name, int Number)> first = ExtGStateReferences(pages[0]);
+        Assert.Equal(["/GS1", "/GS2"], first.Select(entry => entry.Name));
+        Assert.All(pages, page => Assert.Equal(first, ExtGStateReferences(page)));
+
+        // Two objects, not six: each state is created once, in BeginDoc, ahead of every page.
+        Assert.Equal(2, file.Objects.Count(o => Regex.IsMatch(o.Body, @"/ca\s", RegexOptions.None)));
+        Assert.All(first, entry => Assert.True(entry.Number < pages[0].Number, "an ExtGState was created after the first page"));
     }
 
     [Fact]
@@ -169,14 +293,19 @@ public class Fs07ObjectOrderTests
             "the packet is before the catalog, which is neither §8.3's order nor the measured one");
     }
 
-    [Fact]
-    public void The_xref_agrees_with_the_objects_actually_in_the_file()
+    [Theory]
+    [InlineData(Fixture)]
+    [InlineData(AlphaFixture)]
+    public void The_xref_agrees_with_the_objects_actually_in_the_file(string fixtureId)
     {
         // The cross-check that makes PdfFile an oracle rather than a parser: the xref's in-use
         // entries, in object-number order, against the `N 0 obj` headers scanned off the file with
         // the xref ignored. Reading each object also asserts arm 6's check — every entry's offset
-        // lands on its own header — because PdfFile does that while constructing.
-        var file = new PdfFile(PdfEmission.Emit(Fixture));
+        // lands on its own header — because PdfFile does that while constructing. Over both
+        // fixtures, because the alpha one is the document in which objects are added before the
+        // first page, and PdfSharp's save renumbers after compacting — a gap or a reordering would
+        // show here first.
+        var file = new PdfFile(PdfEmission.Emit(fixtureId));
 
         Assert.Equal(file.Objects.Select(o => o.Number), file.ScannedObjectNumbers);
 
@@ -185,13 +314,15 @@ public class Fs07ObjectOrderTests
         Assert.Equal(Enumerable.Range(1, file.Objects.Count), file.Objects.Select(o => o.Number));
     }
 
-    [Fact]
-    public void There_is_one_xref_section_no_free_reuse_and_no_incremental_update()
+    [Theory]
+    [InlineData(Fixture)]
+    [InlineData(AlphaFixture)]
+    public void There_is_one_xref_section_no_free_reuse_and_no_incremental_update(string fixtureId)
     {
         // §8.3's last sentence, one clause per assertion. A second `xref` keyword or a /Prev in the
         // trailer is an incremental update; a free entry other than object 0's mandatory free-list
         // head is a reused slot.
-        var file = new PdfFile(PdfEmission.Emit(Fixture));
+        var file = new PdfFile(PdfEmission.Emit(fixtureId));
 
         Assert.Equal(1, file.XrefSections);
         Assert.Equal(0, file.FreeEntries);
@@ -220,13 +351,71 @@ public class Fs07ObjectOrderTests
     /// <returns>The number.</returns>
     private static string ReferenceNumberText(PdfObject page)
     {
-        System.Text.RegularExpressions.Match match = System.Text.RegularExpressions.Regex.Match(
-            page.Body,
-            @"/Contents\s+(\d+)\s+\d+\s+R",
-            System.Text.RegularExpressions.RegexOptions.None);
+        Match match = Regex.Match(page.Body, @"/Contents\s+(\d+)\s+\d+\s+R", RegexOptions.None);
 
         Assert.True(match.Success, "the page object carries no /Contents reference: " + page.Body);
         return match.Groups[1].Value;
+    }
+
+    /// <summary>
+    /// A page's <c>/Resources /ExtGState</c> entries — name and referenced object number — in the
+    /// order the page declares them.
+    /// </summary>
+    /// <param name="page">The page object.</param>
+    /// <returns>The entries; the assertion fails when the page carries no such dictionary.</returns>
+    private static IReadOnlyList<(string Name, int Number)> ExtGStateReferences(PdfObject page)
+    {
+        // The ExtGState dictionary holds references only, so the first `>>` after it closes it.
+        Match dictionary = Regex.Match(page.Body, @"/ExtGState\s*<<(?<entries>.*?)>>", RegexOptions.Singleline);
+        Assert.True(dictionary.Success, "the page carries no /Resources /ExtGState dictionary: " + page.Body);
+
+        return
+        [
+            .. Regex.Matches(dictionary.Groups["entries"].Value, @"(/GS\d+)\s+(\d+)\s+0\s+R", RegexOptions.None)
+                .Select(match => (match.Groups[1].Value, int.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture))),
+        ];
+    }
+
+    /// <summary>The tokens of an object's dictionary, <c>&lt;&lt;</c> through <c>&gt;&gt;</c>, header and <c>endobj</c> excluded.</summary>
+    /// <param name="dictionary">The object.</param>
+    /// <returns>The tokens, white space discarded.</returns>
+    private static string[] DictionaryTokens(PdfObject dictionary)
+    {
+        int open = dictionary.Body.IndexOf("<<", StringComparison.Ordinal);
+        int close = dictionary.Body.LastIndexOf(">>", StringComparison.Ordinal);
+        Assert.True(open >= 0 && close > open, "the object is not a dictionary: " + dictionary.Body);
+
+        return Tokens(dictionary.Body[open..(close + 2)]);
+    }
+
+    /// <summary>
+    /// A dictionary's text as tokens: the two delimiters and every white-space-separated item,
+    /// which is how a PDF lexer reads it whatever the producer's layout.
+    /// </summary>
+    /// <param name="dictionary">The dictionary text.</param>
+    /// <returns>The tokens.</returns>
+    private static string[] Tokens(string dictionary) =>
+        dictionary
+            .Replace("<<", " << ", StringComparison.Ordinal)
+            .Replace(">>", " >> ", StringComparison.Ordinal)
+            .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+
+    /// <summary>
+    /// A synthetic three-page document painting two alphas in the order 0x80 · 0x20 · 0x80 — the
+    /// shape <c>Fs07AlphaAcrossPagesTests</c> uses, so page one's state is named by an alpha only
+    /// page two paints and the outer pages share one state.
+    /// </summary>
+    /// <returns>The document.</returns>
+    private static DocumentIr ThreePages()
+    {
+        static IrPage Page(byte alpha) => new(10.0, 10.0, [new IrFillRectOp(new IrRect(1.0, 2.0, 3.0, 4.0), ((uint)alpha << 8) | alpha)]);
+
+        return new DocumentIr(
+            IrJson.IrVersion,
+            new IrMeta("0.0.0", new string('0', 64), Deterministic: true, Title: null),
+            [],
+            [],
+            [Page(0x80), Page(0x20), Page(0x80)]);
     }
 
     /// <summary>The <c>/MediaBox</c> text for one page size, in the spelling PdfSharp writes.</summary>

@@ -9,7 +9,11 @@ namespace Rendlio.Render.Pdf;
 /// </remarks>
 internal enum Fs07ObjectSlot
 {
-    /// <summary>The document catalog. First, always, and PdfSharp's to create.</summary>
+    /// <summary>
+    /// The document catalog. First, always — PdfSharp creates it on its first access, and
+    /// <see cref="PdfSharpEmitter.BeginDoc"/> makes that access before any slot below holds an
+    /// object.
+    /// </summary>
     Catalog,
 
     /// <summary>
@@ -21,7 +25,13 @@ internal enum Fs07ObjectSlot
     /// <summary>The sRGB OutputIntent and the ICC profile stream it names (FS-07 §7 row 3). Slot: <c>F-PDF-outputintent</c>.</summary>
     OutputIntent,
 
-    /// <summary>The shared <c>ExtGState</c> objects, in FS-07 §5's ascending-alpha order. Slot: <c>F-PDF-alpha</c>.</summary>
+    /// <summary>
+    /// The shared <c>ExtGState</c> objects, in FS-07 §5's ascending-alpha order — one per state of
+    /// the document's <see cref="PdfExtGStateTable"/>, created by
+    /// <see cref="PdfSharpEmitter.BeginDoc"/> and named from every page's
+    /// <c>/Resources /ExtGState</c>. Empty for a document that paints nothing translucent.
+    /// <c>F-PDF-alpha</c>'s document half.
+    /// </summary>
     ExtGStates,
 
     /// <summary>
@@ -42,13 +52,15 @@ internal enum Fs07ObjectSlot
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Why a table and not a comment in the emitter.</b> Five of the seven slots hold nothing today —
-/// XMP, OutputIntent + ICC, ExtGStates, fonts, images. <b>Four</b> of those five belong to siblings
-/// that have not landed (OutputIntent, ExtGStates, fonts, images), and each of those children has to
-/// insert objects <em>at its slot</em> rather than wherever its own code happens to run; the fifth is
-/// XMP, whose ordinal PdfSharp's save-time packet takes — a different case, and the last paragraph
-/// of these remarks is its record.
-/// <see cref="PdfSharpEmitter.BeginDoc"/> carries the same census against the same five slots. A
+/// <b>Why a table and not a comment in the emitter.</b> Four of the seven slots hold nothing today —
+/// XMP, OutputIntent + ICC, fonts, images. <b>Three</b> of those four belong to siblings that have
+/// not landed (OutputIntent, fonts, images), and each of those children has to insert objects
+/// <em>at its slot</em> rather than wherever its own code happens to run; the fourth is XMP, whose
+/// ordinal PdfSharp's save-time packet takes — a different case, and the last paragraph of these
+/// remarks is its record. <see cref="Fs07ObjectSlot.ExtGStates"/> is the first slot a child filled:
+/// <see cref="PdfSharpEmitter.BeginDoc"/> creates one object per state of the document's table
+/// there, and it is empty for a document that paints nothing translucent.
+/// <see cref="PdfSharpEmitter.BeginDoc"/> carries the same census against the same slots. A
 /// sequence re-derived from the clause once per child is a sequence that will be derived differently
 /// once; this is the derivation, done once, with the slots that are still empty named as empty.
 /// </para>
@@ -65,16 +77,25 @@ internal enum Fs07ObjectSlot
 /// PdfSharp creates for itself: the DocInfo dictionary the trailer's <c>/Info</c> names, and the
 /// page-tree node the catalog's <c>/Pages</c> names. Neither is in the clause and neither is this
 /// front's to place — <b>and the DocInfo one cannot be placed at all</b>: PdfSharp's
-/// <c>PdfDocument</c> constructor creates it, before it creates the catalog and before any line of
-/// <see cref="PdfSharpEmitter.BeginDoc"/> runs, so a one-page document numbers 1 DocInfo, 2
-/// catalog, 3 page tree, 4 page, 5 content stream, 6 the XMP packet. That was measured by
-/// reordering <c>BeginDoc</c> and re-reading the file, not assumed: touching
-/// <c>Internals.Catalog</c> first changes nothing, because both objects already exist by then.
-/// <b>The consequence for a reader of §8.3 is therefore stated rather than left to be
-/// rediscovered:</b> the clause constrains the <em>relative</em> order of the kinds it lists, and
-/// <c>Fs07ObjectOrderTests</c> asserts exactly that relative order over the slots that are
-/// populated. A test demanding literal object number 1 for the catalog would be asserting something
-/// §8.3 does not say and could not be satisfied without reordering a library constructor.
+/// <c>PdfDocument</c> constructor creates it before any line of
+/// <see cref="PdfSharpEmitter.BeginDoc"/> runs, so it is object 1 in every document this emitter
+/// writes. <b>The catalog is not the constructor's — it is created on first access</b>, and that
+/// is the correction of an earlier remark here (2026-11-12, measured on the saved bytes, not on the
+/// object model): with no access before the first page, PdfSharp created the catalog inside
+/// <c>AddPage</c>, so three <c>ExtGState</c> dictionaries added ahead of that call came out
+/// numbered 2, 3, 4 and the catalog 5. The earlier remark had measured that touching
+/// <c>Internals.Catalog</c> first "changes nothing" and concluded the object already existed; it
+/// changed nothing only because nothing was being created in between. <c>BeginDoc</c> now touches
+/// the catalog first, on purpose, so a one-page document with <em>n</em> states numbers 1 DocInfo,
+/// 2 catalog, 3…2+<em>n</em> the ExtGStates, then the page tree, the page, its content stream, and
+/// the XMP packet last — and a document with none numbers 1 DocInfo, 2 catalog, 3 page tree, 4
+/// page, 5 content stream, 6 the XMP packet, as before. <b>The consequence for a reader of §8.3 is
+/// therefore stated rather than left to be rediscovered:</b> the clause constrains the
+/// <em>relative</em> order of the kinds it lists, and <c>Fs07ObjectOrderTests</c> asserts exactly
+/// that relative order over the slots that are populated — the catalog ahead of every ExtGState,
+/// every ExtGState ahead of every page. A test demanding literal object number 1 for the catalog
+/// would be asserting something §8.3 does not say and could not be satisfied without reordering a
+/// library constructor.
 /// </para>
 /// <para>
 /// <b><see cref="Fs07ObjectSlot.XmpMetadata"/> is a slot whose position is currently not holdable,

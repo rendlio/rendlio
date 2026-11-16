@@ -113,6 +113,7 @@ in front of them.
 | `input.ir.json` | the input. A hand-authored `DocumentIr` in the canonical form of FS-08 §6. |
 | `expected.content.txt` | the golden **content stream**: the operator text of the one page, exactly as emitted, including the seven `gs` lines. |
 | `expected.extgstates.txt` | the golden **`ExtGState` table**: one line per state, `/GSn` then the dictionary. |
+| `expected.pdf.sha256` | the **cross-platform pin** of the whole produced PDF — the SHA-256 the Windows run and the Ubuntu run assert against identically, on both target frameworks (FS-07 §8's acceptance, `Fs07DoubleRunGateTests`). |
 
 There is **no `input.xlsx`**: this is an *emitter* fixture, the kind whose input is a display list
 rather than a workbook, because FS-07 §1 states the emitter's contract over a `DocumentIr`. The
@@ -121,13 +122,29 @@ registry kind and its REG004 slot are `docs/FEATURE-REGISTRY-TOOLING.md` §6.5; 
 
 **`expected.extgstates.txt` is a second golden, and its layout is this fixture's own.** A content
 stream can only *reference* an `ExtGState`; the object that carries `ca`/`CA` into a PDF is written
-by the document layer, which does not exist yet (ADR-001 Addendum A §A.7 settled the containment
-question under RE-823; the `PackageReference` and the adapter behind it are still an emitter child's
-to write). So no committed byte would otherwise pin the count, the order, the names or the operands
-— which is §5's entire claim. Both halves of every line are strings the emitter itself produces
-(`PdfExtGState.Name` and `.DictionaryText`); the space between them and the line break are the only
-things this file chooses, and neither reaches a PDF. `SpecFixtures.ExtGStateListing` is where that
-layout lives.
+by the document layer — `PdfSharpEmitter.BeginDoc`, since RE-689 landed FS-07 §5's document half —
+as one indirect dictionary per state in §8.3's ExtGState slot, with the page's
+`/Resources /ExtGState` naming them. In the produced file the three objects are numbered 3, 4 and 5
+(after the DocInfo dictionary and the catalog, before the page tree and the page), each reads
+`<< /ca X /CA X >>` with PdfSharp's line breaks between the entries, and the page carries
+`/ExtGState << /GS1 3 0 R /GS2 4 0 R /GS3 5 0 R >>`. `Fs07ObjectOrderTests` reads those objects back
+**token for token** against `PdfExtGState.DictionaryText` — the two operands are written into the
+file as PDF literals carrying the table's own text, so `0.5020` in this listing is `0.5020` in the
+object, not a second formatter's `0.502`. This file therefore pins the same claim — count, order,
+names, operands — in one reviewable text file. Both halves of every line are strings the emitter
+itself produces (`PdfExtGState.Name` and `.DictionaryText`); the space between them and the line
+break are the only things this file chooses, and neither reaches a PDF. `SpecFixtures.ExtGStateListing`
+is where that layout lives.
+
+**What the page object carries besides the resources, measured rather than assumed.** PdfSharp
+writes `/Group << /CS/DeviceRGB /S/Transparency >>` on the page dictionary of every page of every
+document this emitter produces — the opaque fixtures' pages carry the same entry, and it is inside
+every committed digest of this fixture set. That is a page-group attributes dictionary (ISO 32000-1
+§11.4.7), not a transparency-group XObject, and this fixture adds nothing to it; the `ExtGState`
+dictionaries themselves carry no `/BM`, `/SMask` or group, and the assertions below say so. Whether
+the page group is what ISO 19005-2 wants beside a translucent op is a question for the veraPDF run
+`PDF/a2b-verapdf`'s owner takes, and it is recorded here so that reader finds the entry already
+named rather than discovering it.
 
 Note what the dictionaries do **not** carry: no `/BM`, no `/Type`, no `/SMask`, no transparency
 group. §5 names two entries and says blend mode is always Normal; `/Normal` is the value ISO 32000-1
@@ -136,9 +153,12 @@ byte no clause of FS-07 asks for, and §7 row 9 (transparency restricted to Norm
 + image `SMask`) is satisfied by the absence rather than by a declaration. §7 row 8's acceptance for
 the OUT features is that the emitter *has no code paths* for them, and this is the same discipline.
 
-There is **no `expected.pdf`**, and that is a scope boundary rather than an omission: FS-07 §2
-divides the work so that the content stream is generated here as raw operator text while the
-object/xref/serialisation layer is the PDF library's. This fixture pins the half that is ours.
+There is **no `expected.pdf`**, for `PDF/deterministic-double-run`'s reason: a committed 2 814-byte
+binary would be reviewable by nobody, the digest is the same pin in a form a person can read, and
+the file it pins is written to `artifacts/pdf-determinism/<tfm>/PDF-alpha-extgstate.pdf` on every
+run of the suite for anyone who wants to open it. FS-07 §2 divides the work so that the content
+stream is generated here as raw operator text while the object/xref/serialisation layer is the PDF
+library's; the two content goldens pin the half that is ours, and the digest pins the whole.
 
 ## Provenance
 
@@ -150,15 +170,25 @@ because a golden that *looks* authoritative is worse than one whose standing is 
 files pin is that the emitter keeps producing what a human once checked against the spec text, and
 what they cannot pin is whether that reading was right.
 
-The rendered page **was** looked at, which is the one check a golden cannot make — a minimal PDF
-assembled around the two committed goldens and nothing else, rasterised with MuPDF: the three bars
+The rendered page **was** looked at, which is the one check a golden cannot make — first, when the
+goldens were written, as a minimal PDF assembled around them by hand; then, when the document half
+landed, as the **produced document itself**, `artifacts/pdf-determinism/net10.0/PDF-alpha-extgstate.pdf`,
+opened and rasterised by MuPDF 1.29 (through PyMuPDF 1.28) at 4× with no warning: the three bars
 composite two- and three-deep over each other and over the white background; the black bar at their
 feet reads as grey over white and darkens each bar where it crosses it; the orange triangle tints
 everything under it at half strength and is pale where it stands on white alone; the purple arch is
 nearly solid and takes a different cast over each bar it crosses; and the black band is a faint grey
-stripe on white that is still faintly there across all three bars. Every sampled pixel sits within
-two levels of the compositing arithmetic of the ops that cover it, rounded to the nearest level,
-and never above it. That is a statement about the pixels, not about the bytes.
+stripe on white that is still faintly there across all three bars. Nine sampled points, each the
+compositing arithmetic of the ops that cover it over white, rounded to the nearest level: white
+ground `(255, 255, 255)`; blue alone `(160, 183, 224)` against `(161, 184, 225)`; blue under red
+`(163, 160, 196)` against `(165, 161, 197)`; the three-deep strip under the orange triangle
+`(138, 148, 78)` against `(139, 149, 79)`; the black bar over white `(126, 126, 126)` against
+`(127, 127, 127)` and over blue `(79, 90, 111)` against `(80, 92, 112)`; the band over white
+`(223, 223, 223)` exactly; the arch over white `(147, 99, 183)` exactly; green alone
+`(63, 195, 123)` against `(63, 196, 123)`. Every sample sits within two levels of the arithmetic
+and never above it, which is the ExtGStates being honoured by a renderer this repository did not
+write, through the page's own `/Resources`. That is a statement about the pixels, not about the
+bytes; the digest is the statement about the bytes.
 
 The two things that would catch a misreading of the spec text are named siblings, not this row:
 `PDF/a2b-verapdf` puts a produced document in front of veraPDF (§7 row 9 is the transparency rule it
@@ -227,7 +257,32 @@ and pages that carry ops. `ContentStreamSyntaxTests` reads `expected.content.txt
 three goldens, so every line of it lexes, every operator is handed the operand count ISO 32000-1
 fixes for it — `gs` one name — and every number is in §7.3.3's one form.
 
-The produced-PDF assertions of FS-07's Fixtures table — that a viewer opens the file and the
-translucent ops composite where the IR says — wait on the PdfSharp adapter, which is unwritten.
-ADR-001 Addendum A §A.7 no longer blocks it: RE-823 settled the containment question and adding the
-reference now reds nothing.
+**The produced document** — FS-07 §5's other half, landed by RE-689 on `PdfSharpEmitter`, and
+asserted over this fixture because it is the one in the tree whose document fills §8.3's ExtGState
+slot:
+
+- `Fs07DoubleRunGateTests` — by discovery, the moment `input.ir.json` existed: two emissions
+  byte-identical; `Emission_matches_the_committed_cross_platform_digest` against
+  `expected.pdf.sha256`; `The_emission_is_a_PDF_a_reader_can_walk`; and
+  `The_page_stream_inflates_to_the_fixtures_own_golden`, which inflates the page's stream object
+  out of the produced file with `System.IO.Compression.ZLibStream` and compares it with
+  `expected.content.txt` — so the seven `gs` lines are read back out of a whole document, not only
+  out of the writer.
+- `Fs07InvarianceTests.Every_fixture_emitted_under_a_comma_decimal_culture_matches_its_committed_digest`
+  — the same digest under a comma-decimal host culture.
+- `Fs07ObjectOrderTests.The_ExtGState_objects_take_section_8_3s_slot_between_the_catalog_and_the_first_page`
+  — the three objects after the catalog and before the page, consecutive, named `/GS1`…`/GS3` in the
+  table's order from the page's `/Resources /ExtGState`, every reference resolving;
+  `Each_ExtGState_object_is_the_tables_dictionary_token_for_token` — each object is
+  `expected.extgstates.txt`'s dictionary, token for token, with the three rounding cases as the
+  operands; `Every_page_names_every_state_and_each_state_is_one_object_shared_by_the_pages` — over a
+  synthetic three-page document, one object per state and every page naming all of them.
+- `PdfSharpEmitterTests.A_translucent_op_of_the_constructed_document_writes_its_gs_and_the_page_names_the_state`
+  and `A_translucent_op_the_documents_table_lacks_is_refused_rather_than_painted_opaque` — the
+  emitter is constructed over the document it plays; a translucent op of another document is refused
+  by name rather than painted opaque.
+
+The two produced-PDF assertions of FS-07's Fixtures table — that a viewer opens the file and the
+translucent ops composite where the IR says — are met: the first by `The_emission_is_a_PDF_a_reader_can_walk`
+and by MuPDF opening the artefact without a warning, the second by the sampled render under
+"Provenance" above, which is a person's check and is repeated from the artefact on any run.

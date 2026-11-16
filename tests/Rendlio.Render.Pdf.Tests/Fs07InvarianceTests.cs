@@ -152,7 +152,7 @@ public class Fs07InvarianceTests
         DocumentIr document = PdfEmission.Input(Fixture);
         PdfDocMeta meta = PdfEmission.DeterministicMeta(document) with { Title = title };
 
-        using var emitter = new PdfSharpEmitter();
+        using var emitter = new PdfSharpEmitter(document);
         byte[] pdf = PdfEmission.Play(document, meta, deterministic: true, emitter);
 
         Assert.Equal(2, emitter.UuidsReplaced);
@@ -186,7 +186,7 @@ public class Fs07InvarianceTests
         DocumentIr document = PdfEmission.Input(Fixture);
         PdfDocMeta meta = PdfEmission.DeterministicMeta(document) with { Title = Title };
 
-        using var emitter = new PdfSharpEmitter();
+        using var emitter = new PdfSharpEmitter(document);
         byte[] pdf = PdfEmission.Play(document, meta, deterministic: true, emitter);
 
         Assert.Equal(2, emitter.UuidsReplaced);

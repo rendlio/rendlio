@@ -42,9 +42,28 @@ namespace Rendlio.Render.Pdf;
 /// </para>
 /// <para>
 /// <b>Object numbers come out in FS-07 §8.3's order because objects are created in it.</b>
-/// <see cref="Fs07TraversalOrder"/> is the table, and its remarks carry the two measured
-/// qualifications: the objects §8.3 does not list, and the XMP slot whose ordinal PdfSharp's
-/// save-time packet takes.
+/// <see cref="Fs07TraversalOrder"/> is the table, and its remarks carry the measured
+/// qualifications: the objects §8.3 does not list, the catalog PdfSharp creates on first access
+/// rather than in its constructor, and the XMP slot whose ordinal PdfSharp's save-time packet
+/// takes.
+/// </para>
+/// <para>
+/// <b>An emitter is constructed over the document it will play, because FS-07 §5's table is the
+/// document's.</b> §5 names one shared <c>ExtGState</c> per distinct alpha <em>in the document</em>,
+/// in ascending alpha order, so the name a page's first translucent op writes depends on alphas a
+/// later page may be the only one to paint — and <see cref="IPdfEmitter"/> is handed one op at a
+/// time. <see cref="PdfExtGStateTable"/>'s remarks make the argument and settle where the pass
+/// goes: <c>Collect</c> before playback, the emitter holding the result. The constructor is where
+/// that happens, which is why there is no constructor without a <see cref="DocumentIr"/>: an
+/// emitter built without one could only ever be right for a document that paints nothing
+/// translucent, and the failure would be a refusal inside the first translucent op naming a table
+/// that was never collected. What the table becomes in the file is this type's other half of §5 —
+/// one dictionary per state in <see cref="Fs07ObjectSlot.ExtGStates"/>' position, created in
+/// <see cref="BeginDoc"/>, and named from every page's <c>/Resources /ExtGState</c> in
+/// <see cref="BeginPage"/>, with each page's <see cref="PdfContentWriter"/> handed the same table
+/// so the <c>gs</c> operand and the resource key are one string. A document whose table is empty
+/// gets no <c>ExtGState</c> object and no <c>/Resources</c> entry at all: an empty dictionary
+/// would be bytes no clause asks for, and it would move every digest of every opaque fixture.
 /// </para>
 /// <para>
 /// <b>Every stream is deflated by <see cref="IFlate"/> before PdfSharp sees it</b> — FS-07 §8.4 is
@@ -81,7 +100,13 @@ namespace Rendlio.Render.Pdf;
 /// <c>ClipRect</c> and <c>FillRect</c> route to the writer's first four rows, and <c>FillPath</c>,
 /// <c>StrokePath</c> and <c>Line</c> route to the three the FS-07 §4 paths-and-strokes child
 /// (RE-683) landed beside them — <c>spec/fixtures/PDF/dash-strokes</c> is that child's fixture, and
-/// the double-run gate carries it into a whole document from the moment the route exists.
+/// the double-run gate carries it into a whole document from the moment the route exists. The
+/// <c>[gs]</c> bracket on those rows is the writer's too, from the table this emitter was
+/// constructed with — <c>spec/fixtures/PDF/alpha-extgstate</c> is the fixture that reaches it, and
+/// the two refusals the writer keeps are FS-07 OPEN-13's (an opaque op under an established
+/// translucent alpha) and <c>PdfExtGStateTable.NameFor</c>'s (an alpha the constructed document
+/// never painted, which means the document being played is not the one this emitter was built
+/// over).
 /// <c>TextRun</c> and <c>Image</c> are still named siblings and throw, naming their owner, rather
 /// than no-opping: a silent skip would let a later fixture pass because nothing was drawn, which is
 /// the failure mode FS-00 §10 exists to prevent. <c>image</c> additionally owes a
@@ -92,6 +117,15 @@ namespace Rendlio.Render.Pdf;
 public sealed class PdfSharpEmitter : IPdfEmitter
 {
     private readonly IFlate _flate;
+
+    private readonly PdfExtGStateTable _extGStates;
+
+    /// <summary>
+    /// The <c>ExtGState</c> dictionaries <see cref="BeginDoc"/> created, one per
+    /// <see cref="PdfExtGStateTable.States"/> entry and in its order, so each page's resources can
+    /// reference them by the table's names.
+    /// </summary>
+    private readonly List<PdfDictionary> _extGStateObjects = [];
 
     private PdfDocument? _document;
 
@@ -106,26 +140,48 @@ public sealed class PdfSharpEmitter : IPdfEmitter
     private bool _disposed;
 
     /// <summary>
-    /// Creates an emitter that compresses through FS-07 §8.4's in-tree Flate.
+    /// Creates an emitter for one document, compressing through FS-07 §8.4's in-tree Flate.
     /// </summary>
-    public PdfSharpEmitter()
-        : this(PinnedFlate.Instance)
+    /// <param name="document">
+    /// The display list this emitter will be played. It is read here for FS-07 §5's table — every
+    /// distinct alpha below 255, over every page — and for nothing else; the ops themselves arrive
+    /// through <see cref="IPdfEmitter"/> when <see cref="IrPlayback.Play"/> drives them.
+    /// </param>
+    /// <exception cref="ArgumentNullException"><paramref name="document"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// <paramref name="document"/> carries an op outside IR 1.0's frozen nine, so whether it paints a
+    /// colour is undefined — <see cref="PdfExtGStateTable.Collect"/>'s arm, and the same rule as
+    /// <see cref="IrPlayback"/>'s.
+    /// </exception>
+    public PdfSharpEmitter(DocumentIr document)
+        : this(document, PinnedFlate.Instance)
     {
     }
 
     /// <summary>
-    /// Creates an emitter over a named compressor.
+    /// Creates an emitter for one document over a named compressor.
     /// </summary>
+    /// <param name="document">
+    /// The display list this emitter will be played; see the one-argument constructor.
+    /// </param>
     /// <param name="flate">
     /// The compressor every stream goes through. <see cref="PinnedFlate.Instance"/> is the one
     /// FS-07 §8.4 pins; the parameter exists so a test can prove that this type routes through the
     /// seam at all rather than reaching a compressor directly, which is the half of instruction 7
     /// that "having the seam is not the same as using it" names.
     /// </param>
-    /// <exception cref="ArgumentNullException"><paramref name="flate"/> is <see langword="null"/>.</exception>
-    public PdfSharpEmitter(IFlate flate)
+    /// <exception cref="ArgumentNullException"><paramref name="document"/> or <paramref name="flate"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException"><paramref name="document"/> carries an op outside IR 1.0 — see the one-argument constructor.</exception>
+    public PdfSharpEmitter(DocumentIr document, IFlate flate)
     {
+        ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(flate);
+
+        // FS-07 §5's first pass, before any page exists to write: the names are ascending over the
+        // whole document, so the table has to be complete before the first content stream is
+        // serialised, and PdfExtGStateTable's remarks say why neither BeginPage nor IrPlayback.Play
+        // can be where it is collected.
+        _extGStates = PdfExtGStateTable.Collect(document);
         _flate = flate;
     }
 
@@ -198,13 +254,21 @@ public sealed class PdfSharpEmitter : IPdfEmitter
                     + "onto the two declared values.");
         }
 
-        // Fs07ObjectSlot.Catalog needs no line of its own: PdfSharp's constructor creates the
-        // DocInfo dictionary and the catalog itself, in that order, before this method's body runs
-        // — so the catalog is object 2 and there is no ordering left to drive. Measured, by
-        // reordering this method and re-reading the file: touching Internals.Catalog before Info
-        // changes nothing, because both objects already exist. Fs07TraversalOrder's remarks carry
-        // what that means for §8.3, which does not list a DocInfo dictionary at all.
+        // PdfSharp's constructor creates the DocInfo dictionary (object 1, a kind §8.3 does not
+        // list) and nothing else that takes a number. Fs07TraversalOrder's remarks carry what that
+        // means for a reader of §8.3.
         var document = new PdfDocument();
+
+        // Fs07ObjectSlot.Catalog, and this line IS the ordering. PdfSharp creates the catalog on
+        // its first access, not in its constructor — measured on the saved bytes, 2026-11-12: with
+        // nothing touching it, the catalog was created inside the first AddPage and came out
+        // numbered AFTER every object added before that call. While this emitter added no object of
+        // its own before the first page, the first access happened to be AddPage's and the catalog
+        // happened to be object 2 — the earlier remark here that "both objects already exist" read
+        // that accident as a constructor guarantee. The slots below add objects before any page, so
+        // the catalog is created here, first, on purpose, and §8.3's "catalog first" holds because
+        // this method says so rather than because of what PdfSharp did last time.
+        _ = document.Internals.Catalog;
 
         // FS-07 §8.4 and §A.6 instruction 7: PdfSharp compresses nothing on our behalf. Both
         // switches, because they are two different decisions in PdfSharp — NoCompression governs
@@ -241,11 +305,37 @@ public sealed class PdfSharpEmitter : IPdfEmitter
         _meta = meta;
 
         // Fs07ObjectSlot.XmpMetadata, OutputIntent, ExtGStates, Fonts and Images are the slots
-        // between the catalog and the pages. Four of the five belong to siblings and are empty
-        // here; the fifth, XmpMetadata, is a slot whose ordinal PdfSharp's save-time packet takes,
-        // recorded on Fs07TraversalOrder. Nothing is created for any of them, which is what leaves
-        // the positions available: an emitter that created a placeholder would put an object
-        // between the catalog and the first page that no clause asks for.
+        // between the catalog and the pages. Three of the five belong to siblings and are empty
+        // here (OutputIntent, Fonts, Images); XmpMetadata is a slot whose ordinal PdfSharp's
+        // save-time packet takes, recorded on Fs07TraversalOrder; and ExtGStates is filled below,
+        // in its position, by exactly as many objects as the document's table holds — none for an
+        // opaque document. Nothing is created for an empty slot, which is what leaves the positions
+        // available: an emitter that created a placeholder would put an object between the catalog
+        // and the first page that no clause asks for.
+        //
+        // Fs07ObjectSlot.ExtGStates: one indirect dictionary per state, in the table's order, which
+        // is FS-07 §5's ascending-alpha order — so the object numbers ascend with the names, by
+        // construction. The dictionary is `<< /ca X /CA X >>` and nothing else (PdfExtGState's
+        // remarks say why there is no /Type and no /BM). The two operands are written as PDF
+        // literals carrying the table's own AlphaConstant text, so the value in the object and the
+        // value the golden pins are one string — a PdfReal would re-spell 0.5020 as 0.502 and put a
+        // second formatter between the fixture and the file. The delimiters and the white space
+        // around the entries are PdfSharp's, under FS-07 §2's division of labour (the object and
+        // xref layer is the library's); Fs07ObjectOrderTests reads the dictionary back token by
+        // token, not byte by byte, for that reason.
+        //
+        // AddObject is what makes each one indirect and numbers it; PdfSharp then keeps it only
+        // while something references it — its save compacts unreachable objects away (measured:
+        // three dictionaries added and never referenced left no trace in the file) — so BeginPage's
+        // /Resources entry is what makes these objects exist in the output, not this loop alone.
+        foreach (PdfExtGState state in _extGStates.States)
+        {
+            var extGState = new PdfDictionary(document);
+            extGState.Elements["/ca"] = new PdfLiteral(state.AlphaConstant);
+            extGState.Elements["/CA"] = new PdfLiteral(state.AlphaConstant);
+            document.Internals.AddObject(extGState);
+            _extGStateObjects.Add(extGState);
+        }
     }
 
     /// <inheritdoc/>
@@ -287,12 +377,35 @@ public sealed class PdfSharpEmitter : IPdfEmitter
 
         _openPage = page;
 
-        // Fs07ObjectSlot.ExtGStates' document half — one ExtGState object per collected state in
-        // §8.3's slot, and each page's /Resources naming them — is not built here yet, so the writer
-        // is handed the empty table (F-PDF-alpha, FS-07 §5). Until that half lands, a translucent op
-        // through this emitter is refused by PdfExtGStateTable.NameFor rather than painted opaque or
-        // written against an object the document does not carry.
-        _openContent = new PdfContentWriter(heightPt, PdfExtGStateTable.Empty);
+        // FS-07 §5's resource half, per page: /Resources /ExtGState maps each of the document's
+        // names onto the object BeginDoc created for it, so the `gs` operands the writer puts in
+        // this page's stream resolve. Every page names every state, on purpose — §5's table is the
+        // document's, and a per-page subset would make the page object's bytes a function of which
+        // alphas that page happened to paint, for no clause that asks for it. A document with no
+        // states writes no /Resources at all: an empty dictionary would be bytes no clause asks for,
+        // and it would move the digest of every opaque fixture.
+        //
+        // The resources dictionary is a plain PdfDictionary rather than PdfSharp's PdfResources,
+        // and that is measured rather than stylistic: page.Resources writes
+        // `/ProcSet [/PDF/Text/ImageB/ImageC/ImageI]` into every page it touches — a procedure-set
+        // array ISO 32000-1 §14.2 makes obsolete and no clause of FS-07 names. A later child adding
+        // /Font or /XObject entries adds them to this same dictionary, in the same place.
+        if (_extGStateObjects.Count > 0)
+        {
+            var extGStates = new PdfDictionary(document);
+            for (int index = 0; index < _extGStateObjects.Count; index++)
+            {
+                extGStates.Elements.SetReference(_extGStates.States[index].Name, _extGStateObjects[index]);
+            }
+
+            var resources = new PdfDictionary(document);
+            resources.Elements["/ExtGState"] = extGStates;
+            page.Elements["/Resources"] = resources;
+        }
+
+        // The same table the objects above were written from, so a `gs` operand in the stream and
+        // a key in the page's resources cannot spell one alpha two ways.
+        _openContent = new PdfContentWriter(heightPt, _extGStates);
     }
 
     /// <inheritdoc/>
@@ -308,25 +421,30 @@ public sealed class PdfSharpEmitter : IPdfEmitter
     public void ClipRect(IrRect rect) => Content.ClipRect(rect);
 
     /// <inheritdoc/>
-    /// <exception cref="InvalidOperationException">No page is open.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// No page is open; or <paramref name="rgba"/> is translucent and the document this emitter was
+    /// constructed over never painted its alpha, so FS-07 §5's table holds no <c>ExtGState</c> for
+    /// it (<c>PdfExtGStateTable.NameFor</c>) — the page being played is not that document's.
+    /// </exception>
     /// <exception cref="NotSupportedException">
-    /// <paramref name="rgba"/> is not opaque: FS-07 §4 prefixes a translucent fill with a <c>gs</c>
-    /// naming one of §5's shared ExtGStates, both <c>F-PDF-alpha</c>'s, and dropping the alpha would
-    /// paint the page wrong.
+    /// <paramref name="rgba"/> is opaque while a translucent alpha is established in the enclosing
+    /// graphics-state scope: FS-07 §4 writes a <c>gs</c> only when alpha &lt; 255 and §5 mints no
+    /// state for 255, so the op would paint translucent — FS-07 OPEN-13, refused by
+    /// <c>PdfContentWriter.EstablishAlpha</c> rather than inferred.
     /// </exception>
     public void FillRect(IrRect rect, uint rgba) => Content.FillRect(rect, rgba);
 
     /// <inheritdoc/>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
-    /// <exception cref="InvalidOperationException">No page is open, a segment is outside <c>M</c>/<c>L</c>/<c>C</c>/<c>Z</c> or carries the wrong argument count, or <paramref name="fillRule"/> is outside its enum.</exception>
-    /// <exception cref="NotSupportedException"><paramref name="rgba"/> is not opaque — see <see cref="FillRect"/>.</exception>
+    /// <exception cref="InvalidOperationException">No page is open, a segment is outside <c>M</c>/<c>L</c>/<c>C</c>/<c>Z</c> or carries the wrong argument count, <paramref name="fillRule"/> is outside its enum, or the alpha has no <c>ExtGState</c> — see <see cref="FillRect"/>.</exception>
+    /// <exception cref="NotSupportedException">An opaque op under an established translucent alpha (FS-07 OPEN-13) — see <see cref="FillRect"/>.</exception>
     public void FillPath(IReadOnlyList<IrPathSeg> path, uint rgba, IrFillRule fillRule) =>
         Content.FillPath(path, rgba, fillRule);
 
     /// <inheritdoc/>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
-    /// <exception cref="InvalidOperationException">No page is open, <paramref name="dash"/> is present but empty, <paramref name="cap"/> or <paramref name="join"/> is outside its enum, or a segment is malformed as for <see cref="FillPath"/>.</exception>
-    /// <exception cref="NotSupportedException"><paramref name="rgba"/> is not opaque — see <see cref="FillRect"/>.</exception>
+    /// <exception cref="InvalidOperationException">No page is open, <paramref name="dash"/> is present but empty, <paramref name="cap"/> or <paramref name="join"/> is outside its enum, a segment is malformed as for <see cref="FillPath"/>, or the alpha has no <c>ExtGState</c> — see <see cref="FillRect"/>.</exception>
+    /// <exception cref="NotSupportedException">An opaque op under an established translucent alpha (FS-07 OPEN-13) — see <see cref="FillRect"/>.</exception>
     public void StrokePath(
         IReadOnlyList<IrPathSeg> path,
         uint rgba,
@@ -337,8 +455,8 @@ public sealed class PdfSharpEmitter : IPdfEmitter
         Content.StrokePath(path, rgba, widthPt, dash, cap, join);
 
     /// <inheritdoc/>
-    /// <exception cref="InvalidOperationException">No page is open, or <paramref name="dash"/> is present but empty.</exception>
-    /// <exception cref="NotSupportedException"><paramref name="rgba"/> is not opaque — see <see cref="FillRect"/>.</exception>
+    /// <exception cref="InvalidOperationException">No page is open, <paramref name="dash"/> is present but empty, or the alpha has no <c>ExtGState</c> — see <see cref="FillRect"/>.</exception>
+    /// <exception cref="NotSupportedException">An opaque op under an established translucent alpha (FS-07 OPEN-13) — see <see cref="FillRect"/>.</exception>
     public void Line(
         double x1,
         double y1,

@@ -128,11 +128,11 @@ internal static class SpecFixtures
     /// </summary>
     /// <remarks>
     /// <b>The layout is this fixture's; the strings are the emitter's.</b> FS-07 §5 says what the
-    /// objects are and §8.3 where they sit in the traversal order, but the file that carries them
-    /// into a PDF is the document layer's and does not exist yet (ADR-001 §A.7), so no committed
-    /// byte pins them. Writing the name and the dictionary side by side is what makes §5's whole
-    /// claim — count, order, names, operands — reviewable in one file meanwhile; the separator and
-    /// the line break are the only things chosen here, and neither reaches a PDF.
+    /// objects are and §8.3 where they sit in the traversal order; <c>PdfSharpEmitter.BeginDoc</c>
+    /// is what carries them into a PDF, and <c>Fs07ObjectOrderTests</c> reads those objects back
+    /// token for token. Writing the name and the dictionary side by side is what makes §5's whole
+    /// claim — count, order, names, operands — reviewable in one text file as well; the separator
+    /// and the line break are the only things chosen here, and neither reaches a PDF.
     /// </remarks>
     /// <param name="table">The table, from <c>PdfExtGStateTable.Collect</c>.</param>
     /// <returns>The listing.</returns>

@@ -20,9 +20,14 @@ namespace Rendlio.Render.Pdf;
 /// </para>
 /// <para>
 /// <b>The dictionary text is here rather than in the document layer</b> because the content stream
-/// and the resource object have to agree about one alpha, and the layer that will write the
-/// indirect object (PdfSharp's, ADR-001 §A.7) does not exist yet. When it lands it consumes
-/// <see cref="Name"/> and <see cref="DictionaryText"/>; it does not compose either.
+/// and the resource object have to agree about one alpha. The layer that writes the indirect
+/// object — <c>PdfSharpEmitter.BeginDoc</c>, PdfSharp's under ADR-001 §A.7 — consumes
+/// <see cref="Name"/> as the key of every page's <c>/Resources /ExtGState</c> entry and
+/// <see cref="AlphaConstant"/> as the text of both operands, written as PDF literals so no second
+/// formatter stands between this record and the file; it composes neither. <see cref="DictionaryText"/>
+/// is the same object in one line — the spelling <c>expected.extgstates.txt</c> pins — and the file
+/// carries the same tokens with PdfSharp's white space between them, which
+/// <c>Fs07ObjectOrderTests</c> reads back token for token.
 /// </para>
 /// </remarks>
 /// <param name="Name">The PDF name object, <c>/GS1</c> … <c>/GSn</c> — with the solidus, because that is what both the <c>gs</c> operand and the resource dictionary key are.</param>
@@ -69,8 +74,9 @@ internal sealed record PdfExtGState(string Name, byte Alpha)
 /// publishes is <see cref="IPdfEmitter"/> and the types it names (FS-07 §1, ADR-001 "the engine
 /// targets the interface"); a resource table is machinery behind it, and
 /// <c>Fs07EmitterContractTests.The_assembly_publishes_the_seam_and_nothing_behind_it</c> is the
-/// census that keeps it that way. The PdfSharp adapter that consumes this lands inside this
-/// assembly, so nothing outside it needs the type.
+/// census that keeps it that way. The PdfSharp adapter that consumes this,
+/// <c>PdfSharpEmitter</c>, is inside this assembly and is constructed over the
+/// <see cref="DocumentIr"/> it collects from, so nothing outside the assembly needs the type.
 /// </para>
 /// </remarks>
 internal sealed class PdfExtGStateTable

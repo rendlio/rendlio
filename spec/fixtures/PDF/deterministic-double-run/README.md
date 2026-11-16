@@ -37,8 +37,12 @@ content stream.
 | 12 | 2 | `restore` | pops depth 1; the page ends balanced, which `PdfContentWriter` requires |
 
 Every fill is **opaque** (`alpha = ff`) on purpose. FS-07 §4 prefixes a fill with a `gs` when alpha
-< 255 and §5 defines the shared `ExtGState` objects it names; both belong to `F-PDF-alpha`, and a
-translucent fill here would need an operator this fixture's owner does not emit.
+< 255 and §5 defines the shared `ExtGState` objects it names; both are `F-PDF-alpha`'s subject and
+`PDF/alpha-extgstate` is that fixture. What an opaque document shows here is the other side of §8.3's
+ExtGState slot: a document that paints nothing translucent gets **no** `ExtGState` object and no
+`/Resources` entry — the slot is empty rather than place-held, and
+`Fs07ObjectOrderTests.The_three_unlanded_slots_are_absent_rather_than_placeheld_and_an_opaque_document_holds_no_ExtGState`
+says so.
 
 ## Files
 
@@ -198,14 +202,21 @@ headers scanned off the file.
 
 `Fs07ObjectOrderTests.cs` — §8.3, by parsing the produced file's object numbers:
 
-- `The_catalog_precedes_every_page_and_every_content_stream`.
+- `The_catalog_precedes_every_page_and_every_content_stream` — over this fixture and
+  `PDF/alpha-extgstate`.
 - `Each_page_object_is_immediately_followed_by_its_own_content_stream` — the interleaving the second
   page exists for.
 - `The_pages_come_out_in_the_documents_page_order`.
-- `The_four_unlanded_slots_are_absent_rather_than_placeheld`.
+- `The_three_unlanded_slots_are_absent_rather_than_placeheld_and_an_opaque_document_holds_no_ExtGState`
+  — OutputIntent, fonts and images are siblings' and absent; §5's slot is landed and empty here,
+  because nothing in this document is translucent.
+- `The_ExtGState_objects_take_section_8_3s_slot_between_the_catalog_and_the_first_page`,
+  `Each_ExtGState_object_is_the_tables_dictionary_token_for_token` and
+  `Every_page_names_every_state_and_each_state_is_one_object_shared_by_the_pages` — the populated
+  slot, read off `PDF/alpha-extgstate` and a synthetic three-page document.
 - `The_XMP_slot_is_the_one_PdfSharp_places_and_this_is_where_it_lands`.
 - `The_xref_agrees_with_the_objects_actually_in_the_file` and
-  `There_is_one_xref_section_no_free_reuse_and_no_incremental_update`.
+  `There_is_one_xref_section_no_free_reuse_and_no_incremental_update` — over both fixtures.
 
 `Fs07NonDeterministicModeTests.cs` — §8.6, as an equivalence:
 

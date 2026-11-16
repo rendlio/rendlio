@@ -1,12 +1,14 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
 using Rendlio.Ir;
 
 namespace Rendlio.Render.Pdf.Tests;
 
 /// <summary>
 /// <see cref="PdfSharpEmitter"/>'s own contract: the FS-07 §1 lifecycle, the §7 profile it refuses,
-/// the §8.4 Flate route, and the four drawing and registration members that belong to siblings —
-/// four members naming three owners between them, which is why both cardinals appear below and
-/// neither stands for the other.
+/// the §8.4 Flate route, the document it is bound to for FS-07 §5's table, and the four drawing and
+/// registration members that belong to siblings — four members naming three owners between them,
+/// which is why both cardinals appear below and neither stands for the other.
 /// </summary>
 /// <remarks>
 /// The determinism clauses have their own files — <see cref="Fs07DeterminismTests"/>,
@@ -20,13 +22,25 @@ public class PdfSharpEmitterTests
     [Fact]
     public void A_null_compressor_is_refused()
     {
+        Assert.Throws<ArgumentNullException>(() => new PdfSharpEmitter(Document(), null!));
+    }
+
+    [Fact]
+    public void A_null_document_is_refused()
+    {
+        // The document is what FS-07 §5's table is collected from, and there is no constructor
+        // without one: an emitter built without a document could only ever be right for a display
+        // list that paints nothing translucent, and its failure would be a refusal inside the first
+        // translucent op naming a table that was never collected. A null is refused by name, before
+        // anything is collected, on both constructors.
         Assert.Throws<ArgumentNullException>(() => new PdfSharpEmitter(null!));
+        Assert.Throws<ArgumentNullException>(() => new PdfSharpEmitter(null!, PinnedFlate.Instance));
     }
 
     [Fact]
     public void A_null_meta_is_refused()
     {
-        using var emitter = new PdfSharpEmitter();
+        using var emitter = new PdfSharpEmitter(Document());
 
         Assert.Throws<ArgumentNullException>(() => emitter.BeginDoc(null!, PdfProfile.Pdf17, true));
     }
@@ -39,7 +53,7 @@ public class PdfSharpEmitterTests
         // and this seam has no ReportBuilder to say so through, so throwing is the only honest
         // answer. PdfOutputIntent.ForProfile (RE-686) already refuses a profile it cannot serve; this
         // is the same rule at the document level.
-        using var emitter = new PdfSharpEmitter();
+        using var emitter = new PdfSharpEmitter(Document());
 
         NotSupportedException thrown = Assert.Throws<NotSupportedException>(
             () => emitter.BeginDoc(Meta(), PdfProfile.PdfA2b, true));
@@ -57,7 +71,7 @@ public class PdfSharpEmitterTests
         // The parameter is read in full: a value PdfProfile does not declare is an engine defect —
         // FS-10 §2's --format maps pdf and pdfa onto the two declared values — and it is named as
         // one rather than falling through to a PDF 1.7 document.
-        using var emitter = new PdfSharpEmitter();
+        using var emitter = new PdfSharpEmitter(Document());
 
         Assert.Throws<ArgumentOutOfRangeException>(() => emitter.BeginDoc(Meta(), (PdfProfile)2, true));
     }
@@ -72,7 +86,7 @@ public class PdfSharpEmitterTests
         var recorder = new RecordingFlate();
         DocumentIr document = PdfEmission.Input(Fixture);
 
-        using var emitter = new PdfSharpEmitter(recorder);
+        using var emitter = new PdfSharpEmitter(document, recorder);
         PdfEmission.Play(document, PdfEmission.DeterministicMeta(document), true, emitter);
 
         // One call per page's content stream, and the bytes handed over are the operator text.
@@ -94,7 +108,7 @@ public class PdfSharpEmitterTests
 
         byte[] pinned = PdfEmission.Emit(document, meta, deterministic: true);
 
-        using var emitter = new PdfSharpEmitter(new StoredFlate());
+        using var emitter = new PdfSharpEmitter(document, new StoredFlate());
         byte[] stored = PdfEmission.Play(document, meta, true, emitter);
 
         Assert.NotEqual(pinned, stored);
@@ -130,7 +144,7 @@ public class PdfSharpEmitterTests
         // It would reach the /MediaBox as a token no reader can parse. FS-08 §7's validator should
         // have refused the document long before here, so this guards an engine defect rather than a
         // user's input — which is why it throws instead of reporting.
-        using var emitter = new PdfSharpEmitter();
+        using var emitter = new PdfSharpEmitter(Document());
         emitter.BeginDoc(Meta(), PdfProfile.Pdf17, true);
 
         Assert.Throws<ArgumentOutOfRangeException>(() => emitter.BeginPage(widthPt, heightPt));
@@ -139,7 +153,7 @@ public class PdfSharpEmitterTests
     [Fact]
     public void An_op_outside_a_page_is_refused()
     {
-        using var emitter = new PdfSharpEmitter();
+        using var emitter = new PdfSharpEmitter(Document());
         emitter.BeginDoc(Meta(), PdfProfile.Pdf17, true);
 
         Assert.Throws<InvalidOperationException>(() => emitter.FillRect(new IrRect(0, 0, 1, 1), 0xFFFFFFFFu));
@@ -150,7 +164,7 @@ public class PdfSharpEmitterTests
     [Fact]
     public void A_page_without_a_document_is_refused()
     {
-        using var emitter = new PdfSharpEmitter();
+        using var emitter = new PdfSharpEmitter(Document());
 
         Assert.Throws<InvalidOperationException>(() => emitter.BeginPage(216, 144));
         Assert.Throws<InvalidOperationException>(() => emitter.EndDoc());
@@ -161,7 +175,7 @@ public class PdfSharpEmitterTests
     {
         // FS-07 §1 opens the document once. A second one would inherit the first document's objects,
         // so the file would carry two pages' worth of a one-page display list.
-        using var emitter = new PdfSharpEmitter();
+        using var emitter = new PdfSharpEmitter(Document());
         emitter.BeginDoc(Meta(), PdfProfile.Pdf17, true);
 
         Assert.Throws<InvalidOperationException>(() => emitter.BeginDoc(Meta(), PdfProfile.Pdf17, true));
@@ -170,7 +184,7 @@ public class PdfSharpEmitterTests
     [Fact]
     public void An_overlapping_BeginPage_is_refused()
     {
-        using var emitter = new PdfSharpEmitter();
+        using var emitter = new PdfSharpEmitter(Document());
         emitter.BeginDoc(Meta(), PdfProfile.Pdf17, true);
         emitter.BeginPage(216, 144);
 
@@ -182,7 +196,7 @@ public class PdfSharpEmitterTests
     {
         // The page's content stream would be missing and the page object would reference nothing —
         // a structurally broken file that the double-run gate would happily emit twice.
-        using var emitter = new PdfSharpEmitter();
+        using var emitter = new PdfSharpEmitter(Document());
         emitter.BeginDoc(Meta(), PdfProfile.Pdf17, true);
         emitter.BeginPage(216, 144);
         emitter.FillRect(new IrRect(0, 0, 216, 144), 0xFFFFFFFFu);
@@ -193,7 +207,7 @@ public class PdfSharpEmitterTests
     [Fact]
     public void A_second_EndDoc_is_refused()
     {
-        using var emitter = new PdfSharpEmitter();
+        using var emitter = new PdfSharpEmitter(Document());
         emitter.BeginDoc(Meta(), PdfProfile.Pdf17, true);
         emitter.BeginPage(216, 144);
         emitter.FillRect(new IrRect(0, 0, 216, 144), 0xFFFFFFFFu);
@@ -206,7 +220,7 @@ public class PdfSharpEmitterTests
     [Fact]
     public void Use_after_Dispose_is_refused()
     {
-        var emitter = new PdfSharpEmitter();
+        var emitter = new PdfSharpEmitter(Document());
         emitter.BeginDoc(Meta(), PdfProfile.Pdf17, true);
         emitter.Dispose();
 
@@ -217,7 +231,7 @@ public class PdfSharpEmitterTests
     [Fact]
     public void Dispose_is_idempotent()
     {
-        var emitter = new PdfSharpEmitter();
+        var emitter = new PdfSharpEmitter(Document());
         emitter.BeginDoc(Meta(), PdfProfile.Pdf17, true);
 
         emitter.Dispose();
@@ -230,7 +244,7 @@ public class PdfSharpEmitterTests
         // Dispose releases the PdfDocument, so the one member that would save it has to say the
         // emitter is gone rather than that no document is open — a caller that disposed early and
         // then asked for the bytes is a lifetime bug, and ObjectDisposedException is its name.
-        var emitter = new PdfSharpEmitter();
+        var emitter = new PdfSharpEmitter(Document());
         emitter.BeginDoc(Meta(), PdfProfile.Pdf17, true);
         emitter.BeginPage(216, 144);
         emitter.EndPage();
@@ -245,7 +259,7 @@ public class PdfSharpEmitterTests
         // PdfContentWriter's rule, reached through the emitter: a `Q` with no `q` underflows the
         // viewer's graphics-state stack. FS-08 §7 balances them and IrValidator reports it, so a
         // document arriving here unbalanced was never validated.
-        using var emitter = new PdfSharpEmitter();
+        using var emitter = new PdfSharpEmitter(Document());
         emitter.BeginDoc(Meta(), PdfProfile.Pdf17, true);
         emitter.BeginPage(216, 144);
 
@@ -255,7 +269,7 @@ public class PdfSharpEmitterTests
     [Fact]
     public void An_unclosed_save_at_the_end_of_a_page_is_refused()
     {
-        using var emitter = new PdfSharpEmitter();
+        using var emitter = new PdfSharpEmitter(Document());
         emitter.BeginDoc(Meta(), PdfProfile.Pdf17, true);
         emitter.BeginPage(216, 144);
         emitter.Save();
@@ -264,16 +278,55 @@ public class PdfSharpEmitterTests
     }
 
     [Fact]
-    public void A_translucent_fill_is_refused_rather_than_painted_opaque()
+    public void A_translucent_op_the_documents_table_lacks_is_refused_rather_than_painted_opaque()
     {
-        // FS-07 §4 prefixes a fill with a `gs` when alpha < 255 and §5 defines the shared ExtGStates
-        // it names; both are F-PDF-alpha's. Refusing is the point — dropping the alpha would put a
-        // wrong-looking page in front of a fixture that passed.
-        using var emitter = new PdfSharpEmitter();
+        // The engine-bug arm of FS-07 §5's two-pass shape: this emitter was constructed over
+        // PDF/deterministic-double-run, whose every fill is opaque, so its table holds no state —
+        // and it is then handed a translucent fill. Writing no `gs` would paint the op opaque, the
+        // silent approximation FS-00 §10 forbids; inventing a name would reference an object the
+        // document does not carry. PdfExtGStateTable.NameFor refuses, through PdfContentWriter, and
+        // the message names the alpha and the table it is missing from. This row replaced the
+        // refusal the emitter carried while §5's document half was a sibling's: a translucent op is
+        // not refused for being translucent any more, only for belonging to another document.
+        using var emitter = new PdfSharpEmitter(Document());
         emitter.BeginDoc(Meta(), PdfProfile.Pdf17, true);
         emitter.BeginPage(216, 144);
 
-        Assert.Throws<NotSupportedException>(() => emitter.FillRect(new IrRect(0, 0, 216, 144), 0xFFFFFF80u));
+        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(
+            () => emitter.FillRect(new IrRect(0, 0, 216, 144), 0xFFFFFF80u));
+
+        Assert.Contains("No ExtGState was collected for alpha 128", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("0 state(s)", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_translucent_op_of_the_constructed_document_writes_its_gs_and_the_page_names_the_state()
+    {
+        // The positive half, through a whole document: constructed over PDF/alpha-extgstate and
+        // played it, the emitter writes FS-07 §4's `gs` operands into the page's stream and §5's
+        // objects into the file, and the page's /Resources names them. Fs07ObjectOrderTests reads
+        // the objects' place in §8.3's order and their contents; Fs07DoubleRunGateTests reads the
+        // stream against the fixture's golden; this is the emitter-level statement that the route
+        // from the seam to both halves of §5 exists at all.
+        DocumentIr document = PdfEmission.Input(SpecFixtures.AlphaExtGState);
+        var file = new PdfFile(PdfEmission.Emit(document));
+
+        PdfObject page = Assert.Single(file.Objects, o => string.Equals(o.Type, "Page", StringComparison.Ordinal));
+        Assert.Contains("/ExtGState", page.Body, StringComparison.Ordinal);
+        Assert.Contains("/GS1 ", page.Body, StringComparison.Ordinal);
+
+        Match contents = Regex.Match(page.Body, @"/Contents\s+(\d+)\s+0\s+R", RegexOptions.None);
+        Assert.True(contents.Success, "the page names no content stream: " + page.Body);
+
+        string text = PdfStreams.InflateToText(PdfStreams.StreamBytes(
+            file,
+            file.Object(int.Parse(contents.Groups[1].Value, CultureInfo.InvariantCulture))));
+
+        // The three names, in the fixture's paint order — the middle alpha first, which is what
+        // tells §5's ascending names from first-use ones (the fixture README's whole point).
+        Assert.Equal(
+            ["/GS2 gs", "/GS1 gs", "/GS3 gs", "/GS2 gs", "/GS2 gs", "/GS3 gs", "/GS1 gs"],
+            text.Split('\n').Where(line => line.EndsWith(" gs", StringComparison.Ordinal)));
     }
 
     [Fact]
@@ -289,7 +342,7 @@ public class PdfSharpEmitterTests
         // they route there now, and Fs07DoubleRunGateTests reads what they write back out of the
         // produced document against PDF/dash-strokes' golden. The row list below is the falsifiable
         // half, so it is what the name counts.
-        using var emitter = new PdfSharpEmitter();
+        using var emitter = new PdfSharpEmitter(Document());
         emitter.BeginDoc(Meta(), PdfProfile.Pdf17, true);
         emitter.BeginPage(216, 144);
 
@@ -360,6 +413,13 @@ public class PdfSharpEmitterTests
     /// <summary>A minimal text op, only so an unimplemented row has something to refuse.</summary>
     /// <returns>The op.</returns>
     private static IrTextOp TextOp() => new(0, 10, 0x000000FFu, 0, 0, IrTextDirection.Ltr, "x", []);
+
+    /// <summary>
+    /// The document the lifecycle tests construct their emitter over: the opaque two-page fixture,
+    /// whose FS-07 §5 table is empty, so nothing about those tests' subject depends on it.
+    /// </summary>
+    /// <returns>The display list.</returns>
+    private static DocumentIr Document() => PdfEmission.Input(Fixture);
 
     /// <summary>Metadata for the lifecycle tests, whose subject is not the metadata.</summary>
     /// <returns>The metadata.</returns>
