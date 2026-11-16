@@ -177,6 +177,59 @@ public sealed class FitScaleTests
     }
 
     [Fact]
+    public void The_page_floor_is_never_above_the_pages_any_scale_in_the_range_yields()
+    {
+        // The property FS-12 §5's charge rests on, asserted rather than argued: SheetPaginator
+        // commits PageFloor while measuring and `pageCount − floor` once the axes are cut, so a
+        // floor above the truth is a negative Commit — an ArgumentOutOfRangeException escaping as a
+        // crash rather than a ResourceLimitException — and, below the cap, a refusal of a workbook
+        // the cap admits, quoting a page count the document never had. Low is safe; high is not.
+        int checks = 0;
+        foreach ((string name, PaginationAxis columns, double width, PaginationAxis rows, double height) in FloorCases())
+        {
+            long floor = FitScale.PageFloor(columns, width, rows, height);
+            floor.ShouldBeGreaterThanOrEqualTo(1, name);
+
+            foreach (int scale in Candidates)
+            {
+                long actual = (long)columns.Count(width, scale) * rows.Count(height, scale);
+                floor.ShouldBeLessThanOrEqualTo(actual, $"{name} at s={scale}");
+                checks++;
+            }
+        }
+
+        checks.ShouldBe(FloorCases().Count() * FitScale.CandidateCount);
+    }
+
+    [Fact]
+    public void The_two_shapes_a_zero_extent_entry_makes_are_counted_and_not_assumed()
+    {
+        // Both are §6.3 step 4 read exactly: its test is `extent > avail + EPS`, and `0 > 0.005` is
+        // false, so a zero-extent entry is never oversize however small the budget. A floor derived
+        // from the axis extent instead of from the counter gets both wrong in the unsafe direction.
+
+        // FS-03 OPEN-28's empty printable body. Consecutive hidden entries share a strip, so three
+        // by three is one page and not nine — the row's "every column and row is step 4's own strip"
+        // does not reach a zero-extent one.
+        var hiddenColumns = PaginationAxis.Of([0.0, 0.0, 0.0], first: 1);
+        var hiddenRows = PaginationAxis.Of([0.0, 0.0, 0.0], first: 1);
+        hiddenColumns.Count(0.0, 100).ShouldBe(1);
+        FitScale.PageFloor(hiddenColumns, 0.0, hiddenRows, 0.0).ShouldBe(1);
+
+        // A hundred zeroHeight rows against no printable height: still one band.
+        var zeroHeight = PaginationAxis.Of([.. Enumerable.Repeat(0.0, 100)], first: 1);
+        zeroHeight.Count(0.0, 100).ShouldBe(1);
+        FitScale.PageFloor(PaginationAxis.Of([48.0], first: 1), 0.0, zeroHeight, 0.0).ShouldBe(1);
+
+        // FS-03 OPEN-25's second shape: an oversize entry with hidden ones behind it. Step 4 gives
+        // the 3000 pt entry its own strip and the two hidden ones join the next — two strips over
+        // three entries, so the entry count is a ceiling and not the answer.
+        var oversizeThenHidden = PaginationAxis.Of([3000.0, 0.0, 0.0], first: 1);
+        oversizeThenHidden.Count(100.0, 100).ShouldBe(2);
+        FitScale.PageFloor(oversizeThenHidden, 100.0, PaginationAxis.Of([10.0], first: 1), 100.0).ShouldBe(2);
+    }
+
+    [Fact]
     public void An_absurd_target_terminates_on_the_range_and_not_on_the_sheet()
     {
         // G1 criterion 3. int.MaxValue is met by the first probe; 1 × 1 over an axis that cannot fit
@@ -339,6 +392,48 @@ public sealed class FitScaleTests
         // target neither step 5 nor step 6 flagged, which is the half of the step the FS calls
         // impossible (OPEN-26).
         dropped.ShouldBeGreaterThan(0);
+    }
+
+    /// <summary>
+    /// The grids <see cref="The_page_floor_is_never_above_the_pages_any_scale_in_the_range_yields"/>
+    /// runs over: ordinary ones, both shapes a zero-extent entry makes, and both title regimes.
+    /// </summary>
+    private static IEnumerable<(string Name, PaginationAxis Columns, double Width, PaginationAxis Rows, double Height)> FloorCases()
+    {
+        yield return ("ordinary", Axis([108.75, 108.75, 108.75]), Printable, Axis([.. Enumerable.Repeat(15.0, 40)]), 733.89);
+        yield return ("one entry", Axis([48.0]), Printable, Axis([15.0]), 733.89);
+
+        // FS-12 §2 T17's rectangle, at the sizes the fixtures use.
+        yield return (
+            "T17",
+            Axis([.. Enumerable.Repeat(48.0, 4096)]),
+            Printable,
+            Axis([.. Enumerable.Repeat(15.0, 8192)]),
+            733.89);
+
+        // OPEN-28: no printable body at all, with and without zero-extent entries.
+        yield return ("empty body, hidden", Axis([0.0, 0.0, 0.0]), 0.0, Axis([0.0, 0.0, 0.0]), 0.0);
+        yield return ("empty body, sized", Axis([48.0, 48.0]), 0.0, Axis([15.0, 15.0]), 0.0);
+        yield return ("empty body, mixed", Axis([48.0, 0.0, 0.0, 48.0]), 0.0, Axis([0.0, 15.0, 0.0]), 0.0);
+
+        // OPEN-25's second shape, and its transpose.
+        yield return ("oversize then hidden", Axis([3000.0, 0.0, 0.0]), 100.0, Axis([10.0]), 100.0);
+        yield return ("hidden then oversize", Axis([0.0, 0.0, 3000.0]), 100.0, Axis([10.0, 0.0]), 100.0);
+        yield return ("255-char column", Axis([1342.5]), 44.0, Axis([.. Enumerable.Repeat(15.0, 20)]), 44.0);
+
+        // Both title regimes, since AxisFloor picks its arm off IsMonotone.
+        yield return (
+            "titles, monotone",
+            PaginationAxis.Of([108.75, 108.75, 108.75, 108.75], first: 1, titles: new PageBand(1, 1)),
+            Printable,
+            Axis([.. Enumerable.Repeat(15.0, 30)]),
+            733.89);
+        yield return (
+            "titles, not monotone",
+            PaginationAxis.Of([50.0, 30.0, 30.0, 35.0, 35.0], first: 1, titles: new PageBand(2, 3)),
+            101.0,
+            Axis([54.5, 54.5]),
+            100.0);
     }
 
     /// <summary>Step 5's definition, transcribed: the largest of the ninety-one that fits, or none.</summary>
