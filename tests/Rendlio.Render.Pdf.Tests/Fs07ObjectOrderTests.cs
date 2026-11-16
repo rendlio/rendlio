@@ -122,6 +122,53 @@ public class Fs07ObjectOrderTests
     }
 
     [Fact]
+    public void The_per_page_pairing_and_the_xref_hold_past_object_number_nine()
+    {
+        // Every row in this file runs on a document of one or two pages, so the pairing, the xref's
+        // subsection header and the emitter's own post-save reader are asserted only against files
+        // in which no object number has two digits. Twelve pages number the objects to 28, which is
+        // the width at which a prefix match ("1 0 obj" found inside "12 0 obj"), a mis-read
+        // subsection count or a single-digit assumption in the walk to the metadata object would
+        // first show. UuidsReplaced is asserted for that last one: PdfBytes resolves /Root and
+        // /Metadata by number, and here the packet it has to reach is object 28.
+        DocumentIr document = ManyPages(12);
+
+        using var emitter = new PdfSharpEmitter(document);
+        byte[] pdf = PdfEmission.Play(
+            document,
+            PdfEmission.DeterministicMeta(document),
+            deterministic: true,
+            emitter);
+
+        Assert.Equal(2, emitter.UuidsReplaced);
+
+        var file = new PdfFile(pdf);
+        IReadOnlyList<PdfObject> pages = Kind(file, "Page");
+        Assert.Equal(document.Pages.Count, pages.Count);
+        Assert.Contains(pages, page => page.Number > 9);
+
+        for (int index = 0; index < pages.Count; index++)
+        {
+            PdfObject page = pages[index];
+            Assert.Equal(
+                (page.Number + 1).ToString(CultureInfo.InvariantCulture),
+                page.Name("/Contents") ?? ReferenceNumberText(page));
+
+            if (index + 1 < pages.Count)
+            {
+                Assert.Equal(page.Number + 2, pages[index + 1].Number);
+            }
+        }
+
+        // The file's own table of contents against its contents, and §8.3's last sentence, at a
+        // width where the xref's own entry count is two digits as well.
+        Assert.Equal(file.Objects.Select(o => o.Number), file.ScannedObjectNumbers);
+        Assert.Equal(Enumerable.Range(1, file.Objects.Count), file.Objects.Select(o => o.Number));
+        Assert.Equal(1, file.XrefSections);
+        Assert.Equal(0, file.FreeEntries);
+    }
+
+    [Fact]
     public void The_pages_come_out_in_the_documents_page_order()
     {
         // §8.3 says pages, and FS-08 §3 says the document's array order is the page order. A pair of
@@ -272,6 +319,38 @@ public class Fs07ObjectOrderTests
     }
 
     [Fact]
+    public void Twelve_states_keep_the_names_and_their_objects_ascending_together_past_GS9()
+    {
+        // FS-07 §5 names the states GS1, GS2, … in ascending-alpha order, and §8.3 puts them in one
+        // slot in that order. At nine states or fewer — which is every fixture and every row above,
+        // the alpha fixture having three — a name's lexical order and its numeric order agree, so a
+        // document half that ordered these by anything text-shaped would look right: /GS10 ahead of
+        // /GS2 is a legal PDF and the wrong order. Twelve is the smallest count that tells the two
+        // apart, and it is the count at which the objects' numbers are two digits as well.
+        DocumentIr document = TwelveAlphas();
+
+        var file = new PdfFile(PdfEmission.Emit(document));
+        IReadOnlyList<PdfExtGState> states = PdfExtGStateTable.Collect(document).States;
+        Assert.Equal(12, states.Count);
+
+        PdfObject page = Assert.Single(Kind(file, "Page"));
+        IReadOnlyList<(string Name, int Number)> named = ExtGStateReferences(page);
+
+        Assert.Equal(states.Select(state => state.Name), named.Select(entry => entry.Name));
+        Assert.Equal("/GS10", named[9].Name);
+        Assert.Equal("/GS12", named[^1].Name);
+
+        int[] numbers = [.. named.Select(entry => entry.Number)];
+        Assert.Equal(Enumerable.Range(numbers[0], states.Count), numbers);
+        Assert.True(
+            file.Catalog.Number < numbers[0],
+            $"the catalog is object {file.Catalog.Number.ToString(CultureInfo.InvariantCulture)} and the first ExtGState is {numbers[0].ToString(CultureInfo.InvariantCulture)}");
+        Assert.True(
+            numbers[^1] < page.Number,
+            $"the last ExtGState is object {numbers[^1].ToString(CultureInfo.InvariantCulture)} and the page is {page.Number.ToString(CultureInfo.InvariantCulture)}");
+    }
+
+    [Fact]
     public void The_XMP_slot_is_the_one_PdfSharp_places_and_this_is_where_it_lands()
     {
         // The measured exception to §8.3's ordinal, recorded on Fs07TraversalOrder and in FS-07
@@ -417,6 +496,45 @@ public class Fs07ObjectOrderTests
             [],
             [Page(0x80), Page(0x20), Page(0x80)]);
     }
+
+    /// <summary>
+    /// A synthetic opaque document of many pages, each one point wider than the last so the page
+    /// order stays readable off the <c>/MediaBox</c> arrays.
+    /// </summary>
+    /// <param name="count">How many pages.</param>
+    /// <returns>The document.</returns>
+    private static DocumentIr ManyPages(int count) => new(
+        IrJson.IrVersion,
+        new IrMeta("0.0.0", new string('0', 64), Deterministic: true, Title: null),
+        [],
+        [],
+        [
+            .. Enumerable.Range(0, count).Select(index => new IrPage(
+                100.0 + index,
+                200.0,
+                [new IrFillRectOp(new IrRect(0.0, 0.0, 10.0, 10.0), 0xFFFFFFFFu)])),
+        ]);
+
+    /// <summary>
+    /// A synthetic one-page document painting twelve distinct alphas in ascending order, so FS-07
+    /// §5's table mints twelve states and the tenth of them is the first with a two-digit name.
+    /// </summary>
+    /// <returns>The document.</returns>
+    private static DocumentIr TwelveAlphas() => new(
+        IrJson.IrVersion,
+        new IrMeta("0.0.0", new string('0', 64), Deterministic: true, Title: null),
+        [],
+        [],
+        [
+            new IrPage(
+                200.0,
+                100.0,
+                [
+                    .. Enumerable.Range(0, 12).Select(index => new IrFillRectOp(
+                        new IrRect(index, 0.0, 5.0, 5.0),
+                        0x4472C400u | (uint)(10 + (index * 15)))),
+                ]),
+        ]);
 
     /// <summary>The <c>/MediaBox</c> text for one page size, in the spelling PdfSharp writes.</summary>
     /// <param name="widthPt">Width, pt.</param>

@@ -83,6 +83,53 @@ public class Fs07DeterminismTests
     }
 
     [Fact]
+    public void An_id_whose_bytes_a_string_API_could_mangle_reaches_both_entries_and_the_UUID_intact()
+    {
+        // FS-07 §8.2's id is the first 16 bytes of a SHA-256, so every byte value is equally likely
+        // and about a third of real ids carry at least one of NUL, LF, CR, space, `(`, `)` or `\`.
+        // Those bytes cross PdfSharp's public API as a STRING: PdfSharpEmitter.DocumentIdString
+        // decodes them as ISO-8859-1 for Internals.FirstDocumentID, so a library that stopped at a
+        // NUL, trimmed white space, normalised a line ending or escaped a backslash would write an
+        // /ID that is not the id it was handed — deterministically, and with every other assertion
+        // in this file still green. The ids the rows above hand over are a digest prefix and a
+        // one-bit variant of it, and neither carries any of them.
+        DocumentIr document = PdfEmission.Input(Fixture);
+        byte[] hostile =
+        [
+            0x00, 0x0A, 0x0D, 0x20, 0x28, 0x29, 0x5C, 0x5B,
+            0x7F, 0x80, 0xA0, 0xC3, 0xE9, 0xFE, 0xFF, 0x01,
+        ];
+        PdfDocMeta meta = PdfEmission.DeterministicMeta(document) with { DocumentId = hostile };
+
+        using var emitter = new PdfSharpEmitter(document);
+        byte[] pdf = PdfEmission.Play(document, meta, deterministic: true, emitter);
+
+        var file = new PdfFile(pdf);
+        Assert.Equal(2, file.DocumentIds.Count);
+        Assert.Equal(file.DocumentIds[0], file.DocumentIds[1]);
+        Assert.Equal(Convert.ToHexString(hostile), file.DocumentIds[0]);
+
+        // §8.2's other half over the same bytes, read out of the packet. The expected text is
+        // written out rather than only derived, so the row states an answer of its own: octet 6's
+        // 0x5C reads as 4c and octet 8's 0x7F as bf, which is the version and variant forcing.
+        Assert.Equal(2, emitter.UuidsReplaced);
+        PdfObject packet = Assert.IsType<PdfObject>(file.XmpMetadata);
+        Assert.Equal("000a0d20-2829-4c5b-bf80-a0c3e9feff01", Uuid(hostile));
+        Assert.Contains(
+            "<xmpMM:DocumentID>uuid:000a0d20-2829-4c5b-bf80-a0c3e9feff01</xmpMM:DocumentID>",
+            packet.Body,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "<xmpMM:InstanceID>uuid:" + Uuid(hostile) + "</xmpMM:InstanceID>",
+            packet.Body,
+            StringComparison.Ordinal);
+
+        // And the document reproduces, because a byte mangled once can be mangled from a buffer the
+        // second run inherits rather than from the id.
+        Assert.Equal(pdf, PdfEmission.Emit(document, meta, deterministic: true));
+    }
+
+    [Fact]
     public void A_different_document_id_yields_a_different_document()
     {
         // The negative half of §8.2, and the one that stops every assertion above from passing over

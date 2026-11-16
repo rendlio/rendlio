@@ -205,6 +205,28 @@ public class PdfSharpEmitterTests
     }
 
     [Fact]
+    public void A_document_with_no_pages_is_refused_rather_than_saved()
+    {
+        // FS-08 §3's page array states no minimum and IrValidator checks none, so a display list
+        // with no pages is a document this emitter can be handed — and a PDF whose page tree has no
+        // children is a file a viewer refuses. It is refused at EndDoc instead, before any bytes
+        // are returned. Only the refusal is asserted: today's sentence is PdfSharp's own, and this
+        // row exists so that a change to "saved a page-less file" is a red test rather than a
+        // silently broken document.
+        DocumentIr pageless = new(
+            IrJson.IrVersion,
+            new IrMeta("0.0.0", new string('0', 64), Deterministic: true, Title: null),
+            [],
+            [],
+            []);
+
+        using var emitter = new PdfSharpEmitter(pageless);
+        emitter.BeginDoc(Meta(), PdfProfile.Pdf17, true);
+
+        Assert.Throws<InvalidOperationException>(() => emitter.EndDoc());
+    }
+
+    [Fact]
     public void A_second_EndDoc_is_refused()
     {
         using var emitter = new PdfSharpEmitter(Document());
