@@ -248,10 +248,13 @@ lands, which makes it a fixture-discovery task rather than a rule to assert in e
 **OPEN-16 carries it as a candidate**, and `XmpPacketTests` holds the measurement both halves rest
 on. `BeginDoc` refuses such a document, naming the member and the code point, before any object
 exists. Altering the value silently is the alternative and it is forbidden: it is FS-00 §10's
-silent approximation, and §1's seam reaches no `ReportBuilder` to record one. **Refusing at this seam does not discharge the obligation, it relocates it** — §9's
-Title row is reachable from a POSIX filename stem, so the choice between sanitising upstream with a
-warning and refusing upstream with a diagnostic is owed by whoever resolves that row, and §9's own
-paragraph states it as **OPEN-16**. The same clause covers the one echo the escape does not:
+silent approximation, and §1's seam reaches no `ReportBuilder` to record one. **Refusing at this
+seam does not discharge the obligation, it relocates it** — §9's Title row is reachable from a
+POSIX filename stem, so the choice between sanitising upstream with a warning and refusing upstream
+with a diagnostic is owed by whoever resolves that row, and §9's own paragraph states it as
+**OPEN-16**. Those two are the row's *upstream* candidates; its third — the character reference
+above — sits on this front instead, and because it answers only `#xD` it narrows the row rather
+than closing it. The same clause covers the one echo the escape does not:
 PdfSharp composes the packet's `pdf:Producer` around ours, so it is not a string this front wrote,
 and a `Producer` carrying one of the three characters is refused — §9 fixes that entry to the
 product name followed by a semantic version, which carries none of them, so unlike the Title case
