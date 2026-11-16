@@ -108,8 +108,9 @@ instruments and are untouched by that addendum. **§A.7 is still the one to read
 nuspec makes six Lane B packages and a PKCS#7 implementation mandatory, and **that containment
 decision has been taken** (RE-823, 2026-11-06) — the three pins moved out of the `apps/`-labelled
 groups, the six policy rows and two new ones name the engine, and adding the reference now reds
-nothing. What §A.7's closing note tells a child is which six project directories the graph reaches
-and what a seventh would cost.
+nothing. What §A.7's closing note tells a child is which project directories the graph reaches —
+six at the ruling, a seventh since (`tools/cli-spec`, admitted by name on 2026-11-12) — and what
+each arrival costs.
 
 ## 3. Coordinate mapping
 

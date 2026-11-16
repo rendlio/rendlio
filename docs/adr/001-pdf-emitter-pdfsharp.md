@@ -332,8 +332,8 @@ Written as instructions, because they are.
    and it has been done (RE-823, 2026-11-06): the three pins moved out of the `apps/`-labelled
    groups, the six `Microsoft.Extensions.*` rows were widened onto the engine's six project
    directories and the two `System.*` ids were admitted, so the reference now reds nothing. Read
-   the closing note there before you write it anyway — it says which six projects the graph reaches
-   and what a seventh costs.
+   the closing note there before you write it anyway — it says which projects the graph reaches
+   (six at the ruling, a seventh since) and what each arrival costs.
 
 ### A.7 PdfSharp's mandatory transitives, and the containment ruling that admitted them
 
@@ -447,6 +447,26 @@ restriction is stated, rather than letting a lock file say it", so:
 5. ADR-009 §Containment and ADR-010 §Containment carry the union: four rows of ADR-009's sharing
    table and two of ADR-010's now name engine directories, and both sections say so in the same
    paragraph that promises the containment.
+
+**The seventh arrived — 2026-11-12, RE-689's replay onto RE-684.** Item 2 above said a seventh
+project reaching PdfSharp would be `DEP008`, and it was. RE-684 (FS-10 §8) added `tools/cli-spec`,
+the tool that emits `cli-spec.json` from the grammar, and it references `Rendlio.Cli` for that
+grammar — so through `Rendlio.Engine` it resolves the M1 emitter's closure the moment
+`src/Rendlio.Render.Pdf` carries the reference. Neither branch alone could show it: RE-684's lock
+file was generated on a `main` without PdfSharp, and RE-689's six lock files could not include a
+project that did not exist yet. On the merged tree, measured in this order: `dotnet restore` in
+locked mode (`GITHUB_ACTIONS=true`) fails `NU1004` on `tools/cli-spec/packages.lock.json` — "the
+project references rendlio.render.pdf whose dependencies has changed" — so CI's restore would have
+gone red on the first push after the merge; with that one lock file regenerated (`--force-evaluate`
+on the one project, LF restored by hand because NuGet writes CR LF on Windows — it gains `PDFsharp`,
+`System.Security.Cryptography.Pkcs` and the six `Microsoft.Extensions.*` ids, and nothing else),
+`licence-gate check --require-nuspec` reports exactly **6 × DEP008**, all six ids, all for
+`tools/cli-spec`, and nothing else. Admitted by name, which is what the containment is for: the six
+rows name `tools/cli-spec` beside the engine six, ADR-010 §Containment's widening table moved with
+its two of them, and `licence-gate.Tests.RealRepositoryTests` — a lower bound on these rows — needed no
+change. The shipped closure in the paragraph below is unchanged: `tools/cli-spec` is a build tool,
+not a shipped project, but its graph is a seventh that resolves the seven ids, and the M4 review
+should hear it as one more consumer of the engine's CLI rather than as a new dependency.
 
 **The cost belongs in front of the M4 swap review, and this is the record of it** (option 3's
 point, which composes with option 1 rather than competing with it). A PDF library that cannot be
