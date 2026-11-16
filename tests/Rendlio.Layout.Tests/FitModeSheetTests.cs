@@ -228,7 +228,8 @@ public sealed class FitModeSheetTests
                 Face,
                 11.0,
                 builder,
-                LayoutReport.Budget());
+                LayoutReport.Budget(),
+                LayoutReport.Grids());
 
             return new Run(pages, LayoutReport.Seal(builder));
         }
