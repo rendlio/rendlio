@@ -409,8 +409,21 @@ internal static class PrintRegions
         return StatesAFill(styles, format.FillId) || DrawsAnEdge(styles.ResolveBorder(format.BorderId));
     }
 
-    /// <summary>Whether the fill an <c>xf</c>'s <c>@fillId</c> names makes its cell significant.</summary>
+    /// <summary>Whether the fill an <c>xf</c>'s <c>@fillId</c> names paints anything at M1.</summary>
+    /// <param name="styles">The workbook's style table.</param>
+    /// <param name="fillId">An <c>xf</c>'s <c>@fillId</c>.</param>
+    /// <returns><see langword="true"/> when the record it names puts ink on the page.</returns>
     /// <remarks>
+    /// <para>
+    /// <b>Internal because §7 asks the same sub-question.</b> §4.2(b) asks it to decide whether a
+    /// cell extends the printed rectangle and §7's suppression rule (b) asks it to decide whether a
+    /// fill would bleed over a gridline, and both turn on one fact: does this <c>fills/fill</c>
+    /// record paint. <b>OPEN-20</b> below is open on one arm of it, so a second spelling in
+    /// <see cref="SheetFills"/> would let a ruling on that row move one section and leave the other
+    /// behind. What the two sections do <em>not</em> share is which style index they ask about —
+    /// §4.2(b)'s carve-out is the cell's own <c>@s</c> alone (<see cref="StatesPaintedStyle"/>) and
+    /// §7's is FS-01 §6.2's full ladder — and each caller supplies its own.
+    /// </para>
     /// <para>
     /// The range check is here rather than on <see cref="StyleTable"/>, which publishes
     /// <see cref="StyleTable.Fills"/> as a list and a <see cref="StyleTable.TryResolveBorder"/> for
@@ -432,7 +445,7 @@ internal static class PrintRegions
     /// Open-decisions table.
     /// </para>
     /// </remarks>
-    private static bool StatesAFill(StyleTable styles, int fillId)
+    internal static bool StatesAFill(StyleTable styles, int fillId)
     {
         if (fillId < 0 || fillId >= styles.Fills.Count)
         {
