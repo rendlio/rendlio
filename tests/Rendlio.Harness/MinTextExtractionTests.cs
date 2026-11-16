@@ -39,6 +39,8 @@ public sealed class MinTextExtractionTests
 
     private const string Input = "input.ir.json";
 
+    private const string HandoffFile = "font-0.handoff.json";
+
     /// <summary>FS-06 §11.5's <c>TAG+Family</c> over the family the fixture draws with.</summary>
     private static readonly Regex TaggedCarlito = new("^[A-Z]{6}\\+Carlito$", RegexOptions.CultureInvariant);
 
@@ -137,8 +139,65 @@ public sealed class MinTextExtractionTests
         first.StartBaseLine.Y.ShouldBe(page.Height - runs[0].YBaselinePt, 0.001);
     }
 
+    [Fact]
+    public void Every_letter_starts_at_its_resolved_origin_and_is_as_wide_as_the_fonts_own_advance()
+    {
+        // FS-07 §4 in a reader's terms. "W arrays record actual advances so extraction geometry is
+        // truthful", and the TJ numbers land the pen on GlyphPlacement.Resolve's origin —
+        // xAbs_k = x + Σ_{i<k} adv_i + dx_k, yAbs_k = y + dy_k — so every letter PdfPig gives back
+        // starts at that origin (PDF space, +y up) and is as wide as the /W entry the handoff states,
+        // advance × size / unitsPerEm: the font's advance, not the IR's shaped one, which Carlito's
+        // kerning makes smaller for "To" and "ta". A wrong-signed or wrong-scaled TJ number, or a /W
+        // written from the IR advance instead of the font's, moves a letter here and nowhere in the
+        // byte-for-byte pin.
+        List<SourceRun> runs = SourceRuns();
+        Handoff handoff = ReadHandoff();
+        using PdfDocument pdf = Open();
+        Page page = pdf.GetPage(1);
+        List<List<Letter>> byRun = LettersByRun(page.Letters, runs);
+
+        for (int r = 0; r < runs.Count; r++)
+        {
+            SourceRun run = runs[r];
+            double pen = run.XPt;
+            for (int k = 0; k < run.Glyphs.Count; k++)
+            {
+                SourceGlyph glyph = run.Glyphs[k];
+                Letter letter = byRun[r][k];
+                string where = string.Create(CultureInfo.InvariantCulture, $"run {r} ('{run.Unicode}') glyph {k} '{letter.Value}'");
+
+                letter.StartBaseLine.X.ShouldBe(pen + glyph.DxPt, 0.001, where + ": x");
+                letter.StartBaseLine.Y.ShouldBe(page.Height - (run.YBaselinePt + glyph.DyPt), 0.001, where + ": y");
+                letter.Width.ShouldBe(handoff.Advance(glyph.Gid) * run.SizePt / handoff.UnitsPerEm, 0.001, where + ": width");
+
+                // FS-08 §3.1: the pen moves by the IR advance alone — never by dx or dy.
+                pen += glyph.AdvPt;
+            }
+        }
+
+        // And the kerned run is where the two advances differ, so the assertion above was not vacuous:
+        // the "T" of "Total" is drawn narrower by the shaper than the font's own advance says.
+        SourceGlyph kerned = runs[0].Glyphs[0];
+        (handoff.Advance(kerned.Gid) * runs[0].SizePt / handoff.UnitsPerEm).ShouldBeGreaterThan(kerned.AdvPt + 0.5);
+    }
+
     private static PdfDocument Open() =>
         PdfDocument.Open(File.ReadAllBytes(HarnessRepoPaths.SpecFixtureFile(Fixture, Document)));
+
+    /// <summary>The committed FS-06 §11.6 handoff for <c>fonts[0]</c>, minus the bytes: the advances and the em they are measured in.</summary>
+    private static Handoff ReadHandoff()
+    {
+        using var handoff = JsonDocument.Parse(File.ReadAllBytes(HarnessRepoPaths.SpecFixtureFile(Fixture, HandoffFile)));
+        JsonElement root = handoff.RootElement;
+
+        var advances = new Dictionary<int, int>();
+        foreach (JsonProperty entry in root.GetProperty("gidToAdvance").EnumerateObject())
+        {
+            advances[int.Parse(entry.Name, CultureInfo.InvariantCulture)] = entry.Value.GetInt32();
+        }
+
+        return new Handoff(advances, root.GetProperty("unitsPerEm").GetInt32());
+    }
 
     /// <summary>The page's letters cut into runs: the next <c>GlyphCount</c> letters, per run, in content order.</summary>
     private static List<List<Letter>> LettersByRun(IReadOnlyList<Letter> letters, IReadOnlyList<SourceRun> runs)
@@ -172,19 +231,39 @@ public sealed class MinTextExtractionTests
                 op.GetProperty("xPt").GetDouble(),
                 op.GetProperty("yBaselinePt").GetDouble(),
                 op.GetProperty("sizePt").GetDouble(),
-                op.GetProperty("glyphs").EnumerateArray().Select(static glyph => glyph.GetProperty("dyPt").GetDouble()).ToList()));
+                op.GetProperty("glyphs").EnumerateArray().Select(static glyph => new SourceGlyph(
+                    glyph.GetProperty("gid").GetInt32(),
+                    glyph.GetProperty("advPt").GetDouble(),
+                    glyph.GetProperty("dxPt").GetDouble(),
+                    glyph.GetProperty("dyPt").GetDouble())).ToList()));
         }
 
         return runs;
     }
 
     /// <summary>One <c>text</c> op as the committed input states it.</summary>
-    private sealed record SourceRun(string Unicode, double XPt, double YBaselinePt, double SizePt, IReadOnlyList<double> GlyphDy)
+    private sealed record SourceRun(string Unicode, double XPt, double YBaselinePt, double SizePt, IReadOnlyList<SourceGlyph> Glyphs)
     {
         /// <summary>How many glyphs the run shows — and therefore how many letters a reader gives back for it.</summary>
-        public int GlyphCount => GlyphDy.Count;
+        public int GlyphCount => Glyphs.Count;
+
+        /// <summary>Each glyph's <c>dyPt</c>, in visual order.</summary>
+        public IReadOnlyList<double> GlyphDy => [.. Glyphs.Select(static glyph => glyph.DyPt)];
 
         /// <summary>The text, spelled invariantly for a message.</summary>
         public override string ToString() => string.Create(CultureInfo.InvariantCulture, $"'{Unicode}' at ({XPt}, {YBaselinePt})");
+    }
+
+    /// <summary>One glyph of a <c>text</c> op — FS-08 §3.1's <c>gid</c>, <c>advPt</c>, <c>dxPt</c> and <c>dyPt</c>.</summary>
+    private readonly record struct SourceGlyph(int Gid, double AdvPt, double DxPt, double DyPt);
+
+    /// <summary>
+    /// FS-06 §11.6's handoff as the committed JSON states it: the face's own advance per retained
+    /// gid, in design units over <see cref="UnitsPerEm"/> — the numbers the <c>/W</c> array is written from.
+    /// </summary>
+    private sealed record Handoff(IReadOnlyDictionary<int, int> Advances, int UnitsPerEm)
+    {
+        /// <summary>The face's own advance for a gid, in design units.</summary>
+        public int Advance(int gid) => Advances[gid];
     }
 }
