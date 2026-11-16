@@ -301,7 +301,10 @@ public class Fs07DeterminismTests
     /// <returns>The content stream text.</returns>
     private static string OperatorTextFor(IrPage page)
     {
-        using var emitter = new ContentStreamEmitter();
+        // The empty table, because it is what PdfSharpEmitter.BeginPage hands its own writer while FS-07
+        // §5's document half is unbuilt: both sides of the comparison then refuse a translucent op the
+        // same way, rather than one of them painting it.
+        using var emitter = new ContentStreamEmitter(PdfExtGStateTable.Empty);
         emitter.BeginPage(page.WidthPt, page.HeightPt);
         foreach (IrOp op in page.Ops)
         {
