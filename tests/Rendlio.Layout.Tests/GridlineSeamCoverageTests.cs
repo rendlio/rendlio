@@ -145,13 +145,23 @@ public sealed class GridlineSeamCoverageTests
 
     /// <summary>Every page of a paginated sheet carries its own slice's grid, and none carries another's.</summary>
     /// <remarks>
+    /// <para>
     /// The two invariants below hold for any split, so the assertion does not encode where §6.3 put
     /// the band boundary — which is a pagination fact and this layer's to be independent of. Sixty
     /// rows of one column partition into <c>P</c> pages: each page's horizontal grid is its own rows
     /// plus one, so the total is <c>60 + P</c>, and each row contributes its two vertical boundaries
     /// on exactly the one page it sits on, so that total is 120 whatever <c>P</c> is. A page that
-    /// drew nothing, drew a neighbour's rows, or drew the sheet's whole grid on each page fails one
-    /// or both.
+    /// drew nothing, drew a neighbour's rows, or collected the whole sheet's grid on each page fails
+    /// one or both.
+    /// </para>
+    /// <para>
+    /// The counts alone cannot see <em>which</em> slice each page was collected against, because a
+    /// slice reaches <see cref="GridlinePage"/> for two things only — its per-boundary slots and rule
+    /// (b)'s scope — and on a one-column sheet with no fill both answer the same for every page. So
+    /// the second arm fills the sheet's <em>last</em> row: the suppression lands on the last page, and
+    /// a page collected against another page's slice puts that row outside its own scope and
+    /// suppresses nothing.
+    /// </para>
     /// </remarks>
     [Fact]
     public void A_paginated_sheet_draws_each_pages_own_slice_and_places_it_at_that_pages_origin()
@@ -179,6 +189,28 @@ public sealed class GridlineSeamCoverageTests
             lines.Select(static op => op.Y1).Min().ShouldBe(54.0);
             lines.Select(static op => op.X1).Min().ShouldBe(50.4);
         }
+
+        // Rule (b) is scoped by the page's own slice, so a fill in the sheet's last row suppresses
+        // that cell's four edges — on the last page, and against that page's scope.
+        Sheet lastFilled = Gridlined(
+            Of([.. Enumerable.Range(1, 60).Select(row => PlainRow(row, TestSheets.Text($"A{row}", "x", row == 60 ? 1 : 0)))]) with
+            {
+                Format = FifteenPointRows,
+            });
+
+        LayoutResult suppressed = new LayoutEngine(
+                Inputs with
+                {
+                    Styles = Styles(
+                        [Xf(), Xf(fillId: 1)],
+                        fills: [Fill.None, new Fill.Pattern(PatternType.Solid, Rgba.FromRgb(0x00FF00), Rgba.White)]),
+                })
+            .Layout(Model([], lastFilled), LayoutEngineRun.Options, new ReportBuilder(LayoutEngineRun.Messages));
+
+        suppressed.PageMaps.ShouldHaveSingleItem().PageCount.ShouldBe(pages);
+        Gridlines(suppressed).Count.ShouldBe(all.Count - 4);
+        suppressed.Ir.Pages[^1].Ops.OfType<IrLineOp>().Count()
+            .ShouldBe(result.Ir.Pages[^1].Ops.OfType<IrLineOp>().Count() - 4);
     }
 
     /// <summary>
@@ -273,6 +305,13 @@ public sealed class GridlineSeamCoverageTests
 
         report.Warnings(LayoutWarnings.HeadingsNotSupported).Select(static warning => warning.Location!.Sheet)
             .ShouldBe(["Empty", "Printing"], ignoreOrder: true);
+
+        // What the pair is for: §7's "exit code path 2 per FS-10", reached by this run's own report
+        // rather than by a builder holding one hand-made occurrence. FS-09 §4 turns it on the
+        // occurrence and not on the warning's severity, which is `warn`.
+        report.Result.ExitCode.ShouldBe(2);
+        report.Warnings(LayoutWarnings.HeadingsNotSupported)
+            .ShouldAllBe(warning => warning.Severity == WarningSeverity.Warn);
     }
 
     /// <summary>Repeated title columns move the grid's origin exactly as repeated title rows do.</summary>
