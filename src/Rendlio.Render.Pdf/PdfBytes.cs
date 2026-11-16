@@ -24,6 +24,14 @@ namespace Rendlio.Render.Pdf;
 /// offset. Every step is the file describing itself.
 /// </para>
 /// <para>
+/// <b>An object's extent is read from its own syntax, never found by searching for a keyword.</b>
+/// The metadata object is a stream whose data is the packet PdfSharp assembles at save time, and
+/// that packet carries the caller's title ahead of the ids — so the first <c>endobj</c> after the
+/// header was, for a title spelling that word, inside the stream (RE-689). <see cref="ObjectSpan"/>
+/// walks the dictionary by its delimiters and the stream by the direct <c>/Length</c> its
+/// dictionary states, which is what ISO 32000-1 §7.3.8.1 says a stream's extent is.
+/// </para>
+/// <para>
 /// <b>Bytes, not PdfSharp's reader</b> — ADR-001 Addendum A §A.6 instruction 8: "anything read back
 /// out of a saved file is read out of the bytes. Do not settle a question about what PdfSharp wrote
 /// by asking PdfSharp to read it." A writer and a reader that share an assumption can agree with
@@ -303,40 +311,241 @@ internal static class PdfBytes
         }
     }
 
-    /// <summary>The span of one indirect object, verified against its own header.</summary>
+    /// <summary>
+    /// The span of one indirect object, verified against its own header and read to its end by its
+    /// own syntax.
+    /// </summary>
     /// <param name="pdf">The whole saved file.</param>
     /// <param name="offsets">The xref, from <see cref="XrefOffsets"/>.</param>
     /// <param name="objectNumber">The object to locate.</param>
     /// <returns>The object's byte range, header through <c>endobj</c>.</returns>
-    /// <exception cref="InvalidOperationException">The xref does not list it, its offset does not land on its header, or the object is unterminated.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The xref does not list it, its offset does not land on its header, it does not open with a
+    /// dictionary or the dictionary is never closed, it carries a stream whose dictionary states no
+    /// direct <c>/Length</c> or whose <c>/Length</c> does not lead to <c>endstream</c>, or it is not
+    /// closed by <c>endobj</c>.
+    /// </exception>
+    /// <remarks>
+    /// <b>The end of the object is read from the object, not found by searching for the word
+    /// <c>endobj</c>.</b> This method used to close the span at the first <c>endobj</c> after the
+    /// header. The metadata object is a stream whose data is the packet PdfSharp assembles at save
+    /// time, that packet carries the caller's title as <c>dc:title</c> ahead of both ids, and FS-07
+    /// §9 makes the title either <c>IrMeta.Title</c> or the input filename stem — so for a workbook
+    /// named <c>endobj.xlsx</c> the first occurrence of the word was inside the stream, the span
+    /// closed there holding neither anchor, and <see cref="PdfSharpEmitter.EndDoc"/> refused a
+    /// legitimate document with a message blaming the packet's shape (RE-689; the rows of
+    /// <c>Fs07InvarianceTests</c> that spell PDF keywords into the title are the regression). ISO
+    /// 32000-1 §7.3.8.1 makes a stream's extent its dictionary's <c>/Length</c>, and PdfSharp writes
+    /// that entry as a direct integer for every stream it creates. So the walk is: the dictionary by
+    /// its own delimiters, then — when <c>stream</c> follows — exactly <c>/Length</c> bytes, then
+    /// <c>endstream</c>, then <c>endobj</c>. Nothing a title can contain is consulted, and a file in
+    /// which that is not what follows is refused rather than searched.
+    /// </remarks>
     internal static Range ObjectSpan(byte[] pdf, IReadOnlyDictionary<int, int> offsets, int objectNumber)
     {
         ArgumentNullException.ThrowIfNull(pdf);
         ArgumentNullException.ThrowIfNull(offsets);
 
+        string number = objectNumber.ToString(CultureInfo.InvariantCulture);
+
         if (!offsets.TryGetValue(objectNumber, out int start))
         {
-            throw Malformed(
-                $"the xref table has no in-use entry for object "
-                + objectNumber.ToString(CultureInfo.InvariantCulture));
+            throw Malformed($"the xref table has no in-use entry for object {number}");
         }
 
         // ADR-001 Addendum A arm 6 checked exactly this for every entry and called it "what makes
         // length-preserving a claim rather than a hope". Checking the one entry we are about to
         // write through is the same check where it counts.
-        string header = objectNumber.ToString(CultureInfo.InvariantCulture) + " 0 obj";
+        string header = number + " 0 obj";
         if (start < 0 || start >= pdf.Length || !Matches(pdf, start, header))
         {
             throw Malformed(
-                $"the xref offset for object {objectNumber.ToString(CultureInfo.InvariantCulture)} "
-                + $"is {start.ToString(CultureInfo.InvariantCulture)}, which does not begin '{header}'");
+                $"the xref offset for object {number} is {start.ToString(CultureInfo.InvariantCulture)}, "
+                + $"which does not begin '{header}'");
         }
 
-        int end = IndexOf(pdf, "endobj", start)
-            ?? throw Malformed(
-                $"object {objectNumber.ToString(CultureInfo.InvariantCulture)} is not closed by an endobj");
+        int cursor = start + header.Length;
+        Range dictionary = DictionarySpan(pdf, ref cursor, number);
 
-        return start..(end + "endobj".Length);
+        SkipWhitespace(pdf, ref cursor);
+        if (Matches(pdf, cursor, "stream"))
+        {
+            cursor = SkipStream(pdf, cursor, dictionary, number);
+            SkipWhitespace(pdf, ref cursor);
+        }
+
+        if (!Matches(pdf, cursor, "endobj"))
+        {
+            throw Malformed($"object {number} is not closed by an endobj");
+        }
+
+        return start..(cursor + "endobj".Length);
+    }
+
+    /// <summary>
+    /// The span of the dictionary an indirect object opens with, read by its own delimiters: nested
+    /// dictionaries are balanced, and a literal string, a hexadecimal string or a comment is stepped
+    /// over whole, so a <c>&gt;&gt;</c> inside one of those does not close it.
+    /// </summary>
+    /// <param name="pdf">The whole saved file.</param>
+    /// <param name="cursor">Just past the object's header; advanced past the closing <c>&gt;&gt;</c>.</param>
+    /// <param name="number">The object number, for the message.</param>
+    /// <returns>The dictionary's range, <c>&lt;&lt;</c> through <c>&gt;&gt;</c>.</returns>
+    /// <exception cref="InvalidOperationException">The object does not open with a dictionary, or the dictionary is never closed.</exception>
+    private static Range DictionarySpan(byte[] pdf, ref int cursor, string number)
+    {
+        SkipWhitespace(pdf, ref cursor);
+        if (!Matches(pdf, cursor, "<<"))
+        {
+            throw Malformed(
+                $"object {number} does not open with a dictionary — the catalog and the metadata "
+                + "object, the two this front walks, both do");
+        }
+
+        int start = cursor;
+        int depth = 0;
+        while (cursor < pdf.Length)
+        {
+            byte current = pdf[cursor];
+            byte next = cursor + 1 < pdf.Length ? pdf[cursor + 1] : (byte)0;
+
+            if (current == (byte)'<' && next == (byte)'<')
+            {
+                depth++;
+                cursor += 2;
+            }
+            else if (current == (byte)'>' && next == (byte)'>')
+            {
+                depth--;
+                cursor += 2;
+                if (depth == 0)
+                {
+                    return start..cursor;
+                }
+            }
+            else if (current == (byte)'(')
+            {
+                SkipLiteralString(pdf, ref cursor);
+            }
+            else if (current == (byte)'<')
+            {
+                // A hexadecimal string (ISO 32000-1 §7.3.4.3) runs to its first `>`, and a `>>`
+                // straight after that belongs to the dictionary.
+                int close = Array.IndexOf(pdf, (byte)'>', cursor);
+                cursor = close < 0 ? pdf.Length : close + 1;
+            }
+            else if (current == (byte)'%')
+            {
+                // A comment (§7.2.3) runs to the end of its line.
+                while (cursor < pdf.Length && pdf[cursor] is not (0x0A or 0x0D))
+                {
+                    cursor++;
+                }
+            }
+            else
+            {
+                cursor++;
+            }
+        }
+
+        throw Malformed($"object {number} opens a dictionary that is never closed");
+    }
+
+    /// <summary>Advances past a literal string: from its <c>(</c> to the <c>)</c> that balances it.</summary>
+    /// <param name="pdf">The whole saved file.</param>
+    /// <param name="cursor">At the opening parenthesis; advanced past the closing one, or to the end of the file when there is none.</param>
+    private static void SkipLiteralString(byte[] pdf, ref int cursor)
+    {
+        // ISO 32000-1 §7.3.4.2: balanced parentheses inside a literal string need no escape, and a
+        // backslash escapes the byte after it — so a `)` closes the string only when it balances
+        // the opener, and an escaped one never does.
+        int depth = 0;
+        while (cursor < pdf.Length)
+        {
+            byte current = pdf[cursor];
+            cursor++;
+
+            if (current == (byte)'\\')
+            {
+                cursor++;
+            }
+            else if (current == (byte)'(')
+            {
+                depth++;
+            }
+            else if (current == (byte)')')
+            {
+                depth--;
+                if (depth == 0)
+                {
+                    return;
+                }
+            }
+        }
+
+        cursor = Math.Min(cursor, pdf.Length);
+    }
+
+    /// <summary>
+    /// Advances from an object's <c>stream</c> keyword to just past the <c>endstream</c> that closes
+    /// its data, by the extent the object's own dictionary states.
+    /// </summary>
+    /// <param name="pdf">The whole saved file.</param>
+    /// <param name="at">The offset of the <c>stream</c> keyword.</param>
+    /// <param name="dictionary">The object's dictionary, which has to state a direct <c>/Length</c>.</param>
+    /// <param name="number">The object number, for the messages.</param>
+    /// <returns>The offset just past <c>endstream</c>.</returns>
+    /// <exception cref="InvalidOperationException">
+    /// The dictionary states no direct <c>/Length</c>, the keyword is not followed by an end-of-line,
+    /// the length runs past the end of the file, or the bytes after that much data do not begin
+    /// <c>endstream</c>.
+    /// </exception>
+    /// <remarks>
+    /// ISO 32000-1 §7.3.8.1: the keyword is followed by CR LF or by LF alone, then by exactly
+    /// <c>/Length</c> bytes of data, then by an end-of-line and <c>endstream</c>. The data of the one
+    /// stream this front walks is the XMP packet, which carries the caller's title, so a search for
+    /// <c>endstream</c> or <c>endobj</c> through it finds whichever copy of the word comes first —
+    /// <see cref="ObjectSpan"/> says what that cost. The length is what the file states, so it is
+    /// what is followed.
+    /// </remarks>
+    private static int SkipStream(byte[] pdf, int at, Range dictionary, string number)
+    {
+        int length = DirectInteger(pdf, dictionary, "/Length")
+            ?? throw Malformed(
+                $"stream object {number} states no direct /Length — the file does not say where the "
+                + "data ends, and PdfSharp writes the entry as a direct integer for every stream it "
+                + "creates, so this is not a file it saved");
+
+        int cursor = at + "stream".Length;
+        if (cursor < pdf.Length && pdf[cursor] == 0x0D)
+        {
+            cursor++;
+        }
+
+        if (cursor >= pdf.Length || pdf[cursor] != 0x0A)
+        {
+            throw Malformed($"the stream keyword of object {number} is not followed by an end-of-line");
+        }
+
+        cursor++;
+
+        string stated = length.ToString(CultureInfo.InvariantCulture);
+        if (length > pdf.Length - cursor)
+        {
+            throw Malformed($"object {number} states /Length {stated}, which runs past the end of the file");
+        }
+
+        cursor += length;
+        SkipWhitespace(pdf, ref cursor);
+        if (!Matches(pdf, cursor, "endstream"))
+        {
+            throw Malformed(
+                $"object {number} states /Length {stated}, but the bytes after that much data do not "
+                + "begin endstream — the stream does not describe its own extent, and closing it by "
+                + "any other means would be a guess");
+        }
+
+        return cursor + "endstream".Length;
     }
 
     /// <summary>The trailer dictionary's span: the <c>trailer</c> keyword through the <c>startxref</c> after it.</summary>
@@ -362,37 +571,89 @@ internal static class PdfBytes
     /// <returns>The object number, or <see langword="null"/> when the key is absent or does not hold a reference.</returns>
     private static int? IndirectReference(byte[] pdf, Range span, string key)
     {
+        int? value = KeyValueOffset(pdf, span, key);
+        if (value is null)
+        {
+            return null;
+        }
+
+        int cursor = value.Value;
+        int? number = ReadInteger(pdf, ref cursor);
+        return number is not null && IsReferenceTail(pdf, cursor) ? number : null;
+    }
+
+    /// <summary>
+    /// The value held under one key inside one span when it is a direct integer, e.g. the
+    /// <c>1400</c> of <c>/Length 1400</c>.
+    /// </summary>
+    /// <param name="pdf">The whole saved file.</param>
+    /// <param name="span">The dictionary's span.</param>
+    /// <param name="key">The key, with its leading slash.</param>
+    /// <returns>The value, or <see langword="null"/> when the key is absent or holds anything else — an indirect reference to an integer included.</returns>
+    private static int? DirectInteger(byte[] pdf, Range span, string key)
+    {
+        int? value = KeyValueOffset(pdf, span, key);
+        if (value is null)
+        {
+            return null;
+        }
+
+        int cursor = value.Value;
+        int? number = ReadInteger(pdf, ref cursor);
+        return number is not null && !IsReferenceTail(pdf, cursor) ? number : null;
+    }
+
+    /// <summary>Whether a generation number and an <c>R</c> follow — the tail that makes the integer before them a reference.</summary>
+    /// <param name="pdf">The whole saved file.</param>
+    /// <param name="cursor">Just past the object number.</param>
+    /// <returns>True when they do.</returns>
+    private static bool IsReferenceTail(byte[] pdf, int cursor)
+    {
+        int? generation = ReadInteger(pdf, ref cursor);
+        SkipWhitespace(pdf, ref cursor);
+        return generation is not null && cursor < pdf.Length && pdf[cursor] == (byte)'R';
+    }
+
+    /// <summary>
+    /// The offset just past one key inside one span — the position its value starts at, white space
+    /// included.
+    /// </summary>
+    /// <param name="pdf">The whole saved file.</param>
+    /// <param name="span">The dictionary's span.</param>
+    /// <param name="key">The key, with its leading slash.</param>
+    /// <returns>The offset, or <see langword="null"/> when the key is absent.</returns>
+    /// <remarks>
+    /// A key is delimited: <c>/Root</c> is not the start of <c>/RootSomething</c>, and
+    /// <c>/Length</c> is not the start of <c>/Length1</c>. ISO 32000-1 §7.2.2 ends a name at white
+    /// space or at a delimiter, so the byte after the key has to be one of those or the end of the
+    /// span, and an occurrence that runs on is passed over in favour of the next.
+    /// </remarks>
+    private static int? KeyValueOffset(byte[] pdf, Range span, string key)
+    {
         (int start, int length) = span.GetOffsetAndLength(pdf.Length);
         string text = Latin1.GetString(pdf, start, length);
 
         int at = text.IndexOf(key, StringComparison.Ordinal);
-        if (at < 0)
+        while (at >= 0)
         {
-            return null;
+            int after = at + key.Length;
+            if (after >= text.Length || IsWhitespaceOrDelimiter(text[after]))
+            {
+                return start + after;
+            }
+
+            at = text.IndexOf(key, after, StringComparison.Ordinal);
         }
 
-        // A key is delimited: `/Root` must not match the start of `/RootSomething`. PDF names end
-        // at whitespace or at a delimiter, and every reference that follows one starts with a digit
-        // after optional whitespace, so requiring a non-name character here is enough.
-        int after = at + key.Length;
-        if (after < text.Length && (char.IsAsciiLetterOrDigit(text[after]) || text[after] == '.' || text[after] == '-' || text[after] == '_'))
-        {
-            return null;
-        }
-
-        int cursor = start + after;
-        int? number = ReadInteger(pdf, ref cursor);
-        if (number is null)
-        {
-            return null;
-        }
-
-        int? generation = ReadInteger(pdf, ref cursor);
-        SkipWhitespace(pdf, ref cursor);
-
-        bool isReference = generation is not null && cursor < pdf.Length && pdf[cursor] == (byte)'R';
-        return isReference ? number : null;
+        return null;
     }
+
+    /// <summary>Whether a character is ISO 32000-1 §7.2.2 white space or one of its delimiters — what ends a name.</summary>
+    /// <param name="character">The character, one byte of the file.</param>
+    /// <returns>True when it is.</returns>
+    private static bool IsWhitespaceOrDelimiter(char character) =>
+        character is '\0' or '\t' or '\n' or '\f' or '\r' or ' '
+            or '(' or ')' or '<' or '>' or '[' or ']' or '{' or '}' or '/' or '%';
 
     /// <summary>Reads a non-negative decimal integer, skipping whitespace before it.</summary>
     /// <param name="pdf">The bytes.</param>

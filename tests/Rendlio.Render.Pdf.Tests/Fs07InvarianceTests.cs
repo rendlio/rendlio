@@ -139,7 +139,7 @@ public class Fs07InvarianceTests
     [InlineData("%%EOF")]
     [InlineData("7 0 obj")]
     [InlineData("/Metadata 3 0 R")]
-    [InlineData("Quarterly report — endobj codes, appendix B")]
+    [InlineData("Quarterly report - endobj codes, appendix B")]
     public void A_title_that_spells_a_PDF_keyword_is_emitted_and_reproduces(string title)
     {
         // FS-07 §9 makes /Title caller-controlled — IrMeta.Title verbatim or the input filename stem
@@ -160,7 +160,13 @@ public class Fs07InvarianceTests
 
         // Read off the whole file rather than through PdfFile: a title spelling `endobj` is also a
         // title the test oracle's own object reader would stop at, and this row is about the
-        // emitter. None of these titles carries a character PdfSharp escapes in a literal string.
+        // emitter. None of these titles carries a character PdfSharp escapes in a literal string,
+        // and none carries one above U+00FF: measured on the built emitter, a title with an em dash
+        // in it comes out of DocInfo as a UTF-16BE hex string (`/Title<FEFF0051...2014...>`), which
+        // the literal-string pattern below would never see — the embedded-word row was first
+        // written with one and red on that pattern alone, after the emitter had stopped refusing
+        // the title. A_title_outside_ASCII_reproduces_and_reaches_the_packet_as_UTF_8 is the row
+        // for a non-ASCII title, and it reads the packet rather than DocInfo for that reason.
         string text = Encoding.Latin1.GetString(pdf);
         Assert.Matches(@"/Title\s*\(" + Regex.Escape(title) + @"\)", text);
 

@@ -339,9 +339,9 @@ public class PdfSharpEmitterTests
         // The other branch, and the reason the guard re-locates the object rather than trusting the
         // span it was handed: a rewrite that ran past the literal and clobbered the endobj closing
         // the object leaves a file whose structure no longer describes where that object ends. The
-        // packet takes the LAST object number here (Fs07ObjectOrderTests measures that), so there is
-        // no later endobj to find and the walk refuses instead of returning a longer span — either
-        // outcome is the guard firing, and this pins which one this document produces.
+        // walk reads the object by its own syntax — its dictionary, then exactly the /Length the
+        // dictionary states, then endstream — and requires endobj to be the next keyword, so six
+        // other bytes there are refused by name; this pins that the message names them.
         byte[] pdf = PdfEmission.Emit(Fixture);
         Range located = PdfBytes.MetadataObject(pdf) ?? throw new InvalidOperationException(
             "the emission carries no /Metadata object, so this row has nothing to damage");

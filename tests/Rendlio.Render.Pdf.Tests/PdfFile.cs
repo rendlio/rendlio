@@ -324,6 +324,13 @@ internal sealed class PdfFile
         // is the check, and it is what would catch a rewrite that moved a byte.
         Assert.Equal(header, text.Substring(offset, header.Length));
 
+        // Closed at the first `endobj` after the header — a simplification the product reader no
+        // longer shares: PdfBytes closes a stream by the /Length its dictionary states, because the
+        // metadata stream carries the caller's title and a title can spell the word (RE-689). This
+        // oracle reads every object, DocInfo's literal /Title included, so such a title would
+        // truncate two of them; the rows that spell PDF keywords into the title
+        // (Fs07InvarianceTests) therefore read the whole file rather than through this type. A row
+        // that needs one of those titles through the oracle is the row that teaches it the syntax.
         int end = text.IndexOf("endobj", offset, StringComparison.Ordinal);
         Assert.True(end >= 0, $"object {number.ToString(CultureInfo.InvariantCulture)} is not closed by an endobj");
 
