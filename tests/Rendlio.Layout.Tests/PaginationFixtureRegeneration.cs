@@ -4,7 +4,7 @@ using Rendlio.Model;
 namespace Rendlio.Layout.Tests;
 
 /// <summary>
-/// The regeneration entry point for the six FS-03 §6 fixtures, and the checks that keep the committed
+/// The regeneration entry point for the seven FS-03 §5.3 and §6 fixtures, and the checks that keep the committed
 /// workbooks, their goldens and <see cref="PaginationFixtures"/> in step.
 /// </summary>
 /// <remarks>
@@ -67,6 +67,7 @@ public sealed class PaginationFixtureRegeneration
     [InlineData(PaginationFixtures.OversizeColumn)]
     [InlineData(PaginationFixtures.PageOrder)]
     [InlineData(PaginationFixtures.Centering)]
+    [InlineData(PaginationFixtures.FitToWidth)]
     public void The_committed_golden_is_the_canonical_IR_of_the_committed_workbook(string fixture)
     {
         LayoutEngineRunResult run = LayoutEngineRun.Layout(fixture);
@@ -99,6 +100,7 @@ public sealed class PaginationFixtureRegeneration
     [InlineData(PaginationFixtures.OversizeColumn)]
     [InlineData(PaginationFixtures.PageOrder)]
     [InlineData(PaginationFixtures.Centering)]
+    [InlineData(PaginationFixtures.FitToWidth)]
     public void The_parsed_workbook_is_the_declared_one(string fixture)
     {
         LayoutFixtureRunResult run = LayoutFixtureRun.Read(fixture);
@@ -121,6 +123,14 @@ public sealed class PaginationFixtureRegeneration
             PrintSettings print = parsed.Print.ShouldNotBeNull(fixture);
             print.PageSetup!.PaperSize.ShouldBe(9);
             print.PageSetup.PageOrder.ShouldBe(declared[index].Print!.PageSetup!.PageOrder);
+
+            // FS-03 §5.3's three fit attributes, which live in two different elements: the flag under
+            // sheetPr/pageSetUpPr and the targets on pageSetup. A generator that wrote the flag
+            // where the targets are would leave the sheet in step 1's branch and every fit assertion
+            // below would be measuring a fixed-scale sheet.
+            print.FitToPage.ShouldBe(declared[index].Print!.FitToPage, fixture);
+            print.PageSetup.FitToWidth.ShouldBe(declared[index].Print!.PageSetup!.FitToWidth, fixture);
+            print.PageSetup.FitToHeight.ShouldBe(declared[index].Print!.PageSetup!.FitToHeight, fixture);
             print.RowBreaks.Select(static brk => (brk.Id, brk.Manual == true))
                 .ShouldBe(declared[index].Print!.RowBreaks.Select(static brk => (brk.Id, brk.Manual == true)), fixture);
             print.ColumnBreaks.Select(static brk => (brk.Id, brk.Manual == true))

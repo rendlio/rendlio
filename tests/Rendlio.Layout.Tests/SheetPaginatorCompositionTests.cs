@@ -14,7 +14,7 @@ namespace Rendlio.Layout.Tests;
 /// <c>SheetPaginatorTests</c> could pass while the whole was wrong.
 /// </summary>
 /// <remarks>
-/// Every sheet here states <c>defaultRowHeight="15"</c>, the way the six committed fixtures do, so a
+/// Every sheet here states <c>defaultRowHeight="15"</c>, the way the seven committed fixtures do, so a
 /// default row is exactly 15 pt and every boundary below is §6.1's and §6.3's arithmetic over Letter
 /// portrait's 511.2 × 684 pt body with the Normal margins (§5.1, §5.4).
 /// </remarks>

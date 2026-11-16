@@ -96,7 +96,7 @@ features:
   - { id: F-LAY-col-hidden,      area: LAY, title: "hidden columns & collapsed outline groups",         milestone: M1,  fs: FS-03, fixtures: [LAY/col-hidden-outline] }
   - { id: F-LAY-col-width,       area: LAY, title: "per-column widths (cols/col)",                      milestone: M1,  fs: FS-03, fixtures: [LAY/col-width-mdw, LAY/col-hidden-outline] }
   - { id: F-LAY-comments-print,  area: LAY, title: "printed cell comments (cellComments ≠ none)",       milestone: M6,  fs: FS-03 }
-  - { id: F-LAY-fit,             area: LAY, title: "fit-to-width/height",                               milestone: M1,  fs: FS-03 }
+  - { id: F-LAY-fit,             area: LAY, title: "fit-to-width/height",                               milestone: M1,  fs: FS-03, fixtures: [LAY/fit-to-width] }
   - { id: F-LAY-gridlines,       area: LAY, title: "printed gridlines",                                 milestone: M1,  fs: FS-03, fixtures: [LAY/gridlines-print, LAY/grid-color] }
   - { id: F-LAY-halign,          area: LAY, title: "general/left/center/right alignment",               milestone: M1,  fs: FS-03 }
   - { id: F-LAY-halign-cc,       area: LAY, title: "center-continuous alignment",                       milestone: M1,  fs: FS-03 }

@@ -322,6 +322,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/LAY/fit-to-width/input.xlsx",
+      "sha256": "0d1d0d49ce60e9c3fc5be71463b5fc874c4675d3294a27913ba2bc2ec8f20b6b",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/fit-to-width/README.md §\"Excel verdict\" — the FS-03 §5.3 workbook: two A4 portrait sheets, each stating sheetPr/pageSetUpPr/@fitToPage=\"1\" as CT_Worksheet's first child with pageSetup/@fitToWidth and @fitToHeight beside @paperSize, one of them also carrying a rowBreaks and a colBreaks element whose manual brk children fit mode drops, and a $-anchored _xlnm.Print_Area per sheet. Nothing in it is meant to be refused — fitToPage is the ordinary Page Setup \"Fit to\" radio button, and a fit-mode sheet that also states breaks is what Excel itself writes when the user switches a sheet with manual breaks to Fit-to. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/LAY/grid-color/input.xlsx",
       "sha256": "29808e814424e7370089d72ff5412d52ff0246d9dd9863718e46e9ffaebe6dbd",
       "verdict": "opens",

@@ -85,14 +85,16 @@ internal sealed record SheetPages(
 /// <see cref="FeatureStatus.Approximated"/>, because a clipped column is content lost (FS-09 §3).
 /// </para>
 /// <para>
-/// <b>Fit mode paginates at the scale §5 left on the record.</b> §5.3 steps 2–7 are a sibling's
-/// (<c>F-LAY-fit</c>), and <see cref="ResolvedPageSetup"/>'s invariant is that
-/// <see cref="ResolvedPageSetup.ScalePercent"/> is final iff <see cref="ResolvedPageSetup.FitToWidth"/>
-/// is <see langword="null"/>. Until that sibling narrows the scale, a fit-mode sheet paginates at the
-/// 100 the resolver leaves — with manual breaks ignored, which is §6.2's rule and this type's to
-/// obey, and without <c>W3005</c>, which is §5.3 step 3's row and that sibling's to raise beside the
-/// search that makes it true. The seam is one integer, and the counters the search needs are
-/// <see cref="PaginationAxis.Count"/>.
+/// <b>Fit mode narrows the scale here, between the two passes.</b>
+/// <see cref="PageSetupResolver"/> implements §5.3 step 1 only and leaves
+/// <see cref="ResolvedPageSetup.ScalePercent"/> at 100 with the two targets non-null; steps 2–7 are
+/// <see cref="FitScale"/>'s, run by <c>Fit</c> over <see cref="PaginationAxis.Count"/> on every
+/// area's axes at once, because §6.4 sums the counting across all ranges. It is the last thing that
+/// reads <see cref="ResolvedPageSetup.FitToWidth"/>: what it returns satisfies the record's
+/// invariant — the scale is final — so §6.3's budgets, §6.5's placement and the <c>s/100</c> on
+/// every <see cref="PagePlacement"/> are one code path for both branches of §5.3. Two entries are
+/// step 2–7's own and are raised there rather than here: <c>W3005</c> for the breaks this type
+/// drops, and <c>W3014</c> with <c>F-LAY-fit</c>.
 /// </para>
 /// <para>
 /// <b>What bounds the work (G1 criterion 3).</b> Per area: one grid over the area plus the title
@@ -130,6 +132,11 @@ internal static class SheetPaginator
     internal const string RowClippedDetail =
         "A row taller than the printable height was given a band of its own and is drawn clipped at "
         + "the page edge; content past the edge is not printed.";
+
+    /// <summary>The detail beside an <c>F-LAY-fit</c> occurrence for a target §5.3 step 7 could not reach.</summary>
+    internal const string FitUnreachableDetail =
+        "The fit-to-page target is not reachable at FS-03 §5.3's 10% floor, which the search never "
+        + "goes below; the sheet is emitted at 10% on more pages than the file asked for.";
 
     /// <summary>Paginates one sheet (FS-03 §4–§6).</summary>
     /// <param name="sheet">The sheet, as FS-10's selection handed it over.</param>
@@ -223,14 +230,38 @@ internal static class SheetPaginator
         var reportedRows = new HashSet<int>();
         var sheetLocation = ReportLocation.ForSheet(sheet.Name);
 
+        // Pass 1 — §6.3 step 1 for every area: its grid, and the two axes cut from it. Hoisted out
+        // of the pagination loop because §5.3's search reads every area's axes at once (§6.4: "Fit-
+        // mode strip/band counting sums across all ranges") and cannot run until the last one is
+        // built, while the axes are pure data that no scale went into.
+        var grids = new SheetGrid[regions.Areas.Count];
+        var columnAxes = new PaginationAxis[regions.Areas.Count];
+        var rowAxes = new PaginationAxis[regions.Areas.Count];
+        for (int index = 0; index < regions.Areas.Count; index++)
+        {
+            CellRange area = regions.Areas[index];
+            grids[index] = SheetGridBuilder.Build(sheet, GridRange(area, titles), normalFace, normalSizePt, report);
+            columnAxes[index] = PaginationAxis.Columns(grids[index], area, titles.Columns);
+            rowAxes[index] = PaginationAxis.Rows(grids[index], area, titles.Rows);
+        }
+
+        // §5.3 steps 2–7. The resolver left ScalePercent at 100 and the two targets non-null
+        // (ResolvedPageSetup's invariant); the search narrows the one integer, and from here down
+        // — pagination, §6.5's placement, and the s/100 every emitter multiplies by — nothing can
+        // tell a fit-mode sheet from a fixed-scale one.
+        if (fitMode)
+        {
+            setup = Fit(sheet, setup, columnAxes, rowAxes, printableWidth, printableHeight, report, sheetLocation);
+        }
+
+        // Pass 2 — §6.3 steps 2–6 at the settled scale, then §6.4 and §6.5.
         List<AreaPages> areas = new(regions.Areas.Count);
         for (int index = 0; index < regions.Areas.Count; index++)
         {
             CellRange area = regions.Areas[index];
-            SheetGrid grid = SheetGridBuilder.Build(sheet, GridRange(area, titles), normalFace, normalSizePt, report);
-
-            var columns = PaginationAxis.Columns(grid, area, titles.Columns);
-            var rows = PaginationAxis.Rows(grid, area, titles.Rows);
+            SheetGrid grid = grids[index];
+            PaginationAxis columns = columnAxes[index];
+            PaginationAxis rows = rowAxes[index];
 
             SortedSet<int> columnBreaksAfter = ManualBreaks.After(columnBreaks, new PageBand(area.From.Col1, area.To.Col1));
             SortedSet<int> rowBreaksAfter = ManualBreaks.After(rowBreaks, new PageBand(area.From.Row1, area.To.Row1));
@@ -302,6 +333,84 @@ internal static class SheetPaginator
 
         return new SheetPages(sheet, setup, regions, titles, areas);
     }
+
+    /// <summary>
+    /// FS-03 §5.3 steps 2–7 for one fit-mode sheet: the two report entries the steps owe, and the
+    /// setup narrowed to the scale the search settled on.
+    /// </summary>
+    /// <param name="sheet">The sheet, for step 3's question — did the file state a manual break?</param>
+    /// <param name="setup">§5's resolution, with <c>ScalePercent</c> still at the search's ceiling.</param>
+    /// <param name="columns">Every area's column axis, in §4.1's order.</param>
+    /// <param name="rows">Every area's row axis, parallel to <paramref name="columns"/>.</param>
+    /// <param name="printableWidth">§5.4's printable width at scale 1, in points.</param>
+    /// <param name="printableHeight">§5.4's printable height at scale 1, in points.</param>
+    /// <param name="report">The accumulator.</param>
+    /// <param name="location">The sheet, which is the scope of both entries.</param>
+    /// <returns>The same setup with <see cref="ResolvedPageSetup.ScalePercent"/> final.</returns>
+    private static ResolvedPageSetup Fit(
+        Sheet sheet,
+        ResolvedPageSetup setup,
+        IReadOnlyList<PaginationAxis> columns,
+        IReadOnlyList<PaginationAxis> rows,
+        double printableWidth,
+        double printableHeight,
+        ReportBuilder report,
+        ReportLocation location)
+    {
+        // Step 3, "W3005 info if any existed": the breaks were dropped from the two lists the
+        // pagination loop reads, and this is the entry that says so, raised at that decision
+        // (FS-00 §3 R2) and once for the sheet. "Manual page break" is §6.2's own term — @man="1",
+        // never a cached auto-break — and position is not asked about, because fit mode honours no
+        // break wherever it sits, so there is no edge for one to be a no-op at.
+        if (StatesAManualBreak(sheet.Print))
+        {
+            report.Warn(
+                LayoutWarnings.ManualBreaksIgnoredInFitMode,
+                LayoutWarnings.Severity(LayoutWarnings.ManualBreaksIgnoredInFitMode),
+                [],
+                location);
+        }
+
+        // Steps 2 and 4–7. Both targets are non-null in fit mode, which is the branch this is on.
+        FitScaleResult fit = FitScale.Resolve(
+            columns,
+            printableWidth,
+            setup.FitToWidth!.Value,
+            rows,
+            printableHeight,
+            setup.FitToHeight!.Value);
+
+        if (fit.TargetMet)
+        {
+            report.Add(Features.F_LAY_Fit, FeatureStatus.Rendered, location);
+        }
+        else
+        {
+            // Step 7. W3014's four holes are the two targets the file asked for and the two counts
+            // the sheet is emitted with — which FitScale re-took at the scale it proceeds at, so
+            // the message describes the document rather than a scale nobody printed.
+            report.Warn(
+                LayoutWarnings.FitTargetUnreachable,
+                LayoutWarnings.Severity(LayoutWarnings.FitTargetUnreachable),
+                [setup.FitToWidth.Value, setup.FitToHeight.Value, fit.ColStrips, fit.RowBands],
+                location);
+
+            // Approximated, not unsupported: the sheet is rendered whole, and what deviates is the
+            // page count (FS-09 §3) — the reading §5.3 step 1's own clamp already takes for W3002.
+            report.Add(Features.F_LAY_Fit, FeatureStatus.Approximated, location, FitUnreachableDetail);
+        }
+
+        return setup with { ScalePercent = fit.ScalePercent };
+    }
+
+    /// <summary>
+    /// Whether the sheet states a <em>manual</em> break on either axis — step 3's "if any existed".
+    /// §6.2's definition of manual, and nothing about where the break sits.
+    /// </summary>
+    private static bool StatesAManualBreak(PrintSettings? print) =>
+        print is not null
+        && (print.RowBreaks.Any(static brk => brk.Manual == true)
+            || print.ColumnBreaks.Any(static brk => brk.Manual == true));
 
     /// <summary>
     /// The rectangle the area's grid is built over: the area, widened to the first title row and
