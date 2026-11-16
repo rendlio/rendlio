@@ -532,6 +532,70 @@ public class PdfBytesTests
     }
 
     [Fact]
+    public void A_file_that_crosses_a_power_of_ten_states_its_own_xref_pointer_one_digit_longer()
+    {
+        // The third position a longer packet invalidates, and the only one whose WIDTH the splice
+        // has to choose. An xref entry's offset goes back into the fixed twenty-byte field
+        // ISO 32000-1 §7.5.4 gives it, and the stated /Length is spliced in the same pass as the
+        // data — but `startxref` holds a bare integer at the end of the file, so a file whose
+        // section crosses a power of ten states it one digit longer and the rewritten array is that
+        // byte longer than the packet's own growth accounts for. Every other row leaves that term
+        // zero, so without this one the array-size arithmetic would be pinned only where it cannot
+        // be wrong: drop the pointer's width from it and the tail no longer fits.
+        //
+        // The section is put at 995 so that ten bytes of packet push it to 1005. The padding is
+        // measured rather than counted by hand: one character of packet moves the section one byte,
+        // and the stated /Length is three digits both before and after the pad, so one correction is
+        // exact — and the assertion below is what says the derivation landed where this row needs
+        // it rather than leaving that to arithmetic in a comment.
+        string Body(string padding) =>
+            "%PDF-1.7\n"
+            + "1 0 obj\n<<\n/Type/Catalog\n/Metadata 2 0 R\n>>\nendobj\n"
+            + "2 0 obj\n<<\n/Type/Metadata\n>>\nstream\n"
+            + "<xmpMM:DocumentID>uuid:11111111-2222-3333-4444-555555555555</xmpMM:DocumentID>\n"
+            + "<xmpMM:InstanceID>uuid:66666666-7777-8888-9999-aaaaaaaaaaaa</xmpMM:InstanceID>\n"
+            + padding
+            + "\nendstream\nendobj\n"
+            + "3 0 obj\n<<\n/Type/Page\n>>\nendobj\n";
+
+        byte[] pdf = Assemble(Body(new string('x', 995 - PdfBytes.Xref(Assemble(Body(string.Empty))).SectionAt)));
+        PdfBytes.XrefTable before = PdfBytes.Xref(pdf);
+        Assert.Equal(995, before.SectionAt);
+        Assert.Equal("995", Text(pdf, before.Pointer));
+
+        PdfBytes.MetadataObjectParts parts = Assert.IsType<PdfBytes.MetadataObjectParts>(PdfBytes.MetadataStream(pdf));
+        byte[] longer = Encoding.Latin1.GetBytes(Text(pdf, parts.Data) + "0123456789");
+
+        byte[] rewritten = PdfBytes.ReplaceMetadataPacket(pdf, parts, longer);
+
+        // Ten bytes of packet and one of pointer. The stated /Length keeps its three digits across
+        // this growth, which is why the file grows by eleven and not twelve.
+        Assert.Equal(pdf.Length + 11, rewritten.Length);
+
+        PdfBytes.XrefTable after = PdfBytes.Xref(rewritten);
+        Assert.Equal(1005, after.SectionAt);
+        Assert.Equal("1005", Text(rewritten, after.Pointer));
+
+        // The file still describes itself — the product's own whole-table walk, and then the
+        // oracle's, which is a reader this front does not share (§A.6 instruction 8). Object 3 is
+        // written after the packet, so its offset moved with it and the trailing `%%EOF` has to
+        // still be where the splice left room for it.
+        PdfBytes.RefuseAnXrefThatNoLongerDescribesTheFile(rewritten);
+        var file = new PdfFile(rewritten);
+        Assert.Equal(1, file.XrefSections);
+        Assert.Equal([1, 2, 3], file.ScannedObjectNumbers);
+        Assert.Equal(PdfBytes.XrefOffsets(pdf)[3] + 10, PdfBytes.XrefOffsets(rewritten)[3]);
+        Assert.EndsWith("%%EOF\n", Encoding.Latin1.GetString(rewritten), StringComparison.Ordinal);
+
+        // And the object the whole splice exists to repair is still the one the catalog points at,
+        // holding the packet that was handed over.
+        PdfBytes.MetadataObjectParts spliced =
+            Assert.IsType<PdfBytes.MetadataObjectParts>(PdfBytes.MetadataStream(rewritten));
+        Assert.Equal(Encoding.Latin1.GetString(longer), Text(rewritten, spliced.Data));
+        Assert.Equal(2, PdfBytes.ReplaceXmpIdLiterals(rewritten, spliced.Object, NewUuid));
+    }
+
+    [Fact]
     public void A_startxref_pointer_written_ahead_of_the_packet_is_refused()
     {
         // ISO 32000-1 §7.5.5 puts the trailer and its pointer after the objects, and the splice
