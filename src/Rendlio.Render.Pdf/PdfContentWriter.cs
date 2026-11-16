@@ -12,9 +12,9 @@ namespace Rendlio.Render.Pdf;
 /// <remarks>
 /// <para>
 /// <b>Rows of FS-07 §4 implemented here:</b> <c>Save</c>, <c>Restore</c>, <c>ClipRect</c>,
-/// <c>FillRect</c>, <c>FillPath</c>, <c>StrokePath</c> and <c>Line</c> — the whole paint half of
-/// the table. The two rows left are <c>TextRun</c> and <c>Image</c>; they are named siblings and
-/// land as further methods on this type, not as further types: §4 is one table, and an operator
+/// <c>FillRect</c>, <c>FillPath</c>, <c>StrokePath</c>, <c>Line</c> and <c>TextRun</c> — every
+/// row but one. The row left is <c>Image</c>; it is a named sibling (<c>F-PDF-images</c>) and lands
+/// as a further method on this type, not as a further type: §4 is one table, and an operator
 /// sequence assembled in two places is two spellings of one row.
 /// </para>
 /// <para>
@@ -58,6 +58,14 @@ namespace Rendlio.Render.Pdf;
 /// </remarks>
 internal sealed class PdfContentWriter
 {
+    /// <summary>
+    /// How far the pen may sit from a glyph's resolved origin before a <c>TJ</c> adjustment is
+    /// written: half of FS-08 §6.1 rule 6's 1e-4 pt quantum, the distance at which the IR would
+    /// have rounded to a different position. Pinned to <see cref="PdfOperands.CoordinateDecimals"/>
+    /// by <c>PdfContentWriterTextRunTests</c>.
+    /// </summary>
+    internal const double PenTolerancePt = 0.00005;
+
     private readonly StringBuilder _text = new();
 
     private readonly double _pageHeightPt;
@@ -371,6 +379,136 @@ internal sealed class PdfContentWriter
     }
 
     /// <summary>
+    /// FS-07 §4 row <c>TextRun</c>: <c>BT</c>, <c>/F&lt;id&gt; size Tf</c>, <c>[gs]</c>,
+    /// <c>r g b rg</c>, then for each segment of the run a text matrix <c>1 0 0 -1 x y Tm</c> and
+    /// its glyphs — one <c>TJ</c> array per maximal stretch of glyphs with <c>dy = 0</c>, one
+    /// <c>Tj</c> per glyph with <c>dy ≠ 0</c> — then <c>ET</c>.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>The <c>[gs]</c> is the same bracket the three paint rows write.</b> §4 puts one prefix on
+    /// every paint row and §5 states one rule for it, so the text row joins the fill and stroke rows
+    /// on <see cref="EstablishAlpha"/> rather than carrying an opacity rule of its own — §4's row
+    /// puts it inside <c>BT … ET</c>, after the <c>Tf</c> and before the <c>rg</c>, and that is where
+    /// it is written. A run with no glyphs writes no row at all and therefore no <c>gs</c> either:
+    /// there is nothing to paint, and a <c>gs</c> for it would change the alpha the ops after it
+    /// inherit.
+    /// </para>
+    /// <para>
+    /// <b>Every position is <see cref="GlyphPlacement.Resolve(IrTextOp)"/>'s.</b> §4 makes that one
+    /// function the source of glyph positions for both back-ends so vector and raster agree exactly,
+    /// and nothing here re-derives one: each <c>Tm</c> is a resolved origin, and each <c>TJ</c>
+    /// adjustment is computed from the resolved origin of the glyph it precedes. A glyph with
+    /// <c>dy ≠ 0</c> starts a fresh <c>Tm</c> at its absolute position and is shown alone with
+    /// <c>Tj</c>; the glyph after it is back on another baseline, so it starts a fresh segment too.
+    /// </para>
+    /// <para>
+    /// <b>The <c>TJ</c> adjustment, and why it is written from the pen rather than from the
+    /// formula.</b> ISO 32000-1 §9.4.3: a number <c>n</c> in a <c>TJ</c> array moves the pen by
+    /// <c>−n/1000 × size</c>, so the number that lands the pen on the next glyph's resolved origin
+    /// is <c>(pen − xAbs_k) × 1000 / size</c>, where <c>pen</c> is where the previous glyph's font
+    /// advance — <see cref="PdfEmbeddedFont.NominalAdvancePt"/>, read from the <c>/W</c> value as
+    /// written — left it. With every <c>dx</c> zero that is exactly §4's
+    /// <c>(nominalAdvance − adv_k) × 1000 / size</c>; a glyph's own <c>dx</c> enters as the
+    /// difference between the pen and its resolved origin, which is the reading §4's "positions
+    /// come from <c>GlyphPlacement.Resolve</c>" requires and the formula's literal text omits.
+    /// The pen is tracked through the numbers <em>as written</em> — rounded by
+    /// <see cref="PdfOperands.Coordinate"/>'s contract before being subtracted — so what a viewer
+    /// reads is what was subtracted and rounding cannot accumulate along a run.
+    /// </para>
+    /// <para>
+    /// <b>An adjustment is written when the pen is off by at least the IR's own resolution.</b>
+    /// FS-08 §6.1 rule 6 holds every point value in a canonical document to 1e-4 pt, so an IR
+    /// advance is the font's exact advance rounded to that quantum and the two differ by up to half
+    /// of it on almost every glyph — a residue the IR itself cannot express, which spelled as a
+    /// <c>TJ</c> number is a few thousandths on nearly every glyph of every run. The pen is
+    /// therefore corrected when it is off the resolved origin by <see cref="PenTolerancePt"/> or
+    /// more — half the quantum, the point at which the IR would round to a different position — and
+    /// left alone below that. Because it is tracked, sub-quantum residues cannot accumulate past the
+    /// bound: the glyph that would have taken the pen half a quantum out is the glyph that gets the
+    /// correction. Kerning, a <c>dx</c> and any real disagreement between the IR and the font are
+    /// far above the bound and are always written. A zero or suppressed adjustment writes nothing
+    /// and the two hex strings around it merge.
+    /// </para>
+    /// <para>
+    /// <b><c>Tm</c> is FS-07 §3's second compensation for the page flip, not a second flip.</b>
+    /// The page opened with <see cref="FlipPrefix"/>'s <c>cm</c>, under which text space would be
+    /// mirrored; <c>1 0 0 -1 x y Tm</c> re-inverts the text axes at the glyph's origin, and its
+    /// <c>x</c> and <c>y</c> are IR coordinates written verbatim like every other operand after the
+    /// prefix. The two are consumed from one place — this type — and nothing else writes a flip.
+    /// </para>
+    /// <para>
+    /// The glyph codes are the gids themselves, four hex digits each, because the font is embedded
+    /// with <c>Identity-H</c> (§4). A run with no glyphs writes nothing: there is nothing to draw
+    /// and an empty text object would say so in five operators.
+    /// </para>
+    /// </remarks>
+    /// <param name="run">The text op, whose glyphs are already in visual order (FS-08 §3.1).</param>
+    /// <param name="font">
+    /// The embedded font <see cref="IrTextOp.FontId"/> resolves to — the source of the resource name
+    /// and of every nominal advance.
+    /// </param>
+    /// <exception cref="ArgumentNullException">Either argument is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="font"/> is not the font the run names.</exception>
+    /// <exception cref="NotSupportedException">
+    /// The run is opaque and the enclosing graphics-state scope has a translucent alpha
+    /// established — FS-07 OPEN-13. See <see cref="EstablishAlpha"/>.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// The run is translucent and the document's table holds no <c>ExtGState</c> for its alpha; or
+    /// a glyph is outside the font's retained set — see <see cref="PdfEmbeddedFont.Width"/>.
+    /// </exception>
+    internal void TextRun(IrTextOp run, PdfEmbeddedFont font)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(font);
+        if (run.FontId != font.Font.Id)
+        {
+            throw new ArgumentException(
+                $"The run names font {run.FontId} and was handed the embedded font of fonts[] entry "
+                + $"{font.Font.Id}; the two must be the same font.",
+                nameof(font));
+        }
+
+        IReadOnlyList<IrGlyph> glyphs = run.Glyphs;
+        if (glyphs.Count == 0)
+        {
+            return;
+        }
+
+        GlyphOrigin[] positions = GlyphPlacement.Resolve(run);
+
+        Sequence("BT");
+        Sequence("/" + font.ResourceName + " " + PdfOperands.Coordinate(run.SizePt) + " Tf");
+        EstablishAlpha(run.Rgba, IrOpNames.Text);
+        Sequence(FillColor(run.Rgba));
+
+        int first = 0;
+        while (first < glyphs.Count)
+        {
+            if (glyphs[first].DyPt != 0.0)
+            {
+                Sequence(TextMatrix(positions[first]));
+                Sequence("<" + GlyphCode(glyphs[first].Gid) + "> Tj");
+                first++;
+                continue;
+            }
+
+            int last = first;
+            while (last + 1 < glyphs.Count && glyphs[last + 1].DyPt == 0.0)
+            {
+                last++;
+            }
+
+            Sequence(TextMatrix(positions[first]));
+            Sequence(GlyphArray(run, font, positions, first, last) + " TJ");
+            first = last + 1;
+        }
+
+        Sequence("ET");
+    }
+
+    /// <summary>
     /// The stream as text, ready to be deflated and handed over as a stream object.
     /// </summary>
     /// <returns>The operator text, LF-terminated lines.</returns>
@@ -463,6 +601,62 @@ internal sealed class PdfContentWriter
         _alphaByDepth[^1] = alpha;
         Sequence(name + " gs");
     }
+
+    /// <summary>
+    /// One <c>TJ</c> array over glyphs <paramref name="first"/>..<paramref name="last"/> of a run,
+    /// every one of them on the run's baseline: hex glyph strings, with a numeric adjustment
+    /// between two glyphs wherever the font's own advance would not land the pen on the next
+    /// glyph's resolved origin.
+    /// </summary>
+    /// <param name="run">The run.</param>
+    /// <param name="font">Its embedded font.</param>
+    /// <param name="positions">Every glyph's resolved origin, from <see cref="GlyphPlacement.Resolve(IrTextOp)"/>.</param>
+    /// <param name="first">The segment's first glyph index; the <c>Tm</c> before the array is at its origin.</param>
+    /// <param name="last">The segment's last glyph index.</param>
+    /// <returns>The array, brackets included.</returns>
+    private static string GlyphArray(IrTextOp run, PdfEmbeddedFont font, GlyphOrigin[] positions, int first, int last)
+    {
+        var array = new StringBuilder("[");
+        var codes = new StringBuilder();
+
+        // Where the pen is along the baseline, in page points: the Tm put it on the first glyph's
+        // origin, and from there it moves by the font's advances and by the adjustments as written.
+        double penPt = positions[first].XPt;
+        for (int k = first; k <= last; k++)
+        {
+            ushort gid = run.Glyphs[k].Gid;
+            if (k > first && Math.Abs(penPt - positions[k].XPt) >= PenTolerancePt)
+            {
+                double adjustment = Math.Round(
+                    (penPt - positions[k].XPt) * 1000.0 / run.SizePt,
+                    PdfOperands.CoordinateDecimals,
+                    MidpointRounding.ToEven);
+
+                if (adjustment != 0.0)
+                {
+                    array.Append('<').Append(codes).Append("> ").Append(PdfOperands.Coordinate(adjustment)).Append(' ');
+                    codes.Clear();
+                    penPt -= adjustment * run.SizePt / 1000.0;
+                }
+            }
+
+            codes.Append(GlyphCode(gid));
+            penPt += font.NominalAdvancePt(gid, run.SizePt);
+        }
+
+        return array.Append('<').Append(codes).Append(">]").ToString();
+    }
+
+    /// <summary>FS-07 §3's text compensation, <c>1 0 0 -1 x y Tm</c>, at one resolved glyph origin.</summary>
+    /// <param name="origin">The origin, IR coordinates.</param>
+    /// <returns>The sequence, without a line terminator.</returns>
+    private static string TextMatrix(GlyphOrigin origin) =>
+        "1 0 0 -1 " + PdfOperands.Coordinate(origin.XPt) + " " + PdfOperands.Coordinate(origin.YPt) + " Tm";
+
+    /// <summary>A glyph's two-byte <c>Identity-H</c> code as four hex digits.</summary>
+    /// <param name="gid">The glyph id.</param>
+    /// <returns>The digits.</returns>
+    private static string GlyphCode(ushort gid) => gid.ToString("X4", CultureInfo.InvariantCulture);
 
     /// <summary>The <c>r g b rg</c> paint-state sequence for one colour's three channels (FS-07 §5).</summary>
     /// <param name="rgba">The colour, 0xRRGGBBAA.</param>

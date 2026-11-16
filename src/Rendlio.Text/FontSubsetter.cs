@@ -26,11 +26,12 @@ namespace Rendlio.Text;
 /// var usage = new GlyphUsage();
 /// foreach (ShapedCell cell in shapedCells) { usage.Add(cell); }
 ///
+/// IReadOnlyList&lt;IrFont&gt; fonts = resolver.ToIrFonts();
 /// var subsetter = new FontSubsetter(resolver, report);
 /// foreach (FontSubset subset in subsetter.SubsetAll(usage, location))
 /// {
 ///     emitter.EmbedFont(
-///         subset.IrFontId, subset.SubsetBytes, subset.SubsetTag, subset.UsedGids,
+///         fonts[subset.IrFontId], subset.SubsetBytes, subset.SubsetTag, subset.UsedGids,
 ///         subset.GidToUnicode, subset.GidToAdvance, subset.UnitsPerEm);
 /// }
 /// </code>

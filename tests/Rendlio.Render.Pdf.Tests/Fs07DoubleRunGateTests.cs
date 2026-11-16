@@ -287,7 +287,7 @@ public class Fs07DoubleRunGateTests
         // rows landed on the writer after this emitter did, and reached a whole document only once
         // the emitter routed them instead of throwing.
         DocumentIr document = PdfEmission.Input(fixtureId);
-        var file = new PdfFile(PdfEmission.Emit(document));
+        var file = new PdfFile(PdfEmission.Emit(fixtureId));
 
         // The committed goldens are one page each and the golden format has no page separator. A
         // fixture that grows a second page defines one in the same change, or pins its streams the

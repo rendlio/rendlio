@@ -271,8 +271,10 @@ public class Fs07EmitterContractTests
         Assert.Equal(typeof(IrLineCap), Parameter(nameof(IPdfEmitter.StrokePath), "cap").ParameterType);
         Assert.Equal(typeof(IrLineJoin), Parameter(nameof(IPdfEmitter.StrokePath), "join").ParameterType);
 
-        // Resource ids are the IR's dense 0-based indices, not strings (FS-08 §3).
-        Assert.Equal(typeof(int), Parameter(nameof(IPdfEmitter.EmbedFont), "fontId").ParameterType);
+        // Resource ids are the IR's dense 0-based indices, not strings (FS-08 §3) — and EmbedFont
+        // takes the fonts[] record itself rather than its id (§1 consequence 5, RE-688): the record
+        // carries the Family that FS-06 §11.5's TAG+Family name needs beside the handed tag.
+        Assert.Equal(typeof(IrFont), Parameter(nameof(IPdfEmitter.EmbedFont), "font").ParameterType);
         Assert.Equal(typeof(int), Parameter(nameof(IPdfEmitter.Image), "imageId").ParameterType);
 
         // Solid is an absent dash, never an empty one (FS-08 §3.1, §7).

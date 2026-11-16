@@ -1,8 +1,8 @@
 namespace Rendlio.Render.Pdf;
 
 /// <summary>
-/// What <see cref="IPdfEmitter.EmbedFont"/> needs for one font, keyed outside the record by the
-/// <c>IrFont.Id</c> it belongs to (FS-06 §11.6).
+/// What <see cref="IPdfEmitter.EmbedFont"/> needs for one font beyond the <c>IrFont</c> record
+/// itself, keyed outside the record by the <c>IrFont.Id</c> it belongs to (FS-06 §11.6).
 /// </summary>
 /// <remarks>
 /// <para>

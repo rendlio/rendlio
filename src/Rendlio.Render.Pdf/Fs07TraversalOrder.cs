@@ -52,14 +52,18 @@ internal enum Fs07ObjectSlot
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Why a table and not a comment in the emitter.</b> Four of the seven slots hold nothing today —
-/// XMP, OutputIntent + ICC, fonts, images. <b>Three</b> of those four belong to siblings that have
-/// not landed (OutputIntent, fonts, images), and each of those children has to insert objects
-/// <em>at its slot</em> rather than wherever its own code happens to run; the fourth is XMP, whose
-/// ordinal PdfSharp's save-time packet takes — a different case, and the last paragraph of these
-/// remarks is its record. <see cref="Fs07ObjectSlot.ExtGStates"/> is the first slot a child filled:
-/// <see cref="PdfSharpEmitter.BeginDoc"/> creates one object per state of the document's table
-/// there, and it is empty for a document that paints nothing translucent.
+/// <b>Why a table and not a comment in the emitter.</b> Three of the seven slots hold nothing today —
+/// XMP, OutputIntent + ICC, images. <b>Two</b> of those three belong to siblings that have not
+/// landed (OutputIntent, images), and each of those children has to insert objects <em>at its
+/// slot</em> rather than wherever its own code happens to run; the third is XMP, whose ordinal
+/// PdfSharp's save-time packet takes — a different case, and the last paragraph of these remarks is
+/// its record. Two slots have been filled by children that landed.
+/// <see cref="Fs07ObjectSlot.ExtGStates"/> was the first: <see cref="PdfSharpEmitter.BeginDoc"/>
+/// creates one object per state of the document's table there, and it is empty for a document that
+/// paints nothing translucent. <see cref="Fs07ObjectSlot.Fonts"/> is the second:
+/// <see cref="PdfSharpEmitter.EmbedFont"/> creates each font's six objects when FS-07 §1's playback
+/// embeds it, which is after the catalog and after <c>BeginDoc</c>'s states and before any page, so
+/// that slot holds by the same construction (RE-688).
 /// <see cref="PdfSharpEmitter.BeginDoc"/> carries the same census against the same slots. A
 /// sequence re-derived from the clause once per child is a sequence that will be derived differently
 /// once; this is the derivation, done once, with the slots that are still empty named as empty.
@@ -83,19 +87,22 @@ internal enum Fs07ObjectSlot
 /// is the correction of an earlier remark here (2026-11-12, measured on the saved bytes, not on the
 /// object model): with no access before the first page, PdfSharp created the catalog inside
 /// <c>AddPage</c>, so three <c>ExtGState</c> dictionaries added ahead of that call came out
-/// numbered 2, 3, 4 and the catalog 5. The earlier remark had measured that touching
+/// numbered 2, 3, 4 and the catalog 5 — and the same reading over a font measured its six objects
+/// at 2–7 with the catalog at 8 (RE-688). The earlier remark had measured that touching
 /// <c>Internals.Catalog</c> first "changes nothing" and concluded the object already existed; it
 /// changed nothing only because nothing was being created in between. <c>BeginDoc</c> now touches
-/// the catalog first, on purpose, so a one-page document with <em>n</em> states numbers 1 DocInfo,
-/// 2 catalog, 3…2+<em>n</em> the ExtGStates, then the page tree, the page, its content stream, and
-/// the XMP packet last — and a document with none numbers 1 DocInfo, 2 catalog, 3 page tree, 4
-/// page, 5 content stream, 6 the XMP packet, as before. <b>The consequence for a reader of §8.3 is
+/// the catalog first, on purpose, so a one-page document with <em>n</em> states and <em>m</em>
+/// fonts numbers 1 DocInfo, 2 catalog, 3…2+<em>n</em> the ExtGStates, then the 6<em>m</em> objects
+/// <see cref="PdfSharpEmitter.EmbedFont"/> adds, then the page tree, the page, its content stream,
+/// and the XMP packet last — and a document with neither numbers 1 DocInfo, 2 catalog, 3 page tree,
+/// 4 page, 5 content stream, 6 the XMP packet, as before. <b>The consequence for a reader of §8.3 is
 /// therefore stated rather than left to be rediscovered:</b> the clause constrains the
 /// <em>relative</em> order of the kinds it lists, and <c>Fs07ObjectOrderTests</c> asserts exactly
 /// that relative order over the slots that are populated — the catalog ahead of every ExtGState,
-/// every ExtGState ahead of every page. A test demanding literal object number 1 for the catalog
-/// would be asserting something §8.3 does not say and could not be satisfied without reordering a
-/// library constructor.
+/// every ExtGState ahead of every page — with the font slot's own position read off a document that
+/// fills it in <c>PdfSharpEmitterFontTests</c>. A test demanding literal object number 1 for the
+/// catalog would be asserting something §8.3 does not say and could not be satisfied without
+/// reordering a library constructor.
 /// </para>
 /// <para>
 /// <b><see cref="Fs07ObjectSlot.XmpMetadata"/> is a slot whose position is currently not holdable,

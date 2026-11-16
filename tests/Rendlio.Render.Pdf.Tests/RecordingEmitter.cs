@@ -71,13 +71,13 @@ internal sealed class RecordingEmitter : IPdfEmitter
     }
 
     /// <inheritdoc/>
-    public void EmbedFont(int fontId, ReadOnlyMemory<byte> subsetBytes, string subsetTag,
+    public void EmbedFont(IrFont font, ReadOnlyMemory<byte> subsetBytes, string subsetTag,
                           IReadOnlyList<ushort> usedGids, IReadOnlyDictionary<ushort, string> gidToUnicode,
                           IReadOnlyDictionary<ushort, ushort> gidToAdvance, ushort unitsPerEm)
     {
         _calls.Add(nameof(IPdfEmitter.EmbedFont));
         _fonts.Add(new EmbeddedFont(
-            fontId, subsetBytes, subsetTag, usedGids, gidToUnicode, gidToAdvance, unitsPerEm));
+            font, subsetBytes, subsetTag, usedGids, gidToUnicode, gidToAdvance, unitsPerEm));
     }
 
     /// <inheritdoc/>
@@ -152,7 +152,7 @@ internal sealed class RecordingEmitter : IPdfEmitter
     }
 
     /// <summary>One <see cref="IPdfEmitter.EmbedFont"/> call, argument for argument.</summary>
-    /// <param name="FontId">The <c>IrFont.Id</c> that was embedded.</param>
+    /// <param name="Font">The <c>fonts[]</c> record that was embedded.</param>
     /// <param name="SubsetBytes">The subset font file.</param>
     /// <param name="SubsetTag">The six-letter subset tag.</param>
     /// <param name="UsedGids">The retained gids.</param>
@@ -160,13 +160,17 @@ internal sealed class RecordingEmitter : IPdfEmitter
     /// <param name="GidToAdvance">The gid-to-design-unit-advance map.</param>
     /// <param name="UnitsPerEm">The face's em square.</param>
     internal sealed record EmbeddedFont(
-        int FontId,
+        IrFont Font,
         ReadOnlyMemory<byte> SubsetBytes,
         string SubsetTag,
         IReadOnlyList<ushort> UsedGids,
         IReadOnlyDictionary<ushort, string> GidToUnicode,
         IReadOnlyDictionary<ushort, ushort> GidToAdvance,
-        ushort UnitsPerEm);
+        ushort UnitsPerEm)
+    {
+        /// <summary>The <c>IrFont.Id</c> of <see cref="Font"/> — the key the driver looked the payload up by.</summary>
+        internal int FontId => Font.Id;
+    }
 
     /// <summary>One <see cref="IPdfEmitter.BeginPage"/> call.</summary>
     /// <param name="WidthPt">Page width, pt.</param>

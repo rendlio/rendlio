@@ -6,9 +6,11 @@ namespace Rendlio.Render.Pdf.Tests;
 
 /// <summary>
 /// <see cref="PdfSharpEmitter"/>'s own contract: the FS-07 §1 lifecycle, the §7 profile it refuses,
-/// the §8.4 Flate route, the document it is bound to for FS-07 §5's table, and the four drawing and
-/// registration members that belong to siblings — four members naming three owners between them,
-/// which is why both cardinals appear below and neither stands for the other.
+/// the §8.4 Flate route, the document it is bound to for FS-07 §5's table, and the two image
+/// members that still belong to a sibling. The font half of what used to be four placeholders —
+/// <c>EmbedFont</c> and <c>TextRun</c> — landed with
+/// <c>F-PDF-embed-subset</c>/<c>F-PDF-tounicode</c> (RE-688) and has its own file,
+/// <c>PdfSharpEmitterFontTests</c>.
 /// </summary>
 /// <remarks>
 /// The determinism clauses have their own files — <see cref="Fs07DeterminismTests"/>,
@@ -352,29 +354,25 @@ public class PdfSharpEmitterTests
     }
 
     [Fact]
-    public void The_four_unimplemented_members_throw_and_name_their_owner()
+    public void The_two_unimplemented_members_throw_and_name_their_owner()
     {
         // A silent no-op would let a fixture pass because nothing was drawn, which is the failure
         // mode FS-00 §10 exists to prevent. Each message has to name the sibling that lands it, so
         // that whoever hits one knows where the work is rather than that it is missing.
         //
-        // FOUR members, THREE owners: EmbedFont -> F-PDF-embed-subset, RegisterImage and Image ->
-        // F-PDF-images, TextRun -> F-PDF-tounicode. FillPath, StrokePath and Line were rows of this
-        // list until the FS-07 §4 paths-and-strokes child (RE-683) landed them on PdfContentWriter;
-        // they route there now, and Fs07DoubleRunGateTests reads what they write back out of the
-        // produced document against PDF/dash-strokes' golden. The row list below is the falsifiable
-        // half, so it is what the name counts.
+        // TWO members, ONE owner: RegisterImage and Image -> F-PDF-images. FillPath, StrokePath and
+        // Line left this list when the FS-07 §4 paths-and-strokes child (RE-683) landed them on
+        // PdfContentWriter; EmbedFont and TextRun left it when the font child (RE-688) landed
+        // FS-07 §4's TextRun row and §7 rows 4 and 6 — PdfSharpEmitterFontTests reads what they
+        // write back out of the produced document. The row list below is the falsifiable half, so
+        // it is what the name counts.
         using var emitter = new PdfSharpEmitter(Document());
         emitter.BeginDoc(Meta(), PdfProfile.Pdf17, true);
         emitter.BeginPage(216, 144);
 
         IReadOnlyList<(string Member, Action Call)> rows =
         [
-            ("EmbedFont", () => emitter.EmbedFont(
-                0, default, "ABCDEF", [], new Dictionary<ushort, string>(),
-                new Dictionary<ushort, ushort>(), 1000)),
             ("RegisterImage", () => emitter.RegisterImage(new IrImage(0, "png", new string('0', 64), []))),
-            ("TextRun", () => emitter.TextRun(TextOp())),
             ("Image", () => emitter.Image(0, new IrRect(0, 0, 1, 1))),
         ];
 
@@ -431,10 +429,6 @@ public class PdfSharpEmitterTests
 
         Assert.Contains("is not closed by an endobj", walked.Message, StringComparison.Ordinal);
     }
-
-    /// <summary>A minimal text op, only so an unimplemented row has something to refuse.</summary>
-    /// <returns>The op.</returns>
-    private static IrTextOp TextOp() => new(0, 10, 0x000000FFu, 0, 0, IrTextDirection.Ltr, "x", []);
 
     /// <summary>
     /// The document the lifecycle tests construct their emitter over: the opaque two-page fixture,

@@ -82,7 +82,7 @@ public static class IrPlayback
         {
             PdfFontPayload payload = PayloadFor(fonts, font);
             emitter.EmbedFont(
-                font.Id,
+                font,
                 payload.SubsetBytes,
                 payload.SubsetTag,
                 payload.UsedGids,

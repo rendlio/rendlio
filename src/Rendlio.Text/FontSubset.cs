@@ -8,14 +8,15 @@ namespace Rendlio.Text;
 /// <remarks>
 /// <para>
 /// <b>This is the FS-06↔FS-07 seam, and it is settled.</b> The consumer is
-/// <c>IPdfEmitter.EmbedFont(int fontId, ReadOnlyMemory&lt;byte&gt; subsetBytes, string subsetTag,
+/// <c>IPdfEmitter.EmbedFont(IrFont font, ReadOnlyMemory&lt;byte&gt; subsetBytes, string subsetTag,
 /// IReadOnlyList&lt;ushort&gt; usedGids, IReadOnlyDictionary&lt;ushort, string&gt; gidToUnicode,
 /// IReadOnlyDictionary&lt;ushort, ushort&gt; gidToAdvance, ushort unitsPerEm)</c>
 /// (FS-07 §1), called once per <c>DocumentIr.fonts[]</c> entry in array order and before any page.
-/// Every member below is one of its arguments, in that order — so playing the seam is
-/// <c>emitter.EmbedFont(subset.IrFontId, subset.SubsetBytes, subset.SubsetTag, subset.UsedGids,
-/// subset.GidToUnicode, subset.GidToAdvance, subset.UnitsPerEm)</c> and there is nothing left for
-/// the consuming front to derive.
+/// The first argument is that <c>fonts[]</c> record — <see cref="IrFontId"/> indexes it — and every
+/// member below it is one of the remaining arguments, in that order, so playing the seam is
+/// <c>emitter.EmbedFont(fonts[subset.IrFontId], subset.SubsetBytes, subset.SubsetTag,
+/// subset.UsedGids, subset.GidToUnicode, subset.GidToAdvance, subset.UnitsPerEm)</c> and there is
+/// nothing left for the consuming front to derive.
 /// </para>
 /// <para>
 /// <b>Why the tag rides along.</b> FS-06 §11.6 lists it because FS-07 consumes it and never derives
