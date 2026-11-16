@@ -127,8 +127,9 @@ public sealed class GridExplosionFixtureTests
             DefinedNames = [union with { Text = GridExplosionFixture.AreaText, Areas = [union.Areas[0]] }],
         };
         var builder = new ReportBuilder(LayoutEngineRun.Messages);
+        using var text = TextStage.Create(builder);
 
-        LayoutResult result = new LayoutEngine(LayoutEngineRun.Inputs(parse, container))
+        LayoutResult result = new LayoutEngine(LayoutEngineRun.Inputs(parse, container, text))
             .Layout(oneMember, LayoutEngineRun.Options, builder);
 
         result.Ir.Pages.Count.ShouldBe(1);
@@ -146,9 +147,10 @@ public sealed class GridExplosionFixtureTests
         byte[] container = GridExplosionFixture.Workbook();
         LayoutFixtureRunResult parse = LayoutFixtureRun.Parse(container);
         var builder = new ReportBuilder(LayoutEngineRun.Messages);
+        using var text = TextStage.Create(builder);
 
         ResourceLimitException refusal = Should.Throw<ResourceLimitException>(() =>
-            new LayoutEngine(LayoutEngineRun.Inputs(parse, container))
+            new LayoutEngine(LayoutEngineRun.Inputs(parse, container, text))
                 .Layout(parse.Workbook, LayoutEngineRun.Options, builder));
 
         refusal.Kind.ShouldBe(LimitKind.GridEntries);
@@ -272,9 +274,11 @@ public sealed class GridExplosionFixtureTests
         byte[] container = GridExplosionFixture.Workbook();
         LayoutFixtureRunResult parse = LayoutFixtureRun.Parse(container);
 
+        var builder = new ReportBuilder(LayoutEngineRun.Messages);
+        using var text = TextStage.Create(builder);
         return Should.Throw<ResourceLimitException>(() =>
-            new LayoutEngine(LayoutEngineRun.Inputs(parse, container) with { Limits = limits })
-                .Layout(parse.Workbook, LayoutEngineRun.Options, new ReportBuilder(LayoutEngineRun.Messages)));
+            new LayoutEngine(LayoutEngineRun.Inputs(parse, container, text) with { Limits = limits })
+                .Layout(parse.Workbook, LayoutEngineRun.Options, builder));
     }
 
     private static JsonObject GenJson()
