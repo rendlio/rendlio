@@ -251,6 +251,78 @@ public sealed partial class PageCapTests
             $"fit={fit}: K=1 allocated {one.Allocated} bytes, K=16 allocated {sixteen.Allocated}");
     }
 
+    [Fact]
+    public void A_fit_mode_sheet_with_no_printable_body_is_neither_refused_nor_crashed_by_its_own_floor()
+    {
+        // FS-03 OPEN-28's shape — margins wider and taller than the paper, which §5.4 floors to an
+        // empty printable body rather than refusing — on a sheet where `zeroHeight` hides every row
+        // the file does not state. §6.3 step 4's test is `extent > avail + EPS`, and `0 > 0.005` is
+        // false however small the budget, so the ninety-eight hidden rows between the two stated
+        // ones share a single band: the bands are [1,1], [2,99] and [100,100], three pages over a
+        // hundred rows.
+        //
+        // This is the shape that catches a fit-mode page floor charged above the truth. Such a floor
+        // makes SheetPaginator commit `pageCount − floor` as a negative number, which leaves
+        // PageBudget.Commit as an ArgumentOutOfRangeException — a crash, not the ResourceLimitException
+        // FS-12 §10's no-partial-output protocol owns — and, wherever the cap sits between the truth
+        // and the floor, refuses a workbook the cap admits while W8113 quotes a page count the
+        // document never had.
+        WorkbookModel model = Model([ColumnPrintArea(sheetIndex: 0)], NoPrintableBody("Sheet1", 0));
+
+        LayoutResult roomy = Engine(1_000_000)
+            .Layout(model, LayoutEngineRun.Options, new ReportBuilder(LayoutEngineRun.Messages));
+
+        roomy.Ir.Pages.Count.ShouldBe(3);
+        roomy.PageMaps.ShouldBe([new SheetPageMap(0, "Sheet1", Printed: true, PageCount: 3)]);
+
+        // The cap set exactly at the truth still converts: nothing charged more than the document
+        // has. A floor of one-strip-per-entry would have committed 100 rows × 1 column here, so
+        // every cap from 3 to 99 refused a three-page workbook.
+        LayoutResult tight = Engine(3)
+            .Layout(model, LayoutEngineRun.Options, new ReportBuilder(LayoutEngineRun.Messages));
+
+        tight.Ir.Pages.Count.ShouldBe(3);
+    }
+
+    /// <summary>
+    /// FS-03 OPEN-28's discovery-task shape in fit mode: A4 with 5″ side and 6″ end margins, so §5.4
+    /// floors both printable extents to zero, and every row <c>zeroHeight</c>.
+    /// </summary>
+    private static Sheet NoPrintableBody(string name, int index) =>
+        Of([PlainRow(1, TestSheets.Text("A1", "x")), PlainRow(100, TestSheets.Text("A100", "x"))], name: name, index: index) with
+        {
+            Format = FifteenPointRows with { ZeroHeight = true },
+            Print = new PrintSettings(
+                FitToPage: true,
+                new PageSetup(
+                    PaperSize: 9,
+                    PaperWidth: null,
+                    PaperHeight: null,
+                    Orientation: null,
+                    Scale: null,
+                    FitToWidth: 1,
+                    FitToHeight: 1,
+                    FirstPageNumber: null,
+                    UseFirstPageNumber: null,
+                    PageOrder: null,
+                    Errors: null,
+                    BlackAndWhite: null,
+                    Draft: null,
+                    CellComments: null),
+                PrintOptions: null,
+                new PageMargins(5.0, 5.0, 6.0, 6.0, 0.3, 0.3),
+                HeaderFooter: null,
+                RowBreaks: [],
+                ColumnBreaks: []),
+        };
+
+    /// <summary>A sheet-scoped <c>_xlnm.Print_Area</c> over <c>$A$1:$A$100</c>.</summary>
+    private static DefinedName ColumnPrintArea(int sheetIndex) => new(
+        DefinedName.PrintArea,
+        sheetIndex,
+        "Sheet1!$A$1:$A$100",
+        [new NameArea("Sheet1", NameAreaKind.Rectangle, Range("A1", "A100"))]);
+
     /// <summary>What one refused run cost and said.</summary>
     private readonly record struct Refusal(long Allocated, string Message);
 

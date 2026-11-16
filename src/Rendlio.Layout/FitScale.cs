@@ -323,15 +323,23 @@ internal static class FitScale
     /// FS-12 §5 already says the number is — "a lower bound on what the workbook would have printed".
     /// </para>
     /// <para>
-    /// <b>Why it is sound.</b> A strip never holds more than its <c>avail</c>, which is
-    /// <c>budget − titles</c> and so never more than the budget; and the budget is largest at the
-    /// smallest scale in the range, <see cref="MinScalePercent"/>. So at every candidate scale an
-    /// axis of total extent <c>E</c> needs at least <c>E / budget(10)</c> strips, and the bands the
-    /// same. The division is <b>floored</b>, never rounded up, so a boundary that lands exactly on a
-    /// multiple can only ever under-charge — over-charging would refuse a workbook the cap admits,
-    /// and this number is allowed to be low but never high. Clamped to the entry count, which no
-    /// axis can exceed (§6.3 gives at worst one strip per entry) and which is also the answer when
-    /// the printable body is empty (FS-03 OPEN-28's zero budget).
+    /// <b>Why it is sound — read off the counter, never argued beside it.</b> Each axis contributes
+    /// the smallest <see cref="PaginationAxis.Count"/> any scale in the range produces, so it is by
+    /// construction no larger than the count at the scale the search will settle on; and since
+    /// <c>min(strips) × min(bands) ≤ strips(s) × bands(s)</c> for every <c>s</c>, so is the product.
+    /// <b>Low is safe and high is not</b>: a floor above the truth would make
+    /// <see cref="SheetPaginator"/> commit a negative remainder, and would refuse a workbook the cap
+    /// admits, quoting a page count the document never had.
+    /// </para>
+    /// <para>
+    /// An earlier version derived the bound from the axis extent instead — <c>E / budget(10)</c>,
+    /// floored — and was wrong in both of the shapes a <b>zero-extent</b> entry makes, because
+    /// §6.3 step 4's test is <c>extent &gt; avail + EPS</c> and a hidden column is not oversize
+    /// however small the budget: consecutive zero-extent entries share a strip rather than taking
+    /// one each (so an empty printable body, FS-03 OPEN-28, is not "one strip per entry"), and an
+    /// oversize entry with hidden ones behind it is fewer strips than entries (FS-03 OPEN-25's
+    /// second shape, <c>[3000, 0, 0]</c> being two strips and not three). The counter has always
+    /// known both; nothing else needs to.
     /// </para>
     /// </remarks>
     internal static long PageFloor(
@@ -345,19 +353,34 @@ internal static class FitScale
         return PageBudget.Pages(AxisFloor(columns, printableWidthPt), AxisFloor(rows, printableHeightPt));
     }
 
-    /// <summary>The fewest strips or bands one axis can be cut into at any scale in [10, 100].</summary>
+    /// <summary>The fewest strips or bands one axis is cut into at any scale in [10, 100].</summary>
+    /// <param name="axis">The axis.</param>
+    /// <param name="printablePt">The printable extent at scale 1, in points.</param>
+    /// <returns>The minimum of <see cref="PaginationAxis.Count"/> over the range; at least 1.</returns>
     private static int AxisFloor(PaginationAxis axis, double printablePt)
     {
-        double budget = PaginationAxis.BudgetPt(printablePt, MinScalePercent);
-        if (budget <= 0.0)
+        if (IsMonotone([axis], printablePt))
         {
-            // No printable body: every entry is its own strip (§6.3 step 4), which is also the cap.
-            return axis.EntryCount;
+            // Non-decreasing in the scale throughout the range, so the smallest scale carries the
+            // smallest count and one pass settles it — the case every axis without titles is in,
+            // FS-12 §2 T17's included.
+            return axis.Count(printablePt, MinScalePercent);
         }
 
-        double extent = axis.Extent(new PageBand(axis.First, axis.Last));
-        double strips = Math.Floor(extent / budget);
-        return strips >= axis.EntryCount ? axis.EntryCount : Math.Max(1, (int)strips);
+        // Outside the regime the count can fall as the scale rises, so the minimum is found by
+        // asking every candidate — the same ninety-one passes the search itself falls back to on
+        // this axis, spent here only for a sheet whose titles put it outside the regime.
+        int fewest = axis.Count(printablePt, MinScalePercent);
+        for (int candidate = MinScalePercent + 1; candidate <= MaxScalePercent; candidate++)
+        {
+            int count = axis.Count(printablePt, candidate);
+            if (count < fewest)
+            {
+                fewest = count;
+            }
+        }
+
+        return fewest;
     }
 
     /// <summary>§6.4's sum of one side's counts across the sheet's areas at one scale.</summary>
