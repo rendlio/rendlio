@@ -43,10 +43,19 @@ public class Fs07DeterminismTests
         XName.Get("InstanceID", "http://ns.adobe.com/xap/1.0/mm/");
 
     /// <summary>
-    /// Titles for which no well-formed packet exists, so the document is refused rather than
-    /// emitted.
+    /// Titles <c>BeginDoc</c> refuses, for the two different reasons FS-07 §7 gives.
     /// </summary>
     /// <remarks>
+    /// <para>
+    /// <b>The two reasons are not the same claim, and these rows are one of each.</b> A bell has no
+    /// spelling in a packet at all — XML 1.0 §2.2 excludes it from <c>Char</c>, so
+    /// <c>&amp;#x7;</c> is refused by the parser as surely as a raw one is. A carriage return is
+    /// admitted by §2.2 and refused here by <em>choice</em>: §2.11 normalises a literal one away on
+    /// the read, and <see cref="XmpPacket.EscapeText"/> emits no <c>&amp;#xD;</c> to write instead.
+    /// FS-07 OPEN-16 is where that choice is open, and
+    /// <see cref="XmpPacketTests.A_carriage_return_is_refused_by_choice_and_a_bell_by_impossibility"/>
+    /// is the measurement both halves rest on.
+    /// </para>
     /// <para>
     /// Built from code points rather than written as escapes in a string literal: none of these
     /// characters has a printable form, and a literal of one in a source file is a byte an editor,
@@ -61,7 +70,7 @@ public class Fs07DeterminismTests
     /// for that reason.
     /// </para>
     /// </remarks>
-    public static TheoryData<string> TitlesNoPacketCanHold
+    public static TheoryData<string> TitlesTheEmitterRefuses
     {
         get
         {
@@ -418,17 +427,19 @@ public class Fs07DeterminismTests
     }
 
     [Theory]
-    [MemberData(nameof(TitlesNoPacketCanHold))]
+    [MemberData(nameof(TitlesTheEmitterRefuses))]
     public void A_title_XML_text_cannot_hold_is_refused_before_anything_is_written(string title)
     {
         // Escaping answers `&`, `<` and `>`; it cannot answer a character XML has no spelling for.
         // XML 1.0 §2.2 admits #x9, #xA, #xD and #x20 upwards, so every other C0 control cannot
-        // appear in a packet raw or as a character reference — and #xD is excluded by §2.11, which
-        // normalises a literal carriage return to a line feed before the application sees it, so a
-        // title carrying one would leave the packet's dc:title decoding to something DocInfo's
-        // /Title does not equal. There is no well-formed packet for either, so the document is
-        // refused at BeginDoc rather than emitted with a packet no consumer can parse or with a
-        // title silently changed — this seam reaches no ReportBuilder to record the second.
+        // appear in a packet raw or as a character reference, and for one of those there is no
+        // well-formed packet to emit at all. #xD is the other reason and not that one: §2.2 admits
+        // it, §2.11 normalises only a *literal* one away, and `&#xD;` decodes back — so the packet
+        // exists and this front does not write it, because the escape emits no numeric character
+        // reference (FS-07 §7 and OPEN-16 state that as a choice; the row above says which is
+        // which). Either way the document is refused at BeginDoc rather than emitted with a packet
+        // no consumer can parse or with a title silently changed — this seam reaches no
+        // ReportBuilder to record the second.
         DocumentIr document = PdfEmission.Input(Fixture);
         PdfDocMeta meta = PdfEmission.DeterministicMeta(document) with { Title = title };
 

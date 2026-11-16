@@ -23,7 +23,8 @@ The title is `Profit & Loss <Q3> — Umsätze`, and every part of it is doing wo
 
 **Why a fixture and not only unit rows.** `Fs07DeterminismTests` asserts the escape over titles
 handed to the emitter directly, which is where the interesting shapes live (a title that spells its
-own closing tag, one that spells an id element, one XML cannot hold at all). What only a fixture
+own closing tag, one that spells an id element, one the packet does not carry — for either of
+FS-07 §7's two reasons, which are not the same claim). What only a fixture
 buys is the **cross-platform** half: `expected.pdf.sha256` is one committed constant that the
 Windows run and the Ubuntu run each assert against, so an escape that produced different bytes on
 the two — a length computed in characters on one and bytes on the other, say — is a red rather than
