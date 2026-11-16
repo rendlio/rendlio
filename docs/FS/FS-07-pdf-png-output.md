@@ -170,7 +170,7 @@ The advance is the source face's `hmtx` value and equally the subset's: FS-06 §
 
 **ToUnicode.** Every Type0 font gets a ToUnicode CMap built from FS-06's `gidToUnicode` map (`bfchar` entries; multi-char cluster strings supported), guaranteeing text extraction. Verified in CI by extracting fixture pages with PdfPig (harness-only dependency) and comparing to source strings.
 
-**The font descriptor.** `Flags` is written from what this front knows: `Symbolic` always — with `Identity-H` the codes are glyph indices, not the standard Latin set the `Nonsymbolic` bit asserts — plus `Italic` from `IrFont.Italic`. The six metrics ISO 32000-1 table 122 requires (`FontBBox`, `ItalicAngle`, `Ascent`, `Descent`, `CapHeight`, `StemV`) are not in FS-06 §11.6's handoff and are written as `0` under OPEN-14's documented fallback until it carries them; the extension of the handoff is filed as RE-946, on the FS-06 front, in the shape RE-765 took for the advances.
+**The font descriptor.** `Flags` is written from what this front knows: `Symbolic` always — with `Identity-H` the codes are glyph indices, not the standard Latin set the `Nonsymbolic` bit asserts — plus `Italic` from `IrFont.Italic`. The six metrics ISO 32000-1 table 122 requires (`FontBBox`, `ItalicAngle`, `Ascent`, `Descent`, `CapHeight`, `StemV`) are not in FS-06 §11.6's handoff and are written as `0` under OPEN-16's documented fallback until it carries them; the extension of the handoff is filed as RE-946, on the FS-06 front, in the shape RE-765 took for the advances.
 
 ## 5. Colour and transparency
 

@@ -20,17 +20,15 @@ public sealed class PdfContentWriterTextRunTests
 
     private const uint Black = 0x000000FFu;
 
-    private static readonly IrFont Synthetic = new(0, "Synthetic", 400, false, new string('b', 64));
+    /// <summary>The <c>fonts[]</c> record behind <see cref="Font"/> — <see cref="SyntheticFont.Record"/>.</summary>
+    private static readonly IrFont Synthetic = SyntheticFont.Record;
 
-    /// <summary>Advances in a 1000-em: gid 1 is 500 (5 pt at 10 pt), gid 2 is 600, gid 3 is 250.</summary>
-    private static readonly PdfEmbeddedFont Font = new(
-        Synthetic,
-        new byte[] { 0x00, 0x01, 0x00, 0x00 },
-        "ABCDEF",
-        [0, 1, 2, 3],
-        new SortedDictionary<ushort, string> { [1] = "a", [2] = "b", [3] = "c" },
-        new Dictionary<ushort, ushort> { [0] = 500, [1] = 500, [2] = 600, [3] = 250 },
-        1000);
+    /// <summary>
+    /// Advances in a 1000-em: gid 1 is 500 (5 pt at 10 pt), gid 2 is 600, gid 3 is 250. Declared in
+    /// <see cref="SyntheticFont"/> because <c>PdfContentWriterTests</c> draws this row too, when it
+    /// asserts FS-07 §5's <c>[gs]</c> bracket over all four of §4's paint rows.
+    /// </summary>
+    private static readonly PdfEmbeddedFont Font = SyntheticFont.Embedded;
 
     [Fact]
     public void A_run_whose_advances_are_the_fonts_writes_one_TJ_array_with_no_adjustment()
@@ -278,6 +276,12 @@ public sealed class PdfContentWriterTextRunTests
         // paints nothing translucent, so a translucent run handed to this writer belongs to some
         // other document — PdfExtGStateTable.NameFor refuses it rather than letting it paint
         // opaque, which is the silent approximation FS-00 §10 forbids.
+        //
+        // The other three claims about this row's bracket are next door, in PdfContentWriterTests,
+        // where §5's rule is asserted over all four paint rows at once rather than once per row:
+        // that a translucent run over a table that DOES hold its alpha writes `/GSn gs` between the
+        // `Tf` and the `rg`, that an opaque one writes none, and OPEN-13's refusal in both
+        // directions across the text row and a fill.
         var writer = new PdfContentWriter(PageHeight, PdfExtGStateTable.Empty);
 
         InvalidOperationException failure = Assert.Throws<InvalidOperationException>(
