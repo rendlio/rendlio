@@ -26,6 +26,9 @@ public class Fs07EmitterContractTests
 {
     private const string Fs07 = "docs/FS/FS-07-pdf-png-output.md";
 
+    /// <summary>The opaque two-page fixture, whose display list needs no font payload.</summary>
+    private const string Fixture = "PDF/deterministic-double-run";
+
     private const string ContractSection = "## 1. IPdfEmitter contract";
 
     private const string OperatorSection = "## 4. Op → PDF operator mapping";
@@ -137,6 +140,67 @@ public class Fs07EmitterContractTests
         ];
 
         Assert.Equal(PublishedTypes.OrderBy(static name => name, StringComparer.Ordinal), exported);
+    }
+
+    [Fact]
+    public void The_published_implementation_is_one_a_consumer_can_construct_and_drive()
+    {
+        // The census above pins the NAME PdfSharpEmitter as exported; it says nothing about whether
+        // anything outside this assembly can make one. Rendlio.Render.Pdf.csproj grants
+        // InternalsVisibleTo to this test project, so turning the two constructors internal would
+        // leave every other row in the suite green while the shipped package exported an
+        // IPdfEmitter implementation no consumer can instantiate. That is FS-07 §8's document layer
+        // undone rather than delivered, and a breaking change nothing else here would report. So
+        // this row reaches the type the way a consumer does: through GetExportedTypes, through a
+        // public constructor whose parameters are themselves visible outside their assembly, and
+        // then through the interface and IrPlayback alone.
+        Type[] implementations =
+        [
+            .. typeof(IPdfEmitter).Assembly
+                .GetExportedTypes()
+                .Where(static type => type is { IsClass: true, IsAbstract: false }
+                    && typeof(IPdfEmitter).IsAssignableFrom(type))
+                .OrderBy(static type => type.Name, StringComparer.Ordinal),
+        ];
+
+        Type implementation = Assert.Single(implementations);
+        Assert.Equal(nameof(PdfSharpEmitter), implementation.Name);
+
+        ConstructorInfo[] constructors = implementation.GetConstructors(BindingFlags.Public | BindingFlags.Instance);
+        Assert.NotEmpty(constructors);
+        Assert.All(constructors, constructor => Assert.All(
+            constructor.GetParameters(),
+            parameter => Assert.True(
+                parameter.ParameterType.IsVisible,
+                $"a public constructor of {implementation.Name} takes {parameter.ParameterType.Name}, "
+                + "which is not visible outside its assembly, so no consumer can call it")));
+
+        ConstructorInfo[] fromDocument =
+        [
+            .. constructors.Where(static candidate =>
+                candidate.GetParameters() is [ParameterInfo only] && only.ParameterType == typeof(DocumentIr)),
+        ];
+
+        // Driven end to end through the two public entry points a consumer has — the constructor
+        // above and IrPlayback.Play — and compared against the file the rest of the suite measures,
+        // so what this proves reachable is the same document and not a second one that merely
+        // parses.
+        DocumentIr document = PdfEmission.Input(Fixture);
+        DocumentIr played = document with { Meta = document.Meta with { Deterministic = true } };
+        byte[] consumed;
+
+        using (var emitter = (IPdfEmitter)Assert.Single(fromDocument).Invoke([document])!)
+        {
+            consumed = IrPlayback.Play(
+                played,
+                emitter,
+                PdfEmission.DeterministicMeta(document),
+                PdfProfile.Pdf17,
+                SpecFixtures.PayloadsFor(played));
+        }
+
+        Assert.Equal("%PDF-1."u8.ToArray(), consumed[..7]);
+        Assert.Equal(PdfEmission.Emit(document), consumed);
     }
 
     [Fact]
