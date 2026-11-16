@@ -1,0 +1,205 @@
+{
+  "irVersion": "1.0",
+  "meta": {
+    "engineVersion": "0.0.0",
+    "sourceSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "deterministic": true,
+    "title": "Minimal text"
+  },
+  "fonts": [
+    {
+      "id": 0,
+      "family": "Carlito",
+      "weight": 400,
+      "italic": false,
+      "sourceSha256": "f6418f708baede9789daef5d458c0f53d2a888af9820e8062934e504fedc6595"
+    }
+  ],
+  "images": [],
+  "pages": [
+    {
+      "widthPt": 288,
+      "heightPt": 144,
+      "ops": [
+        {
+          "op": "fillRect",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "w": 288,
+            "h": 144
+          },
+          "rgba": "#ffffffff"
+        },
+        {
+          "op": "text",
+          "fontId": 0,
+          "sizePt": 12,
+          "rgba": "#000000ff",
+          "xPt": 24,
+          "yBaselinePt": 40,
+          "dir": "ltr",
+          "unicode": "Total 1,234.50",
+          "glyphs": [
+            {
+              "gid": 36,
+              "advPt": 4.7812,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 111,
+              "advPt": 6.3281,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 124,
+              "advPt": 3.873,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 45,
+              "advPt": 5.748,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 1140,
+              "advPt": 2.7539,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 2,
+              "advPt": 2.7129,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 400,
+              "advPt": 6.082,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 311,
+              "advPt": 2.9941,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 401,
+              "advPt": 6.082,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 402,
+              "advPt": 6.082,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 403,
+              "advPt": 6.082,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 314,
+              "advPt": 3.0293,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 404,
+              "advPt": 6.082,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 399,
+              "advPt": 6.082,
+              "dxPt": 0,
+              "dyPt": 0
+            }
+          ]
+        },
+        {
+          "op": "text",
+          "fontId": 0,
+          "sizePt": 12,
+          "rgba": "#000000ff",
+          "xPt": 24,
+          "yBaselinePt": 72,
+          "dir": "ltr",
+          "unicode": "Profit",
+          "glyphs": [
+            {
+              "gid": 30,
+              "advPt": 6.1992,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 117,
+              "advPt": 3.9902,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 111,
+              "advPt": 6.3281,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 67,
+              "advPt": 6.3516,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 124,
+              "advPt": 4.0195,
+              "dxPt": -0.75,
+              "dyPt": 0
+            }
+          ]
+        },
+        {
+          "op": "text",
+          "fontId": 0,
+          "sizePt": 16,
+          "rgba": "#1f3864ff",
+          "xPt": 24,
+          "yBaselinePt": 112,
+          "dir": "ltr",
+          "unicode": "H2O",
+          "glyphs": [
+            {
+              "gid": 15,
+              "advPt": 9.9688,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 401,
+              "advPt": 8.1094,
+              "dxPt": 0,
+              "dyPt": 3
+            },
+            {
+              "gid": 27,
+              "advPt": 10.5938,
+              "dxPt": 0,
+              "dyPt": 0
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

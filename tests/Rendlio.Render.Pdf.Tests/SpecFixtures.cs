@@ -89,6 +89,28 @@ internal static class SpecFixtures
     /// only reference.
     /// </summary>
     internal const string AlphaExtGStateStates = AlphaExtGState + "/expected.extgstates.txt";
+    /// <summary>
+    /// The <c>PDF/min-text</c> fixture, as <c>spec/features.yaml</c> lists it under
+    /// <c>F-PDF-embed-subset</c> and <c>F-PDF-tounicode</c>: FS-07 §4's <c>TextRun</c> row over a
+    /// real FS-06 §11 subset of the bundled Carlito, and the first fixture to carry a whole document.
+    /// </summary>
+    internal const string MinText = "PDF/min-text";
+
+    /// <summary>Its display list — shaped by <c>MinTextFixture</c>'s recipe and committed canonical.</summary>
+    internal const string MinTextInput = MinText + "/input.ir.json";
+
+    /// <summary>Its golden content stream — the operator text of the one page, before deflation.</summary>
+    internal const string MinTextContentGolden = MinText + "/expected.content.txt";
+
+    /// <summary>Its golden <c>ToUnicode</c> CMap program.</summary>
+    internal const string MinTextToUnicodeGolden = MinText + "/expected.tounicode.txt";
+
+    /// <summary>
+    /// The emitted document, byte for byte — the constant FS-07 §8's "emitted twice in CI and
+    /// byte-compared" is asserted against, and the file <c>tests/Rendlio.Harness</c> extracts with
+    /// PdfPig.
+    /// </summary>
+    internal const string MinTextPdfGolden = MinText + "/expected.pdf";
 
     private static readonly string RepositoryRoot = LocateRepositoryRoot();
 
@@ -97,8 +119,13 @@ internal static class SpecFixtures
     /// <summary>Reads a fixture file exactly as committed.</summary>
     /// <param name="relativePath">Path under <c>spec/fixtures/</c>, forward-slashed.</param>
     /// <returns>The file bytes.</returns>
-    internal static byte[] ReadAllBytes(string relativePath) =>
-        File.ReadAllBytes(Path.Combine(FixturesRoot, relativePath.Replace('/', Path.DirectorySeparatorChar)));
+    internal static byte[] ReadAllBytes(string relativePath) => File.ReadAllBytes(FixturePath(relativePath));
+
+    /// <summary>The absolute path of a fixture file.</summary>
+    /// <param name="relativePath">Path under <c>spec/fixtures/</c>, forward-slashed.</param>
+    /// <returns>The absolute path.</returns>
+    internal static string FixturePath(string relativePath) =>
+        Path.Combine(FixturesRoot, relativePath.Replace('/', Path.DirectorySeparatorChar));
 
     /// <summary>Resolves a path relative to the repository root.</summary>
     /// <param name="relativePath">Path under the repository root, forward-slashed.</param>

@@ -28,6 +28,16 @@ namespace Rendlio.Render.Pdf.Tests;
 /// produced document.
 /// </para>
 /// <para>
+/// <b>Why this still lives here now that <see cref="PdfSharpEmitter"/> exists.</b> The shipped
+/// emitter deflates every content stream (FS-07 §8.4), so a golden of a whole document is bytes
+/// nobody can read against §4's table. This harness keeps the operator half legible: it drives
+/// the same <see cref="PdfContentWriter"/> the shipped emitter drives, through the same playback
+/// seam, and hands back the text — which is what <c>expected.content.txt</c> in every PDF fixture
+/// pins, beside the <c>expected.pdf</c> the fixtures with a real font also carry. Fonts are taken
+/// as <see cref="PdfEmbeddedFont"/>, exactly as the shipped emitter takes them, so a <c>TextRun</c>
+/// row here spells its <c>TJ</c> numbers from the same <c>/W</c> values.
+/// </para>
+/// <para>
 /// <b>The unimplemented rows throw, and are not no-ops.</b> A silent no-op would let a later
 /// fixture pass because nothing was drawn, which is the failure mode FS-00 §10 exists to prevent —
 /// so each names the sibling that lands it.
@@ -50,6 +60,8 @@ internal sealed class ContentStreamEmitter : IPdfEmitter
     private readonly MemoryStream _bytes;
 
     private readonly PdfExtGStateTable _extGStates;
+
+    private readonly Dictionary<int, PdfEmbeddedFont> _fonts = [];
 
     private PdfContentWriter? _page;
 
@@ -142,16 +154,19 @@ internal sealed class ContentStreamEmitter : IPdfEmitter
     /// <inheritdoc/>
     public void Dispose() => _bytes.Dispose();
 
+    /// <summary>The fonts embedded so far, by <c>IrFont.Id</c> — what <see cref="TextRun"/> spells its rows from.</summary>
+    internal IReadOnlyDictionary<int, PdfEmbeddedFont> Fonts => _fonts;
+
     /// <inheritdoc/>
     public void EmbedFont(
-        int fontId,
+        IrFont font,
         ReadOnlyMemory<byte> subsetBytes,
         string subsetTag,
         IReadOnlyList<ushort> usedGids,
         IReadOnlyDictionary<ushort, string> gidToUnicode,
         IReadOnlyDictionary<ushort, ushort> gidToAdvance,
         ushort unitsPerEm) =>
-        throw Unimplemented("EmbedFont", "F-PDF-embed-subset");
+        _fonts[font.Id] = new PdfEmbeddedFont(font, subsetBytes, subsetTag, usedGids, gidToUnicode, gidToAdvance, unitsPerEm);
 
     /// <inheritdoc/>
     public void RegisterImage(IrImage payload) => throw Unimplemented("RegisterImage", "F-PDF-images");
@@ -182,7 +197,11 @@ internal sealed class ContentStreamEmitter : IPdfEmitter
         Current.Line(x1, y1, x2, y2, rgba, widthPt, dash);
 
     /// <inheritdoc/>
-    public void TextRun(IrTextOp run) => throw Unimplemented("TextRun", "F-PDF-tounicode");
+    public void TextRun(IrTextOp run) => Current.TextRun(
+        run,
+        _fonts.TryGetValue(run.FontId, out PdfEmbeddedFont? font)
+            ? font
+            : throw new InvalidOperationException($"No EmbedFont call embedded font {run.FontId}."));
 
     /// <inheritdoc/>
     public void Image(int imageId, IrRect rect) => throw Unimplemented("Image", "F-PDF-images");

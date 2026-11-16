@@ -46,6 +46,23 @@ internal static class HarnessRepoPaths
     internal static string FixtureFile(string fixtureId, string fileName) =>
         Path.Combine(Fixture(fixtureId), fileName);
 
+    /// <summary>
+    /// A file inside a fixture directory of any area — <c>spec/fixtures/&lt;AREA&gt;/&lt;name&gt;/</c>.
+    /// </summary>
+    /// <remarks>
+    /// The one fixture outside <c>HARNESS/</c> this project reads today is
+    /// <c>spec/fixtures/PDF/min-text</c>, whose committed <c>expected.pdf</c> FS-07 §4 asks to be
+    /// verified "by extracting fixture pages with PdfPig (harness-only dependency)". The document
+    /// was produced by the engine's emitter and is pinned there by <c>tests/Rendlio.Render.Pdf.Tests</c>;
+    /// this project reads the committed bytes only, so the rule that nothing here references
+    /// <c>src/</c> is unchanged.
+    /// </remarks>
+    /// <param name="fixtureId">The fixture id, <c>&lt;AREA&gt;/&lt;name&gt;</c>.</param>
+    /// <param name="fileName">The file's name.</param>
+    /// <returns>The absolute path.</returns>
+    internal static string SpecFixtureFile(string fixtureId, string fileName) =>
+        Path.Combine(Root, "spec", "fixtures", fixtureId.Replace('/', Path.DirectorySeparatorChar), fileName);
+
     /// <summary>A path as the repo names it: relative to the root, forward-slashed.</summary>
     /// <param name="absolutePath">The absolute path.</param>
     /// <returns>The repo-relative path.</returns>

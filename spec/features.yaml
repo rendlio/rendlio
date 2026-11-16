@@ -203,14 +203,14 @@ features:
   # drop a live registry reference in a change that is not FS-04's. PDF/deterministic-double-run is
   # this feature's own (FS-07 §8.1-§8.3, §8.5-§8.6).
   - { id: F-PDF-deterministic,  area: PDF, title: "deterministic output mode",                            milestone: M1,  fs: FS-07, fixtures: [NUM/cache-determinism, PDF/deterministic-double-run] }
-  - { id: F-PDF-embed-subset,   area: PDF, title: "font embedding with deterministic subsets",            milestone: M1,  fs: FS-07 }
+  - { id: F-PDF-embed-subset,   area: PDF, title: "font embedding with deterministic subsets",            milestone: M1,  fs: FS-07, fixtures: [PDF/min-text] }
   - { id: F-PDF-encryption,     area: PDF, title: "PDF encryption",                                       milestone: OUT, fs: FS-07 }
   - { id: F-PDF-images,         area: PDF, title: "image XObjects (DCT passthrough / Flate)",             milestone: M1S, fs: FS-07 }
   - { id: F-PDF-ir-emit,        area: PDF, title: "canonical IR emission (--emit-ir)",                    milestone: M1,  fs: FS-08, fixtures: [IR/roundtrip-minimal, IR/zorder-standard, PARSE/cli-deterministic] }
   - { id: F-PDF-metadata,       area: PDF, title: "DocInfo + XMP metadata rules",                         milestone: M1,  fs: FS-07 }
   - { id: F-PDF-outputintent,   area: PDF, title: "embedded ICC sRGB OutputIntent",                       milestone: M1,  fs: FS-07, fixtures: [PDF/a2b-verapdf] }
   - { id: F-PDF-size-budget,    area: PDF, title: "50 MB output warning",                                 milestone: M1,  fs: FS-07, fixtures: [PDF/size-budget] }
-  - { id: F-PDF-tounicode,      area: PDF, title: "ToUnicode CMaps for text extraction",                  milestone: M1,  fs: FS-07 }
+  - { id: F-PDF-tounicode,      area: PDF, title: "ToUnicode CMaps for text extraction",                  milestone: M1,  fs: FS-07, fixtures: [PDF/min-text] }
 
   # --- PNG (FS-07, FS-10, FS-14) ---
   - { id: F-PNG-api-render,  area: PNG, title: "RendlioWorkbook.RenderPng page-stream API",        milestone: M4, fs: FS-14 }

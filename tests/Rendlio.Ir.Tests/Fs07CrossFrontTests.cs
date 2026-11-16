@@ -591,7 +591,7 @@ public sealed class Fs07CrossFrontTests
         string declared = Declaration(Fs07, "void EmbedFont(");
 
         Assert.Equal(
-            "void EmbedFont(int fontId, ReadOnlyMemory<byte> subsetBytes, string subsetTag, "
+            "void EmbedFont(IrFont font, ReadOnlyMemory<byte> subsetBytes, string subsetTag, "
             + "IReadOnlyList<ushort> usedGids, IReadOnlyDictionary<ushort, string> gidToUnicode, "
             + "IReadOnlyDictionary<ushort, ushort> gidToAdvance, ushort unitsPerEm)",
             declared);

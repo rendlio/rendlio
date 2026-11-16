@@ -137,7 +137,7 @@ public sealed record PdfDocMeta(
 /// (FS-00 §3 R1), because <c>Rendlio.Ir</c> is a leaf library (FS-00 §4).
 /// </para>
 /// <para>
-/// <b>Where this differs from FS-07 §1's original block</b>, all four recorded in §1 itself:
+/// <b>Where this differs from FS-07 §1's original block</b>, all five recorded in §1 itself:
 /// image ids are <see langword="int"/> rather than <c>string</c> (FS-08 §3 makes them dense 0-based
 /// indices, and §1 already typed the font id that way); <c>RegisterImage</c> takes one
 /// <see cref="IrImage"/> instead of an id plus a payload, because unlike §1's <c>ImagePayload</c>
@@ -149,14 +149,19 @@ public sealed record PdfDocMeta(
 /// row writes the op's own values as its <c>J</c> and <c>j</c> operands and §11's raster paint
 /// takes the matching <c>SKStrokeCap</c>/<c>SKStrokeJoin</c>. Carrying the values here is what
 /// left that answer reachable, and it is what an implementation of this interface needs to write
-/// it.
+/// it. And <c>EmbedFont</c> takes the <see cref="IrFont"/> record rather than its id, for the
+/// reason <c>RegisterImage</c> takes the <see cref="IrImage"/>: the record carries its own id, and
+/// it carries the <c>Family</c> that FS-06 §11.5's <c>TAG+Family</c> name needs beside the tag the
+/// handoff supplies — an emitter handed the id alone would have to be given the font table a
+/// second way to spell <c>/BaseFont</c> (RE-688).
 /// </para>
 /// <para>
-/// <b>Font bytes arrive as parameters, not through a project reference.</b> The seven
-/// <see cref="EmbedFont"/> arguments are <c>Rendlio.Text.FontSubset</c>'s seven members in order
-/// (FS-06 §11.6), but <c>Rendlio.Text</c> references <c>Rendlio.Ooxml</c> and <c>Rendlio.Model</c>,
-/// so an emitter that named the type would reach stages 1 and 2 and break FS-00 §3 R1. The engine
-/// — the one project that references everything — does the mapping.
+/// <b>Font bytes arrive as parameters, not through a project reference.</b> The six
+/// <see cref="EmbedFont"/> arguments after the <see cref="IrFont"/> are
+/// <c>Rendlio.Text.FontSubset</c>'s six payload members in order (FS-06 §11.6), keyed by the
+/// record's <c>Id</c>; but <c>Rendlio.Text</c> references <c>Rendlio.Ooxml</c> and
+/// <c>Rendlio.Model</c>, so an emitter that named the type would reach stages 1 and 2 and break
+/// FS-00 §3 R1. The engine — the one project that references everything — does the mapping.
 /// </para>
 /// <para>
 /// <b>The last two are why the parameter list grew, and they are not derivable here.</b> FS-07 §4's
@@ -187,7 +192,13 @@ public interface IPdfEmitter : IDisposable
     /// Embeds one font. Called once per <c>DocumentIr.Fonts</c> entry, in array order, before any
     /// page (FS-07 §1). The arguments are FS-06 §11.6's per-font handoff, in its order.
     /// </summary>
-    /// <param name="fontId">The <c>IrFont.Id</c> this subset belongs to; <c>IrTextOp.FontId</c> resolves to it.</param>
+    /// <param name="font">
+    /// The <c>DocumentIr.Fonts</c> entry this subset belongs to. <c>IrTextOp.FontId</c> resolves to
+    /// its <c>Id</c>; its <c>Family</c> is the second half of the <c>TAG+Family</c> name FS-06 §11.5
+    /// gives the embedded font, composed by the emitter in exactly one place from this record and
+    /// <paramref name="subsetTag"/>; its <c>Italic</c> is what the font descriptor's <c>Flags</c>
+    /// reads (FS-07 §4).
+    /// </param>
     /// <param name="subsetBytes">The subset font file (FS-06 §11.2–§11.4).</param>
     /// <param name="subsetTag">The six-letter subset tag, used as <c>TAG+Family</c> (FS-06 §11.5).</param>
     /// <param name="usedGids">The retained gids, ascending; feeds the PDF/A-2b <c>CIDSet</c>.</param>
@@ -202,7 +213,7 @@ public interface IPdfEmitter : IDisposable
     /// The face's <c>head.unitsPerEm</c>: the em <paramref name="gidToAdvance"/> is measured in, so
     /// a <c>/W</c> entry is <c>advance × 1000 / unitsPerEm</c> (FS-07 §4). Never zero.
     /// </param>
-    public void EmbedFont(int fontId, ReadOnlyMemory<byte> subsetBytes, string subsetTag,
+    public void EmbedFont(IrFont font, ReadOnlyMemory<byte> subsetBytes, string subsetTag,
                    IReadOnlyList<ushort> usedGids, IReadOnlyDictionary<ushort, string> gidToUnicode,
                    IReadOnlyDictionary<ushort, ushort> gidToAdvance, ushort unitsPerEm);
 

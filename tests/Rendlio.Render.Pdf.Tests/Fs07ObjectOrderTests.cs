@@ -132,8 +132,9 @@ public class Fs07ObjectOrderTests
     public void The_catalog_precedes_every_page_and_every_content_stream(string fixtureId)
     {
         // §8.3's first listed kind against its last, over both fixtures: the slot between them that
-        // is populated in the alpha one has its own rows below, and the three that are not are
-        // asserted absent, so this is the whole of the clause that the tree can currently reach.
+        // is populated in the alpha one has its own rows below, and the three neither fixture fills
+        // are asserted absent. Neither of these two documents names a font, so the fourth landed
+        // slot is read in PdfSharpEmitterFontTests rather than here.
         var file = new PdfFile(PdfEmission.Emit(fixtureId));
 
         IReadOnlyList<PdfObject> pages = Kind(file, "Page");
@@ -247,16 +248,19 @@ public class Fs07ObjectOrderTests
     }
 
     [Fact]
-    public void The_three_unlanded_slots_are_absent_rather_than_placeheld_and_an_opaque_document_holds_no_ExtGState()
+    public void The_two_unlanded_slots_are_absent_rather_than_placeheld_and_an_opaque_fontless_document_holds_no_ExtGState_and_no_font()
     {
         // What keeps §8.3's middle available. An emitter that created a placeholder for OutputIntent
-        // or a font would put an object between the catalog and the first page that no clause asks
+        // or an image would put an object between the catalog and the first page that no clause asks
         // for, and the sibling that fills the slot would then have two things to reconcile. Nothing
         // is created for them, so the positions are free.
         //
-        // THREE slots, FOUR object kinds, and the mismatch is not a slip: the Fonts slot is two kinds
-        // (Font and FontDescriptor) because §8.3 puts a font's descriptor adjacent to it, and the
-        // Images slot is XObject. The fourth empty slot, XmpMetadata, is NOT here — PdfSharp fills it
+        // TWO unlanded slots — OutputIntent, and Images as XObject — and below them two LANDED ones
+        // this document simply does not populate, which is the stronger property: emptiness by
+        // construction rather than by absence of code. Fonts is two object kinds (Font and
+        // FontDescriptor) because §8.3 puts a font's descriptor adjacent to it, and this fixture has
+        // no fonts[] entry, so neither kind appears; PdfSharpEmitterFontTests is where a document
+        // WITH a font is read for that slot's position. XmpMetadata is NOT here — PdfSharp fills it
         // at save time and The_XMP_slot_is_the_one_PdfSharp_places_and_this_is_where_it_lands is
         // where that one is measured.
         var file = new PdfFile(PdfEmission.Emit(Fixture));

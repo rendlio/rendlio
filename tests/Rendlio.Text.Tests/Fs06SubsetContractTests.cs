@@ -44,8 +44,8 @@ public sealed class Fs06SubsetContractTests
 
     /// <summary>
     /// The payload members of <c>EmbedFont</c>, each mapped to the words §11.6's handoff
-    /// enumeration has to spell for it. <c>fontId</c> is deliberately absent: §11.6 is keyed
-    /// "per font", which is that parameter.
+    /// enumeration has to spell for it. <c>font</c> — the <c>IrFont</c> record — is deliberately
+    /// absent: §11.6 is keyed "per font", which is that parameter.
     /// <para>
     /// The map is the one piece of translation these tests author, because one side is a C#
     /// signature and the other is a sentence. It is written out rather than inferred so that a

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using PdfSharp.Drawing;
 using PdfSharp.Pdf;
@@ -94,24 +95,51 @@ namespace Rendlio.Render.Pdf;
 /// rather than leaving a green row that looks like coverage.
 /// </para>
 /// <para>
-/// <b>Every paint row is <see cref="PdfContentWriter"/>'s, and two of FS-07 §4's nine rows
-/// throw.</b> §4 is one table, and an operator sequence assembled in two places is two spellings of
+/// <b>Every paint row is <see cref="PdfContentWriter"/>'s, and one of FS-07 §4's nine rows
+/// throws.</b> §4 is one table, and an operator sequence assembled in two places is two spellings of
 /// one row, so this type writes no operator text of its own: <c>Save</c>, <c>Restore</c>,
-/// <c>ClipRect</c> and <c>FillRect</c> route to the writer's first four rows, and <c>FillPath</c>,
+/// <c>ClipRect</c> and <c>FillRect</c> route to the writer's first four rows, <c>FillPath</c>,
 /// <c>StrokePath</c> and <c>Line</c> route to the three the FS-07 §4 paths-and-strokes child
 /// (RE-683) landed beside them — <c>spec/fixtures/PDF/dash-strokes</c> is that child's fixture, and
-/// the double-run gate carries it into a whole document from the moment the route exists. The
-/// <c>[gs]</c> bracket on those rows is the writer's too, from the table this emitter was
-/// constructed with — <c>spec/fixtures/PDF/alpha-extgstate</c> is the fixture that reaches it, and
-/// the two refusals the writer keeps are FS-07 OPEN-13's (an opaque op under an established
-/// translucent alpha) and <c>PdfExtGStateTable.NameFor</c>'s (an alpha the constructed document
-/// never painted, which means the document being played is not the one this emitter was built
-/// over).
-/// <c>TextRun</c> and <c>Image</c> are still named siblings and throw, naming their owner, rather
-/// than no-opping: a silent skip would let a later fixture pass because nothing was drawn, which is
-/// the failure mode FS-00 §10 exists to prevent. <c>image</c> additionally owes a
-/// <c>ReportBuilder</c> entry under FS-07 §6 and OPEN-7, and OPEN-7 records why it cannot be raised
-/// yet — the <c>ReportLocation</c> it needs is not on the IR (FS-08 §2 rule 1).
+/// the double-run gate carries it into a whole document from the moment the route exists — and
+/// <c>TextRun</c> routes to the writer's text row with the <see cref="PdfEmbeddedFont"/> the run's
+/// <c>fontId</c> resolves to, which the font child (RE-688) landed together with
+/// <see cref="EmbedFont"/>; <c>spec/fixtures/PDF/min-text</c> is that child's fixture. The
+/// <c>[gs]</c> bracket on all four of §4's paint rows — the text row included — is the writer's too,
+/// from the table this emitter was constructed with; <c>spec/fixtures/PDF/alpha-extgstate</c> is the
+/// fixture that reaches it, and the two refusals the writer keeps are FS-07 OPEN-13's (an opaque op
+/// under an established translucent alpha) and <c>PdfExtGStateTable.NameFor</c>'s (an alpha the
+/// constructed document never painted, which means the document being played is not the one this
+/// emitter was built over).
+/// <c>Image</c> is still a named sibling and throws, naming its owner, rather than no-opping: a
+/// silent skip would let a later fixture pass because nothing was drawn, which is the failure mode
+/// FS-00 §10 exists to prevent. <c>image</c> additionally owes a <c>ReportBuilder</c> entry under
+/// FS-07 §6 and OPEN-7, and OPEN-7 records why it cannot be raised yet — the <c>ReportLocation</c>
+/// it needs is not on the IR (FS-08 §2 rule 1).
+/// </para>
+/// <para>
+/// <b>A font is six objects this type assembles by hand, and PdfSharp never parses it.</b> ADR-001
+/// Addendum A §A.6 instruction 1 is the single condition swap criterion 3's pass depends on — no
+/// <c>XFont</c>, no <c>XGraphics</c>, no <c>AddCharacters</c> — so <see cref="EmbedFont"/> builds
+/// FS-07 §4's Type0 dictionary, its CIDFontType2 descendant, the font descriptor, the
+/// <c>FontFile2</c> stream, the <c>CIDSet</c> stream and the <c>ToUnicode</c> stream as plain
+/// dictionaries and streams, adds them through <c>Internals.AddObject</c> in that order — FS-07
+/// §8.3's "font descriptor, font file, CIDSet, ToUnicode adjacent", six consecutive numbers per
+/// font, in <c>fonts[]</c> order, inside the <see cref="Fs07ObjectSlot.Fonts"/> slot — and copies
+/// the subset bytes in verbatim at their own <c>/Length1</c> (instruction 2). Every value that is
+/// <em>derived</em> from the handoff — the <c>TAG+Family</c> name composed once (instruction 3),
+/// the <c>/W</c> array, the <c>CIDSet</c> bits, the CMap program — is <see cref="PdfEmbeddedFont"/>'s,
+/// a type that names no PdfSharp type, so the whole of what §4 makes ours is pinned without the
+/// library; this method only puts it into objects. The <c>/W</c> array is written as a literal so
+/// the number a viewer reads is the number <see cref="PdfEmbeddedFont.NominalAdvancePt"/> read
+/// when the <c>TJ</c> adjustments were computed (§4 item 2), rather than PdfSharp's own real
+/// formatting of the same quotient; the three <c>TAG+Family</c> names are literals for the same
+/// reason, because their <c>#xx</c> escapes are <see cref="PdfEmbeddedFont.BaseFontName"/>'s and
+/// PdfSharp's name writer would escape them a second time. A page's <c>/Font</c> resource
+/// dictionary names each font it drew with as §4's <c>/F&lt;id&gt;</c>, in first-use order, and a
+/// page that drew no text gets no
+/// <c>/Font</c> entry at all — which is what keeps every no-text fixture's committed digest where
+/// the document layer left it.
 /// </para>
 /// </remarks>
 public sealed class PdfSharpEmitter : IPdfEmitter
@@ -127,6 +155,12 @@ public sealed class PdfSharpEmitter : IPdfEmitter
     /// </summary>
     private readonly List<PdfDictionary> _extGStateObjects = [];
 
+    /// <summary>Every font <see cref="EmbedFont"/> has embedded, by <c>IrFont.Id</c>.</summary>
+    private readonly Dictionary<int, EmbeddedFont> _fonts = [];
+
+    /// <summary>The fonts the open page has drawn with, in first-use order — what its <c>/Font</c> resources name.</summary>
+    private readonly List<PdfEmbeddedFont> _pageFonts = [];
+
     private PdfDocument? _document;
 
     private PdfDocMeta? _meta;
@@ -138,6 +172,9 @@ public sealed class PdfSharpEmitter : IPdfEmitter
     private byte[]? _finished;
 
     private bool _disposed;
+
+    /// <summary>How many pages <see cref="BeginPage"/> has opened — FS-07 §1 embeds every font before the first.</summary>
+    private int _pagesBegun;
 
     /// <summary>
     /// Creates an emitter for one document, compressing through FS-07 §8.4's in-tree Flate.
@@ -254,20 +291,25 @@ public sealed class PdfSharpEmitter : IPdfEmitter
                     + "onto the two declared values.");
         }
 
-        // PdfSharp's constructor creates the DocInfo dictionary (object 1, a kind §8.3 does not
-        // list) and nothing else that takes a number. Fs07TraversalOrder's remarks carry what that
-        // means for a reader of §8.3.
-        var document = new PdfDocument();
-
-        // Fs07ObjectSlot.Catalog, and this line IS the ordering. PdfSharp creates the catalog on
-        // its first access, not in its constructor — measured on the saved bytes, 2026-11-12: with
-        // nothing touching it, the catalog was created inside the first AddPage and came out
-        // numbered AFTER every object added before that call. While this emitter added no object of
-        // its own before the first page, the first access happened to be AddPage's and the catalog
-        // happened to be object 2 — the earlier remark here that "both objects already exist" read
-        // that accident as a constructor guarantee. The slots below add objects before any page, so
-        // the catalog is created here, first, on purpose, and §8.3's "catalog first" holds because
+        // Fs07ObjectSlot.Catalog is driven here, by one read, and that read IS the ordering.
+        // PdfSharp's constructor creates the DocInfo dictionary — object 1, a kind §8.3 does not
+        // list — and nothing else that takes a number: the catalog is created, and numbered, the
+        // first time Internals.Catalog is read, which without the line below would be the first
+        // BeginPage, after every object this method and EmbedFont had added. Measured on the saved
+        // bytes rather than assumed (2026-11-12): with nothing touching it the catalog was created
+        // inside the first AddPage and came out numbered AFTER every object added before that call
+        // — three ExtGState dictionaries at 2, 3, 4 with the catalog at 5, and a document whose
+        // font was embedded first with the six font objects at 2–7 and the catalog at 8 (RE-688),
+        // which is §8.3's order inverted. While this emitter added no object of its own before the
+        // first page, the first access happened to be AddPage's and the catalog happened to be
+        // object 2 — the earlier remark here that "both objects already exist" read that accident
+        // as a constructor guarantee. The slots below, and EmbedFont's, add objects before any
+        // page, so the catalog is read here, first, on purpose: it comes out object 2 in every
+        // document, with states or fonts or without, the fixtures that carry neither keep their
+        // committed digests because nothing else moves, and §8.3's "catalog first" holds because
         // this method says so rather than because of what PdfSharp did last time.
+        // Fs07TraversalOrder's remarks carry what that means for a reader of §8.3.
+        var document = new PdfDocument();
         _ = document.Internals.Catalog;
 
         // FS-07 §8.4 and §A.6 instruction 7: PdfSharp compresses nothing on our behalf. Both
@@ -305,13 +347,15 @@ public sealed class PdfSharpEmitter : IPdfEmitter
         _meta = meta;
 
         // Fs07ObjectSlot.XmpMetadata, OutputIntent, ExtGStates, Fonts and Images are the slots
-        // between the catalog and the pages. Three of the five belong to siblings and are empty
-        // here (OutputIntent, Fonts, Images); XmpMetadata is a slot whose ordinal PdfSharp's
-        // save-time packet takes, recorded on Fs07TraversalOrder; and ExtGStates is filled below,
+        // between the catalog and the pages. Two of the five belong to siblings and are empty
+        // here (OutputIntent, Images); Fonts is EmbedFont's, filled between this method and the
+        // first BeginPage, which is what the catalog read above makes the right position;
+        // XmpMetadata is a slot whose ordinal PdfSharp's save-time packet takes, recorded on
+        // Fs07TraversalOrder; and ExtGStates is filled below,
         // in its position, by exactly as many objects as the document's table holds — none for an
-        // opaque document. Nothing is created for an empty slot, which is what leaves the positions
-        // available: an emitter that created a placeholder would put an object between the catalog
-        // and the first page that no clause asks for.
+        // opaque document. Nothing is created for a slot this method does not fill, which is what
+        // leaves the positions available: an emitter that created a placeholder would put an object
+        // between the catalog and the first page that no clause asks for.
         //
         // Fs07ObjectSlot.ExtGStates: one indirect dictionary per state, in the table's order, which
         // is FS-07 §5's ascending-alpha order — so the object numbers ascend with the names, by
@@ -339,16 +383,123 @@ public sealed class PdfSharpEmitter : IPdfEmitter
     }
 
     /// <inheritdoc/>
-    /// <exception cref="NotSupportedException">Always, naming the owner: the row lands with <c>F-PDF-embed-subset</c> (FS-07 §4 TextRun, §7 rows 4 and 6).</exception>
+    /// <exception cref="ArgumentNullException">A reference argument is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">The handoff is malformed — see <see cref="PdfEmbeddedFont"/>'s constructor.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="unitsPerEm"/> is zero.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// No document is open, a page has already been opened, or a font with this <c>Id</c> was
+    /// already embedded.
+    /// </exception>
     public void EmbedFont(
-        int fontId,
+        IrFont font,
         ReadOnlyMemory<byte> subsetBytes,
         string subsetTag,
         IReadOnlyList<ushort> usedGids,
         IReadOnlyDictionary<ushort, string> gidToUnicode,
         IReadOnlyDictionary<ushort, ushort> gidToAdvance,
-        ushort unitsPerEm) =>
-        throw Unimplemented("EmbedFont", "F-PDF-embed-subset (FS-07 §4 TextRun, §7 rows 4 and 6)");
+        ushort unitsPerEm)
+    {
+        PdfDocument document = Document;
+        ArgumentNullException.ThrowIfNull(font);
+
+        if (_pagesBegun > 0)
+        {
+            throw new InvalidOperationException(
+                "EmbedFont was called after BeginPage. FS-07 §1 embeds every fonts[] entry before any "
+                + "page is opened — that is what puts the six font objects in §8.3's Fonts slot, ahead "
+                + "of every page object — and IrPlayback.Play never calls it later.");
+        }
+
+        if (_fonts.ContainsKey(font.Id))
+        {
+            throw new InvalidOperationException(
+                $"Font {font.Id.ToString(CultureInfo.InvariantCulture)} was already embedded. FS-07 §1 "
+                + "calls EmbedFont once per fonts[] entry, and FS-08 §3 makes the ids dense and unique.");
+        }
+
+        // Everything derived from the handoff is derived here, once, with no PdfSharp type in sight;
+        // a malformed handoff is refused before any object exists.
+        var embedded = new PdfEmbeddedFont(font, subsetBytes, subsetTag, usedGids, gidToUnicode, gidToAdvance, unitsPerEm);
+
+        // Fs07ObjectSlot.Fonts: six objects, created before any is filled so their numbers are
+        // consecutive, in §8.3's order — the Type0 font, its CIDFont, then "font descriptor, font
+        // file, CIDSet, ToUnicode adjacent".
+        var type0 = new PdfDictionary(document);
+        var cidFont = new PdfDictionary(document);
+        var descriptor = new PdfDictionary(document);
+        var fontProgram = new PdfDictionary(document);
+        var cidSet = new PdfDictionary(document);
+        var toUnicode = new PdfDictionary(document);
+        document.Internals.AddObject(type0);
+        document.Internals.AddObject(cidFont);
+        document.Internals.AddObject(descriptor);
+        document.Internals.AddObject(fontProgram);
+        document.Internals.AddObject(cidSet);
+        document.Internals.AddObject(toUnicode);
+
+        // ADR-001 Addendum A §A.6 instruction 3: TAG+Family, composed in exactly one place —
+        // PdfEmbeddedFont.BaseFont — and read three times. Written as a literal and not as a
+        // PdfName: PdfEmbeddedFont.BaseFontName already carries ISO 32000-1 §7.3.5's #xx escapes,
+        // and PdfSharp's own name writer escapes the '#' a second time — measured, "Other#20Face"
+        // came out as "Other#2320Face" — and spells a character above U+007E as one Latin-1 byte
+        // rather than as its UTF-8 bytes, so a PdfName would put a different token in the file
+        // from the one this front derived and pinned.
+        string baseFont = "/" + embedded.BaseFontName;
+
+        type0.Elements.SetName("/Type", "/Font");
+        type0.Elements.SetName("/Subtype", "/Type0");
+        type0.Elements["/BaseFont"] = new PdfLiteral(baseFont);
+        type0.Elements.SetName("/Encoding", "/Identity-H");
+        var descendants = new PdfArray(document);
+        descendants.Elements.Add(cidFont.ReferenceNotNull);
+        type0.Elements["/DescendantFonts"] = descendants;
+        type0.Elements.SetReference("/ToUnicode", toUnicode);
+
+        cidFont.Elements.SetName("/Type", "/Font");
+        cidFont.Elements.SetName("/Subtype", "/CIDFontType2");
+        cidFont.Elements["/BaseFont"] = new PdfLiteral(baseFont);
+        var systemInfo = new PdfDictionary(document);
+        systemInfo.Elements.SetString("/Registry", "Adobe");
+        systemInfo.Elements.SetString("/Ordering", "Identity");
+        systemInfo.Elements.SetInteger("/Supplement", 0);
+        cidFont.Elements["/CIDSystemInfo"] = systemInfo;
+        cidFont.Elements.SetReference("/FontDescriptor", descriptor);
+
+        // Written as a literal so its spelling is PdfEmbeddedFont's: FS-07 §4 item 2 requires the
+        // nominal advance to read the number actually written, and PdfSharp's own real formatting
+        // would round the quotient a second way.
+        cidFont.Elements["/W"] = new PdfLiteral(embedded.WidthsArray());
+
+        // The default value, stated: with Identity-H over FS-06 §11.3's unrenumbered glyphs, a CID
+        // is a GID. ISO 19005-2 §6.2.11.3.3 requires the entry on a Type 2 CIDFont.
+        cidFont.Elements.SetName("/CIDToGIDMap", "/Identity");
+
+        descriptor.Elements.SetName("/Type", "/FontDescriptor");
+        descriptor.Elements["/FontName"] = new PdfLiteral(baseFont);
+        descriptor.Elements.SetInteger("/Flags", embedded.Flags);
+        descriptor.Elements["/FontBBox"] = new PdfLiteral(FallbackFontBBox());
+        descriptor.Elements.SetInteger("/ItalicAngle", PdfEmbeddedFont.FallbackMetric);
+        descriptor.Elements.SetInteger("/Ascent", PdfEmbeddedFont.FallbackMetric);
+        descriptor.Elements.SetInteger("/Descent", PdfEmbeddedFont.FallbackMetric);
+        descriptor.Elements.SetInteger("/CapHeight", PdfEmbeddedFont.FallbackMetric);
+        descriptor.Elements.SetInteger("/StemV", PdfEmbeddedFont.FallbackMetric);
+        descriptor.Elements.SetReference("/FontFile2", fontProgram);
+        descriptor.Elements.SetReference("/CIDSet", cidSet);
+
+        // §A.6 instruction 2: the bytes verbatim, deflated by FS-07 §8.4's compressor and by nothing
+        // else, and /Length1 is the length of the uncompressed font program.
+        fontProgram.CreateStream(_flate.Compress(embedded.SubsetBytes.Span));
+        fontProgram.Elements["/Filter"] = new PdfName("/FlateDecode");
+        fontProgram.Elements.SetInteger("/Length1", embedded.SubsetBytes.Length);
+
+        cidSet.CreateStream(_flate.Compress(embedded.CidSet()));
+        cidSet.Elements["/Filter"] = new PdfName("/FlateDecode");
+
+        toUnicode.CreateStream(_flate.Compress(Encoding.ASCII.GetBytes(embedded.ToUnicodeCMap())));
+        toUnicode.Elements["/Filter"] = new PdfName("/FlateDecode");
+
+        _fonts[font.Id] = new EmbeddedFont(embedded, type0);
+    }
 
     /// <inheritdoc/>
     /// <exception cref="NotSupportedException">Always, naming the owner: the row lands with <c>F-PDF-images</c> (FS-07 §6, OPEN-7).</exception>
@@ -406,6 +557,8 @@ public sealed class PdfSharpEmitter : IPdfEmitter
         // The same table the objects above were written from, so a `gs` operand in the stream and
         // a key in the page's resources cannot spell one alpha two ways.
         _openContent = new PdfContentWriter(heightPt, _extGStates);
+        _pageFonts.Clear();
+        _pagesBegun++;
     }
 
     /// <inheritdoc/>
@@ -468,8 +621,32 @@ public sealed class PdfSharpEmitter : IPdfEmitter
         Content.Line(x1, y1, x2, y2, rgba, widthPt, dash);
 
     /// <inheritdoc/>
-    /// <exception cref="NotSupportedException">Always, naming the owner: the row lands with <c>F-PDF-tounicode</c> (FS-07 §4).</exception>
-    public void TextRun(IrTextOp run) => throw Unimplemented("TextRun", "F-PDF-tounicode (FS-07 §4)");
+    /// <exception cref="ArgumentNullException"><paramref name="run"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// No page is open, the run names a font no <see cref="EmbedFont"/> call embedded, or a glyph
+    /// of the run is outside that font's retained set (<see cref="PdfEmbeddedFont.Width"/>).
+    /// </exception>
+    /// <exception cref="NotSupportedException"><paramref name="run"/>'s colour is not opaque — see <see cref="FillRect"/>.</exception>
+    public void TextRun(IrTextOp run)
+    {
+        PdfContentWriter content = Content;
+        ArgumentNullException.ThrowIfNull(run);
+
+        if (!_fonts.TryGetValue(run.FontId, out EmbeddedFont font))
+        {
+            throw new InvalidOperationException(
+                $"The text op names font {run.FontId.ToString(CultureInfo.InvariantCulture)}, which no "
+                + "EmbedFont call embedded. FS-07 §1 embeds every fonts[] entry before any page and §7 "
+                + "row 4 embeds every font a run draws with, so a run reaching here was validated "
+                + "against a different fonts[] table than the one that was played.");
+        }
+
+        content.TextRun(run, font.Font);
+        if (!_pageFonts.Contains(font.Font))
+        {
+            _pageFonts.Add(font.Font);
+        }
+    }
 
     /// <inheritdoc/>
     /// <exception cref="NotSupportedException">Always, naming the owner: the row lands with <c>F-PDF-images</c> (FS-07 §6, OPEN-7).</exception>
@@ -494,8 +671,24 @@ public sealed class PdfSharpEmitter : IPdfEmitter
         stream.CreateStream(_flate.Compress(content.ToUtf8Bytes()));
         stream.Elements["/Filter"] = new PdfName("/FlateDecode");
 
+        // FS-07 §4's /F<id>: the fonts this page drew with, in first-use order, and nothing when it
+        // drew with none — a page that carries no text keeps the resources PdfSharp gives it, so the
+        // no-text fixtures' committed digests do not move. The dictionary is a direct object of the
+        // page, so it takes no object number of its own.
+        if (_pageFonts.Count > 0)
+        {
+            var fonts = new PdfDictionary(Document);
+            foreach (PdfEmbeddedFont font in _pageFonts)
+            {
+                fonts.Elements.SetReference("/" + font.ResourceName, _fonts[font.Font.Id].Type0);
+            }
+
+            page.Resources.Elements["/Font"] = fonts;
+        }
+
         _openPage = null;
         _openContent = null;
+        _pageFonts.Clear();
     }
 
     /// <inheritdoc/>
@@ -674,6 +867,17 @@ public sealed class PdfSharpEmitter : IPdfEmitter
         return XUnit.FromPoint(valuePt);
     }
 
+    /// <summary>
+    /// The descriptor's <c>/FontBBox</c> under FS-07 OPEN-16's fallback — four copies of
+    /// <see cref="PdfEmbeddedFont.FallbackMetric"/>, as one literal.
+    /// </summary>
+    /// <returns>The array, brackets included.</returns>
+    private static string FallbackFontBBox()
+    {
+        string metric = PdfEmbeddedFont.FallbackMetric.ToString(CultureInfo.InvariantCulture);
+        return "[" + metric + " " + metric + " " + metric + " " + metric + "]";
+    }
+
     /// <summary>The exception an unimplemented FS-07 §4 row throws, naming the sibling that lands it.</summary>
     /// <param name="member">The interface member.</param>
     /// <param name="owner">The feature or child that owns the row.</param>
@@ -711,4 +915,9 @@ public sealed class PdfSharpEmitter : IPdfEmitter
     private PdfContentWriter Content =>
         _openContent ?? throw new InvalidOperationException(
             "no page is open: FS-07 §1 puts every op between a BeginPage and its EndPage.");
+
+    /// <summary>One embedded font: what FS-07 §4 derived from its handoff, and the Type0 object a page's resources reference.</summary>
+    /// <param name="Font">The derived values.</param>
+    /// <param name="Type0">The indirect Type0 font dictionary.</param>
+    private readonly record struct EmbeddedFont(PdfEmbeddedFont Font, PdfDictionary Type0);
 }

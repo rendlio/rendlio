@@ -122,7 +122,32 @@ internal static class PdfEmission
     /// <summary>Plays one fixture into a fresh emitter and returns the file it produced.</summary>
     /// <param name="fixtureId">The fixture id.</param>
     /// <returns>The PDF bytes.</returns>
-    internal static byte[] Emit(string fixtureId) => Emit(Input(fixtureId));
+    /// <remarks>
+    /// Played with <see cref="PayloadsFor(string, DocumentIr)"/>'s handoff: the one fixture whose
+    /// runs are shaped glyphs of a real face is played with that face's real FS-06 §11.6 subset,
+    /// every other fixture with the stand-ins.
+    /// </remarks>
+    internal static byte[] Emit(string fixtureId)
+    {
+        DocumentIr document = Input(fixtureId);
+        return Emit(document, DeterministicMeta(document), deterministic: true, PayloadsFor(fixtureId, document));
+    }
+
+    /// <summary>
+    /// The FS-06 §11.6 handoff one fixture is played with. <c>PDF/min-text</c>'s runs are the
+    /// bundled Carlito's shaped glyphs, so it is played with the real FS-06 §11.6 handoff committed
+    /// beside it, read back by <see cref="MinTextFixture"/> — the stand-ins retain gid 1 alone and the emitter
+    /// refuses a glyph outside the retained set rather than drawing it. Every other fixture draws
+    /// no text and takes <see cref="SpecFixtures.PayloadsFor(DocumentIr)"/>'s stand-ins, whose
+    /// members spell the font id so a driver mixing two fonts up is visible.
+    /// </summary>
+    /// <param name="fixtureId">The fixture id.</param>
+    /// <param name="document">Its display list.</param>
+    /// <returns>The payload lookup <see cref="IrPlayback.Play"/> takes.</returns>
+    internal static IReadOnlyDictionary<int, PdfFontPayload> PayloadsFor(string fixtureId, DocumentIr document) =>
+        string.Equals(fixtureId, SpecFixtures.MinText, StringComparison.Ordinal)
+            ? MinTextFixture.Shared.Payloads
+            : SpecFixtures.PayloadsFor(document);
 
     /// <summary>Plays one document into a fresh emitter with this type's deterministic metadata.</summary>
     /// <param name="document">The display list.</param>
@@ -130,7 +155,7 @@ internal static class PdfEmission
     internal static byte[] Emit(DocumentIr document) =>
         Emit(document, DeterministicMeta(document), deterministic: true);
 
-    /// <summary>Plays one document into a fresh emitter with metadata the caller chose.</summary>
+    /// <summary>Plays one document into a fresh emitter with metadata the caller chose, over the stand-in payloads.</summary>
     /// <param name="document">The display list.</param>
     /// <param name="meta">The metadata.</param>
     /// <param name="deterministic">FS-07 §8's mode bit, as <c>IrPlayback.Play</c> would pass it.</param>
@@ -143,26 +168,54 @@ internal static class PdfEmission
     /// document it is then played, which is FS-07 §5's two-pass shape — the table is collected
     /// before the first stream is written — and the only shape <see cref="PdfSharpEmitter"/> offers.
     /// </remarks>
-    internal static byte[] Emit(DocumentIr document, PdfDocMeta meta, bool deterministic)
+    internal static byte[] Emit(DocumentIr document, PdfDocMeta meta, bool deterministic) =>
+        Emit(document, meta, deterministic, SpecFixtures.PayloadsFor(document));
+
+    /// <summary>Plays one document into a fresh emitter with metadata and font payloads the caller chose.</summary>
+    /// <param name="document">The display list.</param>
+    /// <param name="meta">The metadata.</param>
+    /// <param name="deterministic">FS-07 §8's mode bit.</param>
+    /// <param name="payloads">FS-06 §11.6's handoff per font, keyed by <c>IrFont.Id</c>.</param>
+    /// <returns>The PDF bytes.</returns>
+    internal static byte[] Emit(
+        DocumentIr document,
+        PdfDocMeta meta,
+        bool deterministic,
+        IReadOnlyDictionary<int, PdfFontPayload> payloads)
     {
         using var emitter = new PdfSharpEmitter(document);
-        return Play(document, meta, deterministic, emitter);
+        return Play(document, meta, deterministic, emitter, payloads);
     }
 
-    /// <summary>Plays one document into an emitter the caller owns, so it can be read afterwards.</summary>
+    /// <summary>Plays one document into an emitter the caller owns, so it can be read afterwards, over the stand-in payloads.</summary>
     /// <param name="document">The display list.</param>
     /// <param name="meta">The metadata.</param>
     /// <param name="deterministic">FS-07 §8's mode bit.</param>
     /// <param name="emitter">The emitter.</param>
     /// <returns>The PDF bytes.</returns>
-    internal static byte[] Play(DocumentIr document, PdfDocMeta meta, bool deterministic, PdfSharpEmitter emitter)
+    internal static byte[] Play(DocumentIr document, PdfDocMeta meta, bool deterministic, PdfSharpEmitter emitter) =>
+        Play(document, meta, deterministic, emitter, SpecFixtures.PayloadsFor(document));
+
+    /// <summary>Plays one document into an emitter the caller owns, with the font payloads the caller chose.</summary>
+    /// <param name="document">The display list.</param>
+    /// <param name="meta">The metadata.</param>
+    /// <param name="deterministic">FS-07 §8's mode bit.</param>
+    /// <param name="emitter">The emitter.</param>
+    /// <param name="payloads">FS-06 §11.6's handoff per font, keyed by <c>IrFont.Id</c>.</param>
+    /// <returns>The PDF bytes.</returns>
+    internal static byte[] Play(
+        DocumentIr document,
+        PdfDocMeta meta,
+        bool deterministic,
+        PdfSharpEmitter emitter,
+        IReadOnlyDictionary<int, PdfFontPayload> payloads)
     {
         // Deterministic mode is a property of the document in FS-08 §3 and IrPlayback reads it from
         // there, so a test that wants the other mode says so through the IR — which is also the
         // only way the engine can say it.
         DocumentIr played = document with { Meta = document.Meta with { Deterministic = deterministic } };
 
-        return IrPlayback.Play(played, emitter, meta, PdfProfile.Pdf17, SpecFixtures.PayloadsFor(played));
+        return IrPlayback.Play(played, emitter, meta, PdfProfile.Pdf17, payloads);
     }
 
     /// <summary>The lower-case SHA-256 of a buffer, the spelling every pin in this assembly uses.</summary>
