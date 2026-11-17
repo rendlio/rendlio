@@ -217,7 +217,9 @@ public sealed class GridlinesPrintFixtureTests
             ReportLocation.ForSheet(GridlineFixtures.Plain),
         ]);
 
-        Run.Warnings.Select(static warning => warning.Code)
+        // Less FS-06 §3's metric substitution, which every LAY fixture's Calibri raises once now
+        // that §8's cell pass resolves fonts: this sheet set owes W3007 and nothing else of its own.
+        Run.WarningsBeyondMetricSubstitution.Select(static warning => warning.Code)
             .ShouldBe([LayoutWarnings.HeadingsNotSupported]);
         Run.Result.PageMaps.Select(static map => map.PageCount).ShouldBe([1, 1, 1, 1, 1, 1]);
     }

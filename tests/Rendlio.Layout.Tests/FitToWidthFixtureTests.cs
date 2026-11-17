@@ -147,8 +147,9 @@ public sealed class FitToWidthFixtureTests
         run.Parse.ParseReport.Warnings.ShouldBeEmpty();
 
         // Severity-descending, which is ReportBuilder's order and not the order §5.3 raised them in:
-        // the warn from sheet 2 sorts above the info from sheet 1.
-        run.Warnings.Select(static warning => warning.Code)
+        // the warn from sheet 2 sorts above the info from sheet 1. Less FS-06 §3's metric
+        // substitution, which every LAY fixture's Calibri raises once now that §8 resolves fonts.
+        run.WarningsBeyondMetricSubstitution.Select(static warning => warning.Code)
             .ShouldBe([LayoutWarnings.FitTargetUnreachable, LayoutWarnings.ManualBreaksIgnoredInFitMode]);
         run.Result.Ir.Pages.Count.ShouldBe(6);
     }
