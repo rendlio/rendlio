@@ -134,10 +134,11 @@ everything else is synthetic and chosen for the arithmetic above.
 - `dx`, `dy`, the origins, the page size, the colours, the paths and the two clips are synthetic.
   Nothing here is a claim about what a shaper would produce — only about what two back-ends must do
   with what they are given.
-- The pentagram's vertices are `centre + 46 × (sin, −cos)(−90° + 72°i)` in the star order
-  `v0 v2 v4 v1 v3`, each coordinate in FS-08 §6.1 rule 6's canonical 1e-4 form. Its core has winding
-  number 2 and crossing count 4, which is what makes `nonzero` and `evenodd` different pixels rather
-  than two spellings of one picture.
+- The pentagram's vertices are `centre + 46 × (cos, sin)(−90° + 72°i)` — so `v0` is straight up at
+  `(222, 6)` and the rest follow clockwise — drawn in the star order `v0 v2 v4 v1 v3`, each
+  coordinate in FS-08 §6.1 rule 6's canonical 1e-4 form. Its core has winding number 2 and crossing
+  count 4, which is what makes `nonzero` and `evenodd` different pixels rather than two spellings of
+  one picture.
 - `meta.sourceSha256` is the SHA-256 of the **empty** byte string (`e3b0c442…b855`) because this
   fixture has no workbook. Reproduce with `printf '' | sha256sum`.
 - `engineVersion` is pinned to `0.0.0` so the input does not churn on every release (FS-08 OPEN-4).
@@ -173,12 +174,24 @@ pins the renderer — pdfium through the `PDFtoImage` package, at 5.1.1, with it
 `docs/adr/012-pdfium-rasteriser-licence-chain.md` — and the package is pinned in
 `Directory.Packages.props` and attested in `spec/dependency-policy.json`, but no project references
 it: the consuming `PackageReference` lands with the FS-13 §3 steps 1–3 change, as
-`tests/Rendlio.Cli.Tests/Adr012RasteriserPinTests.cs` says in so many words. There is likewise no
-"harness threshold" to consume until it does.
+`tests/Rendlio.Cli.Tests/Adr012RasteriserPinTests.cs` says in so many words.
+
+**What is missing is the rasteriser, not the number.** FS-13 §3 step 4 already states the harness
+threshold FS-07's row defers to — global SSIM below **0.9700** raises `M-SSIM-FLOOR`, over an 11×11
+Gaussian window with σ = 1.5, K1 = 0.01, K2 = 0.03, L = 255, stride 1, no downsampling, on the
+`Y = round(0.299R + 0.587G + 0.114B)` grayscale derivation step 2 defines. So the gated half has a
+number to consume and no implementation to consume it with, which is a different sentence from
+"there is no threshold" and is why nothing here invents one.
+
+**And it has one reconciliation to make first, which is stated here rather than left to be
+discovered: step 2 rasterises at 150 dpi, while FS-07's row and this fixture are at 600.** That is
+not a contradiction — step 2 is the corpus pipeline's resolution and FS-07's row is this fixture's —
+but the gated half has to say which parameters it takes from where, and it is the first decision it
+owes.
 
 So this directory ships the half that needs no rasteriser, and says which half that is. RE-692
-landed the fixture and the Live rows; the pixel-diff half is filed as a gated follow-up that waits
-on the FS-13 front and, when it lands, flips the Gated rows and deletes this paragraph.
+landed the fixture and the Live rows; the pixel-diff half is filed as a gated follow-up, **RE-976**,
+which waits on the FS-13 front and, when it lands, flips the Gated rows and deletes this paragraph.
 
 | state | assertion | where |
 |---|---|---|
@@ -190,12 +203,14 @@ on the FS-13 front and, when it lands, flips the Gated rows and deletes this par
 | **Live** | the three caps are three different pictures in the raster, separated by pixel probes behind the strokes' shared start point | `…/Fs07RasterAgreementFixtureTests.cs` |
 | **Live** | the nested clip intersects and is given back; the even-odd core is unpainted; the translucent band composites over the glyphs it covers | `…/Fs07RasterAgreementFixtureTests.cs` |
 | **Live** | the page at 600 dpi hashes to the table above on both platforms | `…/Fs07RasterAgreementFixtureTests.cs` |
-| **Gated** | the emitted PDF's page rasterised at 600 dpi through FS-13 §3 step 2's `PDFtoImage` renderer | waits on the FS-13 front |
-| **Gated** | the pixel diff of that raster against the PNG above, **below the harness threshold** — the threshold taken from the harness front and not invented here | waits on the FS-13 front |
+| **Gated** | the emitted PDF's page rasterised at 600 dpi through FS-13 §3 step 2's `PDFtoImage` renderer — whose own step rasterises at 150, so which resolution and which parameters this fixture takes is RE-976's first decision | RE-976, waiting on the FS-13 front |
+| **Gated** | the pixel diff of that raster against the PNG above, **below the harness threshold** — FS-13 §3 step 4's SSIM floor of 0.9700 under its own window, σ, K1, K2, L and stride, taken from the harness front and not invented here | RE-976, waiting on the FS-13 front |
 
-Nothing in this directory stubs the diff, and no threshold is written down anywhere in it. A number
-invented to stand in for one would be the silent approximation FS-00 §10 forbids, in the one place
-the whole fixture exists to make loud.
+Nothing in this directory stubs the diff, and the 0.9700 above is **quoted from FS-13 §3 step 4, not
+chosen here** — no assertion in this directory reads it, and no tolerance of any kind is written into
+one. A number invented to stand in for a threshold, or a threshold copied out of the harness and
+then adjusted until a page passed, would each be the silent approximation FS-00 §10 forbids, in the
+one place the whole fixture exists to make loud.
 
 ## What a red here means
 
