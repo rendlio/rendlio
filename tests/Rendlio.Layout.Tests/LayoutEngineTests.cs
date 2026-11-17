@@ -61,12 +61,15 @@ public sealed class LayoutEngineTests
     }
 
     [Fact]
-    public void The_three_body_layers_emit_in_section_12s_order_gridlines_then_borders_then_content()
+    public void The_body_layers_emit_in_section_12s_order_and_the_header_and_footer_outside_the_clip()
     {
         // The frame test above drives the engine, and on a one-cell sheet only layer 6 is ever
-        // non-empty — so it cannot see the order of the three. This asks PageAssembly directly,
-        // which is where §12's order is decided, with all three lists non-empty and each op
-        // distinguishable by reference.
+        // non-empty — so it cannot see the order of the four. This asks PageAssembly directly,
+        // which is where §12's order is decided, with all four lists non-empty and each op
+        // distinguishable by reference. Layer 8 is here for the half a count cannot see: §12 puts
+        // the header and footer OUTSIDE the body clip, so what is asserted is that layer 6 precedes
+        // the `restore` and layer 8 follows it — swap those two and every op count still agrees
+        // while the header paints inside the clip that exists to keep it out.
         //
         // The order is not unpinned: swapping `.. borders` and `.. content` in the emitted list was
         // measured to redden `GridlineFixtureRegeneration` and `GridlinesPrintFixtureTests` as well
@@ -97,11 +100,20 @@ public sealed class LayoutEngineTests
             IrTextDirection.Ltr,
             "x",
             [new IrGlyph(1, 5.0, 0.0, 0.0)]);
+        var headerRun = new IrTextOp(
+            0,
+            11.0,
+            0x000000FFu,
+            7.0,
+            27.0,
+            IrTextDirection.Ltr,
+            "h",
+            [new IrGlyph(2, 7.0, 0.0, 0.0)]);
 
-        IrPage page = PageAssembly.Page(setup, placement, [gridline], [border], [glyph]);
+        IrPage page = PageAssembly.Page(setup, placement, [gridline], [border], [glyph], [headerRun]);
 
-        // Layer 1, the clip frame, the three body layers in §12's order, the restore.
-        page.Ops.Count.ShouldBe(7);
+        // Layer 1, the clip frame, the three body layers in §12's order, the restore, then layer 8.
+        page.Ops.Count.ShouldBe(8);
         page.Ops[0].ShouldBeOfType<IrFillRectOp>();
         page.Ops[1].ShouldBeOfType<IrSaveOp>();
         page.Ops[2].ShouldBeOfType<IrClipRectOp>();
@@ -109,6 +121,14 @@ public sealed class LayoutEngineTests
         page.Ops[4].ShouldBeSameAs(border);
         page.Ops[5].ShouldBeSameAs(glyph);
         page.Ops[6].ShouldBeOfType<IrRestoreOp>();
+        page.Ops[7].ShouldBeSameAs(headerRun);
+
+        // The two sides of the clip, stated as the relation rather than as indices: an assembly
+        // that appended layer 6 after the restore, or layer 8 before it, would still emit eight ops.
+        List<IrOp> ops = [.. page.Ops];
+        int restore = ops.FindIndex(static op => op is IrRestoreOp);
+        ops.IndexOf(glyph).ShouldBeLessThan(restore);
+        ops.IndexOf(headerRun).ShouldBeGreaterThan(restore);
 
         // The order asserted above is the FS's, read from its own numbered list rather than
         // transcribed here: a §12 renumbering this code did not follow fails here too.
@@ -116,9 +136,12 @@ public sealed class LayoutEngineTests
         int gridlines = layers.IndexOf("2. Printed gridlines", StringComparison.Ordinal);
         int borders = layers.IndexOf("5. Borders", StringComparison.Ordinal);
         int cells = layers.IndexOf("6. Cell content", StringComparison.Ordinal);
+        int headerFooter = layers.IndexOf("8. Header & footer text runs", StringComparison.Ordinal);
         gridlines.ShouldBeGreaterThanOrEqualTo(0);
         borders.ShouldBeGreaterThan(gridlines);
         cells.ShouldBeGreaterThan(borders);
+        headerFooter.ShouldBeGreaterThan(cells);
+        layers.ShouldContain("emit outside that clip");
     }
 
     [Fact]

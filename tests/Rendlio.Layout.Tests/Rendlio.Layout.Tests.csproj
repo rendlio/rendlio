@@ -51,11 +51,14 @@
          for the mirror-image reason, so a project taking one and not the other is the shape here. -->
     <!-- HarfBuzzSharp 8.3.1.1's own nuspec brings the Win32 and macOS satellites and no Linux one,
          so `libHarfBuzzSharp` is simply absent on the runner and the first shaping call throws
-         DllNotFoundException. FS-03 §8's cell-content pass shapes text (RE-622), so this project
-         reaches HarfBuzz through Rendlio.Layout where it previously did not. Measured, not assumed:
-         `linux-gate.ps1 engine` without this line fails exactly the 76 cases that lay out a cell
-         with characters in it and passes the other 2 464 — green on Windows and red on the runner,
-         which is the docs/DEVELOPMENT.md §6 shape.
+         DllNotFoundException. FS-03 §8's cell-content pass shapes text (RE-622) — the second site in
+         this assembly to reach HarfBuzz, after the §11 headers and footers the paragraph above was
+         written for, and the wider of the two: every fixture with a character in a cell shapes.
+         Measured, not assumed, on the tree this front was written on: `linux-gate.ps1 engine`
+         without this line failed exactly the 76 cases that lay out a cell with characters in it and
+         passed the other 2 464 — green on Windows and red on the runner, which is the
+         docs/DEVELOPMENT.md §6 shape. That count and the paragraph above's were each taken on
+         their own front's tree; neither is the merged tree's, where both fronts' rows shape.
 
          Here rather than in src/Rendlio.Layout because a Linux-only native package on the library
          would land in every consumer's graph including Windows ones; the CLI's per-RID publish
