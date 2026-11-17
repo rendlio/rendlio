@@ -257,7 +257,8 @@ internal sealed class CellContentLayout
         IReadOnlyList<OutSegment> segments = display.Segments;
 
         // Rule 3's trigger, and nothing shaped for the page yet: a width decides what a numeric
-        // cell draws, so that width is measured through TextShaper.Measure, which records nothing.
+        // cell draws, so that width is measured through TextShaper.Measure, which records none of
+        // FS-06 §6.7's per-cell entries (§1's per-family ones still fire — RE-970, in FixedWidth).
         // Reading it off a shaping of the display instead would publish FS-06 §6.7's per-cell
         // entries for text a hashed cell then discards — and rule 4's own sentence is that "the
         // compat report is unaffected" by hashing. The measurement is asked for only where it can
@@ -421,7 +422,8 @@ internal sealed class CellContentLayout
 
     /// <summary>
     /// FS-02 §17 rule 2's <c>W</c>: the display's fixed segments' width in the cell font, fills
-    /// counted at 0, measured without recording anything (<see cref="TextShaper.Measure"/>).
+    /// counted at 0, measured through <see cref="TextShaper.Measure"/> — which records none of
+    /// FS-06 §6.7's per-cell entries, and is not silent altogether (see below).
     /// </summary>
     /// <remarks>
     /// <para>
@@ -441,8 +443,23 @@ internal sealed class CellContentLayout
     /// FS-06 §6.7's three per-cell entries on every call: a hashed cell would then carry W5004's
     /// "rendered as placeholder", §6.3's W5005 and an <c>F-TXT-rtl</c> <c>Unsupported</c> earned by
     /// characters the page never shows. §17 rule 4 states the opposite outright ("the compat report
-    /// is unaffected"), and <c>Measure</c>'s own contract is the same sentence from FS-06's side. So
-    /// the pass measures once, report-free, and shapes once, for the page.
+    /// is unaffected"). So the pass measures once and shapes once, for the page.
+    /// </para>
+    /// <para>
+    /// <b>"Measures once" is not "reports nothing" — RE-970.</b> <see cref="TextShaper.Measure"/>
+    /// withholds §6.7's <i>per-cell</i> entries and not FS-06 §1's <i>per-family</i> resolution
+    /// reporting, which fires for any family a run needs — including one needed only by a
+    /// format-code literal inside the display the <c>#</c> repeats then replace. So a hashed cell
+    /// under such a code carries a second <c>fonts.substitutions[]</c> row whose only new content is
+    /// a <c>Fallback</c> reason, its W5003 ("fell back to") and one more <c>F-TXT-resolution</c>
+    /// occurrence, where the same value under a literal-free code draws the identical page and
+    /// carries none of the three. That is the half of §17 rule 4 this call site does not yet meet,
+    /// and it is recorded rather than claimed away: <c>CellContentLayoutTests</c>'
+    /// <c>The_measurement_that_decides_the_hash_still_reports_the_families_the_page_never_shows</c>
+    /// pins both arms, and <b>RE-970</b> owns the fix. It is not this section's to make: suppressing
+    /// §1's report for a measurement without also suppressing <c>FontResolver</c>'s memo would lose
+    /// the row for a later cell that <i>does</i> draw the family, so the change is FS-06's, in the
+    /// same way §6.7's entries are.
     /// </para>
     /// <para>
     /// The cost is bounded by asking only where the answer can change what is drawn: the caller's

@@ -78,8 +78,8 @@ namespace Rendlio.Layout;
 /// and 3 are scoped the same way; layer 6 is not — <see cref="PageContent"/> walks the repeated band
 /// before the body slice, so the band's text does repeat (RE-622). What is left of the row is the
 /// band's other layers, which is a gap across §12 rather than a decision §9 gets to take on its own.
-/// Implemented verbatim, and filed. The row's discovery task is in FS-03's Open-decisions table,
-/// whose wording still predates layer 6.
+/// Implemented verbatim, and filed: FS-03's Open-decisions row says the same and keeps its
+/// discovery task for the layers — this one among them — that still leave the band blank.
 /// </para>
 /// <para>
 /// <b>What bounds the work (G1 criterion 3).</b> Per page: one pass over the slice's cells, each

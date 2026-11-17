@@ -220,14 +220,29 @@ public sealed class TextShaper : IDisposable
     /// that call carries the cell's entries.
     /// </para>
     /// <para>
-    /// <b>What still reports, and why that is right.</b> FS-06 §1's resolution reporting is per
-    /// family and not per cell — a family resolved for the first time in the conversion writes its
-    /// <c>fonts.substitutions[]</c> row and its W5xxx at that moment, memoised per key by
-    /// <see cref="FontResolver"/> — so it fires from here exactly as it would have from the drawing
-    /// call that follows, and a measurement cannot inflate it. A glyph no face covers is counted on
-    /// the returned line (<see cref="ShapedLine.MissingGlyphCount"/>) and not reported: either the
-    /// character reaches <see cref="Shape"/> in the drawn text, where §6.7 reports it once, or it is
-    /// never drawn and there is nothing to report.
+    /// <b>What still reports, and what that costs — RE-970.</b> FS-06 §1's resolution reporting is
+    /// per family and not per cell — a family resolved for the first time in the conversion writes
+    /// its <c>fonts.substitutions[]</c> row and its W5xxx at that moment, memoised per key by
+    /// <see cref="FontResolver"/> — and it fires from here as it does from any other shaping. Where
+    /// the caller draws what it measured, that is exactly the report the drawing call would have
+    /// written. Where the caller <b>discards</b> it, it is not: the entries are then about
+    /// characters the page never showed. Measured on the one call site that discards today —
+    /// FS-03 §8.1's hash trigger, which measures a display the <c>#</c> repeats then replace — a
+    /// numeric cell whose format code carries a literal the cell font does not cover draws the same
+    /// <c>###</c> as one whose code carries none, and carries three entries the plain code does not:
+    /// a second <c>fonts.substitutions[]</c> row whose only new content is a <c>Fallback</c> reason,
+    /// its W5003 ("fell back to"), and one more <c>F-TXT-resolution</c> occurrence than the drawn
+    /// cells justify. So <b>per cell</b> is the exact scope of what this method does not record, and
+    /// §1's per-family entries are outside it. Closing that residue means suppressing §1's report
+    /// for a measurement without also suppressing the memo — or the row is lost for a later cell
+    /// that does draw the family — which is a <see cref="FontResolver"/> change and is tracked as
+    /// <b>RE-970</b>.
+    /// </para>
+    /// <para>
+    /// A glyph no face covers is counted on the returned line
+    /// (<see cref="ShapedLine.MissingGlyphCount"/>) and not reported: either the character reaches
+    /// <see cref="Shape"/> in the drawn text, where §6.7 reports it once, or it is never drawn and
+    /// there is nothing to report.
     /// </para>
     /// <para>
     /// Same pipeline, same lock, same output as <see cref="Shape"/> — <c>Measure(r).Ops</c> and

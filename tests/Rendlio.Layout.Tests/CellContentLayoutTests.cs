@@ -142,8 +142,9 @@ public sealed class CellContentLayoutTests
         // FS-06 §6.7's entries are per cell, and `ShapeCell` writes them on every call — so a cell
         // the pass shapes twice is a cell FS-09 §6 counts twice. The hash path is the one that
         // measures a display it does not draw (the number the `#` repeats replaced), and it takes
-        // TextShaper.Measure for it, which records nothing. A one-cell sheet is therefore one
-        // occurrence whether or not the hash fired.
+        // TextShaper.Measure for it, which records no per-cell entry. A one-cell sheet is therefore
+        // one occurrence whether or not the hash fired. (What a measurement *does* still record is
+        // FS-06 §1's per-family resolution — pinned two tests below, and RE-970's.)
         foreach (Cell cell in (Cell[])[Number("A1", 123456789012345.0), Number("A1", 7.0), TestSheets.Text("A1", "x")])
         {
             CompatibilityReport report = Report(cell, Xf(), ErrorDisplay.Displayed);
@@ -200,6 +201,61 @@ public sealed class CellContentLayoutTests
         Codes(rendered).ShouldContain(warning);
         Status(rendered, feature).ShouldBe(FeatureStatus.Unsupported);
         Status(rendered, Features.F_TXT_Shaping).ShouldBe(FeatureStatus.Approximated);
+    }
+
+    [Theory]
+    [InlineData(0x05D0)]
+    [InlineData(0x65E5)]
+    public void The_measurement_that_decides_the_hash_still_reports_the_families_the_page_never_shows(int codePoint)
+    {
+        // The residue of the test above, pinned rather than left to be rediscovered. §6.7's per-cell
+        // entries are about the page — that is what the test above establishes — but FS-06 §1's
+        // resolution reporting is per *family*, and it fires from TextShaper.Measure exactly as it
+        // does from a drawing call. So rule 2's W, measured over a display the cell then discards,
+        // resolves a fallback face for a format-code literal the page never shows, and the report
+        // says so.
+        //
+        // That is a deviation from what §17 rule 4 asks for ("the compat report is unaffected"), and
+        // it is documented as one rather than claimed away: TextShaper.Measure's and FixedWidth's
+        // remarks both name it, and RE-970 owns the fix. The fix is FontResolver's rather than this
+        // section's — suppressing §1's report for a measurement without also suppressing the memo
+        // would lose the row for a later cell that *does* draw the family — so what this section owes
+        // is that the deviation stay visible, which is what this pins.
+        var literal = new Dictionary<int, string> { [164] = $"\"{(char)codePoint}\"#,##0" };
+        var plain = new Dictionary<int, string> { [164] = "#,##0" };
+
+        // The premise, and the whole force of the finding: the literal never reaches the page, so the
+        // two format codes draw the same three `#`.
+        string drawn = Drawn(literal);
+        drawn.ShouldNotBeEmpty();
+        drawn.ShouldAllBe(static character => character == '#');
+        drawn.ShouldBe(Drawn(plain));
+
+        CompatibilityReport control = Report(Wide(), Xf(numberFormatId: 164), codes: plain);
+        CompatibilityReport hashed = Report(Wide(), Xf(numberFormatId: 164), codes: literal);
+
+        // The control's one row is the metric substitution for the cell font, which W5002 reports and
+        // the page earns: those `#` are Carlito standing in for Calibri.
+        control.Fonts.Substitutions.ShouldHaveSingleItem().Reason.ShouldBe(FontSubstitutionReason.MetricSubstitute);
+        Codes(control).ShouldNotContain("W5003");
+        control.Feature(Features.F_TXT_Resolution, FeatureStatus.Approximated).ShouldNotBeNull().Count.ShouldBe(1);
+
+        // The same page, measured through a literal no bundled face covers, earns a second
+        // Calibri→Carlito row whose only new content is a reason no drawn glyph asked for, a W5003
+        // ("fell back to") for a page that fell back to nothing, and one occurrence more than the
+        // sheet has cells.
+        hashed.Fonts.Substitutions.Select(static substitution => substitution.Reason)
+            .ShouldBe([FontSubstitutionReason.MetricSubstitute, FontSubstitutionReason.Fallback]);
+        hashed.Fonts.Substitutions.ShouldAllBe(static substitution =>
+            string.Equals(substitution.Requested, "Calibri", StringComparison.Ordinal)
+            && string.Equals(substitution.Used, "Carlito", StringComparison.Ordinal));
+        Codes(hashed).ShouldContain("W5003");
+        hashed.Feature(Features.F_TXT_Resolution, FeatureStatus.Approximated).ShouldNotBeNull().Count.ShouldBe(2);
+
+        static Cell Wide() => Number("A1", 123456789012345.0);
+
+        static string Drawn(IReadOnlyDictionary<int, string> codes) =>
+            OneOp(Wide(), Xf(numberFormatId: 164), numberFormats: codes).Op.Unicode;
     }
 
     [Theory]
