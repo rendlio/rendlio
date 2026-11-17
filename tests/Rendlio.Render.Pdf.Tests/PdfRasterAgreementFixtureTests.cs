@@ -411,6 +411,18 @@ public sealed class PdfRasterAgreementFixtureTests
         Assert.Contains("0.9700", readme, StringComparison.Ordinal);
         Assert.Contains("150 dpi", readme, StringComparison.Ordinal);
 
+        // The Live/Gated TABLE, and not only the prose around it. Every needle above also occurs in
+        // the paragraphs, so all eleven of the table's lines could be deleted with this test — and
+        // the raster suite — still green; measured, by deleting them. That table is the artefact a
+        // reader consults to learn which of the row's assertions are real, so its rows are counted
+        // rather than assumed. The Gated count is the load-bearing one: it is exactly what RE-976
+        // owes, so the day RE-976 lands and flips those two rows to Live, this reddens and the flip
+        // has to be made deliberately rather than by deleting the paragraph that admits the gap.
+        string[] rows = readme.Split('\n');
+
+        Assert.Contains(rows, row => row.StartsWith("| **Live** |", StringComparison.Ordinal));
+        Assert.Equal(2, rows.Count(row => row.StartsWith("| **Gated** |", StringComparison.Ordinal)));
+
         // And it still records what the numbers above rest on: the run, the face, and the two
         // shared definitions the whole fixture is about.
         Assert.Contains("GlyphPlacement.Resolve", readme, StringComparison.Ordinal);
