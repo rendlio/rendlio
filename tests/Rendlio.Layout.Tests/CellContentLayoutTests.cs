@@ -1,9 +1,11 @@
 using Rendlio.Ir;
 using Rendlio.Model;
+using Rendlio.NumberFormats;
 using Rendlio.Ooxml;
 using Rendlio.Report;
 using Rendlio.Text;
 using static Rendlio.Layout.Tests.TestSheets;
+using ModelValue = Rendlio.Model.CellValue;
 
 namespace Rendlio.Layout.Tests;
 
@@ -25,6 +27,9 @@ public sealed class CellContentLayoutTests
 
     /// <summary>What <see cref="NarrowChars"/> resolves to at MDW 7: 26 px, 19.5 pt.</summary>
     private const double NarrowWidthPt = 19.5;
+
+    /// <summary>§8.1's <c>wIn</c> for that column — 16.5 pt, read off the section's own arithmetic.</summary>
+    private static readonly double NarrowInnerWidth = ContentGeometry.InnerWidth(NarrowWidthPt);
 
     [Fact]
     public void A_number_too_wide_for_its_box_is_replaced_by_hash_repeats_and_never_spills()
@@ -135,8 +140,8 @@ public sealed class CellContentLayoutTests
     public void One_cell_is_shaped_once_however_many_widths_the_pass_needed()
     {
         // FS-06 §6.7's entries are per cell, and `ShapeCell` writes them on every call — so a cell
-        // the pass shapes twice is a cell FS-09 §6 counts twice. The hash path is the one that has a
-        // second display to measure (the `#` repeats that replaced the number), and it takes
+        // the pass shapes twice is a cell FS-09 §6 counts twice. The hash path is the one that
+        // measures a display it does not draw (the number the `#` repeats replaced), and it takes
         // TextShaper.Measure for it, which records nothing. A one-cell sheet is therefore one
         // occurrence whether or not the hash fired.
         foreach (Cell cell in (Cell[])[Number("A1", 123456789012345.0), Number("A1", 7.0), TestSheets.Text("A1", "x")])
@@ -149,6 +154,86 @@ public sealed class CellContentLayoutTests
                 .ShouldHaveSingleItem()
                 .Count.ShouldBe(1, cell.Value.GetType().Name);
         }
+    }
+
+    [Theory]
+    [InlineData(0x05D0, "W5005", Features.F_TXT_Rtl)]
+    [InlineData(0x65E5, "W5006", Features.F_TXT_Cjk)]
+    public void A_hashed_cell_reports_the_repeats_it_draws_and_not_the_display_they_replaced(
+        int codePoint,
+        string warning,
+        string feature)
+    {
+        // The count above is not the whole of §6.7's cadence: the entries have to be *about* the
+        // page. FS-02 §17 rule 4 — "the compat report is unaffected (hashing is faithful Excel
+        // behaviour, not a fidelity loss)" — and TextShaper.Measure's own contract, that a character
+        // "either reaches Shape in the drawn text, where §6.7 reports it once, or it is never drawn
+        // and there is nothing to report". So rule 2's W is measured, and only the display the cell
+        // finally draws is shaped.
+        //
+        // A literal in the format code is what tells the two answers apart, and one row per report
+        // ShapeCell writes: U+05D0 HEBREW LETTER ALEF earns §6.3's W5005 ("rendered left-to-right")
+        // and F-TXT-rtl, U+65E5 earns §10's W5006 and F-TXT-cjk, and both earn W5004 ("rendered as
+        // placeholder") because no bundled face covers either. Every one of those is a claim about a
+        // page, and false of a page showing `###`. Composed from the code point so that neither this
+        // file's encoding nor a C# escape decides what is being tested.
+        var codes = new Dictionary<int, string> { [164] = $"\"{(char)codePoint}\"#,##0" };
+
+        // The premise: this cell really does hash, so the entries below are read off a page with
+        // nothing but `#` on it.
+        (IrTextOp drawn, _) = OneOp(Number("A1", 123456789012345.0), Xf(numberFormatId: 164), numberFormats: codes);
+        drawn.Unicode.ShouldNotBeEmpty();
+        drawn.Unicode.ShouldAllBe(static character => character == '#');
+
+        CompatibilityReport hashed = Report(Number("A1", 123456789012345.0), Xf(numberFormatId: 164), codes: codes);
+        Codes(hashed).ShouldNotContain("W5004");
+        Codes(hashed).ShouldNotContain(warning);
+        Status(hashed, feature).ShouldBeNull();
+        Status(hashed, Features.F_TXT_Shaping).ShouldBe(FeatureStatus.Rendered);
+
+        // The control arm, same column and same code: a number that fits draws the literal, and then
+        // every one of those entries is owed — and the cell's shaping is Approximated rather than
+        // Rendered. Without it the four assertions above would hold for a format code that had
+        // nothing to report in the first place.
+        CompatibilityReport rendered = Report(Number("A1", 7.0), Xf(numberFormatId: 164), codes: codes);
+        Codes(rendered).ShouldContain("W5004");
+        Codes(rendered).ShouldContain(warning);
+        Status(rendered, feature).ShouldBe(FeatureStatus.Unsupported);
+        Status(rendered, Features.F_TXT_Shaping).ShouldBe(FeatureStatus.Approximated);
+    }
+
+    [Theory]
+    [InlineData(false, 4.0, "7---")]
+    [InlineData(true, 4.0, "####")]
+    [InlineData(true, 0.0, "7---")]
+    public void The_fill_expands_over_whatever_the_hash_rule_left(bool hashes, double hashAdvance, string expected)
+    {
+        // §17's own order over a display that carries both a fill and a fixed segment: rules 1–4
+        // first, then the Fill paragraph (which §17 does not number — there is no rule 5). The third
+        // row is the one that needs stating: rule 4 divides by adv('#'), and the hash step refuses a
+        // non-positive advance rather than hand the resolver a contract violation, so it answers
+        // with the display it was given — which still carries its `*` fill. `Pieces.Of` refuses an
+        // unresolved fill, so that answer is only safe because the fill expands over whatever rule 4
+        // left rather than as its alternative.
+        //
+        // Stated as arithmetic and not as a workbook because no workbook reaches the third row: `#`
+        // measures 5.478 pt on Carlito and 6.809 pt on Caladea, every family resolves to one of the
+        // two, and both cover it — so only a --fonts-dir face could get there. That is the premise
+        // the hash step's own remarks assert, and this is where it is checked.
+        IReadOnlyList<OutSegment> display = [new OutText("7"), new OutFill('-')];
+
+        IReadOnlyList<OutSegment> resolved = CellContentLayout.WidthRules(
+            display,
+            hashes,
+            NarrowInnerWidth,
+            character => character == '#' ? hashAdvance : 4.0);
+
+        // Nothing unresolved survives on any row, whichever way the guard went.
+        resolved.ShouldNotContain(static segment => segment is OutFill);
+
+        // `7---`: W = 4 for the digit, so floor((16.505 − 4) / 4) = 3 copies. `####`: rule 4's
+        // max(1, floor(16.5 / 4)) = 4 repeats, replacing the display and its fill with it.
+        string.Concat(resolved.OfType<OutText>().Select(static text => text.Text)).ShouldBe(expected);
     }
 
     [Fact]
@@ -304,17 +389,30 @@ public sealed class CellContentLayoutTests
         return result.Ir.Pages.ShouldHaveSingleItem().Ops;
     }
 
-    private static CompatibilityReport Report(Cell cell, CellFormat format, ErrorDisplay errors)
+    private static CompatibilityReport Report(
+        Cell cell,
+        CellFormat format,
+        ErrorDisplay errors = ErrorDisplay.Displayed,
+        IReadOnlyDictionary<int, string>? codes = null)
     {
         var report = new ReportBuilder(LayoutEngineRun.Messages);
         using var text = TextStage.Create(report);
-        new LayoutEngine(Inputs(Table(format, numberFormats: null), text)).Layout(
+        new LayoutEngine(Inputs(Table(format, codes), text)).Layout(
             Workbook(Sheet(cell, errors)),
             LayoutEngineRun.Options,
             report);
 
         return LayoutReport.Seal(report);
     }
+
+    /// <summary>Every warning code one conversion recorded, in the report's own order.</summary>
+    private static IReadOnlyList<string> Codes(CompatibilityReport report) =>
+        [.. report.Warnings.Select(static warning => warning.Code)];
+
+    /// <summary>One feature's status in a report, or <see langword="null"/> where it has no entry.</summary>
+    private static FeatureStatus? Status(CompatibilityReport report, string id) => report.Features
+        .SingleOrDefault(feature => string.Equals(feature.Id, id, StringComparison.Ordinal))
+        ?.Status;
 
     /// <summary>A one-cell sheet on a narrow column, with a stated <c>pageSetup/@errors</c>.</summary>
     private static Sheet Sheet(Cell cell, ErrorDisplay errors) =>
@@ -374,5 +472,5 @@ public sealed class CellContentLayoutTests
         new string('0', 64));
 
     private static Cell Error(string a1) =>
-        new(Ref(a1), new CellValue.Error(CellError.Div0), XfIndex: 0, Formula: null);
+        new(Ref(a1), new ModelValue.Error(CellError.Div0), XfIndex: 0, Formula: null);
 }
