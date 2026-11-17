@@ -2,6 +2,7 @@ using Rendlio.Ir;
 using Rendlio.Model;
 using Rendlio.Ooxml;
 using Rendlio.Report;
+using Rendlio.Text;
 using static Rendlio.Layout.Tests.TestSheets;
 
 namespace Rendlio.Layout.Tests;
@@ -101,6 +102,93 @@ public sealed class CellContentLayoutTests
         op.Glyphs.Sum(static glyph => glyph.AdvPt)
             .ShouldBeLessThanOrEqualTo(ContentGeometry.InnerWidth(NarrowWidthPt) + LayoutConstants.Eps);
     }
+
+    [Fact]
+    public void A_zero_advance_character_anywhere_in_a_filled_display_drops_the_fill_and_does_not_throw()
+    {
+        // SegmentFillResolver.Resolve measures every character of every OutText and every OutSkip as
+        // well as the fill's — its rule 2 sum — and refuses an advance that is not finite and
+        // positive. A shaped advance is legitimately zero for a character that occupies no width, and
+        // a format code may carry one as an ordinary literal, so a guard that covered only the fill
+        // character left the conversion ending in ArgumentOutOfRangeException for a workbook that is
+        // in contract. The disposition is §8.1's own for the fill character: drop the fill.
+        //
+        // U+00AD SOFT HYPHEN is the case, in each of the three places FS-02 §4 lets a character into
+        // a display beside the fill: quoted, backslash-escaped, and as a `_` skip's subject. The
+        // character is composed rather than written, so neither this file's encoding nor a C# escape
+        // decides what is being tested.
+        string shy = ((char)0x00AD).ToString();
+
+        string[] drawn =
+        [
+            .. ((string[])[$"\"{shy}\"*-0", $"\\{shy}*-0", $"_{shy}*-0"]).Select(code => Drawn(code)),
+        ];
+
+        // The first two put the soft hyphen in the display and it survives — dropping the fill is not
+        // dropping the display. The third is a skip, which advances a pen and draws nothing, so only
+        // the digit reaches the page. In none of the three do the fill's dashes appear, and in none of
+        // the three does the conversion throw, which is the whole of the finding.
+        drawn.ShouldBe([shy + "7", shy + "7", "7"]);
+    }
+
+    [Fact]
+    public void One_cell_is_shaped_once_however_many_widths_the_pass_needed()
+    {
+        // FS-06 §6.7's entries are per cell, and `ShapeCell` writes them on every call — so a cell
+        // the pass shapes twice is a cell FS-09 §6 counts twice. The hash path is the one that has a
+        // second display to measure (the `#` repeats that replaced the number), and it takes
+        // TextShaper.Measure for it, which records nothing. A one-cell sheet is therefore one
+        // occurrence whether or not the hash fired.
+        foreach (Cell cell in (Cell[])[Number("A1", 123456789012345.0), Number("A1", 7.0), TestSheets.Text("A1", "x")])
+        {
+            CompatibilityReport report = Report(cell, Xf(), ErrorDisplay.Displayed);
+
+            report.Features
+                .Where(feature => string.Equals(feature.Id, Features.F_TXT_Shaping, StringComparison.Ordinal))
+                .ToList()
+                .ShouldHaveSingleItem()
+                .Count.ShouldBe(1, cell.Value.GetType().Name);
+        }
+    }
+
+    [Fact]
+    public void A_zero_advance_character_is_measured_as_zero_which_is_what_makes_dropping_the_fill_exact()
+    {
+        // The premise the arm above rests on, measured rather than assumed: these characters really
+        // do shape to a zero advance in the cell font, so they contribute 0 to FS-02 §17 rule 2's W
+        // and the copy count is the same whether the fill is expanded or dropped. If a future face
+        // gave them a width, this fails here rather than making the guard silently unreachable.
+        var report = new ReportBuilder(LayoutEngineRun.Messages);
+        using var text = TextStage.Create(report);
+
+        // SOFT HYPHEN, ZERO WIDTH SPACE, ZERO WIDTH JOINER, COMBINING ACUTE — a format character and
+        // a mark, which is the class. Composed from their code points for the reason above.
+        foreach (int codePoint in (int[])[0x00AD, 0x200B, 0x200D, 0x0301])
+        {
+            text.Shaper.Measure(
+                [new StyledRun(((char)codePoint).ToString(), new FontKey("Calibri", Bold: false, Italic: false), 11.0, 0xFF)],
+                ReportLocation.ForCell("Sheet1", "A1")).AdvancePt.ShouldBe(0.0, $"U+{codePoint:X4}");
+        }
+
+        // The control: an ordinary character does have a width, so the guard is a guard and not a
+        // predicate that happens to be false for everything.
+        text.Shaper.Measure(
+            [new StyledRun("0", new FontKey("Calibri", Bold: false, Italic: false), 11.0, 0xFF)],
+            ReportLocation.ForCell("Sheet1", "A1")).AdvancePt.ShouldBeGreaterThan(0.0);
+    }
+
+    /// <summary>Every character one cell draws under a stated format code, on the narrow column.</summary>
+    /// <param name="code">The format code the cell's <c>xf</c> names.</param>
+    /// <returns>The text ops' characters, concatenated in paint order.</returns>
+    /// <remarks>
+    /// Not <see cref="OneOp"/>: a display divides into one shaped segment per <c>OutText</c>, so a
+    /// literal beside a fill is two ops once the fill is resolved or dropped — which is faithful, and
+    /// what this reads over.
+    /// </remarks>
+    private static string Drawn(string code) => string.Concat(
+        Ops(Number("A1", 7.0), Xf(numberFormatId: 164), numberFormats: new Dictionary<int, string> { [164] = code })
+            .OfType<IrTextOp>()
+            .Select(static op => op.Unicode));
 
     [Theory]
     [InlineData(ErrorDisplay.Displayed, "#DIV/0!")]
