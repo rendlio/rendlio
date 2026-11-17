@@ -598,4 +598,201 @@ public sealed class TextShaperTests
         run.Report.Features.ShouldBeEmpty();
         run.Report.Warnings.ShouldBeEmpty();
     }
+
+    /// <summary>
+    /// <see cref="TextShaper.Measure"/> and <see cref="TextShaper.Shape"/> return the same line for
+    /// the same runs — the equality <c>Measure</c>'s remarks state, and the premise every FS-03 §8
+    /// width trigger rests on.
+    /// </summary>
+    /// <remarks>
+    /// §8.1's hash rule and FS-02 §17's fill count decide what to draw from a <c>Measure</c> width
+    /// and then draw through <c>ShapeCell</c>. If the two entry points disagreed, each of those
+    /// triggers would decide on one number and paint another, and nothing else in this project would
+    /// say so: every golden is of the drawn text, and the measurement leaves no trace in one. So the
+    /// equality is pinned on the bytes and not on a width.
+    /// </remarks>
+    [Fact]
+    public void Measuring_a_segment_and_shaping_it_produce_the_same_line()
+    {
+        (ShapedLine Line, byte[] Canonical) measured = Once(static (shaper, runs) => shaper.Measure(runs, TestLocations.Cell));
+        (ShapedLine Line, byte[] Canonical) shaped = Once(static (shaper, runs) => shaper.Shape(runs, TestLocations.Cell));
+
+        // Every glyph, advance and placement, and the face each op indexes — FS-08 §6's canonical
+        // form of both, so a divergence anywhere in the segment fails here.
+        measured.Canonical.ShouldBe(shaped.Canonical);
+
+        // The scalars CellContentLayout actually reads, named so a failure says which one moved.
+        measured.Line.AdvancePt.ShouldBe(shaped.Line.AdvancePt);
+        measured.Line.MissingGlyphCount.ShouldBe(shaped.Line.MissingGlyphCount);
+        measured.Line.RunAdvancesPt.ShouldBe(shaped.Line.RunAdvancesPt);
+
+        // Not vacuous: the segment shaped three runs, took a second face for the bold one, and met a
+        // character no bundled face covers. Two empty lines would be equal too.
+        measured.Line.RunAdvancesPt.Count.ShouldBe(3);
+        measured.Line.AdvancePt.ShouldBeGreaterThan(0.0);
+        measured.Line.MissingGlyphCount.ShouldBe(1);
+        measured.Line.Ops.Select(static op => op.FontId).Distinct().Count().ShouldBeGreaterThan(1);
+    }
+
+    /// <summary>
+    /// Measuring records none of the per-cell entries; shaping the same runs records all of them.
+    /// The contrast is the reason the second entry point exists.
+    /// </summary>
+    /// <remarks>
+    /// FS-09 §6 aggregates occurrences into a <c>count</c>. A stage that measured through
+    /// <c>Shape</c> would publish one cell as several, and that count would then be a number of
+    /// measurements — which is why FS-03 §8's pass measures through <c>Measure</c>. Asserted as a
+    /// control/treatment pair over one segment, because an absence on its own would also be
+    /// satisfied by a shaper that reported nothing at all.
+    /// </remarks>
+    [Fact]
+    public void Measuring_records_none_of_the_per_cell_entries_that_shaping_records()
+    {
+        using var measured = new ShaperRun(TestOptions.Default);
+        using var shaped = new ShaperRun(TestOptions.Default);
+
+        // One character that earns three separate per-cell entries: no bundled face covers it
+        // (§6.7's W5004 and F-TXT-shaping) and it is Han (§10's W5006 and F-TXT-cjk).
+        StyledRun run = ShapedRuns.Of(UncoveredHan);
+        measured.Shaper.Measure([run], TestLocations.Cell);
+        shaped.Shaper.Shape([run], TestLocations.Cell);
+
+        measured.Warnings(TextWarnings.MissingGlyphs).ShouldBeEmpty();
+        measured.Warnings(TextWarnings.CjkTextDetected).ShouldBeEmpty();
+        measured.Feature(Features.F_TXT_Shaping, FeatureStatus.Approximated).ShouldBeNull();
+        measured.Feature(Features.F_TXT_Shaping, FeatureStatus.Rendered).ShouldBeNull();
+        measured.Feature(Features.F_TXT_Cjk, FeatureStatus.Unsupported).ShouldBeNull();
+
+        // The treatment arm: same run, same location, and every entry the control arm lacks.
+        shaped.Warnings(TextWarnings.MissingGlyphs).ShouldHaveSingleItem();
+        shaped.Warnings(TextWarnings.CjkTextDetected).ShouldHaveSingleItem();
+        shaped.Feature(Features.F_TXT_Shaping, FeatureStatus.Approximated).ShouldNotBeNull().Count.ShouldBe(1);
+        shaped.Feature(Features.F_TXT_Cjk, FeatureStatus.Unsupported).ShouldNotBeNull();
+    }
+
+    /// <summary>
+    /// What measuring does <b>not</b> suppress: FS-06 §1's per-family resolution reporting, which
+    /// fires from here as from any shaping — the residue tracked as RE-970.
+    /// </summary>
+    /// <remarks>
+    /// <c>Measure</c>'s remarks bound its silence to the per-cell entries, and §1's are per family.
+    /// Pinned at the API so that closing RE-970 by widening the suppression to §1 — which would lose
+    /// the row for a later cell that <i>does</i> draw the family, the memo being what makes §1's
+    /// cadence per family — fails here rather than in a compat report three stages downstream.
+    /// RE-970 landing turns this row red, and that is the signal to update it.
+    /// </remarks>
+    [Fact]
+    public void Measuring_still_writes_the_per_family_resolution_report_because_it_is_not_per_cell()
+    {
+        using var run = new ShaperRun(TestOptions.Default);
+
+        // Nothing carries this family, so §1 resolves it at step 6, and the uncovered U+0301 then
+        // hops step 5 onto Caladea: two substitution rows and one W5003, none of them per cell.
+        run.Shaper.Measure([ShapedRuns.Of(CombiningAcute, ShapedRuns.AbsentFamily)], TestLocations.Cell);
+
+        run.Report.Fonts.Missing.ShouldBe([ShapedRuns.AbsentFamily]);
+        run.Report.Fonts.Substitutions.Select(static row => row.Used)
+            .ShouldBe([CaladeaTables.Family, FontResolver.LastResortFamily]);
+        run.Warnings(TextWarnings.FontNotAvailable).ShouldHaveSingleItem();
+
+        // And still none of the per-cell ones, so both halves of the contract are one assertion
+        // apart and neither can be satisfied by silencing the shaper altogether.
+        run.Feature(Features.F_TXT_Shaping, FeatureStatus.Rendered).ShouldBeNull();
+        run.Feature(Features.F_TXT_Shaping, FeatureStatus.Approximated).ShouldBeNull();
+    }
+
+    /// <summary>A measurement of no runs is a line of no width, and records nothing at all.</summary>
+    /// <remarks>
+    /// The <c>Shape</c> counterpart still records <c>F-TXT-shaping</c> <c>rendered</c> for the
+    /// pipeline — <see cref="A_segment_with_no_runs_at_all_shapes_to_nothing_and_still_records_the_pipeline"/>.
+    /// This one must not, or FS-03 §8's per-cell probes would each publish an occurrence of it.
+    /// </remarks>
+    [Fact]
+    public void A_measurement_of_no_runs_at_all_is_a_line_of_no_width_and_records_nothing()
+    {
+        using var run = new ShaperRun(TestOptions.Default);
+
+        ShapedLine line = run.Shaper.Measure([], TestLocations.Cell);
+
+        line.Ops.ShouldBeEmpty();
+        line.RunAdvancesPt.ShouldBeEmpty();
+        line.AdvancePt.ShouldBe(0.0);
+        line.MissingGlyphCount.ShouldBe(0);
+        run.Report.Warnings.ShouldBeEmpty();
+        run.FeatureEntries.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// The measurement boundary refuses what the shaping boundary refuses, and refuses it before
+    /// anything reaches the report.
+    /// </summary>
+    [Fact]
+    public void The_measurement_boundary_refuses_what_the_shaping_boundary_refuses()
+    {
+        using var run = new ShaperRun(TestOptions.Default);
+
+        Should.Throw<ArgumentNullException>(() => run.Shaper.Measure(null!, TestLocations.Cell));
+        Should.Throw<ArgumentNullException>(() => run.Shaper.Measure([ShapedRuns.Of("A")], null!));
+        Should.Throw<ArgumentNullException>(() => run.Shaper.Measure([null!], TestLocations.Cell));
+        Should.Throw<ArgumentException>(() => run.Shaper.Measure(
+            [new StyledRun(null!, new FontKey(ShapedRuns.BundledFamily, false, false), ShapedRuns.SizePt, 0)],
+            TestLocations.Cell));
+        Should.Throw<ArgumentException>(() => run.Shaper.Measure(
+            [new StyledRun("A", null!, ShapedRuns.SizePt, 0)],
+            TestLocations.Cell));
+        Should.Throw<ArgumentException>(() => run.Shaper.Measure([ShapedRuns.Of("A", "   ")], TestLocations.Cell));
+        Should.Throw<ArgumentOutOfRangeException>(() => run.Shaper.Measure(
+            [ShapedRuns.Of("A", sizePt: 0.0)],
+            TestLocations.Cell));
+        Should.Throw<ArgumentOutOfRangeException>(() => run.Shaper.Measure(
+            [ShapedRuns.Of("A", vertAlign: (Rendlio.Model.VertAlignKind)99)],
+            TestLocations.Cell));
+
+        // Nothing measured, so nothing resolved and nothing reported — the terms
+        // Nothing_is_shaped_when_an_argument_is_refused holds ShapeCell to.
+        run.Report.Features.ShouldBeEmpty();
+        run.Report.Warnings.ShouldBeEmpty();
+        run.Report.Fonts.Substitutions.ShouldBeEmpty();
+    }
+
+    /// <summary>A disposed shaper refuses to measure, as it refuses to shape.</summary>
+    [Fact]
+    public void A_disposed_shaper_refuses_to_measure()
+    {
+        var run = new ShaperRun(TestOptions.Default);
+        run.Dispose();
+
+        Should.Throw<ObjectDisposedException>(() => run.Shaper.Measure([ShapedRuns.Of("A")], TestLocations.Cell));
+    }
+
+    /// <summary>A Han ideograph no bundled face covers, composed from its code point.</summary>
+    private static string UncoveredHan => char.ConvertFromUtf32(0x4E2D);
+
+    /// <summary>U+0301, which Carlito's cmap does not map and Caladea's does.</summary>
+    private static string CombiningAcute => char.ConvertFromUtf32(0x0301);
+
+    /// <summary>One segment through one entry point, as its shaped line and as canonical IR bytes.</summary>
+    /// <remarks>
+    /// A fresh run per call, so the font ids the bytes carry are assigned by the order this segment
+    /// asks and not by anything the other call left in a resolver they shared.
+    /// </remarks>
+    /// <param name="through">The entry point to take.</param>
+    /// <returns>The line and its canonical bytes.</returns>
+    private static (ShapedLine Line, byte[] Canonical) Once(
+        Func<TextShaper, IReadOnlyList<StyledRun>, ShapedLine> through)
+    {
+        using var run = new ShaperRun(TestOptions.Default);
+
+        // A kerned pair and a ligature in the requested family, a bold run that takes a second
+        // face, and a character no bundled face covers.
+        ShapedLine line = through(
+            run.Shaper,
+            [
+                ShapedRuns.Of(TextFixtures.ShapedText),
+                ShapedRuns.Of(char.ConvertFromUtf32(0x0434) + char.ConvertFromUtf32(0x03A9), bold: true),
+                ShapedRuns.Of(UncoveredHan),
+            ]);
+
+        return (line, ShapedIr.Canonical(run.Resolver, line));
+    }
 }
