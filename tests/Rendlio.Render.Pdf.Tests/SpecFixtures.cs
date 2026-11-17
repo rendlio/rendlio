@@ -112,6 +112,21 @@ internal static class SpecFixtures
     /// </summary>
     internal const string MinTextPdfGolden = MinText + "/expected.pdf";
 
+    /// <summary>
+    /// The <c>PNG/pdf-raster-agreement</c> fixture — FS-07's Fixtures row for the one display list
+    /// both back-ends draw. It lives under <c>PNG/</c> because that is where FS-07's table names
+    /// it, and this assembly owns the vector half of it: <c>tests/Rendlio.Render.Png.Tests</c> owns
+    /// the raster half, and the fixture's README says which assertions are live and which wait on
+    /// the FS-13 §3 step 2 rasteriser.
+    /// </summary>
+    internal const string PdfRasterAgreement = "PNG/pdf-raster-agreement";
+
+    /// <summary>Its hand-authored display list (REG004's <c>input.ir.json</c> slot).</summary>
+    internal const string PdfRasterAgreementInput = PdfRasterAgreement + "/input.ir.json";
+
+    /// <summary>Its README, the oracle both halves of the fixture transcribe.</summary>
+    internal const string PdfRasterAgreementReadme = PdfRasterAgreement + "/README.md";
+
     private static readonly string RepositoryRoot = LocateRepositoryRoot();
 
     private static readonly string FixturesRoot = Path.Combine(RepositoryRoot, "spec", "fixtures");

@@ -419,6 +419,23 @@ canonical per FS-08 §6 — the fixture kind, its REG004 slot and the decision b
 synthetic output is a *generated* fixture and carries `gen.json` (FS-12 §Fixtures). The worked
 example is `spec/fixtures/PNG/dpi-scaling/`.
 
+**`PNG/pdf-raster-agreement` ships in halves, and its README says which half is live.** The row's
+pixel diff needs the rasteriser FS-13 §3 step 2 pins — pdfium through the `PDFtoImage` package,
+whose licence chain ADR-012 enumerates — and that package is pinned in `Directory.Packages.props`
+and attested in `spec/dependency-policy.json` while no project references it: the consuming
+`PackageReference` lands with the FS-13 §3 steps 1–3 change, and there is no harness threshold to
+read until it does. What landed instead is everything the row asks for that a rasteriser is not
+needed for: the display list, carrying all six `cap`/`join` values, a glyph at `dy ≠ 0`, an
+even-odd fill, a nested clip and a translucent paint; the 600 dpi PNG pinned by digest as one table
+both platforms assert against; the glyph origins §4's shared function hands both back-ends, checked
+against the operand stream on one side and against the ink on the other; and the stroke state both
+back-ends read out of `EmitterStrokeState`. The diff itself is neither stubbed nor given an invented
+threshold — the fixture's README carries a live/gated table instead, so a green run cannot be read
+as this row's acceptance, and the missing half is filed rather than approximated (RE-692). The
+assertions are `spec/fixtures/PNG/pdf-raster-agreement/README.md`'s two suites,
+`tests/Rendlio.Render.Pdf.Tests/PdfRasterAgreementFixtureTests.cs` and
+`tests/Rendlio.Render.Png.Tests/Fs07RasterAgreementFixtureTests.cs`.
+
 ## Traceability
 
 | URS requirement | Covered by |
