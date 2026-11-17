@@ -282,6 +282,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/LAY/center-continuous/input.xlsx",
+      "sha256": "b4e3dcce58f5a20bb09b9e1cf0df669bf679a4e6633a32503dda45bdc8386e13",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/center-continuous/README.md §\"Excel verdict\" — two worksheets of `horizontal=\"centerContinuous\"` cells, inline strings, and one `mergeCells` element of a single range. `mergeCells` sits in CT_Worksheet's sequence after `sheetData` and before `pageMargins`, which is where this generator writes it — an out-of-order group is a repair prompt rather than an open. Observed, not argued: tools/fixture-verdicts probe opened the committed bytes in desktop Excel 16.0.20326 with no repair prompt.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/LAY/centering/input.xlsx",
       "sha256": "1843451af20c8906a24b455234cbe65a75a72e2b432531d121accd3bcbb8593c",
       "verdict": "opens",
@@ -346,6 +354,22 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/LAY/halign-fill/input.xlsx",
+      "sha256": "f19bd4dce1600fdf8d3f0469055ea27b383f0f67367f08117c1d220fdfc547e6",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/halign-fill/README.md §\"Excel verdict\" — four cells of one row, each `horizontal=\"fill\"` over the same two-character inline string, in columns of four different stated widths. The widths are the whole subject of FS-03 OPEN-8 and are ordinary `col/@width` values; nothing in the package is out of contract. Observed, not argued: tools/fixture-verdicts probe opened the committed bytes in desktop Excel 16.0.20326 with no repair prompt.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/LAY/halign-general/input.xlsx",
+      "sha256": "d6cce5283ac5619f98cc729b328425aa604d7322409b334de686a97e65d5f182",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/halign-general/README.md §\"Excel verdict\" — an ordinary hand-authored workbook for FS-03 §8.2 and §8.3: three worksheets whose cells carry nothing beyond an `xf` with an `alignment` child, one custom `numFmt` of the workbook's own, and one cached `t=\"e\"` literal. The constructs new to this tree are the `alignment/@horizontal` and `@vertical` token sets, `justify` and `distributed` among them — the schema admits both and this release renders them as their M4 fallbacks. Observed, not argued: tools/fixture-verdicts probe opened the committed bytes in desktop Excel 16.0.20326 with no repair prompt.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/LAY/hf-align-margins/input.xlsx",
       "sha256": "d536e1918c1de9a094ae73e5b8c7f9525c3dded5939f8e510e4ccef3d4feb2e5",
       "verdict": "opens",
@@ -367,6 +391,14 @@
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/LAY/hf-variants/README.md §\"Excel verdict\" — the FS-03 §11.3 workbook: three A4 portrait sheets, one column, $-anchored _xlnm.Print_Areas of 100, 60 and 60 rows; headerFooter differentFirst=1 differentOddEven=1 with five of the six section strings on the first sheet, differentOddEven=1 with pageSetup firstPageNumber=10 useFirstPageNumber=1 on the second, a plain oddHeader on the third. Nothing in it is meant to be refused; every element sits in CT_Worksheet's sequence. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/LAY/indent-units/input.xlsx",
+      "sha256": "e0493896fb109abcb8a3eab7f8921225c34b0d809e743f34d1a499ae6e4252b5",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/indent-units/README.md §\"Excel verdict\" — fifteen `xf` records carrying `alignment/@indent` 1..5 across three `font` records (Calibri 11, Calibri 18, Cambria 11). `@indent` is an ordinary xsd:unsignedInt inside FS-03 §8.4's stated 0–250 range and every font name is one Excel ships. This fixture is FS-03 OPEN-2's discovery grid, so these are the bytes the oracle rig prints to PDF when that row is measured, and their loading in Excel is a precondition of the measurement. Observed, not argued: tools/fixture-verdicts probe opened the committed bytes in desktop Excel 16.0.20326 with no repair prompt.",
       "excelBuild": "16.0.20326"
     },
     {

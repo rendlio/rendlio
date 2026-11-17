@@ -87,6 +87,6 @@ public sealed class ManualBreaksFixtureTests
             ReportLocation.ForCell("Breaks", "A10:F10"),
             ReportLocation.ForCell("Breaks", "C1:C40"),
         ]);
-        run.Warnings.ShouldBeEmpty();
+        run.WarningsBeyondMetricSubstitution.ShouldBeEmpty();
     }
 }

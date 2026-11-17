@@ -47,7 +47,7 @@ public sealed class PaginationBasicFixtureTests
         run.Parse.ParseReport.Warnings.ShouldBeEmpty();
         run.Result.PageMaps.ShouldHaveSingleItem().ShouldBe(new SheetPageMap(0, "Strips", Printed: true, PageCount: 2));
         run.Result.Ir.Pages.Count.ShouldBe(2);
-        run.Warnings.ShouldBeEmpty();
+        run.WarningsBeyondMetricSubstitution.ShouldBeEmpty();
         run.Feature(Features.F_LAY_Pagination, FeatureStatus.Rendered).Locations
             .ShouldBe([ReportLocation.ForCell("Strips", "A1:G30")]);
         run.Feature(Features.F_LAY_ColHidden, FeatureStatus.Rendered).Locations

@@ -18,15 +18,19 @@ public sealed partial class PageCapTests
     /// <summary>A grid cap far above every shape below, and far below where its sum would overflow.</summary>
     private const long GridCapClear = 1_000_000_000L;
 
-    /// <summary>One FS-06 stage for the class: the models below have no header, so it shapes nothing and reports nothing.</summary>
-    private static readonly TextStage Text = TextStage.Create();
-
-    private static readonly LayoutInputs Inputs = new(
+    /// <summary>
+    /// The engine's inputs over one run's FS-06 stage. A method rather than a static: the stage's
+    /// resolver and shaper report into the builder they were built over, and its <c>IrFontId</c>s are
+    /// dense per conversion (FS-08 §3), so one shared across runs would number the second run's faces
+    /// from where the first stopped — which the byte-identity assertions below would read as a
+    /// difference the cap made.
+    /// </summary>
+    private static LayoutInputs Inputs(TextStage text) => new(
         Styles([Xf()]),
         MdwCalibrationTests.Font(requested: "Calibri", used: "Carlito"),
         11.0,
-        Text.Fonts,
-        Text.Shaper,
+        text.Fonts,
+        text.Shaper,
         ResourceLimits.Defaults,
         CfReferenceDate.DeterministicReferenceDate,
         "0.0.0",
@@ -47,9 +51,10 @@ public sealed partial class PageCapTests
         // concatenates them into one document, and it is the document the row caps.
         WorkbookModel model = Model([], ThreePages("First", 0), ThreePages("Second", 1));
         var builder = new ReportBuilder(LayoutEngineRun.Messages);
+        using var text = TextStage.Create(builder);
 
         ResourceLimitException refusal = Should.Throw<ResourceLimitException>(
-            () => Engine(5).Layout(model, LayoutEngineRun.Options, builder));
+            () => Engine(5, text).Layout(model, LayoutEngineRun.Options, builder));
 
         refusal.Kind.ShouldBe(LimitKind.Pages);
         refusal.Fault.Code.ShouldBe(SecurityWarnings.PagesExceeded);
@@ -78,7 +83,9 @@ public sealed partial class PageCapTests
         // "Exceeds" is strictly greater, as it is for every other FS-12 §5 row.
         WorkbookModel model = Model([], ThreePages("First", 0), ThreePages("Second", 1));
 
-        LayoutResult result = Engine(6).Layout(model, LayoutEngineRun.Options, new ReportBuilder(LayoutEngineRun.Messages));
+        var report = new ReportBuilder(LayoutEngineRun.Messages);
+        using var text = TextStage.Create(report);
+        LayoutResult result = Engine(6, text).Layout(model, LayoutEngineRun.Options, report);
 
         result.Ir.Pages.Count.ShouldBe(6);
         result.PageMaps.Select(static map => map.PageCount).ShouldBe([3, 3]);
@@ -92,10 +99,15 @@ public sealed partial class PageCapTests
         // published one is byte-identical IR.
         WorkbookModel model = Model([], ThreePages("First", 0), ThreePages("Second", 1));
 
+        var cappedReport = new ReportBuilder(LayoutEngineRun.Messages);
+        using var cappedText = TextStage.Create(cappedReport);
+        var publishedReport = new ReportBuilder(LayoutEngineRun.Messages);
+        using var publishedText = TextStage.Create(publishedReport);
+
         byte[] capped = IrJson.WriteUtf8(
-            Engine(6).Layout(model, LayoutEngineRun.Options, new ReportBuilder(LayoutEngineRun.Messages)).Ir);
+            Engine(6, cappedText).Layout(model, LayoutEngineRun.Options, cappedReport).Ir);
         byte[] published = IrJson.WriteUtf8(
-            new LayoutEngine(Inputs).Layout(model, LayoutEngineRun.Options, new ReportBuilder(LayoutEngineRun.Messages)).Ir);
+            new LayoutEngine(Inputs(publishedText)).Layout(model, LayoutEngineRun.Options, publishedReport).Ir);
 
         capped.ShouldBe(published);
     }
@@ -105,11 +117,13 @@ public sealed partial class PageCapTests
     {
         // An engine is built once per conversion, but nothing stops a host calling Layout twice on
         // it; a budget held by the engine would charge the second workbook for the first.
-        LayoutEngine engine = Engine(4);
+        var report = new ReportBuilder(LayoutEngineRun.Messages);
+        using var text = TextStage.Create(report);
+        LayoutEngine engine = Engine(4, text);
         WorkbookModel model = Model([], ThreePages("Only", 0));
 
-        engine.Layout(model, LayoutEngineRun.Options, new ReportBuilder(LayoutEngineRun.Messages)).Ir.Pages.Count.ShouldBe(3);
-        engine.Layout(model, LayoutEngineRun.Options, new ReportBuilder(LayoutEngineRun.Messages)).Ir.Pages.Count.ShouldBe(3);
+        engine.Layout(model, LayoutEngineRun.Options, report).Ir.Pages.Count.ShouldBe(3);
+        engine.Layout(model, LayoutEngineRun.Options, report).Ir.Pages.Count.ShouldBe(3);
     }
 
     [Fact]
@@ -125,7 +139,9 @@ public sealed partial class PageCapTests
             OneCell("Hidden", 1) with { Visibility = SheetVisibility.Hidden },
             Of(kind: SheetKind.Chartsheet, name: "Chart", index: 2));
 
-        LayoutResult result = Engine(3).Layout(model, LayoutEngineRun.Options, new ReportBuilder(LayoutEngineRun.Messages));
+        var report = new ReportBuilder(LayoutEngineRun.Messages);
+        using var text = TextStage.Create(report);
+        LayoutResult result = Engine(3, text).Layout(model, LayoutEngineRun.Options, report);
 
         result.Ir.Pages.Count.ShouldBe(3);
         result.PageMaps.ShouldBe(
@@ -146,9 +162,10 @@ public sealed partial class PageCapTests
         // this pins the order of magnitude T17 states and the point at which the run stopped.
         WorkbookModel model = Model([FullSheetPrintArea(sheetIndex: 0)], OneCell("Sheet1", 0));
         var builder = new ReportBuilder(LayoutEngineRun.Messages);
+        using var text = TextStage.Create(builder);
 
         ResourceLimitException refusal = Should.Throw<ResourceLimitException>(
-            () => new LayoutEngine(Inputs).Layout(model, LayoutEngineRun.Options, builder));
+            () => new LayoutEngine(Inputs(text)).Layout(model, LayoutEngineRun.Options, builder));
 
         refusal.Kind.ShouldBe(LimitKind.Pages);
         refusal.Fault.ExitCode.ShouldBe(4);
@@ -177,8 +194,11 @@ public sealed partial class PageCapTests
         // to refuse.
         WorkbookModel model = Model([FullSheetPrintArea(sheetIndex: 0)], OneCell("Sheet1", 0));
 
+        var report = new ReportBuilder(LayoutEngineRun.Messages);
+        using var text = TextStage.Create(report);
+
         ResourceLimitException refusal = Should.Throw<ResourceLimitException>(
-            () => Engine(1_000_000).Layout(model, LayoutEngineRun.Options, new ReportBuilder(LayoutEngineRun.Messages)));
+            () => Engine(1_000_000, text).Layout(model, LayoutEngineRun.Options, report));
 
         refusal.Message.ShouldEndWith("; limit is 1000000 (RENDLIO_MAX_PAGES)");
     }
@@ -193,9 +213,10 @@ public sealed partial class PageCapTests
         // includes the rectangle it refused.
         WorkbookModel model = Model([TwoColumnUnion(sheetIndex: 0)], OneCell("Sheet1", 0));
         var builder = new ReportBuilder(LayoutEngineRun.Messages);
+        using var text = TextStage.Create(builder);
 
         ResourceLimitException refusal = Should.Throw<ResourceLimitException>(
-            () => Engine(5).Layout(model, LayoutEngineRun.Options, builder));
+            () => Engine(5, text).Layout(model, LayoutEngineRun.Options, builder));
 
         refusal.Kind.ShouldBe(LimitKind.Pages);
         refusal.Fault.Code.ShouldBe(SecurityWarnings.PagesExceeded);
@@ -223,7 +244,9 @@ public sealed partial class PageCapTests
         // on one sheet, so what the cap refused there was the sixth page and not the union.
         WorkbookModel model = Model([TwoColumnUnion(sheetIndex: 0)], OneCell("Sheet1", 0));
 
-        LayoutResult result = Engine(6).Layout(model, LayoutEngineRun.Options, new ReportBuilder(LayoutEngineRun.Messages));
+        var report = new ReportBuilder(LayoutEngineRun.Messages);
+        using var text = TextStage.Create(report);
+        LayoutResult result = Engine(6, text).Layout(model, LayoutEngineRun.Options, report);
 
         result.Ir.Pages.Count.ShouldBe(6);
         result.PageMaps.ShouldBe([new SheetPageMap(0, "Sheet1", Printed: true, PageCount: 6)]);
@@ -277,8 +300,10 @@ public sealed partial class PageCapTests
         // document never had.
         WorkbookModel model = Model([ColumnPrintArea(sheetIndex: 0)], NoPrintableBody("Sheet1", 0));
 
-        LayoutResult roomy = Engine(1_000_000)
-            .Layout(model, LayoutEngineRun.Options, new ReportBuilder(LayoutEngineRun.Messages));
+        var roomyReport = new ReportBuilder(LayoutEngineRun.Messages);
+        using var roomyText = TextStage.Create(roomyReport);
+        LayoutResult roomy = Engine(1_000_000, roomyText)
+            .Layout(model, LayoutEngineRun.Options, roomyReport);
 
         roomy.Ir.Pages.Count.ShouldBe(3);
         roomy.PageMaps.ShouldBe([new SheetPageMap(0, "Sheet1", Printed: true, PageCount: 3)]);
@@ -286,8 +311,10 @@ public sealed partial class PageCapTests
         // The cap set exactly at the truth still converts: nothing charged more than the document
         // has. A floor of one-strip-per-entry would have committed 100 rows × 1 column here, so
         // every cap from 3 to 99 refused a three-page workbook.
-        LayoutResult tight = Engine(3)
-            .Layout(model, LayoutEngineRun.Options, new ReportBuilder(LayoutEngineRun.Messages));
+        var tightReport = new ReportBuilder(LayoutEngineRun.Messages);
+        using var tightText = TextStage.Create(tightReport);
+        LayoutResult tight = Engine(3, tightText)
+            .Layout(model, LayoutEngineRun.Options, tightReport);
 
         tight.Ir.Pages.Count.ShouldBe(3);
     }
@@ -355,8 +382,9 @@ public sealed partial class PageCapTests
             WorkbookModel model = Model(
                 [FullSheetUnion(sheetIndex: 0, k)],
                 fit ? sheet with { Print = PageSetupRun.Print(fitToPage: true) } : sheet);
-            LayoutEngine engine = Engine(5);
             var builder = new ReportBuilder(LayoutEngineRun.Messages);
+            using var text = TextStage.Create(builder);
+            LayoutEngine engine = Engine(5, text);
 
             long before = GC.GetAllocatedBytesForCurrentThread();
             ResourceLimitException refusal = Should.Throw<ResourceLimitException>(
@@ -385,8 +413,11 @@ public sealed partial class PageCapTests
 
     /// <summary>
     /// An engine whose page cap is <paramref name="maxPages"/> and whose grid cap is clear of every
-    /// shape in this class.
+    /// shape in this class, built over the FS-06 stage whose report the run is asserted on.
     /// </summary>
+    /// <param name="maxPages">The FS-12 §5 cap.</param>
+    /// <param name="text">The run's FS-06 stage, whose resolver and shaper write into its report.</param>
+    /// <returns>The engine.</returns>
     /// <remarks>
     /// FS-12 §5 caps these same sheets twice, and this class narrows the page cap: <c>GridCapTests</c>
     /// owns the other one and narrows it the same way, leaving this one at its default. The default
@@ -397,8 +428,8 @@ public sealed partial class PageCapTests
     /// <c>Interlocked.Add</c>, so a sentinel near <see cref="long.MaxValue"/> would wrap negative and
     /// stop capping anything.
     /// </remarks>
-    private static LayoutEngine Engine(int maxPages) =>
-        new(Inputs with
+    private static LayoutEngine Engine(int maxPages, TextStage text) =>
+        new(Inputs(text) with
         {
             Limits = ResourceLimits.Defaults with { MaxPages = maxPages, MaxGridEntries = GridCapClear },
         });

@@ -2,6 +2,7 @@ using Rendlio.Ir;
 using Rendlio.Model;
 using Rendlio.Ooxml;
 using Rendlio.Report;
+using Rendlio.Text;
 using static Rendlio.Layout.Tests.TestSheets;
 
 namespace Rendlio.Layout.Tests;
@@ -14,32 +15,37 @@ public sealed class LayoutEngineTests
 {
     private const string Fs03 = "docs/FS/FS-03-layout-print.md";
 
-    /// <summary>One FS-06 stage for the class: the models below have no header, so it shapes nothing and reports nothing.</summary>
-    private static readonly TextStage Text = TextStage.Create();
-
-    private static readonly LayoutInputs Inputs = new(
+    /// <summary>
+    /// The engine's inputs over one run's FS-06 stage — a method rather than a static, because the
+    /// stage's resolver and shaper write into the builder they were built over, its substitution
+    /// rows belong in the report the run is asserted on, and its <c>IrFontId</c>s are dense per
+    /// conversion (FS-08 §3): one stage shared across runs would number the second run's faces from
+    /// where the first stopped.
+    /// </summary>
+    private static LayoutInputs Inputs(TextStage text) => new(
         Styles([Xf()]),
         MdwCalibrationTests.Font(requested: "Calibri", used: "Carlito"),
         11.0,
-        Text.Fonts,
-        Text.Shaper,
+        text.Fonts,
+        text.Shaper,
         ResourceLimits.Defaults,
         CfReferenceDate.DeterministicReferenceDate,
         "0.0.0",
         new string('0', 64));
 
     [Fact]
-    public void Every_page_starts_with_the_white_background_and_the_body_clip_frame_and_nothing_else_yet()
+    public void Every_page_is_the_white_background_the_body_clip_frame_and_the_content_inside_it()
     {
         // §12: layer 1 is "explicit white fillRect covering the page (never assumed)", and layers 2–7
-        // are "wrapped in save/clipRect(printable body rect)/…/restore". Nothing is drawn inside the
-        // frame yet, so a page is exactly those four ops.
+        // are "wrapped in save/clipRect(printable body rect)/…/restore". Layer 6 — §8's cell text —
+        // is the one of those seven that is filled, so the one-cell sheet is those four frame ops
+        // with a single text op between the clip and the restore.
         LayoutResult result = Layout(Model(Of([PlainRow(1, TestSheets.Text("A1", "x"))])));
 
         IrPage page = result.Ir.Pages.ShouldHaveSingleItem();
         page.WidthPt.ShouldBe(612.0);
         page.HeightPt.ShouldBe(792.0);
-        page.Ops.Count.ShouldBe(4);
+        page.Ops.Count.ShouldBe(5);
         page.Ops[0].ShouldBe(new IrFillRectOp(new IrRect(0.0, 0.0, 612.0, 792.0), Rgba.White.Value));
         page.Ops[1].ShouldBeOfType<IrSaveOp>();
         IrRect clip = page.Ops[2].ShouldBeOfType<IrClipRectOp>().Rect;
@@ -47,7 +53,8 @@ public sealed class LayoutEngineTests
         clip.Y.ShouldBe(54.0);
         clip.W.ShouldBe(612.0 - 100.8, tolerance: LayoutConstants.Eps);
         clip.H.ShouldBe(792.0 - 108.0, tolerance: LayoutConstants.Eps);
-        page.Ops[3].ShouldBeOfType<IrRestoreOp>();
+        page.Ops[3].ShouldBeOfType<IrTextOp>();
+        page.Ops[4].ShouldBeOfType<IrRestoreOp>();
 
         Rgba.White.Value.ShouldBe(0xFFFFFFFFu);
         Section(RepoPaths.Text(Fs03), "## 12. ", "## 13. ").ShouldContain("explicit white `fillRect` covering the page (never assumed)");
@@ -61,7 +68,11 @@ public sealed class LayoutEngineTests
         IrValidator.Validate(result.Ir).Errors.ShouldBeEmpty();
         result.Ir.IrVersion.ShouldBe(IrJson.IrVersion);
         result.Ir.Meta.ShouldBe(new IrMeta("0.0.0", new string('0', 64), Deterministic: true, Title: null));
-        result.Ir.Fonts.ShouldBeEmpty();
+
+        // FS-08 §3's fonts[] is "a font actually used by at least one text op", dense and in order
+        // of first use — so the one-cell sheet declares the one face its cell resolved to, and
+        // IrValidator above is what proves the ops' fontIds address it (FS-08 §7).
+        result.Ir.Fonts.ShouldBe([new IrFont(0, "Carlito", 400, Italic: false, result.Ir.Fonts[0].SourceSha256)]);
         result.Ir.Images.ShouldBeEmpty();
 
         LayoutResult loose = Layout(Model(Of([PlainRow(1, TestSheets.Text("A1", "x"))])), deterministic: false);
@@ -133,16 +144,24 @@ public sealed class LayoutEngineTests
     public void The_report_carries_the_layout_decisions_the_run_made()
     {
         var builder = new ReportBuilder(LayoutEngineRun.Messages);
+        using var text = TextStage.Create(builder);
         WorkbookModel model = Model(Of([PlainRow(1, TestSheets.Text("A1", "x"))]));
 
-        new LayoutEngine(Inputs).Layout(model, LayoutEngineRun.Options, builder);
+        new LayoutEngine(Inputs(text)).Layout(model, LayoutEngineRun.Options, builder);
         CompatibilityReport report = LayoutReport.Seal(builder);
 
         report.Feature(Features.F_LAY_Pagination, FeatureStatus.Rendered).ShouldNotBeNull();
         report.Feature(Features.F_LAY_PageOrder, FeatureStatus.Rendered).ShouldNotBeNull();
         report.Feature(Features.F_LAY_UsedRange, FeatureStatus.Rendered).ShouldNotBeNull();
         report.Feature(Features.F_LAY_Paper, FeatureStatus.Rendered).ShouldNotBeNull();
-        report.Warnings.ShouldBeEmpty();
+
+        // §8's cell pass records its own decisions at the cell, and it resolves the font to do so:
+        // the model's one text cell is `general`-aligned text, which is §8.2's left row, and its
+        // Calibri is FS-06 §3's Carlito. Nothing else warns.
+        report.Feature(Features.F_LAY_Halign, FeatureStatus.Rendered).ShouldNotBeNull();
+        report.Feature(Features.F_LAY_Valign, FeatureStatus.Rendered).ShouldNotBeNull();
+        report.Warnings.Select(static warning => warning.Code)
+            .ShouldBe([TextWarnings.MetricCompatibleSubstitution]);
     }
 
     [Fact]
@@ -154,8 +173,9 @@ public sealed class LayoutEngineTests
         StyleTable styles = LayoutFixtures.Styles(LayoutFixtures.UsedRangeCf);
         Sheet sheet = LayoutFixtures.Worksheet(LayoutFixtures.UsedRangeCf);
         var builder = new ReportBuilder(LayoutEngineRun.Messages);
+        using var text = TextStage.Create(builder);
 
-        LayoutResult result = new LayoutEngine(Inputs with { Styles = styles })
+        LayoutResult result = new LayoutEngine(Inputs(text) with { Styles = styles })
             .Layout(Model(sheet), LayoutEngineRun.Options, builder);
 
         result.PageMaps.ShouldHaveSingleItem().PageCount.ShouldBe(1);
@@ -184,27 +204,33 @@ public sealed class LayoutEngineTests
     [Fact]
     public void Null_arguments_are_refused()
     {
-        var engine = new LayoutEngine(Inputs);
+        using var text = TextStage.Create(LayoutReport.Builder());
+        LayoutInputs inputs = Inputs(text);
+        var engine = new LayoutEngine(inputs);
         WorkbookModel model = Model(Of());
 
         Should.Throw<ArgumentNullException>(() => new LayoutEngine(null!));
-        Should.Throw<ArgumentNullException>(() => new LayoutEngine(Inputs with { Styles = null! }));
-        Should.Throw<ArgumentNullException>(() => new LayoutEngine(Inputs with { NormalFace = null! }));
-        Should.Throw<ArgumentNullException>(() => new LayoutEngine(Inputs with { Fonts = null! }));
-        Should.Throw<ArgumentNullException>(() => new LayoutEngine(Inputs with { Shaper = null! }));
-        Should.Throw<ArgumentNullException>(() => new LayoutEngine(Inputs with { Limits = null! }));
-        Should.Throw<ArgumentNullException>(() => new LayoutEngine(Inputs with { EngineVersion = null! }));
-        Should.Throw<ArgumentNullException>(() => new LayoutEngine(Inputs with { SourceSha256 = null! }));
+        Should.Throw<ArgumentNullException>(() => new LayoutEngine(inputs with { Styles = null! }));
+        Should.Throw<ArgumentNullException>(() => new LayoutEngine(inputs with { NormalFace = null! }));
+        Should.Throw<ArgumentNullException>(() => new LayoutEngine(inputs with { Fonts = null! }));
+        Should.Throw<ArgumentNullException>(() => new LayoutEngine(inputs with { Shaper = null! }));
+        Should.Throw<ArgumentNullException>(() => new LayoutEngine(inputs with { Limits = null! }));
+        Should.Throw<ArgumentNullException>(() => new LayoutEngine(inputs with { EngineVersion = null! }));
+        Should.Throw<ArgumentNullException>(() => new LayoutEngine(inputs with { SourceSha256 = null! }));
         Should.Throw<ArgumentNullException>(() => engine.Layout(null!, LayoutEngineRun.Options, LayoutReport.Builder()));
         Should.Throw<ArgumentNullException>(() => engine.Layout(model, null!, LayoutReport.Builder()));
         Should.Throw<ArgumentNullException>(() => engine.Layout(model, LayoutEngineRun.Options, null!));
     }
 
-    private static LayoutResult Layout(WorkbookModel model, bool deterministic = true) =>
-        new LayoutEngine(Inputs).Layout(
+    private static LayoutResult Layout(WorkbookModel model, bool deterministic = true)
+    {
+        var builder = new ReportBuilder(LayoutEngineRun.Messages);
+        using var text = TextStage.Create(builder);
+        return new LayoutEngine(Inputs(text)).Layout(
             model,
             deterministic ? LayoutEngineRun.Options : new RenderOptions(false, LayoutEngineRun.Options.ReferenceDateTime, LayoutEngineRun.Options.Culture, "input.xlsx"),
-            new ReportBuilder(LayoutEngineRun.Messages));
+            builder);
+    }
 
     private static WorkbookModel Model(params Sheet[] sheets) => new(
         DateSystem.Date1900,

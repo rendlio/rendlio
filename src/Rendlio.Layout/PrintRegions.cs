@@ -338,7 +338,10 @@ internal static class PrintRegions
     /// §4.2(a): "it exists in <c>sheetData</c> with a cached value, inline string, or non-empty
     /// rich text (whitespace-only counts)".
     /// </summary>
+    /// <param name="value">The cell's cached value.</param>
+    /// <returns>Whether §4.2(a) counts the cell as carrying a value.</returns>
     /// <remarks>
+    /// <para>
     /// <b>FS-03 OPEN-22 — a cached <em>empty</em> string.</b> §4.2(a) is three items and hangs
     /// "non-empty" on the third, so a cached value with no characters is inside the first item's
     /// words and outside the third's. The model cannot separate them — <c>CellValue.Text</c> is
@@ -347,8 +350,16 @@ internal static class PrintRegions
     /// to every text cell. It decides a case real producers write constantly:
     /// <c>=IF(A1="","",…)</c> caches <c>t="str"</c> with an empty <c>&lt;v&gt;</c>. The row's
     /// discovery task is in FS-03's Open-decisions table.
+    /// </para>
+    /// <para>
+    /// <b>Internal because §4.2 is not the only section that asks.</b> §8.2's <c>centerContinuous</c>
+    /// row admits a cell to a run only if it "has no value", which is this question and not a second
+    /// one — and two spellings of "has a value" is how a cell a print area trims could nonetheless
+    /// stop a run, or the reverse. <see cref="CenterContinuousRuns"/> is the second caller, so
+    /// OPEN-22's reading is one reading for both sections.
+    /// </para>
     /// </remarks>
-    private static bool HasContent(CellValue value) => value switch
+    internal static bool HasContent(CellValue value) => value switch
     {
         // A cached value, however the cell came by it — a literal or a formula's cached result are
         // the same fact to §4.2, which asks only whether one is there.

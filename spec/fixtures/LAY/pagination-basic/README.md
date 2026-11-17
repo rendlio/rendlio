@@ -68,6 +68,8 @@ committed bytes:
 ## Expectation at this milestone
 
 `expected.ir.json` is the canonical IR (FS-08 §6) of the workbook as laid out today: two pages, each
-FS-03 §12's layer 1 and the `save`/`clipRect`/`restore` frame with nothing inside it yet. It pins the
-page count and size; the §12 assembly child regenerates it when content layers land. Where the strip
-boundary falls is the targeted assertions' claim above.
+FS-03 §12's layer 1, the `save`/`clipRect`/`restore` frame, and **layer 6** inside it — the cell text
+of §8.1–§8.4 (RE-622). It pins the page count and size, and now which cells fell on which side of the
+strip boundary. Where that boundary falls is still stated outright by the targeted assertions above.
+Layers 2–5 and 7 are still empty because §7's gridline and §9's border children have not landed;
+each will regenerate this golden when it does.
