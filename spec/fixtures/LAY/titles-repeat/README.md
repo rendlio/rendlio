@@ -108,6 +108,5 @@ Layer 6 walks the repeated band before the body slice (`PageAxis`), so the band'
 every other body layer is still scoped to "the page slice" — layer 3's "cell fills, row-major over
 the page slice", §9.3 step 1's edge grids over "(r1..r2, c1..c2)" — and `PageSlice`'s `R1..R2`/`C1..C2`
 exclude the repeated titles by construction (its own member docs say so). So a fill or a border that a
-title cell declares does not repeat with its text. The row stays open for those layers; its discovery
-task is in FS-03's Open-decisions table, and the row's own wording still describes the band as painted
-by nothing, which predates layer 6 and is for the FS owner to restate.
+title cell declares does not repeat with its text. The row stays open for those layers and its own
+wording now says so; the discovery task it carries is in FS-03's Open-decisions table.
