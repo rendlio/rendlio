@@ -11,8 +11,10 @@ namespace Rendlio.Layout.Tests;
 
 /// <summary>
 /// The §8 rules a committed fixture does not reach: §8.1's hash trigger and its <c>*</c> fill
-/// expansion, §5.5's <c>@errors</c> at the cell that draws, and §8.9's "values stored in non-anchor
-/// members are ignored" — over models built by hand, through the real engine.
+/// expansion, §5.5's <c>@errors</c> at the cell that draws, §8.9's "values stored in non-anchor
+/// members are ignored", §8.4's three-alignment list over all eight of §8.2's rows, and the two
+/// shapes of display no fixture's number format produces — FS-02 §12 rule 3's rich runs and §17's
+/// skip — over models built by hand, through the real engine.
 /// </summary>
 /// <remarks>
 /// Through <see cref="LayoutEngine"/> rather than <c>CellContentLayout</c> directly, because these
@@ -30,6 +32,27 @@ public sealed class CellContentLayoutTests
 
     /// <summary>§8.1's <c>wIn</c> for that column — 16.5 pt, read off the section's own arithmetic.</summary>
     private static readonly double NarrowInnerWidth = ContentGeometry.InnerWidth(NarrowWidthPt);
+
+    /// <summary>The indent every row of the §8.4 theory states — two units, which fit the box at every edge.</summary>
+    private const int IndentUnits = 2;
+
+    /// <summary>The §8.4 theory's cell text: one narrow character, so a <c>fill</c> row draws copies.</summary>
+    private const string IndentProbe = "n";
+
+    /// <summary>The size the second rich run states — far enough from the cell font's to be unmistakable.</summary>
+    private const double BigSizePt = 20.0;
+
+    /// <summary>A <c>numFmtId</c> for a code that puts a literal beside the text placeholder.</summary>
+    private const int LiteralTextFormatId = 164;
+
+    /// <summary>A <c>numFmtId</c> for a code whose only content is a skip and a digit.</summary>
+    private const int SkipFormatId = 165;
+
+    /// <summary>A text code with a literal beside the placeholder, so the display is not the runs' characters.</summary>
+    private const string LiteralTextCode = "\"<\"@";
+
+    /// <summary>The skip's subject — a wide capital, so its advance cannot be mistaken for nothing.</summary>
+    private const char SkipSubject = 'W';
 
     [Fact]
     public void A_number_too_wide_for_its_box_is_replaced_by_hash_repeats_and_never_spills()
@@ -406,6 +429,195 @@ public sealed class CellContentLayoutTests
         Drawn(TestSheets.Text("A1", string.Empty)).ShouldBe(["anchor"]);
         Drawn(TestSheets.Text("A1", "   ")).ShouldBe(["   ", "anchor"]);
     }
+
+    /// <summary>
+    /// §8.4's list — "applies to <c>left</c>, <c>right</c>, and <c>distributed</c> alignments only" —
+    /// over all eight of §8.2's rows, as the distance one stated indent moves the block.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The membership is the whole of the rule, and the pair that is not obvious is §8.2's M4 rows:
+    /// both render as <c>left</c>, and <c>left</c> takes an indent, so the fallback alone does not
+    /// say whether either keeps one. §8.4 lists <i>stated</i> alignments, so <c>distributed</c> is on
+    /// it and <c>justify</c> is not — and that is the reading whose answer does not move when the
+    /// §8.5 wrap sibling replaces the fallback with the real thing.
+    /// </para>
+    /// <para>
+    /// Measured as a displacement and not against an absolute pen: one unit is read off §8.2's own
+    /// <c>left</c> row ("left edge of inner box + indent"), and every other row is then held to that
+    /// same number. So the theory pins §8.4's multiplier once and its membership eight times without
+    /// re-spelling <see cref="LayoutConstants.IndentSpaceAdvances"/> or measuring a space itself —
+    /// which is <c>IndentUnitsFixtureTests</c>' job, on a committed workbook, at three faces.
+    /// </para>
+    /// </remarks>
+    /// <param name="horizontal">The row of §8.2's table.</param>
+    /// <param name="direction">Which way the indent moves the block: +1, −1, or 0 for a row §8.4 omits.</param>
+    [Theory]
+    [InlineData(HorizontalAlignment.Left, 1)]
+    [InlineData(HorizontalAlignment.Right, -1)]
+    [InlineData(HorizontalAlignment.Distributed, 1)]
+    [InlineData(HorizontalAlignment.Justify, 0)]
+    [InlineData(HorizontalAlignment.General, 0)]
+    [InlineData(HorizontalAlignment.Center, 0)]
+    [InlineData(HorizontalAlignment.Fill, 0)]
+    [InlineData(HorizontalAlignment.CenterContinuous, 0)]
+    public void Only_left_right_and_distributed_are_moved_by_a_stated_indent(
+        HorizontalAlignment horizontal,
+        int direction)
+    {
+        double unit = FirstPen(HorizontalAlignment.Left, IndentUnits) - FirstPen(HorizontalAlignment.Left, indent: 0);
+
+        // Not vacuous: §8.4's unit is two space advances, and a theory run over a unit of zero would
+        // report every row as "not moved" and pass.
+        unit.ShouldBeGreaterThan(0.0);
+
+        double moved = FirstPen(horizontal, IndentUnits) - FirstPen(horizontal, indent: 0);
+
+        moved.ShouldBe(direction * unit, LayoutConstants.Eps);
+
+        // F-LAY-indent is recorded where an indent moved the block, so it follows the same list.
+        Status(
+            TestSheets.Text("A1", IndentProbe),
+            Indented(horizontal, IndentUnits),
+            Features.F_LAY_Indent)
+            .ShouldBe(direction == 0 ? null : FeatureStatus.Rendered);
+    }
+
+    [Fact]
+    public void Rich_runs_keep_their_own_font_only_where_the_display_is_exactly_their_characters()
+    {
+        // FS-02 §12 rule 3: the engine renders the concatenated characters, and layout re-applies the
+        // runs when the display is exactly that text. A `sz` on the second run is the half of the
+        // re-application a text op records without any decoration — FS-06 §8's underline and strike
+        // are a sibling's and are deliberately not in play here.
+        Cell cell = Runs(
+            ("ab", null),
+            ("cd", new RunProperties(null, BigSizePt, null, null, null, null, null, null, null)));
+
+        IReadOnlyList<IrTextOp> reapplied = [.. Ops(cell, Xf()).OfType<IrTextOp>()];
+
+        string.Concat(reapplied.Select(static op => op.Unicode)).ShouldBe("abcd");
+        reapplied.Select(static op => op.SizePt).Distinct().Order().ShouldBe([LayoutEngineRun.NormalSizePt, BigSizePt]);
+
+        // The other arm of rule 3's condition, which is what makes the first a rule rather than a
+        // habit: a code that puts a literal beside the `@` makes the display something other than the
+        // runs' characters, and the whole cell demotes to the cell font. Same runs, same stated size.
+        IReadOnlyList<IrTextOp> demoted =
+        [
+            .. Ops(
+                cell,
+                Xf(numberFormatId: LiteralTextFormatId),
+                numberFormats: new Dictionary<int, string> { [LiteralTextFormatId] = LiteralTextCode })
+                .OfType<IrTextOp>(),
+        ];
+
+        string.Concat(demoted.Select(static op => op.Unicode)).ShouldBe("<abcd");
+        demoted.Select(static op => op.SizePt).Distinct().ShouldHaveSingleItem().ShouldBe(LayoutEngineRun.NormalSizePt);
+    }
+
+    [Fact]
+    public void A_skip_moves_the_pen_by_its_subjects_advance_and_is_part_of_the_block_it_is_in()
+    {
+        // FS-02 §17 "Skip": `_x` advances the pen by the width of `x` and draws nothing. Both halves
+        // of that sentence reach the page, and each is visible at a different edge of the box — the
+        // pen it moves shows on a `left` cell, and the width it contributes to the block §8.2 places
+        // shows on a `right` one, where a skip counted at nothing would push the digit past the box.
+        //
+        // Each arm is a pair against the same code without the skip, because a page op's `x` carries
+        // §5's margin and §6.5's centering as well as §8.2's placement, and the difference between
+        // two cells of one page is the only part of it §8 owns. The skip is put on the side of the
+        // digit the arm's alignment measures from, because a skip on the far side is invisible: a
+        // leading skip in a `right` block is absorbed by the same block moving left, and the two
+        // pages then agree whether or not either half of the rule is implemented.
+        var leading = new Dictionary<int, string> { [SkipFormatId] = "_" + SkipSubject + "0" };
+        var trailing = new Dictionary<int, string> { [SkipFormatId] = "0_" + SkipSubject };
+        var plain = new Dictionary<int, string> { [SkipFormatId] = "0" };
+        double subject = Advance(TestSheets.Text("A1", SkipSubject.ToString()), Xf());
+
+        // Not vacuous: a skip over a zero-advance character would satisfy both arms by drawing the
+        // same page as no skip at all.
+        subject.ShouldBeGreaterThan(0.0);
+
+        IrTextOp left = Skipped(HorizontalAlignment.Left, leading);
+        IrTextOp leftPlain = Skipped(HorizontalAlignment.Left, plain);
+        IrTextOp right = Skipped(HorizontalAlignment.Right, trailing);
+        IrTextOp rightPlain = Skipped(HorizontalAlignment.Right, plain);
+
+        // The skip draws nothing: all four cells put the same one digit on the page.
+        new[] { left, leftPlain, right, rightPlain }
+            .Select(static op => op.Unicode)
+            .ShouldAllBe(static drawn => drawn == "7");
+
+        // §8.2's `left` row starts the block at the inner edge, and the leading skip is the first
+        // thing in it — so the digit begins one subject's advance further right than it does without
+        // one. This is the pen half of §17's sentence.
+        (left.XPt - leftPlain.XPt).ShouldBe(subject, LayoutConstants.Eps);
+
+        // §8.2's `right` row measures from the right inner edge, so a trailing skip holds the digit
+        // one subject's advance off it. This is the width half: the skip is inside the block width
+        // the row subtracts, though it puts no glyph there.
+        (Right(rightPlain) - Right(right)).ShouldBe(subject, LayoutConstants.Eps);
+    }
+
+    /// <summary>A cell whose text is several runs, each with its own overrides (FS-01 §5).</summary>
+    /// <param name="runs">The runs' characters and what each overrides on the cell font.</param>
+    /// <returns>The cell, stating no <c>@s</c> of its own.</returns>
+    private static Cell Runs(params (string Text, RunProperties? Props)[] runs) => new(
+        Ref("A1"),
+        new ModelValue.Text(new RichText([.. runs.Select(static run => new RichRun(run.Text, run.Props))])),
+        XfIndex: null,
+        Formula: null);
+
+    /// <summary>Where the first text op of a one-cell sheet starts, under one alignment and indent.</summary>
+    /// <remarks>
+    /// The first and not the only one: §8.2's <c>fill</c> row draws several copies, and the leftmost
+    /// is the one its "left-packed from the left inner edge" places.
+    /// </remarks>
+    /// <param name="horizontal">The alignment the cell states.</param>
+    /// <param name="indent">The <c>alignment/@indent</c> it states.</param>
+    /// <returns>The pen's <c>x</c>, in points.</returns>
+    private static double FirstPen(HorizontalAlignment horizontal, int indent) =>
+        Ops(TestSheets.Text("A1", IndentProbe), Indented(horizontal, indent))
+            .OfType<IrTextOp>()
+            .First()
+            .XPt;
+
+    /// <summary>The advance width of the one op a cell draws — what the cell font makes of its text.</summary>
+    /// <param name="cell">The cell.</param>
+    /// <param name="format">Its effective format.</param>
+    /// <returns>The advance, in points.</returns>
+    private static double Advance(Cell cell, CellFormat format) =>
+        OneOp(cell, format).Op.Glyphs.Sum(static glyph => glyph.AdvPt);
+
+    /// <summary>An xf stating a horizontal alignment and an indent, and nothing else.</summary>
+    /// <param name="horizontal">The alignment.</param>
+    /// <param name="indent">The indent count.</param>
+    /// <returns>The format.</returns>
+    private static CellFormat Indented(HorizontalAlignment horizontal, int indent) =>
+        Xf() with { Alignment = CellAlignment.Default with { Horizontal = horizontal, Indent = indent } };
+
+    /// <summary>The one op a numeric cell draws under one alignment and one <see cref="SkipFormatId"/> code.</summary>
+    /// <param name="horizontal">The alignment the cell states.</param>
+    /// <param name="code">The code the workbook declares for <see cref="SkipFormatId"/>.</param>
+    /// <returns>The text op.</returns>
+    private static IrTextOp Skipped(HorizontalAlignment horizontal, IReadOnlyDictionary<int, string> code) =>
+        OneOp(
+            Number("A1", 7.0),
+            Xf(numberFormatId: SkipFormatId) with { Alignment = CellAlignment.Default with { Horizontal = horizontal } },
+            numberFormats: code).Op;
+
+    /// <summary>Where an op's last glyph ends — its pen plus every advance it carries.</summary>
+    /// <param name="op">The op.</param>
+    /// <returns>The right edge, in the page's points.</returns>
+    private static double Right(IrTextOp op) => op.XPt + op.Glyphs.Sum(static glyph => glyph.AdvPt);
+
+    /// <summary>One feature's status in the report one cell produces, or <see langword="null"/>.</summary>
+    /// <param name="cell">The cell.</param>
+    /// <param name="format">Its effective format.</param>
+    /// <param name="id">The feature id.</param>
+    /// <returns>The status, or <see langword="null"/> where the run recorded no entry for it.</returns>
+    private static FeatureStatus? Status(Cell cell, CellFormat format, string id) =>
+        Status(Report(cell, format), id);
 
     /// <summary>What a one-page sheet draws, with the probe cell in A1 and an anchor in A3.</summary>
     private static IReadOnlyList<string> Drawn(Cell probe)
