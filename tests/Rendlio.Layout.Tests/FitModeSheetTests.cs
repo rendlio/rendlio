@@ -29,6 +29,9 @@ public sealed class FitModeSheetTests
 
     private static ResolvedFont Face => MdwCalibrationTests.Font(requested: "Calibri", used: "Carlito");
 
+    /// <summary>One FS-06 stage for the class: the sheets below have no header, so it shapes nothing and reports nothing.</summary>
+    private static readonly TextStage Text = TextStage.Create();
+
     [Fact]
     public void Only_a_break_that_fit_mode_is_what_stops_from_being_honoured_is_reported_as_dropped()
     {
@@ -330,6 +333,8 @@ public sealed class FitModeSheetTests
         styles ?? Styles([Xf()]),
         Face,
         11.0,
+        Text.Fonts,
+        Text.Shaper,
         ResourceLimits.Defaults with { MaxPages = maxPages },
         CfReferenceDate.DeterministicReferenceDate,
         "0.0.0",
