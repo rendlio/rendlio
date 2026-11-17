@@ -86,15 +86,18 @@ public sealed class GridlineSeamCoverageTests
         DefaultColumnWidthChars: null,
         ZeroHeight: false);
 
-    /// <summary>One FS-06 stage for the class: the rigs below have no header, so it shapes nothing and reports nothing.</summary>
-    private static readonly TextStage Text = TextStage.Create();
-
-    private static readonly LayoutInputs Inputs = new(
+    /// <summary>
+    /// The engine's inputs over one run's FS-06 stage rather than a stage the class shares: §8
+    /// resolves a face for every cell it draws and FS-08 §3 numbers a conversion's
+    /// <c>IrFontId</c>s densely, so one carried across runs would number the second run's from where
+    /// the first stopped.
+    /// </summary>
+    private static LayoutInputs Inputs(TextStage text) => new(
         Styles([Xf()]),
         MdwCalibrationTests.Font(requested: "Calibri", used: "Carlito"),
         11.0,
-        Text.Fonts,
-        Text.Shaper,
+        text.Fonts,
+        text.Shaper,
         ResourceLimits.Defaults,
         CfReferenceDate.DeterministicReferenceDate,
         "0.0.0",
@@ -260,8 +263,9 @@ public sealed class GridlineSeamCoverageTests
                 Format = FifteenPointRows,
             });
 
+        using var text = TextStage.Create();
         LayoutResult suppressed = new LayoutEngine(
-                Inputs with
+                Inputs(text) with
                 {
                     Styles = Styles(
                         [Xf(), Xf(fillId: 1)],
@@ -354,7 +358,8 @@ public sealed class GridlineSeamCoverageTests
         Sheet printing = Headings(Of([PlainRow(1, TestSheets.Text("A1", "x"))], name: "Printing", index: 2));
 
         var builder = new ReportBuilder(LayoutEngineRun.Messages);
-        LayoutResult result = new LayoutEngine(Inputs)
+        using var text = TextStage.Create();
+        LayoutResult result = new LayoutEngine(Inputs(text))
             .Layout(Model([], empty, chart, printing), LayoutEngineRun.Options, builder);
         CompatibilityReport report = LayoutReport.Seal(builder);
 
@@ -574,7 +579,8 @@ public sealed class GridlineSeamCoverageTests
         Sheet empty = Gridlined(Of(name: "Empty", index: 1));
 
         var builder = new ReportBuilder(LayoutEngineRun.Messages);
-        LayoutResult result = new LayoutEngine(Inputs)
+        using var text = TextStage.Create();
+        LayoutResult result = new LayoutEngine(Inputs(text))
             .Layout(Model([], paged, empty), LayoutEngineRun.Options, builder);
 
         result.PageMaps.Select(static map => map.SheetName).ShouldBe(["Sheet1", "Empty"]);
@@ -730,8 +736,11 @@ public sealed class GridlineSeamCoverageTests
     private static List<IrLineOp> Gridlines(LayoutResult result) =>
         [.. result.Ir.Pages.SelectMany(static page => page.Ops.OfType<IrLineOp>())];
 
-    private static LayoutResult Layout(WorkbookModel model) =>
-        new LayoutEngine(Inputs).Layout(model, LayoutEngineRun.Options, new ReportBuilder(LayoutEngineRun.Messages));
+    private static LayoutResult Layout(WorkbookModel model)
+    {
+        using var text = TextStage.Create();
+        return new LayoutEngine(Inputs(text)).Layout(model, LayoutEngineRun.Options, new ReportBuilder(LayoutEngineRun.Messages));
+    }
 
     private static WorkbookModel Model(IReadOnlyList<DefinedName> names, params Sheet[] sheets) =>
         new(DateSystem.Date1900, sheets, names, DocProps: null, WorkbookDetections.None);
