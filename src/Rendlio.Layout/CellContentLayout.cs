@@ -245,47 +245,70 @@ internal sealed class CellContentLayout
         // FS-02 §17, in its numbered order: rule 2's W is the fixed segments' width, fills at 0;
         // rule 3/4 replace the whole display when a numeric one is wider than the inner box; only
         // a display that survives has its fill expanded against the width the fixed text left.
+        //
+        // §17 rule 2's A is "column width minus padding and indent (FS-03)", where §8.1 words both
+        // triggers against wIn alone — `> wIn + EPS` for the hash, `(wIn − otherContentW + EPS)` for
+        // the fill — and §8.4 gives the indent a narrower job: it "reduces wIn for wrapping and
+        // shrink-to-fit purposes". The two sentences disagree for a left- or right-aligned numeric
+        // cell that states an indent, which hashes under one reading and renders under the other.
+        // §8.1's is implemented, because §8 is the section that owns this decision and states it
+        // twice in its own arithmetic; FS-03 OPEN-39 carries the reconciliation.
         IReadOnlyList<OutSegment> segments = display.Segments;
-        bool hasFill = HasFill(segments);
-        if (display.NumericHashEligible && HashRuleApplies(alignment))
+        bool hashEligible = display.NumericHashEligible && HashRuleApplies(alignment);
+
+        Pieces pieces;
+        IReadOnlyList<ShapedLine> lines;
+        double textWidth;
+
+        if (HasFill(segments))
         {
+            // A display whose copies do not exist yet, so rule 2's W is a genuinely separate
+            // measurement from the one the pass makes of what it finally draws: the copies are a
+            // function of this very number.
             double fixedWidth = FixedWidth(segments, cell.Value, display, font, advances, location);
-            if (fixedWidth > innerWidth + LayoutConstants.Eps)
-            {
-                // §8.1: "ask FS-02 for the hash-fill string (# repeated to max(1, Floor(wIn /
-                // adv('#'))))" — the count is FS-02's arithmetic and is not re-derived here.
-                segments = SegmentFillResolver.HashFill(innerWidth, advances.Of);
-                hasFill = false;
-            }
-        }
 
-        if (hasFill)
-        {
-            // §8.1: copies = max(0, Floor((wIn − otherContentW + EPS) / adv(char))), which is the
-            // resolver's floor((A − W) / adv) at A = wIn + EPS. A fill whose character has no
-            // advance is left unexpanded: §17 divides by that advance and states nothing for zero,
-            // and no width of copies of a zero-width glyph is visible either way.
-            char fillCharacter = FillCharacter(segments);
-            if (advances.Of(fillCharacter) > 0.0)
-            {
-                segments = SegmentFillResolver.Resolve(segments, innerWidth + LayoutConstants.Eps, advances.Of);
-            }
-            else
-            {
-                segments = WithoutFill(segments);
-            }
+            segments = hashEligible && fixedWidth > innerWidth + LayoutConstants.Eps
+                ? Hashed(segments, innerWidth, advances)
+                : Expanded(segments, innerWidth, advances);
 
-            if (!new CellDisplay(segments, display.ColorOverride, display.Class, display.NumericHashEligible).IsVisible)
+            if (!Visible(segments, display))
             {
                 return null;
             }
-        }
 
-        // FS-06 §6 shapes the pieces the display divides into — one segment per text run, a skip
-        // between them — once per cell, so §6.7's entries are the cell's and not the pieces'.
-        var pieces = Pieces.Of(segments, cell.Value, display, font, advances);
-        ShapedCell shaped = _shaper.ShapeCell(pieces.Segments, location);
-        double textWidth = pieces.Width(shaped);
+            pieces = Pieces.Of(segments, cell.Value, display, font, advances);
+            lines = _shaper.ShapeCell(pieces.Segments, location).Lines;
+            textWidth = pieces.Width(lines);
+        }
+        else
+        {
+            // No fill, so rule 2's W is the width of the display itself — which is the width this
+            // pass is about to shape anyway. Shaped once and read, rather than measured and then
+            // shaped: TextShaper's own contract makes Measure and Shape the same number over the
+            // same runs (its remarks say so and TextShaperTests pins it), so a separate measurement
+            // here would be provably redundant work on the stage's hot path, once per numeric cell.
+            pieces = Pieces.Of(segments, cell.Value, display, font, advances);
+            lines = _shaper.ShapeCell(pieces.Segments, location).Lines;
+            textWidth = pieces.Width(lines);
+
+            if (hashEligible && textWidth > innerWidth + LayoutConstants.Eps)
+            {
+                IReadOnlyList<OutSegment> hashes = Hashed(segments, innerWidth, advances);
+                if (!ReferenceEquals(hashes, segments))
+                {
+                    segments = hashes;
+                    pieces = Pieces.Of(segments, cell.Value, display, font, advances);
+
+                    // Measured and not shaped again: FS-06 §6.7's entries are per cell and this
+                    // cell's were written by the call above. They describe the display the cell
+                    // states — which is what a report reader is asking after — and the `#` repeats
+                    // that replaced it are this stage's own doing over a character the cell font
+                    // was already measured for.
+                    lines = Measured(pieces, location);
+                    textWidth = pieces.Width(lines);
+                }
+            }
+        }
 
         // §8.3: a single-line block; justify and distributed take the top fallback (M4).
         VerticalAlignment vertical = alignment.Vertical;
@@ -311,7 +334,7 @@ internal sealed class CellContentLayout
             case HorizontalKind.Edge:
                 contentLeft = ContentGeometry.HorizontalStart(horizontal.Edge, innerLeft, innerWidth, textWidth, indentPt);
                 contentRight = contentLeft + textWidth;
-                pieces.Place(shaped, contentLeft, baseline, ops);
+                pieces.Place(lines, contentLeft, baseline, ops);
                 break;
 
             case HorizontalKind.Fill:
@@ -321,7 +344,7 @@ internal sealed class CellContentLayout
                 contentRight = innerLeft + (copies * textWidth);
                 for (int copy = 0; copy < copies; copy++)
                 {
-                    pieces.Place(shaped, innerLeft + (copy * textWidth), baseline, ops);
+                    pieces.Place(lines, innerLeft + (copy * textWidth), baseline, ops);
                 }
 
                 break;
@@ -331,7 +354,7 @@ internal sealed class CellContentLayout
                 allowedWidth = ContentGeometry.InnerWidth(RunWidth(site.Grid, cell.Ref.Col1, last));
                 contentLeft = ContentGeometry.HorizontalStart(ContentEdge.Center, innerLeft, allowedWidth, textWidth, indentPt: 0.0);
                 contentRight = contentLeft + textWidth;
-                pieces.Place(shaped, contentLeft, baseline, ops);
+                pieces.Place(lines, contentLeft, baseline, ops);
                 break;
 
             default:
@@ -426,16 +449,24 @@ internal sealed class CellContentLayout
     };
 
     /// <summary>
-    /// FS-02 §17 rule 2's <c>W</c>: the fixed segments' width in the cell font, fills counted at 0,
-    /// measured without recording anything (<see cref="TextShaper.Measure"/>).
+    /// FS-02 §17 rule 2's <c>W</c> for a display that carries a fill: the fixed segments' width in
+    /// the cell font, fills counted at 0, measured without recording anything
+    /// (<see cref="TextShaper.Measure"/>).
     /// </summary>
     /// <remarks>
+    /// <para>
     /// "Fills at 0" is why the fill is dropped before the display is divided rather than measured and
     /// discarded: <see cref="Pieces"/> is the shape §6 shapes and an unresolved fill has no width to
     /// give it — the copies do not exist until rule 5 has expanded them against a width this very
     /// number is an input to. A numeric cell whose code carries a <c>*</c> reaches here (a hash
     /// trigger is asked before a fill is expanded, in §17's numbered order), so this is a path a
     /// workbook takes and not a defensive one.
+    /// </para>
+    /// <para>
+    /// <b>Only that path.</b> A display with no fill has rule 2's <c>W</c> equal to its own shaped
+    /// width, and the caller reads it off the shaping it performs anyway — measuring here as well
+    /// would shape every numeric cell in the workbook twice for the same number.
+    /// </para>
     /// </remarks>
     private double FixedWidth(
         IReadOnlyList<OutSegment> segments,
@@ -455,6 +486,131 @@ internal sealed class CellContentLayout
 
         return width;
     }
+
+    /// <summary>
+    /// FS-02 §17 rule 5's expansion of a display's fill — or the display with the fill dropped,
+    /// where the resolver's argument contract cannot be met.
+    /// </summary>
+    /// <param name="segments">The display, which carries exactly one <see cref="OutFill"/>.</param>
+    /// <param name="innerWidth">§8.1's <c>wIn</c>.</param>
+    /// <param name="advances">The cell font's shaped advances.</param>
+    /// <returns>The resolved display.</returns>
+    /// <remarks>
+    /// <para>
+    /// §8.1: <c>copies = max(0, Floor((wIn − otherContentW + EPS) / adv(char)))</c>, which is the
+    /// resolver's <c>floor((A − W) / adv)</c> at <c>A = wIn + EPS</c>. The count is FS-02's
+    /// arithmetic and is not re-derived here.
+    /// </para>
+    /// <para>
+    /// <b>The guard is every character the resolver measures, not just the fill's.</b>
+    /// <c>SegmentFillResolver.Resolve</c> asks the delegate for the fill character <em>and</em> for
+    /// every character of every <see cref="OutText"/> and every <see cref="OutSkip"/> — its rule 2
+    /// sum — and refuses an advance that is not finite and positive, which its own argument contract
+    /// states outright. The advances this stage supplies are shaped ones, and a shaped advance is
+    /// legitimately <b>zero</b> for a character that occupies no width: a soft hyphen, a zero-width
+    /// space or joiner, a combining mark. Those are reachable from an ordinary workbook — a format
+    /// code may carry any of them as a literal, a <c>_</c> skip subject or the <c>*</c> character
+    /// itself — so asking the resolver about one would be this stage breaking a contract it was
+    /// handed, and the conversion would end in an <see cref="ArgumentOutOfRangeException"/> rather
+    /// than a page.
+    /// </para>
+    /// <para>
+    /// The disposition is the one §8.1's silence already implies for the fill character alone: §17
+    /// divides by an advance and states nothing for zero, and a character of no width contributes 0
+    /// to rule 2's <c>W</c> either way — so dropping the fill changes no count and draws every
+    /// character the display actually carries. Nothing visible is approximated by it and no W3xxx
+    /// row describes it, so nothing is reported (CONTRIBUTING.md's warning-codes rule).
+    /// </para>
+    /// </remarks>
+    private static IReadOnlyList<OutSegment> Expanded(
+        IReadOnlyList<OutSegment> segments,
+        double innerWidth,
+        CellAdvances advances) =>
+        Measurable(segments, advances)
+            ? SegmentFillResolver.Resolve(segments, innerWidth + LayoutConstants.Eps, advances.Of)
+            : WithoutFill(segments);
+
+    /// <summary>
+    /// FS-02 §17 rule 4's replacement display — <c>#</c> repeated to
+    /// <c>max(1, Floor(wIn / adv('#')))</c> — or the display unchanged where <c>#</c> has no width.
+    /// </summary>
+    /// <param name="segments">The display the hash would replace.</param>
+    /// <param name="innerWidth">§8.1's <c>wIn</c>.</param>
+    /// <param name="advances">The cell font's shaped advances.</param>
+    /// <returns>The hash display, or <paramref name="segments"/> itself when the rule cannot be applied.</returns>
+    /// <remarks>
+    /// <c>HashFill</c> divides by <c>adv('#')</c> under the same argument contract
+    /// <see cref="Expanded"/> describes, and a face whose <c>#</c> resolves to a zero-advance glyph
+    /// would end the conversion in it. Returning the display unchanged renders the number and lets
+    /// §8.10 clip it, which is what a cell too narrow for one <c>#</c> comes to anyway — rule 4's own
+    /// <c>max(1, …)</c> says a single clipped <c>#</c> is the answer there, and a <c>#</c> of no
+    /// width is a single <c>#</c> nobody can see. The caller compares by reference to tell the two
+    /// outcomes apart.
+    /// </remarks>
+    private static IReadOnlyList<OutSegment> Hashed(
+        IReadOnlyList<OutSegment> segments,
+        double innerWidth,
+        CellAdvances advances) =>
+        advances.Of('#') > 0.0 ? SegmentFillResolver.HashFill(innerWidth, advances.Of) : segments;
+
+    /// <summary>
+    /// Whether every character <c>SegmentFillResolver.Resolve</c> would measure has a positive
+    /// advance — the resolver's argument contract, checked before it is handed the delegate.
+    /// </summary>
+    /// <param name="segments">The display.</param>
+    /// <param name="advances">The cell font's shaped advances, memoised per character.</param>
+    /// <returns>Whether the resolver may be asked.</returns>
+    /// <remarks>
+    /// The same walk the resolver's own rule 2 sum makes, in the same order: every character of every
+    /// <see cref="OutText"/>, each <see cref="OutSkip"/>'s character, and the fill's. The advances are
+    /// memoised per character on <see cref="CellAdvances"/>, so the characters this asks about are the
+    /// ones the resolver would ask about and each is shaped once for both.
+    /// </remarks>
+    private static bool Measurable(IReadOnlyList<OutSegment> segments, CellAdvances advances)
+    {
+        foreach (OutSegment segment in segments)
+        {
+            switch (segment)
+            {
+                case OutText text:
+                    foreach (char character in text.Text)
+                    {
+                        if (!(advances.Of(character) > 0.0))
+                        {
+                            return false;
+                        }
+                    }
+
+                    break;
+
+                case OutSkip skip when !(advances.Of(skip.Ch) > 0.0):
+                case OutFill fill when !(advances.Of(fill.Ch) > 0.0):
+                    return false;
+
+                default:
+                    break;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>Whether a resolved display still puts a glyph on the page (<see cref="CellDisplay.IsVisible"/>).</summary>
+    /// <param name="segments">The resolved display.</param>
+    /// <param name="display">The display it came from, for the members the resolution does not change.</param>
+    /// <returns>Whether anything is drawn.</returns>
+    private static bool Visible(IReadOnlyList<OutSegment> segments, CellDisplay display) =>
+        new CellDisplay(segments, display.ColorOverride, display.Class, display.NumericHashEligible).IsVisible;
+
+    /// <summary>
+    /// The pieces' shaped lines, measured rather than shaped — for a display this pass has already
+    /// recorded FS-06 §6.7's per-cell entries for.
+    /// </summary>
+    /// <param name="pieces">The divided display.</param>
+    /// <param name="location">The cell, for FS-06 §1's first-resolution reporting.</param>
+    /// <returns>One line per text segment, in order.</returns>
+    private IReadOnlyList<ShapedLine> Measured(Pieces pieces, ReportLocation location) =>
+        [.. pieces.Segments.Select(runs => _shaper.Measure(runs, location))];
 
     /// <summary>The union width of a centerContinuous run's columns, hidden ones at zero (§8.2).</summary>
     private static double RunWidth(SheetGrid grid, int first, int last)
@@ -493,20 +649,6 @@ internal sealed class CellContentLayout
         }
 
         return false;
-    }
-
-    /// <summary>The one fill character a display carries (FS-02 §4: one fill per section; the resolver refuses two).</summary>
-    private static char FillCharacter(IReadOnlyList<OutSegment> segments)
-    {
-        foreach (OutSegment segment in segments)
-        {
-            if (segment is OutFill fill)
-            {
-                return fill.Ch;
-            }
-        }
-
-        throw new InvalidOperationException("The display carries no fill.");
     }
 
     /// <summary>The display with its fill dropped — what zero copies of it come to.</summary>
@@ -559,8 +701,19 @@ internal sealed class CellContentLayout
             HorizontalAlignment.Fill => new(HorizontalKind.Fill, ContentEdge.Left, TakesIndent: false, Approximated: false),
             HorizontalAlignment.CenterContinuous => new(HorizontalKind.CenterContinuous, ContentEdge.Center, TakesIndent: false, Approximated: false),
 
-            // M4: rendered as left, approximated, W3010. Justify wraps and justifies interior lines,
-            // so it takes no indent; distributed is "like justify" and §8.4 names it as taking one.
+            // M4: rendered as left, approximated, W3010.
+            //
+            // The two differ on the indent, and which question that answers is worth stating,
+            // because §8.2's fallback for both rows is the same words ("render as left") and `left`
+            // takes an indent. §8.4 admits the indent for "left, right, and distributed" — a list of
+            // *stated* alignments, and the alignment these cells state is `justify` and
+            // `distributed`, not `left`. So the indent follows what the workbook asked for and not
+            // what this release draws instead: `distributed` is on §8.4's list and keeps its indent,
+            // `justify` is not on it and has none. Reading the fallback the other way — the drawn
+            // alignment decides — would give `justify` an indent §8.4 never grants it, and would
+            // make the M4 wrap sibling's arrival silently move the cell. Neither reading is stated
+            // outright; this one is, here, and it is the one whose answer does not change when the
+            // fallback does.
             HorizontalAlignment.Justify => new(HorizontalKind.Edge, ContentEdge.Left, TakesIndent: false, Approximated: true),
             HorizontalAlignment.Distributed => new(HorizontalKind.Edge, ContentEdge.Left, TakesIndent: true, Approximated: true),
             _ => throw new ArgumentOutOfRangeException(
@@ -687,10 +840,17 @@ internal sealed class CellContentLayout
         }
 
         /// <summary>The whole display's advance width: the shaped segments plus the skips.</summary>
-        internal double Width(ShapedCell shaped)
+        /// <param name="lines">The shaped segments, in the order <see cref="Segments"/> gave them.</param>
+        /// <returns>The advance width, in points.</returns>
+        /// <remarks>
+        /// The lines rather than the <c>ShapedCell</c> they came in, because the caller may have
+        /// measured them instead of shaping them — <c>ShapedCell</c>'s constructor is FS-06's and the
+        /// two routes agree on exactly the members read here (its own contract says so).
+        /// </remarks>
+        internal double Width(IReadOnlyList<ShapedLine> lines)
         {
             double width = SkipWidth;
-            foreach (ShapedLine line in shaped.Lines)
+            foreach (ShapedLine line in lines)
             {
                 width += line.AdvancePt;
             }
@@ -704,7 +864,7 @@ internal sealed class CellContentLayout
         /// its predecessors and the skips left it at, exactly as <see cref="ShapedLine"/>'s remarks
         /// describe the translation.
         /// </summary>
-        internal void Place(ShapedCell shaped, double startX, double baseline, List<IrTextOp> into)
+        internal void Place(IReadOnlyList<ShapedLine> lines, double startX, double baseline, List<IrTextOp> into)
         {
             double pen = startX;
             foreach (Piece piece in _pieces)
@@ -715,7 +875,7 @@ internal sealed class CellContentLayout
                     continue;
                 }
 
-                ShapedLine line = shaped.Lines[piece.Segment];
+                ShapedLine line = lines[piece.Segment];
                 foreach (IrTextOp op in line.Ops)
                 {
                     into.Add(op with { XPt = pen + op.XPt, YBaselinePt = baseline + op.YBaselinePt });

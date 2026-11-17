@@ -155,11 +155,23 @@ internal static class LayoutEngineRun
 
     /// <summary>
     /// The tables a layout run can write to: FS-03's own, FS-04's, which §4.2(d)'s evaluation may
-    /// reach, and FS-06's, which §8's cell pass and §11's shaping both reach, through the font
-    /// resolver and the shaper on <see cref="TextStage"/>.
+    /// reach, FS-06's, which §8's cell pass and §11's shaping both reach through the font resolver
+    /// and the shaper on <see cref="TextStage"/>, and FS-02's, which the cell pass reaches through
+    /// the display formatter.
     /// </summary>
-    internal static WarningMessageTable Messages { get; } =
-        LayoutWarnings.Messages.Combine(CfWarnings.Messages).Combine(TextWarnings.Messages);
+    /// <remarks>
+    /// FS-02's is not optional and not defensive: <see cref="CellDisplayFormatter"/> publishes every
+    /// diagnostic the format engine returns, at FS-02 §5's cadence, and its own doc says the report's
+    /// table "must carry <c>NumberFormatMessages.Messages</c>". A builder without it does not drop
+    /// the warning — <c>WarningMessageTable.Format</c> throws for a code it has no template for — so
+    /// a workbook whose format code diagnoses anything would end the layout stage in an
+    /// <see cref="ArgumentException"/>. <c>src/Rendlio.Engine</c>'s own table combines all four for
+    /// the same reason.
+    /// </remarks>
+    internal static WarningMessageTable Messages { get; } = LayoutWarnings.Messages
+        .Combine(CfWarnings.Messages)
+        .Combine(TextWarnings.Messages)
+        .Combine(NumberFormatMessages.Messages);
 
     /// <summary>The inputs for one parsed fixture, over an FS-06 stage that reports into <paramref name="text"/>'s builder.</summary>
     /// <param name="parse">The parse.</param>

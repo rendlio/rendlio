@@ -100,17 +100,19 @@ internal static class AlignmentFixtures
     /// The three (family, size) pairs <see cref="IndentUnits"/> probes, in <c>fonts</c> order.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// Three distinct space advances, which is what the fixture is for: Calibri and Cambria are two
     /// different faces after FS-06 §3's table (Carlito and Caladea), and 18 pt is the same face at a
     /// size whose advance is not the 11 pt one. Arial and Times New Roman are deliberately not here —
     /// FS-06 §3 maps them onto those same two bundled faces, so a fourth row would repeat an advance
     /// rather than add one, and the W5003 it would raise says the face is a fallback rather than a
     /// metric match, which is a different claim than this fixture makes.
-    /// </remarks>
-    /// <remarks>
+    /// </para>
+    /// <para>
     /// A field declared before <c>CellFormats</c> rather than a property beside the other
     /// constants: <c>CellFormats</c>'s initializer walks these, and a static initializer reads the
     /// ones declared after it as <see langword="null"/>.
+    /// </para>
     /// </remarks>
     internal static readonly IReadOnlyList<(string Family, double SizePt)> IndentFonts =
         [("Calibri", 11.0), ("Calibri", 18.0), ("Cambria", 11.0)];
