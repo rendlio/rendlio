@@ -15,15 +15,23 @@ namespace Rendlio.Layout.Tests;
 /// </summary>
 public sealed class GridCapTests
 {
-    /// <summary>One FS-06 stage for the class: the models below have no header, so it shapes nothing and reports nothing.</summary>
-    private static readonly TextStage Text = TextStage.Create();
-
-    private static readonly LayoutInputs Inputs = new(
+    /// <summary>
+    /// The engine's inputs over one run's FS-06 stage rather than a stage the class shares: FS-08 §3
+    /// numbers a conversion's <c>IrFontId</c>s densely, and §8 resolves a face for every cell it
+    /// draws, so a stage carried across two <c>Layout</c> calls would number the second one's faces
+    /// from where the first stopped — and
+    /// <see cref="The_cap_decides_whether_the_run_finishes_and_never_what_it_emits"/> compares two
+    /// runs' IR byte for byte. The stage's FS-06 §3 substitution notice goes to a builder of its own
+    /// (<see cref="TextStage.Create"/> with no argument) because no test here reads the layout
+    /// report's warnings; the fixture path (<see cref="LayoutEngineRun.Inputs"/>) wires the run's own
+    /// accumulator instead.
+    /// </summary>
+    private static LayoutInputs Inputs(TextStage text) => new(
         Styles([Xf()]),
         MdwCalibrationTests.Font(requested: "Calibri", used: "Carlito"),
         11.0,
-        Text.Fonts,
-        Text.Shaper,
+        text.Fonts,
+        text.Shaper,
         ResourceLimits.Defaults,
         CfReferenceDate.DeterministicReferenceDate,
         "0.0.0",
@@ -87,9 +95,10 @@ public sealed class GridCapTests
             [FullColumnUnion(sheetIndex: 0, members: UnionMembers)],
             OneCell("Sheet1", 0, ZeroHeightRows));
         var builder = new ReportBuilder(LayoutEngineRun.Messages);
+        using var text = TextStage.Create();
 
         ResourceLimitException refusal = Should.Throw<ResourceLimitException>(
-            () => new LayoutEngine(Inputs).Layout(model, LayoutEngineRun.Options, builder));
+            () => new LayoutEngine(Inputs(text)).Layout(model, LayoutEngineRun.Options, builder));
 
         refusal.Kind.ShouldBe(LimitKind.GridEntries);
         refusal.Fault.Code.ShouldBe(SecurityWarnings.GridEntriesExceeded);
@@ -126,9 +135,10 @@ public sealed class GridCapTests
         // cost nothing to refuse, pinned on a case small enough to tell the two shapes apart.
         WorkbookModel model = Model([FullColumnUnion(sheetIndex: 0, members: 3)], OneCell("Sheet1", 0, ZeroHeightRows));
         var builder = new ReportBuilder(LayoutEngineRun.Messages);
+        using var text = TextStage.Create();
 
         ResourceLimitException refusal = Should.Throw<ResourceLimitException>(
-            () => Engine(2 * FullColumnEntries).Layout(model, LayoutEngineRun.Options, builder));
+            () => Engine(2 * FullColumnEntries, text).Layout(model, LayoutEngineRun.Options, builder));
 
         refusal.Message.ShouldBe(string.Create(
             CultureInfo.InvariantCulture,
@@ -149,8 +159,10 @@ public sealed class GridCapTests
         // and no page count is ever computed.
         WorkbookModel model = Model([FullSheetPrintArea(sheetIndex: 0)], OneCell("Sheet1", 0, FifteenPointRows));
 
+        using var text = TextStage.Create();
+
         ResourceLimitException refusal = Should.Throw<ResourceLimitException>(
-            () => Engine(1_000_000).Layout(model, LayoutEngineRun.Options, new ReportBuilder(LayoutEngineRun.Messages)));
+            () => Engine(1_000_000, text).Layout(model, LayoutEngineRun.Options, new ReportBuilder(LayoutEngineRun.Messages)));
 
         refusal.Kind.ShouldBe(LimitKind.GridEntries);
         refusal.Message.ShouldBe(
@@ -165,9 +177,10 @@ public sealed class GridCapTests
         // document the row caps: the first is paginated whole, the second refused before its grid.
         WorkbookModel model = Model([], TenRows("First", 0), TenRows("Second", 1));
         var builder = new ReportBuilder(LayoutEngineRun.Messages);
+        using var text = TextStage.Create();
 
         ResourceLimitException refusal = Should.Throw<ResourceLimitException>(
-            () => Engine(21).Layout(model, LayoutEngineRun.Options, builder));
+            () => Engine(21, text).Layout(model, LayoutEngineRun.Options, builder));
 
         refusal.Kind.ShouldBe(LimitKind.GridEntries);
         refusal.Fault.Code.ShouldBe(SecurityWarnings.GridEntriesExceeded);
@@ -195,7 +208,9 @@ public sealed class GridCapTests
         // "Exceeds" is strictly greater, as it is for every other FS-12 §5 row.
         WorkbookModel model = Model([], TenRows("First", 0), TenRows("Second", 1));
 
-        LayoutResult result = Engine(22).Layout(model, LayoutEngineRun.Options, new ReportBuilder(LayoutEngineRun.Messages));
+        using var text = TextStage.Create();
+
+        LayoutResult result = Engine(22, text).Layout(model, LayoutEngineRun.Options, new ReportBuilder(LayoutEngineRun.Messages));
 
         result.Ir.Pages.Count.ShouldBe(2);
         result.PageMaps.Select(static map => map.PageCount).ShouldBe([1, 1]);
@@ -228,10 +243,13 @@ public sealed class GridCapTests
         // published one is byte-identical IR.
         WorkbookModel model = Model([], TenRows("First", 0), TenRows("Second", 1));
 
+        using var cappedText = TextStage.Create();
+        using var publishedText = TextStage.Create();
+
         byte[] capped = IrJson.WriteUtf8(
-            Engine(22).Layout(model, LayoutEngineRun.Options, new ReportBuilder(LayoutEngineRun.Messages)).Ir);
+            Engine(22, cappedText).Layout(model, LayoutEngineRun.Options, new ReportBuilder(LayoutEngineRun.Messages)).Ir);
         byte[] published = IrJson.WriteUtf8(
-            new LayoutEngine(Inputs).Layout(model, LayoutEngineRun.Options, new ReportBuilder(LayoutEngineRun.Messages)).Ir);
+            new LayoutEngine(Inputs(publishedText)).Layout(model, LayoutEngineRun.Options, new ReportBuilder(LayoutEngineRun.Messages)).Ir);
 
         capped.ShouldBe(published);
     }
@@ -241,7 +259,8 @@ public sealed class GridCapTests
     {
         // An engine is built once per conversion, but nothing stops a host calling Layout twice on
         // it; a budget held by the engine would charge the second workbook for the first.
-        LayoutEngine engine = Engine(11);
+        using var text = TextStage.Create();
+        LayoutEngine engine = Engine(11, text);
         WorkbookModel model = Model([], TenRows("Only", 0));
 
         engine.Layout(model, LayoutEngineRun.Options, new ReportBuilder(LayoutEngineRun.Messages)).Ir.Pages.Count.ShouldBe(1);
@@ -261,7 +280,9 @@ public sealed class GridCapTests
             OneCell("Hidden", 1, ZeroHeightRows) with { Visibility = SheetVisibility.Hidden },
             Of(kind: SheetKind.Chartsheet, name: "Chart", index: 2));
 
-        LayoutResult result = Engine(11).Layout(model, LayoutEngineRun.Options, new ReportBuilder(LayoutEngineRun.Messages));
+        using var text = TextStage.Create();
+
+        LayoutResult result = Engine(11, text).Layout(model, LayoutEngineRun.Options, new ReportBuilder(LayoutEngineRun.Messages));
 
         result.Ir.Pages.Count.ShouldBe(1);
         result.PageMaps.ShouldBe(
@@ -281,14 +302,16 @@ public sealed class GridCapTests
             [FullColumnUnion(sheetIndex: 0, members: UnionMembers)],
             OneCell("Sheet1", 0, ZeroHeightRows));
 
+        using var text = TextStage.Create();
+
         ResourceLimitException refusal = Should.Throw<ResourceLimitException>(
-            () => Engine(1_000_000_000L).Layout(model, LayoutEngineRun.Options, new ReportBuilder(LayoutEngineRun.Messages)));
+            () => Engine(1_000_000_000L, text).Layout(model, LayoutEngineRun.Options, new ReportBuilder(LayoutEngineRun.Messages)));
 
         refusal.Message.ShouldEndWith("; limit is 1000000000 (RENDLIO_MAX_GRID_ENTRIES)");
     }
 
-    private static LayoutEngine Engine(long maxGridEntries) =>
-        new(Inputs with { Limits = ResourceLimits.Defaults with { MaxGridEntries = maxGridEntries } });
+    private static LayoutEngine Engine(long maxGridEntries, TextStage text) =>
+        new(Inputs(text) with { Limits = ResourceLimits.Defaults with { MaxGridEntries = maxGridEntries } });
 
     private static Sheet OneCell(string name, int index, SheetFormat format) =>
         Of([PlainRow(1, TestSheets.Text("A1", "x"))], name: name, index: index) with { Format = format };
@@ -377,7 +400,7 @@ public sealed class GridCapTests
             names,
             Styles([Xf()]),
             NoConditionalFormatFacets.Instance,
-            Inputs.NormalFace,
+            LayoutEngineRun.NormalFace,
             11.0,
             report,
             LayoutReport.Budget(),
