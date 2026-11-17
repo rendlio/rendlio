@@ -225,8 +225,16 @@ public sealed class HeaderFooterComposerTests
         // bracket: at any scale above 94 these columns need a second strip, so a search that landed
         // high would not produce one page at all.
         Sheet fitted = FiveColumns("&L&20Hi", fitMode: true);
+        IrTextOp run = Text(Layout(fitted)).ShouldHaveSingleItem();
 
-        Text(Layout(fitted)).ShouldHaveSingleItem().SizePt.ShouldBe(20.0 * 0.94, tolerance: 1e-9);
+        run.SizePt.ShouldBe(20.0 * 0.94, tolerance: 1e-9);
+
+        // And what the factor does *not* reach. §11.4 gives the band its own geometry — the span is
+        // "[leftMargin, pageW − rightMargin]", stated with no scale in it — and scales font sizes
+        // alone; §5.3's "every coordinate" is the sheet-space-to-page-space mapping body content is
+        // paginated in, which a header is never in. So the left section still starts at the margin
+        // itself, not at 47.376.
+        run.XPt.ShouldBe(Left, tolerance: 1e-9);
 
         // The two controls that make 18.8 mean "the computed scale reached the composer" rather than
         // "some factor did". The same five columns outside fit mode state no @scale at all, so step 1
