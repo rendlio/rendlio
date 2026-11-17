@@ -58,6 +58,7 @@ public sealed class HfVariantsFixtureTests
         run.LayoutWarnings.ShouldBeEmpty();
     }
 
+    /// <summary>The page's layer-8 text, in paint order — the band outside §12's body clip.</summary>
     private static string[] Texts(IrPage page) =>
-        [.. page.Ops.Skip(PageAssembly.FrameOpCount).OfType<IrTextOp>().Select(static op => op.Unicode)];
+        [.. page.OutsideTheBodyClip().OfType<IrTextOp>().Select(static op => op.Unicode)];
 }

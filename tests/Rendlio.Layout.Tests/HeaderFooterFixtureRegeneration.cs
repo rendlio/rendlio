@@ -19,8 +19,15 @@ namespace Rendlio.Layout.Tests;
 /// <b>The golden is written from the workbook just written</b>, through the real FS-01 parse and the
 /// engine, so <c>expected.ir.json</c> can never describe a declaration the committed bytes do not
 /// carry. Unlike the §6 goldens these are not layer-1-only pages: §12's layer 8 is on every page
-/// with a header or footer, so the golden pins each run's glyphs, position, size, colour and font —
-/// which is why an h/f-only page is layer-stable and can be a golden today.
+/// with a header or footer, so the golden pins each run's glyphs, position, size, colour and font.
+/// </para>
+/// <para>
+/// <b>These pages are not h/f-only, and the premise that they were has expired.</b> It was true while
+/// §12's body layers were unimplemented, and it is what let these goldens be minted before §8 landed.
+/// The three workbooks put descriptive labels in their cells, so RE-622's layer 6 now draws inside
+/// the body clip on every page and the goldens were regenerated over it. A golden here therefore
+/// moves whenever a body layer lands — layers 3, 4 and 7 are still to come — which is not churn but
+/// the point: it is what makes it a full-IR golden rather than a header/footer one.
 /// </para>
 /// </remarks>
 public sealed class HeaderFooterFixtureRegeneration

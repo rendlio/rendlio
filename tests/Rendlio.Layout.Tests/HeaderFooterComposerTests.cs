@@ -31,16 +31,25 @@ public sealed class HeaderFooterComposerTests
     {
         // §12: "Layers 8–9 emit outside that clip" — so after the restore, never between the
         // clipRect and it.
+        //
+        // This sheet's one cell is what makes the page able to tell the two apart at all. Until §8's
+        // cell content landed (RE-622) every op on it was the header's, so emitting the header inside
+        // the clip produced the identical list and nothing here could see it; now layer 6 draws the
+        // cell INSIDE the frame and the header stays outside, which is the shape §12 describes.
         IrPage page = Layout(Sheet("&LHello")).Result.Ir.Pages.ShouldHaveSingleItem();
 
-        page.Ops.Count.ShouldBe(PageAssembly.FrameOpCount + 1);
-        page.Ops[PageAssembly.FrameOpCount - 1].ShouldBeOfType<IrRestoreOp>();
-        page.Ops[PageAssembly.FrameOpCount].ShouldBeOfType<IrTextOp>().Unicode.ShouldBe("Hello");
+        page.Ops.Select(static op => op.Op)
+            .ShouldBe(["fillRect", "save", "clipRect", "text", "restore", "text"]);
 
-        // The offset every §11 test skips by, named literally on a page that has a layer 8 — so the
-        // constant cannot drift into agreement with a wrong frame and take the whole suite with it.
+        IrTextOp header = page.OutsideTheBodyClip().ShouldHaveSingleItem().ShouldBeOfType<IrTextOp>();
+        header.Unicode.ShouldBe("Hello");
+        page.InsideTheBodyClip().ShouldHaveSingleItem().ShouldBeOfType<IrTextOp>().Unicode.ShouldBe("x");
+
+        // The frame constant, named literally on a page that has a layer 8 — so it cannot drift into
+        // agreement with a wrong frame and take the whole suite with it. It counts the frame ALONE,
+        // which is why the two reads above go through the clip rather than through this number: it is
+        // layer 8's start index only on a page whose body layers are all empty, and this one's is not.
         PageAssembly.FrameOpCount.ShouldBe(4);
-        page.Ops.Select(static op => op.Op).ShouldBe(["fillRect", "save", "clipRect", "restore", "text"]);
     }
 
     [Fact]
@@ -59,23 +68,30 @@ public sealed class HeaderFooterComposerTests
         IrPage page = Layout([sheet], LayoutEngineRun.Options, Bordered()).Result.Ir.Pages.ShouldHaveSingleItem();
 
         page.Ops.Select(static op => op.Op)
-            .ShouldBe(["fillRect", "save", "clipRect", "line", "restore", "text"]);
+            .ShouldBe(["fillRect", "save", "clipRect", "line", "text", "restore", "text"]);
 
-        // And the precondition PageAssembly.FrameOpCount documents, as a measured fact
-        // rather than as prose: it counts the frame, so it is layer 8's start index only while the
-        // body layers are empty. One border op sits inside this frame, so layer 8 begins one later.
-        page.Ops[PageAssembly.FrameOpCount].ShouldBeOfType<IrRestoreOp>();
-        page.Ops[PageAssembly.FrameOpCount + 1].ShouldBeOfType<IrTextOp>().Unicode.ShouldBe("Hello");
+        // And the precondition PageAssembly.FrameOpCount documents, as a measured fact rather than as
+        // prose: it counts the frame, so it is layer 8's start index only while the body layers are
+        // empty. Two body ops sit inside this frame — §9's stroke and §8's cell text — so reading
+        // layer 8 off that constant would land two ops early, on the border. The clip is the boundary
+        // §12 actually states, so that is what both reads below use.
+        page.InsideTheBodyClip().Select(static op => op.Op).ShouldBe(["line", "text"]);
+        IrTextOp header = page.OutsideTheBodyClip().ShouldHaveSingleItem().ShouldBeOfType<IrTextOp>();
+        header.Unicode.ShouldBe("Hello");
 
         // What a render of this page would show, taken off the page's own clip rectangle rather
-        // than off a repeated constant: the stroke lies within the body the clip states, and the
-        // header's baseline is above it — in §5.4's band, which is why §12 puts layer 8 outside.
+        // than off a repeated constant: the stroke lies within the body the clip states, the cell's
+        // glyphs do too, and the header's baseline is above all of it — in §5.4's band, which is why
+        // §12 puts layer 8 outside. The header is read by band and not by `OfType<IrTextOp>()` over
+        // the page: layer 6 draws one as well, and it is inside.
         IrRect body = page.Ops.OfType<IrClipRectOp>().ShouldHaveSingleItem().Rect;
         IrLineOp stroke = page.Ops.OfType<IrLineOp>().ShouldHaveSingleItem();
 
         stroke.Y1.ShouldBeInRange(body.Y, body.Y + body.H);
         stroke.X1.ShouldBeInRange(body.X, body.X + body.W);
-        page.Ops.OfType<IrTextOp>().ShouldHaveSingleItem().YBaselinePt.ShouldBeLessThan(body.Y);
+        page.InsideTheBodyClip().OfType<IrTextOp>().ShouldHaveSingleItem()
+            .YBaselinePt.ShouldBeInRange(body.Y, body.Y + body.H);
+        header.YBaselinePt.ShouldBeLessThan(body.Y);
     }
 
     [Fact]
@@ -308,11 +324,28 @@ public sealed class HeaderFooterComposerTests
 
         (LayoutResult result, CompatibilityReport report) = Layout(none, unselected);
 
-        result.Ir.Pages.ShouldAllBe(static page => page.Ops.Count == PageAssembly.FrameOpCount);
-        result.Ir.Fonts.ShouldBeEmpty();
+        // "Draws nothing" is a claim about layer 8, and it is read where layer 8 is: outside the body
+        // clip. Both sheets carry a cell, so their pages are no longer empty — §8's content draws
+        // inside the clip (RE-622), which is also why `Ir.Fonts` can no longer stand in for "no
+        // header run was ever shaped". It says the opposite now, and deliberately: the one face is
+        // the cell's, and it is asserted here so that a header leaking into it would still be a red.
+        result.Ir.Pages.ShouldAllBe(static page => page.OutsideTheBodyClip().Count == 0);
+        result.Ir.Pages.ShouldAllBe(static page => page.InsideTheBodyClip().Count == 1);
+        result.Ir.Fonts.ShouldHaveSingleItem();
         report.Features.ShouldNotContain(static entry => entry.Id == Features.F_LAY_Hf);
         report.Features.ShouldNotContain(static entry => entry.Id == Features.F_LAY_HfVariants);
-        report.Warnings.ShouldBeEmpty();
+
+        // Less FS-06 §3's metric substitution, which is the honest floor of any layout run over a
+        // sheet with a character on it now that §8 resolves the cell font: these sheets declare
+        // Calibri, which is not bundled and which §3's table maps to Carlito. The exclusion is that
+        // one code — a W5001 or a W5003 would still fail this, because either would mean a font
+        // stopped resolving the way the sheet was authored.
+        report.Warnings
+            .Where(static warning => !string.Equals(
+                warning.Code,
+                TextWarnings.MetricCompatibleSubstitution,
+                StringComparison.Ordinal))
+            .ShouldBeEmpty();
     }
 
     [Fact]
@@ -488,7 +521,7 @@ public sealed class HeaderFooterComposerTests
         // §8 entry it earns is FS-06's, recorded into the same report.
         (LayoutResult result, CompatibilityReport report) = Layout(Sheet("&L&U&KFF0000under&U&S plain"));
 
-        List<IrOp> ops = [.. result.Ir.Pages[0].Ops.Skip(PageAssembly.FrameOpCount)];
+        List<IrOp> ops = [.. result.Ir.Pages[0].OutsideTheBodyClip()];
         ops[0].ShouldBeOfType<IrTextOp>().Unicode.ShouldBe("under");
         ops[0].ShouldBeOfType<IrTextOp>().Rgba.ShouldBe(Rgba.FromRgb(0xFF, 0x00, 0x00).Value);
         IrFillRectOp underline = ops[1].ShouldBeOfType<IrFillRectOp>();
@@ -666,9 +699,9 @@ public sealed class HeaderFooterComposerTests
     private static IrTextOp[] Text((LayoutResult Result, CompatibilityReport Report) run) =>
         Text(run.Result.Ir.Pages.ShouldHaveSingleItem());
 
-    /// <summary>The layer-8 text ops of a page, in paint order.</summary>
+    /// <summary>The layer-8 text ops of a page, in paint order — the band outside §12's body clip.</summary>
     private static IrTextOp[] Text(IrPage page) =>
-        [.. page.Ops.Skip(PageAssembly.FrameOpCount).OfType<IrTextOp>()];
+        [.. page.OutsideTheBodyClip().OfType<IrTextOp>()];
 
     /// <summary>The advance of a string in the default face at the Normal size — what a section's width is.</summary>
     private static double Advance(string text)
