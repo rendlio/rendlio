@@ -209,6 +209,49 @@ public sealed class HeaderFooterComposerTests
     }
 
     [Fact]
+    public void scaleWithDoc_uses_the_scale_fit_mode_computed_and_not_the_ceiling_it_searched_from()
+    {
+        // §11.4 multiplies header/footer sizes by "s/100", and §5.3 is what `s` is: step 1 for a
+        // stated scale, steps 2-7 for fit mode, where the search *replaces* the value step 1 would
+        // have given. So the composer owes its factor to the setup the pagination pass narrowed, not
+        // to the ceiling the resolver left it at. The sibling test above states @scale directly, and
+        // at a stated scale those two setups are the same object — which is why it cannot see this.
+        //
+        // The scale is §5.3's own arithmetic on this class's Letter portrait: the body is
+        // 612 - 100.8 = 511.2 pt wide and five 108.75 pt columns are 543.75 pt of sheet space. Step 5
+        // takes the largest integer s holding one column strip - 543.75 x 0.94 = 511.125 fits,
+        // 543.75 x 0.95 = 516.5625 does not - so sX = 94, and @fitToHeight=0 leaves the row axis
+        // unconstrained, so step 7's min is that 94. The single page is the other half of the
+        // bracket: at any scale above 94 these columns need a second strip, so a search that landed
+        // high would not produce one page at all.
+        Sheet fitted = FiveColumns("&L&20Hi", fitMode: true);
+
+        Text(Layout(fitted)).ShouldHaveSingleItem().SizePt.ShouldBe(20.0 * 0.94, tolerance: 1e-9);
+
+        // The two controls that make 18.8 mean "the computed scale reached the composer" rather than
+        // "some factor did". The same five columns outside fit mode state no @scale at all, so step 1
+        // gives 100 and the header is the stated size — and at 100 they need the second column strip
+        // the search exists to avoid, so the page count is step 5's work stated from the other side:
+        // one page above is only reachable at s ≤ 94, and 18.8 pt only at exactly 94.
+        IReadOnlyList<IrPage> unfitted = Layout(FiveColumns("&L&20Hi", fitMode: false)).Result.Ir.Pages;
+
+        unfitted.Count.ShouldBe(2);
+        Text(unfitted[0]).ShouldHaveSingleItem().SizePt.ShouldBe(20.0);
+
+        // … and §11.4's "=0: always 100%" has to hold against a *computed* scale too, which is a
+        // second thing a stated-scale test cannot reach: here the factor is available and refused.
+        Sheet clear = fitted with
+        {
+            Print = fitted.Print! with
+            {
+                HeaderFooter = fitted.Print!.HeaderFooter! with { ScaleWithDoc = false },
+            },
+        };
+
+        Text(Layout(clear)).ShouldHaveSingleItem().SizePt.ShouldBe(20.0);
+    }
+
+    [Fact]
     public void alignWithMargins_false_uses_the_same_span_and_says_so_once_per_sheet()
     {
         // §11.4: "alignWithMargins=0: provisionally treated the same, W3009 info — exact semantics is
@@ -516,6 +559,32 @@ public sealed class HeaderFooterComposerTests
     /// <summary>A Letter-portrait worksheet with one cell and the given odd header and footer.</summary>
     private static Sheet Sheet(string header, string footer = "", string name = "S", int index = 0) =>
         Of([PlainRow(1, TestSheets.Text("A1", "x"))], name: name, index: index) with { Print = Print(header, footer) };
+
+    /// <summary>
+    /// A Letter-portrait worksheet five 108.75 pt columns wide — 543.75 pt against the 511.2 pt body,
+    /// so §5.3's one-strip target is met at <c>s = 94</c> and missed at 95.
+    /// </summary>
+    /// <param name="header">The odd header.</param>
+    /// <param name="fitMode">
+    /// <see langword="true"/> for §5.3 step 2's fit mode with the row axis unconstrained;
+    /// <see langword="false"/> for the same sheet stating no scale at all, which step 1 resolves to 100.
+    /// </param>
+    /// <returns>The sheet.</returns>
+    private static Sheet FiveColumns(string header, bool fitMode) =>
+        Of(
+            [PlainRow(1, TestSheets.Text("A1", "x"), TestSheets.Text("E1", "x"))],
+            columns: [new ColumnSpan(1, 5, PaginationFixtures.TwentyChars, Hidden: false, CustomWidth: true, StyleXf: null, OutlineLevel: 0)],
+            name: "S") with
+        {
+            Print = (fitMode
+                ? PageSetupRun.Print(
+                    PageSetupRun.EmptyPageSetup with { FitToWidth = 1, FitToHeight = FitScale.Unconstrained },
+                    fitToPage: true)
+                : PageSetupRun.Print()) with
+            {
+                HeaderFooter = PageSetupRun.EmptyHeaderFooter with { OddHeader = header, OddFooter = string.Empty },
+            },
+        };
 
     /// <summary>A two-page Letter-portrait worksheet: rows 1 and 60 at 15 pt, 45 rows to a page.</summary>
     private static Sheet TwoPages(string name, int index, string header) =>
