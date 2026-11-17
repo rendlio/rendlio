@@ -44,6 +44,41 @@ public sealed class HeaderFooterComposerTests
     }
 
     [Fact]
+    public void A_bordered_page_keeps_layer_5_inside_the_clip_and_layer_8_after_the_restore()
+    {
+        // §12 wraps "the body layers 2–7" in save/clipRect/…/restore and emits "Layers 8–9 … outside
+        // that clip". §9's border strokes are layer 5 and the header is layer 8, so a page carrying
+        // both is the only shape that tells the two apart: every other §11 test lays out a sheet with
+        // no border, where emitting the header inside the clip — or the strokes outside it — produces
+        // the identical op list.
+        Sheet sheet = Of([PlainRow(1, TestSheets.Text("A1", "x", style: 1))], name: "S") with
+        {
+            Print = Print("&LHello", string.Empty),
+        };
+
+        IrPage page = Layout([sheet], LayoutEngineRun.Options, Bordered()).Result.Ir.Pages.ShouldHaveSingleItem();
+
+        page.Ops.Select(static op => op.Op)
+            .ShouldBe(["fillRect", "save", "clipRect", "line", "restore", "text"]);
+
+        // And the precondition PageAssembly.FrameOpCount documents, as a measured fact
+        // rather than as prose: it counts the frame, so it is layer 8's start index only while the
+        // body layers are empty. One border op sits inside this frame, so layer 8 begins one later.
+        page.Ops[PageAssembly.FrameOpCount].ShouldBeOfType<IrRestoreOp>();
+        page.Ops[PageAssembly.FrameOpCount + 1].ShouldBeOfType<IrTextOp>().Unicode.ShouldBe("Hello");
+
+        // What a render of this page would show, taken off the page's own clip rectangle rather
+        // than off a repeated constant: the stroke lies within the body the clip states, and the
+        // header's baseline is above it — in §5.4's band, which is why §12 puts layer 8 outside.
+        IrRect body = page.Ops.OfType<IrClipRectOp>().ShouldHaveSingleItem().Rect;
+        IrLineOp stroke = page.Ops.OfType<IrLineOp>().ShouldHaveSingleItem();
+
+        stroke.Y1.ShouldBeInRange(body.Y, body.Y + body.H);
+        stroke.X1.ShouldBeInRange(body.X, body.X + body.W);
+        page.Ops.OfType<IrTextOp>().ShouldHaveSingleItem().YBaselinePt.ShouldBeLessThan(body.Y);
+    }
+
+    [Fact]
     public void The_left_section_starts_at_the_left_margin_and_the_header_top_is_the_header_band()
     {
         // §11.4: "Left section left-aligned at span start"; §5.4: "the header block's top edge sits
@@ -453,6 +488,19 @@ public sealed class HeaderFooterComposerTests
             Print = Print(header, string.Empty),
         };
 
+    /// <summary>
+    /// A style table whose <c>xf</c> 1 draws one thin bottom edge and nothing else — the smallest
+    /// sheet-side statement that puts a §9 stroke on a page.
+    /// </summary>
+    /// <returns>The table.</returns>
+    private static StyleTable Bordered() => Styles(
+        [Xf(), Xf(borderId: 1)],
+        borders:
+        [
+            BorderRecord.None,
+            BorderRecord.None with { Bottom = new BorderEdge(BorderStyle.Thin, Rgba.FromRgb(0xAA0000u)) },
+        ]);
+
     private static PrintSettings Print(string header, string footer) => PageSetupRun.Print() with
     {
         HeaderFooter = PageSetupRun.EmptyHeaderFooter with { OddHeader = header, OddFooter = footer },
@@ -461,12 +509,15 @@ public sealed class HeaderFooterComposerTests
     private static (LayoutResult Result, CompatibilityReport Report) Layout(params Sheet[] sheets) =>
         Layout(sheets, LayoutEngineRun.Options);
 
-    private static (LayoutResult Result, CompatibilityReport Report) Layout(Sheet[] sheets, RenderOptions options)
+    private static (LayoutResult Result, CompatibilityReport Report) Layout(
+        Sheet[] sheets,
+        RenderOptions options,
+        StyleTable? styles = null)
     {
         var report = new ReportBuilder(LayoutEngineRun.Messages);
         using var text = TextStage.Create(report);
         var inputs = new LayoutInputs(
-            Styles([Xf()]),
+            styles ?? Styles([Xf()]),
             LayoutEngineRun.NormalFace,
             NormalSize,
             text.Fonts,
