@@ -353,6 +353,43 @@ public sealed class HeaderFooterComposerTests
     }
 
     [Fact]
+    public void The_counter_and_the_sheets_page_1_are_the_sheets_own_and_run_on_across_a_second_print_area()
+    {
+        // §6.4 concatenates a sheet's print areas into one page sequence, so §11.3's counter and its
+        // "page 1 of the sheet" are the SHEET's and not the area's: two rectangles are three pages
+        // numbered 1, 2, 3 with one first header, not two runs of 1.
+        //
+        // Every other §11 test lays out a sheet with a single area — the used range — where a
+        // counter kept per area and one kept per sheet emit the identical text. This is the shape
+        // that tells them apart, and it is the shape §12's page assembly walks: areas, then pages
+        // within each.
+        Sheet sheet = TwoPages("S", 0, "&C&P of &N") with
+        {
+            Print = Print("&C&P of &N", string.Empty) with
+            {
+                HeaderFooter = PageSetupRun.EmptyHeaderFooter with
+                {
+                    OddHeader = "&C&P of &N",
+                    FirstHeader = "&Cfirst &P of &N",
+                    DifferentFirst = true,
+                },
+            },
+        };
+
+        // Rows 1 and 60 at 15 pt: A1:A60 is two pages, A1:A5 one more, in the name's order (§4.1).
+        (LayoutResult result, CompatibilityReport report) =
+            Layout([sheet], LayoutEngineRun.Options, names: [PrintAreas(("A1", "A60"), ("A1", "A5"))]);
+
+        result.Ir.Pages.Select(page => string.Concat(Text(page).Select(static op => op.Unicode)))
+            .ShouldBe(["first 1 of 3", "2 of 3", "3 of 3"]);
+
+        // &N is the physical total of the whole job and the sheet is one sheet, however many
+        // rectangles it printed — so the page map's count is that same 3 (§11.2, FS-09's sheets[]).
+        result.PageMaps.ShouldHaveSingleItem().PageCount.ShouldBe(3);
+        report.Feature(Features.F_LAY_HfVariants, FeatureStatus.Rendered).ShouldNotBeNull().Count.ShouldBe(1);
+    }
+
+    [Fact]
     public void The_fonts_table_carries_every_face_the_headers_used_in_first_use_order()
     {
         // The default face first (Carlito, FS-06 §3's Calibri substitute), then the bold Caladea a
@@ -506,13 +543,26 @@ public sealed class HeaderFooterComposerTests
         HeaderFooter = PageSetupRun.EmptyHeaderFooter with { OddHeader = header, OddFooter = footer },
     };
 
+    /// <summary>
+    /// A sheet-scoped <c>_xlnm.Print_Area</c> over one or more rectangles of sheet 0, in the order
+    /// given — §4.1's ordered list, which §6.4 emits the pages of one rectangle after another.
+    /// </summary>
+    /// <param name="ranges">The rectangles, as A1 corner pairs.</param>
+    /// <returns>The name, its text and its areas agreeing.</returns>
+    private static DefinedName PrintAreas(params (string From, string To)[] ranges) => new(
+        DefinedName.PrintArea,
+        0,
+        string.Join(',', ranges.Select(static range => $"S!${range.From[..1]}${range.From[1..]}:${range.To[..1]}${range.To[1..]}")),
+        [.. ranges.Select(static range => new NameArea("S", NameAreaKind.Rectangle, Range(range.From, range.To)))]);
+
     private static (LayoutResult Result, CompatibilityReport Report) Layout(params Sheet[] sheets) =>
         Layout(sheets, LayoutEngineRun.Options);
 
     private static (LayoutResult Result, CompatibilityReport Report) Layout(
         Sheet[] sheets,
         RenderOptions options,
-        StyleTable? styles = null)
+        StyleTable? styles = null,
+        DefinedName[]? names = null)
     {
         var report = new ReportBuilder(LayoutEngineRun.Messages);
         using var text = TextStage.Create(report);
@@ -528,7 +578,7 @@ public sealed class HeaderFooterComposerTests
             new string('0', 64));
 
         LayoutResult result = new LayoutEngine(inputs).Layout(
-            new WorkbookModel(DateSystem.Date1900, sheets, [], null, WorkbookDetections.None),
+            new WorkbookModel(DateSystem.Date1900, sheets, names ?? [], null, WorkbookDetections.None),
             options,
             report);
 
