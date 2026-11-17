@@ -1,0 +1,625 @@
+using System.Globalization;
+using System.Text;
+using Rendlio.Harness;
+using Rendlio.Model;
+
+namespace Rendlio.Layout.Tests;
+
+/// <summary>
+/// The generator behind the two FS-03 §8.5 / §8.7 fixtures under <c>spec/fixtures/LAY/</c>, and the
+/// model each of them declares.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>One declaration, two spellings</b> — the arrangement <see cref="LayoutFixtures"/> set and
+/// <see cref="AlignmentFixtures"/> followed: each fixture is stated as <c>Rendlio.Model</c> records
+/// and the <c>input.xlsx</c> is written from those records, so a declaration nobody regenerated
+/// fails <c>WrapShrinkFixtureRegeneration</c> rather than passing quietly.
+/// </para>
+/// <para>
+/// <b>A fourth generator file rather than more arms in any sibling</b>, for the reason
+/// <see cref="AlignmentFixtures"/> gives from the same position: the §4 file is edited by every §4
+/// fixture, the §6 file by every §6 one and the §8.1–§8.4 file by that front, and a fifth front
+/// adding arms to a switch in one of them is a merge collision on a file three children already
+/// share.
+/// </para>
+/// <para>
+/// <b>What is deliberately absent.</b> No borders, no fills, no gridlines, no header/footer and no
+/// theme part (<c>spec/fixtures/README.md</c> §3) — the goldens here are of §12's layer 6 and its
+/// clip alone, so the layers §7 and §9 own cannot churn them when their children land. One font,
+/// Calibri 11, because neither section's rule is about a face: §8.5 divides on a character and §8.7
+/// searches a scale, and a second family would only add a W5003 to two reports.
+/// </para>
+/// <para>
+/// <b>Every workbook states A4 portrait with the Normal margins</b> and
+/// <c>sheetFormatPr/@defaultRowHeight="15"</c>, as the §6 and §8.1–§8.4 fixtures do, so a page is
+/// 494.48 × 733.89 pt of body and every sheet here is one page.
+/// </para>
+/// <para>
+/// <b>§8.5's soft breaks are not exercised here and cannot be.</b> Step 2's greedy fill needs UAX #14
+/// line-break opportunities, which no API in <c>Rendlio.Text</c> supplies; FS-03's own
+/// <c>wrap-greedy</c> row is the arriving work's to commit. What <see cref="WrapHardLf"/> pins is step
+/// 1 — the half that needs nothing but the string — together with the <c>unsupported</c> entry a
+/// line that a soft break <em>would</em> have divided earns meanwhile.
+/// </para>
+/// </remarks>
+internal static class WrapShrinkFixtures
+{
+    /// <summary>FS-03 §8.5 step 1 and OPEN-7 — hard LF with wrap on and off, and the unwrapped long line.</summary>
+    internal const string WrapHardLf = "LAY/wrap-hard-lf";
+
+    /// <summary>FS-03 §8.7 and OPEN-4 — the search, the 0.25 pt quantum, the floor and W3011.</summary>
+    internal const string ShrinkToFit = "LAY/shrink-to-fit";
+
+    /// <summary>Every fixture this generator produces, in ordinal id order.</summary>
+    internal static IReadOnlyList<string> All => [ShrinkToFit, WrapHardLf];
+
+    /// <summary>A 20-character column as §2.2's reverse formula stores it: 145 px, 108.75 pt at MDW 7.</summary>
+    internal const double TwentyChars = 20.7109375;
+
+    /// <summary>What <see cref="TwentyChars"/> resolves to in points.</summary>
+    internal const double TwentyCharsPt = 108.75;
+
+    /// <summary>
+    /// The three column widths FS-03 OPEN-4's discovery task names — <b>30, 20 and 10 px</b> — as a
+    /// file stores them at MDW 7.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The row's task is "very long strings in 30/20/10 px cells; measure rendered glyph sizes in
+    /// Excel PDF output", so these are the widths the rig will print. They are not round character
+    /// counts: §2.2's forward formula is
+    /// <c>Truncate((256·w + Truncate(128/MDW)) / 256 · MDW)</c>, and at MDW 7 an integer character
+    /// count lands on <c>7n + 5</c> px — 12, 19, 26, 33 — which misses all three. Solving the
+    /// formula for the pixel value instead gives these, and
+    /// <c>WrapShrinkFixtureTests.The_shrink_columns_are_the_pixel_widths_OPEN_4s_task_names</c>
+    /// checks each one back through the real <see cref="GridMath"/> rather than trusting the
+    /// arithmetic in this comment.
+    /// </para>
+    /// <para>
+    /// In points: 22.5, 15 and 7.5, so §8.1's inner widths are <b>19.5, 12 and 4.5 pt</b>. Those
+    /// three are what make one cell shrink and fit, one land on the floor and still fit, and one
+    /// land on the floor and not — the three outcomes §8.7 has.
+    /// </para>
+    /// </remarks>
+    internal static IReadOnlyList<double> ShrinkColumnChars => [4.25, 2.875, 1.375];
+
+    /// <summary>The pixel widths <see cref="ShrinkColumnChars"/> resolves to, in the same order.</summary>
+    internal static IReadOnlyList<int> ShrinkColumnPixels => [30, 20, 10];
+
+    /// <summary>The <c>@defaultRowHeight</c> every sheet states.</summary>
+    internal const double DefaultRowHeightPt = 15.0;
+
+    /// <summary>
+    /// The row height <see cref="WrapHardLf"/> states — 60 pt, four default rows, so a two-line
+    /// block sits inside the cell and §8.10's wrapper is owed only by the line that overflows.
+    /// </summary>
+    internal const double TallRowHeightPt = 60.0;
+
+    /// <summary>The two-line probe: one hard break, one short word each side.</summary>
+    /// <remarks>
+    /// Short enough that both lines fit a 20-character column at 11 pt, so the division is the only
+    /// thing the cell's ops can be showing. "Alt+Enter" is what a person types to put the U+000A
+    /// here; the generator writes it as the numeric character reference <c>&amp;#10;</c>.
+    /// </remarks>
+    internal const string TwoLines = "one\ntwo";
+
+    /// <summary>A line no soft break can divide in this release, and wider than any column here.</summary>
+    internal const string LongLine = "a single line far wider than any column in this workbook";
+
+    /// <summary>Text opening with a hard break — the empty first line §8.3's block still pays for.</summary>
+    internal const string LeadingBreak = "\nsecond line only";
+
+    /// <summary>
+    /// The string every <see cref="ShrinkToFit"/> cell of the width sheet carries. Twenty characters,
+    /// so at 11 pt it is far wider than all three columns and the search has somewhere to go.
+    /// </summary>
+    internal const string ShrinkProbe = "shrink to fit please";
+
+    /// <summary>A two-line shrink subject: §8.7 sizes the widest line, not each one.</summary>
+    internal const string ShrinkMultiLine = "i\na much longer second line";
+
+    /// <summary>Text short enough that §8.7 step 1 is satisfied at the natural size.</summary>
+    internal const string ShrinkFits = "ok";
+
+    /// <summary>The number the shrink sheet puts in a narrow column — §8.1's "no shrink-that-fits".</summary>
+    internal const double WideNumber = 123456789012345.0;
+
+    private const string Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+
+    private const string Relationships =
+        "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+
+    /// <summary>
+    /// The workbook's <c>cellXfs</c>, record beside markup — the sibling's arrangement, so an index
+    /// a sheet writes and the format FS-01 §6.2 resolves for it cannot drift apart.
+    /// </summary>
+    private static readonly (CellFormat Record, string Xml)[] CellFormats =
+    [
+        (CellFormat.Default with { StyleXfId = 0 }, """<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>"""),
+        Aligned(wrapText: true),
+        Aligned(shrinkToFit: true),
+        Aligned(wrapText: true, shrinkToFit: true),
+        Aligned(vertical: VerticalAlignment.Top),
+        Aligned(wrapText: true, vertical: VerticalAlignment.Top),
+    ];
+
+    /// <summary>The <c>cellXfs</c> index that states <c>wrapText="1"</c> and nothing else.</summary>
+    internal const int WrapXf = 1;
+
+    /// <summary>The <c>cellXfs</c> index that states <c>shrinkToFit="1"</c> and nothing else.</summary>
+    internal const int ShrinkXf = 2;
+
+    /// <summary>The index that states both — §8.7's <c>wrapText=0</c> precondition, failed.</summary>
+    internal const int ShrinkWrapXf = 3;
+
+    /// <summary>The index that states <c>vertical="top"</c>, so a divided block grows downwards.</summary>
+    internal const int TopXf = 4;
+
+    /// <summary>The index that states <c>wrapText="1"</c> and <c>vertical="top"</c>.</summary>
+    internal const int WrapTopXf = 5;
+
+    /// <summary>The sheets of each fixture, in workbook order.</summary>
+    /// <param name="fixture">One of <see cref="All"/>.</param>
+    /// <returns>The names.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The id is not one this generator knows.</exception>
+    internal static IReadOnlyList<string> SheetNames(string fixture) => fixture switch
+    {
+        WrapHardLf => ["HardLf"],
+        ShrinkToFit => ["Widths", "Cases"],
+        _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, "Unknown LAY wrap/shrink fixture."),
+    };
+
+    /// <summary>The sheets a fixture declares, in workbook order, as FS-01 would build them.</summary>
+    /// <param name="fixture">One of <see cref="All"/>.</param>
+    /// <returns>The sheets.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The id is not one this generator knows.</exception>
+    internal static IReadOnlyList<Sheet> Worksheets(string fixture) => fixture switch
+    {
+        WrapHardLf =>
+        [
+            // §8.5 step 1 across the four shapes that differ. Four 20-character columns and one 60 pt
+            // row, so a two-line block sits inside its cell and only C1's long line is clipped.
+            Worksheet(
+                "HardLf",
+                index: 0,
+                columns: [Span(1, 4, TwentyChars)],
+                rows:
+                [
+                    Row(
+                        1,
+                        TallRowHeightPt,
+
+                        // A1 — OPEN-7's probe cell: Alt+Enter text with wrap CLEARED. FS-03's
+                        // provisional answer is that it still breaks, and this is the cell an Excel
+                        // print settles the row against.
+                        Text("A1", TwoLines, TopXf),
+
+                        // B1 — the same text with wrap set. Same division, which is the point: step
+                        // 1 does not read the flag.
+                        Text("B1", TwoLines, WrapTopXf),
+
+                        // C1 — a wrapped line no hard break divides and no soft break can, in this
+                        // release. Drawn whole, clipped by §8.10, and recorded `unsupported`.
+                        Text("C1", LongLine, WrapTopXf),
+
+                        // D1 — text opening with a break: an empty first line that draws nothing and
+                        // still occupies §8.3's block, which moves the line that does draw.
+                        Text("D1", LeadingBreak, TopXf)),
+                ]),
+        ],
+        ShrinkToFit =>
+        [
+            // OPEN-4's rig geometry: one string, three columns, the three outcomes §8.7 has.
+            Worksheet(
+                "Widths",
+                index: 0,
+                columns: [.. ShrinkColumnChars.Select((chars, at) => Span(at + 1, at + 1, chars))],
+                rows:
+                [
+                    PlainRow(
+                        1,
+                        Text("A1", ShrinkProbe, ShrinkXf),
+                        Text("B1", ShrinkProbe, ShrinkXf),
+                        Text("C1", ShrinkProbe, ShrinkXf)),
+                ]),
+
+            // The rules around the search: step 1's early exit, the widest-line rule, the
+            // precondition that excludes a wrapped cell, and §8.1's "no shrink-that-fits".
+            Worksheet(
+                "Cases",
+                index: 1,
+                columns: [Span(1, 3, TwentyChars), Span(4, 4, ShrinkColumnChars[0])],
+                rows:
+                [
+                    Row(
+                        1,
+                        TallRowHeightPt,
+                        Text("A1", ShrinkFits, ShrinkXf),
+                        Text("B1", ShrinkMultiLine, ShrinkXf),
+                        Text("C1", LongLine, ShrinkWrapXf),
+                        Number("D1", WideNumber, ShrinkXf)),
+                ]),
+        ],
+        _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, "Unknown LAY wrap/shrink fixture."),
+    };
+
+    /// <summary>The committed <c>input.xlsx</c> of one fixture, written from its declaration.</summary>
+    /// <param name="fixture">One of <see cref="All"/>.</param>
+    /// <returns>The container bytes.</returns>
+    internal static byte[] Workbook(string fixture)
+    {
+        IReadOnlyList<Sheet> sheets = Worksheets(fixture);
+
+        List<ZipEntrySpec> entries =
+        [
+            ZipEntrySpec.Text("[Content_Types].xml", ContentTypes(sheets.Count)),
+            ZipEntrySpec.Text("_rels/.rels", PackageRels()),
+            ZipEntrySpec.Text("xl/workbook.xml", WorkbookPart(sheets)),
+            ZipEntrySpec.Text("xl/_rels/workbook.xml.rels", WorkbookRels(sheets.Count)),
+        ];
+
+        for (int index = 0; index < sheets.Count; index++)
+        {
+            entries.Add(ZipEntrySpec.Text(
+                string.Create(CultureInfo.InvariantCulture, $"xl/worksheets/sheet{index + 1}.xml"),
+                WorksheetPart(sheets[index])));
+        }
+
+        entries.Add(ZipEntrySpec.Text("xl/styles.xml", StylesPart()));
+        return ZipBuilder.BuildStored([.. entries]);
+    }
+
+    /// <summary>The <c>cellXfs</c> a fixture's cells address, as FS-01 §6.2 resolves them.</summary>
+    /// <returns>The formats, by index.</returns>
+    internal static IReadOnlyList<CellFormat> Formats() => [.. CellFormats.Select(static entry => entry.Record)];
+
+    /// <summary>
+    /// One <c>xf</c> that states an <c>alignment</c> and nothing else, as markup and as the record
+    /// FS-01 §6.2 resolves it to.
+    /// </summary>
+    /// <remarks>
+    /// The index each of these lands at is <see cref="CellFormats"/>' own order, and the
+    /// <c>…Xf</c> constants name it; <c>WrapShrinkFixtureRegeneration</c> checks that each constant
+    /// addresses the record it claims, so a row inserted above one cannot silently renumber the
+    /// cells that address it.
+    /// </remarks>
+    private static (CellFormat Record, string Xml) Aligned(
+        bool wrapText = false,
+        bool shrinkToFit = false,
+        VerticalAlignment vertical = VerticalAlignment.Bottom)
+    {
+        var xml = new StringBuilder();
+        xml.Append("<xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyAlignment=\"1\"><alignment");
+
+        // §8.3's default is `bottom`, and FS-01 §6.8 stores the schema default for an `alignment`
+        // that states no `vertical` — so a row that wants the default states nothing.
+        if (vertical != VerticalAlignment.Bottom)
+        {
+            xml.Append(CultureInfo.InvariantCulture, $" vertical=\"{Token(vertical)}\"");
+        }
+
+        if (wrapText)
+        {
+            xml.Append(" wrapText=\"1\"");
+        }
+
+        if (shrinkToFit)
+        {
+            xml.Append(" shrinkToFit=\"1\"");
+        }
+
+        xml.Append("/></xf>");
+
+        return (
+            new CellFormat(
+                0,
+                0,
+                0,
+                0,
+                CellAlignment.Default with { WrapText = wrapText, ShrinkToFit = shrinkToFit, Vertical = vertical },
+                CellProtection.Default,
+                StyleXfId: 0),
+            xml.ToString());
+    }
+
+    private static string Token(VerticalAlignment alignment) => alignment switch
+    {
+        VerticalAlignment.Top => "top",
+        VerticalAlignment.Center => "center",
+        VerticalAlignment.Bottom => "bottom",
+        VerticalAlignment.Justify => "justify",
+        VerticalAlignment.Distributed => "distributed",
+        _ => throw new ArgumentOutOfRangeException(nameof(alignment), alignment, "FS-01 §6.8 defines five."),
+    };
+
+    private static Sheet Worksheet(
+        string name,
+        int index,
+        IReadOnlyList<ColumnSpan> columns,
+        IReadOnlyList<Row> rows) => new(
+        index,
+        SheetId: index + 1,
+        name,
+        SheetKind.Worksheet,
+        SheetVisibility.Visible,
+        RightToLeft: false,
+        new SheetFormat(
+            DefaultRowHeightPt: DefaultRowHeightPt,
+            CustomHeight: false,
+            BaseColumnWidth: null,
+            DefaultColumnWidthChars: null,
+            ZeroHeight: false),
+        columns,
+        rows,
+        Merges: [],
+        Hyperlinks: [],
+        ConditionalFormatting: [],
+        ConditionalFormattingExtensions: [],
+        A4Portrait(),
+        SheetDetections.None);
+
+    private static ColumnSpan Span(int min, int max, double widthChars) => new(
+        min,
+        max,
+        widthChars,
+        Hidden: false,
+        CustomWidth: true,
+        StyleXf: null,
+        OutlineLevel: 0);
+
+    private static Row PlainRow(int index1, params Cell[] cells) => new(
+        index1,
+        HeightPt: null,
+        Hidden: false,
+        CustomHeight: false,
+        StyleXf: 0,
+        CustomFormat: false,
+        OutlineLevel: 0,
+        cells);
+
+    private static Row Row(int index1, double heightPt, params Cell[] cells) => new(
+        index1,
+        heightPt,
+        Hidden: false,
+        CustomHeight: true,
+        StyleXf: 0,
+        CustomFormat: false,
+        OutlineLevel: 0,
+        cells);
+
+    private static Cell Text(string a1, string text, int? style = null) =>
+        new(TestSheets.Ref(a1), new CellValue.Text(RichText.Plain(text)), style, Formula: null);
+
+    private static Cell Number(string a1, double value, int? style = null) =>
+        new(TestSheets.Ref(a1), new CellValue.Number(value), style, Formula: null);
+
+    private static PageSetup A4PageSetup { get; } = new(
+        PaperSize: 9,
+        PaperWidth: null,
+        PaperHeight: null,
+        Orientation: null,
+        Scale: null,
+        FitToWidth: null,
+        FitToHeight: null,
+        FirstPageNumber: null,
+        UseFirstPageNumber: null,
+        PageOrder: null,
+        Errors: null,
+        BlackAndWhite: null,
+        Draft: null,
+        CellComments: null);
+
+    private static PrintSettings A4Portrait() => new(
+        FitToPage: null,
+        A4PageSetup,
+        PrintOptions: null,
+        new PageMargins(0.7, 0.7, 0.75, 0.75, 0.3, 0.3),
+        HeaderFooter: null,
+        RowBreaks: [],
+        ColumnBreaks: []);
+
+    private static string ContentTypes(int sheets)
+    {
+        var xml = new StringBuilder();
+        xml.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
+        xml.Append("""<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">""");
+        xml.Append("""<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>""");
+        xml.Append("""<Default Extension="xml" ContentType="application/xml"/>""");
+        xml.Append("""<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>""");
+        for (int index = 1; index <= sheets; index++)
+        {
+            xml.Append(
+                CultureInfo.InvariantCulture,
+                $"""<Override PartName="/xl/worksheets/sheet{index}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>""");
+        }
+
+        xml.Append("""<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>""");
+        xml.Append("</Types>");
+        return xml.ToString();
+    }
+
+    private static string PackageRels() =>
+        $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="{Relationships}/officeDocument" Target="xl/workbook.xml"/></Relationships>""";
+
+    private static string WorkbookRels(int sheets)
+    {
+        var xml = new StringBuilder();
+        xml.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
+        xml.Append("""<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">""");
+        for (int index = 1; index <= sheets; index++)
+        {
+            xml.Append(
+                CultureInfo.InvariantCulture,
+                $"""<Relationship Id="rId{index}" Type="{Relationships}/worksheet" Target="worksheets/sheet{index}.xml"/>""");
+        }
+
+        xml.Append(
+            CultureInfo.InvariantCulture,
+            $"""<Relationship Id="rId{sheets + 1}" Type="{Relationships}/styles" Target="styles.xml"/>""");
+        xml.Append("</Relationships>");
+        return xml.ToString();
+    }
+
+    private static string WorkbookPart(IReadOnlyList<Sheet> sheets)
+    {
+        var xml = new StringBuilder();
+        xml.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
+        xml.Append(CultureInfo.InvariantCulture, $"""<workbook xmlns="{Main}" xmlns:r="{Relationships}"><sheets>""");
+        for (int index = 0; index < sheets.Count; index++)
+        {
+            xml.Append(
+                CultureInfo.InvariantCulture,
+                $"""<sheet name="{Escape(sheets[index].Name)}" sheetId="{index + 1}" r:id="rId{index + 1}"/>""");
+        }
+
+        xml.Append("</sheets></workbook>");
+        return xml.ToString();
+    }
+
+    private static string WorksheetPart(Sheet sheet)
+    {
+        var xml = new StringBuilder();
+        xml.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
+        xml.Append(CultureInfo.InvariantCulture, $"""<worksheet xmlns="{Main}">""");
+        xml.Append(CultureInfo.InvariantCulture, $"""<dimension ref="{AddressedExtent(sheet)}"/>""");
+        xml.Append("""<sheetViews><sheetView workbookViewId="0"/></sheetViews>""");
+        xml.Append(
+            CultureInfo.InvariantCulture,
+            $"""<sheetFormatPr defaultRowHeight="{Number(sheet.Format.DefaultRowHeightPt!.Value)}"/>""");
+
+        if (sheet.Columns.Count > 0)
+        {
+            xml.Append("<cols>");
+            foreach (ColumnSpan span in sheet.Columns)
+            {
+                xml.Append(
+                    CultureInfo.InvariantCulture,
+                    $"""<col min="{span.Min}" max="{span.Max}" width="{Number(span.WidthChars!.Value)}" customWidth="1"/>""");
+            }
+
+            xml.Append("</cols>");
+        }
+
+        xml.Append("<sheetData>");
+        foreach (Row row in sheet.Rows)
+        {
+            xml.Append(CultureInfo.InvariantCulture, $"""<row r="{row.Index1}" """);
+            if (row.HeightPt is double height)
+            {
+                xml.Append(CultureInfo.InvariantCulture, $"""ht="{Number(height)}" """);
+            }
+
+            if (row.CustomHeight)
+            {
+                xml.Append("""customHeight="1" """);
+            }
+
+            xml.Length--;
+            xml.Append('>');
+            foreach (Cell cell in row.Cells)
+            {
+                xml.Append(CellXml(cell));
+            }
+
+            xml.Append("</row>");
+        }
+
+        xml.Append("</sheetData>");
+
+        PageMargins margins = sheet.Print!.PageMargins!;
+        xml.Append(
+            CultureInfo.InvariantCulture,
+            $"""<pageMargins left="{Number(margins.Left!.Value)}" right="{Number(margins.Right!.Value)}" top="{Number(margins.Top!.Value)}" bottom="{Number(margins.Bottom!.Value)}" header="{Number(margins.Header!.Value)}" footer="{Number(margins.Footer!.Value)}"/>""");
+        xml.Append(
+            CultureInfo.InvariantCulture,
+            $"""<pageSetup paperSize="{sheet.Print!.PageSetup!.PaperSize!.Value}"/>""");
+        xml.Append("</worksheet>");
+        return xml.ToString();
+    }
+
+    private static string CellXml(Cell cell)
+    {
+        string reference = cell.Ref.ToA1();
+        string style = cell.XfIndex is int index
+            ? string.Create(CultureInfo.InvariantCulture, $" s=\"{index}\"")
+            : string.Empty;
+
+        return cell.Value switch
+        {
+            CellValue.Text text =>
+                $"<c r=\"{reference}\"{style} t=\"inlineStr\"><is><t xml:space=\"preserve\">{Escape(Concatenated(text.Value))}</t></is></c>",
+            CellValue.Number number =>
+                $"<c r=\"{reference}\"{style}><v>{Number(number.Value)}</v></c>",
+            _ => $"<c r=\"{reference}\"{style}/>",
+        };
+    }
+
+    /// <summary>The one font these fixtures use, and the smallest <c>styles.xml</c> Excel accepts.</summary>
+    private static string StylesPart()
+    {
+        var xml = new StringBuilder();
+        xml.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
+        xml.Append(CultureInfo.InvariantCulture, $"""<styleSheet xmlns="{Main}">""");
+        xml.Append("""<fonts count="1"><font><sz val="11"/><name val="Calibri"/><family val="2"/></font></fonts>""");
+        xml.Append("""<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>""");
+        xml.Append("""<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>""");
+        xml.Append("""<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>""");
+
+        xml.Append(CultureInfo.InvariantCulture, $"""<cellXfs count="{CellFormats.Length}">""");
+        foreach ((_, string entry) in CellFormats)
+        {
+            xml.Append(entry);
+        }
+
+        xml.Append("</cellXfs>");
+        xml.Append("""<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>""");
+        xml.Append("</styleSheet>");
+        return xml.ToString();
+    }
+
+    private static string AddressedExtent(Sheet sheet)
+    {
+        int top = int.MaxValue;
+        int left = int.MaxValue;
+        int bottom = 0;
+        int right = 0;
+
+        foreach (Row row in sheet.Rows)
+        {
+            foreach (Cell cell in row.Cells)
+            {
+                top = Math.Min(top, cell.Ref.Row1);
+                left = Math.Min(left, cell.Ref.Col1);
+                bottom = Math.Max(bottom, cell.Ref.Row1);
+                right = Math.Max(right, cell.Ref.Col1);
+            }
+        }
+
+        return bottom == 0
+            ? "A1"
+            : $"{new CellRef(top, left).ToA1()}:{new CellRef(bottom, right).ToA1()}";
+    }
+
+    private static string Number(double value) => value.ToString("0.##########", CultureInfo.InvariantCulture);
+
+    private static string Concatenated(RichText text) =>
+        string.Concat(text.Runs.Select(static run => run.Text));
+
+    /// <summary>
+    /// XML-escapes a string, and writes the hard break as the numeric character reference
+    /// <c>&amp;#10;</c>.
+    /// </summary>
+    /// <remarks>
+    /// A literal U+000A inside an element is subject to XML's own line-ending normalization, so what
+    /// a parser hands back for it depends on what preceded it in the byte stream. A character
+    /// reference is not: <c>&amp;#10;</c> is U+000A after normalization has already run, on every
+    /// conforming parser. §8.5 step 1's whole subject is that character, so the fixture states it in
+    /// the one spelling that cannot be re-folded.
+    /// </remarks>
+    private static string Escape(string text) => text
+        .Replace("&", "&amp;", StringComparison.Ordinal)
+        .Replace("<", "&lt;", StringComparison.Ordinal)
+        .Replace(">", "&gt;", StringComparison.Ordinal)
+        .Replace("\n", "&#10;", StringComparison.Ordinal);
+}

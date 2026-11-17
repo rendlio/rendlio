@@ -466,6 +466,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/LAY/shrink-to-fit/input.xlsx",
+      "sha256": "7d6cd9265d97a1460da21313f777479d59aedf3efa7a4d7432fc270a4f6daa27",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/shrink-to-fit/README.md §\"Excel verdict\" — the FS-03 §8.7 / OPEN-4 workbook: a 7-part package with no theme, two worksheets, whose only unusual content is three `col/@width`s solved for exact pixel widths (4.25, 2.875, 1.375 → 30, 20, 10 px) and four `xf`s stating `shrinkToFit=\"1\"`. Both are ordinary schema values — `shrinkToFit` is a `CT_CellAlignment` attribute and a width is a double — so nothing in it is meant to be refused. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/LAY/titles-repeat/input.xlsx",
       "sha256": "9ae4e7d9f6f652b4d785123a7e51b13038a1e527fe86a7a61ec3b0fe253756f1",
       "verdict": "opens",
@@ -487,6 +495,14 @@
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/LAY/used-range-trim/README.md §\"Excel verdict\" — one ordinary worksheet: a cols span with a @style, a row with @customFormat, inline strings (one of them empty), styled cells with no value, one mergeCells, and a styleSheet whose groups and CT_Border sides are both in sequence. Observed opening in desktop Excel by a tools/fixture-verdicts probe run on the build named below, which is what settles that the two constructs a reader would doubt — an empty <t/> inside an <is>, and a <c> element with a style and no value — really load, since those are what FS-03 §4.2(a) and §4.2(b) are asserted against; the expected rectangle comes from §4.2, not from Excel.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/LAY/wrap-hard-lf/input.xlsx",
+      "sha256": "2c23b4a9fde159856ab17411f0101523be06558a1a14e3edc172f322c3d2550e",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/wrap-hard-lf/README.md §\"Excel verdict\" — the FS-03 §8.5 step 1 / OPEN-7 probe workbook: a 6-part package with no theme, one worksheet, whose only unusual content is a hard line break written as the numeric character reference `&#10;` inside an `inlineStr` and two `xf`s stating `wrapText=\"1\"`. Both are what Excel itself writes for Alt+Enter text in a wrapped cell, so nothing in it is meant to be refused. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
       "excelBuild": "16.0.20326"
     },
     {

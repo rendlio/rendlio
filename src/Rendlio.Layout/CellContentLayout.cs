@@ -48,12 +48,18 @@ internal sealed record CellSite(
 /// </remarks>
 /// <param name="Ops">The text ops, in paint order.</param>
 /// <param name="Clip">§8.10's allowed rect when the wrapper is owed, or <see langword="null"/> when the content provably fits.</param>
-internal sealed record CellContent(IReadOnlyList<IrTextOp> Ops, IrRect? Clip);
+/// <param name="LineCount">
+/// How many lines §8.5 divided the cell's text into — always at least one for a cell that draws.
+/// This is §3.2 step 3's "line count from §8.5 at the cell's inner width", published here because
+/// the pass that lays the lines out is the only thing that knows it; the auto-height sibling
+/// multiplies it by the line height rather than re-deriving the division.
+/// </param>
+internal sealed record CellContent(IReadOnlyList<IrTextOp> Ops, IrRect? Clip, int LineCount);
 
 /// <summary>
-/// FS-03 §8.1–§8.4 and §8.10 for one cell: classify the display, measure the inner box, align, and
-/// emit single-line, unrotated <c>text</c> ops with their baseline (FS-00 §6) — the first content
-/// emission of the layout stage.
+/// FS-03 §8.1–§8.5, §8.7 and §8.10 for one cell: classify the display, measure the inner box, divide
+/// it into lines, shrink it where §8.7 asks, align, and emit unrotated <c>text</c> ops with their
+/// baselines (FS-00 §6) — the content emission of the layout stage.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -61,25 +67,27 @@ internal sealed record CellContent(IReadOnlyList<IrTextOp> Ops, IrRect? Clip);
 /// with §5.5's <c>@errors</c> applied to an error cell); §8.1 gives the inner box; §8.4 gives the
 /// indent where the alignment admits one; FS-02 §17's two width rules run against the inner width —
 /// the <c>*</c> fill expands and a too-narrow numeric display becomes <c>#</c> repeats, both through
-/// <see cref="SegmentFillResolver"/> and never re-derived here; §8.2 places the block horizontally,
-/// §8.3 vertically with the baseline at block top plus ascent; §8.10 decides whether the ops need
-/// the clip wrapper. FS-06 shapes the text (<see cref="TextShaper.ShapeCell"/>, once per cell, so
-/// §6.7's per-cell entries are recorded once) and this type consumes the shaped runs with their
-/// widths, as FS-06 §6's closing paragraph asks.
+/// <see cref="SegmentFillResolver"/> and never re-derived here; §8.5 divides the display into lines
+/// (<see cref="CellLines"/>); §8.7 searches for the size a shrink-to-fit cell's widest line fits at
+/// (<see cref="ShrinkFit"/>); §8.2 places each line horizontally, §8.3 the block vertically with the
+/// first baseline at block top plus ascent; §8.10 decides whether the ops need the clip wrapper.
+/// FS-06 shapes the text (<see cref="TextShaper.ShapeCell"/>, once per cell over every line's runs
+/// at once, so §6.7's per-cell entries are recorded once however many lines there are) and this type
+/// consumes the shaped runs with their widths, as FS-06 §6's closing paragraph asks.
 /// </para>
 /// <para>
 /// <b>Where the sibling children slot in, and what this child does meanwhile.</b> The seams are
 /// read off <see cref="CellAlignment"/> and each is one test at one place:
 /// <list type="bullet">
-/// <item><description><b>§8.5 wrap</b> — <c>wrapText=1</c>, and the "+wrap" half of <c>justify</c>'s
-/// and <c>distributed</c>'s fallback. Here every cell is one line; a wrapped cell's text is laid out
-/// unbroken and clipped like any other. The wrap sibling breaks the line and carries the line count
-/// into §8.3's block height, and §8.1's "not wrapped" clause on the hash rule is already read
-/// (<see cref="HashRuleApplies"/>).</description></item>
-/// <item><description><b>§8.7 shrink-to-fit</b> — <c>shrinkToFit=1</c>. Not shrunk here; the hash
-/// rule's "no shrink-that-fits" clause is read as "no shrink asked for", so a shrink cell's number
-/// renders at its size and is clipped rather than hashed until the shrink sibling decides whether
-/// the shrink fits. <see cref="TextShaper.Measure"/> is the reshaping route it will probe with.</description></item>
+/// <item><description><b>§8.5's soft breaks</b> — step 2's UAX #14 opportunities and the greedy
+/// fill over them, and with them the "+wrap" half of <c>justify</c>'s and <c>distributed</c>'s M4
+/// fallback. Step 1's hard LF is implemented (<see cref="CellLines"/>) and step 3's per-line shaping
+/// and step 4's no-spill with it; step 2 waits on a line-break-opportunity classification in
+/// <c>Rendlio.Text</c>, which does not exist — the front's ruling is that Unicode segmentation comes
+/// from the FS-06 front and is never derived here, because a wrong break class moves a line count,
+/// which moves a row height (§3.2 step 3), which moves a page count. A cell that needed a soft break
+/// is <b>reported</b> rather than approximated: <c>F-LAY-wrap</c> <c>Unsupported</c> with
+/// <see cref="WrapUnsupportedDetail"/>, at the line that overflowed.</description></item>
 /// <item><description><b>§8.6 rotation and stacking</b> — <c>textRotation</c>. Drawn upright and
 /// unrotated here; the rotation sibling anchors the rotated box and flattens to <c>fillPath</c>,
 /// and the stacked sibling calls <see cref="TextShaper.ShapeVertical"/>.</description></item>
@@ -100,6 +108,18 @@ internal sealed record CellContent(IReadOnlyList<IrTextOp> Ops, IrRect? Clip);
 /// sibling's to record at the decision it makes.
 /// </para>
 /// <para>
+/// <b>§8.5's soft breaks are the exception to that, and deliberately.</b> The other bullets are
+/// whole sections nobody has started; step 2 is half of a section whose other half is implemented
+/// here, so a <c>wrapText=1</c> cell reaches this pass, is divided on its hard breaks, and is drawn
+/// — with the one line that a soft break would have divided left whole and clipped. That is a cell
+/// this release renders differently from a faithful one, at a decision this pass makes, which is
+/// exactly what FS-00 §3 R2 says must be recorded. No <b>W3xxx</b> row describes it and none is
+/// invented (CONTRIBUTING.md's warning-codes rule): the entry is <c>F-LAY-wrap</c> <c>Unsupported</c>
+/// with <see cref="WrapUnsupportedDetail"/>, so a consumer reading the compat report can see that
+/// the cell's text was not wrapped, and the change that lands the classification flips those same
+/// cells to <c>Rendered</c> without moving anything else.
+/// </para>
+/// <para>
 /// <b>Rich text.</b> FS-02 §12 rule 3: the engine renders the concatenated characters, and layout
 /// re-applies the runs when the display is exactly that text — so a display that is one
 /// <see cref="OutText"/> equal to the runs' concatenation is shaped run by run with each run's own
@@ -114,10 +134,13 @@ internal sealed record CellContent(IReadOnlyList<IrTextOp> Ops, IrRect? Clip);
 /// <b>Reporting, per cell, at the decision.</b> <c>F-LAY-halign</c> for the four M1 edge rows,
 /// <c>F-LAY-halign-fill</c> and <c>F-LAY-halign-cc</c> for theirs, <c>F-LAY-valign</c> for a placed
 /// block, <c>F-LAY-indent</c> where an indent moved the block, <c>F-LAY-print-errors</c> for an error
-/// cell laid out under a stated non-default <c>@errors</c>, and — the one deviation this child
-/// decides — <c>F-LAY-halign-justify</c> <c>approximated</c> with <b>W3010</b> for each axis that
-/// took its M4 fallback. FS-09 §6 aggregates the occurrences with locations, so the cadence is the
-/// cell; FS-02's diagnostics are the formatter's and FS-06's are the shaper's and the resolver's.
+/// cell laid out under a stated non-default <c>@errors</c>, <c>F-LAY-wrap</c> for a cell §8.5
+/// divided or was asked to wrap, <c>F-LAY-shrink</c> for a cell §8.7 sized, and the three deviations
+/// this pass decides: <c>F-LAY-halign-justify</c> <c>approximated</c> with <b>W3010</b> for each
+/// axis that took its M4 fallback, <c>F-LAY-wrap</c> <c>unsupported</c> for a line a soft break
+/// would have divided, and <c>F-LAY-shrink</c> <c>approximated</c> with <b>W3011</b> for §8.7 step
+/// 4's floor. FS-09 §6 aggregates the occurrences with locations, so the cadence is the cell;
+/// FS-02's diagnostics are the formatter's and FS-06's are the shaper's and the resolver's.
 /// </para>
 /// <para>
 /// Pure (FS-03 §1, FS-00 §3 R4): a function of the cell, its format, its rect and the conversion's
@@ -140,6 +163,29 @@ internal sealed class CellContentLayout
 
     /// <summary>W3010's <c>{fallback}</c> for a vertical justify or distributed (§8.3).</summary>
     internal const string VerticalFallback = "top";
+
+    /// <summary>
+    /// The detail every <c>F-LAY-wrap</c> <c>unsupported</c> occurrence carries: a line §8.5 step 2
+    /// would have divided and this release drew whole.
+    /// </summary>
+    /// <remarks>
+    /// Wording, not a code. FS-03's warning table has no <b>W3xxx</b> row for an unwrapped line and
+    /// one may not be invented (CONTRIBUTING.md); the feature entry is where FS-09 §6 carries this, and
+    /// FS-09 keeps the first non-null detail per aggregate, so there is one wording per conversion.
+    /// </remarks>
+    internal const string WrapUnsupportedDetail =
+        "Text wider than its cell was not broken at a soft line-break opportunity: FS-03 §8.5 step 2's "
+        + "UAX #14 classification is not implemented, so only hard line breaks (U+000A) divide a "
+        + "cell's text and a line wider than the cell is drawn whole and clipped (FS-03 §8.10).";
+
+    /// <summary>
+    /// The detail every <c>F-LAY-shrink</c> <c>approximated</c> occurrence carries — §8.7 step 4's
+    /// floor, beside the <b>W3011</b> that names the cell.
+    /// </summary>
+    internal const string ShrinkFloorApproximatedDetail =
+        "Shrink-to-fit reached its floor and the text is still wider than the cell, so it is drawn at "
+        + "the floor and clipped (FS-03 §8.7 step 4). The floor and the 0.25 pt quantization step are "
+        + "provisional under FS-03 OPEN-4.";
 
     private readonly TextShaper _shaper;
     private readonly CellFonts _fonts;
@@ -175,19 +221,71 @@ internal sealed class CellContentLayout
     }
 
     /// <summary>
-    /// §8.1's hash-rule precondition, read off the alignment: "not wrapped, no shrink-that-fits".
+    /// §8.1's hash-rule precondition: "not wrapped, no shrink-that-fits".
     /// </summary>
     /// <param name="alignment">The cell's alignment.</param>
+    /// <param name="shrinkThatFits">
+    /// Whether §8.7 has a size that carries this display — <see cref="ShrinkFit.AnyFittingSize"/>,
+    /// asked of FS-02 §17 rule 2's fill-less width, which is the width §8.1's own trigger is defined
+    /// over. Always <see langword="false"/> for a cell §8.7's preconditions exclude.
+    /// </param>
     /// <returns>Whether a numeric display wider than the inner box is replaced by <c>#</c> repeats.</returns>
     /// <remarks>
-    /// The shrink half is read as "no shrink asked for" until the §8.7 sibling can say whether a
-    /// shrink fits — see the type's remarks. Whether the display is numeric is FS-02's
-    /// (<see cref="CellDisplay.NumericHashEligible"/>) and is tested beside this.
+    /// <para>
+    /// <b>The shrink half is the answer and not the question.</b> §8.1 does not say "no shrink asked
+    /// for"; it says no shrink <em>that fits</em>, so a cell whose number §8.7 can size down is
+    /// drawn small rather than hashed, and one whose number will not fit at any size §8.7 will draw
+    /// is hashed like any other — the shrink having been tried and failed is precisely the condition
+    /// the clause describes. The two orders compose without circling: where the shrink fits there is
+    /// no hash, and where it does not the hash display replaces the number and fits the box by
+    /// construction (FS-02 §17 rule 4's count), so the search that then runs over the resolved
+    /// display exits at §8.7 step 1.
+    /// </para>
+    /// <para>
+    /// Whether the display is numeric is FS-02's (<see cref="CellDisplay.NumericHashEligible"/>) and
+    /// is tested beside this.
+    /// </para>
     /// </remarks>
-    internal static bool HashRuleApplies(CellAlignment alignment)
+    internal static bool HashRuleApplies(CellAlignment alignment, bool shrinkThatFits)
     {
         ArgumentNullException.ThrowIfNull(alignment);
-        return !alignment.WrapText && !alignment.ShrinkToFit;
+        return !alignment.WrapText && !shrinkThatFits;
+    }
+
+    /// <summary>
+    /// §8.7's preconditions: "Applies when <c>shrinkToFit=1</c>, <c>wrapText=0</c>, rotation = 0".
+    /// </summary>
+    /// <param name="alignment">The cell's alignment.</param>
+    /// <returns>Whether the cell's size is §8.7's to choose.</returns>
+    /// <remarks>
+    /// All three, and no more: a cell that states <c>shrinkToFit</c> together with <c>wrapText</c>
+    /// or a rotation is outside the section, so nothing is shrunk and nothing is reported — §8.7
+    /// excluding a cell is not this module approximating one. The rotation clause is read against
+    /// the stated <c>@textRotation</c> rather than against what is drawn, because §8.6's sibling has
+    /// not landed and reading it the other way would silently shrink every rotated cell now and stop
+    /// when that sibling arrives.
+    /// </remarks>
+    internal static bool ShrinkApplies(CellAlignment alignment)
+    {
+        ArgumentNullException.ThrowIfNull(alignment);
+        return alignment.ShrinkToFit && !alignment.WrapText && alignment.TextRotation == 0;
+    }
+
+    /// <summary>
+    /// §8.5's trigger: "effective <c>wrapText=1</c> (or alignment implies wrap — justify/distributed)".
+    /// </summary>
+    /// <param name="alignment">The cell's alignment.</param>
+    /// <returns>Whether the cell's lines are filled to the inner width as well as divided at its hard breaks.</returns>
+    /// <remarks>
+    /// The horizontal axis only: §8.2's <c>justify</c> row says "wraps (implies wrap even if
+    /// wrapText=0)" and <c>distributed</c> is "like justify", while §8.3's two same-named vertical
+    /// values distribute leading between lines and say nothing about breaking them.
+    /// </remarks>
+    internal static bool WrapApplies(CellAlignment alignment)
+    {
+        ArgumentNullException.ThrowIfNull(alignment);
+        return alignment.WrapText
+            || alignment.Horizontal is HorizontalAlignment.Justify or HorizontalAlignment.Distributed;
     }
 
     /// <summary>Lays out one cell's content, or answers that the cell draws nothing.</summary>
@@ -199,7 +297,8 @@ internal sealed class CellContentLayout
         ArgumentNullException.ThrowIfNull(site);
 
         Cell cell = site.Cell;
-        var location = ReportLocation.ForCell(site.Sheet.Name, cell.Ref.ToA1());
+        string cellRef = cell.Ref.ToA1();
+        var location = ReportLocation.ForCell(site.Sheet.Name, cellRef);
 
         // §8.9: "values stored in non-anchor members are ignored". The anchor's layout over the
         // union rect is the merge sibling's; this sentence costs one lookup and is faithful now.
@@ -262,11 +361,25 @@ internal sealed class CellContentLayout
         // Reading it off a shaping of the display instead would publish FS-06 §6.7's per-cell
         // entries for text a hashed cell then discards — and rule 4's own sentence is that "the
         // compat report is unaffected" by hashing. The measurement is asked for only where it can
-        // change what is drawn, so a text cell, a boolean, an error and a wrapped or shrink-to-fit
-        // number are shaped once and never measured (see FixedWidth's remarks).
-        bool hashes = display.NumericHashEligible
-            && HashRuleApplies(alignment)
-            && FixedWidth(segments, cell.Value, display, font, advances, location) > innerWidth + LayoutConstants.Eps;
+        // change what is drawn, so a text cell, a boolean, an error and a wrapped number are shaped
+        // once and never measured (see FixedWidth's remarks).
+        //
+        // §8.7's own available width is `wIn − indent` and §8.1's hash trigger is `> wIn + EPS`;
+        // both are asked here of the same fill-less display, so the "no shrink-that-fits" clause is
+        // answered in the terms its own section states.
+        bool wraps = WrapApplies(alignment);
+        bool shrinks = ShrinkApplies(alignment);
+        bool hashes = false;
+        if (display.NumericHashEligible && !alignment.WrapText)
+        {
+            Func<double, double> fixedWidth = FixedWidth(segments, cell.Value, display, font, advances, location);
+            if (fixedWidth(font.SizePt) > innerWidth + LayoutConstants.Eps)
+            {
+                hashes = HashRuleApplies(
+                    alignment,
+                    shrinks && ShrinkFit.AnyFittingSize(font.SizePt, innerWidth - indentPt, fixedWidth));
+            }
+        }
 
         segments = WidthRules(segments, hashes, innerWidth, advances.Of);
 
@@ -275,14 +388,31 @@ internal sealed class CellContentLayout
             return null;
         }
 
-        // FS-06 §6 shapes the pieces the display divides into — one segment per text run, a skip
-        // between them — once per cell, and over the characters the page shows, so §6.7's entries
-        // are the cell's and are about what was drawn.
+        // FS-06 §6 shapes the pieces the display divides into — one segment per text run of each
+        // line (§8.5 step 3's "shape each line separately"), a skip between them — once per cell,
+        // over the characters the page shows, so §6.7's entries are the cell's, are recorded once
+        // however many lines there are, and are about what was drawn.
         var pieces = Pieces.Of(segments, cell.Value, display, font, advances);
-        ShapedCell shaped = _shaper.ShapeCell(pieces.Segments, location);
-        double textWidth = pieces.Width(shaped);
 
-        // §8.3: a single-line block; justify and distributed take the top fallback (M4).
+        // §8.7 steps 1–4. The size is settled before anything is shaped for the page, because every
+        // measurement after this one — the line height, the ascent, each line's advance — is of it.
+        double sizePt = font.SizePt;
+        ShrinkFitResult? shrink = null;
+        if (shrinks)
+        {
+            shrink = ShrinkFit.Search(
+                font.SizePt,
+                innerWidth - indentPt,
+                size => pieces.WidestAt(size, advances, Measurer(location)));
+            sizePt = shrink.SizePt;
+        }
+
+        ShapedCell shaped = _shaper.ShapeCell(pieces.SegmentsAt(sizePt / font.SizePt), location);
+
+        // §8.3: "Content block height = lines × lineHeightPt"; justify and distributed take the top
+        // fallback (M4). The line height is the drawn size's, so a shrunk cell's lines close up with
+        // its glyphs — §8.7's "never changes row height" is about the row, which §3.2 sets from the
+        // natural size, and not about the block inside it.
         VerticalAlignment vertical = alignment.Vertical;
         bool verticalApproximated = vertical is VerticalAlignment.Justify or VerticalAlignment.Distributed;
         if (verticalApproximated)
@@ -290,58 +420,173 @@ internal sealed class CellContentLayout
             vertical = VerticalAlignment.Top;
         }
 
-        double lineHeight = metrics.LineHeightPt(font.SizePt);
-        double blockTop = ContentGeometry.BlockTop(vertical, innerTop, innerHeight, lineHeight);
-        double baseline = ContentGeometry.Baseline(blockTop, metrics, font.SizePt);
+        double lineHeight = metrics.LineHeightPt(sizePt);
+        double blockHeight = pieces.LineCount * lineHeight;
+        double blockTop = ContentGeometry.BlockTop(vertical, innerTop, innerHeight, blockHeight);
 
-        // §8.2, by row. The allowed rect is §8.8 step 3's with no admitted neighbours — the own
-        // inner box horizontally, and step 4's cell rect vertically — or the run's union for a
-        // centerContinuous anchor.
+        // §8.2, line by line. The allowed rect is §8.8 step 3's with no admitted neighbours — the
+        // own inner box horizontally, and step 4's cell rect vertically — or the run's union for a
+        // centerContinuous anchor. Each line is placed by the same edge rule against the same box,
+        // which is what a divided cell's alignment means; the extremes are accumulated because
+        // §8.10's "provably fits" is a question about the block and not about any one line.
         List<IrTextOp> ops = [];
-        double contentLeft;
-        double contentRight;
+        double contentLeft = double.PositiveInfinity;
+        double contentRight = double.NegativeInfinity;
         double allowedWidth = innerWidth;
-        switch (horizontal.Kind)
+        int lastColumn = 0;
+        if (horizontal.Kind == HorizontalKind.CenterContinuous)
         {
-            case HorizontalKind.Edge:
-                contentLeft = ContentGeometry.HorizontalStart(horizontal.Edge, innerLeft, innerWidth, textWidth, indentPt);
-                contentRight = contentLeft + textWidth;
-                pieces.Place(shaped, contentLeft, baseline, ops);
-                break;
+            lastColumn = CenterContinuousRuns.LastColumn(site.Sheet, _styles, site.Row, cell, site.LastColumn, site.Merges);
+            allowedWidth = ContentGeometry.InnerWidth(RunWidth(site.Grid, cell.Ref.Col1, lastColumn));
+        }
 
-            case HorizontalKind.Fill:
-                // Whole copies, left-packed from the left inner edge; k = 0 draws nothing (OPEN-8).
-                int copies = ContentGeometry.FillCopies(innerWidth, textWidth);
-                contentLeft = innerLeft;
-                contentRight = innerLeft + (copies * textWidth);
-                for (int copy = 0; copy < copies; copy++)
-                {
-                    pieces.Place(shaped, innerLeft + (copy * textWidth), baseline, ops);
-                }
+        bool softBreakOwed = false;
+        for (int line = 0; line < pieces.LineCount; line++)
+        {
+            double lineWidth = pieces.Width(shaped, line);
+            double baseline = ContentGeometry.Baseline(blockTop + (line * lineHeight), metrics, sizePt);
+            double left;
+            double right;
 
-                break;
+            switch (horizontal.Kind)
+            {
+                case HorizontalKind.Edge:
+                    left = ContentGeometry.HorizontalStart(horizontal.Edge, innerLeft, innerWidth, lineWidth, indentPt);
+                    right = left + lineWidth;
+                    pieces.Place(shaped, line, left, baseline, ops);
+                    break;
 
-            case HorizontalKind.CenterContinuous:
-                int last = CenterContinuousRuns.LastColumn(site.Sheet, _styles, site.Row, cell, site.LastColumn, site.Merges);
-                allowedWidth = ContentGeometry.InnerWidth(RunWidth(site.Grid, cell.Ref.Col1, last));
-                contentLeft = ContentGeometry.HorizontalStart(ContentEdge.Center, innerLeft, allowedWidth, textWidth, indentPt: 0.0);
-                contentRight = contentLeft + textWidth;
-                pieces.Place(shaped, contentLeft, baseline, ops);
-                break;
+                case HorizontalKind.Fill:
+                    // Whole copies, left-packed from the left inner edge; k = 0 draws nothing
+                    // (OPEN-8). §8.2's row is stated over "the string"; a cell divided by §8.5 has
+                    // one string per line, and each is repeated across the box it is drawn in —
+                    // which is the only reading under which every other §8.2 row and this one mean
+                    // the same thing once a cell has more than one line.
+                    int copies = ContentGeometry.FillCopies(innerWidth, lineWidth);
+                    left = innerLeft;
+                    right = innerLeft + (copies * lineWidth);
+                    for (int copy = 0; copy < copies; copy++)
+                    {
+                        pieces.Place(shaped, line, innerLeft + (copy * lineWidth), baseline, ops);
+                    }
 
-            default:
-                throw new InvalidOperationException("FS-03 §8.2 has three shapes of horizontal rule.");
+                    break;
+
+                case HorizontalKind.CenterContinuous:
+                    left = ContentGeometry.HorizontalStart(ContentEdge.Center, innerLeft, allowedWidth, lineWidth, indentPt: 0.0);
+                    right = left + lineWidth;
+                    pieces.Place(shaped, line, left, baseline, ops);
+                    break;
+
+                default:
+                    throw new InvalidOperationException("FS-03 §8.2 has three shapes of horizontal rule.");
+            }
+
+            contentLeft = Math.Min(contentLeft, left);
+            contentRight = Math.Max(contentRight, right);
+
+            // §8.5 step 2, which this release cannot take: a line wider than the box it is filled
+            // to is a line a soft break would have divided. Asked of the width the fill is against
+            // — `wIn − indent`, §8.5 step 2's own — and not of the allowed rect, so a centred or
+            // right-aligned line is judged by how much text there is and not by where it landed.
+            softBreakOwed |= wraps && lineWidth > innerWidth - indentPt + LayoutConstants.Eps;
+        }
+
+        // A cell whose every line was empty (text of nothing but hard breaks) placed nothing and has
+        // no extremes; the block still occupies §8.3's height, and the left inner edge is where a
+        // block of no width sits under every one of §8.2's rows.
+        if (pieces.LineCount == 0 || double.IsInfinity(contentLeft))
+        {
+            contentLeft = innerLeft;
+            contentRight = innerLeft;
         }
 
         Report(horizontal, alignment, verticalApproximated, indentPt > 0.0, location);
+        ReportContent(wraps, softBreakOwed, pieces.LineCount, shrink, cellRef, location);
 
         // §8.10: the wrapper only where the advance box does not provably fit the allowed rect.
         var allowed = new IrRect(innerLeft, 0.0, Math.Max(0.0, allowedWidth), site.HeightPt);
-        IrRect? clip = ContentGeometry.Fits(contentLeft, contentRight, blockTop, blockTop + lineHeight, allowed)
+        IrRect? clip = ContentGeometry.Fits(contentLeft, contentRight, blockTop, blockTop + blockHeight, allowed)
             ? null
             : allowed;
 
-        return new CellContent(ops, clip);
+        return new CellContent(ops, clip, pieces.LineCount);
+    }
+
+    /// <summary>
+    /// <see cref="TextShaper.Measure"/> bound to one cell's location — the probe route §8.1's width
+    /// rule and §8.7's search share.
+    /// </summary>
+    /// <remarks>
+    /// <c>Measure</c> and not <c>ShapeCell</c>, and for the reason <see cref="FixedWidth"/> gives at
+    /// length: a probe records none of FS-06 §6.7's per-cell entries, so §8.7's twenty-odd
+    /// measurements of sizes the page never draws leave nothing in the report, and the one shaping
+    /// that does draw records them once.
+    /// </remarks>
+    private Func<IReadOnlyList<StyledRun>, double> Measurer(ReportLocation location) =>
+        runs => _shaper.Measure(runs, location).AdvancePt;
+
+    /// <summary>The per-cell entries §8.5 and §8.7 owe, at the decisions this pass made.</summary>
+    /// <param name="wraps">Whether §8.5's fill was asked for (<see cref="WrapApplies"/>).</param>
+    /// <param name="softBreakOwed">Whether any line was wider than the width it would have been filled to.</param>
+    /// <param name="lineCount">How many lines §8.5 divided the cell into.</param>
+    /// <param name="shrink">§8.7's result, or <see langword="null"/> for a cell its preconditions exclude.</param>
+    /// <param name="cellRef">The cell's A1 reference — W3011's <c>{ref}</c>.</param>
+    /// <param name="location">The cell.</param>
+    /// <remarks>
+    /// <para>
+    /// <b><c>F-LAY-wrap</c> covers §8.5 whole</b> — the section is "Wrapping and line breaking" and
+    /// its step 1 is the hard break — so a cell divided at an LF records it even with
+    /// <c>wrapText=0</c>. That division is provisional under OPEN-7 and is <c>rendered</c> all the
+    /// same, on the disposition this front already takes for a provisional-but-documented rule:
+    /// <c>F-LAY-indent</c> is <c>rendered</c> under OPEN-2's provisional unit. What OPEN-7 leaves
+    /// open is which of two behaviours Excel has, not whether this one is faithfully implemented.
+    /// </para>
+    /// <para>
+    /// <b>One entry per cell on each id.</b> A cell that both wrapped and was divided records
+    /// <c>F-LAY-wrap</c> once, and the <c>unsupported</c> arm outranks the <c>rendered</c> one:
+    /// FS-09 §6 aggregates by (id, status), so two entries at one location would count the cell
+    /// twice and reporting a cell whose text overflowed as <c>rendered</c> would be the silent
+    /// approximation the entry exists to prevent.
+    /// </para>
+    /// </remarks>
+    private void ReportContent(
+        bool wraps,
+        bool softBreakOwed,
+        int lineCount,
+        ShrinkFitResult? shrink,
+        string cellRef,
+        ReportLocation location)
+    {
+        if (softBreakOwed)
+        {
+            _report.Add(Features.F_LAY_Wrap, FeatureStatus.Unsupported, location, WrapUnsupportedDetail);
+        }
+        else if (wraps || lineCount > 1)
+        {
+            _report.Add(Features.F_LAY_Wrap, FeatureStatus.Rendered, location);
+        }
+
+        if (shrink is null)
+        {
+            return;
+        }
+
+        // §8.7 step 4: the floor reached with the text still too wide is the one deviation the
+        // section owns. Everything else it does — including choosing a size — is a faithful
+        // rendering of the rule, on the terms OPEN-4's provisional constants are held under.
+        if (shrink.FloorReached && !shrink.Fits)
+        {
+            _report.Add(Features.F_LAY_Shrink, FeatureStatus.Approximated, location, ShrinkFloorApproximatedDetail);
+            _report.Warn(
+                LayoutWarnings.ShrinkToFitFloorReached,
+                LayoutWarnings.Severity(LayoutWarnings.ShrinkToFitFloorReached),
+                [cellRef],
+                location);
+            return;
+        }
+
+        _report.Add(Features.F_LAY_Shrink, FeatureStatus.Rendered, location);
     }
 
     /// <summary>The per-cell report entries §8.2–§8.4 owe, at the cell.</summary>
@@ -421,11 +666,20 @@ internal sealed class CellContentLayout
     };
 
     /// <summary>
-    /// FS-02 §17 rule 2's <c>W</c>: the display's fixed segments' width in the cell font, fills
-    /// counted at 0, measured through <see cref="TextShaper.Measure"/> — which records none of
-    /// FS-06 §6.7's per-cell entries, and is not silent altogether (see below).
+    /// FS-02 §17 rule 2's <c>W</c> as a function of the font size: the display's fixed segments'
+    /// width, fills counted at 0, measured through <see cref="TextShaper.Measure"/> — which records
+    /// none of FS-06 §6.7's per-cell entries, and is not silent altogether (see below).
     /// </summary>
     /// <remarks>
+    /// <para>
+    /// <b>A function of the size, because two rules ask it at two sizes.</b> §8.1's hash trigger
+    /// asks at the cell font's own size and §8.7's "no shrink-that-fits" clause asks at the floor;
+    /// both are the same width of the same display, so they are one expression evaluated twice
+    /// rather than two spellings that could drift. The display is divided into lines first (§8.5),
+    /// and the answer is the <em>widest</em> line — which for a display with no hard break, the case
+    /// every number a format code produces is, is that one line's width and the number this returned
+    /// before §8.5 landed. Summing across a line break would be a width no line has.
+    /// </para>
     /// <para>
     /// "Fills at 0" is why the fill is dropped before the display is divided rather than measured and
     /// discarded: <see cref="Pieces"/> is the shape §6 shapes and an unresolved fill has no width to
@@ -463,16 +717,17 @@ internal sealed class CellContentLayout
     /// </para>
     /// <para>
     /// The cost is bounded by asking only where the answer can change what is drawn: the caller's
-    /// trigger short-circuits on <see cref="CellDisplay.NumericHashEligible"/> and
-    /// <see cref="HashRuleApplies"/>, so text, booleans, errors and wrapped or shrink-to-fit numbers
-    /// never reach here. §8.7's shrink sibling adds up to twenty more probes per cell to the same
-    /// arrangement, which is what <c>Measure</c> exists for; deferring §6.7's entries instead would
-    /// need a report-later call on <see cref="TextShaper"/> that a caller can forget, which is the
-    /// one thing <c>ShapeCell</c>'s remarks say its signature exists to prevent — an FS-06 change,
-    /// not this section's.
+    /// trigger short-circuits on <see cref="CellDisplay.NumericHashEligible"/> and on
+    /// <c>wrapText</c>, so text, booleans, errors and wrapped numbers never reach here, and a
+    /// shrink-to-fit number costs one more probe than a plain one — the floor, which
+    /// <see cref="ShrinkFit.AnyFittingSize"/> asks once instead of searching. §8.7's own search adds
+    /// its twenty to the same arrangement, over the resolved display, which is what <c>Measure</c>
+    /// exists for; deferring §6.7's entries instead would need a report-later call on
+    /// <see cref="TextShaper"/> that a caller can forget, which is the one thing <c>ShapeCell</c>'s
+    /// remarks say its signature exists to prevent — an FS-06 change, not this section's.
     /// </para>
     /// </remarks>
-    private double FixedWidth(
+    private Func<double, double> FixedWidth(
         IReadOnlyList<OutSegment> segments,
         ModelValue value,
         CellDisplay display,
@@ -481,14 +736,9 @@ internal sealed class CellContentLayout
         ReportLocation location)
     {
         var pieces = Pieces.Of(WithoutFill(segments), value, display, font, advances);
+        Func<IReadOnlyList<StyledRun>, double> measure = Measurer(location);
 
-        double width = pieces.SkipWidth;
-        foreach (IReadOnlyList<StyledRun> runs in pieces.Segments)
-        {
-            width += _shaper.Measure(runs, location).AdvancePt;
-        }
-
-        return width;
+        return sizePt => pieces.WidestAt(sizePt, advances, measure);
     }
 
     /// <summary>
@@ -778,7 +1028,7 @@ internal sealed class CellContentLayout
         private readonly CellFont _font;
         private readonly uint? _colorOverride;
         private readonly ReportLocation _location;
-        private readonly Dictionary<char, double> _measured = [];
+        private readonly Dictionary<(char Character, double SizePt), double> _measured = [];
 
         internal CellAdvances(TextShaper shaper, CellFont font, uint? colorOverride, ReportLocation location)
         {
@@ -788,14 +1038,27 @@ internal sealed class CellContentLayout
             _location = location;
         }
 
-        internal double Of(char character)
+        /// <summary>The advance at the cell font's own size — FS-02 §17's <c>adv(char)</c>.</summary>
+        internal double Of(char character) => Of(character, _font.SizePt);
+
+        /// <summary>
+        /// The advance at a stated size — §8.7's probes, which reshape rather than scale.
+        /// </summary>
+        /// <remarks>
+        /// A skip is a pen movement of one character's advance (FS-02 §17), so it shrinks with the
+        /// text around it; measuring it at the probe's size rather than scaling the natural one is
+        /// the same refusal to assume linearity that §8.7 step 2 makes about the glyphs. Memoised on
+        /// the pair, so the twenty-odd sizes one cell probes cost one shaping each per character
+        /// and nothing on a page whose cells carry no skip.
+        /// </remarks>
+        internal double Of(char character, double sizePt)
         {
-            if (!_measured.TryGetValue(character, out double advance))
+            if (!_measured.TryGetValue((character, sizePt), out double advance))
             {
                 advance = _shaper.Measure(
-                    [CellFonts.Run(character.ToString(), _font, _colorOverride, props: null)],
+                    [CellFonts.Run(character.ToString(), _font with { SizePt = sizePt }, _colorOverride, props: null)],
                     _location).AdvancePt;
-                _measured.Add(character, advance);
+                _measured.Add((character, sizePt), advance);
             }
 
             return advance;
@@ -808,26 +1071,40 @@ internal sealed class CellContentLayout
     /// </summary>
     private sealed class Pieces
     {
-        private readonly List<Piece> _pieces;
+        private readonly List<List<Piece>> _lines;
+        private readonly double _sizePt;
 
-        private Pieces(List<Piece> pieces, IReadOnlyList<IReadOnlyList<StyledRun>> segments, double skipWidth)
+        private Pieces(List<List<Piece>> lines, IReadOnlyList<IReadOnlyList<StyledRun>> segments, double sizePt)
         {
-            _pieces = pieces;
+            _lines = lines;
             Segments = segments;
-            SkipWidth = skipWidth;
+            _sizePt = sizePt;
         }
 
-        /// <summary>The text segments, in order — what <see cref="TextShaper.ShapeCell"/> is handed.</summary>
+        /// <summary>
+        /// Every line's text segments, flattened and in order — what <see cref="TextShaper.ShapeCell"/>
+        /// is handed, in <b>one</b> call, so FS-06 §6.7's per-cell entries are recorded once for a
+        /// cell however many lines §8.5 divided it into.
+        /// </summary>
         internal IReadOnlyList<IReadOnlyList<StyledRun>> Segments { get; }
 
-        /// <summary>The width of every skip, summed — pen movement that draws nothing.</summary>
-        internal double SkipWidth { get; }
+        /// <summary>How many lines §8.5 divided the display into — never fewer than one.</summary>
+        internal int LineCount => _lines.Count;
 
-        /// <summary>Divides a display into pieces.</summary>
+        /// <summary>Divides a display into lines, and each line into pieces.</summary>
         /// <remarks>
+        /// <para>
         /// FS-02 §12 rule 3's re-application of rich runs happens here and only for the display it
         /// names: one <see cref="OutText"/> that is exactly the runs' concatenation. Anything else
         /// — literals around the <c>@</c>, a skip, a fill's copies — is the cell font's.
+        /// </para>
+        /// <para>
+        /// §8.5 step 1 then divides each text piece's runs at their hard breaks
+        /// (<see cref="CellLines"/>), which is why the division is made after the runs are built and
+        /// not over the display's strings: a rich run spanning an LF has to keep its own face on
+        /// both sides. A skip belongs to the line it was reached on — FS-02 §17's skip is pen
+        /// movement inside a stretch of text, and nothing in §8.5 breaks at one.
+        /// </para>
         /// </remarks>
         internal static Pieces Of(
             IReadOnlyList<OutSegment> segments,
@@ -836,9 +1113,9 @@ internal sealed class CellContentLayout
             CellFont font,
             CellAdvances advances)
         {
-            List<Piece> pieces = [];
+            List<List<Piece>> lines = [];
+            List<Piece> current = [];
             List<IReadOnlyList<StyledRun>> texts = [];
-            double skipWidth = 0.0;
 
             RichText? rich = value is ModelValue.Text text
                 && display.Class == ValueClass.Text
@@ -856,14 +1133,30 @@ internal sealed class CellContentLayout
                         IReadOnlyList<StyledRun> runs = rich is null
                             ? [CellFonts.Run(outText.Text, font, display.ColorOverride, props: null)]
                             : [.. rich.Runs.Select(run => CellFonts.Run(run.Text, font, display.ColorOverride, run.Props))];
-                        pieces.Add(new Piece(texts.Count, 0.0));
-                        texts.Add(runs);
+
+                        List<List<StyledRun>> divided = CellLines.HardLines(runs);
+                        for (int line = 0; line < divided.Count; line++)
+                        {
+                            if (line > 0)
+                            {
+                                lines.Add(current);
+                                current = [];
+                            }
+
+                            // A line the division left with no runs — text opening with a break, or
+                            // two adjacent ones — contributes no segment: there is nothing to shape,
+                            // and the line's existence is carried by the entry in `lines`.
+                            if (divided[line].Count > 0)
+                            {
+                                current.Add(new Piece(texts.Count, '\0', 0.0));
+                                texts.Add(divided[line]);
+                            }
+                        }
+
                         break;
 
                     case OutSkip skip:
-                        double advance = advances.Of(skip.Ch);
-                        pieces.Add(new Piece(-1, advance));
-                        skipWidth += advance;
+                        current.Add(new Piece(-1, skip.Ch, advances.Of(skip.Ch)));
                         break;
 
                     case OutFill:
@@ -875,51 +1168,113 @@ internal sealed class CellContentLayout
                 }
             }
 
-            return new Pieces(pieces, texts, skipWidth);
+            lines.Add(current);
+            return new Pieces(lines, texts, font.SizePt);
         }
 
-        /// <summary>The whole display's advance width: the shaped segments plus the skips.</summary>
-        /// <param name="shaped">The cell as FS-06 shaped it, one line per <see cref="Segments"/> entry.</param>
-        /// <returns>The advance width, in points.</returns>
-        internal double Width(ShapedCell shaped)
+        /// <summary>
+        /// <see cref="Segments"/> with every run's size scaled — what §8.7's chosen size is shaped
+        /// from.
+        /// </summary>
+        /// <param name="scale">The ratio of the drawn size to the cell font's, <b>1</b> for no shrink.</param>
+        /// <returns>The segments to shape.</returns>
+        /// <remarks>
+        /// Every run scales, including a rich run that states its own <c>sz</c>: §8.7 shrinks the
+        /// cell's text, and a run left at its stated size would be the one part of a shrunk cell
+        /// that still overflowed. A scale of exactly 1 returns the segments themselves, so the cells
+        /// that are not shrink-to-fit — every cell of an ordinary sheet — allocate nothing for it.
+        /// </remarks>
+        internal IReadOnlyList<IReadOnlyList<StyledRun>> SegmentsAt(double scale) =>
+            scale == 1.0
+                ? Segments
+                : [.. Segments.Select(segment =>
+                    (IReadOnlyList<StyledRun>)[.. segment.Select(run => run with { SizePt = run.SizePt * scale })])];
+
+        /// <summary>One line's advance width: its shaped segments plus its skips.</summary>
+        /// <param name="shaped">The cell as FS-06 shaped it, one entry per <see cref="Segments"/> member.</param>
+        /// <param name="line">The line's index, below <see cref="LineCount"/>.</param>
+        /// <returns>The advance width, in points; zero for a line the division left empty.</returns>
+        internal double Width(ShapedCell shaped, int line)
         {
-            double width = SkipWidth;
-            foreach (ShapedLine line in shaped.Lines)
+            double width = 0.0;
+            foreach (Piece piece in _lines[line])
             {
-                width += line.AdvancePt;
+                width += piece.Segment < 0 ? piece.SkipWidthPt : shaped.Lines[piece.Segment].AdvancePt;
             }
 
             return width;
         }
 
         /// <summary>
-        /// Emits one copy of the display with its pen starting at <paramref name="startX"/> on
-        /// <paramref name="baseline"/>: each shaped segment's ops translated by the pen position
-        /// its predecessors and the skips left it at, exactly as <see cref="ShapedLine"/>'s remarks
+        /// The widest line's advance when the whole display is reshaped at a stated size — §8.7's
+        /// probe, and FS-02 §17 rule 2's <c>W</c> at the natural size.
+        /// </summary>
+        /// <param name="sizePt">The size to measure at, in points.</param>
+        /// <param name="advances">The cell's advance memo, for the skips at that size.</param>
+        /// <param name="measure">One segment's advance width — <see cref="TextShaper.Measure"/> bound to the cell.</param>
+        /// <returns>The widest line's advance, in points; zero for a display with no lines that draw.</returns>
+        /// <remarks>
+        /// Reshaped and not scaled, per §8.7 step 2: every segment is measured again at the probe's
+        /// size and every skip asked for again at it. The measurement is bounded by the display and
+        /// not by the search — one probe walks the cell's segments once — so §8.7's twenty probes
+        /// cost twenty walks of one cell's text and nothing more.
+        /// </remarks>
+        internal double WidestAt(double sizePt, CellAdvances advances, Func<IReadOnlyList<StyledRun>, double> measure)
+        {
+            double scale = sizePt / _sizePt;
+            double widest = 0.0;
+
+            foreach (List<Piece> line in _lines)
+            {
+                double width = 0.0;
+                foreach (Piece piece in line)
+                {
+                    width += piece.Segment < 0
+                        ? advances.Of(piece.Skip, sizePt)
+                        : measure(Scaled(Segments[piece.Segment], scale));
+                }
+
+                widest = Math.Max(widest, width);
+            }
+
+            return widest;
+        }
+
+        /// <summary>
+        /// Emits one copy of one line with its pen starting at <paramref name="startX"/> on
+        /// <paramref name="baseline"/>: each shaped segment's ops translated by the pen position its
+        /// predecessors and the skips left it at, exactly as <see cref="ShapedLine"/>'s remarks
         /// describe the translation.
         /// </summary>
-        internal void Place(ShapedCell shaped, double startX, double baseline, List<IrTextOp> into)
+        internal void Place(ShapedCell shaped, int line, double startX, double baseline, List<IrTextOp> into)
         {
             double pen = startX;
-            foreach (Piece piece in _pieces)
+            foreach (Piece piece in _lines[line])
             {
                 if (piece.Segment < 0)
                 {
-                    pen += piece.SkipWidth;
+                    pen += piece.SkipWidthPt;
                     continue;
                 }
 
-                ShapedLine line = shaped.Lines[piece.Segment];
-                foreach (IrTextOp op in line.Ops)
+                ShapedLine shapedLine = shaped.Lines[piece.Segment];
+                foreach (IrTextOp op in shapedLine.Ops)
                 {
                     into.Add(op with { XPt = pen + op.XPt, YBaselinePt = baseline + op.YBaselinePt });
                 }
 
-                pen += line.AdvancePt;
+                pen += shapedLine.AdvancePt;
             }
         }
 
-        /// <summary>One piece: a text segment's index, or −1 and a skip's width.</summary>
-        private readonly record struct Piece(int Segment, double SkipWidth);
+        /// <summary>One segment's runs at a scaled size, or the runs themselves at scale 1.</summary>
+        private static IReadOnlyList<StyledRun> Scaled(IReadOnlyList<StyledRun> runs, double scale) =>
+            scale == 1.0 ? runs : [.. runs.Select(run => run with { SizePt = run.SizePt * scale })];
+
+        /// <summary>
+        /// One piece of a line: a text segment's index, or −1 with the skipped character and its
+        /// advance at the cell font's own size.
+        /// </summary>
+        private readonly record struct Piece(int Segment, char Skip, double SkipWidthPt);
     }
 }

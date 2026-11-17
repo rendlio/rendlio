@@ -314,6 +314,8 @@ When effective `wrapText=1` (or alignment implies wrap — justify/distributed):
 
 Hard LF with `wrapText=0`: **provisionally** still breaks lines (OPEN-7); such a cell doesn't spill and is clipped to its cell rect.
 
+**Step 2 is not implemented, and a cell that needed it says so.** Step 1, step 3 and step 4 are in; step 2's soft breaks need UAX #14 line-break opportunities, and no such classification exists in `Rendlio.Text`. It belongs there and not here: Unicode segmentation is the FS-06 front's (UAX #29 already lives there, as `GraphemeSegmenter`, and §8.6's stacked rule consumes it through the shaper), and a break class guessed inside this module would move a line count, which moves a row height (§3.2 step 3), which moves a page count. Until that API lands, a line wider than `wIn − indentPt` is drawn whole and clipped by §8.10, and the cell records feature `F-LAY-wrap` **`unsupported`** with a detail naming step 2 — no `W3xxx`, because this table has no row for an unwrapped line and one may not be invented (FS-00 §15 rule 2). A cell whose every line fits, and a cell divided only at its hard breaks, are `rendered`: those are faithful. Fixture `wrap-hard-lf` pins both arms; `wrap-greedy` is the arriving work's to commit.
+
 ### 8.6 Text rotation
 
 `alignment/@textRotation`: `0` none; `1..90` = counterclockwise degrees; `91..180` = clockwise by `(value − 90)` degrees; `255` = vertical stacked.
@@ -617,6 +619,7 @@ All under `spec/fixtures/LAY/<id>/` with `input.xlsx`, `README.md`, and golden `
 | center-continuous | §8.2, OPEN-15 | text centered across 3-cell run; blocked by non-empty cell |
 | indent-units | §8.4, OPEN-2 discovery | indent 1..5 across 3 fonts; measured offsets encode the constant |
 | wrap-greedy | §8.5 | UAX-14 breaks; hard LF honored; long unbreakable token overflows+clips |
+| wrap-hard-lf | §8.5 step 1, OPEN-7 probe | hard LF divides with `wrapText` set and cleared; empty line occupies the block; an undividable wrapped line is drawn whole, clipped, and recorded `F-LAY-wrap` `unsupported` |
 | rotation-45 | §8.6 | bbox math: w′/h′ per formulas; fillPath emission; W3017 present |
 | rotation-stacked | §8.6 | one text op per cluster, vertical pitch = lineHeight |
 | shrink-to-fit | §8.7, OPEN-4 discovery | shrunk size quantized to 0.25 pt; floor behavior + W3011 |
