@@ -30,7 +30,7 @@ namespace Rendlio.Layout;
 /// occurrence in a string that is actually used, never once per page.
 /// </para>
 /// <para>
-/// <b>The edges §11.1 does not word</b> are read as follows, and recorded as FS-03 <b>OPEN-34</b>
+/// <b>The edges §11.1 does not word</b> are read as follows, and recorded as FS-03 <b>OPEN-37</b>
 /// rather than settled here: an <c>&amp;"…"</c> with no comma names a family and no style, which
 /// rule 3's "unknown style string → Regular" covers; an <c>&amp;"…"</c> with no closing quote is
 /// rule 8's <c>&amp;x</c> with <c>x = "</c>; an empty family — <c>&amp;",Bold"</c> — is the default
@@ -108,7 +108,7 @@ internal static class HeaderFooterTokenizer
 
             if (at + 1 >= text.Length)
             {
-                // A trailing lone ampersand: rule 8 with nothing to keep (OPEN-34).
+                // A trailing lone ampersand: rule 8 with nothing to keep (OPEN-37).
                 break;
             }
 
@@ -250,7 +250,7 @@ internal static class HeaderFooterTokenizer
         int close = text.IndexOf('"', open);
         if (close < 0)
         {
-            // No closing quote: rule 8 with x = ", the quote kept as text (OPEN-34).
+            // No closing quote: rule 8 with x = ", the quote kept as text (OPEN-37).
             state.Append('"');
             return at + 2;
         }
@@ -261,7 +261,7 @@ internal static class HeaderFooterTokenizer
         string style = comma < 0 ? string.Empty : spec[(comma + 1)..];
 
         // "-" means the default family (rule 3); an empty or blank family is read the same way,
-        // because a request with no family is not one FS-06 §1 accepts (OPEN-34).
+        // because a request with no family is not one FS-06 §1 accepts (OPEN-37).
         string? resolvedFamily = string.IsNullOrWhiteSpace(family) || family == "-" ? null : family;
         (bool bold, bool italic) = Style(style.Trim());
 
@@ -321,7 +321,7 @@ internal static class HeaderFooterTokenizer
 
         // The sequence the warning quotes: the ampersand, the K, and at most six characters after
         // them, stopping short of the next escape or line break so the literal cannot swallow a
-        // field code that happens to follow (OPEN-34).
+        // field code that happens to follow (OPEN-37).
         int end = start;
         while (end < text.Length && end - start < ColorFormLength && text[end] != '&' && text[end] != '\n')
         {

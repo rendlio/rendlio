@@ -86,10 +86,15 @@ public sealed class GridlineSeamCoverageTests
         DefaultColumnWidthChars: null,
         ZeroHeight: false);
 
+    /// <summary>One FS-06 stage for the class: the rigs below have no header, so it shapes nothing and reports nothing.</summary>
+    private static readonly TextStage Text = TextStage.Create();
+
     private static readonly LayoutInputs Inputs = new(
         Styles([Xf()]),
         MdwCalibrationTests.Font(requested: "Calibri", used: "Carlito"),
         11.0,
+        Text.Fonts,
+        Text.Shaper,
         ResourceLimits.Defaults,
         CfReferenceDate.DeterministicReferenceDate,
         "0.0.0",

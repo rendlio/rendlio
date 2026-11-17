@@ -45,7 +45,7 @@ internal sealed record HeaderFooterPage(int LogicalNumber, int PhysicalTotal, st
 /// shared with the cells.
 /// </para>
 /// <para>
-/// <b>The time pattern is FS-03 OPEN-32's fallback.</b> §11.2 pins the deterministic value as
+/// <b>The time pattern is FS-03 OPEN-35's fallback.</b> §11.2 pins the deterministic value as
 /// <c>00:00:00</c> and states no pattern for the injected time; <c>00:00:00</c> is what FS-02's
 /// <c>hh:mm:ss</c> renders at midnight, so that code is used for both modes and the row records the
 /// silence. The same row covers a reference date the date system has no serial for (before its
@@ -65,7 +65,7 @@ internal sealed class HeaderFooterFields
 
     /// <summary>
     /// The code §11.2's <c>&amp;T</c> is formatted with: FS-02's <c>hh:mm:ss</c>, which spells the
-    /// deterministic pin <c>00:00:00</c> exactly (FS-03 OPEN-32).
+    /// deterministic pin <c>00:00:00</c> exactly (FS-03 OPEN-35).
     /// </summary>
     internal const string TimeFormatCode = "hh:mm:ss";
 
@@ -150,7 +150,7 @@ internal sealed class HeaderFooterFields
         return Render(_time, Source);
     }
 
-    /// <summary>A date-time through FS-02, or nothing when the date system has no serial for it (OPEN-32).</summary>
+    /// <summary>A date-time through FS-02, or nothing when the date system has no serial for it (OPEN-35).</summary>
     private string Render(CompiledFormat format, DateTime value)
     {
         if (DateSerial.SerialFrom(value, _dateSystem) is not double serial)

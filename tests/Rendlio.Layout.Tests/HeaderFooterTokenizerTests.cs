@@ -5,7 +5,7 @@ namespace Rendlio.Layout.Tests;
 
 /// <summary>
 /// <see cref="HeaderFooterTokenizer"/> against FS-03 §11.1's nine rules and §11.2's field codes — one
-/// assertion per rule, the edges §11.1 does not word (OPEN-34), and the three report entries the
+/// assertion per rule, the edges §11.1 does not word (OPEN-37), and the three report entries the
 /// tokenizer owns.
 /// </summary>
 public sealed class HeaderFooterTokenizerTests
@@ -57,7 +57,7 @@ public sealed class HeaderFooterTokenizerTests
     public void A_quoted_family_and_style_is_a_font_change(string text, string? family, bool bold, bool italic)
     {
         // Rule 3: Style ∈ {Regular, Bold, Italic, Bold Italic}, unknown → Regular, "-" = default
-        // family. A missing style is an unknown one (OPEN-34), and so is a case difference not:
+        // family. A missing style is an unknown one (OPEN-37), and so is a case difference not:
         // the four names are matched without regard to case, like every code letter.
         Tokenize(text).Center.ShouldBe([new HeaderFooterFontToken(family, bold, italic)]);
     }
@@ -65,7 +65,7 @@ public sealed class HeaderFooterTokenizerTests
     [Fact]
     public void A_font_change_with_no_closing_quote_is_rule_8_with_a_quote_kept()
     {
-        // OPEN-34: &" with no closing quote is &x with x = the quote — the ampersand goes, the
+        // OPEN-37: &" with no closing quote is &x with x = the quote — the ampersand goes, the
         // quote and everything after it stay literal.
         Tokenize("&\"Cambria,Bold").Center.ShouldBe([new HeaderFooterTextToken("\"Cambria,Bold")]);
     }
@@ -134,7 +134,7 @@ public sealed class HeaderFooterTokenizerTests
     [Fact]
     public void An_unparseable_K_sequence_stops_at_the_next_escape_or_line_break()
     {
-        // OPEN-34: the literal is at most six characters and never swallows the field code after it.
+        // OPEN-37: the literal is at most six characters and never swallows the field code after it.
         ReportBuilder report = LayoutReport.Builder();
         TokenizedHeaderFooter tokens = HeaderFooterTokenizer.Tokenize("&KZZ&P\n&K9\nx", report, AtSheet);
 
@@ -252,7 +252,7 @@ public sealed class HeaderFooterTokenizerTests
     [Fact]
     public void A_trailing_lone_ampersand_is_dropped()
     {
-        // OPEN-34: rule 8 with no x to keep.
+        // OPEN-37: rule 8 with no x to keep.
         Tokenize("end&").Center.ShouldBe([new HeaderFooterTextToken("end")]);
         Tokenize("&").IsEmpty.ShouldBeTrue();
     }

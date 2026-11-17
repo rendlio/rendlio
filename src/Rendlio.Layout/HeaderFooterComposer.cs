@@ -71,7 +71,7 @@ internal sealed class HeaderFooterSheetState
 /// <c>(Ascent + Descent + LineGap) × sizePt</c> for the run with the largest size on the line, the
 /// first such run when two tie. Where the baseline sits inside that line box §11.4 does not say;
 /// the line's top plus that same font's <c>Ascent × sizePt</c> is used — FS-06 §9's own placement for
-/// a stacked line — and FS-03 <b>OPEN-33</b> records the choice and its two tie-breaks. A line with
+/// a stacked line — and FS-03 <b>OPEN-36</b> records the choice and its two tie-breaks. A line with
 /// no run (two consecutive line breaks) takes its pitch from the run state in force at its start,
 /// so it still occupies a line.
 /// </para>
@@ -327,7 +327,7 @@ internal sealed class HeaderFooterComposer
         {
             if (line.Runs.Count == 0)
             {
-                // An empty line still has a pitch: the state font in force where it began (OPEN-33).
+                // An empty line still has a pitch: the state font in force where it began (OPEN-36).
                 FontMetrics metrics = Metrics(line.StateAtStart, location);
                 shaped.Add(new ShapedHeaderFooterLine(
                     [],
@@ -501,7 +501,7 @@ internal sealed class HeaderFooterComposer
             _vertAlign,
 
             // Both underline toggles on at once is a state §11.1 does not word; the double rule is
-            // drawn, since it is the one that includes the other (OPEN-34).
+            // drawn, since it is the one that includes the other (OPEN-37).
             _doubleUnderline ? UnderlineKind.Double : _underline ? UnderlineKind.Single : UnderlineKind.None,
             _strike);
     }

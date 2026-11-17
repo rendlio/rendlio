@@ -82,7 +82,7 @@ public sealed class HeaderFooterComposerTests
     public void The_left_section_starts_at_the_left_margin_and_the_header_top_is_the_header_band()
     {
         // §11.4: "Left section left-aligned at span start"; §5.4: "the header block's top edge sits
-        // at y = header". The baseline is that top plus the line's ascent (OPEN-33).
+        // at y = header". The baseline is that top plus the line's ascent (OPEN-36).
         IrTextOp op = Text(Layout(Sheet("&LHello")))[0];
 
         op.XPt.ShouldBe(Left);
@@ -165,7 +165,7 @@ public sealed class HeaderFooterComposerTests
     [Fact]
     public void An_empty_line_still_takes_a_pitch_from_the_state_font()
     {
-        // Two consecutive breaks: the middle line has no run and still occupies a line (OPEN-33).
+        // Two consecutive breaks: the middle line has no run and still occupies a line (OPEN-36).
         IrTextOp[] ops = Text(Layout(Sheet("&Lone\n\nthree")));
         double pitch = Carlito.LineHeightPt(NormalSize);
 
@@ -406,7 +406,7 @@ public sealed class HeaderFooterComposerTests
     public void Toggles_flip_and_a_section_starts_from_the_default_state()
     {
         // §11.1 rule 5: "Toggles (flip state)". &B on, then off; and the center section is not bold
-        // although the left section's toggle was never turned off (OPEN-34: state is per section).
+        // although the left section's toggle was never turned off (OPEN-37: state is per section).
         (LayoutResult result, CompatibilityReport _) = Layout(Sheet("&L&Bbold&Bregular&Cplain&L&Bagain"));
 
         IrTextOp[] ops = Text(result.Ir.Pages[0]);
