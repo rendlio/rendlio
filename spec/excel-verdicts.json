@@ -1273,6 +1273,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/TXT/linebreak-uax14/input.xlsx",
+      "sha256": "01c4dd90d16b7bdbc6e51af8937932960655e78adbec8bf66a4f5a2d0ecf5b4a",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/TXT/linebreak-uax14/README.md §Excel — \"Desktop Excel opens this workbook\": the same ordinary hand-authored package shape as its TXT/ siblings, from the same generator — content types, package and workbook relationships, one worksheet with seven inline-string cells, a style table, and a schema-complete theme part. Nothing in it is meant to be refused; the fixture's subject is where FS-06 §12 says those seven strings may break, which is a classification and not a rendering. Two of the cells carry characters worth naming because a package that mangled them would still open: a no-break space (U+00A0) in A6 and two Han ideographs in A7. Generator: tests/Rendlio.Text.Tests/TextFixtures.cs. Probed with the probe verb; Excel opened it.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/TXT/metrics-default-row-height/input.xlsx",
       "sha256": "595d49fd23c83d2aa6f9b2a106119e8f17302fc5a3b432698981c238d7135658",
       "verdict": "opens",

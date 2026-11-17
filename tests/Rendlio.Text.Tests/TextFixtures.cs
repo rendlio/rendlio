@@ -234,6 +234,13 @@ internal static class TextFixtures
     /// </summary>
     internal const string UnderlineVariants = "TXT/underline-variants";
 
+    /// <summary>
+    /// FS-06 §12's line-break opportunities — seven cells whose break units are the ones FS-03
+    /// §8.5's greedy fill will actually meet in a spreadsheet, beside Unicode's own conformance
+    /// data for the algorithm as a whole.
+    /// </summary>
+    internal const string LineBreakUax14 = "TXT/linebreak-uax14";
+
     /// <summary>The subdirectory a fixture that ships faces puts them in.</summary>
     internal const string FontsDirectory = "fonts";
 
@@ -518,6 +525,39 @@ internal static class TextFixtures
     internal const string VerticalStackText = "\u0065\u0301\u0066\u0069";
 
     /// <summary>
+    /// <see cref="LineBreakUax14"/>'s seven cells, in row order — one line-breaking question each.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Every one is a shape a spreadsheet actually holds, because FS-03 §8.5's greedy fill is what
+    /// consumes these units and a column of prose is not what it usually meets. In order: ordinary
+    /// words, so that <c>SP ÷</c> is exercised at all; a currency amount, which UAX&#160;#14 §8.2
+    /// Example 7 keeps whole and the annex's default LB25 would let a line break inside; an ISO
+    /// date, whose hyphens are held by the same tailoring; <c>person(s)</c>, LB30's own example,
+    /// where the parenthesis must not start a line; a hyphenated compound, which is the one place
+    /// in the seven that <em>does</em> break at a hyphen (LB21); a no-break space, which is the
+    /// difference between <c>GL</c> and <c>SP</c> and therefore between one unit and two; and two
+    /// Han ideographs, which break between every pair because <c>ID</c> falls through to LB31.
+    /// </para>
+    /// <para>
+    /// The no-break space is written as an escape rather than as itself, for the reason
+    /// <see cref="VerticalStackText"/> is written as escapes: U+00A0 is an ordinary space to every
+    /// editor and a different class to this front, so which one the fixture means has to be a
+    /// property of the declaration and not of what a font drew in someone's terminal.
+    /// </para>
+    /// </remarks>
+    internal static IReadOnlyList<string> LineBreakCells { get; } =
+    [
+        "Rendlio Sheets renders",
+        "$1,234.56",
+        "2026-09-05",
+        "person(s) welcome",
+        "state-of-the-art",
+        "no\u00A0break",
+        "中文",
+    ];
+
+    /// <summary>
     /// <see cref="VerticalRotation255"/>'s <c>stackTop</c> — FS-06 §9's, and a <b>caller input</b>.
     /// </summary>
     /// <remarks>
@@ -672,6 +712,7 @@ internal static class TextFixtures
     internal static IReadOnlyList<string> All =>
     [
         CjkDetect,
+        LineBreakUax14,
         ResolveAptos,
         ResolveFontsDir,
         ResolveFsTypeRestricted,
@@ -851,6 +892,7 @@ internal static class TextFixtures
     internal static IReadOnlyList<FixtureFace> Faces(string fixture) => fixture switch
     {
         CjkDetect => [CjkRegular],
+        LineBreakUax14 => [],
         ResolveFontsDir => [SansRegular],
         ResolveFsTypeRestricted => [RestrictedRegular],
         ResolveMetricSubst => [],
@@ -942,6 +984,11 @@ internal static class TextFixtures
                 new(CjkFamily, Text: AsciiControlText),
             ]),
             new(CjkSecondSheet, [new(CjkFamily, Text: CjkBopomofoText)]),
+        ],
+        LineBreakUax14 =>
+        [
+            new(FontsSheet,
+                [.. LineBreakCells.Select(static text => new FixtureRun(ShapedFamily, Text: text))]),
         ],
         ResolveFontsDir => [new(FontsSheet, [new(SansFamily), new(SansFamily, Bold: true)])],
         ResolveFsTypeRestricted =>

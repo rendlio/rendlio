@@ -6,7 +6,8 @@
     "BSD-3-Clause",
     "CC0-1.0",
     "MIT",
-    "OFL-1.1"
+    "OFL-1.1",
+    "Unicode-3.0"
   ],
   "bannedLicencePatterns": [
     "AGPL-*",
@@ -147,6 +148,17 @@
       ],
       "evidence": "docs/adr/014-ofl-only-font-profile-locked-fetch.md §Licence check: licenses/NotoSansCJK-OFL.txt is Sans/LICENSE from notofonts/noto-cjk at commit f8d157532fbfaeda587e826d4cd5b21a49186f7c, carrying 'This Font Software is licensed under the SIL Open Font License, Version 1.1'; the collection's own name ID 13 says the same under name ID 0 '© 2014-2021 Adobe (http://www.adobe.com/).'",
       "why": "The CJK half of FS-13 §2.5's 'Noto CJK/Arabic'. Two .ttc collections covering JP/KR/SC/TC/HK, 39.5 MB between them, fetched against fonts.lock.json and never committed — the size that made in-repo vendoring unreasonable and the locked fetch manifest the route (ADR-014)."
+    },
+    {
+      "id": "UnicodeCharacterDatabase",
+      "licence": "Unicode-3.0",
+      "manifest": "spec/fixtures/TXT/linebreak-uax14/manifest.json",
+      "paths": [
+        "spec/fixtures/TXT/linebreak-uax14/LineBreakTest.txt",
+        "spec/fixtures/TXT/linebreak-uax14/LineBreakTest.LICENSE.txt"
+      ],
+      "evidence": "docs/adr/017-unicode-character-database-licence.md §The licence: the vendored LineBreakTest.LICENSE.txt carries 'UNICODE LICENSE V3' and the permission grant 'to deal in the Data Files or Software without restriction ... provided that either (a) this copyright and permission notice appear with all copies'. SPDX license-list-data json/licenses.json gives Unicode-3.0 as 'Unicode License v3', isOsiApproved true, not deprecated - read from the list rather than assumed. The data file's own header points at unicode.org/terms_of_use.html, which is that licence for 15.1.0.",
+      "why": "FS-06 §12's oracle: Unicode's own conformance data for UAX #14 at 15.1.0, committed whole (10,274 cases) with the licence text beside it, so 'UAX #14 conformant' is a measurement rather than a claim. Not a NuGet package and not under src/, so neither the package list above nor DEP015's binary sweep can see it: this entry is what puts it in the SBOM and under the gate (docs/DEVELOPMENT.md §5, ADR-017). The Line_Break tables LineBreakProperty derives from the same UCD release are source rather than vendored files and carry their provenance in that type's own remarks - ADR-017 §Why a derived table is not a 'vendored file'."
     }
   ],
   "packages": [
