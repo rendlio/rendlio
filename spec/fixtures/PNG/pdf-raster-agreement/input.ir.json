@@ -1,0 +1,313 @@
+{
+  "irVersion": "1.0",
+  "meta": {
+    "engineVersion": "0.0.0",
+    "sourceSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "deterministic": true,
+    "title": null
+  },
+  "fonts": [
+    {
+      "id": 0,
+      "family": "Carlito",
+      "weight": 400,
+      "italic": false,
+      "sourceSha256": "f6418f708baede9789daef5d458c0f53d2a888af9820e8062934e504fedc6595"
+    }
+  ],
+  "images": [],
+  "pages": [
+    {
+      "widthPt": 288,
+      "heightPt": 216,
+      "ops": [
+        {
+          "op": "fillRect",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "w": 288,
+            "h": 216
+          },
+          "rgba": "#ffffffff"
+        },
+        {
+          "op": "save"
+        },
+        {
+          "op": "clipRect",
+          "rect": {
+            "x": 186,
+            "y": 24,
+            "w": 72,
+            "h": 48
+          }
+        },
+        {
+          "op": "save"
+        },
+        {
+          "op": "clipRect",
+          "rect": {
+            "x": 186,
+            "y": 24,
+            "w": 36,
+            "h": 48
+          }
+        },
+        {
+          "op": "fillPath",
+          "path": [
+            {
+              "cmd": "M",
+              "args": [
+                222,
+                6
+              ]
+            },
+            {
+              "cmd": "L",
+              "args": [
+                249.0381,
+                89.2148
+              ]
+            },
+            {
+              "cmd": "L",
+              "args": [
+                178.2514,
+                37.7852
+              ]
+            },
+            {
+              "cmd": "L",
+              "args": [
+                265.7486,
+                37.7852
+              ]
+            },
+            {
+              "cmd": "L",
+              "args": [
+                194.9619,
+                89.2148
+              ]
+            },
+            {
+              "cmd": "Z",
+              "args": []
+            }
+          ],
+          "rgba": "#ed7d31ff",
+          "fillRule": "evenodd"
+        },
+        {
+          "op": "restore"
+        },
+        {
+          "op": "fillRect",
+          "rect": {
+            "x": 228,
+            "y": 30,
+            "w": 40,
+            "h": 36
+          },
+          "rgba": "#ffc000ff"
+        },
+        {
+          "op": "restore"
+        },
+        {
+          "op": "strokePath",
+          "path": [
+            {
+              "cmd": "M",
+              "args": [
+                12,
+                38
+              ]
+            },
+            {
+              "cmd": "L",
+              "args": [
+                48,
+                20
+              ]
+            },
+            {
+              "cmd": "L",
+              "args": [
+                84,
+                38
+              ]
+            },
+            {
+              "cmd": "C",
+              "args": [
+                108,
+                48,
+                132,
+                28,
+                156,
+                34
+              ]
+            }
+          ],
+          "rgba": "#4472c4ff",
+          "widthPt": 8,
+          "dash": [
+            12,
+            14
+          ]
+        },
+        {
+          "op": "strokePath",
+          "path": [
+            {
+              "cmd": "M",
+              "args": [
+                12,
+                78
+              ]
+            },
+            {
+              "cmd": "L",
+              "args": [
+                48,
+                60
+              ]
+            },
+            {
+              "cmd": "L",
+              "args": [
+                84,
+                78
+              ]
+            },
+            {
+              "cmd": "C",
+              "args": [
+                108,
+                88,
+                132,
+                68,
+                156,
+                74
+              ]
+            }
+          ],
+          "rgba": "#c00000ff",
+          "widthPt": 8,
+          "cap": "round",
+          "join": "round"
+        },
+        {
+          "op": "strokePath",
+          "path": [
+            {
+              "cmd": "M",
+              "args": [
+                12,
+                118
+              ]
+            },
+            {
+              "cmd": "L",
+              "args": [
+                48,
+                100
+              ]
+            },
+            {
+              "cmd": "L",
+              "args": [
+                84,
+                118
+              ]
+            },
+            {
+              "cmd": "C",
+              "args": [
+                108,
+                128,
+                132,
+                108,
+                156,
+                114
+              ]
+            }
+          ],
+          "rgba": "#00b050ff",
+          "widthPt": 8,
+          "dash": [
+            12,
+            14
+          ],
+          "cap": "square",
+          "join": "bevel"
+        },
+        {
+          "op": "line",
+          "x1": 12,
+          "y1": 144,
+          "x2": 156,
+          "y2": 144,
+          "rgba": "#7030a0ff",
+          "widthPt": 2
+        },
+        {
+          "op": "text",
+          "fontId": 0,
+          "sizePt": 32,
+          "rgba": "#1f3864ff",
+          "xPt": 20,
+          "yBaselinePt": 192,
+          "dir": "ltr",
+          "unicode": "Reno",
+          "glyphs": [
+            {
+              "gid": 33,
+              "advPt": 17.375,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 59,
+              "advPt": 15.9219,
+              "dxPt": -2,
+              "dyPt": 0
+            },
+            {
+              "gid": 109,
+              "advPt": 16.8125,
+              "dxPt": 0,
+              "dyPt": -6
+            },
+            {
+              "gid": 111,
+              "advPt": 16.875,
+              "dxPt": 2.5,
+              "dyPt": 0
+            }
+          ]
+        },
+        {
+          "op": "save"
+        },
+        {
+          "op": "fillRect",
+          "rect": {
+            "x": 12,
+            "y": 176,
+            "w": 132,
+            "h": 28
+          },
+          "rgba": "#4472c480"
+        },
+        {
+          "op": "restore"
+        }
+      ]
+    }
+  ]
+}

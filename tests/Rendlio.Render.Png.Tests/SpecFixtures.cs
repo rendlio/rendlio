@@ -37,6 +37,19 @@ internal static class SpecFixtures
     /// <summary>FS-07 §4's row: the run whose per-glyph positions the shared placement resolves.</summary>
     internal const string TextPlacement = "PNG/text-placement";
 
+    /// <summary>
+    /// FS-07's row for the one display list both back-ends draw. This project owns the raster half
+    /// of it; <c>tests/Rendlio.Render.Pdf.Tests/PdfRasterAgreementFixtureTests</c> owns the vector
+    /// half, and the fixture's README is the table both of them transcribe.
+    /// </summary>
+    internal const string RasterAgreement = "PNG/pdf-raster-agreement";
+
+    /// <summary>Its hand-authored display list (REG004's <c>input.ir.json</c> slot).</summary>
+    internal const string RasterAgreementInput = RasterAgreement + "/input.ir.json";
+
+    /// <summary>Its README, which states which of the row's assertions are live and which are gated.</summary>
+    internal const string RasterAgreementReadme = RasterAgreement + "/README.md";
+
     /// <summary>Its input: the multi-page display list the naming rule is asserted over.</summary>
     internal const string PatternNamingInput = PatternNaming + "/input.ir.json";
 
@@ -94,6 +107,11 @@ internal static class SpecFixtures
     /// <returns>The parsed display list.</returns>
     internal static DocumentIr TextPlacementInput() =>
         IrJson.ReadUtf8(ReadAllBytes(TextPlacement + "/input.ir.json"));
+
+    /// <summary>The <c>PNG/pdf-raster-agreement</c> input, read through the canonical reader.</summary>
+    /// <returns>The parsed display list.</returns>
+    internal static DocumentIr RasterAgreementInputDocument() =>
+        IrJson.ReadUtf8(ReadAllBytes(RasterAgreementInput));
 
     private static string LocateRepositoryRoot()
     {
