@@ -117,7 +117,9 @@ in a third column, because those cells stay byte-identical for the RFC's quotati
   two claims inside other rows are declined and rostered, on OPEN-A, OPEN-C and OPEN-D above. No
   expectation was rewritten to match what the binary does: each row's cells still say what they
   said, the stub leg still holds every one of them, and each decline names the row that owes the
-  answer. Green there is therefore 29 rows kept and 3 declined, not 32 rows asserted.
+  answer. Green there is therefore 30 rows kept and 3 declined, not 33 rows asserted — measured on
+  both platforms, and a count of what the filter selects rather than an invariant: a row added to
+  any of the four always-selected trait groups moves it, and nothing asserts it.
 - **The image.** The build stage publishes `src/Rendlio.Cli` to `/opt/rendlio-real/` alongside the
   stub at `/opt/rendlio/`, and the final stage pins `PLAY_CLI_CONVERT=/opt/rendlio/rendlio` and
   `PLAY_CLI_DIAGNOSE=/opt/rendlio-real/rendlio`. Exactly as this section promised: two config
