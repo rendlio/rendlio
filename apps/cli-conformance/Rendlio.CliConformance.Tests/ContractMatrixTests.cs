@@ -16,13 +16,17 @@ namespace Rendlio.CliConformance.Tests;
 /// "the strongest contract rows … same bytes in, same code out" — and their bodies never mention a
 /// kind. Three do not: T8, T9 and T10 have a stub-only trigger because the real CLI offers no way to
 /// force those outcomes, so they carry <see cref="StubOnlyFactAttribute"/> and skip against the real
-/// binary with the reason CONFORMANCE.md gives (<see cref="RealLegGaps"/>). T14's two triggers
-/// differ in what they assert rather than in whether they run, and
+/// binary with the reason CONFORMANCE.md gives (<see cref="RealLegGaps"/>). T12 joined them when
+/// the progressive leg was armed, on OPEN-A rather than on a missing trigger: §2's exit 2 and
+/// FS-09 §3's <c>skipped</c> are two normative texts and RFC-0001 §2 asks which governs. T14's two
+/// triggers differ in what they assert rather than in whether they run, and
 /// <see cref="AssertTheSandboxWasAcknowledged"/> is the switch.</para>
 /// <para>Every row's standing assertions (schema validity, exit-code and ladder consistency,
 /// absent <c>input.fileName</c>) run inside
 /// <see cref="CompatReport.ReadAndAssertStandingAssertions"/>, so a row's own body carries only what
-/// §2's "Report assertions" column says that the standing four do not already cover.</para>
+/// §2's "Report assertions" column says that the standing four do not already cover. The last of
+/// them is per-binary — declined against the real CLI under OPEN-C and carried there by
+/// <see cref="FileNamePrivacyTests"/> — and no row's body mentions that either.</para>
 /// <para>The <c>Row</c> trait carries each row's id, which is how a leg selects a row subset:
 /// CONFORMANCE.md §5's progressive leg is "real CLI, rows T4–T6, T11–T13", i.e. a
 /// <c>--filter</c> expression rather than an edit to this file.</para>
@@ -145,12 +149,27 @@ public sealed class ContractMatrixTests
 
     [Fact]
     [Trait("Row", "T5")]
-    public void T5_an_encrypted_cfb_container_is_invalid_input_and_the_message_names_the_remedy()
+    public void T5_an_encrypted_cfb_container_is_invalid_input()
     {
-        CliUnderTest.Result run = AssertInvalidInput("T5", Fixtures.Encrypted);
+        AssertInvalidInput("T5", Fixtures.Encrypted);
+    }
 
-        // The row's own assertion: "stderr message mentions password removal". A remedy the user
-        // can act on is the FS-10 §4 exit-3 contract ("Message says exactly what and the remedy").
+    /// <summary>
+    /// The other half of row T5 — "stderr message mentions password removal". A remedy the user can
+    /// act on is the FS-10 §4 exit-3 contract ("Message says exactly what and the remedy").
+    /// </summary>
+    /// <remarks>
+    /// Its own test, and stub-only, because it is the one claim in the row that this fixture cannot
+    /// put to the real binary: CONFORMANCE.md OPEN-D. The class assertions above hold on both
+    /// binaries and stay on the leg; only the message claim is declined, for the same reason
+    /// assertion 6 is declined at the assertion rather than by deleting the rows that trip it.
+    /// </remarks>
+    [StubOnlyFact(RealLegGaps.OpenD)]
+    [Trait("Row", "T5")]
+    public void T5_the_message_names_the_remedy_for_a_password_protected_container()
+    {
+        CliUnderTest.Result run = AssertInvalidInput("T5-remedy", Fixtures.Encrypted);
+
         run.StdErr.ShouldContain("password", Case.Insensitive);
     }
 
@@ -299,7 +318,13 @@ public sealed class ContractMatrixTests
 
     // ---- T12: diagnose, VBA file -> exit 2 --------------------------------------------------
 
-    [Fact]
+    // OPEN-A, not a real-CLI defect. §2 gives this row exit 2 / `unsupported-content` on FS-16
+    // §13's authority; the real binary follows FS-09 §3 and exits 1 with W1010. Both are a
+    // normative text, RFC-0001 §2 asks which governs, and nothing here anticipates the answer — so
+    // the row declines against the real binary and is rostered, the same shape T8–T10 use. Its
+    // twin T7 states the same expectation through the same VbaContract and carries no attribute:
+    // see RealLegGaps.OpenA for why a skip no leg observes is worse than none.
+    [StubOnlyFact(RealLegGaps.OpenA)]
     [Trait("Row", "T12")]
     public void T12_diagnose_on_a_vba_file_reports_the_vba_contract_and_still_writes_no_document()
     {

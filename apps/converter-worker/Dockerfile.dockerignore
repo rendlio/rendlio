@@ -4,11 +4,17 @@
 # which is what keeps this file inside the lane directory instead of claiming a repo-root file for
 # a build only this lane does.
 #
-# The context is the repo root (the Dockerfile copies the root MSBuild files and apps/stub-cli),
-# and the exclusions below are not cosmetic. A developer machine has bin/ and obj/ trees full of
+# The context is the repo root (the Dockerfile copies the root MSBuild files, apps/stub-cli and —
+# since the progressive step, CONFORMANCE.md §5 — the engine's src/ for the real CLI), and the
+# exclusions below are not cosmetic. A developer machine has bin/ and obj/ trees full of
 # Windows-absolute paths; copied into the build stage they make `dotnet publish` read someone
 # else's project.assets.json, so the image would depend on which host built it — the opposite of
 # what the digest pins above are for.
+#
+# `src/` is the one row this list LOST rather than gained: the build stage publishes
+# src/Rendlio.Cli for `mode: "diagnose"`, so excluding it would stop the build at that COPY. The
+# `**/bin/` and `**/obj/` rows above still keep the engine's build output out, which is the reason
+# `src/` was on this list in the first place.
 
 **/bin/
 **/obj/
@@ -19,7 +25,6 @@ artifacts/
 corpus/
 docs/
 spec/
-src/
 tests/
 tools/
 schemas/

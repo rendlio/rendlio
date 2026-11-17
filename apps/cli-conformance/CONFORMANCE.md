@@ -70,25 +70,67 @@ The hooks live in the `PLAY_*` family this lane already owns (like `PLAY_CLI_CON
 | OPEN-A — RE-236 | **Cross-FS conflict, needs a spine RFC to the M1 team (dispatch rule 3):** FS-16 §13 (`play-xlsm-with-vba`) expects the VBA feature as `unsupported` → exit 2, but FS-09 §3 classifies a VBA project as `skipped` ("intentionally outside conversion semantics"), which per the FS-09 §4 ladder would NOT produce exit 2. The stub follows FS-16's fixture expectation for now (playground is its consumer); whichever text the RFC amends, row T7 and the stub change the same day. |
 | OPEN-B — RE-236 | T9/T10 real-CLI triggers (see rows) — file the fixture-reuse issue with the M1 team before swap day. |
 | OPEN-C — RE-236 | **`input.fileName` on the real CLI (standing assertion 6):** FS-16 §3.1 step 10 requires the field absent in playground reports, but FS-09 leaves the CLI's own emission behaviour for file inputs unpinned. If the real CLI emits it, assertion 6 fails at swap day by design — the resolution is a spine RFC to the M1 team (pin FS-09/FS-10 behaviour, or amend FS-16 §5 with a worker-side strip), never a local workaround. |
+| OPEN-D — RE-255 | **Row T5's remedy message has no trigger on the real binary, and the fixture is why.** T5 asks stderr to "mention password removal"; FS-01 §1.1 rule 2 refines a CFB refusal by scanning the first 4 MiB for the UTF-16LE stream names `EncryptedPackage` (→ names password removal) and `Workbook`/`Book` (→ names legacy `.xls`), and this lane's `encrypted.xlsx` is the 8-byte CFB signature plus arithmetic filler (`fixtures/README.md`) — so neither name is there and the unknown-CFB message the engine emits is the **correct** refinement. The stub reaches the message from the magic bytes alone, which is what let the row's two cells sit together while only one binary was ever pointed at them. Everything T5 shares with T4 and T6 holds on both. Whether §2's fixture column gains a fixture carrying that stream (FS-01's own `PARSE/encrypted-cfb`, FS-12's `SEC-encrypted-cfb`) or its assertion column loses the claim is a contract edit, and the lane's own — not the M1 team's, and not RFC-0001's. |
 
-All three are carried by **RE-236**, which files them as RFC-0001
+The first three are carried by **RE-236**, which files them as RFC-0001
 (`docs/rfc/0001-vba-status-fs16-vs-fs09.md`) in the engine repo: §2 answers OPEN-A, §3 OPEN-C,
 §4 OPEN-B, and §5 states what the M1 team is asked to return. The tracker key sits in the `#`
-column because RFC-0001 quotes these issue cells verbatim.
+column because RFC-0001 quotes these issue cells verbatim. OPEN-D is not one of RFC-0001's asks and
+must not be added to it: no two normative texts disagree there — a row of this document and a
+fixture of this lane do.
 
 Nothing in RFC-0001 is applied yet; until each answer lands, the rows above stand exactly as
 written and the suite follows them. Where each ruling lands in the suite — stated here rather than
 in a third column, because those cells stay byte-identical for the RFC's quotations:
 
 - **OPEN-A** — rows T7 and T12 state these expectations only through the suite's `VbaContract`,
-  so the ruling is one edit there.
+  so the ruling is one edit there. Since the progressive leg was armed (§5, 2026-11-12) row T12
+  also skips against `CLI_UNDER_TEST_KIND=real` naming OPEN-A, rostered like T8–T10: the real
+  binary follows FS-09 §3 there — exit 1 with `W1010` — and a row rewritten in that direction ahead
+  of the ruling would have made the ruling by commit.
 - **OPEN-B** — RFC-0001 §4 also carries the correction that T8's cited `SEC-zip-bomb` does not
   exist. Until it is answered, rows T8–T10 skip against `CLI_UNDER_TEST_KIND=real` naming OPEN-B,
   and the skips are rostered in the suite's `RealLegRosterTests`.
 - **OPEN-C** — RFC-0001 §3 corrects this row's premise: FS-09 §2's shape block and
   `src/Rendlio.Report` already pin the field *present* for file inputs, so the real leg fails here
-  by default rather than by chance.
+  by default rather than by chance. Measured on the real binary when the leg was armed: rows T4,
+  T5, T6 and T11 each produce a report carrying the field and are otherwise green. The decline is
+  therefore at the **assertion** and not at those four rows — `FileNamePrivacyTests` states
+  assertion 6 as its own subject and is the rostered skip — because declining the rows instead
+  would leave the leg running no engine parsing at all, which is the whole of what §5 starts.
+- **OPEN-D** — row T5's message claim is its own test for the same reason, stub-only and rostered;
+  the row's class assertions stay on the leg.
 
 ## 5. Progressive integration (dispatch requirement 2)
 
 `diagnose` needs parsing + reporting only — no layout, no emit. As soon as the engine's `F-PARSE-diagnose` lands (well before `convert`), CI adds a third suite leg: **real CLI, rows T4–T6, T11–T13** (`CLI_UNDER_TEST` → the engine build's binary). The worker image then carries the real binary for `mode: "diagnose"` queue messages and the stub for `mode: "convert"`; the worker reads `PLAY_CLI_CONVERT` / `PLAY_CLI_DIAGNOSE` (both default `rendlio`; PLAY_* like the FS-16 kill switch, never `RENDLIO_*` — that family is the engine's) so the image can point them at different binaries during the transition and back to one at swap day. That is the entire "diagnose-goes-real" path: no code change in the worker, two config values and an image rebuild.
+
+**Done — 2026-11-12 (RE-255).** `F-PARSE-diagnose` is in `spec/features.yaml` with fixture
+`PARSE/cli-diagnose`, and `src/Rendlio.Cli` carries `DiagnoseCommand.cs` behind the real
+`Program.cs`. What that commit did, and what it measured:
+
+- **The leg.** `apps-ci.yml`'s `playground-real-cli` job lost its `if: false` and runs on every
+  trigger, publishing `src/Rendlio.Cli` and pointing `CLI_UNDER_TEST` at it with
+  `CLI_UNDER_TEST_KIND=real`. `src/**` joined both `paths:` lists in the same commit — a leg that
+  exists to catch engine drift and that no engine change can start catches none of it.
+- **The rows.** T4, T5, T6, T11 and T13's five usage errors pass against the real binary; T12 and
+  two claims inside other rows are declined and rostered, on OPEN-A, OPEN-C and OPEN-D above. No
+  expectation was rewritten to match what the binary does: each row's cells still say what they
+  said, the stub leg still holds every one of them, and each decline names the row that owes the
+  answer. Green there is therefore 29 rows kept and 3 declined, not 32 rows asserted.
+- **The image.** The build stage publishes `src/Rendlio.Cli` to `/opt/rendlio-real/` alongside the
+  stub at `/opt/rendlio/`, and the final stage pins `PLAY_CLI_CONVERT=/opt/rendlio/rendlio` and
+  `PLAY_CLI_DIAGNOSE=/opt/rendlio-real/rendlio`. Exactly as this section promised: two config
+  values and an image rebuild, no worker code touched. `/opt/rendlio-real` is deliberately off
+  PATH, so the bare `rendlio` of FS-16 §5 step 3 keeps meaning one file; `apps-publish.yml` reads
+  `PLAY_CLI_DIAGNOSE` back out of the image config and runs the binary it names.
+- **One thing this lane had to work around rather than fix.** FS-10 §1 names the command
+  `rendlio`; `src/Rendlio.Cli` declares no `<AssemblyName>`, so its publish writes `Rendlio.Cli`
+  (`apps/stub-cli` sets the property explicitly). Both the CI leg and the image therefore copy the
+  published apphost to `rendlio` — conditionally, so the day the engine sets the property it is a
+  no-op and then a deletion. The alternative was to teach three places a spelling that FS-10 §1,
+  `/opt/rendlio/rendlio` and `command -v rendlio` all contradict.
+
+The playground's privacy mode is now exercising real engine parsing, months before swap day. What
+is left for B2-20 is the convert half: rows T1–T3, T7, T14, the `selftest` and `determinism`
+groups, and the OPEN-B rows.

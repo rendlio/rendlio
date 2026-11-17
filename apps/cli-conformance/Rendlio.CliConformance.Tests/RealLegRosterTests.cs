@@ -39,6 +39,18 @@ public sealed class RealLegRosterTests
         ($"{nameof(ContractMatrixTests)}.T9_a_timeout_reports_resource_limit_and_carries_W8109",
             RealLegGaps.OpenB),
 
+        // CONFORMANCE.md §4's other two open rows, added when the progressive leg was armed
+        // (2026-11-12). Neither is a missing trigger: both rows run on the real binary and get an
+        // answer a second normative text disagrees with, which is what the RFC is for. These are
+        // the two entries whose deletion the leg is waiting on — OPEN-A and OPEN-C answered means
+        // T12 and assertion 6 come back, on the same leg, in the diff that applies the ruling.
+        ($"{nameof(ContractMatrixTests)}.T12_diagnose_on_a_vba_file_reports_the_vba_contract_and_still_writes_no_document",
+            RealLegGaps.OpenA),
+        ($"{nameof(FileNamePrivacyTests)}.A_worker_shaped_invocation_writes_no_input_fileName",
+            RealLegGaps.OpenC),
+        ($"{nameof(ContractMatrixTests)}.T5_the_message_names_the_remedy_for_a_password_protected_container",
+            RealLegGaps.OpenD),
+
         // CONFORMANCE.md §2's stub sandbox/limit fidelity notes, plus the environment scrub, whose
         // only observable channel is the same stub-only acknowledgement.
         ($"{nameof(StubFidelityTests)}.An_inherited_engine_variable_does_not_reach_the_binary_under_test",
@@ -89,6 +101,11 @@ public sealed class RealLegRosterTests
         "fixtures", "selftest", "roster", "doc",
         // Properties that hold across rows rather than within one.
         "determinism",
+        // Standing assertion 6 stated as its own subject, because it is the one standing assertion
+        // whose answer differs by binary and the only one §4 gives an open row (OPEN-C). Its own
+        // trait rather than a row id: it is not a §2 input class, and the progressive leg has to be
+        // able to select it so the decline appears in that leg's results.
+        "privacy",
         // FS-10 §6's human summary line — the one stream §2's rows read for shape but never for
         // what it says (CONFORMANCE.md header: the FS governs the CLI contract).
         "summary",

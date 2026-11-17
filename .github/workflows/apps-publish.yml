@@ -27,6 +27,13 @@ on:
     branches: [main]
     paths:
       - 'apps/**'
+      # The engine's own sources, because the build stage now publishes src/Rendlio.Cli for
+      # `mode: "diagnose"` (CONFORMANCE.md §5, the progressive step). An input this filter did not
+      # name would move main without rebuilding the image, and the registry would go on serving a
+      # worker whose diagnose binary predates the engine change — the exact failure the caveat
+      # under the four root rows below describes, on the largest input of the three publishes.
+      # WorkerImageTests derives this row from the Dockerfile's own COPY set.
+      - 'src/**'
       - '.github/workflows/apps-publish.yml'
       - 'Directory.Build.props'
       - 'Directory.Packages.props'
@@ -127,6 +134,37 @@ jobs:
             *) echo "::error::\`rendlio sheets version\` did not print an FS-10 §5 version line"; exit 1 ;;
           esac
 
+          # THE SECOND BINARY, asked the same question. The progressive step (CONFORMANCE.md §5)
+          # puts the real engine CLI at /opt/rendlio-real and points PLAY_CLI_DIAGNOSE at it, and
+          # that is two config values in the image config — a claim, until something runs the file
+          # they name. Deliberately by absolute path rather than through PATH: this directory is
+          # kept OFF PATH precisely so one name means one binary, so a `command -v` probe here
+          # would answer about the other one. The image config is read back rather than the path
+          # typed twice, because the failure this catches is a setting pointing at nothing.
+          # Two statements, not one pipeline: `bash -e` has pipefail OFF, so a failing
+          # `docker inspect` piped into `sed` yields an empty string with sed's exit 0 — and the
+          # `|| { … }` that was supposed to name the cause never runs. The capture is checked, then
+          # read.
+          env=$(docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$WORKER_TAG") \
+            || { echo "::error::the image has no inspectable config"; exit 1; }
+          diagnose=$(printf '%s\n' "$env" | sed -n 's/^PLAY_CLI_DIAGNOSE=//p')
+          if [ -z "$diagnose" ]; then
+            echo "::error::the image config sets no PLAY_CLI_DIAGNOSE, so diagnose jobs would fall back to \`rendlio\` on PATH — the stub (CONFORMANCE.md §5)"
+            exit 1
+          fi
+          echo "PLAY_CLI_DIAGNOSE=$diagnose"
+          realversion=$(docker run --rm --entrypoint "$diagnose" "$WORKER_TAG" sheets version 2>&1) \
+            || { echo "::error::the binary PLAY_CLI_DIAGNOSE names did not answer \`sheets version\`: $realversion"; exit 1; }
+          echo "diagnose binary version line: $realversion"
+
+          # What FS-10 §3 actually pins, and nothing more: `version` reports reportSchemaVersion.
+          # §3 spells no separator — the stub writes a space and the engine CLI a colon — so the
+          # pattern accepts either, exactly as the conformance suite's VersionAnnouncement does. A
+          # banner-shape check here would be this workflow inventing a rule no FS carries, and it
+          # would be the first red on the day either binary reformatted a line it is free to.
+          printf '%s' "$realversion" | grep -Eq 'reportSchemaVersion[[:space:]]*:?[[:space:]]*1\.' \
+            || { echo "::error::the binary PLAY_CLI_DIAGNOSE names did not announce reportSchemaVersion 1.x (FS-10 §3), so it is not a CLI writing the schema this lane reads"; exit 1; }
+
       # The one check that catches a base-image "simplification". The worker host takes its generic
       # host from a FrameworkReference on Microsoft.AspNetCore.App, so on
       # mcr.microsoft.com/dotnet/runtime:10.0 this step fails with a missing framework and nothing
@@ -218,7 +256,7 @@ jobs:
           docker run --rm --entrypoint sh "$WORKER_TAG" -c 'echo probe > /tmp/probe && [ -s /tmp/probe ]' \
             || { echo "::error::uid 10001 cannot write /tmp, which is PLAY_WORK_ROOT (FS-16 §5 step 2) — no job could run"; exit 1; }
 
-          for owned in /opt/rendlio /opt/worker; do
+          for owned in /opt/rendlio /opt/rendlio-real /opt/worker; do
             if docker run --rm --entrypoint sh "$WORKER_TAG" -c "echo probe > $owned/probe" 2>/dev/null; then
               echo "::error::uid 10001 can write to $owned — the image installs something it owns, which is not the image B2-OPEN-2 documents"
               exit 1
