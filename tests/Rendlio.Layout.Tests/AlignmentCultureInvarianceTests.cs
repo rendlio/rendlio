@@ -17,9 +17,13 @@ namespace Rendlio.Layout.Tests;
 /// from the invariant one.
 /// </para>
 /// <para>
-/// The other five <c>*CultureInvarianceTests</c> in this project cover sections that format numbers
-/// into <i>warning messages</i>. This one covers a section that formats them into <i>ink</i>, which
-/// is why it asserts the drawn characters by name as well as the bytes: a golden comparison says the
+/// The other <b>six</b> <c>*CultureInvarianceTests</c> in this project — <c>CfComposition</c>,
+/// <c>CfDataBar</c>, <c>CfPipeline</c>, <c>CfTwinMerge</c>, <c>PageSetup</c> and <c>Pagination</c> —
+/// cover sections whose culture-sensitive output is numbers in <i>warning messages</i> and in the
+/// geometry a golden records; <c>PaginationCultureInvarianceTests</c> holds its fixtures' canonical
+/// bytes as well as its messages. What none of them could cover before §8 is a golden carrying
+/// <b>drawn characters</b>. This one covers a section that formats numbers into <i>ink</i>, which is
+/// why it asserts the drawn characters by name as well as the bytes: a golden comparison says the
 /// document differs and not which of FS-02's five classes moved.
 /// </para>
 /// <para>

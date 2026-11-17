@@ -61,6 +61,67 @@ public sealed class LayoutEngineTests
     }
 
     [Fact]
+    public void The_three_body_layers_emit_in_section_12s_order_gridlines_then_borders_then_content()
+    {
+        // The frame test above drives the engine, and on a one-cell sheet only layer 6 is ever
+        // non-empty — so it cannot see the order of the three. This asks PageAssembly directly,
+        // which is where §12's order is decided, with all three lists non-empty and each op
+        // distinguishable by reference.
+        //
+        // The order is not unpinned: swapping `.. borders` and `.. content` in the emitted list was
+        // measured to redden `GridlineFixtureRegeneration` and `GridlinesPrintFixtureTests` as well
+        // as this test. What it is, is pinned in exactly ONE place, and that place belongs to
+        // another section — `LAY/gridlines-print` (§7's fixture) is the tree's only committed page
+        // carrying all three body layers at once, because it is the only workbook that both enables
+        // printed gridlines and draws text. `LAY/border-conflict` has the strokes and no text; every
+        // §8 fixture has the text and no strokes. So §8's position in §12 is asserted today only as
+        // a side effect of a sibling front's golden, and would be lost — silently, since a golden
+        // records what the code did rather than what §12 says — if that workbook ever stopped
+        // enabling gridlines or dropped its one bordered cell. Stating it here costs fifteen lines
+        // and does not depend on a fixture this section does not own.
+        ResolvedPageSetup setup = PageSetupRun.Resolve(PageSetupRun.Print()).Setup;
+        PagePlacement placement = PageGeometry.Place(
+            new PageSlice(0, 0, 0, 1, 1, 1, 1, TitleRows: false, TitleCols: false),
+            setup,
+            10.0,
+            10.0);
+
+        var gridline = new IrLineOp(1.0, 1.0, 2.0, 1.0, 0x808080FFu, 0.75);
+        var border = new IrLineOp(3.0, 3.0, 4.0, 3.0, 0x000000FFu, 1.0);
+        var glyph = new IrTextOp(
+            0,
+            11.0,
+            0x000000FFu,
+            5.0,
+            15.0,
+            IrTextDirection.Ltr,
+            "x",
+            [new IrGlyph(1, 5.0, 0.0, 0.0)]);
+
+        IrPage page = PageAssembly.Page(setup, placement, [gridline], [border], [glyph]);
+
+        // Layer 1, the clip frame, the three body layers in §12's order, the restore.
+        page.Ops.Count.ShouldBe(7);
+        page.Ops[0].ShouldBeOfType<IrFillRectOp>();
+        page.Ops[1].ShouldBeOfType<IrSaveOp>();
+        page.Ops[2].ShouldBeOfType<IrClipRectOp>();
+        page.Ops[3].ShouldBeSameAs(gridline);
+        page.Ops[4].ShouldBeSameAs(border);
+        page.Ops[5].ShouldBeSameAs(glyph);
+        page.Ops[6].ShouldBeOfType<IrRestoreOp>();
+
+        // The order asserted above is the FS's, read from its own numbered list rather than
+        // transcribed here: a §12 renumbering this code did not follow fails here too.
+        string layers = Section(RepoPaths.Text(Fs03), "## 12. ", "## 13. ");
+        int gridlines = layers.IndexOf("2. Printed gridlines", StringComparison.Ordinal);
+        int borders = layers.IndexOf("5. Borders", StringComparison.Ordinal);
+        int cells = layers.IndexOf("6. Cell content", StringComparison.Ordinal);
+        gridlines.ShouldBeGreaterThanOrEqualTo(0);
+        borders.ShouldBeGreaterThan(gridlines);
+        cells.ShouldBeGreaterThan(borders);
+    }
+
+    [Fact]
     public void The_document_is_a_valid_IR_1_0_with_the_meta_the_inputs_and_options_state()
     {
         LayoutResult result = Layout(Model(Of([PlainRow(1, TestSheets.Text("A1", "x"))])));
