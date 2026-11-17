@@ -403,9 +403,13 @@ public sealed class PdfRasterAgreementFixtureTests
         // step 2 rasterises at 150 dpi where this row is at 600. "There is no threshold" would be
         // the easy sentence and the wrong one, and the reconciliation is the gated half's first
         // decision rather than something for it to discover.
+        //
+        // `"150 dpi"` and not `"150"`: the pinned encoded digest below begins `15012a70…`, so a bare
+        // `"150"` is satisfied by the digest and survives the deletion of both dpi sentences —
+        // measured, by deleting them. The phrase occurs once, in the sentence meant.
         Assert.Contains("FS-13 §3 step 4", readme, StringComparison.Ordinal);
         Assert.Contains("0.9700", readme, StringComparison.Ordinal);
-        Assert.Contains("150", readme, StringComparison.Ordinal);
+        Assert.Contains("150 dpi", readme, StringComparison.Ordinal);
 
         // And it still records what the numbers above rest on: the run, the face, and the two
         // shared definitions the whole fixture is about.
