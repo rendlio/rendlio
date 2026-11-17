@@ -264,7 +264,11 @@ public sealed class WorkerImageTests
         // two directories the stages copy into. The publish asks the other half of the same
         // question — it runs the file PLAY_CLI_DIAGNOSE names and makes it answer FS-10 §3 — which
         // is the half no static read can make.
-        string dockerfile = Dockerfile;
+        // Comments dropped, like every other assertion in this class and for its reason: this file
+        // and both lane READMEs quote `PLAY_CLI_CONVERT=/opt/rendlio/rendlio` verbatim in prose, so
+        // a guard reading the raw text would one day be satisfied by a comment about the line
+        // rather than by the line.
+        string dockerfile = Executable(Dockerfile);
 
         dockerfile.ShouldContain(
             $"COPY --from=build {RealCliOutput}/ {RealCliDirectory}/",
@@ -293,12 +297,38 @@ public sealed class WorkerImageTests
         // step 3's bare `rendlio`, the publish's `command -v rendlio` and the path swap day
         // replaces all depend on; a second directory on PATH would make which binary answers depend
         // on the order of two entries nobody reads.
-        Executable(dockerfile).ShouldNotContain(
-            $"ENV PATH=\"{RealCliDirectory}",
-            Case.Sensitive,
-            $"{RealCliDirectory} has been put on PATH. It is reachable through "
-            + $"{WorkerSettings.DiagnoseCliKey}'s absolute path precisely so that "
-            + $"`{WorkerSettings.DefaultCli}` keeps meaning one file.");
+        //
+        // Read off the PATH LINES rather than as a prefix of one. `ShouldNotContain("ENV PATH=\"" +
+        // RealCliDirectory)` catches the directory only as the FIRST entry, and every realistic way
+        // of putting it on PATH puts it second — `ENV PATH="/opt/rendlio:/opt/rendlio-real:${PATH}"`,
+        // or a second `ENV PATH` appending it. So does `command -v rendlio` in the publish, which
+        // answers with the first match and would go on saying /opt/rendlio/rendlio. Scoping to the
+        // line is also what keeps this assertion off the directory's two legitimate occurrences
+        // above, which is what the prefix was narrowing for.
+        string[] pathLines =
+        [
+            .. dockerfile
+                .Split('\n')
+                .Select(static line => line.Trim())
+                .Where(static line => line.StartsWith("ENV PATH", StringComparison.Ordinal)),
+        ];
+
+        // Self-check: a Dockerfile with no ENV PATH at all would make the loop below vacuous — and
+        // would be a defect in its own right, since /opt/rendlio being on PATH is what makes the
+        // worker's bare `rendlio` resolve (asserted above).
+        pathLines.ShouldNotBeEmpty(
+            "the Dockerfile declares no `ENV PATH`, so nothing was checked about what is on it.");
+
+        foreach (string line in pathLines)
+        {
+            line.ShouldNotContain(
+                RealCliDirectory,
+                Case.Sensitive,
+                $"{RealCliDirectory} has been put on PATH by '{line}'. It is reachable through "
+                + $"{WorkerSettings.DiagnoseCliKey}'s absolute path precisely so that "
+                + $"`{WorkerSettings.DefaultCli}` keeps meaning one file — and which of two "
+                + "entries answers a bare name is an order nobody reads.");
+        }
     }
 
     [Fact]
@@ -791,7 +821,7 @@ public sealed class WorkerImageTests
 
         foreach (string source in CopySources(Dockerfile))
         {
-            string? excluded = patterns.FirstOrDefault(pattern => Excludes(pattern, source));
+            string? excluded = Excluded(patterns, source);
 
             excluded.ShouldBeNull(
                 $"'{excluded}' keeps '{source}' out of the build context, and the Dockerfile "
@@ -853,6 +883,31 @@ public sealed class WorkerImageTests
                 + "and the compiler fails with `CS0234`/`CS0246` on every type it provided. Copy "
                 + "the directory holding it, and its lock file with it, before the publish that "
                 + $"needs it. The COPY set is: {string.Join(" | ", sources)}");
+        }
+
+        // AND THE OTHER WAY A PROJECT REACHES OUT OF ITS OWN DIRECTORY, which the closure above
+        // cannot see: a FILE include. `src/Rendlio.Layout` embeds `..\..\spec\icons\cf-icons.json`
+        // because FS-04 §5.10 makes that file the normative artefact and a copy under src/ would be
+        // a second one — so the engine publish needs a path that is neither a project nor under any
+        // project's cone. Measured when the third publish was added: with `COPY src/` alone and
+        // `spec/` on the ignore list, `docker build` stops at
+        // `CSC : error CS1566: Error reading resource 'Rendlio.Layout.cf-icons.json' -- 'Could not
+        // find a part of the path '/src/spec/icons/cf-icons.json''`. Every fact in this class was
+        // green over that, because every one of them reasons about projects.
+        //
+        // Silent to the same three gates the ProjectReference fact names, and worse than a dangling
+        // reference in one respect: restore does not even warn. It is a compile error in a project
+        // nobody edited, blamed on whoever last touched the Dockerfile.
+        foreach (string include in ForeignFileIncludes(closure))
+        {
+            sources.Any(source => Carries(source, include)).ShouldBeTrue(
+                $"'{include}' is included as a file by a project the build stage publishes, from "
+                + "outside that project's own directory, and no COPY line puts it in the build "
+                + "context. Restore says nothing and the compiler then fails with `CS1566` (or "
+                + "loses the Content/None item silently), in a project the diff did not touch. "
+                + "Copy the directory holding it — and if the ignore file excludes an ancestor, "
+                + "re-include it there with a `!` line, which is a pattern this suite's reader "
+                + $"understands. The COPY set is: {string.Join(" | ", sources)}");
         }
     }
 
@@ -1058,7 +1113,7 @@ public sealed class WorkerImageTests
             File.Exists(Path.Combine(RepoRoot, read)).ShouldBeTrue(
                 $"'{read}' is not in the repo, so nothing was checked about it.");
 
-            string? excluded = patterns.FirstOrDefault(pattern => Excludes(pattern, read));
+            string? excluded = Excluded(patterns, read);
 
             excluded.ShouldBeNull(
                 $"'{excluded}' keeps '{read}' out of the conformance build context, and the suite "
@@ -1686,6 +1741,71 @@ public sealed class WorkerImageTests
         return [.. closure];
     }
 
+    /// <summary>
+    /// Every FILE a set of projects includes from outside its own directory — the build inputs a
+    /// <c>ProjectReference</c> closure cannot find.
+    /// </summary>
+    /// <param name="projects">Repo-relative project paths, as <see cref="ProjectClosure"/> returns them.</param>
+    /// <returns>The paths, repo-relative and <c>/</c>-separated, deduplicated and ordered.</returns>
+    /// <remarks>
+    /// Only the ones that LEAVE the project's directory: an include under the project's own cone
+    /// travels with the directory the COPY set already names, and every project has dozens of them.
+    /// The item types are the ones that carry a path into the compiler or the output —
+    /// <c>EmbeddedResource</c>, <c>Content</c>, <c>None</c>, <c>Compile</c>. A wildcard include is
+    /// skipped rather than guessed at: this repo has none reaching outside a cone, and resolving
+    /// one would mean re-implementing MSBuild globbing here.
+    /// </remarks>
+    private static string[] ForeignFileIncludes(string[] projects) =>
+        [.. projects
+            .SelectMany(project =>
+            {
+                string absolute = Path.Combine(RepoRoot, project);
+                string directory = Path.GetDirectoryName(absolute)
+                    ?? throw new InvalidOperationException($"'{project}' names no directory.");
+
+                return FileIncludes(Read(absolute))
+                    .Where(static include => !include.Contains('*', StringComparison.Ordinal))
+                    .Select(include => Path.GetFullPath(
+                        Path.Combine(directory, include.Replace('\\', Path.DirectorySeparatorChar))))
+                    .Where(resolved => !resolved.StartsWith(
+                        directory + Path.DirectorySeparatorChar,
+                        StringComparison.Ordinal))
+                    .Select(resolved => Path.GetRelativePath(RepoRoot, resolved)
+                        .Replace(Path.DirectorySeparatorChar, '/'));
+            })
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal)];
+
+    /// <summary>
+    /// The <c>Include</c> of every file-carrying item a project file declares, whatever the item
+    /// type is.
+    /// </summary>
+    /// <param name="csproj">The project file's text.</param>
+    /// <returns>The paths as written, relative to that project's own directory.</returns>
+    private static string[] FileIncludes(string csproj) =>
+        [.. csproj
+            .Split('\n')
+            .Select(static line => line.TrimStart())
+
+            // The angle bracket for the reason ProjectReferenceIncludes states: these project
+            // files argue about their own items in prose, and the word alone reads a sentence as
+            // an item.
+            .Where(static line =>
+                line.StartsWith("<EmbeddedResource", StringComparison.Ordinal)
+                || line.StartsWith("<Content", StringComparison.Ordinal)
+                || line.StartsWith("<None", StringComparison.Ordinal)
+                || line.StartsWith("<Compile", StringComparison.Ordinal))
+            .Select(static line =>
+            {
+                const string attribute = "Include=\"";
+                int at = line.IndexOf(attribute, StringComparison.Ordinal);
+                int end = at < 0 ? -1 : line.IndexOf('"', at + attribute.Length);
+
+                // An item with no Include is a Remove/Update, which names nothing new.
+                return end < 0 ? null : line[(at + attribute.Length)..end];
+            })
+            .OfType<string>()];
+
     /// <summary>The <c>Include</c> of every <c>ProjectReference</c> a project file declares.</summary>
     /// <param name="csproj">The project file's text.</param>
     /// <returns>The paths as written, relative to that project's own directory.</returns>
@@ -1796,14 +1916,53 @@ public sealed class WorkerImageTests
         ];
 
     /// <summary>
-    /// Whether a <c>.dockerignore</c> pattern keeps a path out of the build context — the path
-    /// itself, or a directory above it. Patterns are anchored at the context root unless they open
-    /// with <c>**/</c>, which is the whole difference between <c>src/</c> and <c>**/src/</c>.
+    /// Whether an ignore file keeps a path out of the build context, and which line decided it.
     /// </summary>
-    /// <param name="pattern">One line from the ignore file.</param>
+    /// <param name="patterns">The file's patterns, in order, as <see cref="IgnorePatterns"/> gives them.</param>
     /// <param name="path">A context-relative path, with no trailing slash.</param>
-    /// <returns><see langword="true"/> when the pattern excludes it.</returns>
-    private static bool Excludes(string pattern, string path)
+    /// <returns>The deciding pattern when the path is excluded, otherwise <see langword="null"/>.</returns>
+    /// <remarks>
+    /// <para><strong>Last match wins, and a <c>!</c> re-includes</strong> — docker's rule, and the
+    /// reason this is a whole-file question rather than a per-pattern one. Asking each pattern in
+    /// turn and taking the FIRST that matches gets the answer backwards the moment a negation is
+    /// in play: the worker image's ignore file excludes <c>spec/</c> and then re-includes
+    /// <c>spec/icons/</c>, which the engine publish needs
+    /// (<c>src/Rendlio.Layout</c> embeds <c>spec/icons/cf-icons.json</c>), and a first-match reader
+    /// reports that COPY as excluded while <c>docker build</c> is perfectly happy.</para>
+    /// <para>The negation also has to be read the other way round from an exclusion: <c>!a/b/</c>
+    /// re-includes <c>a/b</c> and everything under it, and it also has to answer for <c>a</c> —
+    /// a parent whose only surviving content is a re-included child is not itself excluded, or
+    /// docker could not walk into it.</para>
+    /// </remarks>
+    private static string? Excluded(string[] patterns, string path)
+    {
+        string? decided = null;
+
+        foreach (string pattern in patterns)
+        {
+            bool negated = pattern.StartsWith('!');
+            string body = negated ? pattern[1..] : pattern;
+
+            if (!Matches(body, path) && !(negated && Reaches(body, path)))
+            {
+                continue;
+            }
+
+            decided = negated ? null : pattern;
+        }
+
+        return decided;
+    }
+
+    /// <summary>
+    /// Whether a <c>.dockerignore</c> pattern names a path — the path itself, or a directory above
+    /// it. Patterns are anchored at the context root unless they open with <c>**/</c>, which is the
+    /// whole difference between <c>src/</c> and <c>**/src/</c>.
+    /// </summary>
+    /// <param name="pattern">One pattern, its leading <c>!</c> already removed.</param>
+    /// <param name="path">A context-relative path, with no trailing slash.</param>
+    /// <returns><see langword="true"/> when the pattern names it.</returns>
+    private static bool Matches(string pattern, string path)
     {
         string trimmed = pattern.TrimEnd('/');
 
@@ -1815,6 +1974,16 @@ public sealed class WorkerImageTests
         return string.Equals(trimmed, path, StringComparison.Ordinal)
             || path.StartsWith(trimmed + "/", StringComparison.Ordinal);
     }
+
+    /// <summary>
+    /// Whether a pattern names something UNDER a path — which is what makes a negation answer for
+    /// the directories above the thing it re-includes.
+    /// </summary>
+    /// <param name="pattern">One pattern, its leading <c>!</c> already removed.</param>
+    /// <param name="path">A context-relative path, with no trailing slash.</param>
+    /// <returns><see langword="true"/> when the pattern names a descendant of it.</returns>
+    private static bool Reaches(string pattern, string path) =>
+        pattern.TrimEnd('/').StartsWith(path + "/", StringComparison.Ordinal);
 
     /// <summary>The operand following a flag in a Dockerfile's exec-form <c>ENTRYPOINT</c>.</summary>
     /// <param name="dockerfile">The Dockerfile's text.</param>

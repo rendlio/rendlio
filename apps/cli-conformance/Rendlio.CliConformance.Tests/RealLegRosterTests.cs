@@ -234,11 +234,12 @@ public sealed class RealLegRosterTests
             retired.ShouldBeEmpty(
                 $"{RepoPaths.AppsWorkflow} selects rows CONFORMANCE.md §2 no longer declares.");
 
-            // The three groups the workflow's own comment calls "the trait groups every leg needs".
+            // The groups the workflow's own comment calls "the trait groups every leg needs".
             // Without `seam` the leg would not check which binary it is even testing; without
             // `roster` it would not check which contracts it is declining to check; without
             // `fixtures` the rows it does run could be asserting a different input class than they
-            // name. Each is cheap and each is the reason the others can be trusted.
+            // name; without `privacy` standing assertion 6 would be declined with nothing in the
+            // results saying so. Each is cheap and each is the reason the others can be trusted.
             foreach (string group in AlwaysSelected)
             {
                 values.ShouldContain(
@@ -345,9 +346,19 @@ public sealed class RealLegRosterTests
 
     /// <summary>
     /// The trait groups the real leg selects whatever row subset CONFORMANCE.md §5 gives it — the
-    /// three the workflow's own comment names.
+    /// four the workflow's own comment names.
     /// </summary>
-    private static readonly string[] AlwaysSelected = ["seam", "fixtures", "roster"];
+    /// <remarks>
+    /// <c>privacy</c> joined the other three when the progressive leg was armed, and it is the one
+    /// whose absence would be silent rather than obvious. The other three make the leg's own
+    /// verdict readable; this one is the only place the leg says out loud that standing assertion 6
+    /// is not being held against the real binary. <see cref="CompatReport"/> declines that
+    /// assertion whether or not the filter selects the row that carries the decline, so dropping
+    /// `Row=privacy` would leave the leg green over rows the assertion had quietly stopped
+    /// applying to, with no skip anywhere in the results saying so — the "a skipped contract reads
+    /// as a kept one" failure this whole class exists to make impossible.
+    /// </remarks>
+    private static readonly string[] AlwaysSelected = ["seam", "fixtures", "roster", "privacy"];
 
     /// <summary>
     /// Every <c>--filter</c> expression inside the real-CLI job of <c>apps-ci.yml</c>.

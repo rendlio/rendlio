@@ -90,6 +90,19 @@ RUN dotnet publish apps/converter-worker/src/Rendlio.Playground.Worker/Rendlio.P
 # switches are the ones the comment below explains. Measured: with PublishDocumentationFiles off
 # the publish emits no .xml at all.
 COPY src/ ./src/
+# AND ONE FILE OUTSIDE src/, because the engine build reaches for it. Measured, not predicted: with
+# `COPY src/` alone this publish stops at
+# `CSC : error CS1566: Error reading resource 'Rendlio.Layout.cf-icons.json' -- 'Could not find a
+# part of the path '/src/spec/icons/cf-icons.json''` — src/Rendlio.Layout embeds
+# `..\..\spec\icons\cf-icons.json` (FS-04 §5.10 names that file as the normative artefact, so the
+# project includes it rather than keeping a copy), and `spec/` is on this Dockerfile's ignore list.
+#
+# It is the ONLY such include in the engine tree — one `EmbeddedResource` reaching out of a project
+# cone, against fifteen projects — and `spec/icons/` is the whole of what it needs, not `spec/`:
+# the fixture corpus under there is large and no build reads it. The ignore file re-includes exactly
+# this directory, and WorkerImageTests now derives this COPY from the .csproj rather than trusting
+# the pair to stay in step, which is the same argument the ProjectReference closure above makes.
+COPY spec/icons/ ./spec/icons/
 RUN dotnet publish src/Rendlio.Cli/Rendlio.Cli.csproj -c Release -o /out/real-cli \
     -p:ContinuousIntegrationBuild=true \
     -p:RestoreLockedMode=true \
