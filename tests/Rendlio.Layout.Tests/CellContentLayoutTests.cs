@@ -48,6 +48,9 @@ public sealed class CellContentLayoutTests
     /// <summary>A <c>numFmtId</c> for a code whose only content is a skip and a digit.</summary>
     private const int SkipFormatId = 165;
 
+    /// <summary>A <c>numFmtId</c> for a code so wide no size §8.7 will draw carries its display.</summary>
+    private const int WideNumberFormatId = 166;
+
     /// <summary>A text code with a literal beside the placeholder, so the display is not the runs' characters.</summary>
     private const string LiteralTextCode = "\"<\"@";
 
@@ -93,21 +96,64 @@ public sealed class CellContentLayoutTests
     }
 
     [Fact]
-    public void A_wrapped_or_shrink_to_fit_cell_is_not_hashed()
+    public void A_wrapped_cell_is_never_hashed_and_a_shrink_cell_is_hashed_only_when_no_size_fits()
     {
-        // §8.1's preconditions, read off the alignment: "not wrapped, no shrink-that-fits". §8.5 and
-        // §8.7 are siblings' work, and until they land such a cell renders its number and is clipped
-        // — which is the honest answer, because hashing it would be this child deciding a rule that
-        // depends on what those siblings do.
-        CellContentLayout.HashRuleApplies(CellAlignment.Default).ShouldBeTrue();
-        CellContentLayout.HashRuleApplies(CellAlignment.Default with { WrapText = true }).ShouldBeFalse();
-        CellContentLayout.HashRuleApplies(CellAlignment.Default with { ShrinkToFit = true }).ShouldBeFalse();
+        // §8.1's preconditions: "not wrapped, no shrink-that-fits". The second is an answer §8.7
+        // supplies and not a flag on the alignment — a cell whose number the shrink search can size
+        // down is drawn small, and one whose number will not fit at any size §8.7 will draw is
+        // hashed like any other. Both arms of that clause, at the seam:
+        CellContentLayout.HashRuleApplies(CellAlignment.Default, shrinkThatFits: false).ShouldBeTrue();
+        CellContentLayout
+            .HashRuleApplies(CellAlignment.Default with { WrapText = true }, shrinkThatFits: false)
+            .ShouldBeFalse();
+        CellContentLayout
+            .HashRuleApplies(CellAlignment.Default with { ShrinkToFit = true }, shrinkThatFits: true)
+            .ShouldBeFalse();
+        CellContentLayout
+            .HashRuleApplies(CellAlignment.Default with { ShrinkToFit = true }, shrinkThatFits: false)
+            .ShouldBeTrue();
 
         (IrTextOp wrapped, _) = OneOp(
             Number("A1", 123456789012345.0),
             Xf() with { Alignment = CellAlignment.Default with { WrapText = true } });
 
         wrapped.Unicode.ShouldNotContain("#");
+
+        // And through the engine: the same fifteen digits in the same narrow column, now with
+        // shrinkToFit. §8.7 finds a size that carries them, so the cell keeps its digits — the arm
+        // that hashed before §8.7 could be asked.
+        (IrTextOp shrunk, _) = OneOp(Number("A1", 123456789012345.0), ShrinkXf());
+
+        shrunk.Unicode.ShouldNotContain("#");
+        shrunk.SizePt.ShouldBeLessThan(LayoutEngineRun.NormalSizePt);
+        shrunk.Glyphs.Sum(static glyph => glyph.AdvPt)
+            .ShouldBeLessThanOrEqualTo(NarrowInnerWidth + LayoutConstants.Eps);
+    }
+
+    [Fact]
+    public void A_shrink_to_fit_number_no_size_carries_is_hashed_after_all()
+    {
+        // The clause's other arm, which only §8.7 can reach: sixty digits do not fit the 16.5 pt box
+        // even at LayoutConstants.ShrinkToFitFloorPt, so ShrinkFit.AnyFittingSize answers "no", §8.1's
+        // "no shrink-that-fits" holds, and §17 rule 4's repeats replace the number.
+        var wide = new Dictionary<int, string> { [WideNumberFormatId] = new string('0', 60) };
+
+        (IrTextOp hashed, _) = OneOp(
+            Number("A1", 123456789012345.0),
+            ShrinkXf(WideNumberFormatId),
+            numberFormats: wide);
+
+        hashed.Unicode.ShouldNotBeEmpty();
+        hashed.Unicode.ShouldAllBe(static character => character == '#');
+
+        // The control: the same sixty-digit display in the same box without shrinkToFit hashes too,
+        // so the assertion above is about the shrink failing and not about the code being wide.
+        (IrTextOp plain, _) = OneOp(
+            Number("A1", 123456789012345.0),
+            Xf(numberFormatId: WideNumberFormatId),
+            numberFormats: wide);
+
+        plain.Unicode.ShouldAllBe(static character => character == '#');
     }
 
     [Fact]
@@ -368,6 +414,110 @@ public sealed class CellContentLayoutTests
     }
 
     [Fact]
+    public void A_wrapped_cell_whose_lines_fit_records_F_LAY_wrap_rendered()
+    {
+        // §8.5's feature entry at the decision. The cell asked to wrap and every line is inside the
+        // box, so nothing was left undone — `rendered`, and no warning.
+        CompatibilityReport report = Report(
+            TestSheets.Text("A1", "ab"),
+            Xf() with { Alignment = CellAlignment.Default with { WrapText = true } });
+
+        Status(report, Features.F_LAY_Wrap).ShouldBe(FeatureStatus.Rendered);
+        LayoutCodes(report).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_hard_break_records_F_LAY_wrap_even_where_the_cell_never_asked_to_wrap()
+    {
+        // §8.5 is "Wrapping and line breaking" and its step 1 is the hard break, so the id covers a
+        // cell divided at an LF with wrapText=0. That division is provisional under OPEN-7 and is
+        // `rendered` all the same — the disposition F-LAY-indent already takes under OPEN-2, because
+        // what the row leaves open is which behaviour Excel has and not whether this one is faithful.
+        Status(TestSheets.Text("A1", "a\nb"), Xf(), Features.F_LAY_Wrap).ShouldBe(FeatureStatus.Rendered);
+
+        // The control: an undivided cell that never asked to wrap has no §8.5 decision to record.
+        Status(TestSheets.Text("A1", "ab"), Xf(), Features.F_LAY_Wrap).ShouldBeNull();
+    }
+
+    [Fact]
+    public void A_line_a_soft_break_would_have_divided_is_recorded_unsupported_and_not_approximated()
+    {
+        // §8.5 step 2 is not implemented — the UAX #14 classification it needs lives on the FS-06
+        // front and does not exist — so a wrapped cell wider than its box is drawn whole and clipped.
+        // That is a deviation this pass decides, so it is recorded at the cell (FS-00 §3 R2). No
+        // W3xxx row describes it and none is invented (CONTRIBUTING.md's warning-codes rule).
+        CompatibilityReport report = Report(
+            TestSheets.Text("A1", "a string far wider than the column"),
+            Xf() with { Alignment = CellAlignment.Default with { WrapText = true } });
+
+        Status(report, Features.F_LAY_Wrap).ShouldBe(FeatureStatus.Unsupported);
+        LayoutCodes(report).ShouldBeEmpty();
+
+        report.Features
+            .Single(static feature => string.Equals(feature.Id, Features.F_LAY_Wrap, StringComparison.Ordinal))
+            .Detail.ShouldBe(CellContentLayout.WrapUnsupportedDetail);
+    }
+
+    [Fact]
+    public void A_justify_cell_carries_its_own_M4_fallback_and_section_8_5s_entry_separately()
+    {
+        // §8.2's justify row implies wrap, so such a cell reaches §8.5 and — being wider than the
+        // column — earns its `unsupported` entry there, while §8.2's own M4 fallback keeps the
+        // W3010 and the `F-LAY-halign-justify` approximation the §8.1–§8.4 sibling records. Two
+        // decisions, two entries, one cell.
+        CompatibilityReport report = Report(
+            TestSheets.Text("A1", "a string far wider than the column"),
+            Xf() with { Alignment = CellAlignment.Default with { Horizontal = HorizontalAlignment.Justify } });
+
+        Status(report, Features.F_LAY_Wrap).ShouldBe(FeatureStatus.Unsupported);
+        Status(report, Features.F_LAY_HalignJustify).ShouldBe(FeatureStatus.Approximated);
+        LayoutCodes(report).ShouldBe([LayoutWarnings.AlignmentApproximated]);
+    }
+
+    [Fact]
+    public void A_shrink_that_found_a_size_records_F_LAY_shrink_rendered_with_no_warning()
+    {
+        // §8.7 applied and the text carried: nothing deviated, so the entry is `rendered` and W3011
+        // is not raised. The provisional floor and quantum (OPEN-4) do not make it an approximation
+        // — a provisional constant faithfully applied is the disposition this front already takes.
+        CompatibilityReport report = Report(Number("A1", 123456789012345.0), ShrinkXf());
+
+        Status(report, Features.F_LAY_Shrink).ShouldBe(FeatureStatus.Rendered);
+        LayoutCodes(report).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void The_floor_reached_with_the_text_still_too_wide_is_approximated_and_W3011()
+    {
+        // §8.7 step 4, exactly: "render at floor, clip, W3011 info". Two hundred wide glyphs do not
+        // fit 16.5 pt even at 1 pt, so the search lands on the floor and the cell is clipped there.
+        CompatibilityReport report = Report(TestSheets.Text("A1", new string('m', 200)), ShrinkXf());
+
+        Status(report, Features.F_LAY_Shrink).ShouldBe(FeatureStatus.Approximated);
+        LayoutCodes(report).ShouldBe([LayoutWarnings.ShrinkToFitFloorReached]);
+        report.Warnings
+            .Single(static warning => string.Equals(warning.Code, LayoutWarnings.ShrinkToFitFloorReached, StringComparison.Ordinal))
+            .Message.ShouldBe("Shrink-to-fit floor reached in A1; text clipped");
+
+        // And the cell is drawn at the floor rather than dropped.
+        OneOp(TestSheets.Text("A1", new string('m', 200)), ShrinkXf())
+            .Op.SizePt.ShouldBe(LayoutConstants.ShrinkToFitFloorPt);
+    }
+
+    [Fact]
+    public void A_cell_section_8_7s_preconditions_exclude_records_nothing_for_it()
+    {
+        // §8.7 excluding a cell is not this module approximating one: the section says it does not
+        // apply, so there is no decision to record and no size to change.
+        CompatibilityReport report = Report(
+            TestSheets.Text("A1", new string('m', 200)),
+            Xf() with { Alignment = CellAlignment.Default with { ShrinkToFit = true, WrapText = true } });
+
+        Status(report, Features.F_LAY_Shrink).ShouldBeNull();
+        LayoutCodes(report).ShouldBeEmpty();
+    }
+
+    [Fact]
     public void The_blank_error_display_draws_nothing_at_all()
     {
         // Not an empty run: no text op, because a display with no characters puts nothing on the page
@@ -589,6 +739,12 @@ public sealed class CellContentLayoutTests
     private static double Advance(Cell cell, CellFormat format) =>
         OneOp(cell, format).Op.Glyphs.Sum(static glyph => glyph.AdvPt);
 
+    /// <summary>An xf that meets §8.7's three preconditions and states nothing else.</summary>
+    /// <param name="numberFormatId">The <c>@numFmtId</c>, for a display wider than the default code's.</param>
+    /// <returns>The format.</returns>
+    private static CellFormat ShrinkXf(int numberFormatId = 0) =>
+        Xf(numberFormatId: numberFormatId) with { Alignment = CellAlignment.Default with { ShrinkToFit = true } };
+
     /// <summary>An xf stating a horizontal alignment and an indent, and nothing else.</summary>
     /// <param name="horizontal">The alignment.</param>
     /// <param name="indent">The indent count.</param>
@@ -676,6 +832,19 @@ public sealed class CellContentLayoutTests
     /// <summary>Every warning code one conversion recorded, in the report's own order.</summary>
     private static IReadOnlyList<string> Codes(CompatibilityReport report) =>
         [.. report.Warnings.Select(static warning => warning.Code)];
+
+    /// <summary>
+    /// The <b>W3xxx</b> codes a conversion recorded — the range FS-00 §8 gives FS-03 — so an
+    /// assertion can be exact about this module without restating FS-06's.
+    /// </summary>
+    /// <remarks>
+    /// Every run through this rig carries FS-06 §3's W5002: the Normal font is Calibri and the
+    /// bundled metric-compatible face is Carlito, so the substitution is announced once per
+    /// conversion whatever the cell does. Asserting `ShouldBeEmpty` over all codes would therefore
+    /// pin that unrelated fact into six §8 tests, and any FS-06 row added later would red them.
+    /// </remarks>
+    private static IReadOnlyList<string> LayoutCodes(CompatibilityReport report) =>
+        [.. Codes(report).Where(static code => code.StartsWith("W3", StringComparison.Ordinal))];
 
     /// <summary>One feature's status in a report, or <see langword="null"/> where it has no entry.</summary>
     private static FeatureStatus? Status(CompatibilityReport report, string id) => report.Features
