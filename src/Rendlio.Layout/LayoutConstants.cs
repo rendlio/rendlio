@@ -8,7 +8,7 @@ namespace Rendlio.Layout;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Seven of these fifteen values are provisional under an FS-03 OPEN row, and none of those seven
+/// <b>Seven of these sixteen values are provisional under an FS-03 OPEN row, and none of those seven
 /// may be tuned.</b> Each names its row below. The discovery tasks are measurements — an Excel
 /// print-to-PDF sampled on the oracle rig, glyph extents read off a rendered page — and no coding
 /// run can drive one. Until a row has reported, moving its value for any other reason is a guess
@@ -20,8 +20,8 @@ namespace Rendlio.Layout;
 /// <c>RowPaddingPx</c> already hold FS-06's provisional factors under.
 /// </para>
 /// <para>
-/// The other eight — <see cref="Eps"/>, the two §8.1 insets, and the five §2/§3 grid-metric values —
-/// are FS-stated and carry no OPEN row.
+/// The other nine — <see cref="Eps"/>, the two §8.1 insets, §8.4's indent clamp, and the five §2/§3
+/// grid-metric values — are FS-stated and carry no OPEN row.
 /// They live here anyway because the reason for one home is the same either way: a constant with two
 /// spellings is a constant that a change can move in one of them (FS-06 OPEN-13's resolution, which
 /// says so).
@@ -173,6 +173,26 @@ internal static class LayoutConstants
     /// </para>
     /// </remarks>
     internal const double IndentSpaceAdvances = 2.0;
+
+    /// <summary>
+    /// FS-03 §8.4's upper clamp on <c>alignment/@indent</c>: <b>250</b> units.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// FS-stated, not provisional: §8.4 opens with the range outright ("clamp 0–250") and no OPEN
+    /// row questions it — OPEN-2 asks how wide one unit is, not how many of them a cell may state.
+    /// Only the upper bound is a constant of this module; the lower one is the model's, since
+    /// <c>CellAlignment.Indent</c> is "never negative" by FS-01 §6.8's read of the attribute.
+    /// </para>
+    /// <para>
+    /// A count of units and not a width, because the clamp is applied to the stored number before
+    /// §8.4's multiplication and not to its product — the same half of the rule that matters for
+    /// <see cref="MaxColumnWidthChars"/>: 250 units of a 16 pt font is not the clamp of 250 units of
+    /// an 8 pt one. Silent by specification — §8 defines no W3xxx row for an indent outside the
+    /// range, so nothing is reported and nothing may be invented (CONTRIBUTING.md's warning-codes rule).
+    /// </para>
+    /// </remarks>
+    internal const int MaxIndentUnits = 250;
 
     /// <summary>
     /// FS-03 §3.2 step 4's auto-height padding, <b>1.5 pt</b> — 1 px top plus 1 px bottom, added to

@@ -93,7 +93,7 @@ public sealed class TitlesRepeatFixtureTests
             ReportLocation.ForCell("Cols", "A1:A1048576"),
             ReportLocation.ForCell("Rows", "A1:XFD2"),
         ]);
-        run.Warnings.ShouldBeEmpty();
+        run.WarningsBeyondMetricSubstitution.ShouldBeEmpty();
         run.Features.ShouldNotContain(static entry => entry.Id == Features.F_LAY_Titles && entry.Status == FeatureStatus.Approximated);
     }
 

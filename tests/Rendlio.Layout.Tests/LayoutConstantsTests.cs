@@ -33,7 +33,7 @@ public sealed class LayoutConstantsTests
     private const int ProvisionalMembers = 7;
 
     /// <summary>How many are FS-stated with no row questioning them.</summary>
-    private const int SettledMembers = 8;
+    private const int SettledMembers = 9;
 
     /// <summary>
     /// The marker each provisional member's remarks carry, with the OPEN number it cites. Both halves
@@ -151,6 +151,21 @@ public sealed class LayoutConstantsTests
     }
 
     [Fact]
+    public void The_indent_clamp_is_the_range_section_8_4_opens_with()
+    {
+        // FS-stated, no OPEN row: §8.4's first sentence gives the range, and OPEN-2 is about the
+        // width of one unit rather than how many a cell may state. Read as a count of units, which
+        // is what the attribute stores and what the clamp is applied to before the multiplication.
+        Match stated = Regex.Match(
+            Section(RepoPaths.Text(Fs03), "### 8.4 ", "### 8.5 "),
+            @"`alignment/@indent` \(clamp 0–(?<value>[0-9]+)\)",
+            RegexOptions.None);
+
+        stated.Success.ShouldBeTrue();
+        LayoutConstants.MaxIndentUnits.ShouldBe(Integer(stated.Groups["value"].Value));
+    }
+
+    [Fact]
     public void The_auto_row_height_padding_and_quantum_come_out_of_section_3_2s_formula()
     {
         // §3.2 step 4 is one expression carrying both numbers, and OPEN-3 settles both, so they are
@@ -245,9 +260,9 @@ public sealed class LayoutConstantsTests
     }
 
     [Fact]
-    public void The_class_holds_fifteen_members_and_says_which_seven_are_provisional()
+    public void The_class_holds_sixteen_members_and_says_which_seven_are_provisional()
     {
-        // The class documents its own arithmetic ("Seven of these fifteen values are provisional…"),
+        // The class documents its own arithmetic ("Seven of these sixteen values are provisional…"),
         // and prose that counts is prose that goes stale the moment a member is added. So the counts
         // are read off the type and off the file, and the sentence has to agree with both — which
         // also makes it impossible to add a constant here without classifying it.
@@ -267,8 +282,8 @@ public sealed class LayoutConstantsTests
         ProvisionalMarker.Count(source).ShouldBe(ProvisionalMembers);
         SettledMarker.Count(source).ShouldBe(SettledMembers);
 
-        source.ShouldContain("Seven of these fifteen values are provisional");
-        source.ShouldContain("The other eight");
+        source.ShouldContain("Seven of these sixteen values are provisional");
+        source.ShouldContain("The other nine");
     }
 
     [Fact]

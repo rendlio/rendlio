@@ -206,10 +206,16 @@ public sealed class CorpusMeasurementLimitTests
     /// <c>approximated</c>. Remove that reference and all three become wrong while the split still
     /// looks like it works, because every absence would simply classify the other way.</para>
     /// <para><strong>Deliberately not pinned:</strong> which of the other absent tags is
-    /// <c>unreferenced</c>. §3.1's table finds no <c>F-CHT-*</c> or <c>F-IMG-*</c> id referenced
-    /// anywhere, and that is a product gap filed against the owning fronts — when one lands, the
-    /// table is what should be re-measured, not this test. What is pinned is that both classes are
-    /// non-empty, so the split is exercised in both directions.</para>
+    /// <c>unreferenced</c>. §3.1's table found no <c>F-CHT-*</c> or <c>F-IMG-*</c> id referenced
+    /// anywhere, and that was a product gap filed against the owning fronts — when one lands, the
+    /// table is what should be re-measured, not this test.</para>
+    /// <para><strong>They have all landed (re-measured 2026-11-12, RE-622).</strong> The charts
+    /// front, the media front and FS-03 §8's cell-content pass each referenced one of the three, and
+    /// §8 was the last: <em>every</em> tag §3.1 tables now classifies <c>unreported</c>. So the split
+    /// can no longer be exercised in both directions <em>by that table</em>, and pinning that it is
+    /// would be pinning a product gap open. The two directions are pinned where they still hold —
+    /// on the classifier itself, over the registry, which is what the table was ever standing in for.
+    /// The table's own assertion now records the fact that closed the gap.</para>
     /// </remarks>
     [Fact]
     public void The_absent_tag_the_documents_call_unreported_is_referenced_by_a_front()
@@ -242,13 +248,28 @@ public sealed class CorpusMeasurementLimitTests
             $"{Summary} §3.1 tables {string.Join(", ", strangers)}, which spec/features.yaml does "
                 + "not declare — a mistyped id in a finding reads as a real one");
 
-        string[] classes = [.. tabled.Select(Absence).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
-        classes.ShouldBe(
+        // The split still has to be able to produce both answers, or it is not drawing a line. It is
+        // asserted over the registry rather than over §3.1's table, because every tag that table
+        // holds is referenced now — see the remarks. The registry is where an id no front names
+        // still exists, and there is no need to say which: naming one would pin a front open.
+        string[] registry = [.. constants.Keys.Select(Absence).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+        registry.ShouldBe(
             ["unreferenced", "unreported"],
             ignoreOrder: true,
-            customMessage: $"{Summary} §3.1's absent tags all classify {string.Join("/", classes)}. "
-                + "The table's whole point is that they are two findings, and a split that only "
-                + "ever produces one side is not drawing the line it claims to.");
+            customMessage: $"every id in spec/features.yaml classifies {string.Join("/", registry)}. "
+                + "The split's whole point is that it is two findings, and one that only ever "
+                + "produces one side is not drawing the line it claims to.");
+
+        // And the table's own reading, which the fronts landing is what changed: none of its tags is
+        // the "nothing detects it" gap any more. A tag falling back to `unreferenced` here would mean
+        // a front stopped naming an id it names today — a regression, not a re-measurement.
+        string[] classes = [.. tabled.Select(Absence).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+        classes.ShouldBe(
+            ["unreported"],
+            customMessage: $"{Summary} §3.1's absent tags classify {string.Join("/", classes)}. Every "
+                + "one of them is referenced by a front as of RE-622, which is what the table's "
+                + "re-measurement note records; an `unreferenced` here is a front that stopped "
+                + "naming an id, and the table should not be re-measured to accommodate it.");
     }
 
     /// <summary>

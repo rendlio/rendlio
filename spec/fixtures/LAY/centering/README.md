@@ -61,15 +61,23 @@ bytes:
 3. `Both` moves both coordinates; `Neither` stays at (50.4, 54).
 4. The engine records `F-LAY-centering` `rendered` on the three sheets that state a flag and not on
    `Neither`; every sheet is one page and no warning is raised.
-5. The four pages' layer-1 ops serialize identically — stated as a test, because it is what the
-   golden below cannot yet show.
+5. The four pages no longer serialize identically, and the difference between any two is exactly the
+   difference between their placements: FS-03 §8's content layer draws each cell at
+   `origin + scale × (cellOffset + local)`, so the first glyph run of `HCentered` sits `dx` right of
+   `Neither`'s, `VCentered`'s sits `dy` below it, and `Both`'s does both. That is §6.5's translation
+   asserted where it lands rather than one stage short of it.
 
 ## Expectation at this milestone
 
 `expected.ir.json` is the canonical IR (FS-08 §6) of the workbook as laid out today: four pages, each
-FS-03 §12's layer 1 — the white page background — and the `save`/`clipRect(printable body)`/`restore`
-frame around layers 2–7, whose only implemented layer is 5 (§9's borders) and which this workbook
-declares none of, so the frame is empty. Neither the background nor the body clip
-moves with the block, so the four pages are byte-identical in the golden and **the offset lives only
-in the targeted assertions** until a content layer lands; the §12 assembly child regenerates the
-golden then, and it will differ per sheet from that point on.
+FS-03 §12's layer 1 — the white page background — the `save`/`clipRect(printable body)`/`restore`
+frame around layers 2–7, and **layer 6** inside that frame: the cell text of §8.1–§8.4 (RE-622).
+Layer 5 (§9's borders) is implemented as well, and this workbook declares no border, so it
+contributes nothing here.
+
+Until §8 landed, neither the background nor the body clip moved with the block, so the four pages
+were byte-identical here and the offset lived only in the targeted assertions above. They are four
+different pages now — the content is what §6.5 translates — so the golden carries the offset itself,
+and assertion 5 reads it out of the IR. Layers 2–4 and 7 are still empty because §7's gridline child,
+the fill children and §12's drawing child have not landed; each will regenerate this golden when it
+does.

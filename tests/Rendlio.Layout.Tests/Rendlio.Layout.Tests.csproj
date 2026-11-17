@@ -49,6 +49,24 @@
          `linux-gate.ps1 tests/Rendlio.Layout.Tests` is PASS 2609/2609 with this line and no
          SkiaSharp.NativeAssets one. tests/Rendlio.Render.Png.Tests carries the other half by itself
          for the mirror-image reason, so a project taking one and not the other is the shape here. -->
+    <!-- HarfBuzzSharp 8.3.1.1's own nuspec brings the Win32 and macOS satellites and no Linux one,
+         so `libHarfBuzzSharp` is simply absent on the runner and the first shaping call throws
+         DllNotFoundException. FS-03 §8's cell-content pass shapes text (RE-622), so this project
+         reaches HarfBuzz through Rendlio.Layout where it previously did not. Measured, not assumed:
+         `linux-gate.ps1 engine` without this line fails exactly the 76 cases that lay out a cell
+         with characters in it and passes the other 2 464 — green on Windows and red on the runner,
+         which is the docs/DEVELOPMENT.md §6 shape.
+
+         Here rather than in src/Rendlio.Layout because a Linux-only native package on the library
+         would land in every consumer's graph including Windows ones; the CLI's per-RID publish
+         (FS-00 §5) is the shipping side and a separate change. The same line, for the same reason
+         and in the same words, is in tests/Rendlio.Text.Tests. Already pinned in
+         Directory.Packages.props and already recorded in spec/dependency-policy.json.
+
+         SkiaSharp's Linux satellite is deliberately NOT here: FS-06 §5's metrics are read from the
+         face's own tables and this project never reaches a SkiaSharp entry point — which is why the
+         same Linux run resolved every font and read every metric before it threw, and threw only at
+         the shaping call. -->
     <PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" />
   </ItemGroup>
 

@@ -34,7 +34,7 @@ public sealed class OversizeColumnFixtureTests
         area.Pages.Count(static page => page.Slice.C1 == 2).ShouldBe(3);
         area.Pages.Count.ShouldBe(9);
 
-        ReportWarning warning = run.Warnings.ShouldHaveSingleItem();
+        ReportWarning warning = run.WarningsBeyondMetricSubstitution.ShouldHaveSingleItem();
         warning.Code.ShouldBe(LayoutWarnings.ColumnExceedsPrintableWidth);
         warning.Severity.ShouldBe(WarningSeverity.Warn);
         warning.Message.ShouldBe("Column B (800.25 pt) exceeds printable width; clipped");

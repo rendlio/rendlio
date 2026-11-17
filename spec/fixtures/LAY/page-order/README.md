@@ -66,7 +66,9 @@ bytes:
 ## Expectation at this milestone
 
 `expected.ir.json` is the canonical IR (FS-08 §6) of the workbook as laid out today: eight pages, each
-FS-03 §12's layer 1 and the `save`/`clipRect`/`restore` frame with nothing inside it yet. Every page
-of this fixture is the same size, so the golden pins the count and cannot yet tell the two orders
-apart — that is the targeted assertions' claim above, and it becomes visible in the golden once a
-content layer draws into the frame. The §12 assembly child regenerates it then.
+FS-03 §12's layer 1, the `save`/`clipRect`/`restore` frame, and **layer 6** inside it — the cell text
+of §8.1–§8.4 (RE-622). Every page of this fixture is the same size, so up to §8 the golden could pin
+only the count; the content layer is what tells the two page orders apart, because each page now
+carries the cells of its own slice. The targeted assertions above still state the sequence in slice
+terms. Layers 2–5 and 7 are still empty because §7's gridline and §9's border children have not landed;
+each will regenerate this golden when it does.

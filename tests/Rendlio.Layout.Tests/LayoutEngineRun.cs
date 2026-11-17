@@ -26,6 +26,24 @@ internal sealed record LayoutEngineRunResult(
 {
     internal IReadOnlyList<ReportWarning> Warnings => Report.Warnings;
 
+    /// <summary>
+    /// The run's warnings less FS-06 §3's metric substitution, which every LAY fixture raises exactly
+    /// once now that §8's cell pass resolves fonts.
+    /// </summary>
+    /// <remarks>
+    /// Every fixture declares Calibri, which is not bundled and which FS-06 §3's table maps to the
+    /// bundled Carlito — <see cref="LayoutEngineRun.NormalFace"/> is that same pair. So one W5002
+    /// <c>info</c> is the honest floor of any layout run over these workbooks, and a §4–§6 test that
+    /// means "this fixture raises no warning of its own" says so through this. The exclusion is
+    /// exactly one code: a W5001, a W5003 or any other FS-06 notice still fails such a test, because
+    /// those would mean the fixture's fonts stopped resolving the way it was authored to.
+    /// </remarks>
+    internal IReadOnlyList<ReportWarning> WarningsBeyondMetricSubstitution =>
+        [.. Warnings.Where(warning => !string.Equals(warning.Code, TextWarnings.MetricCompatibleSubstitution, StringComparison.Ordinal))];
+
+    /// <summary>The one W5002 every LAY fixture's Calibri produces, failing when it is not exactly one.</summary>
+    internal ReportWarning MetricSubstitution => Warning(TextWarnings.MetricCompatibleSubstitution);
+
     internal IReadOnlyList<FeatureEntry> Features => Report.Features;
 
     /// <summary>The canonical bytes of the IR (FS-08 §6) — what a golden holds.</summary>
@@ -137,7 +155,8 @@ internal static class LayoutEngineRun
 
     /// <summary>
     /// The tables a layout run can write to: FS-03's own, FS-04's, which §4.2(d)'s evaluation may
-    /// reach, and FS-06's, which §11's shaping may reach.
+    /// reach, and FS-06's, which §8's cell pass and §11's shaping both reach, through the font
+    /// resolver and the shaper on <see cref="TextStage"/>.
     /// </summary>
     internal static WarningMessageTable Messages { get; } =
         LayoutWarnings.Messages.Combine(CfWarnings.Messages).Combine(TextWarnings.Messages);

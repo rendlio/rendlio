@@ -202,6 +202,69 @@ public sealed class TextShaper : IDisposable
     }
 
     /// <summary>
+    /// Shapes one visual line segment for <b>measurement</b>: the glyphs, advances and placements
+    /// <see cref="Shape"/> returns for the same runs, and none of the per-cell report entries.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Why a second entry point.</b> FS-03 asks this stage the same question several times per
+    /// cell before it draws once: §8.1's hash rule measures the formatted width and the advance of
+    /// <c>#</c>, FS-02 §17's fill count measures the fill character, §8.4's indent unit measures
+    /// U+0020, and §8.7's shrink-to-fit reshapes at up to twenty candidate sizes.
+    /// <see cref="ShapeCell"/> writes §6.7's per-cell entries on every call — <c>F-TXT-shaping</c>,
+    /// W5004 with its count, §6.3's W5005 — so measuring through it would publish one cell as
+    /// several: FS-09 §6 aggregates occurrences into a <c>count</c>, and that count would then be a
+    /// number of measurements rather than of cells, which is a wrong number in the compat report
+    /// and not a cosmetic one. This method shapes and records nothing per cell. The caller shapes
+    /// the text it finally draws through <see cref="Shape"/> or <see cref="ShapeCell"/>, once, and
+    /// that call carries the cell's entries.
+    /// </para>
+    /// <para>
+    /// <b>What still reports, and why that is right.</b> FS-06 §1's resolution reporting is per
+    /// family and not per cell — a family resolved for the first time in the conversion writes its
+    /// <c>fonts.substitutions[]</c> row and its W5xxx at that moment, memoised per key by
+    /// <see cref="FontResolver"/> — so it fires from here exactly as it would have from the drawing
+    /// call that follows, and a measurement cannot inflate it. A glyph no face covers is counted on
+    /// the returned line (<see cref="ShapedLine.MissingGlyphCount"/>) and not reported: either the
+    /// character reaches <see cref="Shape"/> in the drawn text, where §6.7 reports it once, or it is
+    /// never drawn and there is nothing to report.
+    /// </para>
+    /// <para>
+    /// Same pipeline, same lock, same output as <see cref="Shape"/> — <c>Measure(r).Ops</c> and
+    /// <c>Shape(r).Ops</c> are equal for every <c>r</c>, which <c>TextShaperTests</c> pins — so the
+    /// width a caller measures is the width it will draw.
+    /// </para>
+    /// </remarks>
+    /// <param name="runs">The segment's styled runs, in logical order. May be empty.</param>
+    /// <param name="location">
+    /// The cell the runs came from — where FS-06 §1 should say a first resolution happened.
+    /// </param>
+    /// <returns>The shaped segment.</returns>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="runs"/> or <paramref name="location"/> is <see langword="null"/>, or a run
+    /// is.
+    /// </exception>
+    /// <exception cref="ArgumentException">A run carries no text, no font key, or no family.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// A run's size is not a finite number greater than zero, or its <c>vertAlign</c> is not a defined
+    /// value.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">The shaper has been disposed.</exception>
+    public ShapedLine Measure(IReadOnlyList<StyledRun> runs, ReportLocation location)
+    {
+        ArgumentNullException.ThrowIfNull(runs);
+        ArgumentNullException.ThrowIfNull(location);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        Validate([runs]);
+
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            return ShapeSegment(runs, location).Line;
+        }
+    }
+
+    /// <summary>
     /// Shapes every visual line segment of one cell (FS-06 §6), and reports the cell's missing
     /// glyphs once (§6.7).
     /// </summary>

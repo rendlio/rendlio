@@ -73,6 +73,6 @@ public sealed class PageOrderFixtureTests
         run.Result.Ir.Pages.Count.ShouldBe(8);
         run.Feature(Features.F_LAY_PageOrder, FeatureStatus.Rendered).Locations
             .ShouldBe([ReportLocation.ForSheet("DownThenOver"), ReportLocation.ForSheet("OverThenDown")]);
-        run.Warnings.ShouldBeEmpty();
+        run.WarningsBeyondMetricSubstitution.ShouldBeEmpty();
     }
 }
