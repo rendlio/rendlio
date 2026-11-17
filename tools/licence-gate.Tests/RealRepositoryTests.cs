@@ -123,10 +123,15 @@ public sealed class RealRepositoryTests
 
         // The whole list, ordinally, rather than a ShouldContain per entry: FS-00 §5 is an
         // allow-list, so what matters is that nothing has been *added* to it without an argument.
-        // CC0-1.0 is the one addition to date and ADR-016 carries the case for it — a public-domain
+        // Two additions to date, each with its own ADR. CC0-1.0 (ADR-016): a public-domain
         // dedication attaches no condition to redistribution, so it grants strictly more than the
-        // four originals. A seventh family cannot arrive without this line changing.
-        policy.AllowedLicences.ShouldBe(["Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "CC0-1.0", "MIT", "OFL-1.1"]);
+        // four originals. Unicode-3.0 (ADR-017): the Unicode Character Database, whose only
+        // condition is notice retention — strictly less than OFL-1.1's, and not share-alike — and
+        // which is where the engine's Line_Break and Bidi_Class tables come from, the alternatives
+        // being a property .NET does not expose and the host's ICU. An eighth cannot arrive without
+        // this line changing.
+        policy.AllowedLicences.ShouldBe(
+            ["Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "CC0-1.0", "MIT", "OFL-1.1", "Unicode-3.0"]);
 
         // And the reciprocal creative-commons family stays out, which is the distinction the
         // addition above turns on: CC0 waives, CC-BY-SA obliges. Without this the allow-list looks
@@ -250,15 +255,14 @@ public sealed class RealRepositoryTests
 
         // The census, not a per-entry predicate. Three licence families are vendored today and each
         // was argued in its own ADR — OFL-1.1 for the FS-06 §2 faces (ADR-011), CC0-1.0 for the
-        // FS-07 §7 row 3 sRGB profile (ADR-016) and for FS-18 §7 rule 4c's disposable-address list,
-        // MIT for FS-18 §7 rule 4b's free-provider list (both ADR-009) — so a fourth arriving
-        // without one shows up here rather than passing an `is it in allowedLicences` check the
-        // gate already makes.
+        // FS-07 §7 row 3 sRGB profile (ADR-016), Unicode-3.0 for FS-06 §12's UAX #14 conformance
+        // data (ADR-017) — so a fourth arriving without one shows up here rather than passing an
+        // `is it in allowedLicences` check the gate already makes.
         policy.VendoredAssets
             .Select(asset => asset.Licence)
             .Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal)
-            .ShouldBe(["CC0-1.0", "MIT", "OFL-1.1"]);
+            .ShouldBe(["CC0-1.0", "MIT", "OFL-1.1", "Unicode-3.0"]);
 
         var declared = new HashSet<string>(
             policy.VendoredAssets.SelectMany(asset => asset.Paths),

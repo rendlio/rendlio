@@ -638,6 +638,9 @@ public static class Features
     /// <summary>user fonts via --fonts-dir / RENDLIO_FONTS_DIR (FS-06, milestone M1).</summary>
     public const string F_TXT_FontsDir = "F-TXT-fonts-dir";
 
+    /// <summary>UAX#14 line-break opportunities for wrapping (FS-06, milestone M1).</summary>
+    public const string F_TXT_Linebreak = "F-TXT-linebreak";
+
     /// <summary>metric substitution map (Calibri, Cambria, Aptos, Arial, Times) (FS-06, milestone M1).</summary>
     public const string F_TXT_MetricSubst = "F-TXT-metric-subst";
 
@@ -881,6 +884,7 @@ public static class Features
         F_TXT_Cjk,
         F_TXT_FallbackConfig,
         F_TXT_FontsDir,
+        F_TXT_Linebreak,
         F_TXT_MetricSubst,
         F_TXT_Resolution,
         F_TXT_Rtl,
@@ -1103,6 +1107,7 @@ public static class Features
         new(F_TXT_Cjk, "M5"),
         new(F_TXT_FallbackConfig, "M5"),
         new(F_TXT_FontsDir, "M1"),
+        new(F_TXT_Linebreak, "M1"),
         new(F_TXT_MetricSubst, "M1"),
         new(F_TXT_Resolution, "M1"),
         new(F_TXT_Rtl, "M4"),

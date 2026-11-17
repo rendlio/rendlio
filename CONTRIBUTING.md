@@ -32,13 +32,26 @@ it, exactly as the rest of the tree is (see §11 of the licence).
 
 ## Hard rules
 
-- **Never guess Excel behavior.** If the FS doesn't state a rule, do NOT infer it: add an `OPEN-n` row to the FS module's Open-decisions table with a fixture-discovery task, implement the documented fallback (usually: report `unsupported` + warning), and flag it in the PR. The phrase "as Excel does" is banned in code, comments, and PRs.
-- **No silent approximation.** Every deviation from faithful rendering is a `ReportBuilder` entry at the moment of decision (FS-09).
-- **No network, no clock, no randomness** in engine code (`src/Rendlio.*`) — analyzer-enforced (RENDLIO001/002). Determinism is a product feature (FS-00 §3 R4).
-- **Feature IDs** only via generated `Features.*` constants; new features go in `spec/features.yaml` first.
-- **Dependency licences:** MIT/Apache-2.0/BSD/OFL, plus CC0-1.0 for public-domain dedications (ADR-016; share-alike such as CC-BY-SA is banned like the GPL family). Adding a package — or a vendored file — requires an ADR note in `docs/adr/`, and widening the allow-list again requires the argument in one too.
-- **Fixtures before implementation.** Every feature: `spec/fixtures/<AREA>/<name>/` with `input.xlsx`, `README.md`, and golden `expected.ir.json` or targeted assertions. Golden IR uses the canonical serializer only (FS-08 §6).
-- Units: points everywhere; top-left origin; colors resolved sRGB before IR. See FS-00 §6 before writing any geometry code.
+- **Never guess Excel behaviour.** If the FS does not state a rule, do NOT infer it: add an `OPEN-n`
+  row to the FS module's open-decisions table with a fixture-discovery task, implement the documented
+  fallback (usually: report `unsupported` plus a warning), and say so in the PR. The phrase "as Excel
+  does" is banned in code, comments and PRs. The issue template "OPEN decision" tracks one.
+- **No silent approximation.** Every deviation from faithful rendering is a `ReportBuilder` entry at
+  the moment of decision (FS-09).
+- **No network, no clock, no randomness** in engine code (`src/Rendlio.*`), enforced by analyzers
+  (RENDLIO001/002). Determinism is a product feature (FS-00 §3 R4).
+- **Feature IDs** only via the generated `Features.*` constants; a new feature goes into
+  `spec/features.yaml` first.
+- **Dependency licences:** MIT/Apache-2.0/BSD/OFL, plus CC0-1.0 for public-domain dedications
+  (ADR-016) and `Unicode-3.0` for Unicode Character Database data (ADR-017); share-alike such as
+  CC-BY-SA is banned like the GPL family. Adding a package, or a vendored file, requires an ADR note in
+  `docs/adr/`, and widening the allow-list requires the argument in one too. `tools/licence-gate`
+  enforces this in CI.
+- **Fixtures before implementation.** Every feature: `spec/fixtures/<AREA>/<name>/` with
+  `input.xlsx`, `README.md`, and a golden `expected.ir.json` or targeted assertions. Golden IR uses the
+  canonical serializer only (FS-08 §6). Read `spec/fixtures/README.md` first.
+- Units: points everywhere; top-left origin; colours resolved to sRGB before the IR. See FS-00 §6
+  before writing any geometry code.
 
 ## Build & test
 

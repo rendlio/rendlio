@@ -1,0 +1,37 @@
+{
+  "manifestVersion": 1,
+  "components": [
+    {
+      "kind": "data",
+      "name": "UnicodeCharacterDatabase",
+      "version": "15.1.0",
+      "licence": "Unicode-3.0",
+      "licenceFile": "LineBreakTest.LICENSE.txt",
+      "copyright": "Copyright © 1991-2023 Unicode, Inc. All rights reserved.",
+      "supplier": "Unicode, Inc.",
+      "originator": "Unicode, Inc.",
+      "upstreamUrl": "https://www.unicode.org/Public/15.1.0/ucd/auxiliary/LineBreakTest.txt",
+      "upstreamPath": "15.1.0/ucd/auxiliary/LineBreakTest.txt",
+      "retrieved": "2026-11-16",
+      "file": "LineBreakTest.txt",
+      "sizeBytes": 1510316,
+      "sha256": "ae7af38ceb2d34e8382b43f08abce0835b1d44aba3b98a1d17ea8f5252284376"
+    },
+    {
+      "kind": "licence",
+      "name": "UnicodeCharacterDatabase",
+      "version": "3",
+      "licence": "Unicode-3.0",
+      "licenceFile": "LineBreakTest.LICENSE.txt",
+      "copyright": "Copyright © 1991-2026 Unicode, Inc. All rights reserved.",
+      "supplier": "Unicode, Inc.",
+      "originator": "Unicode, Inc.",
+      "upstreamUrl": "https://www.unicode.org/license.txt",
+      "upstreamPath": "license.txt",
+      "retrieved": "2026-11-16",
+      "file": "LineBreakTest.LICENSE.txt",
+      "sizeBytes": 1995,
+      "sha256": "e7a93b009565cfce55919a381437ac4db883e9da2126fa28b91d12732bc53d96"
+    }
+  ]
+}
