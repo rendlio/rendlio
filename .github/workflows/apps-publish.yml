@@ -34,6 +34,11 @@ on:
       # under the four root rows below describes, on the largest input of the three publishes.
       # WorkerImageTests derives this row from the Dockerfile's own COPY set.
       - 'src/**'
+      # The one build input of that publish which is NOT under src/: src/Rendlio.Layout embeds
+      # spec/icons/cf-icons.json, the normative artefact FS-04 §5.10 names. Same derivation as the
+      # row above — the Dockerfile copies this directory, so a change to it changes what the image
+      # contains. Deliberately not `spec/**`: nothing here reads the fixture corpus.
+      - 'spec/icons/**'
       - '.github/workflows/apps-publish.yml'
       - 'Directory.Build.props'
       - 'Directory.Packages.props'

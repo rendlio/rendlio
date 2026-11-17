@@ -15,6 +15,13 @@
 # src/Rendlio.Cli for `mode: "diagnose"`, so excluding it would stop the build at that COPY. The
 # `**/bin/` and `**/obj/` rows above still keep the engine's build output out, which is the reason
 # `src/` was on this list in the first place.
+#
+# `!spec/icons/` is a NEGATION and the only one here: docker applies the last matching pattern, so
+# the `spec/` row above still keeps the fixture corpus out while that one directory comes through.
+# It has to, and this is not a guess — src/Rendlio.Layout embeds `spec/icons/cf-icons.json` as a
+# resource (FS-04 §5.10 makes that file the normative artefact), so with `spec/` excluded whole the
+# engine publish stops at `CSC : error CS1566 … Could not find a part of the path
+# '/src/spec/icons/cf-icons.json'`. Measured, in a `docker build` of this file.
 
 **/bin/
 **/obj/
@@ -25,6 +32,7 @@ artifacts/
 corpus/
 docs/
 spec/
+!spec/icons/
 tests/
 tools/
 schemas/

@@ -69,6 +69,12 @@ on:
       # which no engine change can start catches none of it — the box above the job said to do the
       # two together and this is the other half. The report schema is already a row below.
       - 'src/**'
+      # playground-real-cli — the one build input of that CLI which is NOT under src/:
+      # src/Rendlio.Layout embeds spec/icons/cf-icons.json, the normative artefact FS-04 §5.10
+      # names, so a change to it can red the leg's own engine build. Narrower than `spec/**` on
+      # purpose — the rows below name individual spec files for the same reason, and nothing any
+      # job here does reads the fixture corpus.
+      - 'spec/icons/**'
       # playground + playground-email-image — the repo-wide MSBuild properties.
       # TreatWarningsAsErrors and EnforceCodeStyleInBuild live here, so a change can redden either
       # lane's `-warnaserror` build; the image build COPYs it beside the two files below.
@@ -132,6 +138,12 @@ on:
       # which no engine change can start catches none of it — the box above the job said to do the
       # two together and this is the other half. The report schema is already a row below.
       - 'src/**'
+      # playground-real-cli — the one build input of that CLI which is NOT under src/:
+      # src/Rendlio.Layout embeds spec/icons/cf-icons.json, the normative artefact FS-04 §5.10
+      # names, so a change to it can red the leg's own engine build. Narrower than `spec/**` on
+      # purpose — the rows below name individual spec files for the same reason, and nothing any
+      # job here does reads the fixture corpus.
+      - 'spec/icons/**'
       # playground + playground-email-image — the repo-wide MSBuild properties.
       # TreatWarningsAsErrors and EnforceCodeStyleInBuild live here, so a change can redden either
       # lane's `-warnaserror` build; the image build COPYs it beside the two files below.

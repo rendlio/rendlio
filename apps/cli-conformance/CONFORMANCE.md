@@ -124,6 +124,22 @@ in a third column, because those cells stay byte-identical for the RFC's quotati
   values and an image rebuild, no worker code touched. `/opt/rendlio-real` is deliberately off
   PATH, so the bare `rendlio` of FS-16 §5 step 3 keeps meaning one file; `apps-publish.yml` reads
   `PLAY_CLI_DIAGNOSE` back out of the image config and runs the binary it names.
+
+  Two build inputs rather than one, which a reader of "two config values" would not guess and swap
+  day inherits: the image build context needs `src/` **and** `spec/icons/`, because
+  `src/Rendlio.Layout` embeds `spec/icons/cf-icons.json` (FS-04 §5.10's normative artefact) and the
+  image's ignore file excludes `spec/`. Found by building the image, not by reading it — with
+  `COPY src/` alone the publish stops at `CSC : error CS1566`. Both COPY lines survive B2-20: only
+  the stub publish and the second `PLAY_CLI_*` value go away.
+
+  The image was then built and asked, on the transition state: `command -v rendlio` answers
+  `/opt/rendlio/rendlio`; `/opt/rendlio-real` is absent from `PATH`; the two settings' binaries
+  identify as `rendlio 0.0.1-stub …` and `Rendlio Sheets 1.0.0 …` respectively; uid 10001 can write
+  none of the three `/opt` directories; the writable set is still `/run/lock`, `/tmp`, `/var/tmp`;
+  no licence string or `*.licen[sc]e` path is in the filesystem or the config; and a real
+  `sheets diagnose` of a workbook through `PLAY_CLI_DIAGNOSE`'s binary — read-only root, `/tmp` a
+  tmpfs, `RENDLIO_SANDBOX=1` — exits 0, reports the `F-PARSE-*` features as rendered, writes
+  nothing but the report, and does not leak the fixture's cell sentinel into it.
 - **One thing this lane had to work around rather than fix.** FS-10 §1 names the command
   `rendlio`; `src/Rendlio.Cli` declares no `<AssemblyName>`, so its publish writes `Rendlio.Cli`
   (`apps/stub-cli` sets the property explicitly). Both the CI leg and the image therefore copy the
