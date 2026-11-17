@@ -347,8 +347,13 @@ internal static class PageAssembly
     /// (layer 2), the borders (layer 5) and the cell content (layer 6) are emitted <em>inside</em>
     /// the frame, before the <c>restore</c>, so on a page that draws any of them the header and
     /// footer begin <c>FrameOpCount + gridlines.Count + borders.Count + content.Count</c> ops in.
-    /// The §11 tests read it as an offset because their fixtures declare none of the three; a
-    /// caller that cannot promise that must count the body layers it passed.
+    /// <para>
+    /// <b>Do not read layer 8 off this constant.</b> §11's suites used to, on the premise that their
+    /// fixtures declared none of the three — a premise RE-622's cell content ended, since the
+    /// <c>hf-*</c> workbooks put descriptive labels in their cells. It is a frame count and nothing
+    /// more; a caller that wants the band §12 puts outside the clip should find the <c>restore</c>
+    /// that closes the frame, which is what the §11 tests now do and is true of any page.
+    /// </para>
     /// </remarks>
     internal const int FrameOpCount = 4;
 

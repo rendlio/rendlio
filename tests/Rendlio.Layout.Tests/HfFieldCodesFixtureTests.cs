@@ -82,9 +82,13 @@ public sealed class HfFieldCodesFixtureTests
         (fonts[ops[2].FontId].Weight, fonts[ops[2].FontId].Italic).ShouldBe((700, false));
         (fonts[ops[3].FontId].Weight, fonts[ops[3].FontId].Italic).ShouldBe((400, true));
 
-        // fonts[] is dense in first-use order: the Caladea run was shaped first.
+        // fonts[] is dense in first-use order (FS-08 §3), and the first use is no longer a header
+        // run: §12 paints layer 6 before the §11 composer, so the plain Carlito this workbook's cell
+        // labels resolve to is id 0 and the Caladea the first header run asks for is id 1. Before
+        // RE-622 the order was Caladea first. Every read above is by `ops[i].FontId` and so is
+        // indifferent to it; this row is the one that states the order, which is why it moved.
         fonts.Select(static font => (font.Family, font.Weight, font.Italic))
-            .ShouldBe([("Caladea", 700, false), ("Carlito", 400, false), ("Carlito", 700, false), ("Carlito", 400, true)]);
+            .ShouldBe([("Carlito", 400, false), ("Caladea", 700, false), ("Carlito", 700, false), ("Carlito", 400, true)]);
 
         // &X and &Y: FS-06 §7's 2/3 size, one above and one below the baseline they share.
         IrTextOp superscript = ops[14];
@@ -99,7 +103,7 @@ public sealed class HfFieldCodesFixtureTests
         ops[17].Rgba.ShouldBe(Rgba.Black.Value);
 
         // &U, &E and &S draw FS-06 §8's rules: one, two and one rectangles after their runs.
-        run.Result.Ir.Pages[0].Ops.Skip(PageAssembly.FrameOpCount).OfType<IrFillRectOp>().Count().ShouldBe(4);
+        run.Result.Ir.Pages[0].OutsideTheBodyClip().OfType<IrFillRectOp>().Count().ShouldBe(4);
     }
 
     [Fact]
@@ -155,5 +159,6 @@ public sealed class HfFieldCodesFixtureTests
 
     private static string Center(IrPage page) => Text(page)[4].Unicode;
 
-    private static IrTextOp[] Text(IrPage page) => [.. page.Ops.Skip(PageAssembly.FrameOpCount).OfType<IrTextOp>()];
+    /// <summary>The page's layer-8 text ops, in paint order — the band outside §12's body clip.</summary>
+    private static IrTextOp[] Text(IrPage page) => [.. page.OutsideTheBodyClip().OfType<IrTextOp>()];
 }

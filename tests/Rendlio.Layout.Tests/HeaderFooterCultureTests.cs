@@ -117,8 +117,8 @@ public sealed class HeaderFooterCultureTests
     /// <summary>The layer-8 text of the one page, in paint order.</summary>
     private static string[] Texts(LayoutResult result) =>
     [
-        .. result.Ir.Pages.ShouldHaveSingleItem().Ops
-            .Skip(PageAssembly.FrameOpCount)
+        .. result.Ir.Pages.ShouldHaveSingleItem()
+            .OutsideTheBodyClip()
             .OfType<IrTextOp>()
             .Select(static op => op.Unicode),
     ];

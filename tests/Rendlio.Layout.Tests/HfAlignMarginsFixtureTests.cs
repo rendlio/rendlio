@@ -88,7 +88,8 @@ public sealed class HfAlignMarginsFixtureTests
         LayoutFixtureRun.Part(Fixture, "xl/worksheets/sheet1.xml").ShouldContain("left=\"0.3\" right=\"1.5\"");
     }
 
-    private static IrTextOp[] Text(IrPage page) => [.. page.Ops.Skip(PageAssembly.FrameOpCount).OfType<IrTextOp>()];
+    /// <summary>The page's layer-8 text ops, in paint order — the band outside §12's body clip.</summary>
+    private static IrTextOp[] Text(IrPage page) => [.. page.OutsideTheBodyClip().OfType<IrTextOp>()];
 
     private static double Advance(string text)
     {
