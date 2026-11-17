@@ -29,9 +29,6 @@ public sealed class FitModeSheetTests
 
     private static ResolvedFont Face => MdwCalibrationTests.Font(requested: "Calibri", used: "Carlito");
 
-    /// <summary>One FS-06 stage for the class: the sheets below have no header, so it shapes nothing and reports nothing.</summary>
-    private static readonly TextStage Text = TextStage.Create();
-
     [Fact]
     public void Only_a_break_that_fit_mode_is_what_stops_from_being_honoured_is_reported_as_dropped()
     {
@@ -197,14 +194,16 @@ public sealed class FitModeSheetTests
         FitScale.PageFloor(measured.Area.Columns, BodyWidth, measured.Area.Rows, BodyHeight).ShouldBe(1L);
 
         // Exactly at the truth: converts, and the document is the two pages the search chose.
-        LayoutResult exact = Engine(2).Layout(model, LayoutEngineRun.Options, new ReportBuilder(LayoutEngineRun.Messages));
+        using var text = TextStage.Create();
+
+        LayoutResult exact = Engine(2, text).Layout(model, LayoutEngineRun.Options, new ReportBuilder(LayoutEngineRun.Messages));
         exact.Ir.Pages.Count.ShouldBe(2);
         exact.PageMaps.ShouldBe([new SheetPageMap(0, "Sheet1", Printed: true, PageCount: 2)]);
 
         // One below it: refused, and W8113 quotes the total the pagination reached rather than the
         // floor it charged on the way there.
         ResourceLimitException refusal = Should.Throw<ResourceLimitException>(
-            () => Engine(1).Layout(model, LayoutEngineRun.Options, new ReportBuilder(LayoutEngineRun.Messages)));
+            () => Engine(1, text).Layout(model, LayoutEngineRun.Options, new ReportBuilder(LayoutEngineRun.Messages)));
 
         refusal.Kind.ShouldBe(LimitKind.Pages);
         refusal.Fault.ExitCode.ShouldBe(4);
@@ -243,7 +242,9 @@ public sealed class FitModeSheetTests
 
         Run.Of(model.Sheets[0]).Pages.Setup!.ScalePercent.ShouldBe(78);
 
-        LayoutResult result = Engine(4, bordered).Layout(model, LayoutEngineRun.Options, new ReportBuilder(LayoutEngineRun.Messages));
+        using var text = TextStage.Create();
+
+        LayoutResult result = Engine(4, text, bordered).Layout(model, LayoutEngineRun.Options, new ReportBuilder(LayoutEngineRun.Messages));
         IrPage page = result.Ir.Pages.ShouldHaveSingleItem();
 
         // A1's four edges and nothing else: the cell is the only one declaring a border, and §7's
@@ -329,12 +330,17 @@ public sealed class FitModeSheetTests
         new(DateSystem.Date1900, [sheet], [], DocProps: null, WorkbookDetections.None);
 
     /// <summary>The engine under one FS-12 §5 page cap, over the style table a test names.</summary>
-    private static LayoutEngine Engine(int maxPages, StyleTable? styles = null) => new(new LayoutInputs(
+    /// <remarks>
+    /// The FS-06 stage is the caller's: §8 resolves a face for every cell the engine draws, and
+    /// FS-08 §3 numbers a conversion's <c>IrFontId</c>s densely, so a stage shared by the class
+    /// would number a later run's faces from where an earlier one stopped.
+    /// </remarks>
+    private static LayoutEngine Engine(int maxPages, TextStage text, StyleTable? styles = null) => new(new LayoutInputs(
         styles ?? Styles([Xf()]),
         Face,
         11.0,
-        Text.Fonts,
-        Text.Shaper,
+        text.Fonts,
+        text.Shaper,
         ResourceLimits.Defaults with { MaxPages = maxPages },
         CfReferenceDate.DeterministicReferenceDate,
         "0.0.0",
