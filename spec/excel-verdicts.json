@@ -343,6 +343,9 @@
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/LAY/gridlines-print/README.md §Excel verdict — six ordinary A4 worksheets differing only in printOptions and styling; printOptions, cols, CT_Border and CT_PatternFill children are all in schema sequence.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/LAY/hf-align-margins/input.xlsx",
       "sha256": "d536e1918c1de9a094ae73e5b8c7f9525c3dded5939f8e510e4ccef3d4feb2e5",
       "verdict": "opens",
