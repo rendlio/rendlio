@@ -130,7 +130,7 @@ internal sealed record HeaderFooterFieldToken(HeaderFooterField Field, int Offse
 /// and not one stream with markers in it. Everything downstream (§11.4's geometry, and the run state
 /// the toggles flip) is therefore per section: a section's stream is the concatenation of every
 /// piece the string gave it, in string order, and a toggle in one stream is not in another. That
-/// reading is FS-03 <b>OPEN-34</b>'s implemented arm.
+/// reading is FS-03 <b>OPEN-37</b>'s implemented arm.
 /// </para>
 /// <para>
 /// A stream may be empty. A string with no content at all — the empty string §11.3 calls "no

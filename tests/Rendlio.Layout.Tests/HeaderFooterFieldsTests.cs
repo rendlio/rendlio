@@ -57,7 +57,7 @@ public sealed class HeaderFooterFieldsTests
     public void D_and_T_are_the_injected_date_and_time_otherwise_and_never_a_clock()
     {
         // The value is the option's — FS-10's --reference-date as the host resolved it — rendered
-        // through FS-02's short date (id 14, m/d/yyyy) and hh:mm:ss (OPEN-32).
+        // through FS-02's short date (id 14, m/d/yyyy) and hh:mm:ss (OPEN-35).
         HeaderFooterFields fields = Fields(new RenderOptions(
             deterministic: false,
             referenceDateTime: new DateTime(2026, 8, 19, 13, 5, 9, DateTimeKind.Utc),
@@ -93,7 +93,7 @@ public sealed class HeaderFooterFieldsTests
     [Fact]
     public void A_date_before_the_date_systems_epoch_expands_to_nothing()
     {
-        // OPEN-32: FS-01 §4.4's inverse has no serial for it, so FS-02 has nothing to render.
+        // OPEN-35: FS-01 §4.4's inverse has no serial for it, so FS-02 has nothing to render.
         var options = new RenderOptions(false, new DateTime(1899, 6, 1, 8, 0, 0, DateTimeKind.Utc), CultureSpec.EnUs, "x");
         HeaderFooterFields fields = Fields(options);
 
