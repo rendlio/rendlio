@@ -304,10 +304,14 @@ identical to the bootstrap file; the eighteen conformance rows are what hold tha
 **Swap day** (bootstrap README §3, CONFORMANCE.md §5). Two steps, and the first one is months
 earlier than the second:
 
-1. When the engine lands `F-PARSE-diagnose`, point `PLAY_CLI_DIAGNOSE` at the real binary —
-   diagnose needs parsing and reporting only, no layout or emit, so diagnose jobs go real long
-   before convert does. The stub shrinks to convert-only. No worker code changes: two config
-   values and an image rebuild.
+1. ~~When the engine lands `F-PARSE-diagnose`, point `PLAY_CLI_DIAGNOSE` at the real binary~~ —
+   **done, 2026-11-12 (RE-255).** Diagnose needs parsing and reporting only, no layout or emit, so
+   diagnose jobs went real long before convert can; the stub has shrunk to convert-only. It cost
+   what this step said it would cost: no worker code changed, two config values
+   (`PLAY_CLI_CONVERT=/opt/rendlio/rendlio`, `PLAY_CLI_DIAGNOSE=/opt/rendlio-real/rendlio`) and an
+   image rebuild. `apps-ci.yml` gained the real-CLI conformance leg in the same commit —
+   CONFORMANCE.md §5 records which rows it keeps and which three it declines, and why declining
+   them was the only honest way to arm it.
 2. Swap day itself: run `apps/cli-conformance` against the real CLI
    (`CLI_UNDER_TEST=<real binary>`, `CLI_UNDER_TEST_KIND=real`) with every CONFORMANCE.md §2 row
    green — including the `[OPEN]` rows, which must be resolved first (§4). Then flip the worker

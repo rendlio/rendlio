@@ -53,7 +53,8 @@ internal sealed class CompatReport
     /// Every row goes through here, which is what makes these <em>standing</em> assertions rather
     /// than a checklist each row is trusted to have kept. Assertions 3 and 4 are about the streams
     /// and the filesystem rather than the report, so they live in the row helper next to the
-    /// invocation.
+    /// invocation. Assertion 6 is the one that is per-binary: it holds on the stub on every row and
+    /// is declined against the real CLI, rostered under <see cref="RealLegGaps.OpenC"/>.
     /// </remarks>
     /// <param name="path">The <c>--report</c> path the invocation was given.</param>
     /// <param name="run">The invocation's outcome.</param>
@@ -120,12 +121,31 @@ internal sealed class CompatReport
         }
 
         // Assertion 6 — filename privacy (FS-16 §3.1 step 10). Schema-optional, so only an
-        // assertion can hold it; see CONFORMANCE.md OPEN-C for the real-CLI case.
-        report.Root.GetProperty("input").TryGetProperty("fileName", out _).ShouldBeFalse(
-            "input.fileName must stay absent in every worker-shaped invocation (privacy).");
+        // assertion can hold it, and DECLINED against the real binary: CONFORMANCE.md OPEN-C and
+        // RFC-0001 §3 record that FS-09 §2 and src/Rendlio.Report pin the field PRESENT for a file
+        // input, so on the real CLI this is a question two documents answer differently rather than
+        // a binary failing a settled contract. The decline is the roster's, not this line's —
+        // FileNamePrivacyTests carries the assertion as its own subject and skips with the reason
+        // below, and RealLegRosterTests pins that entry. Gated through the same
+        // SkipWhenTheBinaryIsReal every stub-only attribute uses, so "exactly `real`, and no other
+        // value" is defined once: a misspelt kind makes the assertion hold, never retires it.
+        if (RealLegGaps.SkipWhenTheBinaryIsReal(RealLegGaps.OpenC) is null)
+        {
+            report.AssertFileNamePrivacy();
+        }
 
         return report;
     }
+
+    /// <summary>
+    /// CONFORMANCE.md §1 standing assertion 6 — <c>input.fileName</c> absent. One spelling, called
+    /// from the standing block above and from <see cref="FileNamePrivacyTests"/>, so the contract
+    /// the roster declines against the real binary and the contract the stub leg keeps on every row
+    /// cannot come to differ.
+    /// </summary>
+    internal void AssertFileNamePrivacy() =>
+        Root.GetProperty("input").TryGetProperty("fileName", out _).ShouldBeFalse(
+            "input.fileName must stay absent in every worker-shaped invocation (privacy).");
 
     /// <summary>Parses a report from text, without the standing assertions. For the self-tests.</summary>
     /// <param name="json">The document text.</param>

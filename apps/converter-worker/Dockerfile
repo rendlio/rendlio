@@ -31,13 +31,16 @@ WORKDIR /src
 # is on repo-wide and the IDE severities live there.
 COPY global.json Directory.Build.props Directory.Packages.props .editorconfig ./
 
-# ┌─ SWAP DAY (B2-20) IS THIS STAGE AND NOTHING ELSE ──────────────────────────────────────────┐
+# ┌─ SWAP DAY (B2-20): THIS STAGE, AND THE TWO SETTINGS IT MADE NECESSARY ─────────────────────┐
 # │ Point the two lines below at the real CLI's project instead of `apps/stub-cli` and delete   │
-# │ the stub. The final stage, the worker host, `/opt/rendlio`, PATH and the uid do not change, │
-# │ because the CLI lands at the path the real binary will occupy and the worker's invocation   │
-# │ line (FS-16 §5 step 3) resolves `rendlio` from PATH either way — byte-identical against      │
-# │ stub and real CLI. The progressive step (B2-PROG) is smaller still: add a SECOND binary     │
-# │ here and point PLAY_CLI_DIAGNOSE at it, with no worker change at all.                       │
+# │ the stub. `/opt/rendlio`, PATH, the worker host and the uid do not change, because the CLI  │
+# │ lands at the path the real binary will occupy and the worker's invocation line (FS-16 §5    │
+# │ step 3) resolves `rendlio` from PATH either way — byte-identical against stub and real CLI. │
+# │                                                                                            │
+# │ What the progressive step (B2-PROG) added, and what swap day therefore also removes: the    │
+# │ second publish at the end of this stage, its COPY into /opt/rendlio-real, and the two       │
+# │ PLAY_CLI_* settings the final stage now pins. Both collapse back to one path. Still no      │
+# │ worker change — that was the point of two settings rather than one.                         │
 # └────────────────────────────────────────────────────────────────────────────────────────────┘
 COPY apps/stub-cli/ ./apps/stub-cli/
 RUN dotnet publish apps/stub-cli/rendlio-stub.csproj -c Release -o /out/cli \
@@ -65,20 +68,64 @@ RUN dotnet publish apps/converter-worker/src/Rendlio.Playground.Worker/Rendlio.P
     -p:RestoreLockedMode=true \
     -p:PublishDocumentationFiles=false
 
-# Both publishes pass three switches the container cannot infer:
+# ┌─ THE PROGRESSIVE STEP (B2-PROG): THE REAL CLI, FOR `mode: "diagnose"` ──────────────────────┐
+# │ CONFORMANCE.md §5. `diagnose` needs parsing and reporting only — no layout, no emit — so it │
+# │ goes real the moment the engine lands F-PARSE-diagnose, months before `convert` can. The    │
+# │ image then carries BOTH binaries and the final stage points one setting at each; the worker │
+# │ reads PLAY_CLI_CONVERT / PLAY_CLI_DIAGNOSE and needs no change at all. Swap day (B2-20)     │
+# │ deletes the stub publish above, points /opt/rendlio at this output and drops the second     │
+# │ path — two config values back to one, which is what §5 promises.                            │
+# └────────────────────────────────────────────────────────────────────────────────────────────┘
+#
+# LAST IN THE STAGE, and in this stage rather than one of its own. Last because the ordering rule
+# the worker publish above states applies again one level up: `COPY src/` is the whole engine tree
+# and the highest-churn input this file has, so every layer it could invalidate is behind it.
+#
+# In this stage because a third `FROM` buys nothing here and costs a pin: Dockerfile.conformance
+# shares this file's SDK digest and WorkerImageTests compares exactly one shared base tag between
+# the two files, so a second SDK stage would be a third digest to refresh in step for a build that
+# already has this stage's WORKDIR, its repo-root MSBuild files and its .editorconfig in place.
+#
+# The engine tree is read-only here — rule 1 forbids editing src/, not building it — and the three
+# switches are the ones the comment below explains. Measured: with PublishDocumentationFiles off
+# the publish emits no .xml at all.
+COPY src/ ./src/
+RUN dotnet publish src/Rendlio.Cli/Rendlio.Cli.csproj -c Release -o /out/real-cli \
+    -p:ContinuousIntegrationBuild=true \
+    -p:RestoreLockedMode=true \
+    -p:PublishDocumentationFiles=false \
+ && if [ ! -f /out/real-cli/rendlio ]; then \
+      if [ ! -f /out/real-cli/Rendlio.Cli ]; then \
+        echo "the engine CLI publish produced neither 'rendlio' nor 'Rendlio.Cli'" >&2; exit 1; \
+      fi; \
+      cp /out/real-cli/Rendlio.Cli /out/real-cli/rendlio && chmod +x /out/real-cli/rendlio; \
+    fi
+
+# THE NAME, AND WHY THIS FILE HAS TO SETTLE IT. FS-10 §1 names the command `rendlio`;
+# src/Rendlio.Cli declares no <AssemblyName>, so its publish writes `Rendlio.Cli` — apps/stub-cli
+# sets <AssemblyName>rendlio</AssemblyName> explicitly, which is the contrast that makes the gap
+# legible. Fixing it belongs in the engine tree this lane may not edit, so the publish above
+# normalises the file name instead of teaching the image a second spelling: swap day moves this
+# output to /opt/rendlio, where `command -v rendlio` has to answer (apps-publish.yml) and where the
+# worker's own default resolves. The apphost embeds the managed assembly's name rather than reading
+# its own, so the copy runs the same dll — measured, `rendlio sheets version` answers from it. It is
+# conditional so that the day src/Rendlio.Cli sets <AssemblyName> it becomes a no-op and then a
+# deletion, and it refuses loudly if neither name is there, because a step that creates the file it
+# checks for has stopped being a check.
+
+# All three publishes pass three switches the container cannot infer:
 #   ContinuousIntegrationBuild — the root props turn it on only when GITHUB_ACTIONS=true, which is
 #     never set inside a build container. Without it the compiler embeds unnormalised paths.
 #   RestoreLockedMode         — same condition, same reason. The committed packages.lock.json files
 #     are a supply-chain control, and an image build that ignored them would be the one build in
 #     the repo allowed to resolve something nobody reviewed. The worker's PackageReferences are
-#     what that now guards. The count lives in that .csproj and not here — this comment carried
-#     one until a later change lengthened the list without finding it, which is also why the
-#     assertion in WorkerImageTests reads the project file. The stub CLI beside it still takes none.
+#     what that now guards, and the engine CLI's whole reference closure with it — every project
+#     under src/ commits a lock file. The count lives in those .csproj files and not here — this
+#     comment carried one until a later change lengthened the list without finding it, which is
+#     also why the assertion in WorkerImageTests reads the project file. The stub CLI beside them
+#     still takes none.
 #   PublishDocumentationFiles — GenerateDocumentationFile is on repo-wide for IDE0005's sake, and
-#     the resulting .xml is developer documentation with no consumer inside a container. Dropping
-#     it also keeps the licence grep literal: CliRunner's doc comments *name* RENDLIO_LICENSE while
-#     explaining why the worker strips it, and shipping that XML would make the publish gate fail
-#     on a comment about not doing the thing.
+#     the resulting .xml is developer documentation with no consumer inside a container.
 
 # --- final stage: ghcr.io/rendlio/converter-worker ---
 #
@@ -98,12 +145,31 @@ LABEL org.opencontainers.image.source="https://github.com/Rendlio/rendlio" \
 
 COPY --from=build /out/cli/ /opt/rendlio/
 COPY --from=build /out/worker/ /opt/worker/
+COPY --from=build /out/real-cli/ /opt/rendlio-real/
 
 # FS-16 §5 step 3 invokes the CLI by name, and WorkerSettings defaults PLAY_CLI_CONVERT and
 # PLAY_CLI_DIAGNOSE to `rendlio`. This line is what makes that name resolve, and it is why the
 # conformance suite runs against /opt/rendlio/rendlio in apps-publish.yml: same path, same bytes,
 # same PATH entry the deployed worker uses.
+#
+# /opt/rendlio-real is deliberately NOT on PATH. One name must resolve to one binary — the bare
+# `rendlio` of FS-16 §5 step 3, the `command -v rendlio` the publish asserts, and the path swap day
+# replaces are all that one — so the second binary is reachable only through the absolute path the
+# setting below names.
 ENV PATH="/opt/rendlio:${PATH}"
+
+# THE WHOLE OF "DIAGNOSE GOES REAL" (CONFORMANCE.md §5): two config values and an image rebuild.
+# Both are set explicitly rather than left to their `rendlio` default, because during the transition
+# they name different binaries and a default cannot say that. Swap day (B2-20) is the reverse edit:
+# /opt/rendlio becomes the real CLI, both values collapse back to one path, and these two lines and
+# the second COPY above go together.
+#
+# Absolute paths, not names: the second binary is off PATH by the paragraph above, and a setting
+# that resolved through PATH could only ever reach the first one. `mode: "convert"` — and the step 5
+# thumbnail run with it, which is a convert invocation — stays on the stub; only `mode: "diagnose"`
+# reaches the engine, which is precisely FS-16 §3.4's privacy path and the reason §5 starts here.
+ENV PLAY_CLI_CONVERT=/opt/rendlio/rendlio
+ENV PLAY_CLI_DIAGNOSE=/opt/rendlio-real/rendlio
 
 # B2-OPEN-2: FS-16 §5 asks for readOnlyRootFilesystem, which Azure Container Apps exposes no
 # securityContext for today. The documented fallback is enforced here instead — a non-root uid,

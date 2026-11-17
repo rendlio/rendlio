@@ -27,6 +27,17 @@ public sealed class WorkerImageTests
     /// <summary>Where the CLI lives in the image, and the one directory swap day replaces.</summary>
     private const string CliDirectory = "/opt/rendlio";
 
+    /// <summary>
+    /// Where the engine's own CLI lives for the duration of the progressive step (CONFORMANCE.md
+    /// §5): the binary <c>mode: "diagnose"</c> runs while <c>mode: "convert"</c> is still the stub.
+    /// Deliberately not <see cref="CliDirectory"/> and deliberately off PATH — swap day moves the
+    /// engine publish into that directory and this one goes away with the second setting.
+    /// </summary>
+    private const string RealCliDirectory = "/opt/rendlio-real";
+
+    /// <summary>The build stage's output directory for that publish.</summary>
+    private const string RealCliOutput = "/out/real-cli";
+
     /// <summary>The base image family the <c>FrameworkReference</c> below forces.</summary>
     private const string AspNetBase = "mcr.microsoft.com/dotnet/aspnet:";
 
@@ -236,6 +247,58 @@ public sealed class WorkerImageTests
             Case.Sensitive,
             $"{CliDirectory} is no longer on PATH, so `{WorkerSettings.DefaultCli}` would not "
             + "resolve and every job would fail at FS-16 §5 step 3.");
+    }
+
+    [Fact]
+    public void Given_diagnose_went_real_before_convert_When_the_image_is_read_Then_each_mode_is_pointed_at_its_own_binary()
+    {
+        // CONFORMANCE.md §5's whole claim about the worker: "no code change in the worker, two
+        // config values and an image rebuild". The two config values are the contract, and they are
+        // the kind that fails SILENTLY — an ENV whose name the worker does not read, or a path no
+        // file occupies, leaves every job running on whichever binary the default happened to
+        // resolve to. Nothing in a green suite or a green publish would say so: convert jobs would
+        // still work, and diagnose jobs would still work, on the stub, months after the point of
+        // the progressive step was to have them on the engine.
+        //
+        // So: the names against the constants the worker actually reads, and the values against the
+        // two directories the stages copy into. The publish asks the other half of the same
+        // question — it runs the file PLAY_CLI_DIAGNOSE names and makes it answer FS-10 §3 — which
+        // is the half no static read can make.
+        string dockerfile = Dockerfile;
+
+        dockerfile.ShouldContain(
+            $"COPY --from=build {RealCliOutput}/ {RealCliDirectory}/",
+            Case.Sensitive,
+            $"the engine CLI no longer lands in {RealCliDirectory}/, which is the directory "
+            + $"{WorkerSettings.DiagnoseCliKey} names below. Swap day removes this COPY and moves "
+            + $"the publish behind it to {CliDirectory}; until then a diagnose job needs a file at "
+            + "that path.");
+
+        foreach ((string key, string binary) in new[]
+        {
+            (WorkerSettings.ConvertCliKey, $"{CliDirectory}/{WorkerSettings.DefaultCli}"),
+            (WorkerSettings.DiagnoseCliKey, $"{RealCliDirectory}/{WorkerSettings.DefaultCli}"),
+        })
+        {
+            dockerfile.ShouldContain(
+                $"ENV {key}={binary}",
+                Case.Sensitive,
+                $"the image does not point {key} at '{binary}'. During the transition the two "
+                + "settings name different binaries (CONFORMANCE.md §5) — the stub for convert, "
+                + "the engine for diagnose — and neither can be left to its `rendlio` default, "
+                + "because a default resolves through PATH and PATH has exactly one of them on it.");
+        }
+
+        // And the reason the values are absolute. One name resolving to one binary is what FS-16 §5
+        // step 3's bare `rendlio`, the publish's `command -v rendlio` and the path swap day
+        // replaces all depend on; a second directory on PATH would make which binary answers depend
+        // on the order of two entries nobody reads.
+        Executable(dockerfile).ShouldNotContain(
+            $"ENV PATH=\"{RealCliDirectory}",
+            Case.Sensitive,
+            $"{RealCliDirectory} has been put on PATH. It is reachable through "
+            + $"{WorkerSettings.DiagnoseCliKey}'s absolute path precisely so that "
+            + $"`{WorkerSettings.DefaultCli}` keeps meaning one file.");
     }
 
     [Fact]
@@ -1699,10 +1762,27 @@ public sealed class WorkerImageTests
     /// <param name="entry">One filter entry, e.g. <c>apps/**</c>.</param>
     /// <param name="path">A path the Dockerfile copies, with no trailing slash.</param>
     /// <returns><see langword="true"/> when a change to that path triggers the workflow.</returns>
-    private static bool Covers(string entry, string path) =>
-        entry.EndsWith("**", StringComparison.Ordinal)
-            ? path.StartsWith(entry[..^2], StringComparison.Ordinal)
-            : string.Equals(entry, path, StringComparison.Ordinal);
+    /// <remarks>
+    /// A <c>**</c> entry covers the path AT its prefix as well as everything below it, and the
+    /// difference is not pedantry: a COPY source can be a whole top-level directory — <c>src/</c>
+    /// is, since the build stage started publishing the engine CLI — and <see cref="CopySources"/>
+    /// hands those over with the trailing slash trimmed. Prefix-matching alone then asks whether
+    /// <c>src</c> starts with <c>src/</c>, which is false, and the caller reports an untriggered
+    /// input while `src/**` selects every file the directory can contain. Until that COPY existed
+    /// every source was a file or a nested directory and the case could not arise.
+    /// </remarks>
+    private static bool Covers(string entry, string path)
+    {
+        if (!entry.EndsWith("**", StringComparison.Ordinal))
+        {
+            return string.Equals(entry, path, StringComparison.Ordinal);
+        }
+
+        string prefix = entry[..^2];
+
+        return path.StartsWith(prefix, StringComparison.Ordinal)
+            || string.Equals(prefix.TrimEnd('/'), path, StringComparison.Ordinal);
+    }
 
     /// <summary>A <c>.dockerignore</c>'s patterns, comments and blank lines dropped.</summary>
     /// <param name="text">The ignore file's text.</param>

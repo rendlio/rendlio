@@ -138,8 +138,8 @@ once at boot and validated there, so a malformed value fails the revision rather
 
 | Variable | Default | What |
 |---|---|---|
-| `PLAY_CLI_CONVERT` | `rendlio` | the binary for `mode: "convert"`, and for the step 5 thumbnail run (row C3 is a `convert` invocation) |
-| `PLAY_CLI_DIAGNOSE` | `rendlio` | the binary for `mode: "diagnose"` |
+| `PLAY_CLI_CONVERT` | `rendlio` | the binary for `mode: "convert"`, and for the step 5 thumbnail run (row C3 is a `convert` invocation). **The image pins it to `/opt/rendlio/rendlio` — the stub, until swap day** |
+| `PLAY_CLI_DIAGNOSE` | `rendlio` | the binary for `mode: "diagnose"`. **The image pins it to `/opt/rendlio-real/rendlio` — the real engine CLI, since 2026-11-12** |
 | `PLAY_CONVERSIONS_QUEUE` | `conversions` | the queue consumed. **See W-OPEN-6 — the API's default is a different name** |
 | `PLAY_EMAILS_QUEUE` | `emails` | the FS-16 §7 queue step 8 produces onto (same) |
 | `PLAY_POISON_DEQUEUES` | `3` | FS-16 §4's threshold; a setting because **FS-16 OPEN-5** has not settled between 3 and 5 |
@@ -190,6 +190,13 @@ deciding at all.
 §5's progressive integration: diagnose needs parsing and reporting only, so it goes real months
 before convert does, and the image points the two at different binaries for the duration. **No
 worker code changes** — two config values and an image rebuild.
+
+**That duration started on 2026-11-12.** The engine landed `F-PARSE-diagnose`, the image now carries
+both binaries, and the two settings above name different files: `mode: "diagnose"` reaches the real
+engine and `mode: "convert"` stays on the stub. Nothing in this project changed for it — the reason
+the two names exist is the reason nothing had to. Both are absolute paths rather than names because
+only `/opt/rendlio` is on `PATH`, deliberately: the bare `rendlio` of FS-16 §5 step 3 has to keep
+meaning one file. Swap day (B2-20) collapses them back to one path.
 
 ## The `emails` message — the contract B2-13 consumes
 
@@ -476,11 +483,17 @@ the push authenticates with the built-in `GITHUB_TOKEN` and `permissions: packag
 Azure login belongs in this repo's CI.
 
 ```
-/opt/rendlio/rendlio    the CLI, and the only directory on PATH
-/opt/worker/            the FS-16 host — ENTRYPOINT ["dotnet", "/opt/worker/Rendlio.Playground.Worker.dll"]
-/tmp                    the only path the process writes (PLAY_WORK_ROOT); ACA mounts it as a 512 MiB tmpfs
-uid 10001               no /etc/passwd entry, no home, no shell; owns nothing the image installs
+/opt/rendlio/rendlio       the convert CLI — the stub until swap day, and the only directory on PATH
+/opt/rendlio-real/rendlio  the diagnose CLI — the real engine, off PATH, named by PLAY_CLI_DIAGNOSE
+/opt/worker/               the FS-16 host — ENTRYPOINT ["dotnet", "/opt/worker/Rendlio.Playground.Worker.dll"]
+/tmp                       the only path the process writes (PLAY_WORK_ROOT); ACA mounts it as a 512 MiB tmpfs
+uid 10001                  no /etc/passwd entry, no home, no shell; owns nothing the image installs
 ```
+
+Two CLI directories is the transition and not the destination: CONFORMANCE.md §5's progressive
+integration puts `mode: "diagnose"` on the real engine months before `convert` can follow, through
+the two `PLAY_CLI_*` settings above and no worker change at all. Swap day (B2-20) makes
+`/opt/rendlio` the real CLI and the second directory goes away with the second setting.
 
 Writable to that uid, and not this image's doing: `/var/tmp`, `/run/lock` (mode 1777 in the
 Ubuntu 24.04 base) and `/dev/shm` (the runtime's tmpfs). That set is the size of the
@@ -508,10 +521,12 @@ docker run --rm rendlio-conformance:dev
 **Both builds restore, so a TLS-intercepting developer box runs neither of them unhelped — and this
 project's box is that box.** The conformance image's SDK stage restores the test project; the worker
 image's build stage restores `Rendlio.Playground.Worker`, whose packages §Dependencies above
-enumerates and whose lock file carries everything under them. The count belongs there and not in
-this paragraph, which carried one until a later change lengthened the list without finding it.
-Only the stub-CLI publish still takes nothing, which is why the failure lands on the *second* of the
-two publishes and not the first. Behind an intercepting proxy both die with
+enumerates and whose lock file carries everything under them, and then `Rendlio.Cli` with the whole
+engine reference closure behind it — the largest restore in this file, and the one the progressive
+step (CONFORMANCE.md §5) added. The count belongs in those project files and not in this paragraph,
+which carried one until a later change lengthened the list without finding it. Only the stub-CLI
+publish still takes nothing, which is why the failure lands on the *later* publishes and not the
+first. Behind an intercepting proxy both die with
 `NU1301 … certificate chain: PartialChain` — the condition `tools/linux-gate/README.md` §4
 documents, and the reason that script appends the host root bundle to its container's. Nothing
 appends one to a `docker build`.
@@ -558,17 +573,18 @@ docker inspect --format '{{index .RepoDigests 0}}' mcr.microsoft.com/dotnet/aspn
 
 ### What "reproducibly" does and does not mean here — measured
 
-Both publishes pass `-p:ContinuousIntegrationBuild=true` explicitly, because the root
-`Directory.Build.props` turns it on only when `GITHUB_ACTIONS=true` and that variable does not cross
-into a build stage. `Deterministic` is on repo-wide. Source paths inside the image are `/src/...`
-whatever host built it. With that, across three independent `docker build --no-cache` runs of the
-same commit:
+Every publish in the build stage passes `-p:ContinuousIntegrationBuild=true` explicitly, because the
+root `Directory.Build.props` turns it on only when `GITHUB_ACTIONS=true` and that variable does not
+cross into a build stage. `Deterministic` is on repo-wide. Source paths inside the image are
+`/src/...` whatever host built it. With that, across three independent `docker build --no-cache`
+runs of the same commit:
 
 | Artefact | Across rebuilds |
 |---|---|
 | `/opt/rendlio/rendlio`, `rendlio.dll`, `rendlio.pdb` | **byte-identical**, all three |
 | `/opt/worker/Rendlio.Playground.Worker.dll` | differs in **72 bytes**: the PE deterministic timestamp, the MVID, and the two copies of the PDB signature. IL and metadata are byte-identical |
 | `/opt/worker/Rendlio.Playground.Worker.pdb` | differs, and its **length** differs by a few bytes |
+| `/opt/rendlio-real/` | **not measured.** That publish arrived with the progressive step (CONFORMANCE.md §5) after the runs above, and re-measuring means three more `--no-cache` container builds. Recorded as unmeasured rather than assumed either way: the row above it is the reproducible one because a stub CLI has almost nothing in it, which is no evidence about an engine build |
 
 So the binary that matters most for this lane — the CLI, the one swap day replaces and the one the
 conformance suite pins — is reproducible to the byte. The worker host assembly is not, and the

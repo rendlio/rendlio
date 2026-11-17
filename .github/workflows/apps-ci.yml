@@ -62,6 +62,13 @@ on:
       # `apps/**` row is exempt and has to be — it IS the lane tree, and every job here is an apps
       # job, so a comment on it would name all of them and mean nothing.
       - 'apps/**'
+      # playground-real-cli — the engine sources that leg BUILDS, which is a different coupling
+      # from every row in the read half below: those are engine files a lane SUITE opens, and this
+      # is the CLI the leg publishes and points CLI_UNDER_TEST at (CONFORMANCE.md §5). Added in the
+      # commit that armed the leg, because a leg whose whole purpose is catching ENGINE drift and
+      # which no engine change can start catches none of it — the box above the job said to do the
+      # two together and this is the other half. The report schema is already a row below.
+      - 'src/**'
       # playground + playground-email-image — the repo-wide MSBuild properties.
       # TreatWarningsAsErrors and EnforceCodeStyleInBuild live here, so a change can redden either
       # lane's `-warnaserror` build; the image build COPYs it beside the two files below.
@@ -118,6 +125,13 @@ on:
       # `apps/**` row is exempt and has to be — it IS the lane tree, and every job here is an apps
       # job, so a comment on it would name all of them and mean nothing.
       - 'apps/**'
+      # playground-real-cli — the engine sources that leg BUILDS, which is a different coupling
+      # from every row in the read half below: those are engine files a lane SUITE opens, and this
+      # is the CLI the leg publishes and points CLI_UNDER_TEST at (CONFORMANCE.md §5). Added in the
+      # commit that armed the leg, because a leg whose whole purpose is catching ENGINE drift and
+      # which no engine change can start catches none of it — the box above the job said to do the
+      # two together and this is the other half. The report schema is already a row below.
+      - 'src/**'
       # playground + playground-email-image — the repo-wide MSBuild properties.
       # TreatWarningsAsErrors and EnforceCodeStyleInBuild live here, so a change can redden either
       # lane's `-warnaserror` build; the image build COPYs it beside the two files below.
@@ -423,32 +437,44 @@ jobs:
           docker push "$IMAGE:${{ github.sha }}"
           docker push "$IMAGE:main"
 
-  # The other leg of the same suite: the REAL CLI, CLI_UNDER_TEST_KIND=real. Present and skipped.
+  # The other leg of the same suite: the REAL CLI, CLI_UNDER_TEST_KIND=real. ARMED — the trigger
+  # event has happened.
   #
   # CONFORMANCE.md §5 ("Progressive integration") describes it: "As soon as the engine's
-  # F-PARSE-diagnose lands ... CI adds a third suite leg: real CLI, rows T4–T6, T11–T13". Today
-  # src/Rendlio.Cli/Program.cs is a one-line placeholder, so there is no binary to point
-  # CLI_UNDER_TEST at and the leg can only be skipped — but it is written out here rather than
-  # deferred, because the shape of it is what makes the suite's binary-agnosticism checkable: the
-  # row subset is a --filter expression over the `Row` trait, and enabling the leg is a switch plus
-  # whatever the engine build then needs. No change to the suite.
+  # F-PARSE-diagnose lands (well before convert), CI adds a third suite leg: real CLI, rows T4–T6,
+  # T11–T13". That feature is in spec/features.yaml with fixture PARSE/cli-diagnose,
+  # src/Rendlio.Cli carries DiagnoseCommand.cs and Program.cs is the real entry point, so there is
+  # a binary to point CLI_UNDER_TEST at and this job runs on every trigger. The row subset stayed a
+  # --filter expression over the `Row` trait and the suite needed no row rewritten to be arm-able,
+  # which is what writing the job out while it was still skipped bought.
   #
-  # ┌─ THE ONE LINE THAT ENABLES IT ────────────────────────────────────────────────────────────┐
-  # │ `if: false` skips the job on every run. B2-PROG replaces it with `true` when a diagnose-   │
-  # │ capable engine build exists (and widens --filter as rows come in; B2-20 drops it entirely, │
-  # │ leaving only the stub-only roster of RealLegRosterTests behind).                           │
-  # │                                                                                            │
-  # │ Flip the `paths:` filter at the top in the same commit. This leg exists to catch ENGINE    │
-  # │ drift, and the lists up there name the engine files the lanes READ, not the engine         │
-  # │ sources this leg BUILDS. Add `src/**`; the report schema is already a row.                 │
-  # └───────────────────────────────────────────────────────────────────────────────────────────┘
+  # WHAT THE LEG ASSERTS ON THE REAL BINARY, AND WHAT IT DECLINES. §5's subset is T4–T6 and
+  # T11–T13. Five of those six run: T4/T5/T6 (the invalid-input class, so FS-01's own refusals),
+  # T11 (diagnose on a clean file — exit 0, no document anywhere, and the ENG-12 sentinel-leak
+  # check) and T13's five usage errors. Two contracts are DECLINED, both because a second normative
+  # text disagrees with §2 rather than because the binary is wrong, and both rostered in
+  # RealLegRosterTests with the RFC named in the skip reason:
   #
-  # Caveat, stated rather than discovered later: a skipped job's steps never execute, so nothing
-  # below this line is exercised by CI until that switch flips. Keep it a near-copy of the stub
-  # leg's steps so the diff that enables it stays small and reviewable.
+  #   * T12 — CONFORMANCE.md OPEN-A. §2 gives it exit 2 / `unsupported-content` on FS-16 §13's
+  #     authority; the real binary follows FS-09 §3 and exits 1 with W1010 ("VBA project present;
+  #     macros are never executed."). RFC-0001 §2 asks which text governs.
+  #   * standing assertion 6 (`input.fileName` absent) — CONFORMANCE.md OPEN-C. FS-09 §2's shape
+  #     block and src/Rendlio.Report pin the field PRESENT for a file input, so it is emitted by
+  #     design of the current texts on T4, T5, T6 and T11 alike. RFC-0001 §3 asks for the emission
+  #     rule. Declined at the assertion rather than by deleting the four rows that trip it —
+  #     FileNamePrivacyTests is the rostered carrier, `Row=privacy` in the filter below — because
+  #     the alternative is a leg that runs no engine parsing at all, which is the whole thing §5
+  #     exists to start.
+  #
+  # Neither expectation was adjusted locally: that is what the rows rule out, and what a green
+  # rewritten in the direction of whatever the binary happens to do would have destroyed. When each
+  # ruling lands, the roster entry and VbaContract (or assertion 6's sentence) change in the same
+  # diff and the rows come back on this leg.
+  #
+  # B2-20 widens this to the whole suite: the convert rows, `selftest`, `determinism` and the
+  # OPEN-B rows are what is left, and by then OPEN-A/B/C must be answered anyway.
   playground-real-cli:
     name: playground (real CLI leg)
-    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -466,11 +492,35 @@ jobs:
           dotnet restore rendlio.sln
           dotnet restore apps/apps.sln
 
-      # Published, not `dotnet run` — same reason as the stub leg (CONFORMANCE.md header). The
-      # apphost name is the engine's to decide; FS-10 §1 names the command `rendlio`, and the guard
-      # below is what says so out loud if the build produces something else.
+      # Published, not `dotnet run` — same reason as the stub leg (CONFORMANCE.md header).
+      #
+      # AND THEN NAMED. FS-10 §1 names the command `rendlio`; src/Rendlio.Cli declares no
+      # <AssemblyName>, so the publish writes `Rendlio.Cli` (apps/stub-cli sets
+      # <AssemblyName>rendlio</AssemblyName> explicitly, which is the contrast that makes the gap
+      # legible). That is an engine-side gap against FS-10 §1 and this lane may not edit src/, so
+      # the leg normalises the NAME rather than the expectation: pointing CLI_UNDER_TEST at
+      # `Rendlio.Cli` would bake a spelling that FS-10 §1, /opt/rendlio/rendlio and
+      # `command -v rendlio` in apps-publish.yml all contradict, and swap day would have to undo it
+      # in three files. The apphost embeds the managed assembly's name, so a copy under another
+      # file name resolves the same dll — measured, `rendlio sheets version` answers from the copy.
+      #
+      # Self-retiring, and written so that it is: the copy happens only when the publish did not
+      # already produce `rendlio`, so the day src/Rendlio.Cli sets <AssemblyName> this becomes a
+      # no-op and then a one-line deletion. If NEITHER name is there the step fails naming both,
+      # because a guard that creates the file it checks for has stopped being a guard.
       - name: Publish the engine CLI
-        run: dotnet publish src/Rendlio.Cli -c Release -o artifacts/engine-cli
+        run: |
+          dotnet publish src/Rendlio.Cli -c Release -o artifacts/engine-cli
+          cd artifacts/engine-cli
+          if [ ! -f rendlio ]; then
+            test -f Rendlio.Cli || {
+              echo "::error::the engine CLI publish produced neither 'rendlio' nor 'Rendlio.Cli'; FS-10 §1 names the command 'rendlio' — check src/Rendlio.Cli's AssemblyName and the apphost (UseAppHost)"
+              exit 1
+            }
+            cp Rendlio.Cli rendlio
+            chmod +x rendlio
+            echo "src/Rendlio.Cli declares no <AssemblyName>: copied the published apphost to 'rendlio' (FS-10 §1)"
+          fi
 
       - name: Build the conformance suite
         run: dotnet build apps/apps.sln -c Release --no-restore -warnaserror
@@ -478,6 +528,9 @@ jobs:
       # The row subset is CONFORMANCE.md §5's, plus the three trait groups every leg needs: `seam`
       # (which binary this is, and that it answers), `fixtures` (the fixtures still carry the byte
       # properties the rows depend on) and `roster` (which contracts this leg declines to check).
+      # `privacy` is selected for the same reason `roster` is: it is standing assertion 6 as its own
+      # subject, so on this leg its skip is what puts OPEN-C in the results rather than leaving the
+      # decline visible only inside the roster's own reflection.
       # Deliberately NOT `selftest` or `determinism` — both drive a full C1 convert, which a
       # diagnose-only engine build cannot yet do; they arrive with B2-20. Nor `doc`, which checks
       # CONFORMANCE.md's own cross-references and so says the same thing on every leg: the stub leg
@@ -491,7 +544,10 @@ jobs:
       # off and this exclusion buys nothing.
       #
       # Rows T8–T10 need no exclusion: they carry [StubOnlyFact] and skip themselves against a real
-      # binary with CONFORMANCE.md OPEN-B named in the reason.
+      # binary with CONFORMANCE.md OPEN-B named in the reason. T12 and `Row=privacy` are selected
+      # and skip the same way, on OPEN-A and OPEN-C — selected on purpose, because a row excluded
+      # by the filter leaves no skip in the results and therefore nothing saying which contract the
+      # leg is not holding the binary to.
       - name: CLI conformance suite (real leg — diagnose rows, CONFORMANCE.md §5)
         env:
           CLI_UNDER_TEST_KIND: real
@@ -503,7 +559,7 @@ jobs:
           }
           export CLI_UNDER_TEST
           dotnet test apps/apps.sln -c Release --no-build \
-            --filter "Row=seam|Row=fixtures|Row=roster|Row=T4|Row=T5|Row=T6|Row=T11|Row=T12|Row=T13" \
+            --filter "Row=seam|Row=fixtures|Row=roster|Row=privacy|Row=T4|Row=T5|Row=T6|Row=T11|Row=T12|Row=T13" \
             --logger trx \
             --results-directory artifacts/apps-test-results
 
