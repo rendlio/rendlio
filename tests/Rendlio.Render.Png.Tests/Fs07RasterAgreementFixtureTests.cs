@@ -81,12 +81,27 @@ public sealed class Fs07RasterAgreementFixtureTests
     /// and the length and SHA-256 of its §10.3 encode. <b>One table, both platforms.</b>
     /// </summary>
     /// <remarks>
+    /// <para>
     /// Not an oracle — nothing outside this repository knows what SkiaSharp 3.119.0 should
     /// rasterise this display list to. A change detector, for exactly what FS-07 §8 forbids: bytes
     /// moving without a commit, and bytes that depend on the platform. It is also the only
     /// assertion in this file that covers every one of the six cap and join values at once, and the
-    /// dash phase, the miter limit, the nested clip and the alpha composite besides — anything that
-    /// moves a pixel of this page moves it.
+    /// dash phase, the nested clip and the alpha composite besides — anything that moves a pixel of
+    /// this page moves it.
+    /// </para>
+    /// <para>
+    /// <b>The miter <em>limit</em> is not in that list, and its absence is deliberate.</b> A limit
+    /// is only visible where a join's miter ratio exceeds it, and no join on this page is close: the
+    /// chevron's sharpest vertex (48, 20) meets at an interior angle of 126.87°, ratio
+    /// <c>1/sin(63.435°)</c> = 1.118, and the <c>L</c>→<c>C</c> join at (84, 38) is 1.0006. Every
+    /// limit from about 1.12 upward draws this page identically, so a rasteriser that stopped
+    /// reading <see cref="EmitterStrokeState.MiterLimit"/> and took Skia's own default of 4 would
+    /// not move a byte here — measured, not reasoned: <c>StrokeMiter = 4.0f</c> leaves this suite
+    /// green and only a gross <c>1.0f</c> moves a pixel. Filed as RE-982. What IS covered: the
+    /// constant's value, by the vector suite's literal <c>" 10 M"</c> beside the operand it spells
+    /// from the same field, and the six cap/join values themselves — at ratio 1.118 with a 4 pt
+    /// half-width a miter↔bevel swap moves a sliver about 3.9 px deep at 600 dpi.
+    /// </para>
     /// </remarks>
     private static readonly (int Dpi, string RasterDigest, int EncodedLength, string EncodedDigest)[] Pinned =
     [

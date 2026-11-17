@@ -51,6 +51,9 @@ public sealed class PdfRasterAgreementFixtureTests
     private static readonly Regex TextMatrix = new(
         @"^1 0 0 -1 (?<x>-?[0-9.]+) (?<y>-?[0-9.]+) Tm$", RegexOptions.CultureInvariant);
 
+    /// <summary>A run of whitespace, for the README needles that are clauses rather than tokens.</summary>
+    private static readonly Regex Whitespace = new(@"\s+", RegexOptions.CultureInvariant);
+
     /// <summary>The em the run is set at, and the page it is set on — the README's own numbers.</summary>
     private const double SizePt = 32.0;
 
@@ -423,6 +426,31 @@ public sealed class PdfRasterAgreementFixtureTests
         Assert.Contains(rows, row => row.StartsWith("| **Live** |", StringComparison.Ordinal));
         Assert.Equal(2, rows.Count(row => row.StartsWith("| **Gated** |", StringComparison.Ordinal)));
 
+        // And the one shared constant this page canNOT show. The pinned digest's own paragraph used
+        // to list the miter limit among what it covers, and that was false: no join here has a miter
+        // ratio above 1.118, so every limit at or above that draws the same picture and a rasteriser
+        // that took Skia's default of 4 passes — measured, and filed as RE-982. A corrected sentence
+        // with nothing holding it drifts back the way the wrong one arrived, so the admission is
+        // pinned like every other claim in this file.
+        //
+        // `"1.118"` and `"RE-982"`: both occur only in the corrected prose — the digests above are
+        // hex, so no dotted decimal can be satisfied by one, which is the trap `"150"` fell into.
+        Assert.Contains("1.118", readme, StringComparison.Ordinal);
+        Assert.Contains("RE-982", readme, StringComparison.Ordinal);
+
+        // The corrected LIST, as a phrase, rather than a negative assertion about the wrong one.
+        // Re-inserting "the miter limit," into what the digest covers breaks this match, which is
+        // the literal regression; a `DoesNotContain` on the old wording would pass the moment the
+        // same false claim were reworded.
+        //
+        // Matched against the prose with its line breaks collapsed, because this needle spans one:
+        // the claim is about the sentence, not about where the file happens to wrap, and pinning
+        // the wrap would make re-flowing a paragraph a red.
+        Assert.Contains(
+            "the dash phase, the nested clip and the alpha composite",
+            Unwrapped(readme),
+            StringComparison.Ordinal);
+
         // And it still records what the numbers above rest on: the run, the face, and the two
         // shared definitions the whole fixture is about.
         Assert.Contains("GlyphPlacement.Resolve", readme, StringComparison.Ordinal);
@@ -724,6 +752,18 @@ public sealed class PdfRasterAgreementFixtureTests
     /// <returns>Its text.</returns>
     private static string Readme() =>
         SpecFixtures.ReadRepositoryText("spec/fixtures/" + SpecFixtures.PdfRasterAgreementReadme);
+
+    /// <summary>The same text with every run of whitespace collapsed to one space.</summary>
+    /// <param name="text">The README.</param>
+    /// <returns>Its prose, independent of where the file wraps.</returns>
+    /// <remarks>
+    /// For the needles that are whole clauses rather than tokens. The committed file is hard-wrapped
+    /// at about 100 columns, so a clause of any length straddles a newline and a raw match would be
+    /// pinning the wrap rather than the sentence — re-flowing a paragraph would then be a red.
+    /// Needles that are single tokens are matched against the raw text, where a line-anchored check
+    /// such as the Live/Gated row count still means what it says.
+    /// </remarks>
+    private static string Unwrapped(string text) => Whitespace.Replace(text, " ");
 
     /// <summary>FS-07 §1's document metadata for the fixture — the derivation every PDF fixture shares.</summary>
     /// <returns>The metadata.</returns>
