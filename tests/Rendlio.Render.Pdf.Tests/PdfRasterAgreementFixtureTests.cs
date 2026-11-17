@@ -380,12 +380,13 @@ public sealed class PdfRasterAgreementFixtureTests
     [Fact]
     public void The_README_says_which_half_of_the_row_is_live_and_which_waits_on_FS_13()
     {
-        // FS-07's Fixtures row for this directory asks for a pixel diff "below harness threshold",
-        // and the threshold is FS-13 §3 step 2's — a rasteriser that is pinned in
-        // Directory.Packages.props and attested in spec/dependency-policy.json but that no project
-        // references yet. A reader who met a half-wired fixture without being told would read the
-        // green here as the acceptance the row states, so the README has to say otherwise and this
-        // is what keeps it saying it.
+        // FS-07's Fixtures row for this directory asks for a pixel diff "below harness threshold".
+        // What is missing is the rasteriser FS-13 §3 step 2 pins — attested in
+        // spec/dependency-policy.json, referenced by no project — and NOT the threshold, which
+        // FS-13 §3 step 4 already states. A reader who met a half-wired fixture without being told
+        // would read the green here as the acceptance the row states, so the README has to say
+        // otherwise, name the item that closes it, and not overstate the gap while doing so. This
+        // is what keeps it saying all three.
         string readme = Readme();
 
         Assert.Contains("FS-13 §3 step 2", readme, StringComparison.Ordinal);
@@ -393,6 +394,18 @@ public sealed class PdfRasterAgreementFixtureTests
         Assert.Contains("RE-692", readme, StringComparison.Ordinal);
         Assert.Contains("Gated", readme, StringComparison.Ordinal);
         Assert.Contains("Live", readme, StringComparison.Ordinal);
+
+        // The gated half is navigable: the item that closes it is named, in a fixture README where
+        // an RE-key is the established citation and the only public-safe spelling of it.
+        Assert.Contains("RE-976", readme, StringComparison.Ordinal);
+
+        // And the gap is stated at its real size. FS-13 §3 step 4 has the floor and the parameters;
+        // step 2 rasterises at 150 dpi where this row is at 600. "There is no threshold" would be
+        // the easy sentence and the wrong one, and the reconciliation is the gated half's first
+        // decision rather than something for it to discover.
+        Assert.Contains("FS-13 §3 step 4", readme, StringComparison.Ordinal);
+        Assert.Contains("0.9700", readme, StringComparison.Ordinal);
+        Assert.Contains("150", readme, StringComparison.Ordinal);
 
         // And it still records what the numbers above rest on: the run, the face, and the two
         // shared definitions the whole fixture is about.
