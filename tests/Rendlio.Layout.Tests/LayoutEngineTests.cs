@@ -9,11 +9,18 @@ namespace Rendlio.Layout.Tests;
 
 /// <summary>
 /// The first <see cref="ILayoutEngine"/>: FS-03 §12's layer 1 and clip frame on every page, FS-10's
-/// default sheet selection, FS-08 §3's <c>meta</c>, and FS-03 §1's determinism — over models built by hand.
+/// default sheet selection, FS-08 §3's <c>meta</c>, FS-03 §1's determinism, and FS-06 §1/§6's "one
+/// instance per conversion" as the two shaping layers reach it — over models built by hand.
 /// </summary>
 public sealed class LayoutEngineTests
 {
     private const string Fs03 = "docs/FS/FS-03-layout-print.md";
+
+    /// <summary>
+    /// One Han character. No bundled font covers it, so shaping it is FS-06 §10's uncovered-CJK
+    /// case and raises W5006 — the one FS-06 cadence that is held on state a shaper instance owns.
+    /// </summary>
+    private const string UncoveredHan = "中";
 
     /// <summary>
     /// The engine's inputs over one run's FS-06 stage — a method rather than a static, because the
@@ -246,6 +253,56 @@ public sealed class LayoutEngineTests
         report.Feature(Features.F_LAY_Valign, FeatureStatus.Rendered).ShouldNotBeNull();
         report.Warnings.Select(static warning => warning.Code)
             .ShouldBe([TextWarnings.MetricCompatibleSubstitution]);
+    }
+
+    [Fact]
+    public void Both_shaping_layers_go_through_the_conversions_own_shaper_so_one_sheet_reports_W5006_once()
+    {
+        // FS-06 §1/§6 is "one instance per conversion", and LayoutInputs.Shaper is where the
+        // conversion hands that instance in: §11's composer and §8's cell pass shape through THAT
+        // one, neither of them building a second over the same resolver.
+        //
+        // Nothing in the IR can see the difference — a second shaper over the same FontResolver
+        // resolves the same faces, emits the same glyphs at the same pens, and every golden on this
+        // branch stays green. The report can, because one of the two FS-06 cadences is held on
+        // state a shaper instance OWNS rather than on the report or the resolver: §10's W5006 is
+        // "once per sheet", and the ledger holding that subject is an instance field of
+        // TextShaper. Rendlio.Text's own `Two_shapers_over_one_report_each_keep_their_own_cadence`
+        // measures the pair from the other side — two shapers writing into one report emit W5006
+        // twice — and calls the shape "not one the engine produces today". This is the assertion
+        // that keeps that true, on the side that would produce it.
+        //
+        // So the sheet asks for both shaping sites at once: an uncovered-Han cell (layer 6) and an
+        // uncovered-Han header run (layer 8), on one sheet, hence one W5006 subject. Two warnings
+        // is a second shaper; none would mean neither site shaped at all, which the two band reads
+        // below rule out before the count is read.
+        var builder = new ReportBuilder(LayoutEngineRun.Messages);
+        using var text = TextStage.Create(builder);
+        Sheet sheet = Of([PlainRow(1, TestSheets.Text("A1", UncoveredHan))]) with
+        {
+            Print = PageSetupRun.Print() with
+            {
+                HeaderFooter = PageSetupRun.EmptyHeaderFooter with
+                {
+                    OddHeader = "&L" + UncoveredHan,
+                    OddFooter = string.Empty,
+                },
+            },
+        };
+
+        LayoutResult result = new LayoutEngine(Inputs(text)).Layout(Model(sheet), LayoutEngineRun.Options, builder);
+
+        // Both sites drew, read by §12's own boundary: the cell inside the body clip, the header
+        // run outside it. Without this a shaper change that stopped one of them shaping would leave
+        // one W5006 and read as a pass.
+        IrPage page = result.Ir.Pages.ShouldHaveSingleItem();
+        page.InsideTheBodyClip().OfType<IrTextOp>().ShouldHaveSingleItem().Unicode.ShouldBe(UncoveredHan);
+        page.OutsideTheBodyClip().OfType<IrTextOp>().ShouldHaveSingleItem().Unicode.ShouldBe(UncoveredHan);
+
+        LayoutReport.Seal(builder).Warnings
+            .Where(static warning => string.Equals(warning.Code, TextWarnings.CjkTextDetected, StringComparison.Ordinal))
+            .ToList()
+            .ShouldHaveSingleItem();
     }
 
     [Fact]
