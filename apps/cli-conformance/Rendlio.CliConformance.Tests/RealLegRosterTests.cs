@@ -284,6 +284,51 @@ public sealed class RealLegRosterTests
     }
 
     [Fact]
+    public void Neither_leg_is_switched_off_by_a_job_level_condition()
+    {
+        // The way a contract vanishes that every fact above is blind to: not the row, not the
+        // trait, not the filter — the JOB. `playground-real-cli` spent its first life as
+        // `if: false`, "present and skipped", with the workflow's own box calling that line "THE
+        // ONE LINE THAT ENABLES IT"; RE-255 removed it. Every other fact in this class reads the
+        // job's TEXT, so all of them were green across that whole period: the filter named traits
+        // that existed, the roster matched the attributes, and the leg asserted nothing whatsoever
+        // against a real binary. Measured before this test existed — putting `if: false` back on
+        // either job leaves the suite green.
+        //
+        // Job level, not step level, and the indentation is the whole distinction. A step's `if:`
+        // sits at eight spaces and both legs use one (`if: always()`, so a red run still uploads
+        // its results); a job's own condition sits at four, which is where `if: false` sat. Making
+        // a leg conditional on purpose stays possible — it just has to be a diff that edits this
+        // test too, which is the same discipline the roster and the row vocabulary already impose.
+        foreach (string jobHeader in new[] { RealLegJobHeader, StubLegJobHeader })
+        {
+            string job = JobSlice(jobHeader);
+
+            // Non-vacuity, the premise both facts above take of the same slice: one that no longer
+            // carries the leg's own test step is one this fact would pass over in silence.
+            job.ShouldContain(
+                "dotnet test",
+                Case.Sensitive,
+                $"The '{jobHeader.Trim()}' slice runs no `dotnet test`, so it is not the leg this "
+                + "test is about and nothing was checked about it.");
+
+            string[] conditions =
+            [
+                .. job.Split('\n')
+                    .Where(static line => line.StartsWith(JobLevelCondition, StringComparison.Ordinal)),
+            ];
+
+            conditions.ShouldBeEmpty(
+                $"'{jobHeader.Trim()}' in {RepoPaths.AppsWorkflow} has acquired a job-level "
+                + "condition, so CI may decline to run the leg at all. Both legs run on every "
+                + "trigger — the stub leg because it is the one that proves the suite, the real "
+                + "leg since CONFORMANCE.md §5's progressive integration armed it — and a leg that "
+                + "does not run asserts nothing while every other fact in this class goes on "
+                + "reading its text and passing.");
+        }
+    }
+
+    [Fact]
     public void No_test_in_this_suite_is_skipped_unconditionally()
     {
         // The other way to make a contract vanish quietly: `[Fact(Skip = "...")]`. A skip that is
@@ -334,6 +379,13 @@ public sealed class RealLegRosterTests
 
     /// <summary>The <c>--filter</c> clause prefix that selects on the <c>Row</c> trait.</summary>
     private const string RowTraitPrefix = "Row=";
+
+    /// <summary>
+    /// A job's OWN <c>if:</c>, at the indentation a job's properties take — two levels in, where
+    /// <c>runs-on</c> and <c>timeout-minutes</c> sit. A step's condition is four spaces deeper and
+    /// is not this.
+    /// </summary>
+    private const string JobLevelCondition = "    if:";
 
     /// <summary>The real leg's job header in <c>apps-ci.yml</c>, at YAML job indentation.</summary>
     private const string RealLegJobHeader = "  playground-real-cli:";

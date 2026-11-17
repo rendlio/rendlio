@@ -898,7 +898,24 @@ public sealed class WorkerImageTests
         // Silent to the same three gates the ProjectReference fact names, and worse than a dangling
         // reference in one respect: restore does not even warn. It is a compile error in a project
         // nobody edited, blamed on whoever last touched the Dockerfile.
-        foreach (string include in ForeignFileIncludes(closure))
+        string[] foreign = ForeignFileIncludes(closure);
+
+        // Its own premise, in the shape the ProjectReference half above already uses — and this
+        // derivation needs one more than that one does, because it can empty itself without any
+        // build input moving. `FileIncludes` is line-based: it takes lines opening with the item
+        // element and reads `Include="` from that same line. Wrap that attribute onto its own line
+        // in Rendlio.Layout.csproj — the item already spans two, so a third attribute would invite
+        // it — and this returns nothing, the loop below never executes, and the fact passes having
+        // held nothing. Nothing else in the repository names `spec/icons` in an assertion.
+        foreign.ShouldNotBeEmpty(
+            "nothing the build stage publishes includes a file from outside its own directory any "
+            + "more, so the loop below is holding nothing. src/Rendlio.Layout embeds "
+            + "spec/icons/cf-icons.json (FS-04 §5.10 makes that file the normative artefact), "
+            + "which is the include this was written for; if it moved, or if its `Include` was "
+            + "reformatted onto a second line, this is the notice to re-read the build stage's "
+            + "COPY set rather than to delete the guard.");
+
+        foreach (string include in foreign)
         {
             sources.Any(source => Carries(source, include)).ShouldBeTrue(
                 $"'{include}' is included as a file by a project the build stage publishes, from "
