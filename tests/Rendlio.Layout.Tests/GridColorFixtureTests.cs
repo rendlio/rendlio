@@ -77,7 +77,7 @@ public sealed class GridColorFixtureTests
         FeatureEntry gridlines = run.Feature(Features.F_LAY_Gridlines, FeatureStatus.Rendered);
         gridlines.Count.ShouldBe(1);
         gridlines.Locations.ShouldBe([ReportLocation.ForSheet(GridlineFixtures.GridColorSheet)]);
-        run.Warnings.ShouldBeEmpty();
+        run.WarningsBeyondMetricSubstitution.ShouldBeEmpty();
     }
 
     /// <summary>The README records the discovery task and the fallback that ships until it reports.</summary>
