@@ -72,12 +72,14 @@ namespace Rendlio.Layout;
 /// emitter, and clamping a coordinate would move ink instead of hiding it.
 /// </para>
 /// <para>
-/// <b>The repeated title band is not painted — FS-03 OPEN-30.</b> §9.3 step 1 builds its grids over
+/// <b>The repeated title band takes no border — FS-03 OPEN-30.</b> §9.3 step 1 builds its grids over
 /// "the page slice (r1..r2, c1..c2)", and <see cref="PageSlice"/>'s rows and columns exclude the
-/// titles a page repeats; §12's layers 2, 3 and 6 are scoped the same way. So the band is reserved
-/// by §6.5's block and painted by no layer, which is a gap across the whole of §12 rather than a
-/// decision §9 gets to take on its own. Implemented verbatim, and filed. The row's discovery task is
-/// in FS-03's Open-decisions table.
+/// titles a page repeats, so a border a title cell declares does not repeat with it. §12's layers 2
+/// and 3 are scoped the same way; layer 6 is not — <see cref="PageContent"/> walks the repeated band
+/// before the body slice, so the band's text does repeat (RE-622). What is left of the row is the
+/// band's other layers, which is a gap across §12 rather than a decision §9 gets to take on its own.
+/// Implemented verbatim, and filed. The row's discovery task is in FS-03's Open-decisions table,
+/// whose wording still predates layer 6.
 /// </para>
 /// <para>
 /// <b>What bounds the work (G1 criterion 3).</b> Per page: one pass over the slice's cells, each
