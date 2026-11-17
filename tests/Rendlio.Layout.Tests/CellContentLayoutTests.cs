@@ -131,6 +131,74 @@ public sealed class CellContentLayoutTests
     }
 
     [Fact]
+    public void A_shrink_to_fit_cell_whose_code_carries_a_skip_is_drawn_inside_its_box()
+    {
+        // §8.7's search and the page must spend ONE arithmetic for an FS-02 §17 skip. A skip is a pen
+        // movement of one character's advance, so it shrinks with the text around it; a search that
+        // measured it at the probe's size while the page drew it at the cell font's would converge on
+        // a size whose line the page then draws wider than the box — and ShrinkFitResult.Fits, which
+        // is measured through the same walk, would still say the block fitted.
+        //
+        // The shape that shows it is an accounting-style code — a TRAILING `_x`. `general` puts a
+        // number's block against the right inner edge, so the extra width falls off the LEFT and takes
+        // the leading digits with it. Measured before the fix: the digits spanned [44.676, 58.614] in
+        // a box starting at 51.9, so about five of the ten were cut, §8.10's wrapper was emitted for a
+        // cell that was reported as fitting, and no W3011 was raised.
+        var code = new Dictionary<int, string> { [SkipFormatId] = "0000000000_" + SkipSubject };
+
+        // The inner box's left edge in page coordinates: a left-aligned text cell in this same column
+        // starts exactly there (§8.2 `general` over text), so nothing here transcribes a page origin.
+        double innerLeft = OneOp(TestSheets.Text("A1", "x"), Xf()).Op.XPt;
+
+        (IrTextOp op, IReadOnlyList<IrOp> ops) = OneOp(
+            Number("A1", 1234567890.0),
+            ShrinkXf(SkipFormatId),
+            numberFormats: code);
+
+        op.Unicode.ShouldBe("1234567890");
+        op.SizePt.ShouldBeLessThan(LayoutEngineRun.NormalSizePt);
+
+        // The whole block — digits plus the trailing skip — is inside the inner box, so no digit is
+        // lost off either edge. The left edge is the assertion the defect failed.
+        op.XPt.ShouldBeGreaterThanOrEqualTo(innerLeft - LayoutConstants.Eps);
+        Right(op).ShouldBeLessThanOrEqualTo(innerLeft + NarrowInnerWidth + LayoutConstants.Eps);
+
+        // And §8.10 skips the wrapper, because the content now provably fits — the second half of
+        // what the disagreement broke.
+        ops.OfType<IrClipRectOp>().Count().ShouldBe(1);
+    }
+
+    [Fact]
+    public void The_skip_free_control_for_the_shrink_skip_case_is_laid_out_the_same_way()
+    {
+        // The pairing that gives the test above its meaning: the same number, the same column, the
+        // same shrinkToFit, under a code with no skip in it. Both fit their box and neither is
+        // clipped — so the assertion above is about the skip's width and not about the shrink search
+        // being wrong for every numeric cell.
+        var code = new Dictionary<int, string> { [SkipFormatId] = "0000000000" };
+
+        double innerLeft = OneOp(TestSheets.Text("A1", "x"), Xf()).Op.XPt;
+
+        (IrTextOp op, IReadOnlyList<IrOp> ops) = OneOp(
+            Number("A1", 1234567890.0),
+            ShrinkXf(SkipFormatId),
+            numberFormats: code);
+
+        op.XPt.ShouldBeGreaterThanOrEqualTo(innerLeft - LayoutConstants.Eps);
+        Right(op).ShouldBeLessThanOrEqualTo(innerLeft + NarrowInnerWidth + LayoutConstants.Eps);
+        ops.OfType<IrClipRectOp>().Count().ShouldBe(1);
+
+        // The skip costs width, so the code that carries one is drawn no larger than the one that
+        // does not — the direct statement that the skip reaches §8.7's search at all.
+        double withSkip = OneOp(
+            Number("A1", 1234567890.0),
+            ShrinkXf(SkipFormatId),
+            numberFormats: new Dictionary<int, string> { [SkipFormatId] = "0000000000_" + SkipSubject }).Op.SizePt;
+
+        withSkip.ShouldBeLessThan(op.SizePt);
+    }
+
+    [Fact]
     public void A_shrink_to_fit_number_no_size_carries_is_hashed_after_all()
     {
         // The clause's other arm, which only §8.7 can reach: sixty digits do not fit the 16.5 pt box
@@ -442,8 +510,9 @@ public sealed class CellContentLayoutTests
     [Fact]
     public void A_line_a_soft_break_would_have_divided_is_recorded_unsupported_and_not_approximated()
     {
-        // §8.5 step 2 is not implemented — the UAX #14 classification it needs lives on the FS-06
-        // front and does not exist — so a wrapped cell wider than its box is drawn whole and clipped.
+        // §8.5 step 2 is not applied — this pass consumes no line-break-opportunity classification,
+        // which is the FS-06 front's to supply — so a wrapped cell wider than its box is drawn whole
+        // and clipped.
         // That is a deviation this pass decides, so it is recorded at the cell (FS-00 §3 R2). No
         // W3xxx row describes it and none is invented (CONTRIBUTING.md's warning-codes rule).
         CompatibilityReport report = Report(

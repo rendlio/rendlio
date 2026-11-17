@@ -37,7 +37,7 @@ namespace Rendlio.Layout.Tests;
 /// </para>
 /// <para>
 /// <b>§8.5's soft breaks are not exercised here and cannot be.</b> Step 2's greedy fill needs UAX #14
-/// line-break opportunities, which no API in <c>Rendlio.Text</c> supplies; FS-03's own
+/// line-break opportunities, and the layout pass consumes no such classification; FS-03's own
 /// <c>wrap-greedy</c> row is the arriving work's to commit. What <see cref="WrapHardLf"/> pins is step
 /// 1 — the half that needs nothing but the string — together with the <c>unsupported</c> entry a
 /// line that a soft break <em>would</em> have divided earns meanwhile.

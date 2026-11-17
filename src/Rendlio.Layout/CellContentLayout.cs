@@ -82,8 +82,8 @@ internal sealed record CellContent(IReadOnlyList<IrTextOp> Ops, IrRect? Clip, in
 /// <item><description><b>§8.5's soft breaks</b> — step 2's UAX #14 opportunities and the greedy
 /// fill over them, and with them the "+wrap" half of <c>justify</c>'s and <c>distributed</c>'s M4
 /// fallback. Step 1's hard LF is implemented (<see cref="CellLines"/>) and step 3's per-line shaping
-/// and step 4's no-spill with it; step 2 waits on a line-break-opportunity classification in
-/// <c>Rendlio.Text</c>, which does not exist — the front's ruling is that Unicode segmentation comes
+/// and step 4's no-spill with it; step 2 is not applied, because this pass consumes no
+/// line-break-opportunity classification — the front's ruling is that Unicode segmentation comes
 /// from the FS-06 front and is never derived here, because a wrong break class moves a line count,
 /// which moves a row height (§3.2 step 3), which moves a page count. A cell that needed a soft break
 /// is <b>reported</b> rather than approximated: <c>F-LAY-wrap</c> <c>Unsupported</c> with
@@ -175,8 +175,9 @@ internal sealed class CellContentLayout
     /// </remarks>
     internal const string WrapUnsupportedDetail =
         "Text wider than its cell was not broken at a soft line-break opportunity: FS-03 §8.5 step 2's "
-        + "UAX #14 classification is not implemented, so only hard line breaks (U+000A) divide a "
-        + "cell's text and a line wider than the cell is drawn whole and clipped (FS-03 §8.10).";
+        + "greedy fill over UAX #14 opportunities is not applied, so only hard line breaks (U+000A) "
+        + "divide a cell's text and a line wider than the cell is drawn whole and clipped "
+        + "(FS-03 §8.10).";
 
     /// <summary>
     /// The detail every <c>F-LAY-shrink</c> <c>approximated</c> occurrence carries — §8.7 step 4's
@@ -403,7 +404,7 @@ internal sealed class CellContentLayout
             shrink = ShrinkFit.Search(
                 font.SizePt,
                 innerWidth - indentPt,
-                size => pieces.WidestAt(size, advances, Measurer(location)));
+                size => pieces.WidestAt(size, Measurer(location)));
             sizePt = shrink.SizePt;
         }
 
@@ -433,17 +434,16 @@ internal sealed class CellContentLayout
         double contentLeft = double.PositiveInfinity;
         double contentRight = double.NegativeInfinity;
         double allowedWidth = innerWidth;
-        int lastColumn = 0;
         if (horizontal.Kind == HorizontalKind.CenterContinuous)
         {
-            lastColumn = CenterContinuousRuns.LastColumn(site.Sheet, _styles, site.Row, cell, site.LastColumn, site.Merges);
+            int lastColumn = CenterContinuousRuns.LastColumn(site.Sheet, _styles, site.Row, cell, site.LastColumn, site.Merges);
             allowedWidth = ContentGeometry.InnerWidth(RunWidth(site.Grid, cell.Ref.Col1, lastColumn));
         }
 
         bool softBreakOwed = false;
         for (int line = 0; line < pieces.LineCount; line++)
         {
-            double lineWidth = pieces.Width(shaped, line);
+            double lineWidth = pieces.Width(shaped, line, sizePt);
             double baseline = ContentGeometry.Baseline(blockTop + (line * lineHeight), metrics, sizePt);
             double left;
             double right;
@@ -453,7 +453,7 @@ internal sealed class CellContentLayout
                 case HorizontalKind.Edge:
                     left = ContentGeometry.HorizontalStart(horizontal.Edge, innerLeft, innerWidth, lineWidth, indentPt);
                     right = left + lineWidth;
-                    pieces.Place(shaped, line, left, baseline, ops);
+                    pieces.Place(shaped, line, left, baseline, sizePt, ops);
                     break;
 
                 case HorizontalKind.Fill:
@@ -467,7 +467,7 @@ internal sealed class CellContentLayout
                     right = innerLeft + (copies * lineWidth);
                     for (int copy = 0; copy < copies; copy++)
                     {
-                        pieces.Place(shaped, line, innerLeft + (copy * lineWidth), baseline, ops);
+                        pieces.Place(shaped, line, innerLeft + (copy * lineWidth), baseline, sizePt, ops);
                     }
 
                     break;
@@ -475,7 +475,7 @@ internal sealed class CellContentLayout
                 case HorizontalKind.CenterContinuous:
                     left = ContentGeometry.HorizontalStart(ContentEdge.Center, innerLeft, allowedWidth, lineWidth, indentPt: 0.0);
                     right = left + lineWidth;
-                    pieces.Place(shaped, line, left, baseline, ops);
+                    pieces.Place(shaped, line, left, baseline, sizePt, ops);
                     break;
 
                 default:
@@ -494,8 +494,10 @@ internal sealed class CellContentLayout
 
         // A cell whose every line was empty (text of nothing but hard breaks) placed nothing and has
         // no extremes; the block still occupies §8.3's height, and the left inner edge is where a
-        // block of no width sits under every one of §8.2's rows.
-        if (pieces.LineCount == 0 || double.IsInfinity(contentLeft))
+        // block of no width sits under every one of §8.2's rows. The loop above always ran — Pieces.Of
+        // ends with an unconditional `lines.Add`, so LineCount is never zero — and this is the one
+        // way out of it that leaves the extremes untouched.
+        if (double.IsInfinity(contentLeft))
         {
             contentLeft = innerLeft;
             contentRight = innerLeft;
@@ -738,7 +740,7 @@ internal sealed class CellContentLayout
         var pieces = Pieces.Of(WithoutFill(segments), value, display, font, advances);
         Func<IReadOnlyList<StyledRun>, double> measure = Measurer(location);
 
-        return sizePt => pieces.WidestAt(sizePt, advances, measure);
+        return sizePt => pieces.WidestAt(sizePt, measure);
     }
 
     /// <summary>
@@ -1071,13 +1073,23 @@ internal sealed class CellContentLayout
     /// </summary>
     private sealed class Pieces
     {
+        /// <summary>The <see cref="Piece.Skip"/> of a piece that is a text segment and not a skip.</summary>
+        /// <remarks>Never read: <see cref="Piece.Segment"/> tells the two apart before anyone asks.</remarks>
+        private const char NoSkip = '\0';
+
         private readonly List<List<Piece>> _lines;
+        private readonly CellAdvances _advances;
         private readonly double _sizePt;
 
-        private Pieces(List<List<Piece>> lines, IReadOnlyList<IReadOnlyList<StyledRun>> segments, double sizePt)
+        private Pieces(
+            List<List<Piece>> lines,
+            IReadOnlyList<IReadOnlyList<StyledRun>> segments,
+            CellAdvances advances,
+            double sizePt)
         {
             _lines = lines;
             Segments = segments;
+            _advances = advances;
             _sizePt = sizePt;
         }
 
@@ -1148,7 +1160,7 @@ internal sealed class CellContentLayout
                             // and the line's existence is carried by the entry in `lines`.
                             if (divided[line].Count > 0)
                             {
-                                current.Add(new Piece(texts.Count, '\0', 0.0));
+                                current.Add(new Piece(texts.Count, NoSkip));
                                 texts.Add(divided[line]);
                             }
                         }
@@ -1156,7 +1168,9 @@ internal sealed class CellContentLayout
                         break;
 
                     case OutSkip skip:
-                        current.Add(new Piece(-1, skip.Ch, advances.Of(skip.Ch)));
+                        // The character, and deliberately not its advance: that depends on the size
+                        // §8.7 has not chosen yet. See Piece's remarks.
+                        current.Add(new Piece(-1, skip.Ch));
                         break;
 
                     case OutFill:
@@ -1169,7 +1183,7 @@ internal sealed class CellContentLayout
             }
 
             lines.Add(current);
-            return new Pieces(lines, texts, font.SizePt);
+            return new Pieces(lines, texts, advances, font.SizePt);
         }
 
         /// <summary>
@@ -1193,13 +1207,20 @@ internal sealed class CellContentLayout
         /// <summary>One line's advance width: its shaped segments plus its skips.</summary>
         /// <param name="shaped">The cell as FS-06 shaped it, one entry per <see cref="Segments"/> member.</param>
         /// <param name="line">The line's index, below <see cref="LineCount"/>.</param>
+        /// <param name="sizePt">The size the cell is drawn at — §8.7's, or the cell font's.</param>
         /// <returns>The advance width, in points; zero for a line the division left empty.</returns>
-        internal double Width(ShapedCell shaped, int line)
+        /// <remarks>
+        /// <paramref name="sizePt"/> reaches only the skips: the shaped segments were already shaped
+        /// at that size by <see cref="SegmentsAt"/>, and asking them again would be measuring the
+        /// same thing twice. It is <see cref="SkipWidth"/> that makes this the same arithmetic
+        /// <see cref="WidestAt"/> searched with.
+        /// </remarks>
+        internal double Width(ShapedCell shaped, int line, double sizePt)
         {
             double width = 0.0;
             foreach (Piece piece in _lines[line])
             {
-                width += piece.Segment < 0 ? piece.SkipWidthPt : shaped.Lines[piece.Segment].AdvancePt;
+                width += piece.Segment < 0 ? SkipWidth(piece, sizePt) : shaped.Lines[piece.Segment].AdvancePt;
             }
 
             return width;
@@ -1210,16 +1231,24 @@ internal sealed class CellContentLayout
         /// probe, and FS-02 §17 rule 2's <c>W</c> at the natural size.
         /// </summary>
         /// <param name="sizePt">The size to measure at, in points.</param>
-        /// <param name="advances">The cell's advance memo, for the skips at that size.</param>
         /// <param name="measure">One segment's advance width — <see cref="TextShaper.Measure"/> bound to the cell.</param>
         /// <returns>The widest line's advance, in points; zero for a display with no lines that draw.</returns>
         /// <remarks>
+        /// <para>
         /// Reshaped and not scaled, per §8.7 step 2: every segment is measured again at the probe's
         /// size and every skip asked for again at it. The measurement is bounded by the display and
         /// not by the search — one probe walks the cell's segments once — so §8.7's twenty probes
         /// cost twenty walks of one cell's text and nothing more.
+        /// </para>
+        /// <para>
+        /// <b>The skip is <see cref="SkipWidth"/>'s, which is what <see cref="Width"/> and
+        /// <see cref="Place"/> spend too.</b> A search that measured a skip at one size while the
+        /// page drew it at another would converge on a size whose line the page then draws wider —
+        /// and <see cref="ShrinkFitResult.Fits"/>, measured through this very method, would say the
+        /// block fitted. That is the defect this shape exists to make unstateable.
+        /// </para>
         /// </remarks>
-        internal double WidestAt(double sizePt, CellAdvances advances, Func<IReadOnlyList<StyledRun>, double> measure)
+        internal double WidestAt(double sizePt, Func<IReadOnlyList<StyledRun>, double> measure)
         {
             double scale = sizePt / _sizePt;
             double widest = 0.0;
@@ -1230,7 +1259,7 @@ internal sealed class CellContentLayout
                 foreach (Piece piece in line)
                 {
                     width += piece.Segment < 0
-                        ? advances.Of(piece.Skip, sizePt)
+                        ? SkipWidth(piece, sizePt)
                         : measure(Scaled(Segments[piece.Segment], scale));
                 }
 
@@ -1246,14 +1275,20 @@ internal sealed class CellContentLayout
         /// predecessors and the skips left it at, exactly as <see cref="ShapedLine"/>'s remarks
         /// describe the translation.
         /// </summary>
-        internal void Place(ShapedCell shaped, int line, double startX, double baseline, List<IrTextOp> into)
+        internal void Place(
+            ShapedCell shaped,
+            int line,
+            double startX,
+            double baseline,
+            double sizePt,
+            List<IrTextOp> into)
         {
             double pen = startX;
             foreach (Piece piece in _lines[line])
             {
                 if (piece.Segment < 0)
                 {
-                    pen += piece.SkipWidthPt;
+                    pen += SkipWidth(piece, sizePt);
                     continue;
                 }
 
@@ -1272,9 +1307,45 @@ internal sealed class CellContentLayout
             scale == 1.0 ? runs : [.. runs.Select(run => run with { SizePt = run.SizePt * scale })];
 
         /// <summary>
-        /// One piece of a line: a text segment's index, or −1 with the skipped character and its
-        /// advance at the cell font's own size.
+        /// FS-02 §17's skip, in points, at the size the cell is being measured or drawn at — the one
+        /// expression <see cref="Width"/>, <see cref="WidestAt"/> and <see cref="Place"/> all spend.
         /// </summary>
-        private readonly record struct Piece(int Segment, char Skip, double SkipWidthPt);
+        /// <param name="piece">A skip piece.</param>
+        /// <param name="sizePt">The size in question.</param>
+        /// <returns>The advance the pen moves by.</returns>
+        /// <remarks>
+        /// <para>
+        /// <b>One expression on purpose, and it is the fix for a real defect.</b> A skip is a pen
+        /// movement of one character's advance, so it shrinks with the text around it — which means
+        /// its width is a function of the drawn size and cannot be captured when the display is
+        /// divided, because §8.7 has not chosen that size yet. Holding a frozen natural-size width
+        /// beside a size-aware probe is exactly what let §8.7's search converge on a size the page
+        /// then drew wider: a shrink-to-fit cell under an accounting-style code (a trailing
+        /// <c>_x</c>) lost about half its digits off the left of the box, and
+        /// <see cref="ShrinkFitResult.Fits"/> — measured through <see cref="WidestAt"/> — still said
+        /// the block fitted, so no <b>W3011</b> was raised and <c>F-LAY-shrink</c> was reported
+        /// <c>rendered</c>. <c>CellContentLayoutTests</c>'
+        /// <c>A_shrink_to_fit_cell_whose_code_carries_a_skip_is_drawn_inside_its_box</c> is that
+        /// case, and it fails if the two arithmetics are ever separated again.
+        /// </para>
+        /// <para>
+        /// Free for the cells that are not shrunk: <see cref="CellAdvances"/> memoises on
+        /// <c>(character, size)</c> and the size there is the cell font's own, so the lookup is the
+        /// one FS-02 §17's fill and hash rules already made.
+        /// </para>
+        /// </remarks>
+        private double SkipWidth(Piece piece, double sizePt) => _advances.Of(piece.Skip, sizePt);
+
+        /// <summary>
+        /// One piece of a line: a text segment's index, or −1 with the character an FS-02 §17 skip
+        /// moves the pen by.
+        /// </summary>
+        /// <remarks>
+        /// The skip's <em>advance</em> is deliberately absent. It is a function of the size the cell
+        /// is drawn at, and §8.7 chooses that after the display has been divided, so a width
+        /// captured here would be the one size a shrunk cell is not drawn at — see
+        /// <see cref="SkipWidth"/>.
+        /// </remarks>
+        private readonly record struct Piece(int Segment, char Skip);
     }
 }

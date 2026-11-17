@@ -11,13 +11,18 @@ namespace Rendlio.Layout;
 /// <b>Step 1 only, and that is the whole of what this release can divide on.</b> §8.5 breaks a
 /// cell's text at two kinds of place: literal LF, which "always ends a line", and the UAX #14
 /// opportunities step 2's greedy fill chooses among. The first needs nothing but the string and is
-/// here. The second needs a line-break-opportunity classification, and there is none in
-/// <c>Rendlio.Text</c> — the front's ruling is that Unicode segmentation comes from the FS-06 front
-/// (<see cref="GraphemeSegmenter"/> is the standing precedent for UAX #29) and is never pulled ad
-/// hoc into this assembly, because a wrong break class moves a line count, which moves a row height
-/// (§3.2 step 3), which moves a page count. So step 2 arrives separately, and what a cell
-/// that needed a soft break gets meanwhile is recorded rather than approximated — see
+/// here. The second needs a line-break-opportunity classification, and <b>this type consumes
+/// none</b> — the front's ruling is that Unicode segmentation comes from the FS-06 front
+/// (<see cref="GraphemeSegmenter"/> is the standing precedent for UAX #29) and is never derived ad
+/// hoc in this assembly, because a wrong break class moves a line count, which moves a row height
+/// (§3.2 step 3), which moves a page count. So step 2 arrives separately, and what a cell that
+/// needed a soft break gets meanwhile is recorded rather than approximated — see
 /// <c>CellContentLayout.WrapUnsupportedDetail</c>.
+/// </para>
+/// <para>
+/// The claim above is deliberately about what this pass does and not about what
+/// <c>Rendlio.Text</c> contains: an assembly that describes another assembly's contents goes stale
+/// the moment that one changes, and nothing in the tree checks such a sentence.
 /// </para>
 /// <para>
 /// <b>Hard breaks are unconditional.</b> Every §8 path that lays text out divides on LF: §8.5 states

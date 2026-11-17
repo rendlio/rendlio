@@ -185,7 +185,7 @@ public sealed class WrapShrinkFixtureTests
     public void The_line_no_soft_break_can_divide_is_drawn_whole_clipped_and_reported()
     {
         // §8.5 step 2's absence, made visible and made honest at once. C1 asks to wrap, its one line
-        // is far wider than the column, and this release has no line-break-opportunity
+        // is far wider than the column, and this pass consumes no line-break-opportunity
         // classification to divide it with — so the line is drawn whole, §8.10 clips it, and the
         // compat report says `unsupported` rather than claiming the cell was wrapped.
         LayoutEngineRunResult run = LayoutEngineRun.Layout(WrapShrinkFixtures.WrapHardLf);

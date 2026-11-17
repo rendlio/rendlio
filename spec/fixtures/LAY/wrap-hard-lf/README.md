@@ -2,7 +2,7 @@
 
 **Exercises:** FS-03 §8.5 **step 1** — "literal LF (U+000A) in the string always ends a line" — with
 `wrapText` set and cleared, the block §8.3 builds out of the division, and the `unsupported` entry a
-line that §8.5 **step 2** would have divided earns while step 2 is unimplemented. This is also the
+line that §8.5 **step 2** would have divided earns while step 2's fill is not applied. This is also
 probe fixture for **FS-03 OPEN-7**.
 
 **Registered under:** `F-LAY-wrap` (FS-03 — "wrap text").
@@ -55,12 +55,12 @@ meanwhile so that the rig's finding lands as a diff rather than as a rediscovery
 ## What this fixture does *not* exercise, and why
 
 **§8.5 step 2's soft breaks.** The greedy fill needs UAX #14 line-break opportunities over the
-logical string, and no such classification exists in `Rendlio.Text`. The front's ruling is that
-Unicode segmentation comes from the FS-06 front — `GraphemeSegmenter` is the standing precedent for
-UAX #29 — and is never derived inside `Rendlio.Layout`, because a wrong break class moves a line
-count, which moves a row height (§3.2 step 3), which moves a page count. FS-03's own `wrap-greedy`
-row stays uncommitted until that API lands; this fixture is step 1 and the honest report for step 2's
-absence, not a partial `wrap-greedy`.
+logical string, and `Rendlio.Layout` consumes no line-break-opportunity classification. The front's
+ruling is that Unicode segmentation comes from the FS-06 front — `GraphemeSegmenter` is the standing
+precedent for UAX #29 — and is never derived inside `Rendlio.Layout`, because a wrong break class
+moves a line count, which moves a row height (§3.2 step 3), which moves a page count. FS-03's own
+`wrap-greedy` row stays uncommitted until the fill is written; this fixture is step 1 and the honest
+report for step 2's absence, not a partial `wrap-greedy`.
 
 `C1` is what that absence looks like on a page: a wrapped cell whose one line is far wider than its
 column, drawn whole and clipped, with `F-LAY-wrap` `unsupported` in the compat report so that a
