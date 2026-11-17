@@ -158,12 +158,25 @@ never against each other, for the reason `TXT/subset-determinism`'s README gives
 **This is not an oracle.** Nothing outside this repository knows what SkiaSharp 3.119.0 should
 rasterise this display list to. It is a change detector for the two things FS-07 §8 forbids — bytes
 moving without a commit, and bytes that depend on the platform — and it is the one assertion here
-that covers all six `cap`/`join` values at once, along with the dash phase, the miter limit, the
-nested clip and the alpha composite. Anything that moves a pixel of this page moves it. A SkiaSharp
-bump moves it and is expected to: whoever takes it replaces the constants **and this table**
-together (a test holds the two in step) and re-runs the Linux leg before believing either. A move
-that is red on **one** platform only is not a stale pin — it is the disagreement this directory
-exists to catch, and it is reported with both digests rather than tolerated.
+that covers all six `cap`/`join` values at once, along with the dash phase, the nested clip and the
+alpha composite. Anything that moves a pixel of this page moves it. A SkiaSharp bump moves it and is
+expected to: whoever takes it replaces the constants **and this table** together (a test holds the
+two in step) and re-runs the Linux leg before believing either. A move that is red on **one**
+platform only is not a stale pin — it is the disagreement this directory exists to catch, and it is
+reported with both digests rather than tolerated.
+
+**The miter *limit* is the one shared constant this page cannot show, and the omission above is
+deliberate.** A limit only becomes visible where a join's miter ratio exceeds it, and no join here is
+close: the chevron's sharpest vertex `(48, 20)` has an interior angle of 126.87°, so its ratio is
+`1/sin(63.435°)` = **1.118**, and the `L`→`C` join at `(84, 38)` is flatter still at **1.0006**. So
+every limit from ~1.12 upward — 4, 10, 100 — draws this page identically, and a raster back-end that
+stopped reading `EmitterStrokeState.MiterLimit` and took Skia's own default of 4 would be invisible
+to the digest. That is measured, not reasoned: `StrokeMiter = 4.0f` leaves the raster suite green,
+and only a gross `1.0f` moves a pixel. The gap is filed as **RE-982**. Two things it is *not*: the
+constant's **value** is pinned, by the vector suite's literal `" 10 M"` beside the operand it spells
+from `EmitterStrokeState.MiterLimit`; and the six **`cap`/`join` values** are covered here — at ratio
+1.118 with a 4 pt half-width the miter tip stands 4.472 pt off the vertex against the bevel chord's
+4 pt, a sliver about 3.9 px deep at 600 dpi, which the digest does see.
 
 ## Live and Gated — what this directory asserts today
 
@@ -224,3 +237,10 @@ one place the whole fixture exists to make loud.
 - **The pinned digest moved on one platform only.** Not a stale pin. Report it with both digests.
 - **The pinned digest moved on both.** A deliberate change somewhere, or a SkiaSharp bump; re-bless
   the constants and this table together and re-run the Linux leg.
+
+And one thing a **green** here does not mean, because a reader with a coverage question arrives at
+this section: **the raster side's miter limit is not covered by this page.** No join on it has a
+miter ratio above 1.118, so any limit at or above that is the same picture and a rasteriser that
+stopped reading `EmitterStrokeState.MiterLimit` would pass — measured, and filed as **RE-982**.
+Closing it needs a display list with a much sharper join, which is a different page from this one;
+the pinned table above says the same thing where the claim is made.
