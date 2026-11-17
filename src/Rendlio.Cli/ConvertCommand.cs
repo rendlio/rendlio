@@ -45,10 +45,19 @@ internal sealed record ConvertOutcome(int ExitCode, CompatibilityReport? Report)
 /// it over every project under <c>src/</c>.
 /// </para>
 /// <para>
-/// <b>What it does not do, and why it still refuses.</b> The FS-00 §3 stages after the workbook
-/// model do not exist in this tree: <c>Rendlio.Layout</c> publishes <c>ILayoutEngine</c> with no
-/// implementation, and <c>Rendlio.Render.Pdf</c> publishes FS-07 §1's <c>IPdfEmitter</c> with no
-/// implementation of the seam. So an input this engine accepts still produces no document, and the
+/// <b>What it does not do, and why it still refuses.</b> Both FS-00 §3 stages after the workbook
+/// model now exist — <c>Rendlio.Layout.LayoutEngine</c> implements <c>ILayoutEngine</c> (RE-616)
+/// and <c>Rendlio.Render.Pdf.PdfSharpEmitter</c> implements FS-07 §1's <c>IPdfEmitter</c>
+/// (RE-689) — and they still cannot be composed here, because the carrier between them has no
+/// producer. FS-06 §11.1 subsets "over the union of gids used in the whole document" and
+/// <c>Rendlio.Text.GlyphUsage</c> is the accumulator of that union, fed at shaping time by
+/// <c>Add(ShapedCell)</c> / <c>Add(ShapedLine)</c>. Layout is what shapes — <c>CellContentLayout</c>
+/// through <c>TextShaper.ShapeCell</c>, <c>HeaderFooterComposer</c> through <c>TextShaper.Shape</c>
+/// — and it keeps neither: FS-03 §13's <c>LayoutResult</c> is <c>(DocumentIr, PageMaps)</c> and
+/// carries no usage, so nothing outside <c>Rendlio.Text</c> can reach <c>FontSubsetter</c> and no
+/// <c>PdfFontPayload</c> can be built for a laid-out document. <c>IrPlayback.Play</c> refuses a
+/// document whose declared font has no payload, and every workbook with text declares one. So an
+/// input this engine accepts still produces no document, and the
 /// invocation is refused with FS-10 §2's own wording for a surface a build does not carry — the
 /// <c>--recalculate strict-v1</c> row's "not available in this build", exit 3. <b>No report is emitted on that branch</b>, deliberately: FS-10 §4's
 /// scripting contract is that exit ≤ 2 means the document exists, and a report claiming
@@ -398,8 +407,8 @@ internal static class ConvertCommand
     /// <para>
     /// <b>What the exit code decides, and why it is the right question.</b> FS-10 §4's scripting
     /// contract is that <c>exit &lt;= 2</c> means "the document exists and is complete per the
-    /// report". This build writes no document — its convert path composes no layout stage, and
-    /// <c>Rendlio.Render.Pdf</c> implements no emitter — so a report claiming one of those three
+    /// report". This build writes no document — both stages exist and neither can be composed
+    /// here, for the reason this type's own remarks measure — so a report claiming one of those three
     /// verdicts would be exactly the lie the report exists to prevent, and the run is refused
     /// below with FS-10 §2's "not available in this build" instead. A report whose own
     /// <c>result.exitCode</c> is above 2 claims no document, describes a terminal condition the
