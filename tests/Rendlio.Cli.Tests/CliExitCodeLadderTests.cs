@@ -14,10 +14,14 @@ namespace Rendlio.Cli.Tests;
 /// <para>
 /// The fixture's README carries the whole ladder, one row per code 0–4, and says which rows this
 /// tree can serve. Two can: <b>exit 3</b> (the input is not a workbook) and <b>exit 4</b> (a
-/// resource limit trips). Both end before layout and emit, which is why they are true of an engine
-/// whose <c>convert</c> path composes no layout stage and whose <c>Rendlio.Render.Pdf</c>
-/// implements no emitter. Rows 0, 1 and 2 all end "output written" and arrive with the fronts that
-/// can write one;
+/// resource limit trips). Both end before layout and emit, and that is what makes them independent
+/// of the composition rather than dependent on it. Both stages exist —
+/// <c>Rendlio.Layout.LayoutEngine</c> implements <c>ILayoutEngine</c> (RE-616) and
+/// <c>Rendlio.Render.Pdf.PdfSharpEmitter</c> implements FS-07 §1's <c>IPdfEmitter</c> (RE-689) —
+/// and this build's <c>convert</c> path composes neither; but these two rows would terminate ahead
+/// of both even if it did, the exit-3 row because the input is not a workbook at all and the
+/// exit-4 row at the first governor checkpoint. Rows 0, 1 and 2 all end "output written" and
+/// arrive with the fronts that can write one;
 /// <see cref="The_pending_rows_are_exactly_the_ones_this_build_cannot_write"/> holds the README's
 /// table against the tree so neither can move without the other.
 /// </para>

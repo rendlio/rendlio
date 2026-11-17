@@ -186,11 +186,13 @@ public sealed class HostCancellationTests
         // its shape. Neither of them reads the committed bytes *while* a run over them is stopped,
         // which is the whole of what the fixture is for.
         //
-        // FS-12's Fixtures row says "triggered mid-layout in harness". No layout stage exists yet
-        // (the fixture's README says so, and says the end-to-end half is deliberately absent), so
-        // the run cancelled here is the guarded container walk — the deepest place §9's token
-        // currently reaches. A container that stopped being walkable, or a walk that stopped
-        // observing the host token, fails here rather than passing quietly until FS-10 lands.
+        // FS-12's Fixtures row says "triggered mid-layout in harness". No run in this tree
+        // reaches a layout stage yet — Rendlio.Layout.LayoutEngine exists (RE-616) but nothing
+        // composes it into a cancellable convert path, which is what the fixture's README means
+        // by the layout stage being the half it "cannot yet reach". So the run cancelled here is
+        // the guarded container walk — the deepest place §9's token currently reaches. A
+        // container that stopped being walkable, or a walk that stopped observing the host
+        // token, fails here rather than passing quietly until FS-10 lands.
         // A literal rather than HostileFileFactory.Cancel: that generator is internal to
         // Rendlio.Harness and this project compiles in only FakeTimeProvider.cs from it, so
         // naming the constant would mean dragging the ZIP writer across a project boundary for
