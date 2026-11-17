@@ -451,6 +451,18 @@ public sealed class PdfRasterAgreementFixtureTests
             Unwrapped(readme),
             StringComparison.Ordinal);
 
+        // The SECOND place the gap is admitted — "What a red here means", which is where a reader
+        // holding a coverage question actually arrives, and so the mention least able to afford
+        // going missing. It needs a needle of its own: `"1.118"` and `"RE-982"` above each occur in
+        // BOTH admissions, so either passage satisfies both tokens by itself and this entire one
+        // could be deleted with the vector suite at 34/34 and the raster at 15/15 — measured, by
+        // deleting it. The clause below occurs only here, and it is the claim rather than a token
+        // sitting near the claim.
+        Assert.Contains(
+            "the raster side's miter limit is not covered by this page",
+            Unwrapped(readme),
+            StringComparison.Ordinal);
+
         // And it still records what the numbers above rest on: the run, the face, and the two
         // shared definitions the whole fixture is about.
         Assert.Contains("GlyphPlacement.Resolve", readme, StringComparison.Ordinal);
