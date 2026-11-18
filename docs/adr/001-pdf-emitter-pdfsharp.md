@@ -275,6 +275,8 @@ workaround has a name and a shape:
 > repeats or omits an anchor for any other reason); `PdfBytesTests` reds it over synthetic packets and
 > `Fs07DeterminismTests` now pins its *absence* for that title, re-measured rather than assumed. The
 > count is still two by construction and `PdfSharpEmitter.UuidsReplaced` is still the hook.
+> *(RE-690: that hook is now `UuidsVerified` — same count, same two values, read rather than
+> written. Instruction 5's second amendment below carries why.)*
 >
 > **Measured after both: the fixup's reader closed the object's span by a keyword search, and the
 > title reached that too (RE-689, 2026-11-12).** The reader closed the metadata object at the first
@@ -349,7 +351,8 @@ FS-07 §7 row 1's `pdfaid`, §9's three never-emitted fields (an empty `dc:creat
 §9's `/Producer` inside the packet, and §8's "bytes a function of `PdfDocMeta`". The escaping half is
 then a property of the writer rather than a correction applied after PdfSharp: `XmpPacket` is
 retired with the raw echoes it existed to repair, and the two refusals it carried live on
-`PdfXmp.RefuseATitleXmlCannotHold`. The `/Producer` half is taken back by
+`PdfXmp.RefuseAStringXmlCannotHold` — over every value the packet escapes rather than over the title
+alone, which is RE-690's own review finding against the first version of this writer. The `/Producer` half is taken back by
 `PdfBytes.ReplaceRange`, the one-region form of the same arithmetic — which is what this section
 meant by assigning the two together.
 
@@ -380,13 +383,26 @@ Written as instructions, because they are.
    count is the one that keeps the sweep off a caller-controlled `/Title`.
 
    *Standing changed, not withdrawn (RE-690): the packet the fixup runs over is now this front's
-   own (`PdfXmp`), written from `PdfDocMeta` with the ids already correct, so the rewrite replaces
-   each UUID with itself and the instruction has become a **post-condition** — the file carries each
-   id element exactly once and each holds §8.2's value. It is kept for that: it is the only check
-   that reads the ids out of the finished bytes rather than out of the writer that produced them,
-   which is instruction 8's rule applied to this front's own output. The title hazard the count
-   guarded is gone by construction, because the packet is escaped — a title spelling an anchor
-   reaches `dc:title` as `&lt;xmpMM:DocumentID&gt;` and is not one.*
+   own (`PdfXmp`), written from `PdfDocMeta` with the ids already correct — so the instruction has
+   become a **post-condition**: the file carries each id element exactly once and each holds §8.2's
+   value. It is kept for that. It is the only check that reads the ids out of the finished bytes
+   rather than out of the writer that produced them, which is instruction 8's rule applied to this
+   front's own output. The title hazard the count guarded is gone by construction, because the packet
+   is escaped — a title spelling an anchor reaches `dc:title` as `&lt;xmpMM:DocumentID&gt;` and is not
+   one.*
+
+   *And a post-condition has to **read**, which took a second correction inside RE-690 itself.
+   The first version kept the fixup as a replacement over the now-correct packet, which wrote each
+   value over itself — and **an overwrite cannot fail on a wrong id, it repairs one**. That left
+   `PdfXmp`'s own id emission asserted by nothing: deriving the uuid from anything else produced a
+   byte-identical file with every determinism, invariance and non-deterministic-mode assertion still
+   green, because all of them read the ids back after the repair. Measured, not argued — putting that
+   mutation in now reds 38 tests across the three classes, where before it reddened none.
+   `PdfSharpEmitter.VerifyXmpIds` therefore calls `PdfBytes.VerifyXmpIdLiterals`, which locates both
+   literals exactly as the replacement did and compares instead of copying;
+   `PdfBytes.ReplaceXmpIdLiterals` is kept beside it because the repair is still the right operation
+   over a packet this front did not write, and `PdfBytesTests` exercises it over exactly those. The
+   emitter's hook is `UuidsVerified`, renamed from `UuidsReplaced` for the same reason.*
 
    *Measured otherwise since (RE-689, 2026-11-08): the title is also inside the packet, as
    `dc:title`, so the span did not keep a sweep off it and the count only reported the damage.

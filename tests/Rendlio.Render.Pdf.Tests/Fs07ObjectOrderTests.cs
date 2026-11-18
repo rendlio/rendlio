@@ -187,7 +187,7 @@ public class Fs07ObjectOrderTests
         // in which no object number has two digits. Twelve pages number the objects to 28, which is
         // the width at which a prefix match ("1 0 obj" found inside "12 0 obj"), a mis-read
         // subsection count or a single-digit assumption in the walk to the metadata object would
-        // first show. UuidsReplaced is asserted for that last one: PdfBytes resolves /Root and
+        // first show. UuidsVerified is asserted for that last one: PdfBytes resolves /Root and
         // /Metadata by number, and here the packet it has to reach is object 28.
         DocumentIr document = ManyPages(12);
 
@@ -198,7 +198,7 @@ public class Fs07ObjectOrderTests
             deterministic: true,
             emitter);
 
-        Assert.Equal(2, emitter.UuidsReplaced);
+        Assert.Equal(2, emitter.UuidsVerified);
 
         var file = new PdfFile(pdf);
         IReadOnlyList<PdfObject> pages = Kind(file, "Page");

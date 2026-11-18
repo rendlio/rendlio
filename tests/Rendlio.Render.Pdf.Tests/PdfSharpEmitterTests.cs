@@ -415,10 +415,11 @@ public class PdfSharpEmitterTests
     public void The_id_rewrite_guard_refuses_an_object_that_moved()
     {
         // ADR-001 Addendum A §A.4's second assertion, and the row that says it can fail. The
-        // assertion this replaced compared pdf.Length before and after the rewrite, which is a
-        // length the CLR fixes for the lifetime of the call: no edit to ReplaceXmpIdLiterals could
-        // ever have reddened it. What a byte-moving rewrite moves is the metadata OBJECT, and this
-        // is that comparison with a span the object does not occupy.
+        // assertion this replaced compared pdf.Length before and after the id pass, which is a
+        // length the CLR fixes for the lifetime of the call: no edit to that pass could ever have
+        // reddened it — and less than ever now that it only reads. What a byte-moving rewrite moves
+        // is the metadata OBJECT, and this is that comparison with a span the object does not
+        // occupy. The rewrite that can move it is ReplaceMetadataPacket, which runs before this.
         byte[] pdf = PdfEmission.Emit(Fixture);
         Range located = PdfBytes.MetadataObject(pdf) ?? throw new InvalidOperationException(
             "the emission carries no /Metadata object, so this row has nothing to move");

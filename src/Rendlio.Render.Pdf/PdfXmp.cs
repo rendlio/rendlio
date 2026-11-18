@@ -93,11 +93,20 @@ internal static class PdfXmp
 
     /// <summary>
     /// <c>#xD</c>, the one character XML 1.0 admits that this writer still declines — see
-    /// <see cref="RefuseATitleXmlCannotHold"/> for why that is a choice rather than an
+    /// <see cref="RefuseAStringXmlCannotHold"/> for why that is a choice rather than an
     /// impossibility. A code point rather than an escape, so a reader sees the value the clause
     /// names and no editor or format gate can mangle a bare control byte in this source.
     /// </summary>
     private const char CarriageReturn = (char)0x000D;
+
+    /// <summary>FS-07 §9's Title row, as the name its refusal message uses.</summary>
+    internal const string TitleMember = "Title";
+
+    /// <summary>FS-07 §9's Producer row, as the name its refusal message uses.</summary>
+    internal const string ProducerMember = "Producer";
+
+    /// <summary>FS-07 §9's Creator row, as the name its refusal message uses.</summary>
+    internal const string CreatorMember = "Creator";
 
     /// <summary>
     /// The XMP date spelling, ISO 8601 in UTC with a literal <c>Z</c>.
@@ -125,8 +134,10 @@ internal static class PdfXmp
     /// <exception cref="ArgumentNullException"><paramref name="meta"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="profile"/> is not a declared <see cref="PdfProfile"/>.</exception>
     /// <exception cref="InvalidOperationException">
-    /// <see cref="PdfDocMeta.Title"/> carries a character XML 1.0 text content cannot hold — see
-    /// <see cref="RefuseATitleXmlCannotHold"/>.
+    /// <see cref="PdfDocMeta.Title"/>, <see cref="PdfDocMeta.Producer"/> or
+    /// <see cref="PdfDocMeta.Creator"/> carries a character XML 1.0 text content cannot hold. Each
+    /// is refused where it is written, by <see cref="AppendEscaped"/> — see
+    /// <see cref="RefuseAStringXmlCannotHold"/>.
     /// </exception>
     internal static byte[] Packet(PdfDocMeta meta, PdfProfile profile)
     {
@@ -144,8 +155,12 @@ internal static class PdfXmp
                     + "reading of that row rather than inheriting one of these two."),
         };
 
-        RefuseATitleXmlCannotHold(meta.Title);
-
+        // No refusal here: every value that reaches the text goes through AppendEscaped, which
+        // refuses what XML cannot hold at the point it would be written. Repeating the check up
+        // front would be a second list of the values this method writes, and the day the two lists
+        // parted is the day one of them stopped being checked — which is the defect this
+        // arrangement replaces. PdfSharpEmitter.BeginDoc runs the same guard over the whole record
+        // ahead of any object, for the fail-early half.
         string uuid = "uuid:" + PdfDocumentId.Uuid(meta.DocumentId);
         var text = new StringBuilder();
 
@@ -159,7 +174,7 @@ internal static class PdfXmp
         // specification's examples use and the shape PdfSharp's own packet had.
         text.Append("    <rdf:Description rdf:about=\"\" xmlns:pdf=\"http://ns.adobe.com/pdf/1.3/\">\n");
         text.Append("      <pdf:Producer>");
-        AppendEscaped(text, meta.Producer);
+        AppendEscaped(text, meta.Producer, ProducerMember);
         text.Append("</pdf:Producer>\n");
         text.Append("    </rdf:Description>\n");
 
@@ -170,14 +185,14 @@ internal static class PdfXmp
         {
             text.Append("    <rdf:Description rdf:about=\"\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\">\n");
             text.Append("      <dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">");
-            AppendEscaped(text, meta.Title);
+            AppendEscaped(text, meta.Title, TitleMember);
             text.Append("</rdf:li></rdf:Alt></dc:title>\n");
             text.Append("    </rdf:Description>\n");
         }
 
         text.Append("    <rdf:Description rdf:about=\"\" xmlns:xmp=\"http://ns.adobe.com/xap/1.0/\">\n");
         text.Append("      <xmp:CreatorTool>");
-        AppendEscaped(text, meta.Creator);
+        AppendEscaped(text, meta.Creator, CreatorMember);
         text.Append("</xmp:CreatorTool>\n");
         text.Append("      <xmp:CreateDate>").Append(Instant(meta.CreationDate)).Append("</xmp:CreateDate>\n");
         text.Append("      <xmp:ModifyDate>").Append(Instant(meta.ModDate)).Append("</xmp:ModifyDate>\n");
@@ -225,22 +240,58 @@ internal static class PdfXmp
         instant.ToUniversalTime().ToString(DateFormat, CultureInfo.InvariantCulture) + "Z";
 
     /// <summary>
-    /// Refuses a title that XML 1.0 text content cannot hold, before any object exists.
+    /// Refuses every string the packet carries that XML 1.0 text content cannot hold, before any
+    /// object exists.
     /// </summary>
-    /// <param name="title">The title, or <see langword="null"/>.</param>
+    /// <param name="meta">The document's metadata.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="meta"/> is <see langword="null"/>.</exception>
     /// <exception cref="InvalidOperationException">
-    /// The title carries a character outside XML 1.0's <c>Char</c> production.
+    /// One of the three values carries a character outside XML 1.0's <c>Char</c> production, or a
+    /// carriage return — see <see cref="RefuseAStringXmlCannotHold"/>.
+    /// </exception>
+    /// <remarks>
+    /// <b>The whole record, and not the title alone.</b> FS-07 §7 row 2 names <em>Title, Producer,
+    /// Creator</em> and the dates together, and <see cref="Packet"/> writes the first three through
+    /// <see cref="AppendEscaped"/> — which answers <c>&amp;</c>, <c>&lt;</c> and <c>&gt;</c> and
+    /// cannot answer a character XML has no spelling for. The dates need nothing: they are
+    /// <see cref="Instant"/>'s output over a <see cref="DateTimeOffset"/>, digits and four
+    /// punctuation marks, and the two <c>xmpMM</c> ids are hex and hyphens by construction.
+    /// <see cref="PdfSharpEmitter.BeginDoc"/> calls this so a refused document leaves nothing
+    /// half-built; the guard that makes the refusal <em>structural</em> is the one inside
+    /// <see cref="AppendEscaped"/>, which no fourth value could be added without.
+    /// </remarks>
+    internal static void RefuseMetadataXmlCannotHold(PdfDocMeta meta)
+    {
+        ArgumentNullException.ThrowIfNull(meta);
+
+        RefuseAStringXmlCannotHold(meta.Title, TitleMember);
+        RefuseAStringXmlCannotHold(meta.Producer, ProducerMember);
+        RefuseAStringXmlCannotHold(meta.Creator, CreatorMember);
+    }
+
+    /// <summary>
+    /// Refuses one metadata string that XML 1.0 text content cannot hold.
+    /// </summary>
+    /// <param name="value">The value, or <see langword="null"/>.</param>
+    /// <param name="member">
+    /// Which FS-07 §9 row it is — <see cref="TitleMember"/>, <see cref="ProducerMember"/> or
+    /// <see cref="CreatorMember"/>. Named in the message, which is what FS-07 OPEN-17's
+    /// documented-fallback column already promises a reader ("naming the member, the index and the
+    /// code point").
+    /// </param>
+    /// <exception cref="InvalidOperationException">
+    /// The value carries a character outside XML 1.0's <c>Char</c> production, or a carriage return.
     /// </exception>
     /// <remarks>
     /// <para>
     /// <b>What is and is not refused.</b> <c>&amp;</c>, <c>&lt;</c> and <c>&gt;</c> are ordinary
-    /// title characters and are <em>escaped</em>, not refused — that is the whole of RE-943's
-    /// finding against PdfSharp's packet, which wrote them raw and left the packet not well-formed
-    /// XML. What no escape can carry is XML 1.0's own character repertoire: the C0 controls other
-    /// than tab, line feed and carriage return, an unpaired surrogate, and the two non-characters
-    /// at the top of the BMP. A numeric character reference does not help — XML 1.0 §4.1 forbids
-    /// one that resolves to a character outside <c>Char</c> — so there is no spelling of such a
-    /// title inside a conforming packet.
+    /// text and are <em>escaped</em>, not refused — that is the whole of RE-943's finding against
+    /// PdfSharp's packet, which wrote them raw and left the packet not well-formed XML. What no
+    /// escape can carry is XML 1.0's own character repertoire: the C0 controls other than tab, line
+    /// feed and carriage return, an unpaired surrogate, and the two non-characters at the top of the
+    /// BMP. A numeric character reference does not help — XML 1.0 §4.1 forbids one that resolves to
+    /// a character outside <c>Char</c> — so there is no spelling of such a value inside a conforming
+    /// packet.
     /// </para>
     /// <para>
     /// <b>The two halves of the refused set are not one case.</b> Everything above is an
@@ -248,57 +299,69 @@ internal static class PdfXmp
     /// carriage return is refused by <em>choice</em>, and FS-07 §7, §9 and OPEN-17 all turn on the
     /// difference. XML 1.0 §2.2 admits <c>#xD</c>, and §2.11 normalises only a <em>literal</em> one
     /// away "on input, before parsing" — a numeric character reference is expanded after that, so
-    /// <c>&amp;#xD;</c> decodes back to <c>#xD</c> and a well-formed packet whose <c>dc:title</c>
-    /// equals a <c>/Title</c> carrying one does exist. <see cref="AppendEscaped"/> emits the three
-    /// predefined entities and no numeric character reference, so this declines that title too.
-    /// What is missing is the measurement, not the spelling — whether an XMP consumer and veraPDF
-    /// accept a character reference inside <c>dc:title</c>. FS-07 OPEN-17 carries it as the third
-    /// candidate; do not read the paragraph above as covering this case.
+    /// <c>&amp;#xD;</c> decodes back to <c>#xD</c> and a well-formed packet whose element equals the
+    /// DocInfo entry beside it does exist. <see cref="AppendEscaped"/> emits the three predefined
+    /// entities and no numeric character reference, so this declines that value too.
+    /// </para>
+    /// <para>
+    /// <b>Why the carriage-return half applies to all three and not only to the title.</b> FS-07 §7
+    /// row 2's requirement is "DocInfo ↔ XMP consistency (Title, Producer, Creator, dates)". Its
+    /// implementation column spells the mechanism on <c>dc:title</c> ↔ <c>/Title</c> because that is
+    /// the caller-controlled one RE-943 filed against, but the mechanism is a property of XML rather
+    /// than of which element it sits in: a literal <c>#xD</c> inside <c>xmp:CreatorTool</c> decodes
+    /// to <c>#xA</c> while DocInfo's <c>/Creator</c> still holds <c>#xD</c>, and the two halves of
+    /// the file then disagree about a field row 2 names. Refusing is the same answer §7 gives for
+    /// the title; emitting the disagreement silently is what FS-00 §10 forbids.
+    /// <see cref="PdfDocInfo.ProducerLiteral"/> independently refuses a Producer outside printable
+    /// ASCII, but only on the branch where DocInfo carries a <c>/Producer</c> to rewrite
+    /// (<c>PdfSharpEmitter.RewriteProducer</c> returns early when it finds none), so it is not this
+    /// guard's substitute.
     /// </para>
     /// <para>
     /// <b>Refused rather than sanitised, and refused here rather than deeper.</b> FS-00 §10 makes a
-    /// silent approximation a defect: a title with the control byte dropped is a document whose
+    /// silent approximation a defect: a value with the control byte dropped is a document whose
     /// metadata is not what the caller asked for and which says nothing about the difference. The
     /// emitter reaches no <c>ReportBuilder</c> (FS-08 §2 rule 1, the same gap FS-07 OPEN-7
     /// records), so a refusal is the only diagnosable answer available at this seam.
-    /// <see cref="PdfSharpEmitter.BeginDoc"/> calls it before any object is created, so a refused
-    /// document leaves nothing half-built.
     /// </para>
     /// </remarks>
-    internal static void RefuseATitleXmlCannotHold(string? title)
+    internal static void RefuseAStringXmlCannotHold(string? value, string member)
     {
-        if (title is null)
+        if (value is null)
         {
             return;
         }
 
-        for (int index = 0; index < title.Length; index++)
+        for (int index = 0; index < value.Length; index++)
         {
-            char character = title[index];
+            char character = value[index];
 
             // #xD is refused by CHOICE, and it is the half of the set that is not an impossibility.
             // §2.2 admits a carriage return and §2.11 normalises only a *literal* one, so `&#xD;` —
             // expanded after that normalisation — decodes back to #xD: a well-formed packet whose
-            // dc:title equals a /Title carrying one does exist. AppendEscaped emits the three
-            // predefined entities and no numeric character reference, so a title carrying one would
-            // otherwise reach the packet unspelt and decode to something DocInfo's /Title does not
-            // equal — which is the one field FS-07 §7 row 2 names first. Emitting `&#xD;` instead is
-            // FS-07 OPEN-17's third candidate and needs the measurement that row asks for; until
-            // then this declines the title rather than writing a packet row 2 fails.
+            // element equals the DocInfo entry beside it does exist. AppendEscaped emits the three
+            // predefined entities and no numeric character reference, so such a value would
+            // otherwise reach the packet unspelt and decode to something DocInfo does not hold —
+            // which is the consistency FS-07 §7 row 2 requires of Title, Producer and Creator
+            // alike. Emitting `&#xD;` instead is FS-07 OPEN-17's third candidate and needs the
+            // measurement that row asks for; until then this declines the document rather than
+            // writing a packet row 2 fails.
             if (character == CarriageReturn)
             {
                 throw new InvalidOperationException(
-                    "The document title carries a carriage return at index "
+                    "The document's " + member + " carries a carriage return at index "
                     + index.ToString(CultureInfo.InvariantCulture)
-                    + ". XML 1.0 §2.11 normalises a literal one away on the read, and the packet this "
-                    + "front writes emits no &#xD; to write instead — so the packet's dc:title would "
-                    + "not decode to DocInfo's /Title, which FS-07 §7 row 2 requires. FS-07 §9 makes "
-                    + "the title IrMeta.Title verbatim or the input filename stem, so the value is "
-                    + "the caller's to correct; this emitter refuses the document rather than "
-                    + "changing it silently (FS-00 §10). FS-07 OPEN-17 carries the alternative.");
+                    + ". XML 1.0 §2.11 normalises a literal one away on the read, and the packet "
+                    + "this front writes emits no &#xD; to write instead — so the packet's value "
+                    + "would not decode to the DocInfo entry beside it, which FS-07 §7 row 2 "
+                    + "requires of Title, Producer and Creator alike. FS-07 §9's " + member
+                    + " row is where the value comes from, so it is the caller's to correct; this "
+                    + "emitter refuses the document rather than changing it silently (FS-00 §10). "
+                    + "FS-07 OPEN-17's third candidate — emitting the one numeric character "
+                    + "reference — is what would remove this refusal, and it is unmeasured.");
             }
 
-            if (IsXmlCharacter(title, index))
+            if (IsXmlCharacter(value, index))
             {
                 // A well-formed pair is two chars; stepping the extra one keeps its low half from
                 // being read as a lone surrogate on the next iteration.
@@ -311,17 +374,16 @@ internal static class PdfXmp
             }
 
             throw new InvalidOperationException(
-                "The document title carries U+"
+                "The document's " + member + " carries U+"
                 + ((int)character).ToString("X4", CultureInfo.InvariantCulture)
                 + " at index "
                 + index.ToString(CultureInfo.InvariantCulture)
                 + ", which XML 1.0's Char production does not admit — not as a literal and not as a "
-                + "numeric character reference (XML 1.0 §4.1). FS-07 §7 rows 1 and 2 put the title "
-                + "in the XMP packet as well as in DocInfo, so there is no spelling of this title "
-                + "that leaves the packet well-formed. FS-07 §9 makes the title IrMeta.Title "
-                + "verbatim or the input filename stem, so the value is the caller's to correct; "
-                + "this emitter refuses the document rather than dropping the character silently "
-                + "(FS-00 §10).");
+                + "numeric character reference (XML 1.0 §4.1). FS-07 §7 rows 1 and 2 put this value "
+                + "in the XMP packet as well as in DocInfo, so there is no spelling of it that "
+                + "leaves the packet well-formed. FS-07 §9's " + member + " row is where the value "
+                + "comes from, so it is the caller's to correct; this emitter refuses the document "
+                + "rather than dropping the character silently (FS-00 §10).");
         }
     }
 
@@ -362,15 +424,34 @@ internal static class PdfXmp
     /// </summary>
     /// <param name="text">The packet under construction.</param>
     /// <param name="value">The value to write.</param>
+    /// <param name="member">Which FS-07 §9 row the value is, for the refusal message.</param>
+    /// <exception cref="InvalidOperationException">
+    /// <paramref name="value"/> carries a character XML 1.0 text content cannot hold
+    /// (<see cref="RefuseAStringXmlCannotHold"/>).
+    /// </exception>
     /// <remarks>
+    /// <para>
     /// <c>&gt;</c> is escaped although XML 1.0 §2.4 requires it only in the <c>]]&gt;</c> sequence:
     /// escaping it unconditionally makes the rule "these three, always" rather than "these two, and
     /// the third when the two before it are right brackets", and the second rule is the one an edit
     /// gets wrong. The quotation marks need nothing — every value written through here is element
     /// content, never an attribute value.
+    /// </para>
+    /// <para>
+    /// <b>The refusal is here rather than beside the call sites, and that placement is the
+    /// correction.</b> Escaping and refusing are the two halves of one obligation — what an escape
+    /// can carry, and what it cannot — and holding them apart is what let this method be called on
+    /// <see cref="PdfDocMeta.Producer"/> and <see cref="PdfDocMeta.Creator"/> with the check run
+    /// only on <see cref="PdfDocMeta.Title"/>, so a Creator carrying a C0 control reached
+    /// <c>xmp:CreatorTool</c> raw and the packet stopped being the well-formed XML FS-07 §7 row 1
+    /// requires — silently, which FS-00 §10 forbids. With the guard on this path a fourth value
+    /// cannot be added to <see cref="Packet"/> without it.
+    /// </para>
     /// </remarks>
-    private static void AppendEscaped(StringBuilder text, string value)
+    private static void AppendEscaped(StringBuilder text, string value, string member)
     {
+        RefuseAStringXmlCannotHold(value, member);
+
         foreach (char character in value)
         {
             switch (character)

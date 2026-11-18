@@ -235,34 +235,46 @@ public sealed class PdfSharpEmitter : IPdfEmitter
     }
 
     /// <summary>
-    /// How many XMP <c>uuid:</c> literals ADR-001 Addendum A §A.4's fixup replaced in the last
-    /// <see cref="EndDoc"/>, or <see langword="null"/> when it has not run.
+    /// How many XMP <c>uuid:</c> literals ADR-001 Addendum A §A.4's instruction 5 <em>verified</em>
+    /// in the last <see cref="EndDoc"/>, or <see langword="null"/> when it has not run.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// §A.4 requires <b>both</b> of its assertions and says neither substitutes for the other: the
-    /// count bounds the rewrite, the unchanged length catches a replacement of the wrong size. The
-    /// length half is checked inside <see cref="EndDoc"/>, over the metadata object's own span
+    /// count bounds the walk, the unchanged span catches a metadata object that moved. The span half
+    /// is checked inside <see cref="EndDoc"/>, over the metadata object's own offset and length
     /// rather than over the array's length — <see cref="RefuseAMovedMetadataObject"/> is why that is
-    /// the comparison that can fail. The count half is two by construction: the rewrite anchors each
-    /// replacement on the element text PdfSharp writes ahead of the id and throws, out of
-    /// <see cref="EndDoc"/>, on a packet in which either anchor is missing or repeated — so the only
-    /// values this can hold are two and zero, and zero means the catalog carried no <c>/Metadata</c>
-    /// at all. It is exposed so a test can tell those two apart, and so a title that carries its own
-    /// <c>uuid:</c> literal can be shown to have left it at two: PdfSharp echoes the title into the
-    /// packet's <c>dc:title</c>, that copy is not an id, and
+    /// the comparison that can fail. The count half is two by construction: the walk anchors each
+    /// read on the element text ahead of the id and throws, out of <see cref="EndDoc"/>, on a packet
+    /// in which either anchor is missing or repeated — so the only values this can hold are two and
+    /// zero, and zero means the catalog carried no <c>/Metadata</c> at all. It is exposed so a test
+    /// can tell those two apart, and so a title that carries its own <c>uuid:</c> literal can be
+    /// shown to have left it at two: the title reaches the packet as <c>dc:title</c>, that copy is
+    /// not an id, and
     /// <c>Fs07DeterminismTests.A_title_carrying_a_uuid_literal_keeps_it_in_DocInfo_and_in_the_packets_dc_title</c>
     /// reads both copies back to prove neither was touched. A sweep of the span, which is what this
     /// type did before that test existed, rewrote the packet copy and reported three.
+    /// </para>
+    /// <para>
+    /// <b>"Verified" and not "replaced", and the rename is the correction.</b> Until RE-690 the
+    /// packet was PdfSharp's and its ids were random, so §A.4's fixup wrote §8.2's value over them.
+    /// The packet is now <see cref="PdfXmp"/>'s and carries those ids already — so the write became
+    /// a copy of each value onto itself, which is a repair that cannot fail and therefore not a
+    /// check at all. <see cref="VerifyXmpIds"/> reads and compares instead; a name that says
+    /// "replaced" over a method that verifies is how the next reader inherits the wrong idea of what
+    /// this number is worth.
+    /// </para>
     /// </remarks>
-    internal int? UuidsReplaced { get; private set; }
+    internal int? UuidsVerified { get; private set; }
 
     /// <inheritdoc/>
     /// <exception cref="ArgumentNullException"><paramref name="meta"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="profile"/> is not a declared <see cref="PdfProfile"/>.</exception>
     /// <exception cref="InvalidOperationException">
     /// The document is already open, this emitter has already finished one, or
-    /// <see cref="PdfDocMeta.Title"/> carries a character XML 1.0 text content cannot hold
-    /// (<see cref="PdfXmp.RefuseATitleXmlCannotHold"/>).
+    /// <see cref="PdfDocMeta.Title"/>, <see cref="PdfDocMeta.Producer"/> or
+    /// <see cref="PdfDocMeta.Creator"/> carries a character XML 1.0 text content cannot hold
+    /// (<see cref="PdfXmp.RefuseMetadataXmlCannotHold"/>).
     /// </exception>
     /// <exception cref="ObjectDisposedException">The emitter is disposed.</exception>
     public void BeginDoc(PdfDocMeta meta, PdfProfile profile, bool deterministic)
@@ -293,11 +305,13 @@ public sealed class PdfSharpEmitter : IPdfEmitter
                 + "onto the two declared values.");
         }
 
-        // FS-07 §7 rows 1 and 2 put the title into the XMP packet as well as into DocInfo, and XML
-        // 1.0 cannot hold every string a title can be. Refused here, ahead of the document, for the
-        // same reason the profile is: PdfXmp.Packet runs in EndDoc, and a refusal there would come
-        // after every object had been built.
-        PdfXmp.RefuseATitleXmlCannotHold(meta.Title);
+        // FS-07 §7 rows 1 and 2 put the title, the Producer and the Creator into the XMP packet as
+        // well as into DocInfo, and XML 1.0 cannot hold every string any of the three can be.
+        // Refused here, ahead of the document, for the same reason the profile is: PdfXmp.Packet
+        // runs in EndDoc, and a refusal there would come after every object had been built. The
+        // packet's own writer guards each value again where it writes it, so this call is the
+        // fail-early half rather than the only check.
+        PdfXmp.RefuseMetadataXmlCannotHold(meta);
 
         // Fs07ObjectSlot.Catalog is driven here, by one read, and that read IS the ordering.
         // PdfSharp's constructor creates the DocInfo dictionary — object 1, a kind §8.3 does not
@@ -765,7 +779,7 @@ public sealed class PdfSharpEmitter : IPdfEmitter
         pdf = RewriteProducer(pdf, Meta);
         pdf = RewriteXmpPacket(pdf, Meta, Profile);
 
-        UuidsReplaced = RewriteXmpIds(pdf, Meta);
+        UuidsVerified = VerifyXmpIds(pdf, Meta);
 
         _finished = pdf;
         return pdf;
@@ -882,33 +896,46 @@ public sealed class PdfSharpEmitter : IPdfEmitter
     }
 
     /// <summary>
-    /// ADR-001 Addendum A §A.4's fixup: replace the two random <c>uuid:</c> literals PdfSharp wrote
-    /// under <c>xmpMM:DocumentID</c> and <c>xmpMM:InstanceID</c> in the packet the catalog points at
-    /// with FS-07 §8.2's UUID, in place, each located by its own element text.
+    /// ADR-001 Addendum A §A.4's instruction 5, as the post-condition it became: read the two
+    /// <c>uuid:</c> literals under <c>xmpMM:DocumentID</c> and <c>xmpMM:InstanceID</c> out of the
+    /// packet the catalog points at, and refuse a file whose ids are not FS-07 §8.2's UUID.
     /// </summary>
-    /// <param name="pdf">The saved bytes. Mutated.</param>
+    /// <param name="pdf">The saved bytes. Never mutated.</param>
     /// <param name="meta">The metadata the UUID is derived from.</param>
-    /// <returns>How many literals were replaced: two, or zero when the catalog carries no <c>/Metadata</c>.</returns>
+    /// <returns>How many literals were verified: two, or zero when the catalog carries no <c>/Metadata</c>.</returns>
     /// <exception cref="InvalidOperationException">
-    /// The packet lacks either id element, repeats one, or holds a value of another shape after one
-    /// (<see cref="PdfBytes.ReplaceXmpIdLiterals"/>); or the rewrite moved the metadata object or left
-    /// the file unable to describe where it is (<see cref="RefuseAMovedMetadataObject"/>).
+    /// The packet lacks either id element, repeats one, holds a value of another shape after one, or
+    /// holds an id that is not §8.2's (<see cref="PdfBytes.VerifyXmpIdLiterals"/>); or the metadata
+    /// object no longer occupies the span it was located at, or the file cannot be walked to reach
+    /// it (<see cref="RefuseAMovedMetadataObject"/>).
     /// </exception>
-    private static int RewriteXmpIds(byte[] pdf, PdfDocMeta meta)
+    /// <remarks>
+    /// <b>It reads where it used to write, and the difference is the whole of its standing.</b> The
+    /// fixup was a repair when the packet was PdfSharp's and its two ids were random. RE-690 made
+    /// the packet <see cref="PdfXmp"/>'s, written from the same <see cref="PdfDocMeta"/> this method
+    /// reads — so a replacement wrote each id over itself, and an overwrite cannot fail on a wrong
+    /// id, it repairs one. That left <see cref="PdfXmp"/>'s own id emission asserted by nothing:
+    /// deriving the uuid from something else produced a byte-identical file with every determinism,
+    /// invariance and non-deterministic-mode assertion still green, because all of them read the ids
+    /// back <em>after</em> the repair. Comparing makes those same assertions mean what ADR-001
+    /// §A.6 instruction 8 wants — the finished bytes read by something other than the writer that
+    /// produced them.
+    /// </remarks>
+    private static int VerifyXmpIds(byte[] pdf, PdfDocMeta meta)
     {
         Range? metadata = PdfBytes.MetadataObject(pdf);
         if (metadata is null)
         {
-            // No /Metadata on the catalog: nothing generated a packet, so there is nothing to
-            // correct and nothing to report. Not an error — a PdfSharp that stopped writing one
-            // would leave FS-07 §7 row 1 to the XMP child and take this fixup out of the way.
+            // No /Metadata on the catalog: nothing generated a packet, so there is nothing to check
+            // and nothing to report. Not an error — a PdfSharp that stopped writing one would leave
+            // FS-07 §7 row 1 to the XMP child and take this walk out of the way.
             return 0;
         }
 
-        int replaced = PdfBytes.ReplaceXmpIdLiterals(pdf, metadata.Value, PdfDocumentId.Uuid(meta.DocumentId));
+        int verified = PdfBytes.VerifyXmpIdLiterals(pdf, metadata.Value, PdfDocumentId.Uuid(meta.DocumentId));
 
         RefuseAMovedMetadataObject(pdf, metadata.Value);
-        return replaced;
+        return verified;
     }
 
     /// <summary>
@@ -922,11 +949,12 @@ public sealed class PdfSharpEmitter : IPdfEmitter
     /// <para>
     /// <b>Not <c>pdf.Length</c>, and that is the correction rather than a preference.</b>
     /// <paramref name="pdf"/> is a <see cref="byte"/> array the CLR fixes the length of for the
-    /// lifetime of the call, and <c>PdfBytes.ReplaceXmpIdLiterals</c> only ever copies into it — so a
-    /// comparison of the array's length before and after could not fail whatever that method did,
-    /// and an assertion no edit can red is not an assertion. The wrong-length <em>replacement</em> is
-    /// refused where it can be, at the source: <c>PdfBytes.ReplaceXmpIdLiterals</c> throws on a UUID
-    /// that is not <see cref="PdfDocumentId.UuidLength"/> characters, before it writes a byte.
+    /// lifetime of the call, and <c>PdfBytes.VerifyXmpIdLiterals</c> writes nothing into it at all —
+    /// so a comparison of the array's length before and after could not fail whatever that method
+    /// did, and an assertion no edit can red is not an assertion. What this one still holds is the
+    /// span: the metadata object is located again, off the file's own xref, and has to be found at
+    /// the offset and length it was found at before — which is a statement about
+    /// <see cref="PdfBytes.ReplaceMetadataPacket"/>'s arithmetic, run after it, on every document.
     /// </para>
     /// <para>
     /// <b>What is compared instead is the thing a byte-moving rewrite would move.</b> The metadata

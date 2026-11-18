@@ -491,9 +491,10 @@ internal static class PdfBytes
     /// <b>Refusing is the honest outcome when an anchor is missing.</b> A packet without both
     /// elements, or with a value of another shape after one, is a packet a different PdfSharp wrote;
     /// carrying on would emit a document with at least one random id in it, which is exactly the
-    /// non-determinism §A.4 exists to remove. The test hook <see cref="PdfSharpEmitter.UuidsReplaced"/>
-    /// keeps reporting the count so a suite can tell a packet that was rewritten from a catalog that
-    /// carried none.
+    /// non-determinism §A.4 exists to remove. The test hook
+    /// <see cref="PdfSharpEmitter.UuidsVerified"/> keeps reporting the count so a suite can tell a
+    /// packet that was checked from a catalog that carried none — though the emitter now reaches
+    /// <see cref="VerifyXmpIdLiterals"/> rather than this method, for the reason stated there.
     /// </para>
     /// </remarks>
     internal static int ReplaceXmpIdLiterals(byte[] pdf, Range span, string uuid)
@@ -509,15 +510,9 @@ internal static class PdfBytes
                 nameof(uuid));
         }
 
-        (int start, int length) = span.GetOffsetAndLength(pdf.Length);
-
         // Both literals are located and checked before either is written, so a refusal leaves the
         // array exactly as it arrived.
-        int[] literals = new int[XmpIdAnchors.Count];
-        for (int index = 0; index < XmpIdAnchors.Count; index++)
-        {
-            literals[index] = start + LocateXmpIdLiteral(new ReadOnlySpan<byte>(pdf, start, length), XmpIdAnchors[index]);
-        }
+        int[] literals = LocateXmpIdLiterals(pdf, span);
 
         byte[] replacement = Latin1.GetBytes(uuid);
         foreach (int literal in literals)
@@ -526,6 +521,97 @@ internal static class PdfBytes
         }
 
         return literals.Length;
+    }
+
+    /// <summary>
+    /// Reads the UUID that follows each of the two <see cref="XmpIdAnchors"/> inside one span and
+    /// refuses the file unless both equal <paramref name="uuid"/>. Writes nothing.
+    /// </summary>
+    /// <param name="pdf">The whole saved file. Never mutated.</param>
+    /// <param name="span">The region to read — the metadata object's, never the whole file.</param>
+    /// <param name="uuid">The value both ids must already hold, exactly <see cref="PdfDocumentId.UuidLength"/> characters.</param>
+    /// <returns>How many literals were verified — the number of anchors, by construction.</returns>
+    /// <exception cref="ArgumentException"><paramref name="uuid"/> is the wrong length, so no literal in a well-formed packet could equal it.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// An anchor is absent from the span, occurs more than once, is not followed by a 36-character
+    /// UUID and its closing tag, or holds a value other than <paramref name="uuid"/>.
+    /// </exception>
+    /// <remarks>
+    /// <para>
+    /// <b>Why the emitter verifies where it used to replace.</b> ADR-001 Addendum A §A.4's fixup was
+    /// written when the packet was PdfSharp's and the two ids in it were random, so replacing them
+    /// was the repair that made a run reproducible. RE-690 made the packet this front's own
+    /// (<see cref="PdfXmp"/>), written from <c>PdfDocMeta</c> with both ids already derived from
+    /// <see cref="PdfDocumentId.Uuid"/> — and a replacement then wrote each value over itself. That
+    /// is not a check: <b>an overwrite cannot fail on a wrong id, it repairs one</b>, so the
+    /// packet writer's own id emission was asserted by nothing and a change to it produced a
+    /// byte-identical file with the whole suite green.
+    /// </para>
+    /// <para>
+    /// Comparing instead keeps every assertion that read the ids out of the finished bytes and makes
+    /// them mean what the ADR says they mean — the one check that reads the ids out of the produced
+    /// file rather than out of the writer that produced it, which is §A.6 instruction 8's rule
+    /// applied to this front's own output. <see cref="ReplaceXmpIdLiterals"/> is kept beside it
+    /// because the repair is still the right operation over a packet this front did not write, and
+    /// <c>PdfBytesTests</c> exercises it over exactly those.
+    /// </para>
+    /// </remarks>
+    internal static int VerifyXmpIdLiterals(byte[] pdf, Range span, string uuid)
+    {
+        ArgumentNullException.ThrowIfNull(pdf);
+        ArgumentNullException.ThrowIfNull(uuid);
+
+        if (uuid.Length != PdfDocumentId.UuidLength)
+        {
+            throw new ArgumentException(
+                $"a UUID is {PdfDocumentId.UuidLength} characters and this one is {uuid.Length}; "
+                + "no literal in a packet this front wrote could equal it.",
+                nameof(uuid));
+        }
+
+        int[] literals = LocateXmpIdLiterals(pdf, span);
+
+        for (int index = 0; index < literals.Length; index++)
+        {
+            string found = Latin1.GetString(pdf, literals[index], PdfDocumentId.UuidLength);
+            if (!string.Equals(found, uuid, StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    "The metadata packet's '" + XmpIdAnchors[index] + "' literal holds " + found
+                    + " where FS-07 §8.2 derives " + uuid
+                    + " from the document id. Both ids are written by PdfXmp.Packet from the same "
+                    + "PdfDocMeta this check reads, so a difference here is the packet writer and "
+                    + "this reader disagreeing about the finished bytes — which is the one thing "
+                    + "ADR-001 Addendum A §A.6 instruction 8 has this walk for.");
+            }
+        }
+
+        return literals.Length;
+    }
+
+    /// <summary>
+    /// The offsets, in the whole file, of the UUID following each of the two
+    /// <see cref="XmpIdAnchors"/> inside one span. Every anchor is located and checked before the
+    /// caller acts on any of them, so a refusal leaves the file untouched.
+    /// </summary>
+    /// <param name="pdf">The whole saved file.</param>
+    /// <param name="span">The region to search — the metadata object's, never the whole file.</param>
+    /// <returns>One offset per anchor, in <see cref="XmpIdAnchors"/> order.</returns>
+    /// <exception cref="InvalidOperationException">
+    /// An anchor is absent from the span, occurs more than once, or is not followed by a
+    /// 36-character UUID and its closing tag.
+    /// </exception>
+    private static int[] LocateXmpIdLiterals(byte[] pdf, Range span)
+    {
+        (int start, int length) = span.GetOffsetAndLength(pdf.Length);
+
+        int[] literals = new int[XmpIdAnchors.Count];
+        for (int index = 0; index < XmpIdAnchors.Count; index++)
+        {
+            literals[index] = start + LocateXmpIdLiteral(new ReadOnlySpan<byte>(pdf, start, length), XmpIdAnchors[index]);
+        }
+
+        return literals;
     }
 
     /// <summary>

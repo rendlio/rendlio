@@ -106,7 +106,7 @@ public class Fs07DeterminismTests
         InvalidOperationException thrown = Assert.Throws<InvalidOperationException>(
             () => PdfEmission.Emit(document, meta, deterministic: true));
 
-        Assert.Contains("The document title carries", thrown.Message, StringComparison.Ordinal);
+        Assert.Contains("The document's Title carries", thrown.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -164,9 +164,141 @@ public class Fs07DeterminismTests
         // no numeric character reference, so a carriage return arrives at the guard unspelt and is
         // refused with everything else. Changing that is OPEN-17's third candidate, not this test's.
         InvalidOperationException thrown = Assert.Throws<InvalidOperationException>(
-            () => PdfXmp.RefuseATitleXmlCannotHold("Q3" + CarriageReturn + " report"));
+            () => PdfXmp.RefuseAStringXmlCannotHold("Q3" + CarriageReturn + " report", PdfXmp.TitleMember));
         Assert.Contains("carriage return", thrown.Message, StringComparison.Ordinal);
         Assert.Contains("OPEN-17", thrown.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The three FS-07 §9 values <see cref="PdfXmp.Packet"/> writes as XML text, each paired with a
+    /// character the packet cannot carry — one from each half of the refused set.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Why a row per member and not one for the title.</b> RE-690's packet ran all three of these
+    /// through the escape and checked only the first, so a <c>Creator</c> carrying U+0007 reached
+    /// <c>xmp:CreatorTool</c> raw and the packet stopped being the well-formed XML FS-07 §7 row 1
+    /// requires — with DocInfo unaffected, because PdfSharp encodes a text string as UTF-16BE
+    /// happily, so only the packet broke and nothing said so. That is FS-00 §10's silent
+    /// approximation, and it is not reachable from the CLI (the engine fixes Producer and Creator)
+    /// but is reachable through the seam ADR-001 §2 exists to keep writable: <c>PdfDocMeta</c> is
+    /// public with unvalidated strings and <c>IrPlayback.Play</c> takes one.
+    /// </para>
+    /// <para>
+    /// The bell is the impossibility half — XML 1.0 §2.2 excludes it from <c>Char</c>, so no packet
+    /// spells it. The carriage return is the by-choice half, and it applies to all three because §7
+    /// row 2's requirement column names all three: a literal <c>#xD</c> in any of these elements
+    /// decodes to <c>#xA</c> on the read while the DocInfo entry beside it still holds <c>#xD</c>,
+    /// which is the disagreement row 2 forbids.
+    /// <see cref="A_carriage_return_is_refused_by_choice_and_a_bell_by_impossibility"/> is the
+    /// measurement both halves rest on and is not repeated here.
+    /// </para>
+    /// </remarks>
+    public static TheoryData<string, string, bool> ValuesThePacketRefuses
+    {
+        get
+        {
+            const char CarriageReturn = (char)0x0D;
+            const char Bell = (char)0x07;
+
+            var data = new TheoryData<string, string, bool>();
+            foreach (string member in new[] { PdfXmp.TitleMember, PdfXmp.ProducerMember, PdfXmp.CreatorMember })
+            {
+                data.Add(member, "alarm " + Bell, false);
+                data.Add(member, "Q3" + CarriageReturn + " report", true);
+            }
+
+            return data;
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(ValuesThePacketRefuses))]
+    public void Every_value_the_packet_escapes_is_also_checked_for_what_no_escape_can_carry(
+        string member,
+        string value,
+        bool byChoice)
+    {
+        // PdfXmp.Packet directly, NOT through BeginDoc: the point is that the guard is on the path
+        // that WRITES the value rather than in a list beside it, so a fourth value could not be
+        // added to the packet without one. The BeginDoc half is the test below.
+        PdfDocMeta meta = PdfEmission.DeterministicMeta(PdfEmission.Input(Fixture)) with
+        {
+            Title = member == PdfXmp.TitleMember ? value : null,
+            Producer = member == PdfXmp.ProducerMember ? value : "Rendlio Sheets 0.0.0",
+            Creator = member == PdfXmp.CreatorMember ? value : "Rendlio Sheets",
+        };
+
+        InvalidOperationException thrown = Assert.Throws<InvalidOperationException>(
+            () => PdfXmp.Packet(meta, PdfProfile.PdfA2b));
+
+        // The member is named, which is what FS-07 OPEN-17's documented-fallback column promises a
+        // reader, and the two halves are told apart rather than merged into one sentence.
+        Assert.Contains("The document's " + member + " carries", thrown.Message, StringComparison.Ordinal);
+        if (byChoice)
+        {
+            Assert.Contains("carriage return", thrown.Message, StringComparison.Ordinal);
+            Assert.Contains("OPEN-17", thrown.Message, StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.Contains("U+0007", thrown.Message, StringComparison.Ordinal);
+            Assert.Contains("Char production does not admit", thrown.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(ValuesThePacketRefuses))]
+    public void A_value_the_packet_cannot_carry_is_refused_before_anything_is_written(
+        string member,
+        string value,
+        bool byChoice)
+    {
+        // The fail-early half: BeginDoc runs the guard over the whole record ahead of any object, so
+        // a refused document leaves nothing half-built. Without it the refusal would come out of
+        // EndDoc, after every object had been created.
+        _ = byChoice;
+        DocumentIr document = PdfEmission.Input(Fixture);
+        PdfDocMeta meta = PdfEmission.DeterministicMeta(document) with
+        {
+            Title = member == PdfXmp.TitleMember ? value : null,
+            Producer = member == PdfXmp.ProducerMember ? value : "Rendlio Sheets 0.0.0",
+            Creator = member == PdfXmp.CreatorMember ? value : "Rendlio Sheets",
+        };
+
+        InvalidOperationException thrown = Assert.Throws<InvalidOperationException>(
+            () => PdfEmission.Emit(document, meta, deterministic: true));
+
+        Assert.Contains("The document's " + member + " carries", thrown.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_three_characters_an_escape_answers_are_escaped_in_every_member_and_not_refused()
+    {
+        // The other side of the rule above, and the one a too-eager guard would break: `&`, `<` and
+        // `>` are ordinary text in all three members. They are what RE-943's finding was about —
+        // PdfSharp wrote them raw — and escaping is the answer, so a writer that refused them would
+        // have replaced a broken packet with a refused document.
+        PdfDocMeta meta = PdfEmission.DeterministicMeta(PdfEmission.Input(Fixture)) with
+        {
+            Title = "Profit & Loss <Q3>",
+            Producer = "Rendlio & Sheets <0.0.0>",
+            Creator = "Rendlio & Sheets",
+        };
+
+        string packet = Encoding.UTF8.GetString(PdfXmp.Packet(meta, PdfProfile.PdfA2b));
+        var parsed = XDocument.Parse(packet);
+
+        // Decoded, which is FS-07 §7 row 2's own verb, so the assertion is about the value the
+        // packet carries rather than about the spelling it carries it in.
+        Assert.Equal(meta.Title, parsed.Descendants(DcTitle).Single().Value);
+        Assert.Equal(meta.Creator, parsed.Descendants(XmpCreatorTool).Single().Value);
+        Assert.Equal(
+            meta.Producer,
+            parsed.Descendants(XName.Get("Producer", "http://ns.adobe.com/pdf/1.3/")).Single().Value);
+
+        // And the spelling really is escaped rather than the raw characters happening to parse.
+        Assert.Contains("Rendlio &amp; Sheets &lt;0.0.0&gt;", packet, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -256,7 +388,7 @@ public class Fs07DeterminismTests
         // §8.2's other half over the same bytes, read out of the packet. The expected text is
         // written out rather than only derived, so the row states an answer of its own: octet 6's
         // 0x5C reads as 4c and octet 8's 0x7F as bf, which is the version and variant forcing.
-        Assert.Equal(2, emitter.UuidsReplaced);
+        Assert.Equal(2, emitter.UuidsVerified);
         PdfObject packet = Assert.IsType<PdfObject>(file.XmpMetadata);
         Assert.Equal("000a0d20-2829-4c5b-bf80-a0c3e9feff01", Uuid(hostile));
         Assert.Contains(
@@ -305,7 +437,7 @@ public class Fs07DeterminismTests
         using var emitter = new PdfSharpEmitter(document);
         byte[] pdf = PdfEmission.Play(document, meta, deterministic: true, emitter);
 
-        Assert.Equal(2, emitter.UuidsReplaced);
+        Assert.Equal(2, emitter.UuidsVerified);
 
         var file = new PdfFile(pdf);
         PdfObject packet = Assert.IsType<PdfObject>(file.XmpMetadata);
@@ -355,7 +487,7 @@ public class Fs07DeterminismTests
         using var emitter = new PdfSharpEmitter(document);
         byte[] pdf = PdfEmission.Play(document, meta, deterministic: true, emitter);
 
-        Assert.Equal(2, emitter.UuidsReplaced);
+        Assert.Equal(2, emitter.UuidsVerified);
 
         var file = new PdfFile(pdf);
         Assert.Equal(title, PdfFile.LiteralString(file.Info.Body, "/Title"));
@@ -393,7 +525,7 @@ public class Fs07DeterminismTests
         using var emitter = new PdfSharpEmitter(document);
         byte[] pdf = PdfEmission.Play(document, meta, deterministic: true, emitter);
 
-        Assert.Equal(2, emitter.UuidsReplaced);
+        Assert.Equal(2, emitter.UuidsVerified);
 
         var file = new PdfFile(pdf);
         PdfObject packet = Assert.IsType<PdfObject>(file.XmpMetadata);

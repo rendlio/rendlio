@@ -116,10 +116,13 @@ public sealed class Fs07PdfA2bChecklistTests
         Assert.Equal(PdfXmp.Instant(meta.CreationDate), Element(packet, "xmp:CreateDate"));
         Assert.Equal(PdfXmp.Instant(meta.ModDate), Element(packet, "xmp:ModifyDate"));
 
-        // The Title row (FS-07 §9), whichever of its cases this fixture's IR is in. Four of the six
-        // fixtures carry a null Title and two carry one, so the theory reaches both arms without
-        // either being written down here as the expected one — the assertion is that DocInfo and
-        // the packet are in the SAME arm, which is the failure §7 row 2 is about.
+        // The Title row (FS-07 §9), whichever of its cases this fixture's IR is in. Of the seven
+        // fixtures, four carry a null Title (a2b-verapdf, alpha-extgstate, clip-nesting,
+        // deterministic-double-run) and three carry one (dash-strokes, metadata-xml-escape,
+        // min-text) — so the theory reaches both arms without either being written down here as the
+        // expected one, and the assertion is that DocInfo and the packet are in the SAME arm, which
+        // is the failure §7 row 2 is about. The split is what makes the theory non-vacuous, so it is
+        // stated; both halves are read off the inputs rather than transcribed from a prior run.
         if (meta.Title is null)
         {
             Assert.Null(DocInfoText(file.Info.Body, "/Title"));
@@ -309,11 +312,39 @@ public sealed class Fs07PdfA2bChecklistTests
         // (§7.11.4), /Annots and /Annot (§12.5), /AcroForm (§12.7.2), and /OpenAction and /AA
         // (§12.6.4.1) because an action reaches a document through them without any of the words
         // above appearing.
-        string text = Encoding.Latin1.GetString(PdfEmission.Emit(fixtureId, PdfProfile.PdfA2b));
+        //
+        // Scanned in the DICTIONARIES, and that placement is the point: each of these keys is a
+        // dictionary entry, so the structure is where its presence would mean anything, and the
+        // structure is the one region of the file whose bytes are not arbitrary. A sweep of the raw
+        // file also reads every Flate-compressed stream, where a two- or three-byte needle like /AA
+        // is arithmetic rather than evidence — PdfObject.Dictionary's remarks carry the numbers.
+        var file = new PdfFile(PdfEmission.Emit(fixtureId, PdfProfile.PdfA2b));
 
         foreach (string forbidden in ForbiddenKeys)
         {
-            Assert.DoesNotContain(forbidden, text, StringComparison.Ordinal);
+            // The trailer is a dictionary the object list does not contain, and /Encrypt lives
+            // there (row 7 checks it in its own right; this keeps row 8's sweep whole).
+            Assert.DoesNotContain(forbidden, file.Trailer, StringComparison.Ordinal);
+
+            foreach (PdfObject candidate in file.Objects)
+            {
+                Assert.DoesNotContain(forbidden, candidate.Dictionary, StringComparison.Ordinal);
+            }
+        }
+
+        // ...and the raw file too, for the needles long enough that a chance spelling inside a
+        // compressed stream is not a realistic outcome. This is the half that would catch a key in
+        // a region the reader above does not model at all — an object the xref does not list, or
+        // bytes between objects — so it is kept rather than replaced, at the length where it costs
+        // nothing.
+        string text = Encoding.Latin1.GetString(file.Bytes);
+
+        foreach (string forbidden in ForbiddenKeys)
+        {
+            if (forbidden.Length >= BinarySafeNeedleLength)
+            {
+                Assert.DoesNotContain(forbidden, text, StringComparison.Ordinal);
+            }
         }
     }
 
@@ -410,14 +441,22 @@ public sealed class Fs07PdfA2bChecklistTests
         Assert.NotEmpty(states);
         foreach (PdfObject state in states)
         {
-            Assert.DoesNotContain("/BM", state.Body, StringComparison.Ordinal);
-            Assert.DoesNotContain("/SMask", state.Body, StringComparison.Ordinal);
+            Assert.DoesNotContain("/BM", state.Dictionary, StringComparison.Ordinal);
+            Assert.DoesNotContain("/SMask", state.Dictionary, StringComparison.Ordinal);
         }
 
-        // And nowhere else in the file either: a blend mode set on a page group or an XObject would
-        // be outside these objects entirely.
-        string text = Encoding.Latin1.GetString(file.Bytes);
-        Assert.DoesNotContain("/BM", text, StringComparison.Ordinal);
+        // And in no other dictionary either: a blend mode set on a page group or an XObject would be
+        // outside these objects entirely. Over the dictionaries rather than over the raw file for
+        // the reason PdfObject.Dictionary's remarks give — /BM is two bytes after the slash, and a
+        // compressed stream that happened to spell it would red a CONFORMANCE row for a reason that
+        // is not about conformance. Neither /BM nor /SMask clears BinarySafeNeedleLength, so neither
+        // gets a raw-file sweep beside it.
+        foreach (PdfObject candidate in file.Objects)
+        {
+            Assert.DoesNotContain("/BM", candidate.Dictionary, StringComparison.Ordinal);
+        }
+
+        Assert.DoesNotContain("/BM", file.Trailer, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -549,6 +588,22 @@ public sealed class Fs07PdfA2bChecklistTests
             }
         }
     }
+
+    /// <summary>
+    /// The shortest needle this class will look for in the <b>raw</b> file rather than only in its
+    /// dictionaries.
+    /// </summary>
+    /// <remarks>
+    /// A produced document is a few kilobytes of Flate output around its dictionaries, and over that
+    /// much data a given three-byte sequence appears about once in four thousand documents — so
+    /// <c>/JS</c>, <c>/AA</c> and <c>/BM</c> swept over the raw file are a latent trap that reddens
+    /// a conformance row for a reason that has nothing to do with conformance, deterministically,
+    /// on whichever future fixture happens to compress that way. At seven bytes the same estimate is
+    /// about one in 10^13 and the sweep costs nothing. The short keys are asserted in the
+    /// dictionaries instead, which is where a PDF key means anything at all —
+    /// <see cref="PdfObject.Dictionary"/> carries the argument.
+    /// </remarks>
+    private const int BinarySafeNeedleLength = 7;
 
     /// <summary>
     /// The ISO 32000-1 keys FS-07 §7 rows 7 and 8 forbid, each with its leading slash so a

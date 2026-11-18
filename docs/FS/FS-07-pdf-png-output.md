@@ -245,22 +245,36 @@ filed that against this front's territory and a packet of our own closes it by c
 fixture's packet.
 
 **A string the packet cannot carry is refused rather than emitted or altered, and the refused set has
-two halves that are not the same claim.** XML 1.0 §2.2 admits `#x9`, `#xA`, `#xD` and
-`#x20`–`#xD7FF`, `#xE000`–`#xFFFD`, `#x10000`–`#x10FFFF` as characters at all, so for a title
+two halves that are not the same claim.** The rule is over **every value the packet writes as XML
+text** — row 2's Title, Producer and Creator alike, which is the set `PdfXmp.AppendEscaped` escapes
+and therefore the set it guards; the dates and the two `xmpMM` ids need nothing, being digits,
+hyphens and hex by construction. XML 1.0 §2.2 admits `#x9`, `#xA`, `#xD` and
+`#x20`–`#xD7FF`, `#xE000`–`#xFFFD`, `#x10000`–`#x10FFFF` as characters at all, so for a value
 carrying anything outside that set — a C0 control other than tab, line feed and carriage return, or
 an unpaired surrogate — **there is no well-formed packet** whose decoded value equals DocInfo's, not
 raw and not as a character reference, because a reference to such a character is itself refused by
-the parser. **`#xD` is the other half and is refused by choice**, which this paragraph states rather
+the parser. **That the rule covers all three is stated because it did not, once:** the first version
+of this front's packet escaped three values and checked one, so a `Creator` carrying a C0 control
+reached `xmp:CreatorTool` raw and row 1's "well-formed XML" broke silently while DocInfo — which
+encodes a text string as UTF-16BE and minds none of this — stayed correct. The guard now sits on the
+escape itself, so a fourth value cannot be added to the packet without it. **`#xD` is the other half and is refused by choice**, which this paragraph states rather
 than dresses as an impossibility: §2.2 admits a carriage return and §2.11 normalises only a *literal*
 one to `#xA` on the read, so a raw one does decode to something `/Title` does not equal — but
 `&#xD;` is expanded after that normalisation and decodes back, so a well-formed packet for such a
 title exists. This front's writer emits the three predefined entities and no numeric character
-reference, so it refuses that title too, and what is missing is a measurement rather than a spelling:
-whether an XMP consumer and veraPDF accept a character reference inside `dc:title` is untested.
-**OPEN-17 carries it as a candidate**, and
+reference, so it refuses such a value too — in any of the three elements, because §2.11's
+normalisation is a property of XML rather than of which element the character sits in, and a literal
+`#xD` in `xmp:CreatorTool` leaves the packet saying something `/Creator` does not. What is missing is
+a measurement rather than a spelling: whether an XMP consumer and veraPDF accept a character
+reference inside `dc:title` is untested. **OPEN-17 carries it as a candidate**, and
 `Fs07DeterminismTests.A_carriage_return_is_refused_by_choice_and_a_bell_by_impossibility` holds the
-measurement both halves rest on. `PdfXmp.RefuseATitleXmlCannotHold` refuses such a document out of
-`BeginDoc`, naming the code point, before any object exists. Altering the value silently is the
+measurement both halves rest on. `PdfXmp.RefuseAStringXmlCannotHold` refuses such a document, naming
+the **member**, the index and the code point. It runs from two places for two reasons:
+`PdfSharpEmitter.BeginDoc` calls it over the whole record (`PdfXmp.RefuseMetadataXmlCannotHold`) so a
+refused document leaves nothing half-built, and `PdfXmp.AppendEscaped` calls it on each value as it
+writes it, which is what makes the check structural rather than a list beside the writer — the
+distinction that failed the first time, when the list had three entries and the check had one.
+Altering the value silently is the
 alternative and it is forbidden: it is FS-00 §10's silent approximation, and §1's seam reaches no
 `ReportBuilder` to record one. **Refusing at this seam does not discharge the obligation, it
 relocates it** — §9's Title row is reachable from a POSIX filename stem, so the choice between
@@ -275,7 +289,7 @@ CI gate: veraPDF (approved, CI only) runs on every PdfA2b fixture and on the cor
 
 **The corpus half is not claimed, and that is stated rather than implied.** The sentence above names the fixture set *and* the corpus sample; the corpus is not in this repository (`.github/workflows/corpus-nightly.yml`'s header says why) and the sample is FS-13's front to define — FS-13 OPEN-20 is the row that holds the gap, and `Fs07DoubleRunGateTests` carries the guards that watch for a definition landing. The gate's `summary.json` says so in a field of its own, so an evidence-pack review reads the scope off the artefact instead of assuming it.
 
-**What the gate found the first time it ran, which is the argument for having it.** RE-690 wired it over the six fixtures: five clean, and `PDF/min-text` failing exactly one rule — ISO 19005-2 §6.2.11.4.2 test 2, the CIDSet's obligation to identify every CID *present in the font program* rather than every one the document drew. Row 6's implementation column had read "generated from used-gid set", it had a test, the test passed, and the row was wrong: §4's `/CIDToGIDMap /Identity` makes a CID a gid and FS-06 §11.3's subset keeps every one of the face's glyph slots, so that fixture's Carlito subset defines 2 783 glyphs and draws 20. §11.6's handoff now carries the count and the row above states the rule. **A checklist whose acceptance column is an outside instrument is only worth the run.**
+**What the gate found the first time it ran, which is the argument for having it.** RE-690 wired it over the six `spec/fixtures/PDF/*` fixtures that existed on its branch at the time — `PDF/metadata-xml-escape` arrived afterwards and the set is seven today, validated as fourteen documents because each is emitted under both of §5's target frameworks — and the numbers in this paragraph are that first run's: five clean, and `PDF/min-text` failing exactly one rule — ISO 19005-2 §6.2.11.4.2 test 2, the CIDSet's obligation to identify every CID *present in the font program* rather than every one the document drew. Row 6's implementation column had read "generated from used-gid set", it had a test, the test passed, and the row was wrong: §4's `/CIDToGIDMap /Identity` makes a CID a gid and FS-06 §11.3's subset keeps every one of the face's glyph slots, so that fixture's Carlito subset defines 2 783 glyphs and draws 20. §11.6's handoff now carries the count and the row above states the rule. **A checklist whose acceptance column is an outside instrument is only worth the run.**
 
 **Row 5 is not reached by any fixture in this tree, and that is asserted rather than assumed.** `.notdef` never referenced is `F-PDF-embed-subset`'s next child and its fixture is `PDF/a2b-notdef-tofu`, which does not exist yet; no document here draws a missing glyph, so veraPDF has nothing to report on for that row and a reader must not take the gate's green as covering it. `Fs07PdfA2bChecklistTests.No_fixture_reaches_row_5_yet_and_this_is_what_says_so` pins the absence — of the fixture, and of a gid-0 reference in any display list — so the day the child lands the checklist says so. **The bar is not lowered meanwhile:** that fixture is validated like every other the moment it exists, and an unimplemented row 5 reddens the gate, which is the point of wiring it early.
 
@@ -311,23 +325,30 @@ it is about. PdfSharp echoes `/Title` into `dc:title`, `/Creator` into `xmp:Crea
 present and empty in every document it writes. It echoes them **unescaped**, so the Title row's
 "verbatim" is a statement about DocInfo and about the packet's *decoded* value, never about the
 packet's bytes: `Profit & Loss` is `/Title (Profit & Loss)` and `<dc:title>…Profit &amp; Loss…`, and
-§7's paragraph on row 1 says where that correction lives and why it is a splice. **A Title carrying
+§7's paragraph on row 1 says where that correction lives and why it is a splice. **Any of the three carrying
 a character XML text content cannot hold is refused**, with the reasoning and the citation in the
-same paragraph; so is a `Producer` carrying `&`, `<` or `>`, because the packet's `pdf:Producer` is
-PdfSharp's composition around ours rather than ours. Neither refusal is a licence to alter a value
-instead.
+same paragraph. `&`, `<` and `>` are *not* in that set for any of them: they are escaped, in all
+three elements, which is what a writer owes and what PdfSharp's packet did not do. The refusal is not
+a licence to alter a value instead.
 
-**The two refusals are not equally reachable, and the difference is this row's to state.** The
-`Producer` one cannot fire for a document this engine produces: this row fixes the entry to the
-product name followed by a semantic version, and no semantic version carries one of the three
-characters. **The Title one is reachable, from two of the three ordered rules above.** Rule 1 takes
+**The three refusals are not equally reachable, and the difference is this row's to state.** The
+`Producer` and `Creator` ones cannot fire for a document this engine produces: this row fixes the two
+entries to the product name and the product name followed by a semantic version, and neither carries
+a character XML cannot hold. They are guarded anyway, because `PdfDocMeta` is a public record with
+unvalidated strings and `IrPlayback.Play` is a public seam — ADR-001 §2's second implementation would
+arrive through exactly there — and because a guard that covers two of the three values it escapes is
+the defect this front already shipped once. **The Title one is reachable, from two of the three
+ordered rules above.** Rule 1 takes
 `IrMeta.Title` verbatim "whatever put it there", so nothing on this front bounds it. Rule 2 takes
 the input file's name stem, and a POSIX filename admits every byte but `/` and NUL — so
 `Q3<CR>report.xlsx` is an ordinary input whose stem carries `#xD`, which is exactly what the
 refusal declines, on the platform every workflow in `.github/workflows/` runs on. FS-10 §2's
 `--title <text>` is no filter either: `argv` admits any byte but NUL on both platforms. **What that
 costs, and where it is owned:** the emitter can only refuse — FS-07 §1's seam reaches no
-`ReportBuilder`, and §7's escape has nothing else to write. For a character §2.2 excludes that is
+`ReportBuilder`, and §7's escape has nothing else to write. (`PdfDocInfo.ProducerLiteral`
+independently refuses a `Producer` outside printable ASCII, which is a narrower rule for a different
+reason — ISO 32000-1 §7.9.2.2's second string encoding — and it does not fire on the branch where
+DocInfo carries no `/Producer` to rewrite, so it is not the packet guard's substitute.) For a character §2.2 excludes that is
 an impossibility, there being no well-formed packet to emit instead; for `#xD`, which is the
 character this stem carries, it is §7's stated choice not to emit `&#xD;`, and OPEN-17 carries that
 as a third candidate. Either way a conversion of that input would end in an exception where

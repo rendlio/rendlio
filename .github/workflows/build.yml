@@ -307,6 +307,30 @@ jobs:
       # provenance manifest the licence gate above already polices, so the SHA-256 a consumer
       # verifies has one source in the repo. It refuses to write a BOM the gate would reject, so a
       # component that cannot be described fails the step instead of going missing from it.
+      - name: Generate CycloneDX SBOM
+        run: |
+          dotnet tool install --global CycloneDX --version 6.2.0
+          dotnet-CycloneDX rendlio.sln \
+            --output artifacts/sbom \
+            --filename rendlio.sbom.json \
+            --output-format Json
+          dotnet run --project tools/licence-gate -c Release --no-build -- \
+            sbom-merge --sbom artifacts/sbom/rendlio.sbom.json
+          # An SBOM with no components is not evidence — fail rather than upload a shell.
+          jq -e '.components | length > 0' artifacts/sbom/rendlio.sbom.json > /dev/null
+          # ...and neither is one that lost its vendored half to a silently dropped merge step.
+          jq -e '[.components[] | select((."bom-ref" // "") | startswith("vendored-asset:"))] | length > 0' \
+            artifacts/sbom/rendlio.sbom.json > /dev/null
+          jq -r '"SBOM: spec \(.specVersion), \(.components | length) components (\([.components[] | select((."bom-ref" // "") | startswith("vendored-asset:"))] | length) vendored)"' artifacts/sbom/rendlio.sbom.json
+
+      - name: Upload SBOM
+        uses: actions/upload-artifact@v4
+        with:
+          name: sbom-cyclonedx
+          path: artifacts/sbom
+          if-no-files-found: error
+          retention-days: 30
+
       # FS-07 §7's acceptance instrument. Eight of the checklist's ten rows have "veraPDF" and
       # nothing else in their acceptance column, and the section closes with "CI gate: veraPDF
       # (approved, CI only) runs on every PdfA2b fixture and on the corpus sample; ZERO failed rules
@@ -341,30 +365,6 @@ jobs:
           path: artifacts/verapdf
           if-no-files-found: warn
           retention-days: 90
-
-      - name: Generate CycloneDX SBOM
-        run: |
-          dotnet tool install --global CycloneDX --version 6.2.0
-          dotnet-CycloneDX rendlio.sln \
-            --output artifacts/sbom \
-            --filename rendlio.sbom.json \
-            --output-format Json
-          dotnet run --project tools/licence-gate -c Release --no-build -- \
-            sbom-merge --sbom artifacts/sbom/rendlio.sbom.json
-          # An SBOM with no components is not evidence — fail rather than upload a shell.
-          jq -e '.components | length > 0' artifacts/sbom/rendlio.sbom.json > /dev/null
-          # ...and neither is one that lost its vendored half to a silently dropped merge step.
-          jq -e '[.components[] | select((."bom-ref" // "") | startswith("vendored-asset:"))] | length > 0' \
-            artifacts/sbom/rendlio.sbom.json > /dev/null
-          jq -r '"SBOM: spec \(.specVersion), \(.components | length) components (\([.components[] | select((."bom-ref" // "") | startswith("vendored-asset:"))] | length) vendored)"' artifacts/sbom/rendlio.sbom.json
-
-      - name: Upload SBOM
-        uses: actions/upload-artifact@v4
-        with:
-          name: sbom-cyclonedx
-          path: artifacts/sbom
-          if-no-files-found: error
-          retention-days: 30
 
       # FS-07 §8's evidence pack — the "Determinism proof" row, and a standing Friday scoreboard
       # row, so it has to be POINTABLE and not merely green. The gate itself is inside the test

@@ -78,16 +78,42 @@ absence, so the day `PDF/a2b-notdef-tofu` lands the checklist says so rather tha
 nine rows long. **The bar is not weakened for it:** when that fixture arrives it is validated like
 every other, and if row 5 is unimplemented the gate goes red — which is the point.
 
-## The version is pinned
+## The version is pinned — and here is exactly what enforces it
 
-`-Version` defaults to a specific veraPDF release rather than to "latest". A validator that changed
-under a green gate would change the verdict without a commit, and "the corpus passed last night"
-would stop meaning anything. Moving it is an edit here, in a change that re-runs the gate.
+`-Version` names a specific veraPDF release rather than "latest". A validator that changed under a
+green gate would change the verdict without a commit, and "the corpus passed last night" would stop
+meaning anything. Moving it is an edit here, in a change that re-runs the gate.
+
+**The pin is enforced in three places, and it needed to be, because naming a version is not pinning
+one.** The first version of this section stated the property above over a script that did not have
+it: `-Version` chose the cache directory and the `veraPdfVersion` field of `summary.json`, while the
+download was `releases/verapdf-installer.zip` — upstream's *version-independent* "latest" installer.
+A CI runner never has the cache, so every CI run installed whatever veraPDF currently published and
+the evidence artefact asserted the pinned version regardless. What holds it now:
+
+| # | Check | What it catches |
+|---|---|---|
+| 1 | The download URL is **built from** `-Version` (`releases/<major>.<minor>/verapdf-greenfield-<version>-installer.zip`) | a CI install of whatever is newest |
+| 2 | The archive's **SHA-256** is checked against `-Sha256` before it is unpacked | the bytes at a pinned URL changing under it |
+| 3 | The installed tool is asked its **own** version (`GreenfieldCliWrapper --version`) and refused when it disagrees | a cache directory named for one release holding another, and a `VERAPDF_HOME` pointing at a developer's own install |
+
+Check 3 is the one that makes the claim *measured* rather than asserted, and it is what
+`summary.json` reports: `veraPdfVersion` is the value read back out of the tool that ran, and
+`veraPdfVersionPinned` is the value it was required to be. An artefact that stated the version it
+was *asked* for would say nothing about the one that produced the verdict.
+
+`-Version` and `-Sha256` travel together — moving one without the other is what check 2's failure
+message says has happened. Reproduce the digest with `Get-FileHash -Algorithm SHA256` over the URL
+check 1 builds. All three failures exit **2**, the environment code: they are statements about the
+toolchain, not verdicts on the documents.
 
 ## What it found the first time it ran
 
-RE-690 wired this gate and ran it over the six fixtures. Five were clean; `PDF/min-text` failed
-**one** rule — ISO 19005-2 **§6.2.11.4.2 test 2**, "if the FontDescriptor dictionary of an embedded
+RE-690 wired this gate and ran it, at that point, over the **six** `spec/fixtures/PDF/*` fixtures
+that existed on its branch — `PDF/metadata-xml-escape` arrived afterwards, with a rebase, and the set
+is **seven** today (fourteen documents, since each is emitted under both target frameworks). The
+sentences below describe that first run and are left in its numbers deliberately. Five were clean;
+`PDF/min-text` failed **one** rule — ISO 19005-2 **§6.2.11.4.2 test 2**, "if the FontDescriptor dictionary of an embedded
 CID font contains a CIDSet stream, then it shall identify all CIDs which are present in the font
 program, regardless of whether a CID in the font is referenced or used by the PDF or not".
 

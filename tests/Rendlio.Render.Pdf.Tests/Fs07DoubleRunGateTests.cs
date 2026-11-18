@@ -295,8 +295,8 @@ public class Fs07DoubleRunGateTests
         // the IR carries no Title, and an empty `dc:title` is an element that IS emitted — the same
         // distinction §9's never-emitted row draws for `dc:creator`, `dc:description` and
         // `pdf:Keywords`, and one of the four things replacing PdfSharp's packet met by
-        // construction (ADR-001 §A.5). Four of the six fixtures are in the null arm, so a test that
-        // asserted a single empty element would have been asserting PdfSharp's old shape.
+        // construction (ADR-001 §A.5). Four of the seven fixtures are in the null arm, so a test
+        // that asserted a single empty element would have been asserting PdfSharp's old shape.
         Assert.Equal("xmpmeta", parsed.Root?.Name.LocalName);
 
         var dcTitle = XName.Get("title", "http://purl.org/dc/elements/1.1/");
