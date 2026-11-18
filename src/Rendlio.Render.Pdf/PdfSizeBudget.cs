@@ -42,12 +42,14 @@ namespace Rendlio.Render.Pdf;
 /// </para>
 /// <para>
 /// <b>Nothing in <c>src/</c> calls this yet</b>, for the same reason <see cref="PdfWarnings"/>
-/// registered three codes it raised none of: no concrete <see cref="IPdfEmitter"/> exists, so the
-/// only thing that can produce a <c>byte[]</c> to measure is a harness. ADR-001 Addendum A §A.7's
-/// containment decision is settled (RE-823), so the pins and the policy rows no longer block the
-/// PdfSharp reference — but the reference itself is still the emitter child's to add. The rule
-/// ships with its own tests and its fixture, and the engine's convert path picks it up when it has
-/// an emitter to call.
+/// registered three codes it raised none of: the rule lands before its first caller does. What has
+/// moved is why the caller is missing. It is no longer that nothing can produce a <c>byte[]</c> —
+/// <see cref="PdfSharpEmitter"/> is a concrete <see cref="IPdfEmitter"/> in this project, and the
+/// csproj carries the PdfSharp reference ADR-001 Addendum A §A.7's containment decision unblocked
+/// (RE-823) and RE-689 took. What nothing does is compose layout and emit into the <c>convert</c>
+/// path, which <c>ConvertPathProbe.ConvertWritesNoDocument()</c> states as a fact rather than as a
+/// reading of this comment. The rule ships with its own tests and its fixture, and the engine's
+/// convert path picks it up when that composition lands.
 /// </para>
 /// </remarks>
 public static class PdfSizeBudget
