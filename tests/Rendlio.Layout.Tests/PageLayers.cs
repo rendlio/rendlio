@@ -26,9 +26,9 @@ namespace Rendlio.Layout.Tests;
 /// not the frame's: §8.10 wraps a cell whose content does not provably fit in a
 /// <c>save</c>/<c>clipRect</c>/<c>restore</c> of its own, so a page with content carries several
 /// inside the frame's — measured at nesting depth 2 on all three <c>hf-*</c> goldens, so this is the
-/// live case and not a defensive one. <b>The last <c>restore</c></b> happens to be the frame's today
-/// only because nothing after it emits one; §12's layer 9 watermark is still to come. The frame's is
-/// the <c>restore</c> that returns the nesting to zero, which is true either way.
+/// live case and not a defensive one. <b>The last <c>restore</c></b> is the frame's only because
+/// nothing after it emits one. The frame's is the <c>restore</c> that returns the nesting to zero,
+/// which is true either way.
 /// </para>
 /// </remarks>
 internal static class PageLayers

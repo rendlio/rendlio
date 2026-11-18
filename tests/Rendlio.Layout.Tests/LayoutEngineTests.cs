@@ -16,6 +16,22 @@ public sealed class LayoutEngineTests
 {
     private const string Fs03 = "docs/FS/FS-03-layout-print.md";
 
+    private const string Fs10 = "docs/FS/FS-10-cli.md";
+
+    private const string Fs15 = "docs/FS/FS-15-licensing.md";
+
+    /// <summary>
+    /// FS-15 §9 step 6's fill colour — <c>rgba(200, 0, 0, 0.30)</c>, alpha byte 77, so
+    /// <c>#c800004d</c> in FS-08 §4's spelling.
+    /// </summary>
+    /// <remarks>
+    /// Transcribed rather than read off <c>EvaluationWatermark.FillRgba</c>, which is
+    /// <c>internal</c> to <c>Rendlio.Text</c> and granted to that module's own suite alone. It is
+    /// not thereby unanchored twice over: <c>EvaluationWatermarkTests</c> pins that constant against
+    /// §9 from the other side, and the assertion using this one reads §9's own sentence beside it.
+    /// </remarks>
+    internal const uint EvaluationWatermarkFillRgba = 0xC800004Du;
+
     /// <summary>
     /// One Han character. No bundled font covers it, so shaping it is FS-06 §10's uncovered-CJK
     /// case and raises W5006 — the one FS-06 cadence that is held on state a shaper instance owns.
@@ -117,7 +133,7 @@ public sealed class LayoutEngineTests
             "h",
             [new IrGlyph(2, 7.0, 0.0, 0.0)]);
 
-        IrPage page = PageAssembly.Page(setup, placement, [gridline], [border], [glyph], [headerRun]);
+        IrPage page = PageAssembly.Page(setup, placement, [gridline], [border], [glyph], [headerRun], watermark: false);
 
         // Layer 1, the clip frame, the three body layers in §12's order, the restore, then layer 8.
         page.Ops.Count.ShouldBe(8);
@@ -137,6 +153,17 @@ public sealed class LayoutEngineTests
         ops.IndexOf(glyph).ShouldBeLessThan(restore);
         ops.IndexOf(headerRun).ShouldBeGreaterThan(restore);
 
+        // Layer 9 is the same assembly's, asked for by the flag rather than by a list, and it goes
+        // after layer 8 — so the same six lists with the flag on are one op longer and the extra op
+        // is last. Asserted against the same page so the difference is the flag and nothing else.
+        IrPage watermarked = PageAssembly.Page(setup, placement, [gridline], [border], [glyph], [headerRun], watermark: true);
+
+        watermarked.Ops.Count.ShouldBe(page.Ops.Count + 1);
+        watermarked.Ops.Take(page.Ops.Count).ShouldBe(page.Ops);
+        watermarked.Ops[^1].ShouldBeOfType<IrFillPathOp>().Rgba.ShouldBe(EvaluationWatermarkFillRgba);
+        RepoPaths.Text(Fs15).ShouldContain("rgba(200, 0, 0, 0.30)");
+        RepoPaths.Text(Fs15).ShouldContain("Append to the END of every page's op array");
+
         // The order asserted above is the FS's, read from its own numbered list rather than
         // transcribed here: a §12 renumbering this code did not follow fails here too.
         string layers = Section(RepoPaths.Text(Fs03), "## 12. ", "## 13. ");
@@ -144,10 +171,12 @@ public sealed class LayoutEngineTests
         int borders = layers.IndexOf("5. Borders", StringComparison.Ordinal);
         int cells = layers.IndexOf("6. Cell content", StringComparison.Ordinal);
         int headerFooter = layers.IndexOf("8. Header & footer text runs", StringComparison.Ordinal);
+        int watermarkLayer = layers.IndexOf("9. Watermark (FS-15), if unlicensed", StringComparison.Ordinal);
         gridlines.ShouldBeGreaterThanOrEqualTo(0);
         borders.ShouldBeGreaterThan(gridlines);
         cells.ShouldBeGreaterThan(borders);
         headerFooter.ShouldBeGreaterThan(cells);
+        watermarkLayer.ShouldBeGreaterThan(headerFooter);
         layers.ShouldContain("emit outside that clip");
     }
 
@@ -192,6 +221,84 @@ public sealed class LayoutEngineTests
             new SheetPageMap(4, "Last", Printed: true, PageCount: 2),
         ]);
         result.Ir.Pages.Count.ShouldBe(3);
+    }
+
+    [Fact]
+    public void A_hidden_sheet_named_in_the_selection_is_still_not_printed()
+    {
+        // FS-10 OPEN-18's documented fallback, and the case no FS states: §4.3 defaults the
+        // selection to "all VISIBLE worksheets" and FS-10 §2 says only "sheet filter by name", so a
+        // hidden sheet named explicitly could as easily be read as selected. It is not — the filter
+        // narrows the visible candidates and nothing else — which keeps a filtered run's output a
+        // subset of the unfiltered run's and gives the flag one job rather than two.
+        //
+        // No warning goes with it: FS-03's W3xxx table has no row for a selection outcome, and
+        // FS-00 §15 rule 2 makes inventing one an FS change rather than an implementation choice.
+        // So the assertion below is that the run is silent as well as short.
+        WorkbookModel model = Model(
+            Of([PlainRow(1, TestSheets.Text("A1", "x"))], name: "Shown", index: 0),
+            Of([PlainRow(1, TestSheets.Text("A1", "x"))], name: "Hidden", index: 1) with { Visibility = SheetVisibility.Hidden },
+            Of([PlainRow(1, TestSheets.Text("A1", "x"))], name: "VeryHidden", index: 2) with { Visibility = SheetVisibility.VeryHidden });
+
+        var builder = new ReportBuilder(LayoutEngineRun.Messages);
+        using var text = TextStage.Create(builder);
+        LayoutResult result = new LayoutEngine(Inputs(text)).Layout(model, Selecting("Hidden", "VeryHidden", "Shown"), builder);
+
+        result.PageMaps.ShouldBe([new SheetPageMap(0, "Shown", Printed: true, PageCount: 1)]);
+        result.Ir.Pages.ShouldHaveSingleItem();
+        LayoutReport.Seal(builder).Warnings.Select(static warning => warning.Code)
+            .ShouldBe([TextWarnings.MetricCompatibleSubstitution]);
+
+        // And the row that makes the paragraph above a documented fallback rather than a choice
+        // this repo made quietly. It is cited from RenderOptions.Sheets and from LayoutEngine's own
+        // selection comment; this is the assertion that the row is still there and still this one.
+        Section(RepoPaths.Text(Fs10), "| OPEN-18 |", "| OPEN-19 |")
+            .ShouldContain("naming a hidden or very-hidden sheet is unstated");
+    }
+
+    [Fact]
+    public void A_selection_that_names_a_visible_chartsheet_keeps_section_4_3s_zero_pages()
+    {
+        // §4.3's chartsheet clause is about the selection, so it has to survive being asked for by
+        // name: the sheet is considered — it has a page map, printed=false — and contributes no
+        // page, exactly as it does under the default selection above.
+        WorkbookModel model = Model(
+            Of([PlainRow(1, TestSheets.Text("A1", "x"))], name: "First", index: 0),
+            Of(kind: SheetKind.Chartsheet, name: "Chart", index: 1));
+
+        LayoutResult result = Layout(model, Selecting("Chart"));
+
+        result.PageMaps.ShouldBe([new SheetPageMap(1, "Chart", Printed: false, PageCount: 0)]);
+        result.Ir.Pages.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void The_selection_is_matched_exactly_and_case_sensitively()
+    {
+        // FS-10 §2's row, and FS-10 OPEN-1 keeps globbing out of it until M3. A name that differs
+        // only in case names no sheet, and this stage does not refuse it — the CLI already did, at
+        // the point where it could name the workbook (FS-10 §2, exit 3).
+        WorkbookModel model = Model(Of([PlainRow(1, TestSheets.Text("A1", "x"))], name: "Summary"));
+
+        Layout(model, Selecting("summary")).PageMaps.ShouldBeEmpty();
+        Layout(model, Selecting("Summary ")).PageMaps.ShouldBeEmpty();
+        Layout(model, Selecting("Summary")).PageMaps.ShouldHaveSingleItem();
+
+        // An empty selection is a selection of nothing, which is what it says. FS-10 §2's grammar
+        // cannot produce one, so this is the same class of caller error as an unknown name and gets
+        // the same answer: what was asked for, and no refusal FS-03 does not state.
+        Layout(model, Selecting()).PageMaps.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void The_title_the_options_carry_is_the_meta_the_document_publishes()
+    {
+        // FS-08 §3's meta.title and FS-07 §9's rule 1. The stage carries the request; it resolves
+        // nothing, so a null stays null and is that field's "use the filename stem".
+        WorkbookModel model = Model(Of([PlainRow(1, TestSheets.Text("A1", "x"))]));
+
+        Layout(model, Titled("Q3 results")).Ir.Meta.Title.ShouldBe("Q3 results");
+        Layout(model).Ir.Meta.Title.ShouldBeNull();
     }
 
     [Fact]
@@ -363,15 +470,36 @@ public sealed class LayoutEngineTests
         Should.Throw<ArgumentNullException>(() => engine.Layout(model, LayoutEngineRun.Options, null!));
     }
 
-    private static LayoutResult Layout(WorkbookModel model, bool deterministic = true)
+    private static LayoutResult Layout(WorkbookModel model, bool deterministic = true) => Layout(
+        model,
+        deterministic ? LayoutEngineRun.Options : new RenderOptions(false, LayoutEngineRun.Options.ReferenceDateTime, LayoutEngineRun.Options.Culture, "input.xlsx"));
+
+    private static LayoutResult Layout(WorkbookModel model, RenderOptions options)
     {
         var builder = new ReportBuilder(LayoutEngineRun.Messages);
         using var text = TextStage.Create(builder);
-        return new LayoutEngine(Inputs(text)).Layout(
-            model,
-            deterministic ? LayoutEngineRun.Options : new RenderOptions(false, LayoutEngineRun.Options.ReferenceDateTime, LayoutEngineRun.Options.Culture, "input.xlsx"),
-            builder);
+        return new LayoutEngine(Inputs(text)).Layout(model, options, builder);
     }
+
+    /// <summary>The standing options with FS-10's <c>--sheets</c> naming exactly these sheets.</summary>
+    /// <param name="sheets">The names, in whatever order the caller wants to state them.</param>
+    /// <returns>The options.</returns>
+    private static RenderOptions Selecting(params string[] sheets) => new(
+        LayoutEngineRun.Options.Deterministic,
+        LayoutEngineRun.Options.ReferenceDateTime,
+        LayoutEngineRun.Options.Culture,
+        LayoutEngineRun.Options.InputFileName,
+        sheets);
+
+    /// <summary>The standing options with FS-10's <c>--title</c>.</summary>
+    /// <param name="title">The requested document title.</param>
+    /// <returns>The options.</returns>
+    private static RenderOptions Titled(string title) => new(
+        LayoutEngineRun.Options.Deterministic,
+        LayoutEngineRun.Options.ReferenceDateTime,
+        LayoutEngineRun.Options.Culture,
+        LayoutEngineRun.Options.InputFileName,
+        title: title);
 
     private static WorkbookModel Model(params Sheet[] sheets) => new(
         DateSystem.Date1900,

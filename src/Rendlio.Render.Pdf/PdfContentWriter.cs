@@ -559,12 +559,9 @@ internal sealed class PdfContentWriter
     /// page, from a display list FS-08 admits. FS-07 states no rule for re-establishing full
     /// opacity, so this emitter infers none — CONTRIBUTING.md's first hard rule — and refuses instead,
     /// because a throw is diagnosable and a wrong page is not. The refusal is reachable only from a
-    /// hand-authored display list today. FS-08 §4 names two producers of alpha: chart elements,
-    /// which are unimplemented, and the FS-15 watermark, whose op <c>EvaluationWatermark.Compose</c>
-    /// does compose — a <c>fillPath</c> at alpha 77 — but which no page assembly appends yet, and
-    /// which FS-08 §5 step 9 makes the LAST op of its page, so no opaque op can follow it in its
-    /// scope. A <c>q</c>/<c>Q</c> pair around the translucent op restores opacity properly and is
-    /// accepted, which is why the guard is per scope rather than per page.
+    /// hand-authored display list today. A <c>q</c>/<c>Q</c> pair around the
+    /// translucent op restores opacity properly and is accepted, which is why the guard is per scope
+    /// rather than per page.
     /// </para>
     /// </remarks>
     /// <param name="rgba">The op's colour, 0xRRGGBBAA (FS-08 §4).</param>

@@ -36,10 +36,10 @@
     <ProjectReference Include="..\Rendlio.NumberFormats\Rendlio.NumberFormats.csproj" />
     <ProjectReference Include="..\Rendlio.Report\Rendlio.Report.csproj" />
 
-    <!-- FS-03 §2.1 step 3 and §3.1. Unlike the four above this one is NOT in a public signature
-         here — it reaches only as far as SheetGridBuilder, which is internal — but the module
-         cannot compute a grid without it and the two entry points it uses are FS-06's public
-         measurements, both stated by FS-03's own text:
+    <!-- FS-03 §2.1 step 3, §3.1 and §12's layer 9. Unlike the four above this one is NOT in a
+         public signature here — it reaches only as far as SheetGridBuilder and PageAssembly, both
+         internal — but the module cannot compute a grid or close a page without it, and the three
+         entry points it uses are that module's public surface, each stated by FS-03's own text:
 
          §2.1 step 3   — FontMeasurement.MeasureMaxDigitWidthPx, for a Normal font the calibration
                          table has no row for. FS-06 §4's method documents this very caller.
