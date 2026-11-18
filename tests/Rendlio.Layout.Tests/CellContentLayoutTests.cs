@@ -57,6 +57,12 @@ public sealed class CellContentLayoutTests
     /// <summary>The skip's subject — a wide capital, so its advance cannot be mistaken for nothing.</summary>
     private const char SkipSubject = 'W';
 
+    /// <summary>
+    /// The value the §8.7 indent pair puts in the narrow column: four digits, which do not fit it at
+    /// the Normal font's size with or without an indent, so both arms of the pair are searched.
+    /// </summary>
+    private const double ShrinkIndentProbe = 1234.0;
+
     [Fact]
     public void A_number_too_wide_for_its_box_is_replaced_by_hash_repeats_and_never_spills()
     {
@@ -778,6 +784,97 @@ public sealed class CellContentLayoutTests
         (Right(rightPlain) - Right(right)).ShouldBe(subject, LayoutConstants.Eps);
     }
 
+    [Fact]
+    public void A_skip_belongs_to_the_line_the_division_left_open_and_not_to_the_whole_cell()
+    {
+        // §8.5 step 1's division and FS-02 §17's skip meet in one display, and the two rules have to
+        // compose: nothing in §8.5 breaks at a skip, so a skip belongs to whichever line it was
+        // reached on — here the second, because the code puts it after the placeholder and the
+        // placeholder's own text carries the break.
+        //
+        // `right` is the alignment that shows it. Each line is placed on its own against the same box
+        // (§8.2), so the line carrying the skip ends one subject's advance short of the right inner
+        // edge while the line without it is flush against that edge. A skip credited to the cell
+        // rather than to its line would hold both lines off, and one credited to the first line would
+        // hold back the wrong one — three outcomes this one difference tells apart.
+        var code = new Dictionary<int, string> { [SkipFormatId] = "@_" + SkipSubject };
+        double subject = Advance(TestSheets.Text("A1", SkipSubject.ToString()), Xf());
+
+        // Not vacuous: a zero-advance subject would draw the same page whichever line owned the skip.
+        subject.ShouldBeGreaterThan(0.0);
+
+        IReadOnlyList<IrTextOp> divided =
+        [
+            .. Ops(
+                TestSheets.Text("A1", "one\ntwo"),
+                Xf(numberFormatId: SkipFormatId) with
+                {
+                    Alignment = CellAlignment.Default with { Horizontal = HorizontalAlignment.Right },
+                },
+                numberFormats: code)
+                .OfType<IrTextOp>(),
+        ];
+
+        // The skip draws nothing, so the division is the two lines the text states and no more.
+        divided.Select(static op => op.Unicode).ShouldBe(["one", "two"]);
+
+        (Right(divided[0]) - Right(divided[1])).ShouldBe(subject, LayoutConstants.Eps);
+    }
+
+    /// <summary>
+    /// §8.4's indent and §8.7's search spend one quantity, at both edges §8.4 admits.
+    /// </summary>
+    /// <remarks>
+    /// The shape the skip defect came in, one rule over: §8.4 says an indent "reduces wIn for
+    /// wrapping and shrink-to-fit purposes", so §8.7 searches against <c>wIn − indent</c> while §8.2
+    /// draws the block from an edge that same indent moved. A search that sized the text to the whole
+    /// box while the page drew it inside the indented one would push an indent's worth of glyphs out
+    /// of the cell, and <see cref="ShrinkFitResult.Fits"/> — asked of the search's own width — would
+    /// still say the block fitted, so no <b>W3011</b> would be raised and <c>F-LAY-shrink</c> would
+    /// be reported <c>rendered</c>. Both indentable edges are run, because the overflow falls on a
+    /// different side of each: <c>left</c> starts at the inner edge plus the indent and would run off
+    /// the right, <c>right</c> ends at the inner edge minus it and would run off the left.
+    /// </remarks>
+    /// <param name="horizontal">The §8.2 row — one of the two edges §8.4's list gives an indent to.</param>
+    [Theory]
+    [InlineData(HorizontalAlignment.Left)]
+    [InlineData(HorizontalAlignment.Right)]
+    public void A_shrink_to_fit_cell_that_states_an_indent_is_sized_to_the_box_the_indent_left(
+        HorizontalAlignment horizontal)
+    {
+        // The inner box's left edge in page coordinates, and §8.4's displacement, both measured off
+        // pages this rig draws rather than transcribed: a left-aligned text cell in this column starts
+        // at the inner edge (§8.2 `general` over text), and the indent is the distance a stated one
+        // moves that same start — which is how the §8.4 theory above reads it too.
+        double innerLeft = OneOp(TestSheets.Text("A1", "x"), Xf()).Op.XPt;
+        double indentPt = FirstPen(HorizontalAlignment.Left, IndentUnits) - FirstPen(HorizontalAlignment.Left, indent: 0);
+
+        // Not vacuous: an indent of no width leaves the two boxes equal and the pair says nothing.
+        indentPt.ShouldBeGreaterThan(0.0);
+
+        (IrTextOp indented, IReadOnlyList<IrOp> ops) =
+            OneOp(Number("A1", ShrinkIndentProbe), ShrinkIndented(horizontal, IndentUnits));
+        IrTextOp flush = OneOp(Number("A1", ShrinkIndentProbe), ShrinkIndented(horizontal, indent: 0)).Op;
+
+        // Both arms carry the same digits and both were searched — the cell is too narrow for the
+        // number at the Normal font's size whether or not an indent narrows it further.
+        indented.Unicode.ShouldBe(flush.Unicode);
+        flush.SizePt.ShouldBeLessThan(LayoutEngineRun.NormalSizePt);
+
+        // The indent reached §8.7's search: a narrower box takes a smaller size. This is the half that
+        // fails if `wIn − indent` is ever replaced by `wIn` in the search.
+        indented.SizePt.ShouldBeLessThan(flush.SizePt);
+
+        // And the block the search sized is inside the box the page drew it in, at both edges. This is
+        // the half that fails if the indent is ever dropped from the drawing instead.
+        indented.XPt.ShouldBeGreaterThanOrEqualTo(innerLeft - LayoutConstants.Eps);
+        Right(indented).ShouldBeLessThanOrEqualTo(innerLeft + NarrowInnerWidth + LayoutConstants.Eps);
+
+        // §8.10 skips the wrapper for a cell whose content provably fits, so the page's only clip is
+        // §12's page-body frame — the second thing either divergence would break.
+        ops.OfType<IrClipRectOp>().Count().ShouldBe(1);
+    }
+
     /// <summary>A cell whose text is several runs, each with its own overrides (FS-01 §5).</summary>
     /// <param name="runs">The runs' characters and what each overrides on the cell font.</param>
     /// <returns>The cell, stating no <c>@s</c> of its own.</returns>
@@ -820,6 +917,21 @@ public sealed class CellContentLayoutTests
     /// <returns>The format.</returns>
     private static CellFormat Indented(HorizontalAlignment horizontal, int indent) =>
         Xf() with { Alignment = CellAlignment.Default with { Horizontal = horizontal, Indent = indent } };
+
+    /// <summary>An xf that meets §8.7's three preconditions and states one of §8.4's indentable rows.</summary>
+    /// <param name="horizontal">The alignment the cell states.</param>
+    /// <param name="indent">The <c>alignment/@indent</c> it states.</param>
+    /// <returns>The format.</returns>
+    private static CellFormat ShrinkIndented(HorizontalAlignment horizontal, int indent) =>
+        Xf() with
+        {
+            Alignment = CellAlignment.Default with
+            {
+                Horizontal = horizontal,
+                Indent = indent,
+                ShrinkToFit = true,
+            },
+        };
 
     /// <summary>The one op a numeric cell draws under one alignment and one <see cref="SkipFormatId"/> code.</summary>
     /// <param name="horizontal">The alignment the cell states.</param>
