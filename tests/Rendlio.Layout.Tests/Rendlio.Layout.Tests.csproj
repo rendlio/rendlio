@@ -42,13 +42,7 @@
          shipping side of this belongs, and it is a separate change. Already pinned in
          Directory.Packages.props and already recorded in spec/dependency-policy.json, so this is not
          a dependency decision.
-         The HarfBuzz half alone, unlike tests/Rendlio.Text.Tests which carries the SkiaSharp one as
-         well: no file in this assembly names SkiaSharp, and §11 reaches neither of the two places
-         src/Rendlio.Text does — SkiaSystemFontSource, which nothing reads while UseSystemFonts is
-         off (it is off here), and EvaluationWatermark. Measured rather than reasoned:
-         `linux-gate.ps1 tests/Rendlio.Layout.Tests` is PASS 2609/2609 with this line and no
-         SkiaSharp.NativeAssets one. tests/Rendlio.Render.Png.Tests carries the other half by itself
-         for the mirror-image reason, so a project taking one and not the other is the shape here. -->
+         The SkiaSharp satellite below is carried beside it; its own note says why. -->
     <!-- HarfBuzzSharp 8.3.1.1's own nuspec brings the Win32 and macOS satellites and no Linux one,
          so `libHarfBuzzSharp` is simply absent on the runner and the first shaping call throws
          DllNotFoundException. FS-03 §8's cell-content pass shapes text (RE-622) — the second site in
@@ -66,11 +60,29 @@
          and in the same words, is in tests/Rendlio.Text.Tests. Already pinned in
          Directory.Packages.props and already recorded in spec/dependency-policy.json.
 
-         SkiaSharp's Linux satellite is deliberately NOT here: FS-06 §5's metrics are read from the
-         face's own tables and this project never reaches a SkiaSharp entry point — which is why the
-         same Linux run resolved every font and read every metric before it threw, and threw only at
-         the shaping call. -->
+         SkiaSharp's Linux satellite used to be deliberately absent here, on the reading that FS-06
+         §5's metrics are read from the face's own tables and this project reached no SkiaSharp entry
+         point — which is why the Linux run of that era resolved every font and read every metric
+         before it threw, and threw only at the shaping call. The line below is what changed it. -->
     <PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" />
+    <!-- SkiaSharp 3.119's nuspec brings the same two satellites and no Linux one, so
+         `libSkiaSharp.so` is simply absent on the runner: the base package's `runtimes/` tree lands
+         in this assembly's output with win-x64, win-x86, win-arm64 and osx entries and no linux-x64
+         one, which is why the failure is a DllNotFoundException naming a path under this project's
+         own bin rather than a resolution problem.
+
+         Kept so that any SkiaSharp entry point this assembly reaches on a Linux run finds its
+         native library.
+
+         Here rather than in src/Rendlio.Layout for the reason the HarfBuzz line above gives and in
+         the same words: a Linux-only native package on the library would land in every consumer's
+         graph including Windows ones, and the CLI's per-RID publish (FS-00 §5) is the shipping side.
+         Nothing about the shipped closure moves either way — src/Rendlio.Text and
+         src/Rendlio.Render.Png already carry SkiaSharp and are already in it. The same package, pinned in Directory.Packages.props and
+         recorded unrestricted
+         in spec/dependency-policy.json, is already carried by tests/Rendlio.Text.Tests and
+         tests/Rendlio.Render.Png.Tests, so this is not a dependency decision. -->
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" />
   </ItemGroup>
 
   <ItemGroup>
