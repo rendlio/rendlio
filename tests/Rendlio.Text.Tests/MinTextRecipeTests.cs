@@ -133,6 +133,7 @@ public sealed class MinTextRecipeTests
         root.GetProperty("subsetSha256").GetString().ShouldBe(Convert.ToHexString(SHA256.HashData(subsetBytes)).ToLowerInvariant());
         root.GetProperty("subsetTag").GetString().ShouldBe(Produced.Subset.SubsetTag);
         root.GetProperty("unitsPerEm").GetInt32().ShouldBe(Produced.Subset.UnitsPerEm);
+        root.GetProperty("glyphCount").GetInt32().ShouldBe(Produced.Subset.GlyphCount);
         root.GetProperty("usedGids").EnumerateArray().Select(static gid => (ushort)gid.GetInt32()).ShouldBe(Produced.Subset.UsedGids);
         root.GetProperty("gidToAdvance").EnumerateObject()
             .Select(static entry => KeyValuePair.Create(ushort.Parse(entry.Name, CultureInfo.InvariantCulture), (ushort)entry.Value.GetInt32()))

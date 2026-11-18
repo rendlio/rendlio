@@ -593,7 +593,7 @@ public sealed class Fs07CrossFrontTests
         Assert.Equal(
             "void EmbedFont(IrFont font, ReadOnlyMemory<byte> subsetBytes, string subsetTag, "
             + "IReadOnlyList<ushort> usedGids, IReadOnlyDictionary<ushort, string> gidToUnicode, "
-            + "IReadOnlyDictionary<ushort, ushort> gidToAdvance, ushort unitsPerEm)",
+            + "IReadOnlyDictionary<ushort, ushort> gidToAdvance, ushort unitsPerEm, ushort glyphCount)",
             declared);
 
         string mapping = Section(Fs07, "## 4.");

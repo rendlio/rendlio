@@ -168,6 +168,7 @@ internal static class MinTextRecipe
         json.Append("  \"subsetSha256\": \"").Append(Convert.ToHexString(SHA256.HashData(subset.SubsetBytes.Span)).ToLowerInvariant()).Append("\",\n");
         json.Append("  \"subsetTag\": \"").Append(subset.SubsetTag).Append("\",\n");
         json.Append("  \"unitsPerEm\": ").Append(subset.UnitsPerEm.ToString(CultureInfo.InvariantCulture)).Append(",\n");
+        json.Append("  \"glyphCount\": ").Append(subset.GlyphCount.ToString(CultureInfo.InvariantCulture)).Append(",\n");
         json.Append("  \"usedGids\": [")
             .Append(string.Join(", ", subset.UsedGids.Select(static gid => gid.ToString(CultureInfo.InvariantCulture))))
             .Append("],\n");

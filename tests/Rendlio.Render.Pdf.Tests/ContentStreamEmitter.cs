@@ -165,8 +165,10 @@ internal sealed class ContentStreamEmitter : IPdfEmitter
         IReadOnlyList<ushort> usedGids,
         IReadOnlyDictionary<ushort, string> gidToUnicode,
         IReadOnlyDictionary<ushort, ushort> gidToAdvance,
-        ushort unitsPerEm) =>
-        _fonts[font.Id] = new PdfEmbeddedFont(font, subsetBytes, subsetTag, usedGids, gidToUnicode, gidToAdvance, unitsPerEm);
+        ushort unitsPerEm,
+        ushort glyphCount) =>
+        _fonts[font.Id] = new PdfEmbeddedFont(
+            font, subsetBytes, subsetTag, usedGids, gidToUnicode, gidToAdvance, unitsPerEm, glyphCount);
 
     /// <inheritdoc/>
     public void RegisterImage(IrImage payload) => throw Unimplemented("RegisterImage", "F-PDF-images");

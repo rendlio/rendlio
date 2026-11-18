@@ -88,7 +88,8 @@ public static class IrPlayback
                 payload.UsedGids,
                 payload.GidToUnicode,
                 payload.GidToAdvance,
-                payload.UnitsPerEm);
+                payload.UnitsPerEm,
+                payload.GlyphCount);
         }
 
         foreach (IrImage image in document.Images)

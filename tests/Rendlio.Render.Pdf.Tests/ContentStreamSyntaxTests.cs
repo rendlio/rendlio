@@ -60,6 +60,12 @@ public sealed class ContentStreamSyntaxTests
         ["j"] = 1,   // §8.4.3.4 line join
         ["M"] = 1,   // §8.4.3.5 miter limit
         ["gs"] = 1,  // §8.4.4 graphics state from a named ExtGState — FS-07 §5's [gs] bracket
+        ["BT"] = 0,  // §9.4.1 begin text object — FS-07 §4's TextRun row
+        ["ET"] = 0,  // §9.4.1 end text object
+        ["Tf"] = 2,  // §9.3 text font and size: the /F<id> resource name then the size
+        ["Tm"] = 6,  // §9.4.2 text matrix — the run's pen origin, unflipped
+        ["Tj"] = 1,  // §9.4.3 show a string
+        ["TJ"] = 1,  // §9.4.3 show an array of strings and position adjustments
     };
 
     /// <summary>
@@ -75,6 +81,13 @@ public sealed class ContentStreamSyntaxTests
     /// <c>gs</c> takes the <c>ExtGState</c>'s name, <c>/GS1</c>.
     /// </summary>
     private static readonly Regex PdfName = new(@"^/[^\s()<>\[\]{}/%]+$", RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// ISO 32000-1 §7.3.4.3's hexadecimal string: angle brackets around hex digits. The operand
+    /// FS-07 §4's TextRun row writes for a glyph code, on its own after <c>Tj</c> and inside the
+    /// array before <c>TJ</c> — two-byte codes under <c>Identity-H</c>, so an even digit count.
+    /// </summary>
+    private static readonly Regex PdfHexString = new(@"^<[0-9A-Fa-f]*>$", RegexOptions.CultureInvariant);
 
     /// <summary>Every content stream this assembly can put in front of the checks, named.</summary>
     /// <returns>One case per stream: a name for the failure message, and the stream's text.</returns>
@@ -106,6 +119,18 @@ public sealed class ContentStreamSyntaxTests
         foreach ((string name, PdfContentWriter stream) in Rows())
         {
             yield return (name, stream.ToStreamText());
+        }
+
+        // And every page of every PdfA2b document this emitter produces, which is FS-07 §7 row 10
+        // — "content stream operator hygiene (no undefined operators, valid ordering)", whose
+        // implementation column is "operators generated from the §4 table only". The three goldens
+        // above are one page each and are written by hand from §4's table; these are what the
+        // veraPDF gate validates, and they include the pages no golden covers (PDF/min-text's three
+        // text runs, PDF/a2b-verapdf's fills). Discovered rather than listed, for the reason
+        // Fs07DoubleRunGateTests gives.
+        foreach ((string name, string text) in Fs07PdfA2bChecklistTests.PdfA2bPageStreams())
+        {
+            yield return (name, text);
         }
     }
 
@@ -158,7 +183,8 @@ public sealed class ContentStreamSyntaxTests
         List<string> unknown =
         [
             .. Tokens(text)
-                .Where(token => !PdfNumber.IsMatch(token) && !PdfName.IsMatch(token) && !token.StartsWith('['))
+                .Where(token => !PdfNumber.IsMatch(token) && !PdfName.IsMatch(token)
+                    && !PdfHexString.IsMatch(token) && !token.StartsWith('['))
                 .Where(token => !Arity.ContainsKey(token))
                 .Distinct(StringComparer.Ordinal),
         ];
@@ -208,14 +234,18 @@ public sealed class ContentStreamSyntaxTests
         // culture leak writing `4,25`, which lexes as two operands and shifts every operand after
         // it, and an exponent — `1E-05` is what "R" gives a small double and is not a PDF number.
         // A name operand is the one non-numeric operand §4's rows write (`/GS1 gs`) and is held to
-        // §7.3.5 by the operator check instead.
+        // §7.3.5 by the operator check instead; a hexadecimal string is the other, and it is filtered
+        // AFTER the array split rather than before — the TextRun row's `TJ` array interleaves glyph
+        // codes with adjustments, so `[<0024> 0.0046 <006F>]` carries both kinds and a filter applied
+        // only to whole tokens would let the codes through as numbers.
         List<string> numbers =
         [
             .. Tokens(text)
                 .Where(token => !Arity.ContainsKey(token) && !PdfName.IsMatch(token))
                 .SelectMany(token => token.StartsWith('[')
                     ? token.Trim('[', ']').Split(' ', StringSplitOptions.RemoveEmptyEntries)
-                    : [token]),
+                    : [token])
+                .Where(token => !PdfHexString.IsMatch(token)),
         ];
 
         Assert.All(

@@ -3,19 +3,21 @@ namespace Rendlio.Text;
 /// <summary>
 /// What FS-06 hands FS-07 for one font (FS-06 §11.6): the subset bytes, the §11.5 subset tag, the
 /// used-gid set, the <c>gid → unicode string</c> map and the <c>gid → advance</c> map with the
-/// face's <c>unitsPerEm</c> — keyed by the <c>IrFontId</c> they belong to.
+/// face's <c>unitsPerEm</c>, and the subset program's <c>maxp.numGlyphs</c> — keyed by the
+/// <c>IrFontId</c> they belong to.
 /// </summary>
 /// <remarks>
 /// <para>
 /// <b>This is the FS-06↔FS-07 seam, and it is settled.</b> The consumer is
 /// <c>IPdfEmitter.EmbedFont(IrFont font, ReadOnlyMemory&lt;byte&gt; subsetBytes, string subsetTag,
 /// IReadOnlyList&lt;ushort&gt; usedGids, IReadOnlyDictionary&lt;ushort, string&gt; gidToUnicode,
-/// IReadOnlyDictionary&lt;ushort, ushort&gt; gidToAdvance, ushort unitsPerEm)</c>
+/// IReadOnlyDictionary&lt;ushort, ushort&gt; gidToAdvance, ushort unitsPerEm, ushort glyphCount)</c>
 /// (FS-07 §1), called once per <c>DocumentIr.fonts[]</c> entry in array order and before any page.
 /// The first argument is that <c>fonts[]</c> record — <see cref="IrFontId"/> indexes it — and every
 /// member below it is one of the remaining arguments, in that order, so playing the seam is
 /// <c>emitter.EmbedFont(fonts[subset.IrFontId], subset.SubsetBytes, subset.SubsetTag,
-/// subset.UsedGids, subset.GidToUnicode, subset.GidToAdvance, subset.UnitsPerEm)</c> and there is
+/// subset.UsedGids, subset.GidToUnicode, subset.GidToAdvance, subset.UnitsPerEm,
+/// subset.GlyphCount)</c> and there is
 /// nothing left for the consuming front to derive.
 /// </para>
 /// <para>
@@ -42,7 +44,9 @@ namespace Rendlio.Text;
 /// <b>What FS-07 does with each.</b> The bytes become the embedded font file stream (FS-07 §4); the
 /// tag becomes the <c>TAG+Family</c> prefix of <c>BaseFont</c>, composed there from this tag and
 /// <c>IrFont.Family</c> so that exactly one place spells it; <see cref="UsedGids"/> feeds the
-/// PDF/A-2b <c>CIDSet</c>; <see cref="GidToUnicode"/> feeds the <c>ToUnicode</c> CMap (FS-07 §4);
+/// PDF/A-2b <c>CIDSet</c>'s obligation to cover every glyph the document draws;
+/// <see cref="GlyphCount"/> is the set's extent (ISO 19005-2 §6.2.11.4.2);
+/// <see cref="GidToUnicode"/> feeds the <c>ToUnicode</c> CMap (FS-07 §4);
 /// <see cref="GidToAdvance"/> over <see cref="UnitsPerEm"/> feeds the <c>/W</c> array and the
 /// <c>TJ</c> rule. None of that happens here — FS-06 emits no PDF objects.
 /// </para>
@@ -62,7 +66,8 @@ public sealed class FontSubset
         IReadOnlyList<ushort> usedGids,
         IReadOnlyDictionary<ushort, string> gidToUnicode,
         IReadOnlyDictionary<ushort, ushort> gidToAdvance,
-        ushort unitsPerEm)
+        ushort unitsPerEm,
+        ushort glyphCount)
     {
         IrFontId = irFontId;
         SubsetBytes = subsetBytes;
@@ -71,6 +76,7 @@ public sealed class FontSubset
         GidToUnicode = gidToUnicode;
         GidToAdvance = gidToAdvance;
         UnitsPerEm = unitsPerEm;
+        GlyphCount = glyphCount;
     }
 
     /// <summary>
@@ -194,4 +200,31 @@ public sealed class FontSubset
     /// zero is refused at FS-06 §1 step 1, long before a subset is asked for.
     /// </remarks>
     public ushort UnitsPerEm { get; }
+
+    /// <summary>
+    /// <c>maxp.numGlyphs</c> of the <em>subset</em>: one past the highest glyph id the subset font
+    /// program defines, which for FS-06 §11.3's id-preserving subset is the source face's own count.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>It rides along for the same reason the advances do, and the argument is ISO 19005-2's
+    /// rather than this front's.</b> §6.2.11.4.2 makes a <c>CIDSet</c> identify "all CIDs which are
+    /// present in the font program, regardless of whether a CID in the font is referenced or used by
+    /// the PDF or not", and with FS-07 §4's <c>/CIDToGIDMap /Identity</c> the CIDs present are every
+    /// glyph slot the program defines. §11.3 keeps the face's original ids and writes an empty
+    /// <c>glyf</c> record for every gid it drops, so those slots are all still there: the subset of
+    /// Carlito that <c>spec/fixtures/PDF/min-text</c> embeds retains 20 gids and defines 2 783
+    /// (measured, RE-690). A <c>CIDSet</c> built from <see cref="UsedGids"/> therefore lists 20 of
+    /// them and veraPDF fails the document — measured, on this repository's own emission, before
+    /// this member existed.
+    /// </para>
+    /// <para>
+    /// <b>FS-07 cannot read it.</b> It is <see cref="SubsetBytes"/>' <c>maxp</c>, and reaching it
+    /// there is the second sfnt reader FS-06 §11.6 declines to put in the tree — the same argument
+    /// that put <see cref="GidToAdvance"/> and <see cref="UnitsPerEm"/> here (RE-765, FS-07 OPEN-6)
+    /// and the same shape as FS-07 OPEN-16's still-open gap. Never zero: a font with no glyphs is
+    /// refused long before a subset is asked for.
+    /// </para>
+    /// </remarks>
+    public ushort GlyphCount { get; }
 }

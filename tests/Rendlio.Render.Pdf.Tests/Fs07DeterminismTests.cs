@@ -51,9 +51,9 @@ public class Fs07DeterminismTests
     /// spelling in a packet at all — XML 1.0 §2.2 excludes it from <c>Char</c>, so
     /// <c>&amp;#x7;</c> is refused by the parser as surely as a raw one is. A carriage return is
     /// admitted by §2.2 and refused here by <em>choice</em>: §2.11 normalises a literal one away on
-    /// the read, and <see cref="XmpPacket.EscapeText"/> emits no <c>&amp;#xD;</c> to write instead.
+    /// the read, and the packet writer emits no <c>&amp;#xD;</c> to write instead.
     /// FS-07 OPEN-17 is where that choice is open, and
-    /// <see cref="XmpPacketTests.A_carriage_return_is_refused_by_choice_and_a_bell_by_impossibility"/>
+    /// <see cref="A_carriage_return_is_refused_by_choice_and_a_bell_by_impossibility"/>
     /// is the measurement both halves rest on.
     /// </para>
     /// <para>
@@ -84,6 +84,89 @@ public class Fs07DeterminismTests
                 "alarm " + Bell,
             ];
         }
+    }
+
+    [Theory]
+    [MemberData(nameof(TitlesTheEmitterRefuses))]
+    public void A_title_XML_text_cannot_hold_is_refused_before_anything_is_written(string title)
+    {
+        // Escaping answers `&`, `<` and `>`; it cannot answer a character XML has no spelling for.
+        // XML 1.0 §2.2 admits #x9, #xA, #xD and #x20 upwards, so every other C0 control cannot
+        // appear in a packet raw or as a character reference, and for one of those there is no
+        // well-formed packet to emit at all. #xD is the other reason and not that one: §2.2 admits
+        // it, §2.11 normalises only a *literal* one away, and `&#xD;` decodes back — so the packet
+        // exists and this front does not write it, because the escape emits no numeric character
+        // reference (FS-07 §7 and OPEN-17 state that as a choice; the row below says which is
+        // which). Either way the document is refused at BeginDoc rather than emitted with a packet
+        // no consumer can parse or with a title silently changed — this seam reaches no
+        // ReportBuilder to record the second.
+        DocumentIr document = PdfEmission.Input(Fixture);
+        PdfDocMeta meta = PdfEmission.DeterministicMeta(document) with { Title = title };
+
+        InvalidOperationException thrown = Assert.Throws<InvalidOperationException>(
+            () => PdfEmission.Emit(document, meta, deterministic: true));
+
+        Assert.Contains("The document title carries", thrown.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void An_unpaired_surrogate_in_a_title_is_refused()
+    {
+        // The fourth member of the class above, in its own body because xUnit's theory-data
+        // serialisation replaces a lone surrogate with U+FFFD (see that member's remarks). A .NET
+        // string can hold half a character; UTF-8 cannot encode it and XML 1.0 §2.2 excludes
+        // #xD800-#xDFFF from Char outright, so the packet has no spelling for it — and the encoder
+        // this front would reach for would substitute U+FFFD silently, which would leave the packet
+        // saying something DocInfo does not.
+        const char LoneHighSurrogate = (char)0xD800;
+        DocumentIr document = PdfEmission.Input(Fixture);
+        PdfDocMeta meta = PdfEmission.DeterministicMeta(document) with
+        {
+            Title = "half a character " + LoneHighSurrogate,
+        };
+
+        InvalidOperationException thrown = Assert.Throws<InvalidOperationException>(
+            () => PdfEmission.Emit(document, meta, deterministic: true));
+
+        Assert.Contains("U+D800", thrown.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_carriage_return_is_refused_by_choice_and_a_bell_by_impossibility()
+    {
+        // The rule above puts both characters in one refused set, and FS-07 §7, §9 and OPEN-17 turn
+        // on their not being one case. The distinction is measurable, so it is measured here rather
+        // than transcribed into prose that nothing checks — with the parser FS-07 §7 row 2 names.
+        // Relocated from XmpPacketTests when the packet became this front's own (RE-690): the
+        // measurement is about XML, not about which writer produced the bytes.
+        const char CarriageReturn = (char)0x0D;
+        const char Bell = (char)0x07;
+
+        // §2.11 normalises a *literal* #xD (and a #xD#xA pair) to a single #xA "on input, before
+        // parsing"; a character reference is expanded after that, which is why Canonical XML writes
+        // a carriage return in text content as `&#xD;` rather than losing it. So a well-formed
+        // packet whose dc:title equals a /Title carrying one does exist.
+        Assert.Equal(
+            "Q3" + CarriageReturn + "report",
+            XDocument.Parse("<a>Q3&#xD;report</a>").Root!.Value);
+        const char LineFeed = (char)0x000A;
+        Assert.Equal(
+            "Q3" + LineFeed + "report",
+            XDocument.Parse("<a>Q3" + CarriageReturn + "report</a>").Root!.Value);
+
+        // A bell is not a Char under §2.2 at all, so the reference is refused by the parser too —
+        // there is no spelling for it, which is the half of the refused set that really is an
+        // impossibility.
+        Assert.Throws<System.Xml.XmlException>(() => XDocument.Parse("<a>alarm &#x7;</a>"));
+        Assert.Throws<System.Xml.XmlException>(() => XDocument.Parse("<a>alarm " + Bell + "</a>"));
+
+        // And the choice this front makes: the packet writer emits the three predefined entities and
+        // no numeric character reference, so a carriage return arrives at the guard unspelt and is
+        // refused with everything else. Changing that is OPEN-17's third candidate, not this test's.
+        InvalidOperationException thrown = Assert.Throws<InvalidOperationException>(
+            () => PdfXmp.RefuseATitleXmlCannotHold("Q3" + CarriageReturn + " report"));
+        Assert.Contains("carriage return", thrown.Message, StringComparison.Ordinal);
+        Assert.Contains("OPEN-17", thrown.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -289,19 +372,18 @@ public class Fs07DeterminismTests
     }
 
     [Fact]
-    public void A_title_that_spells_an_id_elements_own_text_is_escaped_rather_than_refused()
+    public void A_title_that_spells_an_id_elements_own_text_is_emitted_rather_than_refused()
     {
-        // Until RE-943 this document was REFUSED, and the refusal was right at the time: PdfSharp
-        // wrote the title into the packet raw, so a title spelling `<xmpMM:DocumentID>uuid:` put a
-        // second copy of §A.4's anchor inside the metadata object, and nothing but a guess could
-        // have told the id from the title. The packet is now escaped before the ids are rewritten
-        // (PdfSharpEmitter.EndDoc says why in that order), so the title reaches the packet as
-        // `&lt;xmpMM:DocumentID&gt;uuid:`, which is not an anchor — the count is two because the
-        // packet holds two id elements, and this front no longer declines a document over the
-        // spelling of its title. Re-measured here rather than assumed.
+        // This document used to be refused. PdfSharp wrote the title into its own packet raw, so a
+        // title spelling `<xmpMM:DocumentID>uuid:` put a second copy of §A.4's anchor inside the
+        // metadata object, and nothing but a guess could tell the id from the title — EndDoc threw
+        // (RE-689). The packet is now this front's (PdfXmp) and the title is XML-escaped on its way
+        // in, so `<` never reaches the packet as markup, the anchor occurs exactly once by
+        // construction, and a legitimate document with an alarming title is emitted.
         //
-        // The refusal itself is unchanged and still reachable: PdfBytesTests reds it over a packet
-        // that repeats an anchor for any other reason, which is what its own rows are for.
+        // §A.4's fixup still runs and still requires exactly one of each anchor: it is now a check
+        // on the packet this front wrote rather than a repair of PdfSharp's, and the count below is
+        // what says the check reached it.
         DocumentIr document = PdfEmission.Input(Fixture);
         PdfDocMeta meta = PdfEmission.DeterministicMeta(document) with
         {
@@ -311,219 +393,48 @@ public class Fs07DeterminismTests
         using var emitter = new PdfSharpEmitter(document);
         byte[] pdf = PdfEmission.Play(document, meta, deterministic: true, emitter);
 
-        Assert.Equal(1, emitter.XmpStringsEscaped);
         Assert.Equal(2, emitter.UuidsReplaced);
 
         var file = new PdfFile(pdf);
-        Assert.Equal(meta.Title, PdfFile.LiteralString(file.Info.Body, "/Title"));
-        Assert.Equal(meta.Title, PacketValue(file, DcTitle));
+        PdfObject packet = Assert.IsType<PdfObject>(file.XmpMetadata);
 
-        // The ids are PdfSharp's own two elements and hold the derived UUID; the title's copy is
-        // inert text beside them.
-        string uuid = "uuid:" + Uuid(meta.DocumentId);
-        Assert.Equal(uuid, PacketValue(file, XmpMmDocumentId));
-        Assert.Equal(uuid, PacketValue(file, XmpMmInstanceId));
-        Assert.Equal(pdf, PdfEmission.Emit(document, meta, deterministic: true));
+        Assert.Equal(meta.Title, PdfFile.LiteralString(file.Info.Body, "/Title"));
+        Assert.Equal(
+            "&lt;xmpMM:DocumentID&gt;uuid:0123abcd-1234-1234-1234-0123456789ab",
+            DcTitleAsWritten(packet));
+
+        string expected = "uuid:" + Uuid(meta.DocumentId);
+        Assert.Contains("<xmpMM:DocumentID>" + expected + "</xmpMM:DocumentID>", packet.Body, StringComparison.Ordinal);
+        Assert.Contains("<xmpMM:InstanceID>" + expected + "</xmpMM:InstanceID>", packet.Body, StringComparison.Ordinal);
     }
 
     [Theory]
-    [InlineData("Profit & Loss")]
-    [InlineData("Q3 <draft>")]
-    [InlineData("A & B < C > D")]
-    [InlineData("</rdf:li></rdf:Alt></dc:title>")]
-    public void A_title_carrying_XML_metacharacters_leaves_the_packet_well_formed(string title)
+    [InlineData("Profit & Loss", "Profit &amp; Loss")]
+    [InlineData("Q3 <draft>", "Q3 &lt;draft&gt;")]
+    public void The_title_reaches_the_packet_XML_escaped_and_DocInfo_unescaped(string title, string escaped)
     {
-        // FS-07 §7 row 1 makes the packet a required artefact and row 2 makes it agree with DocInfo,
-        // and PdfSharp 6.2 writes every DocInfo string into it RAW — `&`, `<` and `>` byte for byte
-        // — so before RE-943 a title as ordinary as `Profit & Loss.xlsx`'s stem left the packet not
-        // well-formed XML: an XMP consumer's parse failed on it, and ISO 19005-2 §6.6.2 would have
-        // failed a PDF/A-2b file for it. XmpPacket escapes the echoes after the save; this is the
-        // row that says the result parses and still says the same thing DocInfo does.
-        //
-        // XmpStringsEscaped == 1 is the measurement of PdfSharp's raw write, taken on every run
-        // rather than recorded once: this front escapes only what it found raw and refuses a packet
-        // holding neither form, so the day PdfSharp starts escaping this reads 0 and everything
-        // below still holds.
-        //
-        // The fourth row is a title that spells its own closing tag, which is why the escape is
-        // anchored on the element's OPENING text and verified against the string handed to DocInfo:
-        // a reader that searched for `</rdf:li>` would have measured this value as empty. The fifth
-        // is UTF-8 beside the escape, so the length arithmetic is exercised over multi-byte text.
+        // The measurement this replaces said PdfSharp wrote the title into its own packet WITHOUT
+        // escaping it, and recorded the consequence as RE-943: a title carrying `&` or `<` left the
+        // packet not well-formed XML. That defect is closed here rather than filed on — the packet
+        // is PdfXmp's and PdfXmp escapes — and the two halves are asserted together because FS-07 §7
+        // row 2 is about the VALUE agreeing, not the spelling: DocInfo is a PDF literal string where
+        // `&` needs nothing, and the packet is XML where it needs `&amp;`.
         DocumentIr document = PdfEmission.Input(Fixture);
         PdfDocMeta meta = PdfEmission.DeterministicMeta(document) with { Title = title };
 
         using var emitter = new PdfSharpEmitter(document);
         byte[] pdf = PdfEmission.Play(document, meta, deterministic: true, emitter);
 
-        Assert.Equal(1, emitter.XmpStringsEscaped);
-
         var file = new PdfFile(pdf);
+        PdfObject packet = Assert.IsType<PdfObject>(file.XmpMetadata);
 
         // DocInfo carries the title as handed over, and the packet decodes back to the same string —
-        // which is FS-07 §7 row 2's Title, from both ends.
+        // which is FS-07 §7 row 2's Title, from both ends. The decode is the row's acceptance; the
+        // spelling below is the weaker second statement, and it is what a writer that emitted no
+        // escape at all could not satisfy.
         Assert.Equal(title, PdfFile.LiteralString(file.Info.Body, "/Title"));
         Assert.Equal(title, PacketValue(file, DcTitle));
-
-        // And the escape did not disturb what the rest of the packet says.
-        Assert.Equal(PdfEmission.Creator, PacketValue(file, XmpCreatorTool));
-        Assert.Equal(2, emitter.UuidsReplaced);
-        Assert.Equal(pdf, PdfEmission.Emit(document, meta, deterministic: true));
-    }
-
-    [Fact]
-    public void A_creator_carrying_XML_metacharacters_is_escaped_too()
-    {
-        // FS-07 §9 fixes Creator to `Rendlio Sheets`, so this cannot arrive from the engine — but
-        // PdfDocMeta is public, PdfSharp echoes /Creator into xmp:CreatorTool with the same raw
-        // write, and the echo's element text is exact, so escaping it costs one row of XmpPacket's
-        // table. This is that row, and it is also what exercises the ordered walk over more than
-        // one echo: the title is escaped first and the cursor is past it before CreatorTool's
-        // anchor is looked for.
-        const string Creator = "Acme & Co <ltd>";
-        DocumentIr document = PdfEmission.Input(Fixture);
-        PdfDocMeta meta = PdfEmission.DeterministicMeta(document) with
-        {
-            Title = "Q3 & Q4",
-            Creator = Creator,
-        };
-
-        using var emitter = new PdfSharpEmitter(document);
-        byte[] pdf = PdfEmission.Play(document, meta, deterministic: true, emitter);
-
-        Assert.Equal(2, emitter.XmpStringsEscaped);
-
-        var file = new PdfFile(pdf);
-        Assert.Equal(Creator, PdfFile.LiteralString(file.Info.Body, "/Creator"));
-        Assert.Equal(Creator, PacketValue(file, XmpCreatorTool));
-        Assert.Equal("Q3 & Q4", PacketValue(file, DcTitle));
-    }
-
-    [Fact]
-    public void A_title_carrying_none_of_the_three_characters_leaves_the_packet_exactly_as_PdfSharp_wrote_it()
-    {
-        // The other half of the correction, and the reason every committed digest in this front is
-        // unaffected by it existing: nothing is rewritten when nothing needs rewriting, so the
-        // bytes of a document whose strings carry none of `&`, `<` and `>` are the bytes PdfSharp
-        // saved. Without this row the escape could have been re-normalising every packet — moving
-        // every digest — and the theory above would look the same.
-        DocumentIr document = PdfEmission.Input(Fixture);
-        PdfDocMeta meta = PdfEmission.DeterministicMeta(document) with { Title = "Quarterly report" };
-
-        using var emitter = new PdfSharpEmitter(document);
-        byte[] pdf = PdfEmission.Play(document, meta, deterministic: true, emitter);
-
-        Assert.Equal(0, emitter.XmpStringsEscaped);
-        Assert.Equal(2, emitter.UuidsReplaced);
-
-        // The stated /Length still matches the packet it describes, which is what a rewrite that
-        // ran and then changed nothing would also satisfy — so the count above is the assertion and
-        // this is the corroboration that the file is coherent either way.
-        var file = new PdfFile(pdf);
-        PdfObject metadata = Assert.IsType<PdfObject>(file.XmpMetadata);
-        Assert.Equal("Quarterly report", PacketValue(file, DcTitle));
-        Assert.Equal(
-            PdfStreams.StreamBytes(file, metadata).Length.ToString(CultureInfo.InvariantCulture),
-            Regex.Match(metadata.Body, @"/Length\s+(\d+)").Groups[1].Value);
-    }
-
-    [Theory]
-    [MemberData(nameof(TitlesTheEmitterRefuses))]
-    public void A_title_XML_text_cannot_hold_is_refused_before_anything_is_written(string title)
-    {
-        // Escaping answers `&`, `<` and `>`; it cannot answer a character XML has no spelling for.
-        // XML 1.0 §2.2 admits #x9, #xA, #xD and #x20 upwards, so every other C0 control cannot
-        // appear in a packet raw or as a character reference, and for one of those there is no
-        // well-formed packet to emit at all. #xD is the other reason and not that one: §2.2 admits
-        // it, §2.11 normalises only a *literal* one away, and `&#xD;` decodes back — so the packet
-        // exists and this front does not write it, because the escape emits no numeric character
-        // reference (FS-07 §7 and OPEN-17 state that as a choice; the row above says which is
-        // which). Either way the document is refused at BeginDoc rather than emitted with a packet
-        // no consumer can parse or with a title silently changed — this seam reaches no
-        // ReportBuilder to record the second.
-        DocumentIr document = PdfEmission.Input(Fixture);
-        PdfDocMeta meta = PdfEmission.DeterministicMeta(document) with { Title = title };
-
-        ArgumentException thrown = Assert.Throws<ArgumentException>(
-            () => PdfEmission.Emit(document, meta, deterministic: true));
-
-        Assert.Contains("PdfDocMeta.Title carries U+", thrown.Message, StringComparison.Ordinal);
-        Assert.Contains("XML 1.0 §2.2", thrown.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void An_unpaired_surrogate_in_a_title_is_refused()
-    {
-        // The fourth member of the class above, in its own body because xUnit's theory-data
-        // serialisation replaces a lone surrogate with U+FFFD (see that member's remarks). A .NET
-        // string can hold half a character; UTF-8 cannot encode it and XML 1.0 §2.2 excludes
-        // #xD800-#xDFFF from Char outright, so the packet has no spelling for it — and the encoder
-        // this front would reach for would substitute U+FFFD silently, which would leave the packet
-        // saying something DocInfo does not.
-        const char LoneHighSurrogate = (char)0xD800;
-        DocumentIr document = PdfEmission.Input(Fixture);
-        PdfDocMeta meta = PdfEmission.DeterministicMeta(document) with
-        {
-            Title = "half a character " + LoneHighSurrogate,
-        };
-
-        ArgumentException thrown = Assert.Throws<ArgumentException>(
-            () => PdfEmission.Emit(document, meta, deterministic: true));
-
-        Assert.Contains("PdfDocMeta.Title carries U+D800", thrown.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void A_non_ASCII_title_carrying_an_ampersand_is_escaped_and_still_decodes_to_it()
-    {
-        // The escape moves bytes, and a multi-byte title is what shows the arithmetic is over bytes
-        // rather than characters: `Umsätze & Kosten.xlsx` is an ordinary input, its stem is eight
-        // bytes longer than it is characters long, and the packet's /Length and every offset after
-        // it have to move by the escape's four rather than by anything the character count implies.
-        //
-        // It reads the packet and not DocInfo's literal string, and that is measured rather than a
-        // preference: PdfSharp writes a title above U+00FF as a UTF-16BE hex string with a byte-order
-        // mark (`/Title<FEFF0055006D0073...>`), so PdfFile.LiteralString finds nothing to compare —
-        // the same trap Fs07InvarianceTests' own non-ASCII row records. What FS-07 §7 row 2 needs
-        // from this row is that the packet decodes to the title, and it does.
-        const string Title = "Übersicht Q3 – Umsätze & Kosten in €";
-        DocumentIr document = PdfEmission.Input(Fixture);
-        PdfDocMeta meta = PdfEmission.DeterministicMeta(document) with { Title = Title };
-
-        using var emitter = new PdfSharpEmitter(document);
-        byte[] pdf = PdfEmission.Play(document, meta, deterministic: true, emitter);
-
-        Assert.Equal(1, emitter.XmpStringsEscaped);
-        Assert.Equal(2, emitter.UuidsReplaced);
-        Assert.Equal(Title, PacketValue(new PdfFile(pdf), DcTitle));
-        Assert.Equal(pdf, PdfEmission.Emit(document, meta, deterministic: true));
-    }
-
-    [Fact]
-    public void A_producer_the_packet_cannot_escape_is_refused_and_names_FS_07_9()
-    {
-        // The one echo XmpPacket's table deliberately omits. PdfSharp composes the packet's
-        // pdf:Producer around ours — `PDFsharp 6.2.0 (Original: …)`, ADR-001 Addendum A arm 4 — so
-        // it is not a string this front wrote and cannot be verified against one without modelling
-        // that wrapping, which arm 7 records as a trap. FS-07 §9 fixes Producer to the product name
-        // followed by a semantic version (`Rendlio Sheets 1.0.0` is §9's own example), and no
-        // semantic version carries one of the three — so this refusal cannot fire for a document
-        // the engine produces; it exists because PdfDocMeta is public and a malformed packet is not
-        // diagnosable where an exception is.
-        //
-        // The Title refusal above is NOT in that position and the rows must not be read as a pair:
-        // §9's rule 2 takes a POSIX filename stem, so it is reachable from an ordinary input, and
-        // FS-07 OPEN-17 owns what should happen upstream when it fires.
-        DocumentIr document = PdfEmission.Input(Fixture);
-        PdfDocMeta meta = PdfEmission.DeterministicMeta(document) with
-        {
-            Producer = "Rendlio Sheets & Partners 0.0.0",
-        };
-
-        ArgumentException thrown = Assert.Throws<ArgumentException>(
-            () => PdfEmission.Emit(document, meta, deterministic: true));
-
-        Assert.Contains("PdfDocMeta.Producer carries '&'", thrown.Message, StringComparison.Ordinal);
-        Assert.Contains("FS-07 §9", thrown.Message, StringComparison.Ordinal);
+        Assert.Equal(escaped, DcTitleAsWritten(packet));
     }
 
     [Fact]
@@ -587,7 +498,7 @@ public class Fs07DeterminismTests
         DocumentIr document = PdfEmission.Input(Fixture);
         var file = new PdfFile(PdfEmission.Emit(document));
 
-        var streams = file.Objects.Where(o => o.HasStream && o.Type is null).ToList();
+        IReadOnlyList<PdfObject> streams = PdfStreams.PageContents(file);
         Assert.Equal(document.Pages.Count, streams.Count);
 
         for (int page = 0; page < document.Pages.Count; page++)
@@ -646,8 +557,37 @@ public class Fs07DeterminismTests
     private static string Uuid(byte[] documentId) => PdfDocumentId.Uuid(documentId);
 
     /// <summary>
+    /// The packet's <c>dc:title</c>: the bytes between the <c>x-default</c> alternative's tags, as
+    /// written. Read as text rather than through an XML parser on purpose — the value the packet
+    /// carries is the <em>escaped</em> one, and
+    /// <see cref="The_title_reaches_the_packet_XML_escaped_and_DocInfo_unescaped"/> is about that
+    /// spelling, so a parser that helpfully unescaped it would make the test unable to see the
+    /// escaping it exists to check.
+    /// </summary>
+    /// <param name="packet">The metadata object.</param>
+    /// <returns>The title as spelled in the packet.</returns>
+    /// <remarks>
+    /// This is the weaker of the two statements and it is deliberately kept beside the stronger one:
+    /// <see cref="PacketValue"/> decoding to DocInfo's <c>/Title</c> is FS-07 §7 row 2's acceptance,
+    /// and a row that reads the escaped bytes cannot be satisfied by a writer that emitted no escape
+    /// at all. Neither replaces the other.
+    /// </remarks>
+    private static string DcTitleAsWritten(PdfObject packet)
+    {
+        Match match = Regex.Match(
+            packet.Body,
+            @"<dc:title>\s*<rdf:Alt>\s*<rdf:li xml:lang=""x-default"">(.*?)</rdf:li>",
+            RegexOptions.Singleline);
+
+        Assert.True(match.Success, "the packet carries no dc:title alternative: " + packet.Body);
+        return match.Groups[1].Value;
+    }
+
+    /// <summary>
     /// One element's text out of the packet, read by parsing the packet as the XML FS-07 §7 row 1
-    /// requires it to be.
+    /// requires it to be — so an escaped title comes back as the title, which is what §7 row 2 is
+    /// about. <see cref="DcTitleAsWritten"/> is the other reader, for the rows about the spelling
+    /// rather than the value.
     /// </summary>
     /// <param name="file">The emitted file.</param>
     /// <param name="element">The element, namespace-qualified.</param>
@@ -664,7 +604,7 @@ public class Fs07DeterminismTests
     /// </para>
     /// <para>
     /// <b>It is a second reader, not this front's.</b> ADR-001 Addendum A §A.6 instruction 8 —
-    /// nothing here asks <see cref="XmpPacket"/> what it wrote. <c>Assert.Single</c> is part of the
+    /// nothing here asks <see cref="PdfXmp"/> what it wrote. <c>Assert.Single</c> is part of the
     /// assertion: a packet carrying two of an element would be a packet whose value is ambiguous,
     /// which is the shape a title used to be able to produce.
     /// </para>

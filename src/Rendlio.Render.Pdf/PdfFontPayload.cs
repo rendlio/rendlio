@@ -6,7 +6,7 @@ namespace Rendlio.Render.Pdf;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Why this type exists at all.</b> Its six members are <c>Rendlio.Text.FontSubset</c>'s six
+/// <b>Why this type exists at all.</b> Its seven members are <c>Rendlio.Text.FontSubset</c>'s seven
 /// payload members, in order, and that class's own remarks call the seam settled. This is not a
 /// second design of it: <c>Rendlio.Text</c> references <c>Rendlio.Ooxml</c> and <c>Rendlio.Model</c>,
 /// so <c>Rendlio.Render.Pdf</c> naming <c>FontSubset</c> would put stages 1 and 2 in an emitter's
@@ -37,10 +37,18 @@ namespace Rendlio.Render.Pdf;
 /// written from it and from <paramref name="UnitsPerEm"/>.
 /// </param>
 /// <param name="UnitsPerEm">The face's <c>head.unitsPerEm</c>; never zero.</param>
+/// <param name="GlyphCount">
+/// <c>maxp.numGlyphs</c> of the subset program — one past the highest glyph id it defines, which
+/// FS-06 §11.3's id-preserving subset keeps at the source face's own count. FS-07 §7 row 6's
+/// <c>CIDSet</c> is written from it (ISO 19005-2 §6.2.11.4.2), and it is handed over for the reason
+/// <paramref name="UnitsPerEm"/> is: it lives in <paramref name="SubsetBytes"/>' <c>maxp</c> and
+/// reading it there would be a second sfnt reader.
+/// </param>
 public sealed record PdfFontPayload(
     ReadOnlyMemory<byte> SubsetBytes,
     string SubsetTag,
     IReadOnlyList<ushort> UsedGids,
     IReadOnlyDictionary<ushort, string> GidToUnicode,
     IReadOnlyDictionary<ushort, ushort> GidToAdvance,
-    ushort UnitsPerEm);
+    ushort UnitsPerEm,
+    ushort GlyphCount);

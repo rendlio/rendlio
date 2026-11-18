@@ -109,7 +109,8 @@ internal static class MinTextFixture
             usedGids,
             unicode,
             advances,
-            (ushort)root.GetProperty("unitsPerEm").GetInt32());
+            (ushort)root.GetProperty("unitsPerEm").GetInt32(),
+            (ushort)root.GetProperty("glyphCount").GetInt32());
 
         return new Built(document, fontId, payload, new Dictionary<int, PdfFontPayload> { [fontId] = payload });
     }
@@ -148,7 +149,8 @@ internal static class MinTextFixture
         built.Payload.UsedGids,
         built.Payload.GidToUnicode,
         built.Payload.GidToAdvance,
-        built.Payload.UnitsPerEm);
+        built.Payload.UnitsPerEm,
+        built.Payload.GlyphCount);
 
     /// <summary>The page's text ops, in paint order.</summary>
     /// <param name="built">The fixture.</param>

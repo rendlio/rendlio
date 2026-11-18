@@ -1,47 +1,61 @@
-# PDF/a2b-verapdf
+# PDF/A-2b conformance — FS-07 §7 rows 1–10
 
-**Exercises:** FS-07 §7 row 3 — the embedded ICC sRGB OutputIntent, subtype `GTS_PDFA1`, one of
-it, in **both** conformance profiles (FS-07 §5).
-**Feature:** `F-PDF-outputintent`.
-**Owning FS section:** FS-07 §7 (the PDF/A-2b conformance checklist), §5 (colour), §8.3 (the slot
-the OutputIntent and its ICC stream hold in the object traversal), §8.4 (the stream is Flate'd by
-the in-tree encoder).
+**Exercises:** FS-07 §7's whole checklist, and §9's metadata table under it.
+**Features:** `F-PDF-a2b`, `F-PDF-metadata`, `F-PDF-outputintent`.
+**Owning FS section:** FS-07 §7 (the PDF/A-2b conformance checklist), §9 (metadata), §5 (colour),
+§8.3 (the slot the OutputIntent and its ICC stream hold in the object traversal), §8.4 (the streams
+are Flate'd by the in-tree encoder — except the metadata stream, which ISO 19005-2 §6.6.2.3 makes
+unfiltered).
 
-## This directory is incomplete on purpose, and here is exactly how
+## The acceptance bar is met, and here is exactly what met it
 
-FS-07's own Fixtures table gives this row the whole of §7: *"`PDF/a2b-verapdf` | §7 rows 1–10 |
-veraPDF reports 0 failed rules"*. **Row 3 is the only row asserted here today, and veraPDF is not
-run by anything in this repository.** Nothing in this directory is evidence that a produced
-document passes PDF/A-2b validation; the strongest claim it makes is that the two objects such a
-document will carry for row 3 are the ones §7 row 3 describes. **That includes
-`expected.pdf.sha256`**, which arrived with FS-07 §8's determinism gate and is a cross-platform
-change detector over a document that carries neither of them yet — see "The digest is a change
-detector" below before reading it as coverage of any row.
+FS-07's Fixtures table gives this row the whole of §7: *"`PDF/a2b-verapdf` | §7 rows 1–10 | veraPDF
+reports 0 failed rules"*. **veraPDF now runs**, in CI and from a developer's shell, over the
+`PdfProfile.PdfA2b` emission of every `spec/fixtures/PDF/*` fixture — this one included — and the
+bar is zero failed rules. `tools/verapdf-gate/README.md` is the gate; `build.yml`'s
+*"PDF/A-2b conformance"* step is where CI runs it and uploads the report.
 
 | §7 row | Requirement | State here |
 |---|---|---|
-| 1 | XMP metadata packet, `pdfaid:part=2` / `conformance=B` | **pending** — `F-PDF-metadata` |
-| 2 | DocInfo ↔ XMP consistency | **pending** — `F-PDF-metadata` |
-| **3** | **Embedded ICC sRGB OutputIntent (`GTS_PDFA1`), single** | **asserted here** (see Assertions) |
-| 4 | All fonts embedded and subset | **pending** — `F-PDF-embed-subset`; this input has no fonts |
-| 5 | `.notdef` never referenced | **pending** — `F-PDF-embed-subset`; no text on the page |
-| 6 | CIDSet present and correct | **pending** — `F-PDF-embed-subset` |
-| 7 | No encryption | **pending** — asserted by veraPDF; `F-PDF-encryption` is OUT, so the emitter has no code path |
-| 8 | No JS / launch actions / embedded files / annotations / AcroForms | **pending** — asserted by veraPDF; `F-PDF-annotations` is OUT |
-| 9 | Transparency restricted to Normal + `ca`/`CA` + image `SMask` | **pending** — `F-PDF-alpha`; this input is fully opaque |
-| 10 | Content-stream operator hygiene | **pending** — veraPDF; the operator table itself is `PDF/clip-nesting` |
-| — | **veraPDF reports 0 failed rules** | **pending** — `F-PDF-a2b`. This is the row's acceptance bar and nothing here substitutes for it. |
+| 1 | XMP metadata packet, `pdfaid:part=2` / `conformance=B` | **asserted** — written for `PdfA2b` and absent from `Pdf17`, plus veraPDF |
+| 2 | DocInfo ↔ XMP consistency | **asserted** — both halves read off the produced file, per field, plus veraPDF |
+| **3** | **Embedded ICC sRGB OutputIntent (`GTS_PDFA1`), single** | **asserted** — the two objects in isolation (below) *and* the catalog's `/OutputIntents` in the produced file |
+| 4 | All fonts embedded and subset | **asserted** on `PDF/min-text`, in both profiles; this input has no fonts |
+| 5 | `.notdef` never referenced | **not reached** — `F-PDF-embed-subset`'s next child; no fixture in this tree draws a missing glyph, and a test asserts that absence |
+| 6 | CIDSet present and correct | **asserted** on `PDF/min-text`, in both profiles — and this is the row the gate corrected (below) |
+| 7 | No encryption | **asserted** — no `/Encrypt` in any produced trailer, and no code path in the emitter |
+| 8 | No JS / launch actions / embedded files / annotations / AcroForms | **asserted** — absent from every produced document, absent from the emitter's source, and unrepresentable in the IR |
+| 9 | Transparency restricted to Normal + `ca`/`CA` + image `SMask` | **asserted** on `PDF/alpha-extgstate`; the image half is `F-PDF-images`' (FS-07 OPEN-7) |
+| 10 | Content-stream operator hygiene | **asserted** — every produced page stream goes through §4's operator table, and the profile changes no operator |
+| — | **veraPDF reports 0 failed rules** | **met** — 6 documents, 6 compliant, 0 failed rules (veraPDF 1.30.2, profile PDF/A-2b) |
 
-Two things row 3 leaves for the veraPDF sibling rather than settling here, both stated so neither
-reads as done:
+`tests/Rendlio.Render.Pdf.Tests/Fs07PdfA2bChecklistTests.cs` is the row-by-row class; every "asserted"
+above is one of its tests, and each says which fixture reaches it.
 
-- **`/Info` and `/RegistryName` are not written.** ISO 32000-1 table 365 makes only
-  `/OutputConditionIdentifier` required of an output-intent dictionary, and FS-07 §7 row 3 names no
-  other entry, so nothing here invents one. Whether a validator wants `/Info` when the condition is
-  not a registered characterization is a question veraPDF answers, not this fixture.
-- **The bundled profile's `desc` tag reads `sRGB`, while `/OutputConditionIdentifier` reads
-  `sRGB IEC61966-2.1`** — the FS row's own words. `docs/adr/016-bundled-srgb-icc-profile.md`
-  records why the profile is the one it is and what to do if a rule ever compares the two.
+### Row 5 is the one row the bar does not cover, and it is not weakened for it
+
+`.notdef` never referenced (ISO 19005-2 §6.2.11.8, W7002) is `F-PDF-embed-subset`'s next child and its
+fixture is `PDF/a2b-notdef-tofu`, which does not exist yet. No document this tree can produce draws a
+missing glyph, so veraPDF has nothing to report for that row and **the green above must not be read
+as covering it**. `No_fixture_reaches_row_5_yet_and_this_is_what_says_so` asserts the absence — of
+the fixture, and of a gid-0 reference in any fixture's display list — so the day the child lands the
+checklist says so instead of staying quietly nine rows long. When that fixture arrives it is
+validated like every other, and if row 5 is unimplemented **the gate goes red**. That is the point of
+wiring the validator before the last row lands rather than after it.
+
+### What the gate found the first time it ran, and what moved because of it
+
+Five of the six fixtures were clean. `PDF/min-text` failed **one** rule — ISO 19005-2 §6.2.11.4.2
+test 2: a `CIDSet` "shall identify all CIDs which are present in the font program, regardless of
+whether a CID in the font is referenced or used by the PDF or not".
+
+§7 row 6's implementation column had read *"generated from used-gid set"*, and it had a passing test.
+With §4's `/CIDToGIDMap /Identity` a CID is a gid, and FS-06 §11.3's subset keeps the face's original
+ids — a dropped glyph loses its outline, not its slot — so that fixture's Carlito subset **defines
+2 783 glyphs and draws 20**, and a set built from the retained gids listed 20 of them. FS-06 §11.6's
+handoff now carries the subset program's `maxp.numGlyphs`, `EmbedFont` takes it, and the set is
+written from it. **The row had a test, the test passed, and the row was wrong** — which is the whole
+argument for a checklist whose acceptance column is an instrument this repository did not write.
 
 ## Intent
 
@@ -80,20 +94,24 @@ by every run of the suite for anyone who wants to open it.
 ### The digest is a change detector, and it is **not** PDF/A coverage
 
 **Nothing about `expected.pdf.sha256` moves a single row of the table above.** It says the emitter
-keeps producing the same bytes on both operating systems and both target frameworks; it says
-nothing about whether those bytes conform to ISO 19005-2. Read against that table specifically:
-today's emission carries **no `/OutputIntents` array at all** and **no `pdfaid` XMP properties at
-all** — the two objects this fixture pins are constructed and asserted in isolation, and the
-document layer does not yet place them (`Fs07ObjectSlot.OutputIntent` is an empty slot, and
-`src/Rendlio.Render.Pdf/Fs07TraversalOrder.cs` is where that is recorded). So rows 1–10 are exactly
-as pending as they were before the digest existed, and the row that matters — *veraPDF reports 0
-failed rules* — is still owned by `F-PDF-a2b` and still has nothing in this repository running it.
+keeps producing the same bytes on both operating systems and both target frameworks; it says nothing
+about whether those bytes conform to ISO 19005-2 — that is veraPDF's sentence and nothing here
+substitutes for it. The two claims are independent in both directions: a document can reproduce
+byte-for-byte and fail every rule in §7, and a conforming one can differ between platforms.
 
-What the digest is worth is this: the day someone lands `/OutputIntents` on the document, this
-constant moves, and a moved constant is a commit somebody wrote rather than a drift nobody noticed.
+**It is also over the `Pdf17` emission, not the `PdfA2b` one.** FS-07 §8's acceptance is about *the*
+produced document, and the produced document is what `--format pdf` writes; the PdfA2b emission of
+the same input differs from it by one `rdf:Description` and lives in `artifacts/pdf-a2b/<tfm>/` for
+the validator rather than under a digest of its own. `PdfSharpEmitterTests` is where that "one
+description and nothing else" is asserted, so the digest below and the gate above are known to be
+looking at almost the same bytes without either having to pin the other's.
+
+The prediction this section used to carry has come true and is worth keeping as a record: it said
+"the day someone lands `/OutputIntents` on the document, this constant moves, and a moved constant is
+a commit somebody wrote rather than a drift nobody noticed." RE-690 landed them — and `/Producer`,
+and the packet — and every one of the six digests moved, in that commit, deliberately.
 `spec/fixtures/PDF/deterministic-double-run/README.md` §"The cross-platform pin, and what it is not"
-is the full statement of the pattern; this fixture is inside FS-07 §8's acceptance by the act of
-carrying an `input.ir.json`, which is the discovery working as designed and not a claim about §7.
+is the full statement of the pattern.
 
 There is **no `input.xlsx`**: this is an *emitter* fixture, whose input is a display list rather
 than a workbook (`docs/FEATURE-REGISTRY-TOOLING.md` §6.5, REG004's `input.ir.json` slot).
@@ -110,6 +128,12 @@ stream" — so with the packet at object 2 the pair lands at 3 and 4 and the ICC
 of them. It is the **caller's** number, not a claim this front makes: the emitter takes it as a
 parameter, and `The_dictionary_references_the_object_number_it_is_given` is what keeps it one. A
 change to §8.3's order moves this constant and this golden together and touches no code.
+
+The produced document now agrees with that number, and by a different route: PdfSharp creates the
+DocInfo dictionary in its constructor and the catalog on first access, so a document numbers 1
+DocInfo, 2 catalog, then the pair at 3 and 4 — and the packet, which PdfSharp places at save time,
+takes the *last* number rather than the second. Two derivations, one answer; §8.3's own remarks and
+`Fs07TraversalOrder` carry why the clause constrains the relative order rather than the ordinals.
 
 **`/N 3` and `/Alternate /DeviceRGB`.** Read from the bundled profile's own data colour space
 (`RGB `), not written down beside it. The bundled profile is RGB, so these are also what a hardcoded
@@ -130,7 +154,10 @@ viewer was asked what it thought. It is stated plainly because a golden that *lo
 is worse than one whose standing is known: what these files pin is that the emitter keeps producing
 what a human once checked against those clauses, and what they cannot pin is whether that reading
 was right. **The thing that would catch a misreading is veraPDF, which is this fixture's own
-acceptance bar and is not yet wired up.**
+acceptance bar — and it is wired up now (RE-690), so that reading has been checked by something
+other than the eye that made it: 144 rules, 0 failed, over the produced document these two goldens
+describe.** The goldens' standing is unchanged by that; what has changed is that a misreading would
+now be caught somewhere.
 
 The vendored profile is a different matter and is *not* read by eye: its bytes are tied to
 upstream's history by a git blob SHA-1 and to this repository by a SHA-256, both in
@@ -190,3 +217,15 @@ one line of lower-case hex with LF, and the produced file walked by a reader wri
 The four kind-wide checks of `tests/Rendlio.Ir.Tests/EmitterFixtureInputTests.cs` apply to
 `input.ir.json` here as to every emitter fixture: valid IR, its own canonical form, LF and no BOM,
 and pages that carry ops.
+
+`tests/Rendlio.Render.Pdf.Tests/Fs07PdfA2bChecklistTests.cs` is §7's checklist row by row, over
+documents the emitter produced rather than over the two dictionaries in isolation — the completion
+the row-3 child said would come "with the veraPDF sibling". The table at the top of this file says
+which row each test serves; the rows this fixture's own input reaches are 1, 2, 3, 7, 8 and 10, and
+the class names the fixture that reaches each of the others.
+
+`tools/verapdf-gate/verapdf-gate.ps1` is the acceptance bar itself. It validates the `PdfA2b`
+emission of this fixture and of every other, at zero failed rules, and `build.yml` runs it on every
+push and pull request. **That is the row FS-07's Fixtures table names, and it is the only thing here
+that can meet it** — everything above is the emitter's side of a requirement whose judge is an
+instrument this repository did not write.

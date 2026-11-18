@@ -22,7 +22,10 @@ internal enum Fs07ObjectSlot
     /// </summary>
     XmpMetadata,
 
-    /// <summary>The sRGB OutputIntent and the ICC profile stream it names (FS-07 §7 row 3). Slot: <c>F-PDF-outputintent</c>.</summary>
+    /// <summary>
+    /// The sRGB OutputIntent and the ICC profile stream it names (FS-07 §7 row 3), in that order.
+    /// Written in both profiles, so this is the one slot that is never empty. <c>F-PDF-outputintent</c>.
+    /// </summary>
     OutputIntent,
 
     /// <summary>
@@ -52,18 +55,20 @@ internal enum Fs07ObjectSlot
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Why a table and not a comment in the emitter.</b> Three of the seven slots hold nothing today —
-/// XMP, OutputIntent + ICC, images. <b>Two</b> of those three belong to siblings that have not
-/// landed (OutputIntent, images), and each of those children has to insert objects <em>at its
-/// slot</em> rather than wherever its own code happens to run; the third is XMP, whose ordinal
-/// PdfSharp's save-time packet takes — a different case, and the last paragraph of these remarks is
-/// its record. Two slots have been filled by children that landed.
-/// <see cref="Fs07ObjectSlot.ExtGStates"/> was the first: <see cref="PdfSharpEmitter.BeginDoc"/>
-/// creates one object per state of the document's table there, and it is empty for a document that
-/// paints nothing translucent. <see cref="Fs07ObjectSlot.Fonts"/> is the second:
-/// <see cref="PdfSharpEmitter.EmbedFont"/> creates each font's six objects when FS-07 §1's playback
-/// embeds it, which is after the catalog and after <c>BeginDoc</c>'s states and before any page, so
-/// that slot holds by the same construction (RE-688).
+/// <b>Why a table and not a comment in the emitter.</b> Two of the seven slots hold nothing today —
+/// XMP and images. <b>One</b> of the two belongs to a sibling that has not landed (images), and that
+/// child has to insert its objects <em>at its slot</em> rather than wherever its own code happens to
+/// run; the other is XMP, whose ordinal PdfSharp's save-time packet takes — a different case, and
+/// the last paragraph of these remarks is its record. Three slots have been filled by children that
+/// landed. <see cref="Fs07ObjectSlot.ExtGStates"/> was the first:
+/// <see cref="PdfSharpEmitter.BeginDoc"/> creates one object per state of the document's table
+/// there, and it is empty for a document that paints nothing translucent.
+/// <see cref="Fs07ObjectSlot.Fonts"/> is the second: <see cref="PdfSharpEmitter.EmbedFont"/> creates
+/// each font's six objects when FS-07 §1's playback embeds it, which is after the catalog and after
+/// <c>BeginDoc</c>'s states and before any page, so that slot holds by the same construction
+/// (RE-688). <see cref="Fs07ObjectSlot.OutputIntent"/> is the third: <c>BeginDoc</c> creates §7 row
+/// 3's two objects — the output-intent dictionary and the ICC stream it names — ahead of the states,
+/// in every document and in both profiles, so unlike the other two this slot is never empty (RE-690).
 /// <see cref="PdfSharpEmitter.BeginDoc"/> carries the same census against the same slots. A
 /// sequence re-derived from the clause once per child is a sequence that will be derived differently
 /// once; this is the derivation, done once, with the slots that are still empty named as empty.

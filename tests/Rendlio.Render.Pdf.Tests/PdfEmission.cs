@@ -60,6 +60,22 @@ internal static class PdfEmission
     /// </summary>
     internal const string Producer = "Rendlio Sheets 0.0.0";
 
+    /// <summary>The directory under <c>artifacts/</c> FS-07 §8's double-run evidence is written to.</summary>
+    internal const string DeterminismArtifacts = "pdf-determinism";
+
+    /// <summary>
+    /// The directory under <c>artifacts/</c> the <see cref="PdfProfile.PdfA2b"/> emission of every
+    /// fixture is written to — what <c>tools/verapdf-gate</c> validates.
+    /// </summary>
+    /// <remarks>
+    /// Separate from <see cref="DeterminismArtifacts"/> and not a second file beside each document
+    /// there: FS-07 §8's evidence is the <em>emitted</em> document, which is the Pdf17 one every
+    /// pinned digest is over, and a directory holding two profiles' emissions of one fixture is a
+    /// directory in which "the produced PDF" no longer names one file. FS-07 §7's veraPDF row is
+    /// over "every PdfA2b fixture", so it gets its own directory and its own artefact.
+    /// </remarks>
+    internal const string PdfA2bArtifacts = "pdf-a2b";
+
     /// <summary>Every PDF emitter fixture in the tree, by fixture id, discovered rather than listed.</summary>
     /// <returns>Ids like <c>PDF/clip-nesting</c>, in ordinal order.</returns>
     /// <remarks>
@@ -127,10 +143,28 @@ internal static class PdfEmission
     /// runs are shaped glyphs of a real face is played with that face's real FS-06 §11.6 subset,
     /// every other fixture with the stand-ins.
     /// </remarks>
-    internal static byte[] Emit(string fixtureId)
+    internal static byte[] Emit(string fixtureId) => Emit(fixtureId, PdfProfile.Pdf17);
+
+    /// <summary>Plays one fixture into a fresh emitter under one conformance profile.</summary>
+    /// <param name="fixtureId">The fixture id.</param>
+    /// <param name="profile">The profile FS-07 §7's checklist is read against.</param>
+    /// <returns>The PDF bytes.</returns>
+    /// <remarks>
+    /// Every fixture is emittable under either profile, which is not an accident of this helper but
+    /// FS-07 §7's shape: the checklist's rows are unconditional in the emitter and the profile
+    /// decides exactly one thing, the <c>pdfaid</c> description in the packet. So the veraPDF gate's
+    /// "every PdfA2b fixture" is every fixture there is, rather than a subset a marker file would
+    /// have to declare — <c>Fs07PdfA2bChecklistTests</c> is where that reading is asserted.
+    /// </remarks>
+    internal static byte[] Emit(string fixtureId, PdfProfile profile)
     {
         DocumentIr document = Input(fixtureId);
-        return Emit(document, DeterministicMeta(document), deterministic: true, PayloadsFor(fixtureId, document));
+        return Emit(
+            document,
+            DeterministicMeta(document),
+            deterministic: true,
+            profile,
+            PayloadsFor(fixtureId, document));
     }
 
     /// <summary>
@@ -181,10 +215,25 @@ internal static class PdfEmission
         DocumentIr document,
         PdfDocMeta meta,
         bool deterministic,
+        IReadOnlyDictionary<int, PdfFontPayload> payloads) =>
+        Emit(document, meta, deterministic, PdfProfile.Pdf17, payloads);
+
+    /// <summary>Plays one document into a fresh emitter with metadata, profile and font payloads the caller chose.</summary>
+    /// <param name="document">The display list.</param>
+    /// <param name="meta">The metadata.</param>
+    /// <param name="deterministic">FS-07 §8's mode bit.</param>
+    /// <param name="profile">FS-07 §7's conformance profile.</param>
+    /// <param name="payloads">FS-06 §11.6's handoff per font, keyed by <c>IrFont.Id</c>.</param>
+    /// <returns>The PDF bytes.</returns>
+    internal static byte[] Emit(
+        DocumentIr document,
+        PdfDocMeta meta,
+        bool deterministic,
+        PdfProfile profile,
         IReadOnlyDictionary<int, PdfFontPayload> payloads)
     {
         using var emitter = new PdfSharpEmitter(document);
-        return Play(document, meta, deterministic, emitter, payloads);
+        return Play(document, meta, deterministic, profile, emitter, payloads);
     }
 
     /// <summary>Plays one document into an emitter the caller owns, so it can be read afterwards, over the stand-in payloads.</summary>
@@ -208,6 +257,23 @@ internal static class PdfEmission
         PdfDocMeta meta,
         bool deterministic,
         PdfSharpEmitter emitter,
+        IReadOnlyDictionary<int, PdfFontPayload> payloads) =>
+        Play(document, meta, deterministic, PdfProfile.Pdf17, emitter, payloads);
+
+    /// <summary>Plays one document into an emitter the caller owns, under the profile the caller chose.</summary>
+    /// <param name="document">The display list.</param>
+    /// <param name="meta">The metadata.</param>
+    /// <param name="deterministic">FS-07 §8's mode bit.</param>
+    /// <param name="profile">FS-07 §7's conformance profile.</param>
+    /// <param name="emitter">The emitter.</param>
+    /// <param name="payloads">FS-06 §11.6's handoff per font, keyed by <c>IrFont.Id</c>.</param>
+    /// <returns>The PDF bytes.</returns>
+    internal static byte[] Play(
+        DocumentIr document,
+        PdfDocMeta meta,
+        bool deterministic,
+        PdfProfile profile,
+        PdfSharpEmitter emitter,
         IReadOnlyDictionary<int, PdfFontPayload> payloads)
     {
         // Deterministic mode is a property of the document in FS-08 §3 and IrPlayback reads it from
@@ -215,7 +281,7 @@ internal static class PdfEmission
         // only way the engine can say it.
         DocumentIr played = document with { Meta = document.Meta with { Deterministic = deterministic } };
 
-        return IrPlayback.Play(played, emitter, meta, PdfProfile.Pdf17, payloads);
+        return IrPlayback.Play(played, emitter, meta, profile, payloads);
     }
 
     /// <summary>The lower-case SHA-256 of a buffer, the spelling every pin in this assembly uses.</summary>
@@ -257,7 +323,14 @@ internal static class PdfEmission
     /// be wrong about which assembly wrote the file.
     /// </para>
     /// </remarks>
-    internal static string ArtifactDirectory()
+    internal static string ArtifactDirectory() => ArtifactDirectory(DeterminismArtifacts);
+
+    /// <summary>
+    /// One artefact directory under <c>artifacts/</c>, per target framework, created.
+    /// </summary>
+    /// <param name="kind">The directory under <c>artifacts/</c> — <see cref="DeterminismArtifacts"/> or <see cref="PdfA2bArtifacts"/>.</param>
+    /// <returns>The directory, created.</returns>
+    internal static string ArtifactDirectory(string kind)
     {
 #if NET8_0
         const string Framework = "net8.0";
@@ -265,7 +338,7 @@ internal static class PdfEmission
         const string Framework = "net10.0";
 #endif
         string directory = SpecFixtures.ResolveRepositoryPath(
-            "artifacts/pdf-determinism/" + Framework);
+            "artifacts/" + kind + "/" + Framework);
 
         Directory.CreateDirectory(directory);
         return directory;
@@ -281,9 +354,14 @@ internal static class PdfEmission
     /// evidence would carry a file describing a fixture that no longer exists. Only the two
     /// extensions this front writes are removed, so nothing else's artefacts are touched.
     /// </remarks>
-    internal static string ClearArtifacts()
+    internal static string ClearArtifacts() => ClearArtifacts(DeterminismArtifacts);
+
+    /// <summary>Removes the emissions a previous run left behind in one artefact directory.</summary>
+    /// <param name="kind">The directory under <c>artifacts/</c>.</param>
+    /// <returns>The directory, with no PDF and no digest in it.</returns>
+    internal static string ClearArtifacts(string kind)
     {
-        string directory = ArtifactDirectory();
+        string directory = ArtifactDirectory(kind);
 
         foreach (string stale in Directory.EnumerateFiles(directory, "*.pdf")
             .Concat(Directory.EnumerateFiles(directory, "*.sha256"))
@@ -299,14 +377,23 @@ internal static class PdfEmission
     /// <param name="fixtureId">The fixture id.</param>
     /// <param name="pdf">The bytes.</param>
     /// <returns>The path the PDF was written to.</returns>
-    internal static string WriteArtifact(string fixtureId, byte[] pdf)
+    internal static string WriteArtifact(string fixtureId, byte[] pdf) =>
+        WriteArtifact(DeterminismArtifacts, fixtureId, pdf);
+
+    /// <summary>Writes one emitted document and its digest into one artefact directory.</summary>
+    /// <param name="kind">The directory under <c>artifacts/</c>.</param>
+    /// <param name="fixtureId">The fixture id.</param>
+    /// <param name="pdf">The bytes.</param>
+    /// <returns>The path the PDF was written to.</returns>
+    internal static string WriteArtifact(string kind, string fixtureId, byte[] pdf)
     {
+        string directory = ArtifactDirectory(kind);
         string name = fixtureId.Replace('/', '-');
-        string path = Path.Combine(ArtifactDirectory(), name + ".pdf");
+        string path = Path.Combine(directory, name + ".pdf");
 
         File.WriteAllBytes(path, pdf);
         File.WriteAllText(
-            Path.Combine(ArtifactDirectory(), name + ".sha256"),
+            Path.Combine(directory, name + ".sha256"),
             string.Create(CultureInfo.InvariantCulture, $"{Sha256(pdf)}  {name}.pdf  {pdf.Length} bytes\n"));
 
         return path;

@@ -195,7 +195,7 @@ features:
 
   # --- PDF (FS-07, FS-08, FS-14) ---
   - { id: F-PDF-17,             area: PDF, title: "PDF 1.7 baseline output",                              milestone: M1,  fs: FS-07, fixtures: [PDF/clip-nesting, PDF/dash-strokes] }
-  - { id: F-PDF-a2b,            area: PDF, title: "PDF/A-2b profile, veraPDF-clean",                      milestone: M1,  fs: FS-07 }
+  - { id: F-PDF-a2b,            area: PDF, title: "PDF/A-2b profile, veraPDF-clean",                      milestone: M1,  fs: FS-07, fixtures: [PDF/a2b-verapdf] }
   - { id: F-PDF-alpha,          area: PDF, title: "alpha via shared ExtGStates, Normal blend only",       milestone: M1,  fs: FS-07, fixtures: [PDF/alpha-extgstate] }
   - { id: F-PDF-annotations,    area: PDF, title: "annotations/forms/JS/embedded files",                  milestone: OUT, fs: FS-07 }
   - { id: F-PDF-api-render,     area: PDF, title: "RendlioWorkbook.RenderPdf public API",                 milestone: M4,  fs: FS-14 }
@@ -211,7 +211,7 @@ features:
   # PDF/metadata-xml-escape is FS-07 §7 rows 1-2 over a title carrying the three characters XML text
   # content has to escape: PdfSharp writes DocInfo strings into its packet raw, so the packet of an
   # ordinary `Profit & Loss.xlsx` was not well-formed XML (RE-943).
-  - { id: F-PDF-metadata,       area: PDF, title: "DocInfo + XMP metadata rules",                         milestone: M1,  fs: FS-07, fixtures: [PDF/metadata-xml-escape] }
+  - { id: F-PDF-metadata,       area: PDF, title: "DocInfo + XMP metadata rules",                         milestone: M1,  fs: FS-07, fixtures: [PDF/metadata-xml-escape, PDF/a2b-verapdf] }
   - { id: F-PDF-outputintent,   area: PDF, title: "embedded ICC sRGB OutputIntent",                       milestone: M1,  fs: FS-07, fixtures: [PDF/a2b-verapdf] }
   - { id: F-PDF-size-budget,    area: PDF, title: "50 MB output warning",                                 milestone: M1,  fs: FS-07, fixtures: [PDF/size-budget] }
   - { id: F-PDF-tounicode,      area: PDF, title: "ToUnicode CMaps for text extraction",                  milestone: M1,  fs: FS-07, fixtures: [PDF/min-text] }
