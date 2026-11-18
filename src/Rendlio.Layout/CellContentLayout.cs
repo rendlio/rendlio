@@ -79,15 +79,6 @@ internal sealed record CellContent(IReadOnlyList<IrTextOp> Ops, IrRect? Clip, in
 /// <b>Where the sibling children slot in, and what this child does meanwhile.</b> The seams are
 /// read off <see cref="CellAlignment"/> and each is one test at one place:
 /// <list type="bullet">
-/// <item><description><b>§8.5's soft breaks</b> — step 2's UAX #14 opportunities and the greedy
-/// fill over them, and with them the "+wrap" half of <c>justify</c>'s and <c>distributed</c>'s M4
-/// fallback. Step 1's hard LF is implemented (<see cref="CellLines"/>) and step 3's per-line shaping
-/// and step 4's no-spill with it; step 2 is not applied, because this pass consumes no
-/// line-break-opportunity classification — the front's ruling is that Unicode segmentation comes
-/// from the FS-06 front and is never derived here, because a wrong break class moves a line count,
-/// which moves a row height (§3.2 step 3), which moves a page count. A cell that needed a soft break
-/// is <b>reported</b> rather than approximated: <c>F-LAY-wrap</c> <c>Unsupported</c> with
-/// <see cref="WrapUnsupportedDetail"/>, at the line that overflowed.</description></item>
 /// <item><description><b>§8.6 rotation and stacking</b> — <c>textRotation</c>. Drawn upright and
 /// unrotated here; the rotation sibling anchors the rotated box and flattens to <c>fillPath</c>,
 /// and the stacked sibling calls <see cref="TextShaper.ShapeVertical"/>.</description></item>
@@ -108,16 +99,16 @@ internal sealed record CellContent(IReadOnlyList<IrTextOp> Ops, IrRect? Clip, in
 /// sibling's to record at the decision it makes.
 /// </para>
 /// <para>
-/// <b>§8.5's soft breaks are the exception to that, and deliberately.</b> The other bullets are
-/// whole sections nobody has started; step 2 is half of a section whose other half is implemented
-/// here, so a <c>wrapText=1</c> cell reaches this pass, is divided on its hard breaks, and is drawn
-/// — with the one line that a soft break would have divided left whole and clipped. That is a cell
-/// this release renders differently from a faithful one, at a decision this pass makes, which is
-/// exactly what FS-00 §3 R2 says must be recorded. No <b>W3xxx</b> row describes it and none is
-/// invented (CONTRIBUTING.md's warning-codes rule): the entry is <c>F-LAY-wrap</c> <c>Unsupported</c>
-/// with <see cref="WrapUnsupportedDetail"/>, so a consumer reading the compat report can see that
-/// the cell's text was not wrapped, and the change that lands the classification flips those same
-/// cells to <c>Rendered</c> without moving anything else.
+/// <b>§8.5 is whole, and one thing about that is worth stating.</b> Step 2's greedy fill consumes
+/// <see cref="LineBreaker"/> and derives nothing itself — the front's ruling is that Unicode
+/// segmentation comes from the FS-06 front and is never derived here, because a wrong break class
+/// moves a line count, which moves a row height (§3.2 step 3), which moves a page count. The one
+/// line the fill cannot narrow, a single break-unit wider than the box, is "placed alone and
+/// overflows (clipped by §8.10)" — which is §8.5 step 2's own sentence about it, so the cell is
+/// <c>Rendered</c> and no deviation is recorded for it. Two silences §8.5 leaves — whether Excel
+/// breaks at the four non-LF mandatory breaks UAX #14 counts, and whether the trailing space LB7
+/// glues to a unit is inside the width the fill compares — are FS-03 <b>OPEN-40</b> and are
+/// implemented as the section's own words read, not as a guess at Excel.
 /// </para>
 /// <para>
 /// <b>Rich text.</b> FS-02 §12 rule 3: the engine renders the concatenated characters, and layout
@@ -135,11 +126,10 @@ internal sealed record CellContent(IReadOnlyList<IrTextOp> Ops, IrRect? Clip, in
 /// <c>F-LAY-halign-fill</c> and <c>F-LAY-halign-cc</c> for theirs, <c>F-LAY-valign</c> for a placed
 /// block, <c>F-LAY-indent</c> where an indent moved the block, <c>F-LAY-print-errors</c> for an error
 /// cell laid out under a stated non-default <c>@errors</c>, <c>F-LAY-wrap</c> for a cell §8.5
-/// divided or was asked to wrap, <c>F-LAY-shrink</c> for a cell §8.7 sized, and the three deviations
+/// divided or was asked to wrap, <c>F-LAY-shrink</c> for a cell §8.7 sized, and the two deviations
 /// this pass decides: <c>F-LAY-halign-justify</c> <c>approximated</c> with <b>W3010</b> for each
-/// axis that took its M4 fallback, <c>F-LAY-wrap</c> <c>unsupported</c> for a line a soft break
-/// would have divided, and <c>F-LAY-shrink</c> <c>approximated</c> with <b>W3011</b> for §8.7 step
-/// 4's floor. FS-09 §6 aggregates the occurrences with locations, so the cadence is the cell;
+/// axis that took its M4 fallback, and <c>F-LAY-shrink</c> <c>approximated</c> with <b>W3011</b>
+/// for §8.7 step 4's floor. FS-09 §6 aggregates the occurrences with locations, so the cadence is the cell;
 /// FS-02's diagnostics are the formatter's and FS-06's are the shaper's and the resolver's.
 /// </para>
 /// <para>
@@ -163,21 +153,6 @@ internal sealed class CellContentLayout
 
     /// <summary>W3010's <c>{fallback}</c> for a vertical justify or distributed (§8.3).</summary>
     internal const string VerticalFallback = "top";
-
-    /// <summary>
-    /// The detail every <c>F-LAY-wrap</c> <c>unsupported</c> occurrence carries: a line §8.5 step 2
-    /// would have divided and this release drew whole.
-    /// </summary>
-    /// <remarks>
-    /// Wording, not a code. FS-03's warning table has no <b>W3xxx</b> row for an unwrapped line and
-    /// one may not be invented (CONTRIBUTING.md); the feature entry is where FS-09 §6 carries this, and
-    /// FS-09 keeps the first non-null detail per aggregate, so there is one wording per conversion.
-    /// </remarks>
-    internal const string WrapUnsupportedDetail =
-        "Text wider than its cell was not broken at a soft line-break opportunity: FS-03 §8.5 step 2's "
-        + "greedy fill over UAX #14 opportunities is not applied, so only hard line breaks (U+000A) "
-        + "divide a cell's text and a line wider than the cell is drawn whole and clipped "
-        + "(FS-03 §8.10).";
 
     /// <summary>
     /// The detail every <c>F-LAY-shrink</c> <c>approximated</c> occurrence carries — §8.7 step 4's
@@ -393,7 +368,11 @@ internal sealed class CellContentLayout
         // line (§8.5 step 3's "shape each line separately"), a skip between them — once per cell,
         // over the characters the page shows, so §6.7's entries are the cell's, are recorded once
         // however many lines there are, and are about what was drawn.
-        var pieces = Pieces.Of(segments, cell.Value, display, font, advances);
+        // §8.5's trigger decides whether step 2 runs, and its width is step 2's own — `wIn − indentPt`
+        // and not the allowed rect, so a centerContinuous anchor fills to its own box and the run it
+        // is centred across is §8.2's question about where the filled block lands.
+        LineFill? fill = wraps ? new LineFill(innerWidth - indentPt, Measurer(location)) : null;
+        var pieces = Pieces.Of(segments, cell.Value, display, font, advances, fill);
 
         // §8.7 steps 1–4. The size is settled before anything is shaped for the page, because every
         // measurement after this one — the line height, the ascent, each line's advance — is of it.
@@ -440,7 +419,6 @@ internal sealed class CellContentLayout
             allowedWidth = ContentGeometry.InnerWidth(RunWidth(site.Grid, cell.Ref.Col1, lastColumn));
         }
 
-        bool softBreakOwed = false;
         for (int line = 0; line < pieces.LineCount; line++)
         {
             double lineWidth = pieces.Width(shaped, line, sizePt);
@@ -484,12 +462,6 @@ internal sealed class CellContentLayout
 
             contentLeft = Math.Min(contentLeft, left);
             contentRight = Math.Max(contentRight, right);
-
-            // §8.5 step 2, which this release cannot take: a line wider than the box it is filled
-            // to is a line a soft break would have divided. Asked of the width the fill is against
-            // — `wIn − indent`, §8.5 step 2's own — and not of the allowed rect, so a centred or
-            // right-aligned line is judged by how much text there is and not by where it landed.
-            softBreakOwed |= wraps && lineWidth > innerWidth - indentPt + LayoutConstants.Eps;
         }
 
         // A cell whose every line was empty (text of nothing but hard breaks) placed nothing and has
@@ -504,7 +476,7 @@ internal sealed class CellContentLayout
         }
 
         Report(horizontal, alignment, verticalApproximated, indentPt > 0.0, location);
-        ReportContent(wraps, softBreakOwed, pieces.LineCount, shrink, cellRef, location);
+        ReportContent(wraps, pieces.LineCount, shrink, cellRef, location);
 
         // §8.10: the wrapper only where the advance box does not provably fit the allowed rect.
         var allowed = new IrRect(innerLeft, 0.0, Math.Max(0.0, allowedWidth), site.HeightPt);
@@ -530,7 +502,6 @@ internal sealed class CellContentLayout
 
     /// <summary>The per-cell entries §8.5 and §8.7 owe, at the decisions this pass made.</summary>
     /// <param name="wraps">Whether §8.5's fill was asked for (<see cref="WrapApplies"/>).</param>
-    /// <param name="softBreakOwed">Whether any line was wider than the width it would have been filled to.</param>
     /// <param name="lineCount">How many lines §8.5 divided the cell into.</param>
     /// <param name="shrink">§8.7's result, or <see langword="null"/> for a cell its preconditions exclude.</param>
     /// <param name="cellRef">The cell's A1 reference — W3011's <c>{ref}</c>.</param>
@@ -545,26 +516,24 @@ internal sealed class CellContentLayout
     /// open is which of two behaviours Excel has, not whether this one is faithfully implemented.
     /// </para>
     /// <para>
-    /// <b>One entry per cell on each id.</b> A cell that both wrapped and was divided records
-    /// <c>F-LAY-wrap</c> once, and the <c>unsupported</c> arm outranks the <c>rendered</c> one:
-    /// FS-09 §6 aggregates by (id, status), so two entries at one location would count the cell
-    /// twice and reporting a cell whose text overflowed as <c>rendered</c> would be the silent
-    /// approximation the entry exists to prevent.
+    /// <b>One entry per cell, and it is <c>rendered</c>.</b> FS-09 §6 aggregates by (id, status), so
+    /// two entries at one location would count the cell twice. Every arm of §8.5 is implemented —
+    /// step 1's hard breaks, step 2's greedy fill over UAX #14, step 3's per-line shaping and step
+    /// 4's no-spill — so there is nothing left for the section to deviate from, including the case
+    /// that most looks like one: a single break-unit wider than the box is not an unwrapped line but
+    /// the outcome step 2 states for it ("placed alone and overflows, clipped by §8.10"), and a
+    /// faithful rendering of a stated rule earns no <c>ReportBuilder</c> entry beyond this one
+    /// (FS-00 §3 R2).
     /// </para>
     /// </remarks>
     private void ReportContent(
         bool wraps,
-        bool softBreakOwed,
         int lineCount,
         ShrinkFitResult? shrink,
         string cellRef,
         ReportLocation location)
     {
-        if (softBreakOwed)
-        {
-            _report.Add(Features.F_LAY_Wrap, FeatureStatus.Unsupported, location, WrapUnsupportedDetail);
-        }
-        else if (wraps || lineCount > 1)
+        if (wraps || lineCount > 1)
         {
             _report.Add(Features.F_LAY_Wrap, FeatureStatus.Rendered, location);
         }
@@ -737,7 +706,12 @@ internal sealed class CellContentLayout
         CellAdvances advances,
         ReportLocation location)
     {
-        var pieces = Pieces.Of(WithoutFill(segments), value, display, font, advances);
+        // `fill: null` — §8.1's hash trigger is worded against the "formatted width", which is the
+        // width of the display undivided, and its own precondition is a cell that is "not wrapped".
+        // Handing §8.5's fill to the probe would answer a different question: how wide the widest
+        // line of a *filled* block is, which is never above `wIn` and so would make the trigger
+        // unreachable for exactly the numeric cells §8.1 wrote it for.
+        var pieces = Pieces.Of(WithoutFill(segments), value, display, font, advances, fill: null);
         Func<IReadOnlyList<StyledRun>, double> measure = Measurer(location);
 
         return sizePt => pieces.WidestAt(sizePt, measure);
@@ -1111,11 +1085,23 @@ internal sealed class CellContentLayout
         /// — literals around the <c>@</c>, a skip, a fill's copies — is the cell font's.
         /// </para>
         /// <para>
-        /// §8.5 step 1 then divides each text piece's runs at their hard breaks
-        /// (<see cref="CellLines"/>), which is why the division is made after the runs are built and
-        /// not over the display's strings: a rich run spanning an LF has to keep its own face on
-        /// both sides. A skip belongs to the line it was reached on — FS-02 §17's skip is pen
-        /// movement inside a stretch of text, and nothing in §8.5 breaks at one.
+        /// §8.5 then divides each text piece's runs — at their hard breaks (step 1), and, for a cell
+        /// <see cref="WrapApplies"/> answered for, into as many lines as the width takes (step 2's
+        /// greedy fill). Both through <see cref="CellLines"/>, which is why the division is made
+        /// after the runs are built and not over the display's strings: a rich run spanning a break
+        /// has to keep its own face on both sides. A skip belongs to the line it was reached on —
+        /// FS-02 §17's skip is pen movement inside a stretch of text, and nothing in §8.5 breaks at
+        /// one.
+        /// </para>
+        /// <para>
+        /// <b>The fill runs at the cell font's own size, before §8.7 has chosen one.</b> The two
+        /// sections meet on one cell only — <c>shrinkToFit="1"</c> with <c>wrapText="0"</c> under a
+        /// <c>justify</c> or <c>distributed</c> alignment, which is §8.7's precondition met and
+        /// §8.5's trigger fired — and the order composes without either section moving: the fill
+        /// leaves every line inside <c>wIn − indentPt</c>, so §8.7 step 1's "if widest ≤ wIn −
+        /// indent + EPS → done" exits at the natural size and nothing is shrunk. The exception is
+        /// the one line a fill cannot narrow, a single break-unit wider than the box, and shrinking
+        /// the cell until <em>that</em> fits is what §8.7 says to do with it.
         /// </para>
         /// </remarks>
         internal static Pieces Of(
@@ -1123,7 +1109,8 @@ internal sealed class CellContentLayout
             ModelValue value,
             CellDisplay display,
             CellFont font,
-            CellAdvances advances)
+            CellAdvances advances,
+            LineFill? fill)
         {
             List<List<Piece>> lines = [];
             List<Piece> current = [];
@@ -1146,7 +1133,7 @@ internal sealed class CellContentLayout
                             ? [CellFonts.Run(outText.Text, font, display.ColorOverride, props: null)]
                             : [.. rich.Runs.Select(run => CellFonts.Run(run.Text, font, display.ColorOverride, run.Props))];
 
-                        List<List<StyledRun>> divided = CellLines.HardLines(runs);
+                        List<List<StyledRun>> divided = CellLines.Lines(runs, fill);
                         for (int line = 0; line < divided.Count; line++)
                         {
                             if (line > 0)

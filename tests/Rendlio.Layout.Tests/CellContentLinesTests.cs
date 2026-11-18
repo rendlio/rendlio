@@ -188,14 +188,24 @@ public sealed class CellContentLinesTests
     [Fact]
     public void A_wrapped_cell_never_spills_and_takes_section_8_10s_wrapper_instead()
     {
-        // §8.5 step 4: "Wrapped cells never spill". The allowed rect is the cell's own inner box, so
-        // a wrapped line wider than it is clipped rather than admitted into a neighbour — which is
-        // the same rect §8.8 would compute for it with no admitted neighbours.
-        Laid laid = Lay(TestSheets.Text("A1", "a string much too wide for sixty points"), Wrapped());
+        // §8.5 step 4: "Wrapped cells never spill". The subject has to be a line the fill cannot
+        // narrow, because every other one now fits: one break-unit wider than the box, which step 2
+        // says "is placed alone and overflows (clipped by §8.10)". The allowed rect is the cell's
+        // own inner box, so it is clipped rather than admitted into a neighbour — the same rect §8.8
+        // would compute for it with no admitted neighbours.
+        Laid laid = Lay(TestSheets.Text("A1", "astringmuchtoowideforsixtypoints"), Wrapped());
 
+        laid.Content.LineCount.ShouldBe(1);
         laid.Content.Clip.ShouldNotBeNull();
         laid.Content.Clip!.Value.X.ShouldBe(LayoutConstants.HorizontalTextInsetPt);
         laid.Content.Clip!.Value.W.ShouldBe(ContentGeometry.InnerWidth(WidthPt));
+
+        // And the control the section's other half needs: the same characters with the spaces put
+        // back are divided instead, and no line of the division is wider than the box it fits in.
+        Laid filled = Lay(TestSheets.Text("A1", "a string much too wide for sixty points"), Wrapped());
+
+        filled.Content.LineCount.ShouldBeGreaterThan(1);
+        filled.Content.Clip.ShouldBeNull();
     }
 
     [Fact]

@@ -4,7 +4,7 @@ using Rendlio.Model;
 namespace Rendlio.Layout.Tests;
 
 /// <summary>
-/// The regeneration entry point for the two FS-03 §8.5 / §8.7 fixtures, and the checks that keep the
+/// The regeneration entry point for the three FS-03 §8.5 / §8.7 fixtures, and the checks that keep the
 /// committed workbooks, their goldens and <see cref="WrapShrinkFixtures"/> in step.
 /// </summary>
 /// <remarks>
@@ -64,6 +64,7 @@ public sealed class WrapShrinkFixtureRegeneration
     /// <summary>Every committed golden is the canonical IR the engine produces from the committed workbook.</summary>
     [Theory]
     [InlineData(WrapShrinkFixtures.ShrinkToFit)]
+    [InlineData(WrapShrinkFixtures.WrapGreedy)]
     [InlineData(WrapShrinkFixtures.WrapHardLf)]
     public void The_committed_golden_is_the_canonical_IR_of_the_committed_workbook(string fixture)
     {
@@ -90,6 +91,7 @@ public sealed class WrapShrinkFixtureRegeneration
     /// </remarks>
     [Theory]
     [InlineData(WrapShrinkFixtures.ShrinkToFit)]
+    [InlineData(WrapShrinkFixtures.WrapGreedy)]
     [InlineData(WrapShrinkFixtures.WrapHardLf)]
     public void Two_runs_over_one_workbook_serialize_alike(string fixture)
     {
@@ -148,13 +150,30 @@ public sealed class WrapShrinkFixtureRegeneration
         Alignment(formats, WrapShrinkFixtures.ShrinkWrapXf).ShouldBe((true, true, VerticalAlignment.Bottom));
         Alignment(formats, WrapShrinkFixtures.TopXf).ShouldBe((false, false, VerticalAlignment.Top));
         Alignment(formats, WrapShrinkFixtures.WrapTopXf).ShouldBe((true, false, VerticalAlignment.Top));
+        Alignment(formats, WrapShrinkFixtures.JustifyTopXf).ShouldBe((false, false, VerticalAlignment.Top));
+        Alignment(formats, WrapShrinkFixtures.DistributedTopXf).ShouldBe((false, false, VerticalAlignment.Top));
+        Alignment(formats, WrapShrinkFixtures.WrapIndentTopXf).ShouldBe((true, false, VerticalAlignment.Top));
 
         // Index 0 is the Normal xf every unstyled cell takes, and states no alignment at all.
         Alignment(formats, 0).ShouldBe((false, false, VerticalAlignment.Bottom));
+
+        // The three §8.5-step-2 rows differ from their neighbours on the horizontal axis and on the
+        // indent, neither of which the tuple above carries — so they are asked for separately, and
+        // the cells that address them would otherwise pass while pointing at the wrong row.
+        Horizontal(formats, WrapShrinkFixtures.JustifyTopXf).ShouldBe((HorizontalAlignment.Justify, 0));
+        Horizontal(formats, WrapShrinkFixtures.DistributedTopXf).ShouldBe((HorizontalAlignment.Distributed, 0));
+        Horizontal(formats, WrapShrinkFixtures.WrapIndentTopXf)
+            .ShouldBe((HorizontalAlignment.Left, WrapShrinkFixtures.GreedyIndent));
+        Horizontal(formats, WrapShrinkFixtures.WrapTopXf).ShouldBe((HorizontalAlignment.General, 0));
     }
 
     private static (bool WrapText, bool ShrinkToFit, VerticalAlignment Vertical) Alignment(
         IReadOnlyList<CellFormat> formats,
         int index) =>
         (formats[index].Alignment.WrapText, formats[index].Alignment.ShrinkToFit, formats[index].Alignment.Vertical);
+
+    private static (HorizontalAlignment Horizontal, int Indent) Horizontal(
+        IReadOnlyList<CellFormat> formats,
+        int index) =>
+        (formats[index].Alignment.Horizontal, formats[index].Alignment.Indent);
 }

@@ -6,8 +6,8 @@ using Rendlio.Model;
 namespace Rendlio.Layout.Tests;
 
 /// <summary>
-/// The generator behind the two FS-03 §8.5 / §8.7 fixtures under <c>spec/fixtures/LAY/</c>, and the
-/// model each of them declares.
+/// The generator behind the three FS-03 §8.5 / §8.7 fixtures under <c>spec/fixtures/LAY/</c>, and
+/// the model each of them declares.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -36,23 +36,31 @@ namespace Rendlio.Layout.Tests;
 /// 494.48 × 733.89 pt of body and every sheet here is one page.
 /// </para>
 /// <para>
-/// <b>§8.5's soft breaks are not exercised here and cannot be.</b> Step 2's greedy fill needs UAX #14
-/// line-break opportunities, and the layout pass consumes no such classification; FS-03's own
-/// <c>wrap-greedy</c> row is the arriving work's to commit. What <see cref="WrapHardLf"/> pins is step
-/// 1 — the half that needs nothing but the string — together with the <c>unsupported</c> entry a
-/// line that a soft break <em>would</em> have divided earns meanwhile.
+/// <b>Two fixtures for §8.5, one per step.</b> <see cref="WrapHardLf"/> is step 1 — the half that
+/// needs nothing but the string — under <c>wrapText</c> set and cleared, which is also OPEN-7's
+/// probe; <see cref="WrapGreedy"/> is step 2's fill over the UAX #14 opportunities
+/// <c>Rendlio.Text</c>'s <c>LineBreaker</c> supplies. They are separate workbooks and not two sheets
+/// of one because OPEN-7's rig task is stated over a whole file ("observe Excel print"), and because
+/// a step-1 golden that moved every time the fill changed would stop being evidence about step 1.
 /// </para>
 /// </remarks>
 internal static class WrapShrinkFixtures
 {
-    /// <summary>FS-03 §8.5 step 1 and OPEN-7 — hard LF with wrap on and off, and the unwrapped long line.</summary>
+    /// <summary>
+    /// FS-03 §8.5 step 2 — the greedy fill over UAX #14 opportunities: the ordinary division, a hard
+    /// LF each of whose halves is filled, the token no fill can narrow, the indent that narrows the
+    /// width, and §8.2's justify/distributed rows reaching §8.5 without stating <c>wrapText</c>.
+    /// </summary>
+    internal const string WrapGreedy = "LAY/wrap-greedy";
+
+    /// <summary>FS-03 §8.5 step 1 and OPEN-7 — hard LF with wrap on and off.</summary>
     internal const string WrapHardLf = "LAY/wrap-hard-lf";
 
     /// <summary>FS-03 §8.7 and OPEN-4 — the search, the 0.25 pt quantum, the floor and W3011.</summary>
     internal const string ShrinkToFit = "LAY/shrink-to-fit";
 
     /// <summary>Every fixture this generator produces, in ordinal id order.</summary>
-    internal static IReadOnlyList<string> All => [ShrinkToFit, WrapHardLf];
+    internal static IReadOnlyList<string> All => [ShrinkToFit, WrapGreedy, WrapHardLf];
 
     /// <summary>A 20-character column as §2.2's reverse formula stores it: 145 px, 108.75 pt at MDW 7.</summary>
     internal const double TwentyChars = 20.7109375;
@@ -104,8 +112,52 @@ internal static class WrapShrinkFixtures
     /// </remarks>
     internal const string TwoLines = "one\ntwo";
 
-    /// <summary>A line no soft break can divide in this release, and wider than any column here.</summary>
+    /// <summary>A line wider than any column here, which the fill divides at its spaces.</summary>
     internal const string LongLine = "a single line far wider than any column in this workbook";
+
+    /// <summary>
+    /// The row height <see cref="WrapGreedy"/> states — 90 pt, six default rows, so a filled block
+    /// of up to six lines sits inside the cell and §8.10's wrapper is owed only by the cell whose
+    /// one line no fill can narrow.
+    /// </summary>
+    internal const double GreedyRowHeightPt = 90.0;
+
+    /// <summary>
+    /// The <c>@indent</c> the indented arm of <see cref="WrapGreedy"/> states. Four units, so §8.4's
+    /// provisional unit (2 × the advance of U+0020) narrows the fill's width by eight spaces —
+    /// enough that the same prose is divided in different places than it is in the cell above, which
+    /// is how a golden shows that the fill reads <c>wIn − indentPt</c> and not <c>wIn</c>.
+    /// </summary>
+    /// <remarks>
+    /// The line <em>count</em> is deliberately not the evidence: at this width the prose still takes
+    /// three lines, and the difference is where each one ends. A count that happened to change would
+    /// be the weaker pin anyway — it can move for a reason that has nothing to do with the indent,
+    /// such as one more character in the text.
+    /// </remarks>
+    internal const int GreedyIndent = 4;
+
+    /// <summary>
+    /// The prose the fill divides: no hard break, spaces throughout, and far wider than a
+    /// twenty-character column at 11 pt.
+    /// </summary>
+    /// <remarks>
+    /// Short words on purpose. §8.5 step 2 places "the longest prefix of break-units" that fits, so
+    /// a line's content is decided by where the units fall; with no word near the column's width the
+    /// division is the rule's and not a single word's, and the same text under a narrower width
+    /// (the indented arm) is re-divided rather than merely re-wrapped at the same places.
+    /// </remarks>
+    internal const string GreedyProse = "wrap this line of text over as many lines as it takes";
+
+    /// <summary>
+    /// Prose on both sides of a hard break — step 1 and step 2 over one string, in that order.
+    /// </summary>
+    internal const string GreedyHardAndSoft = "first half of the text\nand the second half of it";
+
+    /// <summary>
+    /// One break-unit wider than any column here: no space, no hyphen, nothing UAX #14 breaks
+    /// inside. §8.5 step 2 places it alone and lets it overflow, and §8.10 clips it.
+    /// </summary>
+    internal const string UnbreakableToken = "unbreakabletokenwiderthanthiscolumnis";
 
     /// <summary>Text opening with a hard break — the empty first line §8.3's block still pays for.</summary>
     internal const string LeadingBreak = "\nsecond line only";
@@ -142,6 +194,13 @@ internal static class WrapShrinkFixtures
         Aligned(wrapText: true, shrinkToFit: true),
         Aligned(vertical: VerticalAlignment.Top),
         Aligned(wrapText: true, vertical: VerticalAlignment.Top),
+        Aligned(vertical: VerticalAlignment.Top, horizontal: HorizontalAlignment.Justify),
+        Aligned(vertical: VerticalAlignment.Top, horizontal: HorizontalAlignment.Distributed),
+        Aligned(
+            wrapText: true,
+            vertical: VerticalAlignment.Top,
+            horizontal: HorizontalAlignment.Left,
+            indent: GreedyIndent),
     ];
 
     /// <summary>The <c>cellXfs</c> index that states <c>wrapText="1"</c> and nothing else.</summary>
@@ -159,12 +218,28 @@ internal static class WrapShrinkFixtures
     /// <summary>The index that states <c>wrapText="1"</c> and <c>vertical="top"</c>.</summary>
     internal const int WrapTopXf = 5;
 
+    /// <summary>
+    /// The index that states <c>horizontal="justify"</c> — §8.2's M4 row, which implies wrap even
+    /// with <c>wrapText</c> cleared, so the cell reaches §8.5 without stating it.
+    /// </summary>
+    internal const int JustifyTopXf = 6;
+
+    /// <summary>The index that states <c>horizontal="distributed"</c> — "like justify" (§8.2).</summary>
+    internal const int DistributedTopXf = 7;
+
+    /// <summary>
+    /// The index that states <c>wrapText="1"</c>, <c>horizontal="left"</c> and an
+    /// <see cref="GreedyIndent"/>-unit indent — §8.4's "indent reduces <c>wIn</c> for wrapping".
+    /// </summary>
+    internal const int WrapIndentTopXf = 8;
+
     /// <summary>The sheets of each fixture, in workbook order.</summary>
     /// <param name="fixture">One of <see cref="All"/>.</param>
     /// <returns>The names.</returns>
     /// <exception cref="ArgumentOutOfRangeException">The id is not one this generator knows.</exception>
     internal static IReadOnlyList<string> SheetNames(string fixture) => fixture switch
     {
+        WrapGreedy => ["Greedy"],
         WrapHardLf => ["HardLf"],
         ShrinkToFit => ["Widths", "Cases"],
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, "Unknown LAY wrap/shrink fixture."),
@@ -176,6 +251,57 @@ internal static class WrapShrinkFixtures
     /// <exception cref="ArgumentOutOfRangeException">The id is not one this generator knows.</exception>
     internal static IReadOnlyList<Sheet> Worksheets(string fixture) => fixture switch
     {
+        WrapGreedy =>
+        [
+            // §8.5 step 2 across the six shapes that differ. Four twenty-character columns and two
+            // 90 pt rows, so a filled block of up to six lines sits inside its cell and only the
+            // cell the fill cannot narrow is clipped. Four and not six columns because six of these
+            // widths is 652.5 pt against a body of 494.48, and the sheet would paginate — a second
+            // page proves nothing here and would make every assertion name a page as well as a cell.
+            // The three cells that are variations on A1 sit UNDER it, in its own column, so the
+            // golden shows one text filled to three widths at one x origin.
+            Worksheet(
+                "Greedy",
+                index: 0,
+                columns: [Span(1, 4, TwentyChars)],
+                rows:
+                [
+                    Row(
+                        1,
+                        GreedyRowHeightPt,
+
+                        // A1 — the fill itself: prose with no hard break, divided at the UAX #14
+                        // opportunities its spaces are, every line inside `wIn`.
+                        Text("A1", GreedyProse, WrapTopXf),
+
+                        // B1 — step 1 then step 2, in that order and over one string: the LF ends a
+                        // line whatever room is left on it, and each half is filled on its own.
+                        Text("B1", GreedyHardAndSoft, WrapTopXf),
+
+                        // C1 — the line no fill can narrow. §8.5 step 2's own sentence: "a single
+                        // break-unit wider than the line is placed alone and overflows (clipped by
+                        // §8.10)". The one cell of this workbook that carries a wrapper.
+                        Text("C1", UnbreakableToken, WrapTopXf),
+
+                        // D1 — §8.2's justify row: it "implies wrap even if wrapText=0", so this
+                        // cell reaches §8.5 without stating the flag and is filled exactly as A1 is.
+                        // Its M4 fallback (left + W3010) is §8.2's and is unchanged by the fill.
+                        Text("D1", GreedyProse, JustifyTopXf)),
+                    Row(
+                        2,
+                        GreedyRowHeightPt,
+
+                        // A2 — §8.4: "indent reduces `wIn` for wrapping purposes". A1's text under a
+                        // four-unit indent, in A1's own column, so the fill has less room and breaks
+                        // it in different places than the cell directly above it.
+                        Text("A2", GreedyProse, WrapIndentTopXf),
+
+                        // D2 — §8.2's distributed row is "like justify", so it implies wrap too and
+                        // takes the same M4 fallback. A1's text again, under D1: the two M4 rows
+                        // must fill alike, and alike with the cell that states the flag outright.
+                        Text("D2", GreedyProse, DistributedTopXf)),
+                ]),
+        ],
         WrapHardLf =>
         [
             // §8.5 step 1 across the four shapes that differ. Four 20-character columns and one 60 pt
@@ -287,10 +413,20 @@ internal static class WrapShrinkFixtures
     private static (CellFormat Record, string Xml) Aligned(
         bool wrapText = false,
         bool shrinkToFit = false,
-        VerticalAlignment vertical = VerticalAlignment.Bottom)
+        VerticalAlignment vertical = VerticalAlignment.Bottom,
+        HorizontalAlignment horizontal = HorizontalAlignment.General,
+        int indent = 0)
     {
         var xml = new StringBuilder();
         xml.Append("<xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyAlignment=\"1\"><alignment");
+
+        // §8.2's default is `general` and FS-01 §6.8 stores the schema default for an `alignment`
+        // that states no `horizontal`, so a row that wants the default states nothing — the same
+        // arrangement `vertical` takes below.
+        if (horizontal != HorizontalAlignment.General)
+        {
+            xml.Append(CultureInfo.InvariantCulture, $" horizontal=\"{Token(horizontal)}\"");
+        }
 
         // §8.3's default is `bottom`, and FS-01 §6.8 stores the schema default for an `alignment`
         // that states no `vertical` — so a row that wants the default states nothing.
@@ -302,6 +438,11 @@ internal static class WrapShrinkFixtures
         if (wrapText)
         {
             xml.Append(" wrapText=\"1\"");
+        }
+
+        if (indent != 0)
+        {
+            xml.Append(CultureInfo.InvariantCulture, $" indent=\"{indent}\"");
         }
 
         if (shrinkToFit)
@@ -317,11 +458,29 @@ internal static class WrapShrinkFixtures
                 0,
                 0,
                 0,
-                CellAlignment.Default with { WrapText = wrapText, ShrinkToFit = shrinkToFit, Vertical = vertical },
+                CellAlignment.Default with
+                {
+                    WrapText = wrapText,
+                    ShrinkToFit = shrinkToFit,
+                    Vertical = vertical,
+                    Horizontal = horizontal,
+                    Indent = indent,
+                },
                 CellProtection.Default,
                 StyleXfId: 0),
             xml.ToString());
     }
+
+    private static string Token(HorizontalAlignment alignment) => alignment switch
+    {
+        HorizontalAlignment.Left => "left",
+        HorizontalAlignment.Justify => "justify",
+        HorizontalAlignment.Distributed => "distributed",
+        _ => throw new ArgumentOutOfRangeException(
+            nameof(alignment),
+            alignment,
+            "Only the three rows these fixtures state are spelled here; add the token with the cell that needs it."),
+    };
 
     private static string Token(VerticalAlignment alignment) => alignment switch
     {

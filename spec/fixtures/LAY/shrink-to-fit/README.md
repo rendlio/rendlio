@@ -38,7 +38,7 @@ OPEN-4 constants, and they move when either does.
 |---|---|---|---|
 | `A1` | `shrinkToFit` | `ok` | §8.7 step 1's early exit: already fits at 11 pt, nothing searched, size unchanged |
 | `B1` | `shrinkToFit` | two lines split by U+000A | "shrinks so the **widest** line fits" — one size for the cell, chosen by the longer line |
-| `C1` | `shrinkToFit` **and** `wrapText` | one long line | §8.7's precondition `wrapText=0`, failed: not shrunk, not reported, clipped like any other overflow |
+| `C1` | `shrinkToFit` **and** `wrapText` | one long line | §8.7's precondition `wrapText=0`, failed: not shrunk and not reported. It is §8.5's fill that makes it fit — the pieces are still 11 pt, which is what "§8.7 left this cell alone" looks like now the other section is implemented |
 | `D1` | `shrinkToFit` | the number `123456789012345` in the 30 px column | §8.1's "no shrink-that-fits": the number is **sized down instead of hashed** |
 
 `D1` is the one cell whose behaviour changed when §8.7 landed. Before it, §8.1's clause was read as
@@ -109,12 +109,13 @@ attribute, the `col/@width`s are ordinary doubles, and nothing in the package is
 4. Exactly one `W3011`, `info`, naming `C1` — not one per shrunk cell — with `F-LAY-shrink` carrying
    a `rendered` row for the cells that shrank cleanly and an `approximated` row for that one.
 5. `Cases` cell by cell: `A1` unchanged at 11 pt, `B1` two lines at one size chosen by the longer,
-   `C1` excluded by §8.7's preconditions and left at 11 pt.
+   `C1` excluded by §8.7's preconditions — several ops, every one of them still 11 pt, concatenating
+   back to the stored string.
 6. `D1` draws digits rather than `#` repeats, at a size whose advance fits the inner box.
 
 ## Expectation at this milestone
 
 `expected.ir.json` is the canonical IR (FS-08 §6) of the workbook as laid out today: two pages, each
-holding §12's layer 1, its body clip frame, and layer 6 — three `text` ops on `Widths` and five on
-`Cases`. Layers 2–5 and 7 are empty until §7's and §9's children land, and each will regenerate this
+holding §12's layer 1, its body clip frame, and layer 6 — three `text` ops on `Widths` and seven on
+`Cases`, `C1` being three of them since §8.5 step 2 divides it. Layers 2–5 and 7 are empty until §7's and §9's children land, and each will regenerate this
 golden. It will also be regenerated when OPEN-4 reports, which is the point of the fixture.

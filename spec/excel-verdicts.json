@@ -467,10 +467,10 @@
     },
     {
       "path": "spec/fixtures/LAY/shrink-to-fit/input.xlsx",
-      "sha256": "7d6cd9265d97a1460da21313f777479d59aedf3efa7a4d7432fc270a4f6daa27",
+      "sha256": "477f5e62873564acc1c54ea4d59d48dfecee203cace9d64cb1fe987efd486b85",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/LAY/shrink-to-fit/README.md §\"Excel verdict\" — the FS-03 §8.7 / OPEN-4 workbook: a 7-part package with no theme, two worksheets, whose only unusual content is three `col/@width`s solved for exact pixel widths (4.25, 2.875, 1.375 → 30, 20, 10 px) and four `xf`s stating `shrinkToFit=\"1\"`. Both are ordinary schema values — `shrinkToFit` is a `CT_CellAlignment` attribute and a width is a double — so nothing in it is meant to be refused. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
+      "evidence": "spec/fixtures/LAY/shrink-to-fit/README.md §\"Excel verdict\" — the FS-03 §8.7 / OPEN-4 workbook: a 7-part package with no theme, two worksheets, whose only unusual content is three `col/@width`s solved for exact pixel widths (4.25, 2.875, 1.375 → 30, 20, 10 px) and four `xf`s stating `shrinkToFit=\"1\"`. Both are ordinary schema values — `shrinkToFit` is a `CT_CellAlignment` attribute and a width is a double — so nothing in it is meant to be refused. The styles part is shared with LAY/wrap-greedy and LAY/wrap-hard-lf and now carries their alignment rows too, which are ordinary `CT_CellAlignment` values as well. Re-probed with the probe verb on these committed bytes; Excel opened it without a repair prompt.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -498,11 +498,19 @@
       "excelBuild": "16.0.20326"
     },
     {
-      "path": "spec/fixtures/LAY/wrap-hard-lf/input.xlsx",
-      "sha256": "2c23b4a9fde159856ab17411f0101523be06558a1a14e3edc172f322c3d2550e",
+      "path": "spec/fixtures/LAY/wrap-greedy/input.xlsx",
+      "sha256": "b2c2275edc19a2fa1b45e7d998c9567ff4710c9b8744486fda5784a07854af39",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/LAY/wrap-hard-lf/README.md §\"Excel verdict\" — the FS-03 §8.5 step 1 / OPEN-7 probe workbook: a 6-part package with no theme, one worksheet, whose only unusual content is a hard line break written as the numeric character reference `&#10;` inside an `inlineStr` and two `xf`s stating `wrapText=\"1\"`. Both are what Excel itself writes for Alt+Enter text in a wrapped cell, so nothing in it is meant to be refused. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
+      "evidence": "spec/fixtures/LAY/wrap-greedy/README.md §\"Excel verdict\" — the FS-03 §8.5 step 2 / OPEN-40 workbook: a 6-part package with no theme, one worksheet, whose only unusual content is four `xf`s stating alignment values the §8.5 and §8.2 rules turn on — `wrapText=\"1\"`, `horizontal=\"justify\"`, `horizontal=\"distributed\"` and `indent=\"4\"` beside `horizontal=\"left\"` — and one hard line break written as the numeric character reference `&#10;` inside an `inlineStr`. Every one of those is an ordinary `CT_CellAlignment` value, and `&#10;` is exactly what Excel itself writes for Alt+Enter text in a wrapped cell, so nothing in it is meant to be refused. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/LAY/wrap-hard-lf/input.xlsx",
+      "sha256": "2c047c29c8908299888803e1e051968b27e5eed83a088a7a3193a5db6c4b8233",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/wrap-hard-lf/README.md §\"Excel verdict\" — the FS-03 §8.5 step 1 / OPEN-7 probe workbook: a 6-part package with no theme, one worksheet, whose only unusual content is a hard line break written as the numeric character reference `&#10;` inside an `inlineStr` and two `xf`s stating `wrapText=\"1\"`. Both are what Excel itself writes for Alt+Enter text in a wrapped cell, so nothing in it is meant to be refused. The styles part is shared with LAY/wrap-greedy and LAY/shrink-to-fit and now carries their alignment rows too — `horizontal=\"justify\"`, `horizontal=\"distributed\"` and `indent=\"4\"`, all ordinary `CT_CellAlignment` values. Re-probed with the probe verb on these committed bytes; Excel opened it without a repair prompt.",
       "excelBuild": "16.0.20326"
     },
     {

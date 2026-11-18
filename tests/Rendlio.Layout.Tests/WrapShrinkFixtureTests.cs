@@ -4,7 +4,7 @@ using Rendlio.Report;
 namespace Rendlio.Layout.Tests;
 
 /// <summary>
-/// The two committed FS-03 §8.5 / §8.7 fixtures measured end to end — committed bytes through the
+/// The three committed FS-03 §8.5 / §8.7 fixtures measured end to end — committed bytes through the
 /// real parse and the engine — against the numbers each section states.
 /// </summary>
 /// <remarks>
@@ -124,18 +124,23 @@ public sealed class WrapShrinkFixtureTests
         Advance(ops[2]).ShouldBeLessThanOrEqualTo(
             ContentGeometry.InnerWidth(WrapShrinkFixtures.TwentyCharsPt) + LayoutConstants.Eps);
 
-        // C1 — shrinkToFit AND wrapText, which §8.7's preconditions exclude: drawn at its own size
-        // and clipped like any other overflowing cell.
-        ops[3].Unicode.ShouldBe(WrapShrinkFixtures.LongLine);
-        ops[3].SizePt.ShouldBe(11.0);
+        // C1 — shrinkToFit AND wrapText, which §8.7's preconditions exclude. It is drawn at its own
+        // size, unshrunk, and it is §8.5 rather than §8.7 that makes it fit: the fill divides it
+        // into pieces that are still 11 pt each, which is exactly what "the section left this cell
+        // alone" looks like once the other section has been implemented.
+        IReadOnlyList<IrTextOp> wrapped = [.. ops.Skip(3).Take(ops.Count - 4)];
+        string.Concat(wrapped.Select(static op => op.Unicode)).ShouldBe(WrapShrinkFixtures.LongLine);
+        wrapped.Count.ShouldBeGreaterThan(1);
+        wrapped.ShouldAllBe(static op => op.SizePt == 11.0);
     }
 
     [Fact]
     public void A_shrink_to_fit_number_is_sized_down_rather_than_hashed()
     {
         // §8.1's "no shrink-that-fits" through a committed workbook: fifteen digits in the 30 px
-        // column would be `#` repeats without §8.7, and are a small number with it.
-        IrTextOp number = Texts(WrapShrinkFixtures.ShrinkToFit, page: 1)[4];
+        // column would be `#` repeats without §8.7, and are a small number with it. Selected as the
+        // sheet's last op rather than by index, because C1 above it is now several ops and not one.
+        IrTextOp number = Texts(WrapShrinkFixtures.ShrinkToFit, page: 1)[^1];
 
         number.Unicode.ShouldNotContain("#");
         number.SizePt.ShouldBeLessThan(11.0);
@@ -161,9 +166,12 @@ public sealed class WrapShrinkFixtureTests
         ops[3].YBaselinePt.ShouldBe(ops[1].YBaselinePt);
         (ops[1].YBaselinePt - ops[0].YBaselinePt).ShouldBeGreaterThan(0.0);
 
-        // Neither is clipped: a 60 pt row carries a two-line block at 11 pt with room to spare, so
-        // the only cell clip on the page belongs to the long line.
-        CellClips(WrapShrinkFixtures.WrapHardLf, page: 0).ShouldHaveSingleItem();
+        // Nothing on the page is clipped at all. A 60 pt row carries a two-line block at 11 pt with
+        // room to spare, and C1's long line — the page's one wrapper before §8.5 step 2 landed — is
+        // now divided by the fill into pieces that each fit their column and a block that fits the
+        // row. The clipped arm this fixture used to carry moved to `wrap-greedy`, where FS-03's
+        // fixture row puts it: "long unbreakable token overflows+clips".
+        CellClips(WrapShrinkFixtures.WrapHardLf, page: 0).ShouldBeEmpty();
     }
 
     [Fact]
@@ -182,31 +190,215 @@ public sealed class WrapShrinkFixtureTests
     }
 
     [Fact]
-    public void The_line_no_soft_break_can_divide_is_drawn_whole_clipped_and_reported()
+    public void The_long_wrapped_line_is_divided_by_the_fill_and_every_piece_fits_its_column()
     {
-        // §8.5 step 2's absence, made visible and made honest at once. C1 asks to wrap, its one line
-        // is far wider than the column, and this pass consumes no line-break-opportunity
-        // classification to divide it with — so the line is drawn whole, §8.10 clips it, and the
-        // compat report says `unsupported` rather than claiming the cell was wrapped.
+        // C1 asks to wrap and its text is far wider than the column, so §8.5 step 2 divides it: no
+        // op of it is wider than the box it was filled to, and the concatenation is still the text
+        // the cell stores — the fill chooses where to break, it does not edit what is written.
         LayoutEngineRunResult run = LayoutEngineRun.Layout(WrapShrinkFixtures.WrapHardLf);
         IReadOnlyList<IrTextOp> ops = Texts(WrapShrinkFixtures.WrapHardLf, page: 0);
+        double inner = ContentGeometry.InnerWidth(WrapShrinkFixtures.TwentyCharsPt);
 
-        IrTextOp wide = ops.Single(op => op.Unicode == WrapShrinkFixtures.LongLine);
-        Advance(wide).ShouldBeGreaterThan(ContentGeometry.InnerWidth(WrapShrinkFixtures.TwentyCharsPt));
+        IReadOnlyList<IrTextOp> wrapped =
+        [
+            .. ops.Where(static op =>
+                op.XPt >= 2 * WrapShrinkFixtures.TwentyCharsPt
+                && op.XPt < 3 * WrapShrinkFixtures.TwentyCharsPt),
+        ];
+        wrapped.Count.ShouldBeGreaterThan(1);
+        string.Concat(wrapped.Select(static op => op.Unicode)).ShouldBe(WrapShrinkFixtures.LongLine);
+        wrapped.ShouldAllBe(op => Advance(op) <= inner + LayoutConstants.Eps);
 
-        IrRect clip = CellClips(WrapShrinkFixtures.WrapHardLf, page: 0).ShouldHaveSingleItem();
-        clip.W.ShouldBe(ContentGeometry.InnerWidth(WrapShrinkFixtures.TwentyCharsPt));
+        // Each piece is one line height below the last, and they all start at the same left edge —
+        // §8.3's block of `lines × lineHeightPt` under §8.2's `general` rule for text.
+        wrapped.Select(static op => op.XPt).Distinct().ShouldHaveSingleItem();
+        wrapped.Select(static op => op.YBaselinePt).ShouldBeUnique();
 
-        Statuses(run, Features.F_LAY_Wrap).ShouldBe([FeatureStatus.Rendered, FeatureStatus.Unsupported]);
+        // One §8.5 row for the whole sheet and it is `rendered`. FS-09 §6 aggregates by (id, status),
+        // so the four divided cells collapse into one row — where before there were two, because the
+        // cell that could not be wrapped was on an `unsupported` row of its own.
+        Statuses(run, Features.F_LAY_Wrap).ShouldBe([FeatureStatus.Rendered]);
         run.Report.Features
-            .Single(static feature =>
-                string.Equals(feature.Id, Features.F_LAY_Wrap, StringComparison.Ordinal)
-                && feature.Status == FeatureStatus.Unsupported)
-            .Detail.ShouldBe(CellContentLayout.WrapUnsupportedDetail);
+            .Single(static feature => string.Equals(feature.Id, Features.F_LAY_Wrap, StringComparison.Ordinal))
+            .Detail.ShouldBeNull();
 
-        // No W3xxx: FS-03's table has no row for an unwrapped line and this release invents none.
+        // No W3xxx anywhere on the page: a faithfully wrapped cell raises none, and neither did the
+        // release that could not wrap it.
         run.WarningsBeyondMetricSubstitution.ShouldBeEmpty();
     }
+
+    [Fact]
+    public void The_fill_divides_prose_into_lines_that_each_fit_the_column()
+    {
+        // §8.5 step 2 on the ordinary case: A1 asks to wrap, its prose has no hard break, and the
+        // fill places the longest prefix of UAX #14 units that fits `wIn` on each line. Read back
+        // as text rather than as a line count, because what the step decides is WHERE the breaks
+        // fall — a count would pass for a division that broke in the wrong places.
+        Column("A", row: 1).ShouldBe(
+            ["wrap this line of text ", "over as many lines as it ", "takes"]);
+
+        // The concatenation is still the stored string: the fill chooses break positions and never
+        // edits, drops or reorders a character. Trailing spaces are inside the lines they end
+        // because UAX #14's LB7 glues a space to the unit before it (FS-03 OPEN-40).
+        string.Concat(Column("A", row: 1)).ShouldBe(WrapShrinkFixtures.GreedyProse);
+
+        // Every line inside the box it was filled to, and every one on its own baseline, one line
+        // height below the last — §8.3's block of `lines × lineHeightPt`.
+        Cell("A", row: 1).ShouldAllBe(op => Advance(op) <= Greedy.Inner + LayoutConstants.Eps);
+        Cell("A", row: 1).Select(static op => op.XPt).Distinct().ShouldHaveSingleItem();
+        Pitches("A", row: 1).Distinct().Count().ShouldBe(1);
+    }
+
+    [Fact]
+    public void A_hard_break_ends_its_line_and_each_half_is_then_filled_on_its_own()
+    {
+        // Step 1 before step 2, over one string. B1's LF ends line 1 with room to spare — "first
+        // half of the text" is well inside `wIn` — and the second half, which is not, is filled.
+        // The first line carries no trailing space: the LF is dropped rather than shaped, and the
+        // fill added nothing to a line step 1 had already closed.
+        Column("B", row: 1).ShouldBe(
+            ["first half of the text", "and the second half of ", "it"]);
+
+        Advance(Cell("B", row: 1)[0]).ShouldBeLessThan(Greedy.Inner);
+        Cell("B", row: 1).ShouldAllBe(op => Advance(op) <= Greedy.Inner + LayoutConstants.Eps);
+    }
+
+    [Fact]
+    public void The_unit_no_fill_can_narrow_is_placed_alone_and_clipped()
+    {
+        // §8.5 step 2's own sentence about C1: "a single break-unit wider than the line is placed
+        // alone and overflows (clipped by §8.10)". One op, wider than the box, and the workbook's
+        // only cell wrapper — whose rect is §8.8 step 3's with no admitted neighbours horizontally
+        // and step 4's cell rect vertically.
+        IrTextOp alone = Cell("C", row: 1).ShouldHaveSingleItem();
+        alone.Unicode.ShouldBe(WrapShrinkFixtures.UnbreakableToken);
+        Advance(alone).ShouldBeGreaterThan(Greedy.Inner);
+
+        IrRect clip = CellClips(WrapShrinkFixtures.WrapGreedy, page: 0).ShouldHaveSingleItem();
+        clip.W.ShouldBe(Greedy.Inner);
+        clip.H.ShouldBe(WrapShrinkFixtures.GreedyRowHeightPt);
+
+        // And it is still `rendered`. Drawing it whole is what the step says to do with it, so
+        // nothing deviated and no W3xxx is owed — FS-03's table has no row for one and this release
+        // invents none (CONTRIBUTING.md's warning-codes rule).
+        LayoutEngineRunResult run = LayoutEngineRun.Layout(WrapShrinkFixtures.WrapGreedy);
+        Statuses(run, Features.F_LAY_Wrap).ShouldBe([FeatureStatus.Rendered]);
+        run.Report.Features
+            .Single(static feature => string.Equals(feature.Id, Features.F_LAY_Wrap, StringComparison.Ordinal))
+            .Detail.ShouldBeNull();
+    }
+
+    [Fact]
+    public void Justify_and_distributed_reach_the_fill_without_stating_wrapText()
+    {
+        // §8.2: justify "wraps (implies wrap even if wrapText=0)" and distributed is "like justify".
+        // D1 and D2 state neither `wrapText` nor a break, and both are divided exactly as A1 is —
+        // which is the "+wrap" half of the row's documented M4 fallback, now that the fill exists.
+        Column("D", row: 1).ShouldBe(Column("A", row: 1));
+        Column("D", row: 2).ShouldBe(Column("A", row: 1));
+
+        // The other half of the fallback is unchanged and still recorded: rendered LEFT, and one
+        // W3010 for the two cells that took it. FS-09 §6 aggregates by (id, status), so the two are
+        // one row; the warning's own occurrences are what name each cell.
+        LayoutEngineRunResult run = LayoutEngineRun.Layout(WrapShrinkFixtures.WrapGreedy);
+        Statuses(run, Features.F_LAY_HalignJustify).ShouldBe([FeatureStatus.Approximated]);
+        run.WarningsBeyondMetricSubstitution
+            .Select(static warning => warning.Code)
+            .Distinct()
+            .ShouldBe([LayoutWarnings.AlignmentApproximated]);
+
+        // Left, not centred or right: every line of both starts on its own column's left inner
+        // edge, which is where §8.2's `left` row puts a block with no indent — and is emphatically
+        // not where `justify` would put its interior lines if M4 had landed.
+        double left = BodyLeft + (3 * WrapShrinkFixtures.TwentyCharsPt) + LayoutConstants.HorizontalTextInsetPt;
+        Cell("D", row: 1).ShouldAllBe(op => op.XPt == left);
+        Cell("D", row: 2).ShouldAllBe(op => op.XPt == left);
+    }
+
+    [Fact]
+    public void The_indent_narrows_the_width_the_fill_fills_to()
+    {
+        // §8.4: "Indent reduces `wIn` for wrapping and shrink-to-fit purposes". A2 carries A1's text
+        // in A1's column under a four-unit indent, so it is divided in DIFFERENT places — the one
+        // observation that separates `wIn − indentPt` from `wIn`. Same text, same column, same font.
+        Column("A", row: 2).ShouldNotBe(Column("A", row: 1));
+        string.Concat(Column("A", row: 2)).ShouldBe(WrapShrinkFixtures.GreedyProse);
+
+        // Every line fits the narrowed width, and the block starts an indent to the right of A1's.
+        double indented = Cell("A", row: 2)[0].XPt - Cell("A", row: 1)[0].XPt;
+        indented.ShouldBeGreaterThan(0.0);
+        Cell("A", row: 2).ShouldAllBe(op => Advance(op) <= Greedy.Inner - indented + LayoutConstants.Eps);
+
+        // And the arithmetic is §8.4's own provisional unit, not a number this fixture invented:
+        // one unit is 2 × the advance of U+0020 in the cell font at its size (OPEN-2).
+        indented.ShouldBe(
+            WrapShrinkFixtures.GreedyIndent * 2.0 * SpaceAdvance(),
+            tolerance: LayoutConstants.Eps);
+    }
+
+    /// <summary>Numbers <c>LAY/wrap-greedy</c>'s geometry states, derived from what it declares.</summary>
+    private static class Greedy
+    {
+        /// <summary>§8.1's inner width of one twenty-character column — 108.75 − 3.</summary>
+        internal static double Inner => ContentGeometry.InnerWidth(WrapShrinkFixtures.TwentyCharsPt);
+    }
+
+    /// <summary>One <c>LAY/wrap-greedy</c> cell's text ops, in paint order.</summary>
+    /// <param name="column">The column letter, <c>A</c> to <c>D</c>.</param>
+    /// <param name="row">The 1-based row.</param>
+    /// <returns>The ops the cell drew.</returns>
+    /// <remarks>
+    /// Selected by where the op landed rather than by index, because the number of ops a cell draws
+    /// is exactly what §8.5 step 2 decides — an index would have to be recomputed by hand every time
+    /// one of these assertions found a real change, which is the way a suite stops noticing.
+    /// </remarks>
+    private static IReadOnlyList<IrTextOp> Cell(string column, int row)
+    {
+        double left = ((column[0] - 'A') * WrapShrinkFixtures.TwentyCharsPt) + BodyLeft;
+        double top = ((row - 1) * WrapShrinkFixtures.GreedyRowHeightPt) + BodyTop;
+
+        return
+        [
+            .. Texts(WrapShrinkFixtures.WrapGreedy, page: 0)
+                .Where(op =>
+                    op.XPt >= left
+                    && op.XPt < left + WrapShrinkFixtures.TwentyCharsPt
+                    && op.YBaselinePt >= top
+                    && op.YBaselinePt < top + WrapShrinkFixtures.GreedyRowHeightPt),
+        ];
+    }
+
+    /// <summary>One <c>LAY/wrap-greedy</c> cell's lines, as the strings they draw.</summary>
+    private static IReadOnlyList<string> Column(string column, int row) =>
+        [.. Cell(column, row).Select(static op => op.Unicode)];
+
+    /// <summary>The gaps between one cell's consecutive baselines — §8.3's line pitch.</summary>
+    private static IEnumerable<double> Pitches(string column, int row)
+    {
+        IReadOnlyList<IrTextOp> ops = Cell(column, row);
+        for (int at = 1; at < ops.Count; at++)
+        {
+            yield return Math.Round(ops[at].YBaselinePt - ops[at - 1].YBaselinePt, 6);
+        }
+    }
+
+    /// <summary>
+    /// The advance of U+0020 in <c>LAY/wrap-greedy</c>'s cell font at 11 pt, read off the page rather
+    /// than restated: the space inside A1's first line is the same glyph §8.4's unit is two of.
+    /// </summary>
+    private static double SpaceAdvance()
+    {
+        IrTextOp line = Cell("A", row: 1)[0];
+        int space = line.Unicode.IndexOf(' ', StringComparison.Ordinal);
+
+        return line.Glyphs[space].AdvPt;
+    }
+
+    /// <summary>The page body's left edge — §5.4's Normal left margin, 0.7 in.</summary>
+    private const double BodyLeft = 50.4;
+
+    /// <summary>The page body's top edge — §5.4's Normal top margin, 0.75 in.</summary>
+    private const double BodyTop = 54.0;
 
     /// <summary>One page's text ops, in paint order.</summary>
     private static IReadOnlyList<IrTextOp> Texts(string fixture, int page) =>
