@@ -206,11 +206,12 @@ internal enum LineBreakClass : byte
 /// <b>What LB1 erased is kept beside the table.</b> None of LB1's six resolutions can be read back
 /// out of the table's own output, and for one of them that costs something: <see cref="Of"/>
 /// answers <c>AL</c> or <c>CM</c> for a Thai letter, and nothing left in that answer says the annex
-/// had left the script's breaking to a dictionary this engine does not have. FS-06 §12 owns that deviation and puts the report entry on
-/// its consumer — <c>F-TXT-linebreak</c>, <c>approximated</c>, with a detail naming the script —
-/// so <see cref="DictionaryScript"/> keeps the pre-LB1 <c>SA</c> extent, and the script each part
-/// of it belongs to, beside the resolved table. It is the one table here that no rule consults:
-/// LB2–LB31 are answered from the resolved class alone, and this exists for the report.
+/// had left the script's breaking to a dictionary this engine does not have. FS-06 §12 owns that
+/// deviation and puts the report entry on its consumer — <c>F-TXT-linebreak</c>,
+/// <c>approximated</c>, with a detail naming the script — so <see cref="DictionaryScript"/> keeps
+/// the pre-LB1 <c>SA</c> extent, and the script each part of it belongs to, beside the resolved
+/// table. It is the one table here that no rule consults: LB2–LB31 are answered from the resolved
+/// class alone, and this exists for the report.
 /// </para>
 /// <para>
 /// The result is <see cref="RangeCount"/> ranges tiling the whole code space, and
