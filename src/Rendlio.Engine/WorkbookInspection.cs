@@ -111,9 +111,10 @@ public static class WorkbookInspection
         using (GuardedPackage package = open(governor))
         {
             // FS-00 §3 stages 1–2 whole, and FS-09 §5 stops there. The package is opened and
-            // disposed here rather than by the loader for the reason FS-12 §3 gives: it is the
-            // pipeline that opened it, under this run's governor, and the loader is handed a
-            // container it does not own so that a pipeline which reads more of it can.
+            // disposed here rather than by the loader for the reason WorkbookLoading's remarks
+            // give: the pipeline that opened it, under this run's governor, is the one that closes
+            // it, and the loader is handed a container it does not own so that a pipeline which
+            // reads more of it keeps the same handle.
             loaded = WorkbookLoading.Load(package, governor, report);
         }
 
