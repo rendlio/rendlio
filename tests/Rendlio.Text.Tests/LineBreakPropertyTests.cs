@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Rendlio.Text.Tests;
 
 /// <summary>
@@ -12,12 +14,14 @@ namespace Rendlio.Text.Tests;
 /// owns and how many code points those ranges hold. A mistyped digit moves one of 86 numbers a
 /// suite reads, rather than silently widening or narrowing a rule that then shows up as a row
 /// height a year later. Same instrument, and the same reason, as <see cref="BidiClassTests"/>'s.
+/// The <c>SA</c>-origin table FS-06 §12's consumer reads gets a second census of the same shape,
+/// nine scripts wide, for the same reason.
 /// </para>
 /// <para>
 /// <b>The numbers are the derivation's, not this pipeline's.</b> They come from laying
 /// <c>LineBreak.txt</c> over its own <c>@missing</c> default and applying LB1, which is a
-/// calculation anyone can repeat from the four files
-/// <see cref="LineBreakProperty.SourceUrl"/> and its three companions name — every one pinned by
+/// calculation anyone can repeat from the five files
+/// <see cref="LineBreakProperty.SourceUrl"/> and its four companions name — every one pinned by
 /// digest in that type. Regenerating the table means moving these numbers in the same commit.
 /// </para>
 /// <para>
@@ -132,6 +136,32 @@ public sealed class LineBreakPropertyTests
         { 0x261D, "EB", "WHITE UP POINTING INDEX — an emoji base, its left-hand side" },
     };
 
+    /// <summary>
+    /// Every script UAX&#160;#14 leaves to a dictionary, the number of ranges the <c>SA</c>-origin
+    /// table gives it, and the number of code points in them.
+    /// </summary>
+    /// <remarks>
+    /// The same census as <see cref="Census"/>, over the table that records what LB1 erased — nine
+    /// scripts, 36 ranges, 758 code points. It reads two of the five pinned files: the extent is
+    /// <c>LineBreak.txt</c>'s <c>SA</c> column, which is the one the class table above threw away,
+    /// and the names are <c>Scripts.txt</c>'s — so a row here would move if either were re-derived
+    /// from a different release. <c>Myanmar</c> owns six
+    /// ranges rather than one because Unicode has put its characters in four blocks; that is why
+    /// <c>Burmese</c>, the language FS-06 §12 names, is not a value this table can return.
+    /// </remarks>
+    public static TheoryData<string, int, int> DictionaryScriptCensus => new()
+    {
+        { "Ahom",          4,  52 },
+        { "Khmer",         3,  87 },
+        { "Lao",          10,  73 },
+        { "Myanmar",       6, 187 },
+        { "New_Tai_Lue",   4,  73 },
+        { "Tai_Le",        2,  35 },
+        { "Tai_Tham",      3, 106 },
+        { "Tai_Viet",      2,  72 },
+        { "Thai",          2,  73 },
+    };
+
     [Theory]
     [MemberData(nameof(Characters))]
     public void The_characters_the_rules_are_written_about_have_the_class_the_annex_gives_them(
@@ -238,8 +268,89 @@ public sealed class LineBreakPropertyTests
         }
     }
 
+    [Theory]
+    [MemberData(nameof(DictionaryScriptCensus))]
+    public void Each_dictionary_script_owns_the_ranges_and_the_code_points_the_derivation_gave_it(
+        string script,
+        int ranges,
+        int codePoints)
+    {
+        (int observedRanges, int observedCodePoints) = MeasureScript(script);
+
+        observedRanges.ShouldBe(ranges, script);
+        observedCodePoints.ShouldBe(codePoints, script);
+    }
+
     /// <summary>
-    /// The four Unicode files the tables were derived from are named and pinned.
+    /// The <c>SA</c>-origin table is exactly the set LB1 resolved away, and the census names every
+    /// script in it.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Two claims a per-script row cannot make. The first is the subset one the side tables above
+    /// each make in their own terms: every code point this table answers for must now read
+    /// <c>AL</c> or <c>CM</c>, because that is LB1's stated resolution of <c>SA</c> and this table
+    /// is the record of it. The check only runs one way — most of the code space is <c>AL</c>, so
+    /// it cannot tell an <c>SA</c>-derived letter from an ordinary one. What it does catch is a
+    /// range that strayed into a class LB1 never produces from <c>SA</c>, which is what a block
+    /// mis-copied from the <c>ID</c>, <c>NU</c> or <c>NS</c> columns would be.
+    /// </para>
+    /// <para>
+    /// The second is the half that stops the census rotting. A script added to the table and
+    /// forgotten in <see cref="DictionaryScriptCensus"/> would leave the rows above each correct
+    /// while nothing measured the new one, so the scripts are collected from the table itself and
+    /// held to the names the census lists.
+    /// </para>
+    /// <para>
+    /// What it deliberately does not assert is that no <em>other</em> code point is
+    /// dictionary-broken. That is a claim about Unicode's own classification, not about this table,
+    /// and the file it comes from is pinned by digest a few tests below.
+    /// </para>
+    /// </remarks>
+    [Fact]
+    public void The_SA_origin_table_is_exactly_what_LB1_resolved_away()
+    {
+        var scripts = new SortedSet<string>(StringComparer.Ordinal);
+        List<string> unresolved = [];
+        int codePoints = 0;
+        int ranges = 0;
+        string? previous = null;
+        for (int codePoint = 0; codePoint < CodeSpace; codePoint++)
+        {
+            string? script = LineBreakProperty.DictionaryScript(codePoint);
+            if (script is not null)
+            {
+                scripts.Add(script);
+                codePoints++;
+                if (!string.Equals(script, previous, StringComparison.Ordinal))
+                {
+                    ranges++;
+                }
+
+                LineBreakClass cls = LineBreakProperty.Of(codePoint);
+                if (cls is not (LineBreakClass.AL or LineBreakClass.CM))
+                {
+                    unresolved.Add(string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"U+{codePoint:X4} is {script} in the table and {cls} after LB1"));
+                }
+            }
+
+            previous = script;
+        }
+
+        unresolved.ShouldBeEmpty();
+        codePoints.ShouldBe(758);
+        ranges.ShouldBe(36);
+        DictionaryScriptCensus.Sum(static row => (int)row[1]!).ShouldBe(ranges);
+        DictionaryScriptCensus.Sum(static row => (int)row[2]!).ShouldBe(codePoints);
+        DictionaryScriptCensus.Select(static row => (string)row[0]!)
+            .Order(StringComparer.Ordinal)
+            .ShouldBe(scripts);
+    }
+
+    /// <summary>
+    /// The five Unicode files the tables were derived from are named and pinned.
     /// </summary>
     /// <remarks>
     /// Provenance that lives only in prose is provenance nothing checks. These are the strings a
@@ -255,6 +366,7 @@ public sealed class LineBreakPropertyTests
             LineBreakProperty.GeneralCategorySourceUrl,
             LineBreakProperty.EastAsianWidthSourceUrl,
             LineBreakProperty.EmojiDataSourceUrl,
+            LineBreakProperty.ScriptsSourceUrl,
         ];
 
         string[] digests =
@@ -263,6 +375,7 @@ public sealed class LineBreakPropertyTests
             LineBreakProperty.GeneralCategorySourceSha256,
             LineBreakProperty.EastAsianWidthSourceSha256,
             LineBreakProperty.EmojiDataSourceSha256,
+            LineBreakProperty.ScriptsSourceSha256,
         ];
 
         foreach (string url in urls)
@@ -292,6 +405,31 @@ public sealed class LineBreakPropertyTests
         for (int codePoint = 0; codePoint < CodeSpace; codePoint++)
         {
             if (LineBreakProperty.Of(codePoint) == cls)
+            {
+                codePoints++;
+                if (!inside)
+                {
+                    ranges++;
+                    inside = true;
+                }
+            }
+            else
+            {
+                inside = false;
+            }
+        }
+
+        return (ranges, codePoints);
+    }
+
+    private static (int Ranges, int CodePoints) MeasureScript(string script)
+    {
+        int ranges = 0;
+        int codePoints = 0;
+        bool inside = false;
+        for (int codePoint = 0; codePoint < CodeSpace; codePoint++)
+        {
+            if (string.Equals(LineBreakProperty.DictionaryScript(codePoint), script, StringComparison.Ordinal))
             {
                 codePoints++;
                 if (!inside)

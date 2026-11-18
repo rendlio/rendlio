@@ -41,8 +41,8 @@ public sealed class LineBreakConformanceTests
     /// The file is the one that was fetched, byte for byte.
     /// </summary>
     /// <remarks>
-    /// <see cref="LineBreakProperty"/> pins the four UCD files its tables were derived from by
-    /// digest, and this is the fifth: without it, a case could be edited out of the oracle and
+    /// <see cref="LineBreakProperty"/> pins the five UCD files its tables were derived from by
+    /// digest, and this is the sixth: without it, a case could be edited out of the oracle and
     /// every assertion below would still pass. The digest is of the bytes as published, so it is
     /// checkable against <c>unicode.org</c> without this repo.
     /// </remarks>

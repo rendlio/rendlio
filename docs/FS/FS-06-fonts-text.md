@@ -228,7 +228,7 @@ Where a line **may** be broken. This section classifies opportunities; it does n
 
 **Determinism.** The answer is a function of the string and the committed tables alone: no network, no clock, no host locale, no ICU break iterator (FS-00 §3 R4, RENDLIO001/002).
 
-Implemented in `Rendlio.Text` as `LineBreaker.Segment` over `LineBreakUnit`, with the `Line_Break` table and the three side tables LB15a/LB15b, LB30 and LB30b consult in `LineBreakProperty` — which also holds the four UCD source URLs and their SHA-256s, so a re-derivation can prove it read the same bytes.
+Implemented in `Rendlio.Text` as `LineBreaker.Segment` over `LineBreakUnit`, with the `Line_Break` table and the three side tables LB15a/LB15b, LB30 and LB30b consult in `LineBreakProperty`. The deviation above needs a fourth table that no rule consults, because LB1 is applied at derivation time and `Line_Break` alone can no longer say which letters were `SA`: the pre-LB1 extent and the script each part of it belongs to are kept beside the others, and `LineBreaker.DictionaryScripts` is what the consumer asks for the `detail` — empty for text this engine breaks correctly, which is the ordinary case. `LineBreakProperty` also holds the five UCD source URLs and their SHA-256s, so a re-derivation can prove it read the same bytes.
 
 ## Feature registry entries
 

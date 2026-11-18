@@ -37,7 +37,9 @@ public readonly record struct LineBreakUnit(int Start, int Length, bool Mandator
 /// FS-03 §8.5 decides which of them a cell takes, because only it knows the column width, the
 /// indent and the shaped advance of a candidate prefix. So this API answers one question — "where
 /// could this string be broken, in order?" — and answers it for every string, with no width, no
-/// font and no cell in its signature.
+/// font and no cell in its signature. <see cref="DictionaryScripts"/> answers the one question a
+/// caller cannot ask of that output: which of the opportunities are missing because the annex left
+/// them to a dictionary, which is the deviation §12 obliges the consumer to report.
 /// </para>
 /// <para>
 /// <b>Mandatory breaks are reported, and FS-03 §8.5 step 1 keeps its own LF split.</b> The two are
@@ -113,6 +115,80 @@ public static class LineBreaker
 
         units.Add(new LineBreakUnit(start, text.Length - start, IsHardBreak(clusters[^1].Class)));
         return units;
+    }
+
+    /// <summary>
+    /// The scripts in one string whose line breaking UAX&#160;#14 leaves to a dictionary, in the
+    /// order they first appear.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>What this is for.</b> The annex gives Thai, Lao, Khmer, Burmese and their neighbours class
+    /// <c>SA</c> and leaves their breaking to a dictionary. This engine has none and will not read
+    /// the host's (FS-00 §3 R4), so LB1's stated default applies — <c>SA</c> becomes <c>AL</c> or
+    /// <c>CM</c> — and <see cref="Segment"/> therefore offers <em>no</em> opportunity inside a run
+    /// of one of them: such a cell breaks at its spaces and nowhere else, and a long enough run
+    /// overflows under FS-03 §8.5 step 2's single-unit rule rather than wrapping.
+    /// </para>
+    /// <para>
+    /// That is a documented deviation from correct breaking and FS-06 §12 does not let it be a
+    /// silent one (FS-00 §10). The entry belongs at the point of use, because a report entry needs
+    /// a location and this front is handed a bare string: <b>the consumer records
+    /// <c>F-TXT-linebreak</c> as <c>approximated</c></b>, with a <c>detail</c> naming the script,
+    /// for a cell that needed a soft break and whose text this method answers non-empty for. Both
+    /// halves are required — a Thai cell that fitted its column took no break and was rendered
+    /// faithfully, so there is nothing to report about it.
+    /// </para>
+    /// <para>
+    /// <b>Why the names come from here.</b> The class the caller can see has already been resolved,
+    /// so nothing in <see cref="Segment"/>'s output distinguishes a Thai letter from any other
+    /// letter; the pre-LB1 extent lives beside the table in <see cref="LineBreakProperty"/> and the
+    /// names are the UCD's own <c>Script</c> values, read from the file the same derivation pinned.
+    /// Burmese therefore names itself <c>Myanmar</c>. A string may carry more than one — a cell
+    /// holding Thai and Khmer is ordinary in a glossary — so the answer is a list rather than the
+    /// first one found, and a <c>detail</c> that named only one of them would be a report entry
+    /// that was true and incomplete.
+    /// </para>
+    /// <para>
+    /// <b>Determinism.</b> Committed tables and a binary search, like everything else here: no
+    /// locale, no ICU, no host script data (FS-00 §3 R4, RENDLIO001/002).
+    /// </para>
+    /// </remarks>
+    /// <param name="text">The logical string of one cell, or of one hard-break segment of it.</param>
+    /// <returns>
+    /// The distinct UCD <c>Script</c> values of the <c>SA</c>-derived characters in
+    /// <paramref name="text"/>, in first-appearance order; empty when it carries none, which is the
+    /// ordinary case and the one where no entry is owed.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="text"/> is <c>null</c>.</exception>
+    public static IReadOnlyList<string> DictionaryScripts(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+
+        List<string> scripts = [];
+        int index = 0;
+        while (index < text.Length)
+        {
+            int codePoint = text[index];
+            int length = 1;
+            if (char.IsHighSurrogate(text[index])
+                && index + 1 < text.Length
+                && char.IsLowSurrogate(text[index + 1]))
+            {
+                codePoint = char.ConvertToUtf32(text[index], text[index + 1]);
+                length = 2;
+            }
+
+            string? script = LineBreakProperty.DictionaryScript(codePoint);
+            if (script is not null && !scripts.Contains(script, StringComparer.Ordinal))
+            {
+                scripts.Add(script);
+            }
+
+            index += length;
+        }
+
+        return scripts;
     }
 
     /// <summary>

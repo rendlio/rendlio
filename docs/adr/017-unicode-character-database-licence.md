@@ -86,12 +86,12 @@ derived property table is a different object and needs a different record:
 - **It is not a copy.** `LineBreakProperty`'s table is the result of laying `LineBreak.txt`'s listing
   over its own `@missing` default, applying UAX #14's rule LB1 with General_Category, merging equal
   neighbours, and writing the result as C# — a calculation whose output is 2,551 ranges where the
-  input is 3,553 listing lines and four files. `licence-gate`'s sweep could not recognise it either:
+  input is 3,553 listing lines and five files. `licence-gate`'s sweep could not recognise it either:
   it keys on file extension (`.ttf`/`.otf`/`.ttc`/`.icc`), and a `.cs` is source by construction.
 - **The record it needs is reproducibility, not a hash of itself.** What a reviewer has to be able
   to do is *re-derive* it, and for that the useful facts are which files were read, what their bytes
   hashed to, and what the derivation did. So each such file carries all three in its own remarks —
-  `LineBreakProperty.SourceUrl`/`SourceSha256` and the three companions, plus the extraction
+  `LineBreakProperty.SourceUrl`/`SourceSha256` and the four companions, plus the extraction
   paragraph — and a census test holds the table to per-class range and code-point totals so a
   mistyped digit moves a number a suite reads.
 - **The notice still has to appear.** `Unicode-3.0`'s condition is that the copyright and permission
@@ -118,8 +118,8 @@ reads it, so a case cannot be quietly edited out.
 - `spec/dependency-policy.json` gains `Unicode-3.0` in `allowedLicences` and one `vendoredAssets`
   entry, `UnicodeCharacterDatabase`; `licence-gate sbom-merge` therefore puts the component into the
   CycloneDX SBOM, which the generator cannot produce it from (no package graph can see it).
-- Moving to a later Unicode version is a deliberate maintenance step: fetch the four files, check
-  the digests, re-derive, and move the version constant, all four digests, the census numbers and
+- Moving to a later Unicode version is a deliberate maintenance step: fetch the five files, check
+  the digests, re-derive, and move the version constant, all five digests, the census numbers and
   the conformance file's pinned digest in one commit.
 - Nothing about the engine's runtime changes. No file is read at run time and no network call is
   made — the tables are committed bytes and the lookups are binary searches over them
