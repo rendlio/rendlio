@@ -21,6 +21,15 @@
          culture collapses to the invariant one (and in .NET 10 the constructor refuses outright),
          so the assertions could not run at all. This test project opts out — the same reason and
          the same shape as Rendlio.Text.Tests, Rendlio.Ooxml.Tests and Rendlio.Report.Tests. -->
+    <!-- A third consumer since RE-988, and the first that is not a fold. FS-10 §2 matches the
+         sheets flag exactly, which LayoutEngineTests falsifies with a soft hyphen: it is
+         default-ignorable, so
+         ICU's collation reads it as nothing while an ordinal comparison reads it as a codepoint —
+         the one pair that separates StringComparer.Ordinal from a case-SENSITIVE culture-aware
+         comparer, which every casing assertion beside it would keep passing under. Under the
+         repo-wide InvariantGlobalization the two comparers agree and that test would assert
+         nothing; its self-check says so rather than passing quietly. Fs10OptionsFixtureTests forces
+         tr-TR and de-DE over the same three options for FS-00 §3 R4. -->
     <InvariantGlobalization>false</InvariantGlobalization>
   </PropertyGroup>
 
