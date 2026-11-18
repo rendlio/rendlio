@@ -32,10 +32,10 @@ namespace Rendlio.Render.Pdf.Tests;
 /// </para>
 /// <para>
 /// <b>Its own class, for the reason <see cref="SizeBudgetShippedEmitterTests"/> is one.</b> That
-/// class's remarks state its own cost — two emissions, 681,750 bytes — and tests appended to it
+/// class's remarks state its own cost — two emissions, 682,502 bytes — and tests appended to it
 /// would falsify the sentence silently. This class states its own instead: eight emissions,
 /// 240,576 ops between them, and <see cref="Emit"/> returns a length rather than an array, so the
-/// longest document any of them holds (904,855 bytes) is unreachable the moment it is measured. The
+/// longest document any of them holds (905,231 bytes) is unreachable the moment it is measured. The
 /// pair of anchor scales is re-emitted here rather than read across from that class, so each class
 /// answers out of documents it built itself.
 /// </para>
@@ -82,18 +82,18 @@ public sealed class SizeBudgetShippedEmitterTableTests : IClassFixture<EmittedSi
     private static readonly int[] ResidualOpsPerPage = [4_096, 8_192, 9_000, 18_000, 27_000, 36_000];
 
     /// <summary>That table's <c>EndDoc</c> column, transcribed.</summary>
-    private static readonly int[] ResidualBytes = [105_254, 207_906, 228_064, 453_686, 679_400, 904_855];
+    private static readonly int[] ResidualBytes = [105_630, 208_282, 228_440, 454_062, 679_776, 905_231];
 
     /// <summary>
     /// Page counts of the sweep's two published endpoints. The README states these two in prose —
-    /// "227,843 bytes on one page and 229,716 on eight" — and the intermediate shapes it does not
+    /// "228,215 bytes on one page and 230,092 on eight" — and the intermediate shapes it does not
     /// state are left unemitted: what the extrapolation needs is the endpoints, because the per-page
     /// cost and the eight-page under-count are both differences between them.
     /// </summary>
     private static readonly int[] SweepPages = [1, 8];
 
     /// <summary>The bytes those two return, transcribed.</summary>
-    private static readonly int[] SweepBytes = [227_843, 229_716];
+    private static readonly int[] SweepBytes = [228_215, 230_092];
 
     private readonly EmittedSizeBudgetTables _tables;
 
@@ -154,10 +154,15 @@ public sealed class SizeBudgetShippedEmitterTableTests : IClassFixture<EmittedSi
     [Fact]
     public void The_line_the_README_states_is_the_line_the_two_anchors_measure()
     {
-        // The README's model column is headed `2,442 + 225,622 × ops ÷ 18,000`, which is a claim
-        // about two numbers neither of which is written down anywhere else. Both are differences of
+        // The README's model column is headed `2,818 + 225,622 × ops ÷ 18,000`, which is a claim
+        // about two numbers the README states nowhere else. Both are read here as differences of
         // bytes emitted this run: the marginal cost is the gap between the anchors, and the fixed
         // part is what is left of the lower anchor once its own ops are paid for.
+        //
+        // SizeBudgetShippedEmitterTests names both as constants — MarginalBytes and
+        // TwoPageFixedBytes — and that is not this test's job made redundant but its other half:
+        // those pin what the emitter does, this pins that the public file says the same thing. A
+        // README refreshed to a changed implementation reddens here and nowhere there.
         long marginal = _tables.Residual[UpperAnchor] - _tables.Residual[LowerAnchor];
         long fixedPart = _tables.Residual[LowerAnchor] - marginal;
 

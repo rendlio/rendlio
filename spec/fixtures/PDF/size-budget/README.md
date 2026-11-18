@@ -186,7 +186,7 @@ and the ruling it settles:
   ops against the 65 an op writes. Taken as a difference, so the fixed cost of a PDF cancels and
   only what the encoder achieves on §4's `fillRect` text can move it.
 - `The_fixtures_own_document_lands_far_inside_the_budget_through_the_shipped_emitter` — that rate
-  extrapolated to 824,000 ops, held against the 10,323,213 bytes the fixture-scale emission really
+  extrapolated to 824,000 ops, held against the 10,323,589 bytes the fixture-scale emission really
   returned, plus the control: FS-07 §12 applied to bytes `PdfSharpEmitter` produced says nothing.
 - `Crossing_the_budget_this_way_would_take_about_five_times_the_fixtures_ops` — the costing behind
   the ruling, kept where it can fail rather than in prose.
@@ -211,7 +211,7 @@ sees it, and 824,000 near-identical `fillRect` ops compress about five to one.
 
 | | bytes |
 | --- | --- |
-| `EndDoc()` through `PdfSharpEmitter` | 10,323,213 |
+| `EndDoc()` through `PdfSharpEmitter` | 10,323,589 |
 | operator text only (`ContentStreamEmitter`) | 53,560,144 |
 | FS-07 §12 budget (`PdfSizeBudget.BudgetBytes`) | 52,428,800 |
 
@@ -223,7 +223,7 @@ assert. That is why the bytes measured here come from `ContentStreamEmitter` dri
 
 **The ratio is a rate, and that is what lets a legible-scale test carry the claim.** Measured
 2026-11-17 over twelve document shapes on `net8.0` and `net10.0`, byte-identical on both. Two pages
-of `fillRect` cost **2,442 fixed bytes plus 225,622 deflated bytes per 18,000 ops**, which
+of `fillRect` cost **2,818 fixed bytes plus 225,622 deflated bytes per 18,000 ops**, which
 `SizeBudgetShippedEmitterTests` pins by emitting the 18,000- and 36,000-op documents — so a
 `fillRect` costs about 12.5 deflated bytes against the 65 it writes.
 
@@ -231,25 +231,70 @@ of `fillRect` cost **2,442 fixed bytes plus 225,622 deflated bytes per 18,000 op
 by the two points the test pins, which lie on it by construction; the other four two-page scales do
 not, and saying they did would be a claim this table refutes.
 
-| total ops, 2 pages | `EndDoc` | `2,442 + 225,622 × ops ÷ 18,000` | off by |
+| total ops, 2 pages | `EndDoc` | `2,818 + 225,622 × ops ÷ 18,000` | off by |
 | ---: | ---: | ---: | ---: |
-| 8,192 | 105,254 | 105,125 | +129 |
-| 16,384 | 207,906 | 207,808 | +98 |
-| 18,000 | 228,064 | 228,064 | — *(pinned)* |
-| 36,000 | 453,686 | 453,686 | — *(pinned)* |
-| 54,000 | 679,400 | 679,308 | +92 |
-| 72,000 | 904,855 | 904,930 | −75 |
+| 8,192 | 105,630 | 105,501 | +129 |
+| 16,384 | 208,282 | 208,184 | +98 |
+| 18,000 | 228,440 | 228,440 | — *(pinned)* |
+| 36,000 | 454,062 | 454,062 | — *(pinned)* |
+| 54,000 | 679,776 | 679,684 | +92 |
+| 72,000 | 905,231 | 905,306 | −75 |
 
 Within **130 bytes** at every scale measured, over lengths that grow ninefold. **And the fixed part
 is a *two-page* document's**, which is the other thing the extrapolation is not told: it grows with
-the page count, not the op count. At 18,000 ops held constant the document is 227,843 bytes on one
-page and 229,716 on eight — about 270 bytes a page, each page being its own deflate stream as well
-as its own object — so for the fixture's eight pages the 2,442 above under-counts by roughly 1,650.
+the page count, not the op count. At 18,000 ops held constant the document is 228,215 bytes on one
+page and 230,092 on eight — about 270 bytes a page, each page being its own deflate stream as well
+as its own object — so for the fixture's eight pages the 2,818 above under-counts by roughly 1,650.
 
 Neither correction reaches the ruling, and the arithmetic is what says so. At 824,000 ops the test
-extrapolates the rate alone: **10,328,473** bytes predicted against the **10,323,213** measured,
-**0.051% high**, which is the band the test asserts in. Every correction named above is three orders
+extrapolates the rate alone: **10,328,473** bytes predicted against the **10,323,589** measured,
+**0.047% high**, which is the band the test asserts in. Every correction named above is three orders
 of magnitude smaller than the fivefold gap between 10.3 MB and the budget.
+
+### The fixed term moved once, and this is what moved it (RE-1010)
+
+The numbers above are RE-998's re-measured after RE-690 landed FS-07 §7's metadata and colour rows.
+**Only the fixed term moved**, which is why the re-measurement is worth recording rather than
+quietly applying: the rate stayed at 225,622 deflated bytes per 18,000 ops to the byte, all four
+residuals stayed at +129 / +98 / +92 / −75 to the byte, the per-page cost stayed at about 270
+(267 → 268), and the under-count stayed at 1,652 exactly. A two-page document's fixed part went
+**2,442 → 2,818**, and every
+length here went up by the same **376** — except the one-page sweep endpoint, which went up by
+**372**, for a reason the breakdown gives.
+
+Attributed by emitting the 18,000-op two-page document at RE-998's tip and at `main`, and
+differencing the two files object by object. The content streams are byte-identical in both, so the
+whole of it is document-layer:
+
+| part | RE-998 | now | Δ |
+| --- | ---: | ---: | ---: |
+| `/DestOutputProfile` — the bundled sRGB ICC profile stream | — | 707 | **+707** |
+| `/OutputIntent` — `/S/GTS_PDFA1`, `sRGB IEC61966-2.1` | — | 123 | **+123** |
+| xref table + trailer | 385 | 427 | +42 |
+| catalog — gains `/OutputIntents[3 0 R]` | 63 | 86 | +23 |
+| object separators (two more objects) | 7 | 9 | +2 |
+| DocInfo — `/Producer` is ours, not `PDFsharp 6.2.0 (Original: …)` | 167 | 138 | −29 |
+| XMP packet — `PdfXmp.Packet` in place of PdfSharp's | 1,479 | 987 | **−492** |
+| | | | **+376** |
+
+So it is **not** the metadata packet, which is where the arithmetic first points and which in fact
+got 492 bytes *smaller*: it is FS-07 §7 row 3's sRGB output intent and the ICC profile stream it
+names, +830 between them, against −521 given back by first-party DocInfo and XMP. §7 row 3 states
+that intent for **both** profiles, so this document carries it at `PdfProfile.Pdf17` by design
+(`PdfOutputIntent.ForProfile`) and the cost is not a PDF/A-only one.
+
+**The one shape that is not a flat 376 is the arithmetic working.** The xref grows by two 20-byte
+entries plus one digit each in `/Size 11` and the `0 11` subsection header; the catalog's
+`/Metadata 10 0 R` and the packet's `10 0 obj` are each a digit wider than the `8` they replaced.
+Those three digits only exist once the object count crosses ten, which a one-page document's does
+not — hence 372 there and 376 everywhere else.
+
+**What this predicts about the next move.** The dominant term is now a *resource*, not a *string*:
+707 bytes is `BundledIccProfile.Bytes` through `PinnedFlate`, fixed by the asset and the encoder
+rather than by anything a caller passes. The 987-byte packet is the part that still tracks caller
+strings — `Meta()` holds every one of them constant here (FS-07 §9), so a fixture-scale length is
+not a function of a clock, a digest or a filename. `SizeBudgetShippedEmitterTests` pins the fixed
+term under its own name, separately from the rate, so a next move says which half moved.
 
 ## The ruling — the end-to-end arm waits for `F-PDF-images` (FS-07 OPEN-18)
 
