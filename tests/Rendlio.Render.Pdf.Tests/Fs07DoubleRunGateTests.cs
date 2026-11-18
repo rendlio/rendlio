@@ -276,7 +276,8 @@ public class Fs07DoubleRunGateTests
         // break the packet must not depend on which fixture directory happens to carry one.
         // PDF/metadata-xml-escape is the fixture whose title carries all three characters this
         // clause turns on (RE-943), and PdfSharp's raw echo of a DocInfo string is what made the
-        // packet ill-formed before then; the emitter escapes them after the save.
+        // packet ill-formed before then; the packet is this front's own from RE-690 and escapes
+        // every value it writes.
         //
         // The parser is one this repository did not write, which is what makes it an oracle:
         // ADR-001 Addendum A §A.6 instruction 8 forbids settling a question about the bytes by
@@ -287,12 +288,28 @@ public class Fs07DoubleRunGateTests
 
         var parsed = XDocument.Parse(packet);
 
-        // Parsing is the assertion; reading one value back out of it is the corroboration that what
+        // Parsing is the assertion; reading the Title back out of it is the corroboration that what
         // parsed is the packet rather than something the reader happened to accept.
+        //
+        // The Title has two arms and the absent one is not "empty": FS-07 §9 omits the element when
+        // the IR carries no Title, and an empty `dc:title` is an element that IS emitted — the same
+        // distinction §9's never-emitted row draws for `dc:creator`, `dc:description` and
+        // `pdf:Keywords`, and one of the four things replacing PdfSharp's packet met by
+        // construction (ADR-001 §A.5). Four of the six fixtures are in the null arm, so a test that
+        // asserted a single empty element would have been asserting PdfSharp's old shape.
         Assert.Equal("xmpmeta", parsed.Root?.Name.LocalName);
-        Assert.Equal(
-            PdfEmission.Input(fixtureId).Meta.Title ?? string.Empty,
-            Assert.Single(parsed.Descendants(XName.Get("title", "http://purl.org/dc/elements/1.1/"))).Value);
+
+        var dcTitle = XName.Get("title", "http://purl.org/dc/elements/1.1/");
+        string? title = PdfEmission.Input(fixtureId).Meta.Title;
+
+        if (title is null)
+        {
+            Assert.Empty(parsed.Descendants(dcTitle));
+        }
+        else
+        {
+            Assert.Equal(title, Assert.Single(parsed.Descendants(dcTitle)).Value);
+        }
     }
 
     [Fact]

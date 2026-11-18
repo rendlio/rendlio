@@ -144,10 +144,10 @@ fixture, and two of the nine borrow one from another area — `F-PDF-ir-emit` bo
 satisfied REG002 through the borrowed row, which is the same point §2's "only the yaml list counts"
 makes from the other side.
 
-**This count is a function of the registry on the day, and it has now moved eight times — four of
+**This count is a function of the registry on the day, and it has now moved nine times — four of
 them while the document was in review.** It read 12 when this section was first written, 11 at
 `83c880a2d`, 10 once RE-686 landed, 9 once RE-677 landed, 8 once RE-674 landed, 7 once RE-687
-landed, 6 once RE-685 landed, 4 once RE-688 landed, and 2 now. RE-676 is the whole of the first difference: `ba0557f37` added
+landed, 6 once RE-685 landed, 4 once RE-688 landed, 3 once RE-943 landed, and 2 now. RE-676 is the whole of the first difference: `ba0557f37` added
 `spec/fixtures/PDF/clip-nesting` and listed it on `F-PDF-17`, which left the list. RE-686 is the
 whole of the second: `spec/fixtures/PDF/a2b-verapdf`, listed on `F-PDF-outputintent`. RE-677 is the
 whole of the third: `spec/fixtures/PARSE/cli-stdin-stdout`, listed on `F-PARSE-cli-stdin-stdout`.
@@ -418,7 +418,7 @@ assertion already waiting for it.
 3. **The 2 IDs of §2.4** — authored as fixtures in the change that applies the ruling, or deferred
    to a named milestone. They are covered by nothing at either tier today, under every shape, so
    this answer is owed whichever way ask A is ruled. Re-measure the list before ruling on it: it is
-   a function of the registry on the day and it has already moved eight times (§2.4).
+   a function of the registry on the day and it has already moved nine times (§2.4).
 4. **Ask B** (§4) — confirm the check rides `corpus-nightly.yml` and that §1.7's cadence word moves
    accordingly.
 
@@ -429,8 +429,8 @@ Asks 3 and 4 do not depend on ask 1 and can be answered separately.
 The edits landing with this document are the ones that state measured fact and nothing else: §1.7
 now says that no workflow runs the verb and why (§4), that the M4 and M5 rows inherit the problem
 (§2.5), and that 2 of the 41 have no fixture (§2.4, with the list); `OPEN-18`'s discovery column
-carries this RFC's path, §2.4's correction and the state it has since been carried back to, and the
-arbitration owner. No requirement moved,
+carries this RFC's path, §2.4's corrected count of 39, and the arbitration owner. No requirement
+moved,
 no row was resolved, and `harness coverage` is untouched — it reports every gap as HRN007 and exits
 1, as `OPEN-18`'s documented fallback requires until this is ruled.
 
