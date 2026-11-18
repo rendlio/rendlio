@@ -221,13 +221,35 @@ assert. That is why the bytes measured here come from `ContentStreamEmitter` dri
 `PdfContentWriter` half FS-07 §2 makes ours: this fixture's exactness is the arithmetic above,
 `pages × (18 + ops × 65)`, and a deflated stream is not that sum.
 
-**The ratio is a rate, which is what lets a legible-scale test carry the claim.** Measured
-2026-11-17 over seven scales — 8,192 / 16,384 / 18,000 / 36,000 / 54,000 / 72,000 ops and the
-fixture's own 824,000 — on `net8.0` and `net10.0`, byte-identical on both: a document of this shape
-costs 2,442 fixed bytes plus 225,622 deflated bytes per 18,000 ops, linear to the byte at every
-scale, so a `fillRect` costs about 12.5 deflated bytes against the 65 it writes.
-`SizeBudgetShippedEmitterTests` emits the 18,000- and 36,000-op documents and pins that rate;
-extrapolated to 824,000 ops it predicts 10,328,473 bytes, 0.05% off the figure in the table.
+**The ratio is a rate, and that is what lets a legible-scale test carry the claim.** Measured
+2026-11-17 over twelve document shapes on `net8.0` and `net10.0`, byte-identical on both. Two pages
+of `fillRect` cost **2,442 fixed bytes plus 225,622 deflated bytes per 18,000 ops**, which
+`SizeBudgetShippedEmitterTests` pins by emitting the 18,000- and 36,000-op documents — so a
+`fillRect` costs about 12.5 deflated bytes against the 65 it writes.
+
+**Straight, not exactly straight, and the residual is the honest form of that.** The line is fixed
+by the two points the test pins, which lie on it by construction; the other four two-page scales do
+not, and saying they did would be a claim this table refutes.
+
+| total ops, 2 pages | `EndDoc` | `2,442 + 225,622 × ops ÷ 18,000` | off by |
+| ---: | ---: | ---: | ---: |
+| 8,192 | 105,254 | 105,125 | +129 |
+| 16,384 | 207,906 | 207,808 | +98 |
+| 18,000 | 228,064 | 228,064 | — *(pinned)* |
+| 36,000 | 453,686 | 453,686 | — *(pinned)* |
+| 54,000 | 679,400 | 679,308 | +92 |
+| 72,000 | 904,855 | 904,930 | −75 |
+
+Within **130 bytes** at every scale measured, over lengths that grow ninefold. **And the fixed part
+is a *two-page* document's**, which is the other thing the extrapolation is not told: it grows with
+the page count, not the op count. At 18,000 ops held constant the document is 227,843 bytes on one
+page and 229,716 on eight — about 270 bytes a page, each page being its own deflate stream as well
+as its own object — so for the fixture's eight pages the 2,442 above under-counts by roughly 1,650.
+
+Neither correction reaches the ruling, and the arithmetic is what says so. At 824,000 ops the test
+extrapolates the rate alone: **10,328,473** bytes predicted against the **10,323,213** measured,
+**0.051% high**, which is the band the test asserts in. Every correction named above is three orders
+of magnitude smaller than the fivefold gap between 10.3 MB and the budget.
 
 ## The ruling — the end-to-end arm waits for `F-PDF-images` (FS-07 OPEN-18)
 
