@@ -257,7 +257,7 @@ public sealed partial class Rfc0004M1CoverageRuleTests
         // wrongly. OPEN_18_states_how_many_of_the_41_the_fixture_tier_already_holds reads FS-13's
         // copy; these two are the RFC's.
         EveryCopyReads(HaveAFixture(), rfc, some, $"{Rfc0004} §2.4's heading, '<n> of the 41 have a fixture'");
-        EveryCopyReads(CorrectedNotThirtyNine(), rfc, some, $"{Rfc0004} §6, 'the corrected <n>-not-39'");
+        EveryCopyReads(CorrectedCount(), rfc, some, $"{Rfc0004} §6, '§2.4's corrected count of <n>'");
     }
 
     /// <summary>
@@ -512,8 +512,8 @@ public sealed partial class Rfc0004M1CoverageRuleTests
     }
 
     [Theory]
-    [InlineData(Rfc0004, Section24, @"\*\*(?<n>\d+)\*\* of the 41 have a fixture, not 39")]
-    [InlineData(Rfc0004, Section6, @"the corrected (?<n>\d+)-not-39")]
+    [InlineData(Rfc0004, Section24, @"\*\*(?<n>\d+)\*\* of the 41 have a fixture")]
+    [InlineData(Rfc0004, Section6, @"§2\.4's corrected count of (?<n>\d+)")]
     public void Every_sentence_quoting_the_fixtured_count_reads_the_41_less_what_Appendix_A_marks(
         string doc, string heading, string sentence)
     {
@@ -868,8 +868,8 @@ public sealed partial class Rfc0004M1CoverageRuleTests
     [GeneratedRegex(@"(?<n>\d+)(?:\*\*)? of the 41 have a fixture", RegexOptions.ExplicitCapture)]
     private static partial Regex HaveAFixture();
 
-    [GeneratedRegex(@"the corrected (?<n>\d+)-not-39", RegexOptions.ExplicitCapture)]
-    private static partial Regex CorrectedNotThirtyNine();
+    [GeneratedRegex(@"§2\.4's corrected count of (?<n>\d+)", RegexOptions.ExplicitCapture)]
+    private static partial Regex CorrectedCount();
 
     /// <summary>
     /// §2.4's history of the count, from "It read " to the end of that sentence. The values are
