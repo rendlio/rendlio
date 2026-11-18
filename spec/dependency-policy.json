@@ -1334,7 +1334,7 @@
       "licence": "MIT",
       "evidence": "nuspec 10.0.11: license type=expression value=MIT; authors Microsoft; ADR-001 §A.7",
       "restriction": "none",
-      "why": "PDFsharp's forced closure, one level down: Microsoft.Extensions.Logging.Abstractions 10.0.11 declares it on net8.0, where the type is not in the shared framework, so it reaches the net8.0 leg of the engine projects that resolve PDFsharp and no other graph. Pinned ahead of its first consumer, because a row stays live only while it matches a pin or the graph."
+      "why": "PDFsharp's forced closure, one level down: Microsoft.Extensions.Logging.Abstractions 10.0.11 declares it on net8.0, where the type is not in the shared framework, so it reaches the net8.0 leg of the engine projects that resolve PDFsharp and no other graph. Pinned ahead of its first consumer, when a row stayed live only by matching a pin; the consumer arrived with the PDFsharp reference (RE-689), so the row is now matched by the graph too."
     },
     {
       "id": "System.Diagnostics.EventLog",
@@ -1425,7 +1425,7 @@
       "licence": "MIT",
       "evidence": "nuspec 8.0.1: license type=expression value=MIT; authors Microsoft; ADR-001 §A.7",
       "restriction": "none",
-      "why": "PDFsharp 6.2.0 declares it in all three of its nuspec dependency groups, so the M1 PDF emitter cannot decline it; it resolves at PDFsharp's own 8.0.1 floor because nothing else in the graph asks for more. Pinned ahead of its first consumer, because a row stays live only while it matches a pin or the graph."
+      "why": "PDFsharp 6.2.0 declares it in all three of its nuspec dependency groups, so the M1 PDF emitter cannot decline it; it resolves at PDFsharp's own 8.0.1 floor because nothing else in the graph asks for more. Pinned ahead of its first consumer, when a row stayed live only by matching a pin; the consumer arrived with the PDFsharp reference (RE-689), so the row is now matched by the graph too."
     },
     {
       "id": "System.Security.Cryptography.ProtectedData",
