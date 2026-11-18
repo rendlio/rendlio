@@ -544,9 +544,9 @@ restriction is stated, rather than letting a lock file say it", so:
 3. `System.Security.Cryptography.Pkcs` 8.0.1 and `System.Diagnostics.DiagnosticSource` 10.0.11 have
    policy rows at `restriction: none` — the same value `PDFsharp`, `SkiaSharp` and `HarfBuzzSharp`
    carry — and pins in the same new group, because a row stays live only while it matches a pin or
-   the graph (`DEP010`) and nothing referenced PdfSharp at the time. Both declare `license type=expression
-   value=MIT` in their own nuspec, authors Microsoft; this table is the FS-00 §5 record of that
-   check, and their `evidence` fields cite it.
+   the graph (`DEP010`) and nothing referenced PdfSharp at the time. Both declare `license
+   type=expression value=MIT` in their own nuspec, authors Microsoft; this table is the FS-00 §5
+   record of that check, and their `evidence` fields cite it.
 4. Both lane group labels stopped ending *"never referenced from `src/` or `tests/`"*. They read
    *"lane-only; the shared `Microsoft.Extensions.*` pins moved out"* now, which is what is true of
    the pins that remain, and each group's comment says which id left it and why.

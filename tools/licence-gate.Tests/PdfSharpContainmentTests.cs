@@ -18,13 +18,14 @@ namespace LicenceGate.Tests;
 /// tests are the half the gate cannot see, run in the suite that owns the other half.
 /// </para>
 /// <para>
-/// <b>The reference is not in the tree yet</b>, though nothing stops it any more: adding it used to
+/// <b>The reference is in the tree, and this guard was written before it.</b> Adding it used to
 /// red the dependency gate over the transitive packages PdfSharp's nuspec makes mandatory, and
-/// ADR-001 Addendum A §A.7's ruling (RE-823) moved the pins and widened the rows so it does not.
-/// Its own emitter child is what takes it. So the first test below is, today, a check that no
-/// project has taken the reference at all. That is not a reason to write it later: this is the
-/// guard the reference needs when it lands, and a guard added in the same change as the thing it
-/// guards is a guard nobody ever saw fail. <see cref="The_containment_rule_is_anchored_to_a_package_that_exists"/> is what
+/// ADR-001 Addendum A §A.7's ruling (RE-823) moved the pins and widened the rows so it does not;
+/// RE-689 then took it, in <c>src/Rendlio.Render.Pdf</c>. So the first test below is no longer a
+/// check over an empty set — it walks the project files, finds the one project ADR-001 allows, and
+/// asserts that nothing else holds the reference. Writing it ahead of the reference was the point:
+/// a guard added in the same change as the thing it guards is a guard nobody ever saw fail.
+/// <see cref="The_containment_rule_is_anchored_to_a_package_that_exists"/> is what
 /// keeps it from going vacuous by drift — the pin and the policy row are checked to still name the
 /// id these tests search for.
 /// </para>
