@@ -88,6 +88,26 @@ public sealed class WorkbookLoadingTests
     }
 
     [Fact]
+    public void The_package_survives_the_load_because_the_caller_owns_it()
+    {
+        using var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None);
+        using var package = GuardedPackage.Open(Input(StyledFixture), governor);
+
+        WorkbookLoading.Load(package, governor, new ReportBuilder(EngineWarnings.Messages));
+
+        // The loader is handed a container it does not own, so that a pipeline with more to read
+        // out of it keeps the handle it already has rather than walking the same bytes twice. Only
+        // a caller can observe that, and only after the call returns, so it is pinned here instead
+        // of left to the prose. Both probes throw ObjectDisposedException on a disposed package
+        // (GuardedPackage.TryGetPart, .OpenPart) — that is what makes them discriminating: a loader
+        // that grew a `using` of its own reds this test rather than the pipeline that adopts it.
+        package.TryGetPart("xl/workbook.xml", out OpcPart? part).ShouldBeTrue();
+
+        using MemoryStream bytes = package.OpenPart(part.ShouldNotBeNull());
+        bytes.Length.ShouldBeGreaterThan(0, "the part is still readable, not merely still named.");
+    }
+
+    [Fact]
     public void Null_arguments_are_refused()
     {
         using var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None);
