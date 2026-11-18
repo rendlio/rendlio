@@ -258,9 +258,8 @@ The numbers above are RE-998's re-measured after RE-690 landed FS-07 §7's metad
 quietly applying: the rate stayed at 225,622 deflated bytes per 18,000 ops to the byte, all four
 residuals stayed at +129 / +98 / +92 / −75 to the byte, the per-page cost stayed at about 270
 (267 → 268), and the under-count stayed at 1,652 exactly. A two-page document's fixed part went
-**2,442 → 2,818**, and every
-length here went up by the same **376** — except the one-page sweep endpoint, which went up by
-**372**, for a reason the breakdown gives.
+**2,442 → 2,818**, and every length here went up by the same **376** — except the one-page sweep
+endpoint, which went up by **372**, for a reason the breakdown gives.
 
 Attributed by emitting the 18,000-op two-page document at RE-998's tip and at `main`, and
 differencing the two files object by object. The content streams are byte-identical in both, so the
@@ -286,8 +285,10 @@ that intent for **both** profiles, so this document carries it at `PdfProfile.Pd
 **The one shape that is not a flat 376 is the arithmetic working.** The xref grows by two 20-byte
 entries plus one digit each in `/Size 11` and the `0 11` subsection header; the catalog's
 `/Metadata 10 0 R` and the packet's `10 0 obj` are each a digit wider than the `8` they replaced.
-Those three digits only exist once the object count crosses ten, which a one-page document's does
-not — hence 372 there and 376 everywhere else.
+Those **four** digits only exist once the object count crosses ten: two pages emit ten objects where
+RE-998's eight gave `/Size 9`, `0 9`, `/Metadata 8 0 R` and `8 0 obj`, while one page emits eight
+where RE-998's six gave single digits throughout and nothing widens at all. Four bytes at two pages,
+none at one — hence 372 there and 376 everywhere else, and 376 − 372 = 4.
 
 **What this predicts about the next move.** The dominant term is now a *resource*, not a *string*:
 707 bytes is `BundledIccProfile.Bytes` through `PinnedFlate`, fixed by the asset and the encoder

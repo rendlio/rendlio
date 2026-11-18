@@ -91,11 +91,23 @@ public sealed class SizeBudgetShippedEmitterTests : IClassFixture<EmittedSizeBud
     private const int LargeEmittedBytes = 454_062;
 
     /// <summary>
-    /// What a two-page document costs before a single op is paid for: the file header, DocInfo, the
-    /// catalog, the page tree, FS-07 §7 row 3's sRGB <c>/OutputIntent</c> and the ICC profile stream
-    /// it names, the XMP packet, the xref table and the trailer.
+    /// The <em>intercept</em> of the two-anchor line — what a two-page document is modelled as
+    /// costing before a single op is paid for. Approximately, and only approximately, the bytes that
+    /// are not deflated content: the file header, DocInfo, the catalog, the page tree, FS-07 §7
+    /// row 3's sRGB <c>/OutputIntent</c> and the ICC profile stream it names, the XMP packet, the
+    /// xref table and the trailer.
     /// </summary>
     /// <remarks>
+    /// <para>
+    /// <b>Fitted, not a census, and the distinction is this class's own convention.</b> The
+    /// two-page 18,000-op document really carries <b>2,952</b> bytes outside its two deflated
+    /// content payloads (228,440 − 112,680 − 112,808), so this intercept sits <b>134</b> below the
+    /// true overhead. It has to: <see cref="MarginalBytes"/> is the gap between the anchors, which
+    /// slightly overstates what the lower anchor's own ops cost, and that overstatement is the same
+    /// curvature the README's residual table publishes as +129 / +98 / +92 / −75. Naming this a
+    /// census would make it the one measured-sounding number in a class that is careful everywhere
+    /// else about which of its quantities are measured and which are read off a line.
+    /// </para>
     /// <para>
     /// <b>Named and asserted separately from the rate because the two move for different reasons,
     /// and only one of them is news.</b> A change to what the encoder achieves on FS-07 §4's
