@@ -1,0 +1,175 @@
+using Rendlio.Charts;
+using Rendlio.Model;
+using Rendlio.Ooxml;
+using Rendlio.Recalc;
+using Rendlio.Report;
+
+namespace Rendlio.Engine;
+
+/// <summary>
+/// One workbook as FS-00 §3 stages 1–2 leave it: the immutable model, the two tables the model
+/// deliberately omits, and the FS-11 facts a run already knows by the time MODEL ends.
+/// </summary>
+/// <param name="Workbook">
+/// The FS-01 §3 model, with every worksheet part read into it — the sheets carry their rows, not
+/// just the names <c>xl/workbook.xml</c> declares.
+/// </param>
+/// <param name="Styles">
+/// The workbook's style table (FS-01 §6), or <see cref="StyleTable.Synthetic"/> for a package with
+/// no style part. Carried beside the model rather than inside it because
+/// <see cref="WorkbookModel"/> omits it (FS-01 §4.1's note) and <c>Rendlio.Layout</c>'s layout
+/// inputs take it as their own member.
+/// </param>
+/// <param name="Theme">
+/// The resolved theme (FS-01 §6.7.2), or <see langword="null"/> when the package holds none — the
+/// same value <paramref name="Styles"/> was read against, so a consumer resolving a
+/// <c>@theme</c> slot itself resolves it the way the styles did.
+/// </param>
+/// <param name="Formulas">
+/// FS-11 §2.1–§2.2's counts for the FS-09 §2 envelope: how many cells carry a formula, how many of
+/// those carry no cached result, and the recalculation mode the run took.
+/// </param>
+/// <param name="WorkbookPart">
+/// The workbook part's name, for a report entry that has to name a location (FS-09 §2). Never
+/// empty: a location may not be, and a graph that reports no workbook part is unreachable on a
+/// completed build.
+/// </param>
+public sealed record LoadedWorkbook(
+    WorkbookModel Workbook,
+    StyleTable Styles,
+    ResolvedTheme? Theme,
+    FormulaReport Formulas,
+    string WorkbookPart);
+
+/// <summary>
+/// FS-00 §3 stages 1 and 2 — PARSE and MODEL — as the one call every pipeline makes to get from
+/// a guarded container to a workbook model.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>Why it is one call and not a sequence each pipeline writes.</b> The order below is the
+/// requirement, not an implementation detail: the detect-only, media and chart rows are facts about
+/// the package and are recorded before a part is read out of it; the theme is read before the
+/// styles because a style's <c>@theme</c> colour resolves against it; one
+/// <see cref="RichTextReader"/> serves the whole workbook because W2009 is once per workbook; the
+/// governor's MODEL checkpoint sits between the workbook-level parts and the per-sheet pass; and
+/// FS-11's two passes run over the finished model with the package still open. Each of those
+/// carries its own comment below. A second copy of the sequence would drift from this one — the
+/// chart-detection row and the <c>xl/media/*</c> row were each added to a single site once — and
+/// FS-00 §4 puts the composition here, in the only project that references everything.
+/// </para>
+/// <para>
+/// <b>The caller owns the package.</b> It is opened under the run's governor and disposed by the
+/// pipeline that opened it (FS-12 §3), which is what lets a pipeline keep reading the container
+/// after this returns and what keeps the FS-12 §10 protocol's ownership in one place.
+/// </para>
+/// <para>
+/// <b>What it does not do.</b> Nothing after MODEL: no selection, no pagination, no document, and
+/// no entry for the <em>command</em> that ran — FS-09 §5's diagnose entry and FS-01 §4.9's
+/// unrendered-sheet pass both belong to the pipeline, because what they say depends on which
+/// command asked. Everything it does record is a fact about the workbook that holds whichever
+/// command is running.
+/// </para>
+/// </remarks>
+public static class WorkbookLoading
+{
+    /// <summary>
+    /// The location an entry takes when the graph reports no workbook part — unreachable on a
+    /// completed build (<see cref="OpcPartGraph.Workbook"/>), and a location may not be empty.
+    /// </summary>
+    private const string WorkbookPartFallback = "xl/workbook.xml";
+
+    /// <summary>
+    /// Runs FS-00 §3 stages 1–2 over an open container.
+    /// </summary>
+    /// <param name="package">
+    /// The container, already opened under <paramref name="governor"/> and already past the FS-12
+    /// §3 walk. Not disposed here — see this type's remarks.
+    /// </param>
+    /// <param name="governor">
+    /// The run's FS-12 governor. Its limits are charged by every reader below and its MODEL
+    /// checkpoint (FS-12 §6 item 1) is taken between the workbook-level parts and the sheets.
+    /// </param>
+    /// <param name="report">
+    /// The FS-09 §6 accumulator. Every stage below records into it at the moment of decision
+    /// (FS-00 §3 R2); nothing is scanned for afterwards.
+    /// </param>
+    /// <returns>The model and the tables beside it.</returns>
+    /// <exception cref="ArgumentNullException">Any argument is null.</exception>
+    /// <exception cref="InvalidContainerException">
+    /// A required part is missing or malformed (FS-01 §1.4): <c>invalid-input</c>, exit 3.
+    /// </exception>
+    /// <exception cref="ResourceLimitException">
+    /// An FS-12 §5 parse-stage cap was breached: <c>resource-limit</c>, exit 4.
+    /// </exception>
+    public static LoadedWorkbook Load(GuardedPackage package, ResourceGovernor governor, ReportBuilder report)
+    {
+        ArgumentNullException.ThrowIfNull(package);
+        ArgumentNullException.ThrowIfNull(governor);
+        ArgumentNullException.ThrowIfNull(report);
+
+        var graph = OpcPartGraph.Build(package, governor, report);
+
+        // FS-01 §2.2, before anything is read out of a part: the detect-only families are a
+        // fact about the package, and a workbook that fails later still contained them.
+        DetectOnlyParts.Report(graph, report);
+
+        // §2.1's xl/media/* row, for the same reason: an anchored picture nothing draws is a
+        // fact about the package, and the report owes it a sentence whether or not the sheets
+        // parse.
+        MediaParts.Report(graph, report);
+
+        // FS-05 §12, beside the two above and for the same reason. Unlike them it opens a part,
+        // which is why it takes the package and the governor: per-family attribution needs the
+        // chart's element names, and RUBRIC §8 builds O(f) from tag ids, so one "a chart is
+        // present" entry would leave every per-family tag failing.
+        ChartParts.Report(package, graph, governor, report);
+
+        WorkbookParts read = WorkbookReader.ReadWithParts(package, graph, governor, report);
+        string workbookPart = graph.Workbook?.Part?.Name ?? WorkbookPartFallback;
+
+        ResolvedTheme? theme = ThemeReader.Read(package, graph, governor, report);
+        StyleTable styles = StyleTableReader.Read(package, graph, governor, report, theme);
+
+        // One rich-text reader for the whole workbook: W2009 is once per workbook, and the
+        // shared-string pass and the inline-string cells have to share it or it fires twice.
+        var strings = new RichTextReader(report, theme, styles.Palette);
+        IReadOnlyList<RichText> shared = SharedStringReader.Read(package, graph, governor, report, strings);
+
+        governor.Checkpoint(PipelineStage.Model);
+
+        var budget = UsedRangeBudget.For(governor.Limits);
+        List<Sheet> sheets = new(read.Workbook.Sheets.Count);
+        foreach (Sheet sheet in read.Workbook.Sheets)
+        {
+            // The part comes from the sheet's own r:id rather than from a position among the
+            // worksheet relationships, which is the same binding a conversion will use.
+            sheets.Add(
+                sheet.Kind == SheetKind.Worksheet
+                    && read.SheetParts.TryGetValue(sheet.Index, out OpcPart? part)
+                    ? WorksheetReader.Read(
+                        package,
+                        graph,
+                        governor,
+                        report,
+                        budget,
+                        sheet,
+                        part,
+                        theme,
+                        styles.Palette,
+                        shared,
+                        strings,
+                        read.Workbook.DateSystem)
+                    : sheet);
+        }
+
+        WorkbookModel workbook = read.Workbook with { Sheets = sheets };
+
+        // FS-11 §2.1–§2.2 then §2.3, over the finished model — the order CachedValues and
+        // Staleness each document, and the second needs the package still open.
+        FormulaReport formulas = CachedValues.ReportOffMode(workbook, report);
+        Staleness.Detect(package, graph, governor, report, workbook);
+
+        return new LoadedWorkbook(workbook, styles, theme, formulas, workbookPart);
+    }
+}
