@@ -741,6 +741,87 @@ public class PdfBytesTests
         Assert.Contains(2, offsets.Keys);
     }
 
+    [Fact]
+    public void The_Producer_is_the_entrys_value_and_not_the_first_copy_of_the_key_in_the_dictionary()
+    {
+        // InfoValue's remarks name this case and nothing had put a file in front of it: FS-07 §9
+        // makes /Title caller-controlled, so a workbook titled `/Producer (PDFsharp 6.2.0)` puts
+        // the key's own text inside a literal string. A search would find that copy and rewrite
+        // bytes inside the title, leaving DocInfo's real Producer as PdfSharp wrote it and the
+        // document's title corrupted — a produced file failing FS-07 §9 in two rows at once.
+        //
+        // The emitter cannot reach it today, and that is the reason it is asserted HERE rather than
+        // over an emission: PdfSharp writes DocInfo's entries in a fixed order with /Producer ahead
+        // of /Title, so a naive search happens to find the right one first. The defence is real,
+        // the order is not this front's to keep, and a file whose /Title comes first is one line of
+        // a future PdfSharp release away.
+        byte[] pdf = DocInfoFile(
+            "/Title(/Producer (PDFsharp 6.2.0))\n"
+            + "/Producer(Rendlio Sheets 0.0.0)\n");
+
+        Range value = Assert.IsType<Range>(PdfBytes.InfoValue(pdf, PdfDocInfo.ProducerKey));
+
+        Assert.Equal("(Rendlio Sheets 0.0.0)", Text(pdf, value));
+    }
+
+    [Fact]
+    public void Rewriting_that_Producer_leaves_the_title_that_spells_the_key_alone()
+    {
+        // The consequence, end to end over the primitive PdfSharpEmitter.RewriteProducer calls:
+        // the value moves, the title does not, and ReplaceRange's own walk accepts the result.
+        byte[] pdf = DocInfoFile(
+            "/Title(/Producer (PDFsharp 6.2.0))\n"
+            + "/Producer(Rendlio Sheets 0.0.0)\n");
+
+        byte[] rewritten = PdfBytes.ReplaceRange(
+            pdf,
+            PdfBytes.InfoValue(pdf, PdfDocInfo.ProducerKey)!.Value,
+            PdfDocInfo.ProducerLiteral("Rendlio Sheets 9.9.9-rc.1"));
+
+        string text = Encoding.Latin1.GetString(rewritten);
+
+        Assert.Contains("/Title(/Producer (PDFsharp 6.2.0))", text, StringComparison.Ordinal);
+        Assert.Contains("/Producer(Rendlio Sheets 9.9.9-rc.1)", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Rendlio Sheets 0.0.0", text, StringComparison.Ordinal);
+
+        // The file grew by exactly the value's growth and still describes itself — the check
+        // ReplaceRange runs before returning, taken again here so the assertion is this test's.
+        PdfBytes.RefuseAnXrefThatNoLongerDescribesTheFile(rewritten);
+        Assert.Equal(pdf.Length + 5, rewritten.Length);
+    }
+
+    [Fact]
+    public void A_trailer_with_no_Info_reference_offers_no_value_to_rewrite()
+    {
+        // RewriteProducer's first early-out. A PdfSharp that stopped reserving the entry would
+        // leave BeginDoc's own write standing, so the honest answer is "nothing here" rather than a
+        // refusal — and it has to be told apart from the refusal below, which is a malformed file.
+        byte[] pdf = Assemble("%PDF-1.7\n1 0 obj\n<<\n/Type/Catalog\n>>\nendobj\n");
+
+        Assert.Null(PdfBytes.InfoValue(pdf, PdfDocInfo.ProducerKey));
+    }
+
+    [Fact]
+    public void A_DocInfo_without_the_key_offers_no_value_to_rewrite()
+    {
+        // The second arm of the same early-out: the dictionary exists and the key is not in it.
+        byte[] pdf = DocInfoFile("/Title(Minimal text)\n");
+
+        Assert.Null(PdfBytes.InfoValue(pdf, PdfDocInfo.ProducerKey));
+        Assert.NotNull(PdfBytes.InfoValue(pdf, "/Title"));
+    }
+
+    /// <summary>
+    /// A miniature whose trailer references a DocInfo dictionary holding the entries given.
+    /// </summary>
+    /// <param name="entries">The dictionary's entries, each on its own line.</param>
+    /// <returns>The file.</returns>
+    private static byte[] DocInfoFile(string entries) => Assemble(
+        "%PDF-1.7\n"
+        + "1 0 obj\n<<\n/Type/Catalog\n>>\nendobj\n"
+        + "2 0 obj\n<<\n" + entries + ">>\nendobj\n",
+        info: 2);
+
     /// <summary>
     /// Wraps hand-written object text in a real xref table and trailer, with the offsets computed
     /// from the text so the file describes itself correctly — and, unless <paramref name="lengths"/>
@@ -757,8 +838,12 @@ public class PdfBytesTests
     /// Whether to state each stream's <c>/Length</c>. Off only for the rows about a file that does
     /// not state it, or states it wrongly and writes the entry itself.
     /// </param>
+    /// <param name="info">
+    /// The DocInfo dictionary's object number, or <see langword="null"/> to omit <c>/Info</c> —
+    /// which is the trailer <see cref="PdfBytes.InfoValue"/> answers <see langword="null"/> for.
+    /// </param>
     /// <returns>The file.</returns>
-    private static byte[] Assemble(string body, int? root = 1, bool lengths = true)
+    private static byte[] Assemble(string body, int? root = 1, bool lengths = true, int? info = null)
     {
         if (lengths)
         {
@@ -802,6 +887,11 @@ public class PdfBytesTests
         if (root is not null)
         {
             text.Append("/Root ").Append(root.Value).Append(" 0 R\n");
+        }
+
+        if (info is not null)
+        {
+            text.Append("/Info ").Append(info.Value).Append(" 0 R\n");
         }
 
         text.Append(">>\nstartxref\n").Append(xrefAt).Append("\n%%EOF\n");
