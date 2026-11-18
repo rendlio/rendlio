@@ -899,21 +899,28 @@ public sealed class GlyphOutlineTests
             sequential[gid] = Render(carlito.Outline((ushort)gid, SweepSizePt));
         }
 
-        string[][] concurrent = new string[4][];
-        Parallel.For(0, concurrent.Length, worker =>
+        // Four rounds, because what this guards against is a race and one round can miss it: a
+        // scratch accumulator hoisted onto the instance and cleared per call — the shape a later
+        // "one allocation per glyph is wasteful" change takes — was caught by two rounds in three
+        // when this was written, and by every set of four.
+        for (int round = 0; round < 4; round++)
         {
-            string[] mine = new string[glyphs];
-            for (int gid = 0; gid < glyphs; gid++)
+            string[][] concurrent = new string[4][];
+            Parallel.For(0, concurrent.Length, worker =>
             {
-                mine[gid] = Render(carlito.Outline((ushort)gid, SweepSizePt));
+                string[] mine = new string[glyphs];
+                for (int gid = 0; gid < glyphs; gid++)
+                {
+                    mine[gid] = Render(carlito.Outline((ushort)gid, SweepSizePt));
+                }
+
+                concurrent[worker] = mine;
+            });
+
+            foreach (string[] worker in concurrent)
+            {
+                worker.ShouldBe(sequential);
             }
-
-            concurrent[worker] = mine;
-        });
-
-        foreach (string[] worker in concurrent)
-        {
-            worker.ShouldBe(sequential);
         }
     }
 
@@ -994,18 +1001,24 @@ public sealed class GlyphOutlineTests
     {
         // A header and nothing after it. Distinct from the empty loca entry a space gets: this one
         // has a record, and it says it has no contours — so it is answered with the empty list a
-        // glyph with no ink gets, not refused for the endPtsOfContours and instructionLength fields
-        // a zero-contour record has no reason to carry.
-        List<byte> record = [];
-        Int16(record, 0);                       // numberOfContours — none
-        Int16(record, 0);
-        Int16(record, 0);
-        Int16(record, 0);
-        Int16(record, 0);
-        record.Count.ShouldBe(10);
+        // glyph with no ink gets, not refused for the instructionLength a zero-contour record has
+        // no reason to carry.
+        //
+        // glyf and loca are written by hand rather than through Face, because that writer aligns
+        // every record to four bytes and those two bytes of padding are exactly what the field this
+        // case skips would otherwise read — which would make the branch's presence invisible. Here
+        // the record is ten bytes and loca says so.
+        byte[] record = new byte[10];           // numberOfContours 0, then a zero bounding box
+        byte[] loca = [0, 0, 0, 0, 0, 5];       // glyph 0 empty at 0, glyph 1 [0, 10)
 
-        Open(Face(SyntheticUnitsPerEm, [], [.. record])).Outline(1, SyntheticUnitsPerEm)
-            .ShouldBeEmpty();
+        byte[] face = SyntheticSfnt.Assemble(
+            SyntheticSfnt.TrueTypeVersion,
+            ("glyf", record),
+            ("head", SyntheticSfnt.Head(SyntheticUnitsPerEm)),
+            ("loca", loca),
+            ("maxp", SyntheticSfnt.Maxp(2)));
+
+        Open(face).Outline(1, SyntheticUnitsPerEm).ShouldBeEmpty();
     }
 
     [Theory]
