@@ -46,10 +46,40 @@ public sealed class LineBreakerTests
         { "\u2029", "BK", "PARAGRAPH SEPARATOR" },
     };
 
+    /// <summary>
+    /// One character per script the <c>SA</c>-origin table knows, with the name FS-06 §12's
+    /// consumer will put in its <c>detail</c>.
+    /// </summary>
+    /// <remarks>
+    /// Escapes with the character's name beside them, rather than the glyphs themselves: a lone
+    /// letter of a script the reader does not read identifies nothing, and what these rows are
+    /// about is precisely which code point maps to which name. All nine scripts are here because
+    /// this is where the table is read through the public API rather than as a table —
+    /// <c>LineBreakPropertyTests</c> censuses the ranges and totals of each script directly, and
+    /// these rows are what say the answer survives the walk over the string, which is a different
+    /// piece of code. U+11700 is the one row above the BMP and is therefore the row that fails if
+    /// that walk mis-steps a surrogate pair.
+    /// </remarks>
+    public static TheoryData<string, string, string> DictionaryScriptSamples => new()
+    {
+        { "\u0E01", "Thai", "THAI CHARACTER KO KAI" },
+        { "\u0E81", "Lao", "LAO LETTER KO" },
+        { "\u1000", "Myanmar", "MYANMAR LETTER KA — Burmese, whose script Unicode calls Myanmar" },
+        { "\u1780", "Khmer", "KHMER LETTER KA" },
+        { "\u1950", "Tai_Le", "TAI LE LETTER KA" },
+        { "\u1980", "New_Tai_Lue", "NEW TAI LUE LETTER HIGH QA" },
+        { "\u1A20", "Tai_Tham", "TAI THAM LETTER HIGH KA" },
+        { "\uAA80", "Tai_Viet", "TAI VIET LETTER LOW KO — U+AA7F below it is Myanmar" },
+        { "\U00011700", "Ahom", "AHOM LETTER KA — the one sample above the BMP" },
+    };
+
     [Fact]
     public void A_null_string_is_refused()
     {
         Should.Throw<ArgumentNullException>(static () => LineBreaker.Segment(null!))
+            .ParamName.ShouldBe("text");
+
+        Should.Throw<ArgumentNullException>(static () => LineBreaker.DictionaryScripts(null!))
             .ParamName.ShouldBe("text");
     }
 
@@ -295,6 +325,115 @@ public sealed class LineBreakerTests
         }
 
         Units(text).ShouldBe(expected, script);
+    }
+
+    /// <summary>
+    /// Every dictionary script names itself, and a run of one of them still offers nothing inside.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The two halves FS-06 §12's consumer joins, taken per script. The name is what its
+    /// <c>detail</c> carries; the run is why there is a <c>detail</c> to carry — every one of
+    /// these letters is <c>Lo</c> in the UCD and therefore <c>AL</c> after LB1, so LB28 holds two
+    /// of them together and no column width would put a line between them.
+    /// </para>
+    /// <para>
+    /// <see cref="A_dictionary_language_breaks_at_its_spaces_and_nowhere_else_FS06_12"/> makes the
+    /// second claim over whole words in four of the nine scripts, against the resolved class. This
+    /// one makes it in all nine and against the public surface the consumer will actually call.
+    /// </para>
+    /// </remarks>
+    [Theory]
+    [MemberData(nameof(DictionaryScriptSamples))]
+    public void Each_dictionary_script_names_itself_and_holds_a_run_together(
+        string sample,
+        string script,
+        string character)
+    {
+        ArgumentNullException.ThrowIfNull(sample);
+
+        LineBreaker.DictionaryScripts(sample).ShouldBe([script], character);
+
+        string run = sample + sample;
+
+        LineBreaker.Segment(run)
+            .ShouldBe([new LineBreakUnit(0, run.Length, Mandatory: false)], character);
+    }
+
+    /// <summary>
+    /// Text this engine breaks correctly names no script, so its cells owe no entry.
+    /// </summary>
+    /// <remarks>
+    /// The negative half of the contract, and the one that decides how often the entry appears: an
+    /// <c>approximated</c> occurrence on every wrapped cell in a Latin workbook would say the
+    /// engine had approximated something it did not. The two non-Latin rows are the ones a
+    /// looser rule would catch by accident — Han is <c>ID</c> and Hebrew is <c>HL</c>, both
+    /// broken by rules of the annex rather than by a dictionary it declined to write.
+    /// </remarks>
+    [Theory]
+    [InlineData("", "the empty string, which has no characters to carry a script")]
+    [InlineData("Rendlio Sheets renders", "Latin words and the spaces between them")]
+    [InlineData("\u4E2D\u6587", "Han — ID, and LB31 breaks between them without a dictionary")]
+    [InlineData("\u05D0\u05D1", "Hebrew — HL, which LB21a and LB21b answer for")]
+    [InlineData("$1,234.56", "a number, held whole by the Example 7 tailoring")]
+    public void Text_this_engine_breaks_correctly_names_no_script(string text, string why)
+    {
+        LineBreaker.DictionaryScripts(text).ShouldBeEmpty(why);
+    }
+
+    /// <summary>
+    /// A cell holding two of them names both, once each, in the order they first appear.
+    /// </summary>
+    /// <remarks>
+    /// A glossary column is the shape, and it is why the answer is a list: a <c>detail</c> naming
+    /// only the first script found would be true and incomplete. Once each, because the entry is
+    /// about the cell rather than about its characters, and in first-appearance order because that
+    /// is the only ordering the input decides — anything else would need a comparison, and a
+    /// culture-aware one is what FS-00 §3 R4 forbids.
+    /// </remarks>
+    [Fact]
+    public void A_cell_holding_two_of_them_names_both_once_in_first_appearance_order()
+    {
+        LineBreaker.DictionaryScripts("\u1780 a \u0E01 \u1780").ShouldBe(["Khmer", "Thai"]);
+    }
+
+    /// <summary>
+    /// An unpaired surrogate is stepped over rather than through.
+    /// </summary>
+    /// <remarks>
+    /// The walk over the string is the same one <see cref="LineBreaker.Segment"/>'s folding pass makes, and it
+    /// has the same two boundaries — a lone half is one code unit and a real pair is two. A walk
+    /// that mis-stepped here would read the low half of an Ahom letter as a code point of its own
+    /// and miss the script, or read past a truncated cell's last code unit.
+    /// </remarks>
+    [Fact]
+    public void An_unpaired_surrogate_does_not_derail_the_walk()
+    {
+        LineBreaker.DictionaryScripts("\uD800\u0E01").ShouldBe(["Thai"]);
+        LineBreaker.DictionaryScripts("\u0E01\uD800").ShouldBe(["Thai"]);
+        LineBreaker.DictionaryScripts("\uD800").ShouldBeEmpty();
+        LineBreaker.DictionaryScripts("\uDC00").ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// The scripts, like the units, do not read the ambient culture.
+    /// </summary>
+    /// <remarks>
+    /// <c>tr-TR</c> for the reason
+    /// <see cref="The_units_are_the_same_under_every_culture"/> uses it: the names this returns are
+    /// compared and de-duplicated as strings, and a comparison that had gone through the ambient
+    /// culture's casing would fold <c>Tai_Le</c> and <c>Tai_Tham</c> differently on a Turkish host
+    /// than on any other. A report <c>detail</c> that changed with the box is what FS-00 §3 R4
+    /// forbids.
+    /// </remarks>
+    [Theory]
+    [InlineData(TestCultures.CommaDecimal)]
+    [InlineData(TestCultures.TurkishI)]
+    public void The_scripts_are_the_same_under_every_culture(string culture)
+    {
+        TestCultures.In(culture, static () =>
+            LineBreaker.DictionaryScripts("\u1A20\u0E01\u1780")
+                .ShouldBe(["Tai_Tham", "Thai", "Khmer"]));
     }
 
     /// <summary>

@@ -181,11 +181,12 @@ internal enum LineBreakClass : byte
 /// <b>Provenance.</b> The tables were derived from the Unicode Character Database for Unicode
 /// <see cref="UnicodeVersion"/> — the version <see cref="BidiClass"/> is on and the one HarfBuzz
 /// 8.3.1's own tables carry, so §6.2's itemization, §6.3's detection and this front's breaking are
-/// answering about one Unicode rather than three. Four files, each pinned by the SHA-256 of the
+/// answering about one Unicode rather than three. Five files, each pinned by the SHA-256 of the
 /// bytes that were actually read: <see cref="SourceUrl"/> for the property itself,
 /// <see cref="GeneralCategorySourceUrl"/> for LB1's <c>SA</c> split and for LB30b's <c>Cn</c> half
 /// and LB15a/LB15b's <c>Pi</c>/<c>Pf</c>, <see cref="EastAsianWidthSourceUrl"/> for the set LB30
-/// excludes, and <see cref="EmojiDataSourceUrl"/> for LB30b's <c>Extended_Pictographic</c>.
+/// excludes, <see cref="EmojiDataSourceUrl"/> for LB30b's <c>Extended_Pictographic</c>, and
+/// <see cref="ScriptsSourceUrl"/> for the script name <see cref="DictionaryScript"/> reports.
 /// </para>
 /// <para>
 /// <b>Extraction.</b> UAX&#160;#44 makes <c>Line_Break</c> a total function over U+0000..U+10FFFF,
@@ -202,12 +203,22 @@ internal enum LineBreakClass : byte
 /// draw is still a character a line may break beside.
 /// </para>
 /// <para>
+/// <b>What LB1 erased is kept beside the table.</b> None of LB1's six resolutions can be read back
+/// out of the table's own output, and for one of them that costs something: <see cref="Of"/>
+/// answers <c>AL</c> or <c>CM</c> for a Thai letter, and nothing left in that answer says the annex
+/// had left the script's breaking to a dictionary this engine does not have. FS-06 §12 owns that deviation and puts the report entry on
+/// its consumer — <c>F-TXT-linebreak</c>, <c>approximated</c>, with a detail naming the script —
+/// so <see cref="DictionaryScript"/> keeps the pre-LB1 <c>SA</c> extent, and the script each part
+/// of it belongs to, beside the resolved table. It is the one table here that no rule consults:
+/// LB2–LB31 are answered from the resolved class alone, and this exists for the report.
+/// </para>
+/// <para>
 /// The result is <see cref="RangeCount"/> ranges tiling the whole code space, and
 /// <c>LineBreakPropertyTests</c> censuses the range count and the code-point total of every one of
 /// the 43 classes — so a mistyped digit moves a number the suite reads rather than silently
 /// widening or narrowing a rule. Regenerating is a deliberate maintenance step, reviewed as a data
-/// diff, exactly as <see cref="BidiClass"/>'s is: fetch the four files above, check their digests,
-/// re-derive, and move <see cref="UnicodeVersion"/> and all four digests in the same commit as the
+/// diff, exactly as <see cref="BidiClass"/>'s is: fetch the five files above, check their digests,
+/// re-derive, and move <see cref="UnicodeVersion"/> and all five digests in the same commit as the
 /// tables.
 /// </para>
 /// <para>
@@ -251,6 +262,19 @@ internal static class LineBreakProperty
     /// <summary>SHA-256 of <see cref="EmojiDataSourceUrl"/>.</summary>
     internal const string EmojiDataSourceSha256 =
         "d7aef489c8fe4c14f09ea5695200277c6b93ac82ac60845cdd2161b0d6835cc1";
+
+    /// <summary>Script — the name <see cref="DictionaryScript"/> reports for an <c>SA</c> range.</summary>
+    /// <remarks>
+    /// The only one of the five that no rule of the annex needs. It is read for FS-06 §12's report
+    /// entry, whose <c>detail</c> names the script, and the names are the UCD's own <c>Script</c>
+    /// values rather than prose — so Burmese text names <c>Myanmar</c>, which is what the property
+    /// is called and what a reader can look up.
+    /// </remarks>
+    internal const string ScriptsSourceUrl = "https://www.unicode.org/Public/15.1.0/ucd/Scripts.txt";
+
+    /// <summary>SHA-256 of <see cref="ScriptsSourceUrl"/>.</summary>
+    internal const string ScriptsSourceSha256 =
+        "0eacb65169ae6eb1d399cd70826b3da15fff19f6f586eecf819b70c83b1d9b32";
 
     /// <summary>
     /// U+25CC DOTTED CIRCLE, which LB28a names as a code point rather than through a class.
@@ -1080,6 +1104,64 @@ internal static class LineBreakProperty
     ];
 
     /// <summary>
+    /// The code points whose <c>Line_Break</c> was <c>SA</c> before LB1, each with the UCD
+    /// <c>Script</c> value of the range it falls in — 758 code points, 36 ranges, nine scripts.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Two files rather than one: the extent is <c>LineBreak.txt</c>'s own <c>SA</c> listing, and
+    /// the name beside it is <c>Scripts.txt</c>'s. Cutting the ranges at every script change is
+    /// what lets the lookup answer with a name at all, and it is why two of them adjoin —
+    /// U+AA60..U+AA7F is Myanmar Extended-A and U+AA80 begins Tai Viet, so the pair is one run of
+    /// <c>SA</c> and two rows here.
+    /// </para>
+    /// <para>
+    /// Ascending and disjoint, over code points and a name: unlike the three tables above, this one
+    /// does not refine a class the caller already has — <see cref="Of"/> has already resolved these
+    /// code points to <c>AL</c> or <c>CM</c>, which is the whole reason the table exists.
+    /// </para>
+    /// </remarks>
+    private static readonly (int First, int Last, string Script)[] DictionaryScriptRanges =
+    [
+        (0xE01, 0xE3A, "Thai"),
+        (0xE40, 0xE4E, "Thai"),
+        (0xE81, 0xE82, "Lao"),
+        (0xE84, 0xE84, "Lao"),
+        (0xE86, 0xE8A, "Lao"),
+        (0xE8C, 0xEA3, "Lao"),
+        (0xEA5, 0xEA5, "Lao"),
+        (0xEA7, 0xEBD, "Lao"),
+        (0xEC0, 0xEC4, "Lao"),
+        (0xEC6, 0xEC6, "Lao"),
+        (0xEC8, 0xECE, "Lao"),
+        (0xEDC, 0xEDF, "Lao"),
+        (0x1000, 0x103F, "Myanmar"),
+        (0x1050, 0x108F, "Myanmar"),
+        (0x109A, 0x109F, "Myanmar"),
+        (0x1780, 0x17D3, "Khmer"),
+        (0x17D7, 0x17D7, "Khmer"),
+        (0x17DC, 0x17DD, "Khmer"),
+        (0x1950, 0x196D, "Tai_Le"),
+        (0x1970, 0x1974, "Tai_Le"),
+        (0x1980, 0x19AB, "New_Tai_Lue"),
+        (0x19B0, 0x19C9, "New_Tai_Lue"),
+        (0x19DA, 0x19DA, "New_Tai_Lue"),
+        (0x19DE, 0x19DF, "New_Tai_Lue"),
+        (0x1A20, 0x1A5E, "Tai_Tham"),
+        (0x1A60, 0x1A7C, "Tai_Tham"),
+        (0x1AA0, 0x1AAD, "Tai_Tham"),
+        (0xA9E0, 0xA9EF, "Myanmar"),
+        (0xA9FA, 0xA9FE, "Myanmar"),
+        (0xAA60, 0xAA7F, "Myanmar"),
+        (0xAA80, 0xAAC2, "Tai_Viet"),
+        (0xAADB, 0xAADF, "Tai_Viet"),
+        (0x11700, 0x1171A, "Ahom"),
+        (0x1171D, 0x1172B, "Ahom"),
+        (0x1173A, 0x1173B, "Ahom"),
+        (0x1173F, 0x11746, "Ahom"),
+    ];
+
+    /// <summary>
     /// The resolved <c>Line_Break</c> class of one code point.
     /// </summary>
     /// <param name="codePoint">
@@ -1117,6 +1199,45 @@ internal static class LineBreakProperty
     /// <returns><c>true</c> for a final quotation mark.</returns>
     internal static bool IsFinalQuotation(int codePoint) =>
         Array.BinarySearch(FinalQuotationMarks, codePoint) >= 0;
+
+    /// <summary>
+    /// The script whose dictionary UAX&#160;#14 leaves this code point's breaking to, if any.
+    /// </summary>
+    /// <param name="codePoint">Any code point.</param>
+    /// <returns>
+    /// The UCD <c>Script</c> value — <c>Thai</c>, <c>Myanmar</c>, <c>Tai_Tham</c> and their six
+    /// neighbours — when the code point's <c>Line_Break</c> was <c>SA</c> before LB1 resolved it;
+    /// <c>null</c> otherwise, which is every code point whose breaking this engine gets right.
+    /// </returns>
+    /// <remarks>
+    /// Asked of the character, not of the class: <see cref="Of"/> has already answered <c>AL</c> or
+    /// <c>CM</c> for exactly these code points, so a caller holding the class alone cannot tell
+    /// them from a letter. That is what FS-06 §12's <c>approximated</c> entry is about.
+    /// </remarks>
+    internal static string? DictionaryScript(int codePoint)
+    {
+        int low = 0;
+        int high = DictionaryScriptRanges.Length - 1;
+        while (low <= high)
+        {
+            int middle = low + ((high - low) / 2);
+            (int first, int last, string script) = DictionaryScriptRanges[middle];
+            if (codePoint < first)
+            {
+                high = middle - 1;
+            }
+            else if (codePoint > last)
+            {
+                low = middle + 1;
+            }
+            else
+            {
+                return script;
+            }
+        }
+
+        return null;
+    }
 
     private static bool Contains((int First, int Last)[] ranges, int codePoint)
     {
