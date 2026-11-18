@@ -158,7 +158,7 @@ public class Fs07InvarianceTests
         using var emitter = new PdfSharpEmitter(document);
         byte[] pdf = PdfEmission.Play(document, meta, deterministic: true, emitter);
 
-        Assert.Equal(2, emitter.UuidsReplaced);
+        Assert.Equal(2, emitter.UuidsVerified);
         Assert.Equal(pdf, PdfEmission.Emit(document, meta, deterministic: true));
 
         // Read off the whole file rather than through PdfFile: a title spelling `endobj` is also a
@@ -192,7 +192,7 @@ public class Fs07InvarianceTests
         using var emitter = new PdfSharpEmitter(document);
         byte[] pdf = PdfEmission.Play(document, meta, deterministic: true, emitter);
 
-        Assert.Equal(2, emitter.UuidsReplaced);
+        Assert.Equal(2, emitter.UuidsVerified);
         Assert.Equal(pdf, PdfEmission.Emit(document, meta, deterministic: true));
 
         var file = new PdfFile(pdf);

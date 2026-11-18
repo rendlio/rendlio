@@ -39,13 +39,25 @@
 .PARAMETER Output
     Where the report and the summary are written. Defaults to `artifacts/verapdf`.
 
-.PARAMETER Home
+.PARAMETER Home_
     An existing veraPDF installation to use. Defaults to `$env:VERAPDF_HOME` when set, otherwise a
     cached install under `artifacts/verapdf-tool/<version>` that this script creates on first run.
+    The trailing underscore is not a typo: `$Home` is one of PowerShell's automatic variables and a
+    parameter of that name cannot be bound. Whatever the installation's provenance, its version is
+    read back and checked against -Version before a document is validated.
 
 .PARAMETER Version
-    The veraPDF release to install when there is no cached one. Pinned rather than "latest": a
-    validator that changes under a green gate changes the verdict without a commit.
+    The veraPDF release this gate runs. Pinned rather than "latest", and the pin is ENFORCED in
+    three places rather than asserted in one: the download URL is built from it, the archive's
+    SHA-256 is checked against the constant recorded for it, and the installed tool is asked its own
+    version and refused when it disagrees. A validator that changed under a green gate would change
+    the verdict without a commit, so a new upstream release fails this gate — loudly, as an
+    environment error — until someone moves the pin deliberately.
+
+.PARAMETER Sha256
+    The SHA-256 of the installer archive for -Version, checked before the archive is unpacked. It
+    travels WITH -Version: moving one without the other is what the mismatch message says has
+    happened. Reproduce with `Get-FileHash -Algorithm SHA256` over the URL the install step builds.
 
 .PARAMETER Flavour
     The validation profile. `2b` is FS-07 §7's, and nothing else is a bar this project has set.
@@ -65,6 +77,7 @@ param(
     [string] $Output,
     [string] $Home_,
     [string] $Version = '1.30.2',
+    [string] $Sha256 = '6cc6341cb1af644044054b81f00a6590a7918abb18f762243de115258bcad838',
     [ValidateSet('2b')]
     [string] $Flavour = '2b'
 )
@@ -99,6 +112,20 @@ function Fail-Environment([string] $message) {
     exit 2
 }
 
+# The version the installed tool reports about ITSELF, which is the only reading of it this script
+# trusts. `--version` prints `veraPDF <version>` on its first line; anything else means the CLI is
+# not the one this gate knows how to interrogate, and a null return is treated as an environment
+# failure by the caller rather than as a pass.
+function Read-VeraPdfVersion([string] $binaries) {
+    $output = & java -cp (Join-Path $binaries '*') org.verapdf.apps.GreenfieldCliWrapper --version 2>$null
+    if ($LASTEXITCODE -ne 0) { return $null }
+
+    $match = [regex]::Match(($output -join "`n"), 'veraPDF\s+(?<version>\d+\.\d+\.\d+)')
+    if (-not $match.Success) { return $null }
+
+    return $match.Groups['version'].Value
+}
+
 # ---------------------------------------------------------------------------------------------
 # 1. The validator.
 # ---------------------------------------------------------------------------------------------
@@ -111,20 +138,41 @@ $binaries = Join-Path $Home_ 'bin'
 if (-not (Test-Path $binaries)) {
     Write-Host "verapdf-gate: installing veraPDF $Version into $Home_"
 
+
     $staging = Join-Path ([System.IO.Path]::GetTempPath()) ("verapdf-" + [Guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $staging -Force | Out-Null
 
     try {
+        # The VERSIONED release, not `releases/verapdf-installer.zip` — that URL is upstream's
+        # "latest" and installs whatever veraPDF currently publishes, which on a fresh CI runner
+        # (never a cache hit) made -Version a label on the artefact rather than a pin on the tool.
+        # The path shape is upstream's own: releases/<major>.<minor>/verapdf-greenfield-<version>-installer.zip.
+        $release = ($Version -split '\.')[0..1] -join '.'
+        $url = "https://software.verapdf.org/releases/$release/verapdf-greenfield-$Version-installer.zip"
+
         $archive = Join-Path $staging 'installer.zip'
-        Invoke-WebRequest -Uri 'https://software.verapdf.org/releases/verapdf-installer.zip' -OutFile $archive
+        Invoke-WebRequest -Uri $url -OutFile $archive
+
+        # ...and the bytes are checked before java is pointed at them. A pinned URL still trusts
+        # whatever is served from it; this is the half that does not.
+        $digest = (Get-FileHash -Path $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($digest -ne $Sha256.ToLowerInvariant()) {
+            Fail-Environment "the veraPDF $Version installer at $url hashed $digest, not the pinned $Sha256. Either the archive upstream changed under its version, or -Version and -Sha256 have parted; neither is a thing to install past."
+        }
+
         Expand-Archive -Path $archive -DestinationPath $staging -Force
 
         $jar = Get-ChildItem -Path $staging -Recurse -Filter 'verapdf-izpack-installer-*.jar' | Select-Object -First 1
         if (-not $jar) { Fail-Environment 'the veraPDF installer archive carried no izpack jar.' }
 
-        # IzPack's unattended mode. The pack list is the installer's own, in its own order; only the
-        # CLI and the scripts are selected, because the GUI, the validation model, the docs and the
-        # sample plugins are megabytes this gate never reads.
+        # IzPack's unattended mode. The pack list is the installer's own, in its own name order, and
+        # each `selected` below is a deliberate answer to it. Two are taken: pack 0, which upstream
+        # names "veraPDF GUI" but which is the pack carrying the jars every entry point loads —
+        # including the CLI class this script invokes — and pack 1, the launcher scripts. Three are
+        # declined: the validation model, the documentation and the sample plugins are megabytes
+        # this gate never reads. The names are upstream's; what pack 0 actually contains is why it
+        # cannot be dropped, and an earlier version of this comment said the opposite of the four
+        # lines below it.
         $auto = Join-Path $staging 'auto-install.xml'
         @"
 <?xml version="1.0" encoding="UTF-8" standalone="no"?>
@@ -154,6 +202,19 @@ if (-not (Test-Path $binaries)) {
 }
 
 if (-not (Test-Path $binaries)) { Fail-Environment "no veraPDF installation at $Home_." }
+
+# The pin, enforced rather than asserted. This catches all three ways the tool could differ from
+# -Version: a cache directory named for one version holding another, a $env:VERAPDF_HOME pointing
+# at a developer's own install, and an upstream that moved under a URL. Everything downstream —
+# summary.json included — reports THIS value, so the artefact states a version something measured.
+$installedVersion = Read-VeraPdfVersion $binaries
+if (-not $installedVersion) {
+    Fail-Environment "the veraPDF at $Home_ could not be asked its version. Expected 'veraPDF <version>' from GreenfieldCliWrapper --version; a CLI that does not answer that is not the one this gate validates with."
+}
+
+if ($installedVersion -ne $Version) {
+    Fail-Environment "the veraPDF at $Home_ reports $installedVersion, and this gate is pinned to $Version. A validator that changes under a green gate changes the verdict without a commit — move the pin in this script (and its README) deliberately, or point VERAPDF_HOME at $Version."
+}
 
 # ---------------------------------------------------------------------------------------------
 # 2. The documents.
@@ -250,7 +311,11 @@ foreach ($job in $jobs) {
 
 $summary = [ordered]@{
     profile = "PDF/A-$Flavour"
-    veraPdfVersion = $Version
+
+    # Read out of the installed tool, not copied from the -Version parameter: an evidence artefact
+    # that states the version it was ASKED for says nothing about the one that ran.
+    veraPdfVersion = $installedVersion
+    veraPdfVersionPinned = $Version
     documents = $records.Count
     compliant = @($records | Where-Object { $_.compliant }).Count
     unparsed = $unparsed
@@ -267,7 +332,7 @@ $summary = [ordered]@{
 $summary | ConvertTo-Json -Depth 6 | Set-Content -Path (Join-Path $Output 'summary.json') -Encoding utf8
 
 Write-Host ''
-Write-Host "verapdf-gate: veraPDF $Version, profile PDF/A-$Flavour"
+Write-Host "verapdf-gate: veraPDF $installedVersion (pinned $Version), profile PDF/A-$Flavour"
 Write-Host "  documents   : $($records.Count)"
 Write-Host "  compliant   : $($summary.compliant)"
 Write-Host "  failed rules: $failedRules"

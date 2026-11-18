@@ -27,10 +27,19 @@ bar is zero failed rules. `tools/verapdf-gate/README.md` is the gate; `build.yml
 | 8 | No JS / launch actions / embedded files / annotations / AcroForms | **asserted** — absent from every produced document, absent from the emitter's source, and unrepresentable in the IR |
 | 9 | Transparency restricted to Normal + `ca`/`CA` + image `SMask` | **asserted** on `PDF/alpha-extgstate`; the image half is `F-PDF-images`' (FS-07 OPEN-7) |
 | 10 | Content-stream operator hygiene | **asserted** — every produced page stream goes through §4's operator table, and the profile changes no operator |
-| — | **veraPDF reports 0 failed rules** | **met** — 6 documents, 6 compliant, 0 failed rules (veraPDF 1.30.2, profile PDF/A-2b) |
+| — | **veraPDF reports 0 failed rules** | **met** — 14 documents, 14 compliant, 0 failed rules, 144 passed rules each (veraPDF 1.30.2, profile PDF/A-2b) |
 
 `tests/Rendlio.Render.Pdf.Tests/Fs07PdfA2bChecklistTests.cs` is the row-by-row class; every "asserted"
 above is one of its tests, and each says which fixture reaches it.
+
+**Where "14 documents" comes from, since it is not a count of fixtures.** The gate recurses
+`artifacts/pdf-a2b/`, and `PdfEmission.ArtifactDirectory` is per target framework — so every
+`spec/fixtures/PDF/*/input.ir.json` is validated once under `net8.0` and once under `net10.0`. There
+are **7** such fixtures today (`a2b-verapdf`, `alpha-extgstate`, `clip-nesting`, `dash-strokes`,
+`deterministic-double-run`, `metadata-xml-escape`, `min-text`; `size-budget` has no `input.ir.json`
+and so emits no document), and 7 × 2 = 14. Both halves of that product move on their own: a new
+fixture adds two documents without anyone editing this file, which is why the row above is a
+measurement to re-take rather than a constant to maintain.
 
 ### Row 5 is the one row the bar does not cover, and it is not weakened for it
 
@@ -45,7 +54,10 @@ wiring the validator before the last row lands rather than after it.
 
 ### What the gate found the first time it ran, and what moved because of it
 
-Five of the six fixtures were clean. `PDF/min-text` failed **one** rule — ISO 19005-2 §6.2.11.4.2
+RE-690 wired the gate over the **six** fixtures that existed on its branch at the time —
+`PDF/metadata-xml-escape` arrived afterwards with a rebase, making the set seven — and the numbers in
+this section are that first run's, deliberately left in them. Five of the six were clean.
+`PDF/min-text` failed **one** rule — ISO 19005-2 §6.2.11.4.2
 test 2: a `CIDSet` "shall identify all CIDs which are present in the font program, regardless of
 whether a CID in the font is referenced or used by the PDF or not".
 
@@ -109,7 +121,10 @@ looking at almost the same bytes without either having to pin the other's.
 The prediction this section used to carry has come true and is worth keeping as a record: it said
 "the day someone lands `/OutputIntents` on the document, this constant moves, and a moved constant is
 a commit somebody wrote rather than a drift nobody noticed." RE-690 landed them — and `/Producer`,
-and the packet — and every one of the six digests moved, in that commit, deliberately.
+and the packet — and every one of the six digests that existed on its branch moved, in that commit,
+deliberately. The seventh, `PDF/metadata-xml-escape`'s, arrived later with a rebase and was re-pinned
+in its own commit for the same reason: it had been pinned against PdfSharp's packet, and the packet
+is this front's now.
 `spec/fixtures/PDF/deterministic-double-run/README.md` §"The cross-platform pin, and what it is not"
 is the full statement of the pattern.
 

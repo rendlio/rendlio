@@ -29,6 +29,42 @@ internal sealed record PdfObject(int Number, int Offset, string Body)
     internal bool HasStream =>
         Body.Contains("stream", StringComparison.Ordinal) && Body.Contains("endstream", StringComparison.Ordinal);
 
+    /// <summary>
+    /// The object's <b>dictionary</b> — <see cref="Body"/> up to the <c>stream</c> keyword, or the
+    /// whole of it when the object carries no stream.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>What this is for: a key means something in a dictionary and nothing in a payload.</b> An
+    /// assertion that a document carries no <c>/AA</c> or no <c>/BM</c> is a statement about its
+    /// structure, and the structure is the dictionaries. Asserting it over the raw file instead
+    /// sweeps every Flate-compressed stream as well, where two- and three-byte needles are
+    /// arithmetic rather than evidence: over a few kilobytes of compressed data a given three-byte
+    /// sequence turns up about once in four thousand documents, deterministically per input — so a
+    /// future fixture whose content stream happens to compress to those bytes reddens a
+    /// <em>conformance</em> row for a reason that has nothing to do with conformance, and the
+    /// failure message names the wrong thing entirely.
+    /// </para>
+    /// <para>
+    /// The boundary is the <c>stream</c> keyword that closes a dictionary (<c>&gt;&gt;</c>, then the
+    /// keyword, then the EOL ISO 32000-1 §7.3.8.1 requires), not the first spelling of the word — a
+    /// dictionary can hold a caller-controlled string, and FS-07 §9's <c>/Title</c> is one.
+    /// </para>
+    /// </remarks>
+    internal string Dictionary
+    {
+        get
+        {
+            if (!HasStream)
+            {
+                return Body;
+            }
+
+            Match match = Regex.Match(Body, @"(?<=>>\s*)stream\r?\n", RegexOptions.None);
+            return match.Success ? Body[..match.Index] : Body;
+        }
+    }
+
     /// <summary>The value of one name-valued key, without the leading slash of the value.</summary>
     /// <param name="key">The key, with its leading slash.</param>
     /// <returns>The name, or <see langword="null"/> when the key is absent or is not a name.</returns>
