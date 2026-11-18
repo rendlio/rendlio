@@ -32,6 +32,9 @@ namespace Rendlio.Text.Tests;
 /// </remarks>
 public sealed class LineBreakerTests
 {
+    /// <summary>One past the last Unicode code point.</summary>
+    private const int CodeSpace = 0x110000;
+
     /// <summary>
     /// UAX&#160;#14's hard line breaks, each with the class LB4 or LB5 handles it under.
     /// </summary>
@@ -358,6 +361,73 @@ public sealed class LineBreakerTests
 
         LineBreaker.Segment(run)
             .ShouldBe([new LineBreakUnit(0, run.Length, Mandatory: false)], character);
+    }
+
+    /// <summary>
+    /// All 758 of them, not the nine that stand for them: every code point in the
+    /// <c>SA</c>-origin table names its script through the public surface, and a run of any one of
+    /// them still offers nothing inside.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <see cref="Each_dictionary_script_names_itself_and_holds_a_run_together"/> takes one letter
+    /// per script, which is the right shape for a row a reader checks by hand and leaves 749 code
+    /// points sampled rather than measured. Two claims are worth the whole table. The first is that
+    /// the walk agrees with the table everywhere â the sampled rows reach exactly one code point
+    /// above the BMP, so 51 of Ahom's 52 are otherwise asserted by nothing, and a surrogate step
+    /// that was wrong only for the low half of a pair would pass every row above.
+    /// </para>
+    /// <para>
+    /// The second is the premise itself. FS-03 Â§8.5 and FS-06 Â§12 now both state, as the reason
+    /// the <c>approximated</c> entry exists, that a run of one of these scripts offers <em>no</em>
+    /// interior opportunity; nine doubled letters cannot say that of a table of 758, and the
+    /// members most likely to break it are the ones no sample row holds â the vowel signs and tone
+    /// marks, which are <c>Mn</c>/<c>Mc</c> in the UCD and therefore the <c>CM</c> half of LB1's
+    /// resolution rather than the <c>AL</c> half every sample row exercises. A code point that
+    /// admitted a break here would not be a wrong table; it would make the FS sentence false, and
+    /// this is the assertion that would say which one.
+    /// </para>
+    /// <para>
+    /// Failures are collected rather than thrown at the first, because "U+0E31 and 40 others" and
+    /// "U+0E31" are different findings and the count is what says which.
+    /// </para>
+    /// </remarks>
+    [Fact]
+    public void Every_dictionary_code_point_names_its_script_and_holds_a_run_together()
+    {
+        List<string> wrong = [];
+        int measured = 0;
+        for (int codePoint = 0; codePoint < CodeSpace; codePoint++)
+        {
+            string? script = LineBreakProperty.DictionaryScript(codePoint);
+            if (script is null)
+            {
+                continue;
+            }
+
+            measured++;
+            string one = char.ConvertFromUtf32(codePoint);
+            IReadOnlyList<string> named = LineBreaker.DictionaryScripts(one);
+            if (named.Count != 1 || !string.Equals(named[0], script, StringComparison.Ordinal))
+            {
+                wrong.Add(string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"U+{codePoint:X4} is {script} in the table and [{string.Join(", ", named)}] through the public surface"));
+                continue;
+            }
+
+            string run = one + one;
+            IReadOnlyList<LineBreakUnit> units = LineBreaker.Segment(run);
+            if (units.Count != 1 || units[0] != new LineBreakUnit(0, run.Length, Mandatory: false))
+            {
+                wrong.Add(string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"U+{codePoint:X4} ({script}) doubled offers {units.Count} units, so a dictionary-script run does have an interior opportunity"));
+            }
+        }
+
+        wrong.ShouldBeEmpty();
+        measured.ShouldBe(758);
     }
 
     /// <summary>
