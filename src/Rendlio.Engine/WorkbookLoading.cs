@@ -7,23 +7,28 @@ using Rendlio.Report;
 namespace Rendlio.Engine;
 
 /// <summary>
-/// One workbook as FS-00 §3 stages 1–2 leave it: the immutable model, the two tables the model
-/// deliberately omits, and the FS-11 facts a run already knows by the time MODEL ends.
+/// One workbook as FS-00 §3 stages 1–2 leave it: the immutable model, the two tables FS-01 §4.1
+/// lists on that model and the implementation does not yet carry there, and the FS-11 facts a run
+/// already knows by the time MODEL ends.
 /// </summary>
 /// <param name="Workbook">
-/// The FS-01 §3 model, with every worksheet part read into it — the sheets carry their rows, not
+/// The FS-01 §4.1 model, with every worksheet part read into it — the sheets carry their rows, not
 /// just the names <c>xl/workbook.xml</c> declares.
 /// </param>
 /// <param name="Styles">
 /// The workbook's style table (FS-01 §6), or <see cref="StyleTable.Synthetic"/> for a package with
-/// no style part. Carried beside the model rather than inside it because
-/// <see cref="WorkbookModel"/> omits it (FS-01 §4.1's note) and <c>Rendlio.Layout</c>'s layout
-/// inputs take it as their own member.
+/// no style part. Carried beside the model rather than inside it because the implemented
+/// <see cref="WorkbookModel"/> does not yet hold it: FS-01 §4.1 lists <c>Styles</c> and
+/// <c>Theme</c> on the model and both are absent until the styles front lands them — the model's
+/// own remarks say why they are omitted rather than stubbed — and <c>Rendlio.Layout</c>'s layout
+/// inputs take the table as their own member meanwhile. So this member is temporary: when the
+/// styles front lands it is redundant with <c>WorkbookModel.Styles</c>.
 /// </param>
 /// <param name="Theme">
-/// The resolved theme (FS-01 §6.7.2), or <see langword="null"/> when the package holds none — the
-/// same value <paramref name="Styles"/> was read against, so a consumer resolving a
-/// <c>@theme</c> slot itself resolves it the way the styles did.
+/// The resolved theme (FS-01 §6.7.2), or <see langword="null"/> when the package holds none. §4.1
+/// lists it on the model too, and it is off the model for the same reason and until the same
+/// front lands. This is the same value <paramref name="Styles"/> was read against, so a consumer
+/// resolving a <c>@theme</c> slot itself resolves it the way the styles did.
 /// </param>
 /// <param name="Formulas">
 /// FS-11 §2.1–§2.2's counts for the FS-09 §2 envelope: how many cells carry a formula, how many of
@@ -59,9 +64,13 @@ public sealed record LoadedWorkbook(
 /// FS-00 §4 puts the composition here, in the only project that references everything.
 /// </para>
 /// <para>
-/// <b>The caller owns the package.</b> It is opened under the run's governor and disposed by the
-/// pipeline that opened it (FS-12 §3), which is what lets a pipeline keep reading the container
-/// after this returns and what keeps the FS-12 §10 protocol's ownership in one place.
+/// <b>The caller owns the package.</b> No FS section legislates the container's lifetime, so this
+/// is a convention of this engine rather than a requirement quoted from one:
+/// <see cref="Load"/> neither opens the package nor disposes it, and the pipeline that opened it
+/// under the run's governor is the one that closes it. That is what lets a pipeline with more to
+/// read out of the container — a convert run reaching for a part after MODEL — keep the handle it
+/// already has instead of walking the same bytes a second time, and it keeps the lifetime in one
+/// place per run.
 /// </para>
 /// <para>
 /// <b>What it does not do.</b> Nothing after MODEL: no selection, no pagination, no document, and
