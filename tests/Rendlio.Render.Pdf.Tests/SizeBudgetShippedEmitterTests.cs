@@ -30,15 +30,19 @@ namespace Rendlio.Render.Pdf.Tests;
 /// subtraction already has.
 /// </para>
 /// <para>
-/// <b>The rate really is a rate, measured 2026-11-17 over seven scales</b> — 8,192 / 16,384 / 18,000
-/// / 36,000 / 54,000 / 72,000 and the fixture's own 824,000 ops — on <c>net8.0</c> and
-/// <c>net10.0</c>, byte-identical on both. The two points below are exactly linear with the rest:
-/// the fixed part is 2,442 bytes at both, and the deflated bytes an op costs are the
-/// <see cref="MarginalBytes"/> / <see cref="MarginalOps"/> pinned here. Extrapolating the rate to
-/// the fixture's 824,000 ops predicts 10,328,473 bytes against the
-/// <see cref="MeasuredFixtureScaleBytes"/> really emitted — 0.05% high, which is what makes the
-/// extrapolation in <see cref="The_fixtures_own_document_lands_far_inside_the_budget_through_the_shipped_emitter"/>
-/// an argument rather than a hope.
+/// <b>The rate really is a rate, measured 2026-11-17 over twelve document shapes</b> — on
+/// <c>net8.0</c> and <c>net10.0</c>, byte-identical on both. The two scales below <b>anchor</b> the
+/// line rather than confirming it: they lie on it by construction, and the other four two-page
+/// scales measured (8,192 / 16,384 / 54,000 / 72,000 ops) sit within <b>130 bytes</b> of it, over
+/// lengths that grow ninefold. The fixed part is 2,442 bytes for a two-page document and grows
+/// about 270 bytes a page — 227,843 bytes on one page against 229,716 on eight, at 18,000 ops held
+/// constant — so the extrapolation below is a rate fitted at two pages applied to the fixture's
+/// eight. It lands 10,328,473 bytes against the <see cref="MeasuredFixtureScaleBytes"/> really
+/// emitted, <b>0.051% high</b>; the fixture README's §"The shipped emitter" carries the residual
+/// table. That is what makes the extrapolation in
+/// <see cref="The_fixtures_own_document_lands_far_inside_the_budget_through_the_shipped_emitter"/>
+/// an argument rather than a hope — and every correction named here is three orders of magnitude
+/// smaller than the fivefold gap it is used to establish.
 /// </para>
 /// <para>
 /// <b>Two constants, and both TFMs assert the same ones.</b> This assembly multi-targets
@@ -92,8 +96,9 @@ public sealed class SizeBudgetShippedEmitterTests : IClassFixture<EmittedSizeBud
     /// these tests — that emission is the 291 MB this class exists to avoid paying twice — but not
     /// unasserted either:
     /// <see cref="The_fixtures_own_document_lands_far_inside_the_budget_through_the_shipped_emitter"/>
-    /// holds it against the rate the two live emissions below produce, so a change in what the
-    /// encoder achieves moves the prediction away from this number and reddens.
+    /// holds it against <see cref="MarginalBytesMeasured"/>, which is read off the two emissions
+    /// this run made, so a change in what the encoder achieves moves the prediction away from this
+    /// number and reddens there as well as against the pin below.
     /// </summary>
     private const int MeasuredFixtureScaleBytes = 10_323_213;
 
@@ -114,6 +119,21 @@ public sealed class SizeBudgetShippedEmitterTests : IClassFixture<EmittedSizeBud
     {
         _scales = scales;
     }
+
+    /// <summary>
+    /// The rate, read off the two emissions this run made rather than folded from
+    /// <see cref="MarginalBytes"/>.
+    /// </summary>
+    /// <remarks>
+    /// The distinction is not decorative. <see cref="MarginalBytes"/> is a <c>const</c> difference
+    /// of two <c>const</c>s, so an extrapolation written over it is constant-folded and never looks
+    /// at a document — it would keep predicting the same number after the encoder changed, and the
+    /// only red would come from the pin in
+    /// <see cref="The_shipped_emitter_deflates_a_fillRect_to_a_fifth_of_the_operator_text_it_writes"/>.
+    /// Reading it here instead makes every claim below live arithmetic over bytes emitted this run,
+    /// which is what those claims say of themselves.
+    /// </remarks>
+    private long MarginalBytesMeasured => _scales.Large.Length - _scales.Small.Length;
 
     [Fact]
     public void The_shipped_emitter_deflates_a_fillRect_to_a_fifth_of_the_operator_text_it_writes()
@@ -138,27 +158,36 @@ public sealed class SizeBudgetShippedEmitterTests : IClassFixture<EmittedSizeBud
         Assert.Equal(SmallEmittedBytes, small.Length);
         Assert.Equal(LargeEmittedBytes, large.Length);
 
-        // What the operator text would have been: the double's arm measures exactly this, and it is
-        // the comparison that makes the ratio a statement about compression rather than about size.
-        // Five to one, so the deflated cost of an op is about 12.5 bytes against 65 written.
-        int operatorText = SizeBudgetDocument.ExpectedByteLength(ScalePages, LargeOpsPerPage)
-            - SizeBudgetDocument.ExpectedByteLength(ScalePages, SmallOpsPerPage);
+        // What the operator text would have been, which is the comparison that makes this a
+        // statement about compression rather than about size: five to one, so the deflated cost of
+        // an op is about 12.5 bytes against the 65 the generator writes for it.
+        //
+        // Taken straight from the generator's own per-op constant. An earlier version derived it as
+        // ExpectedByteLength(pages, large) - ExpectedByteLength(pages, small) and asserted that
+        // equalled MarginalOps × BytesPerFillRect — which is an identity: the arithmetic is
+        // pages × (18 + ops × 65), so the per-page prefix and the page count both cancel in the
+        // difference and the equality held for every value of all four constants.
+        long operatorText = (long)MarginalOps * SizeBudgetDocument.BytesPerFillRect;
 
-        Assert.Equal(MarginalOps * SizeBudgetDocument.BytesPerFillRect, operatorText);
         Assert.True(
-            MarginalBytes * 4 < operatorText,
-            $"{MarginalBytes} deflated bytes per {MarginalOps} ops is not under a quarter of the "
-            + $"{operatorText} of operator text — the premise of FS-07 OPEN-18 has moved");
+            MarginalBytesMeasured * 4 < operatorText,
+            $"{MarginalBytesMeasured} deflated bytes per {MarginalOps} ops is not under a quarter "
+            + $"of the {operatorText} of operator text — the premise of FS-07 OPEN-18 has moved");
     }
 
     [Fact]
     public void The_fixtures_own_document_lands_far_inside_the_budget_through_the_shipped_emitter()
     {
         // §12's question asked of the shipped emitter, answered by the rate rather than by emitting
-        // 824,000 ops a second time. The two numbers hold each other: the prediction is live
-        // arithmetic over two emissions taken this run, and MeasuredFixtureScaleBytes is what the
+        // 824,000 ops a second time. The two numbers hold each other: `predicted` is arithmetic
+        // over the two documents this run emitted, and MeasuredFixtureScaleBytes is what the
         // fixture-scale emission really returned, so neither can drift alone.
-        long predicted = (long)MarginalBytes * SizeBudgetDocument.TotalOps / MarginalOps;
+        //
+        // The band is ±1% and the measured gap is 0.051%. That slack is not decoration: the rate is
+        // fitted at TWO pages and applied to the fixture's EIGHT, and a page costs about 270 bytes
+        // of its own (see this class's remarks). Tightening it would be pinning the arithmetic's
+        // error rather than the encoder's behaviour.
+        long predicted = MarginalBytesMeasured * SizeBudgetDocument.TotalOps / MarginalOps;
 
         Assert.InRange(
             predicted,
@@ -172,9 +201,11 @@ public sealed class SizeBudgetShippedEmitterTests : IClassFixture<EmittedSizeBud
             $"the fixture emits {MeasuredFixtureScaleBytes} bytes through the shipped emitter, "
             + $"which is no longer a fifth of the {PdfSizeBudget.BudgetBytes}-byte budget");
 
-        // The control, on bytes the shipped emitter really produced: the same rule that raises the
-        // warning over the double's 53,560,144 says nothing at all over these. Without it the
-        // paragraph above would be an argument about lengths rather than about FS-07 §12.
+        // A smoke check that §12's rule is reachable from bytes this emitter produced at all, and
+        // no more than that: 453,686 against a 52,428,800 budget is silent for a reason the margin
+        // makes trivial. What carries the fixture-scale claim is the comparison above, not this.
+        // The boundary itself — one byte either side — is PdfSizeBudgetTests' and
+        // SizeBudgetFixtureTests.Truncated_to_exactly_the_budget_the_same_bytes_say_nothing's.
         CompatibilityReport report = Record(_scales.Large);
 
         Assert.Empty(report.Warnings);
@@ -187,7 +218,7 @@ public sealed class SizeBudgetShippedEmitterTests : IClassFixture<EmittedSizeBud
         // The costing behind FS-07 OPEN-18's ruling, kept where it can fail. If the encoder ever
         // achieved much less on this content the op count below would fall, and a fixture that had
         // become affordable is exactly the news the row is waiting for.
-        long opsNeeded = (long)PdfSizeBudget.BudgetBytes * MarginalOps / MarginalBytes;
+        long opsNeeded = (long)PdfSizeBudget.BudgetBytes * MarginalOps / MarginalBytesMeasured;
 
         Assert.InRange(opsNeeded, 4_100_000, 4_300_000);
         Assert.True(
@@ -211,8 +242,11 @@ public sealed class SizeBudgetShippedEmitterTests : IClassFixture<EmittedSizeBud
         // table is for — the same shape as OPEN-3, dormant "while images are out of M1". Read by
         // subject rather than by number so that a row renumbered under a rebase still satisfies it;
         // Fs07CrossFrontTests is what holds the numbering contiguous.
+        // Line endings normalised before splitting, as the other FS readers in this assembly do
+        // (Fs07ContractSignatureTests, Fs07DoubleRunGateTests): nothing below is end-anchored, so a
+        // stray CR is harmless today and would not be if an assertion ever anchored on one.
         string row = Assert.Single(
-            SpecFixtures.ReadRepositoryText(Fs07).Split('\n'),
+            SpecFixtures.ReadRepositoryText(Fs07).Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n'),
             line => line.StartsWith("| OPEN-", StringComparison.Ordinal)
                 && line.Contains("end-to-end arm", StringComparison.Ordinal));
 
