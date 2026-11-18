@@ -514,37 +514,51 @@ public sealed class CellContentLayoutTests
     }
 
     [Fact]
-    public void A_line_a_soft_break_would_have_divided_is_recorded_unsupported_and_not_approximated()
+    public void A_line_a_soft_break_divides_is_rendered_with_no_detail_and_no_warning()
     {
-        // §8.5 step 2 is not applied — this pass consumes no line-break-opportunity classification,
-        // which is the FS-06 front's to supply — so a wrapped cell wider than its box is drawn whole
-        // and clipped.
-        // That is a deviation this pass decides, so it is recorded at the cell (FS-00 §3 R2). No
-        // W3xxx row describes it and none is invented (CONTRIBUTING.md's warning-codes rule).
+        // §8.5 step 2 is applied, so a wrapped cell wider than its box is broken at UAX #14
+        // opportunities and every line of it is faithful. Nothing deviated, so nothing is recorded
+        // beyond the one `rendered` entry the cell earns for having been wrapped (FS-00 §3 R2), and
+        // the detail that named step 2's absence is gone with the branch that raised it.
         CompatibilityReport report = Report(
             TestSheets.Text("A1", "a string far wider than the column"),
             Xf() with { Alignment = CellAlignment.Default with { WrapText = true } });
 
-        Status(report, Features.F_LAY_Wrap).ShouldBe(FeatureStatus.Unsupported);
+        Status(report, Features.F_LAY_Wrap).ShouldBe(FeatureStatus.Rendered);
         LayoutCodes(report).ShouldBeEmpty();
 
         report.Features
             .Single(static feature => string.Equals(feature.Id, Features.F_LAY_Wrap, StringComparison.Ordinal))
-            .Detail.ShouldBe(CellContentLayout.WrapUnsupportedDetail);
+            .Detail.ShouldBeNull();
+    }
+
+    [Fact]
+    public void A_single_break_unit_wider_than_the_line_is_still_rendered_because_section_8_5_says_so()
+    {
+        // The one line the fill cannot narrow. §8.5 step 2's own sentence is that such a unit "is
+        // placed alone and overflows (clipped by §8.10)", so drawing it whole IS the rule and not a
+        // deviation from it — no `unsupported`, no `approximated`, no W3xxx.
+        CompatibilityReport report = Report(
+            TestSheets.Text("A1", "astringfarwiderthanthecolumnwithnobreakopportunityinit"),
+            Xf() with { Alignment = CellAlignment.Default with { WrapText = true } });
+
+        Status(report, Features.F_LAY_Wrap).ShouldBe(FeatureStatus.Rendered);
+        LayoutCodes(report).ShouldBeEmpty();
     }
 
     [Fact]
     public void A_justify_cell_carries_its_own_M4_fallback_and_section_8_5s_entry_separately()
     {
-        // §8.2's justify row implies wrap, so such a cell reaches §8.5 and — being wider than the
-        // column — earns its `unsupported` entry there, while §8.2's own M4 fallback keeps the
-        // W3010 and the `F-LAY-halign-justify` approximation the §8.1–§8.4 sibling records. Two
-        // decisions, two entries, one cell.
+        // §8.2's justify row implies wrap, so such a cell reaches §8.5 and is filled there — the
+        // "+wrap" half of the row's documented fallback, now that the fill exists — while §8.2's own
+        // M4 fallback keeps the W3010 and the `F-LAY-halign-justify` approximation the §8.1–§8.4
+        // sibling records. Two decisions, two entries, one cell: the wrapping is faithful and the
+        // justification is not.
         CompatibilityReport report = Report(
             TestSheets.Text("A1", "a string far wider than the column"),
             Xf() with { Alignment = CellAlignment.Default with { Horizontal = HorizontalAlignment.Justify } });
 
-        Status(report, Features.F_LAY_Wrap).ShouldBe(FeatureStatus.Unsupported);
+        Status(report, Features.F_LAY_Wrap).ShouldBe(FeatureStatus.Rendered);
         Status(report, Features.F_LAY_HalignJustify).ShouldBe(FeatureStatus.Approximated);
         LayoutCodes(report).ShouldBe([LayoutWarnings.AlignmentApproximated]);
     }

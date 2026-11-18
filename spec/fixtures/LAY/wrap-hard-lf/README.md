@@ -1,9 +1,8 @@
 # LAY/wrap-hard-lf
 
 **Exercises:** FS-03 §8.5 **step 1** — "literal LF (U+000A) in the string always ends a line" — with
-`wrapText` set and cleared, the block §8.3 builds out of the division, and the `unsupported` entry a
-line that §8.5 **step 2** would have divided earns while step 2's fill is not applied. This is also
-the probe fixture for **FS-03 OPEN-7**.
+`wrapText` set and cleared, and the block §8.3 builds out of the division. This is also the probe
+fixture for **FS-03 OPEN-7**. Step 2's greedy fill has its own workbook, `wrap-greedy`.
 
 **Registered under:** `F-LAY-wrap` (FS-03 — "wrap text").
 
@@ -17,7 +16,7 @@ only the cell that overflows carries §8.10's wrapper.
 |---|---|---|---|
 | `A1` | `vertical="top"` only — **no wrap** | `one` + U+000A + `two` | **OPEN-7's probe.** The row's own words: "Alt+Enter text, wrap cleared". |
 | `B1` | `wrapText="1"`, `vertical="top"` | the same | step 1 does not read the flag: same division, same two baselines |
-| `C1` | `wrapText="1"`, `vertical="top"` | one long line, no break in it | step 2's absence: drawn whole, clipped, recorded `unsupported` |
+| `C1` | `wrapText="1"`, `vertical="top"` | one long line, spaces in it | step 2 running after step 1 found nothing: divided at its UAX #14 opportunities, every piece inside the column |
 | `D1` | `vertical="top"` only | U+000A + `second line only` | an empty first line draws nothing and still occupies its line height |
 
 The hard break is written as the numeric character reference `&#10;` rather than as a literal
@@ -54,18 +53,17 @@ meanwhile so that the rig's finding lands as a diff rather than as a rediscovery
 
 ## What this fixture does *not* exercise, and why
 
-**§8.5 step 2's soft breaks.** The greedy fill needs UAX #14 line-break opportunities over the
-logical string, and `Rendlio.Layout` consumes no line-break-opportunity classification. The front's
-ruling is that Unicode segmentation comes from the FS-06 front — `GraphemeSegmenter` is the standing
-precedent for UAX #29 — and is never derived inside `Rendlio.Layout`, because a wrong break class
-moves a line count, which moves a row height (§3.2 step 3), which moves a page count. FS-03's own
-`wrap-greedy` row stays uncommitted until the fill is written; this fixture is step 1 and the honest
-report for step 2's absence, not a partial `wrap-greedy`.
+**§8.5 step 2's own shapes.** The greedy fill runs here — it runs in every cell that wraps, `C1`
+included — but nothing on this sheet is *about* it: there is no unbreakable token, no indent, and
+neither of §8.2's M4 rows. Those are `wrap-greedy`'s, and they are a separate workbook because
+OPEN-7's rig task below is stated over a whole file ("observe Excel print"), and because a step-1
+golden that moved every time the fill changed would stop being evidence about step 1.
 
-`C1` is what that absence looks like on a page: a wrapped cell whose one line is far wider than its
-column, drawn whole and clipped, with `F-LAY-wrap` `unsupported` in the compat report so that a
-consumer can see the cell was not wrapped. No `W3xxx` is raised for it — FS-03's warning table has no
-row for an unwrapped line, and this release invents none (CONTRIBUTING.md's warning-codes rule).
+**§8.10's wrapper.** No cell of this page carries one any more. `C1` used to: before the fill
+landed, its one line was drawn whole and clipped, and it was the page's only clip. Now it is divided
+into pieces that each fit the column and a block that fits the 60 pt row, so the page has none — and
+the clipped arm moved to `wrap-greedy`, where FS-03's fixture row puts it ("long unbreakable token
+overflows+clips").
 
 ## Provenance
 
@@ -97,18 +95,21 @@ the package is out of contract.
 
 1. `A1` and `B1` draw the same two lines — `one`, `two` — on the same two baselines, one line height
    apart, so the division does not read `wrapText`. This is OPEN-7's provisional, pinned.
-2. Neither is clipped: the only cell clip on the page is `C1`'s.
+2. Nothing on the page is clipped at all: every cell fits its box, `C1` included, now that the fill
+   divides it.
 3. `D1` draws one op and it sits on the **second** baseline, so the empty first line emitted nothing
    and still occupied §8.3's block.
-4. `C1`'s advance exceeds its inner box, its clip is that box, `F-LAY-wrap` carries an `unsupported`
-   row with `CellContentLayout.WrapUnsupportedDetail`, and the run raises no `W3xxx` at all.
+4. `C1` is several ops, not one; their concatenation is still the stored string, none of them is
+   wider than the inner box, they share an x and each sits one line height below the last. Every
+   `F-LAY-wrap` row is `rendered` with no detail, and the run raises no `W3xxx` at all.
 
 ## Expectation at this milestone
 
 `expected.ir.json` is the canonical IR (FS-08 §6) of the workbook as laid out today: one page holding
-§12's layer 1, its body clip frame, and layer 6 — six `text` ops, being `2 + 2 + 1 + 1`. Layers 2–5
-and 7 are empty until §7's and §9's children land, and each will regenerate this golden.
+§12's layer 1, its body clip frame, and layer 6 — eight `text` ops, being `2 + 2 + 3 + 1`, and no
+cell clip. Layers 2–5 and 7 are empty until §7's and §9's children land, and each will regenerate
+this golden.
 
-**It will also be regenerated when §8.5 step 2 lands.** `C1` is one op today and will be several;
-`A1`, `B1` and `D1` are already at their final division, because no soft break can divide a line
-that fits.
+`A1`, `B1` and `D1` are at the division step 1 gives them and step 2 leaves alone, because no soft
+break divides a line that already fits; `C1` is the one cell here the fill has anything to do, and
+it is three ops rather than the one it was before step 2 landed.

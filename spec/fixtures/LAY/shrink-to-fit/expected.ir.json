@@ -2,7 +2,7 @@
   "irVersion": "1.0",
   "meta": {
     "engineVersion": "0.0.0",
-    "sourceSha256": "7d6cd9265d97a1460da21313f777479d59aedf3efa7a4d7432fc270a4f6daa27",
+    "sourceSha256": "477f5e62873564acc1c54ea4d59d48dfecee203cace9d64cb1fe987efd486b85",
     "deterministic": true,
     "title": null
   },
@@ -672,26 +672,14 @@
           ]
         },
         {
-          "op": "save"
-        },
-        {
-          "op": "clipRect",
-          "rect": {
-            "x": 269.4,
-            "y": 54,
-            "w": 105.75,
-            "h": 60
-          }
-        },
-        {
           "op": "text",
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
           "xPt": 269.4,
-          "yBaselinePt": 110.2959,
+          "yBaselinePt": 83.4404,
           "dir": "ltr",
-          "unicode": "a single line far wider than any column in this workbook",
+          "unicode": "a single line far wider ",
           "glyphs": [
             {
               "gid": 45,
@@ -836,7 +824,19 @@
               "advPt": 2.4868,
               "dxPt": 0,
               "dyPt": 0
-            },
+            }
+          ]
+        },
+        {
+          "op": "text",
+          "fontId": 0,
+          "sizePt": 11,
+          "rgba": "#000000ff",
+          "xPt": 269.4,
+          "yBaselinePt": 96.8682,
+          "dir": "ltr",
+          "unicode": "than any column in ",
+          "glyphs": [
             {
               "gid": 124,
               "advPt": 3.6846,
@@ -950,7 +950,19 @@
               "advPt": 2.4868,
               "dxPt": 0,
               "dyPt": 0
-            },
+            }
+          ]
+        },
+        {
+          "op": "text",
+          "fontId": 0,
+          "sizePt": 11,
+          "rgba": "#000000ff",
+          "xPt": 269.4,
+          "yBaselinePt": 110.2959,
+          "dir": "ltr",
+          "unicode": "this workbook",
+          "glyphs": [
             {
               "gid": 124,
               "advPt": 3.6846,
@@ -1030,9 +1042,6 @@
               "dyPt": 0
             }
           ]
-        },
-        {
-          "op": "restore"
         },
         {
           "op": "text",

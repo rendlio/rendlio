@@ -2,7 +2,7 @@
   "irVersion": "1.0",
   "meta": {
     "engineVersion": "0.0.0",
-    "sourceSha256": "2c23b4a9fde159856ab17411f0101523be06558a1a14e3edc172f322c3d2550e",
+    "sourceSha256": "2c047c29c8908299888803e1e051968b27e5eed83a088a7a3193a5db6c4b8233",
     "deterministic": true,
     "title": null
   },
@@ -164,18 +164,6 @@
           ]
         },
         {
-          "op": "save"
-        },
-        {
-          "op": "clipRect",
-          "rect": {
-            "x": 269.4,
-            "y": 54,
-            "w": 105.75,
-            "h": 60
-          }
-        },
-        {
           "op": "text",
           "fontId": 0,
           "sizePt": 11,
@@ -183,7 +171,7 @@
           "xPt": 269.4,
           "yBaselinePt": 65.2236,
           "dir": "ltr",
-          "unicode": "a single line far wider than any column in this workbook",
+          "unicode": "a single line far wider ",
           "glyphs": [
             {
               "gid": 45,
@@ -328,7 +316,19 @@
               "advPt": 2.4868,
               "dxPt": 0,
               "dyPt": 0
-            },
+            }
+          ]
+        },
+        {
+          "op": "text",
+          "fontId": 0,
+          "sizePt": 11,
+          "rgba": "#000000ff",
+          "xPt": 269.4,
+          "yBaselinePt": 78.6514,
+          "dir": "ltr",
+          "unicode": "than any column in ",
+          "glyphs": [
             {
               "gid": 124,
               "advPt": 3.6846,
@@ -442,7 +442,19 @@
               "advPt": 2.4868,
               "dxPt": 0,
               "dyPt": 0
-            },
+            }
+          ]
+        },
+        {
+          "op": "text",
+          "fontId": 0,
+          "sizePt": 11,
+          "rgba": "#000000ff",
+          "xPt": 269.4,
+          "yBaselinePt": 92.0791,
+          "dir": "ltr",
+          "unicode": "this workbook",
+          "glyphs": [
             {
               "gid": 124,
               "advPt": 3.6846,
@@ -522,9 +534,6 @@
               "dyPt": 0
             }
           ]
-        },
-        {
-          "op": "restore"
         },
         {
           "op": "text",
