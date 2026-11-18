@@ -157,6 +157,39 @@ public sealed class HfFieldCodesFixtureTests
         Text(first.Result.Ir.Pages[0])[17].Unicode.ShouldBe(" K01+000 Qq quarterly.xlsx Codes");
     }
 
+    [Fact]
+    public void A_withheld_file_name_renders_an_empty_ampersand_F_and_nothing_in_its_place()
+    {
+        // FS-03 §11.2's row: `&F` is "file name (FS-09 `input.fileName`; empty if withheld)", and
+        // FS-09 §2 omits the field for a stdin run — so the host passes the empty string and §11.2
+        // is satisfied by the field expanding to nothing. The run above is the same footer with
+        // `quarterly.xlsx`; the only difference here is the option, so what the field contributes
+        // is exactly the difference between the two strings.
+        var withheld = new RenderOptions(
+            deterministic: false,
+            referenceDateTime: new DateTime(2026, 8, 19, 13, 5, 9, DateTimeKind.Utc),
+            LayoutEngineRun.Options.Culture,
+            inputFileName: string.Empty);
+
+        LayoutEngineRunResult run = LayoutEngineRun.Layout(Fixture, withheld);
+
+        // `&F &A&Z&G` with no file name: the space the footer states between the two fields
+        // survives, and nothing stands where the name would have been. Not trimmed and not elided —
+        // §11.2 makes the FIELD empty, not the literal text around it.
+        Text(run.Result.Ir.Pages[0])[17].Unicode.ShouldBe(" K01+000 Qq  Codes");
+
+        // An empty name is a value and not a missing one, so nothing is reported for it: the two
+        // gaps this footer does report — `&Z` and `&G` — are unchanged, and no third joins them.
+        run.LayoutWarnings.Select(static warning => warning.Code).ShouldBe(
+        [
+            LayoutWarnings.HeaderFooterPictureNotRendered,
+            LayoutWarnings.UnparseableHeaderFooterSequence,
+            LayoutWarnings.PathFieldEmpty,
+        ]);
+
+        RepoPaths.Text("docs/FS/FS-03-layout-print.md").ShouldContain("empty if withheld");
+    }
+
     private static string Center(IrPage page) => Text(page)[4].Unicode;
 
     /// <summary>The page's layer-8 text ops, in paint order — the band outside §12's body clip.</summary>

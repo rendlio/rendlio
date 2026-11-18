@@ -97,11 +97,17 @@ internal sealed record LayoutInputs(
 /// pass — every face the cells, the headers and the footers resolved, in first-use order (FS-08 §3).
 /// </para>
 /// <para>
-/// <b>Sheet selection is FS-10's default.</b> §4.3: "default: all visible worksheets in workbook
-/// order". <see cref="RenderOptions"/> carries no <c>--sheets</c> filter yet, so the selection is
-/// every <see cref="SheetVisibility.Visible"/> sheet of the model in order; a hidden or very-hidden
-/// sheet is not considered and has no page map, while a visible chartsheet is in the selection and
-/// contributes zero pages with <c>printed=false</c> (§4.3), its honest flag being FS-01 §4.9's.
+/// <b>Sheet selection is FS-10's.</b> §4.3: "sheet selection and order come from FS-10
+/// (<c>--sheets</c>; default: all visible worksheets in workbook order)". So the candidates are
+/// every <see cref="SheetVisibility.Visible"/> sheet of the model in workbook order — a hidden or
+/// very-hidden sheet is not considered and has no page map, while a visible chartsheet is in the
+/// selection and contributes zero pages with <c>printed=false</c> (§4.3), its honest flag being
+/// FS-01 §4.9's — and <see cref="RenderOptions.Sheets"/>, when it is not
+/// <see langword="null"/>, narrows those candidates to the names it holds. It narrows and never
+/// reorders: workbook order is the order §4.3 states, and the selection is applied by asking each
+/// candidate whether the list names it rather than by walking the list. A named sheet that is
+/// hidden is therefore still not printed, which is <b>FS-10 OPEN-18</b>'s documented fallback and
+/// is written up on <see cref="RenderOptions.Sheets"/>.
 /// </para>
 /// <para>
 /// <b>§4.2(d) is wired</b>, per sheet: a worksheet that states conditional formatting is paginated
@@ -192,6 +198,14 @@ internal sealed class LayoutEngine : ILayoutEngine
                 continue;
             }
 
+            // FS-10's --sheets, applied to those candidates and to nothing else (FS-10 OPEN-18):
+            // exact and case-sensitive per FS-10 §2, asked of the sheet rather than of the list so
+            // that §4.3's workbook order survives a selection written in any order.
+            if (options.Sheets is { } selection && !selection.Contains(sheet.Name, StringComparer.Ordinal))
+            {
+                continue;
+            }
+
             SheetPages paginatedSheet = SheetPaginator.Paginate(
                 sheet,
                 model.DefinedNames,
@@ -274,7 +288,8 @@ internal sealed class LayoutEngine : ILayoutEngine
                         grid.Ops,
                         strokes,
                         content.Paint(sheet, placement),
-                        composer.Compose(state, pageInSheet, page)));
+                        composer.Compose(state, pageInSheet, page),
+                        options.Watermark));
                 }
             }
 
@@ -289,7 +304,11 @@ internal sealed class LayoutEngine : ILayoutEngine
         // fontId the document does not declare (FS-08 §7).
         var document = new DocumentIr(
             IrJson.IrVersion,
-            new IrMeta(_inputs.EngineVersion, _inputs.SourceSha256, options.Deterministic, Title: null),
+            // meta.title is FS-10's --title carried verbatim (FS-08 §3), null included: FS-07 §9's
+            // rule 1 reads a non-null Title as the document's, and its later rules own the stem
+            // fallback a null one asks for. Nothing is resolved here — the stem is a path fragment
+            // and FS-10 §7.1's exclusion class 1 keeps those out of a run's identity.
+            new IrMeta(_inputs.EngineVersion, _inputs.SourceSha256, options.Deterministic, options.Title),
             _inputs.Fonts.ToIrFonts(),
             Images: [],
             pages);
@@ -319,16 +338,16 @@ internal sealed class LayoutEngine : ILayoutEngine
 
 /// <summary>
 /// FS-03 §12's layer 1, the clip frame around layers 2–7 with layers 2, 5 and 6 inside it, and
-/// layer 8 outside it — the ops one page is made of today.
+/// layers 8 and 9 outside it — the ops one page is made of today.
 /// </summary>
 /// <remarks>
 /// §12: "1. Page background: explicit white <c>fillRect</c> covering the page (never assumed)", and
 /// "The body layers 2–7 are wrapped in <c>save</c>/<c>clipRect(printable body rect)</c>/…/<c>restore</c>.
 /// Layers 8–9 emit outside that clip." So a page is <c>fillRect</c>, <c>save</c>, <c>clipRect</c>,
-/// the body layers, <c>restore</c>, then §11's header and footer runs. Layers 2, 5 and 6 are the body
-/// layers emitted today; the children that own the others insert between the gridlines and the
-/// borders (layers 3 and 4) or between the cell content and the <c>restore</c> (layer 7), and FS-15's
-/// watermark (layer 9) follows the header and footer. White is FS-00 §6's sRGB, opaque, taken from
+/// the body layers, <c>restore</c>, §11's header and footer runs, and — on an unlicensed run —
+/// FS-15 §9's watermark. Layers 2, 5 and 6 are the body layers emitted today; the children that own
+/// the others insert between the gridlines and the borders (layers 3 and 4) or between the cell
+/// content and the <c>restore</c> (layer 7). White is FS-00 §6's sRGB, opaque, taken from
 /// <c>Rendlio.Model.Rgba</c> unchanged (FS-08 §4).
 /// <para>
 /// All three layers' ops are passed in rather than produced here: §7 and §9.3 need the sheet, the
@@ -377,15 +396,21 @@ internal static class PageAssembly
     /// draw and not a page whose layer 6 has not been implemented.
     /// </param>
     /// <param name="headerFooter">§11's ops for this page, in paint order; empty when the page has neither.</param>
+    /// <param name="watermark">
+    /// §12's layer 9 — <see cref="RenderOptions.Watermark"/>. When <see langword="true"/> the page
+    /// ends with FS-15 §9 step 6's <c>fillPath</c>, composed for this page's own size; when
+    /// <see langword="false"/> the page carries nothing after layer 8.
+    /// </param>
     /// <returns>The page.</returns>
-    /// <exception cref="ArgumentNullException">Any argument is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentNullException">Any reference argument is <see langword="null"/>.</exception>
     internal static IrPage Page(
         ResolvedPageSetup setup,
         PagePlacement placement,
         IReadOnlyList<IrOp> gridlines,
         IReadOnlyList<IrOp> borders,
         IReadOnlyList<IrOp> content,
-        IReadOnlyList<IrOp> headerFooter)
+        IReadOnlyList<IrOp> headerFooter,
+        bool watermark)
     {
         ArgumentNullException.ThrowIfNull(setup);
         ArgumentNullException.ThrowIfNull(placement);
@@ -394,7 +419,7 @@ internal static class PageAssembly
         ArgumentNullException.ThrowIfNull(content);
         ArgumentNullException.ThrowIfNull(headerFooter);
 
-        List<IrOp> ops = new(FrameOpCount + gridlines.Count + borders.Count + content.Count + headerFooter.Count)
+        List<IrOp> ops = new(FrameOpCount + gridlines.Count + borders.Count + content.Count + headerFooter.Count + (watermark ? 1 : 0))
         {
             new IrFillRectOp(new IrRect(0.0, 0.0, setup.PaperWPt, setup.PaperHPt), Rgba.White.Value),
             new IrSaveOp(),
@@ -405,6 +430,16 @@ internal static class PageAssembly
         ops.AddRange(content);
         ops.Add(new IrRestoreOp());
         ops.AddRange(headerFooter);
+
+        if (watermark)
+        {
+            // FS-15 §9 step 6 and FS-08 §5 step 9: "Append to the END of every page's op array".
+            // Last, unconditionally — after layer 8 and outside the body clip §12 closed above, so
+            // it is topmost and is not clipped to the printable body. It is composed per page rather
+            // than once per document because steps 4–5 scale and centre it on the page's own size,
+            // and a workbook may mix page sizes across its sheets (§5.1 is per sheet).
+            ops.Add(EvaluationWatermark.Compose(setup.PaperWPt, setup.PaperHPt));
+        }
 
         return new IrPage(setup.PaperWPt, setup.PaperHPt, ops);
     }

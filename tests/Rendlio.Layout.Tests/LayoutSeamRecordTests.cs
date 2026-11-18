@@ -410,29 +410,65 @@ public sealed class LayoutSeamRecordTests
     }
 
     [Fact]
-    public void RenderOptions_round_trips_its_four_values_and_compares_by_value()
+    public void RenderOptions_round_trips_its_seven_values_and_compares_by_value()
     {
+        string[] sheets = ["Summary", "Data"];
         var options = new RenderOptions(
             deterministic: true,
             referenceDateTime: new DateTime(2026, 8, 28, 13, 45, 0, DateTimeKind.Utc),
             culture: CultureSpec.EnUs,
-            inputFileName: "invoice.xlsx");
+            inputFileName: "invoice.xlsx",
+            sheets: sheets,
+            title: "Q3",
+            watermark: true);
 
         options.Deterministic.ShouldBeTrue();
         options.ReferenceDateTime.ShouldBe(new DateTime(2026, 8, 28, 13, 45, 0, DateTimeKind.Utc));
         options.Culture.ShouldBeSameAs(CultureSpec.EnUs);
         options.InputFileName.ShouldBe("invoice.xlsx");
+        options.Sheets.ShouldBeSameAs(sheets);
+        options.Title.ShouldBe("Q3");
+        options.Watermark.ShouldBeTrue();
 
         options.ShouldBe(new RenderOptions(
             true,
             new DateTime(2026, 8, 28, 13, 45, 0, DateTimeKind.Utc),
             CultureSpec.EnUs,
-            "invoice.xlsx"));
+            "invoice.xlsx",
+            sheets,
+            "Q3",
+            watermark: true));
         options.ShouldNotBe(new RenderOptions(
             false,
             new DateTime(2026, 8, 28, 13, 45, 0, DateTimeKind.Utc),
             CultureSpec.EnUs,
-            "invoice.xlsx"));
+            "invoice.xlsx",
+            sheets,
+            "Q3",
+            watermark: true));
+    }
+
+    [Fact]
+    public void The_three_later_rows_default_to_the_readings_their_own_FS_states()
+    {
+        // §4.3's "all visible worksheets in workbook order", FS-08 §3's "null means use the
+        // filename stem", and a run whose licence outcome is not Evaluation. Stated as a test rather
+        // than left to the signature, because these three defaults are what every existing caller —
+        // this front's four goldens included — is silently constructed under.
+        var defaulted = new RenderOptions(true, default, CultureSpec.EnUs, "invoice.xlsx");
+
+        defaulted.Sheets.ShouldBeNull();
+        defaulted.Title.ShouldBeNull();
+        defaulted.Watermark.ShouldBeFalse();
+
+        // And the shape that makes them defaults: one public constructor, whose last three
+        // parameters are optional. A second constructor, or a required parameter, would be the
+        // source break FS-14 §7 rule 3's reasoning exists to avoid.
+        ParameterInfo[] parameters = typeof(RenderOptions).GetConstructors().ShouldHaveSingleItem().GetParameters();
+
+        parameters.Length.ShouldBe(7);
+        parameters.Take(4).ShouldAllBe(static parameter => !parameter.IsOptional);
+        parameters.Skip(4).ShouldAllBe(static parameter => parameter.IsOptional);
     }
 
     [Fact]
@@ -447,10 +483,10 @@ public sealed class LayoutSeamRecordTests
     }
 
     [Fact]
-    public void RenderOptions_refuses_a_null_culture_or_file_name()
+    public void RenderOptions_refuses_a_null_culture_a_null_file_name_and_a_null_sheet_name()
     {
-        // These two arrive from outside this assembly — the orchestrator maps FS-10's flags onto
-        // them — so the nullable annotation is advice at that call site and not a guarantee here.
+        // These arrive from outside this assembly — the orchestrator maps FS-10's flags onto them —
+        // so the nullable annotation is advice at that call site and not a guarantee here.
         Should.Throw<ArgumentNullException>(() =>
                 new RenderOptions(false, default, null!, "in.xlsx"))
             .ParamName.ShouldBe("culture");
@@ -458,34 +494,55 @@ public sealed class LayoutSeamRecordTests
         Should.Throw<ArgumentNullException>(() =>
                 new RenderOptions(false, default, CultureSpec.EnUs, null!))
             .ParamName.ShouldBe("inputFileName");
+
+        // The third is guarded for the opposite reason to the first two: a null NAME inside the
+        // selection would surface NOWHERE. §4.3's filter asks each visible sheet whether the
+        // selection holds its name, and no sheet name is null, so the entry would quietly select
+        // nothing and the run would write a document one sheet short with nothing in the report to
+        // explain it.
+        Should.Throw<ArgumentNullException>(() =>
+                new RenderOptions(false, default, CultureSpec.EnUs, "in.xlsx", sheets: ["Summary", null!]))
+            .ParamName.ShouldBe("sheets");
+
+        // A null LIST is the documented default and not a missing value, so it must construct —
+        // the same distinction the empty InputFileName above turns on.
+        new RenderOptions(false, default, CultureSpec.EnUs, "in.xlsx", sheets: null).Sheets.ShouldBeNull();
+        new RenderOptions(false, default, CultureSpec.EnUs, "in.xlsx", sheets: []).Sheets.ShouldBeEmpty();
     }
 
     [Fact]
-    public void RenderOptions_equality_covers_all_four_of_its_members()
+    public void RenderOptions_equality_covers_all_seven_of_its_members()
     {
         // The perturbation sweep above names RenderOptions as one of its two exclusions, because it
         // is the one seam type that is not a positional record — it validates, so it has a
-        // hand-written constructor and four hand-written get-only properties. That is exactly the
+        // hand-written constructor and seven hand-written get-only properties. That is exactly the
         // shape where a member can be left out of equality: the positional records get theirs from
-        // the compiler, this one gets it from the compiler agreeing that four backing fields exist.
-        // Add a fifth property with a field the constructor never assigns, or narrow one to a
+        // the compiler, this one gets it from the compiler agreeing that seven backing fields exist.
+        // Add an eighth property with a field the constructor never assigns, or narrow one to a
         // computed getter, and the type keeps compiling while two different option sets compare
         // equal — which a child caching a layout by its options would then serve from cache.
         //
         // The sweep's own words: "an unperturbed member is a member whose equality is unasserted".
-        // Three of these four were unasserted; each is perturbed here on its own.
+        // Each member is perturbed here on its own.
+        string[] sheets = ["Summary"];
         var baseline = new RenderOptions(
             deterministic: false,
             referenceDateTime: new DateTime(2026, 8, 28, 13, 45, 0, DateTimeKind.Utc),
             culture: CultureSpec.EnUs,
-            inputFileName: "invoice.xlsx");
+            inputFileName: "invoice.xlsx",
+            sheets: sheets,
+            title: "Q3",
+            watermark: false);
 
         RenderOptions[] perturbed =
         [
-            new(true, baseline.ReferenceDateTime, baseline.Culture, baseline.InputFileName),
-            new(baseline.Deterministic, baseline.ReferenceDateTime.AddSeconds(1), baseline.Culture, baseline.InputFileName),
-            new(baseline.Deterministic, baseline.ReferenceDateTime, EnGb, baseline.InputFileName),
-            new(baseline.Deterministic, baseline.ReferenceDateTime, baseline.Culture, baseline.InputFileName + "-perturbed"),
+            new(true, baseline.ReferenceDateTime, baseline.Culture, baseline.InputFileName, sheets, baseline.Title, baseline.Watermark),
+            new(baseline.Deterministic, baseline.ReferenceDateTime.AddSeconds(1), baseline.Culture, baseline.InputFileName, sheets, baseline.Title, baseline.Watermark),
+            new(baseline.Deterministic, baseline.ReferenceDateTime, EnGb, baseline.InputFileName, sheets, baseline.Title, baseline.Watermark),
+            new(baseline.Deterministic, baseline.ReferenceDateTime, baseline.Culture, baseline.InputFileName + "-perturbed", sheets, baseline.Title, baseline.Watermark),
+            new(baseline.Deterministic, baseline.ReferenceDateTime, baseline.Culture, baseline.InputFileName, null, baseline.Title, baseline.Watermark),
+            new(baseline.Deterministic, baseline.ReferenceDateTime, baseline.Culture, baseline.InputFileName, sheets, baseline.Title + "-perturbed", baseline.Watermark),
+            new(baseline.Deterministic, baseline.ReferenceDateTime, baseline.Culture, baseline.InputFileName, sheets, baseline.Title, !baseline.Watermark),
         ];
 
         perturbed.Length.ShouldBe(
@@ -508,11 +565,20 @@ public sealed class LayoutSeamRecordTests
         }
 
         // And the other direction, so the sweep is not passing because every construction differs:
-        // two built from the same four values are equal and hash alike.
-        var same = new RenderOptions(false, baseline.ReferenceDateTime, CultureSpec.EnUs, "invoice.xlsx");
+        // two built from the same seven values are equal and hash alike. `sheets` is the SAME list
+        // instance in both, deliberately — the member takes part in equality by reference, which is
+        // the trait the type documents and ConvertOptions and DocumentIr share, so the row above
+        // that perturbs it to null is what pins its participation and this row is what pins that
+        // participation is not an accidental inequality.
+        var same = new RenderOptions(false, baseline.ReferenceDateTime, CultureSpec.EnUs, "invoice.xlsx", sheets, "Q3", watermark: false);
         same.ShouldBe(baseline);
         same.GetHashCode().ShouldBe(baseline.GetHashCode());
         ReferenceEquals(same, baseline).ShouldBeFalse();
+
+        // The reference trait itself, stated rather than implied: two equal lists are two values
+        // here. A consumer needing the other reading has FS-10 §7.1's canonical form.
+        new RenderOptions(false, baseline.ReferenceDateTime, CultureSpec.EnUs, "invoice.xlsx", ["Summary"], "Q3", watermark: false)
+            .ShouldNotBe(baseline);
     }
 
     [Fact]
