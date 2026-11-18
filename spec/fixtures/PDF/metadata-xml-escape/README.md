@@ -48,21 +48,38 @@ that carried more would invite a reader to look for the subject in it.
 | the bytes are the same on win-x64 and linux-x64 | `expected.pdf.sha256`, asserted by `Emission_matches_the_committed_cross_platform_digest` on each platform against **this file** — never against the other run. `spec/fixtures/TXT/subset-determinism/README.md` states why a cross-OS compare has to be a committed constant rather than a comparison of two runs |
 | the same bytes under a comma-decimal culture | `Fs07InvarianceTests.Every_fixture_emitted_under_a_comma_decimal_culture_matches_its_committed_digest` |
 | every xref offset lands on its own object header after the splice | `Fs07DoubleRunGateTests.The_emission_is_a_PDF_a_reader_can_walk`, through `PdfFile` — a reader this front does not share (ADR-001 Addendum A §A.6 instruction 8) |
+| its `PdfA2b` emission is ISO 19005-2 conformant | `tools/verapdf-gate/verapdf-gate.ps1` over `artifacts/pdf-a2b/<tfm>/`, which holds the whole discovered set — a second reader's verdict rather than this front's own, which is the point of it |
 
-## What this fixture does **not** claim
+## The two gaps this section used to record, and why both are closed
 
-**It is not a PDF/A-2b fixture.** FS-07 §7 row 1 also requires `pdfaid:part=2` and
-`pdfaid:conformance=B`, and the packet PdfSharp generates carries no `pdfaid` at all — ADR-001
-Addendum A §A.5 records that, assigns it to criterion 1's owner together with the `/Producer` entry
-PdfSharp rewrites to its own name, and `PDF/a2b-verapdf` is the fixture that will carry the veraPDF
-verdict. What this one settles is the half of row 1 that is about the packet being **well-formed**,
-which ISO 19005-2 §6.6.2 requires and which no `pdfaid` can supply.
+Kept as the history of the constant below rather than deleted: a README that quietly stops naming a
+limitation reads exactly like one whose limitation was never there. Both were closed by RE-690, in
+the commit that re-pinned the digest.
 
-**`/Producer` is still not FS-07 §9's value in this file.** Same record, same owner. The emitter
-hands `Rendlio Sheets 0.0.0` over and PdfSharp writes
-`PDFsharp 6.2.0 (Original: Rendlio Sheets 0.0.0)`; the packet's `pdf:Producer` echoes that
-composition rather than ours, which is why the escape's table does not include it and why
-`PdfSharpEmitter.BeginDoc` refuses a Producer carrying one of the three characters instead.
+**It is a PDF/A-2b document now, and veraPDF is what says so.** FS-07 §7 row 1 also requires
+`pdfaid:part=2` and `pdfaid:conformance=B`, which the packet PdfSharp generated carried nowhere —
+ADR-001 Addendum A §A.5 recorded that and assigned it to criterion 1's owner together with the
+`/Producer` entry. That owner has taken both: `PdfXmp.Packet` builds the packet from `PdfDocMeta`
+and `PdfBytes.ReplaceMetadataPacket` splices it in, so this fixture's `PdfProfile.PdfA2b` emission
+carries the `pdfaid` description and `tools/verapdf-gate` validates it at **zero failed rules**.
+Every fixture is in that set rather than a declared subset — `PdfEmission.Emit(id, PdfA2b)` emits
+each discovered one, so §7's "every PdfA2b fixture" is every fixture there is. `PDF/a2b-verapdf`
+stays the fixture *written* for that verdict; this one is carried into it by the act of existing.
+
+**The digest below is still over the `Pdf17` emission**, which is the profile FS-07 §8's double-run
+acceptance is about and the one every other fixture's constant is over too. The two emissions of
+this fixture differ by the `pdfaid` description alone — 3126 bytes against 3315 — so validating the
+PDF/A profile does not move this file, and the veraPDF verdict is not a second pin on these bytes.
+
+**`/Producer` is FS-07 §9's value in this file now.** The emitter hands `Rendlio Sheets 0.0.0` over,
+PdfSharp reserves the entry and overwrites it with its own name, and
+`PdfSharpEmitter.RewriteProducer` takes it back after the save through `PdfBytes.ReplaceRange` — the
+one-region form of the splice above. DocInfo's `/Producer` and the packet's `pdf:Producer` both read
+`Rendlio Sheets 0.0.0`, and both reach the packet through the same `AppendEscaped` the title does,
+so a Producer carrying one of the three characters needs no refusal and there is none. The only
+string PdfSharp still writes under its own name is the trailer comment
+`% Created with PDFsharp 6.2.0 (CORE) under .NET 8.0` — outside every dictionary, inert, and filed
+as a tier-2 deviation rather than repaired here.
 
 ## Provenance of the digest
 
