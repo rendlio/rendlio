@@ -49,6 +49,24 @@ veraPDF is GPL and Java. Three separate rules land on it and they all say the sa
 So the validator runs from here and from `build.yml`, over documents that already exist on disk. The
 engine never learns it exists.
 
+## The one thing in this script that differs between Windows and Linux
+
+It is the **only** `pwsh` step in `.github/workflows/`, and that workflow runs on `ubuntu-latest` —
+so this script is the one file in the tree whose Linux behaviour no local gate observes.
+`tools/linux-gate/linux-gate.ps1` does not close the hole either: that leg builds and tests
+`rendlio.sln` inside a container and never invokes a repo script. **Run this gate on Linux before
+changing it**, the way `docs/DEVELOPMENT.md` §6 row 8 says.
+
+The class already bit once, and it is worth stating because nothing about it is visible here. Both
+`java` invocations pass a wildcard classpath, and PowerShell **glob-expands an argument to a native
+command on Unix** when the argument is not quoted and files match it — never on Windows. So
+`-cp (Join-Path $binaries '*')` was one argument here and two on the runner, `cli-1.30.2.jar` and
+`gui-1.30.2.jar`, with the second landing in the main-class position; `java` died with
+`ClassNotFoundException`, check 3 below saw a tool that would not state its version, and the gate
+exited 2 on every CI run. Bound to a variable and passed as `-cp "$classpath"` it is one argument on
+both, and `java` expands the `*` itself — which is what a wildcard classpath has always meant. The
+check was not at fault: it is what turned a silent classpath break into a loud one.
+
 ## Where the documents come from
 
 `tests/Rendlio.Render.Pdf.Tests/Fs07PdfA2bChecklistTests.cs` emits **every**

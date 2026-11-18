@@ -117,7 +117,19 @@ function Fail-Environment([string] $message) {
 # not the one this gate knows how to interrogate, and a null return is treated as an environment
 # failure by the caller rather than as a pass.
 function Read-VeraPdfVersion([string] $binaries) {
-    $output = & java -cp (Join-Path $binaries '*') org.verapdf.apps.GreenfieldCliWrapper --version 2>$null
+    # The classpath is bound and passed QUOTED, and on the only platform this gate runs on in CI
+    # that is not decoration. PowerShell glob-expands an argument to a native command on Unix when
+    # the argument is not quoted and files match it — and never on Windows. So the earlier
+    # `-cp (Join-Path $binaries '*')` reached java as TWO arguments, `cli-<version>.jar` and
+    # `gui-<version>.jar`, with the second in the main-class position: java exited 1 with
+    # ClassNotFoundException and no stdout, this function returned $null, and check 3 below —
+    # correctly, on the information it had — called that an environment failure and exited 2. The
+    # gate was green here and dead on `ubuntu-latest`, which is where `build.yml` runs it.
+    #
+    # A quoted argument is passed through verbatim on both platforms, and java expands the `*`
+    # itself, which is what a wildcard classpath has always meant.
+    $classpath = Join-Path $binaries '*'
+    $output = & java -cp "$classpath" org.verapdf.apps.GreenfieldCliWrapper --version 2>$null
     if ($LASTEXITCODE -ne 0) { return $null }
 
     $match = [regex]::Match(($output -join "`n"), 'veraPDF\s+(?<version>\d+\.\d+\.\d+)')
@@ -242,8 +254,10 @@ $report = Join-Path $Output 'report.xml'
 
 # The bare binary rather than the installed launcher: verapdf.bat builds a classpath by listing every
 # jar, and on Windows that line exceeds the command-line limit and the launcher dies before Java
-# starts. A wildcard classpath is the same set and one argument.
-& java -cp (Join-Path $binaries '*') org.verapdf.apps.GreenfieldCliWrapper `
+# starts. A wildcard classpath is the same set and one argument — and it stays ONE argument only
+# because it is bound and quoted, for the reason Read-VeraPdfVersion sets out above.
+$classpath = Join-Path $binaries '*'
+& java -cp "$classpath" org.verapdf.apps.GreenfieldCliWrapper `
     -f $Flavour --format mrr --recurse $Documents 2>$null | Set-Content -Path $report -Encoding utf8
 
 if (-not (Test-Path $report) -or (Get-Item $report).Length -eq 0) {

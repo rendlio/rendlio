@@ -99,9 +99,17 @@ gates are the only ones that can.
 | 5 | Process and console encodings | a *published* apphost writes redirected stderr in the console OEM code page on Windows and UTF-8 on Linux, so a non-ASCII assertion passes on one and fails on the other (RE-281) |
 | 6 | LF/CRLF, and lock-file churn | `.gitattributes` normalises the checkout to LF, but a tool that writes CRLF, or a restore that rewrites `packages.lock.json`, reddens the Linux format and locked-restore gates only (RE-45, RE-337) |
 | 7 | An assembly that starts calling into a native library — SkiaSharp, HarfBuzzSharp — without a Linux native-asset package | their nuspecs bring the Win32 and macOS satellites and no Linux one, so a P/Invoke that resolves here throws `DllNotFoundException` on the runner. The trigger is **not an API in the diff**: RE-628 added FS-03 §11's header shaping with no `.csproj` line at all, and `Rendlio.Layout.Tests` — which had never shaped text — went 40 red on ubuntu, every one of them `libHarfBuzzSharp`. Ask what an assembly newly *calls*, not only what it names; the fix is the `*.NativeAssets.Linux*` package on the **test project**, never on the library, where it would land in every consumer's graph |
+| 8 | A `.ps1` a workflow runs — an unquoted wildcard among a native command's arguments | PowerShell **glob-expands** an argument to a native command on Unix when the argument is not quoted and files match it, and never does on Windows. RE-690's `& java -cp (Join-Path $binaries '*')` was one argument here and one-per-jar on the runner, the second landing in the main-class position: `java` exited 1, the gate's version check saw a tool that would not answer, and `verapdf-gate.ps1` exited **2 on every CI run** while staying green under every local gate. Quote it — `-cp "$classpath"` — and both platforms pass one argument. The same asymmetry reaches `?` and `[…]` |
 
 `OperatingSystem.IsWindows()` in a diff is the same signal by other means: the branch exists
 because the platforms differ, and only one of the two is under a local gate.
+
+**Row 8's remedy is not the same as the others'.** `linux-gate.ps1` builds and tests a *solution*
+inside the container; it never invokes a script in `tools/`, so no scope of it can observe a repo
+`.ps1` behaving differently on Linux. Run the script itself there — `-Probe`, or a container with
+the tree copied in — and `Rendlio.Cli.Tests.PlatformSensitivityGateTests` holds the static half:
+every `.ps1` a workflow runs is parsed, and an unquoted wildcard in a native command's arguments
+fails the build here rather than the workflow there.
 
 **The rule.** A diff that touches `apps/**` — whose only test lane, `apps-ci`, is Linux-only — or
 that touches any row above anywhere in the tree, runs the Linux leg before the work item advances
