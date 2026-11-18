@@ -105,9 +105,11 @@ internal sealed record LayoutInputs(
 /// FS-01 §4.9's — and <see cref="RenderOptions.Sheets"/>, when it is not
 /// <see langword="null"/>, narrows those candidates to the names it holds. It narrows and never
 /// reorders: workbook order is the order §4.3 states, and the selection is applied by asking each
-/// candidate whether the list names it rather than by walking the list. A named sheet that is
-/// hidden is therefore still not printed, which is <b>FS-10 OPEN-18</b>'s documented fallback and
-/// is written up on <see cref="RenderOptions.Sheets"/>.
+/// candidate whether the list names it rather than by walking the list. Neither half is this
+/// stage's ruling to take. A named sheet that is hidden is still not printed — <b>FS-10
+/// OPEN-18</b>(a) — and the order the list is written in is not an order — the same row's (b).
+/// Both are documented fallbacks and both are written up on
+/// <see cref="RenderOptions.Sheets"/>.
 /// </para>
 /// <para>
 /// <b>§4.2(d) is wired</b>, per sheet: a worksheet that states conditional formatting is paginated
@@ -198,9 +200,10 @@ internal sealed class LayoutEngine : ILayoutEngine
                 continue;
             }
 
-            // FS-10's --sheets, applied to those candidates and to nothing else (FS-10 OPEN-18):
-            // exact and case-sensitive per FS-10 §2, asked of the sheet rather than of the list so
-            // that §4.3's workbook order survives a selection written in any order.
+            // FS-10's --sheets, applied to those candidates and to nothing else — FS-10 OPEN-18(a).
+            // Exact and case-sensitive per FS-10 §2, and asked of the sheet rather than of the list
+            // so that §4.3's workbook order survives a selection written in any order, which is the
+            // same row's (b) and not a ruling this line is free to take.
             if (options.Sheets is { } selection && !selection.Contains(sheet.Name, StringComparer.Ordinal))
             {
                 continue;

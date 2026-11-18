@@ -61,6 +61,18 @@ public sealed class Fs10OptionsFixtureTests
         // is visible in the IR itself and not only in the maps beside it.
         Math.Round(run.Result.Ir.Pages[0].WidthPt, 2).ShouldBe(595.28);
         run.Result.Ir.Pages[1].WidthPt.ShouldBe(612.0);
+
+        // And the row that makes the paragraph above a documented fallback rather than a ruling
+        // taken in a code comment: FS-10 OPEN-18's half (b), cited from RenderOptions.Sheets and
+        // from LayoutEngine's selection line, the way its half (a) is cited from the hidden-sheet
+        // test next door. The question is a real one — §4.3 hands FS-10 "selection AND order",
+        // §2 spends the word "filter", and §7.1 echoes the names as given, so the order stays in a
+        // run's identity while this stage discards it — and what the row states as the fallback is
+        // what the assertions above measure the run doing.
+        string row = LayoutEngineTests.Fs10OpenRow18;
+
+        row.ShouldContain("Whether the order the names are written in is an order");
+        row.ShouldContain("the list selects and never orders");
     }
 
     [Fact]
