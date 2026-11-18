@@ -93,6 +93,58 @@ public sealed class PlatformSensitivityGateTests
     /// that is the point: a scope the gate cannot resolve is an invocation line in two contributor docs
     /// that fails only for whoever types it next.
     /// </summary>
+    /// <summary>
+    /// The harness behind §6 row 8. It parses each script a workflow runs with PowerShell's own
+    /// parser and prints, per command invocation, every argument that would be glob-expanded on
+    /// Unix: one whose source text carries a wildcard and is not a quoted string.
+    /// <para>
+    /// It reports a <c>COMMANDS</c> line per script as well, so the caller can tell "no invocation
+    /// carries an unquoted wildcard" from "no invocation was looked at" — a parser that matched
+    /// nothing would otherwise read as a clean sweep.
+    /// </para>
+    /// </summary>
+    private const string WildcardArgumentHarness = """
+        $ErrorActionPreference = 'Stop'
+
+        foreach ($script in @(<SCRIPTS>)) {
+            $parseErrors = $null
+            $ast = [System.Management.Automation.Language.Parser]::ParseFile($script, [ref] $null, [ref] $parseErrors)
+            if ($parseErrors) { throw "$script does not parse: $($parseErrors[0])" }
+
+            $invocations = @($ast.FindAll({
+                    param($node)
+                    $node -is [System.Management.Automation.Language.CommandAst]
+                }, $true))
+
+            "COMMANDS`t$script`t$($invocations.Count)"
+
+            foreach ($invocation in $invocations) {
+                foreach ($element in $invocation.CommandElements) {
+                    # A script block is a VALUE handed to a cmdlet, never a string an argument
+                    # binder globs, and its text is the one element here that spans lines.
+                    if ($element -is [System.Management.Automation.Language.ScriptBlockExpressionAst]) { continue }
+
+                    # `*` and `?` only. `[` is a wildcard to the globber too, but in PowerShell
+                    # SOURCE it opens a type literal, an indexer and an attribute far more often
+                    # than a character class — scanning for it reports `[System.IO.Path]` and
+                    # `[Guid]` and buries the finding it exists to surface.
+                    $text = $element.Extent.Text
+                    if ($text -notmatch '[*?]') { continue }
+
+                    # A quoted argument is passed through verbatim on both platforms. Everything
+                    # else — a bare word, a variable, a parenthesised expression — is a candidate
+                    # for expansion, and the expansion happens on the VALUE, so `(Join-Path $b '*')`
+                    # is caught here even though its wildcard is quoted inside the expression.
+                    $first = $text.Substring(0, 1)
+                    if ($first -eq '"' -or $first -eq "'") { continue }
+
+                    $flattened = $text -replace '\s+', ' '
+                    "WILDCARD`t$script`t$($element.Extent.StartLineNumber)`t$flattened"
+                }
+            }
+        }
+        """;
+
     private static readonly string[] GateScopes =
         ["rendlio.sln", "apps/apps.sln", "apps/licence-service/Rendlio.Commerce.sln"];
 
@@ -446,6 +498,95 @@ public sealed class PlatformSensitivityGateTests
         Assert.Contains("b156759c", checklist, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// §6 row 8, enforced rather than described. Every <c>.ps1</c> a workflow runs is parsed with
+    /// PowerShell's own parser, and no command in it may be handed an argument that Unix would
+    /// glob-expand: one whose source text carries <c>*</c> or <c>?</c> and is not a quoted string.
+    /// <para>
+    /// This is the one row of the checklist whose remedy is <b>not</b> <c>linux-gate.ps1</c> — that
+    /// leg builds and tests a solution inside the container and never invokes a script in
+    /// <c>tools/</c>, so nothing in the local loop observes these files running on Linux at all.
+    /// RE-690 is why the row exists: <c>&amp; java -cp (Join-Path $binaries '*')</c> is one
+    /// argument on Windows and one-per-jar on Unix, where the second jar lands in the main-class
+    /// position — so <c>verapdf-gate.ps1</c> was green under every local gate and exited 2 on
+    /// every CI run, which would have taken <c>build</c> red on <c>main</c> and not only on its
+    /// own branch.
+    /// </para>
+    /// <para>
+    /// The rule is deliberately wider than native commands, though only those expand: a cmdlet's
+    /// wildcard costs two quote characters to spell unambiguously, and an argument's binding is
+    /// not decidable from the text — <c>&amp; $tool</c> and <c>Get-ChildItem</c> read alike here.
+    /// What it cannot see is a wildcard that only exists at runtime (<c>&amp; java -cp $classpath</c>
+    /// where the variable was built with one), which is exactly why the fix binds AND quotes; and
+    /// <c>[</c>, which globs too but which PowerShell source spends on type literals and indexers,
+    /// so scanning for it reports <c>[System.IO.Path]</c> and buries the finding.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void Every_script_a_workflow_runs_quotes_every_wildcard_it_hands_a_command()
+    {
+        string root = RepoRoot();
+        IReadOnlyList<string> scripts = ScriptsWorkflowsRun();
+
+        // Self-check: this sweep's whole scope is the scripts that run on `ubuntu-latest`, and a
+        // discovery that found none would make everything below vacuous rather than clean.
+        Assert.NotEmpty(scripts);
+
+        foreach (string script in scripts)
+        {
+            Assert.True(
+                File.Exists(Path.Combine(root, script.Replace('/', Path.DirectorySeparatorChar))),
+                $"A workflow in {Workflows} runs '{script}', but no such file exists.");
+        }
+
+        string[] lines = RunPwsh(
+            WildcardArgumentHarness.Replace(
+                "<SCRIPTS>",
+                string.Join(
+                    ", ",
+                    scripts.Select(script =>
+                        Literal(Path.Combine(root, script.Replace('/', Path.DirectorySeparatorChar))))),
+                StringComparison.Ordinal),
+            "workflow-script-wildcards",
+            $"Parsing the {Workflows} scripts for unquoted wildcards").Split('\n');
+
+        List<string> offenders = [];
+        int commands = 0;
+
+        foreach (string line in lines)
+        {
+            string[] fields = line.Trim('\r').Split('\t');
+
+            if (fields.Length == 3 && fields[0] == "COMMANDS")
+            {
+                commands += int.Parse(fields[2], CultureInfo.InvariantCulture);
+            }
+            else if (fields.Length == 4 && fields[0] == "WILDCARD")
+            {
+                offenders.Add($"{fields[1]}:{fields[2]} — {fields[3]}");
+            }
+        }
+
+        // Self-check: no command found is not a clean sweep, it is a sweep that did not happen.
+        Assert.True(
+            commands > 0,
+            $"The parser found no command at all across {scripts.Count} script(s): "
+                + string.Join(", ", scripts)
+                + ". A script that genuinely stopped invoking anything would leave this sweep with "
+                + "nothing to watch, so re-read what these scripts became rather than relaxing "
+                + "this.");
+
+        Assert.True(
+            offenders.Count == 0,
+            "A script a workflow runs hands a command an argument Unix would glob-expand: "
+                + string.Join("; ", offenders)
+                + $". Every workflow in {Workflows} runs on ubuntu-latest and every gate in the "
+                + "local loop runs on Windows, where that argument is passed through untouched — "
+                + "so this is green here and broken there, on the one class of file "
+                + $"{GateScript} cannot check for you ({DevelopmentDoc} §6 row 8). Bind it and quote it: "
+                + "`$classpath = Join-Path $bin '*'` then `-cp \"$classpath\"`.");
+    }
+
     [Fact]
     public void The_container_engine_subsection_survives_and_the_diagnostic_it_names_is_wired_everywhere()
     {
@@ -717,18 +858,47 @@ public sealed class PlatformSensitivityGateTests
     private static List<(string Form, string Host, string Mounted)> Translate(string[] hostPaths)
     {
         string gate = Path.Combine(RepoRoot(), GateScript.Replace('/', Path.DirectorySeparatorChar));
-        string harness = Path.Combine(
-            Path.GetTempPath(),
-            $"linux-gate-mount-path-{Guid.NewGuid():N}.ps1");
 
         // Both values are baked in as single-quoted PowerShell literals rather than passed as
         // arguments: `pwsh -File` re-parses what follows the script name, and a checkout or a TEMP
         // with a space in it is exactly the case this test carries a row for.
-        File.WriteAllText(
-            harness,
+        string stdout = RunPwsh(
             MountPathHarness
                 .Replace("<GATE-SCRIPT>", Literal(gate), StringComparison.Ordinal)
-                .Replace("<HOST-PATHS>", string.Join(", ", hostPaths.Select(Literal)), StringComparison.Ordinal));
+                .Replace("<HOST-PATHS>", string.Join(", ", hostPaths.Select(Literal)), StringComparison.Ordinal),
+            "linux-gate-mount-path",
+            $"Reading ConvertTo-MountPath out of {GateScript}");
+
+        List<(string Form, string Host, string Mounted)> translated = [];
+        foreach (string line in stdout.Split('\n'))
+        {
+            string[] fields = line.Trim('\r').Split('\t');
+            if (fields.Length == 3)
+            {
+                translated.Add((fields[0], fields[1], fields[2]));
+            }
+        }
+
+        return translated;
+    }
+
+    /// <summary>
+    /// Runs <paramref name="source"/> as a <c>pwsh -NoProfile -NonInteractive -File</c> child and
+    /// returns its stdout. Shared by both facts that need PowerShell's own parser to read a script
+    /// this repository ships: what is asserted has to be the shipped definition, and the only thing
+    /// that reads PowerShell exactly is PowerShell.
+    /// </summary>
+    /// <param name="source">The harness, with its placeholders already filled in.</param>
+    /// <param name="namePrefix">Names the temp file, so a wedged child is identifiable.</param>
+    /// <param name="what">What the child is doing, for the two failure messages.</param>
+    /// <returns>Everything the child wrote to stdout.</returns>
+    private static string RunPwsh(string source, string namePrefix, string what)
+    {
+        string harness = Path.Combine(
+            Path.GetTempPath(),
+            $"{namePrefix}-{Guid.NewGuid():N}.ps1");
+
+        File.WriteAllText(harness, source);
 
         try
         {
@@ -753,8 +923,8 @@ public sealed class PlatformSensitivityGateTests
             catch (Win32Exception exception)
             {
                 throw new InvalidOperationException(
-                    "pwsh is not on PATH, so the gate's own translation cannot be run here — and "
-                        + $"neither can the gate: {GateScript} opens `#Requires -Version 7`. Install "
+                    $"pwsh is not on PATH, so {what} cannot be done here — and neither can the "
+                        + $"gate be run: {GateScript} opens `#Requires -Version 7`. Install "
                         + "PowerShell 7 rather than deleting this test.",
                     exception);
             }
@@ -779,7 +949,7 @@ public sealed class PlatformSensitivityGateTests
                 {
                     process.Kill(entireProcessTree: true);
                     Assert.Fail(
-                        $"pwsh reading ConvertTo-MountPath out of {GateScript} did not exit within "
+                        $"pwsh — {what} — did not exit within "
                             + PatienceMilliseconds.ToString(CultureInfo.InvariantCulture)
                             + " ms and was killed. It costs well under a second on both platforms "
                             + "this suite runs on, so the ceiling is a diagnosis and not a "
@@ -791,26 +961,53 @@ public sealed class PlatformSensitivityGateTests
 
                 Assert.True(
                     process.ExitCode == 0,
-                    $"Reading ConvertTo-MountPath out of {GateScript} failed "
-                        + $"(exit {process.ExitCode}).\nstdout: {stdout}\nstderr: {stderr}");
+                    $"{what} failed (exit {process.ExitCode}).\n"
+                        + $"stdout: {stdout}\nstderr: {stderr}");
 
-                List<(string Form, string Host, string Mounted)> translated = [];
-                foreach (string line in stdout.Split('\n'))
-                {
-                    string[] fields = line.Trim('\r').Split('\t');
-                    if (fields.Length == 3)
-                    {
-                        translated.Add((fields[0], fields[1], fields[2]));
-                    }
-                }
-
-                return translated;
+                return stdout;
             }
         }
         finally
         {
             File.Delete(harness);
         }
+    }
+
+    /// <summary>
+    /// Every <c>.ps1</c> a workflow hands to <c>pwsh</c>, discovered rather than listed — so a
+    /// second gate script added tomorrow is swept by the act of being wired, which is the half a
+    /// named list always loses. Repo-relative and forward-slashed, as the workflows spell them.
+    /// </summary>
+    /// <returns>The scripts, ordered and without duplicates.</returns>
+    private static IReadOnlyList<string> ScriptsWorkflowsRun()
+    {
+        SortedSet<string> scripts = new(StringComparer.Ordinal);
+
+        foreach (string workflow in Directory.EnumerateFiles(
+            Path.Combine(RepoRoot(), Workflows.Replace('/', Path.DirectorySeparatorChar))))
+        {
+            foreach (string line in File.ReadAllLines(workflow))
+            {
+                string trimmed = line.TrimStart();
+                if (trimmed.StartsWith('#') || !trimmed.Contains("pwsh", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                foreach (string token in trimmed.Split(
+                    [' ', '\t'],
+                    StringSplitOptions.RemoveEmptyEntries))
+                {
+                    string candidate = token.Trim('"', '\'');
+                    if (candidate.EndsWith(".ps1", StringComparison.Ordinal))
+                    {
+                        scripts.Add(candidate);
+                    }
+                }
+            }
+        }
+
+        return [.. scripts];
     }
 
     /// <summary><paramref name="value"/> as a single-quoted PowerShell string literal.</summary>
