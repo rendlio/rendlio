@@ -91,8 +91,8 @@ FS-02's Fixtures table asks this fixture for two things, and they belong to diff
    front's closing work item and gated on RE-6 (`7d54887fef644ee4ad7c3e5abc3d8d1b`, FS-03 layout),
    RE-9 (`863f4c37b0e94421be2a0113deea30bc`, FS-07 PDF emit) and RE-10
    (`5e700d006f9b46fd9cb83e28719f4ccb`, FS-10 CLI). None of the three had merged when it was filed:
-   `src/Rendlio.Layout/` and `src/Rendlio.Render.Pdf/` are empty scaffolds and no `--deterministic`
-   flag exists in `src/Rendlio.Cli/`. It is filed **non-transitive** so the FS-02 family is not
+   `src/Rendlio.Layout/` and `src/Rendlio.Render.Pdf/` were empty scaffolds and no `--deterministic`
+   flag existed in `src/Rendlio.Cli/`. It is filed **non-transitive** so the FS-02 family is not
    gated on a pipeline that does not exist yet.
 
    So this README is no longer only the record that the tier is known and deliberately absent: it
