@@ -286,6 +286,76 @@ public sealed class LineBreakPropertyTests
     }
 
     /// <summary>
+    /// <c>Myanmar</c>'s six ranges are three blocks cut three times, and the cuts hold the classes
+    /// <see cref="DictionaryScriptCensus"/>'s remark names.
+    /// </summary>
+    /// <remarks>
+    /// The census row pins the extent — six ranges, 187 code points — and would move if a cut
+    /// moved, but it cannot say what the cuts <em>are</em>, which is the half the remark explains
+    /// and the half that has now been explained wrongly twice: first as four blocks rather than
+    /// three, then as three runs of digits when only two of them are. So the explanation is
+    /// derived here instead of asserted in prose. The blocks are <c>Blocks.txt</c>'s at the pinned
+    /// version, the extent and its interior gaps are read out of the committed table, and each gap
+    /// is held to the classes the annex gives it — <c>1040..104F</c> being ten digits and then the
+    /// six section and locative signs above them, which are <c>BA</c> and <c>AL</c> and are the
+    /// reason that gap is sixteen code points wide rather than ten.
+    /// </remarks>
+    [Fact]
+    public void Myanmars_extent_is_cut_by_the_three_runs_the_census_remark_explains()
+    {
+        (int First, int Last)[] blocks = [(0x1000, 0x109F), (0xA9E0, 0xA9FF), (0xAA60, 0xAA7F)];
+
+        // The extent as maximal runs, and no part of it outside the three blocks — which is what
+        // makes "three blocks" a measurement rather than a claim about a file nothing here reads.
+        List<(int First, int Last)> extent = [];
+        for (int codePoint = 0; codePoint < CodeSpace; codePoint++)
+        {
+            if (!string.Equals(
+                LineBreakProperty.DictionaryScript(codePoint), "Myanmar", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (extent.Count > 0 && extent[^1].Last == codePoint - 1)
+            {
+                extent[^1] = (extent[^1].First, codePoint);
+            }
+            else
+            {
+                extent.Add((codePoint, codePoint));
+            }
+
+            blocks.ShouldContain(
+                block => codePoint >= block.First && codePoint <= block.Last,
+                string.Create(CultureInfo.InvariantCulture, $"U+{codePoint:X4}"));
+        }
+
+        extent.Count.ShouldBe(6);
+
+        // A gap between two runs of the extent is a cut only when it lies inside one block; the two
+        // gaps between the blocks are not cuts and are the reason six ranges need only three.
+        List<(int First, int Last)> cuts = [];
+        for (int index = 1; index < extent.Count; index++)
+        {
+            (int first, int last) = (extent[index - 1].Last + 1, extent[index].First - 1);
+            if (blocks.Any(block => first >= block.First && last <= block.Last))
+            {
+                cuts.Add((first, last));
+            }
+        }
+
+        cuts.ShouldBe([(0x1040, 0x104F), (0x1090, 0x1099), (0xA9F0, 0xA9F9)]);
+
+        // Two of the three are digits throughout. The first is not, and a remark saying otherwise
+        // fails here rather than surviving another reading.
+        ClassesOf(0x1040, 0x1049).ShouldAllBe(cls => cls == LineBreakClass.NU);
+        ClassesOf(0x104A, 0x104B).ShouldAllBe(cls => cls == LineBreakClass.BA);
+        ClassesOf(0x104C, 0x104F).ShouldAllBe(cls => cls == LineBreakClass.AL);
+        ClassesOf(0x1090, 0x1099).ShouldAllBe(cls => cls == LineBreakClass.NU);
+        ClassesOf(0xA9F0, 0xA9F9).ShouldAllBe(cls => cls == LineBreakClass.NU);
+    }
+
+    /// <summary>
     /// The <c>SA</c>-origin table is exactly the set LB1 resolved away, and the census names every
     /// script in it.
     /// </summary>
@@ -450,6 +520,9 @@ public sealed class LineBreakPropertyTests
 
         return (ranges, codePoints);
     }
+
+    private static LineBreakClass[] ClassesOf(int first, int last) =>
+        [.. Enumerable.Range(first, last - first + 1).Select(LineBreakProperty.Of)];
 
     private static int Count(Func<int, bool> predicate)
     {
