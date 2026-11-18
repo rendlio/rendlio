@@ -1,5 +1,7 @@
+using System.Globalization;
 using Rendlio.Ir;
 using Rendlio.Report;
+using Rendlio.Text;
 
 namespace Rendlio.Layout.Tests;
 
@@ -161,6 +163,126 @@ public sealed class Fs10OptionsFixtureTests
         plain.Result.Ir.Pages.ShouldAllBe(static page => !page.Ops.OfType<IrFillPathOp>().Any());
         plain.Canonical.ShouldBe(today.Canonical);
         LayoutEngineRun.Options.Watermark.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void The_watermark_on_each_page_is_composed_for_that_pages_own_size()
+    {
+        // FS-15 §9 steps 4–5 scale the literal onto THIS page's diagonal and centre it on THIS
+        // page's centre, which is why the append composes per page rather than once per document —
+        // the reason PageAssembly's own comment gives, and until now the one claim on that line
+        // nothing measured. LAY/centering cannot see it: its four pages are one size, so a Compose
+        // hoisted out of the loop satisfies every assertion the watermark row above makes.
+        // LAY/paper-orientation states four page setups, so here the difference is visible.
+        LayoutEngineRunResult run = LayoutEngineRun.Layout(FourSheets, Options(watermark: true));
+
+        // Self-check, because the whole test rests on it: a fixture whose pages were all one size
+        // would make everything below true of a document-wide watermark, and this would pass while
+        // asserting nothing. §5.1 is per sheet, which is what makes a mixed-size run reachable.
+        (double WidthPt, double HeightPt)[] sizes =
+            [.. run.Result.Ir.Pages.Select(static page => (page.WidthPt, page.HeightPt)).Distinct()];
+
+        sizes.Length.ShouldBeGreaterThan(1);
+
+        // Each page's layer 9 is FS-15 §9's op for that page — read off EvaluationWatermark itself
+        // rather than transcribed, so this states where the geometry comes from and never a second
+        // copy of §9's arithmetic, which EvaluationWatermarkTests owns.
+        foreach (IrPage page in run.Result.Ir.Pages)
+        {
+            IrFillPathOp watermark = page.Ops[^1].ShouldBeOfType<IrFillPathOp>();
+
+            Flatten(watermark).ShouldBe(Flatten(EvaluationWatermark.Compose(page.WidthPt, page.HeightPt)));
+        }
+
+        // And the difference itself, stated rather than left implied by the equality above: as many
+        // distinct paths as there are distinct page sizes. Two sizes give two centres — the centre
+        // is (w/2, h/2) — so the map is injective and a shared path means a shared composition.
+        run.Result.Ir.Pages
+            .Select(static page => Flatten((IrFillPathOp)page.Ops[^1]))
+            .Distinct(StringComparer.Ordinal)
+            .Count()
+            .ShouldBe(sizes.Length);
+    }
+
+    [Theory]
+    [InlineData("tr-TR")]
+    [InlineData("de-DE")]
+    public void The_three_options_reach_the_same_document_under_a_foreign_culture(string culture)
+    {
+        // FS-00 §3 R4 over the three rows this front adds, all at once: a selection is compared
+        // against sheet names, a title is carried into meta, and layer 9 is the first fillPath the
+        // layout stage has ever emitted — some 4 800 coordinates that a formatter reading the
+        // ambient culture would spell with commas. The two runs are compared against each other, so
+        // this states "the culture changes nothing" and no second copy of any rule.
+        //
+        // What it does NOT reach, said rather than left to be discovered: FS-15 §9 steps 1–3 are a
+        // Lazy computed once per process, so whichever culture shapes the outline first is the one
+        // both arms then share. Steps 4–6 run per call and FS-08 §6's serializer runs per run, and
+        // those are what this covers.
+        RenderOptions options = Options(
+            sheets: ["Default", "ExplicitDimensions"],
+            title: "Q3",
+            watermark: true);
+
+        byte[] baseline = InCulture("en-US", () => LayoutEngineRun.Layout(FourSheets, options).Canonical);
+        byte[] foreign = InCulture(culture, () => LayoutEngineRun.Layout(FourSheets, options).Canonical);
+
+        foreign.ShouldBe(baseline);
+    }
+
+    /// <summary>
+    /// One <c>fillPath</c>'s geometry as text, so two of them can be compared.
+    /// </summary>
+    /// <param name="op">The op.</param>
+    /// <returns>Its commands and coordinates, round-trippable and culture-free.</returns>
+    /// <remarks>
+    /// Needed because <see cref="IrFillPathOp"/> is a record over an
+    /// <see cref="IReadOnlyList{T}"/> of <see cref="IrPathSeg"/>, each holding a
+    /// <see cref="double"/> array: record equality over both is the collection's own, which is
+    /// reference equality, so two separately composed watermarks never compare equal however
+    /// identical their coordinates. <c>R</c> and the invariant culture keep the text a faithful and
+    /// host-independent spelling of the doubles rather than a rounded one.
+    /// </remarks>
+    private static string Flatten(IrFillPathOp op) => string.Join(
+        ";",
+        op.Path.Select(static segment => segment.Cmd + string.Join(
+            ",",
+            segment.Args.Select(static arg => arg.ToString("R", CultureInfo.InvariantCulture)))));
+
+    /// <summary>Runs <paramref name="body"/> under a named culture, then restores the previous one.</summary>
+    /// <param name="culture">The culture's name.</param>
+    /// <param name="body">The run.</param>
+    /// <returns>What <paramref name="body"/> returned.</returns>
+    /// <remarks>
+    /// The self-check is the one the sibling culture classes in this project carry and for their
+    /// reason: <see cref="CultureInfo.CurrentCulture"/> is ambient to this execution context alone,
+    /// so a concurrent collection is unaffected — but under an <c>InvariantGlobalization</c> build
+    /// every named culture collapses to the invariant one and a test comparing two identical runs
+    /// would pass forever. Asserting how each arm spells 1.5 is what stops that: this project opts
+    /// out of the repo-wide setting (see its csproj), and this is where the opt-out is felt.
+    /// </remarks>
+    private static T InCulture<T>(string culture, Func<T> body)
+    {
+        CultureInfo previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo(culture);
+
+            if (string.Equals(culture, "en-US", StringComparison.Ordinal))
+            {
+                1.5.ToString(CultureInfo.CurrentCulture).ShouldBe("1.5");
+            }
+            else
+            {
+                1.5.ToString(CultureInfo.CurrentCulture).ShouldNotBe("1.5", customMessage: culture);
+            }
+
+            return body();
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
     }
 
     /// <summary>

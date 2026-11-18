@@ -307,6 +307,31 @@ public sealed class LayoutEngineTests
     }
 
     [Fact]
+    public void The_selection_matches_by_codepoint_and_not_by_the_hosts_collation()
+    {
+        // The other half of FS-10 §2's "exact", and the half a case pair cannot see: case is only
+        // one of the things a culture-aware comparer does differently, and dropping to
+        // StringComparer.CurrentCulture — still case-SENSITIVE, so every assertion above keeps
+        // passing — would make the match depend on the host's collation. FS-00 §3 R4 forbids that
+        // for the same reason FS-03 §2.1's calibration fold and FS-04 §5.1's are already pinned
+        // against it in this suite (SheetGridTests, CfTextFoldTests).
+        const string SoftHyphenated = "Sum\u00ADmary";
+
+        // Self-check first, so the probe cannot decay into a no-op: the assertions below say which
+        // comparer the stage uses only while the two comparers disagree about these two strings.
+        // A soft hyphen is a default-ignorable character, so ICU's collation reads it as nothing
+        // and an ordinal comparison reads it as a codepoint — which is the disagreement.
+        StringComparer.Ordinal.Equals(SoftHyphenated, "Summary").ShouldBeFalse();
+        StringComparer.CurrentCulture.Equals(SoftHyphenated, "Summary").ShouldBeTrue();
+
+        WorkbookModel model = Model(Of([PlainRow(1, TestSheets.Text("A1", "x"))], name: SoftHyphenated));
+
+        // So the sheet is selected by the name it has and by nothing that merely collates to it.
+        Layout(model, Selecting("Summary")).PageMaps.ShouldBeEmpty();
+        Layout(model, Selecting(SoftHyphenated)).PageMaps.ShouldHaveSingleItem();
+    }
+
+    [Fact]
     public void The_title_the_options_carry_is_the_meta_the_document_publishes()
     {
         // FS-08 §3's meta.title and FS-07 §9's rule 1. The stage carries the request; it resolves
