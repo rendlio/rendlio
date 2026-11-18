@@ -177,6 +177,22 @@ on but do not state, at a legible scale because none of it changes with the op c
   fixture is the sole caller of the dropping one. A size assertion reads a length and nothing else,
   so an `EndPage` that stopped validating would stop silently.
 
+`tests/Rendlio.Render.Pdf.Tests/SizeBudgetShippedEmitterTests.cs` carries what the *shipped* emitter
+does with this same generator, at a scale that costs nothing — the section below is the measurement
+and the ruling it settles:
+
+- `The_shipped_emitter_deflates_a_fillRect_to_a_fifth_of_the_operator_text_it_writes` — two
+  emissions through `PdfSharpEmitter` and the rate between them: 225,622 deflated bytes per 18,000
+  ops against the 65 an op writes. Taken as a difference, so the fixed cost of a PDF cancels and
+  only what the encoder achieves on §4's `fillRect` text can move it.
+- `The_fixtures_own_document_lands_far_inside_the_budget_through_the_shipped_emitter` — that rate
+  extrapolated to 824,000 ops, held against the 10,323,213 bytes the fixture-scale emission really
+  returned, plus the control: FS-07 §12 applied to bytes `PdfSharpEmitter` produced says nothing.
+- `Crossing_the_budget_this_way_would_take_about_five_times_the_fixtures_ops` — the costing behind
+  the ruling, kept where it can fail rather than in prose.
+- `FS_07_records_the_ruling_as_an_open_decision_the_images_row_wakes` — OPEN-18 itself, read by
+  subject rather than by number so a rebase that renumbers it still satisfies this.
+
 There is deliberately **no** end-to-end culture arm here. `{sizeMB}` reaches the template as a
 string `Megabytes` has already formatted, so `string.Format`'s culture cannot change the sentence:
 the claim would hold for any implementation at all. The pin that can fail is the operand's, and it
@@ -184,13 +200,62 @@ is `PdfSizeBudgetTests.The_size_reads_the_same_under_a_hostile_number_culture`; 
 passing a formatted operand rather than a number is pinned by
 `The_message_is_the_tables_sentence_filled_with_the_documents_own_size`.
 
-## Expectation once the pipeline lands
+## The shipped emitter, and why these bytes are not its
 
-The same trip through a real `IPdfEmitter`. No concrete emitter exists yet, and the reference that
-would supply one is not in the tree: ADR-001 Addendum A §A.7's containment decision is settled
-(RE-823), so the pins and the policy rows no longer block PdfSharp, but the reference itself is
-still the emitter child's to add. So the bytes measured here come from `ContentStreamEmitter`
-driving the `PdfContentWriter` half FS-07 §2 makes ours. When the document/xref layer lands, this
-fixture's document gains that layer's bytes on top and stays over the budget by construction; the
-FS-12 §10 half — that the oversized document really is promoted to its destination — needs the CLI
-front and belongs to `F-PDF-17`'s convert path rather than here.
+`PdfSharpEmitter` exists and `src/Rendlio.Render.Pdf` carries the PDFsharp reference, so the "no
+concrete emitter exists yet" this section used to open with is gone, and so is the expectation it
+carried — that the document and xref layer would add its bytes on top and keep this fixture over the
+budget by construction. **The sign was backwards.** That layer does not add bytes to the content
+streams, it replaces them with deflated ones: FS-07 §8.4 compresses every stream before PdfSharp
+sees it, and 824,000 near-identical `fillRect` ops compress about five to one.
+
+| | bytes |
+| --- | --- |
+| `EndDoc()` through `PdfSharpEmitter` | 10,323,213 |
+| operator text only (`ContentStreamEmitter`) | 53,560,144 |
+| FS-07 §12 budget (`PdfSizeBudget.BudgetBytes`) | 52,428,800 |
+
+So through the shipped emitter this fixture raises **no W7001 at all**, and swapping the emitter in
+would not make §12's end-to-end claim assertable — it would delete the one this directory does
+assert. That is why the bytes measured here come from `ContentStreamEmitter` driving the
+`PdfContentWriter` half FS-07 §2 makes ours: this fixture's exactness is the arithmetic above,
+`pages × (18 + ops × 65)`, and a deflated stream is not that sum.
+
+**The ratio is a rate, which is what lets a legible-scale test carry the claim.** Measured
+2026-11-17 over seven scales — 8,192 / 16,384 / 18,000 / 36,000 / 54,000 / 72,000 ops and the
+fixture's own 824,000 — on `net8.0` and `net10.0`, byte-identical on both: a document of this shape
+costs 2,442 fixed bytes plus 225,622 deflated bytes per 18,000 ops, linear to the byte at every
+scale, so a `fillRect` costs about 12.5 deflated bytes against the 65 it writes.
+`SizeBudgetShippedEmitterTests` emits the 18,000- and 36,000-op documents and pins that rate;
+extrapolated to 824,000 ops it predicts 10,328,473 bytes, 0.05% off the figure in the table.
+
+## The ruling — the end-to-end arm waits for `F-PDF-images` (FS-07 OPEN-18)
+
+The question this leaves is whether §12 should get an arm through the shipped emitter by buying the
+op count, and the answer recorded in FS-07 OPEN-18 is **no: it waits for incompressible input.**
+Three grounds, all from the rate above.
+
+1. **The operator route costs about five times this fixture.** At 12.5 deflated bytes an op the
+   budget needs ~4,182,700 ops — ~523,000 per page over eight pages — and ~272 million bytes of
+   operator text before compression. This fixture's 824,000 ops already peak the test host at
+   291 MB, of which 46 MB is op records alone; five times that is not a document the ordinary lane
+   should carry, and a fixture moved to a lane of its own is a fixture that stops being run.
+2. **It would sit beside this arm, not replace it.** The exactness above is what catches a
+   formatter whose operand width moved, and a deflated length cannot state it. So the directory
+   would carry two 50 MB documents to answer one question.
+3. **And it would still not exercise §12's wiring, because there is none.** `PdfSizeBudget.Record`
+   has no caller in `src/` — §12's measurement site is after `EndDoc` in whatever composes the
+   pipeline, and that composer does not exist yet. A 4.2-million-op document would be a test calling
+   the rule itself on some emitter's bytes: the shape this directory already has, at five times the
+   cost, establishing only that `PdfSharpEmitter` *can* be driven past the budget.
+
+**The cheap input is the one W7001's own sentence names.** "Consider --dpi/image-heavy input review"
+anticipates already-compressed bytes, and FS-07 §6 row 1 copies a DCT stream verbatim — "no
+recompression" — so a handful of image ops crosses 50 MB with no op-record cost and nothing for
+§8.4 to squeeze. That route is shut today: `PdfSharpEmitter.RegisterImage` and `.Image` both throw,
+naming `F-PDF-images` (FS-07 §6, OPEN-7), and
+`PdfSharpEmitterTests.The_two_unimplemented_members_throw_and_name_their_owner` is the row that
+reddens when it opens. Whoever lands that row inherits OPEN-18 with it.
+
+The FS-12 §10 half — that an oversized document really is promoted to its destination — needs the
+CLI front and belongs to `F-PDF-17`'s convert path rather than here.
