@@ -24,22 +24,22 @@ namespace Rendlio.Render.Pdf.Tests;
 /// <b>Legible scale, because the quantity that decides the question is scale-invariant.</b> What
 /// settles whether the fixture *could* cross the budget through the shipped emitter is the deflated
 /// cost of one more op, and that is a difference between two emissions: the fixed cost of a PDF —
-/// catalog, page tree, DocInfo, XMP packet, xref, trailer — cancels out of it. Two documents of
-/// 18,000 and 36,000 ops cost under a megabyte between them and give the rate exactly, where
-/// emitting 824,000 ops a second time would pay the fixture's 291 MB again for a number this
-/// subtraction already has.
+/// catalog, page tree, DocInfo, the sRGB output intent and its ICC profile stream, the XMP packet,
+/// xref, trailer — cancels out of it. Two documents of 18,000 and 36,000 ops cost under a megabyte
+/// between them and give the rate exactly, where emitting 824,000 ops a second time would pay the
+/// fixture's 291 MB again for a number this subtraction already has.
 /// </para>
 /// <para>
 /// <b>The rate really is a rate, measured 2026-11-17 over twelve document shapes</b> — on
 /// <c>net8.0</c> and <c>net10.0</c>, byte-identical on both. The two scales below <b>anchor</b> the
 /// line rather than confirming it: they lie on it by construction, and the other four two-page
 /// scales measured (8,192 / 16,384 / 54,000 / 72,000 ops) sit within <b>130 bytes</b> of it, over
-/// lengths that grow ninefold. The fixed part is 2,442 bytes for a two-page document and grows
-/// about 270 bytes a page — 227,843 bytes on one page against 229,716 on eight, at 18,000 ops held
-/// constant — so the extrapolation below is a rate fitted at two pages applied to the fixture's
-/// eight. It lands 10,328,473 bytes against the <see cref="MeasuredFixtureScaleBytes"/> really
-/// emitted, <b>0.051% high</b>; the fixture README's §"The shipped emitter" carries the residual
-/// table. That is what makes the extrapolation in
+/// lengths that grow ninefold. The fixed part is <see cref="TwoPageFixedBytes"/> for a two-page
+/// document and grows about 270 bytes a page — 228,215 bytes on one page against 230,092 on eight,
+/// at 18,000 ops held constant — so the extrapolation below is a rate fitted at two pages applied
+/// to the fixture's eight. It lands 10,328,473 bytes against the
+/// <see cref="MeasuredFixtureScaleBytes"/> really emitted, <b>0.047% high</b>; the fixture README's
+/// §"The shipped emitter" carries the residual table. That is what makes the extrapolation in
 /// <see cref="The_fixtures_own_document_lands_far_inside_the_budget_through_the_shipped_emitter"/>
 /// an argument rather than a hope — and every correction named here is three orders of magnitude
 /// smaller than the fivefold gap it is used to establish.
@@ -60,7 +60,7 @@ namespace Rendlio.Render.Pdf.Tests;
 /// <see cref="SizeBudgetGeneratorTests"/>' remarks say the same thing for the same reason. The two
 /// emissions are a class fixture for the reason that one is: three of the four tests read them, so
 /// building them per test would pay the same 54,000 op records and 3.5 MB of operator text three
-/// times over. The pair holds 681,750 bytes, and xUnit drops both when the class finishes.
+/// times over. The pair holds 682,502 bytes, and xUnit drops both when the class finishes.
 /// </para>
 /// </remarks>
 public sealed class SizeBudgetShippedEmitterTests : IClassFixture<EmittedSizeBudgetScales>
@@ -85,10 +85,42 @@ public sealed class SizeBudgetShippedEmitterTests : IClassFixture<EmittedSizeBud
     internal const int LargeOpsPerPage = 18_000;
 
     /// <summary>Bytes <c>EndDoc</c> returns for <see cref="ScalePages"/> × <see cref="SmallOpsPerPage"/>.</summary>
-    private const int SmallEmittedBytes = 228_064;
+    private const int SmallEmittedBytes = 228_440;
 
     /// <summary>Bytes <c>EndDoc</c> returns for <see cref="ScalePages"/> × <see cref="LargeOpsPerPage"/>.</summary>
-    private const int LargeEmittedBytes = 453_686;
+    private const int LargeEmittedBytes = 454_062;
+
+    /// <summary>
+    /// What a two-page document costs before a single op is paid for: the file header, DocInfo, the
+    /// catalog, the page tree, FS-07 §7 row 3's sRGB <c>/OutputIntent</c> and the ICC profile stream
+    /// it names, the XMP packet, the xref table and the trailer.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Named and asserted separately from the rate because the two move for different reasons,
+    /// and only one of them is news.</b> A change to what the encoder achieves on FS-07 §4's
+    /// <c>fillRect</c> text moves <see cref="MarginalBytes"/> and is the reason to re-take FS-07
+    /// OPEN-18's ruling. A change to what the document layer writes once per file moves this and
+    /// reaches the ruling not at all — 376 bytes against a fivefold margin. Before RE-1010 the two
+    /// pinned lengths were the only statement of either, so a document-layer change reddened them
+    /// with <c>Expected: 228064 / Actual: 228440</c> and nothing anywhere said which half had moved.
+    /// </para>
+    /// <para>
+    /// <b>It really is the lower anchor minus the rate, and that is a property of the two scales
+    /// chosen rather than of arithmetic.</b> <see cref="MarginalOps"/> is
+    /// <see cref="ScalePages"/> × (<see cref="LargeOpsPerPage"/> − <see cref="SmallOpsPerPage"/>) =
+    /// 18,000, and the lower anchor's own op count is <see cref="ScalePages"/> ×
+    /// <see cref="SmallOpsPerPage"/> = 18,000 as well, so one marginal block is exactly what the
+    /// small document pays for its ops. <c>SizeBudgetShippedEmitterTableTests</c> reads the
+    /// README's published fixed term the same way.
+    /// </para>
+    /// <para>
+    /// <b>Two pages, and the fixture's document has eight.</b> This term grows with the page count
+    /// — about 270 bytes a page — which is measured, published and pinned next door rather than
+    /// here; the README's §"The shipped emitter" carries the sweep.
+    /// </para>
+    /// </remarks>
+    private const int TwoPageFixedBytes = 2_818;
 
     /// <summary>
     /// Bytes <c>EndDoc</c> returned for the fixture's own 8 × 103,000 document through
@@ -100,7 +132,7 @@ public sealed class SizeBudgetShippedEmitterTests : IClassFixture<EmittedSizeBud
     /// this run made, so a change in what the encoder achieves moves the prediction away from this
     /// number and reddens there as well as against the pin below.
     /// </summary>
-    private const int MeasuredFixtureScaleBytes = 10_323_213;
+    private const int MeasuredFixtureScaleBytes = 10_323_589;
 
     /// <summary>Ops between the two scales — the denominator of the rate.</summary>
     private const int MarginalOps = ScalePages * (LargeOpsPerPage - SmallOpsPerPage);
@@ -151,10 +183,18 @@ public sealed class SizeBudgetShippedEmitterTests : IClassFixture<EmittedSizeBud
         // in FS-07 OPEN-18, not a constant to refresh.
         Assert.Equal(MarginalBytes, large.Length - small.Length);
 
-        // Then the two lengths themselves, which additionally pin the fixed part — 2,442 bytes of
-        // catalog, page tree, DocInfo, XMP packet, xref and trailer. Stated as two constants rather
-        // than as the rate plus an overhead so that a PdfSharp bump that moved the document layer
-        // reddens here, where the numbers are, instead of quietly rescaling the extrapolation.
+        // Then the fixed part on its own — what a two-page document costs before its first op. This
+        // is the half a document-layer change moves, and it is asserted after the rate and before
+        // the two lengths so that the order of the failures says which one it was: rate green and
+        // this red is FS-07 §7's business and reaches OPEN-18 not at all, where this green and the
+        // rate red is the encoder's and is the reason to re-take the ruling. RE-1010 is the case —
+        // §7 row 3's sRGB output intent and its ICC profile stream added 830 bytes here, first-party
+        // DocInfo and XMP gave 521 back, and the rate did not move by a byte.
+        Assert.Equal<long>(TwoPageFixedBytes, small.Length - MarginalBytesMeasured);
+
+        // Then the two lengths themselves. Stated as constants rather than as the fixed part plus
+        // the rate so that a PdfSharp bump that moved the document layer reddens here, where the
+        // numbers are, instead of quietly rescaling the extrapolation.
         Assert.Equal(SmallEmittedBytes, small.Length);
         Assert.Equal(LargeEmittedBytes, large.Length);
 
@@ -183,7 +223,7 @@ public sealed class SizeBudgetShippedEmitterTests : IClassFixture<EmittedSizeBud
         // over the two documents this run emitted, and MeasuredFixtureScaleBytes is what the
         // fixture-scale emission really returned, so neither can drift alone.
         //
-        // The band is ±1% and the measured gap is 0.051%. That slack is not decoration: the rate is
+        // The band is ±1% and the measured gap is 0.047%. That slack is not decoration: the rate is
         // fitted at TWO pages and applied to the fixture's EIGHT, and a page costs about 270 bytes
         // of its own (see this class's remarks). Tightening it would be pinning the arithmetic's
         // error rather than the encoder's behaviour.
@@ -202,7 +242,7 @@ public sealed class SizeBudgetShippedEmitterTests : IClassFixture<EmittedSizeBud
             + $"which is no longer a fifth of the {PdfSizeBudget.BudgetBytes}-byte budget");
 
         // A smoke check that §12's rule is reachable from bytes this emitter produced at all, and
-        // no more than that: 453,686 against a 52,428,800 budget is silent for a reason the margin
+        // no more than that: 454,062 against a 52,428,800 budget is silent for a reason the margin
         // makes trivial. What carries the fixture-scale claim is the comparison above, not this.
         // The boundary itself — one byte either side — is PdfSizeBudgetTests' and
         // SizeBudgetFixtureTests.Truncated_to_exactly_the_budget_the_same_bytes_say_nothing's.
@@ -306,7 +346,7 @@ public sealed class SizeBudgetShippedEmitterTests : IClassFixture<EmittedSizeBud
 /// <remarks>
 /// A class fixture for the reason <c>EmittedSizeBudgetDocument</c> is one: three of the four tests
 /// read these bytes, so emitting per test would build the same 54,000 op records three times over
-/// for two answers that cannot differ. The pair holds 681,750 bytes and xUnit drops it when the
+/// for two answers that cannot differ. The pair holds 682,502 bytes and xUnit drops it when the
 /// class finishes.
 /// </remarks>
 public sealed class EmittedSizeBudgetScales
