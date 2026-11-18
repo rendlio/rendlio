@@ -11,6 +11,11 @@ namespace Rendlio.Layout;
 /// step compares with is <see cref="LayoutConstants.Eps"/> and is added where the comparison is
 /// made, so one caller cannot pass a width that has already absorbed it and a second one that has
 /// not.
+/// <para>
+/// It is the width of a whole line, and a line the fill opens is one. What a line carries besides
+/// the stretch being divided is <see cref="LineShare"/>, stated per call, because it is a fact
+/// about one piece of one display and not about the cell.
+/// </para>
 /// </param>
 /// <param name="Measure">
 /// One candidate prefix's shaped advance, in points — <see cref="TextShaper.Measure"/> bound to the
@@ -19,6 +24,35 @@ namespace Rendlio.Layout;
 /// width rules and §8.7's search already probe through.
 /// </param>
 internal readonly record struct LineFill(double AvailablePt, Func<IReadOnlyList<StyledRun>, double> Measure);
+
+/// <summary>
+/// What the line a stretch of text is placed on carries <em>besides</em> that stretch — the width
+/// §8.5 step 2's fill has to leave for it.
+/// </summary>
+/// <param name="ConsumedPt">
+/// The width already on the line the stretch begins on, in points: the earlier pieces of one
+/// display (FS-02 §1) and the §17 skips between them, which is exactly what
+/// <c>CellContentLayout.Pieces.Width</c> will spend on that line.
+/// </param>
+/// <param name="ReservedPt">
+/// The width that will be added to the line the stretch <em>ends</em> on, in points — the §17 skips
+/// that immediately follow it. It is certain rather than speculative: a skip belongs to the line it
+/// was reached on, so those skips are on that line whatever the fill decides, and a fill that did
+/// not leave room for them would put the line's advance over the box by their width.
+/// </param>
+/// <remarks>
+/// Stated by the caller for every stretch rather than carried on <see cref="LineFill"/>, which is
+/// the cell's: these two are facts about one piece's position in one display, and a fill that could
+/// hold a stale pair would divide a piece against the line a different piece stood on.
+/// </remarks>
+internal readonly record struct LineShare(double ConsumedPt, double ReservedPt)
+{
+    /// <summary>
+    /// A stretch that has its line to itself — every cell whose display is a single piece of text,
+    /// which is every cell of an ordinary sheet.
+    /// </summary>
+    internal static LineShare None => default;
+}
 
 /// <summary>
 /// FS-03 §8.5's division of a cell's text into the visual lines a page draws — step 1's hard breaks
@@ -123,15 +157,29 @@ internal static class CellLines
     /// </summary>
     /// <param name="runs">The runs, in text order.</param>
     /// <param name="fill">§8.5 step 2's fill, or <see langword="null"/> for a cell that does not wrap.</param>
+    /// <param name="share">
+    /// What the lines this stretch begins and ends on carry besides it —
+    /// <see cref="LineShare.None"/> for a stretch that has them to itself, which is every cell whose
+    /// display is one piece of text. Ignored when <paramref name="fill"/> is <see langword="null"/>:
+    /// a cell that does not wrap has no width comparison to make.
+    /// </param>
     /// <returns>The lines, in order; always at least one.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="runs"/> or one of its members is <see langword="null"/>.</exception>
     /// <remarks>
+    /// <para>
     /// Step 1 first and unconditionally, because §8.5 states it that way and because the two are not
     /// interchangeable: a hard break ends a line however much room is left on it, so a fill run over
     /// the undivided string would have to re-discover the LFs it had already been told about. The
     /// order also keeps step 2's input to what it can measure — a string with no LF in it.
+    /// </para>
+    /// <para>
+    /// <b>The share reaches one segment at each end and no other</b>, for the same reason: a hard
+    /// break ends the line it is on, so <see cref="LineShare.ConsumedPt"/> is spent on the first
+    /// segment only and <see cref="LineShare.ReservedPt"/> is owed by the last one only. A stretch
+    /// with no LF in it is both.
+    /// </para>
     /// </remarks>
-    internal static List<List<StyledRun>> Lines(IReadOnlyList<StyledRun> runs, LineFill? fill)
+    internal static List<List<StyledRun>> Lines(IReadOnlyList<StyledRun> runs, LineFill? fill, LineShare share)
     {
         List<List<StyledRun>> hard = HardLines(runs);
         if (fill is not LineFill step2)
@@ -140,12 +188,84 @@ internal static class CellLines
         }
 
         List<List<StyledRun>> filled = [];
-        foreach (List<StyledRun> line in hard)
+        for (int segment = 0; segment < hard.Count; segment++)
         {
-            Fill(line, step2, filled);
+            Fill(
+                hard[segment],
+                step2,
+                segment == 0 ? share.ConsumedPt : 0.0,
+                segment == hard.Count - 1 ? share.ReservedPt : 0.0,
+                filled);
         }
 
         return filled;
+    }
+
+    /// <summary>
+    /// Whether a stretch of runs has to <b>open</b> the line it is placed on rather than continue
+    /// one that already carries <see cref="LineShare.ConsumedPt"/> — §8.5 step 2's greedy rule asked
+    /// at the one position UAX #14 is never asked about, the boundary between two pieces of one
+    /// display (FS-02 §1).
+    /// </summary>
+    /// <param name="runs">The stretch's runs, in text order.</param>
+    /// <param name="fill">§8.5 step 2's fill.</param>
+    /// <param name="share">What that line carries besides this stretch.</param>
+    /// <returns>
+    /// <see langword="true"/> when the stretch's first break-unit does not fit what is left of that
+    /// line, so the longest prefix that fits ends at the boundary and the stretch starts the next
+    /// line; <see langword="false"/> otherwise, including for a stretch that opens a line already.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="runs"/> or one of its members is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// <para>
+    /// <b>This is not a break class and not a UAX #14 opportunity.</b> The units are
+    /// <see cref="LineBreaker"/>'s, exactly as everywhere else in this type; what is decided here is
+    /// whether a boundary the <em>display</em> already drew — FS-02 §1's sequence of segments, with
+    /// a §17 skip's pen movement between two of them, drawing nothing — is a place a line may end.
+    /// That is a layout question about the display's structure and not a Unicode question about
+    /// adjacent characters, and the characters on either side are not adjacent on the page anyway.
+    /// </para>
+    /// <para>
+    /// <b>Why a stretch that does not fit is moved rather than left to overflow.</b> §8.5 step 4 is
+    /// "wrapped cells never spill", and step 2's overflow clause is about "a single break-unit wider
+    /// than the line" — a unit no line can hold. A unit that fits a line of its own but not the
+    /// remains of this one is not that unit, and leaving it here was measured at 26.7 pt in a
+    /// 16.5 pt box. A unit that <em>is</em> wider than any line still moves, and there step 2's own
+    /// word for what happens to it — "placed <em>alone</em>" — becomes literally true.
+    /// </para>
+    /// <para>
+    /// FS-03 <b>OPEN-41</b> owns the reading: §8.5 states step 2 over "the logical string", and a
+    /// display of several pieces has no single one.
+    /// </para>
+    /// </remarks>
+    internal static bool OpensItsOwnLine(IReadOnlyList<StyledRun> runs, LineFill fill, LineShare share)
+    {
+        ArgumentNullException.ThrowIfNull(runs);
+
+        if (share.ConsumedPt <= 0.0)
+        {
+            // Nothing precedes it on the line, so there is no boundary to break at — and no line to
+            // move to that is not this one.
+            return false;
+        }
+
+        // The first hard segment's first unit: what step 1 leaves for step 2 to place first. A
+        // stretch that opens with an LF places nothing on this line, and the hard break ends it.
+        List<List<StyledRun>> hard = HardLines(runs);
+        List<StyledRun> first = hard[0];
+        IReadOnlyList<LineBreakUnit> units = LineBreaker.Segment(Logical(first));
+        if (units.Count == 0)
+        {
+            return false;
+        }
+
+        // The reserved width is glued to the stretch's last unit, which is this one only when the
+        // stretch is a single unit — one segment, one opportunity.
+        double glued = hard.Count == 1 && units.Count == 1 ? share.ReservedPt : 0.0;
+
+        LineBreakUnit unit = units[0];
+        return fill.Measure(Slice(first, 0, unit.Start + unit.Length)) + glued
+            > fill.AvailablePt - share.ConsumedPt + LayoutConstants.Eps;
     }
 
     /// <summary>
@@ -156,15 +276,41 @@ internal static class CellLines
     /// </summary>
     /// <param name="line">One line of <see cref="HardLines"/> — its runs carry no LF.</param>
     /// <param name="fill">The width to fill to and the measure to fill by.</param>
+    /// <param name="consumedPt">The width the line this segment begins on already carries, in points.</param>
+    /// <param name="reservedPt">The width that will be added to the line this segment ends on, in points.</param>
     /// <param name="into">The lines produced, appended in order; at least one per call.</param>
     /// <remarks>
     /// <para>
     /// <b>The prefix is measured whole, and that is the section's own arithmetic.</b> "The shaped
     /// width of a prefix" is not the sum of its units' widths: shaping is contextual, so a kern or a
     /// ligature across a unit boundary belongs to neither unit alone. So each candidate is measured
-    /// as one shaped stretch, which costs one measurement per unit over the whole segment — a unit
-    /// is measured as the last of a prefix that fits, or as the first of the line it starts, and
-    /// never more than twice.
+    /// as one shaped stretch: a unit is measured as the last of a prefix that fits, or as the first
+    /// of the line it starts, and never more than twice.
+    /// </para>
+    /// <para>
+    /// <b>The longest prefix of all is asked about first</b>, which is the step's own sentence read
+    /// literally — "place the longest prefix … whose shaped width ≤ …" — and it is the case the
+    /// ordinary wrapped cell takes: text narrower than its column, which <c>wrapText</c> set over a
+    /// whole column mostly produces. That cell now costs <b>one</b> measurement instead of one per
+    /// unit of a growing prefix, and the cell that does break pays one extra. The walk below is what
+    /// answers the step for a segment the whole-prefix question said no to.
+    /// </para>
+    /// <para>
+    /// <b>The width is the line's and not the segment's.</b> The comparison is made against what is
+    /// left of <see cref="LineFill.AvailablePt"/> after <paramref name="consumedPt"/> until the fill
+    /// breaks; every line it opens after that carries nothing, so it gets the whole width back. A
+    /// <paramref name="consumedPt"/> above zero reaches here only for a segment whose first unit
+    /// <see cref="OpensItsOwnLine"/> has already found room for, so the line this fill continues is
+    /// left inside the box like every line it opens.
+    /// </para>
+    /// <para>
+    /// <b><paramref name="reservedPt"/> is glued to the last unit</b>, and so enters the one
+    /// comparison that reaches the end of the segment and no other. It is the advance of the FS-02
+    /// §17 skips that follow the whole stretch, which belong to the line the stretch ends on
+    /// whatever this fill decides — so a division that ignored them would put that line's advance
+    /// over the box by their width, and §8.2's edge rule would then draw the text outside the cell
+    /// for §8.10 to clip. Only a last line that is a single break-unit can still overflow, which is
+    /// this step's own clause for a unit no line can hold.
     /// </para>
     /// <para>
     /// <b><see cref="LineBreakUnit.Mandatory"/> is deliberately not read, and that is not an
@@ -184,7 +330,12 @@ internal static class CellLines
     /// move a line count. OPEN-40 owns that too.
     /// </para>
     /// </remarks>
-    private static void Fill(List<StyledRun> line, LineFill fill, List<List<StyledRun>> into)
+    private static void Fill(
+        List<StyledRun> line,
+        LineFill fill,
+        double consumedPt,
+        double reservedPt,
+        List<List<StyledRun>> into)
     {
         string logical = Logical(line);
         IReadOnlyList<LineBreakUnit> units = LineBreaker.Segment(logical);
@@ -193,6 +344,18 @@ internal static class CellLines
             // Nothing to choose among: a segment of no characters is the empty line §8.3 still pays
             // for, and one indivisible unit is placed alone whether or not it fits — which is what
             // the whole line already is. Neither case is measured, and neither is copied.
+            into.Add(line);
+            return;
+        }
+
+        // What is left of the line this segment starts on, until the fill opens one of its own.
+        double available = fill.AvailablePt - consumedPt;
+
+        if (fill.Measure(line) + reservedPt <= available + LayoutConstants.Eps)
+        {
+            // The longest prefix of break-units is the segment itself, so there is nothing to choose
+            // and nothing to copy. The walk below would reach the same division one measurement at a
+            // time — and this way the cell that never breaks pays for one.
             into.Add(line);
             return;
         }
@@ -212,20 +375,30 @@ internal static class CellLines
                 continue;
             }
 
-            if (fill.Measure(Slice(line, start, unit.Start + unit.Length)) <= fill.AvailablePt + LayoutConstants.Eps)
+            // The skips that follow the whole stretch stand on the line its last unit lands on, so
+            // they enter that unit's comparison and no other.
+            double glued = index == units.Count - 1 ? reservedPt : 0.0;
+
+            if (fill.Measure(Slice(line, start, unit.Start + unit.Length)) + glued <= available + LayoutConstants.Eps)
             {
                 continue;
             }
 
             // The longest prefix that fits is the one before this unit; this unit opens the next
-            // line, where it is the unit placed unmeasured by the clause above.
+            // line, where it is the unit placed unmeasured by the clause above — and that line
+            // carries nothing else, so whatever a preceding piece of the display had spent on the
+            // first one is not spent again on any of these.
             into.Add(Slice(line, start, unit.Start));
             start = unit.Start;
+            available = fill.AvailablePt;
         }
 
-        // A segment the fill never broke is the segment itself, uncopied — the case every wrapped
-        // cell narrower than its column takes.
-        into.Add(start == 0 ? line : Slice(line, start, logical.Length));
+        // Whatever is left after the last break. It is always a proper suffix: the walk's final
+        // comparison is of the whole segment, which is the measurement the clause above already
+        // found too wide, so a segment that reaches here breaks at least once. The segment the fill
+        // never broke — the case every wrapped cell narrower than its column takes — left uncopied
+        // by that clause and never got here.
+        into.Add(Slice(line, start, logical.Length));
     }
 
     /// <summary>One line's runs as the single string UAX #14 is asked about.</summary>

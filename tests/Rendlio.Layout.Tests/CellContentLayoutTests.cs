@@ -63,6 +63,26 @@ public sealed class CellContentLayoutTests
     /// </summary>
     private const double ShrinkIndentProbe = 1234.0;
 
+    /// <summary>
+    /// A code whose display is <b>two</b> stretches of text with an FS-02 §17 skip between them — the
+    /// one shape that makes §8.5 step 2 run twice on one cell.
+    /// </summary>
+    /// <remarks>
+    /// Single letters separated by spaces, so UAX #14 gives the fill many opportunities and a break
+    /// falls near the seam whatever the face's advances are; the trailing space before the skip and
+    /// before the placeholder is what LB7 glues each unit to.
+    /// </remarks>
+    private static readonly IReadOnlyDictionary<int, string> DividedByASkip = new Dictionary<int, string>
+    {
+        [SkipFormatId] = "\"a b c d e f \"_" + SkipSubject + "\"g h i j k l \"0",
+    };
+
+    /// <summary>The same characters in one stretch — <see cref="DividedByASkip"/>'s control.</summary>
+    private static readonly IReadOnlyDictionary<int, string> UndividedBySkip = new Dictionary<int, string>
+    {
+        [SkipFormatId] = "\"a b c d e f g h i j k l \"0",
+    };
+
     [Fact]
     public void A_number_too_wide_for_its_box_is_replaced_by_hash_repeats_and_never_spills()
     {
@@ -835,6 +855,110 @@ public sealed class CellContentLayoutTests
         (Right(divided[0]) - Right(divided[1])).ShouldBe(subject, LayoutConstants.Eps);
     }
 
+    [Fact]
+    public void Every_line_of_a_wrapped_display_a_skip_divides_is_drawn_inside_its_box()
+    {
+        // FS-02 §1 makes a display a SEQUENCE of segments, so a code with a `_x` skip between two
+        // stretches of text reaches §8.5 step 2 twice — and the second stretch is handed the line
+        // the first left open, because nothing in §8.5 breaks at a skip. Step 2's comparison is that
+        // line's ("shaped width ≤ wIn − indentPt + EPS") and step 4's "wrapped cells never spill" is
+        // that line's too, so the fill has to be told what stands on the line at both ends of the
+        // stretch it divides — the pieces before it and the skip that follows it — and asked whether
+        // anything of that stretch fits the line at all. On this probe the answer is that it does
+        // not, so the second stretch opens the line after it.
+        //
+        // Measured before the fix, each stretch having been filled to a full-width line of its own
+        // and the two then drawn on one: the seam line was 33.070 pt in a 16.500 pt box — 2.00× —
+        // with its left edge 16.57 pt outside the cell, §8.10 clipping away what fell out, and
+        // F-LAY-wrap reading `rendered` with no detail and no W3xxx to describe any of it. Counting
+        // only the pieces and not the skip left it at 23.590 pt, 1.43×, still losing a character off
+        // the left edge — the skip's own 9.79 pt is on that line whatever the fill decides.
+        IReadOnlyList<(double Left, double Right)> lines = WrappedLines(DividedByASkip);
+        double innerLeft = OneOp(TestSheets.Text("A1", "x"), Xf()).Op.XPt;
+
+        // Not vacuous: the display does not fit one line of this column, so the fill had a choice to
+        // make on both sides of the skip.
+        lines.Count.ShouldBeGreaterThan(2);
+
+        foreach ((double left, double right) in lines)
+        {
+            left.ShouldBeGreaterThanOrEqualTo(innerLeft - LayoutConstants.Eps);
+            right.ShouldBeLessThanOrEqualTo(innerLeft + NarrowInnerWidth + LayoutConstants.Eps);
+        }
+
+        // And nothing is owed to the compat report for any of it, which is FS-03 OPEN-41's own
+        // disposition: every line the fill produced satisfies §8.5 step 2's comparison, so the cell
+        // is rendered faithfully rather than approximated (FS-00 §3 R2), and the W3xxx table has no
+        // row for a divided display — none may be invented (FS-00 §15 rule 2). The assertion is what
+        // stops a later reading of this seam becoming a silent one.
+        CompatibilityReport report = Report(
+            Number("A1", 7.0),
+            Xf(numberFormatId: SkipFormatId) with
+            {
+                Alignment = CellAlignment.Default with { WrapText = true },
+            },
+            codes: DividedByASkip);
+
+        Status(report, Features.F_LAY_Wrap).ShouldBe(FeatureStatus.Rendered);
+        LayoutCodes(report).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_wrapped_display_that_opens_with_a_skip_gets_no_empty_line_in_front_of_it()
+    {
+        // The seam rule's floor. A leading skip puts width on the first line before any text is on
+        // it, and a stretch whose first break-unit does not fit what is left would then be moved —
+        // off a line that has nothing to keep, which is an empty line, which §8.5 step 2 never
+        // produces. So the display divides where it always did and only the width narrows.
+        //
+        // The subject is a wide capital and the stretch is one unbreakable word far wider than the
+        // room the skip leaves, so this is the arm that would produce one.
+        var leading = new Dictionary<int, string> { [SkipFormatId] = "_" + SkipSubject + "\"elephantine\"0" };
+        var plain = new Dictionary<int, string> { [SkipFormatId] = "\"elephantine\"0" };
+
+        // Not vacuous: the word does not fit what the skip leaves, which is the condition the seam
+        // rule fires on.
+        double subject = Advance(TestSheets.Text("A1", SkipSubject.ToString()), Xf());
+        double word = Advance(TestSheets.Text("A1", "elephantine"), Xf());
+
+        word.ShouldBeGreaterThan(NarrowInnerWidth - subject);
+
+        // `top` fixes the first line's baseline at the box's top plus the ascent whatever the line
+        // count is (§8.3), so a blank line ahead of the text shows as one line height of shift and
+        // nothing else can move it.
+        CellFormat top = Xf(numberFormatId: SkipFormatId) with
+        {
+            Alignment = CellAlignment.Default with { WrapText = true, Vertical = VerticalAlignment.Top },
+        };
+
+        FirstBaseline(top, leading).ShouldBe(FirstBaseline(top, plain), LayoutConstants.Eps);
+    }
+
+    [Fact]
+    public void The_skip_free_control_for_the_wrapped_skip_case_needs_no_more_lines_than_it_does()
+    {
+        // The pairing that gives the test above its meaning: the same characters in one stretch, so
+        // one §8.5 call and no seam. A skip costs width (FS-02 §17), so the divided display can
+        // never need FEWER lines than the undivided one — a count that goes DOWN is two lines' worth
+        // of text drawn on one. Measured before the fix: 6 against this control's 7, which is the
+        // line count §3.2 step 3 reads for the row height, and so the page count. It is 8 now: the
+        // skip's width buys one more line, which is the honest count for these characters.
+        IReadOnlyList<(double Left, double Right)> control = WrappedLines(UndividedBySkip);
+
+        WrappedLines(DividedByASkip).Count.ShouldBeGreaterThanOrEqualTo(control.Count);
+
+        // And the control is itself inside its box, so the assertion above is about the seam and not
+        // about every wrapped cell of this column.
+        double innerLeft = OneOp(TestSheets.Text("A1", "x"), Xf()).Op.XPt;
+
+        control.Count.ShouldBeGreaterThan(1);
+        foreach ((double left, double right) in control)
+        {
+            left.ShouldBeGreaterThanOrEqualTo(innerLeft - LayoutConstants.Eps);
+            right.ShouldBeLessThanOrEqualTo(innerLeft + NarrowInnerWidth + LayoutConstants.Eps);
+        }
+    }
+
     /// <summary>
     /// §8.4's indent and §8.7's search spend one quantity, at both edges §8.4 admits.
     /// </summary>
@@ -918,6 +1042,47 @@ public sealed class CellContentLayoutTests
     /// <returns>The advance, in points.</returns>
     private static double Advance(Cell cell, CellFormat format) =>
         OneOp(cell, format).Op.Glyphs.Sum(static glyph => glyph.AdvPt);
+
+    /// <summary>Where the first line a wrapped cell draws sits, in the page's points.</summary>
+    /// <param name="format">The cell's effective format.</param>
+    /// <param name="code">The code the workbook declares for <see cref="SkipFormatId"/>.</param>
+    /// <returns>The first text op's baseline.</returns>
+    /// <remarks>
+    /// The first op in the IR's own order is the first line's: <c>Pieces.Place</c> is called per
+    /// line, in order, and a line that draws nothing contributes no op — which is exactly what makes
+    /// this able to see a blank line ahead of the text.
+    /// </remarks>
+    private static double FirstBaseline(CellFormat format, IReadOnlyDictionary<int, string> code) =>
+        Ops(Number("A1", 7.0), format, numberFormats: code)
+            .OfType<IrTextOp>()
+            .First()
+            .YBaselinePt;
+
+    /// <summary>
+    /// Each line a wrapped numeric cell draws in <see cref="NarrowChars"/>'s column, as the span its
+    /// ops occupy — so a test can ask §8.5 step 2's question of the line and not of one piece of it.
+    /// </summary>
+    /// <param name="code">The code the workbook declares for <see cref="SkipFormatId"/>.</param>
+    /// <returns>The lines, top to bottom, each as its leftmost pen and its rightmost glyph's end.</returns>
+    /// <remarks>
+    /// Grouped by baseline, because that is what makes a line one: §8.2 places each of §8.5's lines
+    /// separately but every op of one line is drawn on the single <c>y</c> §8.3 gave it, and a line
+    /// a skip divides is more than one op.
+    /// </remarks>
+    private static IReadOnlyList<(double Left, double Right)> WrappedLines(IReadOnlyDictionary<int, string> code) =>
+    [
+        .. Ops(
+            Number("A1", 7.0),
+            Xf(numberFormatId: SkipFormatId) with
+            {
+                Alignment = CellAlignment.Default with { WrapText = true },
+            },
+            numberFormats: code)
+            .OfType<IrTextOp>()
+            .GroupBy(static op => op.YBaselinePt)
+            .OrderBy(static line => line.Key)
+            .Select(static line => (line.Min(static op => op.XPt), line.Max(Right))),
+    ];
 
     /// <summary>An xf that meets §8.7's three preconditions and states nothing else.</summary>
     /// <param name="numberFormatId">The <c>@numFmtId</c>, for a display wider than the default code's.</param>

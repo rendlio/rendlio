@@ -154,10 +154,12 @@ public sealed class CellLinesTests
     public void With_no_fill_asked_for_the_division_is_step_1s_and_nothing_else()
     {
         // A cell that does not wrap reaches the same code and takes step 1 only: `Lines(runs, null)`
-        // is `HardLines(runs)`, down to the uncopied run instances.
+        // is `HardLines(runs)`, down to the uncopied run instances. A stated share changes nothing
+        // there — with no fill there is no width comparison for it to enter.
         StyledRun run = Run("a line far wider than one point");
 
-        CellLines.Lines([run], fill: null).ShouldHaveSingleItem().ShouldHaveSingleItem().ShouldBeSameAs(run);
+        CellLines.Lines([run], fill: null, LineShare.None).ShouldHaveSingleItem().ShouldHaveSingleItem().ShouldBeSameAs(run);
+        CellLines.Lines([run], fill: null, new LineShare(99.0, 0.0)).ShouldHaveSingleItem().ShouldHaveSingleItem().ShouldBeSameAs(run);
     }
 
     [Fact]
@@ -166,13 +168,13 @@ public sealed class CellLinesTests
         // §8.5 step 2's own sentence, over units of a known width: at one point per character, four
         // characters of room take "ab " (3) and not "ab cd " (6), so the division is after the space
         // LB7 glued to "ab" — where UAX #14 puts the opportunity and not where the room runs out.
-        Texts(CellLines.Lines([Run("ab cd ef")], Fill(4.0))).ShouldBe([["ab "], ["cd "], ["ef"]]);
+        Texts(CellLines.Lines([Run("ab cd ef")], Fill(4.0), LineShare.None)).ShouldBe([["ab "], ["cd "], ["ef"]]);
 
         // Room for two units and not three.
-        Texts(CellLines.Lines([Run("ab cd ef")], Fill(6.0))).ShouldBe([["ab cd "], ["ef"]]);
+        Texts(CellLines.Lines([Run("ab cd ef")], Fill(6.0), LineShare.None)).ShouldBe([["ab cd "], ["ef"]]);
 
         // Room for all of it: one line, and the fill chose nothing.
-        Texts(CellLines.Lines([Run("ab cd ef")], Fill(8.0))).ShouldBe([["ab cd ef"]]);
+        Texts(CellLines.Lines([Run("ab cd ef")], Fill(8.0), LineShare.None)).ShouldBe([["ab cd ef"]]);
     }
 
     [Theory]
@@ -195,7 +197,7 @@ public sealed class CellLinesTests
         // The FIRST line and not the line count is what is read back: the fourth row still divides
         // into two lines, because the tail "cd ef" is 5 pt and fits what is left — so a count would
         // pass on every row and pin nothing at all.
-        Texts(CellLines.Lines([Run("ab cd ef")], Fill(availablePt)))[0].ShouldBe([first]);
+        Texts(CellLines.Lines([Run("ab cd ef")], Fill(availablePt), LineShare.None))[0].ShouldBe([first]);
     }
 
     [Fact]
@@ -203,12 +205,12 @@ public sealed class CellLinesTests
     {
         // "a single break-unit wider than the line is placed alone and overflows (clipped by §8.10)"
         // — so the fill never returns an empty line to make room, and never breaks inside a unit.
-        Texts(CellLines.Lines([Run("ab enormous cd")], Fill(4.0))).ShouldBe([["ab "], ["enormous "], ["cd"]]);
+        Texts(CellLines.Lines([Run("ab enormous cd")], Fill(4.0), LineShare.None)).ShouldBe([["ab "], ["enormous "], ["cd"]]);
 
         // And a text that is nothing but such a unit is one line, uncopied: there was no choice to
         // make, so no measurement was taken either.
         StyledRun run = Run("enormous");
-        CellLines.Lines([run], Fill(1.0)).ShouldHaveSingleItem().ShouldHaveSingleItem().ShouldBeSameAs(run);
+        CellLines.Lines([run], Fill(1.0), LineShare.None).ShouldHaveSingleItem().ShouldHaveSingleItem().ShouldBeSameAs(run);
     }
 
     [Fact]
@@ -216,7 +218,7 @@ public sealed class CellLinesTests
     {
         // Both steps over one string, in the order §8.5 states them. The LF ends line 1 with plenty
         // of room left on it, and each half is then filled on its own.
-        Texts(CellLines.Lines([Run("ab\ncd ef gh")], Fill(6.0))).ShouldBe([["ab"], ["cd ef "], ["gh"]]);
+        Texts(CellLines.Lines([Run("ab\ncd ef gh")], Fill(6.0), LineShare.None)).ShouldBe([["ab"], ["cd ef "], ["gh"]]);
     }
 
     [Fact]
@@ -225,7 +227,7 @@ public sealed class CellLinesTests
         // FS-02 §12 rule 3's rich text through step 2: the opportunity is computed over the
         // concatenation — which is why "ab cd" breaks between the words although neither run
         // contains both — and the runs on each side of the break keep the face they came from.
-        List<List<StyledRun>> lines = CellLines.Lines([Run("ab c"), Other("d ef")], Fill(6.0));
+        List<List<StyledRun>> lines = CellLines.Lines([Run("ab c"), Other("d ef")], Fill(6.0), LineShare.None);
 
         Texts(lines).ShouldBe([["ab c", "d "], ["ef"]]);
         lines[0][0].Font.ShouldBe(Calibri);
@@ -243,8 +245,169 @@ public sealed class CellLinesTests
         // arithmetic gives: "ab " alone is 3 + 10 = 13 > 12, so nothing but a lone unit ever fits.
         var fill = new LineFill(12.0, static runs => 10.0 + runs.Sum(static run => run.Text.Length));
 
-        Texts(CellLines.Lines([Run("ab cd ef")], fill)).ShouldBe([["ab "], ["cd "], ["ef"]]);
+        Texts(CellLines.Lines([Run("ab cd ef")], fill, LineShare.None)).ShouldBe([["ab "], ["cd "], ["ef"]]);
     }
+
+    [Fact]
+    public void A_stretch_beginning_on_an_occupied_line_is_filled_to_what_is_left_of_it()
+    {
+        // §8.5 step 2 compares against the LINE's width, and a display whose format code puts a skip
+        // between two stretches of text hands the second stretch a line that is already partly
+        // spent (FS-02 §1, §17 — CellContentLayout.Pieces.Of is where the width comes from). Six
+        // points of column with three already on the line leaves three: "ab " fits and "ab cd " does
+        // not, so the same call that divides after "cd " on an empty line divides after "ab " here.
+        Texts(CellLines.Lines([Run("ab cd ef")], Fill(6.0), new LineShare(3.0, 0.0))).ShouldBe([["ab "], ["cd ef"]]);
+
+        // And the width comes BACK on the line the fill opens: "cd ef" is 5 pt, which fits the whole
+        // 6 and not the 3 the first line had left. A fill that kept subtracting the consumed width
+        // would have broken again and given three lines.
+        Texts(CellLines.Lines([Run("ab cd ef")], Fill(6.0), LineShare.None)).ShouldBe([["ab cd "], ["ef"]]);
+    }
+
+    [Fact]
+    public void Only_the_first_hard_segment_of_a_stretch_begins_on_the_occupied_line()
+    {
+        // A hard break ends the line it is on however much room is left (step 1), so a stretch's
+        // second and later segments open lines that carry nothing — whatever preceded the stretch
+        // was on the first line only.
+        //
+        // Six points of column, three already spent. Segment 1 ("ab cd") has 3 left and divides;
+        // segment 2 ("ef gh ij") has all 6 and divides where an unspent line would.
+        Texts(CellLines.Lines([Run("ab cd\nef gh ij")], Fill(6.0), new LineShare(3.0, 0.0)))
+            .ShouldBe([["ab "], ["cd"], ["ef gh "], ["ij"]]);
+
+        // The control: with nothing on the line, segment 1 is 5 pt and does not divide at all.
+        Texts(CellLines.Lines([Run("ab cd\nef gh ij")], Fill(6.0), LineShare.None))
+            .ShouldBe([["ab cd"], ["ef gh "], ["ij"]]);
+    }
+
+    [Fact]
+    public void The_fill_never_answers_with_an_empty_line_however_little_room_is_left()
+    {
+        // The fill's own floor, asked at the width that would break it: half a point of room and a
+        // 3 pt first unit. It places the unit rather than returning nothing — an empty prefix is the
+        // one answer that could loop, and §8.5's disposition for a unit that does not fit is to
+        // place it, not to skip it. Whether the stretch belongs on this line at all is a question
+        // this method does not answer; OpensItsOwnLine does, and Pieces.Of asks it first.
+        Texts(CellLines.Lines([Run("ab cd")], Fill(6.0), new LineShare(5.5, 0.0))).ShouldBe([["ab "], ["cd"]]);
+    }
+
+    [Theory]
+    [InlineData(0.0, 0.0, false)]
+    [InlineData(3.0, 0.0, false)]
+    [InlineData(3.5, 0.0, true)]
+    [InlineData(6.0, 0.0, true)]
+    public void A_stretch_opens_its_own_line_when_its_first_unit_does_not_fit_the_room_left(
+        double consumedPt,
+        double reservedPt,
+        bool expected)
+    {
+        // The seam rule FS-03 OPEN-41 documents, at its boundary. Six points of column and a first
+        // unit "ab " of three: three points already spent leaves exactly three, which the unit fits;
+        // half a point more and it does not, so the longest prefix that fits the line ends at the
+        // piece boundary and the stretch starts the next one. The first row is the ordinary cell —
+        // nothing precedes it, so there is no boundary and no other line to move to.
+        CellLines.OpensItsOwnLine([Run("ab cd ef")], Fill(6.0), new LineShare(consumedPt, reservedPt))
+            .ShouldBe(expected);
+    }
+
+    [Fact]
+    public void A_stretch_of_one_unit_opens_its_own_line_when_the_skip_glued_to_it_does_not_fit_either()
+    {
+        // The reserved width is glued to the stretch's LAST unit, so it enters this question only
+        // when the stretch is a single unit — one segment, one opportunity. "ab" is 2 pt and fits
+        // the 3 pt left; with a 1.5 pt skip behind it the pair is 3.5 and does not.
+        CellLines.OpensItsOwnLine([Run("ab")], Fill(6.0), new LineShare(3.0, 0.0)).ShouldBeFalse();
+        CellLines.OpensItsOwnLine([Run("ab")], Fill(6.0), new LineShare(3.0, 1.5)).ShouldBeTrue();
+
+        // And it does not enter the question for a stretch whose first unit is not its last: the
+        // skip stands at the far end of a line this one does not reach.
+        CellLines.OpensItsOwnLine([Run("ab cd ef")], Fill(6.0), new LineShare(3.0, 1.5)).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void The_fill_leaves_room_on_the_last_line_for_the_skips_that_follow_the_stretch()
+    {
+        // FS-02 §17's skip belongs to the line it was reached on, so a skip after the stretch stands
+        // on the line the stretch ENDS on — certainly, whatever the fill decides. A fill that did
+        // not leave room for it would put that line's advance over the box by the skip's width, and
+        // §8.2's edge rule would then draw the text outside the cell for §8.10 to clip: measured at
+        // 23.59 pt in a 16.50 pt box on the engine's own probe.
+        //
+        // Six points of column: "cd ef" is 5 and fits, but with a 2 pt skip behind it the pair is 7
+        // and does not — so the fill breaks once more and the last line is "ef" plus the skip.
+        Texts(CellLines.Lines([Run("ab cd ef")], Fill(6.0), new LineShare(0.0, 2.0)))
+            .ShouldBe([["ab cd "], ["ef"]]);
+
+        // The reservation reaches the LAST line and no other: the same stretch with a 4 pt skip
+        // breaks its first line no earlier — "ab cd " is 6 and still fits its own line whole.
+        Texts(CellLines.Lines([Run("ab cd ef")], Fill(6.0), new LineShare(0.0, 4.0)))
+            .ShouldBe([["ab cd "], ["ef"]]);
+
+        // A stretch that fits whole loses that if the skip does not fit with it: 5 pt of text and
+        // 1 pt of skip fit six, and 5 and 2 do not.
+        Texts(CellLines.Lines([Run("ab cd")], Fill(6.0), new LineShare(0.0, 1.0))).ShouldBe([["ab cd"]]);
+        Texts(CellLines.Lines([Run("ab cd")], Fill(6.0), new LineShare(0.0, 2.0))).ShouldBe([["ab "], ["cd"]]);
+    }
+
+    [Fact]
+    public void Only_the_last_hard_segment_of_a_stretch_owes_the_skips_that_follow_it()
+    {
+        // The mirror of the consumed width's rule: a hard break ends the line it is on, so the skips
+        // that follow the whole stretch stand on the line its LAST segment ends — the earlier ones
+        // are divided as if nothing followed them.
+        //
+        // Segment 1 ("ab cd") fits its six points whole and is not moved by a 4 pt skip; segment 2
+        // ("ef gh") owes it and breaks.
+        Texts(CellLines.Lines([Run("ab cd\nef gh")], Fill(6.0), new LineShare(0.0, 4.0)))
+            .ShouldBe([["ab cd"], ["ef "], ["gh"]]);
+
+        // The control: with no skip behind it, segment 2 fits whole too.
+        Texts(CellLines.Lines([Run("ab cd\nef gh")], Fill(6.0), LineShare.None))
+            .ShouldBe([["ab cd"], ["ef gh"]]);
+    }
+
+    [Fact]
+    public void A_stretch_that_fits_its_line_is_measured_once_and_not_once_per_unit()
+    {
+        // §8.5 step 2's sentence is "the longest prefix … whose shaped width ≤ …", and the longest
+        // prefix of all is the whole stretch — so that is the question asked first. It is also the
+        // case the ordinary wrapped cell takes, and each measurement is a real shaping (FS-06 §6):
+        // walking to the answer a unit at a time cost `units − 1` shapings of a growing prefix where
+        // one shaping of the stretch answers it.
+        int fits = 0;
+        Texts(CellLines.Lines([Run("ab cd ef")], Counting(8.0, () => fits++), LineShare.None))
+            .ShouldBe([["ab cd ef"]]);
+        fits.ShouldBe(1);
+
+        // The stretch that does break pays one measurement more than the walk alone would: the
+        // whole-stretch question, then the two prefixes the walk needs. That is the trade, stated.
+        int breaks = 0;
+        Texts(CellLines.Lines([Run("ab cd ef")], Counting(4.0, () => breaks++), LineShare.None))
+            .ShouldBe([["ab "], ["cd "], ["ef"]]);
+        breaks.ShouldBe(3);
+
+        // And a stretch with nothing to choose among is not measured at all — one unit, no fill.
+        int lone = 0;
+        CellLines.Lines([Run("enormous")], Counting(1.0, () => lone++), LineShare.None).ShouldHaveSingleItem();
+        lone.ShouldBe(0);
+    }
+
+    /// <summary>
+    /// <see cref="Fill"/> with a counter on every call — so a test can read back how many shapings
+    /// the division would have cost.
+    /// </summary>
+    /// <param name="availablePt">The width to fill to.</param>
+    /// <param name="count">Called once per measurement.</param>
+    /// <returns>The fill.</returns>
+    private static LineFill Counting(double availablePt, Action count) =>
+        new(
+            availablePt,
+            runs =>
+            {
+                count();
+                return runs.Sum(static run => run.Text.Length);
+            });
 
     /// <summary>
     /// A fill of a stated width whose measure charges one point per character — so a test states a
