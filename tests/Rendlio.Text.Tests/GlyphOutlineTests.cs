@@ -48,6 +48,21 @@ public sealed class GlyphOutlineTests
     /// </summary>
     private const double SweepSizePt = 12.0;
 
+    /// <summary>Where the fillPath assertion sets the pen down: an ordinary origin on the page.</summary>
+    private const double PenXPt = 72.0;
+
+    /// <summary>The baseline the same assertion draws on, far enough down to leave the ink on A4.</summary>
+    private const double PenYPt = 720.0;
+
+    /// <summary>Opaque black as FS-08 §4 spells a colour: <c>0xRRGGBBAA</c>.</summary>
+    private const uint InkRgba = 0x000000FFu;
+
+    /// <summary>A4's width in points, for the page the validator is handed.</summary>
+    private const double A4WidthPt = 595.276;
+
+    /// <summary>A4's height in points.</summary>
+    private const double A4HeightPt = 841.89;
+
     /// <summary>
     /// Carlito's <c>fi</c> ligature (gid 67) places its <c>i</c> component this many design units
     /// along x — read out of the composite record, whose two drawing components are gids 75 and 193
@@ -827,6 +842,203 @@ public sealed class GlyphOutlineTests
         Should.Throw<ArgumentNullException>(() => GlyphOutlineSource.TryOpen(null!, out _));
     }
 
+    [Fact]
+    public void An_outline_placed_on_a_page_is_a_fillPath_op_the_IR_validator_accepts()
+    {
+        // The consumer's own gate, run rather than transcribed. The sweep above re-states FS-08
+        // §3.1's path rules inside this file, which is a copy that can drift from the code that
+        // enforces them; this one asserts against IrValidator itself, over exactly what FS-03 §8.6
+        // step 5 builds — outlines translated to a pen position and wrapped in an IrFillPathOp
+        // under the non-zero winding rule FS-06 §13 states.
+        GlyphOutlineSource carlito = Open("Carlito-Regular.ttf");
+        ushort[] gids = [CarlitoTables.CapitalA, CarlitoTables.CapitalH, CarlitoTables.FiLigature];
+
+        List<IrOp> ops = [];
+        foreach (ushort gid in gids)
+        {
+            IReadOnlyList<IrPathSeg> outline = carlito.Outline(gid, 11.0);
+            outline.ShouldNotBeEmpty();
+            ops.Add(new IrFillPathOp(
+                Translated(outline, PenXPt, PenYPt), InkRgba, IrFillRule.Nonzero));
+        }
+
+        var document = new DocumentIr(
+            IrJson.IrVersion,
+            new IrMeta("0.0.0", new string('0', 64), Deterministic: true, Title: null),
+            [],
+            [],
+            [new IrPage(A4WidthPt, A4HeightPt, ops)]);
+
+        IrValidator.Validate(document).Errors.ShouldBeEmpty(
+            "an outline is what FS-03 §8.6 step 5 puts in a fillPath op, so the IR's own validator "
+            + "is the contract this service is written against.");
+
+        // And through the canonical writer FS-08 §6 writes goldens with, twice: a glyph's ink
+        // reaching a golden IR is the whole point of the service, and FS-00 §3 R4 asks for the same
+        // bytes both times and for a document that still validates after the round trip.
+        byte[] written = IrJson.WriteUtf8(document);
+        IrJson.WriteUtf8(document).ShouldBe(written);
+        IrValidator.Validate(IrJson.ReadUtf8(written)).Errors.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void One_source_shared_across_threads_needs_no_lock()
+    {
+        // The type's remarks promise it: an instance is immutable once opened — a table window and
+        // an offset array — and every call allocates its own working state, so a caller may hold
+        // one per font id and outline from several threads. Nothing in the tree does that yet, and
+        // the promise is the kind a later cache added "for speed" would quietly break, so it is
+        // pinned here rather than left to a consumer to discover. Not a timing assertion: a shared
+        // accumulator would hand back wrong points, not a slow answer.
+        GlyphOutlineSource carlito = Open("Carlito-Regular.ttf");
+        const int glyphs = 200;
+
+        string[] sequential = new string[glyphs];
+        for (int gid = 0; gid < glyphs; gid++)
+        {
+            sequential[gid] = Render(carlito.Outline((ushort)gid, SweepSizePt));
+        }
+
+        string[][] concurrent = new string[4][];
+        Parallel.For(0, concurrent.Length, worker =>
+        {
+            string[] mine = new string[glyphs];
+            for (int gid = 0; gid < glyphs; gid++)
+            {
+                mine[gid] = Render(carlito.Outline((ushort)gid, SweepSizePt));
+            }
+
+            concurrent[worker] = mine;
+        });
+
+        foreach (string[] worker in concurrent)
+        {
+            worker.ShouldBe(sequential);
+        }
+    }
+
+    [Fact]
+    public void Flags_that_run_past_a_records_points_are_refused()
+    {
+        // The repeat flag says how many more points one flag byte covers, and a count that reaches
+        // past the last point is a record describing points it never declared. Refused as a
+        // malformed font — the type documents FormatException for a record like this, and without
+        // the bound the flag array would be written past its end and the caller would get an
+        // IndexOutOfRangeException with no glyph named in it.
+        List<byte> record = [];
+        Int16(record, 1);                       // numberOfContours
+        Int16(record, 0);
+        Int16(record, 0);
+        Int16(record, 0);
+        Int16(record, 0);
+        Int16(record, 3);                       // endPtsOfContours[0] — four points
+        Int16(record, 0);                       // instructionLength
+        record.Add(0x01 | 0x08);                // ON_CURVE_POINT | REPEAT_FLAG
+        record.Add(8);                          // …and eight more points, which is five too many
+
+        FormatException refusal = Should.Throw<FormatException>(
+            () => Open(Face(SyntheticUnitsPerEm, [], [.. record])).Outline(1, SyntheticUnitsPerEm));
+
+        refusal.Message.ShouldBe("The flags of glyph 1 run past its 4 points.");
+    }
+
+    [Fact]
+    public void A_record_that_ends_inside_its_contour_end_points_is_refused()
+    {
+        // numberOfContours is read before the array it counts, so a record declaring three contours
+        // and carrying one end point is refused before the count is used to size anything. Twelve
+        // bytes exactly, so the four-byte alignment the glyf writer applies adds nothing to the
+        // length the message states.
+        List<byte> record = [];
+        Int16(record, 3);                       // numberOfContours — three
+        Int16(record, 0);
+        Int16(record, 0);
+        Int16(record, 0);
+        Int16(record, 0);
+        Int16(record, 5);                       // endPtsOfContours[0] — and then the record stops
+        record.Count.ShouldBe(12);
+
+        FormatException refusal = Should.Throw<FormatException>(
+            () => Open(Face(SyntheticUnitsPerEm, [], [.. record])).Outline(1, SyntheticUnitsPerEm));
+
+        refusal.Message.ShouldBe(
+            "The record of glyph 1 is 12 bytes and ends inside its endPtsOfContours at offset 10.");
+    }
+
+    [Fact]
+    public void A_record_that_ends_inside_its_instructions_is_refused()
+    {
+        // instructionLength is a uint16 read out of the file, so a corrupt one is how a record
+        // sends a reader past its own end. The program is skipped rather than run (FS-06 §11.2),
+        // but it still has to be there to be skipped over.
+        List<byte> record = [];
+        Int16(record, 1);                       // numberOfContours
+        Int16(record, 0);
+        Int16(record, 0);
+        Int16(record, 0);
+        Int16(record, 0);
+        Int16(record, 3);                       // endPtsOfContours[0]
+        Int16(record, 200);                     // instructionLength — 200 bytes of program…
+        Int16(record, 0);                       // …of which the record carries two
+        record.Count.ShouldBe(16);
+
+        FormatException refusal = Should.Throw<FormatException>(
+            () => Open(Face(SyntheticUnitsPerEm, [], [.. record])).Outline(1, SyntheticUnitsPerEm));
+
+        refusal.Message.ShouldBe(
+            "The record of glyph 1 is 16 bytes and ends inside its instructions at offset 14.");
+    }
+
+    [Fact]
+    public void A_record_that_declares_no_contours_draws_nothing()
+    {
+        // A header and nothing after it. Distinct from the empty loca entry a space gets: this one
+        // has a record, and it says it has no contours — so it is answered with the empty list a
+        // glyph with no ink gets, not refused for the endPtsOfContours and instructionLength fields
+        // a zero-contour record has no reason to carry.
+        List<byte> record = [];
+        Int16(record, 0);                       // numberOfContours — none
+        Int16(record, 0);
+        Int16(record, 0);
+        Int16(record, 0);
+        Int16(record, 0);
+        record.Count.ShouldBe(10);
+
+        Open(Face(SyntheticUnitsPerEm, [], [.. record])).Outline(1, SyntheticUnitsPerEm)
+            .ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData(129, 0, 300.0, -400.0)]
+    [InlineData(0, 129, -300.0, 400.0)]
+    public void A_byte_sized_component_point_number_is_read_unsigned(
+        int parentPoint,
+        int componentPoint,
+        double dxPt,
+        double dyPt)
+    {
+        // ARG_1_AND_2_ARE_WORDS clear makes the pair one byte each, and ARGS_ARE_XY_VALUES decides
+        // how that byte reads: an offset is signed, a point number is not. The two disagree from
+        // 128 up, so a glyph of more than 128 points matched by byte-sized arguments is the only
+        // case that can tell them apart — and the vendored faces do not contain one (all 13,431 of
+        // their component records carry xy values), which is why it is spelled here. Read as a
+        // signed byte, point 129 becomes −127 and the match is against a point before the glyph.
+        byte[] face = Face(
+            SyntheticUnitsPerEm,
+            [],
+            Anchor(),
+            Composite(
+                new Component(1, 0, 0),
+                new Component(1, parentPoint, componentPoint, XyValues: false)));
+
+        GlyphOutlineSource outlines = Open(face);
+        IReadOnlyList<IrPathSeg> anchor = outlines.Outline(1, SyntheticUnitsPerEm);
+
+        Render(outlines.Outline(2, SyntheticUnitsPerEm)).ShouldBe(
+            Render(anchor) + Render(Translated(anchor, dxPt, dyPt)),
+            "the second component is placed by making the two named points coincide.");
+    }
+
     /// <summary>Evaluates a quadratic Bézier at a parameter.</summary>
     /// <param name="p0">Its start point.</param>
     /// <param name="p1">Its control point.</param>
@@ -1002,6 +1214,24 @@ public sealed class GlyphOutlineTests
         return [.. record];
     }
 
+    /// <summary>
+    /// A one-contour glyph of 130 on-curve points, every one at the origin but the last, which is
+    /// at (300, 400) in design units.
+    /// </summary>
+    /// <remarks>
+    /// 130 because the case it exists for is a component point number above 127 — where a byte read
+    /// as signed and a byte read as unsigned part company — and the one displaced point is what
+    /// makes the resulting placement visible in the rendering.
+    /// </remarks>
+    /// <returns>The outline record.</returns>
+    private static byte[] Anchor()
+    {
+        var points = new (int X, int Y, bool OnCurve)[130];
+        Array.Fill(points, (0, 0, true));
+        points[^1] = (300, 400, true);
+        return Contour(points);
+    }
+
     /// <summary>A square contour of on-curve points, the size given.</summary>
     /// <param name="size">Its side in design units.</param>
     /// <returns>The outline record.</returns>
@@ -1098,12 +1328,20 @@ public sealed class GlyphOutlineTests
                 Int16(record, component.Arg1);
                 Int16(record, component.Arg2);
             }
-            else
+            else if (component.XyValues)
             {
                 // Checked, so a test asking for an offset outside a byte has mis-spelled its own
                 // record and fails here rather than decoding to a surprise.
                 record.Add((byte)checked((sbyte)component.Arg1));
                 record.Add((byte)checked((sbyte)component.Arg2));
+            }
+            else
+            {
+                // A point number is unsigned, so a byte holds 0 to 255 rather than -128 to 127 —
+                // the same split the decode itself makes, and the reason it cannot read both pairs
+                // one way. Spelling point 200 as a signed byte is what this arm exists to allow.
+                record.Add(checked((byte)component.Arg1));
+                record.Add(checked((byte)component.Arg2));
             }
 
             foreach (double value in component.Transform ?? [])
