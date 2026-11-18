@@ -148,8 +148,10 @@ public sealed class LineBreakPropertyTests
     /// from a different release, and <c>Burmese</c>, the language FS-06 §12 names, is not a value
     /// this table can return. <c>Myanmar</c> owns six ranges rather than one because Unicode has
     /// put its characters in three blocks at this version — <c>1000..109F</c>, <c>A9E0..A9FF</c>
-    /// and <c>AA60..AA7F</c> — and inside two of those a run of digits, which the annex classes
-    /// <c>NU</c> rather than <c>SA</c>, cuts the extent again.
+    /// and <c>AA60..AA7F</c> — and inside two of those, three runs the annex classes as something
+    /// other than <c>SA</c> cut the extent again. Two of the three are digits and so <c>NU</c>;
+    /// the third, <c>1040..104F</c>, is those ten digits plus the six punctuation code points
+    /// above them, which are <c>BA</c> and <c>AL</c>.
     /// </remarks>
     public static TheoryData<string, int, int> DictionaryScriptCensus => new()
     {
