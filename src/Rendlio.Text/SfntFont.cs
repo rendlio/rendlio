@@ -172,6 +172,9 @@ internal sealed class SfntFont
     /// <summary>Offset of <c>unitsPerEm</c> within <c>head</c>.</summary>
     private const int HeadUnitsPerEmOffset = 18;
 
+    /// <summary>Offset of <c>numGlyphs</c> within <c>maxp</c>.</summary>
+    private const int MaxpNumGlyphsOffset = 4;
+
     /// <summary>Bytes in one table directory record: tag, checksum, offset, length.</summary>
     private const int DirectoryRecordLength = 16;
 
@@ -340,6 +343,30 @@ internal sealed class SfntFont
 
         return unitsPerEm;
     }
+
+    /// <summary>
+    /// Reads <c>maxp.numGlyphs</c> — one past the highest glyph id the font defines.
+    /// </summary>
+    /// <remarks>
+    /// Beside <see cref="ReadUnitsPerEm"/> and for its reason: three readers need it and none of
+    /// them owns it — <see cref="SfntHorizontalMetrics"/> to know where <c>hmtx</c>'s
+    /// trailing-advance run begins, <see cref="SfntGlyphSource"/> to size the <c>loca</c> index it
+    /// walks, and FS-06 §13's outline service to bound a glyph id it is handed. A second spelling
+    /// of "offset 4 of <c>maxp</c>" is a second thing to get wrong, and the three disagreeing about
+    /// how many glyphs a face has would put the subset writer and the outline reader on different
+    /// faces.
+    /// <para>
+    /// Zero is not refused. A font declaring no glyphs indexes nothing, which every caller already
+    /// answers by its own bound — <c>loca</c> would then carry a single entry and every glyph id is
+    /// past it — and rejecting the file here would be this reader's rule rather than the format's,
+    /// the same line <see cref="ReadUnitsPerEm"/> draws.
+    /// </para>
+    /// </remarks>
+    /// <returns>The glyph count.</returns>
+    /// <exception cref="SfntFormatException">
+    /// The font carries no <c>maxp</c> table, or the table is too short to hold the field.
+    /// </exception>
+    internal ushort ReadGlyphCount() => GetTable(MaxpTag).ReadUInt16(MaxpNumGlyphsOffset);
 
     /// <summary>
     /// Renders a packed tag as its four characters, for a diagnostic message.

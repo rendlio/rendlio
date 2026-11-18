@@ -21,9 +21,6 @@ namespace Rendlio.Text;
 /// </remarks>
 internal readonly struct SfntHorizontalMetrics
 {
-    /// <summary>Offset of <c>numGlyphs</c> within <c>maxp</c>.</summary>
-    private const int MaxpNumGlyphsOffset = 4;
-
     /// <summary>Offset of <c>numberOfHMetrics</c> within <c>hhea</c> — its last field.</summary>
     private const int HheaNumberOfHMetricsOffset = 34;
 
@@ -79,7 +76,7 @@ internal readonly struct SfntHorizontalMetrics
         // not from a second copy of the offset here.
         ushort unitsPerEm = font.ReadUnitsPerEm();
 
-        ushort glyphCount = font.GetTable(SfntFont.MaxpTag).ReadUInt16(MaxpNumGlyphsOffset);
+        ushort glyphCount = font.ReadGlyphCount();
         ushort metricCount = font.GetTable(SfntFont.HheaTag).ReadUInt16(HheaNumberOfHMetricsOffset);
 
         if (metricCount == 0)
