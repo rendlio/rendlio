@@ -213,9 +213,19 @@ public interface IPdfEmitter : IDisposable
     /// The face's <c>head.unitsPerEm</c>: the em <paramref name="gidToAdvance"/> is measured in, so
     /// a <c>/W</c> entry is <c>advance × 1000 / unitsPerEm</c> (FS-07 §4). Never zero.
     /// </param>
+    /// <param name="glyphCount">
+    /// The subset program's <c>maxp.numGlyphs</c>: one past the highest glyph id it defines. FS-07
+    /// §7 row 6's <c>CIDSet</c> is written from it, because ISO 19005-2 §6.2.11.4.2 makes that set
+    /// "all CIDs which are present in the font program, regardless of whether a CID in the font is
+    /// referenced or used by the PDF or not" — and FS-06 §11.3's subset keeps the face's original
+    /// ids, so every dropped gid is still a defined slot with an empty <c>glyf</c> record. Like
+    /// <paramref name="unitsPerEm"/> it is inside <paramref name="subsetBytes"/> and is handed over
+    /// rather than read there (FS-06 §11.6). Never zero.
+    /// </param>
     public void EmbedFont(IrFont font, ReadOnlyMemory<byte> subsetBytes, string subsetTag,
                    IReadOnlyList<ushort> usedGids, IReadOnlyDictionary<ushort, string> gidToUnicode,
-                   IReadOnlyDictionary<ushort, ushort> gidToAdvance, ushort unitsPerEm);
+                   IReadOnlyDictionary<ushort, ushort> gidToAdvance, ushort unitsPerEm,
+                   ushort glyphCount);
 
     /// <summary>
     /// Registers one image. Called once per <c>DocumentIr.Images</c> entry, in array order, after

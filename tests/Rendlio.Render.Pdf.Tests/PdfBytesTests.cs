@@ -107,12 +107,12 @@ public class PdfBytesTests
         // as XML text content spells it inside dc:title — is not one, and the copy in DocInfo sits in
         // another object, outside the span. Both keep their bytes and the count is two.
         //
-        // This is the shape a real emission has, and it was not always: PdfSharp writes the title
-        // into the packet RAW, so before RE-943 such a title produced two byte-identical anchors and
-        // A_packet_with_two_DocumentID_elements_is_refused was what met it. EndDoc now escapes the
-        // packet's echoes before the id rewrite runs (XmpPacket), so the escaped lookalike is what
-        // reaches this code — which is why this row is the live one and that one is now about a
-        // packet a different PdfSharp wrote.
+        // This is the shape a real emission has, and it was not always: PdfSharp wrote the title
+        // into its packet RAW, so before RE-943 such a title produced two byte-identical anchors and
+        // A_packet_with_two_DocumentID_elements_is_refused was what met it. EndDoc now splices in a
+        // packet of this front's own (PdfXmp.Packet), which escapes every value it writes, so the
+        // escaped lookalike is what reaches this code — which is why this row is the live one and
+        // that one is now about a packet a different PdfSharp wrote.
         const string Title = "<xmpMM:DocumentID>uuid:0123abcd-1234-1234-1234-0123456789ab";
         const string Escaped = "&lt;xmpMM:DocumentID&gt;uuid:0123abcd-1234-1234-1234-0123456789ab";
         byte[] pdf = Assemble(

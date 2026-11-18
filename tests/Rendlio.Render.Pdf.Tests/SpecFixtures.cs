@@ -253,7 +253,11 @@ internal static class SpecFixtures
         [(ushort)0, (ushort)(fontId + 1)],
         new Dictionary<ushort, string> { [(ushort)(fontId + 1)] = fontId.ToString(CultureInfo.InvariantCulture) },
         new Dictionary<ushort, ushort> { [0] = (ushort)(400 + fontId), [(ushort)(fontId + 1)] = (ushort)(500 + fontId) },
-        (ushort)(1000 + fontId));
+        (ushort)(1000 + fontId),
+
+        // maxp.numGlyphs of the stand-in program: one past the highest gid above, so the CIDSet is
+        // exactly as wide as this payload's glyphs and no wider.
+        (ushort)(fontId + 2));
 
     private static string LocateRepositoryRoot()
     {

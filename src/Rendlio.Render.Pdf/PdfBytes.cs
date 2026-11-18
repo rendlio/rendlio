@@ -21,9 +21,9 @@ namespace Rendlio.Render.Pdf;
 /// <para>
 /// <b>Two rewrites of that object, and only one of them moves no byte.</b> The ids are a fixed
 /// 36 characters whatever they hold, so §A.4's fixup is an in-place overwrite
-/// (<see cref="ReplaceXmpIdLiterals"/>). The packet's <em>escaping</em> is not: PdfSharp echoes
-/// DocInfo's strings into it raw, and <c>&amp;</c> becoming <c>&amp;amp;</c> is four bytes longer
-/// (<see cref="XmpPacket"/> for the measurement and FS-07 §7 rows 1–2 for why it matters). So
+/// (<see cref="ReplaceXmpIdLiterals"/>). The packet itself is not: it is this front's, written from
+/// <c>PdfDocMeta</c> by <c>PdfXmp.Packet</c>, and nothing makes it the length of the one PdfSharp
+/// generated at save time (FS-07 §7 rows 1–2 for why it is ours at all). So
 /// <see cref="ReplaceMetadataPacket"/> splices: the packet, the <c>/Length</c> its own dictionary
 /// states, the pointer <c>startxref</c> holds, and every xref offset the change moved.
 /// <see cref="RefuseAnXrefThatNoLongerDescribesTheFile"/> is the check that the result still
@@ -112,11 +112,12 @@ internal static class PdfBytes
     /// </para>
     /// <para>
     /// <b>Each anchor is required exactly once, and a <c>/Title</c> can no longer be why it is
-    /// not.</b> PdfSharp writes the title into the packet raw, so a title spelling an anchor once
+    /// not.</b> PdfSharp wrote the title into its packet raw, so a title spelling an anchor once
     /// put a second copy of it inside the object and this rewrite refused the document rather than
-    /// guess which copy was the id. <see cref="PdfSharpEmitter.EndDoc"/> now escapes the packet's
-    /// DocInfo echoes before reaching here (<see cref="XmpPacket"/>), so such a title arrives as
-    /// <c>&amp;lt;xmpMM:DocumentID&amp;gt;uuid:</c> — not an anchor. The requirement stays, because a
+    /// guess which copy was the id. The packet <see cref="PdfSharpEmitter.EndDoc"/> now splices in
+    /// ahead of this is this front's own (<c>PdfXmp.Packet</c>), and it escapes every value it
+    /// writes, so such a title arrives as <c>&amp;lt;xmpMM:DocumentID&amp;gt;uuid:</c> — not an
+    /// anchor. The requirement stays, because a
     /// packet that repeats or omits an anchor for any *other* reason is one a different PdfSharp
     /// wrote and the ids in it cannot be set; <c>PdfBytesTests</c> reds it over synthetic packets,
     /// and <c>Fs07DeterminismTests.A_title_that_spells_an_id_elements_own_text_is_escaped_rather_than_refused</c>
@@ -322,6 +323,142 @@ internal static class PdfBytes
                     + "which does not begin that object's own header");
             }
         }
+    }
+
+    /// <summary>
+    /// The span of one key's value inside the DocInfo dictionary the trailer's <c>/Info</c> names.
+    /// </summary>
+    /// <param name="pdf">The whole saved file.</param>
+    /// <param name="key">The key, with its leading slash.</param>
+    /// <returns>
+    /// The value's byte range, or <see langword="null"/> when the trailer names no <c>/Info</c> or
+    /// the dictionary carries no such key at its top level.
+    /// </returns>
+    /// <exception cref="InvalidOperationException">
+    /// The file does not describe itself — see
+    /// <see cref="ObjectSpan(byte[], IReadOnlyDictionary{int, int}, int)"/>.
+    /// </exception>
+    /// <remarks>
+    /// <b>Top level, and that is the load-bearing word.</b> FS-07 §9 makes <c>/Title</c> either
+    /// <c>IrMeta.Title</c> verbatim or the input filename stem, so a caller can put any text at all
+    /// into a literal string inside this dictionary — <c>/Producer (x)</c> included. A search for
+    /// the key's text would find that copy first and rewrite bytes inside the title;
+    /// <see cref="TopLevelValue"/> walks the dictionary's entries by ISO 32000-1 §7.3.7's syntax
+    /// instead, stepping over each value whole, so nothing a string can contain is ever read as a
+    /// key. This is the same class of defect RE-689 measured twice over on the XMP fixup, and the
+    /// same answer: read the file's syntax, never search its text.
+    /// </remarks>
+    internal static Range? InfoValue(byte[] pdf, string key)
+    {
+        ArgumentNullException.ThrowIfNull(pdf);
+        ArgumentNullException.ThrowIfNull(key);
+
+        IReadOnlyDictionary<int, int> offsets = XrefOffsets(pdf);
+        Range trailer = TrailerDictionary(pdf);
+
+        int? info = IndirectReference(pdf, trailer, "/Info");
+        if (info is null)
+        {
+            return null;
+        }
+
+        Range docInfo = ObjectSpan(pdf, offsets, info.Value);
+        int cursor = docInfo.Start.Value;
+        SkipToDictionary(pdf, ref cursor);
+
+        return TopLevelValue(pdf, cursor, key);
+    }
+
+    /// <summary>
+    /// The whole file with one byte range replaced and the cross-reference table repaired for the
+    /// length change.
+    /// </summary>
+    /// <param name="pdf">The saved file. Not modified.</param>
+    /// <param name="span">The range to replace — an object's whole extent, or one value inside one.</param>
+    /// <param name="replacement">The bytes that take its place. May be longer or shorter.</param>
+    /// <returns>The new file.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="pdf"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The range is not entirely ahead of the xref section, an entry's new offset does not fit the
+    /// ten-digit field ISO 32000-1 §7.5.4 fixes, or the repaired file no longer describes itself.
+    /// </exception>
+    /// <remarks>
+    /// <para>
+    /// <b>Why a length-changing rewrite exists at all.</b> ADR-001 Addendum A §A.4's uuid fixup is
+    /// length-preserving because a <c>uuid:</c> literal is a fixed 41 characters. FS-07 §7 rows 1
+    /// and 2 are not that shape: the <c>pdfaid</c> description PdfSharp's packet lacks is a couple
+    /// of hundred bytes that have nowhere to go, and §A.5 says so — "the replacement packet must fit
+    /// the room PdfSharp's packet left, and that room varies with the DocInfo fields, so it needs a
+    /// bound before it can be relied on. <b>That bound has not been measured.</b>" This method is
+    /// the answer that needs no bound: replace the object outright and move the table.
+    /// </para>
+    /// <para>
+    /// <b>What makes it safe is that PDF offsets live in exactly two places.</b> A file this front
+    /// writes has one xref section and no <c>/Prev</c> chain (FS-07 §8.3), so every byte offset in
+    /// it is either an entry of that table or the integer after <c>startxref</c>. Nothing else —
+    /// no object refers to another by position, and stream lengths are counts rather than offsets.
+    /// So a splice needs three repairs and no more: entries whose objects moved, the table's own
+    /// position, and the file's length. Each entry's offset field is the ten zero-padded digits
+    /// ISO 32000-1 §7.5.4 fixes, so rewriting one moves no byte and cannot cascade.
+    /// </para>
+    /// <para>
+    /// <b>Verified afterwards, not argued.</b> The repaired file is walked with
+    /// <see cref="RefuseAnXrefThatNoLongerDescribesTheFile"/> before it is returned, which is
+    /// ADR-001 Addendum A arm 6's check — every in-use entry's offset lands on its own
+    /// <c>N 0 obj</c> header — applied to every entry rather than to the one being written through.
+    /// A file that fails it is refused rather than emitted.
+    /// </para>
+    /// </remarks>
+    internal static byte[] ReplaceRange(byte[] pdf, Range span, ReadOnlySpan<byte> replacement)
+    {
+        ArgumentNullException.ThrowIfNull(pdf);
+
+        (int start, int length) = span.GetOffsetAndLength(pdf.Length);
+
+        XrefTable xref = Xref(pdf);
+        (int pointerAt, int pointerLength) = xref.Pointer.GetOffsetAndLength(pdf.Length);
+
+        if (start + length > xref.SectionAt)
+        {
+            throw Malformed(
+                $"the range to replace ends at offset {(start + length).ToString(CultureInfo.InvariantCulture)}, "
+                + $"at or past the xref section at {xref.SectionAt.ToString(CultureInfo.InvariantCulture)} — "
+                + "a rewrite that reached into the table would be repairing the offsets it was "
+                + "corrupting");
+        }
+
+        int delta = replacement.Length - length;
+
+        // A position at or after the end of the replaced region moves by that region's delta; one
+        // before it does not. ReplaceMetadataPacket states the same rule over two regions, and this
+        // is the one-region case of it — the offsets are moved by arithmetic, never by re-scanning
+        // for object headers, because a caller-controlled /Title can spell one.
+        int Shift(int offset) => offset + (offset >= start + length ? delta : 0);
+
+        // The section moves with the bytes ahead of it, and the pointer is rewritten from where it
+        // moved to. Its own digit count can change (a file crossing a power of ten), which is why it
+        // is spliced rather than overwritten — and nothing after it states a position, so nothing
+        // follows it that this has to correct in turn.
+        byte[] pointer = Latin1.GetBytes(Shift(xref.SectionAt).ToString(CultureInfo.InvariantCulture));
+
+        byte[] rewritten = new byte[pdf.Length + delta + (pointer.Length - pointerLength)];
+        int written = 0;
+        written = Append(rewritten, written, pdf.AsSpan(0, start));
+        written = Append(rewritten, written, replacement);
+        written = Append(rewritten, written, pdf.AsSpan(start + length, pointerAt - start - length));
+        written = Append(rewritten, written, pointer);
+        _ = Append(rewritten, written, pdf.AsSpan(pointerAt + pointerLength));
+
+        // ISO 32000-1 §7.5.4 makes an xref entry a fixed twenty bytes, so a moved offset is written
+        // into the width the field already has and one that no longer fits is refused rather than
+        // truncated.
+        foreach (XrefEntry entry in xref.Entries)
+        {
+            WriteOffset(rewritten, Shift(entry.OffsetAt), entry.OffsetDigits, Shift(entry.Offset));
+        }
+
+        RefuseAnXrefThatNoLongerDescribesTheFile(rewritten);
+        return rewritten;
     }
 
     /// <summary>
@@ -559,6 +696,200 @@ internal static class PdfBytes
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// Advances a cursor from an object's <c>N 0 obj</c> header to just past the <c>&lt;&lt;</c> its
+    /// dictionary opens with.
+    /// </summary>
+    /// <param name="pdf">The whole saved file.</param>
+    /// <param name="cursor">At the object's header; advanced past the opening delimiter.</param>
+    /// <exception cref="InvalidOperationException">The object does not open with a dictionary.</exception>
+    private static void SkipToDictionary(byte[] pdf, ref int cursor)
+    {
+        _ = ReadInteger(pdf, ref cursor) ?? throw Malformed("an object header has no object number");
+        _ = ReadInteger(pdf, ref cursor) ?? throw Malformed("an object header has no generation number");
+        SkipWhitespace(pdf, ref cursor);
+
+        if (!Matches(pdf, cursor, "obj"))
+        {
+            throw Malformed("an object header is not followed by the obj keyword");
+        }
+
+        cursor += "obj".Length;
+        SkipWhitespace(pdf, ref cursor);
+
+        if (!Matches(pdf, cursor, "<<"))
+        {
+            throw Malformed("the object does not open with a dictionary");
+        }
+
+        cursor += 2;
+    }
+
+    /// <summary>
+    /// The span of one key's value inside a dictionary, found by walking the dictionary's entries
+    /// rather than by searching its text.
+    /// </summary>
+    /// <param name="pdf">The whole saved file.</param>
+    /// <param name="cursor">Just past the dictionary's opening <c>&lt;&lt;</c>.</param>
+    /// <param name="key">The key, with its leading slash.</param>
+    /// <returns>The value's range, or <see langword="null"/> when the dictionary has no such key.</returns>
+    /// <exception cref="InvalidOperationException">The dictionary is never closed, or an entry has a key that is not a name.</exception>
+    /// <remarks>
+    /// ISO 32000-1 §7.3.7: a dictionary is a sequence of name/value pairs. Keys and values strictly
+    /// alternate, so the walk reads a name, then steps over one whole value — and
+    /// <see cref="SkipValue"/> steps over a string, an array or a nested dictionary as a unit. That
+    /// is what makes the answer independent of what any string in the dictionary contains, which is
+    /// the whole reason this exists beside <see cref="KeyValueOffset"/>'s text search.
+    /// </remarks>
+    private static Range? TopLevelValue(byte[] pdf, int cursor, string key)
+    {
+        while (true)
+        {
+            SkipWhitespace(pdf, ref cursor);
+
+            if (Matches(pdf, cursor, ">>"))
+            {
+                return null;
+            }
+
+            if (cursor >= pdf.Length || pdf[cursor] != (byte)'/')
+            {
+                throw Malformed("a dictionary entry's key is not a name");
+            }
+
+            int nameAt = cursor;
+            SkipName(pdf, ref cursor);
+            bool wanted = cursor - nameAt == key.Length && Matches(pdf, nameAt, key);
+
+            SkipWhitespace(pdf, ref cursor);
+            int valueAt = cursor;
+            SkipValue(pdf, ref cursor);
+
+            if (wanted)
+            {
+                return valueAt..cursor;
+            }
+        }
+    }
+
+    /// <summary>Advances past a name token, from its <c>/</c> to the delimiter that ends it.</summary>
+    /// <param name="pdf">The whole saved file.</param>
+    /// <param name="cursor">At the slash; advanced past the last character of the name.</param>
+    private static void SkipName(byte[] pdf, ref int cursor)
+    {
+        cursor++;
+        while (cursor < pdf.Length && !IsWhitespaceOrDelimiter((char)pdf[cursor]))
+        {
+            cursor++;
+        }
+    }
+
+    /// <summary>
+    /// Advances past one whole dictionary value, whatever kind it is.
+    /// </summary>
+    /// <param name="pdf">The whole saved file.</param>
+    /// <param name="cursor">At the value's first byte; advanced past its last.</param>
+    /// <exception cref="InvalidOperationException">A nested dictionary or array is never closed.</exception>
+    /// <remarks>
+    /// The kinds ISO 32000-1 §7.3 admits, each stepped over as a unit: a literal string by its
+    /// balanced parentheses, a hexadecimal string to its <c>&gt;</c>, a dictionary and an array by
+    /// their nesting, a name to its delimiter, and everything else — a number, a boolean,
+    /// <c>null</c>, or the three tokens of an indirect reference — as a run of tokens that are
+    /// neither. The reference case is why the fallback consumes runs rather than a single token:
+    /// <c>12 0 R</c> is one value spelled as three, and a walker that stopped after <c>12</c> would
+    /// read <c>0</c> as the next key and refuse a legal dictionary.
+    /// </remarks>
+    private static void SkipValue(byte[] pdf, ref int cursor)
+    {
+        SkipWhitespace(pdf, ref cursor);
+
+        if (cursor >= pdf.Length)
+        {
+            throw Malformed("a dictionary entry has no value");
+        }
+
+        if (pdf[cursor] == (byte)'(')
+        {
+            SkipLiteralString(pdf, ref cursor);
+            return;
+        }
+
+        if (Matches(pdf, cursor, "<<"))
+        {
+            SkipNested(pdf, ref cursor, "<<", ">>");
+            return;
+        }
+
+        if (pdf[cursor] == (byte)'<')
+        {
+            while (cursor < pdf.Length && pdf[cursor] != (byte)'>')
+            {
+                cursor++;
+            }
+
+            cursor = Math.Min(cursor + 1, pdf.Length);
+            return;
+        }
+
+        if (pdf[cursor] == (byte)'[')
+        {
+            SkipNested(pdf, ref cursor, "[", "]");
+            return;
+        }
+
+        if (pdf[cursor] == (byte)'/')
+        {
+            SkipName(pdf, ref cursor);
+            return;
+        }
+
+        // A number, a boolean, `null`, or an indirect reference's three tokens. Consumed as the run
+        // of plain tokens up to the next delimiter, which is where the next key or the closing
+        // `>>` begins.
+        while (cursor < pdf.Length && !IsDelimiter((char)pdf[cursor]))
+        {
+            cursor++;
+        }
+    }
+
+    /// <summary>Advances past a nested dictionary or array, balancing its delimiters.</summary>
+    /// <param name="pdf">The whole saved file.</param>
+    /// <param name="cursor">At the opening delimiter; advanced past the matching closing one.</param>
+    /// <param name="open">The opening delimiter's text.</param>
+    /// <param name="close">The closing delimiter's text.</param>
+    /// <exception cref="InvalidOperationException">The construct is never closed.</exception>
+    private static void SkipNested(byte[] pdf, ref int cursor, string open, string close)
+    {
+        int depth = 0;
+        while (cursor < pdf.Length)
+        {
+            if (Matches(pdf, cursor, open))
+            {
+                depth++;
+                cursor += open.Length;
+            }
+            else if (Matches(pdf, cursor, close))
+            {
+                depth--;
+                cursor += close.Length;
+                if (depth == 0)
+                {
+                    return;
+                }
+            }
+            else if (pdf[cursor] == (byte)'(')
+            {
+                SkipLiteralString(pdf, ref cursor);
+            }
+            else
+            {
+                cursor++;
+            }
+        }
+
+        throw Malformed($"a {open} in a dictionary is never closed by a {close}");
     }
 
     /// <summary>
@@ -965,6 +1296,18 @@ internal static class PdfBytes
 
         return null;
     }
+
+    /// <summary>Whether a character is one of ISO 32000-1 §7.2.2's delimiters, white space excluded.</summary>
+    /// <param name="character">The character, one byte of the file.</param>
+    /// <returns>True when it is.</returns>
+    /// <remarks>
+    /// The pair of <see cref="IsWhitespaceOrDelimiter"/> with the white space left out, because one
+    /// value can be spelled with white space inside it: an indirect reference is the three tokens
+    /// <c>N G R</c>, so a walk that ended a value at the first space would read its generation
+    /// number as the next key.
+    /// </remarks>
+    private static bool IsDelimiter(char character) =>
+        character is '(' or ')' or '<' or '>' or '[' or ']' or '{' or '}' or '/' or '%';
 
     /// <summary>Whether a character is ISO 32000-1 §7.2.2 white space or one of its delimiters — what ends a name.</summary>
     /// <param name="character">The character, one byte of the file.</param>

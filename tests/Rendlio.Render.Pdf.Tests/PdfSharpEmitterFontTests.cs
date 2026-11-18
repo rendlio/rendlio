@@ -312,7 +312,7 @@ public sealed class PdfSharpEmitterFontTests
         PdfFontPayload payload = SpecFixtures.PayloadFor(0);
 
         ArgumentNullException failure = Assert.Throws<ArgumentNullException>(() => emitter.EmbedFont(
-            null!, payload.SubsetBytes, payload.SubsetTag, payload.UsedGids, payload.GidToUnicode, payload.GidToAdvance, payload.UnitsPerEm));
+            null!, payload.SubsetBytes, payload.SubsetTag, payload.UsedGids, payload.GidToUnicode, payload.GidToAdvance, payload.UnitsPerEm, payload.GlyphCount));
 
         Assert.Equal("font", failure.ParamName);
     }
@@ -328,7 +328,7 @@ public sealed class PdfSharpEmitterFontTests
         PdfFontPayload payload = SpecFixtures.PayloadFor(0);
 
         ArgumentException failure = Assert.Throws<ArgumentException>(() => emitter.EmbedFont(
-            Synthetic, payload.SubsetBytes, "bad", payload.UsedGids, payload.GidToUnicode, payload.GidToAdvance, payload.UnitsPerEm));
+            Synthetic, payload.SubsetBytes, "bad", payload.UsedGids, payload.GidToUnicode, payload.GidToAdvance, payload.UnitsPerEm, payload.GlyphCount));
         Assert.Equal("subsetTag", failure.ParamName);
 
         Embed(emitter, Synthetic);
@@ -353,14 +353,14 @@ public sealed class PdfSharpEmitterFontTests
     private static void Embed(PdfSharpEmitter emitter, IrFont font)
     {
         PdfFontPayload payload = SpecFixtures.PayloadFor(font.Id);
-        emitter.EmbedFont(font, payload.SubsetBytes, payload.SubsetTag, payload.UsedGids, payload.GidToUnicode, payload.GidToAdvance, payload.UnitsPerEm);
+        emitter.EmbedFont(font, payload.SubsetBytes, payload.SubsetTag, payload.UsedGids, payload.GidToUnicode, payload.GidToAdvance, payload.UnitsPerEm, payload.GlyphCount);
     }
 
     /// <summary>What FS-07 §4 derives from one stand-in handoff — the values the produced objects are compared against.</summary>
     private static PdfEmbeddedFont Embedded(IrFont font)
     {
         PdfFontPayload payload = SpecFixtures.PayloadFor(font.Id);
-        return new PdfEmbeddedFont(font, payload.SubsetBytes, payload.SubsetTag, payload.UsedGids, payload.GidToUnicode, payload.GidToAdvance, payload.UnitsPerEm);
+        return new PdfEmbeddedFont(font, payload.SubsetBytes, payload.SubsetTag, payload.UsedGids, payload.GidToUnicode, payload.GidToAdvance, payload.UnitsPerEm, payload.GlyphCount);
     }
 
     /// <summary>A one-glyph run at 10 pt whose IR advance is the stand-in font's own, so its <c>TJ</c> array carries no adjustment.</summary>

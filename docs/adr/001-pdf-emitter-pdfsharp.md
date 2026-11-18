@@ -243,8 +243,12 @@ workaround has a name and a shape:
 > defect in the packet's *content*; RE-689 filed it as RE-943, depending on RE-689 so the two never
 > edit `PdfBytes` at once.
 >
-> **RE-943 answered it, and the answer moved the first consequence too (2026-11-12).** The escaping
-> is now the emitter's, in `XmpPacket`: each DocInfo string PdfSharp echoed is located by its
+> **RE-943 answered it, and the answer moved the first consequence too (2026-11-12).** *(Superseded
+> as to mechanism by RE-690 — see "Criterion 1's owner has since taken the content decision" below:
+> the packet is now this front's, `XmpPacket` is retired, and escaping is a property of the writer
+> rather than a repair of PdfSharp's echoes. Every measurement in this paragraph stands; what
+> changed is where the escape happens.)* The escaping
+> was then the emitter's, in `XmpPacket`: each DocInfo string PdfSharp echoed is located by its
 > element's own **opening** text — never by searching for the closing tag, which a title can spell
 > (measured: a title of `</rdf:li></rdf:Alt></dc:title>` comes out as the opening text followed by
 > exactly those characters) — checked against the string the emitter handed over, and replaced with
@@ -295,6 +299,26 @@ should weigh it as such rather than as a quirk.
 
 ### A.5 What this addendum does **not** settle
 
+> **Settled since, by the child this section names (RE-690, 2026-11-12).** The PDF/A child landed
+> and took both entries back, together, as this section asked. `/Producer` and the XMP packet are
+> now `src/Rendlio.Render.Pdf`'s: `PdfDocInfo` holds §9's Producer literal, `PdfXmp` writes the
+> packet — `pdfaid` included, and without the empty `pdf:Keywords`, `dc:creator` and
+> `dc:description` PdfSharp's own packet carried — and `PdfSharpEmitter.EndDoc` splices both after
+> the save. **The size bound the last bullet below calls unmeasured was not measured: it was made
+> unnecessary.** `PdfBytes.ReplaceRange` replaces a byte range of any length and repairs the
+> cross-reference table for the difference — every offset in a single-section PDF is either a
+> fixed-width xref entry or the integer after `startxref` — so the replacement packet does not have
+> to fit the room PdfSharp's left. The repaired file is then walked entry by entry (arm 6's check,
+> over every object rather than one) before it is returned.
+>
+> **And criterion 1 has its verdict, which this addendum could not give.** veraPDF 1.30.2 validates
+> every `PdfProfile.PdfA2b` fixture emission at **0 failed rules**, in CI on every push
+> (`tools/verapdf-gate`, `build.yml`). The instrument found one real defect on its first run, in
+> FS-07 §7 row 6 rather than in anything this addendum measured — the `CIDSet` listed the retained
+> gids where ISO 19005-2 §6.2.11.4.2 asks for every CID the font program defines — and FS-06 §11.6's
+> handoff grew a `maxp.numGlyphs` member to close it. The bullets below are kept as the record of
+> what that child faced.
+
 `/Producer` and the XMP packet's *content* are FS-07 §9 and §7 rows 1–2 — criterion **1**'s
 territory, whose instrument is veraPDF and whose owner is the PDF/A child. Nothing here is a
 criterion-1 verdict. What the evidence does is narrow what that child faces:
@@ -314,11 +338,20 @@ stream, restating the `/Length` its own dictionary carries, moving every xref of
 displaced and rewriting the pointer `startxref` holds, and then walking the whole table to check
 each offset still lands on its object header. RE-943 landed that for the escaping half of row 1 —
 the packet has to be *well-formed* before any `pdfaid` in it means anything — so criterion 1's owner
-inherits a working splice rather than an unmeasured bound. What it still has to decide is the
-packet's **content**: whether to add `pdfaid` to PdfSharp's packet or to replace the packet with one
-of ours, which is a decision about what the document says and not about how many bytes fit. The
-`/Producer` half is unchanged and arm 7's length-preserving rewrite is still available for it,
-now beside a splice that would also do.
+inherited a working splice rather than an unmeasured bound.
+
+**Criterion 1's owner has since taken the content decision — RE-690.** The choice this paragraph
+left open, "whether to add `pdfaid` to PdfSharp's packet or to replace the packet with one of ours",
+is answered by the second: `src/Rendlio.Render.Pdf/PdfXmp.cs` writes the packet from `PdfDocMeta`
+and `PdfBytes.ReplaceMetadataPacket` splices it in. Replacing meets four requirements by
+construction that patching would have met by four edits anchored on a third party's spelling —
+FS-07 §7 row 1's `pdfaid`, §9's three never-emitted fields (an empty `dc:creator` **is** emitted),
+§9's `/Producer` inside the packet, and §8's "bytes a function of `PdfDocMeta`". The escaping half is
+then a property of the writer rather than a correction applied after PdfSharp: `XmpPacket` is
+retired with the raw echoes it existed to repair, and the two refusals it carried live on
+`PdfXmp.RefuseATitleXmlCannotHold`. The `/Producer` half is taken back by
+`PdfBytes.ReplaceRange`, the one-region form of the same arithmetic — which is what this section
+meant by assigning the two together.
 
 If it turns out it cannot be relied on, the M1 response is the parent's rule and is scope-shaped —
 a documented PDF/A-2b limitation plus a warning — never a silent workaround.
@@ -345,6 +378,15 @@ Written as instructions, because they are.
    not optional and it is not a nicety: no run of the engine is reproducible without it. Guard it
    with **both** of §A.4's assertions — exactly two replacements, and an unchanged length. The
    count is the one that keeps the sweep off a caller-controlled `/Title`.
+
+   *Standing changed, not withdrawn (RE-690): the packet the fixup runs over is now this front's
+   own (`PdfXmp`), written from `PdfDocMeta` with the ids already correct, so the rewrite replaces
+   each UUID with itself and the instruction has become a **post-condition** — the file carries each
+   id element exactly once and each holds §8.2's value. It is kept for that: it is the only check
+   that reads the ids out of the finished bytes rather than out of the writer that produced them,
+   which is instruction 8's rule applied to this front's own output. The title hazard the count
+   guarded is gone by construction, because the packet is escaped — a title spelling an anchor
+   reaches `dc:title` as `&lt;xmpMM:DocumentID&gt;` and is not one.*
 
    *Measured otherwise since (RE-689, 2026-11-08): the title is also inside the packet, as
    `dc:title`, so the span did not keep a sweep off it and the count only reported the damage.

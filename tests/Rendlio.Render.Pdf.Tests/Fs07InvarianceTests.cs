@@ -84,7 +84,7 @@ public class Fs07InvarianceTests
 
         // The flip prefix is written from the same height by PdfContentWriter, so a page box and a
         // content stream that disagreed about the page's height would show here as two spellings.
-        PdfObject first = file.Objects.First(o => o.HasStream && o.Type is null);
+        PdfObject first = PdfStreams.PageContents(file)[0];
         Assert.StartsWith("1 0 0 -1 0 841.89 cm", PdfStreams.InflateToText(PdfStreams.StreamBytes(file, first)), StringComparison.Ordinal);
     }
 

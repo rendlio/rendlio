@@ -248,24 +248,25 @@ public class Fs07ObjectOrderTests
     }
 
     [Fact]
-    public void The_two_unlanded_slots_are_absent_rather_than_placeheld_and_an_opaque_fontless_document_holds_no_ExtGState_and_no_font()
+    public void The_one_unlanded_slot_is_absent_rather_than_placeheld_and_an_opaque_fontless_document_holds_no_ExtGState_and_no_font()
     {
-        // What keeps §8.3's middle available. An emitter that created a placeholder for OutputIntent
-        // or an image would put an object between the catalog and the first page that no clause asks
-        // for, and the sibling that fills the slot would then have two things to reconcile. Nothing
-        // is created for them, so the positions are free.
+        // What keeps §8.3's middle available. An emitter that created a placeholder for an image
+        // would put an object between the catalog and the first page that no clause asks for, and
+        // the sibling that fills the slot would then have two things to reconcile. Nothing is
+        // created for it, so the position is free.
         //
-        // TWO unlanded slots — OutputIntent, and Images as XObject — and below them two LANDED ones
-        // this document simply does not populate, which is the stronger property: emptiness by
-        // construction rather than by absence of code. Fonts is two object kinds (Font and
-        // FontDescriptor) because §8.3 puts a font's descriptor adjacent to it, and this fixture has
-        // no fonts[] entry, so neither kind appears; PdfSharpEmitterFontTests is where a document
-        // WITH a font is read for that slot's position. XmpMetadata is NOT here — PdfSharp fills it
-        // at save time and The_XMP_slot_is_the_one_PdfSharp_places_and_this_is_where_it_lands is
-        // where that one is measured.
+        // ONE unlanded slot — Images as XObject — and below it two LANDED ones this document simply
+        // does not populate, which is the stronger property: emptiness by construction rather than
+        // by absence of code. Fonts is two object kinds (Font and FontDescriptor) because §8.3 puts
+        // a font's descriptor adjacent to it, and this fixture has no fonts[] entry, so neither kind
+        // appears; PdfSharpEmitterFontTests is where a document WITH a font is read for that slot's
+        // position. XmpMetadata is NOT here — PdfSharp places the object at save time and
+        // The_XMP_slot_is_the_one_PdfSharp_places_and_this_is_where_it_lands is where that one is
+        // measured. OutputIntent is no longer here either: RE-690 filled it, in every document and
+        // in both profiles, and The_output_intent_pair_takes_section_8_3s_slot below is where its
+        // position is read.
         var file = new PdfFile(PdfEmission.Emit(Fixture));
 
-        Assert.Empty(Kind(file, "OutputIntent"));
         Assert.Empty(Kind(file, "Font"));
         Assert.Empty(Kind(file, "FontDescriptor"));
         Assert.Empty(Kind(file, "XObject"));
@@ -280,6 +281,48 @@ public class Fs07ObjectOrderTests
         Assert.All(file.Objects, o => Assert.False(Regex.IsMatch(o.Body, @"/ca\s", RegexOptions.None), "an object carries an ExtGState operand: " + o.Body));
         Assert.All(Kind(file, "Page"), page => Assert.DoesNotContain("/ExtGState", page.Body, StringComparison.Ordinal));
         Assert.All(Kind(file, "Page"), page => Assert.DoesNotContain("/Resources", page.Body, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void The_output_intent_pair_takes_section_8_3s_slot_between_the_catalog_and_the_ExtGStates()
+    {
+        // §8.3's traversal is "catalog, XMP metadata, OutputIntent + ICC stream, ExtGStates, fonts,
+        // images, then per page …", and the pair's position is the part of it RE-690 filled. Read as
+        // the relative order the clause states rather than as literal numbers, for the reason
+        // Fs07TraversalOrder's remarks give: the DocInfo dictionary and the page-tree node are
+        // objects §8.3 does not list, so an assertion on an ordinal would be asserting something the
+        // clause does not contain.
+        //
+        // Read over the fixture that fills BOTH slots, so "OutputIntent before ExtGStates" is a
+        // comparison rather than a vacuous truth over a document with no states.
+        DocumentIr document = PdfEmission.Input(AlphaFixture);
+        var file = new PdfFile(PdfEmission.Emit(AlphaFixture));
+
+        PdfObject intent = Assert.Single(Kind(file, "OutputIntent"));
+        int catalog = Assert.Single(Kind(file, "Catalog")).Number;
+
+        // The ICC stream is the object the intent names, and §8.3 puts it immediately after: the
+        // two are consecutive, in that order, which is what "OutputIntent + ICC stream" says.
+        PdfObject profile = PdfFontObjects.Referenced(file, intent, "/DestOutputProfile");
+        Assert.Equal(intent.Number + 1, profile.Number);
+        Assert.True(catalog < intent.Number, "the catalog is not ahead of the output intent");
+
+        // Every ExtGState after the pair, and every page after those. The states carry no /Type, so
+        // they are found by their own operand key the way the emptiness row above finds their
+        // absence.
+        int[] states =
+        [
+            .. file.Objects
+                .Where(static candidate => Regex.IsMatch(candidate.Body, @"/ca\s", RegexOptions.None))
+                .Select(static candidate => candidate.Number),
+        ];
+
+        Assert.NotEmpty(states);
+        Assert.All(states, state => Assert.True(state > profile.Number, $"ExtGState {state} is ahead of the ICC stream"));
+        Assert.All(
+            Kind(file, "Page"),
+            page => Assert.True(page.Number > profile.Number, $"page {page.Number} is ahead of the ICC stream"));
+        Assert.Equal(document.Pages.Count, Kind(file, "Page").Count);
     }
 
     [Fact]
@@ -484,7 +527,7 @@ public class Fs07ObjectOrderTests
     /// <param name="file">The file.</param>
     /// <returns>The objects.</returns>
     private static IReadOnlyList<PdfObject> ContentStreams(PdfFile file) =>
-        [.. file.Objects.Where(o => o.HasStream && o.Type is null)];
+        PdfStreams.PageContents(file);
 
     /// <summary>The object number a page's <c>/Contents</c> references, as text.</summary>
     /// <param name="page">The page object.</param>

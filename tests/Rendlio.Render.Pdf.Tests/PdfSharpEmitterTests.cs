@@ -48,23 +48,39 @@ public class PdfSharpEmitterTests
     }
 
     [Fact]
-    public void The_PDF_A_profile_is_refused_rather_than_answered_with_PDF_1_7()
+    public void The_PDF_A_profile_is_answered_and_the_difference_is_the_pdfaid_alone()
     {
-        // FS-07 §7's checklist is F-PDF-a2b's. Accepting the profile and writing PDF 1.7 would be the
-        // silent skip the four members below refuse, applied to the document layer's one parameter —
-        // and this seam has no ReportBuilder to say so through, so throwing is the only honest
-        // answer. PdfOutputIntent.ForProfile (RE-686) already refuses a profile it cannot serve; this
-        // is the same rule at the document level.
-        using var emitter = new PdfSharpEmitter(Document());
+        // This emitter refused PdfProfile.PdfA2b until FS-07 §7's checklist landed (RE-690), and the
+        // refusal is gone rather than relaxed: every row of §7 is now either unconditional in the
+        // emitter — the OutputIntent, the embedded subsets, the CIDSet, the absent encryption and
+        // actions, the alpha restriction, the operator table — or is the one thing the profile
+        // decides, which is whether the XMP packet carries a pdfaid identification. So the two
+        // profiles produce the same document apart from that description, and this is the assertion
+        // that keeps the claim honest: a PdfA2b branch that quietly wrote something else would
+        // widen this diff.
+        //
+        // Fs07PdfA2bChecklistTests is where each row is read; this is the document-layer statement
+        // that there is no second code path for a reader of BeginDoc to look for.
+        DocumentIr document = PdfEmission.Input(Fixture);
+        PdfDocMeta meta = PdfEmission.DeterministicMeta(document);
 
-        NotSupportedException thrown = Assert.Throws<NotSupportedException>(
-            () => emitter.BeginDoc(Meta(), PdfProfile.PdfA2b, true));
+        byte[] pdf17 = PdfEmission.Emit(document, meta, true, PdfProfile.Pdf17, SpecFixtures.PayloadsFor(document));
+        byte[] pdfA2b = PdfEmission.Emit(document, meta, true, PdfProfile.PdfA2b, SpecFixtures.PayloadsFor(document));
 
-        Assert.Contains("F-PDF-a2b", thrown.Message, StringComparison.Ordinal);
-        Assert.Contains("lands with", thrown.Message, StringComparison.Ordinal);
+        Assert.NotEqual(pdf17, pdfA2b);
+        Assert.True(pdfA2b.Length > pdf17.Length, "the pdfaid description makes the PdfA2b document longer");
 
-        // Refused before any object was created: nothing is open afterwards.
-        Assert.Throws<InvalidOperationException>(() => emitter.BeginPage(216, 144));
+        string under17 = System.Text.Encoding.Latin1.GetString(pdf17);
+        string underA2b = System.Text.Encoding.Latin1.GetString(pdfA2b);
+
+        Assert.DoesNotContain("pdfaid", under17, StringComparison.Ordinal);
+        Assert.Contains("<pdfaid:part>2</pdfaid:part>", underA2b, StringComparison.Ordinal);
+
+        // Everything up to the metadata object is byte-identical: the pdfaid description is inside
+        // the last object, so the two files diverge there and nowhere earlier.
+        int metadata = underA2b.IndexOf("/Type/Metadata", StringComparison.Ordinal);
+        Assert.True(metadata > 0, "the produced document carries no metadata object");
+        Assert.Equal(pdf17[..metadata], pdfA2b[..metadata]);
     }
 
     [Fact]
@@ -91,12 +107,22 @@ public class PdfSharpEmitterTests
         using var emitter = new PdfSharpEmitter(document, recorder);
         PdfEmission.Play(document, PdfEmission.DeterministicMeta(document), true, emitter);
 
-        // One call per page's content stream, and the bytes handed over are the operator text.
-        Assert.Equal(document.Pages.Count, recorder.Calls.Count);
-        Assert.All(recorder.Calls, call => Assert.StartsWith(
-            "1 0 0 -1 0 ",
-            System.Text.Encoding.UTF8.GetString(call),
-            StringComparison.Ordinal));
+        // One call per page's content stream, plus one for FS-07 §7 row 3's ICC profile — which
+        // ADR-015 §A measured the platform compressor diverging on across operating systems, so it
+        // is one of §8.4's examples rather than an exception to it. The XMP packet is the one stream
+        // in a produced document that does NOT come through here, and that is ISO 19005-2 §6.6.2.3's
+        // rule rather than an omission: the document-level metadata stream is unfiltered so a reader
+        // that understands nothing of PDF can still find the packet in the raw bytes.
+        Assert.Equal(document.Pages.Count + 1, recorder.Calls.Count);
+        Assert.Equal(
+            BundledIccProfile.Bytes.ToArray(),
+            Assert.Single(recorder.Calls, call => call.Length == BundledIccProfile.Bytes.Length));
+        Assert.All(
+            recorder.Calls.Where(call => call.Length != BundledIccProfile.Bytes.Length),
+            call => Assert.StartsWith(
+                "1 0 0 -1 0 ",
+                System.Text.Encoding.UTF8.GetString(call),
+                StringComparison.Ordinal));
     }
 
     [Fact]

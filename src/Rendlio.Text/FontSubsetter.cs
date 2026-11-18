@@ -213,7 +213,8 @@ public sealed class FontSubsetter
             retained,
             gidToUnicode,
             Advances(metrics, retained),
-            metrics.UnitsPerEm);
+            metrics.UnitsPerEm,
+            metrics.GlyphCount);
     }
 
     /// <summary>

@@ -35,5 +35,9 @@ internal static class SyntheticFont
         [0, 1, 2, 3],
         new SortedDictionary<ushort, string> { [1] = "a", [2] = "b", [3] = "c" },
         new Dictionary<ushort, ushort> { [0] = 500, [1] = 500, [2] = 600, [3] = 250 },
-        1000);
+        1000,
+
+        // maxp.numGlyphs of the stand-in "program": the four gids above and nothing more, so the
+        // CIDSet a suite reads off this face is four bits rather than a real face's thousands.
+        4);
 }

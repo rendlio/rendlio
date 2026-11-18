@@ -15,6 +15,9 @@
 #   8. PDF determinism evidence (FS-07 §8): the double-run byte comparison and the committed
 #      cross-platform digests run inside the test suite; this workflow's job is to archive the
 #      emitted documents as the `pdf-determinism` artifact so a nightly run can be pointed at.
+#   9. PDF/A-2b conformance (FS-07 §7): veraPDF over every PdfA2b fixture the suite emitted, at
+#      ZERO failed rules, with its report and failed-rule count uploaded as the `verapdf` artifact.
+#      veraPDF is GPL and Java and never becomes a dependency — `tools/verapdf-gate/README.md`.
 #
 # This workflow needs NO secrets and NO cloud access. Keep it that way: anything that
 # needs Azure belongs in corpus-nightly.yml, anything that needs signing in release.yml.
@@ -304,6 +307,41 @@ jobs:
       # provenance manifest the licence gate above already polices, so the SHA-256 a consumer
       # verifies has one source in the repo. It refuses to write a BOM the gate would reject, so a
       # component that cannot be described fails the step instead of going missing from it.
+      # FS-07 §7's acceptance instrument. Eight of the checklist's ten rows have "veraPDF" and
+      # nothing else in their acceptance column, and the section closes with "CI gate: veraPDF
+      # (approved, CI only) runs on every PdfA2b fixture and on the corpus sample; ZERO failed rules
+      # is the acceptance bar."
+      #
+      # The documents come from the test step above: Fs07PdfA2bChecklistTests emits every
+      # spec/fixtures/PDF/* fixture under PdfProfile.PdfA2b into artifacts/pdf-a2b/<tfm>/ and asserts
+      # the set of files it wrote. So this step needs the suite to have run, which is why it is here
+      # and not in a job of its own — and why it does NOT use if: always(). A run whose tests failed
+      # has no documents to validate and the test failure is already the verdict; validating a stale
+      # or partial directory would produce a second one.
+      #
+      # veraPDF is GPL and Java, and it stays outside the product on three separate rules:
+      # spec/dependency-policy.json records it as never-a-dependency (the licence gate above asserts
+      # that), FS-00 §5 admits Java in CI only, and RENDLIO001 forbids Process.Start from
+      # src/Rendlio.*. It is installed here, into the runner, and nothing in the tree references it.
+      #
+      # The gate refuses an empty input directory: a gate that validates nothing is a green row with
+      # no evidence behind it. tools/verapdf-gate/README.md carries the rest, including what it
+      # found the first time it ran.
+      - name: PDF/A-2b conformance — veraPDF at zero failed rules (FS-07 §7)
+        run: pwsh -File tools/verapdf-gate/verapdf-gate.ps1
+
+      # The artefact half of the row: the failed-rule count as data, not as a line in a log. Uploaded
+      # on always() because a run that FAILED the gate is exactly the run whose report is worth
+      # keeping — the summary names the clause and the object every failed rule fired on.
+      - name: Upload veraPDF evidence (FS-07 §7)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verapdf
+          path: artifacts/verapdf
+          if-no-files-found: warn
+          retention-days: 90
+
       - name: Generate CycloneDX SBOM
         run: |
           dotnet tool install --global CycloneDX --version 6.2.0

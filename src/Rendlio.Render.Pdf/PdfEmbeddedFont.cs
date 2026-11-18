@@ -126,13 +126,17 @@ internal sealed class PdfEmbeddedFont
     /// <param name="gidToUnicode">Gid to cluster string, enumerating ascending by gid.</param>
     /// <param name="gidToAdvance">The face's advance per retained gid, in design units.</param>
     /// <param name="unitsPerEm">The em those advances are measured in.</param>
+    /// <param name="glyphCount">The subset program's <c>maxp.numGlyphs</c> — the extent of <see cref="CidSet"/>.</param>
     /// <exception cref="ArgumentNullException">A reference argument is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">
     /// The subset is empty; the tag is not six letters <c>A</c>–<c>Z</c>; the gid list is empty,
     /// not ascending or repeats a gid; a retained gid has no advance; the unicode map names a gid
     /// outside the retained set, enumerates out of order or carries an empty string.
     /// </exception>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="unitsPerEm"/> is zero.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="unitsPerEm"/> is zero, or <paramref name="glyphCount"/> is zero or does not
+    /// cover every retained gid.
+    /// </exception>
     internal PdfEmbeddedFont(
         IrFont font,
         ReadOnlyMemory<byte> subsetBytes,
@@ -140,7 +144,8 @@ internal sealed class PdfEmbeddedFont
         IReadOnlyList<ushort> usedGids,
         IReadOnlyDictionary<ushort, string> gidToUnicode,
         IReadOnlyDictionary<ushort, ushort> gidToAdvance,
-        ushort unitsPerEm)
+        ushort unitsPerEm,
+        ushort glyphCount)
     {
         ArgumentNullException.ThrowIfNull(font);
         ArgumentNullException.ThrowIfNull(subsetTag);
@@ -173,12 +178,34 @@ internal sealed class PdfEmbeddedFont
                 + "refuses a face that declares zero, so a zero here is a broken handoff.");
         }
 
+        if (glyphCount == 0)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(glyphCount),
+                glyphCount,
+                "maxp.numGlyphs is the extent of the CIDSet (FS-07 §7 row 6, ISO 19005-2 "
+                + "§6.2.11.4.2) and a font program defines at least .notdef, so a zero here is a "
+                + "broken handoff.");
+        }
+
         if (usedGids.Count == 0)
         {
             throw new ArgumentException(
                 "The retained gid set is empty. FS-06 §11.1 retains gid 0 always, so even a face "
                 + "nothing drew in hands over [0].",
                 nameof(usedGids));
+        }
+
+        if (usedGids[^1] >= glyphCount)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(glyphCount),
+                glyphCount,
+                $"The handoff retains gid {usedGids[^1]} and states maxp.numGlyphs = {glyphCount}, "
+                + "so a retained gid is outside the program that is supposed to define it. FS-06 "
+                + "§11.3 keeps the face's original ids, which is what makes the two numbers "
+                + "comparable at all — and a CIDSet written to this count would not list every "
+                + "drawn glyph.");
         }
 
         _widths = new Dictionary<ushort, double>(usedGids.Count);
@@ -242,6 +269,7 @@ internal sealed class PdfEmbeddedFont
         SubsetTag = subsetTag;
         UsedGids = usedGids;
         UnitsPerEm = unitsPerEm;
+        GlyphCount = glyphCount;
         _gidToUnicode = gidToUnicode;
         BaseFont = subsetTag + "+" + font.Family;
     }
@@ -260,6 +288,9 @@ internal sealed class PdfEmbeddedFont
 
     /// <summary>The em the handoff's advances were measured in.</summary>
     internal ushort UnitsPerEm { get; }
+
+    /// <summary>The subset program's <c>maxp.numGlyphs</c> — the extent of <see cref="CidSet"/>.</summary>
+    internal ushort GlyphCount { get; }
 
     /// <summary>
     /// FS-06 §11.5's <c>TAG+Family</c> — the value of <c>/BaseFont</c> on both font dictionaries and
@@ -368,17 +399,45 @@ internal sealed class PdfEmbeddedFont
     }
 
     /// <summary>
-    /// FS-07 §7 row 6's <c>CIDSet</c>: one bit per CID, high-order bit first, set exactly for the
-    /// retained gids. Trivial because FS-06 §11.3 renumbers nothing — bit <em>i</em> is gid
-    /// <em>i</em>.
+    /// FS-07 §7 row 6's <c>CIDSet</c>: one bit per CID, high-order bit first, set for every CID the
+    /// subset program defines.
     /// </summary>
-    /// <returns>The stream data, long enough for the highest retained gid.</returns>
+    /// <returns>The stream data — <see cref="GlyphCount"/> bits, rounded up to whole bytes.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>Every defined glyph, not every drawn one, and that is ISO 19005-2 §6.2.11.4.2 rather than
+    /// a choice.</b> The clause makes a <c>CIDSet</c> identify "all CIDs which are present in the
+    /// font program, <em>regardless of whether a CID in the font is referenced or used by the PDF or
+    /// not</em>"; FS-07 §4 writes <c>/CIDToGIDMap /Identity</c>, so a CID is a gid and the CIDs
+    /// present are the program's glyph slots — <see cref="GlyphCount"/> of them. FS-06 §11.3 keeps
+    /// the face's original ids and drops a glyph by emptying its <c>glyf</c> record rather than by
+    /// removing the slot, so a subset that draws twenty glyphs still defines every one the face did.
+    /// </para>
+    /// <para>
+    /// <b>Measured, on this repository's own emission (RE-690).</b> Written from the retained set —
+    /// which is what FS-07 §7 row 6's implementation column said before this front wired the
+    /// validator its acceptance column names — <c>spec/fixtures/PDF/min-text</c> listed 20 of the
+    /// subset's 2 783 CIDs and veraPDF 1.30.2 failed the document on clause 6.2.11.4.2 test 2, the
+    /// only failed rule in the whole PdfA2b fixture set. Written from the count, the same document
+    /// validates clean. The value is not information — every bit is set — but the object is what the
+    /// clause constrains, and an all-ones bit string deflates to a handful of bytes.
+    /// </para>
+    /// <para>
+    /// <b>Bits above the count are zero, and the last byte is the only place they can occur.</b> ISO
+    /// 32000-1 makes the stream a bit string rather than a byte count, so a program whose glyph
+    /// count is not a multiple of eight leaves the low bits of the final byte unset — they name CIDs
+    /// the program does not define, and setting them would claim glyphs that are not there.
+    /// </para>
+    /// </remarks>
     internal byte[] CidSet()
     {
-        byte[] bits = new byte[(UsedGids[^1] >> 3) + 1];
-        foreach (ushort gid in UsedGids)
+        byte[] bits = new byte[(GlyphCount + 7) / 8];
+        Array.Fill(bits, (byte)0xFF);
+
+        int spare = (bits.Length * 8) - GlyphCount;
+        if (spare > 0)
         {
-            bits[gid >> 3] |= (byte)(0x80 >> (gid & 7));
+            bits[^1] = (byte)(0xFF << spare);
         }
 
         return bits;

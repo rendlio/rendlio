@@ -73,11 +73,12 @@ internal sealed class RecordingEmitter : IPdfEmitter
     /// <inheritdoc/>
     public void EmbedFont(IrFont font, ReadOnlyMemory<byte> subsetBytes, string subsetTag,
                           IReadOnlyList<ushort> usedGids, IReadOnlyDictionary<ushort, string> gidToUnicode,
-                          IReadOnlyDictionary<ushort, ushort> gidToAdvance, ushort unitsPerEm)
+                          IReadOnlyDictionary<ushort, ushort> gidToAdvance, ushort unitsPerEm,
+                          ushort glyphCount)
     {
         _calls.Add(nameof(IPdfEmitter.EmbedFont));
         _fonts.Add(new EmbeddedFont(
-            font, subsetBytes, subsetTag, usedGids, gidToUnicode, gidToAdvance, unitsPerEm));
+            font, subsetBytes, subsetTag, usedGids, gidToUnicode, gidToAdvance, unitsPerEm, glyphCount));
     }
 
     /// <inheritdoc/>
@@ -159,6 +160,7 @@ internal sealed class RecordingEmitter : IPdfEmitter
     /// <param name="GidToUnicode">The gid-to-cluster map.</param>
     /// <param name="GidToAdvance">The gid-to-design-unit-advance map.</param>
     /// <param name="UnitsPerEm">The face's em square.</param>
+    /// <param name="GlyphCount">The subset program's <c>maxp.numGlyphs</c>, as handed over.</param>
     internal sealed record EmbeddedFont(
         IrFont Font,
         ReadOnlyMemory<byte> SubsetBytes,
@@ -166,7 +168,8 @@ internal sealed class RecordingEmitter : IPdfEmitter
         IReadOnlyList<ushort> UsedGids,
         IReadOnlyDictionary<ushort, string> GidToUnicode,
         IReadOnlyDictionary<ushort, ushort> GidToAdvance,
-        ushort UnitsPerEm)
+        ushort UnitsPerEm,
+        ushort GlyphCount)
     {
         /// <summary>The <c>IrFont.Id</c> of <see cref="Font"/> — the key the driver looked the payload up by.</summary>
         internal int FontId => Font.Id;

@@ -34,6 +34,37 @@ internal static class PdfStreams
         return System.Text.Encoding.UTF8.GetString(destination.ToArray());
     }
 
+    /// <summary>
+    /// Every page's content stream object, in page order, resolved through the page's own
+    /// <c>/Contents</c>.
+    /// </summary>
+    /// <param name="file">The file.</param>
+    /// <returns>One object per page.</returns>
+    /// <remarks>
+    /// <b>Not "the stream-bearing objects with no <c>/Type</c>".</b> That recogniser was true of
+    /// every document this emitter produced until FS-07 §7 row 3's ICC profile stream landed in
+    /// every one of them (RE-690) — it has no <c>/Type</c> either, and it is created before the
+    /// pages, so it came first and every caller comparing "the first content stream" against a
+    /// page's operator text was suddenly reading a colour profile.
+    /// <c>Fs07DoubleRunGateTests</c> had already said so in a comment and resolved the reference
+    /// itself; this is that walk, in one place, for the callers that had not.
+    /// </remarks>
+    internal static IReadOnlyList<PdfObject> PageContents(PdfFile file)
+    {
+        List<PdfObject> streams = [];
+
+        foreach (PdfObject page in file.Objects.Where(
+            static candidate => string.Equals(candidate.Type, "Page", StringComparison.Ordinal)))
+        {
+            Match contents = Regex.Match(page.Body, @"/Contents\s*\[?\s*(\d+)\s+\d+\s+R", RegexOptions.None);
+            Assert.True(contents.Success, $"page object {page.Number} names no content stream: {page.Body}");
+
+            streams.Add(file.Object(int.Parse(contents.Groups[1].Value, CultureInfo.InvariantCulture)));
+        }
+
+        return streams;
+    }
+
     /// <summary>The raw bytes between <c>stream</c> and <c>endstream</c> of one object.</summary>
     /// <param name="file">The file.</param>
     /// <param name="stream">The object.</param>

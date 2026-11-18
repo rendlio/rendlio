@@ -106,23 +106,71 @@ public sealed class PdfEmbeddedFontTests
         Assert.Equal("[0 [600.0977] 2 [226.0742 488.2812] 67 [512.6953]]", font.WidthsArray());
     }
 
-    [Fact]
-    public void The_CIDSet_sets_bit_i_for_gid_i_high_order_first_and_is_as_long_as_the_highest_gid_needs()
+    [Theory]
+    [InlineData(2048, 256, 0xFF)]
+    [InlineData(2007, 251, 0xFE)]
+    [InlineData(2001, 251, 0x80)]
+    [InlineData(68, 9, 0xF0)]
+    public void The_CIDSet_sets_a_bit_for_every_CID_the_program_defines_high_order_first(
+        ushort glyphCount,
+        int length,
+        int last)
     {
-        // FS-06 §11.3 renumbers nothing, so the CIDSet is the retained set drawn as bits: gid 0 is
-        // the top bit of byte 0, gid 2 the third, gid 67 the fourth bit of byte 8, gid 2007 the
-        // last bit of byte 250 — and 251 bytes is the whole stream.
+        // ISO 19005-2 §6.2.11.4.2: the set identifies "all CIDs which are present in the font
+        // program, regardless of whether a CID in the font is referenced or used by the PDF or
+        // not". With FS-07 §4's /CIDToGIDMap /Identity a CID is a gid, and FS-06 §11.3's subset
+        // keeps every one of the face's glyph slots — dropping a glyph empties its glyf record
+        // rather than removing the slot — so the answer is maxp.numGlyphs bits, all set, whatever
+        // the retained set is.
+        //
+        // Measured rather than reasoned into place: written from the retained set instead,
+        // spec/fixtures/PDF/min-text failed veraPDF 1.30.2 on exactly this clause and on nothing
+        // else (RE-690).
         PdfEmbeddedFont font = Font(
-            gids: [0, 2, 67, 2007],
-            advances: new() { [0] = 1, [2] = 1, [67] = 1, [2007] = 1 });
+            gids: [0, 2, 67],
+            advances: new() { [0] = 1, [2] = 1, [67] = 1 },
+            glyphCount: glyphCount);
 
         byte[] bits = font.CidSet();
 
-        Assert.Equal(251, bits.Length);
-        Assert.Equal(0xA0, bits[0]);
-        Assert.Equal(0x10, bits[8]);
-        Assert.Equal(0x01, bits[250]);
-        Assert.Equal(3, bits.Count(static octet => octet != 0));
+        Assert.Equal(length, bits.Length);
+        Assert.All(bits[..^1], static octet => Assert.Equal(0xFF, octet));
+
+        // The last byte is the only one that can hold spare bits, and they are zero: they name CIDs
+        // the program does not define, and setting them would claim glyphs that are not there.
+        Assert.Equal(last, bits[^1]);
+        Assert.Equal(glyphCount, bits.Sum(octet => System.Numerics.BitOperations.PopCount(octet)));
+    }
+
+    [Fact]
+    public void The_CIDSet_does_not_vary_with_which_glyphs_the_document_drew()
+    {
+        // The corollary, and the one that would catch a half-applied change: two fonts over the
+        // same program and different retained sets have the same CIDSet, because the clause is
+        // about the program. A CIDSet built from the retained set differs between these two.
+        byte[] few = Font(gids: [0, 2], advances: new() { [0] = 1, [2] = 1 }, glyphCount: 300).CidSet();
+        byte[] more = Font(
+            gids: [0, 2, 67, 299],
+            advances: new() { [0] = 1, [2] = 1, [67] = 1, [299] = 1 },
+            glyphCount: 300).CidSet();
+
+        Assert.Equal(few, more);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(67)]
+    public void A_glyph_count_that_does_not_cover_the_retained_set_is_refused(ushort glyphCount)
+    {
+        // Zero is a program with no glyphs, which no font is; 67 is one glyph short of the highest
+        // gid this handoff retains, so a CIDSet written to it would not list a glyph the document
+        // draws. Both are broken handoffs rather than inputs, and both are refused by name.
+        Assert.Equal(
+            "glyphCount",
+            Assert.Throws<ArgumentOutOfRangeException>(() => Font(
+                gids: [0, 2, 67],
+                advances: new() { [0] = 1, [2] = 1, [67] = 1 },
+                glyphCount: glyphCount)).ParamName);
     }
 
     [Fact]
@@ -271,11 +319,11 @@ public sealed class PdfEmbeddedFontTests
     [Fact]
     public void Null_arguments_are_refused_by_name()
     {
-        Assert.Equal("font", Assert.Throws<ArgumentNullException>(() => new PdfEmbeddedFont(null!, SubsetBytes, Tag, [0], Map(), Advances(), 2048)).ParamName);
-        Assert.Equal("subsetTag", Assert.Throws<ArgumentNullException>(() => new PdfEmbeddedFont(Carlito, SubsetBytes, null!, [0], Map(), Advances(), 2048)).ParamName);
-        Assert.Equal("usedGids", Assert.Throws<ArgumentNullException>(() => new PdfEmbeddedFont(Carlito, SubsetBytes, Tag, null!, Map(), Advances(), 2048)).ParamName);
-        Assert.Equal("gidToUnicode", Assert.Throws<ArgumentNullException>(() => new PdfEmbeddedFont(Carlito, SubsetBytes, Tag, [0], null!, Advances(), 2048)).ParamName);
-        Assert.Equal("gidToAdvance", Assert.Throws<ArgumentNullException>(() => new PdfEmbeddedFont(Carlito, SubsetBytes, Tag, [0], Map(), null!, 2048)).ParamName);
+        Assert.Equal("font", Assert.Throws<ArgumentNullException>(() => new PdfEmbeddedFont(null!, SubsetBytes, Tag, [0], Map(), Advances(), 2048, 2048)).ParamName);
+        Assert.Equal("subsetTag", Assert.Throws<ArgumentNullException>(() => new PdfEmbeddedFont(Carlito, SubsetBytes, null!, [0], Map(), Advances(), 2048, 2048)).ParamName);
+        Assert.Equal("usedGids", Assert.Throws<ArgumentNullException>(() => new PdfEmbeddedFont(Carlito, SubsetBytes, Tag, null!, Map(), Advances(), 2048, 2048)).ParamName);
+        Assert.Equal("gidToUnicode", Assert.Throws<ArgumentNullException>(() => new PdfEmbeddedFont(Carlito, SubsetBytes, Tag, [0], null!, Advances(), 2048, 2048)).ParamName);
+        Assert.Equal("gidToAdvance", Assert.Throws<ArgumentNullException>(() => new PdfEmbeddedFont(Carlito, SubsetBytes, Tag, [0], Map(), null!, 2048, 2048)).ParamName);
     }
 
     /// <summary>A font over Carlito's space and R by default, with every argument overridable.</summary>
@@ -286,7 +334,11 @@ public sealed class PdfEmbeddedFontTests
         ushort[]? gids = null,
         IReadOnlyDictionary<ushort, string>? unicode = null,
         Dictionary<ushort, ushort>? advances = null,
-        ushort unitsPerEm = 2048)
+        ushort unitsPerEm = 2048,
+
+        // Wider than every gid any case here retains, so a case about something else is never
+        // refused by the CIDSet extent check instead.
+        ushort glyphCount = 2048)
     {
         ushort[] retained = gids ?? [0, 2, 33];
         return new(
@@ -296,7 +348,8 @@ public sealed class PdfEmbeddedFontTests
             retained,
             unicode ?? Map(retained),
             advances ?? Advances(),
-            unitsPerEm);
+            unitsPerEm,
+            glyphCount);
     }
 
     /// <summary>
