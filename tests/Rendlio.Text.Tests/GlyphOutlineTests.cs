@@ -1,0 +1,878 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using Rendlio.Ir;
+
+namespace Rendlio.Text.Tests;
+
+/// <summary>
+/// FS-06 §13's outline service: one glyph's <c>glyf</c> record as FS-08 §3.1's four commands, in
+/// points, glyph origin at <c>(0, 0)</c>, +y down (FS-00 §6).
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>Ground truth is the vendored binaries' own records, not another renderer.</b> Every
+/// design-unit coordinate pinned below was read out of the committed face — the same discipline
+/// <see cref="CarlitoTables"/> states for the gids and advances — and the arithmetic that turns it
+/// into points is one multiplication and one division, written out per case so each row can be
+/// checked by hand. Nothing here is captured from SkiaSharp, from a platform scaler, or from this
+/// front's own PNG rasteriser.
+/// </para>
+/// <para>
+/// <b>Two independent readers agree on which glyphs have ink.</b> The per-face census below counts
+/// 2754 drawing glyphs in each Carlito face and 460 / 460 / 455 / 455 in the four Caladea faces —
+/// the same counts <c>Rendlio.Render.Png</c>'s own <c>glyf</c> reader states for the same faces,
+/// arrived at by a separately written decoder in an assembly this one may not reference (FS-07 §11,
+/// FS-00 §3 R1). FS-15 §17 OPEN-10 asks whether the tree needs both; this suite is what makes the
+/// question answerable, because it says the two answer alike today.
+/// </para>
+/// <para>
+/// <b>The digests are the cross-platform claim.</b> A <c>glyf</c> record is integers and the scale
+/// to points is IEEE binary64 over the same operands on every host, so the whole-face renderings
+/// hashed below are the same bytes on win-x64 and linux-x64 — pinned by constant, as
+/// <c>TXT/subset-determinism</c> pins its two, so both platforms assert against one value rather
+/// than against each other.
+/// </para>
+/// </remarks>
+public sealed class GlyphOutlineTests
+{
+    private const string FontResourcePrefix = "Rendlio.Text.Assets.Fonts.";
+
+    /// <summary>The em square the synthetic faces use, so their arithmetic reads in per-mille.</summary>
+    private const ushort SyntheticUnitsPerEm = 1000;
+
+    /// <summary>
+    /// The size the sweeps below outline at. An ordinary cell size rather than a convenient one:
+    /// 12 pt over a 2048-unit em is not a terminating fraction, which is what makes the digests a
+    /// statement about binary64 agreement rather than about integers surviving a multiply.
+    /// </summary>
+    private const double SweepSizePt = 12.0;
+
+    /// <summary>
+    /// Carlito's <c>fi</c> ligature (gid 67) places its <c>i</c> component this many design units
+    /// along x — read out of the composite record, whose two drawing components are gids 75 and 193
+    /// under a plain <c>ARGS_ARE_XY_VALUES</c> offset with no transform.
+    /// </summary>
+    private const double FiSecondComponentDx = 607.0;
+
+    /// <summary>
+    /// Every glyph of every vendored face, outlined at <see cref="SweepSizePt"/>: how many draw ink,
+    /// and the SHA-256 of the whole face's rendering.
+    /// </summary>
+    private static readonly (string File, int Glyphs, int Drawn, int Segments, string Digest)[] PinnedFaces =
+    [
+        ("Carlito-Regular.ttf", 2783, 2754, 106361, "a4a3220b2c620d757c74378fa74a53cad2335a04feb1341818fa6015863d263c"),
+        ("Carlito-Bold.ttf", 2783, 2754, 107671, "578cc9c17391255c7381fafd1950c0fd8cba3d752f7a6b58a823d7d3c3fa4fdb"),
+        ("Carlito-Italic.ttf", 2783, 2754, 105633, "3c7cddc268140eef8f402a05ddbe30e6bdb23ba5d2195266c213df1a782379d9"),
+        ("Carlito-BoldItalic.ttf", 2782, 2754, 106994, "de9709a81fcf8ed96e06ba98736ea3b7f85788366bc97e41d00cf25b3a1ce889"),
+        ("Caladea-Regular.ttf", 464, 460, 13656, "955282e75098d9b8a31f67eca8d7ce7efccb8855e59d29bc3bc1004199bd3f43"),
+        ("Caladea-Bold.ttf", 464, 460, 13999, "1fe64e9b4e645ac19850042e83c6e4ba10dff7aa09a6126b4a07c8774726c0f7"),
+        ("Caladea-Italic.ttf", 459, 455, 14340, "a2c8466d1b32406cd47201ea8f6ed628c405d1f3ca91cccdc487fa0078736aa2"),
+        ("Caladea-BoldItalic.ttf", 459, 455, 14315, "19b75ff784f0e9efb40e0e3fab6e98f35839d2db59e9bb414079df19ef94d8bb"),
+    ];
+
+    /// <summary>The eight vendored faces, by file name.</summary>
+    /// <returns>One row per face.</returns>
+    public static TheoryData<string> VendoredFaces()
+    {
+        TheoryData<string> data = [];
+        foreach ((string file, _, _, _, _) in PinnedFaces)
+        {
+            data.Add(file);
+        }
+
+        return data;
+    }
+
+    /// <summary>The eight faces with their pinned census and digest.</summary>
+    /// <returns>One row per face.</returns>
+    public static TheoryData<string, int, int, int, string> PinnedFaceCensus()
+    {
+        TheoryData<string, int, int, int, string> data = [];
+        foreach ((string file, int glyphs, int drawn, int segments, string digest) in PinnedFaces)
+        {
+            data.Add(file, glyphs, drawn, segments, digest);
+        }
+
+        return data;
+    }
+
+    [Fact]
+    public void A_simple_glyphs_segments_are_its_records_own_points()
+    {
+        // Carlito-Regular's 'H' (gid 15, CarlitoTables.CapitalH) is one contour of twelve on-curve
+        // points and no curve at all — the readable case for "the segments are the record". Asked
+        // for at a size equal to the face's own em, the scale is 1 and the coordinates below ARE
+        // the design units in the font file, with only FS-00 §6's y flip applied.
+        GlyphOutlineSource carlito = Open("Carlito-Regular.ttf");
+
+        Render(carlito.Outline(CarlitoTables.CapitalH, carlito.UnitsPerEm)).ShouldBe(
+            "M 1136 0;L 953 0;L 953 -596;L 323 -596;L 323 0;L 140 0;L 140 -1314;L 323 -1314;"
+            + "L 323 -729;L 953 -729;L 953 -1314;L 1136 -1314;Z;",
+            "Carlito-Regular gid 15's twelve points, in design units with y down.");
+    }
+
+    [Fact]
+    public void A_coordinate_is_its_design_units_times_the_size_over_the_em()
+    {
+        // The same glyph at a real cell size. Carlito's em is 2048, so each product below is an
+        // exact binary fraction and can be checked by hand: 1136 × 11 / 2048 = 6.1015625,
+        // 1314 × 11 / 2048 = 7.0576171875, 953 × 11 / 2048 = 5.11865234375,
+        // 596 × 11 / 2048 = 3.201171875, 323 × 11 / 2048 = 1.73486328125,
+        // 140 × 11 / 2048 = 0.751953125 and 729 × 11 / 2048 = 3.91552734375.
+        GlyphOutlineSource carlito = Open("Carlito-Regular.ttf");
+
+        Render(carlito.Outline(CarlitoTables.CapitalH, 11.0)).ShouldBe(
+            "M 6.1015625 0;L 5.11865234375 0;L 5.11865234375 -3.201171875;"
+            + "L 1.73486328125 -3.201171875;L 1.73486328125 0;L 0.751953125 0;"
+            + "L 0.751953125 -7.0576171875;L 1.73486328125 -7.0576171875;"
+            + "L 1.73486328125 -3.91552734375;L 5.11865234375 -3.91552734375;"
+            + "L 5.11865234375 -7.0576171875;L 6.1015625 -7.0576171875;Z;");
+    }
+
+    [Fact]
+    public void The_y_axis_is_flipped_and_a_baseline_zero_stays_positive()
+    {
+        // A glyf record's y grows upward and the IR's grows downward (FS-00 §6), so an upright
+        // capital sits entirely at or below the origin. The zero matters on its own: negative zero
+        // survives every step of the arithmetic and reaches FS-08 §6's canonical form as a
+        // different string from "0", which would make one glyph's baseline two documents — hence
+        // `0.0 - units` rather than `-units`, and hence this assertion, which ShouldBe cannot make
+        // because +0 and -0 compare equal.
+        GlyphOutlineSource carlito = Open("Carlito-Regular.ttf");
+        IReadOnlyList<IrPathSeg> capitalH = carlito.Outline(CarlitoTables.CapitalH, 11.0);
+
+        foreach (IrPathSeg segment in capitalH)
+        {
+            for (int index = 1; index < segment.Args.Length; index += 2)
+            {
+                segment.Args[index].ShouldBeLessThanOrEqualTo(0.0);
+            }
+        }
+
+        double baseline = capitalH[0].Args[1];
+        baseline.ShouldBe(0.0);
+        double.IsNegative(baseline).ShouldBeFalse("the baseline y of an upright capital is +0, not -0.");
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(2781)]
+    public void A_glyph_with_no_ink_returns_no_segments(int gid)
+    {
+        // Two ways a face draws nothing, and both are answered with an empty list rather than a
+        // null: gid 2 is Carlito's space, whose glyf entry the face leaves empty, and gid 2781 is
+        // the single on-curve point its composites match other components against — a contour with
+        // no edge, which a decomposer emits a move and a close for and which reaches a scan
+        // converter as nothing. The point still counts while decoding, so a composite's point
+        // matching numbers it as the format does.
+        Open("Carlito-Regular.ttf").Outline((ushort)gid, 11.0).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_composite_is_its_components_placed_where_its_record_puts_them()
+    {
+        // Carlito's fi ligature — gid 67, CarlitoTables.FiLigature — is composite over gids 2781,
+        // 75 and 193. 1387 of the face's 2783 glyphs are composite, so this is the common case
+        // rather than an edge (SfntGlyphSource's own remarks). Its record places the components by
+        // ARGS_ARE_XY_VALUES offsets and declares no transform: the f at the origin, the i at
+        // +607 design units along x, and the anchor point contributing no segments at all.
+        GlyphOutlineSource carlito = Open("Carlito-Regular.ttf");
+        double em = carlito.UnitsPerEm;
+
+        IReadOnlyList<IrPathSeg> ligature = carlito.Outline(CarlitoTables.FiLigature, em);
+        IReadOnlyList<IrPathSeg> f = carlito.Outline(75, em);
+        IReadOnlyList<IrPathSeg> i = carlito.Outline(193, em);
+
+        f.Count.ShouldBe(25);
+        i.Count.ShouldBe(18);
+        ligature.Count.ShouldBe(f.Count + i.Count);
+
+        // The f is at the origin, so its half is equal byte for byte.
+        Render(ligature.Take(f.Count).ToList()).ShouldBe(Render(f));
+
+        // The i's half is equal to within a last bit, and the residue is the point of the case:
+        // the format places a component in DESIGN UNITS, so the +607 is inside the operands the
+        // ⅔ raise is computed from, where translating an already-outlined component would add it
+        // afterwards. Same curve either way; not the same double. It is why the decode scales to
+        // points once, at the very end, and never per component.
+        IrPathSeg[] placed = Translated(i, FiSecondComponentDx, 0.0);
+        for (int index = 0; index < placed.Length; index++)
+        {
+            IrPathSeg actual = ligature[f.Count + index];
+            actual.Cmd.ShouldBe(placed[index].Cmd);
+            for (int arg = 0; arg < placed[index].Args.Length; arg++)
+            {
+                actual.Args[arg].ShouldBe(placed[index].Args[arg], 1e-9);
+            }
+        }
+    }
+
+    [Fact]
+    public void A_components_transform_is_applied_in_design_units_before_its_offset()
+    {
+        // The format applies a component's 2×2 in design units and then places it, which is why the
+        // decode scales to points only at the very end. A 0.5 scale (F2Dot14 0x2000) over a 200-unit
+        // square gives a 100-unit one, and the unscaled offset (100, 300) is applied as written —
+        // SCALED_COMPONENT_OFFSET is absent, and the format's default is the offset as spelled.
+        byte[] face = Face(
+            SyntheticUnitsPerEm,
+            [],
+            Square(200),
+            Composite((Component: (ushort)1, Dx: 100, Dy: 300, Scale: 0.5)));
+
+        GlyphOutlineSource outlines = Open(face);
+
+        Render(outlines.Outline(2, SyntheticUnitsPerEm)).ShouldBe(
+            "M 100 -300;L 200 -300;L 200 -400;L 100 -400;Z;");
+    }
+
+    [Fact]
+    public void A_contour_that_begins_off_curve_starts_at_its_last_on_curve_point()
+    {
+        // TrueType's own rule, and the one every decomposer applies: a contour whose first point is
+        // a control point has to begin somewhere on the outline, and the last on-curve point of the
+        // contour is where. Points here: (100,0) off, (200,0) on, (200,200) on — so the walk starts
+        // at (200,200), curves through (100,0) to (200,0), and Z draws the edge back.
+        byte[] face = Face(
+            SyntheticUnitsPerEm,
+            [],
+            Contour([(100, 0, false), (200, 0, true), (200, 200, true)]));
+
+        IReadOnlyList<IrPathSeg> path = Open(face).Outline(1, SyntheticUnitsPerEm);
+
+        path.Count.ShouldBe(3);
+        path[0].Cmd.ShouldBe('M');
+        path[0].Args.ShouldBe([200.0, -200.0]);
+        path[1].Cmd.ShouldBe('C');
+        path[2].Cmd.ShouldBe('Z');
+    }
+
+    [Fact]
+    public void A_contour_with_no_on_curve_point_starts_at_an_implied_midpoint()
+    {
+        // Every point a control point: the contour begins at the on-curve point implied midway
+        // between its last and its first, which for (0,0) and (0,400) is (0,200).
+        byte[] face = Face(
+            SyntheticUnitsPerEm,
+            [],
+            Contour([(0, 0, false), (400, 200, false), (0, 400, false)]));
+
+        IReadOnlyList<IrPathSeg> path = Open(face).Outline(1, SyntheticUnitsPerEm);
+
+        path[0].Cmd.ShouldBe('M');
+        path[0].Args.ShouldBe([0.0, -200.0]);
+        path.Count(segment => segment.Cmd == 'C').ShouldBe(3, "three control points, three curves.");
+        path[^1].Cmd.ShouldBe('Z');
+    }
+
+    [Fact]
+    public void Two_consecutive_off_curve_points_imply_an_on_curve_point_between_them()
+    {
+        // The implied point is the exact midpoint in design units — a half-integer, which scales
+        // like any other coordinate. (100,0) and (300,100) imply (200,50), so the first curve ends
+        // there rather than at either control point.
+        byte[] face = Face(
+            SyntheticUnitsPerEm,
+            [],
+            Contour([(0, 0, true), (100, 0, false), (300, 100, false), (0, 200, true)]));
+
+        IReadOnlyList<IrPathSeg> path = Open(face).Outline(1, SyntheticUnitsPerEm);
+
+        path.Count(segment => segment.Cmd == 'C').ShouldBe(2);
+        path[1].Cmd.ShouldBe('C');
+        path[1].Args[4].ShouldBe(200.0);
+        path[1].Args[5].ShouldBe(-50.0);
+    }
+
+    [Fact]
+    public void A_quadratic_is_raised_to_a_cubic_that_is_the_same_curve()
+    {
+        // FS-08 §3.1 has no quadratic, and C1 = P0 + ⅔(P1 − P0), C2 = P2 + ⅔(P1 − P2) is an
+        // identity rather than an approximation — which is exactly why no ReportBuilder entry is
+        // owed for the raise (FS-00 §3 R2). Asserted as the claim itself: the emitted cubic and the
+        // record's quadratic are evaluated at eleven parameters and agree at every one, to a
+        // tolerance far below FS-08 §6's own 1e-4 pt canonical precision.
+        (double X, double Y) p0 = (0.0, 0.0);
+        (double X, double Y) p1 = (100.0, 300.0);
+        (double X, double Y) p2 = (400.0, 100.0);
+
+        byte[] face = Face(
+            SyntheticUnitsPerEm,
+            [],
+            Contour([(0, 0, true), (100, 300, false), (400, 100, true)]));
+
+        IReadOnlyList<IrPathSeg> path = Open(face).Outline(1, SyntheticUnitsPerEm);
+        path[1].Cmd.ShouldBe('C');
+        double[] cubic = path[1].Args;
+
+        for (int step = 0; step <= 10; step++)
+        {
+            double t = step / 10.0;
+            (double x, double y) = Quadratic(p0, p1, p2, t);
+            (double cubicX, double cubicY) = Cubic(
+                (0.0, 0.0),
+                (cubic[0], cubic[1]),
+                (cubic[2], cubic[3]),
+                (cubic[4], cubic[5]),
+                t);
+
+            cubicX.ShouldBe(x, 1e-9, FormattableString.Invariant($"x at t = {t}"));
+
+            // The y axis is flipped between the record's frame and the IR's (FS-00 §6).
+            cubicY.ShouldBe(0.0 - y, 1e-9, FormattableString.Invariant($"y at t = {t}"));
+        }
+    }
+
+    [Fact]
+    public void The_raise_is_spelled_the_way_FS06_13_writes_it()
+    {
+        // The identity above, on a real record, with the arithmetic written out. Carlito-Regular's
+        // 'A' (gid 3, CarlitoTables.CapitalA) leaves its first on-curve point at (1037, 0), carries
+        // a control point at (1013, 0) and then an off-curve point at (984, -24) whose implied
+        // midpoint with the first is (998.5, -12). So the emitted cubic is
+        // C1 = 1037 + ⅔(1013 − 1037) = 1021 and C2 = 998.5 + ⅔(1013 − 998.5) = 1008.1666…,
+        // with the y half of C2 at −12 + ⅔(0 − (−12)) = −4.
+        GlyphOutlineSource carlito = Open("Carlito-Regular.ttf");
+        IReadOnlyList<IrPathSeg> capitalA = carlito.Outline(CarlitoTables.CapitalA, carlito.UnitsPerEm);
+
+        capitalA[1].Cmd.ShouldBe('L');
+        capitalA[1].Args.ShouldBe([1037.0, 0.0]);
+        capitalA[2].Cmd.ShouldBe('C');
+        capitalA[2].Args[0].ShouldBe(1021.0);
+        capitalA[2].Args[1].ShouldBe(0.0);
+        capitalA[2].Args[3].ShouldBe(-4.0);
+        capitalA[2].Args[4].ShouldBe(998.5);
+        capitalA[2].Args[5].ShouldBe(-12.0);
+    }
+
+    [Fact]
+    public void A_closing_line_the_record_spells_as_a_point_is_dropped()
+    {
+        // A record may spell its closing edge as a last on-curve point repeating the first; 48 to 71
+        // glyphs of each Carlito face do. Z draws that edge already, so the point is dropped and one
+        // spelling reaches the IR — which is not tidiness: the PNG front picks its anti-aliaser by a
+        // path's point count against its bounds, so the extra point changes pixels.
+        byte[] face = Face(
+            SyntheticUnitsPerEm,
+            [],
+            Contour([(0, 0, true), (100, 0, true), (100, 100, true), (0, 0, true)]));
+
+        Render(Open(face).Outline(1, SyntheticUnitsPerEm)).ShouldBe("M 0 0;L 100 0;L 100 -100;Z;");
+    }
+
+    [Fact]
+    public void A_contour_that_draws_nothing_gets_no_move_of_its_own()
+    {
+        // Two points at one place have no edge between them, so there is nothing to move to. The
+        // whole glyph is then empty, which is the same answer a face's own empty entry gets.
+        byte[] face = Face(
+            SyntheticUnitsPerEm,
+            [],
+            Contour([(50, 50, true), (50, 50, true)]));
+
+        Open(face).Outline(1, SyntheticUnitsPerEm).ShouldBeEmpty();
+    }
+
+    [Theory]
+    [MemberData(nameof(PinnedFaceCensus))]
+    public void Every_glyph_of_a_vendored_face_decodes_to_the_same_bytes(
+        string file,
+        int glyphs,
+        int drawn,
+        int segments,
+        string digest)
+    {
+        // FS-00 §3 R4, measured over the whole bundle rather than claimed. The counts are here
+        // beside the digest so a failure says which half moved: a changed `drawn` is a glyph that
+        // gained or lost ink, a changed digest with the counts intact is the geometry itself.
+        GlyphOutlineSource outlines = Open(file);
+        outlines.GlyphCount.ShouldBe(glyphs);
+
+        (int actualDrawn, int actualSegments, string actualDigest) = Sweep(outlines);
+
+        actualDrawn.ShouldBe(drawn);
+        actualSegments.ShouldBe(segments);
+        actualDigest.ShouldBe(
+            digest,
+            $"the outlines of '{file}' at {SweepSizePt.ToString(CultureInfo.InvariantCulture)} pt. "
+            + "A glyf record is integers and the scale to points is binary64 over the same operands "
+            + "on every host, so this digest is the same on win-x64 and linux-x64.");
+    }
+
+    [Theory]
+    [MemberData(nameof(VendoredFaces))]
+    public void Every_path_a_vendored_face_yields_is_one_FS08_31_admits(string file)
+    {
+        // The IR's path language is M, L, C and Z with fixed argument counts, a path starts with a
+        // move, and this type additionally promises no line back to a contour's start before its
+        // close and no move for a contour that draws nothing. Swept over every glyph of the face,
+        // because the promise is what a consumer builds a fillPath op out of.
+        GlyphOutlineSource outlines = Open(file);
+
+        for (int gid = 0; gid < outlines.GlyphCount; gid++)
+        {
+            IReadOnlyList<IrPathSeg> path = outlines.Outline((ushort)gid, SweepSizePt);
+            if (path.Count == 0)
+            {
+                continue;
+            }
+
+            string where = FormattableString.Invariant($"glyph {gid} of '{file}'");
+            path[0].Cmd.ShouldBe('M', where);
+            path[^1].Cmd.ShouldBe('Z', where);
+
+            double[] subpathStart = path[0].Args;
+            for (int index = 0; index < path.Count; index++)
+            {
+                IrPathSeg segment = path[index];
+                int expectedArgs = segment.Cmd switch
+                {
+                    'M' => 2,
+                    'L' => 2,
+                    'C' => 6,
+                    'Z' => 0,
+                    _ => -1,
+                };
+
+                expectedArgs.ShouldNotBe(-1, $"'{segment.Cmd}' in {where}");
+                segment.Args.Length.ShouldBe(expectedArgs, where);
+                foreach (double value in segment.Args)
+                {
+                    double.IsFinite(value).ShouldBeTrue(where);
+                }
+
+                if (segment.Cmd == 'M')
+                {
+                    subpathStart = segment.Args;
+                    path[index + 1].Cmd.ShouldNotBe('Z', $"an empty subpath in {where}");
+                }
+                else if (segment.Cmd == 'Z' && path[index - 1] is { Cmd: 'L', Args: [double x, double y] })
+                {
+                    (x == subpathStart[0] && y == subpathStart[1]).ShouldBeFalse(
+                        $"a line back to the subpath start before its close, in {where}");
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void Doubling_the_size_doubles_every_coordinate_exactly()
+    {
+        // Carlito's em is a power of two, so `units × sizePt / 2048` is exact for both sizes and
+        // the equality below is bit-for-bit rather than within a tolerance. It is the scale being
+        // one multiplication and one division and nothing else — no snap, no grid, no rounding
+        // (which is what FS-15 §17 OPEN-10's half-unit snap exists to undo for a scaler, and has
+        // nothing to undo here).
+        GlyphOutlineSource carlito = Open("Carlito-Regular.ttf");
+
+        IReadOnlyList<IrPathSeg> small = carlito.Outline(CarlitoTables.CapitalA, 12.0);
+        IReadOnlyList<IrPathSeg> large = carlito.Outline(CarlitoTables.CapitalA, 24.0);
+
+        large.Count.ShouldBe(small.Count);
+        for (int index = 0; index < small.Count; index++)
+        {
+            large[index].Cmd.ShouldBe(small[index].Cmd);
+            for (int arg = 0; arg < small[index].Args.Length; arg++)
+            {
+                large[index].Args[arg].ShouldBe(small[index].Args[arg] * 2.0);
+            }
+        }
+    }
+
+    [Fact]
+    public void Outlining_the_same_glyph_twice_gives_equal_but_unshared_segments()
+    {
+        // Two independently read copies of one face, and two calls over one of them.
+        // BundledFontFace.ReadBytes hands out a fresh array each time, so this also says the reader
+        // neither consumes nor mutates what it was given. The arrays must not be shared: IrPathSeg
+        // carries a mutable double[], and FS-03 §8.6 step 5 bakes a rotation into exactly those
+        // coordinates.
+        GlyphOutlineSource first = Open("Carlito-Regular.ttf");
+        GlyphOutlineSource second = Open("Carlito-Regular.ttf");
+
+        IReadOnlyList<IrPathSeg> once = first.Outline(CarlitoTables.CapitalA, 13.5);
+        IReadOnlyList<IrPathSeg> twice = first.Outline(CarlitoTables.CapitalA, 13.5);
+        IReadOnlyList<IrPathSeg> other = second.Outline(CarlitoTables.CapitalA, 13.5);
+
+        Render(twice).ShouldBe(Render(once));
+        Render(other).ShouldBe(Render(once));
+
+        once[0].Args[0] = double.NaN;
+        double.IsNaN(twice[0].Args[0]).ShouldBeFalse("each call owns its own coordinate arrays.");
+    }
+
+    [Fact]
+    public void A_CFF_flavoured_face_is_refused_rather_than_guessed_at()
+    {
+        // FS-06 §13's stated stop. An OTTO face keeps its outlines as Type 2 charstrings and
+        // carries no glyf, and this service does not read charstrings — so it answers false and the
+        // caller decides, which is the same answer §11's subset writer already gets for the same
+        // face. No face FS-06 §2 bundles is CFF-flavoured and §1 admits one only through
+        // --fonts-dir or the opt-in system scan, so the case is stated rather than measured
+        // (FS-06 OPEN-17).
+        byte[] face = SyntheticSfnt.Assemble(
+            SyntheticSfnt.OpenTypeCffVersion,
+            ("CFF ", [1, 0, 4, 4]),
+            ("head", SyntheticSfnt.Head(SyntheticUnitsPerEm)),
+            ("maxp", SyntheticSfnt.Maxp(2)));
+
+        GlyphOutlineSource.TryOpen(Synthetic(face), out GlyphOutlineSource? outlines).ShouldBeFalse();
+        outlines.ShouldBeNull();
+    }
+
+    [Fact]
+    public void A_face_carrying_one_of_glyf_and_loca_is_refused_as_malformed()
+    {
+        // Neither table means anything without the other, so this is not the CFF case wearing a
+        // different hat: it is a broken file, and it is refused with a message rather than answered
+        // with "no outlines here".
+        byte[] face = SyntheticSfnt.Assemble(
+            SyntheticSfnt.TrueTypeVersion,
+            ("glyf", Square(200)),
+            ("head", SyntheticSfnt.Head(SyntheticUnitsPerEm)),
+            ("maxp", SyntheticSfnt.Maxp(2)));
+
+        Should.Throw<FormatException>(
+            () => GlyphOutlineSource.TryOpen(Synthetic(face), out _));
+    }
+
+    [Fact]
+    public void A_composite_that_reaches_itself_is_refused_rather_than_expanded_forever()
+    {
+        // Closure answers a cycle by closing over a set and needs no ceiling; a point decode
+        // expands each component, so a cycle would allocate until the process died. The depth
+        // ceiling is what turns that into a refusal naming the glyph.
+        byte[] face = Face(
+            SyntheticUnitsPerEm,
+            [],
+            Composite((Component: (ushort)1, Dx: 0, Dy: 0, Scale: 1.0)));
+
+        GlyphOutlineSource outlines = Open(face);
+
+        FormatException refusal = Should.Throw<FormatException>(() => outlines.Outline(1, 11.0));
+        refusal.Message.ShouldContain("nested more than");
+    }
+
+    [Fact]
+    public void A_glyph_id_past_the_face_is_a_wiring_fault_and_not_a_glyph_with_no_ink()
+    {
+        // The IR carries glyph ids a shaper produced over the face its fontId names, so an id past
+        // the face cannot be answered with "draws nothing" — that would put a page on paper with a
+        // letter missing and nothing recorded, which FS-00 §10 forecloses.
+        GlyphOutlineSource carlito = Open("Carlito-Regular.ttf");
+
+        Should.Throw<ArgumentOutOfRangeException>(
+            () => carlito.Outline((ushort)carlito.GlyphCount, 11.0));
+    }
+
+    [Theory]
+    [InlineData(0.0)]
+    [InlineData(-11.0)]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    public void An_em_size_is_a_finite_positive_number_of_points(double sizePt)
+    {
+        // NaN first, because it is neither negative nor zero: a guard that only refused those would
+        // wave it through and every coordinate would then be NaN, failing IR validation far from
+        // the call that made it.
+        Should.Throw<ArgumentOutOfRangeException>(
+            () => Open("Carlito-Regular.ttf").Outline(CarlitoTables.CapitalA, sizePt));
+    }
+
+    [Fact]
+    public void A_resolved_font_with_no_bytes_is_the_callers_defect()
+    {
+        // ResolvedFont validates none of its members, so its FontBytes can be empty however
+        // non-nullable the declaration is. That is distinguished from a malformed font on purpose:
+        // no bytes at all is the caller's, and bytes that are not an sfnt are the file's, which
+        // FS-06 §1 step 1 turns into W5007 and skips.
+        Should.Throw<ArgumentException>(() => GlyphOutlineSource.TryOpen(Synthetic([]), out _));
+        Should.Throw<ArgumentNullException>(() => GlyphOutlineSource.TryOpen(null!, out _));
+    }
+
+    /// <summary>Evaluates a quadratic Bézier at a parameter.</summary>
+    /// <param name="p0">Its start point.</param>
+    /// <param name="p1">Its control point.</param>
+    /// <param name="p2">Its end point.</param>
+    /// <param name="t">The parameter, in [0, 1].</param>
+    /// <returns>The point on the curve.</returns>
+    private static (double X, double Y) Quadratic(
+        (double X, double Y) p0,
+        (double X, double Y) p1,
+        (double X, double Y) p2,
+        double t)
+    {
+        double u = 1.0 - t;
+        return (
+            (u * u * p0.X) + (2.0 * u * t * p1.X) + (t * t * p2.X),
+            (u * u * p0.Y) + (2.0 * u * t * p1.Y) + (t * t * p2.Y));
+    }
+
+    /// <summary>Evaluates a cubic Bézier at a parameter.</summary>
+    /// <param name="p0">Its start point.</param>
+    /// <param name="c1">Its first control point.</param>
+    /// <param name="c2">Its second.</param>
+    /// <param name="p3">Its end point.</param>
+    /// <param name="t">The parameter, in [0, 1].</param>
+    /// <returns>The point on the curve.</returns>
+    private static (double X, double Y) Cubic(
+        (double X, double Y) p0,
+        (double X, double Y) c1,
+        (double X, double Y) c2,
+        (double X, double Y) p3,
+        double t)
+    {
+        double u = 1.0 - t;
+        return (
+            (u * u * u * p0.X) + (3.0 * u * u * t * c1.X) + (3.0 * u * t * t * c2.X) + (t * t * t * p3.X),
+            (u * u * u * p0.Y) + (3.0 * u * u * t * c1.Y) + (3.0 * u * t * t * c2.Y) + (t * t * t * p3.Y));
+    }
+
+    /// <summary>One face's whole rendering, as the digest table pins it.</summary>
+    /// <param name="outlines">The opened face.</param>
+    /// <returns>How many glyphs draw, how many segments in all, and the SHA-256 of the rendering.</returns>
+    private static (int Drawn, int Segments, string Digest) Sweep(GlyphOutlineSource outlines)
+    {
+        StringBuilder rendered = new();
+        int drawn = 0;
+        int segments = 0;
+
+        for (int gid = 0; gid < outlines.GlyphCount; gid++)
+        {
+            IReadOnlyList<IrPathSeg> path = outlines.Outline((ushort)gid, SweepSizePt);
+            if (path.Count > 0)
+            {
+                drawn++;
+            }
+
+            segments += path.Count;
+            rendered.Append(Render(path)).Append('\n');
+        }
+
+        string digest = Convert.ToHexString(
+            SHA256.HashData(Encoding.UTF8.GetBytes(rendered.ToString()))).ToLowerInvariant();
+
+        return (drawn, segments, digest);
+    }
+
+    /// <summary>
+    /// One path as text: <c>&lt;cmd&gt; &lt;args…&gt;;</c> per segment, coordinates round-tripped.
+    /// </summary>
+    /// <remarks>
+    /// "R" and the invariant culture, so the rendering is the same characters on every host — .NET's
+    /// shortest round-trippable formatting is IEEE-conformant and platform-independent, which is
+    /// what lets the digests above be one constant rather than one per platform.
+    /// </remarks>
+    /// <param name="path">The path.</param>
+    /// <returns>The rendering.</returns>
+    private static string Render(IReadOnlyList<IrPathSeg> path)
+    {
+        StringBuilder text = new();
+        foreach (IrPathSeg segment in path)
+        {
+            text.Append(segment.Cmd);
+            foreach (double value in segment.Args)
+            {
+                text.Append(' ').Append(value.ToString("R", CultureInfo.InvariantCulture));
+            }
+
+            text.Append(';');
+        }
+
+        return text.ToString();
+    }
+
+    /// <summary>A path moved, for the composite assertion.</summary>
+    /// <param name="path">The path.</param>
+    /// <param name="dx">How far along x, in the path's own units.</param>
+    /// <param name="dy">How far along y, in the path's own units.</param>
+    /// <returns>The moved path.</returns>
+    private static IrPathSeg[] Translated(IReadOnlyList<IrPathSeg> path, double dx, double dy)
+    {
+        var moved = new IrPathSeg[path.Count];
+        for (int index = 0; index < path.Count; index++)
+        {
+            double[] args = (double[])path[index].Args.Clone();
+            for (int arg = 0; arg + 1 < args.Length; arg += 2)
+            {
+                args[arg] += dx;
+                args[arg + 1] += dy;
+            }
+
+            moved[index] = new IrPathSeg(path[index].Cmd, args);
+        }
+
+        return moved;
+    }
+
+    /// <summary>A synthetic TrueType face carrying nothing but what an outline decode reads.</summary>
+    /// <param name="unitsPerEm">The em square.</param>
+    /// <param name="outlines">One <c>glyf</c> record per glyph, in glyph-id order.</param>
+    /// <returns>The font file.</returns>
+    private static byte[] Face(ushort unitsPerEm, params byte[][] outlines)
+    {
+        (byte[] glyf, byte[] loca) = SyntheticSfnt.Outlines(outlines);
+
+        // Ascending by tag, as the format requires and as SyntheticSfnt.Assemble does not do for
+        // you: 'glyf' < 'head' < 'loca' < 'maxp'.
+        return SyntheticSfnt.Assemble(
+            SyntheticSfnt.TrueTypeVersion,
+            ("glyf", glyf),
+            ("head", SyntheticSfnt.Head(unitsPerEm)),
+            ("loca", loca),
+            ("maxp", SyntheticSfnt.Maxp((ushort)outlines.Length)));
+    }
+
+    /// <summary>A one-contour simple glyph over the given points.</summary>
+    /// <remarks>
+    /// Every coordinate is written as a signed 16-bit delta and every flag byte on its own, which is
+    /// the format's least compressed spelling and the one that leaves the record readable beside the
+    /// assertion. <see cref="SyntheticSfnt.SimpleGlyph(int)"/> writes the same shape for a square;
+    /// this takes the points, because the cases below are about which of them lie on the outline.
+    /// </remarks>
+    /// <param name="points">The contour's points, in record order.</param>
+    /// <returns>The outline record.</returns>
+    private static byte[] Contour((int X, int Y, bool OnCurve)[] points)
+    {
+        List<byte> record = [];
+        Int16(record, 1);                       // numberOfContours
+        Int16(record, 0);                       // xMin
+        Int16(record, 0);                       // yMin
+        Int16(record, 0);                       // xMax — never read by the decode
+        Int16(record, 0);                       // yMax
+        Int16(record, points.Length - 1);       // endPtsOfContours[0]
+        Int16(record, 0);                       // instructionLength
+
+        foreach ((_, _, bool onCurve) in points)
+        {
+            record.Add((byte)(onCurve ? 0x01 : 0x00));
+        }
+
+        int previous = 0;
+        foreach ((int x, _, _) in points)
+        {
+            Int16(record, x - previous);
+            previous = x;
+        }
+
+        previous = 0;
+        foreach ((_, int y, _) in points)
+        {
+            Int16(record, y - previous);
+            previous = y;
+        }
+
+        return [.. record];
+    }
+
+    /// <summary>A square contour of on-curve points, the size given.</summary>
+    /// <param name="size">Its side in design units.</param>
+    /// <returns>The outline record.</returns>
+    private static byte[] Square(int size) =>
+        Contour([(0, 0, true), (size, 0, true), (size, size, true), (0, size, true)]);
+
+    /// <summary>
+    /// A composite record placing each component by an <c>ARGS_ARE_XY_VALUES</c> word offset under a
+    /// single F2Dot14 scale.
+    /// </summary>
+    /// <param name="components">The components, in the order the record lists them.</param>
+    /// <returns>The outline record.</returns>
+    private static byte[] Composite(params (ushort Component, int Dx, int Dy, double Scale)[] components)
+    {
+        List<byte> record = [];
+        Int16(record, -1);                      // numberOfContours < 0 — composite
+        Int16(record, 0);
+        Int16(record, 0);
+        Int16(record, 0);
+        Int16(record, 0);
+
+        for (int index = 0; index < components.Length; index++)
+        {
+            (ushort component, int dx, int dy, double scale) = components[index];
+
+            // ARG_1_AND_2_ARE_WORDS | ARGS_ARE_XY_VALUES, plus MORE_COMPONENTS on all but the last
+            // and WE_HAVE_A_SCALE when the scale is not the identity.
+            int flags = 0x0003;
+            if (index != components.Length - 1)
+            {
+                flags |= 0x0020;
+            }
+
+            bool scaled = scale != 1.0;
+            if (scaled)
+            {
+                flags |= 0x0008;
+            }
+
+            Int16(record, flags);
+            Int16(record, component);
+            Int16(record, dx);
+            Int16(record, dy);
+            if (scaled)
+            {
+                Int16(record, (int)Math.Round(scale * 16384.0));
+            }
+        }
+
+        return [.. record];
+    }
+
+    /// <summary>Appends one big-endian 16-bit field.</summary>
+    /// <param name="into">The record under construction.</param>
+    /// <param name="value">The value, signed or unsigned.</param>
+    private static void Int16(List<byte> into, int value)
+    {
+        into.Add((byte)((value >> 8) & 0xFF));
+        into.Add((byte)(value & 0xFF));
+    }
+
+    /// <summary>Opens one vendored face for outlines.</summary>
+    /// <param name="file">Its file name under <c>Assets/Fonts</c>.</param>
+    /// <returns>The service.</returns>
+    private static GlyphOutlineSource Open(string file)
+    {
+        BundledFontFace face = BundledFonts.Faces.Single(
+            candidate => candidate.ResourceName == FontResourcePrefix + file);
+
+        GlyphOutlineSource.TryOpen(
+            new ResolvedFont(
+                IrFontId: 0,
+                Requested: new FontKey(face.Family, face.Bold, face.Italic),
+                UsedFamily: face.Family,
+                UsedBold: face.Bold,
+                UsedItalic: face.Italic,
+                Source: FontSource.Bundled,
+                SubstitutionReason: null,
+                FontBytes: face.ReadBytes(),
+                SourceSha256: face.Sha256),
+            out GlyphOutlineSource? outlines).ShouldBeTrue($"'{file}' carries TrueType outlines.");
+
+        return outlines!;
+    }
+
+    /// <summary>Opens a synthetic face for outlines.</summary>
+    /// <param name="fontBytes">The font file.</param>
+    /// <returns>The service.</returns>
+    private static GlyphOutlineSource Open(byte[] fontBytes)
+    {
+        GlyphOutlineSource.TryOpen(Synthetic(fontBytes), out GlyphOutlineSource? outlines)
+            .ShouldBeTrue();
+        return outlines!;
+    }
+
+    /// <summary>A resolved font over arbitrary bytes, for the faces the bundled set does not hold.</summary>
+    /// <param name="fontBytes">The font file.</param>
+    /// <returns>The resolved font.</returns>
+    private static ResolvedFont Synthetic(byte[] fontBytes) =>
+        new(
+            IrFontId: 0,
+            Requested: new FontKey("Synthetic", false, false),
+            UsedFamily: "Synthetic",
+            UsedBold: false,
+            UsedItalic: false,
+            Source: FontSource.UserDir,
+            SubstitutionReason: null,
+            FontBytes: fontBytes,
+            SourceSha256: new string('0', 64));
+}

@@ -27,12 +27,21 @@ namespace Rendlio.Text;
 /// alone.
 /// </para>
 /// <para>
-/// Outlines are handed back as windows onto the caller's bytes and are parsed only for their
-/// component list and their hinting program. A composite's component glyph ids are stored in the
-/// outline itself, so carrying the record over is exactly what makes FS-06 §11.3's "original gids
-/// survive" hold: every reference in it still names the glyph it named in the source font. The one
-/// thing that does not come over is the program — see
+/// Outlines are handed back as windows onto the caller's bytes for §11's subsetting, which parses
+/// them only for their component list and their hinting program. A composite's component glyph ids
+/// are stored in the outline itself, so carrying the record over is exactly what makes FS-06 §11.3's
+/// "original gids survive" hold: every reference in it still names the glyph it named in the source
+/// font. The one thing that does not come over is the program — see
 /// <see cref="OutlineWithoutInstructions(ushort)"/>.
+/// </para>
+/// <para>
+/// The same records are also read for their <b>points</b>, by <see cref="AppendPoints(ushort, GlyphPoints)"/>
+/// — FS-06 §13's outline service, whose consumer is FS-03 §8.6 step 5. It lives here rather than in
+/// a reader of its own because everything it needs is already here: the <c>loca</c> index, the
+/// composite walk and the flag arithmetic that measures a component record. FS-06 §11.2 makes the
+/// unhinted outline the one both emitters draw, so §11's subset and §13's decode are the same
+/// geometry read twice out of one table, and a second reader of it could disagree with the bytes
+/// this one embeds.
 /// </para>
 /// </remarks>
 internal sealed class SfntGlyphSource
@@ -68,6 +77,60 @@ internal sealed class SfntGlyphSource
 
     /// <summary><c>WE_HAVE_A_TWO_BY_TWO</c>: four F2Dot14 values follow.</summary>
     private const int HaveTwoByTwo = 0x0080;
+
+    /// <summary>
+    /// <c>ARGS_ARE_XY_VALUES</c>: the two placement arguments are a signed offset. Clear, they are
+    /// two point numbers to be matched (FS-06 §13).
+    /// </summary>
+    private const int ArgsAreXyValues = 0x0002;
+
+    /// <summary><c>SCALED_COMPONENT_OFFSET</c>: the offset is scaled by the component's transform.</summary>
+    private const int ScaledComponentOffset = 0x0800;
+
+    /// <summary><c>UNSCALED_COMPONENT_OFFSET</c>: it is not, whatever the flag above says.</summary>
+    private const int UnscaledComponentOffset = 0x1000;
+
+    /// <summary><c>ON_CURVE_POINT</c>: the point is on the outline rather than a control point.</summary>
+    private const byte OnCurve = 0x01;
+
+    /// <summary><c>X_SHORT_VECTOR</c>: this point's x delta is one unsigned byte.</summary>
+    private const byte XShort = 0x02;
+
+    /// <summary><c>Y_SHORT_VECTOR</c>: this point's y delta is one unsigned byte.</summary>
+    private const byte YShort = 0x04;
+
+    /// <summary><c>REPEAT_FLAG</c>: a count byte follows and this flag covers that many more points.</summary>
+    private const byte RepeatFlag = 0x08;
+
+    /// <summary>
+    /// <c>X_IS_SAME_OR_POSITIVE_X_SHORT_VECTOR</c>: the sign of a short x delta, or — with
+    /// <see cref="XShort"/> clear — "same as the previous point", meaning a delta of zero.
+    /// </summary>
+    private const byte XSameOrPositive = 0x10;
+
+    /// <summary><c>Y_IS_SAME_OR_POSITIVE_Y_SHORT_VECTOR</c>: the same for y.</summary>
+    private const byte YSameOrPositive = 0x20;
+
+    /// <summary>One F2Dot14 unit: a component's transform fields are 2.14 fixed point.</summary>
+    private const double F2Dot14 = 1.0 / 16384.0;
+
+    /// <summary>
+    /// How deep a composite may nest components before
+    /// <see cref="AppendPoints(ushort, GlyphPoints)"/> refuses it as a cycle or a hostile record.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="Closure"/> answers a cycle by closing over a set and needs no ceiling; a point
+    /// decode expands each component, so a cycle would allocate until the process died. The format
+    /// bounds the depth through <c>maxp.maxComponentDepth</c>, which real faces put at one to four
+    /// — this is a ceiling for the walk, not a rule FS-06 states.
+    /// </remarks>
+    internal const int MaxCompositeDepth = 16;
+
+    /// <summary>
+    /// The most points one glyph may accumulate: the format's own limit, since a composite's point
+    /// indices and <c>maxp.maxCompositePoints</c> are both <c>uint16</c>.
+    /// </summary>
+    internal const int MaxPoints = ushort.MaxValue;
 
     private readonly SfntTable _glyf;
     private readonly uint[] _offsets;
@@ -425,7 +488,10 @@ internal sealed class SfntGlyphSource
     /// <para>
     /// The components are walked for their glyph ids and their flags, but every field has to be
     /// measured to find the next record, which is what the flag arithmetic below is for. One walk
-    /// serves both readers of this table so the two can never disagree about where a record ends.
+    /// serves all three readers of this table — §11.3's closure, §11.2's instruction strip and
+    /// §13's point decode — so none of them can disagree with another about where a record ends.
+    /// The third wants the fields the other two only measure, and gets them through
+    /// <paramref name="placements"/>, read after the same bound rather than beside it.
     /// </para>
     /// <para>
     /// The bound is on the whole component record and not only on the four bytes this walk
@@ -458,6 +524,10 @@ internal sealed class SfntGlyphSource
     /// Where to append each component's <c>flags</c> offset within the record, or
     /// <see langword="null"/>.
     /// </param>
+    /// <param name="placements">
+    /// Where to append each component's placement — its arguments and its transform, read rather
+    /// than only measured — or <see langword="null"/> when the caller wants neither.
+    /// </param>
     /// <returns>
     /// The offset one past the last component record, which is at or before
     /// <paramref name="outline"/>'s own end.
@@ -470,7 +540,8 @@ internal sealed class SfntGlyphSource
         ushort glyphId,
         ReadOnlySpan<byte> outline,
         List<ushort>? into,
-        List<int>? flagOffsets)
+        List<int>? flagOffsets,
+        List<SfntComponent>? placements = null)
     {
         int cursor = GlyphHeaderLength;
         while (true)
@@ -483,7 +554,8 @@ internal sealed class SfntGlyphSource
             }
 
             int flags = BinaryPrimitives.ReadUInt16BigEndian(outline[cursor..]);
-            into?.Add(BinaryPrimitives.ReadUInt16BigEndian(outline[(cursor + 2)..]));
+            ushort component = BinaryPrimitives.ReadUInt16BigEndian(outline[(cursor + 2)..]);
+            into?.Add(component);
             flagOffsets?.Add(cursor);
             int header = cursor;
             cursor += 4;
@@ -511,10 +583,510 @@ internal sealed class SfntGlyphSource
                     + $"{cursor}.");
             }
 
+            // Read after the bound above, never before it: every field below lies inside the record
+            // exactly because that check passed, so the reads add nothing to what this walk refuses.
+            placements?.Add(ReadPlacement(outline, header, flags, component, arguments));
+
             if ((flags & MoreComponents) == 0)
             {
                 return cursor;
             }
+        }
+    }
+
+    /// <summary>
+    /// One component record's placement: its two arguments and its 2×2, read out of a record whose
+    /// extent <see cref="WalkComponents"/> has already checked.
+    /// </summary>
+    /// <param name="outline">The composite record.</param>
+    /// <param name="header">Offset of this component's <c>flags</c> field.</param>
+    /// <param name="flags">Its flags, already read.</param>
+    /// <param name="component">Its glyph id, already read.</param>
+    /// <param name="arguments">How many bytes the two arguments occupy: 2 or 4.</param>
+    /// <returns>The placement.</returns>
+    private static SfntComponent ReadPlacement(
+        ReadOnlySpan<byte> outline,
+        int header,
+        int flags,
+        ushort component,
+        int arguments)
+    {
+        int cursor = header + 4;
+        bool xyValues = (flags & ArgsAreXyValues) != 0;
+        int argument1, argument2;
+        if (arguments == 4)
+        {
+            // Signed when the pair is an offset, unsigned when it is two point numbers — the
+            // format's own reading of one field, and the reason the width alone does not settle it.
+            argument1 = xyValues
+                ? BinaryPrimitives.ReadInt16BigEndian(outline[cursor..])
+                : BinaryPrimitives.ReadUInt16BigEndian(outline[cursor..]);
+            argument2 = xyValues
+                ? BinaryPrimitives.ReadInt16BigEndian(outline[(cursor + 2)..])
+                : BinaryPrimitives.ReadUInt16BigEndian(outline[(cursor + 2)..]);
+        }
+        else
+        {
+            argument1 = xyValues ? (sbyte)outline[cursor] : outline[cursor];
+            argument2 = xyValues ? (sbyte)outline[cursor + 1] : outline[cursor + 1];
+        }
+
+        cursor += arguments;
+
+        // The transform is stored xscale, scale01, scale10, yscale — so x' = a·x + c·y and
+        // y' = b·x + d·y, which is how every TrueType loader applies the 2×2.
+        double a = 1.0, b = 0.0, c = 0.0, d = 1.0;
+        bool hasTransform = true;
+        if ((flags & HaveTwoByTwo) != 0)
+        {
+            a = ReadF2Dot14(outline, cursor);
+            b = ReadF2Dot14(outline, cursor + 2);
+            c = ReadF2Dot14(outline, cursor + 4);
+            d = ReadF2Dot14(outline, cursor + 6);
+        }
+        else if ((flags & HaveXAndYScale) != 0)
+        {
+            a = ReadF2Dot14(outline, cursor);
+            d = ReadF2Dot14(outline, cursor + 2);
+        }
+        else if ((flags & HaveScale) != 0)
+        {
+            a = d = ReadF2Dot14(outline, cursor);
+        }
+        else
+        {
+            hasTransform = false;
+        }
+
+        return new SfntComponent(flags, component, argument1, argument2, a, b, c, d, hasTransform);
+    }
+
+    /// <summary>Reads one F2Dot14 field.</summary>
+    /// <param name="outline">The record.</param>
+    /// <param name="offset">Byte offset of the field within it.</param>
+    /// <returns>The value.</returns>
+    private static double ReadF2Dot14(ReadOnlySpan<byte> outline, int offset) =>
+        BinaryPrimitives.ReadInt16BigEndian(outline[offset..]) * F2Dot14;
+
+    /// <summary>
+    /// Appends one glyph's outline points to <paramref name="into"/>, in <b>design units</b> and in
+    /// the <c>glyf</c> frame — integers, x right and <b>y up</b> — with a composite's components
+    /// expanded, transformed and placed where its record puts them.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// This is the decode FS-06 §13 states, and it stops one step short of what §13 hands out: the
+    /// scale to points and FS-00 §6's y flip are <see cref="GlyphOutlineSource"/>'s, applied once
+    /// per coordinate at the end, so that a composite's transform is applied in design units, where
+    /// the format defines it.
+    /// </para>
+    /// <para>
+    /// <b>The hinting program is skipped, not run.</b> FS-06 §11.2 makes the unhinted outline the
+    /// one both emitters draw, and its Scope table puts hinting <b>Out</b> at every milestone;
+    /// <see cref="OutlineWithoutInstructions(ushort)"/> is the same rule applied to the bytes an
+    /// embedded subset carries. <c>ROUND_XY_TO_GRID</c> is a hinting-time instruction and is
+    /// likewise not applied.
+    /// </para>
+    /// <para>
+    /// <b>Determinism is by construction.</b> A <c>glyf</c> record is integers, this walk is
+    /// integer arithmetic, and a composite's F2Dot14 transform is exact binary64 over the same
+    /// operands on every host — so the points are a pure function of the face's bytes and the glyph
+    /// id, in a fixed order: contours in <c>endPtsOfContours</c> order, points in record order,
+    /// components in the order the record lists them (FS-00 §3 R4).
+    /// </para>
+    /// </remarks>
+    /// <param name="glyphId">The glyph to decode, below <see cref="GlyphCount"/>.</param>
+    /// <param name="into">The accumulator to append to; a glyph that draws nothing appends none.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="into"/> is <see langword="null"/>.</exception>
+    /// <exception cref="SfntFormatException">
+    /// The glyph id — or a component's — is not one this font defines, the record ends inside a
+    /// field it declares, its contour end points do not ascend, its flags run past its points, or a
+    /// composite nests past <see cref="MaxCompositeDepth"/>, grows past <see cref="MaxPoints"/>, or
+    /// matches a point neither glyph has.
+    /// </exception>
+    internal void AppendPoints(ushort glyphId, GlyphPoints into)
+    {
+        ArgumentNullException.ThrowIfNull(into);
+        AppendPoints(glyphId, into, depth: 0);
+    }
+
+    /// <summary><see cref="AppendPoints(ushort, GlyphPoints)"/>, carrying the composite depth.</summary>
+    /// <param name="glyphId">The glyph to decode.</param>
+    /// <param name="into">The accumulator.</param>
+    /// <param name="depth">How many composites deep this call already is.</param>
+    private void AppendPoints(ushort glyphId, GlyphPoints into, int depth)
+    {
+        ReadOnlySpan<byte> record = Outline(glyphId).Span;
+        if (record.Length < GlyphHeaderLength)
+        {
+            // An empty entry is how a face spells a glyph with no outline — a space — and how
+            // FS-06 §11.3 spells an unused one; a record too short to be a header describes nothing
+            // either. Both draw nothing.
+            return;
+        }
+
+        if (IsComposite(record))
+        {
+            AppendCompositePoints(glyphId, record, into, depth);
+        }
+        else
+        {
+            AppendSimplePoints(glyphId, record, into);
+        }
+    }
+
+    /// <summary>Decodes one simple glyph's contours into the accumulator.</summary>
+    /// <param name="glyphId">The glyph, for the exception text.</param>
+    /// <param name="record">Its record.</param>
+    /// <param name="into">The accumulator.</param>
+    /// <exception cref="SfntFormatException">The record is malformed.</exception>
+    private static void AppendSimplePoints(ushort glyphId, ReadOnlySpan<byte> record, GlyphPoints into)
+    {
+        int contourCount = BinaryPrimitives.ReadInt16BigEndian(record);
+        if (contourCount == 0)
+        {
+            return;
+        }
+
+        int cursor = GlyphHeaderLength;
+        Require(glyphId, record, cursor, contourCount * sizeof(ushort), "endPtsOfContours");
+
+        int[] ends = new int[contourCount];
+        int previousEnd = -1;
+        for (int contour = 0; contour < contourCount; contour++)
+        {
+            int end = BinaryPrimitives.ReadUInt16BigEndian(record[cursor..]);
+            cursor += sizeof(ushort);
+            if (end < previousEnd)
+            {
+                throw new SfntFormatException(
+                    $"Contour {contour} of glyph {glyphId} ends at point {end}, before the "
+                    + $"{previousEnd} the contour before it ends at; the end points must not "
+                    + "decrease.");
+            }
+
+            ends[contour] = end;
+            previousEnd = end;
+        }
+
+        int pointCount = previousEnd + 1;
+        if (into.Count + pointCount > MaxPoints)
+        {
+            throw new SfntFormatException(
+                $"Glyph {glyphId} accumulates more than {MaxPoints} points, the format's own limit.");
+        }
+
+        Require(glyphId, record, cursor, sizeof(ushort), "instructionLength");
+        int instructions = BinaryPrimitives.ReadUInt16BigEndian(record[cursor..]);
+        cursor += sizeof(ushort);
+        Require(glyphId, record, cursor, instructions, "instructions");
+        cursor += instructions;
+
+        byte[] flags = new byte[pointCount];
+        for (int point = 0; point < pointCount;)
+        {
+            Require(glyphId, record, cursor, 1, "flags");
+            byte flag = record[cursor++];
+            int repeats = 0;
+            if ((flag & RepeatFlag) != 0)
+            {
+                Require(glyphId, record, cursor, 1, "flag repeat count");
+                repeats = record[cursor++];
+            }
+
+            if (point + repeats >= pointCount)
+            {
+                throw new SfntFormatException(
+                    $"The flags of glyph {glyphId} run past its {pointCount} points.");
+            }
+
+            for (int copy = 0; copy <= repeats; copy++)
+            {
+                flags[point++] = flag;
+            }
+        }
+
+        int first = into.Count;
+        for (int point = 0; point < pointCount; point++)
+        {
+            into.Add((flags[point] & OnCurve) != 0);
+        }
+
+        // Every x, then every y: each is a delta from the point before it, spelled as an unsigned
+        // byte whose sign is a flag bit, as "same as the previous" when the short bit is clear and
+        // the same-or-positive bit is set, or as a signed word otherwise.
+        int x = 0;
+        for (int point = 0; point < pointCount; point++)
+        {
+            x += ReadDelta(glyphId, record, ref cursor, flags[point], XShort, XSameOrPositive, "x");
+            into.Xs[first + point] = x;
+        }
+
+        int y = 0;
+        for (int point = 0; point < pointCount; point++)
+        {
+            y += ReadDelta(glyphId, record, ref cursor, flags[point], YShort, YSameOrPositive, "y");
+            into.Ys[first + point] = y;
+        }
+
+        for (int contour = 0; contour < contourCount; contour++)
+        {
+            into.Ends.Add(first + ends[contour]);
+        }
+    }
+
+    /// <summary>Reads one coordinate delta in the format's three spellings.</summary>
+    /// <param name="glyphId">The glyph, for the exception text.</param>
+    /// <param name="record">Its record.</param>
+    /// <param name="cursor">Where the delta starts; advanced past it.</param>
+    /// <param name="flag">The point's flags.</param>
+    /// <param name="shortBit">The axis's short-vector bit.</param>
+    /// <param name="sameOrPositiveBit">The axis's same-or-positive bit.</param>
+    /// <param name="axis">The axis's name, for the exception text.</param>
+    /// <returns>The delta in design units.</returns>
+    /// <exception cref="SfntFormatException">The record ends inside the delta.</exception>
+    private static int ReadDelta(
+        ushort glyphId,
+        ReadOnlySpan<byte> record,
+        ref int cursor,
+        byte flag,
+        byte shortBit,
+        byte sameOrPositiveBit,
+        string axis)
+    {
+        if ((flag & shortBit) != 0)
+        {
+            Require(glyphId, record, cursor, 1, axis + " coordinate");
+            int magnitude = record[cursor++];
+            return (flag & sameOrPositiveBit) != 0 ? magnitude : -magnitude;
+        }
+
+        if ((flag & sameOrPositiveBit) != 0)
+        {
+            return 0;
+        }
+
+        Require(glyphId, record, cursor, sizeof(short), axis + " coordinate");
+        short delta = BinaryPrimitives.ReadInt16BigEndian(record[cursor..]);
+        cursor += sizeof(short);
+        return delta;
+    }
+
+    /// <summary>Decodes one composite glyph by expanding, transforming and placing its components.</summary>
+    /// <param name="glyphId">The glyph, for the exception text.</param>
+    /// <param name="record">Its record.</param>
+    /// <param name="into">The accumulator.</param>
+    /// <param name="depth">How many composites deep this call already is.</param>
+    /// <exception cref="SfntFormatException">The record is malformed, or nests too deep.</exception>
+    private void AppendCompositePoints(
+        ushort glyphId,
+        ReadOnlySpan<byte> record,
+        GlyphPoints into,
+        int depth)
+    {
+        if (depth >= MaxCompositeDepth)
+        {
+            throw new SfntFormatException(
+                $"Glyph {glyphId} is a composite nested more than {MaxCompositeDepth} deep, which "
+                + "is a cycle or a hostile record.");
+        }
+
+        // Where this composite's own points begin. The format numbers a glyph's points from zero,
+        // so a point-matching component names the parent's point relative to here — and a composite
+        // nested inside another has points before it that are not its own.
+        int start = into.Count;
+        List<SfntComponent> components = [];
+        WalkComponents(glyphId, record, into: null, flagOffsets: null, components);
+
+        foreach (SfntComponent component in components)
+        {
+            if (component.GlyphId >= GlyphCount)
+            {
+                throw new SfntFormatException(
+                    $"Glyph {glyphId} is composed of glyph {component.GlyphId}, which a font of "
+                    + $"{GlyphCount} glyphs does not define.");
+            }
+
+            int first = into.Count;
+            AppendPoints(component.GlyphId, into, depth + 1);
+
+            if (component.HasTransform)
+            {
+                into.Transform(first, component.A, component.B, component.C, component.D);
+            }
+
+            double dx, dy;
+            if ((component.Flags & ArgsAreXyValues) != 0)
+            {
+                dx = component.Argument1;
+                dy = component.Argument2;
+                if (component.HasTransform
+                    && (component.Flags & ScaledComponentOffset) != 0
+                    && (component.Flags & UnscaledComponentOffset) == 0)
+                {
+                    // The flag's own definition: the offset is designed to be scaled by the
+                    // component's transform. Absent, or contradicted by UNSCALED_COMPONENT_OFFSET,
+                    // the offset is applied as written, which is the format's default.
+                    double scaledX = (component.A * dx) + (component.C * dy);
+                    double scaledY = (component.B * dx) + (component.D * dy);
+                    dx = scaledX;
+                    dy = scaledY;
+                }
+            }
+            else
+            {
+                // Point matching: the composite's point Argument1 — numbered from its own first
+                // point, over the components placed so far — is made to coincide with the
+                // component's point Argument2, after the component's transform.
+                int parent = start + component.Argument1;
+                if (parent >= first)
+                {
+                    throw new SfntFormatException(
+                        $"Glyph {glyphId} matches its point {component.Argument1} to a component's, "
+                        + $"but only {first - start} of its points precede that component.");
+                }
+
+                if (first + component.Argument2 >= into.Count)
+                {
+                    throw new SfntFormatException(
+                        $"Glyph {glyphId} matches a point to point {component.Argument2} of "
+                        + $"component glyph {component.GlyphId}, which has {into.Count - first} "
+                        + "points.");
+                }
+
+                dx = into.Xs[parent] - into.Xs[first + component.Argument2];
+                dy = into.Ys[parent] - into.Ys[first + component.Argument2];
+            }
+
+            if (dx != 0.0 || dy != 0.0)
+            {
+                into.Translate(first, dx, dy);
+            }
+        }
+    }
+
+    /// <summary>Refuses a record that ends inside a field it declares.</summary>
+    /// <param name="glyphId">The glyph, for the exception text.</param>
+    /// <param name="record">Its record.</param>
+    /// <param name="offset">Where the field starts.</param>
+    /// <param name="length">How long it is.</param>
+    /// <param name="field">Its name.</param>
+    /// <exception cref="SfntFormatException">The field does not lie inside the record.</exception>
+    private static void Require(
+        ushort glyphId,
+        ReadOnlySpan<byte> record,
+        int offset,
+        int length,
+        string field)
+    {
+        // One signed comparison chain rather than `offset + length > record.Length`, which
+        // overflows for a length read out of the font and then reads a field it does not contain —
+        // the discipline SfntTable.Window already applies one layer up.
+        if (length < 0 || length > record.Length - offset)
+        {
+            throw new SfntFormatException(
+                $"The record of glyph {glyphId} is {record.Length} bytes and ends inside its "
+                + $"{field} at offset {offset}.");
+        }
+    }
+}
+
+/// <summary>
+/// One component record of a composite glyph, read rather than only measured: which glyph it draws,
+/// where the record puts it, and the 2×2 it is drawn under.
+/// </summary>
+/// <param name="Flags">The component's flags word, verbatim.</param>
+/// <param name="GlyphId">The glyph this component draws.</param>
+/// <param name="Argument1">
+/// The x offset, or — when <c>ARGS_ARE_XY_VALUES</c> is clear — the parent's point number.
+/// </param>
+/// <param name="Argument2">The y offset, or the component's point number.</param>
+/// <param name="A">The 2×2's <c>xscale</c>.</param>
+/// <param name="B">Its <c>scale01</c>.</param>
+/// <param name="C">Its <c>scale10</c>.</param>
+/// <param name="D">Its <c>yscale</c>.</param>
+/// <param name="HasTransform">
+/// Whether the record declared any of the three transform spellings. False leaves A–D at the
+/// identity, and is what keeps <c>SCALED_COMPONENT_OFFSET</c> inert on a component with nothing to
+/// scale by.
+/// </param>
+internal readonly record struct SfntComponent(
+    int Flags,
+    ushort GlyphId,
+    int Argument1,
+    int Argument2,
+    double A,
+    double B,
+    double C,
+    double D,
+    bool HasTransform);
+
+/// <summary>
+/// The points of one glyph in design units, as a composite accumulates them: parallel coordinate
+/// and on-curve arrays, with the index of each contour's last point.
+/// </summary>
+/// <remarks>
+/// Coordinates are <see cref="double"/> rather than <see cref="int"/> because a component's F2Dot14
+/// transform takes an integer design unit off the integers — the format applies the 2×2 in design
+/// units, before any scale to points, so the fractional part is the glyph's own geometry and not a
+/// rounding.
+/// </remarks>
+internal sealed class GlyphPoints
+{
+    /// <summary>Each point's x in design units, x right.</summary>
+    internal List<double> Xs { get; } = [];
+
+    /// <summary>Each point's y in design units, <b>y up</b> — the <c>glyf</c> frame's own sense.</summary>
+    internal List<double> Ys { get; } = [];
+
+    /// <summary>Whether each point lies on the outline, as against being a quadratic control point.</summary>
+    internal List<bool> OnCurve { get; } = [];
+
+    /// <summary>The index of each contour's last point, in the order the records list them.</summary>
+    internal List<int> Ends { get; } = [];
+
+    /// <summary>How many points have been accumulated.</summary>
+    internal int Count => Xs.Count;
+
+    /// <summary>Appends one point at the origin, to be filled by the coordinate passes.</summary>
+    /// <param name="onCurve">Whether it lies on the outline.</param>
+    internal void Add(bool onCurve)
+    {
+        Xs.Add(0.0);
+        Ys.Add(0.0);
+        OnCurve.Add(onCurve);
+    }
+
+    /// <summary>
+    /// Applies a 2×2 to every point from <paramref name="first"/> on: <c>x' = a·x + c·y</c>,
+    /// <c>y' = b·x + d·y</c>.
+    /// </summary>
+    /// <param name="first">The first point to transform.</param>
+    /// <param name="a">The 2×2's <c>xscale</c>.</param>
+    /// <param name="b">Its <c>scale01</c>.</param>
+    /// <param name="c">Its <c>scale10</c>.</param>
+    /// <param name="d">Its <c>yscale</c>.</param>
+    internal void Transform(int first, double a, double b, double c, double d)
+    {
+        for (int point = first; point < Count; point++)
+        {
+            double x = Xs[point];
+            double y = Ys[point];
+            Xs[point] = (a * x) + (c * y);
+            Ys[point] = (b * x) + (d * y);
+        }
+    }
+
+    /// <summary>Moves every point from <paramref name="first"/> on.</summary>
+    /// <param name="first">The first point to move.</param>
+    /// <param name="dx">How far along x, in design units.</param>
+    /// <param name="dy">How far along y, in design units, y up.</param>
+    internal void Translate(int first, double dx, double dy)
+    {
+        for (int point = first; point < Count; point++)
+        {
+            Xs[point] += dx;
+            Ys[point] += dy;
         }
     }
 }
