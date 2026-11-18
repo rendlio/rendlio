@@ -80,11 +80,16 @@
          the whole of their containment. That asymmetry is ADR-010's and this group does not touch
          it.
 
-         THE TWO System.* IDS ARE THE REST OF THE FORCED CLOSURE, pinned ahead of their first
-         consumer exactly as the two lane groups below pin theirs — a policy row stays live only
-         while it matches a pin or the graph (DEP010), and nothing in the tree references PDFsharp
-         yet. Pkcs 8.0.1 is PdfSharp's own floor and resolves in both TFM groups of every project
-         that reaches it. DiagnosticSource 10.0.11 arrives under
+         THE TWO System.* IDS ARE THE REST OF THE FORCED CLOSURE. They were pinned ahead of their
+         first consumer, exactly as the two lane groups below pin theirs, because a policy row stays
+         live only while it matches a pin or the graph (DEP010) and at that point nothing in the
+         tree referenced PDFsharp. The consumer has since arrived: src/Rendlio.Render.Pdf carries
+         the reference (RE-689), so both ids now resolve as CentralTransitive in real lock files —
+         Pkcs in seven of them, DiagnosticSource in three — and each row is matched by the graph as
+         well as by its pin. The pins stay either way: under CentralPackageTransitivePinningEnabled
+         they are what fixes the resolved versions, so dropping one would move a version rather than
+         free a row. Pkcs 8.0.1 is PdfSharp's own floor and resolves in both TFM groups of every
+         project that reaches it. DiagnosticSource 10.0.11 arrives under
          Microsoft.Extensions.Logging.Abstractions on net8.0 only — on net10.0 the type is in the
          shared framework — so it lands in the net8.0 group of the multi-targeting projects and
          nowhere else. Both are MIT; the licence evidence and the ADR note FS-00 §5 requires are in
