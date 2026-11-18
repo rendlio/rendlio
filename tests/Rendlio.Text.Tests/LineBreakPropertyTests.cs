@@ -145,9 +145,11 @@ public sealed class LineBreakPropertyTests
     /// scripts, 36 ranges, 758 code points. It reads two of the five pinned files: the extent is
     /// <c>LineBreak.txt</c>'s <c>SA</c> column, which is the one the class table above threw away,
     /// and the names are <c>Scripts.txt</c>'s — so a row here would move if either were re-derived
-    /// from a different release. <c>Myanmar</c> owns six
-    /// ranges rather than one because Unicode has put its characters in four blocks; that is why
-    /// <c>Burmese</c>, the language FS-06 §12 names, is not a value this table can return.
+    /// from a different release, and <c>Burmese</c>, the language FS-06 §12 names, is not a value
+    /// this table can return. <c>Myanmar</c> owns six ranges rather than one because Unicode has
+    /// put its characters in three blocks at this version — <c>1000..109F</c>, <c>A9E0..A9FF</c>
+    /// and <c>AA60..AA7F</c> — and inside two of those a run of digits, which the annex classes
+    /// <c>NU</c> rather than <c>SA</c>, cuts the extent again.
     /// </remarks>
     public static TheoryData<string, int, int> DictionaryScriptCensus => new()
     {

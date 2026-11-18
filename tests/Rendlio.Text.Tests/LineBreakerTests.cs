@@ -401,10 +401,10 @@ public sealed class LineBreakerTests
     /// An unpaired surrogate is stepped over rather than through.
     /// </summary>
     /// <remarks>
-    /// The walk over the string is the same one <see cref="LineBreaker.Segment"/>'s folding pass makes, and it
-    /// has the same two boundaries — a lone half is one code unit and a real pair is two. A walk
-    /// that mis-stepped here would read the low half of an Ahom letter as a code point of its own
-    /// and miss the script, or read past a truncated cell's last code unit.
+    /// The walk over the string is the same one <see cref="LineBreaker.Segment"/>'s folding pass
+    /// makes, and it has the same two boundaries — a lone half is one code unit and a real pair
+    /// is two. A walk that mis-stepped here would read the low half of an Ahom letter as a code
+    /// point of its own and miss the script, or read past a truncated cell's last code unit.
     /// </remarks>
     [Fact]
     public void An_unpaired_surrogate_does_not_derail_the_walk()

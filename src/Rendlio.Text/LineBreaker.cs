@@ -136,8 +136,11 @@ public static class LineBreaker
     /// a location and this front is handed a bare string: <b>the consumer records
     /// <c>F-TXT-linebreak</c> as <c>approximated</c></b>, with a <c>detail</c> naming the script,
     /// for a cell that needed a soft break and whose text this method answers non-empty for. Both
-    /// halves are required — a Thai cell that fitted its column took no break and was rendered
-    /// faithfully, so there is nothing to report about it.
+    /// halves are required, and the first is <em>needed</em> rather than <em>taken</em>: a Thai
+    /// cell that fitted its column needed no break and was rendered faithfully, so there is
+    /// nothing to report about it, while one whose run is wider than its column needed a break and
+    /// got none — which is the deviation itself, and the cell the entry exists for. FS-03 §8.5
+    /// states the trigger in step 2's own terms.
     /// </para>
     /// <para>
     /// <b>Why the names come from here.</b> The class the caller can see has already been resolved,
