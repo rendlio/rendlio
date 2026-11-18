@@ -58,6 +58,13 @@ public sealed class CellContentLayoutTests
     private const char SkipSubject = 'W';
 
     /// <summary>
+    /// <see cref="SkipSubject"/> for an <c>InlineData</c> code, which has to be a constant expression
+    /// — and a <c>const char</c> concatenated into a string is not one. The two are pinned equal by
+    /// the theory that reads this, so they cannot drift apart.
+    /// </summary>
+    private const string SkipSubjectText = "W";
+
+    /// <summary>
     /// The value the §8.7 indent pair puts in the narrow column: four digits, which do not fit it at
     /// the Normal font's size with or without an indent, so both arms of the pair are searched.
     /// </summary>
@@ -886,11 +893,16 @@ public sealed class CellContentLayoutTests
             right.ShouldBeLessThanOrEqualTo(innerLeft + NarrowInnerWidth + LayoutConstants.Eps);
         }
 
-        // And nothing is owed to the compat report for any of it, which is FS-03 OPEN-41's own
-        // disposition: every line the fill produced satisfies §8.5 step 2's comparison, so the cell
-        // is rendered faithfully rather than approximated (FS-00 §3 R2), and the W3xxx table has no
-        // row for a divided display — none may be invented (FS-00 §15 rule 2). The assertion is what
-        // stops a later reading of this seam becoming a silent one.
+        // And on THIS display nothing is owed to the compat report: every line the fill produced
+        // satisfies §8.5 step 2's comparison — including the last one, where the skip stands — so the
+        // cell is rendered faithfully rather than approximated (FS-00 §3 R2).
+        //
+        // That last clause is a property of the display and NOT of the rule, which is why it is
+        // asserted above as a measurement rather than assumed: the stretch ends in the one-character
+        // unit `f `, so the line the skip lands on is 5.844 + 9.786 = 15.630 in a 16.500 pt box and
+        // clears it by 0.870 pt. Nothing in the reservation bounds that unit's width, and a wider
+        // final unit puts the line outside the box with no division able to take it back — the
+        // companion theory below is that case, and it is `approximated`.
         CompatibilityReport report = Report(
             Number("A1", 7.0),
             Xf(numberFormatId: SkipFormatId) with
@@ -898,6 +910,99 @@ public sealed class CellContentLayoutTests
                 Alignment = CellAlignment.Default with { WrapText = true },
             },
             codes: DividedByASkip);
+
+        Status(report, Features.F_LAY_Wrap).ShouldBe(FeatureStatus.Rendered);
+        LayoutCodes(report).ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("\"a b c ab\"_" + SkipSubjectText + "\"g h\"0", "ab", 1)]
+    [InlineData("\"a b c d e f \"_" + SkipSubjectText + "_" + SkipSubjectText + "\"g h i j k l \"0", "f ", 2)]
+    public void A_skip_that_puts_the_line_it_stands_on_over_the_box_is_approximated(
+        string code,
+        string lastUnit,
+        int skips)
+    {
+        // FS-03 OPEN-41 arm (c)'s cost, and the one deviation §8.5 owns.
+        //
+        // The reservation enters the comparison that decides a stretch's LAST break — and §8.5 step 2
+        // places the unit that causes a break unmeasured at the head of the line it opens. So the
+        // line the skips actually land on is the one line the fill never compares, and the width it
+        // reserved protects every line except the one it was reserved for.
+        //
+        // No division of the text takes it back: a skip belongs to the line it was reached on, so the
+        // narrowest that line can be made is its last break-unit alone. Both rows have
+        // `lastUnit + skips > wIn`, so every division of them overflows. Forced rather than chosen is
+        // exactly what obliges the entry.
+        SkipSubjectText.ShouldBe(SkipSubject.ToString());
+
+        var codes = new Dictionary<int, string> { [SkipFormatId] = code };
+        double innerLeft = OneOp(TestSheets.Text("A1", "x"), Xf()).Op.XPt;
+        IReadOnlyList<(double Left, double Right)> lines = WrappedLines(codes);
+
+        // The defect is observable before the report is: some line is drawn outside the cell. Under
+        // `general` a numeric block is placed from the RIGHT edge, so it hangs off the LEFT and §8.10
+        // clips the leading characters away.
+        lines.ShouldContain(line =>
+            line.Left < innerLeft - LayoutConstants.Eps
+            || line.Right > innerLeft + NarrowInnerWidth + LayoutConstants.Eps);
+
+        // Not step 2's overflow clause, and this is the assertion that separates the two. That clause
+        // licenses "a single break-unit WIDER THAN THE LINE"; here the unit the skips glue onto fits
+        // a line of its own with room to spare, and it is only the skips' own advance that carries it
+        // past the box — which nothing in §8.5 licenses. Both halves are measured, so neither the
+        // premise nor the arithmetic is taken on trust.
+        double unit = Advance(TestSheets.Text("A1", lastUnit), Xf());
+        double skip = Advance(TestSheets.Text("A1", SkipSubject.ToString()), Xf());
+
+        unit.ShouldBeLessThan(NarrowInnerWidth);
+        (unit + (skips * skip)).ShouldBeGreaterThan(NarrowInnerWidth + LayoutConstants.Eps);
+
+        CompatibilityReport report = Report(
+            Number("A1", 7.0),
+            Xf(numberFormatId: SkipFormatId) with
+            {
+                Alignment = CellAlignment.Default with { WrapText = true },
+            },
+            codes: codes);
+
+        Status(report, Features.F_LAY_Wrap).ShouldBe(FeatureStatus.Approximated);
+        report.Features
+            .Single(static feature => string.Equals(feature.Id, Features.F_LAY_Wrap, StringComparison.Ordinal))
+            .Detail.ShouldBe(CellContentLayout.WrapSkipOverflowApproximatedDetail);
+
+        // And no warning beside it: FS-03 §16 has no row for a wrapped line that overflows, and
+        // FS-00 §15 rule 2 bans inventing one — "a module whose warning table has no row for the
+        // shape owes no warning". The entry is the whole of what R2 asks for.
+        LayoutCodes(report).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_skip_behind_a_unit_already_wider_than_the_box_is_still_rendered()
+    {
+        // The other side of the boundary the theory above sits on, and the reason the deviation is
+        // detected by TWO comparisons rather than one.
+        //
+        // Here the line the skip stands on is over the box already, before the skip is on it: its
+        // text is one break-unit wider than any line, which is exactly what §8.5 step 2 says to place
+        // "alone and overflow (clipped by §8.10)". A faithful rendering of a stated rule earns no
+        // entry (FS-00 §3 R2), and the skip riding along on a line the section already licensed does
+        // not turn the licence off — so this cell stays `rendered` while the theory's are not.
+        var code = new Dictionary<int, string> { [SkipFormatId] = "\"elephantine\"_" + SkipSubjectText + "0" };
+
+        // Not vacuous in either direction: the unit really is wider than the box on its own (so the
+        // first comparison is what rejects it), and a skip really does follow it (so the reservation
+        // is non-zero and the check is actually reached).
+        Advance(TestSheets.Text("A1", "elephantine"), Xf()).ShouldBeGreaterThan(NarrowInnerWidth);
+        Advance(TestSheets.Text("A1", SkipSubject.ToString()), Xf()).ShouldBeGreaterThan(0.0);
+
+        CompatibilityReport report = Report(
+            Number("A1", 7.0),
+            Xf(numberFormatId: SkipFormatId) with
+            {
+                Alignment = CellAlignment.Default with { WrapText = true },
+            },
+            codes: code);
 
         Status(report, Features.F_LAY_Wrap).ShouldBe(FeatureStatus.Rendered);
         LayoutCodes(report).ShouldBeEmpty();
