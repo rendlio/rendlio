@@ -185,13 +185,18 @@ public sealed record RenderOptions
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>A filter, not an order.</b> §4.3 gives FS-10 "sheet selection <em>and order</em>", and the
-    /// order this list is written in is not it: the stage walks the workbook and keeps the sheets
-    /// this list names, so <c>--sheets "Data,Summary"</c> on a workbook whose Summary comes first
-    /// lays Summary out first. Workbook order is the one order §4.3 states — its default clause says
-    /// so in as many words — and reordering the output from the command line is a rule no FS gives.
-    /// A name repeated in the list is therefore also harmless: the sheet is considered once, because
-    /// the walk is over the workbook.
+    /// <b>A filter, not an order</b> — <b>FS-10 OPEN-18</b>'s half (b), and that row's documented
+    /// fallback rather than a ruling taken here: §4.3 gives FS-10 "sheet selection <em>and
+    /// order</em>", FS-10 §2 spends the word <em>filter</em>, which says nothing about order, and
+    /// §7.1 echoes the names <em>as given</em> — and no section says which of the three is about
+    /// this list's order. The order it is written in is not it: the stage walks the workbook and
+    /// keeps the sheets this list names, so <c>--sheets "Data,Summary"</c> on a workbook whose
+    /// Summary comes first lays Summary out first. Workbook order is the one order §4.3 states — its
+    /// default clause says so in as many words — and reordering the output from the command line is
+    /// a rule no FS gives. A name repeated in the list is therefore also harmless: the sheet is
+    /// considered once, because the walk is over the workbook. The cost the row records, so that it
+    /// is stated somewhere: two runs naming these sheets in two orders reach one document under two
+    /// FS-10 §7.1 canonical forms, and so under two FS-07 §8.2 document ids.
     /// </para>
     /// <para>
     /// <b>An unknown name never reaches here.</b> FS-10 §2 makes it exit 3 and

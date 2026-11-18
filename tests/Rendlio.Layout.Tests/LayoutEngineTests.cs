@@ -33,6 +33,23 @@ public sealed class LayoutEngineTests
     internal const uint EvaluationWatermarkFillRgba = 0xC800004Du;
 
     /// <summary>
+    /// FS-10's OPEN-18 row — the two things <c>--sheets</c> does that no section states, and the
+    /// fallbacks this front ships for them: <b>(a)</b> a sheet named while hidden is still not
+    /// printed, and <b>(b)</b> the order the names are written in is not an order.
+    /// </summary>
+    /// <remarks>
+    /// Sliced here rather than once per class that reads it, because the two halves are pinned from
+    /// two classes: (a)'s behaviour is a hand-built visibility case and lives below, beside the
+    /// default-selection test it qualifies, while (b)'s is a claim about a whole run and lives in
+    /// <see cref="Fs10OptionsFixtureTests"/>, over a fixture with four sheets to order. One reader
+    /// keeps both citing one row, which is what <c>Fs10OpenRowTests</c> exists to protect: an
+    /// <c>OPEN-n</c> is a number two branches assign independently, so a citation left behind by a
+    /// renumber resolves silently to a live row about something else.
+    /// </remarks>
+    internal static string Fs10OpenRow18 =>
+        Section(RepoPaths.Text(Fs10), "| OPEN-18 |", "| OPEN-19 |");
+
+    /// <summary>
     /// One Han character. No bundled font covers it, so shaping it is FS-06 §10's uncovered-CJK
     /// case and raises W5006 — the one FS-06 cadence that is held on state a shaper instance owns.
     /// </summary>
@@ -252,8 +269,7 @@ public sealed class LayoutEngineTests
         // And the row that makes the paragraph above a documented fallback rather than a choice
         // this repo made quietly. It is cited from RenderOptions.Sheets and from LayoutEngine's own
         // selection comment; this is the assertion that the row is still there and still this one.
-        Section(RepoPaths.Text(Fs10), "| OPEN-18 |", "| OPEN-19 |")
-            .ShouldContain("naming a hidden or very-hidden sheet is unstated");
+        Fs10OpenRow18.ShouldContain("naming a hidden or very-hidden sheet is unstated");
     }
 
     [Fact]
