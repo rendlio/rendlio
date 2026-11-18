@@ -3,7 +3,7 @@
 **Exercises:** FS-03 §8.5 **step 1** — "literal LF (U+000A) in the string always ends a line" — with
 `wrapText` set and cleared, the block §8.3 builds out of the division, and the `unsupported` entry a
 line that §8.5 **step 2** would have divided earns while step 2's fill is not applied. This is also
-probe fixture for **FS-03 OPEN-7**.
+the probe fixture for **FS-03 OPEN-7**.
 
 **Registered under:** `F-LAY-wrap` (FS-03 — "wrap text").
 
