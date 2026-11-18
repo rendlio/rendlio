@@ -309,8 +309,19 @@ internal static class CellLines
     /// §17 skips that follow the whole stretch, which belong to the line the stretch ends on
     /// whatever this fill decides — so a division that ignored them would put that line's advance
     /// over the box by their width, and §8.2's edge rule would then draw the text outside the cell
-    /// for §8.10 to clip. Only a last line that is a single break-unit can still overflow, which is
-    /// this step's own clause for a unit no line can hold.
+    /// for §8.10 to clip.
+    /// </para>
+    /// <para>
+    /// <b>What that reservation cannot do is save the line it is reserved for.</b> It enters the
+    /// comparison that decides the segment's <em>last</em> break; when that comparison fails, the
+    /// last unit opens a new line and is placed unmeasured — the step's own rule, above — so the
+    /// skips glue onto a line this fill never compares with anything. Nothing here can prevent that:
+    /// the narrowest such a line can be made is that unit alone, so when
+    /// <c>lastUnit + reservedPt</c> exceeds the width, every division is over it. The overflow is
+    /// therefore detected after the fact, by <c>CellContentLayout.Pieces.SkipOverflows</c>, and
+    /// recorded as the cell's <c>F-LAY-wrap</c> <c>approximated</c> (FS-03 OPEN-41 arm (c)) — it is
+    /// <em>not</em> this step's "single break-unit wider than the line" clause, because the unit
+    /// fits a line of its own and it is the skips that put it over.
     /// </para>
     /// <para>
     /// <b><see cref="LineBreakUnit.Mandatory"/> is deliberately not read, and that is not an
