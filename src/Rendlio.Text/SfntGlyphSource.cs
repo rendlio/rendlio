@@ -114,6 +114,12 @@ internal sealed class SfntGlyphSource
     /// <summary>One F2Dot14 unit: a component's transform fields are 2.14 fixed point.</summary>
     private const double F2Dot14 = 1.0 / 16384.0;
 
+    /// <summary>The x coordinate array's name, for a refusal message.</summary>
+    private const string XField = "x coordinate";
+
+    /// <summary>The y coordinate array's name, for a refusal message.</summary>
+    private const string YField = "y coordinate";
+
     /// <summary>
     /// How deep a composite may nest components before
     /// <see cref="AppendPoints(ushort, GlyphPoints)"/> refuses it as a cycle or a hostile record.
@@ -818,14 +824,14 @@ internal sealed class SfntGlyphSource
         int x = 0;
         for (int point = 0; point < pointCount; point++)
         {
-            x += ReadDelta(glyphId, record, ref cursor, flags[point], XShort, XSameOrPositive, "x");
+            x += ReadDelta(glyphId, record, ref cursor, flags[point], XShort, XSameOrPositive, XField);
             into.Xs[first + point] = x;
         }
 
         int y = 0;
         for (int point = 0; point < pointCount; point++)
         {
-            y += ReadDelta(glyphId, record, ref cursor, flags[point], YShort, YSameOrPositive, "y");
+            y += ReadDelta(glyphId, record, ref cursor, flags[point], YShort, YSameOrPositive, YField);
             into.Ys[first + point] = y;
         }
 
@@ -842,7 +848,12 @@ internal sealed class SfntGlyphSource
     /// <param name="flag">The point's flags.</param>
     /// <param name="shortBit">The axis's short-vector bit.</param>
     /// <param name="sameOrPositiveBit">The axis's same-or-positive bit.</param>
-    /// <param name="axis">The axis's name, for the exception text.</param>
+    /// <param name="field">
+    /// The axis's field name for the exception text — <see cref="XField"/> or <see cref="YField"/>,
+    /// already whole. Composed by the caller and not here: this runs twice per point of every glyph
+    /// FS-03 §8.6 step 5 flattens, and a name built on the way in is a string allocated for a
+    /// message that is almost never written.
+    /// </param>
     /// <returns>The delta in design units.</returns>
     /// <exception cref="SfntFormatException">The record ends inside the delta.</exception>
     private static int ReadDelta(
@@ -852,11 +863,11 @@ internal sealed class SfntGlyphSource
         byte flag,
         byte shortBit,
         byte sameOrPositiveBit,
-        string axis)
+        string field)
     {
         if ((flag & shortBit) != 0)
         {
-            Require(glyphId, record, cursor, 1, axis + " coordinate");
+            Require(glyphId, record, cursor, 1, field);
             int magnitude = record[cursor++];
             return (flag & sameOrPositiveBit) != 0 ? magnitude : -magnitude;
         }
@@ -866,7 +877,7 @@ internal sealed class SfntGlyphSource
             return 0;
         }
 
-        Require(glyphId, record, cursor, sizeof(short), axis + " coordinate");
+        Require(glyphId, record, cursor, sizeof(short), field);
         short delta = BinaryPrimitives.ReadInt16BigEndian(record[cursor..]);
         cursor += sizeof(short);
         return delta;

@@ -134,11 +134,11 @@ public sealed class GlyphOutlineTests
     public void The_y_axis_is_flipped_and_a_baseline_zero_stays_positive()
     {
         // A glyf record's y grows upward and the IR's grows downward (FS-00 §6), so an upright
-        // capital sits entirely at or below the origin. The zero matters on its own: negative zero
-        // survives every step of the arithmetic and reaches FS-08 §6's canonical form as a
-        // different string from "0", which would make one glyph's baseline two documents — hence
-        // `0.0 - units` rather than `-units`, and hence this assertion, which ShouldBe cannot make
-        // because +0 and -0 compare equal.
+        // capital sits entirely at or below the origin, and its baseline points are the exact zero
+        // rather than a small negative. The sign of that zero is asserted separately because
+        // ShouldBe cannot see it — +0 and -0 compare equal — and the invariant it belongs to is
+        // both axes' and is stated in full by
+        // A_coordinate_this_type_hands_back_is_never_a_negative_zero.
         GlyphOutlineSource carlito = Open("Carlito-Regular.ttf");
         IReadOnlyList<IrPathSeg> capitalH = carlito.Outline(CarlitoTables.CapitalH, 11.0);
 
@@ -219,12 +219,248 @@ public sealed class GlyphOutlineTests
             SyntheticUnitsPerEm,
             [],
             Square(200),
-            Composite((Component: (ushort)1, Dx: 100, Dy: 300, Scale: 0.5)));
+            Composite(new Component(1, 100, 300, WordArguments: true, Transform: [0.5])));
 
         GlyphOutlineSource outlines = Open(face);
 
         Render(outlines.Outline(2, SyntheticUnitsPerEm)).ShouldBe(
             "M 100 -300;L 200 -300;L 200 -400;L 100 -400;Z;");
+    }
+
+    [Fact]
+    public void The_two_by_two_is_read_in_record_order_so_scale01_and_scale10_cannot_be_swapped()
+    {
+        // The format stores xscale, scale01, scale10, yscale, and every TrueType loader applies them
+        // as x' = a·x + c·y, y' = b·x + d·y. The uniform-scale arm above cannot say so: there
+        // b = c = 0 and a = d, so transposing the two — the classic loader bug — is invisible under
+        // it. Here scale01 = 0.5 with scale10 = 0, which shears the square's y by half its x:
+        // (200,0) rises to (200,100) and (200,200) to (200,300), while every x is untouched.
+        // Transposed, the x values would move instead and the y values would not.
+        byte[] face = Face(
+            SyntheticUnitsPerEm,
+            [],
+            Square(200),
+            Composite(new Component(1, 0, 0, Transform: [1.0, 0.5, 0.0, 1.0])),
+            Composite(new Component(1, 0, 0, Transform: [1.5, 0.5])));
+
+        GlyphOutlineSource outlines = Open(face);
+
+        Render(outlines.Outline(2, SyntheticUnitsPerEm)).ShouldBe(
+            "M 0 0;L 200 -100;L 200 -300;L 0 -200;Z;",
+            "WE_HAVE_A_TWO_BY_TWO: scale01 = 0.5 shears y, not x.");
+
+        // And the third spelling beside it — WE_HAVE_AN_X_AND_Y_SCALE, the only other arm that can
+        // make a and d differ: x stretched by 1.5, y halved.
+        Render(outlines.Outline(3, SyntheticUnitsPerEm)).ShouldBe(
+            "M 0 0;L 300 0;L 300 -100;L 0 -100;Z;");
+    }
+
+    [Fact]
+    public void A_component_offset_is_scaled_only_when_the_record_asks_for_it()
+    {
+        // The format's default is the offset as written. SCALED_COMPONENT_OFFSET asks for it to go
+        // through the component's own transform as well, and UNSCALED_COMPONENT_OFFSET beside it
+        // cancels that — a record that sets both is contradicting itself, and the default wins.
+        // Half scale with an offset of (200, 400): scaled it lands at (100, 200).
+        byte[] face = Face(
+            SyntheticUnitsPerEm,
+            [],
+            Square(200),
+            Composite(new Component(1, 200, 400, WordArguments: true, Transform: [0.5], ScaledOffset: true)),
+            Composite(new Component(1, 200, 400, WordArguments: true, Transform: [0.5])),
+            Composite(new Component(1, 200, 400, WordArguments: true, Transform: [0.5], ScaledOffset: true, UnscaledOffset: true)));
+
+        GlyphOutlineSource outlines = Open(face);
+
+        Render(outlines.Outline(2, SyntheticUnitsPerEm)).ShouldBe(
+            "M 100 -200;L 200 -200;L 200 -300;L 100 -300;Z;");
+        Render(outlines.Outline(3, SyntheticUnitsPerEm)).ShouldBe(
+            "M 200 -400;L 300 -400;L 300 -500;L 200 -500;Z;");
+        Render(outlines.Outline(4, SyntheticUnitsPerEm)).ShouldBe(
+            Render(outlines.Outline(3, SyntheticUnitsPerEm)),
+            "UNSCALED_COMPONENT_OFFSET contradicts SCALED_COMPONENT_OFFSET, and the default wins.");
+    }
+
+    [Fact]
+    public void A_composite_can_place_a_component_by_matching_one_of_its_points_to_the_parents()
+    {
+        // ARGS_ARE_XY_VALUES clear: the two arguments are point numbers, not an offset. Point 2 of
+        // what the composite has placed so far — the first square's (200,200) — is made to coincide
+        // with point 0 of the arriving component — its (0,0) — so the second square sits corner to
+        // corner with the first. None of the 13,431 component records in the vendored faces spells
+        // this, so no face reaches it.
+        byte[] face = Face(
+            SyntheticUnitsPerEm,
+            [],
+            Square(200),
+            Composite(new Component(1, 0, 0), new Component(1, 2, 0, XyValues: false)));
+
+        Render(Open(face).Outline(2, SyntheticUnitsPerEm)).ShouldBe(
+            "M 0 0;L 200 0;L 200 -200;L 0 -200;Z;"
+            + "M 200 -200;L 400 -200;L 400 -400;L 200 -400;Z;");
+    }
+
+    [Fact]
+    public void A_nested_composite_numbers_its_matched_point_from_its_own_first_point()
+    {
+        // A composite used as a component of another. The format numbers every glyph's points from
+        // zero, so a matched point is read relative to the composite's OWN first point — the
+        // `start` the decode captures on entry, and FreeType's `k += start_point`. Gid 2 places a
+        // square at (1000,1000) and a second corner to corner with it; gid 3 places a square at the
+        // origin and then gid 2. Numbered from the accumulator instead, gid 2's "point 2" would be
+        // the origin square's corner and the third square would land at (200,200).
+        byte[] face = Face(
+            SyntheticUnitsPerEm,
+            [],
+            Square(200),
+            Composite(
+                new Component(1, 1000, 1000, WordArguments: true),
+                new Component(1, 2, 0, XyValues: false)),
+            Composite(new Component(1, 0, 0), new Component(2, 0, 0)));
+
+        Render(Open(face).Outline(3, SyntheticUnitsPerEm)).ShouldBe(
+            "M 0 0;L 200 0;L 200 -200;L 0 -200;Z;"
+            + "M 1000 -1000;L 1200 -1000;L 1200 -1200;L 1000 -1200;Z;"
+            + "M 1200 -1200;L 1400 -1200;L 1400 -1400;L 1200 -1400;Z;");
+    }
+
+    [Fact]
+    public void A_matched_point_neither_glyph_has_is_refused()
+    {
+        // Both halves of the point-matching bound. A composite whose FIRST component is matched has
+        // no point of its own to match to; and a component's point number has to be one that
+        // component actually has. Either is a malformed record, and a placement computed from a
+        // point that is not there is a glyph drawn somewhere arbitrary.
+        byte[] noParent = Face(
+            SyntheticUnitsPerEm,
+            [],
+            Square(200),
+            Composite(new Component(1, 0, 0, XyValues: false)));
+
+        FormatException first = Should.Throw<FormatException>(
+            () => Open(noParent).Outline(2, SyntheticUnitsPerEm));
+        first.Message.ShouldContain("but only 0 of its points precede that component");
+
+        byte[] pastComponent = Face(
+            SyntheticUnitsPerEm,
+            [],
+            Square(200),
+            Composite(
+                new Component(1, 0, 0),
+                new Component(1, 2, 999, WordArguments: true, XyValues: false)));
+
+        FormatException second = Should.Throw<FormatException>(
+            () => Open(pastComponent).Outline(2, SyntheticUnitsPerEm));
+        second.Message.ShouldContain("point 999 of component glyph 1, which has 4 points");
+    }
+
+    [Fact]
+    public void A_coordinate_this_type_hands_back_is_never_a_negative_zero()
+    {
+        // Both axes, and x is the one that needs saying. `-0 + -0` is `-0` where every mixed-sign
+        // sum is `+0`, so a point at the origin under a 2×2 whose xscale and scale10 are both
+        // negative — an ordinary mirrored component — reaches X() as a negative zero and would come
+        // straight back out as one. Y's `0.0 - units` spelling never produces one for the same
+        // reason it is written that way, which is exactly why guarding only y would be a rule
+        // nobody could state. The serializers below this normalise too; that is not what this is
+        // for, because FS-03 §8.6 step 5 transforms these numbers and compares them long before one
+        // of them runs.
+        byte[] face = Face(
+            SyntheticUnitsPerEm,
+            [],
+            Square(200),
+            Composite(new Component(1, 0, 0, Transform: [-1.0, 0.0, -0.5, -1.0])));
+
+        IReadOnlyList<IrPathSeg> path = Open(face).Outline(2, SyntheticUnitsPerEm);
+
+        path.ShouldNotBeEmpty();
+        foreach (IrPathSeg segment in path)
+        {
+            foreach (double value in segment.Args)
+            {
+                if (value == 0.0)
+                {
+                    double.IsNegative(value).ShouldBeFalse(
+                        $"a -0 in the '{segment.Cmd}' segment of a mirrored component.");
+                }
+            }
+        }
+
+        // And the coordinate that would be one without the guard is there to be found.
+        Render(path).ShouldContain("M 0 0;");
+    }
+
+    [Fact]
+    public void A_component_the_face_does_not_define_is_refused()
+    {
+        byte[] face = Face(
+            SyntheticUnitsPerEm,
+            [],
+            Square(200),
+            Composite(new Component(7, 0, 0)));
+
+        FormatException refusal = Should.Throw<FormatException>(
+            () => Open(face).Outline(2, SyntheticUnitsPerEm));
+
+        refusal.Message.ShouldContain("glyph 7, which a font of 3 glyphs does not define");
+    }
+
+    [Fact]
+    public void A_record_that_ends_inside_its_coordinates_is_refused()
+    {
+        // The square's record is 34 bytes; cut to 32 the last y delta is missing. Refused with the
+        // glyph, the length and the field named, rather than decoded to a point that is not there.
+        byte[] record = Square(200);
+        record.Length.ShouldBe(34);
+
+        FormatException refusal = Should.Throw<FormatException>(
+            () => Open(Face(SyntheticUnitsPerEm, [], record[..32])).Outline(1, SyntheticUnitsPerEm));
+
+        refusal.Message.ShouldBe(
+            "The record of glyph 1 is 32 bytes and ends inside its y coordinate at offset 32.");
+    }
+
+    [Fact]
+    public void Contour_end_points_that_do_not_ascend_are_refused()
+    {
+        // endPtsOfContours indexes one point array, so it has to increase: a second contour ending
+        // before the first describes a contour running backwards through points the first already
+        // owns. Fourteen bytes is the whole case — the walk refuses before it reads a coordinate.
+        List<byte> record = [];
+        Int16(record, 2);                       // numberOfContours
+        Int16(record, 0);
+        Int16(record, 0);
+        Int16(record, 0);
+        Int16(record, 0);
+        Int16(record, 5);                       // endPtsOfContours[0]
+        Int16(record, 2);                       // endPtsOfContours[1] — below the one before it
+
+        FormatException refusal = Should.Throw<FormatException>(
+            () => Open(Face(SyntheticUnitsPerEm, [], [.. record])).Outline(1, SyntheticUnitsPerEm));
+
+        refusal.Message.ShouldBe(
+            "Contour 1 of glyph 1 ends at point 2, before the 5 the contour before it ends at; "
+            + "the end points must not decrease.");
+    }
+
+    [Fact]
+    public void A_composite_that_grows_past_the_formats_point_limit_is_refused()
+    {
+        // A composite's point indices and maxp.maxCompositePoints are both uint16, so 65535 is the
+        // format's own ceiling and a record claiming more is hostile or corrupt. Two components of
+        // 60,000 points each reach it on the second — and the whole face is a few hundred bytes,
+        // because the record spells its points with the repeat flag and zero deltas.
+        byte[] face = Face(
+            SyntheticUnitsPerEm,
+            [],
+            RepeatedPoints(60000),
+            Composite(new Component(1, 0, 0), new Component(1, 0, 0)));
+
+        FormatException refusal = Should.Throw<FormatException>(
+            () => Open(face).Outline(2, SyntheticUnitsPerEm));
+
+        refusal.Message.ShouldContain(
+            $"accumulates more than {SfntGlyphSource.MaxPoints} points, the format's own limit");
     }
 
     [Fact]
@@ -546,7 +782,7 @@ public sealed class GlyphOutlineTests
         byte[] face = Face(
             SyntheticUnitsPerEm,
             [],
-            Composite((Component: (ushort)1, Dx: 0, Dy: 0, Scale: 1.0)));
+            Composite(new Component(1, 0, 0)));
 
         GlyphOutlineSource outlines = Open(face);
 
@@ -773,46 +1009,139 @@ public sealed class GlyphOutlineTests
         Contour([(0, 0, true), (size, 0, true), (size, size, true), (0, size, true)]);
 
     /// <summary>
-    /// A composite record placing each component by an <c>ARGS_ARE_XY_VALUES</c> word offset under a
-    /// single F2Dot14 scale.
+    /// One component of a composite record, in the format's own vocabulary rather than in the one
+    /// arm a particular test happens to need.
     /// </summary>
+    /// <remarks>
+    /// Deliberately the same shape as <c>tests/Rendlio.Render.Png.Tests</c>' builder for the twin
+    /// reader, so the four placement cases below can be read side by side with that suite's. The
+    /// earlier version of this helper could spell only a words-and-xy offset under a uniform scale
+    /// — where <c>b</c> and <c>c</c> are both zero and <c>a</c> equals <c>d</c> — which left every
+    /// branch that separates them unreachable from any test.
+    /// </remarks>
+    /// <param name="Gid">The glyph this component draws.</param>
+    /// <param name="Arg1">The x offset, or — with <paramref name="XyValues"/> false — the parent's point number.</param>
+    /// <param name="Arg2">The y offset, or the component's point number.</param>
+    /// <param name="WordArguments"><c>ARG_1_AND_2_ARE_WORDS</c>: the pair is 16-bit rather than 8-bit.</param>
+    /// <param name="XyValues"><c>ARGS_ARE_XY_VALUES</c>: the pair is an offset rather than two point numbers.</param>
+    /// <param name="Transform">
+    /// One, two or four F2Dot14 values — <c>WE_HAVE_A_SCALE</c>, <c>WE_HAVE_AN_X_AND_Y_SCALE</c> or
+    /// <c>WE_HAVE_A_TWO_BY_TWO</c> — or <see langword="null"/> for the identity.
+    /// </param>
+    /// <param name="ScaledOffset"><c>SCALED_COMPONENT_OFFSET</c>.</param>
+    /// <param name="UnscaledOffset"><c>UNSCALED_COMPONENT_OFFSET</c>.</param>
+    private sealed record Component(
+        ushort Gid,
+        int Arg1,
+        int Arg2,
+        bool WordArguments = false,
+        bool XyValues = true,
+        double[]? Transform = null,
+        bool ScaledOffset = false,
+        bool UnscaledOffset = false);
+
+    /// <summary>A composite record over the given components.</summary>
     /// <param name="components">The components, in the order the record lists them.</param>
     /// <returns>The outline record.</returns>
-    private static byte[] Composite(params (ushort Component, int Dx, int Dy, double Scale)[] components)
+    private static byte[] Composite(params Component[] components)
     {
         List<byte> record = [];
         Int16(record, -1);                      // numberOfContours < 0 — composite
-        Int16(record, 0);
-        Int16(record, 0);
-        Int16(record, 0);
-        Int16(record, 0);
+        Int16(record, 0);                       // xMin
+        Int16(record, 0);                       // yMin
+        Int16(record, 0);                       // xMax — never read by the decode
+        Int16(record, 0);                       // yMax
 
         for (int index = 0; index < components.Length; index++)
         {
-            (ushort component, int dx, int dy, double scale) = components[index];
-
-            // ARG_1_AND_2_ARE_WORDS | ARGS_ARE_XY_VALUES, plus MORE_COMPONENTS on all but the last
-            // and WE_HAVE_A_SCALE when the scale is not the identity.
-            int flags = 0x0003;
-            if (index != components.Length - 1)
+            Component component = components[index];
+            int flags = 0;
+            if (component.WordArguments)
             {
-                flags |= 0x0020;
+                flags |= 0x0001;                // ARG_1_AND_2_ARE_WORDS
             }
 
-            bool scaled = scale != 1.0;
-            if (scaled)
+            if (component.XyValues)
             {
-                flags |= 0x0008;
+                flags |= 0x0002;                // ARGS_ARE_XY_VALUES
+            }
+
+            flags |= component.Transform?.Length switch
+            {
+                null => 0,
+                1 => 0x0008,                    // WE_HAVE_A_SCALE
+                2 => 0x0040,                    // WE_HAVE_AN_X_AND_Y_SCALE
+                4 => 0x0080,                    // WE_HAVE_A_TWO_BY_TWO
+                _ => throw new ArgumentException(
+                    "A transform is one, two or four F2Dot14 values.", nameof(components)),
+            };
+
+            if (index != components.Length - 1)
+            {
+                flags |= 0x0020;                // MORE_COMPONENTS
+            }
+
+            if (component.ScaledOffset)
+            {
+                flags |= 0x0800;                // SCALED_COMPONENT_OFFSET
+            }
+
+            if (component.UnscaledOffset)
+            {
+                flags |= 0x1000;                // UNSCALED_COMPONENT_OFFSET
             }
 
             Int16(record, flags);
-            Int16(record, component);
-            Int16(record, dx);
-            Int16(record, dy);
-            if (scaled)
+            Int16(record, component.Gid);
+            if (component.WordArguments)
             {
-                Int16(record, (int)Math.Round(scale * 16384.0));
+                Int16(record, component.Arg1);
+                Int16(record, component.Arg2);
             }
+            else
+            {
+                // Checked, so a test asking for an offset outside a byte has mis-spelled its own
+                // record and fails here rather than decoding to a surprise.
+                record.Add((byte)checked((sbyte)component.Arg1));
+                record.Add((byte)checked((sbyte)component.Arg2));
+            }
+
+            foreach (double value in component.Transform ?? [])
+            {
+                Int16(record, (int)Math.Round(value * 16384.0));
+            }
+        }
+
+        return [.. record];
+    }
+
+    /// <summary>
+    /// A one-contour glyph of <paramref name="pointCount"/> points, all at the origin, spelled with
+    /// the format's repeat flag and "same as the previous" on both axes — so a glyph with tens of
+    /// thousands of points is a few hundred bytes and the record still fits a short <c>loca</c>.
+    /// </summary>
+    /// <param name="pointCount">How many points; at most 65536, the format's own ceiling on an end point.</param>
+    /// <returns>The outline record.</returns>
+    private static byte[] RepeatedPoints(int pointCount)
+    {
+        List<byte> record = [];
+        Int16(record, 1);                       // numberOfContours
+        Int16(record, 0);
+        Int16(record, 0);
+        Int16(record, 0);
+        Int16(record, 0);
+        Int16(record, pointCount - 1);          // endPtsOfContours[0]
+        Int16(record, 0);                       // instructionLength
+
+        // ON_CURVE_POINT | REPEAT_FLAG | X_SAME_OR_POSITIVE | Y_SAME_OR_POSITIVE: on the outline,
+        // both deltas zero, and the next byte says how many more points this flag covers.
+        const byte flag = 0x01 | 0x08 | 0x10 | 0x20;
+        for (int written = 0; written < pointCount;)
+        {
+            int repeats = Math.Min(255, pointCount - written - 1);
+            record.Add(flag);
+            record.Add((byte)repeats);
+            written += repeats + 1;
         }
 
         return [.. record];

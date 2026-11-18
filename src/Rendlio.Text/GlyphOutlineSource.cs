@@ -80,6 +80,14 @@ namespace Rendlio.Text;
 /// foreach (IrGlyph glyph in op.Glyphs)
 /// {
 ///     IReadOnlyList&lt;IrPathSeg&gt; path = outlines.Outline(glyph.Gid, op.SizePt);
+///     if (path.Count == 0)
+///     {
+///         // A space, and every other glyph with no ink. Skipping it is not an optimisation:
+///         // FS-08 §3.1 has no empty path, and IrValidator raises EmptyPath for one — so a run
+///         // whose every glyph is blank must emit no op at all rather than an op with no segments.
+///         continue;
+///     }
+///
 ///     // … translate by the pen, rotate, and append to the fillPath op.
 /// }
 /// </code>
@@ -400,19 +408,50 @@ public sealed class GlyphOutlineSource
     /// <param name="units">The coordinate in design units.</param>
     /// <param name="sizePt">The em size in points.</param>
     /// <returns>The coordinate in points.</returns>
-    private double X(double units, double sizePt) => units * sizePt / UnitsPerEm;
+    private double X(double units, double sizePt) => Canonical(units * sizePt / UnitsPerEm);
 
     /// <summary>
     /// A design-unit y as points, y down (FS-00 §6) — a <c>glyf</c> record's y grows upward and the
-    /// IR's grows downward.
+    /// IR's grows downward, so the flip is a subtraction from the origin.
     /// </summary>
-    /// <remarks>
-    /// <c>0.0 - units</c> rather than <c>-units</c> so that a zero stays <c>+0</c>: negative zero
-    /// survives every arithmetic step below and reaches FS-08 §6's canonical form as a different
-    /// string from <c>0</c>, which would make one glyph's baseline two documents.
-    /// </remarks>
     /// <param name="units">The coordinate in design units, y up.</param>
     /// <param name="sizePt">The em size in points.</param>
     /// <returns>The coordinate in points, y down.</returns>
-    private double Y(double units, double sizePt) => (0.0 - units) * sizePt / UnitsPerEm;
+    private double Y(double units, double sizePt) => Canonical((0.0 - units) * sizePt / UnitsPerEm);
+
+    /// <summary>
+    /// One coordinate, with negative zero normalised to positive zero — the invariant that
+    /// <b>no coordinate this type returns is a <c>-0</c></b>, on either axis.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Not to keep the serialized bytes canonical.</b> Both serializers below this already
+    /// normalise: <c>CanonicalJsonBuilder</c> returns <c>"0"</c> for a rounded zero of either sign
+    /// (FS-08 §6) and <c>PdfOperands</c> does the same for the same reason. Claiming otherwise would
+    /// be a rule that is not one.
+    /// </para>
+    /// <para>
+    /// <b>It is for the value, before any serializer sees it.</b> These coordinates are handed to a
+    /// consumer that transforms them — FS-03 §8.6 step 5 multiplies every one by a rotation matrix
+    /// and appends the result to a <c>fillPath</c> op — and a run's IR is compared against a second
+    /// run's to show it is a pure function of its input (FS-00 §3 R4). A <c>-0</c> surviving into
+    /// such a comparison, a hash or a bounding box is a difference where there is none, in a place
+    /// no formatter is standing.
+    /// </para>
+    /// <para>
+    /// Both axes, because one guarded and the other not is a rule nobody could state. It is not
+    /// only <c>y</c> that can produce one: <c>x</c> does for a point at the origin under a 2×2 whose
+    /// <c>xscale</c> and <c>scale10</c> are both negative, since <c>-0 + -0</c> is <c>-0</c> where
+    /// every mixed-sign sum is <c>+0</c> —
+    /// <c>A_coordinate_this_type_hands_back_is_never_a_negative_zero</c> is that face.
+    /// </para>
+    /// <para>
+    /// One comparison rather than a sign test, and it is the idiom <c>CanonicalJsonBuilder</c>
+    /// already uses: <c>-0.0 == 0.0</c> is true, so the single test catches both zeros and returns
+    /// the positive one.
+    /// </para>
+    /// </remarks>
+    /// <param name="valuePt">The coordinate in points.</param>
+    /// <returns>The coordinate, with <c>-0</c> replaced by <c>+0</c>.</returns>
+    private static double Canonical(double valuePt) => valuePt == 0.0 ? 0.0 : valuePt;
 }
