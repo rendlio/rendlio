@@ -739,15 +739,29 @@ public sealed class RealRepositoryTests
     [Fact]
     public void Every_System_transitive_PdfSharp_forces_is_pinned_with_a_policy_row()
     {
-        // These two rows are the whole of definition-of-done step 3, and they are the only part of
-        // §A.7 that a single edit can undo in silence. DEP003 fires on a PINNED id with no row and
-        // DEP010 on a row that matches no pin, so pin and row hold each other up — but they fall
-        // together: with the System.Security.Cryptography.Pkcs pin AND its row removed, measured
-        // rather than reasoned about, `check --require-nuspec` reports `clean — 132 packages across
-        // 52 projects … 0 errors` and this suite is 205/205. Nothing in the tree references PdfSharp
-        // yet, so no graph misses the package; the red arrives on the emitter child's first restore,
-        // as DEP003 in a repo whose diff contains nothing to explain it — which is the exact
-        // blocked-arc state this item exists to have cleared.
+        // These two rows are the whole of definition-of-done step 3. DEP003 fires on a PINNED id
+        // with no row and DEP010 on a row that matches no pin, so pin and row hold each other up —
+        // and they used to fall together in SILENCE, which is the reason this test was written.
+        //
+        // That silence is gone. Two measurements, kept apart because they are two different trees
+        // and neither is the other's number:
+        //
+        // WHEN THIS WAS WRITTEN, nothing in the tree referenced PdfSharp. With the
+        // System.Security.Cryptography.Pkcs pin AND its row removed, `check --require-nuspec`
+        // reported `clean — 132 packages across 52 projects … 0 errors` and this suite was 205/205.
+        // No graph missed the package, so the red was going to arrive on the emitter child's first
+        // restore, as DEP003 in a repo whose diff contained nothing to explain it — the blocked-arc
+        // state §A.7 exists to have cleared.
+        //
+        // RE-MEASURED ON THIS TREE (RE-996), after RE-689 took the reference in
+        // src/Rendlio.Render.Pdf. The same removal is now loud: Pkcs resolves as CentralTransitive
+        // in seven lock files, so `check --require-nuspec` reports `DEP003:
+        // src/Rendlio.Cli/packages.lock.json: 'System.Security.Cryptography.Pkcs' 8.0.1 has no
+        // entry in spec/dependency-policy.json` and exits 1, and this suite goes to 203/208 — five
+        // failures, this test among them. Control arm, pin and row back in place: `clean — 135
+        // packages across 54 projects … 0 errors`, exit 0. So the prediction above resolved the way
+        // it was written, and the arc stayed clear only because the pin was already there when the
+        // reference landed — which is what this test keeps true.
         //
         // Asserted from both sides for the same reason its Microsoft.Extensions.* siblings are: the
         // pin is what makes the row obligatory, and the row is what makes the reference landable.
