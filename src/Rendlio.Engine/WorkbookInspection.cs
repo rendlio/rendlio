@@ -1,17 +1,22 @@
-using Rendlio.Charts;
 using Rendlio.Model;
 using Rendlio.Ooxml;
-using Rendlio.Recalc;
 using Rendlio.Report;
 
 namespace Rendlio.Engine;
 
 /// <summary>
-/// The FS-09 §5 diagnose pipeline: FS-00 §3 stages 1–2, PARSE and MODEL, and nothing after them.
-/// It writes no document, so it is a <see cref="ConversionPipeline"/> that never touches the scope
-/// it is handed.
+/// The FS-09 §5 diagnose pipeline: FS-00 §3 stages 1–2 — <see cref="WorkbookLoading.Load"/> — and
+/// nothing after them. It writes no document, so it is a <see cref="ConversionPipeline"/> that never
+/// touches the scope it is handed.
 /// </summary>
 /// <remarks>
+/// <para>
+/// <b>What is here and what is the loader's.</b> PARSE and MODEL are
+/// <see cref="WorkbookLoading"/>'s, shared with every pipeline that needs a model; what stays here
+/// is what a <em>diagnose</em> means by them — FS-01 §4.9's unrendered-sheet pass over the whole
+/// workbook, FS-09 §2's <c>sheets[]</c>, the one <c>F-PARSE-diagnose</c> occurrence, and an envelope
+/// that paginates nothing.
+/// </para>
 /// <para>
 /// <b>Why it stops where it does.</b> FS-10 §3 makes <c>diagnose</c> an answer to "what is in this
 /// workbook and what would Rendlio Sheets do with it" — not a rendering — so the stages that turn a
@@ -38,12 +43,6 @@ namespace Rendlio.Engine;
 /// </remarks>
 public static class WorkbookInspection
 {
-    /// <summary>
-    /// The location a diagnose entry takes when the graph reports no workbook part — unreachable on
-    /// a completed build (<see cref="OpcPartGraph.Workbook"/>), and a location may not be empty.
-    /// </summary>
-    private const string WorkbookPartFallback = "xl/workbook.xml";
-
     /// <summary>
     /// The pipeline for a workbook on disk.
     /// </summary>
@@ -107,74 +106,18 @@ public static class WorkbookInspection
         ReportBuilder report = context.Report;
         TimeSpan started = governor.Elapsed;
 
-        WorkbookModel workbook;
-        FormulaReport formulas;
-        string workbookPart;
+        LoadedWorkbook loaded;
 
         using (GuardedPackage package = open(governor))
         {
-            var graph = OpcPartGraph.Build(package, governor, report);
-
-            // FS-01 §2.2, before anything is read out of a part: the detect-only families are a
-            // fact about the package, and a workbook that fails later still contained them.
-            DetectOnlyParts.Report(graph, report);
-
-            // §2.1's xl/media/* row, for the same reason: an anchored picture nothing draws is a
-            // fact about the package, and the report owes it a sentence whether or not the sheets
-            // parse.
-            MediaParts.Report(graph, report);
-
-            // FS-05 §12, beside the two above and for the same reason. Unlike them it opens a part,
-            // which is why it takes the package and the governor: per-family attribution needs the
-            // chart's element names, and RUBRIC §8 builds O(f) from tag ids, so one "a chart is
-            // present" entry would leave every per-family tag failing.
-            ChartParts.Report(package, graph, governor, report);
-
-            WorkbookParts read = WorkbookReader.ReadWithParts(package, graph, governor, report);
-            workbookPart = graph.Workbook?.Part?.Name ?? WorkbookPartFallback;
-
-            ResolvedTheme? theme = ThemeReader.Read(package, graph, governor, report);
-            StyleTable styles = StyleTableReader.Read(package, graph, governor, report, theme);
-
-            // One rich-text reader for the whole workbook: W2009 is once per workbook, and the
-            // shared-string pass and the inline-string cells have to share it or it fires twice.
-            var strings = new RichTextReader(report, theme, styles.Palette);
-            IReadOnlyList<RichText> shared = SharedStringReader.Read(package, graph, governor, report, strings);
-
-            governor.Checkpoint(PipelineStage.Model);
-
-            var budget = UsedRangeBudget.For(governor.Limits);
-            List<Sheet> sheets = new(read.Workbook.Sheets.Count);
-            foreach (Sheet sheet in read.Workbook.Sheets)
-            {
-                // The part comes from the sheet's own r:id rather than from a position among the
-                // worksheet relationships, which is the same binding a conversion will use.
-                sheets.Add(
-                    sheet.Kind == SheetKind.Worksheet
-                        && read.SheetParts.TryGetValue(sheet.Index, out OpcPart? part)
-                        ? WorksheetReader.Read(
-                            package,
-                            graph,
-                            governor,
-                            report,
-                            budget,
-                            sheet,
-                            part,
-                            theme,
-                            styles.Palette,
-                            shared,
-                            strings,
-                            read.Workbook.DateSystem)
-                        : sheet);
-            }
-
-            workbook = read.Workbook with { Sheets = sheets };
-
-            // FS-11 §2.1–§2.2 then §2.3, over the finished model — the order CachedValues and
-            // Staleness each document, and the second needs the package still open.
-            formulas = CachedValues.ReportOffMode(workbook, report);
-            Staleness.Detect(package, graph, governor, report, workbook);
+            // FS-00 §3 stages 1–2 whole, and FS-09 §5 stops there. The package is opened and
+            // disposed here rather than by the loader for the reason FS-12 §3 gives: it is the
+            // pipeline that opened it, under this run's governor, and the loader is handed a
+            // container it does not own so that a pipeline which reads more of it can.
+            loaded = WorkbookLoading.Load(package, governor, report);
         }
+
+        WorkbookModel workbook = loaded.Workbook;
 
         // FS-01 §4.9, with the selection a diagnose run means by it: every sheet. The command takes
         // no `--sheets`, so nothing was excluded, and FS-09 §4 makes diagnose's exit 2 "this file
@@ -198,14 +141,14 @@ public static class WorkbookInspection
         report.Add(
             Features.F_PARSE_Diagnose,
             FeatureStatus.Rendered,
-            ReportLocation.ForObject(null, workbookPart));
+            ReportLocation.ForObject(null, loaded.WorkbookPart));
 
         TimeSpan total = governor.Elapsed;
         return context.Envelope with
         {
             // FS-09 §5: a diagnose run writes no document, so it paginates nothing.
             PageCount = 0,
-            Formulas = formulas,
+            Formulas = loaded.Formulas,
 
             // Read off the governor's monotonic counter rather than a second clock — FS-12 §8.1's
             // is the only elapsed time this run measures. Layout and render are zero because
