@@ -149,6 +149,65 @@ public sealed class WorkbookToPdfaFixtureTests
                 + "the Windows run and the Ubuntu run assert against this same constant.");
     }
 
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("tr-TR")]
+    [InlineData("ar-SA")]
+    public void The_whole_pipeline_writes_the_same_PdfA2b_document_under_any_current_culture(string culture)
+    {
+        RequireMeasuredVersion();
+
+        // FS-00 §3 R4 over the composition, under the profile this change made reachable — the one
+        // row of WorkbookToPdfFixtureTests' standard this class did not carry, on the same workbook.
+        //
+        // Most of what it covers is shared with the arm that class pins, and deliberately so: FS-07
+        // §7 row 5's placeholder outlines are written by the same FillPath every shape goes through,
+        // and the packet's two dates by the same PdfXmp.Instant. What this asserts is that the
+        // sharing HOLDS. The day a pdfaid-only path formats a number or cases a name of its own,
+        // this digest moves and the PDF 1.7 one does not — and that difference is the whole reason
+        // the row is worth having under both profiles rather than under one.
+        //
+        // Each tag is hostile in a different way, for the reasons the sibling class states: de-DE
+        // writes a comma where a PDF operand may only carry a dot, tr-TR lower-cases 'I' to a
+        // dotless one, and ar-SA selects both Arabic-Indic digits and a Umm al-Qura year, so a date
+        // formatted culture-sensitively lands in the wrong millennium rather than merely the wrong
+        // shape.
+        //
+        // Asserted against the pinned digest rather than against a second run taken here, so that a
+        // path which reads the culture identically on both sides cannot agree with itself and pass.
+        string invariant = ConversionRun.ReferenceDate.ToString("d", CultureInfo.InvariantCulture);
+
+        CultureInfo previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo(culture);
+
+            // Self-check, because this whole theory is vacuous if the culture is not live: the repo
+            // builds with InvariantGlobalization=true and this project opts out (see the csproj), so
+            // on a host that turned the switch back on — or one with no ICU at all — `new
+            // CultureInfo("de-DE")` still carries the name and behaves invariantly, and every
+            // assertion below would pass while testing nothing.
+            ConversionRun.ReferenceDate.ToString("d", CultureInfo.CurrentCulture).ShouldNotBe(
+                invariant,
+                $"{culture} rendered a date exactly as the invariant culture does, so this host is "
+                + "not applying culture data and this test is not exercising what it claims to.");
+
+            using ConversionRunResult run = Pdfa();
+
+            Convert.ToHexString(SHA256.HashData(run.Pdf)).ToLowerInvariant()
+                .ShouldBe(
+                    DeterministicPdfaSha256,
+                    $"a `--format pdfa` run under {culture} wrote a different document from the one "
+                    + "every other run of this fixture writes, so something between the workbook's "
+                    + "bytes and the file read the ambient culture. FS-02 §1 forbids exactly that: "
+                    + "a rendered page may not be a function of the host's locale.");
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
+    }
+
     [Fact]
     public void Row_1_the_produced_file_identifies_itself_as_PDF_A_2b_and_the_pdf_arm_does_not()
     {
