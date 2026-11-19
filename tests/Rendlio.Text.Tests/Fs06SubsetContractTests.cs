@@ -51,6 +51,25 @@ public sealed partial class Fs06SubsetContractTests
     private const string SharedOutlineReader = "src/Rendlio.Ir/SfntGlyphOutlines.cs";
 
     /// <summary>
+    /// Every file under <c>src/</c> that decodes a <c>glyf</c> record's contours, in the ordinal
+    /// order <see cref="ReadersUnderSrc"/> returns. Two implementations, three files: the shared
+    /// one, and §13's — <c>SfntGlyphSource</c> extracts the points and composites,
+    /// <c>GlyphOutlineSource</c> walks them into FS-08 §3.1's commands.
+    /// </summary>
+    /// <remarks>
+    /// <b>Named, not derived from a path.</b> §13's decoder is the residual FS-06 OPEN-18 records
+    /// and RE-1017 folds, so it is admitted here as an exception rather than by a rule — which is
+    /// exactly what the path allow-rule in the two older sweeps could not express, and why they
+    /// stayed green when RE-1003 put a second contour decoder inside <c>src/Rendlio.Text/</c>.
+    /// </remarks>
+    private static readonly string[] ContourDecoders =
+    [
+        SharedOutlineReader,
+        "src/Rendlio.Text/GlyphOutlineSource.cs",
+        "src/Rendlio.Text/SfntGlyphSource.cs",
+    ];
+
+    /// <summary>
     /// The payload members of <c>EmbedFont</c>, each mapped to the words §11.6's handoff
     /// enumeration has to spell for it. <c>font</c> — the <c>IrFont</c> record — is deliberately
     /// absent: §11.6 is keyed "per font", which is that parameter.
@@ -294,6 +313,21 @@ public sealed partial class Fs06SubsetContractTests
         // And the shared one is where §11.6 says it is, rather than merely somewhere allowed: it is
         // in a leaf both emitters reference, which is the whole of why it can be shared at all.
         byConstruction.ShouldContain(SharedOutlineReader);
+
+        // Third sweep, and the one neither of the two above can take. Their allow-rule is a path —
+        // "under src/Rendlio.Text/" — which was a proxy for "the subset reader, and it decodes no
+        // contour". RE-1003 retired that proxy by putting a contour decoder there: permitted by
+        // construction, so both sweeps stayed green on a tree that had stopped meeting §11.6's
+        // rule, and the census could not see the very thing it exists to watch. What separates a
+        // contour decoder from a table reader is that it reads TrueType's on-curve flag, the bit
+        // that turns a glyph's points into curve commands — so that is the needle, and the
+        // admitted set is named file by file.
+        ReadersUnderSrc(path => ContourWalk().IsMatch(File.ReadAllText(path))).ShouldBe(
+            ContourDecoders,
+            "the set of files under src/ that decode a `glyf` record's contours has moved. FS-06 "
+            + "§11.6 admits exactly these three, two of which are OPEN-18's recorded residual; a "
+            + "fourth is one binary format implemented a third time, and a removal is RE-1017's "
+            + "fold — which retires this sweep, OPEN-18 and ContourDecoderAgreementTests together.");
     }
 
     [Theory]
@@ -595,6 +629,29 @@ public sealed partial class Fs06SubsetContractTests
     /// <returns>The pattern.</returns>
     [GeneratedRegex(@"\(\s*uint\s*\)\s*'[A-Za-z]'\s*<<\s*24|""[A-Za-z]{4}""u8", RegexOptions.CultureInvariant)]
     private static partial Regex TableTagConstruction();
+
+    /// <summary>
+    /// How code that decodes a <c>glyf</c> record's contours gives itself away: it names TrueType's
+    /// on-curve flag. Both spellings — this tree's <c>OnCurve</c> and the format's own
+    /// <c>ON_CURVE_POINT</c> — because the difference is a naming preference over one bit.
+    /// </summary>
+    /// <remarks>
+    /// <b>Why the flag and not the tag.</b> A table reader and a contour decoder both spell
+    /// <c>glyf</c>; only the decoder has to sort a point on the curve from a point off it, because
+    /// that is what turns a record's coordinates into <c>L</c>s and <c>C</c>s. So this needle
+    /// separates the two classes the tag needle above cannot, which is the separation §11.6's rule
+    /// is actually about.
+    /// <para>
+    /// <b>The limit is a known one rather than an assumed absence</b>, exactly as for the tag
+    /// needle: a decoder testing the bit bare (<c>(flags &amp; 1) != 0</c>) and naming it nothing
+    /// would pass. What keeps that a recorded ceiling is that a decoder also has to build a table
+    /// tag to find <c>glyf</c> at all, so the sweep beside this one sees it, and FS-06 §11.6 states
+    /// the claim in words as well.
+    /// </para>
+    /// </remarks>
+    /// <returns>The pattern.</returns>
+    [GeneratedRegex(@"OnCurve|ON_CURVE", RegexOptions.CultureInvariant)]
+    private static partial Regex ContourWalk();
 
     /// <summary>Every <c>.cs</c> file under <c>src/</c> a predicate calls an sfnt reader.</summary>
     /// <remarks>
