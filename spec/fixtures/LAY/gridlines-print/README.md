@@ -77,10 +77,12 @@ four `#C00000` strokes (layer 5), which is FS-03 §12 and FS-08 §5.
 ### `Headings` is the honest flag, not a band
 
 §7 puts the row-number and column-letter band at **M4**: "until then: feature `F-LAY-headings`
-reported `unsupported`, `W3007`, exit code path 2 per FS-10". The sheet therefore draws nothing at
-all and reserves no space — its page is §12's layer 1 and an empty body clip — and the deliverable is
-the pair of report entries. `@gridLines` is deliberately absent from that sheet so the two halves of
-§7 stay separable.
+reported `unsupported`, `W3007`, exit code path 2 per FS-10". The **band** therefore draws nothing at
+all and reserves no space, and the deliverable is the pair of report entries; the sheet's own cells
+still print, so its page is §12's layer 1 and layer 6's 16 `text` ops — one per declared cell — with
+no band around them. `@gridLines` is deliberately absent from that sheet — it carries `headings="1"`
+alone — so layer 2 contributes nothing there and its page carries no `line` op, which keeps the two
+halves of §7 separable.
 
 ### What is deliberately absent
 

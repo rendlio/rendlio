@@ -130,7 +130,14 @@ committed bytes:
 ## Expectation at this milestone
 
 `expected.ir.json` is the canonical IR (FS-08 §6) of the workbook as laid out today: six pages, each
-FS-03 §12's layer 1 and the `save`/`clipRect`/`restore` frame with nothing inside it yet. It pins the
-page count and size; the §12 assembly child regenerates it when content layers land. The scale each
-page is drawn at, and which rows and columns it holds, are the targeted assertions' claim above —
-`PagePlacement` is not in the IR at M1.
+FS-03 §12's layer 1 and the `save`/`clipRect`/`restore` frame, holding **layer 6** (§8's cell
+content) — nine `text` ops for the workbook's nine cells with a value, three on page 1, two each on
+pages 2 and 3 and one each on pages 5 and 6, seven of them inside their own §8.10 per-cell clip and
+page 2's two provably fitting theirs. The fixture declares no header and no footer, so layer 8 emits
+nothing and page 4 — the one page whose slice carries no valued cell — is the only body clip here
+that really is empty. Layers 2 (§7's gridlines) and 5 (§9's borders) are implemented; this workbook
+declares neither printed gridlines nor a border, so they contribute nothing either. Layers 3, 4 and
+7 — cell fills, FS-04's CF geometry and drawings — are still their own children's, and each will
+regenerate this golden when it lands. Beyond the page count and size it therefore already pins those
+nine cells' glyphs; the scale each page is drawn at, and which rows and columns it holds, are the
+targeted assertions' claim above — `PagePlacement` is not in the IR at M1.
