@@ -61,6 +61,16 @@ dotnet test rendlio.sln               # unit + fixture tests
 dotnet format rendlio.sln --verify-no-changes   # .editorconfig gate; CI blocks on it
 ```
 
+**SDK band — note of 2026-11-17.** `global.json` (`10.0.100`, `rollForward: latestFeature`) resolves to
+the **newest 10.0.x feature band installed** on the machine, not to a pinned band — CI resolves the
+same file to 10.0.4xx. SDK 10.0.3xx reports CA1825 on the test projects' collection expressions
+(`TheoryData<string> data = [];` and the like — 34 sites across the test projects), while 10.0.2xx and
+10.0.4xx build the same sources clean; treat that as a toolchain artefact, not a defect. Build locally
+under 10.0.2xx or 10.0.4xx (install one, or build from a directory whose `global.json` pins it) and
+change neither the sources nor the analyzer settings for it — the analyzer block in
+`Directory.Build.props` is NORMATIVE (FS-00), so a real pin is an FS-00 decision deferred to its own
+change window.
+
 **Never claim "tests green" from a bare `dotnet test` alone.** A crashed test host still prints
 `Passed!  - Failed: 0, Passed: N, Skipped: 0` for the batches that reported before it died, and the
 abort line lands dozens of lines earlier in a twenty-five-assembly log — so a run that lost a whole
