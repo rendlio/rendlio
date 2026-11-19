@@ -7,20 +7,22 @@ namespace Rendlio.Render.Pdf;
 /// FS-00 §8 gives <c>W7xxx</c> — PDF and PNG output — to FS-07.
 /// </summary>
 /// <remarks>
-/// <para><b>Registered exactly once, and complete</b> — all three rows of FS-07's "Warning codes"
-/// section, including the two this change does not emit.
+/// <para><b>Registered exactly once, and complete</b> — every row of FS-07's "Warning codes"
+/// section, including the ones a given change does not emit.
 /// <see cref="WarningMessageTable.Create"/> throws on a duplicate code and
 /// <see cref="WarningMessageTable.Combine"/> throws rather than picking a winner, so a second FS-07
 /// table carrying any of these rows would be a hard failure the moment the engine composed the two.
 /// Later children of this front therefore <em>emit</em> these codes; they do not re-register them.
 /// The same shape, and the same reason, as <c>Rendlio.Text.TextWarnings</c> and
 /// <c>Rendlio.Ooxml.ParseWarnings</c>.</para>
-/// <para><b>Nothing in this change raises any of them.</b> W7001 is the §12 size budget, measured
-/// over the byte array <c>EndDoc</c> returns; W7002 is the PDF/A-2b <c>.notdef</c> substitution of
-/// §7 row 5; W7003 is an image transcode from §6's table. Each belongs to a named sibling. All three
-/// land together anyway because the alternative is three children each editing this one file — and
-/// because FS-09 §6 requires the wording to come from a table rather than from a call site, which is
-/// only true of a table that is there before the first call site is.</para>
+/// <para><b>Who raises what.</b> W7001 is the §12 size budget, measured over the byte array
+/// <c>EndDoc</c> returns; W7002 is the PDF/A-2b <c>.notdef</c> substitution of §7 row 5 and W7004
+/// its documented fallback when the substitution has no <c>glyf</c> outline to draw (OPEN-19), both
+/// through <see cref="PdfNotdefPlaceholders"/>; W7003 is an image transcode from §6's table. The
+/// first three rows landed together before any of them had a caller, because the alternative is
+/// three children each editing this one file — and because FS-09 §6 requires the wording to come
+/// from a table rather than from a call site, which is only true of a table that is there before
+/// the first call site is.</para>
 /// <para><b>Templates are the FS text verbatim.</b> The only mechanical change is the placeholder
 /// spelling: FS-07 writes named holes (<c>{sizeMB}</c>, <c>{count}</c>) and
 /// <see cref="WarningMessageTable.Format"/> is
@@ -45,6 +47,13 @@ public static class PdfWarnings
     /// <summary>An image was re-encoded rather than passed through (FS-07 §6).</summary>
     public const string ImageTranscoded = "W7003";
 
+    /// <summary>
+    /// Missing glyphs were omitted under PDF/A-2b: the profile forbids referencing
+    /// <c>.notdef</c> and their font's embedded subset is CFF-flavoured, so it carries no
+    /// <c>glyf</c> outline to draw in its place (FS-07 §7 row 5, OPEN-19).
+    /// </summary>
+    public const string NotdefOutlineUnavailable = "W7004";
+
     /// <summary>The FS-07 warning-code table, verbatim (FS-07 "Warning codes").</summary>
     public static WarningMessageTable Messages { get; } = WarningMessageTable.Create(
     [
@@ -56,5 +65,9 @@ public static class PdfWarnings
             "{0} missing glyph(s) drawn as placeholder boxes to satisfy PDF/A-2b (.notdef "
             + "forbidden)."),
         new(ImageTranscoded, "Image '{0}' transcoded ({1} → {2})."),
+        new(
+            NotdefOutlineUnavailable,
+            "{0} missing glyph(s) omitted: PDF/A-2b forbids a .notdef reference and this font's "
+            + "CFF outlines cannot be drawn as a placeholder; --format pdf shows them."),
     ]);
 }

@@ -100,6 +100,22 @@ internal sealed class PdfContentWriter
     internal int NotdefPlaceholders { get; private set; }
 
     /// <summary>
+    /// How many missing glyphs this page could <em>not</em> draw a placeholder for, because the
+    /// run's embedded subset is CFF-flavoured and carries no <c>glyf</c> outline — the
+    /// <c>{count}</c> W7004 carries (FS-07 OPEN-19), per page, summed over the document by the
+    /// emitter.
+    /// </summary>
+    /// <remarks>
+    /// Disjoint from <see cref="NotdefPlaceholders"/> and not a subset of it: one counts the glyphs
+    /// row 5 answered in full and the other the glyphs it answered only by half — the reference to
+    /// <c>.notdef</c> is still not written, which is the ISO 19005-2 §6.2.11.8 half, but nothing is
+    /// drawn in its place, which is the pixels half. That is a deviation from faithful rendering
+    /// and FS-00 §3 R2 makes it a report entry; it is not a refusal to emit, because FS-00 §10 does
+    /// not let unsupported content stop a page.
+    /// </remarks>
+    internal int NotdefOutlinesUnavailable { get; private set; }
+
+    /// <summary>
     /// Opens a page's content stream, writing the FS-07 §3 flip prefix as its first line.
     /// </summary>
     /// <param name="pageHeightPt">The page height in points — <c>H</c> in the prefix.</param>
@@ -557,11 +573,19 @@ internal sealed class PdfContentWriter
     /// read gid 0 out of the same <c>glyf</c> record through the same
     /// <c>Rendlio.Ir.SfntGlyphOutlines</c> — FS-06 §11.2 copies a retained record's contours
     /// verbatim into the subset — and both place it by adding <see cref="GlyphPlacement"/>'s
-    /// resolved origin to an outline whose own origin is (0, 0). That is what makes row 5's
-    /// "identical geometry, pixel-identical to the PNG" a property of the construction rather than
-    /// a promise two files keep. The addition is done in binary64 here and in single precision on
-    /// the raster side (an <c>SKMatrix</c> translation), which cannot separate them: §8's operand
-    /// form quantises this stream to 1e-4 pt, far above the difference.
+    /// resolved origin to an outline whose own origin is (0, 0). That is what makes row 5's "one
+    /// geometry, drawn by both back-ends" a property of the construction rather than a promise two
+    /// files keep. The addition is done in binary64 here and in single precision on the raster side
+    /// (an <c>SKMatrix</c> translation), which cannot separate them: §8's operand form quantises
+    /// this stream to 1e-4 pt, far above the difference.
+    /// </para>
+    /// <para>
+    /// <b>A subset with no <c>glyf</c> draws nothing, and is counted rather than refused.</b> A
+    /// CFF-flavoured face reaches this front through <c>--fonts-dir</c> (FS-06 §1) and carries its
+    /// outlines as charstrings, which nothing in this tree decodes — FS-07 OPEN-19. The glyph is
+    /// then omitted and <see cref="NotdefOutlinesUnavailable"/> counts it, so W7004 and an
+    /// <c>unsupported</c> entry state the loss; ISO 19005-2 §6.2.11.8 is still satisfied, because
+    /// what that clause forbids is the reference and no reference is written either way.
     /// </para>
     /// <para>
     /// <b>The pen is not this method's problem, and that is the subtle half of the row.</b> A shown
@@ -580,9 +604,17 @@ internal sealed class PdfContentWriter
     /// </remarks>
     private void NotdefPlaceholder(IrTextOp run, PdfEmbeddedFont font, GlyphOrigin origin)
     {
+        if (!font.TryNotdefOutline(run.SizePt, out IReadOnlyList<IrPathSeg>? outline))
+        {
+            // FS-07 OPEN-19: a CFF-flavoured subset has no glyf record to draw, and there is no
+            // second geometry this row is allowed to substitute. The glyph is omitted and counted;
+            // the `Tj` is still not written, so the document stays PDF/A-2b conformant.
+            NotdefOutlinesUnavailable++;
+            return;
+        }
+
         NotdefPlaceholders++;
 
-        IReadOnlyList<IrPathSeg>? outline = font.NotdefOutline(run.SizePt);
         if (outline is null || outline.Count == 0)
         {
             return;

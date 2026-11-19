@@ -82,7 +82,7 @@ public sealed class NotdefTofuFixtureTests
         // With Identity-H the reference is the glyph code, four hex digits, so the needle is the
         // code and not the word — and every `Tj` and `TJ` of the page is read, not only the arrays
         // of the run that carries a placeholder.
-        List<string> codes = GlyphCodeReferences(NotdefTofuFixture.ContentStream(Built, PdfProfile.PdfA2b));
+        List<string> codes = PdfStreams.GlyphCodes(NotdefTofuFixture.ContentStream(Built, PdfProfile.PdfA2b));
 
         Assert.NotEmpty(codes);
         Assert.DoesNotContain("0000", codes);
@@ -94,7 +94,7 @@ public sealed class NotdefTofuFixtureTests
         // The control arm, and the assertion that makes the one above mean something: the same
         // display list, the same font, the other profile — and every one of the placeholders is a
         // `0000` in a glyph string.
-        List<string> codes = GlyphCodeReferences(NotdefTofuFixture.ContentStream(Built, PdfProfile.Pdf17));
+        List<string> codes = PdfStreams.GlyphCodes(NotdefTofuFixture.ContentStream(Built, PdfProfile.Pdf17));
 
         Assert.Equal(
             NotdefTofuFixture.MissingGlyphs,
@@ -227,7 +227,7 @@ public sealed class NotdefTofuFixtureTests
                 .Select(static glyph => glyph.Gid.ToString("X4", CultureInfo.InvariantCulture)),
         ];
 
-        Assert.Equal(expected, GlyphCodeReferences(NotdefTofuFixture.ContentStream(Built, PdfProfile.PdfA2b)));
+        Assert.Equal(expected, PdfStreams.GlyphCodes(NotdefTofuFixture.ContentStream(Built, PdfProfile.PdfA2b)));
     }
 
     [Fact]
@@ -336,7 +336,10 @@ public sealed class NotdefTofuFixtureTests
         {
             var report = new ReportBuilder(PdfWarnings.Messages);
 
-            PdfNotdefPlaceholders.Record(NotdefTofuFixture.Placeholders(Built, profile, out _), report);
+            PdfNotdefPlaceholders.Record(
+                NotdefTofuFixture.Placeholders(Built, profile, out _),
+                outlinesUnavailable: 0,
+                report);
 
             CompatibilityReport built = Seal(report);
             IReadOnlyList<ReportWarning> warnings =
@@ -386,47 +389,10 @@ public sealed class NotdefTofuFixtureTests
         var file = new PdfFile(PdfEmission.Emit(NotdefTofuFixture.Id, PdfProfile.PdfA2b));
         PdfObject content = Assert.Single(PdfStreams.PageContents(file));
         List<string> codes =
-            GlyphCodeReferences(PdfStreams.InflateToText(PdfStreams.StreamBytes(file, content)));
+            PdfStreams.GlyphCodes(PdfStreams.InflateToText(PdfStreams.StreamBytes(file, content)));
 
         Assert.NotEmpty(codes);
         Assert.DoesNotContain("0000", codes);
-    }
-
-    /// <summary>
-    /// Every glyph code the stream shows, in order: the four-hex-digit codes inside the
-    /// <c>&lt;…&gt;</c> strings of a <c>Tj</c> or a <c>TJ</c>, which with <c>Identity-H</c> are the
-    /// gids themselves (FS-07 §4).
-    /// </summary>
-    /// <param name="stream">The operator text.</param>
-    /// <returns>The codes, in the order they are shown.</returns>
-    private static List<string> GlyphCodeReferences(string stream)
-    {
-        List<string> codes = [];
-        foreach (string line in stream.Split('\n'))
-        {
-            if (!line.EndsWith(" Tj", StringComparison.Ordinal) && !line.EndsWith(" TJ", StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            int cursor = 0;
-            while ((cursor = line.IndexOf('<', cursor)) >= 0)
-            {
-                int close = line.IndexOf('>', cursor);
-                Assert.True(close > cursor, "an unterminated hex string: " + line);
-
-                string hex = line[(cursor + 1)..close];
-                Assert.True(hex.Length % 4 == 0, "an Identity-H string of an odd byte count: " + line);
-                for (int index = 0; index < hex.Length; index += 4)
-                {
-                    codes.Add(hex.Substring(index, 4));
-                }
-
-                cursor = close + 1;
-            }
-        }
-
-        return codes;
     }
 
     /// <summary>

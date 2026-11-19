@@ -215,15 +215,35 @@ public sealed class EmitterStrokeStateTests
             document,
             StringComparison.Ordinal);
 
-        // The warning-code table still stops at W7003. A W7004 row appearing under FS-07 without
-        // this assertion moving is the narrowing coming back in through the report.
+        // No W7xxx row is about a cap or a join. This used to read "the table stops at W7003", and
+        // that was a tripwire on a NUMBER rather than on the narrowing — it fired the moment §7 row
+        // 5 allocated W7004 for a CFF-flavoured subset (RE-691, FS-07 OPEN-19), which has nothing to
+        // do with strokes. Re-aimed at the subject: whatever the table grows to, no row of it may be
+        // about the six values §4 now honours, because a code allocated for one is the narrowing
+        // coming back in through the report.
         string codes = Section(Fs07, "## Warning codes");
         foreach (string allocated in new[] { "| W7001 |", "| W7002 |", "| W7003 |" })
         {
             Assert.Contains(allocated, codes, StringComparison.Ordinal);
         }
 
-        Assert.DoesNotContain("W7004", document, StringComparison.Ordinal);
+        //
+        // Whole words, not substrings: "cap" inside "escape" is not a stroke cap, and a needle that
+        // said it was would red a future row for a reason that has nothing to do with this one.
+        foreach (string row in codes.Split('\n').Where(line => line.StartsWith("| W7", StringComparison.Ordinal)))
+        {
+            string[] words = Words(row);
+            foreach (string stroke in new[] { "cap", "caps", "join", "joins", "miter", "bevel", "butt", "square" })
+            {
+                Assert.DoesNotContain(stroke, words, StringComparer.OrdinalIgnoreCase);
+            }
+        }
+
+        // And W7004, the one row that has been allocated since, is §7 row 5's — named here so that
+        // renumbering it onto a stroke deviation is an edit a reader of this test would see.
+        Assert.Contains(
+            codes.Split('\n').Where(line => line.StartsWith("| W7004 |", StringComparison.Ordinal)),
+            row => row.Contains(".notdef", StringComparison.Ordinal));
 
         // The other unallocated half: FS-09 §2 requires an entry to carry a feature `id`, and no
         // stroke-cap row was ever registered. Asserted from the registry itself, because a child
@@ -240,6 +260,35 @@ public sealed class EmitterStrokeStateTests
         string section = Section(Fs07, "## 4.");
         Assert.Contains("none of the six is approximated", section, StringComparison.Ordinal);
         Assert.DoesNotContain("The narrowing is **reported**", section, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A line's runs of ASCII letters — the words the stroke vocabulary is looked for among, so
+    /// that "cap" is matched as a word and not as the middle of "escape".
+    /// </summary>
+    /// <param name="line">The line.</param>
+    /// <returns>The words.</returns>
+    private static string[] Words(string line)
+    {
+        List<string> words = [];
+        var word = new StringBuilder();
+
+        foreach (char character in line + " ")
+        {
+            if (char.IsAsciiLetter(character))
+            {
+                word.Append(character);
+                continue;
+            }
+
+            if (word.Length > 0)
+            {
+                words.Add(word.ToString());
+                word.Clear();
+            }
+        }
+
+        return [.. words];
     }
 
     /// <summary>One <c>##</c>-level section of a document, heading included.</summary>

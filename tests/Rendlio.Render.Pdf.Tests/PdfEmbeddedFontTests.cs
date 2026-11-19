@@ -326,6 +326,50 @@ public sealed class PdfEmbeddedFontTests
         Assert.Equal("gidToAdvance", Assert.Throws<ArgumentNullException>(() => new PdfEmbeddedFont(Carlito, SubsetBytes, Tag, [0], Map(), null!, 2048, 2048)).ParamName);
     }
 
+    [Fact]
+    public void A_CFF_flavoured_subset_answers_false_rather_than_throwing()
+    {
+        // FS-07 OPEN-19, and the whole of why it is a `bool` and not an exception: FS-06 §1 admits
+        // a user's own .otf through --fonts-dir, FS-06 §6 step 7 emits gid 0 in the run's OWN
+        // resolved font rather than swapping to the last-resort one, and FS-06 §11 copies a `CFF `
+        // table into the subset whole — so this is a supported input, and FS-00 §10 says the engine
+        // never throws for content. The caller draws nothing and W7004 states the loss.
+        PdfEmbeddedFont font = Font(bytes: SyntheticSubset.Cff());
+
+        Assert.False(font.TryNotdefOutline(12.0, out IReadOnlyList<IrPathSeg>? outline));
+        Assert.Null(outline);
+
+        // And it stays an answer rather than becoming one: the read is cached, and a second call
+        // must not start throwing what the first declined to.
+        Assert.False(font.TryNotdefOutline(24.0, out _));
+    }
+
+    [Fact]
+    public void A_malformed_subset_keeps_naming_its_own_defect_on_every_call()
+    {
+        // The other half of the same seam, and the opposite verdict. A subset carrying `glyf` with
+        // no `loca` is not a face any subsetter writes — it is the corrupt handoff FS-00 §10
+        // reserves an exception for (a bug, exit 5), so it throws rather than degrading to the
+        // OPEN-19 fallback.
+        //
+        // Twice, because the caching is the thing under test: the read is memoised, and a flag set
+        // BEFORE the read would cache a throwing face as "no glyf/loca" and answer every later call
+        // with the CFF fallback — the wrong diagnosis of a real defect, and a silent one.
+        PdfEmbeddedFont font = Font(bytes: SyntheticSubset.GlyfWithoutLoca());
+
+        for (int call = 0; call < 2; call++)
+        {
+            InvalidOperationException thrown =
+                Assert.Throws<InvalidOperationException>(() => font.TryNotdefOutline(12.0, out _));
+
+            Assert.Contains("malformed rather than CFF-flavoured", thrown.Message, StringComparison.Ordinal);
+
+            // The provenance sentence, which is what tells a reader whose bug this is — and which
+            // must not claim FS-00 §10 authorises refusing content, because it does not.
+            Assert.Contains("corrupt handoff or a wiring fault", thrown.Message, StringComparison.Ordinal);
+        }
+    }
+
     /// <summary>A font over Carlito's space and R by default, with every argument overridable.</summary>
     private static PdfEmbeddedFont Font(
         IrFont? font = null,

@@ -65,6 +65,64 @@ internal static class PdfStreams
         return streams;
     }
 
+    /// <summary>
+    /// Every glyph code one page's operator text shows, in paint order: the four-hex-digit codes
+    /// inside the <c>&lt;…&gt;</c> strings of a <c>Tj</c> or a <c>TJ</c>, which with
+    /// <c>Identity-H</c> are the gids themselves (FS-07 §4).
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Code by code, because a substring is the wrong instrument for this question.</b> The
+    /// obvious needle for "does this stream reference gid 0" is <c>&lt;0000</c>, and it only matches
+    /// a gid 0 at a glyph string's <em>head</em>: <c>&lt;00410000&gt;</c> is a reference to
+    /// <c>.notdef</c> that it reads straight past. Shortening it to <c>0000</c> makes it worse
+    /// rather than better — <c>0.0000 0.0000 0.0000 rg</c> is FS-07 §4's own fill-colour row, so the
+    /// needle fires on a page that shows no glyph at all. Parsing is what makes the claim ISO
+    /// 19005-2 §6.2.11.8's claim.
+    /// </para>
+    /// <para>
+    /// The reading is of one page's operator text, whether it came from
+    /// <c>ContentStreamEmitter</c> or from <see cref="InflateToText"/> over a produced document, so
+    /// the operator-level and end-to-end statements of a rule are one reading of the stream rather
+    /// than two.
+    /// </para>
+    /// </remarks>
+    /// <param name="operatorText">The page's operator text.</param>
+    /// <returns>The codes, in the order they are shown.</returns>
+    internal static List<string> GlyphCodes(string operatorText)
+    {
+        ArgumentNullException.ThrowIfNull(operatorText);
+
+        List<string> codes = [];
+        foreach (string line in operatorText.Split('\n'))
+        {
+            string trimmed = line.TrimEnd('\r');
+            if (!trimmed.EndsWith(" Tj", StringComparison.Ordinal)
+                && !trimmed.EndsWith(" TJ", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            int cursor = 0;
+            while ((cursor = trimmed.IndexOf('<', cursor)) >= 0)
+            {
+                int close = trimmed.IndexOf('>', cursor);
+                Assert.True(close > cursor, "an unterminated hex string: " + trimmed);
+
+                string hex = trimmed[(cursor + 1)..close];
+                Assert.True(hex.Length % 4 == 0, "an Identity-H string of an odd byte count: " + trimmed);
+                for (int index = 0; index < hex.Length; index += 4)
+                {
+                    codes.Add(hex.Substring(index, 4));
+                }
+
+                cursor = close + 1;
+            }
+        }
+
+        return codes;
+    }
+
     /// <summary>The raw bytes between <c>stream</c> and <c>endstream</c> of one object.</summary>
     /// <param name="file">The file.</param>
     /// <param name="stream">The object.</param>

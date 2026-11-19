@@ -211,6 +211,22 @@ public sealed class PdfSharpEmitter : IPdfEmitter
     public int NotdefPlaceholders { get; private set; }
 
     /// <summary>
+    /// How many missing glyphs this document had to omit because their font's embedded subset is
+    /// CFF-flavoured and carries no <c>glyf</c> outline to draw as a placeholder — the
+    /// <c>{count}</c> W7004 carries (FS-07 OPEN-19), summed off each page's writer as
+    /// <see cref="EndPage"/> closes it.
+    /// </summary>
+    /// <remarks>
+    /// Off the seam for the reason <see cref="NotdefPlaceholders"/> is, and beside it rather than
+    /// inside it because the two are different findings about different glyphs:
+    /// <see cref="PdfNotdefPlaceholders.Record"/> turns this one into W7004 plus an
+    /// <c>unsupported</c> occurrence of <c>F-PDF-a2b</c>, and that one into W7002 plus a
+    /// <c>rendered</c> one. Always zero under <see cref="PdfProfile.Pdf17"/>, where gid 0 is shown
+    /// like any other glyph and no outline is needed.
+    /// </remarks>
+    public int NotdefOutlinesUnavailable { get; private set; }
+
+    /// <summary>
     /// Creates an emitter for one document, compressing through FS-07 §8.4's in-tree Flate.
     /// </summary>
     /// <param name="document">
@@ -765,9 +781,11 @@ public sealed class PdfSharpEmitter : IPdfEmitter
             page.Resources.Elements["/Font"] = fonts;
         }
 
-        // FS-07 §7 row 5's count, carried off the page before its writer is dropped: the emitter is
-        // the only thing that outlives every page, and W7002 is one entry for the document.
+        // FS-07 §7 row 5's two counts, carried off the page before its writer is dropped: the
+        // emitter is the only thing that outlives every page, and W7002 and W7004 are each one
+        // entry for the document.
         NotdefPlaceholders += content.NotdefPlaceholders;
+        NotdefOutlinesUnavailable += content.NotdefOutlinesUnavailable;
 
         _openPage = null;
         _openContent = null;

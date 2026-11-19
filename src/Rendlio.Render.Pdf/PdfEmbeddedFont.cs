@@ -97,15 +97,22 @@ internal sealed class PdfEmbeddedFont
     /// <c>.notdef</c>: the glyph FS-06 §6 step 7 draws for a character no available font covers,
     /// id 0 in every sfnt and retained in every subset (FS-06 §11.1). ISO 19005-2 §6.2.11.8 forbids
     /// a PDF/A-2b document from <em>referencing</em> it, which FS-07 §7 row 5 answers by drawing
-    /// <see cref="NotdefOutline"/> instead of showing this code.
+    /// <see cref="TryNotdefOutline"/> instead of showing this code.
     /// </summary>
     internal const ushort NotdefGid = 0;
 
     /// <summary>The sentence every diagnostic about <see cref="SubsetBytes"/>' outline tables ends with.</summary>
+    /// <remarks>
+    /// <b>These diagnostics are about a bug, never about content.</b> A subset whose outline tables
+    /// are malformed cannot have come from FS-06 §11, which writes them; it is a corrupt handoff or
+    /// a wiring fault, and FS-00 §10 reserves an exception for exactly that — a bug, exit 5. The
+    /// case that <em>is</em> content, a face whose outlines are charstrings rather than a
+    /// <c>glyf</c>, throws nothing at all: see <see cref="TryNotdefOutline"/> and FS-07 OPEN-19.
+    /// </remarks>
     private const string OutlineProvenance =
         "The bytes come from FS-07 §1's EmbedFont handoff, which FS-06 §11 fills with a subset it "
-        + "wrote itself, so this is a corrupt handoff or a wiring fault; the page is refused rather "
-        + "than drawn with a glyph missing (FS-00 §10).";
+        + "wrote itself, so this is a corrupt handoff or a wiring fault rather than anything the "
+        + "document contains.";
 
     /// <summary>The <c>/CIDSystemInfo</c> a <c>ToUnicode</c> CMap names, and the <c>/CMapName</c> that goes with it.</summary>
     private const string CMapHeader =
@@ -132,7 +139,7 @@ internal sealed class PdfEmbeddedFont
 
     /// <summary>
     /// <see cref="SubsetBytes"/>' outline tables, read on the first call to
-    /// <see cref="NotdefOutline"/> and not before: a document that draws no missing glyph never
+    /// <see cref="TryNotdefOutline"/> and not before: a document that draws no missing glyph never
     /// touches them, which is what keeps every existing fixture's bytes and timings unchanged.
     /// </summary>
     private SfntGlyphOutlines? _outlines;
@@ -385,21 +392,32 @@ internal sealed class PdfEmbeddedFont
     /// <c>glyf</c> record, at a run's size, with the glyph origin at (0, 0) and y down (FS-00 §6).
     /// </summary>
     /// <param name="sizePt">The run's em size, pt.</param>
+    /// <param name="outline">
+    /// On <see langword="true"/>: the outline as FS-08 §3.1's <c>M</c>/<c>L</c>/<c>C</c>/<c>Z</c>,
+    /// non-zero winding — or <see langword="null"/> for a <c>.notdef</c> record with no contours, a
+    /// face whose placeholder draws nothing and which the raster back-end draws as nothing too. On
+    /// <see langword="false"/>: <see langword="null"/>.
+    /// </param>
     /// <returns>
-    /// The outline as FS-08 §3.1's <c>M</c>/<c>L</c>/<c>C</c>/<c>Z</c>, non-zero winding, or
-    /// <see langword="null"/> for a <c>.notdef</c> record with no contours — a face whose
-    /// placeholder draws nothing, which the raster back-end draws as nothing too.
+    /// <see langword="true"/> when the subset carries the <c>glyf</c>/<c>loca</c> pair this
+    /// geometry is read out of; <see langword="false"/> for a CFF-flavoured face, whose outlines
+    /// are charstrings.
     /// </returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="sizePt"/> is not positive and finite.</exception>
-    /// <exception cref="NotSupportedException">
-    /// The subset carries no <c>glyf</c>/<c>loca</c> pair — a CFF-flavoured face. FS-07 §11's
-    /// raster path falls back to the platform scaler for one and FS-07 OPEN-14 owns that half
-    /// (RE-951); there is no such fallback here, because the two back-ends would then be drawing
-    /// two geometries and row 5's own acceptance is that they draw one. Refused rather than
-    /// answered with a scaler's outline (FS-00 §10).
-    /// </exception>
     /// <exception cref="InvalidOperationException">The subset's outline tables are malformed.</exception>
     /// <remarks>
+    /// <para>
+    /// <b>A CFF-flavoured subset is answered with <see langword="false"/> and not with a throw</b>
+    /// — FS-07 OPEN-19. FS-06 §1 admits a user's own <c>.otf</c> through <c>--fonts-dir</c>, FS-06
+    /// §6 step 7 emits gid 0 in the run's own resolved font, and FS-06 §11's subsetter copies a
+    /// <c>CFF </c> table across whole, so a supported input reaches this method with no
+    /// <c>glyf</c> in it. That is <em>content</em>, and FS-00 §10 says the engine never throws for
+    /// content: the caller draws nothing, counts it, and W7004 plus an <c>unsupported</c> entry
+    /// says so. Reading the charstrings instead would be a second outline decoder — FS-07 OPEN-14's
+    /// open half (RE-951) — and asking the platform scaler, as FS-07 §11's raster fallback does,
+    /// would make this row's placeholder a different geometry from the raster one, which is the
+    /// whole of what row 5 asserts.
+    /// </para>
     /// <para>
     /// <b>This is not a second sfnt reader.</b> <see cref="SfntGlyphOutlines"/> is the one that
     /// FS-07 §11 rasterises every PNG glyph through, homed in <c>Rendlio.Ir</c> — the leaf both
@@ -415,25 +433,25 @@ internal sealed class PdfEmbeddedFont
     /// reading that stays true if either rule moves. It is also the only one this seam has.
     /// </para>
     /// </remarks>
-    internal IReadOnlyList<IrPathSeg>? NotdefOutline(double sizePt)
+    internal bool TryNotdefOutline(double sizePt, out IReadOnlyList<IrPathSeg>? outline)
     {
         if (!_outlinesRead)
         {
-            _outlinesRead = true;
+            // Set after the read, not before: TryRead throws for a subset whose outline tables are
+            // malformed, and a flag set first would cache that face as "no glyf/loca" and answer
+            // every later call with the CFF fallback — the wrong diagnosis, and a silent one.
             SfntGlyphOutlines.TryRead(SubsetBytes, OutlineProvenance, out _outlines);
+            _outlinesRead = true;
         }
 
         if (_outlines is null)
         {
-            throw new NotSupportedException(
-                $"The subset of {BaseFont} carries no glyf/loca pair, so FS-07 §7 row 5's gid-0 "
-                + "outline cannot be read out of it. A CFF-flavoured face is FS-07 OPEN-14's open "
-                + "half (RE-951); the alternative here — asking the platform scaler, as FS-07 §11 "
-                + "does for the raster fallback — would make this row's placeholder a different "
-                + "geometry from the raster one, which is the whole of what row 5 asserts.");
+            outline = null;
+            return false;
         }
 
-        return _outlines.Outline(NotdefGid, sizePt);
+        outline = _outlines.Outline(NotdefGid, sizePt);
+        return true;
     }
 
     /// <summary>

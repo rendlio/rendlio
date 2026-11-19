@@ -503,8 +503,8 @@ public sealed class Fs07PdfA2bChecklistTests
         // NotdefTofuFixtureTests', and every operator of the PdfA2b stream is still one §4's table
         // declares, which ContentStreamSyntaxTests reads off PdfA2bPageStreams below.
         Assert.NotEqual(under17, underA2b);
-        Assert.Contains(under17, stream => stream.Contains("<0000", StringComparison.Ordinal));
-        Assert.DoesNotContain(underA2b, stream => stream.Contains("<0000", StringComparison.Ordinal));
+        Assert.Contains(under17, stream => PdfStreams.GlyphCodes(stream).Contains("0000", StringComparer.Ordinal));
+        Assert.DoesNotContain(underA2b, stream => PdfStreams.GlyphCodes(stream).Contains("0000", StringComparer.Ordinal));
     }
 
     /// <summary>
@@ -612,13 +612,14 @@ public sealed class Fs07PdfA2bChecklistTests
 
         foreach ((string name, string stream) in PdfA2bPageStreams())
         {
-            // A glyph string is `<` followed by four hex digits per glyph and no whitespace
-            // (Identity-H, FS-07 §4), so a reference to gid 0 is the code at a string's head or
-            // after another code — `<0000` covers the first and `0000` inside the string covers the
-            // rest, which is what NotdefTofuFixtureTests parses code by code. Here the coarse needle
-            // is enough and is the one a reader can check by eye against the golden.
+            // Code by code, because the claim above is over EVERY produced document and a substring
+            // cannot make it. `<0000` only matches a gid 0 at a glyph string's head, so
+            // `<00410000>` — an `A` then a `.notdef` — reads as clean; and the shorter `0000`
+            // matches FS-07 §4's own `0.0000 0.0000 0.0000 rg`, so it fires on a page with no
+            // glyphs at all. PdfStreams.GlyphCodes parses the `<…>` strings of each `Tj`/`TJ`,
+            // which is what makes this ISO 19005-2 §6.2.11.8's claim rather than a needle's.
             Assert.False(
-                stream.Contains("<0000", StringComparison.Ordinal),
+                PdfStreams.GlyphCodes(stream).Contains("0000", StringComparer.Ordinal),
                 name + " references .notdef, which ISO 19005-2 §6.2.11.8 forbids of a PDF/A-2b file");
         }
 
