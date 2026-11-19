@@ -395,6 +395,56 @@ public sealed class NotdefTofuFixtureTests
         Assert.DoesNotContain("0000", codes);
     }
 
+    [Fact]
+    public void Two_PdfA2b_emissions_of_this_fixture_are_byte_identical()
+    {
+        // FS-07 §8's first acceptance clause, taken on the arm this fixture exists for.
+        // Fs07DoubleRunGateTests.Two_emissions_are_byte_identical runs it over every discovered
+        // fixture, but through PdfEmission.Emit(fixtureId) — which is the Pdf17 overload, so row 5's
+        // placeholder route is the one part of this fixture that theory never emits. The route is
+        // also the one with per-glyph allocation in it: NotdefPlaceholder builds a fresh IrPathSeg[]
+        // for every substituted glyph, and an ordering or identity that leaked into those operands
+        // would be a document that differs from itself between runs.
+        byte[] first = PdfEmission.Emit(NotdefTofuFixture.Id, PdfProfile.PdfA2b);
+        byte[] second = PdfEmission.Emit(NotdefTofuFixture.Id, PdfProfile.PdfA2b);
+
+        Assert.NotEmpty(first);
+        Assert.Equal(first, second);
+    }
+
+    [Fact]
+    public void Emitting_the_PdfA2b_arm_under_a_hostile_number_culture_reproduces_the_golden_and_the_document()
+    {
+        // The same gap from the other side. Fs07InvarianceTests holds every fixture's emission to its
+        // committed digest under a comma-decimal culture, and it too goes through the Pdf17 overload;
+        // MinTextFixtureTests carries this arm for the sibling fixture and it is the shape followed
+        // here. What is uncovered without it is row 5's own operand route: a placeholder's
+        // coordinates are the only numbers in this front built by arithmetic — the outline's own,
+        // plus GlyphPlacement's origin, in NotdefPlaceholder — before reaching the path operators.
+        // The leaf formatter is PdfOperands.Coordinate and PdfOperandsTests already holds it to
+        // FS-07 §8 under this culture, so this row is what keeps that true of the route rather than
+        // of the leaf alone: a future spelling that let the host choose the separator would be
+        // invisible to the goldens above, which run under the invariant culture and would agree with
+        // themselves.
+        string goldenStream =
+            Encoding.UTF8.GetString(SpecFixtures.ReadAllBytes(SpecFixtures.A2bNotdefTofuA2bGolden));
+
+        // Non-vacuity: the golden really carries fractional operands on the placeholder paths, so a
+        // comma-decimal culture has something to break. Without this the identity below would hold
+        // just as well over a stream of whole numbers.
+        Assert.Contains(
+            PaintedPaths(goldenStream).SelectMany(static path => path.Split('\n')),
+            static line => line.Contains('.', StringComparison.Ordinal));
+
+        byte[] invariant = PdfEmission.Emit(NotdefTofuFixture.Id, PdfProfile.PdfA2b);
+
+        HostileCulture.Run(() =>
+        {
+            Assert.Equal(goldenStream, NotdefTofuFixture.ContentStream(Built, PdfProfile.PdfA2b));
+            Assert.Equal(invariant, PdfEmission.Emit(NotdefTofuFixture.Id, PdfProfile.PdfA2b));
+        });
+    }
+
     /// <summary>
     /// Every filled path of the stream, as its construction lines joined by newline — one entry per
     /// <c>f</c>, in paint order. The page's background is an <c>re f</c>, one line, so it
