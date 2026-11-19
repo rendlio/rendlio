@@ -916,53 +916,64 @@ public sealed class CellContentLayoutTests
     }
 
     [Theory]
-    [InlineData("\"a b c ab\"_" + SkipSubjectText + "\"g h\"0", "ab", 1)]
-    [InlineData("\"a b c d e f \"_" + SkipSubjectText + "_" + SkipSubjectText + "\"g h i j k l \"0", "f ", 2)]
-    public void A_skip_that_puts_the_line_it_stands_on_over_the_box_is_approximated(
-        string code,
-        string lastUnit,
-        int skips)
+    // Trailing — the skips glue onto the line the stretch's last break opened.
+    [InlineData("\"a b c ab\"_" + SkipSubjectText + "\"g h\"0")]
+    [InlineData("\"a b c d e f \"_" + SkipSubjectText + "_" + SkipSubjectText + "\"g h i j k l \"0")]
+    // Leading — the skips are already on the line the stretch's first unit is placed on.
+    [InlineData("_" + SkipSubjectText + "\"c\"0")]
+    [InlineData("_" + SkipSubjectText + "\"a b c ab\"0")]
+    public void A_skip_that_puts_the_line_it_shares_with_text_over_the_box_is_approximated(string code)
     {
-        // FS-03 OPEN-41 arm (c)'s cost, and the one deviation §8.5 owns.
+        // FS-03 OPEN-41 arm (d), and the one deviation §8.5 owns. BOTH ENDS OF A STRETCH ARE HERE,
+        // because they are one defect: §8.5 step 2 places a line's first break-unit UNMEASURED — the
+        // step's own rule, and what stops the fill choosing the empty prefix and looping — so the line
+        // a break opens is compared with nothing.
         //
-        // The reservation enters the comparison that decides a stretch's LAST break — and §8.5 step 2
-        // places the unit that causes a break unmeasured at the head of the line it opens. So the
-        // line the skips actually land on is the one line the fill never compares, and the width it
-        // reserved protects every line except the one it was reserved for.
+        // Trailing: the width reserved for the skips after a stretch enters the comparison that
+        // decides its last break, and so protects every line except the one it was reserved for.
+        // Leading: the skips before a stretch narrow the fill (Consumed) but are never weighed
+        // against the first unit that lands beside them — and CarriesText deliberately does not move
+        // a stretch off a line carrying only skips, because a line must keep at least one unit.
         //
-        // No division of the text takes it back: a skip belongs to the line it was reached on, so the
-        // narrowest that line can be made is its last break-unit alone. Both rows have
-        // `lastUnit + skips > wIn`, so every division of them overflows. Forced rather than chosen is
-        // exactly what obliges the entry.
+        // Either way the narrowest such a line can be made is `skips + one unit`, so no division of
+        // the text takes it back. Forced rather than chosen is exactly what obliges the entry.
         SkipSubjectText.ShouldBe(SkipSubject.ToString());
 
         var codes = new Dictionary<int, string> { [SkipFormatId] = code };
         double innerLeft = OneOp(TestSheets.Text("A1", "x"), Xf()).Op.XPt;
-        IReadOnlyList<(double Left, double Right)> lines = WrappedLines(codes);
 
-        // The defect is observable before the report is: some line is drawn outside the cell. Under
-        // `general` a numeric block is placed from the RIGHT edge, so it hangs off the LEFT and §8.10
-        // clips the leading characters away.
-        lines.ShouldContain(line =>
-            line.Left < innerLeft - LayoutConstants.Eps
-            || line.Right > innerLeft + NarrowInnerWidth + LayoutConstants.Eps);
+        // The defect is observable before the report is: glyphs are drawn outside the cell for §8.10
+        // to clip. WHICH alignment shows them is the finding's own symmetry — `general` places a
+        // numeric block from the RIGHT edge, so an overflow hangs off the left, which is where a
+        // LEADING skip sits drawing nothing; `left` hangs it off the right, where a TRAILING one
+        // sits. So each row spills visibly under one of the two, and it is asked of both rather than
+        // mapped row by row, which would only be this comment restated as data.
+        IReadOnlyList<(double Left, double Right)> spilled =
+        [
+            .. new[] { HorizontalAlignment.General, HorizontalAlignment.Left }
+                .SelectMany(horizontal => WrappedLines(codes, horizontal))
+                .Where(line =>
+                    line.Left < innerLeft - LayoutConstants.Eps
+                    || line.Right > innerLeft + NarrowInnerWidth + LayoutConstants.Eps),
+        ];
 
-        // Not step 2's overflow clause, and this is the assertion that separates the two. That clause
-        // licenses "a single break-unit WIDER THAN THE LINE"; here the unit the skips glue onto fits
-        // a line of its own with room to spare, and it is only the skips' own advance that carries it
-        // past the box — which nothing in §8.5 licenses. Both halves are measured, so neither the
-        // premise nor the arithmetic is taken on trust.
-        double unit = Advance(TestSheets.Text("A1", lastUnit), Xf());
-        double skip = Advance(TestSheets.Text("A1", SkipSubject.ToString()), Xf());
-
-        unit.ShouldBeLessThan(NarrowInnerWidth);
-        (unit + (skips * skip)).ShouldBeGreaterThan(NarrowInnerWidth + LayoutConstants.Eps);
+        // And this is what separates it from §8.5 step 2's own overflow clause, which licenses "a
+        // single break-unit WIDER THAN THE LINE". At least one spilled line's GLYPHS span less than
+        // the box — measured from the drawn ops, not transcribed — and a §17 skip draws nothing, so
+        // on that line the only thing that can have carried it out of the cell is a skip's pen
+        // movement. Nothing in §8.5 licenses that.
+        //
+        // At least one and not every one, deliberately: a display may hold both kinds at once. The
+        // last row's final line is 16.62 pt of text in a 16.50 pt box with no skip on it at all —
+        // genuinely step 2's clause, genuinely `rendered`'s business — and demanding that every
+        // spilled line be skip-caused would make this theory fail on a licensed overflow.
+        spilled.ShouldContain(line => line.Right - line.Left < NarrowInnerWidth);
 
         CompatibilityReport report = Report(
             Number("A1", 7.0),
             Xf(numberFormatId: SkipFormatId) with
             {
-                Alignment = CellAlignment.Default with { WrapText = true },
+                Alignment = CellAlignment.Default with { WrapText = true, Horizontal = HorizontalAlignment.Left },
             },
             codes: codes);
 
@@ -975,6 +986,21 @@ public sealed class CellContentLayoutTests
         // FS-00 §15 rule 2 bans inventing one — "a module whose warning table has no row for the
         // shape owes no warning". The entry is the whole of what R2 asks for.
         LayoutCodes(report).ShouldBeEmpty();
+
+        // The entry is the LINE'S ADVANCE against `wIn − indentPt`, so §8.2's choice of where to put
+        // that line cannot change it: the same cell under `general` — where, as above, the glyphs may
+        // all be inside — is approximated just the same. A deviation that appeared and vanished with
+        // the alignment would be a defect in this check rather than a fact about the cell.
+        Status(
+            Report(
+                Number("A1", 7.0),
+                Xf(numberFormatId: SkipFormatId) with
+                {
+                    Alignment = CellAlignment.Default with { WrapText = true },
+                },
+                codes: codes),
+            Features.F_LAY_Wrap)
+            .ShouldBe(FeatureStatus.Approximated);
     }
 
     [Fact]
@@ -1168,19 +1194,27 @@ public sealed class CellContentLayoutTests
     /// ops occupy — so a test can ask §8.5 step 2's question of the line and not of one piece of it.
     /// </summary>
     /// <param name="code">The code the workbook declares for <see cref="SkipFormatId"/>.</param>
+    /// <param name="horizontal">
+    /// The alignment the cell states. The default is <c>general</c>, which places a numeric block
+    /// from the cell's RIGHT edge — so a line wider than the box hangs off the <b>left</b>, and a
+    /// leading FS-02 §17 skip's overflow then falls where the skip draws nothing and no glyph is
+    /// outside. Pass <c>left</c> to see that arm.
+    /// </param>
     /// <returns>The lines, top to bottom, each as its leftmost pen and its rightmost glyph's end.</returns>
     /// <remarks>
     /// Grouped by baseline, because that is what makes a line one: §8.2 places each of §8.5's lines
     /// separately but every op of one line is drawn on the single <c>y</c> §8.3 gave it, and a line
     /// a skip divides is more than one op.
     /// </remarks>
-    private static IReadOnlyList<(double Left, double Right)> WrappedLines(IReadOnlyDictionary<int, string> code) =>
+    private static IReadOnlyList<(double Left, double Right)> WrappedLines(
+        IReadOnlyDictionary<int, string> code,
+        HorizontalAlignment horizontal = HorizontalAlignment.General) =>
     [
         .. Ops(
             Number("A1", 7.0),
             Xf(numberFormatId: SkipFormatId) with
             {
-                Alignment = CellAlignment.Default with { WrapText = true },
+                Alignment = CellAlignment.Default with { WrapText = true, Horizontal = horizontal },
             },
             numberFormats: code)
             .OfType<IrTextOp>()
