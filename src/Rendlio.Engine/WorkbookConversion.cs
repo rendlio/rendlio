@@ -12,9 +12,11 @@ using Rendlio.Text;
 namespace Rendlio.Engine;
 
 /// <summary>
-/// The FS-00 §3 pipeline whole, for <c>--format pdf</c>: PARSE → MODEL → the FS-06 text stage →
-/// LAYOUT → subsetting → the FS-07 emitter → the FS-12 §10 scope. A workbook's bytes go in and a
-/// PDF 1.7 document comes out, with the FS-09 §2 facts only a completed run knows filled in.
+/// The FS-00 §3 pipeline whole, for FS-10 §2's <c>--format pdf</c> and <c>--format pdfa</c>: PARSE
+/// → MODEL → the FS-06 text stage → LAYOUT → subsetting → the FS-07 emitter → the FS-12 §10 scope.
+/// A workbook's bytes go in and a PDF 1.7 or PDF/A-2b document comes out — <see cref="Profile"/>
+/// selects which, and it is the only thing the two runs differ in — with the FS-09 §2 facts only a
+/// completed run knows filled in.
 /// </summary>
 /// <remarks>
 /// <para>
