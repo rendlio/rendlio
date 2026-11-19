@@ -19,8 +19,10 @@ namespace Rendlio.Layout.Tests;
 /// <b>The golden is written from the workbook just written</b>, through the real FS-01 parse and the
 /// engine, so <c>expected.ir.json</c> can never describe a declaration the committed bytes do not
 /// carry. It is the canonical IR of FS-08 §6 and holds §12's layer 1, its clip frame and layer 6 —
-/// the cell text of §8. The layers §7 and §9 own are still empty here, so the children that fill
-/// them will regenerate these four; each README says so.
+/// the cell text of §8. Layer 2 (§7's gridlines) and layer 5 (§9's borders) are implemented and
+/// contribute nothing here: none of the four workbooks declares a printed gridline or a styled
+/// edge, so no golden holds a <c>line</c> op. Layers 3, 4 and 7 are still their own children's and
+/// will regenerate these four; each README says so.
 /// </para>
 /// </remarks>
 public sealed class AlignmentFixtureRegeneration
