@@ -20,8 +20,8 @@ child lands.
 
 The two cells differ in the rotation and in nothing else, which is what makes the difference between
 their report entries attributable to it. Both are drawn whole and clipped by §8.10 to their own inner
-box — which is also OPEN-11's second question, answered as this release answers it rather than as
-Excel does.
+box — which is also OPEN-11's second question, answered as this release answers it, not as a claim
+about Excel.
 
 ## Open decision
 

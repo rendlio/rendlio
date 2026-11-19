@@ -205,15 +205,24 @@ public sealed class RotationFixtureTests
         // through CellContentLayout rather than through the page, because the IR does not carry it.
         // This is what holds the pass's `wB` and `hB` the right way round: swapping them leaves the
         // page unchanged and every assertion above passing.
-        // C1 rather than B1, because C1 is the quarter turn: at θ = +90 the table's cos is exactly 0,
-        // so `h′` is exactly `wB` and the assertion needs no tolerance and admits no swap. At 45° it
-        // would admit one — sin and cos are equal there, so `h′` of (wB, hB) and of (hB, wB) are the
-        // same number, and a pass that had the two arguments the wrong way round would pass.
-        (CellContent rotated, CellContent upright) = LayoutTwoCells(
-            RotationFixtures.Rotation45,
-            "Angles",
-            rotatedRef: "C1",
-            uprightRef: "A1");
+        // **Two arms, because no single cell can hold both halves of the claim.** The seam is called
+        // as `ContentHeightPt(widestLinePt, blockHeight, θ)`, and each argument fails differently:
+        //
+        //   C1 (θ = +90, one line) pins the ORDER. The table's cos is exactly 0 there, so `h′` is
+        //   exactly `wB` — no tolerance, and a swap turns the answer into the line height, which is
+        //   a fifth of it. It cannot pin `hB`'s value, precisely because that value is multiplied
+        //   by zero.
+        //
+        //   A2 (θ = +45, TWO lines) pins `hB`'s VALUE, which is the half C1 is blind to: the block
+        //   is two line heights and `cos 45°` is not zero, so a seam handed ONE line height instead
+        //   of the block's is short by `lineHeight·cos 45°` — about 9.5 pt here. It is in turn blind
+        //   to the order, since sin and cos are equal at 45°.
+        //
+        // Both cells go through one pass, as PageContent's does.
+        IReadOnlyList<CellContent> cells = LayoutCells(RotationFixtures.Rotation45, "Angles", "C1", "A1", "A2");
+        CellContent rotated = cells[0];
+        CellContent upright = cells[1];
+        CellContent twoLine = cells[2];
 
         upright.RotatedHeightPt.ShouldBeNull();
         rotated.LineCount.ShouldBe(1);
@@ -225,27 +234,52 @@ public sealed class RotationFixtureTests
         rotated.RotatedHeightPt.Value.ShouldBe(blockWidth);
         rotated.RotatedHeightPt.Value.ShouldBe(RotatedBlock.ContentHeightPt(blockWidth, lineHeight, 90));
 
-        // The swap this exists to catch, spelled out: a standing line needs its own advance and a
-        // lying one needs its line height, and the workbook's word is several times as wide as it is
-        // tall (RotationFixtures.ShortWord).
+        // The swap C1 catches, spelled out: a standing line needs its own advance and a lying one
+        // needs its line height, and the workbook's word is several times as wide as it is tall
+        // (RotationFixtures.ShortWord).
         blockWidth.ShouldBeGreaterThan(lineHeight);
         RotatedBlock.ContentHeightPt(lineHeight, blockWidth, 90).ShouldBe(lineHeight);
+
+        // A2's arm. Its `hB` is read off the ops this same pass produced — consecutive baselines are
+        // one line height apart (§8.3) — so the expectation is built from the cell's own numbers and
+        // not from a second reading of the workbook.
+        twoLine.LineCount.ShouldBe(2);
+        twoLine.Ops.Count.ShouldBe(2);
+
+        double twoLineWidth = twoLine.Ops.Max(Advance);
+        double twoLineHeight = twoLine.Ops[1].YBaselinePt - twoLine.Ops[0].YBaselinePt;
+        twoLineHeight.ShouldBeGreaterThan(0.0);
+
+        // §8.6 step 2's h′ over this cell's own block, transcribed rather than delegated.
+        twoLine.RotatedHeightPt.ShouldNotBeNull();
+        twoLine.RotatedHeightPt.Value.ShouldBe(
+            (twoLineWidth * DegreeTrig.Sin(45)) + (2.0 * twoLineHeight * DegreeTrig.Cos(45)),
+            1e-9);
+
+        // And the defect that arm exists to kill, named: a seam handed one line height rather than
+        // the block's two is short by `lineHeight·cos 45°`, and is green in every other assertion in
+        // this file.
+        twoLine.RotatedHeightPt.Value.ShouldNotBe(
+            RotatedBlock.ContentHeightPt(twoLineWidth, twoLineHeight, 45));
     }
 
     /// <summary>
-    /// Lays two named cells of one committed fixture out directly, through the pass the page walk
-    /// uses, so a test can read what <see cref="CellContent"/> carries beyond the IR.
+    /// Lays named cells of one committed fixture out directly, through the pass the page walk uses,
+    /// so a test can read what <see cref="CellContent"/> carries beyond the IR.
     /// </summary>
     /// <remarks>
-    /// Both cells go through one <see cref="CellContentLayout"/> over one report builder, which is
+    /// Every cell goes through one <see cref="CellContentLayout"/> over one report builder, which is
     /// the arrangement <see cref="PageContent"/> has: a pass that carried anything between cells
-    /// would show up as the second answer depending on the first.
+    /// would show up as a later answer depending on an earlier one.
     /// </remarks>
-    private static (CellContent Rotated, CellContent Upright) LayoutTwoCells(
+    /// <param name="fixture">The <c>AREA/name</c> id.</param>
+    /// <param name="sheetName">The sheet the cells are on.</param>
+    /// <param name="a1Refs">The cells, in the order the answers come back.</param>
+    /// <returns>What the pass produced for each, index-aligned with <paramref name="a1Refs"/>.</returns>
+    private static IReadOnlyList<CellContent> LayoutCells(
         string fixture,
         string sheetName,
-        string rotatedRef,
-        string uprightRef)
+        params string[] a1Refs)
     {
         LayoutFixtureRunResult parse = LayoutFixtureRun.Read(fixture);
         Sheet sheet = parse.Workbook.Sheets.Single(candidate =>
@@ -268,7 +302,7 @@ public sealed class RotationFixtureTests
             parse.Styles,
             report);
 
-        return (Layout(rotatedRef), Layout(uprightRef));
+        return [.. a1Refs.Select(Layout)];
 
         CellContent Layout(string a1)
         {
