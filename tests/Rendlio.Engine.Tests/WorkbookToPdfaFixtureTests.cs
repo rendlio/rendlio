@@ -415,8 +415,14 @@ public sealed class WorkbookToPdfaFixtureTests
         // approximation and no unsupported entry. FS-09 §3 filters `rendered` occurrences in convert
         // mode, so a substituted glyph would show up as W7002 alone; there is none (row 5's control
         // above), and the run's whole distance from exit 0 is the licence.
-        run.Report.Warnings.Select(static warning => warning.Code)
-            .ShouldBe([LicenseWarnings.NoLicenceFound]);
+        ReportWarning warning = run.Report.Warnings.ShouldHaveSingleItem();
+        warning.Code.ShouldBe(LicenseWarnings.NoLicenceFound);
+
+        // The severity too, because the README's warnings row publishes it and because it is what
+        // the FS-09 §4 ladder reads: a W9001 that arrived as `info` would leave this run at exit 0
+        // and the row below would still pass on the code alone.
+        warning.Severity.ShouldBe(WarningSeverity.Warn);
+
         run.Report.Result.Status.ShouldBe(ReportStatus.Warnings);
         run.Outcome.ExitCode.ShouldBe(ReportStatus.Warnings.ToExitCode());
 
@@ -442,7 +448,12 @@ public sealed class WorkbookToPdfaFixtureTests
         // directory would make either outcome a race. tools/verapdf-gate/README.md §"Where the
         // documents come from" states the same arrangement from the gate's side.
         string directory = ArtifactDirectory();
-        foreach (string stale in Directory.EnumerateFiles(directory, "*.pdf"))
+
+        // Materialised before the first delete, which is the whole reason for the ToArray:
+        // EnumerateFiles is lazy over FindNextFile, and deleting out of a directory that is still
+        // being walked is implementation-defined. PdfEmission.ClearArtifacts does the same, and
+        // this is a copy of its shape rather than a copy of its outcome.
+        foreach (string stale in Directory.EnumerateFiles(directory, "*.pdf").ToArray())
         {
             // Nothing between two runs clears artifacts/ — `dotnet test` adds to it — so this
             // directory is emptied here for the reason PdfEmission.ClearArtifacts gives: a renamed
@@ -484,7 +495,14 @@ public sealed class WorkbookToPdfaFixtureTests
             + "the page — this workbook substitutes no glyph, so row 5 adds no path ops.");
 
         pdfa.Report.PageCount.ShouldBe(1, "the fixture is three text cells on one sheet.");
-        pdfa.Report.Sheets.Select(static sheet => sheet.Index).ShouldBe([0]);
+
+        // Both sub-values of the README's `sheets[]` row, not just the index: the row publishes
+        // `printed: true`, and an index-only assertion would let that cell be edited to `false`
+        // without reddening anything. The sibling class holds the same workbook's PDF 1.7 arm to
+        // both, so this is the standard this fixture already lives under.
+        SheetEntry sheet = pdfa.Report.Sheets.ShouldHaveSingleItem();
+        sheet.Index.ShouldBe(0);
+        sheet.Printed.ShouldBeTrue();
 
         DocumentIr ir = EmittedIr(pdfa);
         IrPage page = ir.Pages.ShouldHaveSingleItem();
