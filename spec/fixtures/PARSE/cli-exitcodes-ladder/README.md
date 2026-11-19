@@ -45,22 +45,24 @@ would then be a property of the stub. They arrive with the fronts that make them
 their inputs and those inputs'
 `spec/excel-verdicts.json` rows.
 
-**And the composition cannot simply be written, which is the part the two landings hide** (measured
-2026-11-17, RE-757). FS-06 §11.1 subsets each face "over the union of gids used in the whole
-document"; `Rendlio.Text.GlyphUsage` is that union's accumulator and it is fed at shaping time,
-through `Add(ShapedCell)` / `Add(ShapedLine)`. The stage that shapes is LAYOUT —
-`CellContentLayout` calls `TextShaper.ShapeCell` and `HeaderFooterComposer` calls `TextShaper.Shape`
-— and it keeps neither result: FS-03 §13's published seam is
-`LayoutResult(DocumentIr Ir, IReadOnlyList<SheetPageMap> PageMaps)`, with no glyph usage on it. So
-no `GlyphUsage` survives a layout run, `FontSubsetter` is reachable from no file outside
-`src/Rendlio.Text`, and no `PdfFontPayload` can be built for a laid-out document. `IrPlayback.Play`
-refuses a document that declares a font it was given no payload for, and every workbook with text
-declares one — `spec/fixtures/LAY/centering/expected.ir.json` carries `fonts[0]` = Carlito.
-Neither the IR nor the resolver closes the gap: `IrGlyph` carries a gid and its advances but no
-cluster string, so §11.6's `gid → unicode` map is not reconstructible after the fact. The carrier
-between LAYOUT and EMIT is therefore **unspecified** — FS-03 §13 states the seam without it, and
-FS-06 §11.6 states the handoff's contents without saying what carries them — and settling it is a
-spec decision these rows wait on, alongside the orchestrator itself.
+**The composition could not simply be written either, and one half of that has since been fixed.**
+Measured 2026-11-17 (RE-757): FS-06 §11.1 subsets each face "over the union of gids used in the
+whole document", `Rendlio.Text.GlyphUsage` is that union's accumulator and it is fed at shaping
+time. The stage that shapes is LAYOUT — `CellContentLayout` calls `TextShaper.ShapeCell` and
+`HeaderFooterComposer` calls `TextShaper.Shape` — and it kept neither result: FS-03 §13's published
+seam is `LayoutResult(DocumentIr Ir, IReadOnlyList<SheetPageMap> PageMaps)`, with no glyph usage on
+it, so no union survived a layout run. Nor was one reconstructible afterwards: `IrGlyph` carries a
+gid and its advances but no cluster string, so §11.6's `gid → unicode` map cannot be rebuilt from
+the IR. **The carrier is now specified** (RE-986, FS-06 OPEN-17): the union is accumulated by the
+§6 shaper itself, as `TextShaper.Usage`, which records every result `Shape` / `ShapeCell` /
+`ShapeVertical` returns for drawing; the host that owns the shaper reads it after LAYOUT and hands
+it to `FontSubsetter`. FS-03 §13's seam is unchanged.
+
+What these rows still wait on is the composition — nothing under `src/Rendlio.Cli` or
+`src/Rendlio.Engine` builds the FS-06 stage, drives LAYOUT over it, subsets from the shaper's union
+and plays the result into the emitter. `IrPlayback.Play` refuses a document that declares a font it
+was given no payload for, and every workbook with text declares one:
+`spec/fixtures/LAY/centering/expected.ir.json` carries `fonts[0]` = Carlito.
 
 Rows 3 and 4 terminate **before** layout and emit, in the guarded container walk and at the
 governor's first checkpoint, so they are true of the engine that exists.

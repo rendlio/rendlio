@@ -114,7 +114,6 @@ internal static class MinTextRecipe
         var report = new ReportBuilder(TextWarnings.Messages);
         var resolver = new FontResolver(new FontResolverOptions(), report);
         using var shaper = new TextShaper(resolver, report);
-        var usage = new GlyphUsage();
 
         List<IrOp> ops = [new IrFillRectOp(new IrRect(0.0, 0.0, WidthPt, HeightPt), 0xFFFFFFFFu)];
         List<IrTextOp> shaped = [];
@@ -123,7 +122,6 @@ internal static class MinTextRecipe
             ShapedLine line = shaper.Shape(
                 [new StyledRun(recipe.Text, new FontKey(Family, Bold: false, Italic: false), recipe.SizePt, recipe.Rgba)],
                 Location);
-            usage.Add(line);
 
             IrTextOp op = line.Ops.Count == 1
                 ? line.Ops[0]
@@ -139,7 +137,11 @@ internal static class MinTextRecipe
             ops.Add(op with { XPt = recipe.XPt, YBaselinePt = recipe.YBaselinePt, Glyphs = glyphs });
         }
 
-        FontSubset subset = new FontSubsetter(resolver, report).SubsetAll(usage, Location).Single();
+        // The shaper's own union, not one assembled beside it: FS-06 §11.1's accumulator is
+        // TextShaper.Usage (OPEN-17), so the handoff this fixture commits comes off the same route
+        // a conversion takes. A recipe that added lines to a GlyphUsage of its own would still
+        // produce these bytes and would stop proving that the shipped route does.
+        FontSubset subset = new FontSubsetter(resolver, report).SubsetAll(shaper.Usage, Location).Single();
         var document = new DocumentIr(
             "1.0",
             new IrMeta("0.0.0", EmptySha256, Deterministic: true, Title),

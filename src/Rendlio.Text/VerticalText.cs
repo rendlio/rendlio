@@ -91,12 +91,14 @@ public sealed class ShapedVerticalText
         IReadOnlyList<IrTextOp> ops,
         IReadOnlyList<StackedCluster> clusters,
         double pitchPt,
-        int missingGlyphCount)
+        int missingGlyphCount,
+        IReadOnlyList<ShapedLine> lines)
     {
         Ops = ops;
         Clusters = clusters;
         PitchPt = pitchPt;
         MissingGlyphCount = missingGlyphCount;
+        Lines = lines;
     }
 
     /// <summary>The stack's <c>text</c> ops, in paint order (FS-06 §6.6, §9).</summary>
@@ -130,4 +132,29 @@ public sealed class ShapedVerticalText
     /// the number W5004 reported for this cell, and 0 when it emitted none (FS-06 §6.7).
     /// </summary>
     public int MissingGlyphCount { get; }
+
+    /// <summary>
+    /// Each cluster shaped as its own segment, index-aligned with <see cref="Clusters"/> — the
+    /// §6.6 cluster maps behind <see cref="Ops"/>, which <see cref="GlyphUsage.Add(ShapedVerticalText)"/>
+    /// reads.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Why the public pair is not enough for FS-06 §11.6.</b> <see cref="Ops"/> carries the gids
+    /// and <see cref="StackedCluster.FirstOp"/> says which ops a cluster produced, but §11.6's map
+    /// is "the whole cluster string to its lead glyph" and a <see cref="StackedCluster"/> holds
+    /// offsets into a filtered string this type does not publish. Reconstructing the string from the
+    /// ops' own <c>unicode</c> would also be coarser than §11.6 asks: one op is a maximal
+    /// same-font piece of the cluster and can hold more than one <em>shaping</em> cluster, and the
+    /// whole op's text against its first glyph is not the rule. These lines are the same information
+    /// at §11.6's own granularity, so the vertical accumulation is the horizontal one and not a
+    /// second reading of it.
+    /// </para>
+    /// <para>
+    /// The ops here are the untranslated originals — <see cref="Ops"/> holds copies with §9's
+    /// <c>x</c> and baseline written on. Only the position differs, so a gid, a font id and a
+    /// cluster map read from either side are the same.
+    /// </para>
+    /// </remarks>
+    internal IReadOnlyList<ShapedLine> Lines { get; }
 }

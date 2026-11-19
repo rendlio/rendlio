@@ -49,6 +49,17 @@ namespace Rendlio.Layout;
 /// one conversion: both calls shape through this shaper, so one set of HarfBuzz faces is opened and
 /// §6.7's missing-glyph entries are written once into one report.
 /// </para>
+/// <para>
+/// <b>And it is where the glyph usage FS-07 subsets from comes back.</b> <c>TextShaper.Usage</c> is
+/// FS-06 §11.1's union for the conversion, and the shaper records every drawn result into it — so
+/// after <see cref="ILayoutEngine.Layout"/> returns, the host reads <c>Shaper.Usage</c> and hands it
+/// to <c>FontSubsetter.SubsetAll</c>. <b>Nothing in this stage collects it and
+/// <see cref="LayoutResult"/> does not carry it</b>, deliberately: FS-03 §13's seam is
+/// <c>(DocumentIr, PageMaps)</c> and stays that, because a union assembled by the layers that draw
+/// is complete only while each of them remembers to add to it, and one that forgets ships a subset
+/// missing gids the page paints. FS-06 OPEN-17 records the choice and the reasoning; a layout layer
+/// that shapes text has nothing to do about it.
+/// </para>
 /// </param>
 /// <param name="Limits">
 /// The FS-12 §5 registry, resolved for the run — FS-04 §8's three caps, <c>RENDLIO_MAX_PAGES</c>
