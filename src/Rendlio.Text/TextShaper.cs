@@ -52,7 +52,7 @@ namespace Rendlio.Text;
 /// <para>
 /// <b>And §11.1's union.</b> Every drawn result this type hands back is recorded into
 /// <see cref="Usage"/> before it is returned, which is what carries FS-06 §11's input from the stage
-/// that shapes to the host that subsets — FS-06 OPEN-17, and the one member <see cref="Measure"/>
+/// that shapes to the host that subsets — FS-06 OPEN-18, and the one member <see cref="Measure"/>
 /// deliberately does not touch.
 /// </para>
 /// <para>
@@ -185,7 +185,7 @@ public sealed class TextShaper : IDisposable
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>The shaper owns it because the shaper produces it — FS-06 OPEN-17.</b> §11.1 subsets "over
+    /// <b>The shaper owns it because the shaper produces it — FS-06 OPEN-18.</b> §11.1 subsets "over
     /// the union of gids used in the whole document", and this type is what turns text into gids, so
     /// an accumulator fed here is complete by construction: every route that draws goes through
     /// <see cref="Shape"/>, <see cref="ShapeCell"/> or <see cref="ShapeVertical"/>, and each records
@@ -410,7 +410,7 @@ public sealed class TextShaper : IDisposable
             // FS-06 §11.1's union, before the result leaves: this call is a drawn cell by
             // definition — Measure is the entry point for one that may not be — so the gids it
             // produced are gids the subset has to retain. Recording here rather than at the caller
-            // is FS-06 OPEN-17; see Usage.
+            // is FS-06 OPEN-18; see Usage.
             var cell = new ShapedCell(lines, missing, rightToLeft);
             Usage.Add(cell);
             return cell;

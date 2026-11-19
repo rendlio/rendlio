@@ -57,7 +57,7 @@ namespace Rendlio.Layout;
 /// <see cref="LayoutResult"/> does not carry it</b>, deliberately: FS-03 §13's seam is
 /// <c>(DocumentIr, PageMaps)</c> and stays that, because a union assembled by the layers that draw
 /// is complete only while each of them remembers to add to it, and one that forgets ships a subset
-/// missing gids the page paints. FS-06 OPEN-17 records the choice and the reasoning; a layout layer
+/// missing gids the page paints. FS-06 OPEN-18 records the choice and the reasoning; a layout layer
 /// that shapes text has nothing to do about it.
 /// </para>
 /// </param>

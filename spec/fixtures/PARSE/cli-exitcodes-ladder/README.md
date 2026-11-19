@@ -53,7 +53,7 @@ time. The stage that shapes is LAYOUT — `CellContentLayout` calls `TextShaper.
 seam is `LayoutResult(DocumentIr Ir, IReadOnlyList<SheetPageMap> PageMaps)`, with no glyph usage on
 it, so no union survived a layout run. Nor was one reconstructible afterwards: `IrGlyph` carries a
 gid and its advances but no cluster string, so §11.6's `gid → unicode` map cannot be rebuilt from
-the IR. **The carrier is now specified** (RE-986, FS-06 OPEN-17): the union is accumulated by the
+the IR. **The carrier is now specified** (RE-986, FS-06 OPEN-18): the union is accumulated by the
 §6 shaper itself, as `TextShaper.Usage`, which records every result `Shape` / `ShapeCell` /
 `ShapeVertical` returns for drawing; the host that owns the shaper reads it after LAYOUT and hands
 it to `FontSubsetter`. FS-03 §13's seam is unchanged.

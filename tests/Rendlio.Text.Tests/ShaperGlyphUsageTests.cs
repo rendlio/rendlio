@@ -5,7 +5,7 @@ namespace Rendlio.Text.Tests;
 
 /// <summary>
 /// FS-06 §11.1's union has an owner — <see cref="TextShaper.Usage"/> — and this is what holds it to
-/// the four claims OPEN-17 rests on: <see cref="TextShaper.Shape"/>, <see cref="TextShaper.ShapeCell"/>
+/// the four claims OPEN-18 rests on: <see cref="TextShaper.Shape"/>, <see cref="TextShaper.ShapeCell"/>
 /// and <see cref="TextShaper.ShapeVertical"/> each record what they drew, and
 /// <see cref="TextShaper.Measure"/> records nothing.
 /// </summary>
@@ -17,7 +17,7 @@ namespace Rendlio.Text.Tests;
 /// a <see cref="ShapedVerticalText"/> built from its own per-cluster segments — so one of them losing
 /// its <c>Usage.Add</c> is a change no other assertion in this suite would see. What it produces is a
 /// PDF whose subset lacks a gid the page draws, which is silent at the seam and reaches the reader as
-/// a <c>.notdef</c> box: the exact failure OPEN-17 chose a shaper-owned union to make unreachable.
+/// a <c>.notdef</c> box: the exact failure OPEN-18 chose a shaper-owned union to make unreachable.
 /// </para>
 /// <para>
 /// <b>And why <c>Measure</c>'s silence is asserted with a gid that is only ever measured.</b> An

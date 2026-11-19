@@ -20,7 +20,7 @@ namespace Rendlio.Text;
 /// </para>
 /// <para>
 /// <b>Usage, in the order FS-07 §1 plays it.</b> The union is the shaper's, filled as it draws
-/// (FS-06 §11.1, OPEN-17); one subsetter at the end, walked in <c>IrFontId</c> order:
+/// (FS-06 §11.1, OPEN-18); one subsetter at the end, walked in <c>IrFontId</c> order:
 /// </para>
 /// <code>
 /// using var shaper = new TextShaper(resolver, report);
@@ -37,7 +37,7 @@ namespace Rendlio.Text;
 /// </code>
 /// <para>
 /// <b>Not a union the host assembles</b>, which is what this sample used to show and what FS-06
-/// OPEN-17 settles against. A host walking its own <c>ShapedCell</c>s has to remember every other
+/// OPEN-18 settles against. A host walking its own <c>ShapedCell</c>s has to remember every other
 /// shape the document produced too — §11's header and footer segments come back from
 /// <see cref="TextShaper.Shape"/> and §9's stacked cells from
 /// <see cref="TextShaper.ShapeVertical"/> — and the one it forgets is not visible at this seam: the

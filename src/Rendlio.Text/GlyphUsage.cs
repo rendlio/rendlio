@@ -17,7 +17,7 @@ namespace Rendlio.Text;
 /// size, and both would move the §11.5 tag, which is the front's determinism metric.
 /// </para>
 /// <para>
-/// <b>Who does the adding is settled, and it is not the caller</b> — FS-06 OPEN-17. The instance
+/// <b>Who does the adding is settled, and it is not the caller</b> — FS-06 OPEN-18. The instance
 /// the conversion subsets from is <see cref="TextShaper.Usage"/>, which the shaper writes into as it
 /// returns each drawn result, so a layout stage cannot forget to. Its remarks carry the reasoning;
 /// this type stays usable on its own because the accumulation rule is worth stating once, in the

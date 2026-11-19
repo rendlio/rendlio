@@ -21,7 +21,7 @@ namespace Rendlio.Layout.Tests;
 /// <param name="Usage">
 /// FS-06 §11.1's union as the run's shaper accumulated it — <c>TextShaper.Usage</c>, read after the
 /// stage has finished and after the shaper was disposed, which is the order a host reads it in
-/// (FS-06 OPEN-17). It outlives the disposal because it holds no unmanaged memory; the faces close
+/// (FS-06 OPEN-18). It outlives the disposal because it holds no unmanaged memory; the faces close
 /// and the union stays readable, which is what lets a conversion subset once at the end.
 /// </param>
 internal sealed record LayoutEngineRunResult(
@@ -220,7 +220,7 @@ internal static class LayoutEngineRun
             result = new LayoutEngine(Inputs(parse, container, text)).Layout(parse.Workbook, options, builder);
 
             // FS-06 §11.1's union, off the shaper the host built — the object a conversion hands to
-            // FontSubsetter once LAYOUT has returned (OPEN-17). Captured rather than reached for
+            // FontSubsetter once LAYOUT has returned (OPEN-18). Captured rather than reached for
             // later only because TextStage is what owns the shaper here.
             usage = text.Shaper.Usage;
         }
