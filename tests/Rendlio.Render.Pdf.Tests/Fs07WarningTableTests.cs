@@ -5,7 +5,7 @@ using Rendlio.Report;
 namespace Rendlio.Render.Pdf.Tests;
 
 /// <summary>
-/// Holds <see cref="PdfWarnings"/> to FS-07's own warning-code table: the same three codes, the same
+/// Holds <see cref="PdfWarnings"/> to FS-07's own warning-code table: the same codes, the same
 /// wording, and the severities the table assigns them.
 /// </summary>
 /// <remarks>
@@ -27,6 +27,7 @@ public sealed partial class Fs07WarningTableTests
         (PdfWarnings.OutputSizeBudgetExceeded, "warn"),
         (PdfWarnings.NotdefSubstituted, "info"),
         (PdfWarnings.ImageTranscoded, "info"),
+        (PdfWarnings.NotdefOutlineUnavailable, "warn"),
     ];
 
     /// <summary>A named hole in an FS message template, e.g. <c>{sizeMB}</c>.</summary>
@@ -38,7 +39,12 @@ public sealed partial class Fs07WarningTableTests
     {
         List<(string Code, string Severity, string Template)> rows = Rows();
 
-        Assert.Equal(3, rows.Count);
+        // The cardinal is literal on purpose: derived from Severities.Length it would be satisfied
+        // by editing Severities, and this assertion exists to make a row added to the FS an edit
+        // here rather than a silent widening.
+        Assert.Equal(4, rows.Count);
+        Assert.Equal(rows.Count, Severities.Length);
+
         foreach ((string code, _, string template) in rows)
         {
             Assert.True(PdfWarnings.Messages.Contains(code), code);
@@ -50,7 +56,7 @@ public sealed partial class Fs07WarningTableTests
         //
         // "Registered" here means declared as a constant on PdfWarnings, because that is as far as
         // the reach goes: WarningMessageTable publishes Contains, Format and Combine and no key
-        // enumeration, so a fourth WarningMessageDefinition handed to Create without a constant
+        // enumeration, so a further WarningMessageDefinition handed to Create without a constant
         // beside it is invisible to this loop. Closing that would mean widening either the table's
         // surface or this module's for a test, which is the trade FS-09 §6 does not ask for — the
         // wording still has to come from the table, and it does. The ceiling is recorded rather
@@ -62,12 +68,17 @@ public sealed partial class Fs07WarningTableTests
     }
 
     [Fact]
-    public void The_registered_codes_are_the_three_the_module_declares()
+    public void The_registered_codes_are_the_ones_the_module_declares()
     {
         // The reflection sweep below is what makes the "and no others" half of the test above
         // non-vacuous, so it has to find something. A renamed constant would otherwise empty it.
         Assert.Equal(
-            [PdfWarnings.OutputSizeBudgetExceeded, PdfWarnings.NotdefSubstituted, PdfWarnings.ImageTranscoded],
+            [
+                PdfWarnings.OutputSizeBudgetExceeded,
+                PdfWarnings.NotdefSubstituted,
+                PdfWarnings.ImageTranscoded,
+                PdfWarnings.NotdefOutlineUnavailable,
+            ],
             RegisteredCodes().Order(StringComparer.Ordinal));
     }
 
@@ -102,8 +113,9 @@ public sealed partial class Fs07WarningTableTests
     {
         // WarningMessageTable.Format runs every template through string.Format, including the
         // no-argument case, so an unescaped brace is a FormatException at the moment a warning is
-        // raised — in production, at the least convenient time. Rendering all three here is what
-        // moves that to now. W7003's arrow is part of the wording and has to survive the round trip.
+        // raised — in production, at the least convenient time. Rendering every one here is what
+        // moves that to now. W7003's arrow is part of the wording and has to survive the round trip,
+        // and W7004's `--format pdf` is a remedy FS-00 §10 requires a message to carry.
         Assert.Equal(
             "Output PDF is 63.4 MB (budget 50 MB); consider --dpi/image-heavy input review.",
             PdfWarnings.Messages.Format(PdfWarnings.OutputSizeBudgetExceeded, ["63.4"]));
@@ -115,6 +127,11 @@ public sealed partial class Fs07WarningTableTests
         Assert.Equal(
             "Image '3' transcoded (CMYK JPEG → RGB Flate).",
             PdfWarnings.Messages.Format(PdfWarnings.ImageTranscoded, [3, "CMYK JPEG", "RGB Flate"]));
+
+        Assert.Equal(
+            "2 missing glyph(s) omitted: PDF/A-2b forbids a .notdef reference and this font's CFF "
+            + "outlines cannot be drawn as a placeholder; --format pdf shows them.",
+            PdfWarnings.Messages.Format(PdfWarnings.NotdefOutlineUnavailable, [2]));
     }
 
     [Fact]

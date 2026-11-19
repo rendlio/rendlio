@@ -58,8 +58,8 @@ public class Fs07EmitterContractTests
     /// plays an IR document into one, the two types FS-07 §8.4 states as the Flate seam, the two
     /// the engine has to call from outside — <see cref="PdfWarnings"/> for the table it composes and
     /// <see cref="PdfSizeBudget"/> for the FS-07 §12 rule it applies after the write — the third
-    /// for the same reason (<see cref="PdfNotdefPlaceholders"/>, FS-07 §7 row 5's W7002, read off a
-    /// tally the emission kept), the M1
+    /// for the same reason (<see cref="PdfNotdefPlaceholders"/>, FS-07 §7 row 5's W7002 and W7004,
+    /// read off the two tallies the emission kept), the M1
     /// implementation of the seam, and the one date type FS-07 §8.1's pinned instant lives on.
     /// Everything else in here — the operator writer, the number formatter, the RFC 1951 pieces,
     /// the §8.3 slot table, the post-save byte reader, the §8.2 UUID derivation — is machinery

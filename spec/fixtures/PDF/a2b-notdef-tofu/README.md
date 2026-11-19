@@ -18,7 +18,7 @@ showing its code.
 |---|---|
 | no gid-0 `Tj` reference | **asserted** — over the operator text and over the produced document, and the `Pdf17` control arm shows all six codes |
 | W7002 emitted | **asserted** — once, `info`, with the count, under `PdfA2b`; not raised at all under `Pdf17` |
-| the drawn outline is pixel-identical to the PNG's gid-0 render | **asserted, in three links, and the word measured** — the two back-ends draw one geometry, exactly; the two rasterisers then differ at anti-aliased edges by less than the two *profiles* do through one rasteriser. See below. Nothing is deferred |
+| the drawn outline is the PNG back-end's own gid-0 geometry — one `glyf` record, one decoder, one placement rule | **asserted, in three links, and exactly** — compared segment for segment, at every size this fixture draws, with no tolerance anywhere. The two rasterisations are compared beside it as the sanity check FS-07's row names, and measured below. Nothing is deferred |
 
 `tests/Rendlio.Render.Pdf.Tests/NotdefTofuFixtureTests.cs` is the row-by-row class.
 
@@ -41,7 +41,7 @@ So the claim is made by construction and measured in the three places that can m
    `glyf` record's contours — the on/off-curve rule, the implied midpoints, the start-point choice,
    the one fixed closing-edge spelling — and it is the *only* thing in `src/` that does.
    `src/Rendlio.Render.Png/TrueTypeFace.cs` is its raster sink (an `SKPath`, quadratics kept) and
-   `PdfEmbeddedFont.NotdefOutline` is its vector one (FS-08 §3.1's `M`/`L`/`C`/`Z`, each quadratic
+   `PdfEmbeddedFont.TryNotdefOutline` is its vector one (FS-08 §3.1's `M`/`L`/`C`/`Z`, each quadratic
    raised to the exactly equal cubic). `Fs06SubsetContractTests.The_only_sfnt_readers_in_src_are_this_fronts_and_the_shared_outline_one`
    is the census that keeps it the only one, and
    `tests/Rendlio.Render.Png.Tests/SharedOutlineReaderTests.Both_sinks_are_faithful_to_one_walk_of_one_record`
@@ -56,12 +56,14 @@ So the claim is made by construction and measured in the three places that can m
 That is stronger than a pixel compare in the direction that matters: it fails if the two paths are
 ever computed from different bytes, at any dpi, on any platform.
 
-### And the pixels were looked at anyway, which is how the word "pixel-identical" got measured
+### The sanity check: the pixels, looked at, and what they retired
 
-FS-07's fixture row says the drawn outline is "pixel-identical to the PNG's gid-0 render", and that
-sentence is worth reading precisely, because the two artefacts are rasterised by two different scan
-converters. Rendered side by side at 144 dpi on 2026-11-17 — the `PdfA2b` and `Pdf17` documents
-through MuPDF 1.29, the PNG back-end through its own Skia path:
+FS-07 §7 row 5 and its fixture row both used to state the acceptance as "pixel-identical", and this
+is the measurement that retired the word (the FS now states it as the one-geometry claim above, and
+names the raster comparison as the check beside it). The two artefacts are rasterised by two
+different scan converters, so they cannot be identical. Rendered side by side at 144 dpi on
+2026-11-17 — the `PdfA2b` and `Pdf17` documents through MuPDF 1.29, the PNG back-end through its own
+Skia path:
 
 | pair | differing pixels | max delta |
 |---|---|---|
@@ -74,9 +76,9 @@ All three pages carry their ink in the same place — bounding boxes `(48, 63)�
 difference is edge coverage. **The load-bearing row is the first one:** the two profiles differ by
 half a percent *through the same rasteriser*, on a page whose only difference is that one shows a
 glyph and the other fills its outline. So a literal reading of "pixel-identical" is not achievable by
-any emitter and is not what row 5 can be asked to deliver; what it can deliver, and what is asserted
-above, is that the two back-ends draw **one geometry**. That is the claim this fixture makes, and the
-raster comparison is the sanity check beside it rather than the proof.
+any emitter and is not what row 5 can be asked to deliver; what it can deliver, and what FS-07 now
+asks for, is that the two back-ends draw **one geometry**. That is the claim this fixture makes, and
+the raster comparison is the sanity check beside it rather than the proof.
 
 **What the seam question turned out to be.** This child was written expecting to have to grow FS-06
 §11.6's handoff with a gid-0 outline, "the same seam the `/W` array hit", or else to file the
@@ -111,6 +113,22 @@ covered U+2318 reddens the producer rather than making the PDF assertions vacuou
 **Six placeholders, and the number is the point.** W7002 is one entry per document carrying a count,
 so a fixture with one missing glyph could not tell a per-glyph warning from a per-document one, and a
 fixture with all six in one run could not tell a per-run one either.
+
+## What this fixture does not cover, and where that is stated
+
+**A CFF-flavoured font.** Row 5 reads gid 0 out of the subset's `glyf` record, and an `OTTO` face has
+no `glyf` — its outlines are Type 2 charstrings, which nothing in this tree decodes (FS-07 OPEN-14's
+open half). The fallback in force is FS-07 **OPEN-19**: the glyph is *omitted* — nothing drawn,
+nothing referenced — and **W7004** plus one `unsupported` `F-PDF-a2b` occurrence states the loss, so
+the engine reports what it cannot render instead of throwing for content (FS-00 §10).
+
+That branch is not exercised by this fixture, and deliberately: no bundled face is CFF-flavoured
+(FS-06 §1 admits one only through `--fonts-dir` or the opt-in system scan), so covering it here would
+mean vendoring an `.otf` and taking an ADR-016 licence decision this rule does not need. It is
+asserted instead over a hand-assembled `OTTO` subset, in
+`tests/Rendlio.Render.Pdf.Tests/Fs07NotdefFallbackTests.cs` — the count, the absent path, the
+still-absent gid-0 reference, and the report entry — with `SyntheticSubset` carrying the argument for
+why the bytes are assembled rather than vendored.
 
 ## What the substitution costs, stated because nothing else states it
 

@@ -71,6 +71,8 @@ internal sealed class ContentStreamEmitter : IPdfEmitter
     /// <summary>FS-07 §7 row 5's count, summed off each page's writer as <see cref="EndPage"/> closes it.</summary>
     private int _notdefPlaceholders;
 
+    private int _notdefOutlinesUnavailable;
+
     /// <summary>An emitter that keeps every page's text, for the goldens that read it.</summary>
     /// <param name="extGStates">The document's <c>ExtGState</c> table; see the three-argument constructor.</param>
     internal ContentStreamEmitter(PdfExtGStateTable extGStates)
@@ -155,6 +157,7 @@ internal sealed class ContentStreamEmitter : IPdfEmitter
         _pages?.Add(text);
         _bytes.Write(Encoding.UTF8.GetBytes(text));
         _notdefPlaceholders += Current.NotdefPlaceholders;
+        _notdefOutlinesUnavailable += Current.NotdefOutlinesUnavailable;
         _page = null;
     }
 
@@ -218,6 +221,12 @@ internal sealed class ContentStreamEmitter : IPdfEmitter
 
     /// <summary>How many missing glyphs this harness drew as FS-07 §7 row 5 placeholders.</summary>
     internal int NotdefPlaceholders => _notdefPlaceholders;
+
+    /// <summary>
+    /// How many it had to omit instead, the font's subset carrying no <c>glyf</c> outline —
+    /// FS-07 OPEN-19, W7004's count.
+    /// </summary>
+    internal int NotdefOutlinesUnavailable => _notdefOutlinesUnavailable;
 
     /// <inheritdoc/>
     public void Image(int imageId, IrRect rect) => throw Unimplemented("Image", "F-PDF-images");

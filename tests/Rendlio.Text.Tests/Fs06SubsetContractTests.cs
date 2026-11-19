@@ -271,9 +271,10 @@ public sealed partial class Fs06SubsetContractTests
         // name is the convention and a reader called something else passes it — which is exactly
         // how `src/Rendlio.Render.Png/TrueTypeFace.cs` sat in the tree, an sfnt reader by any
         // reading, while this test was green. So the second sweep is by CONSTRUCTION: a reader has
-        // to turn a four-character table tag into a `uint`, and nothing else in the tree does. The
-        // prose that argues all of the above spells `hmtx` and `glyf` in both FS documents and in
-        // `IPdfEmitter`'s remarks, which is why the needle is the shift and not the tag.
+        // to turn a four-character table tag into a comparable word, and nothing else in the tree
+        // does. The prose that argues all of the above spells `hmtx` and `glyf` in both FS documents
+        // and in `IPdfEmitter`'s remarks, which is why the needle is the construction and not the
+        // tag — and TableTagConstruction records which spellings it recognises and which it cannot.
         string[] byName = ReadersUnderSrc(path => Path.GetFileName(path).StartsWith("Sfnt", StringComparison.Ordinal));
         string[] byConstruction = ReadersUnderSrc(path => TableTagConstruction().IsMatch(File.ReadAllText(path)));
 
@@ -578,23 +579,48 @@ public sealed partial class Fs06SubsetContractTests
 
     /// <summary>
     /// How a reader turns a four-character sfnt table tag into a <see cref="uint"/> — the one
-    /// construction no prose about font tables performs.
+    /// construction no prose about font tables performs. Both spellings the tree uses: the shift
+    /// over a char literal, and a four-letter UTF-8 literal compared against the bytes.
     /// </summary>
+    /// <remarks>
+    /// <b>The limit is a known one rather than an assumed absence.</b> A reader spelling its tags as
+    /// bare hex (<c>0x676C7966</c>), or building the word from a <c>string</c> at run time, would
+    /// pass this needle — no construction recognises every way of writing four bytes. What keeps
+    /// that a recorded ceiling instead of a hole is that FS-06 §11.6 states the claim in words as
+    /// well, and that this sweep is strictly stronger than the file-name one beside it, which is how
+    /// <c>src/Rendlio.Render.Png/TrueTypeFace.cs</c> sat in the tree unseen. Whitespace and the
+    /// cast's spelling are tolerated because those are the variations a formatter or a preference
+    /// produces on one construction.
+    /// </remarks>
     /// <returns>The pattern.</returns>
-    [GeneratedRegex(@"\(uint\)'[A-Za-z]' << 24", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\(\s*uint\s*\)\s*'[A-Za-z]'\s*<<\s*24|""[A-Za-z]{4}""u8", RegexOptions.CultureInvariant)]
     private static partial Regex TableTagConstruction();
 
     /// <summary>Every <c>.cs</c> file under <c>src/</c> a predicate calls an sfnt reader.</summary>
-    /// <param name="isReader">The recogniser.</param>
+    /// <remarks>
+    /// Build output is skipped: <c>src/*/bin</c> and <c>src/*/obj</c> sit under the walked root and
+    /// carry generated <c>.cs</c> — assembly attributes, the regex source generator's output.
+    /// Nothing generated matches either recogniser today, so this changes no verdict; but a census
+    /// whose scope is whatever the last build happened to leave behind is one that depends on the
+    /// machine it runs on, and §11.6's claim is about the tree.
+    /// </remarks>
+    /// <param name="isReader">The recogniser, called with the file's absolute path.</param>
     /// <returns>Repo-relative paths, ordinal order.</returns>
     private static string[] ReadersUnderSrc(Func<string, bool> isReader) =>
     [
         .. Directory
             .EnumerateFiles(Path.Combine(TextRepoPaths.Root, "src"), "*.cs", SearchOption.AllDirectories)
+            .Where(static path => !Segments(path).Contains("bin") && !Segments(path).Contains("obj"))
             .Where(isReader)
             .Select(path => Path.GetRelativePath(TextRepoPaths.Root, path).Replace('\\', '/'))
             .Order(StringComparer.Ordinal),
     ];
+
+    /// <summary>A path's directory segments, under either separator.</summary>
+    /// <param name="path">The path.</param>
+    /// <returns>The segments.</returns>
+    private static string[] Segments(string path) =>
+        path.Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar]);
 
     /// <summary>
     /// One <c>## </c> section of a Markdown document, matched on a heading prefix.
