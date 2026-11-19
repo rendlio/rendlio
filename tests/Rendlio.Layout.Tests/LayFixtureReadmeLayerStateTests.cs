@@ -18,10 +18,14 @@ namespace Rendlio.Layout.Tests;
 /// through fourteen READMEs over two months with nothing to stop it. This is the stop.</para>
 /// <para><b>Whitespace-normalised, because two of the sixteen copies were line-wrapped.</b> A
 /// README's prose wraps at column 100, so <c>children land</c> and <c>have not landed</c> straddle a
-/// newline as often as not and a one-line <c>git grep</c> reports fewer sites than there are. The
-/// whole file is folded to single spaces before the pattern is applied, which is also what
-/// <see cref="Control"/> below proves: the control sentence carries a real newline in the position
-/// the fourteenth copy carried one.</para>
+/// newline as often as not and a one-line <c>git grep</c> reports fewer sites than there are — it
+/// reported fourteen of the sixteen. Two things cover that wrap here, and which is worth stating:
+/// the pattern's own <c>\s+</c> spans a newline unaided, and the file is folded to single spaces
+/// before the pattern is applied. So the fold is not what makes a wrapped copy visible; it is what
+/// makes the excerpt quoted in the failure one readable line, and what keeps the census true of a
+/// wrap should the pattern ever be respelled with the literal spaces a <c>git grep</c> uses.
+/// <see cref="Control"/> carries a real newline where the sixteenth copy carried one, so whichever
+/// of the two is doing the work, the pair is asserted rather than assumed.</para>
 /// <para><b>The scope is the directory listing, not a list of names.</b> The next LAY fixture's
 /// README will be written by copying an existing one — that is exactly how these sixteen came to
 /// exist — so a census that had to be extended by hand for each new fixture would be extended by the
