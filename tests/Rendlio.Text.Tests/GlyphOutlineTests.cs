@@ -19,12 +19,15 @@ namespace Rendlio.Text.Tests;
 /// front's own PNG rasteriser.
 /// </para>
 /// <para>
-/// <b>Two independent readers agree on which glyphs have ink.</b> The per-face census below counts
-/// 2754 drawing glyphs in each Carlito face and 460 / 460 / 455 / 455 in the four Caladea faces —
-/// the same counts <c>Rendlio.Render.Png</c>'s own <c>glyf</c> reader states for the same faces,
-/// arrived at by a separately written decoder in an assembly this one may not reference (FS-07 §11,
-/// FS-00 §3 R1). FS-15 §17 OPEN-10 asks whether the tree needs both; this suite is what makes the
-/// question answerable, because it says the two answer alike today.
+/// <b>A separately written decoder agrees with this one.</b> The per-face census below counts 2754
+/// drawing glyphs in each Carlito face and 460 / 460 / 455 / 455 in the four Caladea faces. Those
+/// counts used to be corroborated by <c>Rendlio.Render.Png</c>'s own <c>glyf</c> reader, in an
+/// assembly this one may not reference (FS-07 §11, FS-00 §3 R1); RE-691 folded that reader onto
+/// <see cref="SfntGlyphOutlines"/>, the shared decoder FS-06 §11.6 describes, so the corroborating
+/// implementation is now that one — and the corroboration is no longer a count but every
+/// coordinate of every glyph, in <see cref="ContourDecoderAgreementTests"/>. FS-06 OPEN-18 is the
+/// row that asks whether the tree needs two decoders at all; that suite is what keeps "they agree"
+/// a measurement rather than an assumption.
 /// </para>
 /// <para>
 /// <b>The digests are the cross-platform claim.</b> A <c>glyf</c> record is integers and the scale
