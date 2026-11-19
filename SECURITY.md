@@ -32,8 +32,8 @@ channel is the process.
 - No legal action against good-faith research performed against your own
   installations and files.
 
-We do not operate a paid bug
-bounty. We do fix fast and credit honestly.
+We do not operate a paid bug bounty. We do fix
+fast and credit honestly.
 
 ## Supported versions
 
