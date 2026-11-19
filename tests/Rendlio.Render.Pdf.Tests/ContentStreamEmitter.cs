@@ -65,6 +65,12 @@ internal sealed class ContentStreamEmitter : IPdfEmitter
 
     private PdfContentWriter? _page;
 
+    /// <summary>The profile <see cref="BeginDoc"/> was asked for — FS-07 §7 row 5's condition.</summary>
+    private PdfProfile _profile;
+
+    /// <summary>FS-07 §7 row 5's count, summed off each page's writer as <see cref="EndPage"/> closes it.</summary>
+    private int _notdefPlaceholders;
+
     /// <summary>An emitter that keeps every page's text, for the goldens that read it.</summary>
     /// <param name="extGStates">The document's <c>ExtGState</c> table; see the three-argument constructor.</param>
     internal ContentStreamEmitter(PdfExtGStateTable extGStates)
@@ -118,8 +124,11 @@ internal sealed class ContentStreamEmitter : IPdfEmitter
     /// <inheritdoc/>
     public void BeginDoc(PdfDocMeta meta, PdfProfile profile, bool deterministic)
     {
-        // Nothing to do without a document object model: FS-07 §9's DocInfo and §7's catalog
-        // entries are written by the layer this harness stands in for.
+        // The profile is kept — and only the profile: FS-07 §9's DocInfo and §7's catalog entries
+        // are written by the layer this harness stands in for, but FS-07 §7 row 5 reaches the
+        // content stream, so a harness that dropped it would spell `.notdef` one way while the
+        // shipped emitter spelled it another.
+        _profile = profile;
     }
 
     /// <inheritdoc/>
@@ -145,6 +154,7 @@ internal sealed class ContentStreamEmitter : IPdfEmitter
         string text = Current.ToStreamText();
         _pages?.Add(text);
         _bytes.Write(Encoding.UTF8.GetBytes(text));
+        _notdefPlaceholders += Current.NotdefPlaceholders;
         _page = null;
     }
 
@@ -203,7 +213,11 @@ internal sealed class ContentStreamEmitter : IPdfEmitter
         run,
         _fonts.TryGetValue(run.FontId, out PdfEmbeddedFont? font)
             ? font
-            : throw new InvalidOperationException($"No EmbedFont call embedded font {run.FontId}."));
+            : throw new InvalidOperationException($"No EmbedFont call embedded font {run.FontId}."),
+        _profile);
+
+    /// <summary>How many missing glyphs this harness drew as FS-07 §7 row 5 placeholders.</summary>
+    internal int NotdefPlaceholders => _notdefPlaceholders;
 
     /// <inheritdoc/>
     public void Image(int imageId, IrRect rect) => throw Unimplemented("Image", "F-PDF-images");

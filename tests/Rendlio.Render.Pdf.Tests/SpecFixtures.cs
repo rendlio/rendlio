@@ -57,6 +57,22 @@ internal static class SpecFixtures
     /// <summary>The golden <c>/DestOutputProfile</c> stream dictionary — its <c>/N</c>, <c>/Alternate</c>, filter and length.</summary>
     internal const string A2bVeraPdfDestOutputProfileGolden = A2bVeraPdf + "/expected.destoutputprofile.txt";
 
+    /// <summary>
+    /// The <c>PDF/a2b-notdef-tofu</c> fixture — FS-07 §7 row 5, the one row
+    /// <see cref="A2bVeraPdf"/>'s README used to record as unreached: a page whose runs draw glyphs
+    /// no available font covers, which PdfA2b may not reference and draws as outlines instead.
+    /// </summary>
+    internal const string A2bNotdefTofu = "PDF/a2b-notdef-tofu";
+
+    /// <summary>Its display list — shaped by <c>NotdefTofuRecipe</c> and committed canonical.</summary>
+    internal const string A2bNotdefTofuInput = A2bNotdefTofu + "/input.ir.json";
+
+    /// <summary>Its content stream under <see cref="PdfProfile.PdfA2b"/> — the golden row 5's placeholders are read off.</summary>
+    internal const string A2bNotdefTofuA2bGolden = A2bNotdefTofu + "/expected.a2b.content.txt";
+
+    /// <summary>Its content stream under <see cref="PdfProfile.Pdf17"/> — the control arm, where gid 0 is shown.</summary>
+    internal const string A2bNotdefTofuPdf17Golden = A2bNotdefTofu + "/expected.pdf17.content.txt";
+
     /// <summary>The vendored profile as committed, so the embedded copy can be checked against the tree's.</summary>
     internal const string BundledIccProfilePath = "src/Rendlio.Render.Pdf/Assets/Icc/sRGB-v2-magic.icc";
 

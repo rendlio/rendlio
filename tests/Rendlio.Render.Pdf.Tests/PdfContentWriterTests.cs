@@ -935,7 +935,7 @@ public sealed class PdfContentWriterTests
                 break;
 
             case IrOpNames.Text:
-                stream.TextRun(OneGlyphRun(rgba), SyntheticFont.Embedded);
+                stream.TextRun(OneGlyphRun(rgba), SyntheticFont.Embedded, PdfProfile.Pdf17);
                 break;
 
             default:

@@ -21,36 +21,47 @@ bar is zero failed rules. `tools/verapdf-gate/README.md` is the gate; `build.yml
 | 2 | DocInfo ↔ XMP consistency | **asserted** — both halves read off the produced file, per field, plus veraPDF |
 | **3** | **Embedded ICC sRGB OutputIntent (`GTS_PDFA1`), single** | **asserted** — the two objects in isolation (below) *and* the catalog's `/OutputIntents` in the produced file |
 | 4 | All fonts embedded and subset | **asserted** on `PDF/min-text`, in both profiles; this input has no fonts |
-| 5 | `.notdef` never referenced | **not reached** — `F-PDF-embed-subset`'s next child; no fixture in this tree draws a missing glyph, and a test asserts that absence |
+| 5 | `.notdef` never referenced | **asserted** — `PDF/a2b-notdef-tofu` reaches it (RE-691): no produced PdfA2b page references gid 0, and the `Pdf17` control arm shows all six, plus veraPDF |
 | 6 | CIDSet present and correct | **asserted** on `PDF/min-text`, in both profiles — and this is the row the gate corrected (below) |
 | 7 | No encryption | **asserted** — no `/Encrypt` in any produced trailer, and no code path in the emitter |
 | 8 | No JS / launch actions / embedded files / annotations / AcroForms | **asserted** — absent from every produced document, absent from the emitter's source, and unrepresentable in the IR |
 | 9 | Transparency restricted to Normal + `ca`/`CA` + image `SMask` | **asserted** on `PDF/alpha-extgstate`; the image half is `F-PDF-images`' (FS-07 OPEN-7) |
 | 10 | Content-stream operator hygiene | **asserted** — every produced page stream goes through §4's operator table, and the profile changes no operator |
-| — | **veraPDF reports 0 failed rules** | **met** — 14 documents, 14 compliant, 0 failed rules, 144 passed rules each (veraPDF 1.30.2, profile PDF/A-2b) |
+| — | **veraPDF reports 0 failed rules** | **met** — 16 documents, 16 compliant, 0 failed rules, 144 passed rules each (veraPDF 1.30.2, profile PDF/A-2b), re-measured 2026-11-17 with `PDF/a2b-notdef-tofu` in the set |
 
 `tests/Rendlio.Render.Pdf.Tests/Fs07PdfA2bChecklistTests.cs` is the row-by-row class; every "asserted"
 above is one of its tests, and each says which fixture reaches it.
 
-**Where "14 documents" comes from, since it is not a count of fixtures.** The gate recurses
+**Where "16 documents" comes from, since it is not a count of fixtures.** The gate recurses
 `artifacts/pdf-a2b/`, and `PdfEmission.ArtifactDirectory` is per target framework — so every
 `spec/fixtures/PDF/*/input.ir.json` is validated once under `net8.0` and once under `net10.0`. There
-are **7** such fixtures today (`a2b-verapdf`, `alpha-extgstate`, `clip-nesting`, `dash-strokes`,
-`deterministic-double-run`, `metadata-xml-escape`, `min-text`; `size-budget` has no `input.ir.json`
-and so emits no document), and 7 × 2 = 14. Both halves of that product move on their own: a new
-fixture adds two documents without anyone editing this file, which is why the row above is a
-measurement to re-take rather than a constant to maintain.
+are **8** such fixtures today (`a2b-notdef-tofu`, `a2b-verapdf`, `alpha-extgstate`, `clip-nesting`,
+`dash-strokes`, `deterministic-double-run`, `metadata-xml-escape`, `min-text`; `size-budget` has no
+`input.ir.json` and so emits no document), and 8 × 2 = 16. Both halves of that product move on their
+own: a new fixture adds two documents without anyone editing this file, which is why the row above is
+a measurement to re-take rather than a constant to maintain. RE-691 is that happening — it added the
+eighth fixture, and this paragraph was re-measured rather than reasoned.
 
-### Row 5 is the one row the bar does not cover, and it is not weakened for it
+### Row 5 was the one row the bar did not cover, and the tripwire is what closed it
 
-`.notdef` never referenced (ISO 19005-2 §6.2.11.8, W7002) is `F-PDF-embed-subset`'s next child and its
-fixture is `PDF/a2b-notdef-tofu`, which does not exist yet. No document this tree can produce draws a
-missing glyph, so veraPDF has nothing to report for that row and **the green above must not be read
-as covering it**. `No_fixture_reaches_row_5_yet_and_this_is_what_says_so` asserts the absence — of
-the fixture, and of a gid-0 reference in any fixture's display list — so the day the child lands the
-checklist says so instead of staying quietly nine rows long. When that fixture arrives it is
-validated like every other, and if row 5 is unimplemented **the gate goes red**. That is the point of
-wiring the validator before the last row lands rather than after it.
+`.notdef` never referenced (ISO 19005-2 §6.2.11.8, W7002) had no fixture: no document this tree could
+produce drew a missing glyph, so veraPDF had nothing to report for that row and the green above did
+not cover it. This section used to say so, and `No_fixture_reaches_row_5_yet_and_this_is_what_says_so`
+asserted the *absence* — of the fixture, and of a gid-0 reference in any fixture's display list —
+precisely so that the day the child landed, the checklist would say so rather than stay quietly nine
+rows long.
+
+**It did exactly that.** RE-691 added `spec/fixtures/PDF/a2b-notdef-tofu`, the absence test reddened
+on the fixture it was watching for, and it was replaced by the rule:
+`Row_5_notdef_is_never_referenced_by_any_produced_PdfA2b_document` sweeps **every** produced PdfA2b
+page rather than the new fixture alone, so a second fixture that drew a tofu would be covered by
+existing. The new fixture is validated like every other, and if row 5 regressed the gate goes red —
+which is what wiring the validator before the last row landed was for.
+
+Row 5 is also the one row for which the two profiles' operators differ, and that is the requirement
+rather than a violation of row 10: a page that draws a missing glyph *shows* it under `Pdf17` and
+draws its outline under `PdfA2b`. `Row_10_the_conformance_profile_changes_no_operator_except_row_5s_substitution`
+carries that exception, keyed off the display list rather than off a fixture's name.
 
 ### What the gate found the first time it ran, and what moved because of it
 

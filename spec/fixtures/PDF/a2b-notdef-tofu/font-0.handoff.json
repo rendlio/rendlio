@@ -1,0 +1,23 @@
+{
+  "irFontId": 0,
+  "subsetFile": "font-0.subset.ttf",
+  "subsetSha256": "3a288c1310bce59226d0a83c8c33411d790598d2d17951be957922c1233963d0",
+  "subsetTag": "CKSPFY",
+  "unitsPerEm": 2048,
+  "glyphCount": 2783,
+  "usedGids": [0, 3, 6, 7, 9],
+  "gidToAdvance": {
+    "0": 1038,
+    "3": 1185,
+    "6": 1114,
+    "7": 1092,
+    "9": 1260
+  },
+  "gidToUnicode": {
+    "0": "\u2318",
+    "3": "A",
+    "6": "B",
+    "7": "C",
+    "9": "D"
+  }
+}

@@ -1,6 +1,3 @@
-using System.Globalization;
-using System.Security.Cryptography;
-using System.Text.Json;
 using Rendlio.Ir;
 
 namespace Rendlio.Render.Pdf.Tests;
@@ -70,47 +67,10 @@ internal static class MinTextFixture
     internal static Built Load()
     {
         DocumentIr document = IrJson.ReadUtf8(SpecFixtures.ReadAllBytes(SpecFixtures.MinTextInput));
-
-        using var handoff = JsonDocument.Parse(SpecFixtures.ReadAllBytes(Id + "/" + HandoffFile));
-        JsonElement root = handoff.RootElement;
-
-        int fontId = root.GetProperty("irFontId").GetInt32();
-        string subsetFile = root.GetProperty("subsetFile").GetString()
-            ?? throw new InvalidOperationException(HandoffFile + " names no subsetFile.");
-        byte[] subsetBytes = SpecFixtures.ReadAllBytes(Id + "/" + subsetFile);
-
-        string digest = Convert.ToHexString(SHA256.HashData(subsetBytes)).ToLowerInvariant();
-        string stated = root.GetProperty("subsetSha256").GetString() ?? string.Empty;
-        if (!string.Equals(digest, stated, StringComparison.Ordinal))
-        {
-            throw new InvalidOperationException(
-                $"{HandoffFile} states subsetSha256 {stated} but {subsetFile} hashes to {digest}: the two "
-                + "halves of the handoff were regenerated apart. Regenerate both with RENDLIO_WRITE_FIXTURES=1 "
-                + "through tests/Rendlio.Text.Tests' MinTextRecipeTests.");
-        }
-
-        ushort[] usedGids = [.. root.GetProperty("usedGids").EnumerateArray().Select(static gid => (ushort)gid.GetInt32())];
-
-        var advances = new SortedDictionary<ushort, ushort>();
-        foreach (JsonProperty entry in root.GetProperty("gidToAdvance").EnumerateObject())
-        {
-            advances[ushort.Parse(entry.Name, CultureInfo.InvariantCulture)] = (ushort)entry.Value.GetInt32();
-        }
-
-        var unicode = new SortedDictionary<ushort, string>();
-        foreach (JsonProperty entry in root.GetProperty("gidToUnicode").EnumerateObject())
-        {
-            unicode[ushort.Parse(entry.Name, CultureInfo.InvariantCulture)] = entry.Value.GetString() ?? string.Empty;
-        }
-
-        var payload = new PdfFontPayload(
-            subsetBytes,
-            root.GetProperty("subsetTag").GetString() ?? string.Empty,
-            usedGids,
-            unicode,
-            advances,
-            (ushort)root.GetProperty("unitsPerEm").GetInt32(),
-            (ushort)root.GetProperty("glyphCount").GetInt32());
+        (int fontId, PdfFontPayload payload) = CommittedHandoff.Load(
+            Id,
+            HandoffFile,
+            "tests/Rendlio.Text.Tests' MinTextRecipeTests");
 
         return new Built(document, fontId, payload, new Dictionary<int, PdfFontPayload> { [fontId] = payload });
     }

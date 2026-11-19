@@ -87,6 +87,19 @@ internal sealed class PdfContentWriter
     private readonly List<byte> _alphaByDepth = [PdfExtGStateTable.Opaque];
 
     /// <summary>
+    /// How many missing glyphs this page drew as FS-07 §7 row 5 placeholders — the <c>{count}</c>
+    /// W7002 carries, per page, which the emitter sums over the document
+    /// (<see cref="PdfNotdefPlaceholders"/>).
+    /// </summary>
+    /// <remarks>
+    /// Counted where the substitution is decided rather than recomputed from the display list
+    /// afterwards: a count taken by walking the IR a second time would be a second implementation
+    /// of row 5's condition, free to disagree with the one that wrote the stream. It is always zero
+    /// under <see cref="PdfProfile.Pdf17"/>, which is the row's own conditioning.
+    /// </remarks>
+    internal int NotdefPlaceholders { get; private set; }
+
+    /// <summary>
     /// Opens a page's content stream, writing the FS-07 §3 flip prefix as its first line.
     /// </summary>
     /// <param name="pageHeightPt">The page height in points — <c>H</c> in the prefix.</param>
@@ -448,6 +461,14 @@ internal sealed class PdfContentWriter
     /// The embedded font <see cref="IrTextOp.FontId"/> resolves to — the source of the resource name
     /// and of every nominal advance.
     /// </param>
+    /// <param name="profile">
+    /// The document's conformance profile (FS-07 §7). It changes exactly one thing here: under
+    /// <see cref="PdfProfile.PdfA2b"/> a glyph whose gid is 0 is drawn as its own outline rather
+    /// than shown, because ISO 19005-2 §6.2.11.8 forbids a reference to <c>.notdef</c> — row 5. It
+    /// reaches this method rather than the constructor because it is the document's and this is the
+    /// only row it reaches; a page's writer that carried it would state a document-wide fact once
+    /// per page.
+    /// </param>
     /// <exception cref="ArgumentNullException">Either argument is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="font"/> is not the font the run names.</exception>
     /// <exception cref="NotSupportedException">
@@ -458,7 +479,7 @@ internal sealed class PdfContentWriter
     /// The run is translucent and the document's table holds no <c>ExtGState</c> for its alpha; or
     /// a glyph is outside the font's retained set — see <see cref="PdfEmbeddedFont.Width"/>.
     /// </exception>
-    internal void TextRun(IrTextOp run, PdfEmbeddedFont font)
+    internal void TextRun(IrTextOp run, PdfEmbeddedFont font, PdfProfile profile)
     {
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(font);
@@ -476,16 +497,29 @@ internal sealed class PdfContentWriter
             return;
         }
 
+        // FS-07 §7 row 5 is a property of the profile and of nothing else: under Pdf17 gid 0 is an
+        // ordinary glyph and this flag is false for every glyph of every run, which is what keeps
+        // the loop below byte-for-byte the loop that produced every committed Pdf17 golden.
+        bool substituteNotdef = profile == PdfProfile.PdfA2b;
         GlyphOrigin[] positions = GlyphPlacement.Resolve(run);
-
-        Sequence("BT");
-        Sequence("/" + font.ResourceName + " " + PdfOperands.Coordinate(run.SizePt) + " Tf");
-        EstablishAlpha(run.Rgba, IrOpNames.Text);
-        Sequence(FillColor(run.Rgba));
+        bool textObjectOpen = false;
 
         int first = 0;
         while (first < glyphs.Count)
         {
+            if (substituteNotdef && glyphs[first].Gid == PdfEmbeddedFont.NotdefGid)
+            {
+                // ISO 32000-1 §8.2 admits only text operators between BT and ET, so the placeholder
+                // — a path construction and a fill — cannot be drawn inside the text object; §7
+                // row 10's operator hygiene is exactly this, and veraPDF reads it.
+                CloseTextObject(ref textObjectOpen);
+                NotdefPlaceholder(run, font, positions[first]);
+                first++;
+                continue;
+            }
+
+            OpenTextObject(run, font, ref textObjectOpen);
+
             if (glyphs[first].DyPt != 0.0)
             {
                 Sequence(TextMatrix(positions[first]));
@@ -495,7 +529,9 @@ internal sealed class PdfContentWriter
             }
 
             int last = first;
-            while (last + 1 < glyphs.Count && glyphs[last + 1].DyPt == 0.0)
+            while (last + 1 < glyphs.Count
+                && glyphs[last + 1].DyPt == 0.0
+                && !(substituteNotdef && glyphs[last + 1].Gid == PdfEmbeddedFont.NotdefGid))
             {
                 last++;
             }
@@ -505,7 +541,107 @@ internal sealed class PdfContentWriter
             first = last + 1;
         }
 
+        CloseTextObject(ref textObjectOpen);
+    }
+
+    /// <summary>
+    /// FS-07 §7 row 5: one missing glyph drawn as the last-resort font's gid-0 <b>outline</b>,
+    /// filled at the glyph's resolved origin, instead of shown as a reference to <c>.notdef</c>.
+    /// </summary>
+    /// <param name="run">The run the glyph belongs to — the source of its size and its colour.</param>
+    /// <param name="font">The run's embedded font, whose subset carries the outline.</param>
+    /// <param name="origin">The glyph's resolved origin, from <see cref="GlyphPlacement"/>.</param>
+    /// <remarks>
+    /// <para>
+    /// <b>The geometry is the raster back-end's geometry, not a second derivation of it.</b> Both
+    /// read gid 0 out of the same <c>glyf</c> record through the same
+    /// <c>Rendlio.Ir.SfntGlyphOutlines</c> — FS-06 §11.2 copies a retained record's contours
+    /// verbatim into the subset — and both place it by adding <see cref="GlyphPlacement"/>'s
+    /// resolved origin to an outline whose own origin is (0, 0). That is what makes row 5's
+    /// "identical geometry, pixel-identical to the PNG" a property of the construction rather than
+    /// a promise two files keep. The addition is done in binary64 here and in single precision on
+    /// the raster side (an <c>SKMatrix</c> translation), which cannot separate them: §8's operand
+    /// form quantises this stream to 1e-4 pt, far above the difference.
+    /// </para>
+    /// <para>
+    /// <b>The pen is not this method's problem, and that is the subtle half of the row.</b> A shown
+    /// glyph moves a viewer's pen by the font's advance; a path does not move it at all. Every
+    /// stretch of glyphs after a placeholder therefore opens with its own <c>Tm</c> at an absolute
+    /// origin — see <see cref="TextRun"/>'s loop, which breaks its <c>TJ</c> array at a placeholder
+    /// rather than writing an adjustment across one — so a missing glyph in the middle of a run
+    /// leaves every glyph after it exactly where the IR put it.
+    /// </para>
+    /// <para>
+    /// <b>Nothing is written for a placeholder that draws nothing.</b> A <c>.notdef</c> record with
+    /// no contours is a face whose placeholder is invisible, and the raster back-end draws nothing
+    /// for it either; it still counts, because what W7002 counts is the substitution — the glyph
+    /// that was <em>not</em> referenced — and that happened whatever the record holds.
+    /// </para>
+    /// </remarks>
+    private void NotdefPlaceholder(IrTextOp run, PdfEmbeddedFont font, GlyphOrigin origin)
+    {
+        NotdefPlaceholders++;
+
+        IReadOnlyList<IrPathSeg>? outline = font.NotdefOutline(run.SizePt);
+        if (outline is null || outline.Count == 0)
+        {
+            return;
+        }
+
+        var placed = new IrPathSeg[outline.Count];
+        for (int index = 0; index < outline.Count; index++)
+        {
+            IrPathSeg segment = outline[index];
+            double[] args = new double[segment.Args.Length];
+            for (int arg = 0; arg < args.Length; arg++)
+            {
+                args[arg] = segment.Args[arg] + ((arg % 2) == 0 ? origin.XPt : origin.YPt);
+            }
+
+            placed[index] = new IrPathSeg(segment.Cmd, args);
+        }
+
+        // TrueType's own winding rule, and the fill colour is the run's: a placeholder is the text
+        // it stands in for, drawn in the ink that text would have used.
+        FillPath(placed, run.Rgba, IrFillRule.Nonzero);
+    }
+
+    /// <summary>Opens the run's text object on its first shown glyph, and only then.</summary>
+    /// <param name="run">The run.</param>
+    /// <param name="font">Its embedded font — the source of the resource name.</param>
+    /// <param name="open">Whether a text object is already open; set on return.</param>
+    /// <remarks>
+    /// Lazily, because a run whose every glyph is a placeholder would otherwise emit <c>BT … ET</c>
+    /// around nothing — five operators saying that there was nothing to say, and the same emptiness
+    /// <see cref="TextRun"/> already declines to write for a run with no glyphs at all. For every
+    /// run without a placeholder this fires on glyph 0 and writes exactly what an eager open wrote,
+    /// in exactly that order.
+    /// </remarks>
+    private void OpenTextObject(IrTextOp run, PdfEmbeddedFont font, ref bool open)
+    {
+        if (open)
+        {
+            return;
+        }
+
+        Sequence("BT");
+        Sequence("/" + font.ResourceName + " " + PdfOperands.Coordinate(run.SizePt) + " Tf");
+        EstablishAlpha(run.Rgba, IrOpNames.Text);
+        Sequence(FillColor(run.Rgba));
+        open = true;
+    }
+
+    /// <summary>Closes an open text object.</summary>
+    /// <param name="open">Whether a text object is open; cleared on return.</param>
+    private void CloseTextObject(ref bool open)
+    {
+        if (!open)
+        {
+            return;
+        }
+
         Sequence("ET");
+        open = false;
     }
 
     /// <summary>

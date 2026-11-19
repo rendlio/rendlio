@@ -93,6 +93,20 @@ internal sealed class PdfEmbeddedFont
     /// </summary>
     internal const int CMapEntriesPerSection = 100;
 
+    /// <summary>
+    /// <c>.notdef</c>: the glyph FS-06 §6 step 7 draws for a character no available font covers,
+    /// id 0 in every sfnt and retained in every subset (FS-06 §11.1). ISO 19005-2 §6.2.11.8 forbids
+    /// a PDF/A-2b document from <em>referencing</em> it, which FS-07 §7 row 5 answers by drawing
+    /// <see cref="NotdefOutline"/> instead of showing this code.
+    /// </summary>
+    internal const ushort NotdefGid = 0;
+
+    /// <summary>The sentence every diagnostic about <see cref="SubsetBytes"/>' outline tables ends with.</summary>
+    private const string OutlineProvenance =
+        "The bytes come from FS-07 §1's EmbedFont handoff, which FS-06 §11 fills with a subset it "
+        + "wrote itself, so this is a corrupt handoff or a wiring fault; the page is refused rather "
+        + "than drawn with a glyph missing (FS-00 §10).";
+
     /// <summary>The <c>/CIDSystemInfo</c> a <c>ToUnicode</c> CMap names, and the <c>/CMapName</c> that goes with it.</summary>
     private const string CMapHeader =
         "/CIDInit /ProcSet findresource begin\n"
@@ -115,6 +129,15 @@ internal sealed class PdfEmbeddedFont
     private readonly Dictionary<ushort, double> _widths;
 
     private readonly IReadOnlyDictionary<ushort, string> _gidToUnicode;
+
+    /// <summary>
+    /// <see cref="SubsetBytes"/>' outline tables, read on the first call to
+    /// <see cref="NotdefOutline"/> and not before: a document that draws no missing glyph never
+    /// touches them, which is what keeps every existing fixture's bytes and timings unchanged.
+    /// </summary>
+    private SfntGlyphOutlines? _outlines;
+
+    private bool _outlinesRead;
 
     /// <summary>
     /// Derives everything FS-07 §4 writes for one font from FS-06 §11.6's handoff.
@@ -356,6 +379,62 @@ internal sealed class PdfEmbeddedFont
     /// <returns>The advance in points.</returns>
     /// <exception cref="InvalidOperationException">The gid is not in the retained set — see <see cref="Width"/>.</exception>
     internal double NominalAdvancePt(ushort gid, double sizePt) => Width(gid) * sizePt / 1000.0;
+
+    /// <summary>
+    /// FS-07 §7 row 5's geometry: gid 0's outline out of <see cref="SubsetBytes"/>' own
+    /// <c>glyf</c> record, at a run's size, with the glyph origin at (0, 0) and y down (FS-00 §6).
+    /// </summary>
+    /// <param name="sizePt">The run's em size, pt.</param>
+    /// <returns>
+    /// The outline as FS-08 §3.1's <c>M</c>/<c>L</c>/<c>C</c>/<c>Z</c>, non-zero winding, or
+    /// <see langword="null"/> for a <c>.notdef</c> record with no contours — a face whose
+    /// placeholder draws nothing, which the raster back-end draws as nothing too.
+    /// </returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="sizePt"/> is not positive and finite.</exception>
+    /// <exception cref="NotSupportedException">
+    /// The subset carries no <c>glyf</c>/<c>loca</c> pair — a CFF-flavoured face. FS-07 §11's
+    /// raster path falls back to the platform scaler for one and FS-07 OPEN-14 owns that half
+    /// (RE-951); there is no such fallback here, because the two back-ends would then be drawing
+    /// two geometries and row 5's own acceptance is that they draw one. Refused rather than
+    /// answered with a scaler's outline (FS-00 §10).
+    /// </exception>
+    /// <exception cref="InvalidOperationException">The subset's outline tables are malformed.</exception>
+    /// <remarks>
+    /// <para>
+    /// <b>This is not a second sfnt reader.</b> <see cref="SfntGlyphOutlines"/> is the one that
+    /// FS-07 §11 rasterises every PNG glyph through, homed in <c>Rendlio.Ir</c> — the leaf both
+    /// back-ends already reference — precisely so that this row's "identical geometry" is one
+    /// record read twice rather than two decodings agreeing. FS-06 §11.6's argument against a
+    /// reader on this side is about <c>Rendlio.Text</c>, which FS-07 §1 forbids this assembly to
+    /// reference; <c>Rendlio.Ir</c> is one of the two assemblies it names.
+    /// </para>
+    /// <para>
+    /// <b>Read out of the subset rather than the source face</b>, for FS-06 §11.6's reason for
+    /// reading the advances there: §11.2 copies a retained <c>glyf</c> record's contours verbatim
+    /// and §11.1 always retains gid 0, so the two are the same bytes today, and the subset is the
+    /// reading that stays true if either rule moves. It is also the only one this seam has.
+    /// </para>
+    /// </remarks>
+    internal IReadOnlyList<IrPathSeg>? NotdefOutline(double sizePt)
+    {
+        if (!_outlinesRead)
+        {
+            _outlinesRead = true;
+            SfntGlyphOutlines.TryRead(SubsetBytes, OutlineProvenance, out _outlines);
+        }
+
+        if (_outlines is null)
+        {
+            throw new NotSupportedException(
+                $"The subset of {BaseFont} carries no glyf/loca pair, so FS-07 §7 row 5's gid-0 "
+                + "outline cannot be read out of it. A CFF-flavoured face is FS-07 OPEN-14's open "
+                + "half (RE-951); the alternative here — asking the platform scaler, as FS-07 §11 "
+                + "does for the raster fallback — would make this row's placeholder a different "
+                + "geometry from the raster one, which is the whole of what row 5 asserts.");
+        }
+
+        return _outlines.Outline(NotdefGid, sizePt);
+    }
 
     /// <summary>
     /// The CIDFont's <c>/W</c> array as PDF syntax: runs of consecutive gids as

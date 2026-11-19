@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text.RegularExpressions;
 
 namespace Rendlio.Text.Tests;
 
@@ -37,10 +38,17 @@ namespace Rendlio.Text.Tests;
 /// reading §4 forecloses, shown to differ.
 /// </para>
 /// </summary>
-public sealed class Fs06SubsetContractTests
+public sealed partial class Fs06SubsetContractTests
 {
     private const string Fs06 = "docs/FS/FS-06-fonts-text.md";
     private const string Fs07 = "docs/FS/FS-07-pdf-png-output.md";
+
+    /// <summary>
+    /// The one sfnt reader outside this project FS-06 §11.6 admits: <c>glyf</c> contours, in the
+    /// leaf both back-ends reference, so FS-07 §11's raster glyphs and FS-07 §7 row 5's PDF
+    /// placeholder are one record read twice (RE-691).
+    /// </summary>
+    private const string SharedOutlineReader = "src/Rendlio.Ir/SfntGlyphOutlines.cs";
 
     /// <summary>
     /// The payload members of <c>EmbedFont</c>, each mapped to the words §11.6's handoff
@@ -240,31 +248,51 @@ public sealed class Fs06SubsetContractTests
     }
 
     [Fact]
-    public void Exactly_one_project_in_src_carries_an_sfnt_reader()
+    public void The_only_sfnt_readers_in_src_are_this_fronts_and_the_shared_outline_one()
     {
-        // §11.6's closing claim, and the reason the handoff grew instead of the tree. Both rejected
-        // candidates end in a second reader: (c) writes one outright, and (b)'s InternalsVisibleTo
-        // grant is only useful beside the project reference FS-07 §1 forbids. Two implementations
-        // of one binary format are free to disagree about a face both fronts have to agree on, and
-        // each would be self-consistent while doing it.
+        // §11.6's closing claim, in the form RE-691 corrected it to. The rule it exists to keep is
+        // that no font table is parsed twice by code free to disagree about it — two
+        // implementations of one binary format are each self-consistent while contradicting each
+        // other about a face both fronts have to agree on. What the claim was is "exactly one
+        // reader, this front's", and that was already false: FS-07 §11 (RE-937) had to read `glyf`
+        // outside this project, because a scaler spells one outline two ways and the raster path
+        // needs the record's own numbers.
         //
-        // A census by file name, not by token: the prose that argues all of the above necessarily
-        // spells `hmtx` in both FS documents and in IPdfEmitter's own remarks, so a content search
-        // would report the argument as the defect. The limit of the check is the naming convention
-        // — a reader called something else would pass it — which is why §11.6 states the claim in
-        // words as well.
-        string[] readers =
-        [
-            .. Directory
-                .EnumerateFiles(Path.Combine(TextRepoPaths.Root, "src"), "Sfnt*.cs", SearchOption.AllDirectories)
-                .Select(path => Path.GetRelativePath(TextRepoPaths.Root, path).Replace('\\', '/'))
-                .Order(StringComparer.Ordinal),
-        ];
+        // What is true instead, and what this census holds: there are TWO readers with disjoint
+        // jobs and neither duplicates the other. This front's parses the tables a SUBSET is written
+        // from — the directory, `hmtx`, `cmap`, `name`, `post`, the glyph records as bytes — and
+        // hands FS-07 §11.6's members across the seam. `Rendlio.Ir`'s decodes ONE thing this front
+        // never decodes, a `glyf` record's contours, and it lives in the leaf both back-ends
+        // reference so that FS-07 §11's raster glyphs and FS-07 §7 row 5's PDF placeholder are one
+        // record read twice rather than two decodings agreeing (the argument FS-07 §4 already made
+        // for `GlyphPlacement`).
+        //
+        // Two sweeps, because the old one could not see the class it claimed to cover. The file
+        // name is the convention and a reader called something else passes it — which is exactly
+        // how `src/Rendlio.Render.Png/TrueTypeFace.cs` sat in the tree, an sfnt reader by any
+        // reading, while this test was green. So the second sweep is by CONSTRUCTION: a reader has
+        // to turn a four-character table tag into a `uint`, and nothing else in the tree does. The
+        // prose that argues all of the above spells `hmtx` and `glyf` in both FS documents and in
+        // `IPdfEmitter`'s remarks, which is why the needle is the shift and not the tag.
+        string[] byName = ReadersUnderSrc(path => Path.GetFileName(path).StartsWith("Sfnt", StringComparison.Ordinal));
+        string[] byConstruction = ReadersUnderSrc(path => TableTagConstruction().IsMatch(File.ReadAllText(path)));
 
-        readers.ShouldNotBeEmpty("this project's own sfnt reader has been renamed away from Sfnt*");
-        readers.ShouldAllBe(
-            path => path.StartsWith("src/Rendlio.Text/", StringComparison.Ordinal),
-            $"a second sfnt reader has appeared in src/: {string.Join(", ", readers)}");
+        byName.ShouldNotBeEmpty("this project's own sfnt reader has been renamed away from Sfnt*");
+        byConstruction.ShouldNotBeEmpty("no file in src/ builds a table tag any more; the needle has gone stale");
+
+        foreach (string reader in byName.Concat(byConstruction).Distinct(StringComparer.Ordinal))
+        {
+            (reader.StartsWith("src/Rendlio.Text/", StringComparison.Ordinal)
+                || string.Equals(reader, SharedOutlineReader, StringComparison.Ordinal))
+                .ShouldBeTrue(
+                    $"a third sfnt reader has appeared in src/: {reader}. FS-06 §11.6 admits this "
+                    + $"front's and {SharedOutlineReader}, and a font table parsed a third time is "
+                    + "two implementations free to disagree about one face.");
+        }
+
+        // And the shared one is where §11.6 says it is, rather than merely somewhere allowed: it is
+        // in a leaf both emitters reference, which is the whole of why it can be shared at all.
+        byConstruction.ShouldContain(SharedOutlineReader);
     }
 
     [Theory]
@@ -547,6 +575,26 @@ public sealed class Fs06SubsetContractTests
     /// <param name="relative">Repo-relative path.</param>
     /// <returns>The file's text.</returns>
     private static string Doc(string relative) => TextRepoPaths.Doc(relative);
+
+    /// <summary>
+    /// How a reader turns a four-character sfnt table tag into a <see cref="uint"/> — the one
+    /// construction no prose about font tables performs.
+    /// </summary>
+    /// <returns>The pattern.</returns>
+    [GeneratedRegex(@"\(uint\)'[A-Za-z]' << 24", RegexOptions.CultureInvariant)]
+    private static partial Regex TableTagConstruction();
+
+    /// <summary>Every <c>.cs</c> file under <c>src/</c> a predicate calls an sfnt reader.</summary>
+    /// <param name="isReader">The recogniser.</param>
+    /// <returns>Repo-relative paths, ordinal order.</returns>
+    private static string[] ReadersUnderSrc(Func<string, bool> isReader) =>
+    [
+        .. Directory
+            .EnumerateFiles(Path.Combine(TextRepoPaths.Root, "src"), "*.cs", SearchOption.AllDirectories)
+            .Where(isReader)
+            .Select(path => Path.GetRelativePath(TextRepoPaths.Root, path).Replace('\\', '/'))
+            .Order(StringComparer.Ordinal),
+    ];
 
     /// <summary>
     /// One <c>## </c> section of a Markdown document, matched on a heading prefix.
