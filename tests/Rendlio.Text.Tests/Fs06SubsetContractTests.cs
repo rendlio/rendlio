@@ -632,8 +632,8 @@ public sealed partial class Fs06SubsetContractTests
 
     /// <summary>
     /// How code that decodes a <c>glyf</c> record's contours gives itself away: it names TrueType's
-    /// on-curve flag. Both spellings — this tree's <c>OnCurve</c> and the format's own
-    /// <c>ON_CURVE_POINT</c> — because the difference is a naming preference over one bit.
+    /// on-curve flag. Two spellings, and <b>case-insensitively</b> — this tree's <c>OnCurve</c>,
+    /// the format's own <c>ON_CURVE_POINT</c>, and every casing of either.
     /// </summary>
     /// <remarks>
     /// <b>Why the flag and not the tag.</b> A table reader and a contour decoder both spell
@@ -642,15 +642,28 @@ public sealed partial class Fs06SubsetContractTests
     /// separates the two classes the tag needle above cannot, which is the separation §11.6's rule
     /// is actually about.
     /// <para>
+    /// <b><see cref="RegexOptions.IgnoreCase"/> is load-bearing, not tidiness.</b> Without it the
+    /// needle is <c>OnCurve</c> in one casing, and a decoder writing <c>bool onCurve = …</c> — the
+    /// idiomatic C# casing for a local, and one both decoders in this tree already use beside their
+    /// PascalCase members — is invisible to the sweep. Measured (RE-691 round 3): a fourth contour
+    /// decoder added under <c>src/Rendlio.Text/</c> passed this census when it spelled the flag
+    /// <c>onCurve</c> and failed it when it spelled it <c>OnCurve</c>, one character of casing being
+    /// the whole difference between the guard firing and the guard not existing. The casing of a
+    /// local is not a property §11.6 can depend on.
+    /// </para>
+    /// <para>
     /// <b>The limit is a known one rather than an assumed absence</b>, exactly as for the tag
-    /// needle: a decoder testing the bit bare (<c>(flags &amp; 1) != 0</c>) and naming it nothing
-    /// would pass. What keeps that a recorded ceiling is that a decoder also has to build a table
-    /// tag to find <c>glyf</c> at all, so the sweep beside this one sees it, and FS-06 §11.6 states
-    /// the claim in words as well.
+    /// needle: a decoder testing the bit bare (<c>(flags &amp; 1) != 0</c>) and naming it nothing at
+    /// all would still pass, and that is the whole of the recorded ceiling. What does <b>not</b>
+    /// close it is the sweep beside this one — that was claimed here and it is false. A fourth
+    /// decoder does have to build a table tag to find <c>glyf</c>, and the tag sweep does match it,
+    /// but the tag sweep's allow-rule is the path <c>src/Rendlio.Text/</c>, so it admits anything
+    /// placed exactly where RE-1003 placed the third decoder and rejects nothing. The backstop is
+    /// FS-06 §11.6 stating the claim in words, and this needle's own breadth.
     /// </para>
     /// </remarks>
     /// <returns>The pattern.</returns>
-    [GeneratedRegex(@"OnCurve|ON_CURVE", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"OnCurve|ON_CURVE", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex ContourWalk();
 
     /// <summary>Every <c>.cs</c> file under <c>src/</c> a predicate calls an sfnt reader.</summary>
