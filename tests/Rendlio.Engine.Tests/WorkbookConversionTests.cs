@@ -1,0 +1,308 @@
+using Rendlio.Layout;
+using Rendlio.Render.Pdf.Tests;
+
+namespace Rendlio.Engine.Tests;
+
+/// <summary>
+/// What <see cref="WorkbookConversion"/> refuses, and what it demands of the host — the parts of
+/// the convert pipeline's contract that are not about the document it produces.
+/// </summary>
+/// <remarks>
+/// Each refusal below leaves no file behind, and each says so with the directory listed rather than
+/// with the outcome's <c>Outputs</c> alone: FS-12 §10.3's promise is that nothing survives, and a
+/// <c>.rendlio-partial</c> temp file that did would be invisible to a test reading the commit's
+/// own answer.
+/// </remarks>
+public sealed class WorkbookConversionTests
+{
+    /// <summary>
+    /// FS-09 §2's own diagnose fixture, and — as its README says — three empty worksheets and a
+    /// chartsheet: the workbook FS-03 §4.2 gives zero pages, which is FS-10 OPEN-19's case.
+    /// </summary>
+    private const string EmptyWorkbook = "PARSE/workbook-sheets";
+
+    [Theory]
+    [InlineData(OutputFormat.PdfA)]
+    [InlineData(OutputFormat.Png)]
+    public void A_format_this_pipeline_does_not_carry_is_refused_by_name(OutputFormat format)
+    {
+        using ConversionRunResult run = ConversionRun.Run(ConversionRun.Options(format: format));
+
+        UnsupportedOutputFormatException refusal =
+            run.Outcome.Failure.ShouldBeOfType<UnsupportedOutputFormatException>();
+        refusal.Format.ShouldBe(format);
+        refusal.Message.ShouldContain(format.ToToken());
+        refusal.Remedy.ShouldContain(OutputFormat.Pdf.ToToken());
+
+        // Refused before anything was read, so the workbook's own parse never happened either.
+        run.Output.FileNames().ShouldBeEmpty();
+        run.Outcome.Outputs.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_pages_selection_past_the_document_is_refused_naming_the_page_and_the_count()
+    {
+        // FS-10 OPEN-10's documented fallback. The fixture paginates to one page, so page 9 is a
+        // page it has not got — the row's own example, at the row's own scale.
+        using ConversionRunResult run = ConversionRun.Run(ConversionRun.Options(pages: "9"));
+
+        PageSelectionOutOfRangeException refusal =
+            run.Outcome.Failure.ShouldBeOfType<PageSelectionOutOfRangeException>();
+        refusal.MissingPage.ShouldBe(9);
+        refusal.PageCount.ShouldBe(1);
+        refusal.Selection.ShouldBe("9");
+        refusal.Message.ShouldContain("9");
+        refusal.Message.ShouldContain("1 page");
+
+        run.Output.FileNames().ShouldBeEmpty("FS-10 §4's exit-3 row writes no output.");
+    }
+
+    [Fact]
+    public void A_straddling_selection_reports_the_first_page_the_document_has_not_got()
+    {
+        // `--pages 1-1000` is the shape OPEN-10 names as the cost of refusing: a script's way of
+        // saying "everything". It is still refused — `all` is what says everything — and the number
+        // it names is the one a user has to change something about, not the one they typed first.
+        using ConversionRunResult run = ConversionRun.Run(ConversionRun.Options(pages: "1-1000"));
+
+        run.Outcome.Failure.ShouldBeOfType<PageSelectionOutOfRangeException>().MissingPage.ShouldBe(2);
+    }
+
+    [Fact]
+    public void A_selection_naming_every_page_lays_out_the_same_document_under_a_different_id()
+    {
+        using ConversionRunResult first = ConversionRun.Run(ConversionRun.Options(pages: "1"), emitIr: true);
+        using ConversionRunResult all = ConversionRun.Run(emitIr: true);
+
+        // The selection is applied to the pages and to nothing else, so a one-page document
+        // selected as `1` and as `all` is one display list — asserted as the canonical bytes, which
+        // is what FS-08 §6 makes comparable.
+        Ir(first).ShouldBe(Ir(all));
+
+        // And the two FILES differ, which is not a defect and is worth pinning: FS-10 §7.1 echoes
+        // the selection as the run's effective option, FS-07 §8.2 hashes that echo with the input,
+        // so two spellings of one selection reach one document under two document ids. It is the
+        // same cost FS-10 OPEN-18 records for `--sheets`, and the reason `all` is a value of the
+        // row rather than an absence of one.
+        new PdfFile(first.Pdf).DocumentIds.ShouldNotBe(new PdfFile(all.Pdf).DocumentIds);
+    }
+
+    [Fact]
+    public void A_workbook_that_paginates_to_nothing_is_refused_rather_than_written_empty()
+    {
+        // FS-10 OPEN-19's documented fallback. The report is still emitted — FS-12 §10.4 is
+        // unconditional — and it carries the W3021 FS-03 §4.2 raised for each sheet that printed
+        // nothing, which is how a reader sees why.
+        using ConversionRunResult run = Empty();
+
+        run.Outcome.Failure.ShouldBeOfType<NoPrintableContentException>();
+        run.Output.FileNames().ShouldBeEmpty();
+        run.Report.PageCount.ShouldBe(0);
+        run.Report.Warnings.Select(static warning => warning.Code)
+            .ShouldContain(LayoutWarnings.SheetHasNoPrintableContent);
+    }
+
+    [Fact]
+    public void The_zero_page_case_is_answered_before_the_selection_is()
+    {
+        // Both refusals are reachable for a workbook with no pages, and the one that names the
+        // cause wins: telling a user that page 3 is missing from a document that has no pages at
+        // all describes the symptom.
+        using ConversionRunResult run = Empty(ConversionRun.Options(pages: "3"));
+
+        run.Outcome.Failure.ShouldBeOfType<NoPrintableContentException>();
+    }
+
+    [Fact]
+    public void A_non_deterministic_run_the_host_gave_no_instant_is_refused()
+    {
+        // FS-07 §8.6 makes real UTC timestamps the difference between the two modes, and FS-00 §9
+        // forbids this project to read a clock — so a host that supplied neither gets a diagnostic
+        // naming the member, never a document silently stamped with the year 2000.
+        using var output = new OutputDirectory();
+
+        ConversionOutcome outcome = Run(
+            output,
+            ConversionRun.Request(ConversionRun.InputPath, ConversionRun.Options(deterministic: false))
+                with
+            { Now = null });
+
+        outcome.Failure.ShouldBeOfType<InvalidOperationException>()
+            .Message.ShouldContain(nameof(ConversionRequest.Now));
+        output.FileNames().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_non_deterministic_run_the_host_gave_no_entropy_is_refused()
+    {
+        using var output = new OutputDirectory();
+
+        ConversionOutcome outcome = Run(
+            output,
+            ConversionRun.Request(ConversionRun.InputPath, ConversionRun.Options(deterministic: false))
+                with
+            { Entropy = null });
+
+        outcome.Failure.ShouldBeOfType<InvalidOperationException>()
+            .Message.ShouldContain(nameof(ConversionRequest.Entropy));
+    }
+
+    [Theory]
+    [InlineData(15)]
+    [InlineData(17)]
+    public void Entropy_that_is_not_sixteen_bytes_is_refused_rather_than_cut_to_fit(int length)
+    {
+        // FS-07 §8 item 2 fixes the id at sixteen bytes. Padding or truncating here would make a
+        // run's document id a function of how much entropy the host happened to send.
+        using var output = new OutputDirectory();
+
+        ConversionOutcome outcome = Run(
+            output,
+            ConversionRun.Request(ConversionRun.InputPath, ConversionRun.Options(deterministic: false))
+                with
+            { Entropy = new byte[length] });
+
+        outcome.Failure.ShouldBeOfType<InvalidOperationException>()
+            .Message.ShouldContain(nameof(ConversionRequest.Entropy));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_completed_run_whose_options_the_host_left_unresolved_is_refused(bool referenceDate)
+    {
+        // FS-10 §7.1 calls a null in either row a defect in the report of a completed conversion.
+        // Raised rather than reported: a report that described its own options wrongly is worth
+        // less than no report.
+        ConvertOptions options = referenceDate
+            ? ConversionRun.Options() with { ReferenceDate = null }
+            : ConversionRun.Options() with { LicenseMode = null };
+
+        using ConversionRunResult run = ConversionRun.Run(options);
+
+        run.Outcome.Failure.ShouldBeOfType<InvalidOperationException>()
+            .Message.ShouldContain(referenceDate
+                ? nameof(ConvertOptions.ReferenceDate)
+                : nameof(ConvertOptions.LicenseMode));
+    }
+
+    [Fact]
+    public void An_emitted_ir_is_promoted_with_the_document_or_not_at_all()
+    {
+        // FS-12 §10's all-or-nothing, over both artefacts: the run below writes its document and
+        // then refuses, so neither the PDF nor the IR reaches its final path. Through --pages
+        // rather than through a broken destination, because a refusal that happens BEFORE the
+        // writes would prove nothing about the commit.
+        using ConversionRunResult refused = ConversionRun.Run(
+            ConversionRun.Options(pages: "4"),
+            emitIr: true);
+
+        refused.Output.FileNames().ShouldBeEmpty();
+
+        using ConversionRunResult written = ConversionRun.Run(emitIr: true);
+        written.Output.FileNames().ShouldBe([ConversionRun.IrName, ConversionRun.DocumentName]);
+        written.Outcome.Outputs.Count.ShouldBe(2);
+    }
+
+    [Fact]
+    public void Null_arguments_are_refused()
+    {
+        var destination = ConversionDestination.ToFile("out.pdf");
+
+        Should.Throw<ArgumentException>(() =>
+            WorkbookConversion.ForFile(string.Empty, destination, ConversionRun.Unlicensed));
+        Should.Throw<ArgumentNullException>(() =>
+            WorkbookConversion.ForFile("in.xlsx", null!, ConversionRun.Unlicensed));
+        Should.Throw<ArgumentNullException>(() =>
+            WorkbookConversion.ForFile("in.xlsx", destination, null!));
+        Should.Throw<ArgumentNullException>(() =>
+            WorkbookConversion.For(null!, static () => Stream.Null, destination, ConversionRun.Unlicensed));
+        Should.Throw<ArgumentNullException>(() =>
+            WorkbookConversion.For(_ => null!, null!, destination, ConversionRun.Unlicensed));
+
+        Should.Throw<ArgumentException>(static () => ConversionDestination.ToFile(" "));
+        Should.Throw<ArgumentNullException>(static () => ConversionDestination.ToStream(null!));
+    }
+
+    [Fact]
+    public void A_stream_destination_receives_the_document_only_from_the_commit()
+    {
+        // FS-12 §10.5's -o - case: the document is buffered whole and emitted from CommitAll, so a
+        // refused run hands the caller's stream nothing at all.
+        using var written = new MemoryStream();
+        using var refused = new MemoryStream();
+
+        ToStream(written, ConversionRun.Options()).Failure.ShouldBeNull();
+        ToStream(refused, ConversionRun.Options(pages: "9")).Failure
+            .ShouldBeOfType<PageSelectionOutOfRangeException>();
+
+        written.Length.ShouldBeGreaterThan(0);
+        refused.Length.ShouldBe(0);
+
+        // The same bytes a file destination gets — the destination decides where, never what.
+        using ConversionRunResult file = ConversionRun.Run();
+        written.ToArray().ShouldBe(file.Pdf);
+    }
+
+    [Fact]
+    public void The_selection_resolves_against_a_real_page_count_and_not_against_the_tokens()
+    {
+        // PageSelection's parse half is pinned by Rendlio.Cli.Tests.PageSelectionTests, beside the
+        // argument reader that is its other consumer; this is the half the pipeline calls, and the
+        // page count is the input a parse cannot have.
+        PageSelection.All.TryResolve(3, out IReadOnlyList<int> all, out int noneMissing).ShouldBeTrue();
+        all.ShouldBe([1, 2, 3]);
+        noneMissing.ShouldBe(0);
+
+        PageSelection.All.TryResolve(0, out IReadOnlyList<int> empty, out _).ShouldBeTrue();
+        empty.ShouldBeEmpty();
+
+        PageSelection.TryParse("4,1-2", out PageSelection? selection, out _).ShouldBeTrue();
+        selection!.TryResolve(4, out IReadOnlyList<int> selected, out _).ShouldBeTrue();
+        selected.ShouldBe([1, 2, 4], "ascending and de-duplicated, whatever order it was typed in.");
+
+        selection.TryResolve(3, out IReadOnlyList<int> none, out int missing).ShouldBeFalse();
+        none.ShouldBeEmpty();
+        missing.ShouldBe(4);
+
+        Should.Throw<ArgumentOutOfRangeException>(static () => PageSelection.All.TryResolve(-1, out _, out _));
+    }
+
+    [Fact]
+    public void A_selection_reports_the_smallest_page_the_document_has_not_got()
+    {
+        // Ranges are ascending and non-overlapping, so the first that reaches past the end holds it
+        // — either its own start, or the first page after the document when it straddles.
+        PageSelection.TryParse("1-2,7-9", out PageSelection? straddling, out _).ShouldBeTrue();
+        straddling!.TryResolve(5, out _, out int beyond).ShouldBeFalse();
+        beyond.ShouldBe(7);
+
+        PageSelection.TryParse("1-9", out PageSelection? spanning, out _).ShouldBeTrue();
+        spanning!.TryResolve(5, out _, out int after).ShouldBeFalse();
+        after.ShouldBe(6);
+    }
+
+    private static byte[] Ir(ConversionRunResult run) =>
+        File.ReadAllBytes(run.Output.PathTo(ConversionRun.IrName));
+
+    private static ConversionRunResult Empty(ConvertOptions? options = null) =>
+        ConversionRun.Run(options, path: Path.Combine(RepoPaths.Fixture(EmptyWorkbook), "input.xlsx"));
+
+    private static ConversionOutcome Run(OutputDirectory output, ConversionRequest request) =>
+        ConversionEngine.Convert(
+            request,
+            WorkbookConversion.ForFile(
+                ConversionRun.InputPath,
+                ConversionDestination.ToFile(output.PathTo(ConversionRun.DocumentName)),
+                ConversionRun.Unlicensed),
+            static _ => { });
+
+    private static ConversionOutcome ToStream(Stream destination, ConvertOptions options) =>
+        ConversionEngine.Convert(
+            ConversionRun.Request(ConversionRun.InputPath, options),
+            WorkbookConversion.ForFile(
+                ConversionRun.InputPath,
+                ConversionDestination.ToStream(destination),
+                ConversionRun.Unlicensed),
+            static _ => { });
+}

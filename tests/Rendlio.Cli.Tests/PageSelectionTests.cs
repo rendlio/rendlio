@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Rendlio.Engine;
 
 namespace Rendlio.Cli.Tests;
 
@@ -17,6 +18,17 @@ namespace Rendlio.Cli.Tests;
 /// pages would let one admissible command line take the process out of FS-10 §4's ladder
 /// altogether. <see cref="A_range_at_the_top_of_the_page_numbers_is_read_without_being_expanded"/>
 /// carries the whole of that.
+/// </para>
+/// <para>
+/// <b>The type moved to <c>Rendlio.Engine</c> in RE-989 and this suite did not.</b> A selection has
+/// two consumers that must agree exactly — the argument reader next door, which needs the §7.1 form
+/// before a run starts, and the orchestrator's convert pipeline, which needs the same set
+/// intersected with a page count LAYOUT produced — and the engine cannot reference the CLI (FS-00
+/// §4), so one implementation now lives above both. What is pinned here is the half this project is
+/// the consumer of: the parse, and the canonical form the echo carries. The other half,
+/// <c>TryResolve</c> against a real page count, is pinned by
+/// <c>Rendlio.Engine.Tests.WorkbookConversionTests</c>, beside the pipeline that calls it and the
+/// FS-10 OPEN-10 refusal that reads its answer.
 /// </para>
 /// </summary>
 public sealed class PageSelectionTests

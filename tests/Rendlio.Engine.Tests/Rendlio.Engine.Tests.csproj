@@ -19,6 +19,25 @@
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
     <PackageReference Include="Shouldly" />
+    <!-- HarfBuzzSharp 8.3.1.1's own nuspec brings the Win32 and macOS satellites and no Linux one,
+         so `libHarfBuzzSharp` is simply absent on the runner and the first shaping call throws
+         DllNotFoundException out of HarfBuzzSharp's own statics. RE-989 gave this assembly the
+         FS-06 text stage: WorkbookConversion builds a FontResolver and a TextShaper per conversion
+         and FS-03 §8's cell pass shapes every cell of the fixture workbook, so a conversion test
+         reaches HarfBuzz where nothing in this project used to. Here rather than in
+         src/Rendlio.Engine because a Linux-only native package on the library would land in every
+         consumer's graph including Windows ones; the CLI's per-RID publish (FS-00 §5) is the
+         shipping side and a separate change. The same line, for the same reason and in the same
+         words, is in tests/Rendlio.Layout.Tests and tests/Rendlio.Text.Tests. Already pinned in
+         Directory.Packages.props and already recorded in spec/dependency-policy.json, so this is
+         not a dependency decision. -->
+    <PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" />
+    <!-- SkiaSharp 3.119's nuspec brings the same two satellites and no Linux one, so
+         `libSkiaSharp.so` is absent on the runner. Reached by one entry point on the conversion
+         path: text and image painting reach SkiaSharp on the conversion path. Same siting argument as the
+         HarfBuzz line above; src/Rendlio.Text and src/Rendlio.Render.Png already carry SkiaSharp
+         and are already in the shipped closure, so nothing about that moves either way. -->
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" />
   </ItemGroup>
 
   <ItemGroup>
@@ -34,6 +53,22 @@
          referenced for the reason Rendlio.Ooxml.Tests gives for HostileFileFactory — one copy of
          the source, so the two halves of the deadline cannot drift apart. -->
     <Compile Include="..\Rendlio.Harness\FakeTimeProvider.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The tree's PDF reader, compiled in rather than re-written. RE-989 gave this assembly the
+         first end-to-end conversion, so its assertions are over a produced PDF: the /ID array, the
+         DocInfo strings, the embedded fonts and their /W arrays. A second reader here would have to
+         re-learn the traps this one already carries — ADR-001 Addendum A arm 7's escaped
+         parenthesis above all, where the obvious `\(([^)]*)\)` measures a literal one character
+         short — and the two would then disagree about the same file. Compiled in by source for the
+         reason FakeTimeProvider.cs above is, and the reason tests/Rendlio.Layout.Tests gives for
+         ZipBuilder.cs: one copy of the source, so the reader used by FS-07's own suite and the
+         reader used here cannot drift. PdfFontObjects reads its streams through PdfStreams, which
+         is why all three files are here and not just the first. -->
+    <Compile Include="..\Rendlio.Render.Pdf.Tests\PdfFile.cs" />
+    <Compile Include="..\Rendlio.Render.Pdf.Tests\PdfStreams.cs" />
+    <Compile Include="..\Rendlio.Render.Pdf.Tests\PdfFontObjects.cs" />
   </ItemGroup>
 
   <ItemGroup>

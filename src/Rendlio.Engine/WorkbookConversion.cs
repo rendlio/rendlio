@@ -1,0 +1,687 @@
+using System.Security.Cryptography;
+using Rendlio.Ir;
+using Rendlio.Layout;
+using Rendlio.Licensing;
+using Rendlio.Model;
+using Rendlio.NumberFormats;
+using Rendlio.Ooxml;
+using Rendlio.Render.Pdf;
+using Rendlio.Report;
+using Rendlio.Text;
+
+namespace Rendlio.Engine;
+
+/// <summary>
+/// The FS-00 §3 pipeline whole, for <c>--format pdf</c>: PARSE → MODEL → the FS-06 text stage →
+/// LAYOUT → subsetting → the FS-07 emitter → the FS-12 §10 scope. A workbook's bytes go in and a
+/// PDF 1.7 document comes out, with the FS-09 §2 facts only a completed run knows filled in.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>The composition, and only the composition.</b> Every stage below is another module's, called
+/// in FS-00 §3's order and given what the previous one produced; nothing here decides how a page is
+/// laid out, which glyphs are retained or what a PDF operator looks like. FS-00 §4 puts the sequence
+/// in this project because it is the only one that references everything, and
+/// <see cref="WorkbookInspection"/> is its sibling: the diagnose pipeline stops after MODEL and this
+/// one does not.
+/// </para>
+/// <para>
+/// <b>What is not here.</b> <c>pdfa</c> and <c>png</c> are sibling children of the same parent —
+/// FS-07 §7's conformance checklist and FS-07 §10's rasteriser — and this pipeline refuses both with
+/// <see cref="UnsupportedOutputFormatException"/> rather than emitting PDF 1.7 under their name. No
+/// recalculation stage: FS-11's <c>strict-v1</c> is M4's and FS-10 §2 refuses the flag before a run
+/// begins. And no CLI: <c>rendlio sheets convert</c> still refuses at its acceptance branch, and the
+/// change that cuts it over to this type is its own — which is why nothing in <c>src/Rendlio.Cli</c>
+/// names this class yet.
+/// </para>
+/// <para>
+/// <b>Determinism (FS-00 §3 R4, FS-07 §8).</b> Two runs of one workbook under one set of options
+/// produce byte-identical PDFs, and nothing in this file reads a clock, a random source or the
+/// environment to make that true: the instant and the sixteen entropy bytes a non-deterministic run
+/// needs arrive on <see cref="ConversionRequest.Now"/> and <see cref="ConversionRequest.Entropy"/>,
+/// and a deterministic run reads neither. <c>EngineDeterminismSourceTests</c> sweeps this project's
+/// sources for the APIs by name.
+/// </para>
+/// <para>
+/// <b>Two things are refused rather than approximated</b>, each with its FS-10 Open-decisions row
+/// and its documented fallback: a <c>--pages</c> selection naming a page the document has not got
+/// (<b>OPEN-10</b>, <see cref="PageSelectionOutOfRangeException"/>) and a workbook whose selection
+/// paginates to nothing (<b>OPEN-19</b>, <see cref="NoPrintableContentException"/>). Neither invents
+/// a warning code, which FS-00 §15 rule 2 forbids; both leave the report FS-12 §10.4 still emits.
+/// </para>
+/// </remarks>
+public static class WorkbookConversion
+{
+    /// <summary>
+    /// The location the run's own decisions are recorded against when they are about the workbook
+    /// rather than about a sheet or a cell: the style part, which is where the Normal font request
+    /// FS-06 §1 resolves comes from.
+    /// </summary>
+    /// <remarks>
+    /// FS-09 §2 requires a location to carry at least one non-null component and FS-01 OPEN-12 reads
+    /// an <c>objectId</c> as "the part this part-level finding is about". The Normal face is
+    /// resolved from <c>xl/styles.xml</c> and the subset pass is over the faces that resolution
+    /// produced, so both name it; a per-cell location would be a claim about which cell asked, and
+    /// neither of those two decisions has one.
+    /// </remarks>
+    private const string StylesPart = "xl/styles.xml";
+
+    /// <summary>
+    /// The pipeline for a workbook on disk.
+    /// </summary>
+    /// <param name="path">The container's path.</param>
+    /// <param name="destination">Where the document and any <c>--emit-ir</c> diagnostic belong.</param>
+    /// <param name="license">
+    /// What FS-15 §5 concluded for this run. Recorded into the report before any stage runs (§12),
+    /// and its <see cref="LicenseOutcome.IsWatermarked"/> is FS-03 §12's layer 9.
+    /// </param>
+    /// <returns>A pipeline for <see cref="ConversionEngine.Convert"/>.</returns>
+    /// <exception cref="ArgumentException"><paramref name="path"/> is null or empty.</exception>
+    /// <exception cref="ArgumentNullException">Another argument is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// The path is a parameter of the pipeline rather than of <see cref="ConversionRequest"/>, for
+    /// the reason <see cref="WorkbookInspection.ForFile"/> gives: FS-10 §7.1 keeps stream endpoints
+    /// out of the options echo, and the request carries no paths at all.
+    /// </remarks>
+    public static ConversionPipeline ForFile(
+        string path,
+        ConversionDestination destination,
+        LicenseOutcome license)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+
+        // Two handles on one file, never at the same time: the container walk closes before the
+        // digest pass opens (see Convert). A single delegate that handed the same stream to both
+        // would have to rewind a stream FS-12 §3.1 has already read to the end of.
+        return For(
+            governor => GuardedPackage.Open(path, governor),
+            () => File.OpenRead(path),
+            destination,
+            license);
+    }
+
+    /// <summary>
+    /// The pipeline for a container a caller opens itself — FS-10 §2's <c>-</c>, and FS-14's
+    /// library path.
+    /// </summary>
+    /// <param name="open">
+    /// Opens the container under the run's governor. Called once, and its result is disposed by the
+    /// pipeline before <paramref name="openInput"/> is.
+    /// </param>
+    /// <param name="openInput">
+    /// Opens the input's raw bytes from the beginning, for FS-07 §8.2's document id. Called at most
+    /// once, and only for a <c>--deterministic</c> run; the stream is disposed by the pipeline.
+    /// </param>
+    /// <param name="destination">Where the document and any <c>--emit-ir</c> diagnostic belong.</param>
+    /// <param name="license">What FS-15 §5 concluded for this run.</param>
+    /// <returns>A pipeline for <see cref="ConversionEngine.Convert"/>.</returns>
+    /// <exception cref="ArgumentNullException">Any argument is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// <para>
+    /// <b>Why the bytes are read a second time rather than tapped off the first read.</b> FS-07 §8.2
+    /// hashes <c>inputBytes ‖ canonicalizedOptionsJson</c> — the container's own bytes, not their
+    /// digest, so <see cref="InputInfo.Sha256"/> cannot stand in for them. <see cref="GuardedPackage"/>
+    /// exposes no raw container stream and adding one would put a second job on the FS-12 §3.1 walk,
+    /// whose whole contract is that it reads a hostile archive exactly once and under a cap. FS-00
+    /// §3 R3 confines reading to PARSE, and this read is inside it. The cost is one sequential pass
+    /// with a 64-bit hash state and no buffer of the file, paid only by a run that asked for a
+    /// reproducible document id.
+    /// </para>
+    /// </remarks>
+    public static ConversionPipeline For(
+        Func<ResourceGovernor, GuardedPackage> open,
+        Func<Stream> openInput,
+        ConversionDestination destination,
+        LicenseOutcome license)
+    {
+        ArgumentNullException.ThrowIfNull(open);
+        ArgumentNullException.ThrowIfNull(openInput);
+        ArgumentNullException.ThrowIfNull(destination);
+        ArgumentNullException.ThrowIfNull(license);
+
+        return (context, outputs) => Convert(context, outputs, open, openInput, destination, license);
+    }
+
+    private static ReportEnvelope Convert(
+        ConversionContext context,
+        PartialOutputScope outputs,
+        Func<ResourceGovernor, GuardedPackage> open,
+        Func<Stream> openInput,
+        ConversionDestination destination,
+        LicenseOutcome license)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(outputs);
+
+        ResourceGovernor governor = context.Governor;
+        ReportBuilder report = context.Report;
+        ConversionRequest request = context.Request;
+        ConvertOptions options = request.Options;
+
+        // FS-15 §12, first and once — the arrangement ConvertCommand.AcceptInput already has, and
+        // for its reasons: the decision was taken before the run began (FS-00 §3 R2), and a run that
+        // ends in a terminal condition still emits its report (FS-12 §10.4) and would otherwise lose
+        // it. Ahead even of the refusals below, so a run this build declines still says in its
+        // report which licence it declined under.
+        license.RecordInto(report);
+
+        // FS-07 §7 selects the profile from FS-10 §2's --format, and this pipeline carries one of
+        // the three. Refused here: it is true of the options whatever the input turns out to be, and
+        // refusing after a parse would spend a workbook's worth of work to say so.
+        if (options.Format != OutputFormat.Pdf)
+        {
+            throw new UnsupportedOutputFormatException(options.Format);
+        }
+
+        // Everything else the host owes this run, checked before a byte is read rather than at the
+        // line that first needs it: each is a fact about the request and none can become true
+        // during the run, so discovering one missing after LAYOUT would throw a document away to
+        // say something that was knowable at the start.
+        CultureSpec culture = RenderCulture(options);
+        RequireResolved(options);
+
+        // FS-07 §8.6: a non-deterministic run differs from a deterministic one ONLY in real UTC
+        // timestamps and a random document id, and FS-00 §9 forbids this project to produce either.
+        // So both are required of the host rather than defaulted — see ConversionRequest.Now.
+        DateTimeOffset instant = options.Deterministic
+            ? PdfDates.DeterministicInstant
+            : request.Now ?? throw HostMustSupply(nameof(ConversionRequest.Now));
+        byte[]? entropy = options.Deterministic ? null : Entropy(request);
+
+        TimeSpan startedAt = governor.Elapsed;
+
+        // ---- FS-00 §3 stages 1-2, and the one other thing R3 lets PARSE do: read. ----
+        (LoadedWorkbook loaded, byte[]? contentId) = governor.RunStage(PipelineStage.Parse, () =>
+        {
+            LoadedWorkbook workbook;
+            using (GuardedPackage package = open(governor))
+            {
+                workbook = WorkbookLoading.Load(package, governor, report);
+            }
+
+            // After the container handle is closed, so the two reads of one file never overlap, and
+            // only for the run that needs it: FS-07 §8.2's derivation is deterministic mode's.
+            byte[]? id = options.Deterministic
+                ? DeterministicDocumentId(openInput, options, request.Limits)
+                : null;
+
+            return (workbook, id);
+        });
+
+        TimeSpan parsedAt = governor.Elapsed;
+        WorkbookModel workbook = loaded.Workbook;
+
+        // ---- FS-06 §1/§6: one resolver and one shaper per conversion. ----
+        // The host owns both lifetimes (LayoutInputs.Shaper's remarks). The shaper is what FS-06
+        // §11.1's glyph union accumulates into, so it is read after LAYOUT and disposed after that.
+        var fonts = new FontResolver(
+            new FontResolverOptions
+            {
+                FontDirectories = options.FontsDirs,
+                UseSystemFonts = options.UseSystemFonts,
+
+                // FS-12 §16 decides which options are honoured at all, and two of this record's
+                // rows are among them — a sandboxed run scans no user directory and admits no OS
+                // font. Carried from the options rather than read from SandboxPolicy.Current for
+                // the reason ConvertOptions.Sandbox gives: the run is a pure function of what it
+                // was handed. FontsCommand composes the same three the same way.
+                Sandbox = options.Sandbox ? SandboxPolicy.On : SandboxPolicy.Off,
+            },
+            report);
+
+        using var shaper = new TextShaper(fonts, report);
+
+        // FS-03 §2.1's "receives the Normal style's resolved face". The request is NormalFont's, so
+        // the family and size the columns are measured with are the ones every cell inherits.
+        ResolvedFont normalFace = fonts.Resolve(
+            NormalFont.KeyOf(loaded.Styles),
+            ReportLocation.ForObject(null, StylesPart));
+
+        var inputs = new LayoutInputs(
+            loaded.Styles,
+            normalFace,
+            NormalFont.SizePtOf(loaded.Styles),
+            fonts,
+            shaper,
+            request.Limits,
+            CfReferenceDate.Resolve(
+                options.ReferenceDate,
+                options.Deterministic,
+                DateOnly.FromDateTime(instant.UtcDateTime)),
+            RendlioBuild.Version,
+            request.Input.Sha256);
+
+        var renderOptions = new RenderOptions(
+            options.Deterministic,
+            ReferenceDateTime(options, instant),
+            culture,
+            request.Input.FileName ?? string.Empty,
+            options.Sheets,
+            options.Title,
+            license.IsWatermarked);
+
+        // ---- FS-00 §3 stage 5. ----
+        LayoutResult layout = governor.RunStage(
+            PipelineStage.Layout,
+            () => new LayoutEngine(inputs).Layout(workbook, renderOptions, report));
+
+        TimeSpan laidOutAt = governor.Elapsed;
+
+        // FS-01 §4.9, against the selection LAYOUT actually considered rather than a second reading
+        // of --sheets: PageMaps carries one entry per sheet the stage walked, so a chartsheet inside
+        // the selection is `unsupported` (exit 2) and one outside it is `skipped`. WorkbookInspection
+        // passes the whole workbook here because a diagnose excludes nothing; a conversion does.
+        UnrenderedSheets.Report(
+            workbook.Sheets,
+            layout.PageMaps.Select(static map => map.SheetIndex).ToHashSet(),
+            report);
+
+        DocumentIr document = SelectPages(layout.Ir, options);
+
+        // ---- FS-06 §11: the subset, over the union the shaper accumulated during LAYOUT. ----
+        // FS-06 OPEN-18 puts the union on the shaper and not on LayoutResult, so this is where a
+        // host reads it: after the stage has finished, before the shaper is disposed.
+        IReadOnlyDictionary<int, PdfFontPayload> payloads = Payloads(fonts, shaper, report);
+
+        // Exactly one of the two exists and the same flag decided which: FS-07 §8.2's digest for a
+        // deterministic run, §8.6's host bytes for any other, and both were refused above when
+        // missing. The third arm is unreachable and is a stated guard rather than a `!` — a
+        // suppression here would be the one place a document could acquire an id from neither rule.
+        byte[] documentId = contentId ?? entropy
+            ?? throw new InvalidOperationException(
+                "neither FS-07 §8.2's digest nor the host's entropy reached the document metadata, "
+                + "so this run has no document id and no rule says what it should be.");
+
+        var meta = new PdfDocMeta(
+            Title(document.Meta.Title, request.Input.FileName),
+            $"{EngineInfo.Name} {RendlioBuild.Version}",
+            EngineInfo.Name,
+            instant,
+            instant,
+            documentId);
+
+        // ---- FS-00 §3 stage 7, and FS-12 §10's single write site. ----
+        // Bracketed on its own rather than from where LAYOUT stopped: FS-09 §2 has four timing
+        // fields for a pipeline with more stages than that, so the subsetting between them belongs
+        // to none of the three and is carried only by the total. Claiming it as render time would
+        // be a number nothing measured.
+        TimeSpan renderStartedAt = governor.Elapsed;
+        int pageCount = governor.RunStage(PipelineStage.Render, () =>
+        {
+            using var emitter = new PdfSharpEmitter(document);
+            byte[] pdf = IrPlayback.Play(document, emitter, meta, PdfProfile.Pdf17, payloads);
+
+            // FS-07 §12, on the bytes EndDoc returned and before they are written: the budget is a
+            // report entry and never a refusal, so the same bytes go on to the scope either way.
+            PdfSizeBudget.Record(pdf, report);
+
+            Write(outputs, destination, pdf, document);
+            return document.Pages.Count;
+        });
+
+        TimeSpan renderedAt = governor.Elapsed;
+
+        foreach (Sheet sheet in workbook.Sheets)
+        {
+            // Every sheet of the workbook, in workbook order — FS-09 §2's own example lists an
+            // unprinted one as `printed: false` rather than omitting it. A sheet LAYOUT never
+            // considered has no page map and is therefore not printed, which is the honest answer
+            // for a hidden sheet and for one --sheets excluded.
+            report.AddSheet(new SheetEntry(sheet.Name, sheet.Index, Printed(layout, sheet.Index)));
+        }
+
+        return context.Envelope with
+        {
+            PageCount = pageCount,
+            Formulas = loaded.Formulas,
+
+            // Off the governor's monotonic counter, which is the only elapsed time FS-12 §8.1 has
+            // this run measure. Each of the three brackets one RunStage call and nothing else, so
+            // they sum to less than the total by exactly the composition between them — the text
+            // stage, the subsetting, and the report assembly below.
+            Timings = new Timings(
+                (parsedAt - startedAt).TotalMilliseconds,
+                (laidOutAt - parsedAt).TotalMilliseconds,
+                (renderedAt - renderStartedAt).TotalMilliseconds,
+                governor.Elapsed.TotalMilliseconds),
+        };
+    }
+
+    /// <summary>
+    /// FS-10 §2's <c>--pages</c>, applied where §2 says it applies: after pagination.
+    /// </summary>
+    /// <param name="ir">The document LAYOUT produced.</param>
+    /// <param name="options">The run's options.</param>
+    /// <returns><paramref name="ir"/> itself for <c>all</c>, or a copy carrying only the selected pages.</returns>
+    /// <exception cref="NoPrintableContentException">The document has no pages at all (FS-10 OPEN-19).</exception>
+    /// <exception cref="PageSelectionOutOfRangeException">The selection names a page the document has not got (FS-10 OPEN-10).</exception>
+    /// <remarks>
+    /// <para>
+    /// <b>The zero-page case is answered before the selection is.</b> It is a fact about the
+    /// document and not about what was selected within it, so <c>--pages all</c> and <c>--pages 3</c>
+    /// on a workbook that paginates to nothing get the same sentence — the one naming the cause. The
+    /// other order would tell a user who wrote <c>--pages 3</c> that page 3 is missing from a
+    /// document that has no pages at all.
+    /// </para>
+    /// <para>
+    /// <b><c>fonts[]</c> is not narrowed with the pages, deliberately.</b> The ids on every
+    /// <c>IrTextOp</c> index that array (FS-08 §3), so dropping an entry would renumber the rest and
+    /// silently repoint every remaining run at another face. A selection that drops the only page
+    /// using a face therefore embeds a subset nothing draws — larger than it needs to be, and not a
+    /// rendering deviation: FS-07 §7 row 4 requires every declared font embedded, and the glyph
+    /// union FS-06 §11.1 subsets from is the <em>conversion's</em> (FS-06 OPEN-18), not the
+    /// document's.
+    /// </para>
+    /// </remarks>
+    private static DocumentIr SelectPages(DocumentIr ir, ConvertOptions options)
+    {
+        if (ir.Pages.Count == 0)
+        {
+            throw new NoPrintableContentException();
+        }
+
+        if (!PageSelection.TryParse(options.Pages, out PageSelection? selection, out string? error))
+        {
+            // Unreachable from a host that read its own options — FS-10 §2's reader refuses a
+            // malformed value with exit 3 before a run begins, and ConvertOptions.Pages documents
+            // that it holds a §2 value. Loud rather than silently treated as `all`, which would
+            // render a document nobody asked for.
+            throw new ArgumentException(
+                $"--pages '{options.Pages}' is not an FS-10 §2 selection: {error}",
+                nameof(options));
+        }
+
+        // `all` is the whole document, and returning it unchanged is not only cheaper than
+        // materialising 1…N and re-indexing: it keeps the reference identity a caller comparing the
+        // emitted document against the stage's output would expect.
+        if (selection.IsAll)
+        {
+            return ir;
+        }
+
+        if (!selection.TryResolve(ir.Pages.Count, out IReadOnlyList<int> pages, out int missingPage))
+        {
+            throw new PageSelectionOutOfRangeException(selection.Canonical, missingPage, ir.Pages.Count);
+        }
+
+        return ir with { Pages = [.. pages.Select(page => ir.Pages[page - 1])] };
+    }
+
+    /// <summary>
+    /// FS-06 §11.6's per-font handoff, as the record <c>Rendlio.Render.Pdf</c> can name.
+    /// </summary>
+    /// <param name="fonts">The conversion's resolver.</param>
+    /// <param name="shaper">The conversion's shaper, holding FS-06 §11.1's union.</param>
+    /// <param name="report">The run's accumulator.</param>
+    /// <returns>One payload per subset, keyed by <c>IrFont.Id</c>.</returns>
+    /// <remarks>
+    /// The copy is mechanical and preserves order, which <see cref="PdfFontPayload"/>'s remarks
+    /// require rather than restore: the gids ascend and both dictionaries enumerate ascending by
+    /// gid, so an emitter writing a <c>/W</c> array or a <c>CIDSet</c> straight out of them produces
+    /// the same bytes on every host. This is the one place the mapping exists — FS-00 §3 R1 keeps
+    /// <c>Rendlio.Text</c> out of an emitter's reference closure, so the orchestrator makes it.
+    /// </remarks>
+    private static Dictionary<int, PdfFontPayload> Payloads(
+        FontResolver fonts,
+        TextShaper shaper,
+        ReportBuilder report)
+    {
+        var location = ReportLocation.ForObject(null, StylesPart);
+        Dictionary<int, PdfFontPayload> payloads = [];
+
+        foreach (FontSubset subset in new FontSubsetter(fonts, report).SubsetAll(shaper.Usage, location))
+        {
+            payloads.Add(
+                subset.IrFontId,
+                new PdfFontPayload(
+                    subset.SubsetBytes,
+                    subset.SubsetTag,
+                    subset.UsedGids,
+                    subset.GidToUnicode,
+                    subset.GidToAdvance,
+                    subset.UnitsPerEm,
+                    subset.GlyphCount));
+        }
+
+        return payloads;
+    }
+
+    /// <summary>
+    /// Writes the document, and FS-10 §2's <c>--emit-ir</c> beside it, through the one scope
+    /// (FS-12 §10).
+    /// </summary>
+    /// <param name="outputs">The run's scope. Never committed here — that is <see cref="OutputProtocol"/>'s.</param>
+    /// <param name="destination">Where each belongs.</param>
+    /// <param name="pdf">The bytes <c>EndDoc</c> returned.</param>
+    /// <param name="document">The display list those bytes were played from.</param>
+    /// <exception cref="InvalidOperationException">The document fails an FS-08 §7 check.</exception>
+    /// <remarks>
+    /// <para>
+    /// <b>Both through the same scope, so the diagnostic is promoted with the document or not at
+    /// all.</b> <see cref="OutputProtocol.WriteIrFile"/> exists for a caller that has only an IR to
+    /// write and opens a scope of its own; using it here would let a run leave an <c>--emit-ir</c>
+    /// file describing a document the commit then failed to promote.
+    /// </para>
+    /// <para>
+    /// <b>The IR is validated before it is serialized</b>, which is the order
+    /// <see cref="OutputProtocol.WriteIrFile"/> takes and for its reason: FS-08 §7 returns every
+    /// finding with a JSON path where the canonical serializer stops at the first. An invalid
+    /// document is an engine bug and exit 5 (FS-08 §7), not a warning.
+    /// </para>
+    /// </remarks>
+    private static void Write(
+        PartialOutputScope outputs,
+        ConversionDestination destination,
+        byte[] pdf,
+        DocumentIr document)
+    {
+        if (destination.Path is { } path)
+        {
+            outputs.Write(path, stream => stream.Write(pdf));
+        }
+        else if (destination.Stream is { } sink)
+        {
+            // FS-12 §10.5: buffered whole and emitted from the commit, because a stream that has
+            // already received bytes cannot be rolled back.
+            outputs.WriteBuffered(sink, stream => stream.Write(pdf));
+        }
+        else
+        {
+            // Unreachable: ConversionDestination's two factories are the only way to build one and
+            // each sets exactly one of the pair. Stated rather than suppressed with a `!`, because
+            // the alternative to this arm is a run that emitted a document into nothing and then
+            // reported success.
+            throw new InvalidOperationException(
+                "the conversion destination names neither a path nor a stream, so there is nowhere "
+                + "for FS-12 §10's scope to write the document.");
+        }
+
+        if (destination.IrPath is not { } irPath)
+        {
+            return;
+        }
+
+        IrValidationResult validation = IrValidator.Validate(document);
+        if (!validation.IsValid)
+        {
+            throw new InvalidOperationException(
+                "the layout IR fails FS-08 §7: "
+                + string.Join(
+                    "; ",
+                    validation.Errors.Select(static error => $"{error.Code} at {error}")));
+        }
+
+        byte[] canonical = IrJson.WriteUtf8(document);
+        outputs.Write(irPath, stream => stream.Write(canonical));
+    }
+
+    /// <summary>The FS-02 §15.4 snapshot FS-03 §11.2 formats a header's date through.</summary>
+    /// <param name="options">The run's effective options.</param>
+    /// <returns>The culture <c>--culture</c> named.</returns>
+    /// <exception cref="ArgumentException">The tag is not one FS-02 §15.4 carries.</exception>
+    /// <remarks>
+    /// The refusal is <b>FS-02 OPEN-26</b>'s and is reached only by a host that skipped its own
+    /// check — FS-10 §2's reader refuses an unsupported tag with exit 3 before a run begins.
+    /// Deliberately not a <see cref="ConversionRefusedException"/>: those are refusals of a run this
+    /// pipeline could otherwise have made, and this is a value that never passed the boundary owning
+    /// it, which is the same standing <see cref="ConversionEngine.Convert"/> already gives an
+    /// undeclared format or recalculation mode.
+    /// </remarks>
+    private static CultureSpec RenderCulture(ConvertOptions options) =>
+        EngineCultures.TryGet(options.Culture, out CultureSpec? culture)
+            ? culture
+            : throw new ArgumentException(
+                $"'{options.Culture}' is not an engine culture. FS-02 §15.4's snapshot carries "
+                + string.Join(", ", EngineCultures.SupportedTags)
+                + ", matched exactly and case-sensitively.",
+                nameof(options));
+
+    /// <summary>FS-07 §9's Title, its three ordered rules.</summary>
+    /// <param name="irTitle">
+    /// <c>IrMeta.Title</c> — FS-10 §2's <c>--title</c> carried verbatim (FS-08 §3), or
+    /// <see langword="null"/> for the run that asked for none.
+    /// </param>
+    /// <param name="fileName">The input's file name, or <see langword="null"/> for stdin.</param>
+    /// <returns>The Title to write, or <see langword="null"/> to omit the field entirely.</returns>
+    /// <remarks>
+    /// The two nulls mean different things, which is why the resolution happens here and not in the
+    /// emitter (<see cref="PdfDocMeta.Title"/>'s remarks): <c>IrMeta.Title</c>'s means "derive from
+    /// the filename", <see cref="PdfDocMeta.Title"/>'s means "omit". Rule 3's null is a stdin run
+    /// that asked for nothing, and it is <b>FS-07 OPEN-4</b>'s documented fallback — a piped run that
+    /// <em>was</em> given a Title takes rule 1 like any other.
+    /// </remarks>
+    private static string? Title(string? irTitle, string? fileName) =>
+        irTitle ?? (fileName is null ? null : Path.GetFileNameWithoutExtension(fileName));
+
+    /// <summary>
+    /// FS-03 §11.2's <c>&amp;D</c>/<c>&amp;T</c> source: the date and time the host injected.
+    /// </summary>
+    /// <param name="options">The run's options.</param>
+    /// <param name="instant">The run's instant — the pinned one, or the host's clock reading.</param>
+    /// <returns>The value <see cref="RenderOptions.ReferenceDateTime"/> takes.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>A stated <c>--reference-date</c> becomes midnight UTC on that date, and that is
+    /// <b>FS-10 OPEN-20</b>'s documented fallback rather than a reading taken here.</b> FS-10 §2's
+    /// row gives the option an <em>ISO date</em>, which carries no time of day; FS-03 §11.2 gives
+    /// <c>&amp;T</c> as "current time" and OPEN-35 records that §11.2 states no <em>pattern</em> for
+    /// the time a non-deterministic run injects through this flag — neither states its
+    /// <em>value</em>. Midnight is the one instant a date denotes without inventing information, and
+    /// it is what a deterministic run's pinned <c>00:00:00</c> already prints, so the two modes agree.
+    /// The cost the row records: a non-deterministic run that states a reference date prints
+    /// <c>00:00:00</c> for <c>&amp;T</c> rather than the wall clock the field's own words suggest.
+    /// </para>
+    /// <para>
+    /// With no reference date stated the host's instant stands, so <c>&amp;D</c> is today and
+    /// <c>&amp;T</c> is now — and a deterministic run reads none of this, because
+    /// <c>HeaderFooterFields.Source</c> takes §11.2's pinned pair whenever
+    /// <see cref="RenderOptions.Deterministic"/> is set.
+    /// </para>
+    /// </remarks>
+    private static DateTime ReferenceDateTime(ConvertOptions options, DateTimeOffset instant) =>
+        options.ReferenceDate is DateOnly stated
+            ? stated.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc)
+            : instant.UtcDateTime;
+
+    /// <summary>FS-07 §8.2's document id: the first 16 bytes of <c>SHA-256(inputBytes ‖ canonicalizedOptionsJson)</c>.</summary>
+    /// <param name="openInput">Opens the input's bytes from the beginning.</param>
+    /// <param name="options">The run's effective options.</param>
+    /// <param name="limits">The run's FS-12 §5 registry — <c>--timeout</c> and <c>--max-memory</c> are echoed from it.</param>
+    /// <returns>Exactly <see cref="PdfDocMeta.DocumentIdLength"/> bytes.</returns>
+    /// <remarks>
+    /// Incremental and streamed: the input is the largest thing a run touches and hashing it does
+    /// not need it in memory. The options half is <see cref="CanonicalOptions.ToUtf8(ConvertOptions,
+    /// ResourceLimits)"/> and there is deliberately no second spelling of it — FS-10 §7.1 is the
+    /// definition, this file is one of its two consumers, and a second serializer would give one run
+    /// two document ids.
+    /// </remarks>
+    private static byte[] DeterministicDocumentId(
+        Func<Stream> openInput,
+        ConvertOptions options,
+        ResourceLimits limits)
+    {
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+
+        using (Stream input = openInput())
+        {
+            byte[] buffer = new byte[81920];
+            int read;
+            while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
+            {
+                hash.AppendData(buffer, 0, read);
+            }
+        }
+
+        hash.AppendData(CanonicalOptions.ToUtf8(options, limits));
+        return [.. hash.GetHashAndReset().Take(PdfDocMeta.DocumentIdLength)];
+    }
+
+    /// <summary>The 16 bytes a non-deterministic run's document id is (FS-07 §8.6).</summary>
+    /// <param name="request">The run's request.</param>
+    /// <returns>Exactly <see cref="PdfDocMeta.DocumentIdLength"/> bytes.</returns>
+    /// <exception cref="InvalidOperationException">The host supplied none, or supplied the wrong number.</exception>
+    private static byte[] Entropy(ConversionRequest request)
+    {
+        if (request.Entropy is not { } entropy)
+        {
+            throw HostMustSupply(nameof(ConversionRequest.Entropy));
+        }
+
+        if (entropy.Length != PdfDocMeta.DocumentIdLength)
+        {
+            throw new InvalidOperationException(
+                $"FS-07 §8 item 2 makes the document id exactly {PdfDocMeta.DocumentIdLength} bytes, "
+                + $"and {nameof(ConversionRequest)}.{nameof(ConversionRequest.Entropy)} carries "
+                + $"{entropy.Length}. Truncating or padding it here would make a run's id a function "
+                + "of how much entropy the host happened to send.");
+        }
+
+        return entropy.ToArray();
+    }
+
+    /// <summary>Whether a sheet contributed at least one page (FS-09 §2's <c>sheets[].printed</c>).</summary>
+    /// <param name="layout">What LAYOUT produced.</param>
+    /// <param name="sheetIndex">The sheet's index in the workbook.</param>
+    /// <returns>Whether the page map says it printed.</returns>
+    /// <remarks>
+    /// Keyed on <c>SheetPageMap.SheetIndex</c> and never on this entry's position: FS-03 §13 makes
+    /// the maps the selection's order and the index the workbook's, and the two coincide only while
+    /// nothing is excluded.
+    /// </remarks>
+    private static bool Printed(LayoutResult layout, int sheetIndex) =>
+        layout.PageMaps.Any(map => map.SheetIndex == sheetIndex && map.Printed);
+
+    /// <summary>FS-10 §7.1's two "a null here is a defect" rows.</summary>
+    /// <param name="options">The run's effective options.</param>
+    /// <exception cref="InvalidOperationException">Either row is unresolved.</exception>
+    /// <remarks>
+    /// The reference date is the host's to resolve before the engine is called, because FS-00 §9
+    /// keeps the clock out of this project, and §7.1 says outright that a completed conversion's
+    /// report may not carry a null in it. Refused rather than reported: a report that described its
+    /// own options wrongly is worth less than no report, and the host that skipped the resolution
+    /// is who has to hear about it (FS-00 §10, exit 5). The value cannot become non-null during a
+    /// run, so the check is at the start, where it costs nothing.
+    /// </remarks>
+    private static void RequireResolved(ConvertOptions options)
+    {
+        if (options.ReferenceDate is null)
+        {
+            throw HostMustSupply($"{nameof(ConvertOptions)}.{nameof(ConvertOptions.ReferenceDate)}");
+        }
+
+        if (options.LicenseMode is null)
+        {
+            throw HostMustSupply($"{nameof(ConvertOptions)}.{nameof(ConvertOptions.LicenseMode)}");
+        }
+    }
+
+    /// <summary>The refusal for a value only the host can resolve and did not.</summary>
+    /// <param name="member">The member that is unset.</param>
+    /// <returns>The exception to throw.</returns>
+    private static InvalidOperationException HostMustSupply(string member) =>
+        new($"This conversion needs '{member}', which only the host can resolve: FS-00 §3 R4 and "
+            + "§9 keep the clock, the environment and every random source out of src/Rendlio.*, so "
+            + "a value derived from one of them arrives on the request or not at all. Supplying a "
+            + "stand-in here would put a fact into the document, or the report, that no run "
+            + "established.");
+}

@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace Rendlio.NumberFormats;
 
 /// <summary>
@@ -6,12 +8,14 @@ namespace Rendlio.NumberFormats;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The published half of <c>CultureData.g.cs</c>, and deliberately only the tags: a host choosing a
-/// culture needs to know which ones exist, and the ten fields behind each one are the compiler's
-/// business. FS-10 §2's <c>--culture</c> is the caller this exists for — the CLI has to refuse a
-/// value before a conversion starts, and it cannot ask <c>CultureInfo</c> instead, because FS-02 §1
-/// forbids the engine to read OS/ICU culture data at run time and because which tags an ICU build
-/// knows differs between this project's two gated platforms
+/// The published half of <c>CultureData.g.cs</c>: the tags a host may name, and — since RE-989 —
+/// the row behind one. FS-10 §2's <c>--culture</c> is what both exist for, from its two ends. The
+/// CLI has to <em>refuse</em> a value before a conversion starts, which needs the tags alone
+/// (<see cref="SupportedTags"/>, <see cref="IsSupported"/>); the orchestrator has to <em>compose</em>
+/// FS-03 §13's <c>RenderOptions</c>, which takes a <see cref="CultureSpec"/> and not a tag
+/// (<see cref="TryGet"/>, whose own remarks carry the argument). Neither may ask
+/// <c>CultureInfo</c> instead: FS-02 §1 forbids the engine to read OS/ICU culture data at run time,
+/// and which tags an ICU build knows differs between this project's two gated platforms
 /// (<c>docs/DEVELOPMENT.md</c> §6 row 3). The committed snapshot is the same answer everywhere.
 /// </para>
 /// <para>
@@ -44,5 +48,42 @@ public static class EngineCultures
     {
         ArgumentNullException.ThrowIfNull(bcp47);
         return CultureData.TryGet(bcp47, out _);
+    }
+
+    /// <summary>
+    /// The snapshotted culture for a tag — §15.4's row, which is the only culture data this engine
+    /// may read (FS-02 §1).
+    /// </summary>
+    /// <param name="bcp47">The tag, as §15.4 spells it.</param>
+    /// <param name="culture">The row, when the snapshot carries one.</param>
+    /// <returns>Whether §15.4 carries it.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="bcp47"/> is null.</exception>
+    /// <remarks>
+    /// <para>
+    /// <b>Why the published half grew past the tags (RE-989).</b> This type's remarks argued that
+    /// the ten fields behind a tag are the compiler's business, and that held while the only
+    /// consumer outside this module was a CLI <em>refusing</em> a value before a run began. The
+    /// orchestrator is a second consumer with a different need: FS-03 §13's <c>RenderOptions</c>
+    /// takes a <see cref="CultureSpec"/> and not a tag — deliberately, so that the same object which
+    /// compiled the workbook's number formats formats §11.2's header date — and <c>Rendlio.Engine</c>
+    /// composes that record from FS-10 §2's <c>--culture</c> value. There is no route from the one to
+    /// the other except this one, and the alternative a host would otherwise reach for is
+    /// <c>CultureInfo</c>, which FS-02 §1 forbids outright because it makes a rendered page a
+    /// function of the host's ICU build.
+    /// </para>
+    /// <para>
+    /// Ordinal, like <see cref="IsSupported"/>, and returning the shared instance rather than a copy
+    /// — see <see cref="CultureSpec.EnUs"/>'s remarks on why the arrays it holds must not be written
+    /// through. A tag the snapshot has no row for is <b>FS-02 OPEN-26</b> and this method answers it
+    /// no more than <see cref="IsSupported"/> does: it reports the miss, and the caller refuses.
+    /// </para>
+    /// </remarks>
+    public static bool TryGet(string bcp47, [NotNullWhen(true)] out CultureSpec? culture)
+    {
+        ArgumentNullException.ThrowIfNull(bcp47);
+
+        bool found = CultureData.TryGet(bcp47, out CultureSpec resolved);
+        culture = found ? resolved : null;
+        return found;
     }
 }

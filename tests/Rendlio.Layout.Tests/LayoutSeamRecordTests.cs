@@ -136,6 +136,16 @@ public sealed class LayoutSeamRecordTests
         // validates, so it has a hand-written constructor — and it has its own tests for the same
         // reason.
         //
+        // LayoutInputs is the third, since RE-989 widened it to public for the orchestrator that
+        // composes it. It is not a seam VALUE: two of its nine members are the conversion's live
+        // FS-06 objects — a FontResolver, and a TextShaper that owns unmanaged HarfBuzz faces and is
+        // IDisposable — so a "canonical vector" for it is not data but a font stage, and the
+        // perturbation sweep below would build two more of them per member and dispose none. Nor is
+        // it FS-03 §13's: the sketch does not declare it, which is why Fs03SeamContractTests' own
+        // census does not expect it either. What the sweeps would have covered it for is covered
+        // anyway — the sealed-and-immutable test below takes every exported type with no exclusions
+        // at all, and the engine's own suite drives a real instance of it end to end.
+        //
         // The filter is "is a record", and it used to be spelled "not an interface, not an enum"
         // because that was the same set while this assembly held §13's eight records and nothing
         // else. FS-04's evaluation module (FS-00 §4 puts CF in LAYOUT) publishes two static tables,
@@ -154,7 +164,7 @@ public sealed class LayoutSeamRecordTests
         // type with no instance has none of that to answer. It is not thereby unpinned. Its rows
         // are checked against FS-03's own markdown by Fs03WarningTableTests, which is the gate an
         // entry in `excluded` would have quietly replaced with nothing.
-        string[] excluded = [nameof(LayoutResult), nameof(RenderOptions)];
+        string[] excluded = [nameof(LayoutResult), nameof(RenderOptions), nameof(LayoutInputs)];
 
         string[] published =
         [
@@ -302,9 +312,19 @@ public sealed class LayoutSeamRecordTests
             "the filter drops nothing at all, so the assertion below is vacuous — either every "
             + "exported type is now a record, or IsRecord has started matching everything.");
 
+        // LayoutEngine is the one exempt name, and the argument is not that it could not carry a
+        // vector but that a vector would say nothing about it: it is the STAGE — behaviour, with one
+        // private field and no member to perturb — where every other type here is a value the stage
+        // produces or consumes. Its equality is reference equality and correctly so; two engines
+        // built over one LayoutInputs are two engines. What this census exists to catch is a value
+        // type slipping in as a plain class and escaping both equality sweeps, and the check that
+        // LayoutEngine does not escape is the sealed-and-immutable test above, which excludes
+        // nothing. RE-989 made it public — the one keyword its own remarks reserved for the change
+        // that wires the orchestrator.
         dropped.Where(static type => type.GetConstructors().Length > 0)
             .Select(static type => type.Name)
-            .ShouldBeEmpty(
+            .ShouldBe(
+                [nameof(LayoutEngine)],
                 "an exported non-record with a public constructor is skipped by the canonical-vector "
                 + "census for no stated reason. The narrowing skips types that COULD NOT bring a "
                 + "vector; this one could. Add it to Records, or say here why it is exempt.");

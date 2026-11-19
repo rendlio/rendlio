@@ -15,7 +15,7 @@ namespace Rendlio.Render.Pdf.Tests;
 /// <see cref="PdfObject.Name"/> reads a name whose characters are letters and digits, which is
 /// every name the document layer writes and not the ones the font layer adds: FS-06 §11.5's
 /// <c>TAG+Family</c> carries a <c>+</c>, and a family outside the regular character range arrives
-/// as <c>#xx</c> escapes (<see cref="PdfEmbeddedFont.NameToken"/>). <see cref="NameValue"/> reads a
+/// as <c>#xx</c> escapes (<c>PdfEmbeddedFont.NameToken</c>). <see cref="NameValue"/> reads a
 /// name token as ISO 32000-1 §7.3.5 delimits one — up to the next white-space or delimiter — so the
 /// three <c>/BaseFont</c> and <c>/FontName</c> values can be compared whole.
 /// </para>

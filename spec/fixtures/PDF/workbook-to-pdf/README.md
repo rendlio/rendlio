@@ -1,0 +1,190 @@
+# PDF/workbook-to-pdf
+
+**Exercises:** FS-00 §3's pipeline end to end for `--format pdf` — PARSE → MODEL → the FS-06 text
+stage → LAYOUT → FS-06 §11's subsetting → FS-07 §1's emitter → FS-12 §10's write scope — as
+`Rendlio.Engine`'s `WorkbookConversion` composes it. Within that: FS-07 §8.1 (the pinned dates),
+§8.2 (the `/ID` pair), §8.6 (what a non-deterministic run differs in), §9 (Title, Producer, Creator),
+FS-09 §2 (`pages`, `sheets[]`, `timings`) and FS-10 §2 (`--pages`, `--emit-ir`, `--title`).
+
+**Registered under:** `F-PDF-17`, `F-PDF-deterministic` and `F-PDF-embed-subset` — the three FS-07
+rows a whole conversion is the first thing to exercise together. The PDF rows already have fixtures
+that drive the emitter from a hand-authored display list (`PDF/min-text`, `PDF/clip-nesting`,
+`PDF/deterministic-double-run`); what none of them can show is that a **workbook** reaches them, and
+that is this one's subject.
+
+**Expected outcome:** one PDF 1.7 file of **33 275 bytes**, one page, `result.status = "warnings"`
+with no warning at all — the status is the one `approximated` entry's, below — and `pages.count = 1`.
+
+## Intent
+
+The smallest workbook that still makes every stage do something.
+
+| what the package states | why the pipeline needs it |
+|---|---|
+| a Normal cell style naming **Carlito 11 pt** directly | FS-03 §2.1's Normal face is resolved through FS-06 §1 before the stage runs; naming the bundled family means the run resolves it with **no substitution**, so the report carries no warning at all |
+| three inline-string cells | FS-03 §8's cell pass has text to shape, so HarfBuzz runs, glyphs reach `TextShaper.Usage`, and FS-06 §11 has a union to subset from. An empty grid would produce a document with no font at all and the subset half of this fixture would assert nothing |
+| one visible worksheet | `sheets[]` has one row and `pages.count` is 1, so both numbers are readable by hand |
+| no `sheetFormatPr`, no `@ht`, no `cols` | the row heights and column widths are **derived** rather than stated, so the page geometry below is FS-03 §3.1's arithmetic over the face's own tables and not a transcription of the file |
+
+### The input is a copy, on purpose
+
+`input.xlsx` is a **byte-for-byte copy** of
+[`spec/fixtures/TXT/metrics-default-row-height/input.xlsx`](../../TXT/metrics-default-row-height/input.xlsx)
+— same sha256, `595d49fd23c83d2aa6f9b2a106119e8f17302fc5a3b432698981c238d7135658`, 3 607 bytes. Its
+row in [`spec/excel-verdicts.json`](../../../excel-verdicts.json) carries that file's verdict,
+evidence and Excel build because it **is** that file.
+
+Copied rather than authored for the reason `PNG/cli-pages` and `PARSE/cli-stdin-stdout` were:
+XLV021 wants an *observed* verdict and only a probe run against local Excel can write one
+([`spec/fixtures/README.md`](../../README.md) §4), and this fixture's subject is what the engine does
+with a workbook rather than what is in it. `WorkbookToPdfFixtureTests.The_input_is_the_byte_for_byte_copy_its_ledger_row_says_it_is`
+compares the two files, so regenerating either one reds a named test rather than letting that hash go
+stale.
+
+## Ground truth
+
+**Measured on this tree, from the produced file** — the numbers below are what the run does, not a
+prediction of it. Every one of them is asserted by a named test; none is a transcription that
+nothing checks.
+
+| fact | value | where it comes from |
+|---|---|---|
+| PDF header | `%PDF-1.7` | FS-07 §7's `Pdf17` profile |
+| file size | 33 275 bytes | well under FS-07 §12's 52 428 800, so no W7001 |
+| pages | 1 | one worksheet, one print area, US Letter at 612 × 792 pt |
+| ops on the page | 17 | FS-03 §12's layers: `fillRect` (1), the body clip frame, three clipped `text` runs (§8), and the FS-15 §9 `fillPath` last |
+| fonts | 1 — Carlito, weight 400, upright | FS-08 §3's `fonts[]`, in first-use order |
+| text ops | 3, over 25 distinct gids | one per cell |
+| warnings | `W9001` (`warn`) | FS-15 §12, once per conversion |
+| feature entries | none | FS-09 §3 filters `rendered` in convert mode, and nothing was approximated or unsupported |
+| font substitutions | none | Carlito is named directly and is bundled |
+| `sheets[]` | `[{ "name": "Metrics", "index": 0, "printed": true }]` | FS-09 §2 |
+| `meta.title` | `null` | FS-08 §3: `--title` verbatim, and no `--title` was passed |
+| DocInfo `/Title` | `input` | FS-07 §9 rule 2 — the input file name's stem |
+
+### The exit-0 arithmetic
+
+`W9001` is the **only** thing between this run and exit 0, and that is a claim about the whole
+report rather than about the warning list alone: `features[]` is empty, `fonts.substitutions[]` is
+empty, `fonts.missing[]` is empty, and no entry is `approximated` or `unsupported`. So the FS-09 §4
+ladder sees exactly one `warn` and gives `result.status = "warnings"`, exit **1**. A licensed run of
+the same bytes would raise nothing at all and take the ladder's exit **0** — which is what makes this
+fixture the shape of a *clean* conversion rather than merely a passing one.
+`An_unlicensed_run_carries_W9001_and_nothing_else` asserts all five halves.
+
+### The deterministic digest
+
+```
+sha256(out.pdf) = cd966a067352179bf083cfebb1eb9186a78bb716dac175cb4a3e772d9cf6dd2c
+```
+
+**One constant, asserted by the Windows run and by the Ubuntu run** —
+`TXT/subset-determinism`'s and `Fs07FlateDeterminismTests`' pattern, and FS-07 §8's acceptance
+("the corpus sample is emitted on linux-x64 and win-x64 … and cross-compared") reduced to one
+workbook. It holds because every stage between the bytes and the file is pinned: FS-08 §6's
+canonical serializer, FS-06 §11.5's content-derived subset tags, FS-07 §8.3's fixed object order,
+and ADR-015's in-tree Flate — the platform compressor differs between win-x64 and linux-x64 by 310
+bytes on a page stream, which is exactly why the encoder is first-party.
+
+**It also moves with the engine version, and that is not a leak in the pin.** FS-07 §9 makes
+`Producer` = `Rendlio Sheets <semver>`, so the version is a string in every document this pipeline
+writes; the digest above was measured at **1.0.0**, and the test asserts that version *first* so a
+release bump reds with the cause named rather than with a hex mismatch to diagnose. Nothing else
+this build carries reaches the file: the release date, the commit and `meta.engineVersion` are in the
+report and the IR, not in the PDF.
+
+### The `/ID` pair
+
+Both entries are the first 16 bytes of `SHA-256(inputBytes ‖ canonicalizedOptionsJson)` (FS-07 §8.2),
+and the test **derives** them from those two halves rather than transcribing a hex constant: the
+options half goes through `CanonicalOptions`, which is FS-10 §7.1's only implementation and the same
+one the engine used. So what is pinned is that the engine hashed the input's *bytes* and those
+options — not that one constant in a test still matches another in the source.
+
+A non-deterministic run of the same workbook writes the 16 bytes the **host** supplied and the
+instant the **host** read (FS-07 §8.6). Neither is produced inside `src/Rendlio.*`: FS-00 §9 bans the
+clock and every random source there, and `EngineDeterminismSourceTests` sweeps the project's sources
+for both by name. They arrive on `ConversionRequest.Now` and `ConversionRequest.Entropy`, and a
+non-deterministic run that finds either missing is refused rather than quietly stamped with the year
+2000.
+
+## What the fixture refuses
+
+Three refusals ride on this workbook, each with its FS-10 Open-decisions row and its documented
+fallback. None of them invents a warning code — FS-00 §15 rule 2 makes that an FS change — and none
+of them leaves a file behind.
+
+| asked for | outcome | row |
+|---|---|---|
+| `--format pdfa` / `--format png` | refused by name, before the input is opened | not a silence: those are sibling children of the same parent, and emitting PDF 1.7 under either name would be the approximation FS-00 §3 R2 exists to prevent |
+| `--pages 9` on this one-page document | refused, naming the page and the count, no document | **FS-10 OPEN-10** — the row's own example, at the row's own scale |
+| a workbook whose every selected sheet ends FS-03 §4.2's way | refused, "no sheet has printable content"; the report still carries its W3021s | **FS-10 OPEN-19** |
+
+`--pages 1-1000` — the "how a script says everything" shape OPEN-10 names as the cost of refusing —
+is refused too, and it reports page **2**: the smallest page the document has not got, which is the
+number a user has to change something about.
+
+The zero-page arm is driven over
+[`spec/fixtures/PARSE/workbook-sheets`](../../PARSE/workbook-sheets/), which is three empty
+worksheets and a chartsheet — exactly the input FS-10 OPEN-19 is about, and the one
+`ConvertPathProbe` converts today.
+
+## `--emit-ir`
+
+The canonical IR is written **through the same FS-12 §10 scope as the document**, so a run that is
+refused after LAYOUT leaves neither file: the diagnostic is promoted all-or-nothing with the thing it
+describes. `IrValidator` runs before the serializer, as `OutputProtocol.WriteIrFile` does and for its
+reason — FS-08 §7 returns every finding with a JSON path where the serializer stops at the first.
+
+The emitted bytes are canonical exactly when re-serializing what they parse to reproduces them, which
+is what `Emit_ir_writes_a_validator_clean_canonical_document_beside_the_pdf` asserts. They are large
+for a 17-op page — 231 888 bytes — and the reason is the last op: FS-15 §9's watermark is an outlined
+`fillPath` carrying the glyph contours of the evaluation text.
+
+## Assertions
+
+`tests/Rendlio.Engine.Tests/WorkbookToPdfFixtureTests.cs` — the document and the report:
+
+1. The input is the byte-for-byte copy its ledger row says it is.
+2. One PDF 1.7 file, through `ConversionEngine.Convert`, with no CLI involved.
+3. Two deterministic runs are byte-identical; the digest is the one constant above; the version it
+   was measured at is checked first.
+4. Both `/ID` entries are FS-07 §8.2's digest, derived from the two halves.
+5. A non-deterministic run writes the host's entropy and the host's instant; a deterministic one
+   pins both dates to `D:20000101000000Z`.
+6. DocInfo carries §9's `Producer` and `Creator` and the file-name stem as `/Title`; a `--title`
+   is carried verbatim; a run with no file name and no `--title` **omits** the field (§9 rule 3,
+   FS-07 OPEN-4).
+7. Every font the document declares is embedded, with a six-letter FS-06 §11.5 `TAG+Family` name.
+8. Every gid a text op draws is in the embedded subset — read off the CIDFont's `/W` array, which
+   `PdfEmbeddedFont` writes from the retained set and from nothing else.
+9. `pages.count` is the document's page count; `sheets[]` is the workbook's sheets in workbook order;
+   the three stage timings are the governor's and sum to no more than the total.
+10. The unlicensed run's warning list is exactly `[W9001]`, with the four other halves of the exit-0
+    arithmetic.
+11. Every page ends with FS-15 §9's `fillPath`.
+12. `--emit-ir` writes a validator-clean canonical document that describes the document written.
+
+`tests/Rendlio.Engine.Tests/WorkbookConversionTests.cs` — what the pipeline refuses and what it
+demands of the host: the three refusals above, the smallest-missing-page rule, the two host-supplied
+values, an entropy of the wrong length, FS-10 §7.1's two "a null here is a defect" rows, the
+stream destination's FS-12 §10.5 buffering, and `PageSelection.TryResolve` against a real page count.
+
+`PageSelection`'s parse half stays pinned by `tests/Rendlio.Cli.Tests/PageSelectionTests.cs`, beside
+the argument reader that is its other consumer; the type itself moved to `Rendlio.Engine` in this
+change, because the engine cannot reference the CLI and two copies of a selection are two FS-07 §8.2
+document ids.
+
+## Provenance
+
+Nothing generates this directory. `input.xlsx` is copied from `TXT/metrics-default-row-height`, whose
+own README §Provenance states how those bytes were authored
+(`TextFixtures.Build` in `tests/Rendlio.Ooxml.Tests/TextFixtures.cs`, six parts, hand-authored OPC,
+**not** produced by Excel). There is no `expected.ir.json`: the targeted assertions above are this
+fixture's expectation
+(`docs/FEATURE-REGISTRY-TOOLING.md` §6.5, REG005).
+
+**No `expected.pdf`, and no `expected.pdf.sha256` file either.** `PDF/deterministic-double-run` keeps
+its digest in a committed file because its input is a committed display list and the pair is the
+fixture; here the digest belongs beside the version it was measured at, and splitting the two across
+a file and a source constant is how one of them goes stale.
