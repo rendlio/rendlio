@@ -10,11 +10,18 @@ namespace Rendlio.Text;
 /// <para>
 /// <b>The whole document, not the cell.</b> FS-06 §11.1 subsets "per <c>IrFontId</c>, over the
 /// union of gids used in the whole document", so the union has to outlive every shaping call: one
-/// instance is created per conversion, every <see cref="ShapedCell"/> or <see cref="ShapedLine"/>
-/// FS-06 §6 produces is added to it, and FS-07's embedding step reads it once at the end.
-/// Subsetting per cell would embed one face many times over; subsetting per sheet would do it once
-/// per sheet. Both are visible in the output as size, and both would move the §11.5 tag, which is
-/// the front's determinism metric.
+/// instance is created per conversion, every <see cref="ShapedCell"/>, <see cref="ShapedLine"/> or
+/// <see cref="ShapedVerticalText"/> FS-06 §6 produces <em>for drawing</em> is added to it, and
+/// FS-07's embedding step reads it once at the end. Subsetting per cell would embed one face many
+/// times over; subsetting per sheet would do it once per sheet. Both are visible in the output as
+/// size, and both would move the §11.5 tag, which is the front's determinism metric.
+/// </para>
+/// <para>
+/// <b>Who does the adding is settled, and it is not the caller</b> — FS-06 OPEN-17. The instance
+/// the conversion subsets from is <see cref="TextShaper.Usage"/>, which the shaper writes into as it
+/// returns each drawn result, so a layout stage cannot forget to. Its remarks carry the reasoning;
+/// this type stays usable on its own because the accumulation rule is worth stating once, in the
+/// place FS-07 reads it from.
 /// </para>
 /// <para>
 /// <b>Gid 0 is in every retained set.</b> FS-06 §11.1 retains it always, so
@@ -92,6 +99,30 @@ public sealed class GlyphUsage
         lock (_gate)
         {
             AddLine(line);
+        }
+    }
+
+    /// <summary>
+    /// Adds every glyph of one vertical stack (FS-06 §9), across all of its grapheme clusters.
+    /// </summary>
+    /// <remarks>
+    /// §9's stack is one cell, like <see cref="Add(ShapedCell)"/>'s, and each of its clusters was
+    /// shaped through the same §6.2–§6.7 pipeline as a horizontal segment — so this is that method's
+    /// body over <see cref="ShapedVerticalText.Lines"/>, and a stacked cell and a wrapped one
+    /// contribute to the union the same way. The ops' §9 placement is not read: the union is gids
+    /// and cluster strings, and neither moves when a cluster does.
+    /// </remarks>
+    /// <param name="text">The stacked cell.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="text"/> is <see langword="null"/>.</exception>
+    public void Add(ShapedVerticalText text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        lock (_gate)
+        {
+            foreach (ShapedLine line in text.Lines)
+            {
+                AddLine(line);
+            }
         }
     }
 

@@ -50,6 +50,12 @@ namespace Rendlio.Text;
 /// placements it then applies are <see cref="VerticalStackGeometry"/>'s.
 /// </para>
 /// <para>
+/// <b>And §11.1's union.</b> Every drawn result this type hands back is recorded into
+/// <see cref="Usage"/> before it is returned, which is what carries FS-06 §11's input from the stage
+/// that shapes to the host that subsets — FS-06 OPEN-17, and the one member <see cref="Measure"/>
+/// deliberately does not touch.
+/// </para>
+/// <para>
 /// <b>What it does not do.</b> Wrapping, line breaking, cell rectangles, alignment and baseline
 /// placement are FS-03's: the horizontal input is one segment FS-03 has already broken, its output
 /// is in the segment's own coordinates (<see cref="ShapedLine"/>), and §9's stack top and axis are
@@ -173,6 +179,43 @@ public sealed class TextShaper : IDisposable
     }
 
     /// <summary>
+    /// FS-06 §11.1's union for this conversion: every gid every drawn shaping used, per
+    /// <c>IrFontId</c>, with the §11.6 cluster maps beside them. The host reads it after LAYOUT and
+    /// hands it to <see cref="FontSubsetter.SubsetAll"/>.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>The shaper owns it because the shaper produces it — FS-06 OPEN-17.</b> §11.1 subsets "over
+    /// the union of gids used in the whole document", and this type is what turns text into gids, so
+    /// an accumulator fed here is complete by construction: every route that draws goes through
+    /// <see cref="Shape"/>, <see cref="ShapeCell"/> or <see cref="ShapeVertical"/>, and each records
+    /// before it returns. The alternative — a union the layout stage collects and carries on FS-03
+    /// §13's <c>LayoutResult</c> — is complete only while every text-producing layer remembers to
+    /// add, and a layer that forgets ships a PDF whose subset is missing gids the page draws. That
+    /// failure is silent at the seam and visible to the reader as <c>.notdef</c> boxes.
+    /// </para>
+    /// <para>
+    /// <b>One per conversion, because one shaper is per conversion.</b> The cadence
+    /// <see cref="GlyphUsage"/> requires is the cadence this type already has (see the remarks
+    /// above, and <c>LayoutInputs.Shaper</c>), so the union outlives the calls without anyone
+    /// arranging for it to. It also outlives <see cref="Dispose"/>: the faces close, the union is
+    /// nine collections and stays readable, which is what lets a host subset after the shaping is
+    /// over.
+    /// </para>
+    /// <para>
+    /// <b><see cref="Measure"/> records nothing, and the asymmetry is deliberate.</b> That entry
+    /// point exists for text a caller may never draw — FS-03 §8.1's hash rule measures a display the
+    /// <c>#</c> repeats then replace, §8.7 reshapes at up to twenty candidate sizes — so recording
+    /// it would retain gids no page paints. Over-retention is a size cost and it moves the §11.5
+    /// tag, which is deterministic either way; <b>under</b>-retention is the fidelity defect this
+    /// design exists to prevent, and the two are not symmetric. The caller shapes what it finally
+    /// draws through <see cref="Shape"/> or <see cref="ShapeCell"/>, and that call is what the union
+    /// sees.
+    /// </para>
+    /// </remarks>
+    public GlyphUsage Usage { get; } = new();
+
+    /// <summary>
     /// Shapes one visual line segment that is the whole of its cell (FS-06 §6).
     /// </summary>
     /// <remarks>
@@ -243,6 +286,12 @@ public sealed class TextShaper : IDisposable
     /// (<see cref="ShapedLine.MissingGlyphCount"/>) and not reported: either the character reaches
     /// <see cref="Shape"/> in the drawn text, where §6.7 reports it once, or it is never drawn and
     /// there is nothing to report.
+    /// </para>
+    /// <para>
+    /// <b>Nothing reaches <see cref="Usage"/> from here either</b>, on the same reading and for the
+    /// same scope: FS-06 §11.1's union is over the gids the document <em>draws</em>, and the text
+    /// this method shaped may never be drawn. See <see cref="Usage"/> for why the two directions of
+    /// that error are not symmetric.
     /// </para>
     /// <para>
     /// Same pipeline, same lock, same output as <see cref="Shape"/> — <c>Measure(r).Ops</c> and
@@ -343,7 +392,14 @@ public sealed class TextShaper : IDisposable
             ReportBidi(rightToLeft, location);
             Report(missing, vertAligned, location);
             ReportCjk(cjk, location);
-            return new ShapedCell(lines, missing, rightToLeft);
+
+            // FS-06 §11.1's union, before the result leaves: this call is a drawn cell by
+            // definition — Measure is the entry point for one that may not be — so the gids it
+            // produced are gids the subset has to retain. Recording here rather than at the caller
+            // is FS-06 OPEN-17; see Usage.
+            var cell = new ShapedCell(lines, missing, rightToLeft);
+            Usage.Add(cell);
+            return cell;
         }
     }
 
@@ -439,6 +495,7 @@ public sealed class TextShaper : IDisposable
 
             List<IrTextOp> ops = [];
             List<StackedCluster> stacked = new(clusters.Count);
+            List<ShapedLine> lines = new(clusters.Count);
             int missing = 0;
             CjkCoverage cjk = default;
             bool rightToLeft = false;
@@ -453,6 +510,7 @@ public sealed class TextShaper : IDisposable
                     rgba);
 
                 (ShapedLine line, CjkCoverage clusterCjk) = ShapeSegment([run], location);
+                lines.Add(line);
                 missing += line.MissingGlyphCount;
                 cjk = cjk.Merge(clusterCjk);
                 rightToLeft |= line.ContainsRightToLeft;
@@ -488,7 +546,12 @@ public sealed class TextShaper : IDisposable
             Report(missing, vertAligned: false, location);
             ReportCjk(cjk, location);
             ReportVerticalStack(ops.Count, location);
-            return new ShapedVerticalText(ops, stacked, pitchPt, missing);
+
+            // FS-06 §11.1's union, for the reason ShapeCell records: a stacked cell is drawn text
+            // and its glyphs are in the subset or they are missing from it.
+            var stack = new ShapedVerticalText(ops, stacked, pitchPt, missing, lines);
+            Usage.Add(stack);
+            return stack;
         }
     }
 

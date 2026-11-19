@@ -48,15 +48,13 @@ internal sealed record ConvertOutcome(int ExitCode, CompatibilityReport? Report)
 /// <b>What it does not do, and why it still refuses.</b> Both FS-00 §3 stages after the workbook
 /// model now exist — <c>Rendlio.Layout.LayoutEngine</c> implements <c>ILayoutEngine</c> (RE-616)
 /// and <c>Rendlio.Render.Pdf.PdfSharpEmitter</c> implements FS-07 §1's <c>IPdfEmitter</c>
-/// (RE-689) — and they still cannot be composed here, because the carrier between them has no
-/// producer. FS-06 §11.1 subsets "over the union of gids used in the whole document" and
-/// <c>Rendlio.Text.GlyphUsage</c> is the accumulator of that union, fed at shaping time by
-/// <c>Add(ShapedCell)</c> / <c>Add(ShapedLine)</c>. Layout is what shapes — <c>CellContentLayout</c>
-/// through <c>TextShaper.ShapeCell</c>, <c>HeaderFooterComposer</c> through <c>TextShaper.Shape</c>
-/// — and it keeps neither: FS-03 §13's <c>LayoutResult</c> is <c>(DocumentIr, PageMaps)</c> and
-/// carries no usage, so nothing outside <c>Rendlio.Text</c> can reach <c>FontSubsetter</c> and no
-/// <c>PdfFontPayload</c> can be built for a laid-out document. <c>IrPlayback.Play</c> refuses a
-/// document whose declared font has no payload, and every workbook with text declares one. So an
+/// (RE-689) — and <b>the carrier between them now has a producer</b> (RE-986): FS-06 §11.1's union
+/// is <c>TextShaper.Usage</c>, which the shaper records every drawn shaping into, so a host that
+/// owns the shaper reads it after LAYOUT and hands it to <c>FontSubsetter</c>. What is still absent
+/// is the composition itself. Nothing under <c>src/Rendlio.Cli</c> or <c>src/Rendlio.Engine</c>
+/// builds the FS-06 stage, calls <c>ILayoutEngine.Layout</c> over it, turns the subsets into the
+/// <c>PdfFontPayload</c>s <c>IrPlayback.Play</c> requires — it refuses a document whose declared
+/// font has no payload, and every workbook with text declares one — and drives the emitter. So an
 /// input this engine accepts still produces no document, and the
 /// invocation is refused with FS-10 §2's own wording for a surface a build does not carry — the
 /// <c>--recalculate strict-v1</c> row's "not available in this build", exit 3. <b>No report is emitted on that branch</b>, deliberately: FS-10 §4's

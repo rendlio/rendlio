@@ -318,9 +318,8 @@ public sealed class SubsetFixtureTests
         // request in silence and §6 finds a glyph for every character: the family it asks for is the
         // one FS-06 §2 bundles, and Carlito covers all four characters of the cell.
         using var run = new ShaperRun(TestOptions.Default);
-        var usage = new GlyphUsage();
-        usage.Add(run.ShapeText(TextFixtures.SubsetText, TextFixtures.ShapedFamily));
-        new FontSubsetter(run.Resolver, run.Builder).SubsetAll(usage, TestLocations.Cell);
+        run.ShapeText(TextFixtures.SubsetText, TextFixtures.ShapedFamily);
+        new FontSubsetter(run.Resolver, run.Builder).SubsetAll(run.Shaper.Usage, TestLocations.Cell);
 
         ResolvedFont resolved = run.Resolver.GetFace(0);
         resolved.Source.ShouldBe(FontSource.Bundled);
@@ -372,11 +371,13 @@ public sealed class SubsetFixtureTests
     private static FontSubset SubsetTheFixture()
     {
         using var run = new ShaperRun(TestOptions.Default);
-        var usage = new GlyphUsage();
-        usage.Add(run.ShapeText(TextFixtures.SubsetText, TextFixtures.ShapedFamily));
+        run.ShapeText(TextFixtures.SubsetText, TextFixtures.ShapedFamily);
 
+        // The shaper's own union (FS-06 §11.1, OPEN-17), not one assembled beside it: the fixture's
+        // determinism claim is about the route a conversion takes, and a usage this file filled by
+        // hand would produce the same tag while proving nothing about that route.
         return new FontSubsetter(run.Resolver, run.Builder)
-            .SubsetAll(usage, TestLocations.Cell)
+            .SubsetAll(run.Shaper.Usage, TestLocations.Cell)
             .ShouldHaveSingleItem();
     }
 
