@@ -11,9 +11,11 @@ unfiltered).
 
 FS-07's Fixtures table gives this row the whole of §7: *"`PDF/a2b-verapdf` | §7 rows 1–10 | veraPDF
 reports 0 failed rules"*. **veraPDF now runs**, in CI and from a developer's shell, over the
-`PdfProfile.PdfA2b` emission of every `spec/fixtures/PDF/*` fixture — this one included — and the
-bar is zero failed rules. `tools/verapdf-gate/README.md` is the gate; `build.yml`'s
-*"PDF/A-2b conformance"* step is where CI runs it and uploads the report.
+`PdfProfile.PdfA2b` emission of every `spec/fixtures/PDF/*` fixture — this one included — **and over
+one document a workbook produced**, `PDF/workbook-to-pdfa` (RE-991), which is the only input in the
+set that a parse rather than a hand-authored display list is behind. The bar is zero failed rules.
+`tools/verapdf-gate/README.md` is the gate; `build.yml`'s *"PDF/A-2b conformance"* step is where CI
+runs it and uploads the report.
 
 | §7 row | Requirement | State here |
 |---|---|---|
@@ -27,20 +29,27 @@ bar is zero failed rules. `tools/verapdf-gate/README.md` is the gate; `build.yml
 | 8 | No JS / launch actions / embedded files / annotations / AcroForms | **asserted** — absent from every produced document, absent from the emitter's source, and unrepresentable in the IR |
 | 9 | Transparency restricted to Normal + `ca`/`CA` + image `SMask` | **asserted** on `PDF/alpha-extgstate`; the image half is `F-PDF-images`' (FS-07 OPEN-7) |
 | 10 | Content-stream operator hygiene | **asserted** — every produced page stream goes through §4's operator table, and the profile changes no operator |
-| — | **veraPDF reports 0 failed rules** | **met** — 16 documents, 16 compliant, 0 failed rules, 144 passed rules each (veraPDF 1.30.2, profile PDF/A-2b), re-measured 2026-11-17 with `PDF/a2b-notdef-tofu` in the set |
+| — | **veraPDF reports 0 failed rules** | **met** — 17 documents, 17 compliant, 0 failed rules, 144 passed rules each (veraPDF 1.30.2, profile PDF/A-2b), re-measured 2026-11-18 with `PDF/workbook-to-pdfa` in the set |
 
 `tests/Rendlio.Render.Pdf.Tests/Fs07PdfA2bChecklistTests.cs` is the row-by-row class; every "asserted"
 above is one of its tests, and each says which fixture reaches it.
 
-**Where "16 documents" comes from, since it is not a count of fixtures.** The gate recurses
+**Where "17 documents" comes from, since it is not a count of fixtures.** The gate recurses
 `artifacts/pdf-a2b/`, and `PdfEmission.ArtifactDirectory` is per target framework — so every
 `spec/fixtures/PDF/*/input.ir.json` is validated once under `net8.0` and once under `net10.0`. There
 are **8** such fixtures today (`a2b-notdef-tofu`, `a2b-verapdf`, `alpha-extgstate`, `clip-nesting`,
 `dash-strokes`, `deterministic-double-run`, `metadata-xml-escape`, `min-text`; `size-budget` has no
-`input.ir.json` and so emits no document), and 8 × 2 = 16. Both halves of that product move on their
-own: a new fixture adds two documents without anyone editing this file, which is why the row above is
-a measurement to re-take rather than a constant to maintain. RE-691 is that happening — it added the
-eighth fixture, and this paragraph was re-measured rather than reasoned.
+`input.ir.json` and so emits no document), and 8 × 2 = 16. **The seventeenth is not one of these**:
+RE-991 added `spec/fixtures/PDF/workbook-to-pdfa`, whose input is an `input.xlsx` rather than a
+display list, and `Rendlio.Engine.Tests` writes its PDF/A-2b emission into a sibling directory the
+gate recurses into (`tools/verapdf-gate/README.md` §"Where the documents come from" has the
+arrangement and why it is a sibling). That one is single-framework, because its test project is.
+
+Every part of that arithmetic moves on its own: a new emitter fixture adds two documents without
+anyone editing this file, and a second workbook fixture would add one — which is why the row above is
+a measurement to re-take rather than a constant to maintain. RE-691 is that happening once (it added
+the eighth emitter fixture) and RE-991 twice over (it added the first document here that a *parse*
+produced), and both times this paragraph was re-measured rather than reasoned.
 
 ### Row 5 was the one row the bar did not cover, and the tripwire is what closed it
 

@@ -15,12 +15,17 @@
     `src/Rendlio.*`. So the validator is invoked from here — a workflow step and a developer's
     shell — over documents the test suite has already written to disk.
 
-    WHERE THE DOCUMENTS COME FROM. `Fs07PdfA2bChecklistTests` emits every
+    WHERE THE DOCUMENTS COME FROM. Two suites write into the tree this searches, and the input set
+    is their recursive union. `Fs07PdfA2bChecklistTests` emits every
     `spec/fixtures/PDF/*/input.ir.json` under `PdfProfile.PdfA2b` into
     `artifacts/pdf-a2b/<tfm>/`, discovered rather than listed, and asserts the set of files it
-    wrote. Run the suite (or at least that class) before this script; an empty input directory is a
-    FAILURE here rather than a pass, because a gate that validates nothing is a green row with no
-    evidence behind it.
+    wrote. `WorkbookToPdfaFixtureTests` adds one more under `artifacts/pdf-a2b/engine-<tfm>/`: the
+    emission of `spec/fixtures/PDF/workbook-to-pdfa`, which is a WORKBOOK converted through the
+    engine rather than a hand-authored display list (RE-991) — a sibling directory because the
+    checklist test's clear and its set-equality are both top-directory-only and the two assemblies
+    run concurrently. Run the suite before this script; an empty input directory is a FAILURE here
+    rather than a pass, because a gate that validates nothing is a green row with no evidence
+    behind it.
 
     WHAT IT LEAVES BEHIND. `artifacts/verapdf/report.xml` is veraPDF's own machine-readable report
     and `artifacts/verapdf/summary.json` is the failed-rule count as data — the artefact FS-07 §7's
@@ -234,7 +239,8 @@ if ($installedVersion -ne $Version) {
 
 if (-not (Test-Path $Documents)) {
     Write-Host "verapdf-gate: FAIL — $Documents does not exist." -ForegroundColor Red
-    Write-Host '  Run the PDF suite first; Fs07PdfA2bChecklistTests writes the PdfA2b emission of every fixture there.'
+    Write-Host '  Run the suite first: Fs07PdfA2bChecklistTests writes the PdfA2b emission of every emitter'
+    Write-Host '  fixture under <tfm>/, and WorkbookToPdfaFixtureTests writes the workbook-derived one under engine-<tfm>/.'
     exit 1
 }
 

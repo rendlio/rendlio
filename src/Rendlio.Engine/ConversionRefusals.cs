@@ -149,12 +149,21 @@ public sealed class NoPrintableContentException : ConversionRefusedException
 /// surface a build does not have.
 /// </summary>
 /// <remarks>
-/// <c>WorkbookConversion</c> is <c>--format pdf</c> (PDF 1.7) end to end; <c>pdfa</c> and <c>png</c>
-/// are their own children of the same parent and reach different fronts — FS-07 §7's conformance
-/// checklist and FS-07 §10's rasteriser. The refusal is here rather than at the CLI because the
-/// pipeline is also FS-14's library path: a caller that hands a <see cref="ConvertOptions"/> naming
-/// a format this build cannot emit has to be told so, and the alternative — emitting PDF 1.7 and
-/// calling it PDF/A — is exactly the silent approximation FS-00 §3 R2 exists to prevent.
+/// <para>
+/// <c>WorkbookConversion</c> carries FS-07 §7's two profiles end to end — <c>pdf</c> (PDF 1.7) and
+/// <c>pdfa</c> (PDF/A-2b) — so <c>png</c> is the one <see cref="OutputFormat"/> left that raises
+/// this: FS-07 §10's rasteriser is its own child and reaches no <c>PdfProfile</c> at all. The
+/// refusal is here rather than at the CLI because the pipeline is also FS-14's library path: a
+/// caller that hands a <see cref="ConvertOptions"/> naming a format this build cannot emit has to be
+/// told so, and the alternative — emitting a PDF and calling it a PNG — is exactly the silent
+/// approximation FS-00 §3 R2 exists to prevent.
+/// </para>
+/// <para>
+/// <b>It outlives <c>png</c>'s own child.</b> The type is the pipeline's answer for any
+/// <see cref="OutputFormat"/> that reaches no front, which is what <c>WorkbookConversion.Profile</c>'s
+/// discard arm raises it from: a value added to the enum and to no map would otherwise be emitted
+/// as PDF 1.7 under its own name.
+/// </para>
 /// </remarks>
 public sealed class UnsupportedOutputFormatException : ConversionRefusedException
 {

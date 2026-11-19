@@ -69,6 +69,11 @@
     <Compile Include="..\Rendlio.Render.Pdf.Tests\PdfFile.cs" />
     <Compile Include="..\Rendlio.Render.Pdf.Tests\PdfStreams.cs" />
     <Compile Include="..\Rendlio.Render.Pdf.Tests\PdfFontObjects.cs" />
+    <!-- The FS-07 §9 metadata half of the same reader, added by RE-991 for the same reason: this
+         assembly asserts FS-07 §7 rows 1-3 over a workbook-derived PdfA2b document, and the XMP
+         packet, the two DocInfo text-string spellings and the catalog's /OutputIntents array are
+         each a reading with a trap in it that Fs07PdfA2bChecklistTests already got right. -->
+    <Compile Include="..\Rendlio.Render.Pdf.Tests\PdfMetadata.cs" />
   </ItemGroup>
 
   <ItemGroup>

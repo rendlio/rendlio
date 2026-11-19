@@ -26,13 +26,16 @@ namespace Rendlio.Engine;
 /// one does not.
 /// </para>
 /// <para>
-/// <b>What is not here.</b> <c>pdfa</c> and <c>png</c> are sibling children of the same parent —
-/// FS-07 §7's conformance checklist and FS-07 §10's rasteriser — and this pipeline refuses both with
-/// <see cref="UnsupportedOutputFormatException"/> rather than emitting PDF 1.7 under their name. No
-/// recalculation stage: FS-11's <c>strict-v1</c> is M4's and FS-10 §2 refuses the flag before a run
-/// begins. And no CLI: <c>rendlio sheets convert</c> still refuses at its acceptance branch, and the
-/// change that cuts it over to this type is its own — which is why nothing in <c>src/Rendlio.Cli</c>
-/// names this class yet.
+/// <b>What is not here.</b> <c>png</c> is a sibling child of the same parent — FS-07 §10's
+/// rasteriser — and this pipeline refuses it with <see cref="UnsupportedOutputFormatException"/>
+/// rather than emitting a PDF under its name. <c>pdfa</c> is <em>not</em> in that company any more:
+/// FS-07 §7's checklist reached the emitter with RE-690 and RE-691, so <see cref="Profile"/> maps
+/// FS-10 §2's flag onto <see cref="PdfProfile"/> and the rest of this file is the same pipeline for
+/// both — one difference in what is written (the packet's <c>pdfaid</c> description) and one in what
+/// is reported (FS-07 §7 row 5's W7002/W7004). No recalculation stage: FS-11's <c>strict-v1</c> is
+/// M4's and FS-10 §2 refuses the flag before a run begins. And no CLI: <c>rendlio sheets convert</c>
+/// still refuses at its acceptance branch, and the change that cuts it over to this type is its own
+/// — which is why nothing in <c>src/Rendlio.Cli</c> names this class yet.
 /// </para>
 /// <para>
 /// <b>Determinism (FS-00 §3 R4, FS-07 §8).</b> Two runs of one workbook under one set of options
@@ -165,13 +168,11 @@ public static class WorkbookConversion
         // report which licence it declined under.
         license.RecordInto(report);
 
-        // FS-07 §7 selects the profile from FS-10 §2's --format, and this pipeline carries one of
-        // the three. Refused here: it is true of the options whatever the input turns out to be, and
-        // refusing after a parse would spend a workbook's worth of work to say so.
-        if (options.Format != OutputFormat.Pdf)
-        {
-            throw new UnsupportedOutputFormatException(options.Format);
-        }
+        // FS-07 §7 selects the profile from FS-10 §2's --format, and this pipeline carries two of
+        // the three. Resolved here rather than at the emitter call below: it is true of the options
+        // whatever the input turns out to be, and refusing `png` after a parse would spend a
+        // workbook's worth of work to say so.
+        PdfProfile profile = Profile(options.Format);
 
         // Everything else the host owes this run, checked before a byte is read rather than at the
         // line that first needs it: each is a fact about the request and none can become true
@@ -316,11 +317,25 @@ public static class WorkbookConversion
         int pageCount = governor.RunStage(PipelineStage.Render, () =>
         {
             using var emitter = new PdfSharpEmitter(document);
-            byte[] pdf = IrPlayback.Play(document, emitter, meta, PdfProfile.Pdf17, payloads);
+            byte[] pdf = IrPlayback.Play(document, emitter, meta, profile, payloads);
 
             // FS-07 §12, on the bytes EndDoc returned and before they are written: the budget is a
             // report entry and never a refusal, so the same bytes go on to the scope either way.
             PdfSizeBudget.Record(pdf, report);
+
+            // FS-07 §7 row 5's report half, from the tallies the emission kept. FS-07 §1 freezes
+            // IPdfEmitter as "IR in, bytes out" and nothing on it reaches a ReportBuilder, so the
+            // emitter counts at the moment of decision and the driver of the playback records it —
+            // which is this, and until this change was nobody: the counts are non-zero only under
+            // PdfA2b, and no pipeline could reach that profile. Read after EndDoc, which
+            // IrPlayback.Play has called by the line above, and unconditional on the profile
+            // because both counts are zero for a Pdf17 document and Record says nothing about a
+            // zero. The pairing with PdfSizeBudget.Record is the one PdfNotdefPlaceholders' own
+            // remarks describe.
+            PdfNotdefPlaceholders.Record(
+                emitter.NotdefPlaceholders,
+                emitter.NotdefOutlinesUnavailable,
+                report);
 
             Write(outputs, destination, pdf, document);
             return document.Pages.Count;
@@ -661,6 +676,33 @@ public static class WorkbookConversion
     /// </remarks>
     private static bool Printed(LayoutResult layout, int sheetIndex) =>
         layout.PageMaps.Any(map => map.SheetIndex == sheetIndex && map.Printed);
+
+    /// <summary>FS-07 §7's profile for one FS-10 §2 <c>--format</c>.</summary>
+    /// <param name="format">The run's requested format.</param>
+    /// <returns>The profile the FS-07 §1 emitter is played under.</returns>
+    /// <exception cref="UnsupportedOutputFormatException">
+    /// <paramref name="format"/> reaches no <see cref="PdfProfile"/> at all.
+    /// </exception>
+    /// <remarks>
+    /// <para>
+    /// FS-07 §7's opening sentence is the whole of this map — <c>pdf</c> → <see cref="PdfProfile.Pdf17"/>,
+    /// <c>pdfa</c> → <see cref="PdfProfile.PdfA2b"/> — and it is a map rather than a default with an
+    /// exception so that a fourth <see cref="OutputFormat"/> cannot arrive and be emitted as PDF 1.7
+    /// under its own name. That is the failure the refusal exists to prevent, and a
+    /// <c>switch</c> whose discard arm refuses is what keeps it a compile-time-visible list.
+    /// </para>
+    /// <para>
+    /// <c>png</c> is the one value that refuses, and it refuses because FS-07 §10's rasteriser is
+    /// its own child: it reaches no <see cref="PdfProfile"/>, so there is nothing to hand the
+    /// emitter and nothing this pipeline could write under that name that would be a PNG.
+    /// </para>
+    /// </remarks>
+    private static PdfProfile Profile(OutputFormat format) => format switch
+    {
+        OutputFormat.Pdf => PdfProfile.Pdf17,
+        OutputFormat.PdfA => PdfProfile.PdfA2b,
+        _ => throw new UnsupportedOutputFormatException(format),
+    };
 
     /// <summary>FS-10 §7.1's two "a null here is a defect" rows.</summary>
     /// <param name="options">The run's effective options.</param>
