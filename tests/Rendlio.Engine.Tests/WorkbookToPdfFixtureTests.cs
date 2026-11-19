@@ -117,6 +117,60 @@ public sealed class WorkbookToPdfFixtureTests
                 + "Ubuntu run assert against this same constant.");
     }
 
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("tr-TR")]
+    [InlineData("ar-SA")]
+    public void The_whole_pipeline_writes_the_same_document_under_any_current_culture(string culture)
+    {
+        RequireMeasuredVersion();
+
+        // FS-00 §3 R4 over the composition, where CanonicalOptionsTests makes the same claim for one
+        // of its inputs. §7.1's form is culture-free and that is asserted there; this asserts it of
+        // everything downstream — every coordinate the content stream formats, the /W arrays and
+        // /Widths, the subset tags, the xref offsets, and FS-07 §8.1's two DocInfo dates. Each tag
+        // below is hostile in a different way, and all three are needed: de-DE writes a comma where
+        // a PDF operand may only carry a dot, tr-TR lower-cases 'I' to a dotless one — which a
+        // subset tag or a name spelled through the ambient culture would carry into the file — and
+        // ar-SA selects both Arabic-Indic digits and a Umm al-Qura year, so a date formatted
+        // culture-sensitively lands in the wrong millennium rather than merely the wrong shape.
+        //
+        // Asserted against the pinned digest rather than against a second run taken here, so that a
+        // path which reads the culture identically on both sides cannot agree with itself and pass.
+        string invariant = ConversionRun.ReferenceDate.ToString("d", CultureInfo.InvariantCulture);
+
+        CultureInfo previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo(culture);
+
+            // Self-check, because this whole theory is vacuous if the culture is not live: the repo
+            // builds with InvariantGlobalization=true and this project opts out (see the csproj), so
+            // on a host that turned the switch back on — or one with no ICU at all — `new
+            // CultureInfo("de-DE")` still carries the name and behaves invariantly, and every
+            // assertion below would pass while testing nothing. The probe is the run's own reference
+            // date, which is the value FS-07 §8.1's DocInfo pair is built from.
+            ConversionRun.ReferenceDate.ToString("d", CultureInfo.CurrentCulture).ShouldNotBe(
+                invariant,
+                $"{culture} rendered a date exactly as the invariant culture does, so this host is "
+                + "not applying culture data and this test is not exercising what it claims to.");
+
+            using ConversionRunResult run = ConversionRun.Run();
+
+            Convert.ToHexString(SHA256.HashData(run.Pdf)).ToLowerInvariant()
+                .ShouldBe(
+                    DeterministicPdfSha256,
+                    $"a conversion run under {culture} wrote a different document from the one every "
+                    + "other run writes, so something between the workbook's bytes and the file read "
+                    + "the ambient culture. FS-02 §1 forbids exactly that: a rendered page may not be "
+                    + "a function of the host's locale.");
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
+    }
+
     [Fact]
     public void Both_ID_entries_are_FS_07_8_2s_digest_of_the_input_and_the_canonical_options()
     {

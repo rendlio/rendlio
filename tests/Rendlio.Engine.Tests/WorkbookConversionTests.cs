@@ -317,6 +317,35 @@ public sealed class WorkbookConversionTests
             + "selection narrowed the document (FS-10 OPEN-10).");
     }
 
+    [Fact]
+    public void Printed_follows_the_page_maps_sheet_index_and_not_their_position()
+    {
+        // The trap Printed's own remarks name: FS-03 §13 makes PageMaps the SELECTION's order and
+        // SheetEntry.Index the WORKBOOK's, and the two coincide only while nothing is excluded —
+        // which is every other run in this suite, because none of them passes --sheets. Excluding
+        // the two leading sheets is what pulls them apart: the one surviving map is at position 0
+        // and describes sheet 2, so a positional read would report the workbook's FIRST sheet as
+        // printed and the one that actually printed as not.
+        using ConversionRunResult run = ConversionRun.Run(
+            ConversionRun.Options(sheets: ["ExplicitDimensions"]),
+            path: Path.Combine(RepoPaths.Fixture(MultiSheetWorkbook), "input.xlsx"));
+
+        run.Outcome.Failure.ShouldBeNull();
+        run.Report.PageCount.ShouldBe(1, "one of the workbook's four sheets was selected.");
+
+        // FS-09 §2's own example lists an unselected sheet as printed:false rather than omitting
+        // it, so all four are still here and in workbook order.
+        run.Report.Sheets.Select(static sheet => sheet.Name).ShouldBe(
+            ["A4Landscape", "UnknownCode", "ExplicitDimensions", "Default"]);
+
+        run.Report.Sheets.Where(static sheet => sheet.Printed)
+            .Select(static sheet => sheet.Name)
+            .ShouldBe(
+                ["ExplicitDimensions"],
+                "only the selected sheet produced a page, and `printed` must name that sheet "
+                + "rather than whichever one sits at the surviving page map's position.");
+    }
+
     private static byte[] Ir(ConversionRunResult run) =>
         File.ReadAllBytes(run.Output.PathTo(ConversionRun.IrName));
 

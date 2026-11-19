@@ -138,16 +138,19 @@ internal static class ConversionRun
     /// <param name="pages">FS-10's <c>--pages</c>.</param>
     /// <param name="format">FS-10's <c>--format</c>.</param>
     /// <param name="title">FS-10's <c>--title</c>, or <see langword="null"/> for a run that passed none.</param>
+    /// <param name="sheets">FS-10's <c>--sheets</c>, or <see langword="null"/> for every sheet with print content.</param>
     /// <returns>The options.</returns>
     internal static ConvertOptions Options(
         bool deterministic = true,
         string? pages = null,
         OutputFormat format = OutputFormat.Pdf,
-        string? title = null) => new()
+        string? title = null,
+        IReadOnlyList<string>? sheets = null) => new()
         {
             Format = format,
             Pages = pages ?? ConvertOptions.AllPages,
             Title = title,
+            Sheets = sheets,
             Deterministic = deterministic,
             ReferenceDate = ReferenceDate,
             LicenseMode = LicenseModes.For(Unlicensed),
