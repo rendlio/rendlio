@@ -178,7 +178,7 @@ public static class WorkbookConversion
         // during the run, so discovering one missing after LAYOUT would throw a document away to
         // say something that was knowable at the start.
         CultureSpec culture = RenderCulture(options);
-        RequireResolved(options);
+        DateOnly referenceDate = RequireResolved(options);
 
         // FS-07 §8.6: a non-deterministic run differs from a deterministic one ONLY in real UTC
         // timestamps and a random document id, and FS-00 §9 forbids this project to produce either.
@@ -244,8 +244,15 @@ public static class WorkbookConversion
             fonts,
             shaper,
             request.Limits,
+            // Through CfReferenceDate.Resolve rather than straight from `referenceDate`, even
+            // though its first argument is non-null here and therefore wins: §5.7's three-branch
+            // precedence has one implementation and reading it a second way here is how the
+            // engine's answer and W2503's printed date come to differ. The third argument is what
+            // that function reaches for when the host resolved nothing, which RequireResolved has
+            // already refused — it is passed, derived from this run's own instant, rather than
+            // stubbed.
             CfReferenceDate.Resolve(
-                options.ReferenceDate,
+                referenceDate,
                 options.Deterministic,
                 DateOnly.FromDateTime(instant.UtcDateTime)),
             RendlioBuild.Version,
@@ -253,7 +260,7 @@ public static class WorkbookConversion
 
         var renderOptions = new RenderOptions(
             options.Deterministic,
-            ReferenceDateTime(options, instant),
+            ReferenceDateTime(referenceDate),
             culture,
             request.Input.FileName ?? string.Empty,
             options.Sheets,
@@ -554,34 +561,38 @@ public static class WorkbookConversion
         irTitle ?? (fileName is null ? null : Path.GetFileNameWithoutExtension(fileName));
 
     /// <summary>
-    /// FS-03 §11.2's <c>&amp;D</c>/<c>&amp;T</c> source: the date and time the host injected.
+    /// FS-03 §11.2's <c>&amp;D</c>/<c>&amp;T</c> source: the run's reference date, at midnight UTC.
     /// </summary>
-    /// <param name="options">The run's options.</param>
-    /// <param name="instant">The run's instant — the pinned one, or the host's clock reading.</param>
+    /// <param name="referenceDate">The date the host resolved for <c>--reference-date</c>.</param>
     /// <returns>The value <see cref="RenderOptions.ReferenceDateTime"/> takes.</returns>
     /// <remarks>
     /// <para>
-    /// <b>A stated <c>--reference-date</c> becomes midnight UTC on that date, and that is
-    /// <b>FS-10 OPEN-20</b>'s documented fallback rather than a reading taken here.</b> FS-10 §2's
-    /// row gives the option an <em>ISO date</em>, which carries no time of day; FS-03 §11.2 gives
-    /// <c>&amp;T</c> as "current time" and OPEN-35 records that §11.2 states no <em>pattern</em> for
-    /// the time a non-deterministic run injects through this flag — neither states its
-    /// <em>value</em>. Midnight is the one instant a date denotes without inventing information, and
-    /// it is what a deterministic run's pinned <c>00:00:00</c> already prints, so the two modes agree.
-    /// The cost the row records: a non-deterministic run that states a reference date prints
+    /// <b>Midnight UTC is <b>FS-10 OPEN-20</b>'s documented fallback rather than a reading taken
+    /// here.</b> FS-10 §2's row gives the option an <em>ISO date</em>, which carries no time of day;
+    /// FS-03 §11.2 gives <c>&amp;T</c> as "current time" and its OPEN-35 records that §11.2 states no
+    /// <em>pattern</em> for the time a non-deterministic run injects through this flag — neither
+    /// states its <em>value</em>. Midnight is the one instant a date denotes without inventing
+    /// information, and it is what a deterministic run's pinned <c>00:00:00</c> already prints, so
+    /// the two modes agree. The cost the row records: a non-deterministic run prints
     /// <c>00:00:00</c> for <c>&amp;T</c> rather than the wall clock the field's own words suggest.
     /// </para>
     /// <para>
-    /// With no reference date stated the host's instant stands, so <c>&amp;D</c> is today and
-    /// <c>&amp;T</c> is now — and a deterministic run reads none of this, because
+    /// <b>There is no second arm, because there is no run without a reference date.</b> FS-10 §7.1
+    /// resolves the option in the host before the engine is called and calls a null in a completed
+    /// conversion's report a defect, and <see cref="RequireResolved"/> refuses one at the top of the
+    /// pipeline — so this took a <c>DateOnly?</c> and a fallback instant until RE-989's review found
+    /// the fallback unreachable. A branch nothing can enter is a branch whose comment goes on
+    /// describing behaviour that does not ship, which is what happened: it read as "with no
+    /// reference date stated, <c>&amp;D</c> is today and <c>&amp;T</c> is now", and no run does that.
+    /// </para>
+    /// <para>
+    /// A <c>--deterministic</c> run reads none of this in any case:
     /// <c>HeaderFooterFields.Source</c> takes §11.2's pinned pair whenever
     /// <see cref="RenderOptions.Deterministic"/> is set.
     /// </para>
     /// </remarks>
-    private static DateTime ReferenceDateTime(ConvertOptions options, DateTimeOffset instant) =>
-        options.ReferenceDate is DateOnly stated
-            ? stated.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc)
-            : instant.UtcDateTime;
+    private static DateTime ReferenceDateTime(DateOnly referenceDate) =>
+        referenceDate.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
 
     /// <summary>FS-07 §8.2's document id: the first 16 bytes of <c>SHA-256(inputBytes ‖ canonicalizedOptionsJson)</c>.</summary>
     /// <param name="openInput">Opens the input's bytes from the beginning.</param>
@@ -653,6 +664,12 @@ public static class WorkbookConversion
 
     /// <summary>FS-10 §7.1's two "a null here is a defect" rows.</summary>
     /// <param name="options">The run's effective options.</param>
+    /// <returns>
+    /// The resolved <c>--reference-date</c>, so that what proved it non-null is what hands it on —
+    /// a caller re-reading <see cref="ConvertOptions.ReferenceDate"/> afterwards would be holding a
+    /// <c>DateOnly?</c> the compiler still asks it to branch on, and a branch nothing can enter is
+    /// what <see cref="ReferenceDateTime"/>'s remarks describe going wrong.
+    /// </returns>
     /// <exception cref="InvalidOperationException">Either row is unresolved.</exception>
     /// <remarks>
     /// The reference date is the host's to resolve before the engine is called, because FS-00 §9
@@ -662,9 +679,9 @@ public static class WorkbookConversion
     /// is who has to hear about it (FS-00 §10, exit 5). The value cannot become non-null during a
     /// run, so the check is at the start, where it costs nothing.
     /// </remarks>
-    private static void RequireResolved(ConvertOptions options)
+    private static DateOnly RequireResolved(ConvertOptions options)
     {
-        if (options.ReferenceDate is null)
+        if (options.ReferenceDate is not DateOnly referenceDate)
         {
             throw HostMustSupply($"{nameof(ConvertOptions)}.{nameof(ConvertOptions.ReferenceDate)}");
         }
@@ -673,6 +690,8 @@ public static class WorkbookConversion
         {
             throw HostMustSupply($"{nameof(ConvertOptions)}.{nameof(ConvertOptions.LicenseMode)}");
         }
+
+        return referenceDate;
     }
 
     /// <summary>The refusal for a value only the host can resolve and did not.</summary>

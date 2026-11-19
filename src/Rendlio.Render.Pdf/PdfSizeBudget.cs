@@ -41,15 +41,23 @@ namespace Rendlio.Render.Pdf;
 /// here or asserted as a literal anywhere in the tests.
 /// </para>
 /// <para>
-/// <b>Nothing in <c>src/</c> calls this yet</b>, for the same reason <see cref="PdfWarnings"/>
-/// registered three codes it raised none of: the rule lands before its first caller does. What has
-/// moved is why the caller is missing. It is no longer that nothing can produce a <c>byte[]</c> —
-/// <see cref="PdfSharpEmitter"/> is a concrete <see cref="IPdfEmitter"/> in this project, and the
-/// csproj carries the PdfSharp reference ADR-001 Addendum A §A.7's containment decision unblocked
-/// (RE-823) and RE-689 took. What nothing does is compose layout and emit into the <c>convert</c>
-/// path, which <c>ConvertPathProbe.ConvertWritesNoDocument()</c> states as a fact rather than as a
-/// reading of this comment. The rule ships with its own tests and its fixture, and the engine's
-/// convert path picks it up when that composition lands.
+/// <b>The first caller in <c>src/</c> landed with RE-989</b>, and this paragraph used to say there
+/// was none. It is <c>Rendlio.Engine</c>'s <c>WorkbookConversion</c>, inside its <c>Render</c>
+/// stage, on the bytes <see cref="IPdfEmitter.EndDoc"/> returned and before they reach FS-12 §10's
+/// scope — which is the site §12 names ("after <c>EndDoc</c>") and the one FS-07 OPEN-18's
+/// discovery column called the separable second half of that row. The caller was missing for as
+/// long as nothing composed layout and emit; that composition now exists at the engine level.
+/// </para>
+/// <para>
+/// <b>What that caller does not do is give §12 its end-to-end arm, and OPEN-18 is unchanged.</b>
+/// The wiring is exercised on every conversion, but a document large enough to <em>cross</em> the
+/// budget through <see cref="PdfSharpEmitter"/> is still unaffordable: §8.4 deflates every content
+/// stream, so the operator route costs about five times <c>spec/fixtures/PDF/size-budget</c>'s
+/// 824,000 ops, and the row's ruling — that the arm waits for the incompressible input
+/// <c>F-PDF-images</c> brings — rests on that arithmetic rather than on the absence of a call site.
+/// <c>ConvertPathProbe.ConvertWritesNoDocument()</c> also still holds: the <em>CLI</em>'s
+/// <c>convert</c> writes nothing until the cutover, which is a separate change from the engine-level
+/// composition above.
 /// </para>
 /// </remarks>
 public static class PdfSizeBudget

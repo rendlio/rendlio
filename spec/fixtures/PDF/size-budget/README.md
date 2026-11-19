@@ -311,11 +311,15 @@ Three grounds, all from the rate above.
 2. **It would sit beside this arm, not replace it.** The exactness above is what catches a
    formatter whose operand width moved, and a deflated length cannot state it. So the directory
    would carry two 50 MB documents to answer one question.
-3. **And it would still not exercise §12's wiring, because there is none.** `PdfSizeBudget.Record`
-   has no caller in `src/` — §12's measurement site is after `EndDoc` in whatever composes the
-   pipeline, and that composer does not exist yet. A 4.2-million-op document would be a test calling
-   the rule itself on some emitter's bytes: the shape this directory already has, at five times the
-   cost, establishing only that `PdfSharpEmitter` *can* be driven past the budget.
+3. **And it would still not reach §12's wiring, which is now elsewhere.** Since RE-989 the rule
+   does have a production caller — `src/Rendlio.Engine/WorkbookConversion.cs`'s `Render` stage,
+   measuring the bytes `EndDoc` returned before they reach FS-12 §10's scope, which is §12's own
+   site — and every conversion exercises it. A 4.2-million-op document here would not: this
+   directory drives an emitter directly, so it would still be a test calling the rule itself on some
+   emitter's bytes — the shape this directory already has, at five times the cost, establishing only
+   that `PdfSharpEmitter` *can* be driven past the budget. The composer's own fixture is
+   `spec/fixtures/PDF/workbook-to-pdf`, whose 33 KB document is four orders of magnitude inside the
+   budget and raises no W7001, which is what a correct wiring looks like from the other side.
 
 **The cheap input is the one W7001's own sentence names.** "Consider --dpi/image-heavy input review"
 anticipates already-compressed bytes, and FS-07 §6 row 1 copies a DCT stream verbatim — "no

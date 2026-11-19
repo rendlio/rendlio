@@ -21,6 +21,14 @@ public sealed class WorkbookConversionTests
     /// </summary>
     private const string EmptyWorkbook = "PARSE/workbook-sheets";
 
+    /// <summary>
+    /// Four visible worksheets that paginate to one page each — the smallest committed workbook a
+    /// <c>--pages</c> selection can narrow <em>across</em> sheets rather than within one, which is
+    /// what FS-10 OPEN-10's recorded cost is about. FS-10's own <c>CLI/pages</c> fixture, so it is
+    /// already the tree's workbook for this flag.
+    /// </summary>
+    private const string MultiSheetWorkbook = "PNG/cli-pages";
+
     [Theory]
     [InlineData(OutputFormat.PdfA)]
     [InlineData(OutputFormat.Png)]
@@ -280,6 +288,33 @@ public sealed class WorkbookConversionTests
         PageSelection.TryParse("1-9", out PageSelection? spanning, out _).ShouldBeTrue();
         spanning!.TryResolve(5, out _, out int after).ShouldBeFalse();
         after.ShouldBe(6);
+    }
+
+    [Fact]
+    public void A_narrowed_run_reports_printed_for_a_sheet_whose_every_page_the_selection_dropped()
+    {
+        // The cost FS-10 OPEN-10's "Implemented meanwhile" cell records, pinned rather than left as
+        // prose: `sheets[].printed` is read off the FULL LayoutResult — the sheet did produce a page
+        // — while `pages.count` beside it counts what was written. So the two fields of one report
+        // describe different documents, and nothing in FS-09 §2 or OPEN-10 says which a consumer
+        // should believe.
+        //
+        // This is not a defect being blessed. It is the behaviour the row states, and it is here so
+        // that a later change making `printed` selection-aware reddens deliberately, with OPEN-10's
+        // cell named, instead of silently making the row's recorded cost untrue.
+        using ConversionRunResult run = ConversionRun.Run(
+            ConversionRun.Options(pages: "1"),
+            path: Path.Combine(RepoPaths.Fixture(MultiSheetWorkbook), "input.xlsx"));
+
+        run.Outcome.Failure.ShouldBeNull();
+        run.Report.PageCount.ShouldBe(1, "the selection names one of the workbook's four pages.");
+
+        // All four, including the three whose one page each the selection dropped.
+        run.Report.Sheets.Count.ShouldBe(4);
+        run.Report.Sheets.Count(static sheet => sheet.Printed).ShouldBe(
+            4,
+            "printed is the page map's answer, and the page map is LAYOUT's — taken before the "
+            + "selection narrowed the document (FS-10 OPEN-10).");
     }
 
     private static byte[] Ir(ConversionRunResult run) =>
