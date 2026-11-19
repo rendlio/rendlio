@@ -1,8 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
-using Rendlio.Engine;
 
-namespace Rendlio.Cli;
+namespace Rendlio.Engine;
 
 /// <summary>
 /// One run of consecutive pages a <c>--pages</c> selection names, inclusive at both ends.
@@ -36,12 +35,22 @@ public readonly record struct PageRange(int First, int Last);
 /// exactly the same <see cref="Canonical"/> string from them.
 /// </para>
 /// <para>
-/// <b>Syntax only.</b> §2 makes the selection "page selection after pagination", so whether a page
-/// this names exists is a question about a document that has not been laid out yet — and FS-10
-/// OPEN-10 records that §2 states no rule for a selection naming a page the document has not got.
-/// Nothing here answers it: this type refuses a value that is not a selection and accepts every
-/// value that is. Intersecting <see cref="Ranges"/> with a real page count is the pagination
-/// front's, and that is the point at which expanding a range is both bounded and meaningful.
+/// <b>Syntax at parse time; the document only later.</b> §2 makes the selection "page selection
+/// after pagination", so whether a page this names exists is a question about a document that has
+/// not been laid out yet: <see cref="TryParse"/> refuses a value that is not a selection and accepts
+/// every value that is, and <see cref="TryResolve"/> is the second half, called by the pipeline once
+/// LAYOUT has produced a page count — which is the point at which expanding a range is both bounded
+/// and meaningful. Neither takes FS-10 OPEN-10's verdict; that row's shipped fallback lives with the
+/// pipeline that refuses.
+/// </para>
+/// <para>
+/// <b>In <c>Rendlio.Engine</c> and no longer in <c>Rendlio.Cli</c>.</b> The flag is FS-10's, but the
+/// rule has two consumers that must agree exactly — the CLI's argument reader, which needs the
+/// §7.1 canonical form before the run starts, and the orchestrator's convert pipeline, which needs
+/// the same set intersected with a real page count. The engine cannot reference the CLI (FS-00 §4),
+/// and FS-14's library path reaches the second consumer without going through argv at all, so a copy
+/// on each side would be two spellings of one selection — and two spellings are two FS-07 §8.2
+/// document ids for one run, which is precisely what <see cref="Canonical"/> exists to prevent.
 /// </para>
 /// </remarks>
 public sealed class PageSelection
@@ -75,6 +84,81 @@ public sealed class PageSelection
     /// as comma-joined <c>N</c> / <c>A-B</c> tokens with no spaces.
     /// </summary>
     public string Canonical { get; }
+
+    /// <summary>
+    /// Intersects the selection with a real page count — FS-10 §2's "page selection <b>after
+    /// pagination</b>", which is the first moment the question can be asked.
+    /// </summary>
+    /// <param name="pageCount">
+    /// How many pages LAYOUT produced. Never negative; zero is a document with no page, which every
+    /// selection but <c>all</c> then names past the end.
+    /// </param>
+    /// <param name="pages">
+    /// The 1-based page numbers to emit, ascending — <c>1…pageCount</c> for <c>all</c> — when the
+    /// selection names no page the document has not got. Empty otherwise.
+    /// </param>
+    /// <param name="missingPage">
+    /// The <b>smallest</b> page this selection names that the document has not got, when it names
+    /// one; zero otherwise. The smallest rather than the first range's start, so
+    /// <c>--pages 1-1000</c> on a three-page document reports 4 rather than 1 — the number a user
+    /// has to change something about.
+    /// </param>
+    /// <returns>Whether every page the selection names exists.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="pageCount"/> is negative.</exception>
+    /// <remarks>
+    /// <para>
+    /// <b>This method answers FS-10 OPEN-10 only as far as reporting the case; it takes no
+    /// verdict.</b> §2 says nothing about a selection naming a page the document does not have, and
+    /// that row lists three defensible readings — refuse, render the intersection with a warning,
+    /// render it silently. Which one ships is the pipeline's (see
+    /// <c>PageSelectionOutOfRangeException</c>), and it is written down on the row rather than
+    /// decided here, so a ruling moves one call site.
+    /// </para>
+    /// <para>
+    /// <b>The expansion is bounded by <paramref name="pageCount"/> and by nothing the user typed</b>,
+    /// which is the property this class's remarks argue for from the other side: <c>--pages
+    /// 1-2147483647</c> is a selection §2 admits and materialising it at parse time would allocate
+    /// two billion entries before the run had any FS-12 §5 cap to refuse it with. Here the page count
+    /// is real, and <c>RENDLIO_MAX_PAGES</c> has already bounded it.
+    /// </para>
+    /// </remarks>
+    public bool TryResolve(int pageCount, out IReadOnlyList<int> pages, out int missingPage)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(pageCount);
+
+        if (IsAll)
+        {
+            pages = [.. Enumerable.Range(1, pageCount)];
+            missingPage = 0;
+            return true;
+        }
+
+        // Ranges are ascending, non-overlapping and non-adjacent (Normalise), so the first one
+        // reaching past the end holds the smallest missing page: either its own start, when the
+        // whole run is past the end, or the first page after the document, when it straddles.
+        foreach (PageRange range in Ranges)
+        {
+            if (range.Last > pageCount)
+            {
+                pages = [];
+                missingPage = Math.Max(range.First, pageCount + 1);
+                return false;
+            }
+        }
+
+        List<int> selected = [];
+        foreach (PageRange range in Ranges)
+        {
+            for (int page = range.First; page <= range.Last; page++)
+            {
+                selected.Add(page);
+            }
+        }
+
+        pages = selected;
+        missingPage = 0;
+        return true;
+    }
 
     /// <summary>
     /// Reads an FS-10 §2 <c>--pages</c> value.

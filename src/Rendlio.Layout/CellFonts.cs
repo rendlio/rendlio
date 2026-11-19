@@ -189,7 +189,14 @@ internal sealed class CellFonts
     }
 
     /// <summary>A stated family, or <see langword="null"/> for one FS-06 §1 would refuse as empty.</summary>
-    private static string? NonBlank(string? family) => string.IsNullOrWhiteSpace(family) ? null : family;
+    /// <param name="family">The record's or run's <c>name</c>.</param>
+    /// <returns>The family, or <see langword="null"/>.</returns>
+    /// <remarks>
+    /// Internal rather than private because <see cref="NormalFont"/> asks the same question of the
+    /// Normal record for the host that composes <see cref="LayoutInputs"/>, and the whole point of
+    /// that type is that the host does not spell this test a second time.
+    /// </remarks>
+    internal static string? NonBlank(string? family) => string.IsNullOrWhiteSpace(family) ? null : family;
 
     /// <summary>A stated size, or <see langword="null"/> for one FS-06 §6 would refuse as not a size.</summary>
     /// <remarks>
@@ -198,6 +205,8 @@ internal sealed class CellFonts
     /// <c>Rendlio.Model</c> is public API and one can be built, and the shaper's refusal would
     /// otherwise name a run rather than the record that produced it.
     /// </remarks>
-    private static double? Size(double? sizePt) =>
+    /// <param name="sizePt">The record's or run's <c>sz</c>.</param>
+    /// <returns>The size in points, or <see langword="null"/>.</returns>
+    internal static double? Size(double? sizePt) =>
         sizePt is double size && double.IsFinite(size) && size > 0.0 ? size : null;
 }

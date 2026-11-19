@@ -141,7 +141,14 @@ internal sealed class PdfFile
     internal int FreeEntries { get; }
 
     /// <summary>The PDF header line, e.g. <c>%PDF-1.7</c>.</summary>
-    internal string Header => _text[.._text.IndexOf('\n')].TrimEnd('\r');
+    /// <remarks>
+    /// The comparison is named rather than defaulted, and that is not decoration: this file is
+    /// compiled into <c>tests/Rendlio.Engine.Tests</c> as well, which opts out of the repo-wide
+    /// <c>InvariantGlobalization</c> so its own suite can force a hostile culture — and CA1307,
+    /// which is inert while every real culture collapses to the invariant one, is an error there.
+    /// Ordinal is also what a byte scan over a Latin-1 decoding of a PDF means.
+    /// </remarks>
+    internal string Header => _text[.._text.IndexOf('\n', StringComparison.Ordinal)].TrimEnd('\r');
 
     /// <summary>The object numbers in the order their <c>N 0 obj</c> headers appear, xref ignored.</summary>
     internal IReadOnlyList<int> ScannedObjectNumbers =>

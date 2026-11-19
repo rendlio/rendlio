@@ -69,6 +69,48 @@ public sealed record ConversionRequest
 
     /// <summary>Convert or diagnose (FS-09 §3). Diagnose writes no document.</summary>
     public ReportMode Mode { get; init; } = ReportMode.Convert;
+
+    /// <summary>
+    /// The host's reading of the wall clock for this run, or <see langword="null"/> when it has not
+    /// taken one. FS-07 §8.6's "real UTC timestamps" in a non-deterministic conversion.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Supplied, never sampled.</b> FS-00 §9 bans the clock outright under <c>src/Rendlio.*</c>
+    /// and RENDLIO002 enforces it, so the one instant a non-deterministic PDF needs — the DocInfo
+    /// and XMP <c>CreationDate</c>/<c>ModDate</c> — has to arrive as a value. The precedent is
+    /// <see cref="ConvertOptions.ReferenceDate"/>, which FS-10 §7.1 resolves in the host for the same
+    /// reason and by the same route: <c>CliHost.Process()</c> is the one place this binary reads a
+    /// clock.
+    /// </para>
+    /// <para>
+    /// <b><see langword="null"/> is "the host has not resolved one", not a default.</b> A
+    /// <c>--deterministic</c> run never reads it — FS-07 §8 item 1 pins both dates to
+    /// <c>PdfDates.DeterministicInstant</c> — so null is the ordinary shape there. A conversion that
+    /// is <em>not</em> deterministic and finds it null is refused as a host defect rather than
+    /// silently given the pinned instant, which would put a run that asked for real timestamps into
+    /// a file claiming the year 2000.
+    /// </para>
+    /// </remarks>
+    public DateTimeOffset? Now { get; init; }
+
+    /// <summary>
+    /// The 16 bytes FS-07 §8.6's "crypto-random DocumentId" is made of in a non-deterministic run,
+    /// or <see langword="null"/> when the host has supplied none.
+    /// </summary>
+    /// <remarks>
+    /// Here for exactly the reason <see cref="Now"/> is: FS-00 §9 bans a random source under
+    /// <c>src/Rendlio.*</c> as flatly as it bans the clock, and
+    /// <c>EngineDeterminismSourceTests</c> sweeps this project's sources for the platform's
+    /// crypto-random type by name — a sweep this sentence therefore declines to spell it in, the
+    /// scan being over plain text and unable to tell prose from a call.
+    /// A <c>--deterministic</c> run derives its id from
+    /// <c>SHA-256(inputBytes ‖ canonicalizedOptionsJson)</c> (FS-07 §8.2) and reads nothing here; a
+    /// run that is not deterministic and finds it null is refused, because the alternative — a
+    /// content-derived id in a file that did not ask for one — would make two runs of one input
+    /// share a document id while claiming they were produced independently.
+    /// </remarks>
+    public ReadOnlyMemory<byte>? Entropy { get; init; }
 }
 
 /// <summary>

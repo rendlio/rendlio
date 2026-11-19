@@ -68,7 +68,7 @@ namespace Rendlio.Layout;
 /// <param name="CfReferenceDate">FS-04 §5.7's <b>R</b>, resolved by <see cref="CfReferenceDate.Resolve"/>.</param>
 /// <param name="EngineVersion">FS-08 §3's <c>meta.engineVersion</c>.</param>
 /// <param name="SourceSha256">FS-08 §3's <c>meta.sourceSha256</c>: the input workbook's digest, lowercase hex.</param>
-internal sealed record LayoutInputs(
+public sealed record LayoutInputs(
     StyleTable Styles,
     ResolvedFont NormalFace,
     double NormalSizePt,
@@ -141,11 +141,23 @@ internal sealed record LayoutInputs(
 /// written to the report here, because the fault carries its own entry.
 /// </para>
 /// <para>
-/// <b>Internal, deliberately.</b> FS-03 §13's published surface is the records and the interface;
-/// FS-14 owns the public facade, and the host that composes <see cref="LayoutInputs"/> is FS-10's
-/// orchestrator, which does not call this stage yet. The test project reaches it through the same
-/// <c>InternalsVisibleTo</c> grant the other §4–§6 passes use. Widening it is one keyword, in the
-/// change that wires the orchestrator.
+/// <b>Public since RE-989, and that was the one keyword this type's remarks reserved.</b> It was
+/// internal while the host that composes <see cref="LayoutInputs"/> — FS-10's orchestrator — did
+/// not exist; <c>Rendlio.Engine</c>'s <c>WorkbookConversion</c> is that host, it lives in another
+/// assembly, and FS-00 §4 makes it the project that references everything. So the widening is the
+/// stated one and not a new decision: FS-03 §13's published surface is still the records and the
+/// interface, FS-14 still owns the *consumer-facing* facade, and what is public here is the
+/// engine-internal seam one project above calls. <see cref="PageAssembly"/> stays internal — it is
+/// §12's assembly step and has no caller outside this file.
+/// </para>
+/// <para>
+/// <b>What a caller has to compose, and where each piece comes from.</b> <see cref="LayoutInputs"/>
+/// is the whole of it: the style table and the theme come back from the shared loader (FS-00 §3
+/// stages 1–2), the Normal face and its size are <see cref="NormalFont"/>'s request resolved
+/// through FS-06 §1's resolver, the resolver and the shaper are the conversion's own (FS-06 §1/§6,
+/// "one instance per conversion" — the host builds both and disposes both), the limits are the run's
+/// FS-12 §5 registry, and the last three are provenance the IR carries. Nothing here reads any of
+/// them from an ambient source.
 /// </para>
 /// <para>
 /// <b>Pure</b> (FS-03 §1, FS-00 §3 R4): a function of (model, options) and the inputs it was built
@@ -154,7 +166,7 @@ internal sealed record LayoutInputs(
 /// options alone (<see cref="HeaderFooterFields"/>).
 /// </para>
 /// </remarks>
-internal sealed class LayoutEngine : ILayoutEngine
+public sealed class LayoutEngine : ILayoutEngine
 {
     private readonly LayoutInputs _inputs;
 
@@ -162,7 +174,7 @@ internal sealed class LayoutEngine : ILayoutEngine
     /// <param name="inputs">The inputs FS-03 §13's signature does not carry.</param>
     /// <exception cref="ArgumentNullException"><paramref name="inputs"/> or one of its reference members is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">The Normal face's requested family is blank — a request FS-06 §1 cannot resolve.</exception>
-    internal LayoutEngine(LayoutInputs inputs)
+    public LayoutEngine(LayoutInputs inputs)
     {
         ArgumentNullException.ThrowIfNull(inputs);
         ArgumentNullException.ThrowIfNull(inputs.Styles);

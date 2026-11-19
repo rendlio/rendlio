@@ -194,7 +194,7 @@ features:
   - { id: F-TXT-vertical,         area: TXT, title: "vertical stacked text (rotation 255)",                     milestone: M1,  fs: FS-06, fixtures: [TXT/vertical-255] }
 
   # --- PDF (FS-07, FS-08, FS-14) ---
-  - { id: F-PDF-17,             area: PDF, title: "PDF 1.7 baseline output",                              milestone: M1,  fs: FS-07, fixtures: [PDF/clip-nesting, PDF/dash-strokes] }
+  - { id: F-PDF-17,             area: PDF, title: "PDF 1.7 baseline output",                              milestone: M1,  fs: FS-07, fixtures: [PDF/clip-nesting, PDF/dash-strokes, PDF/workbook-to-pdf] }
   - { id: F-PDF-a2b,            area: PDF, title: "PDF/A-2b profile, veraPDF-clean",                      milestone: M1,  fs: FS-07, fixtures: [PDF/a2b-verapdf, PDF/a2b-notdef-tofu] }
   - { id: F-PDF-alpha,          area: PDF, title: "alpha via shared ExtGStates, Normal blend only",       milestone: M1,  fs: FS-07, fixtures: [PDF/alpha-extgstate] }
   - { id: F-PDF-annotations,    area: PDF, title: "annotations/forms/JS/embedded files",                  milestone: OUT, fs: FS-07 }
@@ -203,8 +203,8 @@ features:
   # recalc-cache row, listed here since before this feature had one of its own, and removing it would
   # drop a live registry reference in a change that is not FS-04's. PDF/deterministic-double-run is
   # this feature's own (FS-07 §8.1-§8.3, §8.5-§8.6).
-  - { id: F-PDF-deterministic,  area: PDF, title: "deterministic output mode",                            milestone: M1,  fs: FS-07, fixtures: [NUM/cache-determinism, PDF/deterministic-double-run] }
-  - { id: F-PDF-embed-subset,   area: PDF, title: "font embedding with deterministic subsets",            milestone: M1,  fs: FS-07, fixtures: [PDF/min-text] }
+  - { id: F-PDF-deterministic,  area: PDF, title: "deterministic output mode",                            milestone: M1,  fs: FS-07, fixtures: [NUM/cache-determinism, PDF/deterministic-double-run, PDF/workbook-to-pdf] }
+  - { id: F-PDF-embed-subset,   area: PDF, title: "font embedding with deterministic subsets",            milestone: M1,  fs: FS-07, fixtures: [PDF/min-text, PDF/workbook-to-pdf] }
   - { id: F-PDF-encryption,     area: PDF, title: "PDF encryption",                                       milestone: OUT, fs: FS-07 }
   - { id: F-PDF-images,         area: PDF, title: "image XObjects (DCT passthrough / Flate)",             milestone: M1S, fs: FS-07 }
   - { id: F-PDF-ir-emit,        area: PDF, title: "canonical IR emission (--emit-ir)",                    milestone: M1,  fs: FS-08, fixtures: [IR/roundtrip-minimal, IR/zorder-standard, PARSE/cli-deterministic] }

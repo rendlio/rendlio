@@ -10,10 +10,10 @@ namespace Rendlio.Render.Pdf.Tests;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <see cref="ZLibStream"/> in decompression mode is <see cref="FlateEncoderTests"/>' standing
+/// <see cref="ZLibStream"/> in decompression mode is <c>FlateEncoderTests</c>' standing
 /// oracle for the same reason it is this type's: what makes the emitted bytes <em>right</em> rather
 /// than merely stable is that something outside this tree can read them. Every test that compares
-/// a page's operator text against a golden or against <see cref="PdfContentWriter"/>'s own output
+/// a page's operator text against a golden or against <c>PdfContentWriter</c>'s own output
 /// goes through here, so the two comparisons cannot drift apart in how they reach the bytes.
 /// </para>
 /// </remarks>

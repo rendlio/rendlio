@@ -474,6 +474,18 @@ canonical per FS-08 §6 — the fixture kind, its REG004 slot and the decision b
 synthetic output is a *generated* fixture and carries `gen.json` (FS-12 §Fixtures). The worked
 example is `spec/fixtures/PNG/dpi-scaling/`.
 
+**One fixture under `spec/fixtures/PDF/` is deliberately not one of these rows.**
+`spec/fixtures/PDF/workbook-to-pdf/` carries an `input.xlsx` and is FS-00 §3's *whole-pipeline*
+fixture: a workbook's bytes to a PDF 1.7 file through `Rendlio.Engine`'s convert path, with no CLI
+involved (RE-989). It is registered in `spec/features.yaml` under three of this module's ids —
+`F-PDF-17`, `F-PDF-deterministic`, `F-PDF-embed-subset` — because a conversion is the first thing
+that exercises the three together, and it is absent from the table above because the table is this
+module's own: an emitter fixture states a display list and asserts what the emitter writes, where
+that one states a workbook and asserts that every stage between the two composes. §8's acceptance
+paragraph is the clause it answers most directly — its deterministic document's digest is one
+constant the Windows and the Ubuntu runs both assert against — and the deviations it records are
+FS-10's, not this module's.
+
 **That row's "51 MB" is operator text, and OPEN-18 is why.** §12 measures the bytes `EndDoc` handed
 back, and this row's are `ContentStreamEmitter`'s: `PdfSharpEmitter` deflates every content stream
 under §8.4, so the same display list arrives at 10,323,589 bytes and crosses nothing. The size stated
