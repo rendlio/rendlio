@@ -78,6 +78,15 @@ public sealed class SizeBudgetShippedEmitterTableTests : IClassFixture<EmittedSi
     /// </summary>
     private const int ResidualBound = 130;
 
+    /// <summary>
+    /// The per-page cost this section published before RE-690 gave every document its own
+    /// `/OutputIntent`, XMP packet and DocInfo. A fact about an emitter that no longer exists, so it
+    /// is written down rather than measured; the figure it moved to is computed from this run's
+    /// documents in
+    /// <see cref="The_page_cost_the_metadata_note_reports_is_the_one_this_run_computes"/>.
+    /// </summary>
+    private const int PerPageBeforeMetadata = 267;
+
     /// <summary>Ops per page for each row of the README's residual table, in the table's order.</summary>
     private static readonly int[] ResidualOpsPerPage = [4_096, 8_192, 9_000, 18_000, 27_000, 36_000];
 
@@ -255,6 +264,26 @@ public sealed class SizeBudgetShippedEmitterTableTests : IClassFixture<EmittedSi
 
         Assert.Contains("270 bytes a page", readme, StringComparison.Ordinal);
         Assert.Contains("roughly 1,650", readme, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_page_cost_the_metadata_note_reports_is_the_one_this_run_computes()
+    {
+        // The one live number in the note explaining why every absolute count in this section moved.
+        // That rise is 372 bytes on the one-page document and 376 on every other shape measured, and
+        // the per-page cost is the only derived figure whose two operands rose by different amounts
+        // — so it is the only one that moved, and the note says so with both values.
+        //
+        // Held here and not in A_page_costs_what_the_README_says…, which reads the rounded "270
+        // bytes a page" the ruling rests on: 267 and 268 both sit inside that band, so the band
+        // cannot see this number, and a figure published to the byte with nothing holding it is the
+        // failure mode this class exists for.
+        long perPage = (_tables.Sweep[1] - _tables.Sweep[0]) / (SweepPages[1] - SweepPages[0]);
+
+        Assert.Contains(
+            FormattableString.Invariant($"{PerPageBeforeMetadata:N0} bytes a page to {perPage:N0}"),
+            SpecFixtures.ReadRepositoryText(Readme),
+            StringComparison.Ordinal);
     }
 
     /// <summary>The lower anchor's own op count, which is also the gap between the two anchors.</summary>
