@@ -1228,6 +1228,76 @@ public sealed class CellContentLayoutTests
         Status(Report(TestSheets.Text("A1", text), Wrapped()), Features.F_TXT_Linebreak).ShouldBeNull();
     }
 
+    [Fact]
+    public void The_conjunction_is_the_cells_and_not_the_broken_lines_so_a_passenger_script_reports()
+    {
+        // FS-03 §8.5's closing paragraph puts BOTH halves of its trigger on the cell: "a cell that
+        // needed a soft break … and whose text carries an `SA`-derived character". Not the line, and
+        // not the unit — the cell. This is that reading, over the one shape that can tell it apart
+        // from a narrower one.
+        //
+        // The latin is what forced the break; the Thai word is a passenger that fitted its line whole
+        // and was placed exactly where a dictionary would have left it. The cell still records,
+        // because the engine cannot say the division it chose is the one a dictionary would have —
+        // and FS-00 §3 R2 has it report rather than decide that for itself.
+        //
+        // Every other test on this entry asks a cell whose dictionary run is ITSELF what broke or
+        // overflowed, so an implementation asking `DictionaryScripts` of only the lines step 2 chose,
+        // or of only the unit that spilled, passes all of them. This is the one that fails it.
+        string text = "ab cd " + DictionaryShort;
+
+        IReadOnlyList<string> lines = WrappedLinesOf(text);
+        lines.Count.ShouldBeGreaterThan(1, "the latin forced step 2 to divide the cell");
+        lines.ShouldContain(DictionaryShort, "the Thai word was placed whole, on a line of its own");
+
+        // And nothing overflowed, so the OTHER arm never fired: what is reported here is arm (i)
+        // alone, taken over a break the dictionary script had no part in.
+        foreach ((double left, double right) in WrappedText(text))
+        {
+            (right - left).ShouldBeLessThanOrEqualTo(NarrowInnerWidth + LayoutConstants.Eps);
+        }
+
+        CompatibilityReport report = Report(TestSheets.Text("A1", text), Wrapped());
+        FeatureEntry entry = Occurrence(report, Features.F_TXT_Linebreak);
+
+        entry.Status.ShouldBe(FeatureStatus.Approximated);
+        entry.Detail.ShouldBe(CellContentLayout.DictionaryScriptDetail([ThaiScript]));
+        entry.Locations.ShouldHaveSingleItem().Ref.ShouldBe("A1");
+        LayoutCodes(report).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void The_aggregate_keeps_every_cell_and_takes_its_detail_from_the_first_of_them()
+    {
+        // What a reader of the report actually gets when a workbook holds more than one such cell,
+        // and the fact DictionaryScriptDetail's own remarks assert about FS-09 §6: ONE aggregate,
+        // every location on it, and the detail of the FIRST cell only. So the detail is not a summary
+        // of the conversion — a Khmer cell is in the count and in the locations while the sentence
+        // beside them says Thai — and it is the occurrence list, not the detail, that says which
+        // cells there were.
+        //
+        // Two cells rather than one: the single-cell test above pins that a cell carrying two scripts
+        // names both, which is a different claim and cannot see this one.
+        string khmer = KhmerRun + KhmerRun;
+
+        Sheet sheet = Of(
+            [PlainRow(1, TestSheets.Text("A1", DictionaryRun)), PlainRow(3, TestSheets.Text("A3", khmer))],
+            columns: [Narrow(1, 1)]);
+
+        Advance(TestSheets.Text("A1", khmer), Xf()).ShouldBeGreaterThan(NarrowInnerWidth);
+        LineBreaker.DictionaryScripts(khmer).ShouldBe([KhmerScript]);
+
+        CompatibilityReport report = Report(sheet, Wrapped());
+        FeatureEntry entry = Occurrence(report, Features.F_TXT_Linebreak);
+
+        entry.Status.ShouldBe(FeatureStatus.Approximated);
+        entry.Count.ShouldBe(2);
+        entry.Locations.Select(static location => location.Ref).ShouldBe(["A1", "A3"]);
+
+        entry.Detail.ShouldBe(CellContentLayout.DictionaryScriptDetail([ThaiScript]));
+        entry.Detail.ShouldNotBeNull().ShouldNotContain(KhmerScript);
+    }
+
     /// <summary>
     /// §8.4's indent and §8.7's search spend one quantity, at both edges §8.4 admits.
     /// </summary>
@@ -1456,6 +1526,26 @@ public sealed class CellContentLayoutTests
             .Select(static line => (line.Min(static op => op.XPt), line.Max(Right))),
     ];
 
+    /// <summary>
+    /// The text each line a wrapped cell draws carries, top to bottom — <see cref="WrappedText"/>'s
+    /// question asked of the characters instead of the geometry.
+    /// </summary>
+    /// <param name="text">The cell's text.</param>
+    /// <returns>One string per drawn line, in paint order.</returns>
+    /// <remarks>
+    /// A line's ops are concatenated rather than taken one to a line: a line whose runs differ in
+    /// style is several ops, and WHERE step 2 divided is a fact about the line and not about how many
+    /// pieces the shaper made of it.
+    /// </remarks>
+    private static IReadOnlyList<string> WrappedLinesOf(string text) =>
+    [
+        .. Ops(TestSheets.Text("A1", text), Wrapped())
+            .OfType<IrTextOp>()
+            .GroupBy(static op => op.YBaselinePt)
+            .OrderBy(static line => line.Key)
+            .Select(static line => string.Concat(line.OrderBy(static op => op.XPt).Select(static op => op.Unicode))),
+    ];
+
     /// <summary>The one aggregate a feature has in a report.</summary>
     /// <param name="report">The sealed report.</param>
     /// <param name="featureId">The feature id.</param>
@@ -1522,6 +1612,27 @@ public sealed class CellContentLayoutTests
         using var text = TextStage.Create(report);
         new LayoutEngine(Inputs(Table(format, codes), text)).Layout(
             Workbook(Sheet(cell, errors)),
+            LayoutEngineRun.Options,
+            report);
+
+        return LayoutReport.Seal(report);
+    }
+
+    /// <summary>The report a sheet of more than one cell produces, under one xf.</summary>
+    /// <param name="sheet">The sheet.</param>
+    /// <param name="format">The format every cell of it resolves to.</param>
+    /// <returns>The sealed report.</returns>
+    /// <remarks>
+    /// The one-cell overload above cannot see an aggregate: FS-09 §6 aggregates occurrences by
+    /// (id, status) across the conversion, so what a second cell does to the first one's entry is a
+    /// fact only a sheet can state.
+    /// </remarks>
+    private static CompatibilityReport Report(Sheet sheet, CellFormat format)
+    {
+        var report = new ReportBuilder(LayoutEngineRun.Messages);
+        using var text = TextStage.Create(report);
+        new LayoutEngine(Inputs(Table(format, numberFormats: null), text)).Layout(
+            Workbook(sheet),
             LayoutEngineRun.Options,
             report);
 
