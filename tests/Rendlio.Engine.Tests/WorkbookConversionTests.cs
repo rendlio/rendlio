@@ -30,10 +30,15 @@ public sealed class WorkbookConversionTests
     private const string MultiSheetWorkbook = "PNG/cli-pages";
 
     [Theory]
-    [InlineData(OutputFormat.PdfA)]
     [InlineData(OutputFormat.Png)]
     public void A_format_this_pipeline_does_not_carry_is_refused_by_name(OutputFormat format)
     {
+        // One row, and it is `png` alone: `pdfa` was the second until RE-991 mapped it onto
+        // PdfProfile.PdfA2b, and WorkbookToPdfaFixtureTests is what asserts the emission that
+        // replaced this refusal. A Theory rather than a Fact because the claim is per format and
+        // FS-10 §2's table is what decides how many rows it has — png's own child removes the last
+        // one, and the class this drives (UnsupportedOutputFormatException) outlives it as the
+        // answer for a format that reaches no front at all.
         using ConversionRunResult run = ConversionRun.Run(ConversionRun.Options(format: format));
 
         UnsupportedOutputFormatException refusal =

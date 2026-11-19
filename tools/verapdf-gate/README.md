@@ -69,12 +69,29 @@ check was not at fault: it is what turned a silent classpath break into a loud o
 
 ## Where the documents come from
 
+**Two suites write into this tree, and the gate takes the recursive union.**
+
 `tests/Rendlio.Render.Pdf.Tests/Fs07PdfA2bChecklistTests.cs` emits **every**
 `spec/fixtures/PDF/*/input.ir.json` under `PdfProfile.PdfA2b` into `artifacts/pdf-a2b/<tfm>/`, and
-asserts the set of files it wrote — discovered rather than listed, so a new fixture is validated by
-the act of existing. That is what "every PdfA2b fixture" means here: the profile changes exactly one
-thing in a produced document (the `pdfaid` description in the XMP packet), so every fixture is
-emittable under it and every one is validated.
+asserts the set of files it wrote — discovered rather than listed, so a new emitter fixture is
+validated by the act of existing. That is what "every PdfA2b fixture" means for those: the profile
+changes exactly one thing in a produced document (the `pdfaid` description in the XMP packet), so
+every fixture is emittable under it and every one is validated.
+
+`tests/Rendlio.Engine.Tests/WorkbookToPdfaFixtureTests.cs` writes one more, into
+`artifacts/pdf-a2b/engine-<tfm>/`: the PDF/A-2b emission of `spec/fixtures/PDF/workbook-to-pdfa`,
+which is a **workbook** converted through `ConversionEngine.Convert` rather than a hand-authored
+display list (RE-991). It is here because the acceptance bar had never been measured on a document a
+parse produced — every input above is an `input.ir.json` nobody read out of a file.
+
+**A sibling directory, not a second file in `<tfm>/`, and the reason is a race.** The checklist test
+clears `artifacts/pdf-a2b/<tfm>/` and then asserts its *exact* contents, and both of those calls are
+top-directory-only. The two assemblies run concurrently under `dotnet test rendlio.sln`, so a
+document written into the same directory would be deleted by that clear or would break that equality
+depending on which won — a sibling makes both impossible by construction, and this gate's `-Recurse`
+is what still puts the document in front of the validator. The engine test asserts its file through
+that same recursive rule rather than by trusting the path, so a change that broke the arrangement
+reddens a named test instead of silently shrinking this gate's input set.
 
 **An empty input directory is a failure, not a pass.** A gate that validates nothing is a green row
 with no evidence behind it — the same reasoning `Fs07DoubleRunGateTests` gives for asserting the

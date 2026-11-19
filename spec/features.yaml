@@ -195,7 +195,11 @@ features:
 
   # --- PDF (FS-07, FS-08, FS-14) ---
   - { id: F-PDF-17,             area: PDF, title: "PDF 1.7 baseline output",                              milestone: M1,  fs: FS-07, fixtures: [PDF/clip-nesting, PDF/dash-strokes, PDF/workbook-to-pdf] }
-  - { id: F-PDF-a2b,            area: PDF, title: "PDF/A-2b profile, veraPDF-clean",                      milestone: M1,  fs: FS-07, fixtures: [PDF/a2b-verapdf, PDF/a2b-notdef-tofu] }
+  # PDF/workbook-to-pdfa is this row's only fixture whose input is a WORKBOOK: the other two state a
+  # display list, so neither can show that --format pdfa reaches the profile through the pipeline
+  # (RE-991). It is also the first document FS-07 §7's veraPDF bar has been measured on that a parse
+  # produced rather than a hand-authored input.ir.json.
+  - { id: F-PDF-a2b,            area: PDF, title: "PDF/A-2b profile, veraPDF-clean",                      milestone: M1,  fs: FS-07, fixtures: [PDF/a2b-verapdf, PDF/a2b-notdef-tofu, PDF/workbook-to-pdfa] }
   - { id: F-PDF-alpha,          area: PDF, title: "alpha via shared ExtGStates, Normal blend only",       milestone: M1,  fs: FS-07, fixtures: [PDF/alpha-extgstate] }
   - { id: F-PDF-annotations,    area: PDF, title: "annotations/forms/JS/embedded files",                  milestone: OUT, fs: FS-07 }
   - { id: F-PDF-api-render,     area: PDF, title: "RendlioWorkbook.RenderPdf public API",                 milestone: M4,  fs: FS-14 }

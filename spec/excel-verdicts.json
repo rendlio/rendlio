@@ -922,6 +922,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/PDF/workbook-to-pdfa/input.xlsx",
+      "sha256": "595d49fd23c83d2aa6f9b2a106119e8f17302fc5a3b432698981c238d7135658",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/PDF/workbook-to-pdfa/README.md §'The input is a copy, on purpose' — these bytes are a byte-for-byte copy of spec/fixtures/TXT/metrics-default-row-height/input.xlsx, and this row carries that row's verdict, evidence and Excel build because it is the same file: an ordinary six-part hand-authored package whose one apparent omission, no sheetFormatPr element at all, is optional in CT_Worksheet and is that fixture's whole subject, opened by desktop Excel at build 16.0.20326. It is the same file spec/fixtures/PDF/workbook-to-pdf/input.xlsx is, and deliberately so: the two fixtures differ in one option (--format pdfa) and in nothing else, which is what makes the byte-count comparison the READMEs publish a measurement of what PDF/A-2b costs one document. Copied rather than authored because XLV021 wants an observed verdict and only a probe run against local Excel can write one (spec/fixtures/README.md §4); spec/fixtures/PNG/cli-pages/input.xlsx and spec/fixtures/PARSE/cli-stdin-stdout/input.xlsx sit on the same footing. WorkbookToPdfaFixtureTests.The_input_is_the_byte_for_byte_copy_its_ledger_row_says_it_is compares the two files so that regenerating either one reds a named test rather than letting this hash go stale.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/PNG/cli-pages/input.xlsx",
       "sha256": "c57ff0e3ca0b13b9f46e4ec5f036aa9c31f3834396ee3fa4eb6946a15c6a832d",
       "verdict": "opens",

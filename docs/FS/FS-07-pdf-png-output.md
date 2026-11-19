@@ -220,6 +220,8 @@ Profile selected by FS-10 §2's `--format`: `pdf` (the default) → `PdfProfile.
 
 **W7002's count reaches a report the way §12's size does, and for the same reason.** §1's seam is IR in, bytes out, and nothing on it reaches a `ReportBuilder` — ADR-001 requires a second implementation of that interface to be writable against nothing above stage 6, and a diagnostic channel on it would make the seam's one job two. So the emitter counts at the moment of decision, exposes the two tallies (`PdfSharpEmitter.NotdefPlaceholders` and `.NotdefOutlinesUnavailable`), and `PdfNotdefPlaceholders.Record` turns the first into W7002 plus a `rendered` `F-PDF-a2b` occurrence and the second into W7004 plus an `unsupported` one — the shape `PdfSizeBudget.Record` already has for §12. The two counts are disjoint: a glyph is either drawn as a placeholder or omitted for want of one, never both. The count is of **glyphs substituted**, which is not FS-06 §10's W5004 count: that one is per cell and is raised at shaping time, where cells still exist. Both are about the same characters; they are different numbers on different fronts.
 
+**Who calls `Record` is part of the rule, and for one release nobody did.** "Whoever drove the playback" was written when no driver could reach this profile: the tallies are non-zero only under `PdfA2b`, and `WorkbookConversion` refused `--format pdfa` by name until RE-991. So the recorder shipped with no production call site, and a substituted glyph would have reached a user's document with nothing in the report saying so — a deviation without its FS-00 §3 R2 entry, which is the one failure this whole clause exists to prevent. The convert pipeline calls it now, immediately after `IrPlayback.Play` returns and beside `PdfSizeBudget.Record`, unconditionally on the profile: both counts are zero for a `Pdf17` document and `Record` says nothing about a zero. `spec/fixtures/PDF/workbook-to-pdfa`'s README §"Row 5" carries the two-armed measurement that holds it — `LAY/wrap-dictionary-script` raises W7002 under `pdfa` and raises none under `pdf`.
+
 **What the substitution costs is stated rather than fixed.** FS-06 §11.6's `gid → unicode` map is per cluster lead glyph, so gid 0 maps to the character it stands in for and the `ToUnicode` CMap carries it — but under `PdfA2b` nothing shows gid 0, so that entry is unreachable through the content stream and the character is not in the page's extractable text. Under `Pdf17` it is. This front states no rule for recovering it: PDF has a construct that would (`/ActualText` marked content, ISO 32000-1 §14.9.4) and neither this section nor §4's ToUnicode paragraph names it, so it is **not** invented here — the fixture's README records the consequence and the question is filed.
 
 **Rows 1 and 2 are one type's, and it replaces a packet rather than adding one.** ADR-001 Addendum A
@@ -474,17 +476,30 @@ canonical per FS-08 §6 — the fixture kind, its REG004 slot and the decision b
 synthetic output is a *generated* fixture and carries `gen.json` (FS-12 §Fixtures). The worked
 example is `spec/fixtures/PNG/dpi-scaling/`.
 
-**One fixture under `spec/fixtures/PDF/` is deliberately not one of these rows.**
-`spec/fixtures/PDF/workbook-to-pdf/` carries an `input.xlsx` and is FS-00 §3's *whole-pipeline*
-fixture: a workbook's bytes to a PDF 1.7 file through `Rendlio.Engine`'s convert path, with no CLI
-involved (RE-989). It is registered in `spec/features.yaml` under three of this module's ids —
-`F-PDF-17`, `F-PDF-deterministic`, `F-PDF-embed-subset` — because a conversion is the first thing
-that exercises the three together, and it is absent from the table above because the table is this
-module's own: an emitter fixture states a display list and asserts what the emitter writes, where
-that one states a workbook and asserts that every stage between the two composes. §8's acceptance
-paragraph is the clause it answers most directly — its deterministic document's digest is one
-constant the Windows and the Ubuntu runs both assert against — and the deviations it records are
-FS-10's, not this module's.
+**Two fixtures under `spec/fixtures/PDF/` are deliberately not one of these rows**, and both carry an
+`input.xlsx` rather than an `input.ir.json`.
+
+`spec/fixtures/PDF/workbook-to-pdf/` is FS-00 §3's *whole-pipeline* fixture: a workbook's bytes to a
+PDF 1.7 file through `Rendlio.Engine`'s convert path, with no CLI involved (RE-989). It is
+registered in `spec/features.yaml` under three of this module's ids — `F-PDF-17`,
+`F-PDF-deterministic`, `F-PDF-embed-subset` — because a conversion is the first thing that exercises
+the three together. §8's acceptance paragraph is the clause it answers most directly — its
+deterministic document's digest is one constant the Windows and the Ubuntu runs both assert against
+— and the deviations it records are FS-10's, not this module's.
+
+`spec/fixtures/PDF/workbook-to-pdfa/` is the same workbook under `--format pdfa` (RE-991), and is
+`F-PDF-a2b`'s only fixture from the workbook route. It exists because §7's checklist and its
+acceptance bar had been measured entirely over hand-authored display lists: `WorkbookConversion`
+refused `pdfa` by name while `PdfSharpEmitter.BeginDoc(PdfA2b)` threw — the honest interim, since
+FS-00 §10 makes exit 5 wrong for a request an emitter cannot serve — and RE-690 and RE-691 landed
+the profile that refusal was waiting for. Its document is validated by `tools/verapdf-gate` beside
+the emitter fixtures', so §7's closing sentence is now met on a document a *parse* produced. The two
+fixtures' inputs are one file, so the difference between their outputs is this section's profile and
+nothing else: **+189 bytes**, the `pdfaid` description, on a document that substitutes no glyph.
+
+Both are absent from the table above because that table is this module's own: an emitter fixture
+states a display list and asserts what the emitter writes, where these two state a workbook and
+assert that every stage between it and the file composes.
 
 **That row's "51 MB" is operator text, and OPEN-18 is why.** §12 measures the bytes `EndDoc` handed
 back, and this row's are `ContentStreamEmitter`'s: `PdfSharpEmitter` deflates every content stream

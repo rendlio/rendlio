@@ -121,13 +121,20 @@ non-deterministic run that finds either missing is refused rather than quietly s
 
 Three refusals ride on this workbook, each with its FS-10 Open-decisions row and its documented
 fallback. None of them invents a warning code — FS-00 §15 rule 2 makes that an FS change — and none
-of them leaves a file behind.
+of them leaves a file behind. The first was two formats until RE-991 and is one now.
 
 | asked for | outcome | row |
 |---|---|---|
-| `--format pdfa` / `--format png` | refused by name, before the input is opened | not a silence: those are sibling children of the same parent, and emitting PDF 1.7 under either name would be the approximation FS-00 §3 R2 exists to prevent |
+| `--format png` | refused by name, before the input is opened | not a silence: FS-07 §10's rasteriser is a sibling child of the same parent, and emitting a PDF under that name would be the approximation FS-00 §3 R2 exists to prevent |
 | `--pages 9` on this one-page document | refused, naming the page and the count, no document | **FS-10 OPEN-10** — the row's own example, at the row's own scale |
 | a workbook whose every selected sheet ends FS-03 §4.2's way | refused, "no sheet has printable content"; the report still carries its W3021s | **FS-10 OPEN-19** |
+
+**`--format pdfa` used to be in that first row and no longer is.** It was refused here for as long as
+`PdfSharpEmitter.BeginDoc(PdfA2b)` threw — deliberately, so that a user's `pdfa` could not arrive as
+an unhandled exception and exit 5 — and RE-690 and RE-691 landed the profile the refusal was waiting
+for. RE-991 mapped the flag onto it: `pdfa` now selects `PdfProfile.PdfA2b` through the same
+pipeline, and [`spec/fixtures/PDF/workbook-to-pdfa`](../workbook-to-pdfa/) is the fixture for it —
+the same workbook, the other profile, with the two documents' sizes published against each other.
 
 `--pages 1-1000` — the "how a script says everything" shape OPEN-10 names as the cost of refusing —
 is refused too, and it reports page **2**: the smallest page the document has not got, which is the

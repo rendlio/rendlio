@@ -1,5 +1,4 @@
 using System.Text;
-using System.Text.RegularExpressions;
 using Rendlio.Ir;
 
 namespace Rendlio.Render.Pdf.Tests;
@@ -700,6 +699,12 @@ public sealed class Fs07PdfA2bChecklistTests
         "Encrypt",
     ];
 
+    // The five readings below moved to PdfMetadata when RE-991 gave the workbook route a PdfA2b
+    // fixture: Rendlio.Engine.Tests asserts rows 1-3 over a workbook-derived document and reads the
+    // same packet, the same DocInfo entry and the same /OutputIntents array out of it. What stays
+    // here is this class's own failure text — a helper that asserted would have to pick one of the
+    // two suites' assertion libraries, so PdfMetadata reads and these three say what was expected.
+
     /// <summary>The XMP packet of one produced document, as text.</summary>
     /// <param name="pdf">The document.</param>
     /// <returns>The packet.</returns>
@@ -710,12 +715,8 @@ public sealed class Fs07PdfA2bChecklistTests
     /// <returns>The packet.</returns>
     private static string Packet(PdfFile file)
     {
-        PdfObject metadata = Assert.IsType<PdfObject>(file.XmpMetadata);
-
-        // Read as UTF-8, which is what ISO 16684-1 §7.3.2 makes the packet's encoding and what the
-        // emitter writes; the stream is unfiltered, so the bytes between `stream` and `endstream`
-        // are the packet.
-        return Encoding.UTF8.GetString(PdfStreams.StreamBytes(file, metadata));
+        Assert.IsType<PdfObject>(file.XmpMetadata);
+        return PdfMetadata.Packet(file);
     }
 
     /// <summary>
@@ -725,37 +726,18 @@ public sealed class Fs07PdfA2bChecklistTests
     /// <param name="body">The DocInfo object's body.</param>
     /// <param name="key">The key, with its leading slash.</param>
     /// <returns>The decoded text, or <see langword="null"/> when the key is absent.</returns>
-    /// <remarks>
-    /// <b>FS-07 §7 row 2 is about the value, not about the spelling.</b> A PDF text string is either
-    /// PDFDocEncoded in a literal string or UTF-16BE behind a <c>FE FF</c> byte-order mark, and
-    /// PdfSharp picks per value: <c>Quarterly results</c> comes out as <c>(Quarterly results)</c>
-    /// and a title with an umlaut in it comes out as a hexadecimal string. The XMP packet has one
-    /// spelling for both (UTF-8 XML text), so a comparison that only knew the literal form would
-    /// report row 2 broken on exactly the titles where the two halves are hardest to keep together.
-    /// </remarks>
     private static string? DocInfoText(string body, string key)
     {
-        if (PdfFile.LiteralString(body, key) is string literal)
+        try
         {
-            return literal;
+            return PdfMetadata.DocInfoText(body, key);
         }
-
-        // White space inside the digits, because ISO 32000-1 §7.3.4.3 admits it and PdfSharp uses
-        // it: a long value comes out wrapped, with a line break in the middle of the hex.
-        Match hex = Regex.Match(body, Regex.Escape(key) + @"\s*<([0-9A-Fa-f\s]*)>", RegexOptions.None);
-        if (!hex.Success)
+        catch (FormatException)
         {
-            return null;
+            Assert.Fail(
+                $"{key} is a hexadecimal string without ISO 32000-1 §7.9.2.2's UTF-16BE byte-order mark");
+            throw;
         }
-
-        byte[] bytes = Convert.FromHexString(
-            Regex.Replace(hex.Groups[1].Value, @"\s", string.Empty, RegexOptions.None));
-
-        Assert.True(
-            bytes.Length >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF,
-            $"{key} is a hexadecimal string without ISO 32000-1 §7.9.2.2's UTF-16BE byte-order mark");
-
-        return Encoding.BigEndianUnicode.GetString(bytes, 2, bytes.Length - 2);
     }
 
     /// <summary>The text content of the first occurrence of one element.</summary>
@@ -764,36 +746,21 @@ public sealed class Fs07PdfA2bChecklistTests
     /// <returns>The text, still XML-escaped.</returns>
     private static string Element(string packet, string element)
     {
-        Match match = Regex.Match(
-            packet,
-            "<" + Regex.Escape(element) + "[^>]*>(.*?)</" + Regex.Escape(element) + ">",
-            RegexOptions.Singleline);
+        string? text = PdfMetadata.Element(packet, element);
 
-        Assert.True(match.Success, $"the packet carries no <{element}> element:\n{packet}");
-        return match.Groups[1].Value;
+        Assert.True(text is not null, $"the packet carries no <{element}> element:\n{packet}");
+        return text;
     }
 
     /// <summary>Reverses <c>PdfXmp</c>'s three escapes, so a round trip can be asserted.</summary>
     /// <param name="escaped">The escaped text.</param>
     /// <returns>The original.</returns>
-    private static string Unescape(string escaped) => escaped
-        .Replace("&lt;", "<", StringComparison.Ordinal)
-        .Replace("&gt;", ">", StringComparison.Ordinal)
-        .Replace("&amp;", "&", StringComparison.Ordinal);
+    private static string Unescape(string escaped) => PdfMetadata.Unescape(escaped);
 
     /// <summary>The object numbers an array-valued key of one dictionary references.</summary>
     /// <param name="body">The dictionary text.</param>
     /// <param name="key">The key, with its leading slash.</param>
     /// <returns>The numbers, in array order.</returns>
-    private static int[] ArrayReferences(string body, string key)
-    {
-        Match array = Regex.Match(body, Regex.Escape(key) + @"\s*\[([^\]]*)\]", RegexOptions.Singleline);
-        Assert.True(array.Success, $"no array under {key} in: {body}");
-
-        return
-        [
-            .. Regex.Matches(array.Groups[1].Value, @"(\d+)\s+\d+\s+R")
-                .Select(match => int.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture)),
-        ];
-    }
+    private static int[] ArrayReferences(string body, string key) =>
+        PdfMetadata.ArrayReferences(body, key);
 }
