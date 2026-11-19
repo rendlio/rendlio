@@ -6,7 +6,7 @@ using Rendlio.Model;
 namespace Rendlio.Layout.Tests;
 
 /// <summary>
-/// The generator behind the three FS-03 §8.5 / §8.7 fixtures under <c>spec/fixtures/LAY/</c>, and
+/// The generator behind the four FS-03 §8.5 / §8.7 fixtures under <c>spec/fixtures/LAY/</c>, and
 /// the model each of them declares.
 /// </summary>
 /// <remarks>
@@ -36,12 +36,16 @@ namespace Rendlio.Layout.Tests;
 /// 494.48 × 733.89 pt of body and every sheet here is one page.
 /// </para>
 /// <para>
-/// <b>Two fixtures for §8.5, one per step.</b> <see cref="WrapHardLf"/> is step 1 — the half that
-/// needs nothing but the string — under <c>wrapText</c> set and cleared, which is also OPEN-7's
-/// probe; <see cref="WrapGreedy"/> is step 2's fill over the UAX #14 opportunities
-/// <c>Rendlio.Text</c>'s <c>LineBreaker</c> supplies. They are separate workbooks and not two sheets
-/// of one because OPEN-7's rig task is stated over a whole file ("observe Excel print"), and because
-/// a step-1 golden that moved every time the fill changed would stop being evidence about step 1.
+/// <b>Three fixtures for §8.5 — one per step, and one for its closing paragraph.</b>
+/// <see cref="WrapHardLf"/> is step 1 — the half that needs nothing but the string — under
+/// <c>wrapText</c> set and cleared, which is also OPEN-7's probe; <see cref="WrapGreedy"/> is step
+/// 2's fill over the UAX #14 opportunities <c>Rendlio.Text</c>'s <c>LineBreaker</c> supplies; and
+/// <see cref="WrapDictionaryScript"/> is the closing paragraph's <c>F-TXT-linebreak</c> entry, over
+/// the scripts that fill is given no opportunities inside. They are separate workbooks and not
+/// sheets of one because OPEN-7's rig task is stated over a whole file ("observe Excel print"),
+/// because a step-1 golden that moved every time the fill changed would stop being evidence about
+/// step 1, and — for the third — because FS-06 OPEN-16 (b) is a second rig task and wants a sheet
+/// of its own to print.
 /// </para>
 /// </remarks>
 internal static class WrapShrinkFixtures
