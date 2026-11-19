@@ -32,18 +32,23 @@ namespace Rendlio.Layout.Tests;
 /// </para>
 /// <para>
 /// <b><c>LAY/indent-units</c> is the fifth, and it is the only one of them that can see the other
-/// direction.</b> Three layers shape text they do not draw — §8.1's width probe, §8.7's
-/// <c>ShrinkFit.Search</c> over up to twenty candidate sizes, and §8.4's indent, which is "2 × the
-/// advance of U+0020 in the cell's font" — and all three go through <c>TextShaper.Measure</c>, which
-/// records nothing. Only the third measures a glyph the page then never paints: a probe and a search
-/// reshape the cell's <em>own</em> text, and a gid does not depend on the size it was shaped at, so
-/// a <c>Measure</c> that recorded would add nothing to those unions at all. Measured, not reasoned:
-/// with the recording line put into <c>Measure</c>, every other LAY fixture's retained set is
-/// unchanged and <c>LAY/indent-units</c> gains one gid per face — the space. So the over-retention
-/// half of OPEN-17's asymmetry is pinned by
-/// <see cref="The_union_retains_nothing_the_IR_does_not_draw"/> on that fixture and by nothing else
-/// in this suite; a row added here for a fixture with no undrawn measurement is a row that cannot
-/// fail that way.
+/// direction.</b> Two call sites reach <c>TextShaper.Measure</c>, which records nothing.
+/// <c>CellContentLayout.Measurer</c> is §8.1's width probe and §8.7's search over up to twenty
+/// candidate sizes, and it reshapes the cell's <em>own</em> text — a gid is a function of the face
+/// and the characters, not of the size, so a <c>Measure</c> that recorded would add nothing to those
+/// unions that the cell does not already draw. <c>CellAdvances.Of(' ')</c> is the other, behind
+/// §8.4's "2 × the advance of U+0020 in the cell's font", and an indented cell paints no space: that
+/// one measures a glyph the page never selects.
+/// </para>
+/// <para>
+/// Measured rather than reasoned, in both directions. With the recording line put into
+/// <c>Measure</c>, every LAY fixture's retained set is unchanged except
+/// <c>LAY/indent-units</c>, which gains one gid per face. So the over-retention half of OPEN-17's
+/// asymmetry is pinned by <see cref="The_union_retains_nothing_the_IR_does_not_draw"/> on that
+/// fixture and by nothing else in this suite, and a row added here for a fixture with no undrawn
+/// measurement is a row that cannot fail that way. Rewiring the <em>probe</em> site to a drawing
+/// entry point stays invisible here for the reason above, and is not this suite's to catch —
+/// <c>CellContentLayoutTests.One_cell_is_shaped_once_however_many_widths_the_pass_needed</c> is.
 /// </para>
 /// </remarks>
 public sealed class LayoutGlyphUsageTests
