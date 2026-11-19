@@ -111,10 +111,13 @@ internal sealed record CellContent(IReadOnlyList<IrTextOp> Ops, IrRect? Clip, in
 /// implemented as the section's own words read, not as a guess at Excel. A third — how a display of
 /// several pieces (FS-02 §1, §17) is filled, when it has no single "logical string" for step 2 to be
 /// worded over — is <b>OPEN-41</b>, and the reading there is the one under which step 2's comparison
-/// holds of the line rather than of a piece of it; see <see cref="Pieces.Of"/>. It is also the one
-/// place §8.5 <em>does</em> deviate: a §17 skip standing on the line the text before it ends can put
-/// that line over the cell width when its text alone fits, and no division of the text takes it back,
-/// so such a cell is <c>Approximated</c> — <see cref="Pieces.SkipOverflow"/>.
+/// holds of the line rather than of a piece of it; see <see cref="Pieces.Of"/>. It is also where §8.5
+/// <em>does</em> deviate: a §17 skip sharing a line with text — standing before it, after it, or
+/// both — can put that line over the cell width when its text alone fits it, and because a skip
+/// belongs to the line it was reached on and a line must carry at least one break-unit, no division
+/// of the text takes it back. Such a cell is <c>Approximated</c>. The check is over every drawn
+/// line's finished width rather than over any one stretch, precisely because the shape has more than
+/// one arm — see <see cref="ReportContent"/>.
 /// </para>
 /// <para>
 /// <b>Rich text.</b> FS-02 §12 rule 3: the engine renders the concatenated characters, and layout
@@ -180,12 +183,12 @@ internal sealed class CellContentLayout
     /// <c>F-LAY-wrap</c>, which is registered already.
     /// </remarks>
     internal const string WrapSkipOverflowApproximatedDetail =
-        "A number-format skip (FS-02 §17) stands on the line the text before it ends, and that line "
-        + "is wider than the cell with the skip on it although its text alone fits — so §8.5 step 4's "
-        + "\"wrapped cells never spill\" is broken and §8.10 clips the line. No division of the text "
-        + "avoids it: a skip belongs to the line it was reached on, so the narrowest that line can be "
-        + "is the last break-unit plus the skips. FS-03 OPEN-41 arm (c) owns the rule and names the "
-        + "probe that would close it.";
+        "A number-format skip (FS-02 §17) shares a line with text, and that line is wider than the "
+        + "cell with the skip on it although its text alone fits — so §8.5 step 4's \"wrapped cells "
+        + "never spill\" is broken and §8.10 clips the line. No division of the text avoids it: a skip "
+        + "belongs to the line it was reached on and a line must carry at least one break-unit, so the "
+        + "narrowest that line can be is the skips plus one unit. FS-03 OPEN-41 owns the rule and "
+        + "names the probe that would close it.";
 
     private readonly TextShaper _shaper;
     private readonly CellFonts _fonts;
@@ -443,10 +446,20 @@ internal sealed class CellContentLayout
             allowedWidth = ContentGeometry.InnerWidth(RunWidth(site.Grid, cell.Ref.Col1, lastColumn));
         }
 
+        bool skipSpill = false;
         for (int line = 0; line < pieces.LineCount; line++)
         {
             double lineWidth = pieces.Width(shaped, line, sizePt);
             double baseline = ContentGeometry.Baseline(blockTop + (line * lineHeight), metrics, sizePt);
+
+            // §8.5 step 4's "wrapped cells never spill", asked of every line that is drawn and at the
+            // size it is drawn at — which is the only place all of §8.5's decisions have landed. See
+            // ReportContent: a line over the box whose OWN TEXT fits it is one the §17 skips on it
+            // pushed out, and no division of the text can take that back.
+            if (wraps && lineWidth > innerWidth - indentPt + LayoutConstants.Eps)
+            {
+                skipSpill |= lineWidth - pieces.SkipsWidth(line, sizePt) <= innerWidth - indentPt + LayoutConstants.Eps;
+            }
             double left;
             double right;
 
@@ -500,7 +513,7 @@ internal sealed class CellContentLayout
         }
 
         Report(horizontal, alignment, verticalApproximated, indentPt > 0.0, location);
-        ReportContent(wraps, pieces.LineCount, pieces.SkipOverflow, shrink, cellRef, location);
+        ReportContent(wraps, pieces.LineCount, skipSpill, shrink, cellRef, location);
 
         // §8.10: the wrapper only where the advance box does not provably fit the allowed rect.
         var allowed = new IrRect(innerLeft, 0.0, Math.Max(0.0, allowedWidth), site.HeightPt);
@@ -527,10 +540,10 @@ internal sealed class CellContentLayout
     /// <summary>The per-cell entries §8.5 and §8.7 owe, at the decisions this pass made.</summary>
     /// <param name="wraps">Whether §8.5's fill was asked for (<see cref="WrapApplies"/>).</param>
     /// <param name="lineCount">How many lines §8.5 divided the cell into.</param>
-    /// <param name="skipOverflow">
-    /// Whether an FS-02 §17 skip left a line over the cell width that its text alone fits
-    /// (<see cref="Pieces.SkipOverflow"/>) — §8.5's one deviation, and this entry's
-    /// <c>approximated</c>.
+    /// <param name="skipSpill">
+    /// Whether any drawn line came out over <c>wIn − indentPt</c> that its own text fits — an FS-02
+    /// §17 skip on that line is then the only thing that put it there. §8.5's one deviation, and this
+    /// entry's <c>approximated</c>.
     /// </param>
     /// <param name="shrink">§8.7's result, or <see langword="null"/> for a cell its preconditions exclude.</param>
     /// <param name="cellRef">The cell's A1 reference — W3011's <c>{ref}</c>.</param>
@@ -549,25 +562,39 @@ internal sealed class CellContentLayout
     /// location would count the cell twice — the status is chosen once and the entry made once.
     /// </para>
     /// <para>
-    /// <b>It is <c>rendered</c> unless §8.5 step 4 was broken.</b> Every arm of the section is
-    /// implemented — step 1's hard breaks, step 2's greedy fill over UAX #14, step 3's per-line
-    /// shaping and step 4's no-spill — so most of what looks like a deviation is not one: a single
-    /// break-unit wider than the box is not an unwrapped line but the outcome step 2 states for it
-    /// ("placed alone and overflows, clipped by §8.10"), and a faithful rendering of a stated rule
-    /// earns no <c>ReportBuilder</c> entry beyond this one (FS-00 §3 R2). The one real exception is
-    /// <see cref="Pieces.SkipOverflow"/>: an FS-02 §17 skip standing on the line the text before it
-    /// ends can put that line over the cell width when its text alone fits, and because a skip
-    /// belongs to the line it was reached on, <em>no</em> division of the text takes it back. That
-    /// deviation is forced rather than chosen, which is precisely what obliges the entry —
-    /// <c>approximated</c>, with <see cref="WrapSkipOverflowApproximatedDetail"/>, and with no
-    /// warning code beside it because §16's table has no row for the shape and FS-00 §15 rule 2
-    /// bans inventing one. FS-03 OPEN-41 arm (c) owns the rule.
+    /// <b>It is <c>rendered</c> unless a drawn line spilled that did not have to.</b> Every arm of
+    /// §8.5 is implemented — step 1's hard breaks, step 2's greedy fill over UAX #14, step 3's
+    /// per-line shaping and step 4's no-spill — so most of what looks like a deviation is not one: a
+    /// single break-unit wider than the box is not an unwrapped line but the outcome step 2 states
+    /// for it ("placed alone and overflows, clipped by §8.10"), and a faithful rendering of a stated
+    /// rule earns no <c>ReportBuilder</c> entry beyond this one (FS-00 §3 R2).
+    /// </para>
+    /// <para>
+    /// <b>The exception is a line an FS-02 §17 skip pushed out</b>, and the two are told apart by one
+    /// subtraction: a line over <c>wIn − indentPt</c> whose <em>own text</em> would have fitted is a
+    /// line the skips on it put outside, which step 2 licenses nothing about. It is forced rather
+    /// than chosen — a skip belongs to the line it was reached on, and a line must carry at least one
+    /// break-unit, so the narrowest such a line can be made is still <c>skips + one unit</c> — and
+    /// forced is precisely what obliges the entry: <c>approximated</c>, with
+    /// <see cref="WrapSkipOverflowApproximatedDetail"/>, and with no warning code beside it because
+    /// §16's table has no row for the shape and FS-00 §15 rule 2 bans inventing one. FS-03
+    /// <b>OPEN-41</b> owns the rule.
+    /// </para>
+    /// <para>
+    /// <b>Asked of every drawn line, and not of a stretch.</b> §8.5 step 2 places a line's first
+    /// break-unit <em>unmeasured</em> — that is the step's own rule, and it is what stops the fill
+    /// choosing the empty prefix and looping — so the line a break opens is never compared with
+    /// anything, at <em>either</em> end of a stretch: the skips before it are inside the width the
+    /// fill subtracted but not inside any comparison, and the skips after it glue onto whatever the
+    /// last break opened. A per-stretch check answers one end and silently misses the other. The
+    /// finished width of a drawn line, at the size it is drawn at, is the one place every one of
+    /// §8.5's decisions has already landed.
     /// </para>
     /// </remarks>
     private void ReportContent(
         bool wraps,
         int lineCount,
-        bool skipOverflow,
+        bool skipSpill,
         ShrinkFitResult? shrink,
         string cellRef,
         ReportLocation location)
@@ -576,9 +603,9 @@ internal sealed class CellContentLayout
         {
             _report.Add(
                 Features.F_LAY_Wrap,
-                skipOverflow ? FeatureStatus.Approximated : FeatureStatus.Rendered,
+                skipSpill ? FeatureStatus.Approximated : FeatureStatus.Rendered,
                 location,
-                skipOverflow ? WrapSkipOverflowApproximatedDetail : null);
+                skipSpill ? WrapSkipOverflowApproximatedDetail : null);
         }
 
         if (shrink is null)
@@ -1102,14 +1129,12 @@ internal sealed class CellContentLayout
             List<List<Piece>> lines,
             IReadOnlyList<IReadOnlyList<StyledRun>> segments,
             CellAdvances advances,
-            double sizePt,
-            bool skipOverflow)
+            double sizePt)
         {
             _lines = lines;
             Segments = segments;
             _advances = advances;
             _sizePt = sizePt;
-            SkipOverflow = skipOverflow;
         }
 
         /// <summary>
@@ -1121,18 +1146,6 @@ internal sealed class CellContentLayout
 
         /// <summary>How many lines §8.5 divided the display into — never fewer than one.</summary>
         internal int LineCount => _lines.Count;
-
-        /// <summary>
-        /// Whether some line of this display is over <c>wIn − indentPt</c> <em>because</em> of the
-        /// FS-02 §17 skips standing on it — §8.5 step 4's one broken promise, and the cell's
-        /// <c>F-LAY-wrap</c> <c>approximated</c>.
-        /// </summary>
-        /// <remarks>
-        /// Always <see langword="false"/> for a cell that does not wrap and for every display whose
-        /// text no skip follows, which is every cell of an ordinary sheet. See
-        /// <see cref="SkipOverflows"/> for why the fill cannot prevent it.
-        /// </remarks>
-        internal bool SkipOverflow { get; }
 
         /// <summary>Divides a display into lines, and each line into pieces.</summary>
         /// <remarks>
@@ -1176,12 +1189,16 @@ internal sealed class CellContentLayout
         /// width is how the fill keeps §8.5 step 4's "wrapped cells never spill" wherever it can.
         /// </para>
         /// <para>
-        /// <b>It cannot always.</b> The reservation enters the comparison that decides the stretch's
-        /// last break, and step 2 places the unit causing a break unmeasured at the head of the line
-        /// it opens — so the line the skips actually land on is the one line the fill never compares.
-        /// When they put it over the box, no division helps, because the narrowest that line can be
-        /// is the last break-unit alone: the deviation is forced, and <see cref="SkipOverflows"/> is
-        /// where it is detected and turned into the cell's <c>F-LAY-wrap</c> <c>approximated</c>.
+        /// <b>It cannot always, and not at either end.</b> Step 2 places a line's first break-unit
+        /// unmeasured, so the line a break opens is never compared with anything: the skips
+        /// <em>after</em> a stretch glue onto whatever its last break opened, and the skips
+        /// <em>before</em> one narrow the fill (<see cref="Consumed"/>) without ever being compared
+        /// against the first unit that lands beside them — <see cref="CarriesText"/> deliberately
+        /// does not move a stretch off a line that carries only skips, because a line must keep at
+        /// least one break-unit. Either way the narrowest that line can be made is <c>skips + one
+        /// unit</c>, so when that is over the box no division helps and the deviation is forced.
+        /// It is detected on the finished width of every drawn line — see <c>ReportContent</c> — and
+        /// not here, because a per-stretch check answers one end and misses the other.
         /// </para>
         /// <para>
         /// §8.5 states step 2 over "the logical string" and a display of several pieces has no
@@ -1209,7 +1226,6 @@ internal sealed class CellContentLayout
             List<List<Piece>> lines = [];
             List<Piece> current = [];
             List<IReadOnlyList<StyledRun>> texts = [];
-            bool skipOverflow = false;
 
             RichText? rich = value is ModelValue.Text text
                 && display.Class == ValueClass.Text
@@ -1252,11 +1268,6 @@ internal sealed class CellContentLayout
                         }
 
                         List<List<StyledRun>> divided = CellLines.Lines(runs, fill, share);
-
-                        // …and asked afterwards whether the room it reserved was there to be had.
-                        // It is the one question the fill cannot answer for itself: see below.
-                        skipOverflow |= SkipOverflows(fill, divided, share);
-
                         for (int line = 0; line < divided.Count; line++)
                         {
                             if (line > 0)
@@ -1293,68 +1304,7 @@ internal sealed class CellContentLayout
             }
 
             lines.Add(current);
-            return new Pieces(lines, texts, advances, font.SizePt, skipOverflow);
-        }
-
-        /// <summary>
-        /// Whether the FS-02 §17 skips a stretch reserved room for do not fit the line they land on
-        /// after all — §8.5 step 4's "wrapped cells never spill" broken by a width no division of
-        /// the text can recover.
-        /// </summary>
-        /// <param name="fill">§8.5 step 2's fill, or <see langword="null"/> for a cell that does not wrap.</param>
-        /// <param name="divided">The lines the fill made of the stretch; never empty.</param>
-        /// <param name="share">What the lines at each end of the stretch carry besides it.</param>
-        /// <returns>
-        /// <see langword="true"/> only when the skips are what put the line over: a line whose own
-        /// text already exceeds the box is step 2's own overflow clause and owes nothing.
-        /// </returns>
-        /// <remarks>
-        /// <para>
-        /// <b>Asked here because the fill cannot ask it.</b> §8.5 step 2 places the unit that caused
-        /// a break <em>unmeasured</em> at the head of the line it opens — that is the step's own rule
-        /// and it is what stops the fill choosing the empty prefix and looping. So when the fill
-        /// breaks at the stretch's <em>final</em> unit, the line that unit opens is never compared
-        /// with anything, and the skips reserved for it glue onto a line no comparison ever saw.
-        /// <see cref="LineShare.ReservedPt"/> enters the comparison that decides that
-        /// break, which protects every line except the one it was reserved for.
-        /// </para>
-        /// <para>
-        /// <b>And the deviation is forced, not chosen.</b> A skip belongs to the line it was reached
-        /// on, so these skips stand on the line this stretch ends however the fill divides it; the
-        /// narrowest that line can be made is its last break-unit alone. When
-        /// <c>lastUnit + skips &gt; wIn − indentPt</c> there is therefore no division that keeps it
-        /// inside, and §8.10 clips whatever falls out — under a <c>general</c> numeric alignment the
-        /// block is placed from the right edge, so it falls off the <em>left</em> and the text loses
-        /// its first characters. Measured: <c>"a b c ab"_W"g h"0</c> draws <c>[ab]</c> at
-        /// 11.048 + 9.786 = 20.834 in a 16.500 pt box, 4.334 pt outside.
-        /// </para>
-        /// <para>
-        /// Forced is exactly what makes it owe an entry rather than a fix: FS-00 §3 R2 and this
-        /// repo's no-silent-approximation rule want the deviation recorded at the decision, and
-        /// FS-03 <b>OPEN-41</b> arm (c) owns the rule that forces it — its probe arm (iii) is
-        /// whether Excel lets a trailing skip push a line past the column at all.
-        /// </para>
-        /// <para>
-        /// <b>The ordinary cell pays nothing.</b> A display no skip follows has
-        /// <see cref="LineShare.ReservedPt"/> zero and returns on the first clause, so the
-        /// one extra measurement is spent only where a skip actually abuts text in a wrapped cell.
-        /// </para>
-        /// </remarks>
-        private static bool SkipOverflows(LineFill? fill, List<List<StyledRun>> divided, LineShare share)
-        {
-            if (fill is not LineFill step2 || share.ReservedPt <= 0.0)
-            {
-                return false;
-            }
-
-            // The skips stand on the line the stretch ENDS on — the last one the fill produced. That
-            // line also carries what preceded the stretch when the fill never broke, and nothing at
-            // all when it did: a line a break opened starts empty.
-            double text = step2.Measure(divided[^1])
-                + (divided.Count == 1 ? share.ConsumedPt : 0.0);
-
-            return text <= step2.AvailablePt + LayoutConstants.Eps
-                && text + share.ReservedPt > step2.AvailablePt + LayoutConstants.Eps;
+            return new Pieces(lines, texts, advances, font.SizePt);
         }
 
         /// <summary>
@@ -1512,6 +1462,33 @@ internal sealed class CellContentLayout
             foreach (Piece piece in _lines[line])
             {
                 width += piece.Segment < 0 ? SkipWidth(piece, sizePt) : shaped.Lines[piece.Segment].AdvancePt;
+            }
+
+            return width;
+        }
+
+        /// <summary>
+        /// How much of one line's advance is FS-02 §17 skips rather than text — what
+        /// <see cref="Width"/> would not have spent if the display had none.
+        /// </summary>
+        /// <param name="line">The line's index, below <see cref="LineCount"/>.</param>
+        /// <param name="sizePt">The size the cell is drawn at — §8.7's, or the cell font's.</param>
+        /// <returns>The skips' advance, in points; zero for a line no skip was reached on.</returns>
+        /// <remarks>
+        /// <see cref="SkipWidth"/>'s arithmetic and <paramref name="sizePt"/>, so
+        /// <c>Width − SkipsWidth</c> is exactly the line's shaped text: subtracting a differently
+        /// measured skip would answer §8.5 step 4's question about a line the page never draws. Asked
+        /// only of a line already found over the box, so an ordinary cell walks no line twice.
+        /// </remarks>
+        internal double SkipsWidth(int line, double sizePt)
+        {
+            double width = 0.0;
+            foreach (Piece piece in _lines[line])
+            {
+                if (piece.Segment < 0)
+                {
+                    width += SkipWidth(piece, sizePt);
+                }
             }
 
             return width;

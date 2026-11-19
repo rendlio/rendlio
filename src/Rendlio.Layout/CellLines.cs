@@ -318,10 +318,12 @@ internal static class CellLines
     /// skips glue onto a line this fill never compares with anything. Nothing here can prevent that:
     /// the narrowest such a line can be made is that unit alone, so when
     /// <c>lastUnit + reservedPt</c> exceeds the width, every division is over it. The overflow is
-    /// therefore detected after the fact, by <c>CellContentLayout.Pieces.SkipOverflows</c>, and
-    /// recorded as the cell's <c>F-LAY-wrap</c> <c>approximated</c> (FS-03 OPEN-41 arm (c)) — it is
-    /// <em>not</em> this step's "single break-unit wider than the line" clause, because the unit
-    /// fits a line of its own and it is the skips that put it over.
+    /// therefore detected after the fact, on the finished width of every drawn line, and recorded as
+    /// the cell's <c>F-LAY-wrap</c> <c>approximated</c> (FS-03 OPEN-41) — it is <em>not</em> this
+    /// step's "single break-unit wider than the line" clause, because the unit fits a line of its own
+    /// and it is the skips that put it over. The same is true of the skips a stretch <em>begins</em>
+    /// beside, for the same reason: <paramref name="consumedPt"/> narrows this fill, but the first
+    /// unit is placed unmeasured against it too.
     /// </para>
     /// <para>
     /// <b><see cref="LineBreakUnit.Mandatory"/> is deliberately not read, and that is not an
