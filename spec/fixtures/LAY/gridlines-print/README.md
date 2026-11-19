@@ -161,8 +161,11 @@ afterwards.
 
 `expected.ir.json` is the canonical IR (FS-08 §6) of the workbook as laid out today: six pages, each
 FS-03 §12's layer 1 — the white page background — then the `save`/`clipRect(printable body)`/
-`restore` frame, holding layer 2 (§7's gridlines) and layer 5 (§9's borders) and nothing else. Layers
-3, 4, 6 and 7 are their own children's and are not emitted yet, so the cells' `x` contents and the
-`Fills` sheet's amber do not appear: the fill that suppresses four gridlines on that page is visible
-in the golden only as the four ops that are missing, which is exactly what §7's rule (b) is. When
-layer 3 lands, this golden gains the fill rects and loses nothing.
+`restore` frame, holding layer 2 (§7's gridlines), layer 5 (§9's borders) and layer 6 (§8's cell
+content), and nothing else. The cells' `x` contents are drawn: 89 `text` ops for the workbook's 96
+content cells, sixteen on every page but the `Hidden` sheet's, whose hidden row and hidden column
+account for the other seven. Layers 3, 4 and 7 — cell fills, FS-04's CF geometry and drawings — are
+still their own children's, so the `Fills` sheet's amber does not appear: the fill that suppresses
+four gridlines on that page is visible in the golden only as the four ops that are missing, which is
+exactly what §7's rule (b) is. When layer 3 lands, this golden gains the fill rects and loses
+nothing.
