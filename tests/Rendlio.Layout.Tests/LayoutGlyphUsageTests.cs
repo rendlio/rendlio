@@ -25,15 +25,25 @@ namespace Rendlio.Layout.Tests;
 /// surfaces two stages away from the layer that caused it. Here it surfaces on the layer.
 /// </para>
 /// <para>
-/// Four fixtures, because the shaping paths are independent. <c>LAY/centering</c> is §8's plain cell
+/// Five fixtures, because the shaping paths are independent. <c>LAY/centering</c> is §8's plain cell
 /// text and <c>LAY/hf-field-codes</c> is §11's header and footer runs, whose text is composed per
 /// page and never appears in a cell. <c>LAY/wrap-hard-lf</c> and <c>LAY/shrink-to-fit</c> are §8.5's
-/// and §8.7's, and they are the sharp ones: <b>§8.7 is the only layer in the tree that shapes text
-/// it does not draw</b> — <c>ShrinkFit.Search</c> probes up to twenty candidate sizes through
-/// <c>TextShaper.Measure</c>, which records nothing, and the size it settles on is then drawn
-/// through <c>ShapeCell</c>. A shrink pass that drew what it had measured, or a search whose probe
-/// was switched to a drawing entry point, is exactly the under- or over-retention OPEN-17's
-/// asymmetry is about, and this is where it would show.
+/// and §8.7's, the two multi-shaping cell passes.
+/// </para>
+/// <para>
+/// <b><c>LAY/indent-units</c> is the fifth, and it is the only one of them that can see the other
+/// direction.</b> Three layers shape text they do not draw — §8.1's width probe, §8.7's
+/// <c>ShrinkFit.Search</c> over up to twenty candidate sizes, and §8.4's indent, which is "2 × the
+/// advance of U+0020 in the cell's font" — and all three go through <c>TextShaper.Measure</c>, which
+/// records nothing. Only the third measures a glyph the page then never paints: a probe and a search
+/// reshape the cell's <em>own</em> text, and a gid does not depend on the size it was shaped at, so
+/// a <c>Measure</c> that recorded would add nothing to those unions at all. Measured, not reasoned:
+/// with the recording line put into <c>Measure</c>, every other LAY fixture's retained set is
+/// unchanged and <c>LAY/indent-units</c> gains one gid per face — the space. So the over-retention
+/// half of OPEN-17's asymmetry is pinned by
+/// <see cref="The_union_retains_nothing_the_IR_does_not_draw"/> on that fixture and by nothing else
+/// in this suite; a row added here for a fixture with no undrawn measurement is a row that cannot
+/// fail that way.
 /// </para>
 /// </remarks>
 public sealed class LayoutGlyphUsageTests
@@ -43,6 +53,7 @@ public sealed class LayoutGlyphUsageTests
     [InlineData("LAY/hf-field-codes")]
     [InlineData("LAY/wrap-hard-lf")]
     [InlineData("LAY/shrink-to-fit")]
+    [InlineData("LAY/indent-units")]
     public void Every_gid_the_IR_draws_is_retained_in_the_shapers_union(string fixture)
     {
         LayoutEngineRunResult run = LayoutEngineRun.Layout(fixture);
@@ -70,11 +81,73 @@ public sealed class LayoutGlyphUsageTests
         }
     }
 
+    /// <summary>
+    /// The other direction of OPEN-17's asymmetry, over a laid-out fixture: the union retains gid 0
+    /// and the gids the IR draws, and nothing else.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>An equality, while it holds, and it holds over the whole LAY corpus today</b> — all thirty
+    /// fixtures, thirty-three (fixture, face) pairs, retained set exactly equal to the drawn set plus
+    /// gid 0. It is the sharper reading of §11.1 and it is what a <c>Measure</c> that started
+    /// recording would break: <c>LAY/indent-units</c> measures the space's advance for §8.4 and paints
+    /// no space, so its faces would each gain a gid the IR never selects.
+    /// </para>
+    /// <para>
+    /// <b>A failure here is not automatically a defect, and the two ways it can fail are not the
+    /// same.</b> Extra gids from a drawing path that shaped text the page dropped are over-retention:
+    /// bytes and a moved §11.5 tag, both deterministic, and FS-06 §11.1 permits the union to be
+    /// wider than the page — relax this row for that fixture and say why. Extra gids from
+    /// <c>Measure</c> having been wired into the union are the decision OPEN-17 states, and that is a
+    /// defect. <see cref="Every_gid_the_IR_draws_is_retained_in_the_shapers_union"/> is the row that
+    /// must never be relaxed; this one is the pin that keeps the choice visible while it is exact.
+    /// </para>
+    /// </remarks>
+    /// <param name="fixture">The fixture to lay out.</param>
     [Theory]
     [InlineData("LAY/centering")]
     [InlineData("LAY/hf-field-codes")]
     [InlineData("LAY/wrap-hard-lf")]
     [InlineData("LAY/shrink-to-fit")]
+    [InlineData("LAY/indent-units")]
+    public void The_union_retains_nothing_the_IR_does_not_draw(string fixture)
+    {
+        LayoutEngineRunResult run = LayoutEngineRun.Layout(fixture);
+
+        IrTextOp[] ops =
+        [
+            .. run.Result.Ir.Pages.SelectMany(static page => page.Ops).OfType<IrTextOp>(),
+        ];
+
+        run.Usage.FontIds.ShouldNotBeEmpty($"{fixture} painted no glyph in any face");
+
+        foreach (int fontId in run.Usage.FontIds)
+        {
+            ushort[] drawn =
+            [
+                .. ops.Where(op => op.FontId == fontId)
+                    .SelectMany(static op => op.Glyphs)
+                    .Select(static glyph => glyph.Gid)
+                    .Append((ushort)0)
+                    .Distinct()
+                    .Order(),
+            ];
+
+            run.Usage.RetainedGids(fontId).ShouldBe(
+                drawn,
+                $"{fixture} retains a gid in font {fontId} that no IrTextOp of the IR draws. If a "
+                + "drawing path shaped text the page then dropped, that is over-retention and FS-06 "
+                + "§11.1 permits it — relax this fixture's row and say why. If TextShaper.Measure "
+                + "has been wired into the union, that is FS-06 OPEN-17's decision reversed.");
+        }
+    }
+
+    [Theory]
+    [InlineData("LAY/centering")]
+    [InlineData("LAY/hf-field-codes")]
+    [InlineData("LAY/wrap-hard-lf")]
+    [InlineData("LAY/shrink-to-fit")]
+    [InlineData("LAY/indent-units")]
     public void The_faces_the_union_names_are_the_faces_the_IR_declares(string fixture)
     {
         // FS-08 §3's fonts[] is the resolver's table and the union's key set is the shaper's, so the
