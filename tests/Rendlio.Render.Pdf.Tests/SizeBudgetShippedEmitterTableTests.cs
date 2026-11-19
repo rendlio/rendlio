@@ -269,10 +269,12 @@ public sealed class SizeBudgetShippedEmitterTableTests : IClassFixture<EmittedSi
     [Fact]
     public void The_page_cost_the_metadata_note_reports_is_the_one_this_run_computes()
     {
-        // The one live number in the note explaining why every absolute count in this section moved.
-        // That rise is 372 bytes on the one-page document and 376 on every other shape measured, and
-        // the per-page cost is the only derived figure whose two operands rose by different amounts
-        // — so it is the only one that moved, and the note says so with both values.
+        // The one live number in §"The fixed term moved once, and this is what moved it". That
+        // section attributes the rise object by object and then names each derived figure that did
+        // NOT move — the rate, the four residuals, the under-count — because the rise cancels out of
+        // a difference between two documents that both paid it. The per-page cost is the exception
+        // it reports, and it is the exception because its two operands rose by different amounts:
+        // 372 on the one-page sweep endpoint against 376 everywhere else.
         //
         // Held here and not in A_page_costs_what_the_README_says…, which reads the rounded "270
         // bytes a page" the ruling rests on: 267 and 268 both sit inside that band, so the band
@@ -280,8 +282,12 @@ public sealed class SizeBudgetShippedEmitterTableTests : IClassFixture<EmittedSi
         // failure mode this class exists for.
         long perPage = (_tables.Sweep[1] - _tables.Sweep[0]) / (SweepPages[1] - SweepPages[0]);
 
+        // The section spells the pair "(267 → 268)", and the comparison is Ordinal, so that arrow
+        // is U+2192 and not the ASCII "->" a later hand might reach for — the two are one glyph
+        // apart in a diff and would part this assertion from the file without either number
+        // changing.
         Assert.Contains(
-            FormattableString.Invariant($"{PerPageBeforeMetadata:N0} bytes a page to {perPage:N0}"),
+            FormattableString.Invariant($"({PerPageBeforeMetadata:N0} → {perPage:N0})"),
             SpecFixtures.ReadRepositoryText(Readme),
             StringComparison.Ordinal);
     }
