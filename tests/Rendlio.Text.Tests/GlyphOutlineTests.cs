@@ -25,7 +25,7 @@ namespace Rendlio.Text.Tests;
 /// assembly this one may not reference (FS-07 §11, FS-00 §3 R1); RE-691 folded that reader onto
 /// <see cref="SfntGlyphOutlines"/>, the shared decoder FS-06 §11.6 describes, so the corroborating
 /// implementation is now that one — and the corroboration is no longer a count but every
-/// coordinate of every glyph, in <see cref="ContourDecoderAgreementTests"/>. FS-06 OPEN-18 is the
+/// coordinate of every glyph, in <see cref="ContourDecoderAgreementTests"/>. FS-06 OPEN-19 is the
 /// row that asks whether the tree needs two decoders at all; that suite is what keeps "they agree"
 /// a measurement rather than an assumption.
 /// </para>

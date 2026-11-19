@@ -21,7 +21,7 @@ namespace Rendlio.Text.Tests;
 /// <see cref="GlyphOutlineTests"/> exercises §13's decoder alone. So the harm §11.6 names — "two
 /// implementations of one binary format are each self-consistent while contradicting each other
 /// about a face both fronts have to agree on" — had nothing watching for it. This suite is that
-/// watch, and it stands until FS-06 OPEN-18's fold leaves one decoder.
+/// watch, and it stands until FS-06 OPEN-19's fold leaves one decoder.
 /// </para>
 /// <para>
 /// <b>This assembly is the only one that can take the comparison.</b> <c>Rendlio.Text</c>
@@ -167,17 +167,17 @@ public sealed class ContourDecoderAgreementTests
         Cap(spelling).ShouldBeEmpty(
             $"'{file}': the two decoders spell an outline differently. That is a geometry "
             + "difference rather than a rounding one, and FS-07 §11 makes it reach pixels "
-            + "(FS-06 §11.6, OPEN-18).");
+            + "(FS-06 §11.6, OPEN-19).");
 
         Cap(endpoints).ShouldBeEmpty(
             $"'{file}': an endpoint coordinate differs between the two decoders. Endpoints are "
             + "'units × sizePt / unitsPerEm' on both sides and so are bit-identical; only a "
-            + "cubic's control points may part (FS-06 OPEN-18).");
+            + "cubic's control points may part (FS-06 OPEN-19).");
 
         Cap(controls).ShouldBeEmpty(
             $"'{file}': a cubic control point parts by more than {ControlPointBoundPt} pt — worst "
             + $"{R(worstPt)}. The quadratic raise is an exact identity on both sides, so the only "
-            + "admitted parting is the rounding of the stage it is evaluated at (FS-06 OPEN-18).");
+            + "admitted parting is the rounding of the stage it is evaluated at (FS-06 OPEN-19).");
 
         // Non-vacuity: a face that opened but yielded nothing would satisfy all three sweeps.
         drawn.ShouldBeGreaterThan(0, $"'{file}': no glyph drew ink, so nothing was compared.");
