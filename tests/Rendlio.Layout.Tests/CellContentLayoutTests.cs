@@ -1090,6 +1090,144 @@ public sealed class CellContentLayoutTests
         }
     }
 
+
+    [Fact]
+    public void A_dictionary_script_run_no_line_could_hold_is_approximated_for_F_TXT_linebreak()
+    {
+        // FS-03 §8.5's closing paragraph, second arm — and the cell the entry exists for. UAX #14
+        // gives Thai class SA and leaves its breaking to a dictionary; this engine has none, so LB1's
+        // stated default applies and the whole run comes back as ONE break-unit. Step 2 then places
+        // it alone and lets it overflow, where Excel — which ships a dictionary — very likely wraps.
+        //
+        // NEEDED, not took: nothing here was broken, and a trigger asking whether a soft break was
+        // TAKEN would pass in silence over the one cell the entry exists for.
+        LineBreaker.Segment(DictionaryRun).Count.ShouldBe(1, "the run offers no interior opportunity");
+        Advance(TestSheets.Text("A1", DictionaryRun), Xf()).ShouldBeGreaterThan(NarrowInnerWidth);
+
+        CompatibilityReport report = Report(TestSheets.Text("A1", DictionaryRun), Wrapped());
+        FeatureEntry entry = Occurrence(report, Features.F_TXT_Linebreak);
+
+        entry.Status.ShouldBe(FeatureStatus.Approximated);
+        entry.Detail.ShouldBe(CellContentLayout.DictionaryScriptDetail([ThaiScript]));
+        entry.Detail.ShouldNotBeNull().ShouldContain(ThaiScript);
+        entry.Locations.ShouldHaveSingleItem().Ref.ShouldBe("A1");
+
+        // No warning code beside it: FS-00 §8 closes the W5xxx set that would own this one and FS-03
+        // §16 has no row for it, so FS-00 §15 rule 2 bans inventing one.
+        LayoutCodes(report).ShouldBeEmpty();
+
+        // And F-LAY-wrap is untouched. Step 2 SAYS to place a lone unit alone and let it overflow, so
+        // §8.5's own faithfulness is not in question — what is approximated is the breaking, which is
+        // FS-06 §12's deviation recorded at its point of use.
+        Status(report, Features.F_LAY_Wrap).ShouldBe(FeatureStatus.Rendered);
+    }
+
+    [Fact]
+    public void A_dictionary_script_cell_the_fill_did_divide_is_approximated_too()
+    {
+        // The first arm. These words fit their column and the fill breaks between them, so nothing
+        // overflows and the page looks right — but the division is only at the spaces, because no
+        // opportunity exists inside a Thai word. Excel would break inside them.
+        //
+        // This is why the trigger is not "a line overflowed": a Thai cell can wrap perfectly tidily
+        // and still be divided in the wrong places.
+        LineBreaker.Segment(DictionaryWords).Count.ShouldBe(3, "one unit per space-separated word");
+
+        IReadOnlyList<(double Left, double Right)> lines = WrappedText(DictionaryWords);
+        lines.Count.ShouldBeGreaterThan(1, "the fill divided the cell");
+        foreach ((double left, double right) in lines)
+        {
+            (right - left).ShouldBeLessThanOrEqualTo(NarrowInnerWidth + LayoutConstants.Eps);
+        }
+
+        CompatibilityReport report = Report(TestSheets.Text("A1", DictionaryWords), Wrapped());
+
+        Occurrence(report, Features.F_TXT_Linebreak).Status.ShouldBe(FeatureStatus.Approximated);
+        LayoutCodes(report).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_dictionary_script_cell_that_fitted_its_column_owes_nothing()
+    {
+        // The other side of "needed". §8.5 is explicit: "a cell whose every segment fits on one line
+        // took none and needed none, and reports nothing". This cell holds the same script as the two
+        // above and was rendered faithfully — every character is where a dictionary would have put
+        // it, because no line had to be divided at all.
+        Advance(TestSheets.Text("A1", DictionaryShort), Xf()).ShouldBeLessThan(NarrowInnerWidth);
+        LineBreaker.DictionaryScripts(DictionaryShort).ShouldBe([ThaiScript]);
+
+        Status(Report(TestSheets.Text("A1", DictionaryShort), Wrapped()), Features.F_TXT_Linebreak)
+            .ShouldBeNull();
+    }
+
+    [Fact]
+    public void A_cell_that_does_not_wrap_reaches_no_step_2_and_so_owes_nothing()
+    {
+        // The trigger is step 2's, and step 2 runs only where §8.5's own trigger fired. An unwrapped
+        // cell is divided by nothing, so it neither took a break nor needed one — it spills or is
+        // clipped by rules §8.8 and §8.10 own, and what a dictionary would have done to it never
+        // arose. The same characters WITH the flag set are the first test above.
+        Advance(TestSheets.Text("A1", DictionaryRun), Xf()).ShouldBeGreaterThan(NarrowInnerWidth);
+
+        Status(Report(TestSheets.Text("A1", DictionaryRun), Xf()), Features.F_TXT_Linebreak)
+            .ShouldBeNull();
+    }
+
+    [Fact]
+    public void An_ordinary_wrapped_cell_records_nothing_however_far_it_overflows()
+    {
+        // The ordinary case, and the half of the predicate that keeps this entry off every wrapped
+        // cell of every workbook: LineBreaker.DictionaryScripts is empty for text this engine breaks
+        // correctly. Both arms are exercised — a word no line can hold, and a cell the fill divided —
+        // so this is the control for BOTH of the two tests above and not for one of them.
+        foreach (string latin in new[] { "elephantine", "a b c ab cd ef" })
+        {
+            LineBreaker.DictionaryScripts(latin).ShouldBeEmpty();
+
+            CompatibilityReport report = Report(TestSheets.Text("A1", latin), Wrapped());
+            Status(report, Features.F_TXT_Linebreak).ShouldBeNull();
+            Status(report, Features.F_LAY_Wrap).ShouldBe(FeatureStatus.Rendered);
+        }
+    }
+
+    [Fact]
+    public void The_detail_names_every_dictionary_script_the_cell_carries_in_first_appearance_order()
+    {
+        // A cell holding two of them is ordinary in a glossary, and a detail naming one would be true
+        // and incomplete. The order is the text's and not an alphabetical one — so the pair is asked
+        // in BOTH orders, which is the only way to tell "first appearance" from "sorted": Khmer sorts
+        // before Thai, so a Thai-first row alone would pass a sorted implementation by accident.
+        foreach ((string text, string[] expected) in new[]
+        {
+            (DictionaryRun + " " + KhmerRun, new[] { ThaiScript, KhmerScript }),
+            (KhmerRun + " " + DictionaryRun, new[] { KhmerScript, ThaiScript }),
+        })
+        {
+            FeatureEntry entry = Occurrence(
+                Report(TestSheets.Text("A1", text), Wrapped()),
+                Features.F_TXT_Linebreak);
+
+            entry.Status.ShouldBe(FeatureStatus.Approximated);
+            entry.Detail.ShouldBe(CellContentLayout.DictionaryScriptDetail(expected));
+            entry.Detail.ShouldNotBeNull().ShouldContain(string.Join(", ", expected));
+        }
+    }
+
+    [Fact]
+    public void A_dictionary_script_cell_divided_only_by_a_hard_break_owes_nothing()
+    {
+        // Step 1 is not step 2, and the trigger names step 2. This cell's halves each fit their line,
+        // so it was divided by a character the workbook stores rather than by a fill that chose — the
+        // same division an unwrapped cell gets under §8.5's closing OPEN-7 sentence — and the
+        // dictionary never came into it. This is the cell a `LineCount > 1` trigger would report and
+        // the division's own flag does not.
+        string text = DictionaryShort + HardBreak + DictionaryShort;
+
+        WrappedText(text).Count.ShouldBe(2, "step 1 divided it and step 2 did not");
+
+        Status(Report(TestSheets.Text("A1", text), Wrapped()), Features.F_TXT_Linebreak).ShouldBeNull();
+    }
+
     /// <summary>
     /// §8.4's indent and §8.7's search spend one quantity, at both edges §8.4 admits.
     /// </summary>
@@ -1265,6 +1403,68 @@ public sealed class CellContentLayoutTests
     /// <param name="op">The op.</param>
     /// <returns>The right edge, in the page's points.</returns>
     private static double Right(IrTextOp op) => op.XPt + op.Glyphs.Sum(static glyph => glyph.AdvPt);
+
+    /// <summary>
+    /// A Thai run with no space in it — one UAX #14 break-unit however long it grows, because the
+    /// annex leaves the interior opportunities to a dictionary (FS-06 §12).
+    /// </summary>
+    /// <remarks>
+    /// Declared as escapes rather than as the characters, for the reason <c>TXT/linebreak-uax14</c>
+    /// declares its no-break space that way: what a test means has to be a property of its
+    /// declaration and not of what a font drew in someone's terminal. These are the Thai consonants
+    /// U+0E01, U+0E02, U+0E04, U+0E07, U+0E08 and U+0E09 — all <c>Lo</c>, so LB1 resolves each to
+    /// <c>AL</c> rather than to the <c>CM</c> a Thai vowel sign would take, and each is a base
+    /// character the script question is asked of directly.
+    /// </remarks>
+    private const string DictionaryRun = "\u0E01\u0E02\u0E04\u0E07\u0E08\u0E09\u0E01\u0E02\u0E04\u0E07\u0E08\u0E09";
+
+    /// <summary>Three space-separated Thai words, each narrow enough for the column.</summary>
+    private const string DictionaryWords = "\u0E01\u0E02 \u0E04\u0E07 \u0E08\u0E09";
+
+    /// <summary>One Thai word that fits <see cref="NarrowInnerWidth"/> whole.</summary>
+    private const string DictionaryShort = "\u0E01\u0E02";
+
+    /// <summary>A Khmer run — the second dictionary script, for the detail's list.</summary>
+    private const string KhmerRun = "\u1780\u1781\u1782";
+
+    /// <summary>The UCD <c>Script</c> value <see cref="LineBreaker.DictionaryScripts"/> answers for Thai.</summary>
+    private const string ThaiScript = "Thai";
+
+    /// <summary>The same for Khmer.</summary>
+    private const string KhmerScript = "Khmer";
+
+    /// <summary>§8.5 step 1's break character — "literal LF (U+000A) … always ends a line".</summary>
+    private const string HardBreak = "\u000A";
+
+    /// <summary>An xf that states nothing but §8.5's own trigger.</summary>
+    /// <returns>The format.</returns>
+    private static CellFormat Wrapped() =>
+        Xf() with { Alignment = CellAlignment.Default with { WrapText = true } };
+
+    /// <summary>
+    /// Each line a wrapped text cell draws in <see cref="NarrowChars"/>'s column, as the span its ops
+    /// occupy — <see cref="WrappedLines"/>'s question for a cell whose display is one stretch.
+    /// </summary>
+    /// <param name="text">The cell's text.</param>
+    /// <returns>The lines, top to bottom, each as its leftmost pen and its rightmost glyph's end.</returns>
+    private static IReadOnlyList<(double Left, double Right)> WrappedText(string text) =>
+    [
+        .. Ops(TestSheets.Text("A1", text), Wrapped())
+            .OfType<IrTextOp>()
+            .GroupBy(static op => op.YBaselinePt)
+            .OrderBy(static line => line.Key)
+            .Select(static line => (line.Min(static op => op.XPt), line.Max(Right))),
+    ];
+
+    /// <summary>The one aggregate a feature has in a report.</summary>
+    /// <param name="report">The sealed report.</param>
+    /// <param name="featureId">The feature id.</param>
+    /// <returns>Its entry.</returns>
+    private static FeatureEntry Occurrence(CompatibilityReport report, string featureId) =>
+        report.Features
+            .Where(entry => string.Equals(entry.Id, featureId, StringComparison.Ordinal))
+            .ToList()
+            .ShouldHaveSingleItem();
 
     /// <summary>One feature's status in the report one cell produces, or <see langword="null"/>.</summary>
     /// <param name="cell">The cell.</param>

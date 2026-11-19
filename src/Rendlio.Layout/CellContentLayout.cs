@@ -120,6 +120,16 @@ internal sealed record CellContent(IReadOnlyList<IrTextOp> Ops, IrRect? Clip, in
 /// one arm — see <see cref="ReportContent"/>.
 /// </para>
 /// <para>
+/// <b>§8.5's closing paragraph puts one more entry here, and it belongs to another module.</b> FS-06
+/// §12 owns the dictionary-script deviation — UAX #14 leaves Thai, Lao, Khmer, Burmese and their
+/// neighbours to a dictionary this engine does not have, so a run of one offers no interior break
+/// opportunity — and puts the entry at the point of use, because a report entry needs a location and
+/// that front is handed a bare string. Step 2 is that point: a cell that <em>needed</em> a soft break
+/// and whose text carries an <c>SA</c>-derived character records <c>F-TXT-linebreak</c>
+/// <c>approximated</c> with a detail naming the script. See <see cref="ReportLineBreak"/>, and note
+/// that "needed" is not "took" — the arm where no break was available is the deviation itself.
+/// </para>
+/// <para>
 /// <b>Rich text.</b> FS-02 §12 rule 3: the engine renders the concatenated characters, and layout
 /// re-applies the runs when the display is exactly that text — so a display that is one
 /// <see cref="OutText"/> equal to the runs' concatenation is shaped run by run with each run's own
@@ -138,7 +148,9 @@ internal sealed record CellContent(IReadOnlyList<IrTextOp> Ops, IrRect? Clip, in
 /// divided or was asked to wrap, <c>F-LAY-shrink</c> for a cell §8.7 sized, and the two deviations
 /// this pass decides: <c>F-LAY-halign-justify</c> <c>approximated</c> with <b>W3010</b> for each
 /// axis that took its M4 fallback, and <c>F-LAY-shrink</c> <c>approximated</c> with <b>W3011</b>
-/// for §8.7 step 4's floor. FS-09 §6 aggregates the occurrences with locations, so the cadence is the cell;
+/// for §8.7 step 4's floor — plus <c>F-TXT-linebreak</c> <c>approximated</c>, which is FS-06 §12's
+/// entry recorded from §8.5's own step 2 and carries no warning code. FS-09 §6 aggregates the
+/// occurrences with locations, so the cadence is the cell;
 /// FS-02's diagnostics are the formatter's and FS-06's are the shaper's and the resolver's.
 /// </para>
 /// <para>
@@ -189,6 +201,29 @@ internal sealed class CellContentLayout
         + "belongs to the line it was reached on and a line must carry at least one break-unit, so the "
         + "narrowest that line can be is the skips plus one unit. FS-03 OPEN-41 owns the rule and "
         + "names the probe that would close it.";
+
+    /// <summary>
+    /// The <c>detail</c> an <c>F-TXT-linebreak</c> <c>approximated</c> occurrence carries, naming
+    /// the scripts <see cref="LineBreaker.DictionaryScripts"/> found in the cell's text.
+    /// </summary>
+    /// <param name="scripts">
+    /// The UCD <c>Script</c> values, in first-appearance order — never empty, since an empty answer
+    /// is what makes a cell owe nothing.
+    /// </param>
+    /// <returns>The detail.</returns>
+    /// <remarks>
+    /// <b>Every script it found and not the first</b>, because a cell holding Thai and Khmer is
+    /// ordinary in a glossary and a <c>detail</c> naming one of them would be true and incomplete.
+    /// FS-09 §6 keeps the first non-null detail per aggregate, so what a report shows is the first
+    /// such cell's scripts and the occurrence list is what says which cells there were.
+    /// </remarks>
+    internal static string DictionaryScriptDetail(IReadOnlyList<string> scripts) =>
+        $"UAX #14 leaves line breaking for {string.Join(", ", scripts)} to a dictionary, and this engine "
+        + "has none — it will not read the host's, because two machines must break one cell in the same "
+        + "place (FS-00 §3 R4). So a run of one of those scripts offers no interior break opportunity "
+        + "(FS-06 §12): this cell was divided at its spaces and nowhere else, and a run wider than the "
+        + "column was placed alone and clipped by FS-03 §8.10 instead of wrapping. What desktop Excel "
+        + "does with the same cell is unmeasured and is FS-06 OPEN-16.";
 
     private readonly TextShaper _shaper;
     private readonly CellFonts _fonts;
@@ -447,6 +482,7 @@ internal sealed class CellContentLayout
         }
 
         bool skipSpill = false;
+        bool loneUnitSpill = false;
         for (int line = 0; line < pieces.LineCount; line++)
         {
             double lineWidth = pieces.Width(shaped, line, sizePt);
@@ -456,9 +492,17 @@ internal sealed class CellContentLayout
             // size it is drawn at — which is the only place all of §8.5's decisions have landed. See
             // ReportContent: a line over the box whose OWN TEXT fits it is one the §17 skips on it
             // pushed out, and no division of the text can take that back.
+            //
+            // The complement of that same subtraction is the OTHER half of §8.5's closing paragraph:
+            // a line whose own text is over the box is step 2's "single break-unit … placed alone and
+            // overflows", which the section licenses — and which is exactly the arm the dictionary
+            // scripts are reported from, because a run with no interior opportunity NEEDED a break
+            // and got none. See ReportLineBreak.
             if (wraps && lineWidth > innerWidth - indentPt + LayoutConstants.Eps)
             {
-                skipSpill |= lineWidth - pieces.SkipsWidth(line, sizePt) <= innerWidth - indentPt + LayoutConstants.Eps;
+                bool textFits = lineWidth - pieces.SkipsWidth(line, sizePt) <= innerWidth - indentPt + LayoutConstants.Eps;
+                skipSpill |= textFits;
+                loneUnitSpill |= !textFits;
             }
             double left;
             double right;
@@ -514,6 +558,7 @@ internal sealed class CellContentLayout
 
         Report(horizontal, alignment, verticalApproximated, indentPt > 0.0, location);
         ReportContent(wraps, pieces.LineCount, skipSpill, shrink, cellRef, location);
+        ReportLineBreak(pieces, loneUnitSpill, location);
 
         // §8.10: the wrapper only where the advance box does not provably fit the allowed rect.
         var allowed = new IrRect(innerLeft, 0.0, Math.Max(0.0, allowedWidth), site.HeightPt);
@@ -628,6 +673,69 @@ internal sealed class CellContentLayout
         }
 
         _report.Add(Features.F_LAY_Shrink, FeatureStatus.Rendered, location);
+    }
+
+    /// <summary>
+    /// FS-03 §8.5's closing paragraph: the <c>F-TXT-linebreak</c> <c>approximated</c> entry a cell
+    /// owes when the fill needed a soft break and the text it was run over carries a script UAX&#160;#14
+    /// leaves to a dictionary.
+    /// </summary>
+    /// <param name="pieces">The division §8.5 made, which knows whether step 2 took a break.</param>
+    /// <param name="loneUnitSpill">
+    /// Whether a drawn line's own text is wider than <c>wIn − indentPt</c> — step 2's "a single
+    /// break-unit wider than the line is placed alone and overflows", read off the page.
+    /// </param>
+    /// <param name="location">The cell.</param>
+    /// <remarks>
+    /// <para>
+    /// <b>Whose entry this is.</b> FS-06 §12 classifies the opportunities and owns the deviation —
+    /// the annex leaves Thai, Lao, Khmer, Burmese and their neighbours to a dictionary this engine
+    /// has none of and will not read the host's (FS-00 §3 R4), so LB1's stated default applies and a
+    /// run of one of them offers <em>no interior opportunity</em>. §12 puts the entry on its
+    /// consumer because a report entry needs a location and that front is handed a bare string. This
+    /// is the consumer: §8.5 step 2 is the first and only caller of the fill.
+    /// </para>
+    /// <para>
+    /// <b>Needed, not took — and that is why there are two arms.</b> §8.5 states the trigger as
+    /// "step 2's greedy fill broke one of step 1's segments into more than one line, <em>or</em>
+    /// placed a single break-unit alone and let it overflow". The second arm is the deviation
+    /// itself: a dictionary-script run with no interior opportunity is one unit, so it is placed
+    /// alone and clipped where a dictionary would have divided it. A trigger asking only whether a
+    /// break was <em>taken</em> would exempt the very cell this entry exists for. A cell whose every
+    /// segment fitted its line took none and needed none, and reports nothing however much Thai it
+    /// holds — it was rendered faithfully.
+    /// </para>
+    /// <para>
+    /// <b>The two arms are answered from the two places that know them</b>, and neither costs a
+    /// measurement. The division knows whether it broke (<see cref="Pieces.SoftBreakTaken"/>); the
+    /// page knows the finished width of every line it drew, at the size it drew them, and
+    /// <paramref name="loneUnitSpill"/> is the complement of the subtraction <c>ReportContent</c>'s
+    /// own deviation already makes on that same line. Asking the fill to measure a lone unit instead
+    /// would put a shaping on every one-word wrapped cell in the workbook to answer a question
+    /// almost none of them raise.
+    /// </para>
+    /// <para>
+    /// <b>No warning code</b> — FS-00 §8 closes the W5xxx set that would own it and FS-03 §16 has no
+    /// row for it, so FS-00 §15 rule 2 bans inventing one. The occurrence is the whole of what
+    /// FS-00 §3 R2 asks for. What desktop Excel does with the same cell is unmeasured and is FS-06
+    /// <b>OPEN-16</b> (b); its answer may change the remedy — a bundled break table instead of this
+    /// entry — but not whether the deviation is reported.
+    /// </para>
+    /// </remarks>
+    private void ReportLineBreak(Pieces pieces, bool loneUnitSpill, ReportLocation location)
+    {
+        if (!pieces.SoftBreakTaken && !loneUnitSpill)
+        {
+            return;
+        }
+
+        IReadOnlyList<string> scripts = LineBreaker.DictionaryScripts(pieces.Text());
+        if (scripts.Count == 0)
+        {
+            return;
+        }
+
+        _report.Add(Features.F_TXT_Linebreak, FeatureStatus.Approximated, location, DictionaryScriptDetail(scripts));
     }
 
     /// <summary>The per-cell report entries §8.2–§8.4 owe, at the cell.</summary>
@@ -1129,12 +1237,14 @@ internal sealed class CellContentLayout
             List<List<Piece>> lines,
             IReadOnlyList<IReadOnlyList<StyledRun>> segments,
             CellAdvances advances,
-            double sizePt)
+            double sizePt,
+            bool softBreakTaken)
         {
             _lines = lines;
             Segments = segments;
             _advances = advances;
             _sizePt = sizePt;
+            SoftBreakTaken = softBreakTaken;
         }
 
         /// <summary>
@@ -1146,6 +1256,29 @@ internal sealed class CellContentLayout
 
         /// <summary>How many lines §8.5 divided the display into — never fewer than one.</summary>
         internal int LineCount => _lines.Count;
+
+        /// <summary>
+        /// Whether §8.5 step 2's fill divided one of step 1's segments into more than one line —
+        /// the first arm of the section's own test for a cell that <b>needed</b> a soft break.
+        /// </summary>
+        /// <remarks>
+        /// Not <c>LineCount > 1</c>, which is also true of a cell step 1 divided at an LF and of one
+        /// whose stretch the seam moved (<see cref="CellLines.OpensItsOwnLine"/>) — neither of which
+        /// is a soft break. The flag comes back from the division itself.
+        /// </remarks>
+        internal bool SoftBreakTaken { get; }
+
+        /// <summary>
+        /// The characters the page draws, in order — every line's runs concatenated.
+        /// </summary>
+        /// <remarks>
+        /// What the drawn text <em>is</em>, and so the string FS-06 §12's dictionary-script question
+        /// is asked of: the LFs step 1 dropped are gone (they are breaks, not characters to shape)
+        /// and a display's literals are in, which is right on both counts — a break class is a
+        /// property of the characters the fill was run over, and §8.5's closing paragraph asks about
+        /// "a cell … whose text carries an <c>SA</c>-derived character", not about its value.
+        /// </remarks>
+        internal string Text() => string.Concat(Segments.SelectMany(static segment => segment).Select(static run => run.Text));
 
         /// <summary>Divides a display into lines, and each line into pieces.</summary>
         /// <remarks>
@@ -1226,6 +1359,7 @@ internal sealed class CellContentLayout
             List<List<Piece>> lines = [];
             List<Piece> current = [];
             List<IReadOnlyList<StyledRun>> texts = [];
+            bool softBreakTaken = false;
 
             RichText? rich = value is ModelValue.Text text
                 && display.Class == ValueClass.Text
@@ -1267,7 +1401,8 @@ internal sealed class CellContentLayout
                             share = share with { ConsumedPt = 0.0 };
                         }
 
-                        List<List<StyledRun>> divided = CellLines.Lines(runs, fill, share);
+                        List<List<StyledRun>> divided = CellLines.Lines(runs, fill, share, out bool broke);
+                        softBreakTaken |= broke;
                         for (int line = 0; line < divided.Count; line++)
                         {
                             if (line > 0)
@@ -1304,7 +1439,7 @@ internal sealed class CellContentLayout
             }
 
             lines.Add(current);
-            return new Pieces(lines, texts, advances, font.SizePt);
+            return new Pieces(lines, texts, advances, font.SizePt, softBreakTaken);
         }
 
         /// <summary>

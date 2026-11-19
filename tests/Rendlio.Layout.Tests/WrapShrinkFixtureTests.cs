@@ -1,11 +1,12 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Rendlio.Ir;
 using Rendlio.Report;
 
 namespace Rendlio.Layout.Tests;
 
 /// <summary>
-/// The three committed FS-03 §8.5 / §8.7 fixtures measured end to end — committed bytes through the
+/// The four committed FS-03 §8.5 / §8.7 fixtures measured end to end — committed bytes through the
 /// real parse and the engine — against the numbers each section states.
 /// </summary>
 /// <remarks>
@@ -24,7 +25,7 @@ namespace Rendlio.Layout.Tests;
 /// regenerated in the same change that moves <see cref="LayoutConstants.ShrinkToFitFloorPt"/>.
 /// </para>
 /// </remarks>
-public sealed class WrapShrinkFixtureTests
+public sealed partial class WrapShrinkFixtureTests
 {
     /// <summary>§8.1's inner widths of the three OPEN-4 columns — 22.5, 15 and 7.5 pt less 3.</summary>
     private static readonly double[] ShrinkInnerWidths = [19.5, 12.0, 4.5];
@@ -368,6 +369,105 @@ public sealed class WrapShrinkFixtureTests
         InCulture(culture, () => Column("A", row: 1)).ShouldBe(invariant, culture);
     }
 
+    [Fact]
+    public void The_dictionary_script_cells_are_the_two_that_needed_a_break_and_not_the_two_that_did_not()
+    {
+        // FS-03 §8.5's closing paragraph, over the sheet that separates its two arms from its two
+        // controls. UAX #14 gives Thai class SA and leaves its breaking to a dictionary this engine
+        // does not have (FS-06 §12), so a run of it offers no interior opportunity — and the entry
+        // that says so is recorded here, at step 2, because a report entry needs a location.
+        LayoutEngineRunResult run = LayoutEngineRun.Layout(WrapShrinkFixtures.WrapDictionaryScript);
+
+        // ONE aggregate, `approximated`, and exactly the two cells that needed a break. FS-09 §6
+        // aggregates by (id, status) and keeps every location, so this single assertion is what says
+        // C1 and D1 recorded nothing: a trigger reading "the text carries the script" would add C1,
+        // and one reading "the fill divided something" would add D1.
+        FeatureEntry entry = run.Report.Features
+            .Single(static feature => string.Equals(feature.Id, Features.F_TXT_Linebreak, StringComparison.Ordinal));
+
+        entry.Status.ShouldBe(FeatureStatus.Approximated);
+        entry.Count.ShouldBe(2);
+        entry.Locations.Select(static location => location.Ref).ShouldBe(["A1", "B1"]);
+        entry.Locations.Select(static location => location.Sheet).Distinct().ShouldBe(["Dictionary"]);
+
+        // The detail names the script, which is the whole reason FS-06 §12 hands the question over
+        // rather than answering it: the caller has the location and this front has the string.
+        entry.Detail.ShouldBe(CellContentLayout.DictionaryScriptDetail(["Thai"]));
+
+        // And no warning code beside it. FS-00 §8 closes the W5xxx set that would own this deviation
+        // and FS-03 §16 has no row for it, so FS-00 §15 rule 2 bans inventing one — the occurrence is
+        // the whole of what FS-00 §3 R2 asks for.
+        run.Warnings.Select(static warning => warning.Code)
+            .Where(static code => code.StartsWith("W3", StringComparison.Ordinal))
+            .ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_dictionary_script_run_is_one_break_unit_placed_alone_and_clipped()
+    {
+        // A1 — the second arm, and the cell the entry exists for. The run is one break unit however
+        // long it grows, so §8.5 step 2 places it alone and lets it overflow; §8.10 clips it. That
+        // outcome is what step 2 SAYS to do with such a unit, so §8.5 itself is faithful — what is
+        // approximated is where a dictionary would have divided the run, and nothing here did.
+        IReadOnlyList<IrTextOp> a1 = Dictionary("A");
+
+        a1.ShouldHaveSingleItem().Unicode.ShouldBe(WrapShrinkFixtures.DictionaryRun);
+        Advance(a1[0]).ShouldBeGreaterThan(DictionaryInner);
+
+        // The page's only cell clip is this cell's box — so A1 is the one cell of the sheet §8.10
+        // wrapped, and B1, C1 and D1 all provably fit.
+        CellClips(WrapShrinkFixtures.WrapDictionaryScript, page: 0)
+            .ShouldHaveSingleItem()
+            .W.ShouldBe(DictionaryInner, LayoutConstants.Eps);
+    }
+
+    [Fact]
+    public void The_spaced_dictionary_words_divide_at_the_spaces_and_nowhere_else()
+    {
+        // B1 — the first arm, and the tidy end of the same deviation. Every line fits, so nothing on
+        // the page looks wrong; the division is still only at the spaces, because no opportunity
+        // exists inside a word. That is what makes "a line overflowed" the wrong trigger.
+        IReadOnlyList<IrTextOp> b1 = Dictionary("B");
+
+        b1.Count.ShouldBeGreaterThan(1);
+        string.Concat(b1.Select(static op => op.Unicode)).ShouldBe(WrapShrinkFixtures.DictionaryWords);
+        b1.ShouldAllBe(op => Advance(op) <= DictionaryInner + LayoutConstants.Eps);
+
+        // Each line ends at a space and never inside a word — read off the drawn text rather than
+        // stated as a count, because WHERE the fill broke is the fact and a count is not.
+        foreach (IrTextOp line in b1.Take(b1.Count - 1))
+        {
+            line.Unicode[^1].ShouldBe(' ');
+        }
+    }
+
+    [Fact]
+    public void The_two_controls_of_the_dictionary_sheet_are_each_half_of_the_trigger()
+    {
+        // C1 holds the script and needed no break: one word, narrower than the column, rendered
+        // exactly where a dictionary would have left it. D1 needed one and took it: Latin prose the
+        // fill divided three ways, carrying no dictionary script at all. Between them they pin both
+        // halves of §8.5's conjunction, and the aggregate above is what says neither reported.
+        IReadOnlyList<IrTextOp> c1 = Dictionary("C");
+        c1.ShouldHaveSingleItem().Unicode.ShouldBe(WrapShrinkFixtures.DictionaryFits);
+        Advance(c1[0]).ShouldBeLessThan(DictionaryInner);
+
+        IReadOnlyList<IrTextOp> d1 = Dictionary("D");
+        d1.Count.ShouldBeGreaterThan(1);
+        string.Concat(d1.Select(static op => op.Unicode)).ShouldBe(WrapShrinkFixtures.GreedyProse);
+        d1.ShouldAllBe(op => Advance(op) <= DictionaryInner + LayoutConstants.Eps);
+
+        // §8.5's own row is untouched by any of it: one aggregate, `rendered`, no detail. The lone
+        // over-wide unit is step 2's stated outcome and earns no entry of its own (FS-00 §3 R2), and
+        // the new F-TXT-linebreak occurrence is a different feature on a different row.
+        LayoutEngineRunResult run = LayoutEngineRun.Layout(WrapShrinkFixtures.WrapDictionaryScript);
+
+        Statuses(run, Features.F_LAY_Wrap).ShouldBe([FeatureStatus.Rendered]);
+        run.Report.Features
+            .Single(static feature => string.Equals(feature.Id, Features.F_LAY_Wrap, StringComparison.Ordinal))
+            .Detail.ShouldBeNull();
+    }
+
     /// <summary>Runs <paramref name="body"/> under a real named culture, then restores the previous one.</summary>
     /// <typeparam name="T">What the body produces.</typeparam>
     /// <param name="culture">The culture name.</param>
@@ -395,6 +495,66 @@ public sealed class WrapShrinkFixtureTests
         {
             CultureInfo.CurrentCulture = previous;
         }
+    }
+
+
+
+    [Fact]
+    public void The_dictionary_READMEs_word_table_is_the_text_the_workbook_holds()
+    {
+        // The README spells the four Thai words three ways — as characters, as a list of U+ code
+        // points, and as a gloss — and the generator spells them a fourth, as escapes. Nothing else
+        // in this suite reads that table, so a word edited in one place and not the other would leave
+        // a fixture whose stated subject is not its content, with every assertion above still green.
+        // A hand-transcribed oracle asserted by nothing is not an oracle.
+        string readme = File.ReadAllText(
+            LayoutRepoPaths.FixtureFile(WrapShrinkFixtures.WrapDictionaryScript, "README.md"));
+
+        IReadOnlyList<Match> rows = [.. WordRow().Matches(readme).Cast<Match>()];
+        rows.Count.ShouldBe(4, "the README's word table has one row per word");
+
+        foreach (Match row in rows)
+        {
+            // Each row is internally honest: the characters in the first column ARE the code points
+            // the second column lists. This is the half a reader checks by eye and cannot.
+            string word = row.Groups["word"].Value;
+            string stated = row.Groups["points"].Value.Trim();
+
+            string.Join(
+                ' ',
+                word.Select(static character => "U+" + ((int)character).ToString("X4", CultureInfo.InvariantCulture)))
+                .ShouldBe(stated, word);
+        }
+
+        // And the table as a whole is the workbook's own text: A1 is the four words run together,
+        // B1 is the four with a space between each pair, and C1 is the first of them.
+        IReadOnlyList<string> words = [.. rows.Select(static row => row.Groups["word"].Value)];
+
+        string.Concat(words).ShouldBe(WrapShrinkFixtures.DictionaryRun);
+        string.Join(' ', words).ShouldBe(WrapShrinkFixtures.DictionaryWords);
+        words[0].ShouldBe(WrapShrinkFixtures.DictionaryFits);
+    }
+
+    /// <summary>§8.1's inner width of <c>LAY/wrap-dictionary-script</c>'s columns — 108.75 − 3.</summary>
+    private static double DictionaryInner => ContentGeometry.InnerWidth(WrapShrinkFixtures.TwentyCharsPt);
+
+    /// <summary>One <c>LAY/wrap-dictionary-script</c> cell's lines, in paint order.</summary>
+    /// <param name="column">The column letter, <c>A</c> to <c>D</c>.</param>
+    /// <returns>The ops the cell drew.</returns>
+    /// <remarks>
+    /// By where the op landed and not by index, for the reason <see cref="Cell"/> gives: how many ops
+    /// a cell draws is exactly what §8.5 step 2 decides here.
+    /// </remarks>
+    private static IReadOnlyList<IrTextOp> Dictionary(string column)
+    {
+        double left = ((column[0] - 'A') * WrapShrinkFixtures.TwentyCharsPt) + BodyLeft;
+
+        return
+        [
+            .. Texts(WrapShrinkFixtures.WrapDictionaryScript, page: 0)
+                .Where(op => op.XPt >= left && op.XPt < left + WrapShrinkFixtures.TwentyCharsPt)
+                .OrderBy(static op => op.YBaselinePt),
+        ];
     }
 
     /// <summary>Numbers <c>LAY/wrap-greedy</c>'s geometry states, derived from what it declares.</summary>
@@ -479,6 +639,23 @@ public sealed class WrapShrinkFixtureTests
 
     /// <summary>An op's advance width — what the cell font made of its text at the size it drew.</summary>
     private static double Advance(IrTextOp op) => op.Glyphs.Sum(static glyph => glyph.AdvPt);
+
+
+    /// <summary>
+    /// One row of <c>LAY/wrap-dictionary-script</c>'s word table — the word, and the <c>U+</c> list
+    /// beside it.
+    /// </summary>
+    /// <returns>The pattern.</returns>
+    /// <remarks>
+    /// The word column is matched as "no space and no pipe", which is what a Thai word is: the table
+    /// is the only place in that README where a cell of non-ASCII characters is followed by a cell of
+    /// nothing but <c>U+</c> codes, so the shape identifies the rows without the pattern having to
+    /// count them.
+    /// </remarks>
+    [GeneratedRegex(
+        @"^\| (?<word>[^ |]+) \| (?<points>(?:U\+[0-9A-F]{4} ?)+)\|",
+        RegexOptions.Multiline | RegexOptions.CultureInvariant)]
+    private static partial Regex WordRow();
 
     /// <summary>The statuses one feature id carries in a run's report, in the report's own order.</summary>
     private static IReadOnlyList<FeatureStatus> Statuses(LayoutEngineRunResult run, string id) =>

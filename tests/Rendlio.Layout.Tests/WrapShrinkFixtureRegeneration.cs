@@ -4,7 +4,7 @@ using Rendlio.Model;
 namespace Rendlio.Layout.Tests;
 
 /// <summary>
-/// The regeneration entry point for the three FS-03 §8.5 / §8.7 fixtures, and the checks that keep the
+/// The regeneration entry point for the four FS-03 §8.5 / §8.7 fixtures, and the checks that keep the
 /// committed workbooks, their goldens and <see cref="WrapShrinkFixtures"/> in step.
 /// </summary>
 /// <remarks>
@@ -64,6 +64,7 @@ public sealed class WrapShrinkFixtureRegeneration
     /// <summary>Every committed golden is the canonical IR the engine produces from the committed workbook.</summary>
     [Theory]
     [InlineData(WrapShrinkFixtures.ShrinkToFit)]
+    [InlineData(WrapShrinkFixtures.WrapDictionaryScript)]
     [InlineData(WrapShrinkFixtures.WrapGreedy)]
     [InlineData(WrapShrinkFixtures.WrapHardLf)]
     public void The_committed_golden_is_the_canonical_IR_of_the_committed_workbook(string fixture)
@@ -91,6 +92,7 @@ public sealed class WrapShrinkFixtureRegeneration
     /// </remarks>
     [Theory]
     [InlineData(WrapShrinkFixtures.ShrinkToFit)]
+    [InlineData(WrapShrinkFixtures.WrapDictionaryScript)]
     [InlineData(WrapShrinkFixtures.WrapGreedy)]
     [InlineData(WrapShrinkFixtures.WrapHardLf)]
     public void Two_runs_over_one_workbook_serialize_alike(string fixture)
