@@ -139,8 +139,8 @@ internal static class PdfEmission
     /// <param name="fixtureId">The fixture id.</param>
     /// <returns>The PDF bytes.</returns>
     /// <remarks>
-    /// Played with <see cref="PayloadsFor(string, DocumentIr)"/>'s handoff: the one fixture whose
-    /// runs are shaped glyphs of a real face is played with that face's real FS-06 §11.6 subset,
+    /// Played with <see cref="PayloadsFor(string, DocumentIr)"/>'s handoff: the fixtures whose
+    /// runs are shaped glyphs of a real face are played with that face's real FS-06 §11.6 subset,
     /// every other fixture with the stand-ins.
     /// </remarks>
     internal static byte[] Emit(string fixtureId) => Emit(fixtureId, PdfProfile.Pdf17);
@@ -168,10 +168,13 @@ internal static class PdfEmission
     }
 
     /// <summary>
-    /// The FS-06 §11.6 handoff one fixture is played with. <c>PDF/min-text</c>'s runs are the
-    /// bundled Carlito's shaped glyphs, so it is played with the real FS-06 §11.6 handoff committed
-    /// beside it, read back by <see cref="MinTextFixture"/> — the stand-ins retain gid 1 alone and the emitter
-    /// refuses a glyph outside the retained set rather than drawing it. Every other fixture draws
+    /// The FS-06 §11.6 handoff one fixture is played with. The two fixtures whose runs are the
+    /// bundled Carlito's shaped glyphs — <c>PDF/min-text</c> and <c>PDF/a2b-notdef-tofu</c> — are
+    /// played with the real FS-06 §11.6 handoff committed beside each, read back by
+    /// <see cref="MinTextFixture"/> and <see cref="NotdefTofuFixture"/>; the stand-ins retain gid 1
+    /// alone and the emitter refuses a glyph outside the retained set rather than drawing it.
+    /// <c>PDF/a2b-notdef-tofu</c> would fail on gid 0 in particular, which is the one glyph a
+    /// stand-in never carries and the only one that fixture is about. Every other fixture draws
     /// no text and takes <see cref="SpecFixtures.PayloadsFor(DocumentIr)"/>'s stand-ins, whose
     /// members spell the font id so a driver mixing two fonts up is visible.
     /// </summary>
@@ -179,9 +182,12 @@ internal static class PdfEmission
     /// <param name="document">Its display list.</param>
     /// <returns>The payload lookup <see cref="IrPlayback.Play"/> takes.</returns>
     internal static IReadOnlyDictionary<int, PdfFontPayload> PayloadsFor(string fixtureId, DocumentIr document) =>
-        string.Equals(fixtureId, SpecFixtures.MinText, StringComparison.Ordinal)
-            ? MinTextFixture.Shared.Payloads
-            : SpecFixtures.PayloadsFor(document);
+        fixtureId switch
+        {
+            SpecFixtures.MinText => MinTextFixture.Shared.Payloads,
+            SpecFixtures.A2bNotdefTofu => NotdefTofuFixture.Shared.Payloads,
+            _ => SpecFixtures.PayloadsFor(document),
+        };
 
     /// <summary>Plays one document into a fresh emitter with this type's deterministic metadata.</summary>
     /// <param name="document">The display list.</param>

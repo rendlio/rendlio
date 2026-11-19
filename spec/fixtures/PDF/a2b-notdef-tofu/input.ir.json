@@ -1,0 +1,157 @@
+{
+  "irVersion": "1.0",
+  "meta": {
+    "engineVersion": "0.0.0",
+    "sourceSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "deterministic": true,
+    "title": "Missing glyphs"
+  },
+  "fonts": [
+    {
+      "id": 0,
+      "family": "Carlito",
+      "weight": 400,
+      "italic": false,
+      "sourceSha256": "f6418f708baede9789daef5d458c0f53d2a888af9820e8062934e504fedc6595"
+    }
+  ],
+  "images": [],
+  "pages": [
+    {
+      "widthPt": 288,
+      "heightPt": 144,
+      "ops": [
+        {
+          "op": "fillRect",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "w": 288,
+            "h": 144
+          },
+          "rgba": "#ffffffff"
+        },
+        {
+          "op": "text",
+          "fontId": 0,
+          "sizePt": 12,
+          "rgba": "#000000ff",
+          "xPt": 24,
+          "yBaselinePt": 40,
+          "dir": "ltr",
+          "unicode": "AB⌘CD",
+          "glyphs": [
+            {
+              "gid": 3,
+              "advPt": 6.9434,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 6,
+              "advPt": 6.5273,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 0,
+              "advPt": 6.082,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 7,
+              "advPt": 6.3984,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 9,
+              "advPt": 7.3828,
+              "dxPt": 0,
+              "dyPt": 0
+            }
+          ]
+        },
+        {
+          "op": "text",
+          "fontId": 0,
+          "sizePt": 12,
+          "rgba": "#000000ff",
+          "xPt": 24,
+          "yBaselinePt": 76,
+          "dir": "ltr",
+          "unicode": "⌘AB⌘⌘CD⌘",
+          "glyphs": [
+            {
+              "gid": 0,
+              "advPt": 6.082,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 3,
+              "advPt": 6.9434,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 6,
+              "advPt": 6.5273,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 0,
+              "advPt": 6.082,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 0,
+              "advPt": 6.082,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 7,
+              "advPt": 6.3984,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 9,
+              "advPt": 7.3828,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 0,
+              "advPt": 6.082,
+              "dxPt": 0,
+              "dyPt": 0
+            }
+          ]
+        },
+        {
+          "op": "text",
+          "fontId": 0,
+          "sizePt": 16,
+          "rgba": "#1f3864ff",
+          "xPt": 24,
+          "yBaselinePt": 112,
+          "dir": "ltr",
+          "unicode": "⌘",
+          "glyphs": [
+            {
+              "gid": 0,
+              "advPt": 8.1094,
+              "dxPt": 0,
+              "dyPt": 0
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

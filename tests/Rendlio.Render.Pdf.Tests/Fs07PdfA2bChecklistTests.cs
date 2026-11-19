@@ -20,13 +20,17 @@ namespace Rendlio.Render.Pdf.Tests;
 /// fixture reaches it.
 /// </para>
 /// <para>
-/// <b>Row 5 is not asserted here and is not silently absent.</b> <c>.notdef</c> is
-/// <c>F-PDF-embed-subset</c>'s next child (FS-07 §7 row 5, W7002, <c>PDF/a2b-notdef-tofu</c>), and
-/// no fixture in this tree draws a missing glyph — so there is nothing in a produced document for
-/// this class to look at, and a test that passed over documents that never reach the rule would be
-/// coverage that is not. <see cref="No_fixture_reaches_row_5_yet_and_this_is_what_says_so"/> pins
-/// that absence instead, so the day a fixture does draw one, this class says so rather than staying
-/// quietly green.
+/// <b>Row 5 is asserted here now, and the row it displaced said so first.</b> Until RE-691 no
+/// fixture in this tree drew a missing glyph, so there was nothing in a produced document for this
+/// class to look at, and the row pinned that <em>absence</em> — of the fixture, and of a gid-0
+/// reference in any display list — precisely so it would redden the day one arrived.
+/// <c>PDF/a2b-notdef-tofu</c> is that fixture, and
+/// <see cref="Row_5_notdef_is_never_referenced_by_any_produced_PdfA2b_document"/> replaced the
+/// absence with the rule: no produced PdfA2b page references <c>.notdef</c>, over every fixture
+/// rather than over the new one. What the substitution draws instead — the outline, the pen, W7002,
+/// and the <see cref="PdfProfile.Pdf17"/> control arm where gid 0 <em>is</em> shown — is
+/// <c>NotdefTofuFixtureTests</c>', because those are claims about the emitter rather than about the
+/// checklist.
 /// </para>
 /// <para>
 /// <b>Rows 7 and 8 are absences, and an absence in one output is weak evidence.</b> §7 row 8's
@@ -461,7 +465,7 @@ public sealed class Fs07PdfA2bChecklistTests
 
     [Theory]
     [MemberData(nameof(Fixtures))]
-    public void Row_10_the_conformance_profile_changes_no_operator(string fixtureId)
+    public void Row_10_the_conformance_profile_changes_no_operator_except_row_5s_substitution(string fixtureId)
     {
         // "operators generated from the §4 table only". The table check itself is
         // ContentStreamSyntaxTests — a closed operator table, an arity per operator and ISO 32000-1
@@ -473,6 +477,13 @@ public sealed class Fs07PdfA2bChecklistTests
         // depend on its conformance profile. Without it, a §7 checklist could be satisfied by a
         // PdfA2b branch that wrote a narrower operator set than the goldens pin, and every §4
         // assertion in this assembly would still be about the other profile's bytes.
+        //
+        // **Row 5 is the one exception and it is a stated one** (RE-691). ISO 19005-2 §6.2.11.8
+        // forbids a PdfA2b document from referencing `.notdef`, so a page that draws a missing glyph
+        // shows it under Pdf17 and draws its outline under PdfA2b — the profile changing operators
+        // is the requirement rather than a violation of this row. The exception is keyed off the
+        // display list, not off the fixture's name, so it applies to exactly the pages that need it
+        // and a profile branch anywhere else still reddens here.
         var pdf17 = new PdfFile(PdfEmission.Emit(fixtureId, PdfProfile.Pdf17));
         var pdfA2b = new PdfFile(PdfEmission.Emit(fixtureId, PdfProfile.PdfA2b));
 
@@ -480,8 +491,33 @@ public sealed class Fs07PdfA2bChecklistTests
         string[] underA2b = [.. PageStreams(pdfA2b)];
 
         Assert.NotEmpty(under17);
-        Assert.Equal(under17, underA2b);
+
+        if (!DrawsAMissingGlyph(fixtureId))
+        {
+            Assert.Equal(under17, underA2b);
+            return;
+        }
+
+        // The exception, asserted rather than merely excused: the two differ, and they differ in the
+        // direction row 5 states. What the difference IS — the outline, the pen, the count — is
+        // NotdefTofuFixtureTests', and every operator of the PdfA2b stream is still one §4's table
+        // declares, which ContentStreamSyntaxTests reads off PdfA2bPageStreams below.
+        Assert.NotEqual(under17, underA2b);
+        Assert.Contains(under17, stream => stream.Contains("<0000", StringComparison.Ordinal));
+        Assert.DoesNotContain(underA2b, stream => stream.Contains("<0000", StringComparison.Ordinal));
     }
+
+    /// <summary>
+    /// Whether a fixture's display list draws gid 0 — the condition FS-07 §7 row 5 turns on, read
+    /// off the input rather than off the fixture's name.
+    /// </summary>
+    /// <param name="fixtureId">The fixture id.</param>
+    /// <returns><see langword="true"/> when at least one glyph of at least one run is gid 0.</returns>
+    private static bool DrawsAMissingGlyph(string fixtureId) =>
+        PdfEmission.Input(fixtureId).Pages
+            .SelectMany(static page => page.Ops.OfType<IrTextOp>())
+            .SelectMany(static run => run.Glyphs)
+            .Any(static glyph => glyph.Gid == 0);
 
     /// <summary>
     /// Every page content stream of the <see cref="PdfProfile.PdfA2b"/> emission of every fixture,
@@ -561,32 +597,38 @@ public sealed class Fs07PdfA2bChecklistTests
     }
 
     [Fact]
-    public void No_fixture_reaches_row_5_yet_and_this_is_what_says_so()
+    public void Row_5_notdef_is_never_referenced_by_any_produced_PdfA2b_document()
     {
-        // FS-07 §7 row 5 — `.notdef` never referenced — is F-PDF-embed-subset's next child, and its
-        // fixture is PDF/a2b-notdef-tofu. Nothing in this tree draws a missing glyph, so no
-        // produced document reaches the rule and there is nothing here for a test to look at. This
-        // asserts the absence rather than describing it: the day the fixture lands, this reddens
-        // and its message says what to do, instead of the checklist above staying quietly nine
-        // rows long.
-        Assert.DoesNotContain(
-            "PDF/a2b-notdef-tofu",
-            PdfEmission.DiscoverFixtures());
+        // FS-07 §7 row 5, and the row this class used to record as unreached: until RE-691 no
+        // fixture drew a missing glyph, so the rule had nothing to look at and the absence was
+        // asserted instead. `PDF/a2b-notdef-tofu` reaches it now, and the claim is stated the way
+        // ISO 19005-2 §6.2.11.8 states it — over every produced PdfA2b document rather than over
+        // the one fixture, so the day another fixture draws a tofu it is covered by existing.
+        //
+        // Read off the produced documents rather than off the retained gid sets: a subset RETAINS
+        // gid 0 (FS-06 §11.3 keeps the face's own ids and `.notdef` is id 0 in every sfnt), and row
+        // 5 is about a gid 0 being REFERENCED by a text run, which is a different set entirely.
+        Assert.Contains(NotdefTofuFixture.Id, PdfEmission.DiscoverFixtures());
 
-        // And the reason no OTHER fixture reaches it: not one glyph any fixture draws is gid 0.
-        // Read off the display lists rather than off the retained gid sets — a subset RETAINS gid 0
-        // (FS-06 §11.3 keeps the face's own ids and `.notdef` is id 0 in every sfnt), and row 5 is
-        // about a gid 0 being REFERENCED by a text run, which is a different set entirely.
-        foreach (string fixtureId in PdfEmission.DiscoverFixtures())
+        foreach ((string name, string stream) in PdfA2bPageStreams())
         {
-            foreach (IrPage page in PdfEmission.Input(fixtureId).Pages)
-            {
-                foreach (IrTextOp run in page.Ops.OfType<IrTextOp>())
-                {
-                    Assert.DoesNotContain(run.Glyphs, glyph => glyph.Gid == 0);
-                }
-            }
+            // A glyph string is `<` followed by four hex digits per glyph and no whitespace
+            // (Identity-H, FS-07 §4), so a reference to gid 0 is the code at a string's head or
+            // after another code — `<0000` covers the first and `0000` inside the string covers the
+            // rest, which is what NotdefTofuFixtureTests parses code by code. Here the coarse needle
+            // is enough and is the one a reader can check by eye against the golden.
+            Assert.False(
+                stream.Contains("<0000", StringComparison.Ordinal),
+                name + " references .notdef, which ISO 19005-2 §6.2.11.8 forbids of a PDF/A-2b file");
         }
+
+        // And the fixture really does put the rule under load: its display list draws gid 0, so the
+        // sweep above is a statement about a document that had a `.notdef` to reference and did not
+        // — not about a corpus that never had one. What the substitution draws instead, and that
+        // Pdf17 still shows the glyph, are NotdefTofuFixtureTests'.
+        Assert.True(
+            DrawsAMissingGlyph(NotdefTofuFixture.Id),
+            NotdefTofuFixture.Id + " no longer draws a glyph a font cannot cover, so row 5 is unreached again");
     }
 
     /// <summary>

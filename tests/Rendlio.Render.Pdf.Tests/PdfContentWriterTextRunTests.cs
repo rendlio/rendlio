@@ -227,7 +227,7 @@ public sealed class PdfContentWriterTextRunTests
     public void An_empty_run_writes_nothing()
     {
         var writer = new PdfContentWriter(PageHeight, PdfExtGStateTable.Empty);
-        writer.TextRun(Run(10.0, 20.0), Font);
+        writer.TextRun(Run(10.0, 20.0), Font, PdfProfile.Pdf17);
 
         Assert.Equal(PdfContentWriter.FlipPrefix(PageHeight) + "\n", writer.ToStreamText());
     }
@@ -238,8 +238,8 @@ public sealed class PdfContentWriterTextRunTests
         // FS-07 §3: the cm prefix is written once per page, and text re-flips with d = −1 rather
         // than with a second cm. Two runs, so the count is over more than one text object.
         var writer = new PdfContentWriter(PageHeight, PdfExtGStateTable.Empty);
-        writer.TextRun(Run(10.0, 20.0, Glyph(1, 5.0), Glyph(2, 6.0, dy: -3.0)), Font);
-        writer.TextRun(Run(10.0, 60.0, Glyph(3, 2.5)), Font);
+        writer.TextRun(Run(10.0, 20.0, Glyph(1, 5.0), Glyph(2, 6.0, dy: -3.0)), Font, PdfProfile.Pdf17);
+        writer.TextRun(Run(10.0, 60.0, Glyph(3, 2.5)), Font, PdfProfile.Pdf17);
         string[] lines = writer.ToStreamText().TrimEnd('\n').Split('\n');
 
         Assert.Single(lines, static line => line.EndsWith(" cm", StringComparison.Ordinal));
@@ -263,7 +263,7 @@ public sealed class PdfContentWriterTextRunTests
         var writer = new PdfContentWriter(PageHeight, PdfExtGStateTable.Empty);
 
         ArgumentException failure = Assert.Throws<ArgumentException>(
-            () => writer.TextRun(Run(0.0, 0.0, Glyph(1, 5.0)) with { FontId = 3 }, Font));
+            () => writer.TextRun(Run(0.0, 0.0, Glyph(1, 5.0)) with { FontId = 3 }, Font, PdfProfile.Pdf17));
 
         Assert.Equal("font", failure.ParamName);
     }
@@ -286,7 +286,7 @@ public sealed class PdfContentWriterTextRunTests
         var writer = new PdfContentWriter(PageHeight, PdfExtGStateTable.Empty);
 
         InvalidOperationException failure = Assert.Throws<InvalidOperationException>(
-            () => writer.TextRun(Run(0.0, 0.0, Glyph(1, 5.0)) with { Rgba = 0x00000080u }, Font));
+            () => writer.TextRun(Run(0.0, 0.0, Glyph(1, 5.0)) with { Rgba = 0x00000080u }, Font, PdfProfile.Pdf17));
 
         Assert.Contains("No ExtGState was collected for alpha 128", failure.Message, StringComparison.Ordinal);
     }
@@ -296,7 +296,8 @@ public sealed class PdfContentWriterTextRunTests
     {
         var writer = new PdfContentWriter(PageHeight, PdfExtGStateTable.Empty);
 
-        Assert.Throws<InvalidOperationException>(() => writer.TextRun(Run(0.0, 0.0, Glyph(77, 5.0)), Font));
+        Assert.Throws<InvalidOperationException>(
+            () => writer.TextRun(Run(0.0, 0.0, Glyph(77, 5.0)), Font, PdfProfile.Pdf17));
     }
 
     [Fact]
@@ -304,15 +305,16 @@ public sealed class PdfContentWriterTextRunTests
     {
         var writer = new PdfContentWriter(PageHeight, PdfExtGStateTable.Empty);
 
-        Assert.Throws<ArgumentNullException>(() => writer.TextRun(null!, Font));
-        Assert.Throws<ArgumentNullException>(() => writer.TextRun(Run(0.0, 0.0, Glyph(1, 5.0)), null!));
+        Assert.Throws<ArgumentNullException>(() => writer.TextRun(null!, Font, PdfProfile.Pdf17));
+        Assert.Throws<ArgumentNullException>(
+            () => writer.TextRun(Run(0.0, 0.0, Glyph(1, 5.0)), null!, PdfProfile.Pdf17));
     }
 
     /// <summary>The whole stream text of one run drawn with a font other than the default.</summary>
     private static string Stream(IrTextOp run, PdfEmbeddedFont font)
     {
         var writer = new PdfContentWriter(PageHeight, PdfExtGStateTable.Empty);
-        writer.TextRun(run, font);
+        writer.TextRun(run, font, PdfProfile.Pdf17);
         return writer.ToStreamText();
     }
 
@@ -320,7 +322,7 @@ public sealed class PdfContentWriterTextRunTests
     private static string[] Lines(IrTextOp run)
     {
         var writer = new PdfContentWriter(PageHeight, PdfExtGStateTable.Empty);
-        writer.TextRun(run, Font);
+        writer.TextRun(run, Font, PdfProfile.Pdf17);
         return writer.ToStreamText().TrimEnd('\n').Split('\n')[1..];
     }
 

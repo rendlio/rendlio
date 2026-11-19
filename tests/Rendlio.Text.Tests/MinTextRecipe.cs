@@ -1,6 +1,3 @@
-using System.Globalization;
-using System.Security.Cryptography;
-using System.Text;
 using Rendlio.Ir;
 using Rendlio.Report;
 
@@ -154,76 +151,12 @@ internal static class MinTextRecipe
     }
 
     /// <summary>
-    /// FS-06 §11.6's handoff as one JSON document — every member but the bytes, in the order
-    /// <c>EmbedFont</c> takes them, with the bytes' SHA-256 so the two committed files describe each
-    /// other. Written by hand, LF-terminated, ASCII, keys and gids in the handoff's own ascending
-    /// order, so the file is the same on every host.
+    /// FS-06 §11.6's handoff as one JSON document, minus the bytes — <see cref="HandoffJson"/>,
+    /// which every emitter fixture with a font is written by, named from this recipe's own file.
     /// </summary>
     /// <param name="subset">The handoff.</param>
     /// <returns>The JSON text.</returns>
-    internal static string Handoff(FontSubset subset)
-    {
-        var json = new StringBuilder();
-        json.Append("{\n");
-        json.Append("  \"irFontId\": ").Append(subset.IrFontId.ToString(CultureInfo.InvariantCulture)).Append(",\n");
-        json.Append("  \"subsetFile\": \"").Append(SubsetFile).Append("\",\n");
-        json.Append("  \"subsetSha256\": \"").Append(Convert.ToHexString(SHA256.HashData(subset.SubsetBytes.Span)).ToLowerInvariant()).Append("\",\n");
-        json.Append("  \"subsetTag\": \"").Append(subset.SubsetTag).Append("\",\n");
-        json.Append("  \"unitsPerEm\": ").Append(subset.UnitsPerEm.ToString(CultureInfo.InvariantCulture)).Append(",\n");
-        json.Append("  \"glyphCount\": ").Append(subset.GlyphCount.ToString(CultureInfo.InvariantCulture)).Append(",\n");
-        json.Append("  \"usedGids\": [")
-            .Append(string.Join(", ", subset.UsedGids.Select(static gid => gid.ToString(CultureInfo.InvariantCulture))))
-            .Append("],\n");
-
-        json.Append("  \"gidToAdvance\": {\n");
-        json.Append(string.Join(
-            ",\n",
-            subset.GidToAdvance.Select(static entry =>
-                "    \"" + entry.Key.ToString(CultureInfo.InvariantCulture) + "\": " + entry.Value.ToString(CultureInfo.InvariantCulture))));
-        json.Append("\n  },\n");
-
-        json.Append("  \"gidToUnicode\": {\n");
-        json.Append(string.Join(
-            ",\n",
-            subset.GidToUnicode.Select(static entry =>
-                "    \"" + entry.Key.ToString(CultureInfo.InvariantCulture) + "\": " + JsonString(entry.Value))));
-        json.Append("\n  }\n");
-        json.Append("}\n");
-        return json.ToString();
-    }
-
-    /// <summary>A string as a JSON literal, ASCII only: the two characters JSON must escape, control characters, and everything above U+007E as <c>\uXXXX</c>.</summary>
-    /// <param name="value">The string.</param>
-    /// <returns>The literal, quotes included.</returns>
-    private static string JsonString(string value)
-    {
-        var literal = new StringBuilder("\"");
-        foreach (char unit in value)
-        {
-            switch (unit)
-            {
-                case '"':
-                    literal.Append("\\\"");
-                    break;
-                case '\\':
-                    literal.Append("\\\\");
-                    break;
-                default:
-                    if (unit is < ' ' or > '~')
-                    {
-                        literal.Append("\\u").Append(((int)unit).ToString("X4", CultureInfo.InvariantCulture));
-                    }
-                    else
-                    {
-                        literal.Append(unit);
-                    }
-
-                    break;
-            }
-        }
-
-        return literal.Append('"').ToString();
-    }
+    internal static string Handoff(FontSubset subset) => HandoffJson.Write(subset, SubsetFile);
 
     /// <summary>One run of the recipe.</summary>
     /// <param name="Text">The string, as a cell would store it — and the string a reader must give back.</param>

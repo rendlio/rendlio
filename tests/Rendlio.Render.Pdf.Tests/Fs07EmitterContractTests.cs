@@ -57,7 +57,9 @@ public class Fs07EmitterContractTests
     /// Every type this assembly publishes: the seam, the shapes the seam names, the driver that
     /// plays an IR document into one, the two types FS-07 §8.4 states as the Flate seam, the two
     /// the engine has to call from outside — <see cref="PdfWarnings"/> for the table it composes and
-    /// <see cref="PdfSizeBudget"/> for the FS-07 §12 rule it applies after the write — the M1
+    /// <see cref="PdfSizeBudget"/> for the FS-07 §12 rule it applies after the write — the third
+    /// for the same reason (<see cref="PdfNotdefPlaceholders"/>, FS-07 §7 row 5's W7002, read off a
+    /// tally the emission kept), the M1
     /// implementation of the seam, and the one date type FS-07 §8.1's pinned instant lives on.
     /// Everything else in here — the operator writer, the number formatter, the RFC 1951 pieces,
     /// the §8.3 slot table, the post-save byte reader, the §8.2 UUID derivation — is machinery
@@ -88,6 +90,7 @@ public class Fs07EmitterContractTests
         nameof(PdfDates),
         nameof(PdfDocMeta),
         nameof(PdfFontPayload),
+        nameof(PdfNotdefPlaceholders),
         nameof(PdfProfile),
         nameof(PdfSharpEmitter),
         nameof(PdfSizeBudget),

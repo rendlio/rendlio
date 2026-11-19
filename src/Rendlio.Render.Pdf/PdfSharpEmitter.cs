@@ -189,6 +189,28 @@ public sealed class PdfSharpEmitter : IPdfEmitter
     private int _pagesBegun;
 
     /// <summary>
+    /// How many missing glyphs this document drew as FS-07 §7 row 5 placeholder outlines instead of
+    /// referencing <c>.notdef</c> — the <c>{count}</c> W7002 carries, summed off each page's writer
+    /// as <see cref="EndPage"/> closes it.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Not on <see cref="IPdfEmitter"/>, and deliberately.</b> FS-07 §1 states that interface
+    /// member by member and nothing on it reaches a <c>ReportBuilder</c>; ADR-001's claim is that a
+    /// second implementation of it is writable against nothing above stage 6, and a diagnostic
+    /// channel on the seam would be a second job for it. So the tally is this implementation's, and
+    /// <see cref="PdfNotdefPlaceholders.Record"/> — which the caller that drove the playback calls
+    /// — is where it becomes a report entry, exactly as <see cref="PdfSizeBudget.Record"/> turns
+    /// the finished byte count into one.
+    /// </para>
+    /// <para>
+    /// Always zero under <see cref="PdfProfile.Pdf17"/>: nothing is substituted there, because
+    /// referencing <c>.notdef</c> is only forbidden of a PDF/A-2b document.
+    /// </para>
+    /// </remarks>
+    public int NotdefPlaceholders { get; private set; }
+
+    /// <summary>
     /// Creates an emitter for one document, compressing through FS-07 §8.4's in-tree Flate.
     /// </summary>
     /// <param name="document">
@@ -698,7 +720,7 @@ public sealed class PdfSharpEmitter : IPdfEmitter
                 + "against a different fonts[] table than the one that was played.");
         }
 
-        content.TextRun(run, font.Font);
+        content.TextRun(run, font.Font, Profile);
         if (!_pageFonts.Contains(font.Font))
         {
             _pageFonts.Add(font.Font);
@@ -742,6 +764,10 @@ public sealed class PdfSharpEmitter : IPdfEmitter
 
             page.Resources.Elements["/Font"] = fonts;
         }
+
+        // FS-07 §7 row 5's count, carried off the page before its writer is dropped: the emitter is
+        // the only thing that outlives every page, and W7002 is one entry for the document.
+        NotdefPlaceholders += content.NotdefPlaceholders;
 
         _openPage = null;
         _openContent = null;
