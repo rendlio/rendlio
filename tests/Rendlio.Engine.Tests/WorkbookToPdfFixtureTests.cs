@@ -6,6 +6,7 @@ using Rendlio.Licensing;
 using Rendlio.Render.Pdf;
 using Rendlio.Render.Pdf.Tests;
 using Rendlio.Report;
+using Rendlio.Text;
 
 namespace Rendlio.Engine.Tests;
 
@@ -51,10 +52,11 @@ public sealed class WorkbookToPdfFixtureTests
     /// <remarks>
     /// FS-07 §9 makes <c>Producer</c> <c>Rendlio Sheets &lt;semver&gt;</c>, so the version is a
     /// string inside every document this pipeline writes and a release bump moves the digest without
-    /// moving a single coordinate. Checked <em>before</em> the digest so the failure names that
-    /// cause instead of leaving a hex mismatch to be diagnosed; a bump re-measures the constant and
-    /// changes both lines together. Nothing else this build carries reaches the file: the release
-    /// date, the commit and <c>meta.engineVersion</c> are in the report and the IR, not in the PDF.
+    /// moving a single coordinate. It moves the two <em>byte counts</em> this class pins for the
+    /// same reason — the PDF's own length, and the emitted IR's, since FS-08 §3 carries the version
+    /// in <c>meta.engineVersion</c> too. <see cref="RequireMeasuredVersion"/> is checked before all
+    /// three so the failure names that cause instead of leaving a hex or a byte count to be
+    /// diagnosed. The release date and the commit reach neither artefact.
     /// </remarks>
     private const string DeterministicPdfEngineVersion = "1.0.0";
 
@@ -103,10 +105,7 @@ public sealed class WorkbookToPdfFixtureTests
     [Fact]
     public void The_deterministic_document_hashes_to_one_constant_on_every_platform()
     {
-        RendlioBuild.Version.ShouldBe(
-            DeterministicPdfEngineVersion,
-            "FS-07 §9 puts the version in the document's Producer, so the digest below was measured "
-            + "at one version and describes no other. Re-measure it and move both constants.");
+        RequireMeasuredVersion();
 
         using ConversionRunResult run = ConversionRun.Run();
 
@@ -218,19 +217,33 @@ public sealed class WorkbookToPdfFixtureTests
         var file = new PdfFile(run.Pdf);
 
         ir.Fonts.ShouldNotBeEmpty("the fixture's cells carry text, so LAYOUT resolved at least one face.");
-        PdfFontObjects.Type0Fonts(file).Count.ShouldBe(
-            ir.Fonts.Count,
-            "FS-07 §1 embeds every fonts[] entry, in array order, before any page.");
 
-        foreach (IrFont font in ir.Fonts)
+        // Positionally, not by family — see Type0For. A `.Single(name.EndsWith("+" + family))` reads
+        // as a lookup and is really two claims rolled together, the wrong one of which is silent: it
+        // throws on the first workbook whose regular and bold Carlito are two IrFonts of one family,
+        // and it makes the tag assertion a tautology, since the same call that finds the name is
+        // what strips the tag from it.
+        for (int fontId = 0; fontId < ir.Fonts.Count; fontId++)
         {
-            // FS-06 §11.5's TAG+Family: six upper-case letters, a plus, and the family the IR
-            // declares. Asserting the shape rather than the tag itself — the tag is content-derived
-            // and FS-06 owns its derivation; what this fixture is about is that the engine carried
-            // one over the seam at all.
-            PdfFontObjects.Type0Fonts(file)
-                .Select(static type0 => PdfFontObjects.NameValue(type0, "/BaseFont"))
-                .ShouldContain($"{SubsetTagOf(file, font.Family)}+{font.Family}");
+            IrFont font = ir.Fonts[fontId];
+            string baseFont = PdfFontObjects.NameValue(Type0For(file, ir, fontId), "/BaseFont");
+
+            // FS-06 §11.5's TAG+Family, split at the plus rather than searched for: six upper-case
+            // letters, then the family THIS entry declares. The tag itself is content-derived and
+            // FS-06 owns its derivation, so what is asserted is its shape — and that the embedded
+            // font in this position is the one the IR declares in this position, which is what
+            // FS-07 §1's "in array order" means and what a family-keyed lookup cannot see.
+            string[] halves = baseFont.Split('+');
+            halves.Length.ShouldBe(2, $"FS-06 §11.5's name is TAG+Family; '{baseFont}' is not.");
+            halves[1].ShouldBe(
+                font.Family,
+                $"IR font {fontId.ToString(CultureInfo.InvariantCulture)} declares "
+                + $"'{font.Family}' and the embedded font in that position names '{halves[1]}'.");
+
+            string tag = halves[0];
+            tag.Length.ShouldBe(6, $"FS-06 §11.5's tag is six letters; '{baseFont}' carries '{tag}'.");
+            tag.All(static letter => letter is >= 'A' and <= 'Z')
+                .ShouldBeTrue($"FS-06 §11.5's tag is six upper-case letters; '{tag}' is not.");
         }
     }
 
@@ -264,7 +277,7 @@ public sealed class WorkbookToPdfFixtureTests
             // received it. A gid drawn on a page and missing from it would be a glyph the subset
             // dropped — the one failure FS-06 §11.1's union exists to prevent, and the one a
             // stage-level test cannot see because each stage's own view of it is complete.
-            HashSet<ushort> retained = RetainedGids(file, ir.Fonts[fontId]);
+            HashSet<ushort> retained = RetainedGids(file, ir, fontId);
             foreach (ushort gid in gids.Order())
             {
                 retained.ShouldContain(
@@ -283,6 +296,45 @@ public sealed class WorkbookToPdfFixtureTests
 
         run.Report.PageCount.ShouldBe(1, "the fixture is three text cells on one sheet.");
         EmittedIr(run).Pages.Count.ShouldBe(run.Report.PageCount);
+    }
+
+    [Fact]
+    public void Every_number_the_README_publishes_as_ground_truth_is_the_one_this_run_produces()
+    {
+        // The README's "Ground truth" table says outright that none of its values is a transcription
+        // nothing checks. This is what makes that sentence true: each row below is one cell of it,
+        // and editing a cell without editing the run reds here rather than sitting in prose.
+        //
+        // DeterministicPdfSha256 does NOT cover them. It pins the file, so it moves when any of
+        // these moves — but it moves the same way for a hundred other reasons and names none of
+        // them, which is the difference between a digest and an assertion.
+        RequireMeasuredVersion();
+
+        using ConversionRunResult run = ConversionRun.Run(emitIr: true);
+        DocumentIr ir = EmittedIr(run);
+
+        run.Pdf.Length.ShouldBe(33_275, "the README's file size.");
+        File.ReadAllBytes(run.Output.PathTo(ConversionRun.IrName)).Length.ShouldBe(
+            231_888,
+            "the README's emitted-IR size — large for a 17-op page because the last op is FS-15 §9's "
+            + "outlined watermark, which is the reason the README gives.");
+
+        IrPage page = ir.Pages.ShouldHaveSingleItem();
+        page.WidthPt.ShouldBe(612.0);
+        page.HeightPt.ShouldBe(792.0);
+        page.Ops.Count.ShouldBe(17, "the README's op count for the page.");
+
+        IrFont font = ir.Fonts.ShouldHaveSingleItem();
+        font.Family.ShouldBe(FontResolver.LastResortFamily);
+        font.Weight.ShouldBe(400);
+        font.Italic.ShouldBeFalse();
+
+        IrTextOp[] text = [.. page.Ops.OfType<IrTextOp>()];
+        text.Length.ShouldBe(3, "one text op per cell.");
+        text.SelectMany(static op => op.Glyphs.Select(static glyph => glyph.Gid))
+            .Distinct()
+            .Count()
+            .ShouldBe(25, "the README's distinct-gid count.");
     }
 
     [Fact]
@@ -379,6 +431,22 @@ public sealed class WorkbookToPdfFixtureTests
         ir.Meta.Title.ShouldBeNull();
     }
 
+    /// <summary>
+    /// Refuses to compare any measured byte count against a build the measurement was not taken on.
+    /// </summary>
+    /// <remarks>
+    /// FS-07 §9 puts the semantic version in every document's <c>Producer</c> and FS-08 §3 puts it
+    /// in <c>meta.engineVersion</c>, so a release bump moves the PDF's digest, the PDF's length and
+    /// the emitted IR's length without moving a single coordinate. Asserted <em>before</em> those
+    /// three so the failure names that cause instead of leaving a hex or a byte count to be
+    /// diagnosed; a bump re-measures all four constants together.
+    /// </remarks>
+    private static void RequireMeasuredVersion() =>
+        RendlioBuild.Version.ShouldBe(
+            DeterministicPdfEngineVersion,
+            "the digest and the two byte counts in this class were measured at one engine version "
+            + "and describe no other. Re-measure them and move the constants together.");
+
     /// <summary>The IR the run wrote beside its document.</summary>
     /// <param name="run">A run made with <c>emitIr: true</c>.</param>
     /// <returns>The parsed document.</returns>
@@ -410,34 +478,45 @@ public sealed class WorkbookToPdfFixtureTests
         return timings;
     }
 
-    /// <summary>The subset tag the emitter wrote for one family.</summary>
+    /// <summary>The Type0 font one <c>IrFont.Id</c> was embedded as.</summary>
     /// <param name="file">The produced file.</param>
-    /// <param name="family">The IR font's family.</param>
-    /// <returns>The six-letter tag.</returns>
-    private static string SubsetTagOf(PdfFile file, string family)
+    /// <param name="ir">The document that was played.</param>
+    /// <param name="fontId">The IR font's id, which FS-08 §3 makes its index in <c>fonts[]</c>.</param>
+    /// <returns>The Type0 font dictionary in that position.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>By position, and that is an assertion rather than a convenience.</b> FS-07 §1 embeds every
+    /// <c>fonts[]</c> entry "in array order, before any page", PdfSharp numbers objects in creation
+    /// order and renumbers none (FS-07 §8.3, ADR-001 Addendum A arm 5), and
+    /// <see cref="PdfFile.Objects"/> is in object-number order — so the <em>n</em>th Type0 font in
+    /// the file is the <em>n</em>th entry of <c>fonts[]</c>, and a run that embedded them in another
+    /// order fails the family comparison at the call site.
+    /// </para>
+    /// <para>
+    /// The family-keyed lookup this replaced could not say that, and had a second failure of its
+    /// own: <c>.Single(name.EndsWith("+" + family))</c> throws on a workbook whose regular and bold
+    /// Carlito are two <c>IrFont</c>s of one family — a shape this fixture does not have and the next
+    /// reader of this file may.
+    /// </para>
+    /// </remarks>
+    private static PdfObject Type0For(PdfFile file, DocumentIr ir, int fontId)
     {
-        string suffix = "+" + family;
-        string name = PdfFontObjects.Type0Fonts(file)
-            .Select(type0 => PdfFontObjects.NameValue(type0, "/BaseFont"))
-            .Single(candidate => candidate.EndsWith(suffix, StringComparison.Ordinal));
+        IReadOnlyList<PdfObject> embedded = PdfFontObjects.Type0Fonts(file);
+        embedded.Count.ShouldBe(
+            ir.Fonts.Count,
+            "FS-07 §1 embeds every fonts[] entry, in array order, before any page.");
 
-        string tag = name[..^suffix.Length];
-        tag.Length.ShouldBe(6, $"FS-06 §11.5's tag is six letters; '{name}' carries '{tag}'.");
-        tag.All(static letter => letter is >= 'A' and <= 'Z')
-            .ShouldBeTrue($"FS-06 §11.5's tag is six upper-case letters; '{tag}' is not.");
-        return tag;
+        return embedded[fontId];
     }
 
     /// <summary>The gids one embedded font retained, read off its <c>/W</c> array.</summary>
     /// <param name="file">The produced file.</param>
-    /// <param name="font">The IR font.</param>
+    /// <param name="ir">The document that was played.</param>
+    /// <param name="fontId">The IR font's id.</param>
     /// <returns>The retained set.</returns>
-    private static HashSet<ushort> RetainedGids(PdfFile file, IrFont font)
+    private static HashSet<ushort> RetainedGids(PdfFile file, DocumentIr ir, int fontId)
     {
-        PdfObject type0 = PdfFontObjects.Type0Fonts(file)
-            .Single(candidate => PdfFontObjects.NameValue(candidate, "/BaseFont")
-                .EndsWith("+" + font.Family, StringComparison.Ordinal));
-
+        PdfObject type0 = Type0For(file, ir, fontId);
         string widths = PdfFontObjects.ArrayText(PdfFontObjects.Descendant(file, type0), "/W");
 
         // `first [w1 w2 …]` runs, in ascending order (PdfEmbeddedFont.WidthsArray): the first gid of

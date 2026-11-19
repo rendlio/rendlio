@@ -47,6 +47,15 @@ stale.
 prediction of it. Every one of them is asserted by a named test; none is a transcription that
 nothing checks.
 
+The test is
+`WorkbookToPdfFixtureTests.Every_number_the_README_publishes_as_ground_truth_is_the_one_this_run_produces`
+for the rows that are otherwise only prose — the file size, the page size, the op count, the font's
+family and weight, the text-op and distinct-gid counts, and the emitted IR's size below — and the
+named test in the right-hand column for the rest. **The digest does not stand in for them.** It pins
+the file, so it moves when any of these moves; it also moves for a hundred other reasons and names
+none of them, which is the difference between a digest and an assertion, and is why editing `17` to
+`18` here has to red something that says `17`.
+
 | fact | value | where it comes from |
 |---|---|---|
 | PDF header | `%PDF-1.7` | FS-07 §7's `Pdf17` profile |
@@ -137,9 +146,8 @@ describes. `IrValidator` runs before the serializer, as `OutputProtocol.WriteIrF
 reason — FS-08 §7 returns every finding with a JSON path where the serializer stops at the first.
 
 The emitted bytes are canonical exactly when re-serializing what they parse to reproduces them, which
-is what `Emit_ir_writes_a_validator_clean_canonical_document_beside_the_pdf` asserts. They are large
-for a 17-op page — 231 888 bytes — and the reason is the last op: FS-15 §9's watermark is an outlined
-`fillPath` carrying the glyph contours of the evaluation text.
+is what `Emit_ir_writes_a_validator_clean_canonical_document_beside_the_pdf` asserts. Their size is
+pinned with the other ground-truth numbers above.
 
 ## Assertions
 
@@ -160,15 +168,23 @@ for a 17-op page — 231 888 bytes — and the reason is the last op: FS-15 §9'
    `PdfEmbeddedFont` writes from the retained set and from nothing else.
 9. `pages.count` is the document's page count; `sheets[]` is the workbook's sheets in workbook order;
    the three stage timings are the governor's and sum to no more than the total.
-10. The unlicensed run's warning list is exactly `[W9001]`, with the four other halves of the exit-0
-    arithmetic.
-11. Every page ends with FS-15 §9's `fillPath`.
-12. `--emit-ir` writes a validator-clean canonical document that describes the document written.
+10. The run's warning list is empty, with the four other halves of the exit-0 arithmetic.
+11. `--emit-ir` writes a validator-clean canonical document that describes the document written.
+12. Every number in the "Ground truth" table above is the one this run produces — the row that keeps
+    that section's own claim honest.
+
+Two of those carry a precondition rather than standing alone: the digest and the two byte counts are
+checked only after `RendlioBuild.Version` matches the version they were measured at, because FS-07
+§9 puts the semantic version in `Producer` and FS-08 §3 puts it in `meta.engineVersion`. A release
+bump therefore reds with that cause named instead of leaving a hex or a byte count to be diagnosed.
 
 `tests/Rendlio.Engine.Tests/WorkbookConversionTests.cs` — what the pipeline refuses and what it
 demands of the host: the three refusals above, the smallest-missing-page rule, the two host-supplied
 values, an entropy of the wrong length, FS-10 §7.1's two "a null here is a defect" rows, the
-stream destination's FS-12 §10.5 buffering, and `PageSelection.TryResolve` against a real page count.
+stream destination's FS-12 §10.5 buffering, `PageSelection.TryResolve` against a real page count, and
+the one cost FS-10 OPEN-10's cell records — that a narrowed run's `sheets[].printed` and its
+`pages.count` describe different documents, driven over `spec/fixtures/PNG/cli-pages`, whose four
+sheets of one page each are the smallest committed workbook a selection can narrow *across* sheets.
 
 `PageSelection`'s parse half stays pinned by `tests/Rendlio.Cli.Tests/PageSelectionTests.cs`, beside
 the argument reader that is its other consumer; the type itself moved to `Rendlio.Engine` in this
