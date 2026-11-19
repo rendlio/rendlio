@@ -1,3 +1,4 @@
+using System.Globalization;
 using Rendlio.Ir;
 using Rendlio.Report;
 
@@ -334,6 +335,66 @@ public sealed class WrapShrinkFixtureTests
         indented.ShouldBe(
             WrapShrinkFixtures.GreedyIndent * 2.0 * SpaceAdvance(),
             tolerance: LayoutConstants.Eps);
+    }
+
+    [Theory]
+    [InlineData("tr-TR")]
+    [InlineData("de-DE")]
+    [InlineData("el-GR")]
+    public void The_fill_divides_the_same_way_under_a_real_foreign_culture(string culture)
+    {
+        // §8.5 step 2 is the first thing in this assembly that asks another one WHERE a line may
+        // break, and a break class that moved with the ambient culture would move a line count,
+        // which moves a row height (§3.2 step 3), which moves a page count. The project's other
+        // culture-invariance suites cover sections that format numbers into ink; none of them
+        // reaches a fixture whose golden records a DIVISION, because until step 2 there was none to
+        // record. So all three §8.5 / §8.7 fixtures are laid out again — the committed bytes through
+        // the real parse, the fill, FS-06's shaping and FS-08 §6's serializer — under real foreign
+        // cultures, and held to the bytes committed from the invariant one.
+        foreach (string fixture in WrapShrinkFixtures.All)
+        {
+            byte[] golden = File.ReadAllBytes(LayoutEngineRun.GoldenPath(fixture));
+
+            InCulture(culture, () => LayoutEngineRun.Layout(fixture).Canonical)
+                .ShouldBe(golden, $"{fixture} under {culture}");
+        }
+
+        // Named as well as byte-compared, and against the invariant run rather than a second
+        // transcription of it: a golden says the document differs, not that the fill chose other
+        // break positions. `tr-TR` earns the row — it is the culture whose case mapping sends `I`
+        // to a dotless `ı`, and this prose is Latin text a class lookup could case.
+        IReadOnlyList<string> invariant = Column("A", row: 1);
+        invariant.Count.ShouldBeGreaterThan(1);
+        InCulture(culture, () => Column("A", row: 1)).ShouldBe(invariant, culture);
+    }
+
+    /// <summary>Runs <paramref name="body"/> under a real named culture, then restores the previous one.</summary>
+    /// <typeparam name="T">What the body produces.</typeparam>
+    /// <param name="culture">The culture name.</param>
+    /// <param name="body">The work to do under it.</param>
+    /// <returns>What the body produced.</returns>
+    /// <remarks>
+    /// A private copy per file that needs one is this project's standing arrangement — see
+    /// <c>AlignmentCultureInvarianceTests</c> and the others beside it.
+    /// </remarks>
+    private static T InCulture<T>(string culture, Func<T> body)
+    {
+        CultureInfo previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo(culture);
+
+            // Under InvariantGlobalization setting the culture does nothing at all, and a test that
+            // then compares two identical runs passes forever. All three locales separate fractions
+            // with a comma.
+            1.5.ToString(CultureInfo.CurrentCulture).ShouldBe("1,5", customMessage: culture);
+
+            return body();
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
     }
 
     /// <summary>Numbers <c>LAY/wrap-greedy</c>'s geometry states, derived from what it declares.</summary>
