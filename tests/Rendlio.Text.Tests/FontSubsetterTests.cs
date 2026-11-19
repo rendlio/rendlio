@@ -1182,6 +1182,7 @@ public sealed class FontSubsetterTests
         Should.Throw<ArgumentNullException>(() => subsetter.Subset(null!, usage, Location));
         Should.Throw<ArgumentNullException>(() => usage.Add((ShapedCell)null!));
         Should.Throw<ArgumentNullException>(() => usage.Add((ShapedLine)null!));
+        Should.Throw<ArgumentNullException>(() => usage.Add((ShapedVerticalText)null!));
         Should.Throw<ArgumentOutOfRangeException>(() => usage.RetainedGids(-1));
         Should.Throw<ArgumentOutOfRangeException>(() => usage.GidToUnicode(-1));
 

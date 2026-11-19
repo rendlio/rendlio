@@ -170,6 +170,63 @@ public sealed class ShaperGlyphUsageTests
             "the committed font-0.handoff.json is no longer what the shaper's own union subsets to");
     }
 
+    [Fact]
+    public void The_stack_overload_a_caller_can_reach_accumulates_what_the_shaper_accumulated()
+    {
+        // GlyphUsage.Add(ShapedVerticalText) is public, and in the shipped route the shaper is its
+        // only caller — so nothing else in this suite exercises the member from the outside. A
+        // consumer's own accumulator, handed the same stack, has to reach the same union: the two
+        // are one code path today, and this is what would notice the hand route being changed (or
+        // the recording one being switched to read Ops) without the other following.
+        using var run = new ShaperRun(TestOptions.Default);
+        ShapedVerticalText stack = run.ShapeVertical("Wave");
+
+        var byHand = new GlyphUsage();
+        byHand.Add(stack);
+
+        GlyphUsage recorded = run.Shaper.Usage;
+        recorded.FontIds.ShouldNotBeEmpty("the stack drew nothing, so there is nothing to compare");
+        byHand.FontIds.ShouldBe(recorded.FontIds);
+
+        foreach (int fontId in recorded.FontIds)
+        {
+            byHand.RetainedGids(fontId).ShouldBe(recorded.RetainedGids(fontId));
+            byHand.GidToUnicode(fontId).ShouldBe(recorded.GidToUnicode(fontId));
+        }
+
+        // What the overload reads is Lines, and Lines is the per-cluster segment list the §9 ops
+        // were translated from — one entry per cluster, no skips. A loop that ever stopped adding
+        // one would hand §11.6 a map short of that cluster's string while Clusters still named it.
+        stack.Lines.Count.ShouldBe(stack.Clusters.Count);
+    }
+
+    [Fact]
+    public void The_union_outlives_the_shapers_disposal_because_the_host_subsets_after_LAYOUT()
+    {
+        // Usage's remarks claim this outright and a conversion depends on it: the host reads the
+        // union once LAYOUT has returned, which is after the stage that owns the shaper has ended
+        // and closed its faces. TextShaperTests pins that the shaper itself then refuses; what is
+        // asserted here is the other half, that the union it filled is still readable.
+        GlyphUsage usage;
+        ushort[] drawn;
+        int fontId;
+
+        using (var run = new ShaperRun(TestOptions.Default))
+        {
+            ShapedLine line = run.ShapeText(DrawnText);
+            usage = run.Shaper.Usage;
+            fontId = line.Ops.ShouldHaveSingleItem().FontId;
+            drawn = Retained(line.Ops);
+
+            run.Shaper.Dispose();
+            Should.Throw<ObjectDisposedException>(() => run.ShapeText(DrawnText));
+        }
+
+        usage.FontIds.ShouldBe([fontId]);
+        usage.RetainedGids(fontId).ShouldBe(drawn);
+        usage.GidToUnicode(fontId).ShouldNotBeEmpty();
+    }
+
     /// <summary>
     /// FS-06 §11.1's retained set for ops that are all one face: their gids plus the always-retained
     /// gid 0, ascending and without repeats — what <see cref="GlyphUsage.RetainedGids"/> owes.
