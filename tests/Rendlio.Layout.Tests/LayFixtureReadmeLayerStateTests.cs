@@ -60,6 +60,16 @@ namespace Rendlio.Layout.Tests;
 /// as the ones it emits; 3, 4 and 7 are the empty ones and are free to be called so. Layer 9, FS-15's
 /// watermark, is deliberately left unjudged: whether it is emitted is not this assembly's to say, and
 /// a census that guessed would be asserting something it had not measured.</para>
+/// <para><b>And <see cref="Emitted"/> is pinned to the sentence it was transcribed from, because the
+/// next layer it is wrong about is one the census would then stop reading.</b> A transcribed list
+/// goes stale silently: when §12's cell-fill, CF-geometry or drawing child lands,
+/// <c>LayoutEngine</c>'s remarks change and this file does not, and the second census keeps letting
+/// every LAY README call that layer "still their own children's" long after it draws — the same
+/// wrong reason for a right emptiness, one layer over, which is how the sixteen sentences this class
+/// retires came to exist in the first place. So the third Fact reads the engine's own sentence and
+/// asserts that every layer from 1 to 8 it does not name is one <see cref="Emitted"/> holds. It
+/// reddens on the commit that lands the next layer, which is exactly when the READMEs have to be
+/// re-read.</para>
 /// </remarks>
 public sealed partial class LayFixtureReadmeLayerStateTests
 {
@@ -69,6 +79,9 @@ public sealed partial class LayFixtureReadmeLayerStateTests
     /// body layers 2, 5 and 6, and layer 8, and call 3, 4 and 7 the only empty ones.
     /// </summary>
     private static readonly int[] Emitted = [1, 2, 5, 6, 8];
+
+    /// <summary>The engine whose remarks <see cref="Emitted"/> is a transcription of.</summary>
+    private const string LayoutEngineSource = "src/Rendlio.Layout/LayoutEngine.cs";
 
     /// <summary>
     /// The retired sentence, in the spelling and with the line wrap
@@ -159,6 +172,39 @@ public sealed partial class LayFixtureReadmeLayerStateTests
             + "no styled edge, no cell value — and not because the tree owes it. Name the "
             + "declaration that is missing instead, and leave the still-their-own-children's list "
             + $"to layers 3, 4 and 7 — e.g. \"{Remedy}\"");
+    }
+
+    /// <summary>
+    /// Layers 1–8 are §12's whole list; this asserts only what has been measured.
+    /// </summary>
+    [Fact]
+    public void Emitted_is_every_layer_up_to_8_that_LayoutEngine_does_not_call_empty()
+    {
+        // The doc-comment markers first, so a sentence that wraps across two /// lines folds to one
+        // the way a wrapped README does — the engine's runs to the column these files all wrap at.
+        string remarks = Normalised(
+            LayoutRepoPaths.Doc(LayoutEngineSource).Replace("///", " ", StringComparison.Ordinal));
+
+        MatchCollection sentences = StillEmpty().Matches(remarks);
+
+        // One sentence, because the assertion below reads one. A second would be a layer list this
+        // Fact silently ignored, and the first thing to do with it is to look at it.
+        sentences.Count.ShouldBe(
+            1,
+            $"{LayoutEngineSource} states which of FS-03 §12's layers it still leaves empty exactly "
+            + "once, and that sentence is where Emitted comes from. If the wording moved, move "
+            + "StillEmpty() with it rather than leaving this Fact true of nothing.");
+
+        int[] empty = [.. LayerNumbers(sentences[0].Groups[1].Value).Order()];
+        int[] emitted = [.. Enumerable.Range(1, 8).Except(empty)];
+
+        emitted.ShouldBe(
+            Emitted,
+            $"{LayoutEngineSource} now calls layers {string.Join(", ", empty)} empty, so FS-03 §12's "
+            + "emitted layers are no longer the ones Emitted lists. Update Emitted, and then re-read "
+            + "every spec/fixtures/LAY/*/README.md that puts a newly emitted layer among the ones "
+            + "still to come — the census above could not see those while Emitted was stale, which "
+            + "is the whole failure this class exists to stop.");
     }
 
     /// <summary>
@@ -279,6 +325,17 @@ public sealed partial class LayFixtureReadmeLayerStateTests
         @"[Ll]ayers?\s+(\d+(?:\s*[-–]\s*\d+)?(?:\s*(?:,|and|&)\s*\d+(?:\s*[-–]\s*\d+)?)*)",
         RegexOptions.CultureInvariant)]
     private static partial Regex LayerList();
+
+    /// <summary>
+    /// <c>LayoutEngine</c>'s own statement of which of FS-03 §12's layers it leaves empty. Group 1
+    /// is the layer list and is read by <see cref="LayerNumbers"/> — the same reader the census
+    /// uses, so a range written with an en dash expands here too.
+    /// </summary>
+    [GeneratedRegex(
+        @"[Ll]ayers?\s+(\d+(?:\s*[-–]\s*\d+)?(?:\s*(?:,|and|&)\s*\d+(?:\s*[-–]\s*\d+)?)*)"
+        + @"\s+are\s+still\s+empty",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex StillEmpty();
 
     /// <summary>The separators inside a layer reference.</summary>
     [GeneratedRegex(@"\s*(?:,|and|&)\s*", RegexOptions.CultureInvariant)]
