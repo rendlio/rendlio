@@ -54,12 +54,29 @@ internal sealed record CellSite(
 /// the pass that lays the lines out is the only thing that knows it; the auto-height sibling
 /// multiplies it by the line height rather than re-deriving the division.
 /// </param>
-internal sealed record CellContent(IReadOnlyList<IrTextOp> Ops, IrRect? Clip, int LineCount);
+/// <param name="RotatedHeightPt">
+/// §8.6 step 2's <c>h′</c> for a cell that states an angled <c>@textRotation</c>, or
+/// <see langword="null"/> for one that does not — §3.2 step 3's other reading of <c>contentH</c>,
+/// "for rotated text the rotated bounding-box height h′ from §8.6".
+/// </param>
+/// <remarks>
+/// <see cref="RotatedHeightPt"/> is what this pass got out of
+/// <see cref="RotatedBlock.ContentHeightPt"/>, and is not the route §3.2 takes: row heights are
+/// settled before pagination and this record is produced per page, after it. That method is the
+/// seam; this is the same number where a consumer of the page pass can reach it, so a test can hold
+/// the two together over a committed workbook.
+/// </remarks>
+internal sealed record CellContent(
+    IReadOnlyList<IrTextOp> Ops,
+    IrRect? Clip,
+    int LineCount,
+    double? RotatedHeightPt);
 
 /// <summary>
-/// FS-03 §8.1–§8.5, §8.7 and §8.10 for one cell: classify the display, measure the inner box, divide
-/// it into lines, shrink it where §8.7 asks, align, and emit unrotated <c>text</c> ops with their
-/// baselines (FS-00 §6) — the content emission of the layout stage.
+/// FS-03 §8.1–§8.5, §8.6 steps 1–4, §8.7 and §8.10 for one cell: classify the display, measure the
+/// inner box, divide it into lines, shrink it where §8.7 asks, align, measure the box an angled cell
+/// would occupy, and emit unrotated <c>text</c> ops with their baselines (FS-00 §6) — the content
+/// emission of the layout stage.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -79,9 +96,16 @@ internal sealed record CellContent(IReadOnlyList<IrTextOp> Ops, IrRect? Clip, in
 /// <b>Where the sibling children slot in, and what this child does meanwhile.</b> The seams are
 /// read off <see cref="CellAlignment"/> and each is one test at one place:
 /// <list type="bullet">
-/// <item><description><b>§8.6 rotation and stacking</b> — <c>textRotation</c>. Drawn upright and
-/// unrotated here; the rotation sibling anchors the rotated box and flattens to <c>fillPath</c>,
-/// and the stacked sibling calls <see cref="TextShaper.ShapeVertical"/>.</description></item>
+/// <item><description><b>§8.6 step 5's flattening, and stacking</b> — steps 1–4 are implemented
+/// here: an angled cell's lines are divided on hard breaks alone (step 1 suppresses the soft fill),
+/// <see cref="RotatedBlock"/> gives step 2's <c>w′</c>/<c>h′</c> and step 3's transform, and
+/// <see cref="CellContent.RotatedHeightPt"/> carries step 4's half of §3.2. What is <b>not</b> here
+/// is step 5 — the glyph outlines that make an angled run a <c>fillPath</c>, and the <b>W3017</b>
+/// beside them — because no producer-side glyph-outline API exists to flatten from, and neither
+/// parsing font tables nor rasterizing is this module's (FS-00 §3 R1, FS-00 §4). So an angled cell
+/// is drawn upright meanwhile and <b>says so</b>: <c>F-LAY-rotation</c> <c>Unsupported</c> with
+/// <see cref="RotationUnsupportedDetail"/>. The stacked value 255 is the stacked sibling's, through
+/// <see cref="TextShaper.ShapeVertical"/>.</description></item>
 /// <item><description><b>§8.8 spill</b> — a text block wider than its inner box is clipped to the
 /// inner box here, which is §8.8 step 3's allowed rect with no admitted neighbours; the spill
 /// sibling widens the rect and nothing else changes.</description></item>
@@ -130,6 +154,17 @@ internal sealed record CellContent(IReadOnlyList<IrTextOp> Ops, IrRect? Clip, in
 /// that "needed" is not "took" — the arm where no break was available is the deviation itself.
 /// </para>
 /// <para>
+/// <b>§8.6's flattening is the exception to that, and deliberately.</b> The other bullets are whole
+/// sections nobody has started; this one is one step of a section whose other steps are implemented
+/// here, so an angled cell reaches this pass, is laid out, and is drawn differently from a faithful
+/// rendering at a decision this pass makes — which is what FS-00 §3 R2 says must be recorded. It is
+/// recorded as <c>F-LAY-rotation</c> <c>Unsupported</c> with
+/// <see cref="RotationUnsupportedDetail"/>, and no <b>W3xxx</b> is raised for it: FS-03's table has
+/// no row for an un-rotated cell and a code may not be invented (CONTRIBUTING.md). <b>W3017 is not it</b>
+/// — that row's own trigger is an angled run that <em>was</em> emitted as outlines, which is
+/// precisely what has not happened, so raising it would report the opposite of the truth.
+/// </para>
+/// <para>
 /// <b>Rich text.</b> FS-02 §12 rule 3: the engine renders the concatenated characters, and layout
 /// re-applies the runs when the display is exactly that text — so a display that is one
 /// <see cref="OutText"/> equal to the runs' concatenation is shaped run by run with each run's own
@@ -145,9 +180,10 @@ internal sealed record CellContent(IReadOnlyList<IrTextOp> Ops, IrRect? Clip, in
 /// <c>F-LAY-halign-fill</c> and <c>F-LAY-halign-cc</c> for theirs, <c>F-LAY-valign</c> for a placed
 /// block, <c>F-LAY-indent</c> where an indent moved the block, <c>F-LAY-print-errors</c> for an error
 /// cell laid out under a stated non-default <c>@errors</c>, <c>F-LAY-wrap</c> for a cell §8.5
-/// divided or was asked to wrap, <c>F-LAY-shrink</c> for a cell §8.7 sized, and the two deviations
+/// divided or was asked to wrap, <c>F-LAY-shrink</c> for a cell §8.7 sized, and the three deviations
 /// this pass decides: <c>F-LAY-halign-justify</c> <c>approximated</c> with <b>W3010</b> for each
-/// axis that took its M4 fallback, and <c>F-LAY-shrink</c> <c>approximated</c> with <b>W3011</b>
+/// axis that took its M4 fallback, <c>F-LAY-rotation</c> <c>unsupported</c> for an angled cell
+/// drawn upright, and <c>F-LAY-shrink</c> <c>approximated</c> with <b>W3011</b>
 /// for §8.7 step 4's floor — plus <c>F-TXT-linebreak</c> <c>approximated</c>, which is FS-06 §12's
 /// entry recorded from §8.5's own step 2 and carries no warning code. FS-09 §6 aggregates the
 /// occurrences with locations, so the cadence is the cell;
@@ -174,6 +210,24 @@ internal sealed class CellContentLayout
 
     /// <summary>W3010's <c>{fallback}</c> for a vertical justify or distributed (§8.3).</summary>
     internal const string VerticalFallback = "top";
+
+    /// <summary>
+    /// The detail every <c>F-LAY-rotation</c> <c>unsupported</c> occurrence carries: an angled cell
+    /// measured by §8.6 steps 1–4 and drawn upright, because step 5 has nothing to flatten from.
+    /// </summary>
+    /// <remarks>
+    /// Wording, not a code: FS-03's warning table has no <b>W3xxx</b> row for an un-rotated cell and
+    /// one may not be invented (CONTRIBUTING.md); the feature entry is where FS-09 §6 carries this, and
+    /// FS-09 keeps the first non-null detail per aggregate, so there is one wording per conversion.
+    /// FS-03's <b>W3017</b> is not this: its trigger is an angled run that <em>was</em> emitted as
+    /// outlines, so it belongs to the change that emits them and would say the opposite of the truth
+    /// here.
+    /// </remarks>
+    internal const string RotationUnsupportedDetail =
+        "Text with alignment/@textRotation in 1–180 is drawn upright: FS-03 §8.6 step 5 flattens an "
+        + "angled run to fillPath ops from the glyph outlines FS-06 provides, and no producer-side "
+        + "glyph-outline API exists to flatten from. The cell's rotated bounding box is measured "
+        + "(FS-03 §8.6 steps 1–4) and feeds auto row height (§3.2); only the emission is upright.";
 
     /// <summary>
     /// The detail every <c>F-LAY-shrink</c> <c>approximated</c> occurrence carries — §8.7 step 4's
@@ -299,9 +353,10 @@ internal sealed class CellContentLayout
     /// All three, and no more: a cell that states <c>shrinkToFit</c> together with <c>wrapText</c>
     /// or a rotation is outside the section, so nothing is shrunk and nothing is reported — §8.7
     /// excluding a cell is not this module approximating one. The rotation clause is read against
-    /// the stated <c>@textRotation</c> rather than against what is drawn, because §8.6's sibling has
-    /// not landed and reading it the other way would silently shrink every rotated cell now and stop
-    /// when that sibling arrives.
+    /// the stated <c>@textRotation</c> rather than against what is drawn, which is what keeps it a
+    /// constant: §8.6 draws an angled cell upright until its step 5 lands, and a clause reading what
+    /// is drawn would shrink every rotated cell meanwhile and silently stop doing so afterwards.
+    /// It takes the stacked 255 out too, which is §8.7's "rotation = 0" read as it is written.
     /// </remarks>
     internal static bool ShrinkApplies(CellAlignment alignment)
     {
@@ -310,20 +365,61 @@ internal sealed class CellContentLayout
     }
 
     /// <summary>
-    /// §8.5's trigger: "effective <c>wrapText=1</c> (or alignment implies wrap — justify/distributed)".
+    /// §8.5's trigger: "effective <c>wrapText=1</c> (or alignment implies wrap — justify/distributed)",
+    /// less §8.6 step 1's exclusion of rotated text.
     /// </summary>
     /// <param name="alignment">The cell's alignment.</param>
     /// <returns>Whether the cell's lines are filled to the inner width as well as divided at its hard breaks.</returns>
     /// <remarks>
+    /// <para>
     /// The horizontal axis only: §8.2's <c>justify</c> row says "wraps (implies wrap even if
     /// wrapText=0)" and <c>distributed</c> is "like justify", while §8.3's two same-named vertical
     /// values distribute leading between lines and say nothing about breaking them.
+    /// </para>
+    /// <para>
+    /// <b>An angled cell is out, whatever it states.</b> §8.6 step 1 lays rotated text out as
+    /// "unrotated lines (hard LF only; soft wrap is <b>not</b> applied to rotated text)", which is
+    /// the narrower rule and wins over §8.5's trigger for the cells both describe. That is a
+    /// provisional under OPEN-11 and is implemented rather than approximated, on the disposition
+    /// this front already takes for OPEN-7's provisional and OPEN-2's provisional indent unit: what
+    /// the row leaves open is which of two behaviours Excel has, not whether this one is faithfully
+    /// drawn. It is visible in the report as an absence — a rotated cell whose line overflows earns
+    /// no <c>F-LAY-wrap</c> <c>unsupported</c>, because no soft break was owed it — and
+    /// <c>LAY/rotation-wrap</c> is the fixture that pins the absence and the probe that settles the
+    /// row. Stacked text (255) is <b>not</b> excluded here: §8.6's stacked paragraph splits on
+    /// grapheme clusters instead and is the stacked sibling's, so nothing is claimed about it from
+    /// this side.
+    /// </para>
     /// </remarks>
     internal static bool WrapApplies(CellAlignment alignment)
     {
         ArgumentNullException.ThrowIfNull(alignment);
-        return alignment.WrapText
-            || alignment.Horizontal is HorizontalAlignment.Justify or HorizontalAlignment.Distributed;
+        return AngledRotation(alignment) is null
+            && (alignment.WrapText
+                || alignment.Horizontal is HorizontalAlignment.Justify or HorizontalAlignment.Distributed);
+    }
+
+    /// <summary>
+    /// §8.6's angled arm: the signed angle of a cell whose <c>@textRotation</c> is in <c>1–180</c>,
+    /// which is every value the attribute admits except <c>0</c> and the stacked <c>255</c>.
+    /// </summary>
+    /// <param name="alignment">The cell's alignment.</param>
+    /// <returns>
+    /// §8.6's <c>θ</c> in degrees, counter-clockwise-positive, or <see langword="null"/> for a cell
+    /// the angled rules do not reach.
+    /// </returns>
+    /// <remarks>
+    /// Read through <see cref="CellAlignment.AngleDegrees"/> rather than off the raw attribute, so
+    /// that the two halves of <c>@textRotation</c>'s range are mapped onto a signed angle by FS-01's
+    /// own single expression: <see langword="null"/> there is 255 and <c>0</c> is 0. One method
+    /// rather than a predicate beside an accessor, because a predicate and a value that had to agree
+    /// are two spellings of the rule — and the value is what <see cref="RotatedBlock"/> is built
+    /// from.
+    /// </remarks>
+    internal static int? AngledRotation(CellAlignment alignment)
+    {
+        ArgumentNullException.ThrowIfNull(alignment);
+        return alignment.AngleDegrees is int angle && angle != 0 ? angle : null;
     }
 
     /// <summary>Lays out one cell's content, or answers that the cell draws nothing.</summary>
@@ -483,9 +579,16 @@ internal sealed class CellContentLayout
 
         bool skipSpill = false;
         bool loneUnitSpill = false;
+
+        // §8.6 step 1's `wB = max line advance`. Kept beside the extremes rather than read off them
+        // because they are not the same number: `fill` draws whole copies, so its extremes span the
+        // copies and the block §8.6 rotates is one line wide.
+        double widestLinePt = 0.0;
+
         for (int line = 0; line < pieces.LineCount; line++)
         {
             double lineWidth = pieces.Width(shaped, line, sizePt);
+            widestLinePt = Math.Max(widestLinePt, lineWidth);
             double baseline = ContentGeometry.Baseline(blockTop + (line * lineHeight), metrics, sizePt);
 
             // §8.5 step 4's "wrapped cells never spill", asked of every line that is drawn and at the
@@ -556,6 +659,23 @@ internal sealed class CellContentLayout
             contentRight = innerLeft;
         }
 
+        // §8.6 steps 1–4 for an angled cell. Step 1's block is the one this pass already laid out:
+        // its lines are divided on hard breaks alone, which is what step 1 asks for — WrapApplies
+        // takes the fill off a rotated cell — so `wB` is the widest of their advances and `hB` is
+        // §8.3's block height, the same two numbers everything above is placed by.
+        //
+        // Step 3's transform is not applied to the ops, because step 5 has nothing to flatten from
+        // and the ops are therefore upright text rather than paths; RotatedBlock.AnchoredAt is where
+        // it lives, ready for the change that emits them. What steps 2 and 4 give is used now: `h′`
+        // is §3.2 step 3's content height for this cell, and it is the same expression the auto-row
+        // -height side calls (RotatedBlock.ContentHeightPt).
+        double? rotatedHeightPt = null;
+        if (AngledRotation(alignment) is int theta)
+        {
+            rotatedHeightPt = RotatedBlock.ContentHeightPt(widestLinePt, blockHeight, theta);
+            _report.Add(Features.F_LAY_Rotation, FeatureStatus.Unsupported, location, RotationUnsupportedDetail);
+        }
+
         Report(horizontal, alignment, verticalApproximated, indentPt > 0.0, location);
         ReportContent(wraps, pieces.LineCount, skipSpill, shrink, cellRef, location);
         ReportLineBreak(pieces, loneUnitSpill, location);
@@ -566,7 +686,7 @@ internal sealed class CellContentLayout
             ? null
             : allowed;
 
-        return new CellContent(ops, clip, pieces.LineCount);
+        return new CellContent(ops, clip, pieces.LineCount, rotatedHeightPt);
     }
 
     /// <summary>

@@ -450,6 +450,22 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/LAY/rotation-45/input.xlsx",
+      "sha256": "e01991a2f03e3592502a5b5d012b724ebb8c25e40a5e708ac0c68fa5b0de636a",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/rotation-45/README.md §\"Excel verdict\" — the FS-03 §8.6 bounding-box workbook: six inline-string cells over five @textRotation values (absent, 45, 90, 91, 180) with vertical=\"top\", one of them carrying a hard break as &#10;. Every rotation is inside CT_CellAlignment's own 0–180 domain and the sheet states no cols element at all, which is what Excel itself writes for a sheet whose columns were never resized. Nothing in it is meant to be refused. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/LAY/rotation-wrap/input.xlsx",
+      "sha256": "1ad56720ea9505fbd2e789f309af9110b00d5c293c9a6a37ef55b99cf5d8155a",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/rotation-wrap/README.md §\"Excel verdict\" — FS-03 OPEN-11's probe workbook: two inline-string cells carrying one long line, one of them stating textRotation=\"45\" and wrapText=\"1\" together and the other stating the wrap alone, in a customHeight row. Both attributes are ordinary CT_CellAlignment ones and Excel writes the pair whenever a person rotates a wrapped cell. Nothing in it is meant to be refused. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/LAY/row-heights/input.xlsx",
       "sha256": "dd1f84e2bff5e8aa7954b4b032468c3425bd002f41812a8240b502025bc7f4f9",
       "verdict": "opens",
