@@ -180,7 +180,7 @@ features:
   - { id: F-TXT-cjk,              area: TXT, title: "CJK rendering (user fonts; hardened chain)",              milestone: M5,  fs: FS-06, fixtures: [TXT/cjk-detect] }
   - { id: F-TXT-fallback-config,  area: TXT, title: "deterministic configurable fallback chain",               milestone: M5,  fs: FS-06 }
   - { id: F-TXT-fonts-dir,        area: TXT, title: "user fonts via --fonts-dir / RENDLIO_FONTS_DIR",          milestone: M1,  fs: FS-06, fixtures: [TXT/resolve-fonts-dir] }
-  - { id: F-TXT-linebreak,        area: TXT, title: "UAX#14 line-break opportunities for wrapping",     milestone: M1,  fs: FS-06, fixtures: [TXT/linebreak-uax14] }
+  - { id: F-TXT-linebreak,        area: TXT, title: "UAX#14 line-break opportunities for wrapping",     milestone: M1,  fs: FS-06, fixtures: [LAY/wrap-dictionary-script, TXT/linebreak-uax14] }
   - { id: F-TXT-metric-subst,     area: TXT, title: "metric substitution map (Calibri, Cambria, Aptos, Arial, Times)", milestone: M1, fs: FS-06, fixtures: [TXT/resolve-metric-subst, TXT/resolve-aptos] }
   - { id: F-TXT-resolution,       area: TXT, title: "font resolution pipeline with honest substitution reporting", milestone: M1, fs: FS-06, fixtures: [TXT/resolve-fonts-dir, TXT/resolve-fstype-restricted] }
   - { id: F-TXT-rtl,              area: TXT, title: "UAX#9 bidi + RTL alignment flip",                          milestone: M4,  fs: FS-06, fixtures: [TXT/rtl-detect-m1] }

@@ -179,9 +179,42 @@ internal static class CellLines
     /// with no LF in it is both.
     /// </para>
     /// </remarks>
-    internal static List<List<StyledRun>> Lines(IReadOnlyList<StyledRun> runs, LineFill? fill, LineShare share)
+    internal static List<List<StyledRun>> Lines(IReadOnlyList<StyledRun> runs, LineFill? fill, LineShare share) =>
+        Lines(runs, fill, share, out _);
+
+    /// <inheritdoc cref="Lines(IReadOnlyList{StyledRun}, LineFill?, LineShare)"/>
+    /// <param name="runs">The runs, in text order.</param>
+    /// <param name="fill">§8.5 step 2's fill, or <see langword="null"/> for a cell that does not wrap.</param>
+    /// <param name="share">What the lines this stretch begins and ends on carry besides it.</param>
+    /// <param name="softBreakTaken">
+    /// Whether step 2's fill divided one of step 1's segments into more than one line — the first of
+    /// the two arms §8.5's closing paragraph gives for "a cell that <b>needed</b> a soft break", and
+    /// the fact only the division knows. <see langword="false"/> for a cell that does not wrap, and
+    /// for one every segment of which fitted the line it began on.
+    /// </param>
+    /// <remarks>
+    /// <para>
+    /// <b>The flag is the division's own count and not a re-derivation of it.</b> A caller could
+    /// compare the returned line count with <see cref="HardLines"/>' — and would be wrong for the
+    /// seam, where a stretch that <see cref="OpensItsOwnLine"/> moved adds a line no soft break
+    /// caused. The count that answers the question is the one this loop already has.
+    /// </para>
+    /// <para>
+    /// The <em>other</em> arm — a single break-unit "placed alone" and overflowing — is deliberately
+    /// not answered here: this type never measures a lone unit (the early return in
+    /// <see cref="Fill"/> is what keeps the ordinary one-word wrapped cell free of a shaping it does
+    /// not need), and the finished width of the line it lands on is measured by the caller anyway,
+    /// at the size the page draws it at. See <c>CellContentLayout.ReportLineBreak</c>.
+    /// </para>
+    /// </remarks>
+    internal static List<List<StyledRun>> Lines(
+        IReadOnlyList<StyledRun> runs,
+        LineFill? fill,
+        LineShare share,
+        out bool softBreakTaken)
     {
         List<List<StyledRun>> hard = HardLines(runs);
+        softBreakTaken = false;
         if (fill is not LineFill step2)
         {
             return hard;
@@ -190,12 +223,15 @@ internal static class CellLines
         List<List<StyledRun>> filled = [];
         for (int segment = 0; segment < hard.Count; segment++)
         {
+            int before = filled.Count;
             Fill(
                 hard[segment],
                 step2,
                 segment == 0 ? share.ConsumedPt : 0.0,
                 segment == hard.Count - 1 ? share.ReservedPt : 0.0,
                 filled);
+
+            softBreakTaken |= filled.Count - before > 1;
         }
 
         return filled;

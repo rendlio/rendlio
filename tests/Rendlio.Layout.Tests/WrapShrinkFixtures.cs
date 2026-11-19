@@ -56,11 +56,17 @@ internal static class WrapShrinkFixtures
     /// <summary>FS-03 §8.5 step 1 and OPEN-7 — hard LF with wrap on and off.</summary>
     internal const string WrapHardLf = "LAY/wrap-hard-lf";
 
+    /// <summary>
+    /// FS-03 §8.5's closing paragraph and FS-06 OPEN-16 (b) — the dictionary scripts, whose
+    /// <c>F-TXT-linebreak</c> <c>approximated</c> entry step 2 is the point of use for.
+    /// </summary>
+    internal const string WrapDictionaryScript = "LAY/wrap-dictionary-script";
+
     /// <summary>FS-03 §8.7 and OPEN-4 — the search, the 0.25 pt quantum, the floor and W3011.</summary>
     internal const string ShrinkToFit = "LAY/shrink-to-fit";
 
     /// <summary>Every fixture this generator produces, in ordinal id order.</summary>
-    internal static IReadOnlyList<string> All => [ShrinkToFit, WrapGreedy, WrapHardLf];
+    internal static IReadOnlyList<string> All => [ShrinkToFit, WrapDictionaryScript, WrapGreedy, WrapHardLf];
 
     /// <summary>A 20-character column as §2.2's reverse formula stores it: 145 px, 108.75 pt at MDW 7.</summary>
     internal const double TwentyChars = 20.7109375;
@@ -163,6 +169,59 @@ internal static class WrapShrinkFixtures
     internal const string LeadingBreak = "\nsecond line only";
 
     /// <summary>
+    /// Four Thai words with no space between them — which is how Thai is written, and the whole
+    /// reason UAX #14 gives the script class <c>SA</c> and leaves its breaking to a dictionary.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <c>\u0E2A\u0E27\u0E31\u0E2A\u0E14\u0E35</c> (<i>sawatdi</i>, "hello"),
+    /// <c>\u0E0A\u0E32\u0E27\u0E42\u0E25\u0E01</c> (<i>chao lok</i>, "world"),
+    /// <c>\u0E20\u0E32\u0E29\u0E32\u0E44\u0E17\u0E22</c> (<i>phasa thai</i>, "the Thai
+    /// language") and <c>\u0E1B\u0E23\u0E30\u0E40\u0E17\u0E28\u0E44\u0E17\u0E22</c>
+    /// (<i>prathet thai</i>, "Thailand"). Real words, because FS-06 OPEN-16 (b)'s rig task is to
+    /// print this cell and read off where <em>Excel</em> broke it — and a dictionary has nothing to
+    /// find in a string of consonants that spells nothing.
+    /// </para>
+    /// <para>
+    /// Declared as escapes rather than as the characters, for the reason <c>TXT/linebreak-uax14</c>
+    /// declares its no-break space that way: what a fixture means has to be a property of its
+    /// declaration and not of what a font drew in someone's terminal.
+    /// </para>
+    /// <para>
+    /// Twenty-eight code points, so at the bundled face's <c>.notdef</c> advance the run is far
+    /// wider than <see cref="TwentyCharsPt"/>'s inner box — and it is <b>one</b> break unit, so
+    /// §8.5 step 2 places it alone and lets it overflow. That is the arm the entry exists for.
+    /// </para>
+    /// </remarks>
+    internal const string DictionaryRun =
+        "\u0E2A\u0E27\u0E31\u0E2A\u0E14\u0E35"
+        + "\u0E0A\u0E32\u0E27\u0E42\u0E25\u0E01"
+        + "\u0E20\u0E32\u0E29\u0E32\u0E44\u0E17\u0E22"
+        + "\u0E1B\u0E23\u0E30\u0E40\u0E17\u0E28\u0E44\u0E17\u0E22";
+
+    /// <summary>
+    /// The same four words with a space between each pair — the other arm: four break units, so the
+    /// fill divides the cell and every line of it fits, and the division is still only at the
+    /// spaces because no opportunity exists inside a word.
+    /// </summary>
+    /// <remarks>
+    /// A space between Thai words is not how the script is normally written; it is here so that one
+    /// cell of this sheet reaches §8.5's trigger through a break the fill <em>took</em> rather than
+    /// through one it needed and could not find. Both are the same deviation.
+    /// </remarks>
+    internal const string DictionaryWords =
+        "\u0E2A\u0E27\u0E31\u0E2A\u0E14\u0E35"
+        + " \u0E0A\u0E32\u0E27\u0E42\u0E25\u0E01"
+        + " \u0E20\u0E32\u0E29\u0E32\u0E44\u0E17\u0E22"
+        + " \u0E1B\u0E23\u0E30\u0E40\u0E17\u0E28\u0E44\u0E17\u0E22";
+
+    /// <summary>
+    /// One Thai word, narrow enough for the column — the control that gives §8.5's "needed, not
+    /// took" its meaning. Same script, same flag, nothing to report.
+    /// </summary>
+    internal const string DictionaryFits = "\u0E2A\u0E27\u0E31\u0E2A\u0E14\u0E35";
+
+    /// <summary>
     /// The string every <see cref="ShrinkToFit"/> cell of the width sheet carries. Twenty characters,
     /// so at 11 pt it is far wider than all three columns and the search has somewhere to go.
     /// </summary>
@@ -239,6 +298,7 @@ internal static class WrapShrinkFixtures
     /// <exception cref="ArgumentOutOfRangeException">The id is not one this generator knows.</exception>
     internal static IReadOnlyList<string> SheetNames(string fixture) => fixture switch
     {
+        WrapDictionaryScript => ["Dictionary"],
         WrapGreedy => ["Greedy"],
         WrapHardLf => ["HardLf"],
         ShrinkToFit => ["Widths", "Cases"],
@@ -251,6 +311,45 @@ internal static class WrapShrinkFixtures
     /// <exception cref="ArgumentOutOfRangeException">The id is not one this generator knows.</exception>
     internal static IReadOnlyList<Sheet> Worksheets(string fixture) => fixture switch
     {
+        WrapDictionaryScript =>
+        [
+            // FS-03 §8.5's closing paragraph, over the four cells that separate its two arms from
+            // its two controls. One 60 pt row — four default rows, so the tallest block here sits
+            // inside its cell and only the run no fill can narrow is clipped.
+            Worksheet(
+                "Dictionary",
+                index: 0,
+                columns: [Span(1, 4, TwentyChars)],
+                rows:
+                [
+                    Row(
+                        1,
+                        TallRowHeightPt,
+
+                        // A1 — the cell the entry exists for. One break unit, because UAX #14 leaves
+                        // the interior opportunities of Thai to a dictionary this engine has none
+                        // of, so step 2 places it alone and §8.10 clips it. The break was NEEDED and
+                        // not taken, which is why the trigger is not worded the other way.
+                        Text("A1", DictionaryRun, WrapTopXf),
+
+                        // B1 — the same words with spaces. The fill divides here and every line
+                        // fits, so nothing on the page looks wrong; the division is still only at
+                        // the spaces, which is the same deviation seen from its tidy end.
+                        Text("B1", DictionaryWords, WrapTopXf),
+
+                        // C1 — one word, narrower than the column. It needed no break and took
+                        // none, so it was rendered faithfully and owes nothing however much Thai it
+                        // holds. Without this cell the trigger could be "the text carries the
+                        // script" and every assertion here would still pass.
+                        Text("C1", DictionaryFits, WrapTopXf),
+
+                        // D1 — the ordinary case: Latin prose the fill divides three ways, in a cell
+                        // that took a soft break and carries no dictionary script. Without it the
+                        // trigger could be "the fill broke something" and, again, nothing would say
+                        // so.
+                        Text("D1", GreedyProse, WrapTopXf)),
+                ]),
+        ],
         WrapGreedy =>
         [
             // §8.5 step 2 across the six shapes that differ. Four twenty-character columns and two

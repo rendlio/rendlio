@@ -498,6 +498,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/LAY/wrap-dictionary-script/input.xlsx",
+      "sha256": "e09d3a6a9502b82708c7633d20d4b456e943c1ed75e681dfabb03615a36587c7",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/wrap-dictionary-script/README.md — “Excel verdict” — the FS-03 §8.5 closing-paragraph / FS-06 OPEN-16 (b) workbook (RE-1004): a 6-part package with no theme, one worksheet, whose cells are four `inlineStr` values under one `xf` stating `wrapText=\"1\"` and `vertical=\"top\"` in a 20-character column. Its only content out of the ordinary for this generator is Thai text — four real words, U+0E01..U+0E44, spelled directly in the shared strings as UTF-8 — which is ordinary XML character data and nothing Excel is meant to refuse; the alignment values are plain `CT_CellAlignment`. No bundled face of this engine covers the script, which is a fact about the renderer and not about the package. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/LAY/wrap-greedy/input.xlsx",
       "sha256": "b2c2275edc19a2fa1b45e7d998c9567ff4710c9b8744486fda5784a07854af39",
       "verdict": "opens",

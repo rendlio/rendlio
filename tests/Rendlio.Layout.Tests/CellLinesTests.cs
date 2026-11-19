@@ -441,6 +441,55 @@ public sealed class CellLinesTests
         lone.ShouldBe(0);
     }
 
+
+    [Fact]
+    public void The_flag_answers_whether_step_2_broke_a_segment_and_not_whether_the_cell_has_lines()
+    {
+        // FS-03 §8.5's closing paragraph asks whether the fill "broke one of step 1's segments into
+        // more than one line". That is not the line count: step 1 raises it, the seam raises it, and
+        // neither is a soft break. Every arm, over one measure of one point per character.
+
+        // A cell that does not wrap was divided by no fill at all.
+        Divides("ab cd ef", fill: null, LineShare.None).ShouldBeFalse();
+
+        // Room for the whole stretch: the fill ran and chose nothing.
+        Divides("ab cd ef", Fill(8.0), LineShare.None).ShouldBeFalse();
+
+        // Room for two units of three: the fill broke, once.
+        Divides("ab cd ef", Fill(6.0), LineShare.None).ShouldBeTrue();
+
+        // Step 1 alone. Two lines out, and no fill chose either of them.
+        Divides("ab" + HardBreak + "cd", Fill(6.0), LineShare.None).ShouldBeFalse();
+
+        // Step 1 AND step 2 — the flag is the OR over the segments, so a division in the second half
+        // is seen although the first half took none.
+        Divides("ab" + HardBreak + "cd ef gh", Fill(6.0), LineShare.None).ShouldBeTrue();
+
+        // A share that narrows the line is enough on its own to make the fill break.
+        Divides("ab cd", Fill(6.0), LineShare.None).ShouldBeFalse();
+        Divides("ab cd", Fill(6.0), new LineShare(3.0, 0.0)).ShouldBeTrue();
+        Divides("ab cd", Fill(6.0), new LineShare(0.0, 2.0)).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void The_flag_is_false_for_the_lone_unit_this_type_never_measures()
+    {
+        // The other arm of §8.5's trigger — "placed a single break-unit alone and let it overflow" —
+        // is deliberately NOT answered here, and this pins that it is not, so a later reading of the
+        // flag as "the cell needed a break" fails a named test rather than quietly reporting half of
+        // the section. An eight-character unit in one point of room is as overflowed as a unit gets.
+        //
+        // Why it is left out: this type returns before measuring a lone unit, which is what keeps the
+        // ordinary one-word wrapped cell free of a shaping it does not need. The caller has the
+        // finished width of that line anyway, at the size the page drew it at.
+        int measured = 0;
+        CellLines.Lines([Run("enormous")], Counting(1.0, () => measured++), LineShare.None, out bool divided)
+            .ShouldHaveSingleItem();
+
+        divided.ShouldBeFalse();
+        measured.ShouldBe(0);
+    }
+
     /// <summary>
     /// <see cref="Fill"/> with a counter on every call — so a test can read back how many shapings
     /// the division would have cost.
@@ -463,6 +512,21 @@ public sealed class CellLinesTests
     /// </summary>
     private static LineFill Fill(double availablePt) =>
         new(availablePt, static runs => runs.Sum(static run => run.Text.Length));
+
+
+    /// <summary>§8.5 step 1's break character as a string, for a test that builds one.</summary>
+    private const string HardBreak = "\u000A";
+
+    /// <summary>Whether step 2's fill divided one of step 1's segments — the flag, over one stretch.</summary>
+    /// <param name="text">The stretch's text.</param>
+    /// <param name="fill">The fill, or <see langword="null"/> for a cell that does not wrap.</param>
+    /// <param name="share">What the lines it begins and ends on carry besides it.</param>
+    /// <returns>The flag.</returns>
+    private static bool Divides(string text, LineFill? fill, LineShare share)
+    {
+        CellLines.Lines([Run(text)], fill, share, out bool divided);
+        return divided;
+    }
 
     private static StyledRun Run(string text) => new(text, Calibri, 11.0, 0xFF, VertAlignKind.Baseline);
 
