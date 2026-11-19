@@ -9,6 +9,7 @@
 <Project>
 
   <!-- ======================= Identity & packaging ======================= -->
+  <!-- Company/Authors/Copyright ship in every NuGet package and assembly. The owner is Dimitrie Vatra. -->
   <PropertyGroup>
     <Company>Dimitrie Vatra</Company>
     <Authors>Dimitrie Vatra</Authors>
