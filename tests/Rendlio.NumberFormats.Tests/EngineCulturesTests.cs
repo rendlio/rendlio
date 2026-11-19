@@ -88,6 +88,74 @@ public sealed partial class EngineCulturesTests
         row.ShouldContain("exit 3");
     }
 
+    [Fact]
+    public void Every_published_tag_yields_the_row_behind_it()
+    {
+        // TryGet is the orchestrator's half of this type (RE-989): FS-03 §13's RenderOptions takes a
+        // CultureSpec and not a tag, so a host composing one needs the row. Held against
+        // SupportedTags rather than a list typed here, for the reason the first test in this file
+        // gives — the two halves must answer for the same snapshot.
+        foreach (string tag in EngineCultures.SupportedTags)
+        {
+            EngineCultures.TryGet(tag, out CultureSpec? culture).ShouldBeTrue(tag);
+            culture.ShouldNotBeNull();
+            culture.Bcp47.ShouldBe(tag, "a tag must not resolve to a row belonging to another one.");
+        }
+    }
+
+    [Fact]
+    public void A_tag_outside_the_snapshot_yields_null_and_not_the_engine_default()
+    {
+        // The one thing about this wrapper that is not a forward. CultureData.TryGet hands back the
+        // engine default on a miss — deliberately, so its own caller can report FS-02 §15 rule 3 with
+        // the fallback already in hand — and this method's [NotNullWhen(true)] promises the opposite
+        // shape to a consumer outside the module. A wrapper that forwarded the out-parameter as it
+        // stands would compile, would still return false, and would hand en-US to any FS-14 caller
+        // that read the value without branching on the bool: `--culture xx-XX` silently rendered as
+        // en-US instead of refused, which is FS-02 §1's "a page is not a function of the host locale"
+        // failing quietly rather than loudly.
+        EngineCultures.TryGet("en-NZ", out CultureSpec? culture).ShouldBeFalse();
+
+        culture.ShouldBeNull(
+            "a miss must null the row rather than pass CultureData's engine-default fallback "
+            + "through, which would make an unsupported tag indistinguishable from en-US.");
+    }
+
+    [Fact]
+    public void The_row_lookup_is_ordinal_like_the_membership_test()
+    {
+        // Same boundary as IsSupported's, asserted separately because they are two methods: a
+        // case-folding fix applied to one of them and not the other is exactly the drift that would
+        // let the CLI refuse a tag the engine would have resolved.
+        EngineCultures.TryGet("en-us", out CultureSpec? lower).ShouldBeFalse();
+        lower.ShouldBeNull();
+
+        EngineCultures.TryGet("EN-US", out CultureSpec? upper).ShouldBeFalse();
+        upper.ShouldBeNull();
+
+        EngineCultures.TryGet(" en-US", out CultureSpec? padded).ShouldBeFalse();
+        padded.ShouldBeNull();
+    }
+
+    [Fact]
+    public void The_row_is_the_shared_instance_rather_than_a_copy()
+    {
+        // CultureSpec.EnUs' remarks: the arrays it holds must not be written through, which is only
+        // a statement worth making because callers get the instance itself. Reference identity and
+        // not equality — CultureSpec is a record, so a defensive copy would satisfy ShouldBe and
+        // silently double the per-call cost of the one type FS-02 §5 caches on.
+        EngineCultures.TryGet(CultureSpec.EnUs.Bcp47, out CultureSpec? culture).ShouldBeTrue();
+
+        culture.ShouldBeSameAs(CultureSpec.EnUs);
+    }
+
+    [Fact]
+    public void A_null_tag_is_rejected_by_the_row_lookup_too()
+    {
+        Should.Throw<ArgumentNullException>(
+            static () => EngineCultures.TryGet(null!, out _));
+    }
+
     /// <summary>One <c>LCID tag</c> pair of FS-02 §15.4's snapshot-coverage sentence.</summary>
     [GeneratedRegex(
         @"\b[0-9A-F]{4} (?<tag>[a-z]{2}-[A-Z]{2})\b",
