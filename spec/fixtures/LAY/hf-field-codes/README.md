@@ -106,8 +106,12 @@ committed bytes:
 ## Expectation at this milestone
 
 `expected.ir.json` is the canonical IR (FS-08 §6) of the workbook as laid out today: four pages, each
-FS-03 §12's layer 1, the `save`/`clipRect`/`restore` frame around the still-empty body layers, and
-layer 8 — the runs above with their `fillRect` decorations, over a four-face `fonts[]`. A
-header/footer-only page is layer-stable, so this golden already pins glyphs, positions, sizes,
-colours and fonts; the §12 assembly child adds the body layers between the `clipRect` and the
-`restore` without moving anything after it.
+FS-03 §12's layer 1, the `save`/`clipRect`/`restore` frame holding **layer 6** (§8's cell content) —
+five `text` ops for the workbook's five cells with a value, one on each of pages 1, 2 and 4 and two
+on page 3 — and layer 8 outside that frame, the runs above with their `fillRect` decorations, over a
+four-face `fonts[]`. Layers 2 (§7's gridlines) and 5 (§9's borders) are implemented; this workbook
+declares neither printed gridlines nor a border, so they contribute nothing here. Layers 3, 4 and 7 —
+cell fills, FS-04's CF geometry and drawings — are still their own children's and slot in between the
+`clipRect` and the `restore` without moving anything after them. This golden already pins glyphs,
+positions, sizes, colours and fonts: layer 8's on every page, and layer 6's for the five valued
+cells.
