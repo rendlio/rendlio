@@ -57,7 +57,7 @@ public sealed partial class Fs06SubsetContractTests
     /// <c>GlyphOutlineSource</c> walks them into FS-08 §3.1's commands.
     /// </summary>
     /// <remarks>
-    /// <b>Named, not derived from a path.</b> §13's decoder is the residual FS-06 OPEN-18 records
+    /// <b>Named, not derived from a path.</b> §13's decoder is the residual FS-06 OPEN-19 records
     /// and RE-1017 folds, so it is admitted here as an exception rather than by a rule — which is
     /// exactly what the path allow-rule in the two older sweeps could not express, and why they
     /// stayed green when RE-1003 put a second contour decoder inside <c>src/Rendlio.Text/</c>.
@@ -325,9 +325,9 @@ public sealed partial class Fs06SubsetContractTests
         ReadersUnderSrc(path => ContourWalk().IsMatch(File.ReadAllText(path))).ShouldBe(
             ContourDecoders,
             "the set of files under src/ that decode a `glyf` record's contours has moved. FS-06 "
-            + "§11.6 admits exactly these three, two of which are OPEN-18's recorded residual; a "
+            + "§11.6 admits exactly these three, two of which are OPEN-19's recorded residual; a "
             + "fourth is one binary format implemented a third time, and a removal is RE-1017's "
-            + "fold — which retires this sweep, OPEN-18 and ContourDecoderAgreementTests together.");
+            + "fold — which retires this sweep, OPEN-19 and ContourDecoderAgreementTests together.");
     }
 
     [Theory]
