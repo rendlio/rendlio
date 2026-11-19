@@ -373,7 +373,7 @@ public sealed class SubsetFixtureTests
         using var run = new ShaperRun(TestOptions.Default);
         run.ShapeText(TextFixtures.SubsetText, TextFixtures.ShapedFamily);
 
-        // The shaper's own union (FS-06 §11.1, OPEN-17), not one assembled beside it: the fixture's
+        // The shaper's own union (FS-06 §11.1, OPEN-18), not one assembled beside it: the fixture's
         // determinism claim is about the route a conversion takes, and a usage this file filled by
         // hand would produce the same tag while proving nothing about that route.
         return new FontSubsetter(run.Resolver, run.Builder)

@@ -9,7 +9,7 @@ namespace Rendlio.Layout.Tests;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Why this is pinned from the layout side.</b> FS-06 OPEN-17 puts the union on
+/// <b>Why this is pinned from the layout side.</b> FS-06 OPEN-18 puts the union on
 /// <c>TextShaper.Usage</c> rather than on FS-03 §13's <c>LayoutResult</c>, and the argument for that
 /// is completeness by construction — this stage shapes text in two independent places
 /// (<c>CellContentLayout</c> for §8's cells, <c>HeaderFooterComposer</c> for §11's headers and
@@ -43,7 +43,7 @@ namespace Rendlio.Layout.Tests;
 /// <para>
 /// Measured rather than reasoned, in both directions. With the recording line put into
 /// <c>Measure</c>, every LAY fixture's retained set is unchanged except
-/// <c>LAY/indent-units</c>, which gains one gid per face. So the over-retention half of OPEN-17's
+/// <c>LAY/indent-units</c>, which gains one gid per face. So the over-retention half of OPEN-18's
 /// asymmetry is pinned by <see cref="The_union_retains_nothing_the_IR_does_not_draw"/> on that
 /// fixture and by nothing else in this suite, and a row added here for a fixture with no undrawn
 /// measurement is a row that cannot fail that way. Rewiring the <em>probe</em> site to a drawing
@@ -81,13 +81,13 @@ public sealed class LayoutGlyphUsageTests
                     $"{fixture} draws gid {glyph.Gid} in font {op.FontId} and FS-06 §11.1's union "
                     + "does not retain it — the subset FS-07 embeds would be missing a glyph the "
                     + "page selects. A text layer that shaped through something other than "
-                    + "TextShaper's drawing entry points is what does this (FS-06 OPEN-17).");
+                    + "TextShaper's drawing entry points is what does this (FS-06 OPEN-18).");
             }
         }
     }
 
     /// <summary>
-    /// The other direction of OPEN-17's asymmetry, over a laid-out fixture: the union retains gid 0
+    /// The other direction of OPEN-18's asymmetry, over a laid-out fixture: the union retains gid 0
     /// and the gids the IR draws, and nothing else.
     /// </summary>
     /// <remarks>
@@ -103,7 +103,7 @@ public sealed class LayoutGlyphUsageTests
     /// same.</b> Extra gids from a drawing path that shaped text the page dropped are over-retention:
     /// bytes and a moved §11.5 tag, both deterministic, and FS-06 §11.1 permits the union to be
     /// wider than the page — relax this row for that fixture and say why. Extra gids from
-    /// <c>Measure</c> having been wired into the union are the decision OPEN-17 states, and that is a
+    /// <c>Measure</c> having been wired into the union are the decision OPEN-18 states, and that is a
     /// defect. <see cref="Every_gid_the_IR_draws_is_retained_in_the_shapers_union"/> is the row that
     /// must never be relaxed; this one is the pin that keeps the choice visible while it is exact.
     /// </para>
@@ -143,7 +143,7 @@ public sealed class LayoutGlyphUsageTests
                 $"{fixture} retains a gid in font {fontId} that no IrTextOp of the IR draws. If a "
                 + "drawing path shaped text the page then dropped, that is over-retention and FS-06 "
                 + "§11.1 permits it — relax this fixture's row and say why. If TextShaper.Measure "
-                + "has been wired into the union, that is FS-06 OPEN-17's decision reversed.");
+                + "has been wired into the union, that is FS-06 OPEN-18's decision reversed.");
         }
     }
 

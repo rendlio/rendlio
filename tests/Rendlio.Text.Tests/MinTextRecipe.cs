@@ -138,7 +138,7 @@ internal static class MinTextRecipe
         }
 
         // The shaper's own union, not one assembled beside it: FS-06 §11.1's accumulator is
-        // TextShaper.Usage (OPEN-17), so the handoff this fixture commits comes off the same route
+        // TextShaper.Usage (OPEN-18), so the handoff this fixture commits comes off the same route
         // a conversion takes. A recipe that added lines to a GlyphUsage of its own would still
         // produce these bytes and would stop proving that the shipped route does.
         FontSubset subset = new FontSubsetter(resolver, report).SubsetAll(shaper.Usage, Location).Single();
