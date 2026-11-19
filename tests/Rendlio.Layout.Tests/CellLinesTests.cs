@@ -236,6 +236,54 @@ public sealed class CellLinesTests
     }
 
     [Fact]
+    public void A_line_that_starts_past_a_whole_run_keeps_only_the_runs_it_covers()
+    {
+        // FS-02 §12 rule 3 puts as many runs in one cell as it likes, and a break past the SECOND
+        // of three opens a line whose slice begins beyond two whole runs. That is the arm where a
+        // run's range within the slice runs backwards rather than merely empty, and it is reached
+        // by an ordinary rich-text cell — three runs, one break, no unusual width.
+        List<List<StyledRun>> lines = CellLines.Lines(
+            [Run("ab "), Other("cd "), Run("ef")],
+            Fill(6.0),
+            LineShare.None);
+
+        Texts(lines).ShouldBe([["ab ", "cd "], ["ef"]]);
+        lines[0][0].Font.ShouldBe(Calibri);
+        lines[0][1].Font.ShouldBe(Cambria);
+        lines[1][0].Font.ShouldBe(Calibri);
+    }
+
+    [Fact]
+    public void The_fill_slices_at_the_units_own_boundaries_and_never_inside_a_code_point()
+    {
+        // Step 2 is the first thing in this assembly that cuts a string at offsets it did not
+        // compute, so its UTF-16 arithmetic has to agree with the one LineBreaker handed it.
+        // U+1F600 is two code units and U+0301 is a combining mark on the `d` before it, so a cut
+        // one code unit out of place hands FS-06 half a surrogate pair — a .notdef box on the page
+        // — or a mark whose base is on the line above.
+        string astral = char.ConvertFromUtf32(0x1F600);
+        char acute = (char)0x0301;
+        string text = "ab" + astral + " cd" + acute + "e fg";
+
+        // The units are measured and not assumed: LineBreaker gives four over this string — "ab",
+        // the emoji with the space LB7 glues to it, "cd" + the mark + "e" + its space, and "fg" —
+        // and the measure charges one point per CODE UNIT, so the emoji costs two of the six.
+        List<List<StyledRun>> lines = CellLines.Lines([Run(text)], Fill(6.0), LineShare.None);
+
+        Texts(lines).ShouldBe([["ab" + astral + " "], ["cd" + acute + "e "], ["fg"]]);
+        string.Concat(lines.Select(Drawn)).ShouldBe(text);
+
+        // The property behind those three rows, stated so that a division this file does not
+        // enumerate cannot slip past it either.
+        foreach (List<StyledRun> line in lines)
+        {
+            string drawn = Drawn(line);
+            char.IsLowSurrogate(drawn[0]).ShouldBeFalse(drawn);
+            char.IsHighSurrogate(drawn[^1]).ShouldBeFalse(drawn);
+        }
+    }
+
+    [Fact]
     public void The_fill_measures_the_prefix_whole_and_not_one_unit_at_a_time()
     {
         // Shaping is contextual, so "the shaped width of a prefix" is not the sum of its units'
@@ -419,6 +467,9 @@ public sealed class CellLinesTests
     private static StyledRun Run(string text) => new(text, Calibri, 11.0, 0xFF, VertAlignKind.Baseline);
 
     private static StyledRun Other(string text) => new(text, Cambria, 11.0, 0xFF, VertAlignKind.Baseline);
+
+    /// <summary>One line's text as the single string it draws — its runs' concatenation.</summary>
+    private static string Drawn(List<StyledRun> line) => string.Concat(line.Select(static run => run.Text));
 
     /// <summary>Each line's run texts, in order — what a division comes to on the page.</summary>
     private static IReadOnlyList<IReadOnlyList<string>> Texts(List<List<StyledRun>> lines) =>
