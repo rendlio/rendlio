@@ -90,7 +90,9 @@ would be a repair prompt rather than an open.
 ## Expectation at this milestone
 
 `expected.ir.json` is the canonical IR (FS-08 §6) of the workbook as laid out today: four pages (two
-sheets × two strips), each holding §12's layer 1, its body clip frame, and layer 6. Layers 2–5 and 7
-are empty until §7's and §9's children land, and each will regenerate this golden. §8.9's merge
-layout — the union rect, the anchor's content over it, the perimeter borders, `W3013` — is the merge
-sibling's; the merge here is read only for the run's stop condition.
+sheets × two strips), each holding §12's layer 1, its body clip frame, and layer 6. Layers 2 (§7's
+gridlines) and 5 (§9's borders) are implemented; this workbook declares neither printed gridlines
+nor a border, so they contribute nothing here. Layers 3, 4 and 7 — cell fills, FS-04's CF geometry
+and drawings — are still their own children's, and each will regenerate this golden when it lands.
+§8.9's merge layout — the union rect, the anchor's content over it, the perimeter borders, `W3013` —
+is the merge sibling's; the merge here is read only for the run's stop condition.

@@ -26,9 +26,9 @@ namespace Rendlio.Layout.Tests;
 /// <para>
 /// <b>What is deliberately absent.</b> No borders, no fills, no gridlines, no header/footer and no
 /// theme part (<c>spec/fixtures/README.md</c> §3) — the goldens here are of §12's layer 6 and its
-/// clip alone, so the layers §7 and §9 own cannot churn them when their children land. One font,
-/// Calibri 11, because neither section's rule is about a face: §8.5 divides on a character and §8.7
-/// searches a scale, and a second family would only add a W5003 to two reports.
+/// clip alone, so the layers §7 and §9 own contribute nothing to them. One font, Calibri 11,
+/// because neither section's rule is about a face: §8.5 divides on a character and §8.7 searches a
+/// scale, and a second family would only add a W5003 to two reports.
 /// </para>
 /// <para>
 /// <b>Every workbook states A4 portrait with the Normal margins</b> and

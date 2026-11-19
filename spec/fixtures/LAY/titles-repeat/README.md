@@ -97,10 +97,11 @@ FS-03 §12's layer 1 — the white page background — the `save`/`clipRect(prin
 frame around layers 2–7, and **layer 6** inside it: the cell text of §8.1–§8.4 (RE-622). It pins the
 page count, the page size and the page order, and now the slice-level claims too — the title rows'
 text is drawn again on pages 2 and 3, at the top of each, which is §6.1's repetition visible in the
-golden rather than only in the assertions. Those assertions still state it in slice terms. Layer 5
-(§9's borders) is implemented as well and this workbook declares no border, so it contributes nothing
-here; layers 2–4 and 7 are still empty because §7's gridline child, the fill children and §12's
-drawing child have not landed. Each will regenerate this golden when it does.
+golden rather than only in the assertions. Those assertions still state it in slice terms. Layers 2
+(§7's gridlines) and 5 (§9's borders) are implemented as well, and this workbook declares neither
+printed gridlines nor a border, so they contribute nothing here; layers 3, 4 and 7 are still empty
+because the fill children and §12's drawing child have yet to land. Each will regenerate this golden
+when it does.
 
 **The repeated title band is painted by layer 6 and by no other layer — FS-03 OPEN-30.** §6.5's block
 includes the titles' extent, which is what makes pages 2 and 3 shorter in body rows than page 1.
