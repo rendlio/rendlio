@@ -71,10 +71,12 @@ committed bytes:
 
 ## Expectation at this milestone
 
-`expected.ir.json` is the canonical IR (FS-08 §6) of the workbook as laid out today: nine pages, each
-FS-03 §12's layer 1, the `save`/`clipRect`/`restore` frame, and **layer 6** inside it — the cell text
-of §8.1–§8.4 (RE-622). It pins the page count and size — nine A4 pages, where a pagination that split
-or dropped the wide column would give another number — and now the content the frame clips, so the
-§6.6 claim that an oversized column's text is cut at the page edge is a fact of the golden rather than
-of the assertions alone. Layers 2–5 and 7 are still empty because §7's gridline and §9's border children have not landed;
-each will regenerate this golden when it does.
+`expected.ir.json` is the canonical IR (FS-08 §6) of the workbook as laid out today: nine pages,
+each FS-03 §12's layer 1, the `save`/`clipRect`/`restore` frame, and **layer 6** inside it — the
+cell text of §8.1–§8.4 (RE-622). It pins the page count and size — nine A4 pages, where a pagination
+that split or dropped the wide column would give another number — and now the content the frame
+clips, so the §6.6 claim that an oversized column's text is cut at the page edge is a fact of the
+golden rather than of the assertions alone. Layers 2 (§7's gridlines) and 5 (§9's borders) are
+implemented; this workbook declares neither printed gridlines nor a border, so they contribute
+nothing here. Layers 3, 4 and 7 — cell fills, FS-04's CF geometry and drawings — are still their own
+children's, and each will regenerate this golden when it lands.

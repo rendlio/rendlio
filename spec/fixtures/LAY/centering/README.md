@@ -69,15 +69,15 @@ bytes:
 
 ## Expectation at this milestone
 
-`expected.ir.json` is the canonical IR (FS-08 §6) of the workbook as laid out today: four pages, each
-FS-03 §12's layer 1 — the white page background — the `save`/`clipRect(printable body)`/`restore`
-frame around layers 2–7, and **layer 6** inside that frame: the cell text of §8.1–§8.4 (RE-622).
-Layer 5 (§9's borders) is implemented as well, and this workbook declares no border, so it
-contributes nothing here.
+`expected.ir.json` is the canonical IR (FS-08 §6) of the workbook as laid out today: four pages,
+each FS-03 §12's layer 1 — the white page background — the
+`save`/`clipRect(printable body)`/`restore` frame around layers 2–7, and **layer 6** inside that
+frame: the cell text of §8.1–§8.4 (RE-622). Layers 2 (§7's gridlines) and 5 (§9's borders) are
+implemented as well, and this workbook declares neither printed gridlines nor a border, so they
+contribute nothing here.
 
 Until §8 landed, neither the background nor the body clip moved with the block, so the four pages
 were byte-identical here and the offset lived only in the targeted assertions above. They are four
 different pages now — the content is what §6.5 translates — so the golden carries the offset itself,
-and assertion 5 reads it out of the IR. Layers 2–4 and 7 are still empty because §7's gridline child,
-the fill children and §12's drawing child have not landed; each will regenerate this golden when it
-does.
+and assertion 5 reads it out of the IR. Layers 3, 4 and 7 are still empty because the fill children
+and §12's drawing child have yet to land; each will regenerate this golden when it does.
