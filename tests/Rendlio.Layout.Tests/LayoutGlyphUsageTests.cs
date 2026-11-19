@@ -25,9 +25,15 @@ namespace Rendlio.Layout.Tests;
 /// surfaces two stages away from the layer that caused it. Here it surfaces on the layer.
 /// </para>
 /// <para>
-/// Two fixtures, because the two shaping paths are independent: <c>LAY/centering</c> for §8's cell
-/// text and <c>LAY/hf-field-codes</c> for §11's header and footer runs, whose text is composed
-/// per page and never appears in a cell.
+/// Four fixtures, because the shaping paths are independent. <c>LAY/centering</c> is §8's plain cell
+/// text and <c>LAY/hf-field-codes</c> is §11's header and footer runs, whose text is composed per
+/// page and never appears in a cell. <c>LAY/wrap-hard-lf</c> and <c>LAY/shrink-to-fit</c> are §8.5's
+/// and §8.7's, and they are the sharp ones: <b>§8.7 is the only layer in the tree that shapes text
+/// it does not draw</b> — <c>ShrinkFit.Search</c> probes up to twenty candidate sizes through
+/// <c>TextShaper.Measure</c>, which records nothing, and the size it settles on is then drawn
+/// through <c>ShapeCell</c>. A shrink pass that drew what it had measured, or a search whose probe
+/// was switched to a drawing entry point, is exactly the under- or over-retention OPEN-17's
+/// asymmetry is about, and this is where it would show.
 /// </para>
 /// </remarks>
 public sealed class LayoutGlyphUsageTests
@@ -35,6 +41,8 @@ public sealed class LayoutGlyphUsageTests
     [Theory]
     [InlineData("LAY/centering")]
     [InlineData("LAY/hf-field-codes")]
+    [InlineData("LAY/wrap-hard-lf")]
+    [InlineData("LAY/shrink-to-fit")]
     public void Every_gid_the_IR_draws_is_retained_in_the_shapers_union(string fixture)
     {
         LayoutEngineRunResult run = LayoutEngineRun.Layout(fixture);
@@ -65,6 +73,8 @@ public sealed class LayoutGlyphUsageTests
     [Theory]
     [InlineData("LAY/centering")]
     [InlineData("LAY/hf-field-codes")]
+    [InlineData("LAY/wrap-hard-lf")]
+    [InlineData("LAY/shrink-to-fit")]
     public void The_faces_the_union_names_are_the_faces_the_IR_declares(string fixture)
     {
         // FS-08 §3's fonts[] is the resolver's table and the union's key set is the shaper's, so the
@@ -104,10 +114,12 @@ public sealed class LayoutGlyphUsageTests
     [Fact]
     public void The_header_and_footer_runs_reach_the_union_as_the_cell_text_does()
     {
-        // §11's composer shapes through TextShaper.Shape and §8's cell pass through ShapeCell, so a
-        // union fed by only one of the two entry points passes the invariant above on a fixture
-        // whose header text happens to reuse the cells' glyphs. LAY/hf-field-codes is where they
-        // differ: its headers expand field codes into text no cell of the workbook carries.
+        // Layer 8 is emitted outside the body clip, after every cell of the page, and §11's composer
+        // reaches it through TextShaper.Shape where §8's cell pass uses ShapeCell. Today those two
+        // cannot diverge — Shape delegates to ShapeCell, which is the one place that records — so
+        // this is a guard rather than a discriminating case: it is what would fail if Shape ever
+        // stopped delegating and grew a body of its own without the recording line. The assertion
+        // above already covers these ops; what this adds is the reason they are worth naming.
         LayoutEngineRunResult run = LayoutEngineRun.Layout("LAY/hf-field-codes");
         IrPage page = run.Result.Ir.Pages[0];
 

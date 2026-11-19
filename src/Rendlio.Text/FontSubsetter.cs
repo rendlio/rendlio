@@ -12,29 +12,40 @@ namespace Rendlio.Text;
 /// <remarks>
 /// <para>
 /// <b>Where this sits.</b> FS-06 §1 resolves the faces (<see cref="FontResolver"/>), §6 shapes runs
-/// against them (<see cref="TextShaper"/>) and hands back the gids and cluster maps a
-/// <see cref="GlyphUsage"/> accumulates, and this type turns the pair into the per-font handoff
-/// FS-07 §1's <c>IPdfEmitter.EmbedFont</c> takes. It emits no PDF objects: the embedded font
-/// stream, the <c>ToUnicode</c> CMap, the <c>CIDSet</c> and the <c>.notdef</c> outline rule are
-/// FS-07 §4/§7 and stay there.
+/// against them (<see cref="TextShaper"/>) and accumulates the gids and cluster maps into its own
+/// <see cref="TextShaper.Usage"/>, and this type turns the pair into the per-font handoff FS-07 §1's
+/// <c>IPdfEmitter.EmbedFont</c> takes. It emits no PDF objects: the embedded font stream, the
+/// <c>ToUnicode</c> CMap, the <c>CIDSet</c> and the <c>.notdef</c> outline rule are FS-07 §4/§7 and
+/// stay there.
 /// </para>
 /// <para>
-/// <b>Usage, in the order FS-07 §1 plays it.</b> One accumulator per conversion, fed as cells are
-/// shaped; one subsetter at the end, walked in <c>IrFontId</c> order:
+/// <b>Usage, in the order FS-07 §1 plays it.</b> The union is the shaper's, filled as it draws
+/// (FS-06 §11.1, OPEN-17); one subsetter at the end, walked in <c>IrFontId</c> order:
 /// </para>
 /// <code>
-/// var usage = new GlyphUsage();
-/// foreach (ShapedCell cell in shapedCells) { usage.Add(cell); }
+/// using var shaper = new TextShaper(resolver, report);
+/// // … LAYOUT shapes the workbook through this shaper; nothing here has to collect anything.
 ///
 /// IReadOnlyList&lt;IrFont&gt; fonts = resolver.ToIrFonts();
 /// var subsetter = new FontSubsetter(resolver, report);
-/// foreach (FontSubset subset in subsetter.SubsetAll(usage, location))
+/// foreach (FontSubset subset in subsetter.SubsetAll(shaper.Usage, location))
 /// {
 ///     emitter.EmbedFont(
 ///         fonts[subset.IrFontId], subset.SubsetBytes, subset.SubsetTag, subset.UsedGids,
 ///         subset.GidToUnicode, subset.GidToAdvance, subset.UnitsPerEm);
 /// }
 /// </code>
+/// <para>
+/// <b>Not a union the host assembles</b>, which is what this sample used to show and what FS-06
+/// OPEN-17 settles against. A host walking its own <c>ShapedCell</c>s has to remember every other
+/// shape the document produced too — §11's header and footer segments come back from
+/// <see cref="TextShaper.Shape"/> and §9's stacked cells from
+/// <see cref="TextShaper.ShapeVertical"/> — and the one it forgets is not visible at this seam: the
+/// subset is simply short of a gid the page selects, and FS-07's embedding step is where that
+/// surfaces. Reading <see cref="TextShaper.Usage"/> costs the host nothing and cannot be incomplete.
+/// A <see cref="GlyphUsage"/> built and fed by hand is still accepted here, because the accumulator
+/// is worth having on its own; it is not the route a conversion takes.
+/// </para>
 /// <para>
 /// <b>Determinism is the product feature here.</b> The tag is content-derived from the font's own
 /// digest and the retained gid list and never random (RENDLIO002); the bytes are written by

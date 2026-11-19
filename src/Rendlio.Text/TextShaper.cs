@@ -219,11 +219,19 @@ public sealed class TextShaper : IDisposable
     /// Shapes one visual line segment that is the whole of its cell (FS-06 §6).
     /// </summary>
     /// <remarks>
+    /// <para>
     /// The common case, and the FS's own input: "one visual line segment … consisting of styled
     /// runs". A cell FS-03 wrapped over several segments goes through
     /// <see cref="ShapeCell(IReadOnlyList{IReadOnlyList{StyledRun}}, ReportLocation)"/> instead,
     /// because §6.7 counts missing glyphs per cell and a count cannot be reported before the last
     /// segment has been shaped.
+    /// </para>
+    /// <para>
+    /// <b>This is a drawing call, so it records.</b> The segment's glyphs are added to
+    /// <see cref="Usage"/> — FS-06 §11.1's union for the conversion — before the result comes back.
+    /// <see cref="Measure"/> is the entry point for a segment the caller may not draw, and it adds
+    /// nothing.
+    /// </para>
     /// </remarks>
     /// <param name="runs">The segment's styled runs, in logical order. May be empty.</param>
     /// <param name="location">The cell the runs came from — where the report should say this happened.</param>
@@ -344,6 +352,12 @@ public sealed class TextShaper : IDisposable
     /// Each segment is shaped independently: no ligature, kerning pair or cluster spans a line
     /// break, because FS-03 has already decided where the text divides.
     /// </para>
+    /// <para>
+    /// <b>This is a drawing call, so it records.</b> Every segment's glyphs are added to
+    /// <see cref="Usage"/> — FS-06 §11.1's union for the conversion — before the result comes back.
+    /// A caller weighing this against <see cref="Measure"/> for text it may discard wants
+    /// <see cref="Measure"/>, which adds nothing.
+    /// </para>
     /// </remarks>
     /// <param name="segments">The cell's visual line segments, in visual order. May be empty.</param>
     /// <param name="location">The cell — where the report should say this happened.</param>
@@ -438,6 +452,12 @@ public sealed class TextShaper : IDisposable
     /// <b>Cell-scoped reporting, exactly as <see cref="ShapeCell"/>'s.</b> One stack is one cell, so
     /// §6.7's missing-glyph count, §6.3's W5005 and §10's W5006 are aggregated over the whole stack
     /// and written once — a cluster is a unit of layout, not a unit of reporting.
+    /// </para>
+    /// <para>
+    /// <b>And it records, as <see cref="ShapeCell"/> does.</b> The stack's glyphs and its clusters'
+    /// strings are added to <see cref="Usage"/> — FS-06 §11.1's union for the conversion — before
+    /// the result comes back. A stacked cell is drawn text like any other, so there is no route by
+    /// which §9 can put a glyph on the page that §11's subset does not carry.
     /// </para>
     /// </remarks>
     /// <param name="text">The cell's text, as stored. May be empty; may not be <see langword="null"/>.</param>
