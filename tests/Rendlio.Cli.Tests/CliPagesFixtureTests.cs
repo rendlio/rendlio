@@ -131,6 +131,41 @@ public sealed class CliPagesFixtureTests
         run.Diagnostics.ShouldContain("case-sensitive");
     }
 
+    [Fact]
+    public void A_selection_carrying_one_real_name_and_one_unknown_is_refused_before_it_paginates()
+    {
+        // Row 16, and the row rows 3 and 4 lean on. Both of those name ONLY unknown sheets, so
+        // their selections paginate to nothing and FS-10 OPEN-19's zero-page refusal would answer
+        // them as well: each is exit 3 whether the names are checked or not. This one is the case
+        // that separates the two — `Default` alone converts (row 5), so `Default,Nope` produces a
+        // page, and a build that compared the list after LAYOUT would refuse a run whose document
+        // had already been promoted while a build that never compared it would write one.
+        //
+        // The destination is therefore half the assertion. FS-10 §4's exit-3 row says "no output",
+        // and it is the only observable difference between the rule being where it is and the rule
+        // being one stage too late.
+        using var output = new DocumentOutput(OutputPrefix);
+        CliRun run = ConvertToPdf(output, "--sheets", $"{RealSheet},Nope");
+
+        run.ExitCode.ShouldBe(InvalidUsage, run.Diagnostics);
+        run.Diagnostics.ShouldContain("Nope", Case.Sensitive);
+        run.Diagnostics.ShouldContain(
+            "case-sensitive",
+            Case.Sensitive,
+            "the whole list is walked, so the unknown name is reached even when it is not first.");
+
+        run.Diagnostics.ShouldNotContain(
+            "printable content",
+            Case.Sensitive,
+            "FS-10 OPEN-19's refusal is about a workbook that paginates to nothing, and this "
+            + $"selection does not: '{RealSheet}' alone converts. Reading this sentence here would "
+            + "mean the names were compared after the pages were laid out.");
+
+        output.ShouldBeEmpty(
+            "FS-10 §4's exit-3 row writes no output, and this refusal is raised before LAYOUT — so "
+            + "neither the document nor a '.rendlio-partial' sibling may exist.");
+    }
+
     [Theory]
     [InlineData(RealSheet)]
     [InlineData("ExplicitDimensions,Default")]
