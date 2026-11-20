@@ -88,12 +88,12 @@ classifies the file as unknown on its first read and the run ends there with **W
 single ZIP structure is touched.
 
 **A non-workbook is the right input for this fixture, and for a reason specific to it.** Every row
-that reads an echo needs a run that produced a *report*, and in this build only a terminal condition
-does: an input the engine accepts is refused afterwards with FS-10 §2's "not available in this
-build", which writes no document and therefore no report (FS-10 §4's scripting contract is that
-exit ≤ 2 means the document exists). These bytes give every row a real FS-09 report with a real
-`options` block in it, at exit 3, in a few milliseconds — which matters here more than in the two
-sibling fixtures, because this one spawns the binary dozens of times.
+that reads an echo needs a run that produced a *report*, and the cheapest run that produces one is a
+terminal condition: FS-12 §10.4 emits a report for one, and these bytes reach it at FS-01 §1.1's
+sniff — before a single ZIP structure is read, let alone a page laid out. A workbook that renders
+would give every row a report too, and would pay for it with a whole conversion each time; this
+fixture spawns the binary dozens of times, which is more than either sibling does. So the input is
+chosen for its cost rather than for what this build can or cannot write.
 
 It is named `input.xlsx` like every other fixture input: the filename is the input contract, not a
 claim about the content (`docs/FEATURE-REGISTRY-TOOLING.md` §6.5).

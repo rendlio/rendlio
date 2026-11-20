@@ -143,6 +143,7 @@ public static class OutputProtocol
         IReadOnlyList<string> outputs = [];
         GuardFault? fault = null;
         Exception? failure = null;
+        bool refused = false;
 
         // Disposal is §10.3's top-level finally: whatever leaves this block, no temp file
         // survives it unless the commit inside already renamed it away.
@@ -168,6 +169,21 @@ public static class OutputProtocol
                 fault = exception.Fault;
                 failure = exception;
             }
+            catch (ConversionRefusedException exception)
+            {
+                // FS-10 §4's exit-3 row: the run the caller asked for cannot be made — a --sheets
+                // name the workbook has not got, a page selection past the end, a workbook that
+                // paginates to nothing, a --png-pattern this document cannot be named by. None
+                // carries a W-code and none may invent one (FS-00 §15 rule 2), so unlike the two
+                // handlers around it this one records no GuardFault: the sentence and the remedy are
+                // on the exception, and what the report needs is the terminal condition alone.
+                //
+                // Classified rather than left to the blanket handler below, because "internal
+                // error" would give the report `result.exitCode` 5 for a run the host answers with
+                // 3 — and FS-09 §2 makes those one value.
+                refused = true;
+                failure = exception;
+            }
             catch (OperationCanceledException exception)
             {
                 fault = CancellationFault(governor);
@@ -184,9 +200,12 @@ public static class OutputProtocol
             }
         }
 
-        TerminalCondition terminal = failure is null
-            ? TerminalCondition.None
-            : fault?.Terminal ?? TerminalCondition.InternalError;
+        TerminalCondition terminal = (failure, refused) switch
+        {
+            (null, _) => TerminalCondition.None,
+            (_, true) => TerminalCondition.InvalidInput,
+            _ => fault?.Terminal ?? TerminalCondition.InternalError,
+        };
 
         // §10.4 is unconditional, so recording the W-code must not be able to cost the report.
         // ReportBuilder.Warn formats through the caller's composed table and throws when that

@@ -519,8 +519,9 @@ public sealed class Fs02BatteryAuditTests
         // run two and the byte comparison catches it.
         //
         // This is the engine-tier half of parent criterion 6. The PDF half — byte-identical output
-        // across two `--deterministic` runs — needs a render pipeline that does not exist yet and is
-        // owned by the work item named in spec/fixtures/NUM/cache-determinism/README.md.
+        // across two `--deterministic` runs — is a harness-level assertion over the whole pipeline,
+        // which exists as of RE-992, and is owned by the tracker item named in
+        // spec/fixtures/NUM/cache-determinism/README.md rather than by this suite.
         byte[] cold = Serialize(static () => new NumberFormatEngine());
 
         var shared = new NumberFormatEngine();

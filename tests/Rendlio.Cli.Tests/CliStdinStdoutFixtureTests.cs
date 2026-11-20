@@ -2,7 +2,9 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using Rendlio.Engine;
+using Rendlio.Licensing;
 using Rendlio.Ooxml;
 using Rendlio.Report;
 
@@ -13,14 +15,16 @@ namespace Rendlio.Cli.Tests;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The fixture's README carries the row table and says which rows this tree can serve. The input
-/// side is live end to end: the bytes are staged into the FS-10 §2 guarded temp file under the
-/// FS-12 §5 ceiling, walked from there, and identified for FS-09 §2 with no <c>fileName</c> — the
-/// one case §2 omits it by design. The output side is live as far as admitting <c>-o -</c> for a
-/// single-document format and keeping stdout byte-silent, because this tree writes no document to
-/// put on it: rows 10–12 are marked <b>pending</b> there and
-/// <see cref="The_pending_rows_are_exactly_the_ones_this_build_cannot_write"/> holds that claim
-/// against the tree.
+/// The fixture's README carries the row table, and every row of it is live. The input side: the
+/// bytes are staged into the FS-10 §2 guarded temp file under the FS-12 §5 ceiling, walked from
+/// there, and identified for FS-09 §2 with no <c>fileName</c> — the one case §2 omits it by design.
+/// The output side: <c>-o -</c> is FS-12 §10.5's <c>WriteBuffered</c>, so the document is buffered
+/// whole and emitted from the commit onto the stream <see cref="CliHost.StandardOutput"/> hands
+/// over, and stdout carries exactly those bytes and nothing else. Rows 10–12 compare document
+/// bytes and went live with RE-992; the three that spawn the binary for them are
+/// <see cref="A_piped_run_and_a_file_run_of_one_workbook_are_byte_identical"/>,
+/// <see cref="Standard_output_carries_exactly_the_documents_bytes"/> and
+/// <see cref="A_warning_heavy_conversion_to_standard_output_still_yields_a_clean_document"/>.
 /// </para>
 /// <para>
 /// <b>Two ways of running, and the split is not a preference.</b> A row about a report object or a
@@ -39,7 +43,7 @@ namespace Rendlio.Cli.Tests;
 /// rather than about a name somebody remembered to check.
 /// </para>
 /// </remarks>
-public sealed class CliStdinStdoutFixtureTests
+public sealed partial class CliStdinStdoutFixtureTests
 {
     /// <summary>The fixture, as FS-00 §7 spells a fixture id.</summary>
     private const string Fixture = "PARSE/cli-stdin-stdout";
@@ -67,6 +71,38 @@ public sealed class CliStdinStdoutFixtureTests
 
     /// <summary>FS-10 §4 row 4 — resource limit. Partial outputs deleted.</summary>
     private const int ResourceLimit = 4;
+
+    /// <summary>
+    /// FS-10 §4 row 1 — output written, and the report has warnings. Every converting row here gets
+    /// it, because each source carries a <c>warn</c> entry or an approximated feature, which FS-09
+    /// entry above <c>success</c>.
+    /// </summary>
+    private const int Warnings = 1;
+
+    /// <summary>
+    /// A workbook that renders, for the three rows that compare document bytes — the one
+    /// <c>PDF/workbook-to-pdf</c> converts, whose whole subject is that a workbook reaches the
+    /// emitter.
+    /// </summary>
+    /// <remarks>
+    /// Borrowed rather than copied, for the reason <see cref="WorkbookSource"/> is: these rows are
+    /// about what the CLI does with the bytes on either side of a conversion and read no cell, so
+    /// they need <em>a</em> workbook that renders rather than a particular one, and a second copy
+    /// would owe <c>spec/excel-verdicts.json</c> a second row for bytes already carrying a verdict.
+    /// </remarks>
+    private const string RenderingSource = "PDF/workbook-to-pdf";
+
+    /// <summary>
+    /// A workbook whose conversion has the most to say, for row 12: a metric font substitution
+    /// (W5002), an unknown paper code (W3001), and four pages.
+    /// </summary>
+    private const string WarningHeavySource = "PNG/workbook-to-png";
+
+    /// <summary>ISO 32000-1's first bytes, which FS-07 §7's <c>Pdf17</c> profile writes.</summary>
+    private const string PdfHeader = "%PDF-";
+
+    /// <summary>ISO 32000-1's last bytes.</summary>
+    private const string PdfTrailer = "%%EOF\n";
 
     /// <summary>
     /// An <c>RENDLIO_MAX_FILE_SIZE</c> far below the fixture's 75 bytes, so the ceiling is crossed
@@ -135,6 +171,10 @@ public sealed class CliStdinStdoutFixtureTests
         // local header and inflates, all over the staged temp file. That seeking is the whole stated
         // reason FS-10 §2 stages to a file rather than consuming the pipe (StdinStaging's own
         // remarks say so), and until this row nothing asserted it happened.
+        //
+        // The verdict the two runs share is now the pipeline's rather than the build's: that
+        // workbook is six stub sheets, so LAYOUT paginates it to nothing and FS-10 OPEN-19's
+        // documented fallback answers — exit 3, "no sheet has printable content".
         using var staging = new Staging();
         (ConvertOutcome piped, string pipedDiagnostics) = Invoke(
             staging.Host(Workbook),
@@ -155,29 +195,31 @@ public sealed class CliStdinStdoutFixtureTests
             + "as something other than what was piped into it.");
 
         pipedDiagnostics.ShouldContain(
-            "not available in this build",
+            "no sheet has printable content",
             Case.Sensitive,
-            "the walk reached the workbook part and this build has no layout or output stage, "
-            + $"which is the accepted-input refusal. Got: {pipedDiagnostics}");
+            "the walk reached the workbook part and LAYOUT paginated it, which is what makes this "
+            + $"FS-10 OPEN-19's row rather than FS-01 §1.1's. Got: {pipedDiagnostics}");
 
         // The load-bearing half, and the reason this row compares rather than pattern-matches:
         // FS-10 §2's `-` is an alias for the input, so a run given one has nothing of its own to
-        // say. The two messages name no path — the accepted-input refusal quotes the command, not
-        // the input — so any difference here is the pipe leaking into the diagnosis.
-        pipedDiagnostics.ShouldBe(
-            fileDiagnostics,
+        // say. Neither message names a path — both write to `-o -`, so FS-10 §6's headline prints
+        // `<stdout>` for both — so any difference here is the pipe leaking into the diagnosis.
+        // Masked in one place, and only there: §6's headline carries the run's elapsed time, which
+        // FS-09 §2 calls the one part of a report that varies between runs.
+        Timeless(pipedDiagnostics).ShouldBe(
+            Timeless(fileDiagnostics),
             "a piped run and a file run of one workbook differ in where the bytes came from and in "
             + "nothing a user is told.");
 
         piped.ExitCode.ShouldBe(file.ExitCode);
         piped.ExitCode.ShouldBe(InvalidInput);
 
-        // FS-10 §4's scripting contract on the piped path too: exit <= 2 means a document exists,
-        // so the branch that accepts an input this build cannot render emits no report to disagree
-        // with. Asserted on both runs, because a report that appeared on only one of them would be
-        // the piped path having taken a different branch.
-        piped.Report.ShouldBeNull();
-        file.Report.ShouldBeNull();
+        // FS-12 §10.4 gives every run that reached the engine a report, terminal condition
+        // included. Asserted on both, because a report on only one of them would be the piped path
+        // having taken a different branch — which is what this row exists to rule out.
+        piped.Report.ShouldNotBeNull();
+        file.Report.ShouldNotBeNull();
+        piped.Report.Result.ExitCode.ShouldBe(file.Report.Result.ExitCode);
 
         staging.ShouldBeEmpty();
     }
@@ -671,7 +713,12 @@ public sealed class CliStdinStdoutFixtureTests
             "the bytes that reached the child are a container, so a W1001 means the staging file "
             + "did not hold what the pipe delivered.");
 
-        run.Diagnostics.ShouldContain("not available in this build", Case.Sensitive);
+        run.Diagnostics.ShouldContain(
+            "no sheet has printable content",
+            Case.Sensitive,
+            "the walk, the inflation and LAYOUT all ran over the staged bytes, and what ends the "
+            + "run is the workbook's own emptiness (FS-10 OPEN-19) rather than anything about the "
+            + "pipe.");
 
         byte[] outside = [.. run.StandardError.Where(static value => value > LastAscii).Distinct()];
         outside.ShouldBeEmpty(
@@ -714,25 +761,154 @@ public sealed class CliStdinStdoutFixtureTests
     }
 
     [Fact]
-    public void The_pending_rows_are_exactly_the_ones_this_build_cannot_write()
+    public void A_piped_run_and_a_file_run_of_one_workbook_are_byte_identical()
     {
-        // The README's table marks three rows pending because this build's convert path writes no
-        // document. That claim is about the binary, so it is checked on the binary: the day
-        // `convert` produces a document, this reds and the README has to be brought with it rather
-        // than quietly outliving its reason. Same probe, same fact, as CliExitCodeLadderTests' own —
-        // ConvertPathProbe says why it is a run and not a census of the source tree.
-        string readme = File.ReadAllText(
-            Path.Combine(FixtureDirectory, "README.md"),
-            Encoding.UTF8);
+        // Row 10, the row this fixture is named for:
+        //
+        //   cat in.xlsx | rendlio sheets convert - -o - --deterministic --title ladder
+        //
+        // against the same options over the same bytes read from a path. Spawned twice, because the
+        // claim is about what the operating system saw on a pipe — an in-process host handing itself
+        // a MemoryStream would pass with the wiring cut.
+        //
+        // `--title` on both sides is FS-10 ~~OPEN-8~~'s resolution (RE-762) and is load-bearing, not
+        // decoration: FS-07 §9 gives a file run the input's stem and a piped run nothing, so two
+        // runs that left the Title to its default would differ in DocInfo by construction, on every
+        // input. Rows 2 and 4 pin the two operands of FS-07 §8.2's document id equal across the
+        // pair; what this row adds is everything about the document that is not its id.
+        string[] options = ["--deterministic", "--title", "ladder", "--reference-date", "2026-08-19"];
 
-        int pending = readme.Split("**pending**", StringSplitOptions.None).Length - 1;
+        BinaryRun piped = CliBinary.Spawn(
+            [
+                "sheets",
+                CliGrammar.Convert,
+                CliGrammar.StreamToken,
+                CliGrammar.ShortOutputOption,
+                CliGrammar.StreamToken,
+                .. options,
+            ],
+            standardInput: RenderingWorkbook);
 
-        ConvertPathProbe.ConvertWritesNoDocument().ShouldBe(
-            pending == 3,
-            "the fixture README marks three rows pending because this build's convert path writes "
-            + "no document. One of those two facts has changed and the other has not: either convert "
-            + "now produces a document and the byte-identity rows are assertable, or the README was "
-            + "edited without them being.");
+        BinaryRun file = CliBinary.Spawn(
+            [
+                "sheets",
+                CliGrammar.Convert,
+                CliTestPaths.FixtureInput(RenderingSource),
+                CliGrammar.ShortOutputOption,
+                CliGrammar.StreamToken,
+                .. options,
+            ]);
+
+        piped.ExitCode.ShouldBe(Warnings, piped.Diagnostics);
+        file.ExitCode.ShouldBe(Warnings, file.Diagnostics);
+
+        piped.PipedBytes.ShouldBe(
+            RenderingWorkbook.Length,
+            "a short write would make this a comparison of two documents made from different bytes.");
+
+        piped.StandardOutput.ShouldBe(
+            file.StandardOutput,
+            $"FS-07 §8 makes two --deterministic runs of one workbook under one set of options "
+            + "byte-identical, and FS-10 §7.1 class 1 keeps <input> and -o out of the canonical "
+            + "form precisely so that a pipe and a path canonicalize the same. Piped "
+            + $"{piped.StandardOutput.Length} bytes, file {file.StandardOutput.Length}.");
+    }
+
+    [Fact]
+    public void Standard_output_carries_exactly_the_documents_bytes()
+    {
+        // Row 11. FS-10 §1 reserves stdout for the document under `-o -`, and FS-12 §10.5 buffers
+        // it whole and emits it from the commit — so what a shell redirects into out.pdf is the
+        // whole PDF and nothing else. Three claims, and the first two are what "exactly" means:
+        // nothing before the header, nothing after the trailer, and the byte count is the file's.
+        BinaryRun run = CliBinary.Spawn(
+            [
+                "sheets",
+                CliGrammar.Convert,
+                CliTestPaths.FixtureInput(RenderingSource),
+                CliGrammar.ShortOutputOption,
+                CliGrammar.StreamToken,
+                "--deterministic",
+            ]);
+
+        run.ExitCode.ShouldBe(Warnings, run.Diagnostics);
+
+        byte[] document = run.StandardOutput;
+        document.Length.ShouldBeGreaterThan(1024, run.Diagnostics);
+
+        Encoding.ASCII.GetString(document, 0, PdfHeader.Length).ShouldBe(
+            PdfHeader,
+            "ISO 32000-1 puts the header at byte 0, so a single byte of prose ahead of it is a file "
+            + "no reader opens.");
+
+        Encoding.ASCII.GetString(document, document.Length - PdfTrailer.Length, PdfTrailer.Length)
+            .ShouldBe(
+                PdfTrailer,
+                "and the trailer is the last thing in the file, so a byte after it is a document "
+                + "with something appended to it.");
+
+        // The same document written to a path, for the length: the stream and the file are one
+        // artefact, so a stdout that carried the document plus anything at all would differ here.
+        using var output = new DocumentOutput("rendlio-stdin-stdout-");
+        BinaryRun toFile = CliBinary.Spawn(
+            [
+                "sheets",
+                CliGrammar.Convert,
+                CliTestPaths.FixtureInput(RenderingSource),
+                CliGrammar.ShortOutputOption,
+                output.Path,
+                "--deterministic",
+            ]);
+
+        toFile.ExitCode.ShouldBe(Warnings, toFile.Diagnostics);
+        output.ShouldBeADocument();
+        document.Length.ShouldBe(
+            output.Bytes.Length,
+            "FS-12 §10.5's buffered write and §10.1's temp-then-rename put the same bytes in both "
+            + "places; a difference is a byte stdout gained or lost.");
+    }
+
+    [Fact]
+    public void A_warning_heavy_conversion_to_standard_output_still_yields_a_clean_document()
+    {
+        // Row 12. The hazard the row names is a stray write interleaving human text into a piped
+        // document, and the run likeliest to do it is the one with the most to say: this workbook
+        // substitutes a font (W5002), states a paper code FS-03 §5.1 does not tabulate (W3001) and
+        // and it paginates to four pages rather than one. Every line of that
+        // has to be on stderr.
+        //
+        // Rows 9 and 14 are the other half and are live: row 9 sweeps every source under src/ for a
+        // route to standard output, which is the claim about the whole process image that no
+        // behavioural test can make, and row 14 is this invocation over an input that does all of
+        // its work and refuses.
+        BinaryRun run = CliBinary.Spawn(
+            [
+                "sheets",
+                CliGrammar.Convert,
+                CliTestPaths.FixtureInput(WarningHeavySource),
+                CliGrammar.ShortOutputOption,
+                CliGrammar.StreamToken,
+                "--deterministic",
+            ]);
+
+        run.ExitCode.ShouldBe(Warnings, run.Diagnostics);
+
+        byte[] document = run.StandardOutput;
+        Encoding.ASCII.GetString(document, 0, PdfHeader.Length).ShouldBe(PdfHeader);
+        Encoding.ASCII.GetString(document, document.Length - PdfTrailer.Length, PdfTrailer.Length)
+            .ShouldBe(PdfTrailer);
+
+        // The warnings themselves, on the other stream. Named rather than counted: a run that lost
+        // its font substitution would still have "some" warnings.
+        run.Diagnostics.ShouldContain("W9001", Case.Sensitive);
+        run.Diagnostics.ShouldContain("W5002", Case.Sensitive);
+        run.Diagnostics.ShouldContain("W3001", Case.Sensitive);
+
+        byte[] outside = [.. run.StandardError.Where(static value => value > LastAscii).Distinct()];
+        outside.ShouldBeEmpty(
+            $"{outside.Length} non-ASCII byte value(s) on stderr: a published apphost encodes "
+            + "redirected stderr in the console's OEM code page on Windows and UTF-8 on Linux "
+            + "(docs/DEVELOPMENT.md §6 row 5), so those read as mojibake on one of them.");
     }
 
     /// <summary>The fixture's committed bytes.</summary>
@@ -740,6 +916,10 @@ public sealed class CliStdinStdoutFixtureTests
 
     /// <summary>The committed bytes of <see cref="WorkbookSource"/> — a container that walks.</summary>
     private static byte[] Workbook { get; } = File.ReadAllBytes(CliTestPaths.FixtureInput(WorkbookSource));
+
+    /// <summary>The committed bytes of <see cref="RenderingSource"/> — a workbook that renders.</summary>
+    private static byte[] RenderingWorkbook { get; } =
+        File.ReadAllBytes(CliTestPaths.FixtureInput(RenderingSource));
 
     private static string FixtureDirectory { get; } = Path.Combine(
         CliTestPaths.Root,
@@ -790,11 +970,19 @@ public sealed class CliStdinStdoutFixtureTests
         // Resolved through the gate rather than hand-built, as CliExitCodeLadderTests does:
         // this host's licence probe reads nothing, so every row here runs under FS-15 §5's
         // "nothing found" outcome, the same one as every other in-process conversion here.
+        //
+        // The derived mode is applied here because RendlioCli.Convert applies it there: FS-15 §12
+        // puts it in the FS-10 §7.1 echo and ConvertOptionsReader cannot compose it, the value not
+        // being a function of argv. A run that reached the pipeline without it is refused as a host
+        // defect (FS-10 §7.1's "a null here is a defect"), so leaving it out would exercise that
+        // refusal rather than the rows below.
+        LicenseOutcome license = LicenseGate.Resolve(host, explicitPath: null);
+
         ConvertOutcome outcome = ConvertCommand.Run(
             diagnostics,
             commandLine!,
-            resolved,
-            LicenseGate.Resolve(host, explicitPath: null),
+            resolved with { LicenseMode = LicenseModes.For(license) },
+            license,
             host);
         return (outcome, Text(diagnostics));
     }
@@ -816,6 +1004,21 @@ public sealed class CliStdinStdoutFixtureTests
 
     private static string Text(StringWriter diagnostics) =>
         diagnostics.ToString().Replace("\r\n", "\n", StringComparison.Ordinal);
+
+    /// <summary>
+    /// Diagnostics with FS-10 §6's elapsed time masked, so two runs' narrations can be compared.
+    /// </summary>
+    /// <param name="diagnostics">Everything the run wrote, LF-normalised.</param>
+    /// <returns>The same text with each <c>N ms)</c> replaced by a placeholder.</returns>
+    /// <remarks>
+    /// The one thing in §6's block that is not a function of the run's inputs. FS-09 §2 calls
+    /// timings "the one part of a report that varies between runs", and §6's headline prints one —
+    /// so a byte-for-byte comparison of two narrations is a comparison of two stopwatches unless it
+    /// is masked. Masked here and nowhere wider: the page count in the same parenthesis is a fact
+    /// about the document and stays compared.
+    /// </remarks>
+    private static string Timeless(string diagnostics) =>
+        ElapsedMilliseconds().Replace(diagnostics, " <ms> ms)");
 
     /// <summary>What is sitting in a staging directory right now, by file name.</summary>
     /// <param name="staging">The directory.</param>
@@ -850,6 +1053,10 @@ public sealed class CliStdinStdoutFixtureTests
 
         return condition();
     }
+
+    /// <summary>FS-10 §6's <c>(N pages, M ms)</c>, with only the milliseconds captured.</summary>
+    [GeneratedRegex(@" \d+ ms\)")]
+    private static partial Regex ElapsedMilliseconds();
 
     /// <summary>
     /// A staging directory of this test's own, and the hosts that pipe into it.

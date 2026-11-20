@@ -50,65 +50,50 @@ uses is the sheet **list**.
 | 2 | `--dpi 95` | exit 3, the same way — the range is closed at both ends |
 | 3 | `--sheets Nope` | exit 3; the message names `Nope` and says matching is exact and case-sensitive |
 | 4 | `--sheets default` | exit 3, and the message names `Default` — the one sheet that differs from it only in case (FS-10 §2 "exact, case-sensitive"; globbing is FS-10 OPEN-1 and is not implemented) |
-| 5 | `--sheets Default` | accepted; the run gets as far as this build takes it |
-| 6 | `--sheets ExplicitDimensions,Default` | accepted — a two-name filter, in the workbook's own order and against it |
-| 7 | `--pages 4,1-2,2` | accepted, and the FS-10 §7.1 echo reads `1-2,4`: the selection is a set, re-rendered ascending and de-duplicated |
+| 5 | `--sheets Default` | accepted, and the run converts |
+| 6 | `--sheets ExplicitDimensions,Default` | accepted and converted — a two-name filter, in the workbook's own order and against it |
+| 7 | `--pages 4,1-2,2` | accepted and converted, and the FS-10 §7.1 echo reads `1-2,4`: the selection is a set, re-rendered ascending and de-duplicated |
 | 8 | `--pages 0` / `--pages 5-3` / `--pages ""` | exit 3, each naming the token that is wrong |
 | 9 | `--format png -o -` | exit 3 — §2 admits `-` for single-document formats and `png` writes one file per page (FS-10 OPEN-9) |
 | 10 | `--format PDF` | exit 3 — §2 spells the three tokens in lower case and defines no other spelling |
-| 11 | `--png-pattern "p{page}.png"` and `--title "Q3"` | accepted, and both reach the FS-10 §7.1 echo |
+| 11 | `--png-pattern "p{page}.png"` and `--title "Q3"` | accepted, both reach the FS-10 §7.1 echo, and the pattern names the four files the run writes |
+| 12 | `--pages 1-2,4 --format png` | exactly `input-1.png`, `input-2.png`, `input-4.png` — the selection applied after pagination, the names carrying the *document's* page numbers (FS-07 OPEN-20) |
+| 13 | `--png-pattern` `{stem}` / `{page}` / `{pages}` | each expands as FS-07 §10.4 says, over the run's own document |
+| 14 | `--png-pattern "page.png"` on this four-page document | exit 3, the message naming `{page}`, and the directory left exactly as it was found |
+| 15 | `--pages 5` / `--pages 1-2,9` | exit 3 naming the missing page and the document's four — FS-10 **OPEN-10**'s documented fallback — and nothing written |
 
 **Row 3's message must not list the workbook's sheets.** FS-12 §5 caps a workbook in the thousands
 of them, so the remedy is the rule (exact, case-sensitive) plus, when there is exactly one, the
 name that differs only in case. That is row 4, and it is the refusal a user is likeliest to read as
 a bug.
 
-## Pending — the four rows that need a page count
+## The four rows that needed a page count, and what answers them
 
-This build's `convert` **command** supplies no page count: a workbook it accepts is refused with
-FS-10 §2's "not available in this build" before any stage that could count pages runs. What has
-changed since this section was written is where the count exists: `src/Rendlio.Layout` paginates
-(FS-03 §6's `LayoutEngine`, RE-616), and `src/Rendlio.Engine`'s `WorkbookConversion` now composes it
-end to end for both `--format pdf` (RE-989) and `--format png` (RE-990) — so every rule below is
-answered *somewhere*, and none of them is answered from a command line, which is what these rows are
-about. They stay pending until the change that cuts `convert` over to that pipeline lands; each is a
-statement about a page count rather than about a command line:
+Rows 12–15 were pending until RE-992, because a page count is something only a run knows and this
+build's `convert` supplied none: it refused an accepted workbook before any stage that could count
+pages. It supplies one now. `ConvertCommand` hands `ConversionEngine` the pipeline
+`Rendlio.Engine`'s `WorkbookConversion` composes — `src/Rendlio.Layout` paginates (FS-03 §6's
+`LayoutEngine`, RE-616), and the raster arm rasterises and names one file per printed page (RE-990)
+— so each of the four is now a statement about a **command line** over a document, which is what
+these rows are for.
 
-- **pending** — `--pages 1-2,4` renders exactly those pages.
-- **pending** — `--png-pattern "p{page}.png"` names the written files exactly, and `{stem}` /
-  `{pages}` expand as FS-07 §10.4 says.
-- **pending** — a `--png-pattern` without `{page}` on a multi-page document is exit 3.
-  `ConvertOptionsReader.ForPageCount` is the rule, written and unit-tested against the page count it
-  takes; nothing calls it yet because nothing can supply one.
-- **pending** — a `--pages` selection naming a page the document has not got. FS-10 **OPEN-10**: §2
-  states no rule, so none is implemented, and the case is unreachable rather than answered wrongly.
+The workbook makes them worth having: its four sheets each carry their own `pageSetup`, so it
+paginates to four pages of different sizes. `--pages 1-2,4` therefore writes three files and skips
+one, and the names it writes are `input-1`, `input-2`, `input-4` rather than `input-1..3` — FS-07
+**OPEN-20**'s fallback in force, where `{page}` is the document's page number and the report's
+`pages.count` is the other number, how many files were written. Row 12 asserts both.
 
-**Both emitter projects are deliberately outside that claim, and both now hold code.** FS-07 §1's
-`IPdfEmitter` seam and its IR playback driver landed in `src/Rendlio.Render.Pdf`, and FS-07 §10/§11's
-rasteriser — the surface, the dpi geometry and the non-text op mapping — landed in
-`src/Rendlio.Render.Png` (RE-673). Neither makes a row above assertable: read them one at a time and
-every one needs a **page count**, which is the layout stage's, and the one that also needs a written
-file gets it from `PartialOutputScope`, because FS-07 §10 and FS-12 §10 make `src/Rendlio.Engine` the
-single write site and the rasteriser hands back a surface rather than opening one. So neither project
-is part of what this section claims, and naming either here would only be a way for the claim to go
-stale without any of the rows changing — which is what happened when the rasteriser landed against a
-version of this paragraph that did name one.
+**Where each rule actually lives, and why two of them are stated twice.** FS-07 §10.4's naming rule
+is `src/Rendlio.Render.Png`'s `PngNamePattern` (RE-674) and its caller is `src/Rendlio.Engine`,
+which expands it over a converted workbook's pages and writes them (RE-990,
+[`spec/fixtures/PNG/workbook-to-png`](../workbook-to-png/)). The refusal of a pattern lacking
+`{page}` is the engine's too, raised before the first page is rasterised so the directory is left
+untouched — which is what row 14 asserts and a rule tested against a bare page count cannot show.
+`ConvertOptionsReader.ForPageCount` is this front's own spelling of the same predicate and is
+asserted against the counts directly, because one workbook cannot be one-page and four-page at once.
+The `--pages` overrun is FS-10 **OPEN-10**'s and is `PageSelectionOutOfRangeException`'s.
 
-FS-07 §10.4's naming rule (RE-674) landed in `src/Rendlio.Render.Png` too, and is the third row
-above stated a second time — `PngNamePattern` expands `{stem}` / `{page}` / `{pages}` against a page
-count it is handed and returns strings. It now has a caller: `src/Rendlio.Engine` expands it over a
-converted workbook's pages and writes them (RE-990,
-[`spec/fixtures/PNG/workbook-to-png`](../workbook-to-png/)). The row above is unmoved anyway, and the
-distinction is the whole of what these rows are for: what that pins is the *rule*, and what this
-fixture's row asks for is the **command line** — `ConvertOptionsReader.ForPageCount`, which is still
-called by nothing, because `convert` refuses before any stage that could hand it a count runs.
-
-`CliPagesFixtureTests.The_pending_rows_are_exactly_the_ones_this_build_cannot_paginate` holds that
-claim against the binary, the way `PARSE/cli-exitcodes-ladder`'s README does for its own three rows:
-`ConvertPathProbe.ConvertWritesNoDocument` runs `convert` over an accepted workbook and reads the
-refusal, and the day a document comes out the test reds and this section has to be brought with it.
-A layout stage landing without being composed into `convert` does not move it — that is what
-happened with RE-616, and it is why the claim rests on the refusal rather than on the source tree.
+`CliPagesFixtureTests` carries every row above.
 
 ## Coordination
 

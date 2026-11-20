@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Security.Cryptography;
+using Rendlio.Engine;
 using Rendlio.Licensing;
 using Rendlio.Ooxml;
 
@@ -6,8 +8,8 @@ namespace Rendlio.Cli;
 
 /// <summary>
 /// Everything this binary reads from outside its own arguments: the FS-12 §16 sandbox policy,
-/// today's date, the environment, FS-15 §4's licence-discovery inputs, and — for FS-10 §2's
-/// <c>-</c> input — standard input and where its bytes are staged.
+/// today's date, the wall clock, a random source, the environment, and — for FS-10 §2's <c>-</c> — standard input, where its bytes are staged, and standard
+/// output.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -104,6 +106,74 @@ public sealed record CliHost(
     public Func<Stream> StandardInput { get; init; } = static () => Stream.Null;
 
     /// <summary>
+    /// Opens the process's standard output — FS-10 §2's <c>-o -</c>, and the one stream FS-10 §1
+    /// admits document bytes on.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A byte stream and not a <see cref="TextWriter"/> over the same handle, for the reason FS-10
+    /// §1 exists: a writer would encode what it is given in the console's code page, and a PDF is
+    /// bytes. Every <em>text</em> route to standard output stays banned outright, and
+    /// <c>StreamDisciplineTests</c> holds that at the source level over every project under
+    /// <c>src/</c> — with this one member named as the single opener, because a rule that also
+    /// forbade the document's own stream would forbid FS-10 §2's <c>-o -</c>.
+    /// </para>
+    /// <para>
+    /// <see cref="Stream.Null"/> by default and only <see cref="Process"/> opens the real one, which
+    /// is <see cref="StandardInput"/>'s bargain in the other direction: a suite driving
+    /// <c>convert</c> in process discards the document rather than writing it into whatever the test
+    /// host's stdout happens to be. The bytes are still buffered whole and emitted from the FS-12
+    /// §10.5 commit either way, so a run that fails writes nothing here.
+    /// </para>
+    /// </remarks>
+    public Func<Stream> StandardOutput { get; init; } = static () => Stream.Null;
+
+    /// <summary>
+    /// The instant this run reads the wall clock at, in UTC — FS-07 §8.6's "real UTC timestamps" for
+    /// a conversion that is not <c>--deterministic</c>.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A value rather than a reading, for <see cref="Today"/>'s reason: FS-00 §3 R4 and §9 keep the
+    /// clock out of <c>src/Rendlio.Engine</c> entirely, so the one instant a non-deterministic PDF
+    /// needs — FS-07 §8.1's <c>CreationDate</c> and <c>ModDate</c>, which are one value — arrives on
+    /// <c>ConversionRequest.Now</c> or the run is refused. One run has one instant, so this is one
+    /// value and not a function.
+    /// </para>
+    /// <para>
+    /// The default is <see cref="Today"/> at midnight UTC, which is what a host that resolved a date
+    /// and no time of day has. It is a real instant on the day the run happened rather than a
+    /// stand-in for one — the same reading FS-10 <b>OPEN-20</b> already takes for
+    /// <c>--reference-date</c>'s missing time of day — and it keeps a test host reproducible without
+    /// every suite having to know about a row it does not exercise. <see cref="Process"/> is the one
+    /// place a clock is read.
+    /// </para>
+    /// </remarks>
+    public DateTimeOffset Now { get; init; } = Today.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+
+    /// <summary>
+    /// The <see cref="ConversionRequest.EntropyLength"/> bytes FS-07 §8.6 makes a non-deterministic
+    /// document's <c>/ID</c>, or <see langword="null"/> when this host has produced none.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Null is "this host has taken no reading", and a run that needs it is then refused</b>
+    /// rather than given zeroes or a content-derived id: FS-07 §8.2's digest belongs to
+    /// <c>--deterministic</c>, and handing it to a run that did not ask for it would make two
+    /// independent conversions of one workbook share a document id while claiming they were
+    /// produced independently. <c>ConversionRequest.Entropy</c> carries the same null and
+    /// <c>WorkbookConversion</c> raises the same refusal, so the rule has one spelling.
+    /// </para>
+    /// <para>
+    /// Read here because FS-00 §9 bans a random source under <c>src/Rendlio.Engine</c> as flatly as
+    /// it bans the clock, and RENDLIO002 leaves this project free to serve it: what §9's row names is
+    /// <c>System.Random</c>, and what a document id needs is the platform's cryptographic source.
+    /// A <c>--deterministic</c> run reads none of this.
+    /// </para>
+    /// </remarks>
+    public ReadOnlyMemory<byte>? Entropy { get; init; }
+
+    /// <summary>
     /// Where FS-10 §2's piped bytes are staged: an absolute path, fixed for the life of the process
     /// (FS-10 <b>OPEN-17</b>).
     /// </summary>
@@ -143,21 +213,44 @@ public sealed record CliHost(
     /// </para>
     /// <para>
     /// The console read is <see cref="ConsoleGlyphs"/>'s, and it reads <c>Console.Error</c> because
-    /// stderr is the stream FS-10 §1 sends every human line to. The standard-output side of
-    /// <see cref="Console"/> is untouched anywhere in this project — <c>StreamDisciplineTests</c>
-    /// holds that at the source level — and its encoding would in any case be the wrong question to
-    /// ask about stderr's bytes.
+    /// stderr is the stream FS-10 §1 sends every human line to. The <em>text</em> side of standard
+    /// output is untouched anywhere in this project — <c>StreamDisciplineTests</c> holds that at the
+    /// source level — and its encoding would in any case be the wrong question to ask about stderr's
+    /// bytes; <see cref="StandardOutput"/> below opens the byte stream, which is the one thing FS-10
+    /// §1 does put there.
+    /// </para>
+    /// <para>
+    /// <b>One clock read, and the date comes out of it.</b> <see cref="Today"/> and
+    /// <see cref="Now"/> are the same instant seen twice, so a run that straddles midnight cannot
+    /// anchor its FS-04 <c>timePeriod</c> rules to one day and stamp its DocInfo with another.
     /// </para>
     /// </remarks>
-    public static CliHost Process() => new(
-        SandboxPolicy.Current,
-        DateOnly.FromDateTime(DateTime.UtcNow),
-        static name => System.Environment.GetEnvironmentVariable(name))
+    public static CliHost Process()
     {
-        License = LicenseProbe.FromProcess(),
-        Glyphs = ConsoleGlyphs(),
-        StandardInput = Console.OpenStandardInput,
-    };
+        // Read once and used twice — see the remarks. DateTime.UtcNow and not DateTime.Now: the
+        // latter is one of RENDLIO002's three banned APIs, and a reference date that moved with the
+        // operator's time zone would make two runs of one workbook on one day disagree about which
+        // day it was.
+        DateTime now = DateTime.UtcNow;
+
+        return new CliHost(
+            SandboxPolicy.Current,
+            DateOnly.FromDateTime(now),
+            static name => System.Environment.GetEnvironmentVariable(name))
+        {
+            License = LicenseProbe.FromProcess(),
+            Glyphs = ConsoleGlyphs(),
+            StandardInput = Console.OpenStandardInput,
+            StandardOutput = Console.OpenStandardOutput,
+            Now = new DateTimeOffset(now, TimeSpan.Zero),
+
+            // FS-07 §8.6's "crypto-random DocumentId". Taken here for every run rather than only for
+            // the ones that will use it: sixteen bytes cost nothing, and a host that resolved them
+            // conditionally would be reading `--deterministic` off argv twice — once here and once
+            // in ConvertOptionsReader — with the FS-07 §8 branch depending on the two agreeing.
+            Entropy = RandomNumberGenerator.GetBytes(ConversionRequest.EntropyLength),
+        };
+    }
 
     /// <summary>
     /// Which of FS-10 §6's forms this process's stderr can carry.

@@ -1,7 +1,6 @@
 using System.Security.Cryptography;
 using Rendlio.Engine;
 using Rendlio.Licensing;
-using Rendlio.Model;
 using Rendlio.Ooxml;
 using Rendlio.Report;
 
@@ -13,90 +12,68 @@ namespace Rendlio.Cli;
 /// </summary>
 /// <param name="ExitCode">The FS-09 §4 exit code.</param>
 /// <param name="Report">
-/// The sealed report, or <see langword="null"/> when the invocation was refused before a
-/// conversion began — a usage error, or a build that cannot serve the command. A refusal is not a
-/// conversion, and FS-09 §1 gives a report to conversions.
+/// The sealed report, or <see langword="null"/> when the invocation was refused <b>before a
+/// conversion began</b> — a usage error, an unusable destination, an input that could not be read,
+/// or <c>--recalculate strict-v1</c>. A refusal is not a conversion, and FS-09 §1 gives a report to
+/// conversions. Every run that reached <see cref="ConversionEngine"/> carries one, on the success
+/// path and on every terminal condition alike (FS-12 §10.4).
 /// </param>
 internal sealed record ConvertOutcome(int ExitCode, CompatibilityReport? Report);
 
 /// <summary>
-/// <c>rendlio sheets convert</c> (FS-10 §2), as far as this build can take it.
+/// <c>rendlio sheets convert</c> (FS-10 §2): a workbook in, a document out.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>What this build does.</b> It resolves the run's FS-12 §5 limits, stages a piped input,
-/// establishes the input's FS-09 §2 identity, and runs the FS-12 §10 output protocol over an
-/// <b>input-acceptance</b> body: the guarded container walk (FS-12 §3.1) and the workbook part
-/// (FS-01 §4.1). That is enough to answer two rows of the FS-10 §4 exit-code table for real —
-/// <b>exit 3</b> when the input is not a workbook this engine accepts, and <b>exit 4</b> when a
-/// resource limit trips — and the code it returns is the report's own
-/// <see cref="ConversionResult.ExitCode"/> rather than a literal typed here.
+/// <b>What it does.</b> It resolves FS-10 §2's two diagnostic destinations and its <c>-o</c>, then
+/// the run's FS-12 §5 limits, stages a piped input, establishes the input's FS-09 §2 identity, and
+/// hands <see cref="ConversionEngine"/> the pipeline <c>Rendlio.Engine</c>'s
+/// <see cref="WorkbookConversion"/> composes — PARSE → MODEL → the FS-06 text stage → LAYOUT → the
+/// FS-07 back-end <c>--format</c> selects → the FS-12 §10 write scope. FS-00 §4 is what splits the
+/// two: the sequence is the orchestrator's because it is the only project that references every
+/// stage, and this file passes it through. The code it returns is the report's own
+/// <see cref="ConversionResult.ExitCode"/> rather than a literal typed here, so every row of the
+/// FS-10 §4 table it can reach is FS-09 §4's ladder applied to a run that really happened.
 /// </para>
 /// <para>
-/// <b>FS-10 §2's <c>-</c>, on both sides.</b> As the input it is served in full:
-/// <see cref="StdinStaging"/> buffers the pipe into the guarded temp file §2 calls for, under this
-/// run's <c>RENDLIO_MAX_FILE_SIZE</c>, and the container walk reads the staged stream. The FS-09
-/// §2 identity of such a run carries no <c>fileName</c> — §2's one deliberate omission — and the
-/// staging file is deleted however the run ends. As the output it is admitted and validated and
-/// nothing is written to it, for the reason the paragraph below gives: FS-12 §10.5's
-/// <c>PartialOutputScope.WriteBuffered</c> is the primitive that will carry the document, and this
-/// build has no document. What FS-10 §1 asks of it meanwhile — that stdout stay byte-silent — is a
-/// property of the whole process rather than of this file, and <c>StreamDisciplineTests</c> holds
-/// it over every project under <c>src/</c>.
+/// <b>FS-10 §2's <c>-</c>, on both sides.</b> As the input, <see cref="StdinStaging"/> buffers the
+/// pipe into the guarded temp file §2 calls for, under this run's <c>RENDLIO_MAX_FILE_SIZE</c>, and
+/// the container walk reads the staged stream; the FS-09 §2 identity of such a run carries no
+/// <c>fileName</c> — §2's one deliberate omission — and the staging file is deleted however the run
+/// ends. As the output it is FS-12 §10.5's <c>WriteBuffered</c>: the document is buffered whole and
+/// emitted from the commit, because a stream that has already received bytes cannot be rolled back,
+/// and the stream itself comes from <see cref="CliHost.StandardOutput"/> rather than from
+/// <c>Console</c> — which is what keeps FS-10 §1's rule ("stdout carries only document bytes")
+/// checkable at the source level over every project under <c>src/</c>.
 /// </para>
 /// <para>
-/// <b>What it does not do, and why it still refuses.</b> Both FS-00 §3 stages after the workbook
-/// model now exist — <c>Rendlio.Layout.LayoutEngine</c> implements <c>ILayoutEngine</c> (RE-616)
-/// and <c>Rendlio.Render.Pdf.PdfSharpEmitter</c> implements FS-07 §1's <c>IPdfEmitter</c>
-/// (RE-689) — and <b>the carrier between them now has a producer</b> (RE-986): FS-06 §11.1's union
-/// is <c>TextShaper.Usage</c>, which the shaper records every drawn shaping into, so a host that
-/// owns the shaper reads it after LAYOUT and hands it to <c>FontSubsetter</c>. What is still absent
-/// is the composition itself. Nothing under <c>src/Rendlio.Cli</c> or <c>src/Rendlio.Engine</c>
-/// builds the FS-06 stage, calls <c>ILayoutEngine.Layout</c> over it, turns the subsets into the
-/// <c>PdfFontPayload</c>s <c>IrPlayback.Play</c> requires — it refuses a document whose declared
-/// font has no payload, and every workbook with text declares one — and drives the emitter. So an
-/// input this engine accepts still produces no document, and the
-/// invocation is refused with FS-10 §2's own wording for a surface a build does not carry — the
-/// <c>--recalculate strict-v1</c> row's "not available in this build", exit 3. <b>No report is emitted on that branch</b>, deliberately: FS-10 §4's
-/// scripting contract is that exit ≤ 2 means the document exists, and a report claiming
-/// <c>success</c> for a run that wrote nothing would be the one lie the whole report exists to
-/// prevent. A refusal is not a conversion, so there is nothing for it to disagree with.
+/// <b>What is still refused, and it is one row.</b> <c>--recalculate strict-v1</c> is milestone M4's
+/// and FS-10 §2 gives it its own wording — "not available in this build", exit 3 — with FS-10 §4's
+/// exit-2 row recording the consequence: it is the one stated exception to the scripting contract
+/// that exit ≤ 2 means the document exists, because no document is written for a run that asked for
+/// it. <b>No report is emitted on that branch</b> either, and for the same reason: a refusal is not
+/// a conversion, and FS-09 §1 gives a report to conversions.
 /// </para>
 /// <para>
-/// <b>Which options this build honours.</b> Three groups, reaching the run three ways. The two
-/// FS-10 §2 rows that are also FS-12 §5 limits — <c>--timeout</c> and <c>--max-memory</c>, with
-/// the <c>RENDLIO_*</c> variables behind them — are resolved here, because they are the only rows
-/// that can change the answer to "is this an input this engine accepts", and because FS-12 §5's
-/// precedence has one implementation: the registry the environment produced, then the flag over
-/// it. The format and selection rows, the font, culture and recalculation rows and
-/// <c>--deterministic</c> are read by <see cref="ConvertOptionsReader"/> before this method is
-/// reached, refused there when the value is one §2 does not admit, and carried in on
-/// <see cref="ConversionRequest.Options"/> so the FS-10 §7.1 echo a terminal run seals is this
-/// run's own. <c>--sheets</c> needs both halves: its value comes off argv, and whether a name is
-/// <em>known</em> is a question about the workbook, so it is asked below. The two diagnostic
-/// destinations — <c>--report</c> and <c>--emit-ir</c> — are checked here and are deliberately not
-/// options at all: FS-10 §7.1 class 2 keeps them out of the echo, because they are additional
-/// artifacts of a run rather than inputs to it.
+/// <b>Which options reach the run, and how.</b> Three groups, three ways. The two FS-10 §2 rows that
+/// are also FS-12 §5 limits — <c>--timeout</c> and <c>--max-memory</c>, with the <c>RENDLIO_*</c>
+/// variables behind them — are resolved here, because FS-12 §5's precedence has one implementation:
+/// the registry the environment produced, then the flag over it. The format and selection rows, the
+/// font, culture and recalculation rows and <c>--deterministic</c> are read by
+/// <see cref="ConvertOptionsReader"/> before this method is reached, refused there when the value is
+/// one §2 does not admit, and carried in on <see cref="ConversionRequest.Options"/> so the FS-10
+/// §7.1 echo the run seals is this run's own. The three destinations — <c>-o</c>, <c>--report</c>
+/// and <c>--emit-ir</c> — are checked here and only the first is an option at all: FS-10 §7.1 class
+/// 1 keeps stream endpoints out of the echo and class 2 keeps the two diagnostics out, because they
+/// are additional artifacts of a run rather than inputs to it.
 /// </para>
 /// <para>
-/// <b>What a run of this build can still not produce.</b> <c>--emit-ir</c>'s destination is
-/// validated and never written to, because the display list FS-08 §8 would serialize is LAYOUT's
-/// and LAYOUT does not exist; <see cref="IrDestination"/> is the writer, waiting for the front
-/// that will have a <c>DocumentIr</c> to give it. <c>--report</c> <em>is</em> written, for the
-/// runs whose verdict claims no document — see <see cref="Publish"/>, which carries the rule and
-/// FS-10 §4's reason for it. <c>--license</c> reaches the run a third way: FS-10
-/// §7.1 excludes its path outright and FS-15 §12 admits only the derived
-/// <see cref="ConvertOptions.LicenseMode"/>, so <c>RendlioCli</c> resolves the licence and hands
-/// this method both the mode and the outcome — and <see cref="DiagnoseCommand"/> resolves its own,
-/// so the two commands do not disagree about a form whose point (§7.1) is that two reports are
-/// diffable.
-/// </para>
-/// <para>
-/// <b>The licence's own warnings are recorded inside the run.</b> FS-15 §12 puts W9001 in the
-/// report of a watermarked conversion — with severity <c>warn</c>, so such a run "exits 1 at best,
-/// never 0" — and FS-15 §5 emits it once per conversion. So the outcome is played into the run's
-/// accumulator at the head of the body below rather than at the call site: a report is a property
-/// of a run, and there is no run until <see cref="ConversionEngine"/> has made one.
+/// <b>The three FS-10 §2 rows this file cannot answer, and does not try to.</b> A <c>--sheets</c>
+/// name is unknown only relative to a workbook; a <c>--png-pattern</c> without <c>{page}</c> is only
+/// wrong for a document with more than one page; a <c>--pages</c> selection can only overrun a
+/// document that has been paginated. All three are answered inside the run, and arrive back as a
+/// <c>ConversionRefusedException</c> on <see cref="ConversionOutcome.Failure"/> with a finished
+/// sentence and a remedy — which <see cref="Describe"/> prints, on FS-10 §4's exit-3 row.
 /// </para>
 /// </remarks>
 internal static class ConvertCommand
@@ -175,6 +152,17 @@ internal static class ConvertCommand
             return Refused(Refuse(diagnostics, badIr.Message, Remedy.Destination));
         }
 
+        // The output the run exists to produce, checked on the same terms and for the same reason:
+        // FS-12 §10 promotes the document at the very end, so a destination that was never going to
+        // work would otherwise be discovered after a whole conversion had been spent on it. The
+        // grammar has already required the flag (RendlioCli.Convert), so a null here is impossible
+        // and the `??` arm is a stated guard rather than a `!`.
+        string output = commandLine.ValueOf(CliGrammar.OutputOption) ?? string.Empty;
+        if (OutputDestination.Refuse(output, options.Format) is { } badOutput)
+        {
+            return Refused(Refuse(diagnostics, badOutput.Message, Remedy.Output));
+        }
+
         ResourceLimits limits;
         try
         {
@@ -236,19 +224,38 @@ internal static class ConvertCommand
                     : Refuse(diagnostics, $"cannot read '{input}': {exception.Message}", Remedy.Path));
             }
 
-            // Filled by the body below, and read after it: FS-10 §2's `--sheets` filter matches the
-            // workbook's sheet names, and this is the only way out of a pipeline delegate whose
-            // shape the engine fixes.
-            List<string> sheetNames = [];
-
-            // One conversion body, two ways in. A path is opened by name so FS-12 §3.1 step 1's
-            // size check costs one stat call on an input far over the ceiling; a piped run is
-            // already staged, and it is handed as the open stream rather than re-opened by path so
-            // that exactly one handle exists on it — see StdinStaging, which is what lets the file
-            // delete itself.
+            // One pipeline, two ways in. A path is opened by name so FS-12 §3.1 step 1's size check
+            // costs one stat call on an input far over the ceiling; a piped run is already staged,
+            // and it is handed as the open stream rather than re-opened by path so that exactly one
+            // handle exists on it — see StdinStaging, which is what lets the file delete itself.
+            //
+            // The second delegate is FS-07 §8.2's: a `--deterministic` run hashes the input's own
+            // bytes a second time, after the container handle is closed. The piped arm lends a view
+            // rather than the handle, for the reason StdinStaging.Rewound gives.
             Func<ResourceGovernor, GuardedPackage> open = staging is null
                 ? governor => GuardedPackage.Open(input, governor)
                 : governor => GuardedPackage.Open(staging.Bytes, governor);
+
+            Func<Stream> openInput = staging is null
+                ? () => File.OpenRead(input)
+                : staging.Rewound;
+
+            // FS-12 §10.5's stream for `-o -`, opened once and only for the run that names it: the
+            // document is buffered whole and emitted from the commit, so nothing reaches it unless
+            // the whole conversion succeeded. Not disposed here — it is the process's own, and
+            // CliHost owns what it hands out.
+            ConversionDestination destination = OutputDestination.IsStandardOutput(output)
+                ? ConversionDestination.ToStream(host.StandardOutput(), irPath)
+                : options.Format == OutputFormat.Png
+                    ? ConversionDestination.ToDirectory(output, irPath)
+                    : ConversionDestination.ToFile(output, irPath);
+
+            // Set inside the emit callback and read from the catch below. FS-12 §10.4 emits the
+            // report after the commit, so by the time a `--report` destination can fail the
+            // document either is on disk or never will be — and FS-10 §4's scripting contract makes
+            // the report's own verdict the way to tell: exit <= 2 means the document exists. That is
+            // the one fact the failure's remedy needs, and it may not be guessed (FS-10 OPEN-23).
+            bool documentWritten = false;
 
             ConversionOutcome outcome;
             try
@@ -259,48 +266,53 @@ internal static class ConvertCommand
                         Input = identity,
                         Options = options,
                         Limits = limits,
+
+                        // FS-07 §8.6's two host values. Both are asked for whatever the options say
+                        // and it is the engine that decides which a run needs: a `--deterministic`
+                        // run reads neither (§8 item 1 pins the dates and §8.2 derives the id), and
+                        // one that is not deterministic and finds either missing is refused rather
+                        // than given a stand-in. Reading `--deterministic` here to decide what to
+                        // send would be a second reading of the flag the FS-07 §8 branch already
+                        // turns on.
+                        Now = host.Now,
+                        Entropy = host.Entropy,
                     },
-                    (context, _) => AcceptInput(open, context, sheetNames, license),
-                    report => Publish(diagnostics, reportPath, report));
+                    WorkbookConversion.For(open, openInput, destination, license),
+                    report =>
+                    {
+                        documentWritten = report.Result.ExitCode
+                            <= ReportStatus.UnsupportedContent.ToExitCode();
+                        Publish(diagnostics, reportPath, report);
+                    });
             }
             catch (Exception failure) when (ReportDestination.IsWriteFailure(failure))
             {
                 // The run itself finished; what failed is the destination the user named for its
                 // report. FS-10 §4 puts that on the invalid-usage row rather than the engine's —
-                // and the verdict went with the report, so saying so is the honest outcome.
+                // and the verdict went with the report, so saying so is the honest outcome. Which
+                // remedy is FS-10 OPEN-23's: a run whose document was promoted before its report
+                // failed has lost only the report, and the remedy that says "no document was
+                // written" would be false for it.
                 diagnostics.WriteLine(
                     $"{CliGrammar.Binary}: the report could not be written to '{reportPath}': "
                     + failure.Message);
-                diagnostics.WriteLine("  " + Remedy.Destination);
+                diagnostics.WriteLine(
+                    "  " + (documentWritten ? Remedy.ReportAfterDocument : Remedy.Destination));
                 return Refused(ReportStatus.InvalidInput.ToExitCode());
             }
 
-            if (outcome.Failure is null)
+            if (outcome.Failure is not null)
             {
-                // FS-10 §2's "unknown name → exit 3", now that there is a workbook for a name to be
-                // unknown to. Ahead of the build's own refusal, because what is wrong is a value
-                // the user typed, and "this build cannot convert" is not what is wrong with it.
-                if (ConvertOptionsReader.ForWorkbook(options, sheetNames) is UsageError unknownSheet)
-                {
-                    return Refused(Refuse(diagnostics, unknownSheet.Message, Remedy.Sheet));
-                }
-
-                // The input is one this engine accepts, and there is still no renderer behind it.
-                return Refused(NotInThisBuild(
-                    diagnostics,
-                    $"'{CliGrammar.ProductSegment} {CliGrammar.Convert}'",
-                    "The workbook was read and accepted; this build carries no layout stage and no "
-                    + "output stage, so no document was written.",
-                    reportPath));
+                // FS-10 §4's message for a run that ended in a terminal condition. Only for a run
+                // that did: a successful conversion has no cause to name, and §6's block below is
+                // what it gets instead.
+                Describe(diagnostics, outcome);
             }
 
-            Describe(diagnostics, outcome);
-
             // FS-10 §6's block closes "every convert", and this is the one branch of this method
-            // that reaches its end with a report to summarise: the three above refuse before a run,
-            // or suppress the report of a run whose verdict would claim a document this build never
-            // wrote (see Publish). A refusal has nothing to summarise — FS-09 §1 gives a report to
-            // conversions — so §6's block belongs here rather than beside each `return`.
+            // that reaches its end with a report to summarise: everything above refuses before a run
+            // begins, and a refusal has nothing to summarise — FS-09 §1 gives a report to
+            // conversions. So §6's block belongs here rather than beside each `return`.
             //
             // After Describe and not instead of it. The two say different things: §4 requires the
             // message that names the terminal condition and its remedy, and §6 requires the
@@ -315,7 +327,7 @@ internal static class ConvertCommand
                 outcome.Report,
                 new SummaryContext
                 {
-                    OutputPath = commandLine.ValueOf(CliGrammar.OutputOption),
+                    OutputPath = output,
                     ReportPath = ReportDestination.Names(reportPath),
                     Verbosity = CliVerbosity.From(commandLine, host),
                     Glyphs = host.Glyphs,
@@ -329,106 +341,26 @@ internal static class ConvertCommand
         }
     }
 
-    /// <summary>
-    /// The input-acceptance body: the guarded container walk and the workbook part, between the
-    /// stage checkpoints FS-12 §6 item 1 requires.
-    /// </summary>
-    /// <param name="open">
-    /// Opens the container under the run's governor — by path for a file input, over the staged
-    /// stream for FS-10 §2's <c>-</c>. A delegate rather than two overloads of this body, because
-    /// what differs between a file and a pipe is one line and the FS-12 §5 size check has to stay
-    /// <c>GuardedPackage</c>'s either way.
-    /// </param>
-    /// <param name="context">Everything the stages share.</param>
-    /// <param name="sheetNames">Receives the workbook's sheet names, for FS-10 §2's <c>--sheets</c>.</param>
-    /// <param name="license">What FS-15 §5 concluded for this run, recorded into the report first.</param>
-    /// <remarks>
-    /// <para>
-    /// Deliberately <b>not</b> called a pipeline and deliberately not the whole of FS-00 §3's PARSE
-    /// stage, which also reads the styles, the shared strings, the theme and every worksheet. It is
-    /// the part of PARSE that decides whether the input is a workbook at all, and it is here so
-    /// that the two FS-10 §4 rows turning on that decision are answered by the engine's own
-    /// refusals — W1001, W1002, W1006, the FS-12 §5 breaches — rather than by a blanket one. The
-    /// stage replaces it whole.
-    /// </para>
-    /// <para>
-    /// Nothing is written into the scope, so the commit that follows promotes an empty set and the
-    /// disposal that follows a failure has nothing to delete. That is what makes this build's
-    /// exit-4 row observably leave no <see cref="PartialOutputScope.PartialSuffix"/> file behind.
-    /// </para>
-    /// </remarks>
-    private static ReportEnvelope AcceptInput(
-        Func<ResourceGovernor, GuardedPackage> open,
-        ConversionContext context,
-        List<string> sheetNames,
-        LicenseOutcome license)
-    {
-        // FS-15 §12, first and once: whatever the licence outcome owes this run's report — W9001 for
-        // an unlicensed one, W9003 for a stray broken file, W9005/W9006 for a window that closed,
-        // W9007 for a community licence — is recorded before any stage runs. Ahead of the stages
-        // rather than after them because FS-00 §3 R2 records a deviation at the moment of decision
-        // and the decision was taken before the run began, and because a run that ends in a
-        // terminal condition (FS-12 §10.4 still produces its report) would otherwise lose it.
-        license.RecordInto(context.Report);
-
-        context.Governor.RunStage(PipelineStage.Parse, () =>
-        {
-            using GuardedPackage package = open(context.Governor);
-            var graph = OpcPartGraph.Build(package, context.Governor, context.Report);
-            WorkbookModel workbook = WorkbookReader.Read(package, graph, context.Governor, context.Report);
-
-            // The one thing this body publishes, and it leaves through a parameter rather than a
-            // return because the stage's shape is the pipeline delegate's. FS-10 §2's `--sheets`
-            // filter matches these names, and its "unknown name" refusal cannot happen in here: a
-            // refusal raised inside the body is the engine refusing the file, and the file is fine.
-            sheetNames.AddRange(workbook.Sheets.Select(static sheet => sheet.Name));
-        });
-
-        // Unchanged: a run that wrote no document has no page count to publish and measured no
-        // stage it could honestly time. Both are the envelope's own zeros.
-        return context.Envelope;
-    }
-
-    /// <summary>
-    /// Writes the sealed report where FS-10 §2's <c>--report</c> asked — unless this build is about
-    /// to refuse the run it describes.
-    /// </summary>
+    /// <summary>Writes the sealed report where FS-10 §2's <c>--report</c> asked.</summary>
     /// <remarks>
     /// <para>
     /// <b>Inside the emit callback and not after the run returns</b>, which is the whole reason
-    /// this is a method rather than two lines below the call. FS-12 §8 item 4's backstop fires on
+    /// this is a method rather than one line below the call. FS-12 §8 item 4's backstop fires on
     /// the watchdog thread while the pipeline thread is stuck: it deletes the temp outputs, calls
     /// this, and <em>ends the process</em>. A host that wrote the report after
     /// <c>ConvertFromConsole</c> returned would never write one for the timeout — the row FS-10 §2
     /// gives <c>--timeout</c> and FS-12 §5 gives W8109 — because that call does not return.
     /// </para>
     /// <para>
-    /// <b>What the exit code decides, and why it is the right question.</b> FS-10 §4's scripting
-    /// contract is that <c>exit &lt;= 2</c> means "the document exists and is complete per the
-    /// report". This build writes no document — both stages exist and neither can be composed
-    /// here, for the reason this type's own remarks measure — so a report claiming one of those three
-    /// verdicts would be exactly the lie the report exists to prevent, and the run is refused
-    /// below with FS-10 §2's "not available in this build" instead. A report whose own
-    /// <c>result.exitCode</c> is above 2 claims no document, describes a terminal condition the
-    /// engine really reached, and is written. The test is the report's rather than a flag set by
-    /// the body because it is the report's own claim that decides whether publishing it would be
-    /// true: a commit that failed after the input was accepted is a terminal condition too, and it
-    /// wants its report.
-    /// </para>
-    /// <para>
-    /// The whole branch disappears with the emit stage: when a document is written, every verdict
-    /// is honest and the condition goes with the refusal it guards.
+    /// <b>Every verdict, unconditionally.</b> This method used to drop a report whose own
+    /// <c>result.exitCode</c> was ≤ 2, because a build that wrote no document could not honestly
+    /// publish one of FS-10 §4's three "the document exists" verdicts. A run now writes the document
+    /// its report describes, so there is nothing left to suppress and suppressing anything would be
+    /// FS-12 §10.4's "exactly once, whatever the outcome" broken by a host.
     /// </para>
     /// </remarks>
-    private static void Publish(TextWriter diagnostics, string? destination, CompatibilityReport report)
-    {
-        if (report.Result.ExitCode <= ReportStatus.UnsupportedContent.ToExitCode())
-        {
-            return;
-        }
-
+    private static void Publish(TextWriter diagnostics, string? destination, CompatibilityReport report) =>
         ReportDestination.Write(diagnostics, destination, report);
-    }
 
     /// <summary>
     /// FS-09 §2's <c>input</c> block for a file: the SHA-256 of the bytes, their length, and the
@@ -473,16 +405,31 @@ internal static class ConvertCommand
     /// and only the protocol that classified them knows which.
     /// </para>
     /// <para>
-    /// The <em>remedy</em> is chosen from the run's FS-09 §4 status — one line per row of the
-    /// FS-10 §4 table this build can reach — with one exception, and it is the reason the cause is
-    /// read here as well. §4's exit-4 row is written for a limit ("names the limit and the
-    /// override env/flag"), and FS-12 §9 puts a second condition on that row that has no limit at
-    /// all: a host cancellation is exit 4 with an informational W8111. One status, two remedies;
-    /// every other row is one to one.
+    /// <b>One class of failure carries its own sentence instead, and has to.</b> A
+    /// <c>ConversionRefusedException</c> is a refusal of the <em>run</em> rather than of the file —
+    /// a <c>--sheets</c> name the workbook has not got, a <c>--pages</c> selection past the end, a
+    /// workbook that paginates to nothing, a <c>--png-pattern</c> this document cannot be named by —
+    /// and none of them has a W-code, because FS-00 §15 rule 2 forbids inventing one. So there is no
+    /// report entry to point at, the message and the remedy are on the exception, and printing them
+    /// is what makes FS-10 §4's "exactly what and the remedy" true for those rows.
+    /// </para>
+    /// <para>
+    /// The <em>remedy</em> is otherwise chosen from the run's FS-09 §4 status — one line per row of
+    /// the FS-10 §4 table — with one exception, and it is the reason the cause is read here as well.
+    /// §4's exit-4 row is written for a limit ("names the limit and the override env/flag"), and
+    /// FS-12 §9 puts a second condition on that row that has no limit at all: a host cancellation is
+    /// exit 4 with an informational W8111. One status, two remedies; every other row is one to one.
     /// </para>
     /// </remarks>
     internal static void Describe(TextWriter diagnostics, ConversionOutcome outcome)
     {
+        if (outcome.Failure is ConversionRefusedException refusal)
+        {
+            diagnostics.WriteLine($"{CliGrammar.Binary}: {refusal.Message}");
+            diagnostics.WriteLine("  " + refusal.Remedy);
+            return;
+        }
+
         // The protocol names its own cause, which is the exact entry to print: a run refused by a
         // limit can also carry unrelated warnings recorded before the breach, and the one the user
         // needs is the one that ended the run. Severity is not the filter — W8111 is Info — so a
@@ -504,11 +451,13 @@ internal static class ConvertCommand
         if (named.Count == 0)
         {
             // A failure that recorded no entry this can point at — an internal error carries no
-            // W-code of its own. FS-10 §4 gives every one of its rows a message, so the status is
-            // named rather than leaving the user a bare remedy.
+            // W-code of its own. FS-10 §4 gives every one of its rows a message, and its exit-5 row
+            // says the diagnostic is "never silently swallowed", so the exception's own message goes
+            // out beside the status: the one thing an FS-07 §9 Title the emitter cannot hold, or an
+            // FS-08 §7 finding in the emitted IR, has to say is what it was.
             diagnostics.WriteLine(
                 $"{CliGrammar.Binary}: the conversion ended as '{outcome.Status.ToToken()}' "
-                + $"({outcome.Failure?.GetType().Name}).");
+                + $"({outcome.Failure?.GetType().Name}: {outcome.Failure?.Message}).");
         }
 
         diagnostics.WriteLine("  " + (outcome.Status, cause) switch
@@ -529,8 +478,13 @@ internal static class ConvertCommand
     }
 
     /// <summary>
-    /// The interim refusal, in FS-10 §2's own words for a surface a build does not carry.
+    /// FS-10 §2's own words for a surface a build does not carry.
     /// </summary>
+    /// <remarks>
+    /// One caller left, and it is FS-10 §2's own row rather than an interim anything:
+    /// <c>--recalculate strict-v1</c> is milestone M4's. The branch that refused an accepted
+    /// workbook because no stage could render it is gone (RE-992).
+    /// </remarks>
     /// <param name="diagnostics">Where every human line goes (FS-10 §1: stderr).</param>
     /// <param name="what">The surface this build cannot serve.</param>
     /// <param name="detail">Why, and what to do instead.</param>
@@ -606,17 +560,20 @@ internal static class ConvertCommand
             + "from a path instead of a pipe. No document was written.";
 
         /// <summary>
-        /// Exit 3, <c>--sheets</c> named a sheet the workbook has not got (FS-10 §2).
+        /// Exit 3, FS-10 §2's <c>-o</c> names a destination this run cannot write to.
         /// </summary>
         /// <remarks>
-        /// The diagnosis is the message above — which sheet, and the one that differs from it only
-        /// in case when there is exactly one — so this line is only the instruction. It does not
-        /// list the workbook's sheets: FS-12 §5 caps a workbook at thousands of them, and a wall of
-        /// names is not a remedy.
+        /// The diagnosis is the message above — which path, and what is wrong with it — so this
+        /// line is only the instruction, and it is written to be true of all four refusals
+        /// <see cref="OutputDestination"/> makes: a parent directory that is not there, a path that
+        /// is itself a directory, a <c>--format png</c> run whose <c>-o</c> is not one, and a name
+        /// already carrying FS-12 §10.1's temp suffix. Separate from <see cref="Destination"/>
+        /// because dropping the flag is not an option here: FS-10 §2 makes <c>-o</c> required.
         /// </remarks>
-        internal const string Sheet =
-            "Check the name against the workbook, then run the command again. No document was "
-            + "written.";
+        internal const string Output =
+            "Name a destination FS-10 §2 admits for this format — a file inside an existing "
+            + "directory, an existing directory for '--format png', or '-' for standard output. No "
+            + "document was written.";
 
         /// <summary>
         /// Exit 3, a destination FS-10 §2 gives a diagnostic — <c>--report</c> or
@@ -626,13 +583,28 @@ internal static class ConvertCommand
         /// Both flags and both failures share it: the message above already names the option, the
         /// path and what is wrong with it, and "check it, or drop the flag" is the one instruction
         /// true of a directory that is not there, a path this host cannot express, and a file
-        /// another process is holding. It says "no document was written" because none was — for a
-        /// destination refused before the run, and for a report that failed after it, the document
-        /// stage this build does not have never ran either way.
+        /// another process is holding. It says "no document was written" because none is: a
+        /// destination refused before the run stops it starting, and a report that failed after one
+        /// took the verdict with it, so FS-10 §4's exit-3 row is the honest answer for both.
         /// </remarks>
         internal const string Destination =
             "Name a path inside a directory that exists, or drop the option. No document was "
             + "written.";
+
+        /// <summary>
+        /// Exit 3, <c>--report</c>'s destination failed <em>after</em> the document was promoted —
+        /// <b>FS-10 OPEN-23</b>'s documented fallback.
+        /// </summary>
+        /// <remarks>
+        /// Separate from <see cref="Destination"/> in exactly one respect, and it is the respect
+        /// that matters: the document <em>is</em> there. FS-12 §10.4 emits the report after the
+        /// commit, so this is the one destination failure a completed conversion can reach, and
+        /// telling its user "no document was written" would send them to re-run a conversion whose
+        /// output is already on disk and complete.
+        /// </remarks>
+        internal const string ReportAfterDocument =
+            "The document was written and is complete; the report is what this run lost. Name a "
+            + "report path inside a directory that exists, or drop the option.";
 
         /// <summary>Exit 3, an FS-12 §5 limit override could not be read.</summary>
         /// <remarks>

@@ -217,11 +217,16 @@ public sealed class CliProcessContractTests
         // invisible to every gated host can be observed is where it is taken. `StdinStagingPath` is
         // deliberately not on the list — its default already *is* the real per-process value
         // (FS-10 OPEN-17), so it needs no entry and a test demanding one would be wrong.
+        //
+        // RE-992 added three rows and turned the factory from an expression body into a block: the
+        // clock is now read once and used twice (`Today` and `Now` are the same instant), which an
+        // initialiser alone cannot express. So the slice is taken from the factory's signature to
+        // its closing `};` rather than from an opening that assumed the shape.
         string source = File.ReadAllText(
             Path.Combine(CliTestPaths.Root, "src", "Rendlio.Cli", "CliHost.cs"),
             Encoding.UTF8);
 
-        const string Opening = "public static CliHost Process() => new(";
+        const string Opening = "public static CliHost Process()";
         int start = source.IndexOf(Opening, StringComparison.Ordinal);
         start.ShouldBeGreaterThanOrEqualTo(
             0,
@@ -254,6 +259,16 @@ public sealed class CliProcessContractTests
             "License = LicenseProbe.FromProcess()",
             "Glyphs = ConsoleGlyphs()",
             "StandardInput = Console.OpenStandardInput",
+
+            // The three RE-992 added, and each is the same shape of hazard as the three above:
+            // dropping one compiles and the run takes the record's own default. `StandardOutput`
+            // would discard the document a `-o -` run wrote; `Now` would stamp every
+            // non-deterministic PDF with the day's midnight instead of the instant it ran; and
+            // `Entropy` would refuse a non-deterministic PDF-family run outright (FS-07 §8.6), which
+            // is the one of the three that is loud.
+            "StandardOutput = Console.OpenStandardOutput",
+            "Now = new DateTimeOffset(now, TimeSpan.Zero)",
+            "Entropy = RandomNumberGenerator.GetBytes(ConversionRequest.EntropyLength)",
         ];
 
         foreach (string row in rows)

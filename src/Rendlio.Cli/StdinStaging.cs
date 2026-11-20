@@ -87,6 +87,30 @@ internal sealed class StdinStaging : IDisposable
     internal string Path => _staged.Name;
 
     /// <summary>
+    /// The staged bytes from the beginning again, as a stream the caller may dispose — FS-07 §8.2's
+    /// second pass over the input, for a <c>--deterministic</c> run's document id.
+    /// </summary>
+    /// <returns>A rewound view over <see cref="Bytes"/>. Disposing it leaves the staging file open.</returns>
+    /// <remarks>
+    /// <para>
+    /// A view and not the handle, because the two have different owners.
+    /// <c>WorkbookConversion.For</c>'s second argument is documented as "the stream is disposed by
+    /// the pipeline", and this file's handle may not be: it is the only one that exists — see
+    /// <see cref="Bytes"/> — and closing it is what deletes the file, which FS-12 §10.3 puts in this
+    /// run's top-level <see langword="finally"/> rather than in the middle of PARSE.
+    /// </para>
+    /// <para>
+    /// Rewound here rather than by the reader: the container walk has already read to the central
+    /// directory and back, and FS-07 §8.2 hashes the input's bytes from the first one.
+    /// </para>
+    /// </remarks>
+    internal Stream Rewound()
+    {
+        _staged.Position = 0;
+        return new BorrowedStream(_staged);
+    }
+
+    /// <summary>
     /// Buffers standard input to the staging file, hashing it on the way through.
     /// </summary>
     /// <param name="standardInput">The process's standard input. Not disposed here — it is the host's.</param>

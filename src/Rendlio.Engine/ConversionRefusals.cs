@@ -5,9 +5,9 @@ namespace Rendlio.Engine;
 
 /// <summary>
 /// Base of the refusals a convert pipeline raises about the <b>run it was asked for</b>, rather
-/// than about the file it was given: a page selection that names nothing, a workbook that
-/// paginates to nothing, a format this build's pipeline does not carry, a <c>--png-pattern</c> that
-/// cannot name this document's pages.
+/// than about the file it was given: a <c>--sheets</c> name the workbook has not got, a page
+/// selection that names nothing, a workbook that paginates to nothing, a format this build's
+/// pipeline does not carry, a <c>--png-pattern</c> that cannot name this document's pages.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -15,20 +15,19 @@ namespace Rendlio.Engine;
 /// defined refusals — a quantitative breach and structural hostility — and both carry a
 /// <c>GuardFault</c>, which needs a W-code. None of the refusals below has one, and none may
 /// invent one: FS-00 §15 rule 2 makes a new warning code an FS change. So they travel as their own
-/// type, carry a finished sentence, and reach the user the way FS-10 §2's <c>--sheets</c> unknown
-/// name already does — <b>exit 3, invalid usage, no document written</b>, with the message naming
-/// exactly what and the remedy (FS-10 §4's exit-3 row).
+/// type, carry a finished sentence, and reach the user as <b>exit 3, invalid usage, no document
+/// written</b>, with the message naming exactly what and the remedy (FS-10 §4's exit-3 row).
 /// </para>
 /// <para>
-/// <b>Where the exit code is applied, and what happens until then.</b> The CLI maps these, in the
-/// change that cuts <c>convert</c> over to this pipeline; nothing in <c>src/Rendlio.Cli</c> builds a
-/// convert pipeline yet, so no invocation can reach one today. A library caller
-/// (<see cref="ConversionEngine.Convert"/>) sees the instance on
-/// <see cref="ConversionOutcome.Failure"/> and its report carries FS-12 §10.3's
-/// <c>internal-error</c> verdict, because <see cref="OutputProtocol"/> classifies every exception it
-/// does not know that way and has no third terminal condition to reach for without a code. That gap
-/// is stated rather than papered over: it closes when the CLI's own refusal branch lands, and until
-/// then the exception — not the report — is the verdict for every case below.
+/// <b>Where the exit code is applied.</b> <see cref="OutputProtocol"/> classifies one of these as
+/// FS-12 §10.3's <c>invalid-input</c> terminal condition — the one terminal condition it reaches
+/// without a W-code, and it may, because the sentence and the remedy are on the exception rather
+/// than in a report entry. So the report a refused run still gets (FS-12 §10.4) carries
+/// <c>result.exitCode</c> 3, which is the code the CLI returns, and <c>ConvertCommand</c> prints
+/// this exception's <c>Message</c> and its
+/// <see cref="ConversionRefusedException.Remedy"/> beside it. A library caller
+/// (<see cref="ConversionEngine.Convert"/>) reads the same instance off
+/// <see cref="ConversionOutcome.Failure"/> and gets the same verdict out of the report.
 /// </para>
 /// <para>
 /// <b>No output survives one.</b> Every refusal below is raised before
@@ -50,6 +49,81 @@ public abstract class ConversionRefusedException : Exception
     /// without the program name.
     /// </summary>
     public string Remedy { get; }
+}
+
+/// <summary>
+/// FS-10 §2's <c>--sheets</c> named a sheet the workbook has not got: "Sheet filter by name (exact,
+/// case-sensitive); unknown name → exit 3".
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>Raised here rather than by the host, although the rule is FS-10's.</b> A name is unknown only
+/// relative to a workbook, and the workbook is read inside the run — so a host that wanted to answer
+/// this itself would have to open the container a second time, and a host that answered it
+/// <em>afterwards</em> would answer too late: <c>--sheets Data,Nope</c> selects one real sheet, so it
+/// paginates, so the document is already written by the time the list could be compared. The two
+/// FS-10 §2 rows either side of it — <c>--pages</c>'s out-of-range selection and
+/// <c>--png-pattern</c>'s missing <c>{page}</c> — are in this file for exactly that reason, and this
+/// is the third.
+/// </para>
+/// <para>
+/// <b>Every sheet counts, not only the ones with print content.</b> §2's default is "all with print
+/// content" and its filter is by name, so a name the workbook really has is not an unknown name
+/// whatever ends up on a page. Without this refusal the two cases would be indistinguishable: a
+/// selection that names nothing real paginates to nothing, and
+/// <see cref="NoPrintableContentException"/> would answer a mistyped name with a sentence about
+/// print areas.
+/// </para>
+/// <para>
+/// <b>Ordinal, and the message leans on that.</b> §2 makes the match exact and case-sensitive and
+/// FS-10 OPEN-1 keeps globbing out until M3, so a name differing only in case is refused — which is
+/// the one refusal here a user is likely to read as a bug. When exactly one sheet matches
+/// case-insensitively the message names it, so the diagnosis is in the message rather than in a
+/// contract the user has not read. It deliberately does <b>not</b> list the workbook's sheets:
+/// FS-12 §5 caps a workbook at thousands of them, and a wall of names is not a remedy.
+/// </para>
+/// </remarks>
+public sealed class UnknownSheetException : ConversionRefusedException
+{
+    /// <summary>Creates the refusal for a <c>--sheets</c> name the workbook has not got.</summary>
+    /// <param name="name">The name that was asked for, as the user typed it.</param>
+    /// <param name="sheetNames">
+    /// Every sheet the workbook declares, in <c>workbook.xml</c> order — the names §2 matches
+    /// against.
+    /// </param>
+    /// <exception cref="ArgumentNullException">Either argument is <see langword="null"/>.</exception>
+    public UnknownSheetException(string name, IReadOnlyList<string> sheetNames)
+        : base(
+            Describe(
+                name ?? throw new ArgumentNullException(nameof(name)),
+                sheetNames ?? throw new ArgumentNullException(nameof(sheetNames))),
+            "Check the name against the workbook, then run the command again.")
+    {
+        Name = name;
+    }
+
+    /// <summary>The name that was asked for.</summary>
+    public string Name { get; }
+
+    private static string Describe(string name, IReadOnlyList<string> sheetNames)
+    {
+        string[] byCase =
+        [
+            .. sheetNames.Where(sheet => string.Equals(sheet, name, StringComparison.OrdinalIgnoreCase)),
+        ];
+
+        // The offending NAME, attributed to the flag it came from — not quoted as a whole flag
+        // invocation. `--sheets Summary,Nope` is one occurrence carrying two names, and
+        // "'--sheets Nope' names no sheet" would show the user a command line they did not type.
+        return string.Format(
+            CultureInfo.InvariantCulture,
+            "'{0}' (from --sheets) names no sheet in this workbook. {1}",
+            name,
+            byCase.Length == 1
+                ? $"It has one called '{byCase[0]}', and sheet names are matched exactly and are "
+                    + "case-sensitive"
+                : "Sheet names are matched exactly and are case-sensitive");
+    }
 }
 
 /// <summary>

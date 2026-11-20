@@ -24,14 +24,12 @@ namespace Rendlio.Cli;
 /// typed into this file. The same ladder will carry a conversion's own verdict out.
 /// </para>
 /// <para>
-/// <b>What this build does not do yet.</b> <c>convert</c> gets as far as accepting or refusing its
-/// input — and, now, its licence — and then refuses too (<see cref="ConvertCommand"/>), because the
-/// pipeline stages after MODEL do not exist. FS-10 §2 sets the precedent for a surface a build
-/// cannot carry — <c>--recalculate strict-v1</c> "before M4/gate → exit 3 'not available in this
-/// build'". The refusal is pinned by tests marked interim so the child that implements the command
-/// replaces it deliberately rather than by noticing. <c>diagnose</c>, <c>license</c>,
-/// <c>fonts list</c> and <c>version</c> are served in full: none of the four needs a stage after
-/// MODEL.
+/// <b>All five FS-10 §1 commands are served.</b> <c>convert</c> writes a document as of RE-992
+/// (<see cref="ConvertCommand"/>), through the FS-00 §3 pipeline <c>Rendlio.Engine</c> composes;
+/// <c>diagnose</c>, <c>fonts list</c> and <c>version</c> need no stage after MODEL
+/// and never did. One <em>surface</em> is still refused rather than one command:
+/// <c>--recalculate strict-v1</c> is milestone M4's, and FS-10 §2 gives that row its own wording —
+/// "before M4/gate → exit 3 'not available in this build'".
 /// </para>
 /// </remarks>
 public static class RendlioCli

@@ -143,7 +143,7 @@ number a user has to change something about.
 The zero-page arm is driven over
 [`spec/fixtures/PARSE/workbook-sheets`](../../PARSE/workbook-sheets/), which is three empty
 worksheets and a chartsheet — exactly the input FS-10 OPEN-19 is about, and the one
-`ConvertPathProbe` converts today.
+`PARSE/cli-exitcodes-ladder` now drives through the command to say that the composition exists.
 
 ## `--emit-ir`
 

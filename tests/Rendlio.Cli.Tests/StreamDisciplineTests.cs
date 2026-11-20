@@ -16,9 +16,15 @@ namespace Rendlio.Cli.Tests;
 /// The sweep covers <b>every project under <c>src/</c></b> and not only <c>Rendlio.Cli</c>, because
 /// FS-10 §1's rule is about the process: under <c>-o -</c> the document is on stdout and every
 /// assembly the run loads is in a position to corrupt it. <c>spec/fixtures/PARSE/cli-stdin-stdout</c>
-/// row 9 is where that claim is registered, and its rows 10–12 are why it matters before an emitter
-/// exists — the hazard those pending rows name is exactly a stray write, and this is the half of
-/// them that does not have to wait.
+/// row 9 is where that claim is registered, and rows 10–12 are what it protects — those rows compare
+/// the bytes a piped conversion produced, and the hazard they name is exactly a stray write from a
+/// project none of them thought to exercise.
+/// </para>
+/// <para>
+/// <b>One route to standard output is required rather than banned</b>, and the sweep says which:
+/// <c>Console.OpenStandardOutput</c> in <c>CliHost.cs</c>, once. §1 reserves the stream for the
+/// document, which since RE-992 is a thing that exists — so a rule that forbade opening it at all
+/// would forbid <c>-o -</c>. The three text routes stay banned everywhere.
 /// </para>
 /// <para>
 /// The other half is encoding. A published apphost writes redirected stderr in the console's OEM code
@@ -31,19 +37,44 @@ namespace Rendlio.Cli.Tests;
 public sealed class StreamDisciplineTests
 {
     /// <summary>
-    /// Fragments that reach standard output. <c>Console.Error</c> is the one member of
-    /// <see cref="Console"/> anything under <c>src/</c> may touch, so the list names the rest
-    /// rather than allowlisting. <c>Console.OpenStandardInput</c> is deliberately absent and
-    /// deliberately not a fifth row: FS-10 §2's <c>-</c> has to read the process's own standard
+    /// Fragments that write <em>text</em> to standard output. <c>Console.Error</c> is the one member
+    /// of <see cref="Console"/> anything under <c>src/</c> may touch for text, so the list names the
+    /// rest rather than allowlisting. <c>Console.OpenStandardInput</c> is deliberately absent and
+    /// deliberately not a fourth row: FS-10 §2's <c>-</c> has to read the process's own standard
     /// input, and reading it cannot put a byte on the stream this list protects.
     /// </summary>
     private static readonly string[] StandardOutputFragments =
     [
         "Console.Out",
         "Console.Write",
-        "Console.OpenStandardOutput",
         "Console.SetOut",
     ];
+
+    /// <summary>
+    /// The one route to standard output FS-10 §1 <em>requires</em>, and the single source allowed to
+    /// name it.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// §1 reserves stdout for document bytes under <c>-o -</c>, which is a rule with two halves: no
+    /// text on that stream, and the document on it. It was one half until RE-992, because until then
+    /// there was no document — so this fragment sat in the list above and the ban read as absolute.
+    /// It cannot stay there: <c>convert</c> writes a PDF to standard output now, and the stream it
+    /// writes to has to be opened somewhere.
+    /// </para>
+    /// <para>
+    /// Narrowed to one file and one occurrence rather than dropped, which is what keeps the sweep
+    /// worth having. <see cref="CliHost.StandardOutput"/> hands the stream to
+    /// <c>ConvertCommand</c> as a value — the same seam every other ambient read in this binary goes
+    /// through — so a second call anywhere is a second opener, and the FS-12 §10.5 discipline that
+    /// buffers the document and emits it only from the commit is a property of there being exactly
+    /// one.
+    /// </para>
+    /// </remarks>
+    private const string DocumentStreamFragment = "Console.OpenStandardOutput";
+
+    /// <summary>The one source that may name <see cref="DocumentStreamFragment"/>.</summary>
+    private const string DocumentStreamSource = "CliHost.cs";
 
     /// <summary>An input the engine refuses: the FS-10 §4 exit-3 row of the ladder fixture.</summary>
     private static string Refused { get; } = Fixture("PARSE", "cli-exitcodes-ladder");
@@ -62,12 +93,15 @@ public sealed class StreamDisciplineTests
         StdinStagingPath = CliTestPaths.StagingPath("rendlio-stream-discipline"),
     };
 
-    /// <summary>An input the engine accepts, which this build still cannot render.</summary>
+    /// <summary>An input the engine accepts, and now converts.</summary>
     private static string Accepted { get; } = Fixture("PARSE", "workbook-sheets");
 
     /// <summary>
-    /// A destination neither of the two above writes to, under the temp directory rather than the
-    /// worktree so that a regression writes somewhere harmless rather than into the repo.
+    /// A destination the rows below name and none of them reads, under the temp directory rather
+    /// than the worktree so that what a run does write goes somewhere harmless rather than into the
+    /// repo. Neither of the two fixture inputs above produces a document — one is not a workbook,
+    /// the other paginates to nothing (FS-10 OPEN-19) — but what this suite asserts is the bytes on
+    /// each stream, so where a document would land is not its subject.
     /// </summary>
     private static string Unwritten { get; } =
         Path.Combine(Path.GetTempPath(), "rendlio-stream-discipline.pdf");
@@ -87,9 +121,9 @@ public sealed class StreamDisciplineTests
     /// <para>
     /// The two <c>-o -</c> rows are why this list is worth extending rather than only widening the
     /// sweep: they are the invocations where a stray character is not merely noise but corruption,
-    /// and one of them reads standard input as well. Neither writes a document in this build, so
-    /// what they add here is the ASCII-and-not-silent claim on the branch that will one day be
-    /// carrying one.
+    /// and one of them reads standard input as well. Neither of the two inputs they name produces a
+    /// document, so what they add here is the ASCII-and-not-silent claim on the branch that carries
+    /// one; the bytes of a run that does write are <c>CliStdinStdoutFixtureTests</c>' rows 10–12.
     /// </para>
     /// </remarks>
     public static TheoryData<string[]> PrintingInvocations { get; } = new()
@@ -167,6 +201,8 @@ public sealed class StreamDisciplineTests
             "a Console.WriteLine in Rendlio.Ooxml corrupts a piped document exactly as one in "
             + "Rendlio.Cli would, and only a sweep that reads that project's sources can see it.");
 
+        int openers = 0;
+
         foreach (string source in sources)
         {
             string text = File.ReadAllText(source);
@@ -175,10 +211,28 @@ public sealed class StreamDisciplineTests
                 text.ShouldNotContain(
                     fragment,
                     Case.Sensitive,
-                    $"'{fragment}' in {Path.GetFileName(source)} reaches standard output, which "
-                    + "FS-10 §1 reserves for document bytes under '-o -'.");
+                    $"'{fragment}' in {Path.GetFileName(source)} writes text to standard output, "
+                    + "which FS-10 §1 reserves for document bytes under '-o -'.");
             }
+
+            int here = text.Split(DocumentStreamFragment, StringSplitOptions.None).Length - 1;
+            if (here > 0)
+            {
+                Path.GetFileName(source).ShouldBe(
+                    DocumentStreamSource,
+                    $"'{DocumentStreamFragment}' opens the stream FS-10 §1 puts the document on, "
+                    + $"and {DocumentStreamSource} is the one place this binary reads ambient state. "
+                    + "A second opener is a second answer to which stream a '-o -' run writes to.");
+            }
+
+            openers += here;
         }
+
+        openers.ShouldBe(
+            1,
+            $"exactly one source under src/ opens standard output. None at all would mean '-o -' "
+            + "writes nowhere and this sweep had stopped measuring anything, which is what an "
+            + "allowlist with no counterpart lets happen.");
     }
 
     [Fact]
