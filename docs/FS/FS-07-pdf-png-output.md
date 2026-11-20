@@ -476,8 +476,11 @@ canonical per FS-08 §6 — the fixture kind, its REG004 slot and the decision b
 synthetic output is a *generated* fixture and carries `gen.json` (FS-12 §Fixtures). The worked
 example is `spec/fixtures/PNG/dpi-scaling/`.
 
-**Two fixtures under `spec/fixtures/PDF/` are deliberately not one of these rows**, and both carry an
-`input.xlsx` rather than an `input.ir.json`.
+**Three fixtures are deliberately not rows of that table — two under `spec/fixtures/PDF/` and one
+under `spec/fixtures/PNG/`** — and each carries an `input.xlsx` rather than an `input.ir.json`. One
+per back-end would be the wrong count and the wrong grouping: what separates them from the rows
+above is the *input*, and `pdf` and `pdfa` are two fixtures over one emitter because §7's profile is
+what they differ in.
 
 `spec/fixtures/PDF/workbook-to-pdf/` is FS-00 §3's *whole-pipeline* fixture: a workbook's bytes to a
 PDF 1.7 file through `Rendlio.Engine`'s convert path, with no CLI involved (RE-989). It is
@@ -501,9 +504,9 @@ Both are absent from the table above because that table is this module's own: an
 states a display list and asserts what the emitter writes, where these two state a workbook and
 assert that every stage between it and the file composes.
 
-`spec/fixtures/PNG/workbook-to-png/` is the raster half of the same thing and is a row of neither
-table for the same reason: a workbook's bytes to **one PNG per printed page** through the same
-convert path, registered under `F-PNG-raster` and `F-PNG-naming`. What it adds that no emitter
+`spec/fixtures/PNG/workbook-to-png/` is the raster half of the same thing, and is outside that table
+for the same reason those two are: a workbook's bytes to **one PNG per printed page** through the
+same convert path, registered under `F-PNG-raster` and `F-PNG-naming`. What it adds that no emitter
 fixture can is that §10's four items compose over a document a *workbook* produced — four sheets of
 four different page setups, so §10.1's formula answers four different pixel sizes; §10.4's tokens
 expanded against a real page count, which is the thing every naming rule needed and no build before

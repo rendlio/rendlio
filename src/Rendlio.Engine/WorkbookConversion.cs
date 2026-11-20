@@ -30,30 +30,39 @@ namespace Rendlio.Engine;
 /// stops after MODEL and this one does not.
 /// </para>
 /// <para>
-/// <b>Two back-ends, one display list.</b> FS-07 §10 rasterises "from the <em>same</em>
-/// <c>DocumentIr</c> — never from the PDF", so the two arms below are two readings of what LAYOUT
-/// produced rather than a pipeline: the same <see cref="DocumentIr"/>, after the same
-/// <c>--pages</c> selection, goes either to FS-07 §1's emitter — under either of the two profiles
-/// <see cref="Profile"/> maps <c>pdf</c> and <c>pdfa</c> onto — or to FS-07 §10's rasteriser. What
-/// the raster arm needs and the display list does not carry is §11's <c>fontId</c> → face lookup,
-/// and <see cref="ResolverFaceSource"/> is where that seam meets this conversion's resolver.
+/// <b>Three formats, two back-ends, one display list.</b> The three counts differ on purpose and
+/// the middle one is the structure below: FS-07 §10 rasterises "from the <em>same</em>
+/// <c>DocumentIr</c> — never from the PDF", so the two arms are two readings of what LAYOUT
+/// produced rather than a pipeline. The same <see cref="DocumentIr"/>, after the same
+/// <c>--pages</c> selection, goes either to FS-07 §1's emitter — where <c>pdf</c> and <c>pdfa</c>
+/// differ in <see cref="Profile"/>'s answer and in nothing else — or to FS-07 §10's rasteriser,
+/// which reaches no profile at all. What the raster arm needs and the display list does not carry
+/// is §11's <c>fontId</c> → face lookup, and <see cref="ResolverFaceSource"/> is where that seam
+/// meets this conversion's resolver.
 /// </para>
 /// <para>
-/// <b>What is not here.</b> None of FS-10 §2's three <c>--format</c> values is missing any more —
-/// <c>pdf</c> and <c>pdfa</c> reach FS-07 §7's two profiles, <c>png</c> reaches FS-07 §10's
-/// rasteriser — so <see cref="UnsupportedOutputFormatException"/> is left as
-/// <see cref="Profile"/>'s discard arm alone: the answer for a value <see cref="OutputFormat"/>
-/// gains before a front carries it. No recalculation stage: FS-11's <c>strict-v1</c> is M4's and
-/// FS-10 §2 refuses the flag before a run begins. And no CLI: <c>rendlio sheets convert</c> still
-/// refuses at its acceptance branch, and the change that cuts it over to this type is its own —
-/// which is why nothing in <c>src/Rendlio.Cli</c> names this class yet.
+/// <b>What is not here — and the format that is not here either.</b> None of FS-10 §2's three
+/// <c>--format</c> values is missing any more, so <see cref="UnsupportedOutputFormatException"/> is
+/// left as <see cref="Profile"/>'s discard arm alone: the answer for an <see cref="OutputFormat"/>
+/// this enum gains before a front carries it. That guard is deliberately <em>not</em> a user-facing
+/// refusal, and cannot become one by accident — FS-10 §7.1's echo puts the <c>--format</c> token
+/// into <c>canonicalizedOptionsJson</c> before any pipeline runs, so a value with no token stops
+/// <see cref="ConversionEngine.Convert"/> at the envelope and never reaches here. A caller has to
+/// assemble the pipeline itself to see it, which is the standing FS-14's library path gives it and
+/// what <c>WorkbookConversionTests</c> holds at both depths. No recalculation stage: FS-11's
+/// <c>strict-v1</c> is M4's and FS-10 §2 refuses the flag before a run begins. And no CLI:
+/// <c>rendlio sheets convert</c> still refuses at its acceptance branch, and the change that cuts it
+/// over to this type is its own — which is why nothing in <c>src/Rendlio.Cli</c> names this class
+/// yet.
 /// </para>
 /// <para>
 /// <b>Determinism (FS-00 §3 R4, FS-07 §8).</b> Two runs of one workbook under one set of options
-/// produce byte-identical output — a PDF, or a PNG set page for page — and nothing in this file
-/// reads a clock, a random source or the environment to make that true: the instant and the sixteen
-/// entropy bytes a non-deterministic run needs arrive on <see cref="ConversionRequest.Now"/> and
-/// <see cref="ConversionRequest.Entropy"/>, and a deterministic run reads neither.
+/// produce byte-identical output — a PDF under either profile, or a PNG set page for page — and
+/// nothing in this file reads a clock, a random source or the environment to make that true: the
+/// instant and the sixteen entropy bytes a non-deterministic run needs arrive on
+/// <see cref="ConversionRequest.Now"/> and <see cref="ConversionRequest.Entropy"/>, and a
+/// deterministic run reads neither. Both are resolved before PARSE, so a host that owes one and
+/// supplied none is told before a workbook's worth of work is spent finding out.
 /// <c>EngineDeterminismSourceTests</c> sweeps this project's sources for the APIs by name.
 /// </para>
 /// <para>
@@ -200,12 +209,22 @@ public static class WorkbookConversion
 
         // FS-07 §8.6: a non-deterministic run differs from a deterministic one ONLY in real UTC
         // timestamps and a random document id, and FS-00 §9 forbids this project to produce either.
-        // So the instant is required of the host rather than defaulted — see ConversionRequest.Now.
-        // Required for both formats, because it is the run's rather than the document's: LAYOUT
-        // reads it below through CfReferenceDate.Resolve whatever is emitted afterwards.
+        // So both are required of the host rather than defaulted — see ConversionRequest.Now.
+        //
+        // The instant is asked for whatever the format, because it is the run's rather than the
+        // document's: LAYOUT reads it below through CfReferenceDate.Resolve whatever is emitted
+        // afterwards. The sixteen entropy bytes are the document's, and only a PDF-family document
+        // has an /ID to put them in (§10.3 writes no id and no timestamp chunk into a PNG) — so a
+        // raster run is not asked for bytes it has nowhere to carry, and a PDF-family run that
+        // cannot be given them is refused HERE rather than at the PdfDocMeta three stages down.
+        // That is the block above's rule applied to its own last row: the fact is knowable before a
+        // byte is read, and discovering it after LAYOUT would throw a document away to say so.
         DateTimeOffset instant = options.Deterministic
             ? PdfDates.DeterministicInstant
             : request.Now ?? throw HostMustSupply(nameof(ConversionRequest.Now));
+        byte[]? entropy = options.Deterministic || options.Format == OutputFormat.Png
+            ? null
+            : Entropy(request);
 
         TimeSpan startedAt = governor.Elapsed;
 
@@ -362,7 +381,7 @@ public static class WorkbookConversion
                 EngineInfo.Name,
                 instant,
                 instant,
-                DocumentId(contentId, request));
+                DocumentId(contentId, entropy));
 
             renderStartedAt = governor.Elapsed;
             pageCount = governor.RunStage(PipelineStage.Render, () =>
@@ -767,20 +786,32 @@ public static class WorkbookConversion
     /// §8.2's <c>SHA-256(inputBytes ‖ canonicalizedOptionsJson)</c> prefix for a
     /// <c>--deterministic</c> run, or <see langword="null"/> for any other.
     /// </param>
-    /// <param name="request">The run's request, carrying §8.6's host entropy.</param>
+    /// <param name="hostEntropy">
+    /// §8.6's sixteen host bytes for a run that is not deterministic, or <see langword="null"/> for
+    /// one that is — and for a raster run, which has no <c>/ID</c> to carry either.
+    /// </param>
     /// <returns>Exactly <see cref="PdfDocMeta.DocumentIdLength"/> bytes.</returns>
-    /// <exception cref="InvalidOperationException">
-    /// The run is not deterministic and the host supplied no entropy, or the wrong number of bytes.
-    /// </exception>
+    /// <exception cref="InvalidOperationException">Neither rule produced an id.</exception>
     /// <remarks>
-    /// Exactly one of the two rules applies and the same flag decides which, so there is no third
-    /// arm and no <c>!</c>: <paramref name="contentDigest"/> is non-null for a deterministic run and
-    /// <see cref="Entropy"/> throws rather than returning null for the other. A <c>??</c> chain
-    /// ending in a "this cannot happen" throw would have been the one place a document could
-    /// acquire an id from neither rule.
+    /// <para>
+    /// <b>Exactly one of the two is non-null on this arm, and the same flag decided which</b> —
+    /// <c>--deterministic</c>, read once, before PARSE, in the two lines that resolve them. So the
+    /// third arm cannot be entered from here, and it is written as a stated guard rather than as a
+    /// <c>!</c> for the reason the profile bind three screens up gives: the alternative to saying
+    /// so is the one place a document could acquire an id from neither rule and be emitted anyway.
+    /// </para>
+    /// <para>
+    /// <b>Both arrive as values rather than as the request.</b> Taking <c>ConversionRequest</c> and
+    /// reading <see cref="Entropy"/> here instead would move the host's missing-entropy refusal
+    /// past PARSE, LAYOUT and the subsetting — three stages of work spent to say something that was
+    /// knowable before the first byte was read, which is exactly what the block resolving them
+    /// forbids.
+    /// </para>
     /// </remarks>
-    private static byte[] DocumentId(byte[]? contentDigest, ConversionRequest request) =>
-        contentDigest ?? Entropy(request);
+    private static byte[] DocumentId(byte[]? contentDigest, byte[]? hostEntropy) =>
+        contentDigest ?? hostEntropy ?? throw new InvalidOperationException(
+            "neither FS-07 §8.2's digest nor the host's entropy reached the document metadata, so "
+            + "this run has no document id and no rule says what it should be.");
 
     /// <summary>The FS-02 §15.4 snapshot FS-03 §11.2 formats a header's date through.</summary>
     /// <param name="options">The run's effective options.</param>

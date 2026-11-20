@@ -1,5 +1,8 @@
+using System.Diagnostics;
 using Rendlio.Layout;
+using Rendlio.Ooxml;
 using Rendlio.Render.Pdf.Tests;
+using Rendlio.Report;
 
 namespace Rendlio.Engine.Tests;
 
@@ -29,17 +32,71 @@ public sealed class WorkbookConversionTests
     /// </summary>
     private const string MultiSheetWorkbook = "PNG/cli-pages";
 
-    // RE-990 removed the per-format refusal theory that stood here rather than re-pointing it. Its
-    // rows named the FS-10 §2 values this pipeline did not carry, and once `pdfa` (RE-991) and
-    // `png` (RE-990) both landed there is no declared OutputFormat left to name: a Theory with no
-    // InlineData is red, and a row naming either of those two would assert the opposite of what the
-    // census below now proves. What belongs here instead is a Fact that drives the guard with a
-    // value outside the enum — the case UnsupportedOutputFormatException still exists for, per
-    // WorkbookConversion.Profile's discard arm — asserting the refusal is raised before PARSE. That
-    // is not a transcription of the deleted rows: OutputFormat.ToToken throws
-    // ArgumentOutOfRangeException for an undeclared value and the refusal builds its own message
-    // from it, so the replacement has to settle what the guard can say about a value it cannot name.
-    // RE-990 owns that Fact; until it lands, the census below is what holds the surface.
+    /// <summary>
+    /// A value <see cref="OutputFormat"/> does not declare, which is the only thing left that can
+    /// reach the format guard.
+    /// </summary>
+    /// <remarks>
+    /// Negative rather than "one past the last member", so that it stays outside the enum on the
+    /// day FS-10 §2 publishes a fourth <c>--format</c> value and the census below starts covering
+    /// it. A cast is all it takes to build one: <c>ConvertOptions.Format</c> is an <c>init</c>
+    /// property with no <c>IsDefined</c> check, which is the shape FS-14 §7 rule 3 asks of every
+    /// row on that record and is why the guard has to exist at all.
+    /// </remarks>
+    private const OutputFormat Undeclared = (OutputFormat)(-1);
+
+    [Fact]
+    public void A_format_that_reaches_no_front_is_refused_by_name_before_the_container_is_opened()
+    {
+        // What replaced the per-format refusal theory that stood here. Its rows named the FS-10 §2
+        // values this pipeline did not carry, and once `pdfa` (RE-991) and `png` (RE-990) both
+        // landed there was no declared OutputFormat left to name — so the surviving case is the one
+        // WorkbookConversion.Profile's discard arm exists for, and it is reached with a value the
+        // enum does not declare.
+        //
+        // Through the pipeline delegate rather than ConversionEngine.Convert, because the two
+        // refuse at different depths and the assertion below is about the deeper one. The engine's
+        // own arm is the Fact underneath this.
+        UnsupportedOutputFormatException refusal = RefusedBeforeParse(
+            ConversionRun.Request(ConversionRun.InputPath, ConversionRun.Options(format: Undeclared)))
+            .ShouldBeOfType<UnsupportedOutputFormatException>();
+
+        refusal.Format.ShouldBe(Undeclared);
+
+        // The whole of what this Fact had to settle: the guard can NAME a value FS-10 §2 publishes
+        // no token for. It used to be unable to — the message was built through ToToken, whose
+        // discard arm throws, so the refusal's own constructor raised ArgumentOutOfRangeException
+        // and the one case the guard exists for was the one case it could not report.
+        refusal.Message.ShouldContain("-1");
+        refusal.Remedy.ShouldContain(OutputFormat.Pdf.ToToken());
+    }
+
+    [Fact]
+    public void A_host_that_goes_through_the_engine_never_reaches_that_guard()
+    {
+        // The other depth, and the reason the refusal above is a guard rather than a user-facing
+        // message. FS-10 §7.1's echo is built before any pipeline runs and puts the --format token
+        // into canonicalizedOptionsJson — half of FS-07 §8.2's document id — so a value with no
+        // token stops the run there, by the contract ConversionEngine.Convert already documents.
+        // A caller therefore has to assemble the pipeline itself to reach the guard at all, which
+        // is exactly the standing FS-14's library path gives it.
+        using var output = new OutputDirectory();
+        ConvertOptions options = ConversionRun.Options(format: Undeclared);
+
+        // The parameter name as well as the type, so this is pinned to the format rather than to
+        // whichever argument check happened to fire first.
+        Should.Throw<ArgumentOutOfRangeException>(() => ConversionEngine.Convert(
+                ConversionRun.Request(ConversionRun.InputPath, options),
+                WorkbookConversion.ForFile(
+                    ConversionRun.InputPath,
+                    ConversionDestination.ToFile(output.PathTo(ConversionRun.DocumentName)),
+                    ConversionRun.Unlicensed),
+                static _ => { }))
+            .ParamName.ShouldBe("format");
+
+        output.FileNames().ShouldBeEmpty();
+    }
+
     [Fact]
     public void The_refusal_covers_exactly_the_format_values_this_build_does_not_emit()
     {
@@ -163,6 +220,49 @@ public sealed class WorkbookConversionTests
 
         outcome.Failure.ShouldBeOfType<InvalidOperationException>()
             .Message.ShouldContain(nameof(ConversionRequest.Entropy));
+    }
+
+    [Fact]
+    public void The_missing_entropy_refusal_arrives_before_the_container_is_opened()
+    {
+        // WHERE that refusal sits, which the Fact above cannot see: it asserts a type and a member
+        // name, and both hold whether the check runs before PARSE or at the PdfDocMeta three stages
+        // later. The block that resolves the host's two values says the fact is knowable before a
+        // byte is read and that discovering it after LAYOUT would throw a document away to say so —
+        // this is what holds the code to that sentence. Both delegates refuse to be called, so a
+        // check that had drifted back down the pipeline surfaces as UnreachableException here.
+        RefusedBeforeParse(
+            ConversionRun.Request(ConversionRun.InputPath, ConversionRun.Options(deterministic: false))
+                with
+            { Entropy = null })
+            .ShouldBeOfType<InvalidOperationException>()
+            .Message.ShouldContain(nameof(ConversionRequest.Entropy));
+    }
+
+    [Fact]
+    public void A_raster_run_is_never_asked_for_entropy_it_has_nowhere_to_carry()
+    {
+        // The other half of the same condition, and the one a test of the PDF arm cannot reach.
+        // FS-07 §10.3 writes no id and no timestamp chunk into a PNG, so §8.6's sixteen bytes have
+        // no destination on this arm — asking for them would refuse a run that needs nothing the
+        // host failed to supply. Driven to completion rather than to a refusal, because "not
+        // refused" is the whole claim.
+        using var output = new OutputDirectory();
+
+        ConversionOutcome outcome = ConversionEngine.Convert(
+            ConversionRun.Request(
+                ConversionRun.InputPath,
+                ConversionRun.Options(deterministic: false, format: OutputFormat.Png))
+                with
+            { Entropy = null },
+            WorkbookConversion.ForFile(
+                ConversionRun.InputPath,
+                ConversionDestination.ToDirectory(output.FullPath),
+                ConversionRun.Unlicensed),
+            static _ => { });
+
+        outcome.Failure.ShouldBeNull("a raster run needs no document id, so it needs no entropy.");
+        output.FileNames().ShouldNotBeEmpty();
     }
 
     [Theory]
@@ -385,6 +485,64 @@ public sealed class WorkbookConversionTests
                 ["ExplicitDimensions"],
                 "only the selected sheet produced a page, and `printed` must name that sheet "
                 + "rather than whichever one sits at the surviving page map's position.");
+    }
+
+    /// <summary>
+    /// Drives the pipeline over an input that refuses to be read, so "refused before PARSE" is a
+    /// measurement rather than a claim.
+    /// </summary>
+    /// <param name="request">
+    /// The whole request, so that a caller withholding one of the host's values says so by nulling
+    /// the member — the idiom the neighbouring refusal tests already use. It is not composed from
+    /// an options argument here for the reason that cost this helper a round: a nullable parameter
+    /// defaulted to the suite's own value cannot tell "the host supplied none" from "the caller
+    /// said nothing", and the test asserting the first silently got the second.
+    /// </param>
+    /// <returns>Whatever the pipeline refused with.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>Both delegates throw <see cref="UnreachableException"/> rather than doing nothing.</b> A
+    /// stub that returned an empty package would let a check which had drifted past PARSE still
+    /// reach its old throw, and the test would pass while asserting the opposite of its name; a
+    /// delegate that refuses to be called turns that drift into a failure that says which stage was
+    /// entered. It has already earned that: it is what caught the parameter defect above.
+    /// </para>
+    /// <para>
+    /// <see cref="WorkbookConversion.For(Func{ResourceGovernor, GuardedPackage}, Func{Stream},
+    /// ConversionDestination, Rendlio.Licensing.LicenseOutcome)"/> rather than
+    /// <see cref="ConversionEngine.Convert"/>: the engine wraps the pipeline in FS-12 §10's
+    /// protocol, which classifies a refusal onto <see cref="ConversionOutcome.Failure"/> and would
+    /// answer the same way wherever inside the body it was raised. What is being measured here is a
+    /// position inside that body.
+    /// </para>
+    /// </remarks>
+    private static Exception RefusedBeforeParse(ConversionRequest request)
+    {
+        using var output = new OutputDirectory();
+        using ResourceGovernor governor = OutputFixtures.Governor();
+        using PartialOutputScope scope = new(governor);
+
+        ConversionPipeline pipeline = WorkbookConversion.For(
+            static _ => throw new UnreachableException("the run reached PARSE and opened the container."),
+            static () => throw new UnreachableException("the run read the input's bytes."),
+            ConversionDestination.ToFile(output.PathTo(ConversionRun.DocumentName)),
+            ConversionRun.Unlicensed);
+
+        var context = new ConversionContext(
+            request,
+            OutputFixtures.Envelope(),
+            new ReportBuilder(EngineWarnings.Messages),
+            governor);
+
+        Exception refusal = Record.Exception(() => pipeline(context, scope))
+            ?? throw new InvalidOperationException("the pipeline did not refuse at all.");
+
+        // FS-12 §10.3, from the two sides that can see it: nothing was handed to the scope, and
+        // nothing — not even a `.rendlio-partial` — reached the directory.
+        scope.FinalPaths.ShouldBeEmpty();
+        output.FileNames().ShouldBeEmpty();
+
+        return refusal;
     }
 
     /// <summary>Whether this pipeline refuses one <c>--format</c> value by name.</summary>

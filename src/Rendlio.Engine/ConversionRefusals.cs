@@ -165,18 +165,36 @@ public sealed class NoPrintableContentException : ConversionRefusedException
 /// discard arm raises it from: a value added to the enum and to no map would otherwise be emitted
 /// as PDF 1.7 under its own name.
 /// </para>
+/// <para>
+/// <b>Which is why it can name a format FS-10 §2 has no token for.</b> The one case that reaches
+/// the discard arm is a value no <c>--format</c> row publishes, so a message built through
+/// <c>OutputFormatNames.ToToken</c> threw <see cref="ArgumentOutOfRangeException"/> out of this
+/// constructor and the guard could not describe the only thing it guards. It describes it through
+/// <see cref="OutputFormatNames.TryToToken"/> instead, and falls back to the enum's own spelling —
+/// a member name for a declared value that no front carries yet, the number for one that is not
+/// declared at all. A caller sees which of the two it handed over, which is what makes the message
+/// actionable; nothing invents a token, which would put a string FS-10 §2 never published where a
+/// reader would take it for one.
+/// </para>
+/// <para>
+/// <b>The remedy names <c>pdf</c> deliberately, and not "one of the three".</b> A build reaching
+/// this refusal has a format table its caller and its enum disagree about, and listing that table
+/// back would be listing the thing that is wrong. The default is the one value FS-10 §2 fixes.
+/// </para>
 /// </remarks>
 public sealed class UnsupportedOutputFormatException : ConversionRefusedException
 {
     /// <summary>Creates the refusal for a format this pipeline does not emit.</summary>
-    /// <param name="format">The format that was asked for.</param>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="format"/> is not a declared value.</exception>
+    /// <param name="format">
+    /// The format that was asked for. Need not be one FS-10 §2 publishes a token for, and need not
+    /// be a declared <see cref="OutputFormat"/> — see the type's remarks.
+    /// </param>
     public UnsupportedOutputFormatException(OutputFormat format)
         : base(
             string.Format(
                 CultureInfo.InvariantCulture,
                 "--format '{0}' is not available in this build",
-                format.ToToken()),
+                Describe(format)),
             "Convert with '--format " + OutputFormat.Pdf.ToToken() + "', which is the default.")
     {
         Format = format;
@@ -184,6 +202,21 @@ public sealed class UnsupportedOutputFormatException : ConversionRefusedExceptio
 
     /// <summary>The format that was asked for.</summary>
     public OutputFormat Format { get; }
+
+    /// <summary>How the message names a format that may have no FS-10 §2 token.</summary>
+    /// <param name="format">The format that was asked for.</param>
+    /// <returns>Its <c>--format</c> token, or the enum's own spelling of it.</returns>
+    /// <remarks>
+    /// <see cref="Enum.ToString()"/> is the fallback rather than a cast to <see langword="int"/>,
+    /// because the two cases it separates are the two a caller has to tell apart: a declared value
+    /// renders as its member name and is a front this build has not grown, and an undeclared one
+    /// renders as its number and is a value that was never an <see cref="OutputFormat"/> at all.
+    /// It takes no culture and needs none — the overload that accepts one is obsolete precisely
+    /// because an enum's rendering is a member name or a decimal integer whatever the ambient
+    /// culture says, which is the FS-00 §3 R4 property every other sentence here formats for.
+    /// </remarks>
+    private static string Describe(OutputFormat format) =>
+        format.TryToToken(out string? token) ? token : format.ToString();
 }
 
 /// <summary>
