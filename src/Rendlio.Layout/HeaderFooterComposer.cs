@@ -253,7 +253,10 @@ internal sealed class HeaderFooterComposer
                 double baseline = y + line.AscentPt;
                 foreach (IrOp op in line.Ops)
                 {
-                    ops.Add(Translate(op, x, baseline));
+                    // §11.4's placement of a segment FS-06 handed back in its own coordinates — the
+                    // same addition §8's cell path spends, and deliberately the same expression:
+                    // a rule and the glyphs it crosses moved by two arithmetics is how they part.
+                    ops.Add(ContentGeometry.Translate(op, x, baseline));
                 }
 
                 y += line.PitchPt;
@@ -380,18 +383,6 @@ internal sealed class HeaderFooterComposer
         _metrics[face.IrFontId] = metrics;
         return metrics;
     }
-
-    /// <summary>
-    /// A segment-relative op moved to the page: FS-06 hands back coordinates relative to the segment's
-    /// start and baseline (<see cref="ShapedLine"/>'s convention), and this is the addition it names.
-    /// </summary>
-    private static IrOp Translate(IrOp op, double dx, double dy) => op switch
-    {
-        IrTextOp text => text with { XPt = text.XPt + dx, YBaselinePt = text.YBaselinePt + dy },
-        IrFillRectOp rect => rect with { Rect = new IrRect(rect.Rect.X + dx, rect.Rect.Y + dy, rect.Rect.W, rect.Rect.H) },
-        _ => throw new InvalidOperationException(
-            $"FS-06 handed back a {op.Op} op for a header/footer segment; only text and fillRect are expected."),
-    };
 
     /// <summary>One run's whole style: what FS-06 §6 shapes with and what §8 decorates with.</summary>
     private sealed record RunStyle(

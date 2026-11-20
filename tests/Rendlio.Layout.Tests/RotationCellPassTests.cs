@@ -30,12 +30,13 @@ namespace Rendlio.Layout.Tests;
 /// <c>widestLinePt</c> beside the extremes for exactly that reason and says so at its own line; this
 /// is the assertion that would notice a later reader folding the two into one.</description></item>
 /// <item><description><b>"soft wrap is not applied to rotated text"</b>. Step 1's exclusion is
-/// written against the <em>angled</em> arm — <see cref="CellContentLayout.AngledRotation"/> — and
-/// <b>not</b> against <c>@textRotation != 0</c>, because the stacked 255 is a different paragraph of
-/// §8.6 and a different child's. The two spellings agree on every cell of both fixtures, since
-/// neither holds a stacked one. They disagree on a stacked cell that states <c>wrapText</c>, which
-/// is what <see cref="A_stacked_cell_keeps_section_8_5_s_arm_and_earns_no_rotation_entry"/> lays
-/// out.</description></item>
+/// written against the <em>angled</em> arm and §8.6's stacked paragraph takes 255 out on its own
+/// terms, so <see cref="CellContentLayout.WrapApplies"/> refuses both — but they are refused for
+/// different reasons and only one of them has an angle, which is why
+/// <see cref="CellContentLayout.AngledRotation"/> still answers <see langword="null"/> for a stacked
+/// cell. A stacked cell that states <c>wrapText</c> is where the two arms are told apart, and
+/// <see cref="A_stacked_cell_takes_section_8_6_s_own_branch_and_earns_no_wrap_or_rotation_entry"/>
+/// is what lays it out.</description></item>
 /// <item><description><b>What that exclusion does to somebody else's entry.</b> §8.5's closing
 /// paragraph puts an <c>F-TXT-linebreak</c> occurrence on a cell step 2's fill divided where a
 /// dictionary would not have, and the flag §8.6 step 1 clears is the same one that entry's page-side
@@ -160,10 +161,20 @@ public sealed class RotationCellPassTests
         // against the attribute instead of against the angle, and no committed workbook holds one.
         CellContentLayout.WrapApplies(CellAlignment.Default with { WrapText = true, TextRotation = 0 })
             .ShouldBeTrue("@textRotation=0 with wrapText");
-        CellContentLayout.WrapApplies(Stacked(wrapText: true)).ShouldBeTrue("stacked with wrapText");
+
+        // 255 is out as well, and by the OTHER paragraph of §8.6: the stacked branch divides a cell
+        // into grapheme clusters, so there are no lines for step 2's fill to fill. It is asserted
+        // beside the angled arm because one attribute carries both and one clause now answers both
+        // — a predicate written against the angle alone would say `true` here and the cell would
+        // still not be wrapped, which is a predicate that no longer describes the cell.
+        CellContentLayout.WrapApplies(Stacked(wrapText: true)).ShouldBeFalse("stacked with wrapText");
         CellContentLayout
             .WrapApplies(Stacked(wrapText: false) with { Horizontal = HorizontalAlignment.Justify })
-            .ShouldBeTrue("stacked with justify");
+            .ShouldBeFalse("stacked with justify");
+
+        // And the angled arm is still read through AngleDegrees rather than through the attribute:
+        // a stacked cell has no angle, so the two exclusions are told apart by what they refuse.
+        CellContentLayout.AngledRotation(Stacked(wrapText: true)).ShouldBeNull();
 
         // Both halves of the clause refuse a missing alignment, as the pass's other predicates do:
         // a cell's format is never null, and a caller that passed one would be asking about no cell.
@@ -180,22 +191,29 @@ public sealed class RotationCellPassTests
     }
 
     [Fact]
-    public void A_stacked_cell_keeps_section_8_5_s_arm_and_earns_no_rotation_entry()
+    public void A_stacked_cell_takes_section_8_6_s_own_branch_and_earns_no_wrap_or_rotation_entry()
     {
-        // The table above, through the pass. A stacked cell stating `wrapText` is a §8.5 step 2
-        // occurrence and says so — which is what proves step 1's exclusion stopped at the angled
-        // arm rather than taking 255 with it. `rendered`, not `unsupported`: step 2's fill landed
-        // with RE-997 and divides this line, so the entry the exclusion is measured against is now
-        // the one a faithfully wrapped cell earns.
+        // The table above, through the pass. A stacked cell stating `wrapText` is NOT a §8.5 step 2
+        // occurrence: §8.6's stacked paragraph divides it into grapheme clusters instead, so the
+        // fill never runs and the entry a wrapped cell earns would be a claim about a division
+        // nothing made. What the cell earns instead is this section's own id.
         Laid stacked = Lay(TestSheets.Text("A1", LongLine), Xf() with { Alignment = Stacked(wrapText: true) });
 
-        stacked.Report.Feature(Features.F_LAY_Wrap, FeatureStatus.Rendered).ShouldNotBeNull();
+        Entries(stacked, Features.F_LAY_Wrap).ShouldBeEmpty();
+        stacked.Report.Feature(Features.F_LAY_Stacked, FeatureStatus.Rendered).ShouldNotBeNull();
+
+        // The division really did happen on clusters and not on the width: `LongLine` is far wider
+        // than the cell, and every one of its characters is its own op on its own baseline.
+        stacked.Ops.Count.ShouldBe(LongLine.Length);
+        stacked.Content.LineCount.ShouldBe(LongLine.Length);
 
         // And §8.6's angled rules did not reach it: no h′ was published for a cell that has no
         // angle, and nothing was recorded under `F-LAY-rotation` — that id is the angled child's,
         // and a stacked cell filed under it would be this pass claiming a decision it did not make.
-        // What a stacked cell IS owed is the stacked sibling's to record, and is not asserted here.
+        // The stacked branch publishes its own §3.2 number instead.
         stacked.Content.RotatedHeightPt.ShouldBeNull();
+        stacked.Content.StackedHeightPt.ShouldNotBeNull();
+        stacked.Content.StackedHeightPt.Value.ShouldBe(LongLine.Length * stacked.LineHeightPt, 1e-9);
         Entries(stacked, Features.F_LAY_Rotation).ShouldBeEmpty();
 
         // The control: the same text and the same wrap at an ANGLE loses the wrap entry and earns
@@ -339,7 +357,7 @@ public sealed class RotationCellPassTests
     /// <param name="LineHeightPt">The cell font's line height at the size it drew, in points.</param>
     private sealed record Laid(CellContent Content, CompatibilityReport Report, double LineHeightPt)
     {
-        internal IReadOnlyList<IrTextOp> Ops => Content.Ops;
+        internal IReadOnlyList<IrTextOp> Ops => CellOps.Text(Content);
 
         internal IReadOnlyList<double> Advances => [.. Ops.Select(Advance)];
     }

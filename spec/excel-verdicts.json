@@ -466,6 +466,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/LAY/rotation-stacked/input.xlsx",
+      "sha256": "619d5aa2a1e813b2d7c4ef405de46d60d910f7a86562364548c60d02ac16150c",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/rotation-stacked/README.md §\"Excel verdict\" — FS-03 §8.6's stacked workbook: two sheets of inline-string cells, seven of them stating textRotation=\"255\" and the rest stating none, over four font records that differ only in u (absent, default, singleAccounting) and strike. 255 is ST_CellAlignment's own token for vertically stacked text and u/strike are ordinary CT_Font children, all of which Excel writes whenever a person stacks a cell or underlines one; one cell carries e + U+0301 as an inline string, which is well-formed XML text. Nothing in it is meant to be refused. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/LAY/rotation-wrap/input.xlsx",
       "sha256": "1ad56720ea9505fbd2e789f309af9110b00d5c293c9a6a37ef55b99cf5d8155a",
       "verdict": "opens",

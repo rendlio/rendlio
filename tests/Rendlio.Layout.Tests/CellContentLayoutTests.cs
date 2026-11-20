@@ -1352,6 +1352,247 @@ public sealed class CellContentLayoutTests
         ops.OfType<IrClipRectOp>().Count().ShouldBe(1);
     }
 
+    [Fact]
+    public void A_cell_no_run_of_which_asks_for_a_rule_draws_text_alone_and_reports_neither_id()
+    {
+        // FS-06 §8's report is about what was drawn, and a cell that asked for nothing drew nothing.
+        // This is also the control the shortcut in `Paint` rests on: the pass skips the decorator
+        // entirely for such a cell, and what that has to leave unchanged is the op list and the
+        // report. `TextDecorator`'s own tests hold the other half — that an all-`None` segment comes
+        // back as exactly the shaped run's ops with nothing recorded.
+        IReadOnlyList<IrOp> ops = Ops(TestSheets.Text("A1", "ab"), Xf());
+
+        ops.OfType<IrFillRectOp>().Count().ShouldBe(1, "the page background is layer 1's, and there is no other rect");
+
+        CompatibilityReport report = Report(TestSheets.Text("A1", "ab"), Xf());
+        Status(report, Features.F_TXT_Underline).ShouldBeNull();
+        Status(report, Features.F_TXT_Strike).ShouldBeNull();
+    }
+
+    [Fact]
+    public void An_underlined_cell_draws_its_rule_after_the_run_and_records_the_id_once()
+    {
+        // The plain §8.2/§8.3 path, which no committed LAY workbook other than `rotation-stacked`
+        // reaches: the cell font carries `u`, so every run of the cell asks for one rule.
+        IReadOnlyList<IrOp> ops = Body(TestSheets.Text("A1", "ab"), Decorated(Xf(), UnderlineKind.Single));
+
+        IrTextOp text = ops[0].ShouldBeOfType<IrTextOp>();
+        IrFillRectOp rule = ops[1].ShouldBeOfType<IrFillRectOp>();
+
+        rule.Rect.X.ShouldBe(text.XPt, 1e-9);
+        rule.Rect.W.ShouldBe(text.Glyphs.Sum(static glyph => glyph.AdvPt), 1e-9);
+        rule.Rect.Y.ShouldBeGreaterThan(text.YBaselinePt);
+        rule.Rgba.ShouldBe(text.Rgba);
+
+        Occurrence(
+            Report(Sheet(TestSheets.Text("A1", "ab"), ErrorDisplay.Displayed), Decorated(Xf(), UnderlineKind.Single)),
+            Features.F_TXT_Underline)
+            .Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public void A_shrunk_cell_s_rule_is_drawn_at_the_size_section_8_7_chose()
+    {
+        // §8.7 searches for a size and everything after it is measured at that size — including
+        // FS-06 §8's `pos` and `t`, which are ratios of `sizePt`. A rule built from the cell font's
+        // stated size instead would sit below a shrunk run's glyphs by the ratio of the two sizes,
+        // and would be wider than them; both are visible against the unshrunk control below.
+        Cell wide = TestSheets.Text("A1", "a string far wider than the column");
+
+        IReadOnlyList<IrOp> shrunk = Body(wide, Decorated(ShrinkXf(), UnderlineKind.Single));
+        IrTextOp shrunkText = shrunk[0].ShouldBeOfType<IrTextOp>();
+        IrFillRectOp shrunkRule = shrunk[1].ShouldBeOfType<IrFillRectOp>();
+
+        shrunkText.SizePt.ShouldBeLessThan(LayoutEngineRun.NormalSizePt, "§8.7 chose a smaller size");
+        shrunkRule.Rect.W.ShouldBe(shrunkText.Glyphs.Sum(static glyph => glyph.AdvPt), 1e-9);
+
+        // The offset below the baseline is a ratio of the drawn size, so the shrunk cell's is
+        // strictly smaller than the same face's at the natural size.
+        IReadOnlyList<IrOp> natural = Body(wide, Decorated(Xf(), UnderlineKind.Single));
+        IrTextOp naturalText = natural[0].ShouldBeOfType<IrTextOp>();
+        IrFillRectOp naturalRule = natural[1].ShouldBeOfType<IrFillRectOp>();
+
+        naturalText.SizePt.ShouldBe(LayoutEngineRun.NormalSizePt);
+        (shrunkRule.Rect.Y - shrunkText.YBaselinePt)
+            .ShouldBeLessThan(naturalRule.Rect.Y - naturalText.YBaselinePt);
+        shrunkRule.Rect.H.ShouldBeLessThanOrEqualTo(naturalRule.Rect.H);
+    }
+
+    [Fact]
+    public void Each_run_of_a_wrapped_rich_cell_keeps_its_own_decoration_across_the_division()
+    {
+        // The shape that would fail silently if the decoration list were re-derived from the divided
+        // lines rather than carried out of the division: §8.5 cuts a rich run across lines and a
+        // slice carries no trace of the run it came from, so a mapping recovered by walking text
+        // lengths has to reproduce step 1's own LF handling. Here the first run is underlined and
+        // the second is not, and the fill puts them on different lines.
+        // "aa" and "bb" each fit the narrow column and "aa bb" does not, so the fill really cuts the
+        // first run in two and the second run lands beside its tail.
+        Cell mixed = Runs(
+            ("aa bb ", Props(UnderlineKind.Single)),
+            ("cc", Props(UnderlineKind.None)));
+
+        IReadOnlyList<IrOp> ops = Body(mixed, Decorated(Wrapped(), UnderlineKind.None));
+
+        // The division happened: more than one baseline, which is what makes the mapping below a
+        // claim about slices rather than about whole runs.
+        ops.OfType<IrTextOp>().Select(static op => op.YBaselinePt).Distinct().Count()
+            .ShouldBeGreaterThan(1, "the fill divided the underlined run");
+
+        // Every rect is preceded by the run it decorates, and the run that asked for nothing carries
+        // none — so each slice of the underlined stretch kept the `u` of the run it was cut from,
+        // and `cc` did not inherit it by sitting on the same line.
+        IReadOnlyList<string> underlined = [.. Decorated(ops).Select(static op => op.Unicode)];
+        underlined.Count.ShouldBeGreaterThan(1, "the divided run is several slices, each with a rule");
+        string.Concat(underlined).Replace(" ", string.Empty, StringComparison.Ordinal)
+            .ShouldBe("aabb");
+
+        // The control, on the same division: the same characters whose runs all decline draw no rect
+        // at all, so the rects above are the first run's `u` and not an artefact of the wrap.
+        Body(Runs(("aa bb ", Props(UnderlineKind.None)), ("cc", Props(UnderlineKind.None))), Wrapped())
+            .OfType<IrFillRectOp>()
+            .ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void An_accounting_span_takes_the_indent_off_the_edge_section_8_2_puts_it_on()
+    {
+        // FS-06 §8's accounting span is "the cell inner rect minus FS-03 text insets and indent", and
+        // which SIDE the indent comes off is §8.2's: `left` moves the box's left edge and `right`
+        // moves its right. Both readings give the same width and different origins, so a span that
+        // took the indent off the wrong edge would pass a width-only assertion.
+        Cell cell = TestSheets.Text("A1", "a");
+
+        IrFillRectOp left = Rule(cell, Decorated(Indented(HorizontalAlignment.Left, IndentUnits), UnderlineKind.SingleAccounting));
+        IrFillRectOp right = Rule(cell, Decorated(Indented(HorizontalAlignment.Right, IndentUnits), UnderlineKind.SingleAccounting));
+
+        left.Rect.W.ShouldBe(right.Rect.W, 1e-9, "the width is wIn − indent either way");
+        left.Rect.W.ShouldBeLessThan(NarrowInnerWidth, "the indent came off it");
+
+        // The left-indented box starts one indent inside the inset and ends at the inner edge; the
+        // right-indented one starts on the inset and ends one indent short of it.
+        left.Rect.X.ShouldBeGreaterThan(right.Rect.X);
+        (left.Rect.X - right.Rect.X).ShouldBe(NarrowInnerWidth - left.Rect.W, 1e-9);
+
+        // And a centred cell takes no indent at all (§8.4 admits left, right and distributed), so its
+        // box is the whole inner width.
+        Rule(cell, Decorated(Indented(HorizontalAlignment.Center, IndentUnits), UnderlineKind.SingleAccounting))
+            .Rect.W.ShouldBe(NarrowInnerWidth, 1e-9);
+    }
+
+    [Fact]
+    public void A_stacked_cell_whose_rich_runs_differ_is_drawn_in_the_cell_font_and_says_so()
+    {
+        // FS-06 §9 places a stack from a single sizePt and a single Ascent, so a stack whose runs
+        // differ has no baseline the FS states. The cell is drawn in the cell font — FS-02 §12
+        // rule 3's concatenated characters — and that is a deviation this pass decides, so it is an
+        // entry at the decision (FS-00 §3 R2).
+        Cell mixed = Runs(
+            ("ab", new RunProperties(null, BigSizePt, null, null, null, null, null, null, null)),
+            ("cd", null));
+
+        CompatibilityReport report = Report(Sheet(mixed, ErrorDisplay.Displayed), StackedXf());
+
+        Occurrence(report, Features.F_LAY_Stacked).Status.ShouldBe(FeatureStatus.Approximated);
+        Occurrence(report, Features.F_LAY_Stacked).Detail
+            .ShouldBe(CellContentLayout.StackedRichTextApproximatedDetail);
+
+        // Every cluster really is at the cell font's size, which is what the entry is about.
+        Body(mixed, StackedXf()).OfType<IrTextOp>()
+            .ShouldAllBe(op => op.SizePt == LayoutEngineRun.NormalSizePt);
+
+        // No W3xxx beside it: §16's table has no row for a stacked cell and none is invented.
+        LayoutCodes(report).ShouldBeEmpty();
+
+        // The control: the same cell whose runs override nothing is `rendered`. An `rPr` that states
+        // no member is not a demotion, so the test is what the runs would have DRAWN and not whether
+        // the cell carries rich text at all.
+        Occurrence(
+            Report(Sheet(Runs(("ab", Props()), ("cd", null)), ErrorDisplay.Displayed), StackedXf()),
+            Features.F_LAY_Stacked)
+            .Status.ShouldBe(FeatureStatus.Rendered);
+    }
+
+    /// <summary>Rich-run properties that override the cell font in at most one member (FS-01 §5).</summary>
+    /// <param name="underline">The run's <c>u</c>, or <see langword="null"/> to inherit.</param>
+    /// <returns>The properties.</returns>
+    /// <remarks>
+    /// All-null is a stated <c>rPr</c> that overrides nothing, which is a real shape in a workbook
+    /// and the control for every test whose subject is what a run <em>changed</em>.
+    /// </remarks>
+    private static RunProperties Props(UnderlineKind? underline = null) =>
+        new(null, null, null, null, underline, null, null, null, null);
+
+    /// <summary>An xf whose alignment is <c>@textRotation="255"</c> and nothing else.</summary>
+    private static CellFormat StackedXf() =>
+        Xf() with { Alignment = CellAlignment.Default with { TextRotation = CellAlignment.StackedRotation } };
+
+    /// <summary>The style table a format resolves under, with a cell font FS-06 §8 reads.</summary>
+    /// <param name="format">The cell's effective format.</param>
+    /// <param name="underline">What its font's <c>u</c> states.</param>
+    /// <param name="strike">Whether its font states <c>strike</c>.</param>
+    /// <returns>The table.</returns>
+    private static StyleTable Decorated(CellFormat format, UnderlineKind underline, bool strike = false) => new(
+        [format],
+        namedFormats: [CellFormat.Default],
+        namedStyles: [new NamedCellStyle("Normal", StyleXfId: 0, BuiltInId: StyleTable.NormalBuiltInId)],
+        numberFormats: new Dictionary<int, string>(),
+        fonts: [FontRecord.Default with { Underline = underline, Strike = strike }],
+        fills: [Fill.None],
+        borders: [BorderRecord.None],
+        differentialFormats: [],
+        tableStyleCount: 0,
+        IndexedPalette.Default);
+
+    /// <summary>The style table a format resolves under with the plain Normal font.</summary>
+    private static StyleTable Decorated(CellFormat format) => Table(format, numberFormats: null);
+
+    /// <summary>
+    /// One cell's layer-6 ops in paint order — everything inside §12's body clip frame, which is
+    /// where a rule's position relative to its run can be read.
+    /// </summary>
+    private static IReadOnlyList<IrOp> Body(Cell cell, StyleTable styles)
+    {
+        IReadOnlyList<IrOp> ops = Ops(Sheet(cell, ErrorDisplay.Displayed), styles);
+
+        int open = 0;
+        while (ops[open] is not IrClipRectOp)
+        {
+            open++;
+        }
+
+        return [.. ops.Skip(open + 1).Where(static op => op is IrTextOp or IrFillRectOp)];
+    }
+
+    /// <summary>One cell's layer-6 ops under a format with the plain Normal font.</summary>
+    private static IReadOnlyList<IrOp> Body(Cell cell, CellFormat format) => Body(cell, Decorated(format));
+
+    /// <summary>The one decoration rect a cell draws.</summary>
+    private static IrFillRectOp Rule(Cell cell, StyleTable styles) =>
+        Body(cell, styles).OfType<IrFillRectOp>().ToList().ShouldHaveSingleItem();
+
+    /// <summary>The text ops a rule was emitted for — each rect's immediate predecessor.</summary>
+    /// <param name="ops">One cell's layer-6 ops, in paint order.</param>
+    /// <returns>The decorated runs, in paint order.</returns>
+    /// <remarks>
+    /// FS-06 §8 emits a run's rules directly after that run's ops, so the op before a rect is the
+    /// run it belongs to — which is the whole of what "after the corresponding TextRun" means for a
+    /// list the IR paints in order (FS-08 §3.1).
+    /// </remarks>
+    private static List<IrTextOp> Decorated(IReadOnlyList<IrOp> ops)
+    {
+        List<IrTextOp> runs = [];
+        for (int index = 1; index < ops.Count; index++)
+        {
+            if (ops[index] is IrFillRectOp && ops[index - 1] is IrTextOp run)
+            {
+                runs.Add(run);
+            }
+        }
+
+        return runs;
+    }
+
     /// <summary>A cell whose text is several runs, each with its own overrides (FS-01 §5).</summary>
     /// <param name="runs">The runs' characters and what each overrides on the cell font.</param>
     /// <returns>The cell, stating no <c>@s</c> of its own.</returns>
@@ -1627,11 +1868,18 @@ public sealed class CellContentLayoutTests
     /// (id, status) across the conversion, so what a second cell does to the first one's entry is a
     /// fact only a sheet can state.
     /// </remarks>
-    private static CompatibilityReport Report(Sheet sheet, CellFormat format)
+    private static CompatibilityReport Report(Sheet sheet, CellFormat format) =>
+        Report(sheet, Table(format, numberFormats: null));
+
+    /// <summary>The report a sheet produces under a stated style table — one with a decorated font.</summary>
+    /// <param name="sheet">The sheet.</param>
+    /// <param name="styles">The table its cells resolve through.</param>
+    /// <returns>The sealed report.</returns>
+    private static CompatibilityReport Report(Sheet sheet, StyleTable styles)
     {
         var report = new ReportBuilder(LayoutEngineRun.Messages);
         using var text = TextStage.Create(report);
-        new LayoutEngine(Inputs(Table(format, numberFormats: null), text)).Layout(
+        new LayoutEngine(Inputs(styles, text)).Layout(
             Workbook(sheet),
             LayoutEngineRun.Options,
             report);

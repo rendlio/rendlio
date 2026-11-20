@@ -122,28 +122,39 @@ internal static class CellLines
     /// <see cref="TextShaper.ShapeCell"/> would be a segment in the shaped result that no line
     /// draws from.
     /// </remarks>
-    internal static List<List<StyledRun>> HardLines(IReadOnlyList<StyledRun> runs)
+    internal static List<List<StyledRun>> HardLines(IReadOnlyList<StyledRun> runs) =>
+        [.. HardDivisions(runs).Select(static line => line.Runs)];
+
+    /// <summary>
+    /// <see cref="HardLines"/> with each slice's source — the index, into <paramref name="runs"/>, of
+    /// the run it was cut from.
+    /// </summary>
+    /// <param name="runs">The runs, in text order.</param>
+    /// <returns>One division per line, in order.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="runs"/> or one of its members is <see langword="null"/>.</exception>
+    private static List<Divided> HardDivisions(IReadOnlyList<StyledRun> runs)
     {
         ArgumentNullException.ThrowIfNull(runs);
 
-        List<List<StyledRun>> lines = [];
-        List<StyledRun> current = [];
+        List<Divided> lines = [];
+        var current = Divided.Empty();
 
-        foreach (StyledRun run in runs)
+        for (int source = 0; source < runs.Count; source++)
         {
+            StyledRun run = runs[source];
             ArgumentNullException.ThrowIfNull(run);
 
             int start = 0;
             int at;
             while ((at = run.Text.IndexOf(HardBreak, start)) >= 0)
             {
-                Append(current, run, start, at - start);
+                Append(current, source, run, start, at - start);
                 lines.Add(current);
-                current = [];
+                current = Divided.Empty();
                 start = at + 1;
             }
 
-            Append(current, run, start, run.Text.Length - start);
+            Append(current, source, run, start, run.Text.Length - start);
         }
 
         lines.Add(current);
@@ -211,16 +222,62 @@ internal static class CellLines
         IReadOnlyList<StyledRun> runs,
         LineFill? fill,
         LineShare share,
+        out bool softBreakTaken) =>
+        [.. Divisions(runs, fill, share, out softBreakTaken).Select(static line => line.Runs)];
+
+    /// <inheritdoc cref="Lines(IReadOnlyList{StyledRun}, LineFill?, LineShare, out bool)"/>
+    /// <param name="runs">The runs, in text order.</param>
+    /// <param name="fill">§8.5 step 2's fill, or <see langword="null"/> for a cell that does not wrap.</param>
+    /// <param name="share">What the lines this stretch begins and ends on carry besides it.</param>
+    /// <param name="softBreakTaken">Whether step 2's fill divided one of step 1's segments.</param>
+    /// <param name="sources">
+    /// Index-aligned with the returned lines and with each line's runs: the position, in
+    /// <paramref name="runs"/>, of the run each slice was cut from.
+    /// </param>
+    /// <remarks>
+    /// <para>
+    /// <b>Why the division answers this rather than a caller re-deriving it.</b> FS-06 §8's unit is
+    /// "the run whose <c>u</c> and <c>strike</c> asked for the decoration", so a caller that decorates
+    /// a divided cell needs one <c>RunDecoration</c> per slice — and a slice carries no trace of the
+    /// run it came from: <see cref="Append"/> keeps the whole run's own instance but produces
+    /// <c>run with { Text = … }</c> for a partial one, and two rich runs that differ only in their
+    /// <c>u</c> are the same <see cref="StyledRun"/>. A caller could recover the mapping by walking
+    /// the divided lines against the original runs and matching text lengths with the hard breaks
+    /// skipped, and that would be a second reading of step 1's own division — right until this file's
+    /// LF handling moved. The division already knows the answer; this is where it says it.
+    /// </para>
+    /// <para>
+    /// A line the division left empty has an empty source list, not a missing one, so the two lists
+    /// index alike at every level.
+    /// </para>
+    /// </remarks>
+    internal static List<List<StyledRun>> Lines(
+        IReadOnlyList<StyledRun> runs,
+        LineFill? fill,
+        LineShare share,
+        out bool softBreakTaken,
+        out List<List<int>> sources)
+    {
+        List<Divided> divided = Divisions(runs, fill, share, out softBreakTaken);
+        sources = [.. divided.Select(static line => line.Sources)];
+        return [.. divided.Select(static line => line.Runs)];
+    }
+
+    /// <summary>The division itself — <see cref="Lines(IReadOnlyList{StyledRun}, LineFill?, LineShare, out bool)"/>'s body, keeping the sources.</summary>
+    private static List<Divided> Divisions(
+        IReadOnlyList<StyledRun> runs,
+        LineFill? fill,
+        LineShare share,
         out bool softBreakTaken)
     {
-        List<List<StyledRun>> hard = HardLines(runs);
+        List<Divided> hard = HardDivisions(runs);
         softBreakTaken = false;
         if (fill is not LineFill step2)
         {
             return hard;
         }
 
-        List<List<StyledRun>> filled = [];
+        List<Divided> filled = [];
         for (int segment = 0; segment < hard.Count; segment++)
         {
             int before = filled.Count;
@@ -287,9 +344,9 @@ internal static class CellLines
 
         // The first hard segment's first unit: what step 1 leaves for step 2 to place first. A
         // stretch that opens with an LF places nothing on this line, and the hard break ends it.
-        List<List<StyledRun>> hard = HardLines(runs);
-        List<StyledRun> first = hard[0];
-        IReadOnlyList<LineBreakUnit> units = LineBreaker.Segment(Logical(first));
+        List<Divided> hard = HardDivisions(runs);
+        Divided first = hard[0];
+        IReadOnlyList<LineBreakUnit> units = LineBreaker.Segment(Logical(first.Runs));
         if (units.Count == 0)
         {
             return false;
@@ -300,7 +357,7 @@ internal static class CellLines
         double glued = hard.Count == 1 && units.Count == 1 ? share.ReservedPt : 0.0;
 
         LineBreakUnit unit = units[0];
-        return fill.Measure(Slice(first, 0, unit.Start + unit.Length)) + glued
+        return fill.Measure(Slice(first, 0, unit.Start + unit.Length).Runs) + glued
             > fill.AvailablePt - share.ConsumedPt + LayoutConstants.Eps;
     }
 
@@ -380,13 +437,13 @@ internal static class CellLines
     /// </para>
     /// </remarks>
     private static void Fill(
-        List<StyledRun> line,
+        Divided line,
         LineFill fill,
         double consumedPt,
         double reservedPt,
-        List<List<StyledRun>> into)
+        List<Divided> into)
     {
-        string logical = Logical(line);
+        string logical = Logical(line.Runs);
         IReadOnlyList<LineBreakUnit> units = LineBreaker.Segment(logical);
         if (units.Count <= 1)
         {
@@ -400,7 +457,7 @@ internal static class CellLines
         // What is left of the line this segment starts on, until the fill opens one of its own.
         double available = fill.AvailablePt - consumedPt;
 
-        if (fill.Measure(line) + reservedPt <= available + LayoutConstants.Eps)
+        if (fill.Measure(line.Runs) + reservedPt <= available + LayoutConstants.Eps)
         {
             // The longest prefix of break-units is the segment itself, so there is nothing to choose
             // and nothing to copy. The walk below would reach the same division one measurement at a
@@ -428,7 +485,7 @@ internal static class CellLines
             // they enter that unit's comparison and no other.
             double glued = index == units.Count - 1 ? reservedPt : 0.0;
 
-            if (fill.Measure(Slice(line, start, unit.Start + unit.Length)) + glued <= available + LayoutConstants.Eps)
+            if (fill.Measure(Slice(line, start, unit.Start + unit.Length).Runs) + glued <= available + LayoutConstants.Eps)
             {
                 continue;
             }
@@ -468,21 +525,22 @@ internal static class CellLines
 
     /// <summary>
     /// The runs covering <c>[start, end)</c> of a line's logical string, each keeping the face,
-    /// size, colour and <c>vertAlign</c> of the run it came from.
+    /// size, colour and <c>vertAlign</c> of the run it came from — and the source it came from.
     /// </summary>
-    /// <param name="line">The runs, in text order.</param>
+    /// <param name="line">The line, in text order.</param>
     /// <param name="start">The slice's first index into the concatenation.</param>
     /// <param name="end">One past the slice's last index.</param>
-    /// <returns>The runs; empty when the range is.</returns>
-    private static List<StyledRun> Slice(List<StyledRun> line, int start, int end)
+    /// <returns>The division; empty when the range is.</returns>
+    private static Divided Slice(Divided line, int start, int end)
     {
-        List<StyledRun> slice = [];
+        var slice = Divided.Empty();
         int at = 0;
-        foreach (StyledRun run in line)
+        for (int index = 0; index < line.Runs.Count; index++)
         {
+            StyledRun run = line.Runs[index];
             int from = Math.Max(start, at);
             int to = Math.Min(end, at + run.Text.Length);
-            Append(slice, run, from - at, to - from);
+            Append(slice, line.Sources[index], run, from - at, to - from);
             at += run.Text.Length;
             if (at >= end)
             {
@@ -494,7 +552,20 @@ internal static class CellLines
     }
 
     /// <summary>Adds one run's slice to a line, unless the slice is empty.</summary>
-    private static void Append(List<StyledRun> line, StyledRun run, int start, int length)
+    /// <param name="line">The line being built.</param>
+    /// <param name="source">
+    /// Which run of the stretch this slice was cut from — the index the decorating caller reads
+    /// (<see cref="Lines(IReadOnlyList{StyledRun}, LineFill?, LineShare, out bool, out List{List{int}})"/>).
+    /// </param>
+    /// <param name="run">The run being sliced.</param>
+    /// <param name="start">The slice's first index inside <paramref name="run"/>.</param>
+    /// <param name="length">Its length.</param>
+    /// <remarks>
+    /// The one place a run reaches a line, which is why the source is recorded here: an empty slice
+    /// is dropped and a whole one keeps its instance, so a list built anywhere else would have to
+    /// reproduce both of those rules.
+    /// </remarks>
+    private static void Append(Divided line, int source, StyledRun run, int start, int length)
     {
         if (length <= 0)
         {
@@ -503,9 +574,28 @@ internal static class CellLines
 
         // The whole run, undivided, is the common case and keeps its own instance: a `with` that
         // copied the same string back would allocate a record per run of every cell on the page.
-        line.Add(
+        line.Runs.Add(
             start == 0 && length == run.Text.Length
                 ? run
                 : run with { Text = run.Text.Substring(start, length) });
+        line.Sources.Add(source);
+    }
+
+    /// <summary>
+    /// One line of a division: its runs, and the index into the stretch's own run list that each of
+    /// them was cut from.
+    /// </summary>
+    /// <remarks>
+    /// The two lists are built by one <see cref="Append"/> and are the same length by construction.
+    /// A struct over two lists rather than a list of pairs, so that <see cref="Runs"/> is the
+    /// <c>List&lt;StyledRun&gt;</c> every measurement and every public return here already wants and
+    /// no projection is spent on the callers that do not decorate.
+    /// </remarks>
+    /// <param name="Runs">The line's runs, in text order.</param>
+    /// <param name="Sources">Where each of them came from.</param>
+    private readonly record struct Divided(List<StyledRun> Runs, List<int> Sources)
+    {
+        /// <summary>A line with nothing on it yet.</summary>
+        internal static Divided Empty() => new([], []);
     }
 }

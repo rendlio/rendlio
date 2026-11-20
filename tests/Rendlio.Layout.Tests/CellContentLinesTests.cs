@@ -223,7 +223,7 @@ public sealed class CellContentLinesTests
     /// <summary>One cell laid out, and the numbers the assertions above read off it.</summary>
     private sealed record Laid(CellContent Content, double LineHeightPt)
     {
-        internal IReadOnlyList<IrTextOp> Ops => Content.Ops;
+        internal IReadOnlyList<IrTextOp> Ops => CellOps.Text(Content);
 
         internal IReadOnlyList<string> Texts => [.. Ops.Select(static op => op.Unicode)];
 

@@ -63,13 +63,23 @@ internal sealed record CellSite(
 /// A <c>centerContinuous</c> run's ops and clip extend past the anchor's own width, to the right,
 /// which cell-local coordinates express without a second origin.
 /// </remarks>
-/// <param name="Ops">The text ops, in paint order.</param>
+/// <param name="Ops">
+/// The ops, in paint order — §8.5's <c>text</c> ops with FS-06 §8's decoration <c>fillRect</c>s
+/// interleaved after the run each crosses.
+/// </param>
 /// <param name="Clip">§8.10's allowed rect when the wrapper is owed, or <see langword="null"/> when the content provably fits.</param>
 /// <param name="LineCount">
 /// How many lines §8.5 divided the cell's text into — always at least one for a cell that draws.
 /// This is §3.2 step 3's "line count from §8.5 at the cell's inner width", published here because
 /// the pass that lays the lines out is the only thing that knows it; the auto-height sibling
 /// multiplies it by the line height rather than re-deriving the division.
+/// <para>
+/// <b>For a stacked cell it is the cluster count</b>, which is the same quantity §8.6's stacked
+/// paragraph counts the row's need in: "row auto-height need = <c>clusters × lineHeight</c>", beside
+/// §8.3's own "<c>lines × lineHeightPt</c>". So a consumer multiplying this by the cell's line height
+/// gets the right answer for both, and <see cref="StackedHeightPt"/> is the same number stated
+/// directly.
+/// </para>
 /// </param>
 /// <param name="RotatedHeightPt">
 /// §8.6 step 2's <c>h′</c> for a cell that states an angled <c>@textRotation</c>, or
@@ -83,11 +93,18 @@ internal sealed record CellSite(
 /// seam; this is the same number where a consumer of the page pass can reach it, so a test can hold
 /// the two together over a committed workbook.
 /// </remarks>
+/// <param name="StackedHeightPt">
+/// §8.6's stacked branch: <c>clusters × lineHeight</c> for a cell that states
+/// <c>@textRotation="255"</c>, or <see langword="null"/> for one that does not — §3.2 step 3's
+/// content height for a stacked cell, published on the same terms as
+/// <see cref="RotatedHeightPt"/> and never both with it (255 is not an angle).
+/// </param>
 internal sealed record CellContent(
-    IReadOnlyList<IrTextOp> Ops,
+    IReadOnlyList<IrOp> Ops,
     IrRect? Clip,
     int LineCount,
-    double? RotatedHeightPt);
+    double? RotatedHeightPt,
+    double? StackedHeightPt);
 
 /// <summary>
 /// FS-03 §8.1–§8.5, §8.6 steps 1–4, §8.7 and §8.10 for one cell: classify the display, measure the
@@ -124,16 +141,34 @@ internal sealed record CellContent(
 /// ruled out is deriving an outline <em>here</em>: neither parsing font tables nor rasterizing is
 /// this module's (FS-00 §3 R1, FS-00 §4). So an angled cell
 /// is drawn upright meanwhile and <b>says so</b>: <c>F-LAY-rotation</c> <c>Unsupported</c> with
-/// <see cref="RotationUnsupportedDetail"/>. The stacked value 255 is the stacked sibling's, through
-/// <see cref="TextShaper.ShapeVertical"/>.</description></item>
-/// <item><description><b>FS-06 §8 decorations</b> — underline and strikethrough are
-/// <c>FillRect</c> ops FS-06 §8's <c>TextDecorator</c> draws from the shaped line and the run
-/// decorations; a dedicated sibling integrates them after the shaped ops of each run, and the
-/// <c>UnderlineKind</c>/<c>Strike</c> of the font record and the rich runs are not read here.</description></item>
+/// <see cref="RotationUnsupportedDetail"/>.</description></item>
 /// </list>
-/// None of these is reported as a deviation here: each is a section a sibling owns, the way §6's
-/// pagination left §5.3's fit search and its W3005 to the fit sibling, and the entries are that
-/// sibling's to record at the decision it makes.
+/// It is not reported as a deviation here beyond that entry: the missing step is a section a sibling
+/// owns, the way §6's pagination left §5.3's fit search and its W3005 to the fit sibling.
+/// </para>
+/// <para>
+/// <b>The stacked value 255 and FS-06 §8's decorations are here.</b> Both were sibling seams until
+/// RE-639 and both are now closed against the FS-06 front's own routines, never a second
+/// implementation of them (FS-00 §3 R1, and the reason <see cref="LineBreaker"/> is consumed rather
+/// than re-derived):
+/// <list type="bullet">
+/// <item><description><b>§8.6's stacked paragraph</b> — <see cref="Stacked"/> asks
+/// <see cref="TextShaper.ShapeVertical"/> for FS-06 §9's stack (UAX&#160;#29 clusters, each shaped in
+/// isolation, one <c>text</c> op per cluster at pitch <c>lineHeightPt</c>) and places the column it
+/// comes back as by §8.2 and §8.3, exactly as a block of lines is placed. No cluster is cut and no
+/// baseline is computed here.</description></item>
+/// <item><description><b>FS-06 §8's underline and strikethrough</b> — <see cref="Paint"/> hands the
+/// shaped segments and what each of their runs asked for
+/// (<see cref="CellFonts.Decoration"/>) to <c>TextDecorator</c>, which returns the run's <c>text</c>
+/// ops followed by its rules. The geometry table, its two OPEN-5 constants and the paint order are
+/// that type's; what this pass computes is the two inputs FS-06 §8 says are FS-03's — the run
+/// positions, and the accounting kinds' content span (<see cref="ContentSpanOf"/>).</description></item>
+/// </list>
+/// Neither records a feature entry from here. <c>F-TXT-vertical</c> is written by
+/// <see cref="TextShaper.ShapeVertical"/> and <c>F-TXT-underline</c>/<c>F-TXT-strike</c> by
+/// <c>TextDecorator</c>, each once per cell at the moment it drew; a second entry at the same
+/// location would count the cell twice under FS-09 §6's aggregation. What is this section's is
+/// <c>F-LAY-stacked</c>, and it is recorded here.
 /// </para>
 /// <para>
 /// <b>§8.8 and §8.9 reach this pass through the allowed rect and through the site's size, and
@@ -295,6 +330,25 @@ internal sealed class CellContentLayout
         + "names the probe that would close it.";
 
     /// <summary>
+    /// The detail every <c>F-LAY-stacked</c> <c>approximated</c> occurrence carries — a stacked cell
+    /// whose rich runs FS-06 §9 has no place for.
+    /// </summary>
+    /// <remarks>
+    /// No warning code beside it: FS-03 §16's table has no row for a stacked cell and FS-00 §15
+    /// rule 2 bans inventing one, so the occurrence is the whole of what FS-00 §3 R2 asks for. It
+    /// names the section that would move rather than this module, because the missing thing is a
+    /// baseline formula: §9's is a function of one <c>sizePt</c> and one <c>Ascent</c>, and a stack
+    /// of two sizes has none the FS states.
+    /// </remarks>
+    internal const string StackedRichTextApproximatedDetail =
+        "Vertically stacked text (alignment/@textRotation=\"255\") is drawn in the cell font, and this "
+        + "cell's rich-text runs state a font, size, colour, vertAlign, underline or strike of their "
+        + "own that was not applied. FS-06 §9 places a stack from a single size and a single ascent — "
+        + "yBaseline of cluster k = stackTop + Ascent × sizePt + k × pitch — and states no baseline "
+        + "for a stack whose runs differ, so the runs are rendered as the concatenated characters "
+        + "(FS-02 §12 rule 3) at the cell font. FS-03 OPEN-44 owns the rule.";
+
+    /// <summary>
     /// The <c>detail</c> an <c>F-TXT-linebreak</c> <c>approximated</c> occurrence carries, naming
     /// the scripts <see cref="LineBreaker.DictionaryScripts"/> found in the cell's text.
     /// </summary>
@@ -318,6 +372,7 @@ internal sealed class CellContentLayout
         + "does with the same cell is unmeasured and is FS-06 OPEN-16.";
 
     private readonly TextShaper _shaper;
+    private readonly TextDecorator _decorator;
     private readonly CellFonts _fonts;
     private readonly CellDisplayFormatter _display;
     private readonly StyleTable _styles;
@@ -330,6 +385,14 @@ internal sealed class CellContentLayout
     /// <param name="styles">The workbook's style table.</param>
     /// <param name="report">The run's accumulator.</param>
     /// <exception cref="ArgumentNullException">Any argument is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// FS-06 §8's decorator is built here rather than taken, on the arrangement
+    /// <see cref="CellFonts"/> and <see cref="HeaderFooterComposer"/> already use for the same kind
+    /// of state: what it holds is a memo of FS-06 §5 metrics keyed on the resolver's dense face id,
+    /// and a metric is a pure function of a face — so a second memo costs one <c>ReadMetrics</c> per
+    /// face and can say nothing the first one would not. It writes to <paramref name="report"/>, so
+    /// a cell's resolution, its glyphs and its rules are still one report.
+    /// </remarks>
     internal CellContentLayout(
         TextShaper shaper,
         CellFonts fonts,
@@ -344,6 +407,7 @@ internal sealed class CellContentLayout
         ArgumentNullException.ThrowIfNull(report);
 
         _shaper = shaper;
+        _decorator = new TextDecorator(report);
         _fonts = fonts;
         _display = display;
         _styles = styles;
@@ -428,15 +492,23 @@ internal sealed class CellContentLayout
     /// the probe that settles the row. <b>Which is a claim only since §8.5 step 2 landed</b>: while
     /// the fill was absent, an angled cell and an upright one were both drawn whole, and the
     /// exclusion could not be told from the vacuum by any observation of a page.
-    /// Stacked text (255) is <b>not</b> excluded here: §8.6's stacked paragraph splits on
-    /// grapheme clusters instead and is the stacked sibling's, so nothing is claimed about it from
-    /// this side.
+    /// </para>
+    /// <para>
+    /// <b>Stacked text (255) is out too, and that is §8.6's other paragraph rather than step 1's.</b>
+    /// The stacked branch divides a cell into grapheme clusters and stacks them at one pitch; it has
+    /// no lines for a fill to fill and no width for one to fill to, so §8.5 does not describe it at
+    /// all — <see cref="Stacked"/> returns before this is asked. The predicate says so anyway, which
+    /// is what keeps it a statement about the cell rather than about the order of two branches, and
+    /// it is the same clause §8.7 already reads (<see cref="ShrinkApplies"/>'s "rotation = 0", which
+    /// takes 255 out for its own reasons). A stacked cell earns <c>F-LAY-stacked</c> and no
+    /// <c>F-LAY-wrap</c>: nothing wrapped it, and an entry saying otherwise would send a reader to
+    /// a cell to see a division that is not there.
     /// </para>
     /// </remarks>
     internal static bool WrapApplies(CellAlignment alignment)
     {
         ArgumentNullException.ThrowIfNull(alignment);
-        return AngledRotation(alignment) is null
+        return alignment.TextRotation == 0
             && (alignment.WrapText
                 || alignment.Horizontal is HorizontalAlignment.Justify or HorizontalAlignment.Distributed);
     }
@@ -510,6 +582,7 @@ internal sealed class CellContentLayout
         double innerWidth = ContentGeometry.InnerWidth(site.WidthPt);
         double innerTop = LayoutConstants.VerticalTextInsetPt;
         double innerHeight = ContentGeometry.InnerHeight(site.HeightPt);
+        var inner = new InnerBox(innerLeft, innerWidth, innerTop, innerHeight);
 
         var horizontal = HorizontalRule.Of(alignment.Horizontal, display.Class);
         var advances = new CellAdvances(_shaper, font, display.ColorOverride, location);
@@ -567,6 +640,22 @@ internal sealed class CellContentLayout
             return null;
         }
 
+        // §8.6's other arm. It is taken before §8.5 divides anything, because a stacked cell is not
+        // divided into lines at all: its unit is the grapheme cluster and its stack is FS-06 §9's.
+        if (alignment.IsStacked)
+        {
+            return Stacked(
+                site,
+                segments,
+                display,
+                alignment,
+                horizontal,
+                font,
+                inner,
+                indentPt,
+                location);
+        }
+
         // FS-06 §6 shapes the pieces the display divides into — one segment per text run of each
         // line (§8.5 step 3's "shape each line separately"), a skip between them — once per cell,
         // over the characters the page shows, so §6.7's entries are the cell's, are recorded once
@@ -612,7 +701,13 @@ internal sealed class CellContentLayout
         // centerContinuous anchor. Each line is placed by the same edge rule against the same box,
         // which is what a divided cell's alignment means; the extremes are accumulated because
         // §8.10's "provably fits" is a question about the block and not about any one line.
-        List<IrTextOp> ops = [];
+        //
+        // What the loop collects is where each shaped segment's pen starts, not the ops themselves:
+        // FS-06 §8's accounting kinds span "the full cell content width … in the segment's own
+        // coordinates", so a rule's rect cannot be built until the segment's origin is known — and
+        // the decorator has to be asked ONCE for the cell, because its feature entry is per cell and
+        // a `fill` alignment draws the same segment k times. Paint is where both land.
+        List<SegmentPlacement> placements = [];
         double contentLeft = double.PositiveInfinity;
         double contentRight = double.NegativeInfinity;
         double allowedWidth = innerWidth;
@@ -665,7 +760,7 @@ internal sealed class CellContentLayout
                 case HorizontalKind.Edge:
                     left = ContentGeometry.HorizontalStart(horizontal.Edge, innerLeft, innerWidth, lineWidth, indentPt);
                     right = left + lineWidth;
-                    pieces.Place(shaped, line, left, baseline, sizePt, ops);
+                    pieces.Place(shaped, line, left, baseline, sizePt, placements);
                     break;
 
                 case HorizontalKind.Fill:
@@ -679,7 +774,7 @@ internal sealed class CellContentLayout
                     right = innerLeft + (copies * lineWidth);
                     for (int copy = 0; copy < copies; copy++)
                     {
-                        pieces.Place(shaped, line, innerLeft + (copy * lineWidth), baseline, sizePt, ops);
+                        pieces.Place(shaped, line, innerLeft + (copy * lineWidth), baseline, sizePt, placements);
                     }
 
                     break;
@@ -687,7 +782,7 @@ internal sealed class CellContentLayout
                 case HorizontalKind.CenterContinuous:
                     left = ContentGeometry.HorizontalStart(ContentEdge.Center, innerLeft, allowedWidth, lineWidth, indentPt: 0.0);
                     right = left + lineWidth;
-                    pieces.Place(shaped, line, left, baseline, sizePt, ops);
+                    pieces.Place(shaped, line, left, baseline, sizePt, placements);
                     break;
 
                 default:
@@ -753,13 +848,26 @@ internal sealed class CellContentLayout
         ReportContent(wraps, pieces.LineCount, skipSpill, shrink, cellRef, location);
         ReportLineBreak(pieces, loneUnitSpill, location);
 
+        // FS-06 §8, over the placements §8.2 has just settled: each run's text ops, then its rules.
+        List<IrOp> ops = Paint(
+            pieces,
+            shaped,
+            placements,
+            ContentSpanOf(horizontal, inner, indentPt),
+            location);
+
         // §8.10: the wrapper only where the advance box does not provably fit the allowed rect.
+        //
+        // The extremes are the TEXT's, and a decoration cannot move them: §8's four underline rects
+        // sit below the baseline and its strike above it, so a rule is inside the block's line box
+        // vertically; horizontally the ordinary kinds span the run they cross and the accounting
+        // kinds span the content box, which is inside the inner box by construction (ContentSpanOf).
         IrRect allowed = AllowedRect(site, innerLeft, allowedWidth, spill);
         IrRect? clip = ContentGeometry.Fits(contentLeft, contentRight, blockTop, blockTop + blockHeight, allowed)
             ? null
             : allowed;
 
-        return new CellContent(ops, clip, pieces.LineCount, rotatedHeightPt);
+        return new CellContent(ops, clip, pieces.LineCount, rotatedHeightPt, StackedHeightPt: null);
     }
 
     /// <summary>
@@ -819,6 +927,332 @@ internal sealed class CellContentLayout
             clippedTop,
             Math.Max(0.0, clippedRight - clippedLeft),
             Math.Max(0.0, clippedBottom - clippedTop));
+    }
+
+    /// <summary>
+    /// FS-03 §8.6's stacked branch — <c>@textRotation="255"</c> — as one column of upright grapheme
+    /// clusters, placed in the cell by §8.2 and §8.3.
+    /// </summary>
+    /// <param name="site">The cell and what the rules read.</param>
+    /// <param name="segments">The display, with FS-02 §17's width rules already applied.</param>
+    /// <param name="display">The display it came from, for FS-02 §14's colour override.</param>
+    /// <param name="alignment">The cell's alignment.</param>
+    /// <param name="horizontal">§8.2's row, resolved.</param>
+    /// <param name="font">The cell font.</param>
+    /// <param name="inner">§8.1's inner box.</param>
+    /// <param name="indentPt">§8.4's indent, already zero where the alignment ignores it.</param>
+    /// <param name="location">The cell.</param>
+    /// <returns>The stack's ops and clip, or <see langword="null"/> for a cell whose display has no characters.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>The stack is FS-06 §9's and none of it is computed here.</b> §8.6's stacked paragraph and
+    /// FS-06 §9 state one algorithm between them — split into UAX&#160;#29 grapheme clusters, shape
+    /// each in isolation, stack top to bottom at pitch <c>lineHeightPt</c>, centre each cluster on
+    /// the stack axis by its own shaped advance, and put cluster <c>k</c>'s baseline at
+    /// <c>stackTop + Ascent × sizePt + k × pitch</c> — and <see cref="TextShaper.ShapeVertical"/> is
+    /// that algorithm. Segmenting here instead would be the thing the front already refuses for
+    /// <see cref="LineBreaker"/>: a wrong cluster boundary moves a cluster count, which moves a row
+    /// height (§3.2), which moves a page count, and Unicode segmentation is the FS-06 front's.
+    /// </para>
+    /// <para>
+    /// <b>What §8.6 leaves to this side is where the column goes</b>, and it is the one thing FS-06
+    /// §9 declines to say (<c>VerticalStackOrigin</c>: "the cell rect, its text insets and its
+    /// horizontal and vertical alignment are FS-03's"). §8.6 gives the column its width — "as wide as
+    /// the widest cluster" — and its height follows from the pitch it also gives; those two make a
+    /// block, and a block is what §8.2 and §8.3 place. So the column is anchored exactly as a block
+    /// of lines is: §8.3 for <c>stackTop</c>, with the same M4 fallback and the same <b>W3010</b>,
+    /// and §8.2's edge for the column's left, from which the axis is its middle.
+    /// </para>
+    /// <para>
+    /// <b>Shaped once, at the stack's own origin, and translated.</b> The column's width is the
+    /// widest cluster's advance and no caller can know it before the clusters are shaped — so the
+    /// alternatives were to shape twice or to place afterwards. Twice is not available: every
+    /// <see cref="TextShaper.ShapeVertical"/> call records FS-06 §6.7's per-cell entries and §9's own
+    /// <c>F-TXT-vertical</c>, and FS-09 §6 aggregates by (id, status) with locations, so a second
+    /// call would report one cell as two. The translation is the same one every horizontal segment
+    /// already takes (<see cref="Pieces.Place"/>), and it is applied to the rules as well as the
+    /// glyphs, so the two cannot come apart.
+    /// </para>
+    /// <para>
+    /// <b>Three things §8.6 does not say about a stacked cell are decided here and recorded in FS-03
+    /// OPEN-44</b>, not inferred from Excel: §8.2's <c>fill</c> and <c>centerContinuous</c> rows are
+    /// written about repeating and centring "the string" horizontally and a stacked cell draws none
+    /// horizontally, so each is taken at its edge alone — one column, in the anchor's own inner box;
+    /// §8.5 does not run, because §8.6 divides this cell into clusters instead of lines; and §8.8's
+    /// spill does not, because its subject is a line wider than <c>wIn</c>. A column wider than the
+    /// inner box is clipped by §8.10 below, which is what a cell whose every neighbour refused comes
+    /// to anyway.
+    /// </para>
+    /// <para>
+    /// <b>The hard break disappears, and that is FS-06 §6.1 rather than a rule invented here.</b>
+    /// §6.1 drops C0 controls before §9 cuts anything, so U+000A never reaches the segmenter and a
+    /// stacked cell has no empty cluster where its LF was. That is the only reading §8.6's stacked
+    /// paragraph supports — it counts clusters, not lines — and it is why §8.5's step 1 is not run
+    /// over this branch either.
+    /// </para>
+    /// <para>
+    /// <b>Rich runs demote to the cell font, and a cell that loses one says so.</b> FS-06 §9 is
+    /// written over text at one size in one font — its pitch and its first baseline are both
+    /// functions of a single <c>sizePt</c> and a single <c>Ascent</c> — so a stack of differently
+    /// styled runs has no baseline the FS states, and <see cref="TextShaper.ShapeVertical"/>'s
+    /// signature says as much. A cell whose FS-02 §12 rule 3 runs would have been re-applied on the
+    /// horizontal path is therefore drawn in the cell font here, which is a deviation this pass
+    /// decides and so a <c>ReportBuilder</c> entry at the decision (FS-00 §3 R2):
+    /// <c>F-LAY-stacked</c> <c>approximated</c> with <see cref="StackedRichTextApproximatedDetail"/>.
+    /// No <b>W3xxx</b> beside it — §16's table has no row for it and FS-00 §15 rule 2 bans inventing
+    /// one.
+    /// </para>
+    /// </remarks>
+    private CellContent? Stacked(
+        CellSite site,
+        IReadOnlyList<OutSegment> segments,
+        CellDisplay display,
+        CellAlignment alignment,
+        HorizontalRule horizontal,
+        CellFont font,
+        InnerBox inner,
+        double indentPt,
+        ReportLocation location)
+    {
+        string text = StackedText(segments);
+        uint rgba = CellFonts.TextRgba(font, display.ColorOverride, runColor: null);
+
+        ShapedVerticalText stack = _shaper.ShapeVertical(
+            text,
+            font.Key,
+            font.SizePt,
+            rgba,
+            new VerticalStackOrigin(0.0, 0.0),
+            location);
+
+        // A display of nothing but characters FS-06 §6.1 dropped shapes to no clusters at all. It
+        // occupies no block and draws no op, which is what Visible already answers for the display
+        // as a whole; this is the arm where the filtering is what emptied it.
+        if (stack.Clusters.Count == 0)
+        {
+            return null;
+        }
+
+        // §8.6: "each cluster horizontally centered in a column as wide as the widest cluster;
+        // vertical pitch = lineHeight". The height is the pitch times the number of clusters, which
+        // is the same expression the section states the row's auto-height need as.
+        double blockWidthPt = 0.0;
+        foreach (StackedCluster cluster in stack.Clusters)
+        {
+            blockWidthPt = Math.Max(blockWidthPt, cluster.AdvancePt);
+        }
+
+        double blockHeightPt = stack.Clusters.Count * stack.PitchPt;
+
+        // §8.3, with §8.2's own M4 fallback beside it — the same two lines the line-block path runs.
+        VerticalAlignment vertical = alignment.Vertical;
+        bool verticalApproximated = vertical is VerticalAlignment.Justify or VerticalAlignment.Distributed;
+        if (verticalApproximated)
+        {
+            vertical = VerticalAlignment.Top;
+        }
+
+        double stackTopPt = ContentGeometry.BlockTop(vertical, inner.TopPt, inner.HeightPt, blockHeightPt);
+        double leftPt = ContentGeometry.HorizontalStart(
+            horizontal.Edge, inner.LeftPt, inner.WidthPt, blockWidthPt, indentPt);
+        double axisXPt = leftPt + (blockWidthPt / 2.0);
+
+        // FS-06 §8 over §9's output: §8 draws "after the corresponding TextRun" and §9 emits "one
+        // TextRun per cluster", so the two compose without a rule being invented for either. The
+        // stack states one font and one size, so it asks for one decoration — the cell font's.
+        RunDecoration decoration = CellFonts.Decoration(font, props: null);
+        ContentBox content = ContentSpanOf(horizontal, inner, indentPt);
+        IReadOnlyList<IrOp> painted = decoration.Draws
+            ? _decorator.DecorateStack(
+                stack,
+                decoration,
+                new CellContentSpan(content.LeftPt - axisXPt, content.WidthPt),
+                location)
+            : stack.Ops;
+
+        List<IrOp> ops = new(painted.Count);
+        foreach (IrOp op in painted)
+        {
+            ops.Add(ContentGeometry.Translate(op, axisXPt, stackTopPt));
+        }
+
+        Report(horizontal, alignment, verticalApproximated, indentPt > 0.0, location);
+        ReportStacked(segments, site.Cell.Value, display, font, location);
+
+        // §8.10 against §8.8 step 3's rect with no admitted neighbour, which is the whole of what a
+        // stacked cell's allowed rect is. Every cluster sits inside the column by construction — it
+        // is centred on the axis by an advance no wider than the column — so the block's own extremes
+        // are the column's.
+        IrRect allowed = AllowedRect(site, inner.LeftPt, inner.WidthPt, SpillExtent.None);
+        IrRect? clip = ContentGeometry.Fits(
+            leftPt, leftPt + blockWidthPt, stackTopPt, stackTopPt + blockHeightPt, allowed)
+            ? null
+            : allowed;
+
+        return new CellContent(
+            ops,
+            clip,
+            stack.Clusters.Count,
+            RotatedHeightPt: null,
+            StackedHeightPt: blockHeightPt);
+    }
+
+    /// <summary>
+    /// FS-06 §8 over the placements §8.2 settled: each run's <c>text</c> ops, then the rules that
+    /// cross it, translated to where the line was placed.
+    /// </summary>
+    /// <param name="pieces">The division, for what each segment's runs asked for.</param>
+    /// <param name="shaped">The cell as FS-06 §6 shaped it.</param>
+    /// <param name="placements">Where each drawn segment's pen starts, in the order §8.2 placed them.</param>
+    /// <param name="content">§8.1/§8.4's content box, cell-local — the accounting kinds' span.</param>
+    /// <param name="location">The cell.</param>
+    /// <returns>The cell's ops, in paint order.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>One call for the cell, and it is what makes the count right.</b> <c>TextDecorator</c>
+    /// records <c>F-TXT-underline</c> and <c>F-TXT-strike</c> once per <c>DecorateCell</c> call, and
+    /// FS-09 §6 aggregates by (id, status) with locations — so a cell asked about per line would be
+    /// counted once per line, and a <c>fill</c> alignment, which draws one segment <c>k</c> times,
+    /// once per copy. Every placement of every line goes in together.
+    /// </para>
+    /// <para>
+    /// <b>A placement is the unit rather than a segment, because the accounting span is.</b> FS-06
+    /// §8's two accounting kinds span "the full cell content width … stated in the segment's own
+    /// coordinates, since a wrapped and centred cell gives its segments different origins over one
+    /// content box" — so the span is the one thing about a rule that changes between two copies of
+    /// one shaped segment, and it is computed here by subtracting the placement's pen from the
+    /// cell-local box. The four ordinary kinds span the run itself and are the same in every copy;
+    /// asking about them per placement costs a walk and cannot answer differently.
+    /// </para>
+    /// <para>
+    /// <b>A cell no run of which asks for a rule does not reach the decorator at all</b>, and the two
+    /// paths emit the same ops: with every <c>RunDecoration</c> at <see cref="RunDecoration.None"/>,
+    /// <c>DecorateCell</c> appends each shaped run's ops in run order, adds no rect and records
+    /// nothing — which is this branch. What it would cost is a list per placement for every cell of
+    /// every page, and the report would be identical. <c>CellContentLayoutTests</c> pins the two
+    /// against each other so the shortcut cannot drift into a difference.
+    /// </para>
+    /// </remarks>
+    private List<IrOp> Paint(
+        Pieces pieces,
+        ShapedCell shaped,
+        List<SegmentPlacement> placements,
+        ContentBox content,
+        ReportLocation location)
+    {
+        if (!pieces.Decorated)
+        {
+            List<IrOp> plain = [];
+            foreach (SegmentPlacement placement in placements)
+            {
+                foreach (IrTextOp op in shaped.Lines[placement.Segment].Ops)
+                {
+                    plain.Add(op with
+                    {
+                        XPt = placement.PenXPt + op.XPt,
+                        YBaselinePt = placement.BaselinePt + op.YBaselinePt,
+                    });
+                }
+            }
+
+            return plain;
+        }
+
+        List<DecoratedSegment> decorated = new(placements.Count);
+        foreach (SegmentPlacement placement in placements)
+        {
+            decorated.Add(new DecoratedSegment(
+                shaped.Lines[placement.Segment],
+                pieces.Decorations[placement.Segment],
+                new CellContentSpan(content.LeftPt - placement.PenXPt, content.WidthPt)));
+        }
+
+        IReadOnlyList<IReadOnlyList<IrOp>> painted = _decorator.DecorateCell(decorated, location);
+
+        List<IrOp> ops = [];
+        for (int index = 0; index < placements.Count; index++)
+        {
+            SegmentPlacement placement = placements[index];
+            foreach (IrOp op in painted[index])
+            {
+                ops.Add(ContentGeometry.Translate(op, placement.PenXPt, placement.BaselinePt));
+            }
+        }
+
+        return ops;
+    }
+
+    /// <summary>
+    /// FS-06 §8's accounting span as FS-03 states it: "cell inner rect minus FS-03 text insets and
+    /// indent", cell-local.
+    /// </summary>
+    /// <param name="horizontal">§8.2's row, resolved — which edge the indent sits on.</param>
+    /// <param name="inner">§8.1's inner box, insets already taken off.</param>
+    /// <param name="indentPt">§8.4's indent, already zero where the alignment ignores it.</param>
+    /// <returns>The content box.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>Every term is FS-03's, which is why FS-06 §8 takes it as an input.</b> The rect is §8.1's
+    /// <c>wIn</c> — the cell width less the 1.5 pt inset each side — and the indent comes off the
+    /// edge §8.2's own rows put it on: "left edge of inner box + indent" moves the box's left,
+    /// "right edge of inner box − indent" moves its right, and <c>center</c> ignores the indent
+    /// altogether (§8.4 admits it for <c>left</c>, <c>right</c> and <c>distributed</c> only, which
+    /// <see cref="HorizontalRule.TakesIndent"/> has already answered). Either way the width is
+    /// <c>wIn − indentPt</c>, which is the same expression §8.5's fill and §8.7's search are given.
+    /// </para>
+    /// <para>
+    /// <b>It is the cell's own box even for a <c>centerContinuous</c> anchor</b>, whose text §8.2
+    /// centres across a run of inner boxes: FS-06 §8 says "cell content width", the cell is the
+    /// anchor, and widening the rule to the run would be a rule about a construct §8 never mentions.
+    /// FS-03 <b>OPEN-44</b> records it with the other unstated compositions.
+    /// </para>
+    /// <para>
+    /// The width is floored at zero because a cell narrower than its own insets has a negative
+    /// <c>wIn</c> (<see cref="ContentGeometry.InnerWidth"/> admits it and leaves it to the callers),
+    /// and a span is a length: <c>CellContentSpan</c> refuses a negative one at its boundary. A
+    /// zero-width span draws no rule, which is what a cell with no content box has room for.
+    /// </para>
+    /// </remarks>
+    private static ContentBox ContentSpanOf(HorizontalRule horizontal, InnerBox inner, double indentPt) =>
+        new(
+            inner.LeftPt + (horizontal.Edge == ContentEdge.Left ? indentPt : 0.0),
+            Math.Max(0.0, inner.WidthPt - indentPt));
+
+    /// <summary>The characters a stacked cell draws: its display's text, in display order.</summary>
+    /// <param name="segments">The display, with FS-02 §17's width rules already applied.</param>
+    /// <returns>The text to stack.</returns>
+    /// <remarks>
+    /// An FS-02 §17 skip is "pen movement, draws nothing", and a stack advances downwards by one
+    /// pitch per cluster rather than rightwards by an advance — so a horizontal pen movement has
+    /// nothing in a stack to move and contributes no cluster. That is the reading FS-03 <b>OPEN-44</b>
+    /// records; §17 states the skip's effect in horizontal terms and §8.6 says nothing about it.
+    /// A fill has been expanded into ordinary characters by <see cref="WidthRules"/> already, and an
+    /// unresolved one is the same programming error <see cref="Pieces.Of"/> refuses.
+    /// </remarks>
+    private static string StackedText(IReadOnlyList<OutSegment> segments)
+    {
+        var text = new System.Text.StringBuilder();
+        foreach (OutSegment segment in segments)
+        {
+            switch (segment)
+            {
+                case OutText outText:
+                    text.Append(outText.Text);
+                    break;
+
+                case OutSkip:
+                    break;
+
+                case OutFill:
+                    throw new InvalidOperationException("A fill is resolved before a stacked cell is shaped (FS-02 §17).");
+
+                default:
+                    throw new InvalidOperationException(
+                        $"FS-02 §1 defines three segment kinds and {segment.GetType().Name} is not one of them.");
+            }
+        }
+
+        return text.ToString();
     }
 
     /// <summary>
@@ -988,6 +1422,89 @@ internal sealed class CellContentLayout
         }
 
         _report.Add(Features.F_TXT_Linebreak, FeatureStatus.Approximated, location, DictionaryScriptDetail(scripts));
+    }
+
+    /// <summary>
+    /// FS-02 §12 rule 3's condition: the rich runs layout re-applies, or <see langword="null"/> for a
+    /// display that demotes to the cell font.
+    /// </summary>
+    /// <param name="segments">The display, with FS-02 §17's width rules already applied.</param>
+    /// <param name="value">The cell's stored value.</param>
+    /// <param name="display">The display it came from.</param>
+    /// <returns>The runs, or <see langword="null"/>.</returns>
+    /// <remarks>
+    /// Rule 3 is "the engine renders the concatenated characters, and layout re-applies the runs" —
+    /// so the runs come back only when the display <em>is</em> exactly that text, and any other
+    /// display (literals around the <c>@</c>, a skip, a fill's copies) is the cell font's. One
+    /// expression because two callers ask it: <see cref="Pieces.Of"/>, which styles the runs, and
+    /// <see cref="ReportStacked"/>, which has to know whether the stacked branch took any away.
+    /// </remarks>
+    private static RichText? RichRuns(
+        IReadOnlyList<OutSegment> segments,
+        ModelValue value,
+        CellDisplay display) =>
+        value is ModelValue.Text text
+        && display.Class == ValueClass.Text
+        && segments.Count == 1
+        && segments[0] is OutText only
+        && string.Equals(only.Text, CfCellText.Flatten(text.Value), StringComparison.Ordinal)
+            ? text.Value
+            : null;
+
+    /// <summary>
+    /// §8.6's entry for a stacked cell: <c>F-LAY-stacked</c>, <c>rendered</c> unless FS-06 §9's
+    /// one-font signature cost the cell its rich runs.
+    /// </summary>
+    /// <param name="segments">The display, with FS-02 §17's width rules already applied.</param>
+    /// <param name="value">The cell's stored value — FS-02 §12 rule 3's subject.</param>
+    /// <param name="display">The display it came from.</param>
+    /// <param name="font">The cell font every run of the stack was drawn in.</param>
+    /// <param name="location">The cell.</param>
+    /// <remarks>
+    /// <para>
+    /// <b>The test is the styled run the horizontal path would have built, against the one the stack
+    /// drew</b> — <see cref="CellFonts.Run"/> and <see cref="CellFonts.Decoration"/> asked with the
+    /// run's properties and asked with none. Comparing the two is exact where "does the cell carry
+    /// rich runs" is not: a workbook may state an <c>rPr</c> that overrides nothing, and such a cell
+    /// is drawn identically on both paths and has no deviation to report. Both records have value
+    /// equality and the text is held constant, so what is compared is the style alone.
+    /// </para>
+    /// <para>
+    /// FS-02 §12 rule 3's condition is <see cref="Pieces.Of"/>'s and is re-asked here rather than
+    /// assumed: a display that is not exactly the runs' concatenation — literals around the
+    /// <c>@</c>, a skip, a fill — demotes to the cell font on <em>both</em> paths, so the stack took
+    /// nothing away from it and it earns the plain entry.
+    /// </para>
+    /// </remarks>
+    private void ReportStacked(
+        IReadOnlyList<OutSegment> segments,
+        ModelValue value,
+        CellDisplay display,
+        CellFont font,
+        ReportLocation location)
+    {
+        bool demoted = false;
+        if (RichRuns(segments, value, display) is RichText rich)
+        {
+            StyledRun plain = CellFonts.Run(string.Empty, font, display.ColorOverride, props: null);
+            RunDecoration plainDecoration = CellFonts.Decoration(font, props: null);
+
+            foreach (RichRun run in rich.Runs)
+            {
+                if (CellFonts.Run(string.Empty, font, display.ColorOverride, run.Props) != plain
+                    || CellFonts.Decoration(font, run.Props) != plainDecoration)
+                {
+                    demoted = true;
+                    break;
+                }
+            }
+        }
+
+        _report.Add(
+            Features.F_LAY_Stacked,
+            demoted ? FeatureStatus.Approximated : FeatureStatus.Rendered,
+            location,
+            demoted ? StackedRichTextApproximatedDetail : null);
     }
 
     /// <summary>The per-cell report entries §8.2–§8.4 owe, at the cell.</summary>
@@ -1361,6 +1878,36 @@ internal sealed class CellContentLayout
         return kept;
     }
 
+    /// <summary>
+    /// Where one shaped segment's pen was put — §8.2's answer for one drawn copy of one line's one
+    /// piece of text, in cell-local coordinates.
+    /// </summary>
+    /// <remarks>
+    /// The unit is a <em>drawn</em> segment and not a segment: §8.2's <c>fill</c> row draws one
+    /// shaped segment several times, and each copy carries its own accounting span (see
+    /// <see cref="Paint"/>). <see cref="Segment"/> indexes <see cref="ShapedCell.Lines"/> and
+    /// <see cref="Pieces.Decorations"/> alike.
+    /// </remarks>
+    /// <param name="Segment">Which shaped segment is drawn.</param>
+    /// <param name="PenXPt">Where its pen starts.</param>
+    /// <param name="BaselinePt">The baseline it sits on (§8.3).</param>
+    private readonly record struct SegmentPlacement(int Segment, double PenXPt, double BaselinePt);
+
+    /// <summary>§8.1's inner box, cell-local — the four numbers §8.2, §8.3 and §8.4 measure from.</summary>
+    /// <param name="LeftPt">The inset left edge.</param>
+    /// <param name="WidthPt">§8.1's <c>wIn</c>, which may be negative for a cell narrower than its insets.</param>
+    /// <param name="TopPt">The inset top edge.</param>
+    /// <param name="HeightPt">§8.1's <c>hIn</c>.</param>
+    private readonly record struct InnerBox(double LeftPt, double WidthPt, double TopPt, double HeightPt);
+
+    /// <summary>
+    /// FS-06 §8's accounting span in the <em>cell's</em> coordinates, before a placement's pen is
+    /// subtracted to put it in the segment's (<see cref="CellContentSpan"/>).
+    /// </summary>
+    /// <param name="LeftPt">The content box's left edge, cell-local.</param>
+    /// <param name="WidthPt">Its width; never negative.</param>
+    private readonly record struct ContentBox(double LeftPt, double WidthPt);
+
     /// <summary>The three shapes §8.2's rows come in, once <c>general</c> is classified.</summary>
     /// <remarks>
     /// Internal rather than private because §8.8 step 1's direction table is keyed on it — <c>fill</c>
@@ -1493,15 +2040,25 @@ internal sealed class CellContentLayout
         private Pieces(
             List<List<Piece>> lines,
             IReadOnlyList<IReadOnlyList<StyledRun>> segments,
+            IReadOnlyList<IReadOnlyList<RunDecoration>> decorations,
             CellAdvances advances,
             double sizePt,
             bool softBreakTaken)
         {
             _lines = lines;
             Segments = segments;
+            Decorations = decorations;
             _advances = advances;
             _sizePt = sizePt;
             SoftBreakTaken = softBreakTaken;
+
+            foreach (IReadOnlyList<RunDecoration> segment in decorations)
+            {
+                foreach (RunDecoration decoration in segment)
+                {
+                    Decorated |= decoration.Draws;
+                }
+            }
         }
 
         /// <summary>
@@ -1510,6 +2067,26 @@ internal sealed class CellContentLayout
         /// cell however many lines §8.5 divided it into.
         /// </summary>
         internal IReadOnlyList<IReadOnlyList<StyledRun>> Segments { get; }
+
+        /// <summary>
+        /// What each segment's runs ask FS-06 §8 to draw over them — index-aligned with
+        /// <see cref="Segments"/>, and inside a segment with that segment's own runs.
+        /// </summary>
+        /// <remarks>
+        /// The alignment is <c>TextDecorator</c>'s stated contract ("one entry per styled run,
+        /// including runs that shaped to nothing") and is checked at that boundary. It is built from
+        /// the division's own source indices rather than re-derived from the slices: §8.5 cuts a
+        /// rich run across lines and a slice carries no trace of the run it came from, and two runs
+        /// that differ only in their <c>u</c> are the same <see cref="StyledRun"/> — see
+        /// <see cref="CellLines.Lines(IReadOnlyList{StyledRun}, LineFill?, LineShare, out bool, out List{List{int}})"/>.
+        /// </remarks>
+        internal IReadOnlyList<IReadOnlyList<RunDecoration>> Decorations { get; }
+
+        /// <summary>
+        /// Whether any run of any segment asks for a rule — what decides whether FS-06 §8 is asked
+        /// at all (<see cref="Paint"/>).
+        /// </summary>
+        internal bool Decorated { get; }
 
         /// <summary>How many lines §8.5 divided the display into — never fewer than one.</summary>
         internal int LineCount => _lines.Count;
@@ -1616,15 +2193,10 @@ internal sealed class CellContentLayout
             List<List<Piece>> lines = [];
             List<Piece> current = [];
             List<IReadOnlyList<StyledRun>> texts = [];
+            List<IReadOnlyList<RunDecoration>> decorations = [];
             bool softBreakTaken = false;
 
-            RichText? rich = value is ModelValue.Text text
-                && display.Class == ValueClass.Text
-                && segments.Count == 1
-                && segments[0] is OutText only
-                && string.Equals(only.Text, CfCellText.Flatten(text.Value), StringComparison.Ordinal)
-                    ? text.Value
-                    : null;
+            RichText? rich = RichRuns(segments, value, display);
 
             for (int at = 0; at < segments.Count; at++)
             {
@@ -1635,6 +2207,12 @@ internal sealed class CellContentLayout
                         IReadOnlyList<StyledRun> runs = rich is null
                             ? [CellFonts.Run(outText.Text, font, display.ColorOverride, props: null)]
                             : [.. rich.Runs.Select(run => CellFonts.Run(run.Text, font, display.ColorOverride, run.Props))];
+
+                        // FS-06 §8's half of the same runs, from the same overrides and in the same
+                        // order, so that a slice's source index addresses both alike.
+                        IReadOnlyList<RunDecoration> asked = rich is null
+                            ? [CellFonts.Decoration(font, props: null)]
+                            : [.. rich.Runs.Select(run => CellFonts.Decoration(font, run.Props))];
 
                         // §8.5 step 2's comparison is the LINE's, and this stretch neither has that
                         // line to itself nor is certain to be starting one: see the seam paragraph
@@ -1658,7 +2236,8 @@ internal sealed class CellContentLayout
                             share = share with { ConsumedPt = 0.0 };
                         }
 
-                        List<List<StyledRun>> divided = CellLines.Lines(runs, fill, share, out bool broke);
+                        List<List<StyledRun>> divided = CellLines.Lines(
+                            runs, fill, share, out bool broke, out List<List<int>> sources);
                         softBreakTaken |= broke;
                         for (int line = 0; line < divided.Count; line++)
                         {
@@ -1675,6 +2254,7 @@ internal sealed class CellContentLayout
                             {
                                 current.Add(new Piece(texts.Count, NoSkip));
                                 texts.Add(divided[line]);
+                                decorations.Add([.. sources[line].Select(source => asked[source])]);
                             }
                         }
 
@@ -1696,7 +2276,7 @@ internal sealed class CellContentLayout
             }
 
             lines.Add(current);
-            return new Pieces(lines, texts, advances, font.SizePt, softBreakTaken);
+            return new Pieces(lines, texts, decorations, advances, font.SizePt, softBreakTaken);
         }
 
         /// <summary>
@@ -1930,18 +2510,31 @@ internal sealed class CellContentLayout
         }
 
         /// <summary>
-        /// Emits one copy of one line with its pen starting at <paramref name="startX"/> on
-        /// <paramref name="baseline"/>: each shaped segment's ops translated by the pen position its
-        /// predecessors and the skips left it at, exactly as <see cref="ShapedLine"/>'s remarks
-        /// describe the translation.
+        /// Places one copy of one line with its pen starting at <paramref name="startX"/> on
+        /// <paramref name="baseline"/>: the pen position each shaped segment's predecessors and the
+        /// skips between them leave it at, which is the offset <see cref="ShapedLine"/>'s remarks say
+        /// its ops are translated by.
         /// </summary>
+        /// <param name="shaped">The cell as FS-06 shaped it.</param>
+        /// <param name="line">The line's index, below <see cref="LineCount"/>.</param>
+        /// <param name="startX">Where §8.2 put this copy's left edge.</param>
+        /// <param name="baseline">The line's baseline (§8.3).</param>
+        /// <param name="sizePt">The size the cell is drawn at — §8.7's, or the cell font's.</param>
+        /// <param name="into">The placements, appended in paint order.</param>
+        /// <remarks>
+        /// <b>Positions rather than ops</b>, because FS-06 §8's rules cannot be built until every
+        /// position is known: the accounting kinds' span is stated in the segment's own coordinates,
+        /// and the decorator is asked once for the whole cell so that its feature entry counts the
+        /// cell once. <see cref="Paint"/> is where the translation and the rules happen; this says
+        /// where.
+        /// </remarks>
         internal void Place(
             ShapedCell shaped,
             int line,
             double startX,
             double baseline,
             double sizePt,
-            List<IrTextOp> into)
+            List<SegmentPlacement> into)
         {
             double pen = startX;
             foreach (Piece piece in _lines[line])
@@ -1952,13 +2545,8 @@ internal sealed class CellContentLayout
                     continue;
                 }
 
-                ShapedLine shapedLine = shaped.Lines[piece.Segment];
-                foreach (IrTextOp op in shapedLine.Ops)
-                {
-                    into.Add(op with { XPt = pen + op.XPt, YBaselinePt = baseline + op.YBaselinePt });
-                }
-
-                pen += shapedLine.AdvancePt;
+                into.Add(new SegmentPlacement(piece.Segment, pen, baseline));
+                pen += shaped.Lines[piece.Segment].AdvancePt;
             }
         }
 
