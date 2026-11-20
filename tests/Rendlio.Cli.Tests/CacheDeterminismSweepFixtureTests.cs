@@ -87,9 +87,12 @@ public sealed class CacheDeterminismSweepFixtureTests
     /// <c>Environment.WorkingSet</c>, so the number a cap is compared against includes the runtime's
     /// own baseline and whatever slack the collector is holding; what makes it usable here is that a
     /// spawned run's working set is that run's and nothing else's, which is precisely what an
-    /// in-process assertion cannot have (one test host runs every class in this assembly). Swept on
-    /// this build over this workbook: <c>--max-memory 96</c> ends in exit 4 and <c>128</c> completes,
-    /// so the peak sits between them and this cap is four times it.
+    /// in-process assertion cannot have (one test host runs every class in this assembly). Swept
+    /// over this workbook on both platforms this repo gates on, because a working set is exactly the
+    /// kind of number that differs between them: on win-x64 Debug <c>--max-memory 96</c> ends in
+    /// exit 4 and <c>128</c> completes, and in CI's own container (linux-x64 Release,
+    /// <c>mcr.microsoft.com/dotnet/sdk:10.0</c>) the band is <c>128</c> and <c>160</c>. This cap is
+    /// between three and four times the higher of the two peaks — a factor, not a race.
     /// </para>
     /// <para>
     /// <b>What the row can and cannot falsify, stated rather than implied.</b> It catches a
