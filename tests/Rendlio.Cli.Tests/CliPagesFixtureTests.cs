@@ -211,7 +211,7 @@ public sealed class CliPagesFixtureTests
     public void A_pattern_and_a_title_reach_the_FS10_section_7_1_echo()
     {
         // Row 11. Both are carried verbatim; the title is carried as the flag's own text and never
-        // resolved against the input's name, for the reason FS-10 7.1's row gives (OPEN-8).
+        // resolved against the input's name, for the reason FS-10 §7.1's row gives (OPEN-8).
         ConvertOptionsReader.TryRead(
             ParseFixtureCommandLine("--format", "png", "--png-pattern", "p{page}.png", "--title", "Q3"),
             CliRun.Host,
@@ -222,7 +222,7 @@ public sealed class CliPagesFixtureTests
         options.Title.ShouldBe("Q3");
 
         // And the run carrying both writes the files the pattern named, which the echo cannot show.
-        // A --title on a --format png run reaches no document metadata at all (FS-07 10.3 writes no
+        // A --title on a --format png run reaches no document metadata at all (FS-07 §10.3 writes no
         // chunk for it), so what this half asserts is that carrying it changes nothing about the
         // pages: the flag is admitted and inert, not admitted and destructive.
         using var pages = new PageDirectory(OutputPrefix);
@@ -236,7 +236,7 @@ public sealed class CliPagesFixtureTests
     public void A_selection_renders_exactly_the_pages_it_names()
     {
         // The first of the four rows that needed a page count. `--pages 1-2,4` over a workbook that
-        // paginates to four pages writes three files, and FS-07 10.4's `{page}` is the *document's*
+        // paginates to four pages writes three files, and FS-07 §10.4's `{page}` is the *document's*
         // page number under FS-07 OPEN-20's fallback -- so the third file is `input-4.png` and not
         // `input-3.png`, which is the whole difference between the two readings that row records.
         using var pages = new PageDirectory(OutputPrefix);
@@ -251,7 +251,7 @@ public sealed class CliPagesFixtureTests
         run.Diagnostics.ShouldContain(
             "(3 pages,",
             Case.Sensitive,
-            "FS-09 2's pages.count is how many files were written, which FS-07 OPEN-20 records as "
+            "FS-09 §2's pages.count is how many files were written, which FS-07 OPEN-20 records as "
             + "the other number: the names say which pages of the workbook, the count how many.");
     }
 
@@ -264,7 +264,7 @@ public sealed class CliPagesFixtureTests
         string first,
         string last)
     {
-        // The second row: FS-07 10.4's three tokens, expanded over a real conversion rather than
+        // The second row: FS-07 §10.4's three tokens, expanded over a real conversion rather than
         // over a page count handed to the rule. `{pages}` is the document's total and `{stem}` the
         // input file name's, and only a run knows either.
         using var pages = new PageDirectory(OutputPrefix);
@@ -281,7 +281,7 @@ public sealed class CliPagesFixtureTests
     [Fact]
     public void A_pattern_without_the_page_token_is_refused_for_a_multi_page_document()
     {
-        // The third row, now against the document it needs. FS-07 10.4: "A pattern lacking {page}
+        // The third row, now against the document it needs. FS-07 §10.4: "A pattern lacking {page}
         // with a multi-page document -> invalid input, exit 3". The refusal is raised before the
         // first page is rasterised, so the directory is left exactly as it was found -- the half a
         // rule tested against a bare page count cannot show.
@@ -298,7 +298,7 @@ public sealed class CliPagesFixtureTests
     {
         // The rule either side of the row above, which one workbook cannot show: this fixture's
         // input paginates to four pages and always will. `ConvertOptionsReader.ForPageCount` is this
-        // front's spelling of 10.4, asserted against the counts directly; the rule that ships is
+        // front's spelling of §10.4, asserted against the counts directly; the rule that ships is
         // the engine's `PngNamePattern`, and the row above is what holds that one.
         var options = new ConvertOptions { Format = OutputFormat.Png, PngPattern = "page.png" };
 
@@ -306,7 +306,7 @@ public sealed class CliPagesFixtureTests
             .Message.ShouldContain(ConvertOptionsReader.PageToken, Case.Sensitive);
 
         ConvertOptionsReader.ForPageCount(options, 1).ShouldBeNull(
-            "10.4 makes the token required for a multi-page document and for nothing else - one "
+            "§10.4 makes the token required for a multi-page document and for nothing else — one "
             + "page written to one name is exactly what the pattern asked for.");
 
         ConvertOptionsReader.ForPageCount(

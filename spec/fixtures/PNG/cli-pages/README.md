@@ -29,8 +29,9 @@ go stale.
 
 **What the choice bought.** The rows below need a workbook with several sheets whose names differ
 in more than case, and `LAY/paper-orientation` is the only multi-sheet fixture in the tree that
-desktop Excel opens *and* whose sheets each carry their own `pageSetup` — which is what will make
-it a genuinely multi-page document the day a layout stage exists:
+desktop Excel opens *and* whose sheets each carry their own `pageSetup` — which is what makes it a
+genuinely multi-page document, four pages of four different sizes, and therefore what rows 12–15
+below are able to assert at all:
 
 | sheet | page setup it carries |
 |---|---|

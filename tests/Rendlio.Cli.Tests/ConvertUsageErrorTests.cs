@@ -315,10 +315,14 @@ public sealed class ConvertUsageErrorTests
     /// rather than into a tree the censuses read.
     /// </summary>
     /// <remarks>
-    /// It said "no test here writes to" until RE-992, when that stopped being true of the one row
-    /// reaching a conversion: <see cref="ReachingInvocations"/>'s <c>convert</c> entry writes a
-    /// document here. The rows that must write nothing use <c>ScratchOutput</c>, which is a
-    /// directory and can say so.
+    /// It said "no test here writes to" until RE-992, and renaming it was over-cautious rather than
+    /// necessary: nothing in this file writes here even now. The row that comes closest is
+    /// <see cref="ReachingInvocations"/>'s <c>convert</c> entry, which reaches the command's own
+    /// body — that is its whole job — and then takes FS-10 <b>OPEN-19</b>'s zero-page refusal,
+    /// because `PARSE/cli-diagnose`'s bytes are byte-for-byte `PARSE/workbook-sheets` and that
+    /// workbook paginates to nothing. The name is neutral so that a row which one day does write
+    /// here needs no third rename; the rows that must write <em>nothing</em> use
+    /// <c>ScratchOutput</c>, which is a directory and can assert it.
     /// </remarks>
     private static string Scratch { get; } =
         Path.Combine(Path.GetTempPath(), "rendlio-usage-error.pdf");

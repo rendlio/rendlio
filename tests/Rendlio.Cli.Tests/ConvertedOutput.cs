@@ -1,4 +1,86 @@
+using System.Text;
+using System.Text.RegularExpressions;
+using Rendlio.Render.Pdf;
+
 namespace Rendlio.Cli.Tests;
+
+/// <summary>
+/// The one field of a produced PDF two suites here read: ISO 32000-1's trailer <c>/ID</c>, which
+/// FS-07 §8 makes a document's identity.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Read with a regex over the file rather than through a PDF library, because a library is a second
+/// reader of the same bytes and this repo ships none for reading: what FS-07 §8 fixes is what the
+/// file <em>says</em>, and the hex string in the trailer is that. The pattern is anchored on
+/// <c>/ID</c> so a hex literal elsewhere in the document cannot answer for it.
+/// </para>
+/// <para>
+/// Here rather than private to one suite because two need it and for opposite reasons:
+/// <c>ConvertDeterminismLimitsTests</c> asserts the id <b>is</b> FS-07 §8.2's digest, and
+/// <c>SandboxOptionsCliFixtureTests</c> asserts two runs' ids <b>differ</b> — FS-10 §7.1 puts
+/// <c>sandbox</c> in the form §8.2 hashes, so a sandboxed run and an unsandboxed one of one
+/// workbook cannot share one. Two spellings of this regex would be two answers to where the id is.
+/// </para>
+/// </remarks>
+internal static partial class PdfTrailer
+{
+    /// <summary>
+    /// The two entries of a document's <c>/ID</c> array, lower-case hex.
+    /// </summary>
+    /// <param name="pdf">The document's bytes.</param>
+    /// <returns>The entries in the order the trailer writes them, or empty when there is no array.</returns>
+    internal static string[] DocumentIds(byte[] pdf)
+    {
+        Match match = DocumentIdArray().Match(Encoding.Latin1.GetString(pdf));
+        return match.Success
+            ? [match.Groups[1].Value.ToLowerInvariant(), match.Groups[2].Value.ToLowerInvariant()]
+            : [];
+    }
+
+    /// <summary>
+    /// The document with every copy of its identity replaced by a placeholder, so two documents
+    /// that differ only in <em>which run made them</em> compare equal.
+    /// </summary>
+    /// <param name="pdf">The document's bytes.</param>
+    /// <returns>The same bytes with the trailer array and the XMP pair masked.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>Three copies, not one, and the count was measured rather than assumed.</b> The trailer's
+    /// <c>/ID</c> array carries it twice; a <see cref="PdfProfile"/> that writes XMP — which every
+    /// PDF/A document does (FS-07 §7) — carries it twice more, as <c>xmpMM:DocumentID</c> and
+    /// <c>xmpMM:InstanceID</c>, in RFC 4122 form with the version and variant bits set, so the two
+    /// spellings are not a reformat of each other and one pattern cannot match both. Masking only
+    /// the trailer leaves an XMP packet that still differs, which is what a first cut of this
+    /// method did.
+    /// </para>
+    /// <para>
+    /// Latin-1 both ways, which is byte-preserving for every code point a PDF's structure uses and
+    /// leaves a deflated stream's bytes untouched through the round trip — the mask has to run over
+    /// a whole document without becoming a re-encoding of it.
+    /// </para>
+    /// <para>
+    /// <b>What it deliberately does not hide.</b> Only the identity. The dates a
+    /// non-deterministic run stamps are <em>not</em> masked, so a caller comparing two documents has
+    /// to pin those itself with <c>--deterministic</c> (FS-07 §8 item 1) — a mask wide enough to
+    /// cover them would be wide enough to hide a real difference, and the point of comparing two
+    /// documents at all is everything that is not their identity.
+    /// </para>
+    /// </remarks>
+    internal static byte[] WithoutDocumentId(byte[] pdf)
+    {
+        string text = DocumentIdArray().Replace(Encoding.Latin1.GetString(pdf), "/ID[<id><id>]");
+        return Encoding.Latin1.GetBytes(DocumentIdUuid().Replace(text, "uuid:<id>"));
+    }
+
+    /// <summary>ISO 32000-1's trailer <c>/ID</c>, as PDFsharp writes it: two hex strings.</summary>
+    [GeneratedRegex(@"/ID\s*\[\s*<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*\]")]
+    private static partial Regex DocumentIdArray();
+
+    /// <summary>The same id as XMP spells it — <c>uuid:</c> and RFC 4122's five groups.</summary>
+    [GeneratedRegex(@"uuid:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")]
+    private static partial Regex DocumentIdUuid();
+}
 
 /// <summary>
 /// A destination for a run that <b>does</b> write a document, in a directory of its own — the
