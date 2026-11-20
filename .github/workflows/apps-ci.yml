@@ -467,9 +467,12 @@ jobs:
   # which is what writing the job out while it was still skipped bought.
   #
   # WHAT THE LEG ASSERTS ON THE REAL BINARY, AND WHAT IT DECLINES. §5's subset is T4–T6 and
-  # T11–T13. Five of those six run: T4/T5/T6 (the invalid-input class, so FS-01's own refusals),
-  # T11 (diagnose on a clean file — exit 0, no document anywhere, and the ENG-12 sentinel-leak
-  # check) and T13's five usage errors. Two contracts are DECLINED, both because a second normative
+  # T11–T13, plus T15 since RE-1040. Six of those seven run: T4/T5/T6 (the invalid-input class, so
+  # FS-01's own refusals), T11 (diagnose on a clean file — exit 0, no document anywhere, and the
+  # ENG-12 sentinel-leak check), T13's four usage errors and T15 (an unknown --sheets name, which
+  # this leg is what caught: it was a T13 arm until the convert cutover moved the decision after
+  # PARSE, where it acquires a report and stops being a usage error — FS-10 §2, CONFORMANCE.md §5's
+  # 2026-11-18 amendment). Two contracts are DECLINED, both because a second normative
   # text disagrees with §2 rather than because the binary is wrong, and both rostered in
   # RealLegRosterTests with the RFC named in the skip reason:
   #
@@ -577,7 +580,7 @@ jobs:
           }
           export CLI_UNDER_TEST
           dotnet test apps/apps.sln -c Release --no-build \
-            --filter "Row=seam|Row=fixtures|Row=roster|Row=privacy|Row=T4|Row=T5|Row=T6|Row=T11|Row=T12|Row=T13" \
+            --filter "Row=seam|Row=fixtures|Row=roster|Row=privacy|Row=T4|Row=T5|Row=T6|Row=T11|Row=T12|Row=T13|Row=T15" \
             --logger trx \
             --results-directory artifacts/apps-test-results
 
