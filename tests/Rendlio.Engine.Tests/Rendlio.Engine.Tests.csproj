@@ -77,6 +77,17 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The tree's PNG chunk walker, on the same footing as the PDF reader above and for the same
+         reason. RE-990 gave this assembly the second emit arm, so its assertions are over produced
+         PNG files: the signature, the IHDR dimensions FS-07 §10.1's formula predicts, and FS-07
+         §10.3's absent tEXt/tIME. Its own header says why a chunk walk and not a byte search — a
+         four-letter type occurs inside compressed IDAT data by chance — and re-deriving that here
+         would be a second reader that could disagree with FS-07's own suite about the same file.
+         BCL only: it decodes nothing and needs no SkiaSharp. -->
+    <Compile Include="..\Rendlio.Render.Png.Tests\PngChunks.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\Rendlio.Engine\Rendlio.Engine.csproj" />
   </ItemGroup>
 

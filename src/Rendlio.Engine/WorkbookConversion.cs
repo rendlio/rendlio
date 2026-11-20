@@ -6,53 +6,65 @@ using Rendlio.Model;
 using Rendlio.NumberFormats;
 using Rendlio.Ooxml;
 using Rendlio.Render.Pdf;
+using Rendlio.Render.Png;
 using Rendlio.Report;
 using Rendlio.Text;
+using SkiaSharp;
 
 namespace Rendlio.Engine;
 
 /// <summary>
-/// The FS-00 §3 pipeline whole, for FS-10 §2's <c>--format pdf</c> and <c>--format pdfa</c>: PARSE
-/// → MODEL → the FS-06 text stage → LAYOUT → subsetting → the FS-07 emitter → the FS-12 §10 scope.
-/// A workbook's bytes go in and a PDF 1.7 or PDF/A-2b document comes out — <see cref="Profile"/>
-/// selects which, and it is the only thing the two runs differ in — with the FS-09 §2 facts only a
-/// completed run knows filled in.
+/// The FS-00 §3 pipeline whole, for all three of FS-10 §2's <c>--format</c> values: PARSE → MODEL →
+/// the FS-06 text stage → LAYOUT → the FS-07 back-end <c>--format</c> selects → the FS-12 §10 scope.
+/// A workbook's bytes go in and a PDF 1.7 document, a PDF/A-2b document — <see cref="Profile"/>
+/// selects which, and it is the only thing those two runs differ in — or one PNG per printed page
+/// comes out, with the FS-09 §2 facts only a completed run knows filled in.
 /// </summary>
 /// <remarks>
 /// <para>
 /// <b>The composition, and only the composition.</b> Every stage below is another module's, called
 /// in FS-00 §3's order and given what the previous one produced; nothing here decides how a page is
-/// laid out, which glyphs are retained or what a PDF operator looks like. FS-00 §4 puts the sequence
-/// in this project because it is the only one that references everything, and
-/// <see cref="WorkbookInspection"/> is its sibling: the diagnose pipeline stops after MODEL and this
-/// one does not.
+/// laid out, which glyphs are retained, what a PDF operator looks like or which pixel a glyph's
+/// outline covers. FS-00 §4 puts the sequence in this project because it is the only one that
+/// references everything, and <see cref="WorkbookInspection"/> is its sibling: the diagnose pipeline
+/// stops after MODEL and this one does not.
 /// </para>
 /// <para>
-/// <b>What is not here.</b> <c>png</c> is a sibling child of the same parent — FS-07 §10's
-/// rasteriser — and this pipeline refuses it with <see cref="UnsupportedOutputFormatException"/>
-/// rather than emitting a PDF under its name. <c>pdfa</c> is <em>not</em> in that company any more:
-/// FS-07 §7's checklist reached the emitter with RE-690 and RE-691, so <see cref="Profile"/> maps
-/// FS-10 §2's flag onto <see cref="PdfProfile"/> and the rest of this file is the same pipeline for
-/// both — one difference in what is written (the packet's <c>pdfaid</c> description) and one in what
-/// is reported (FS-07 §7 row 5's W7002/W7004). No recalculation stage: FS-11's <c>strict-v1</c> is
-/// M4's and FS-10 §2 refuses the flag before a run begins. And no CLI: <c>rendlio sheets convert</c>
-/// still refuses at its acceptance branch, and the change that cuts it over to this type is its own
-/// — which is why nothing in <c>src/Rendlio.Cli</c> names this class yet.
+/// <b>Two back-ends, one display list.</b> FS-07 §10 rasterises "from the <em>same</em>
+/// <c>DocumentIr</c> — never from the PDF", so the two arms below are two readings of what LAYOUT
+/// produced rather than a pipeline: the same <see cref="DocumentIr"/>, after the same
+/// <c>--pages</c> selection, goes either to FS-07 §1's emitter — under either of the two profiles
+/// <see cref="Profile"/> maps <c>pdf</c> and <c>pdfa</c> onto — or to FS-07 §10's rasteriser. What
+/// the raster arm needs and the display list does not carry is §11's <c>fontId</c> → face lookup,
+/// and <see cref="ResolverFaceSource"/> is where that seam meets this conversion's resolver.
+/// </para>
+/// <para>
+/// <b>What is not here.</b> None of FS-10 §2's three <c>--format</c> values is missing any more —
+/// <c>pdf</c> and <c>pdfa</c> reach FS-07 §7's two profiles, <c>png</c> reaches FS-07 §10's
+/// rasteriser — so <see cref="UnsupportedOutputFormatException"/> is left as
+/// <see cref="Profile"/>'s discard arm alone: the answer for a value <see cref="OutputFormat"/>
+/// gains before a front carries it. No recalculation stage: FS-11's <c>strict-v1</c> is M4's and
+/// FS-10 §2 refuses the flag before a run begins. And no CLI: <c>rendlio sheets convert</c> still
+/// refuses at its acceptance branch, and the change that cuts it over to this type is its own —
+/// which is why nothing in <c>src/Rendlio.Cli</c> names this class yet.
 /// </para>
 /// <para>
 /// <b>Determinism (FS-00 §3 R4, FS-07 §8).</b> Two runs of one workbook under one set of options
-/// produce byte-identical PDFs, and nothing in this file reads a clock, a random source or the
-/// environment to make that true: the instant and the sixteen entropy bytes a non-deterministic run
-/// needs arrive on <see cref="ConversionRequest.Now"/> and <see cref="ConversionRequest.Entropy"/>,
-/// and a deterministic run reads neither. <c>EngineDeterminismSourceTests</c> sweeps this project's
-/// sources for the APIs by name.
+/// produce byte-identical output — a PDF, or a PNG set page for page — and nothing in this file
+/// reads a clock, a random source or the environment to make that true: the instant and the sixteen
+/// entropy bytes a non-deterministic run needs arrive on <see cref="ConversionRequest.Now"/> and
+/// <see cref="ConversionRequest.Entropy"/>, and a deterministic run reads neither.
+/// <c>EngineDeterminismSourceTests</c> sweeps this project's sources for the APIs by name.
 /// </para>
 /// <para>
-/// <b>Two things are refused rather than approximated</b>, each with its FS-10 Open-decisions row
-/// and its documented fallback: a <c>--pages</c> selection naming a page the document has not got
-/// (<b>OPEN-10</b>, <see cref="PageSelectionOutOfRangeException"/>) and a workbook whose selection
-/// paginates to nothing (<b>OPEN-19</b>, <see cref="NoPrintableContentException"/>). Neither invents
-/// a warning code, which FS-00 §15 rule 2 forbids; both leave the report FS-12 §10.4 still emits.
+/// <b>Four things are refused rather than approximated</b>, each with its Open-decisions row and its
+/// documented fallback: a <c>--pages</c> selection naming a page the document has not got (FS-10
+/// <b>OPEN-10</b>, <see cref="PageSelectionOutOfRangeException"/>), a workbook whose selection
+/// paginates to nothing (FS-10 <b>OPEN-19</b>, <see cref="NoPrintableContentException"/>), a
+/// <c>--png-pattern</c> that cannot name this document's pages (FS-07 §10.4 and FS-07 <b>OPEN-9</b>,
+/// <see cref="PngNamePatternRefusedException"/>) and a <c>{stem}</c> pattern over an input with no
+/// file name (FS-10 <b>OPEN-22</b>, <see cref="PngStemUnavailableException"/>). None invents a
+/// warning code, which FS-00 §15 rule 2 forbids; all four leave the report FS-12 §10.4 still emits.
 /// </para>
 /// </remarks>
 public static class WorkbookConversion
@@ -170,11 +182,14 @@ public static class WorkbookConversion
         // report which licence it declined under.
         license.RecordInto(report);
 
-        // FS-07 §7 selects the profile from FS-10 §2's --format, and this pipeline carries two of
-        // the three. Resolved here rather than at the emitter call below: it is true of the options
-        // whatever the input turns out to be, and refusing `png` after a parse would spend a
-        // workbook's worth of work to say so.
-        PdfProfile profile = Profile(options.Format);
+        // FS-07 §7 selects the profile from FS-10 §2's --format, and this pipeline carries all
+        // three of the values: `pdf` and `pdfa` map onto §7's two profiles, and `png` maps onto no
+        // profile at all — FS-07 §10's rasteriser reaches no PdfProfile, which is what the null
+        // stands for and not an absent decision. Resolved here rather than at the emitter call
+        // below: it is true of the options whatever the input turns out to be, and Profile's
+        // discard arm — the one refusal left, for a value the enum gains before a front does — then
+        // fires before PARSE rather than spending a workbook's worth of work to say so.
+        PdfProfile? profile = options.Format == OutputFormat.Png ? null : Profile(options.Format);
 
         // Everything else the host owes this run, checked before a byte is read rather than at the
         // line that first needs it: each is a fact about the request and none can become true
@@ -185,11 +200,12 @@ public static class WorkbookConversion
 
         // FS-07 §8.6: a non-deterministic run differs from a deterministic one ONLY in real UTC
         // timestamps and a random document id, and FS-00 §9 forbids this project to produce either.
-        // So both are required of the host rather than defaulted — see ConversionRequest.Now.
+        // So the instant is required of the host rather than defaulted — see ConversionRequest.Now.
+        // Required for both formats, because it is the run's rather than the document's: LAYOUT
+        // reads it below through CfReferenceDate.Resolve whatever is emitted afterwards.
         DateTimeOffset instant = options.Deterministic
             ? PdfDates.DeterministicInstant
             : request.Now ?? throw HostMustSupply(nameof(ConversionRequest.Now));
-        byte[]? entropy = options.Deterministic ? null : Entropy(request);
 
         TimeSpan startedAt = governor.Elapsed;
 
@@ -203,8 +219,12 @@ public static class WorkbookConversion
             }
 
             // After the container handle is closed, so the two reads of one file never overlap, and
-            // only for the run that needs it: FS-07 §8.2's derivation is deterministic mode's.
-            byte[]? id = options.Deterministic
+            // only for the run that needs it: FS-07 §8.2's derivation is deterministic mode's, and
+            // the id it derives is the PDF's `/ID` — which both profiles carry, so the test is
+            // against the raster front and not against `pdf` alone. §10.3 puts no id and no
+            // timestamp chunk into a PNG at all, so a raster run has nowhere to carry one and does
+            // not pay for a second sequential pass over the largest thing a conversion touches.
+            byte[]? id = options.Deterministic && options.Format != OutputFormat.Png
                 ? DeterministicDocumentId(openInput, options, request.Limits)
                 : null;
 
@@ -286,62 +306,93 @@ public static class WorkbookConversion
             layout.PageMaps.Select(static map => map.SheetIndex).ToHashSet(),
             report);
 
-        DocumentIr document = SelectPages(layout.Ir, options);
-
-        // ---- FS-06 §11: the subset, over the union the shaper accumulated during LAYOUT. ----
-        // FS-06 OPEN-18 puts the union on the shaper and not on LayoutResult, so this is where a
-        // host reads it: after the stage has finished, before the shaper is disposed.
-        IReadOnlyDictionary<int, PdfFontPayload> payloads = Payloads(fonts, shaper, report);
-
-        // Exactly one of the two exists and the same flag decided which: FS-07 §8.2's digest for a
-        // deterministic run, §8.6's host bytes for any other, and both were refused above when
-        // missing. The third arm is unreachable and is a stated guard rather than a `!` — a
-        // suppression here would be the one place a document could acquire an id from neither rule.
-        byte[] documentId = contentId ?? entropy
-            ?? throw new InvalidOperationException(
-                "neither FS-07 §8.2's digest nor the host's entropy reached the document metadata, "
-                + "so this run has no document id and no rule says what it should be.");
-
-        var meta = new PdfDocMeta(
-            Title(document.Meta.Title, request.Input.FileName),
-            $"{EngineInfo.Name} {RendlioBuild.Version}",
-            EngineInfo.Name,
-            instant,
-            instant,
-            documentId);
+        // The document's own page count, taken before --pages narrows it: FS-07 §10.4's {page} and
+        // {pages} are the workbook's numbering under this pipeline's documented fallback (FS-07
+        // OPEN-20), so the count the names are expanded over is this one and not the selection's.
+        int documentPages = layout.Ir.Pages.Count;
+        DocumentIr document = SelectPages(layout.Ir, options, out IReadOnlyList<int> selectedPages);
 
         // ---- FS-00 §3 stage 7, and FS-12 §10's single write site. ----
-        // Bracketed on its own rather than from where LAYOUT stopped: FS-09 §2 has four timing
-        // fields for a pipeline with more stages than that, so the subsetting between them belongs
-        // to none of the three and is carried only by the total. Claiming it as render time would
-        // be a number nothing measured.
-        TimeSpan renderStartedAt = governor.Elapsed;
-        int pageCount = governor.RunStage(PipelineStage.Render, () =>
+        // Each arm prepares what only it needs before opening its bracket, and the bracket is taken
+        // twice rather than once for that reason: FS-09 §2 has four timing fields for a pipeline
+        // with more stages than that, so the subsetting — and the pattern expansion opposite it —
+        // belongs to none of the three and is carried only by the total. Claiming either as render
+        // time would be a number nothing measured.
+        TimeSpan renderStartedAt;
+        int pageCount;
+
+        if (options.Format == OutputFormat.Png)
         {
-            using var emitter = new PdfSharpEmitter(document);
-            byte[] pdf = IrPlayback.Play(document, emitter, meta, profile, payloads);
+            // FS-07 §10, entire: no emitter, no subset and no document id — the raster path draws
+            // each glyph's outline out of the whole face (§11) and §10.3 writes no metadata chunk.
+            // The names are resolved first because a pattern this document cannot be named by is
+            // FS-10 §4's exit 3 and must leave the directory as it found it (FS-12 §10.3): expanding
+            // after the first page had been rasterised would have written a temp file to delete.
+            IReadOnlyList<string> names = PageNames(
+                options.PngPattern,
+                request.Input.FileName,
+                documentPages,
+                selectedPages);
 
-            // FS-07 §12, on the bytes EndDoc returned and before they are written: the budget is a
-            // report entry and never a refusal, so the same bytes go on to the scope either way.
-            PdfSizeBudget.Record(pdf, report);
+            var faces = new ResolverFaceSource(fonts);
 
-            // FS-07 §7 row 5's report half, from the tallies the emission kept. FS-07 §1 freezes
-            // IPdfEmitter as "IR in, bytes out" and nothing on it reaches a ReportBuilder, so the
-            // emitter counts at the moment of decision and the driver of the playback records it —
-            // which is this, and until this change was nobody: the counts are non-zero only under
-            // PdfA2b, and no pipeline could reach that profile. Read after EndDoc, which
-            // IrPlayback.Play has called by the line above, and unconditional on the profile
-            // because both counts are zero for a Pdf17 document and Record says nothing about a
-            // zero. The pairing with PdfSizeBudget.Record is the one PdfNotdefPlaceholders' own
-            // remarks describe.
-            PdfNotdefPlaceholders.Record(
-                emitter.NotdefPlaceholders,
-                emitter.NotdefOutlinesUnavailable,
-                report);
+            renderStartedAt = governor.Elapsed;
+            pageCount = governor.RunStage(
+                PipelineStage.Render,
+                () => WritePages(outputs, destination, document, options.Dpi, faces, names));
+        }
+        else
+        {
+            // The profile this arm plays under, resolved before PARSE and non-null for exactly the
+            // formats that reach it: `png` is the only value Profile maps to none, and the arm
+            // above took it. The `??` arm is unreachable and is a stated guard rather than a `!` —
+            // the same choice the document id below makes, and for the same reason: a suppression
+            // here would be the one place a document could be emitted under no profile at all.
+            PdfProfile pdfProfile = profile
+                ?? throw new UnsupportedOutputFormatException(options.Format);
 
-            Write(outputs, destination, pdf, document);
-            return document.Pages.Count;
-        });
+            // ---- FS-06 §11: the subset, over the union the shaper accumulated during LAYOUT. ----
+            // FS-06 OPEN-18 puts the union on the shaper and not on LayoutResult, so this is where a
+            // host reads it: after the stage has finished, before the shaper is disposed.
+            IReadOnlyDictionary<int, PdfFontPayload> payloads = Payloads(fonts, shaper, report);
+
+            var meta = new PdfDocMeta(
+                Title(document.Meta.Title, request.Input.FileName),
+                $"{EngineInfo.Name} {RendlioBuild.Version}",
+                EngineInfo.Name,
+                instant,
+                instant,
+                DocumentId(contentId, request));
+
+            renderStartedAt = governor.Elapsed;
+            pageCount = governor.RunStage(PipelineStage.Render, () =>
+            {
+                using var emitter = new PdfSharpEmitter(document);
+                byte[] pdf = IrPlayback.Play(document, emitter, meta, pdfProfile, payloads);
+
+                // FS-07 §12, on the bytes EndDoc returned and before they are written: the budget is
+                // a report entry and never a refusal, so the same bytes go on to the scope either
+                // way.
+                PdfSizeBudget.Record(pdf, report);
+
+                // FS-07 §7 row 5's report half, from the tallies the emission kept. FS-07 §1 freezes
+                // IPdfEmitter as "IR in, bytes out" and nothing on it reaches a ReportBuilder, so the
+                // emitter counts at the moment of decision and the driver of the playback records it —
+                // which is this, and until this change was nobody: the counts are non-zero only under
+                // PdfA2b, and no pipeline could reach that profile. Read after EndDoc, which
+                // IrPlayback.Play has called by the line above, and unconditional on the profile
+                // because both counts are zero for a Pdf17 document and Record says nothing about a
+                // zero. The pairing with PdfSizeBudget.Record is the one PdfNotdefPlaceholders' own
+                // remarks describe.
+                PdfNotdefPlaceholders.Record(
+                    emitter.NotdefPlaceholders,
+                    emitter.NotdefOutlinesUnavailable,
+                    report);
+
+                Write(outputs, destination, pdf, document);
+                return document.Pages.Count;
+            });
+        }
 
         TimeSpan renderedAt = governor.Elapsed;
 
@@ -376,6 +427,12 @@ public static class WorkbookConversion
     /// </summary>
     /// <param name="ir">The document LAYOUT produced.</param>
     /// <param name="options">The run's options.</param>
+    /// <param name="pageNumbers">
+    /// Which pages of <paramref name="ir"/> survived, 1-based and in the order they are returned in
+    /// — the whole document for <c>all</c>. FS-07 §10.4's <c>{page}</c> is this number under the
+    /// fallback FS-07 <b>OPEN-20</b> records, so the naming arm needs it and cannot recover it from
+    /// the narrowed document, whose pages have lost their position.
+    /// </param>
     /// <returns><paramref name="ir"/> itself for <c>all</c>, or a copy carrying only the selected pages.</returns>
     /// <exception cref="NoPrintableContentException">The document has no pages at all (FS-10 OPEN-19).</exception>
     /// <exception cref="PageSelectionOutOfRangeException">The selection names a page the document has not got (FS-10 OPEN-10).</exception>
@@ -397,7 +454,10 @@ public static class WorkbookConversion
     /// document's.
     /// </para>
     /// </remarks>
-    private static DocumentIr SelectPages(DocumentIr ir, ConvertOptions options)
+    private static DocumentIr SelectPages(
+        DocumentIr ir,
+        ConvertOptions options,
+        out IReadOnlyList<int> pageNumbers)
     {
         if (ir.Pages.Count == 0)
         {
@@ -416,10 +476,12 @@ public static class WorkbookConversion
         }
 
         // `all` is the whole document, and returning it unchanged is not only cheaper than
-        // materialising 1…N and re-indexing: it keeps the reference identity a caller comparing the
-        // emitted document against the stage's output would expect.
+        // re-indexing: it keeps the reference identity a caller comparing the emitted document
+        // against the stage's output would expect. The numbers are still materialised, because the
+        // naming arm needs 1…N as values rather than as a special case it would have to know about.
         if (selection.IsAll)
         {
+            pageNumbers = [.. Enumerable.Range(1, ir.Pages.Count)];
             return ir;
         }
 
@@ -428,6 +490,7 @@ public static class WorkbookConversion
             throw new PageSelectionOutOfRangeException(selection.Canonical, missingPage, ir.Pages.Count);
         }
 
+        pageNumbers = pages;
         return ir with { Pages = [.. pages.Select(page => ir.Pages[page - 1])] };
     }
 
@@ -471,27 +534,20 @@ public static class WorkbookConversion
     }
 
     /// <summary>
-    /// Writes the document, and FS-10 §2's <c>--emit-ir</c> beside it, through the one scope
+    /// Writes the PDF, and FS-10 §2's <c>--emit-ir</c> beside it, through the one scope
     /// (FS-12 §10).
     /// </summary>
     /// <param name="outputs">The run's scope. Never committed here — that is <see cref="OutputProtocol"/>'s.</param>
     /// <param name="destination">Where each belongs.</param>
     /// <param name="pdf">The bytes <c>EndDoc</c> returned.</param>
     /// <param name="document">The display list those bytes were played from.</param>
+    /// <exception cref="ArgumentException"><paramref name="destination"/> is not a single-document destination.</exception>
     /// <exception cref="InvalidOperationException">The document fails an FS-08 §7 check.</exception>
     /// <remarks>
-    /// <para>
     /// <b>Both through the same scope, so the diagnostic is promoted with the document or not at
     /// all.</b> <see cref="OutputProtocol.WriteIrFile"/> exists for a caller that has only an IR to
     /// write and opens a scope of its own; using it here would let a run leave an <c>--emit-ir</c>
     /// file describing a document the commit then failed to promote.
-    /// </para>
-    /// <para>
-    /// <b>The IR is validated before it is serialized</b>, which is the order
-    /// <see cref="OutputProtocol.WriteIrFile"/> takes and for its reason: FS-08 §7 returns every
-    /// finding with a JSON path where the canonical serializer stops at the first. An invalid
-    /// document is an engine bug and exit 5 (FS-08 §7), not a warning.
-    /// </para>
     /// </remarks>
     private static void Write(
         PartialOutputScope outputs,
@@ -511,15 +567,119 @@ public static class WorkbookConversion
         }
         else
         {
-            // Unreachable: ConversionDestination's two factories are the only way to build one and
-            // each sets exactly one of the pair. Stated rather than suppressed with a `!`, because
-            // the alternative to this arm is a run that emitted a document into nothing and then
-            // reported success.
-            throw new InvalidOperationException(
-                "the conversion destination names neither a path nor a stream, so there is nowhere "
-                + "for FS-12 §10's scope to write the document.");
+            // Reached by a host that resolved a directory destination and then asked for a PDF —
+            // FS-07 §10's one-file-per-page shape paired with §1's single document. Refused rather
+            // than written into a file named after the directory, and refused as an argument fault
+            // for RenderCulture's reason: this is a value that never passed the boundary owning it
+            // (FS-10 §2's `-o`), not a run this pipeline could otherwise have made.
+            throw new ArgumentException(
+                $"--format {OutputFormat.Pdf.ToToken()} writes one document and this run's "
+                + "destination names a directory. Build it with ConversionDestination.ToFile or "
+                + "ConversionDestination.ToStream.",
+                nameof(destination));
         }
 
+        WriteIr(outputs, destination, document);
+    }
+
+    /// <summary>
+    /// Rasterises the selected pages and writes one PNG each into the destination directory —
+    /// FS-07 §10 and §10.4, through FS-12 §10's scope.
+    /// </summary>
+    /// <param name="outputs">The run's scope. Never committed here: <see cref="OutputProtocol"/>'s <c>Run</c> owns the <c>CommitAll</c> that makes the set all-or-nothing (FS-12 §10 item 2).</param>
+    /// <param name="destination">Where the set belongs, and where <c>--emit-ir</c> does.</param>
+    /// <param name="document">The pages to draw, after <c>--pages</c>.</param>
+    /// <param name="dpi">FS-10 §2's <c>--dpi</c>.</param>
+    /// <param name="faces">FS-07 §11's <c>fontId</c> → face lookup for this conversion.</param>
+    /// <param name="names">One name per page of <paramref name="document"/>, in its order.</param>
+    /// <returns>How many files were written.</returns>
+    /// <exception cref="ArgumentException"><paramref name="destination"/> is not a directory destination.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="dpi"/> is outside FS-07 §10.1's range.</exception>
+    /// <remarks>
+    /// <para>
+    /// <b>Nothing is promoted here and nothing may be.</b> Each page goes to its own
+    /// <c>.rendlio-partial</c> file in the destination directory (FS-12 §10.1) and the whole set is
+    /// renamed by the commit above this pipeline or by nothing at all — which is FS-12 §10 item 2's
+    /// "Multi-page PNG output renames only after all pages succeeded". A page that fails at page
+    /// four therefore leaves the directory exactly as it found it, and that is a property of where
+    /// the commit sits rather than of a cleanup step here.
+    /// </para>
+    /// <para>
+    /// <b>The surface is disposed per page and never held.</b> FS-07 §10.1 sizes it from the page
+    /// and the resolution, so an A3 sheet at 600 dpi is tens of megabytes of native pixels; keeping
+    /// the set alive to encode at the end would multiply that by the page count, for no gain — the
+    /// encoded bytes are what the scope wants, and <see cref="PngEncoding.Encode"/> hands them over
+    /// as managed memory the FS-12 §7 cap already samples.
+    /// </para>
+    /// <para>
+    /// <b>An out-of-range <c>--dpi</c> throws rather than returning a verdict.</b> FS-10 §2's reader
+    /// refuses 95 and 601 with exit 3 before a run begins (<c>PngGeometry.ValidateDpi</c>), so a
+    /// value that reaches here is a wiring fault and not user input — the standing
+    /// <see cref="PngRasteriser"/> gives it, and the same standing <see cref="RenderCulture"/> gives
+    /// an unsupported <c>--culture</c> tag.
+    /// </para>
+    /// <para>
+    /// <b>The one SkiaSharp type this project names, and it is named rather than declared.</b>
+    /// FS-07 §10.2 hands back a surface and §10.3 takes one, so a caller standing between the two
+    /// has to hold it — and holding it is all this does: nothing here draws, and the
+    /// <c>using</c> is what keeps a page's native pixels from outliving its encode. The package is
+    /// not a <c>PackageReference</c> of this project because it is already a shipped edge of two
+    /// projects this one references by name — <c>Rendlio.Render.Png</c>, which declares it for the
+    /// rasteriser, and <c>Rendlio.Text</c>, which declares it for FS-15 §9's outlining — and
+    /// central transitive pinning fixes the version in this project's own lock file either way.
+    /// Declaring it here would say the orchestrator rasterises, which FS-00 §4 is exactly what it
+    /// does not do.
+    /// </para>
+    /// </remarks>
+    private static int WritePages(
+        PartialOutputScope outputs,
+        ConversionDestination destination,
+        DocumentIr document,
+        int dpi,
+        IFontFaceSource faces,
+        IReadOnlyList<string> names)
+    {
+        if (destination.Directory is not { } directory)
+        {
+            throw new ArgumentException(
+                $"--format {OutputFormat.Png.ToToken()} writes one file per printed page and this "
+                + "run's destination names a single document. Build it with "
+                + "ConversionDestination.ToDirectory.",
+                nameof(destination));
+        }
+
+        for (int page = 0; page < document.Pages.Count; page++)
+        {
+            using SKSurface surface = PngRasteriser.RasterisePage(document.Pages[page], dpi, faces);
+            byte[] png = PngEncoding.Encode(surface);
+
+            outputs.Write(Path.Combine(directory, names[page]), stream => stream.Write(png));
+        }
+
+        WriteIr(outputs, destination, document);
+        return document.Pages.Count;
+    }
+
+    /// <summary>
+    /// Writes FS-10 §2's <c>--emit-ir</c> through the run's own scope, when the run asked for one.
+    /// </summary>
+    /// <param name="outputs">The run's scope.</param>
+    /// <param name="destination">Where the diagnostic belongs, if anywhere.</param>
+    /// <param name="document">The display list the run emitted.</param>
+    /// <exception cref="InvalidOperationException">The document fails an FS-08 §7 check.</exception>
+    /// <remarks>
+    /// <b>The IR is validated before it is serialized</b>, which is the order
+    /// <see cref="OutputProtocol.WriteIrFile"/> takes and for its reason: FS-08 §7 returns every
+    /// finding with a JSON path where the canonical serializer stops at the first. An invalid
+    /// document is an engine bug and exit 5 (FS-08 §7), not a warning. One spelling for both
+    /// back-ends, because the diagnostic describes the display list rather than what was made of it
+    /// — a second copy on the raster arm would be a second answer to "is this document canonical".
+    /// </remarks>
+    private static void WriteIr(
+        PartialOutputScope outputs,
+        ConversionDestination destination,
+        DocumentIr document)
+    {
         if (destination.IrPath is not { } irPath)
         {
             return;
@@ -538,6 +698,89 @@ public static class WorkbookConversion
         byte[] canonical = IrJson.WriteUtf8(document);
         outputs.Write(irPath, stream => stream.Write(canonical));
     }
+
+    /// <summary>
+    /// FS-07 §10.4's names for the pages this run writes, expanded from FS-10 §2's
+    /// <c>--png-pattern</c>.
+    /// </summary>
+    /// <param name="pattern">The <c>--png-pattern</c> value, or its FS-10 §2 default.</param>
+    /// <param name="fileName">
+    /// The FS-09 §2 <c>input.fileName</c>, or <see langword="null"/> for a run whose input was a
+    /// stream.
+    /// </param>
+    /// <param name="documentPages">How many pages LAYOUT paginated, before <c>--pages</c>.</param>
+    /// <param name="selectedPages">Which of them this run writes, 1-based and in write order.</param>
+    /// <returns>One name per selected page, in that order.</returns>
+    /// <exception cref="PngNamePatternRefusedException">The pattern is one FS-07 §10.4 refuses.</exception>
+    /// <exception cref="PngStemUnavailableException">It uses <c>{stem}</c> and the input has no file name (FS-10 OPEN-22).</exception>
+    /// <remarks>
+    /// <para>
+    /// <b>Expanded over the whole document and then indexed, which is <b>FS-07 OPEN-20</b>'s
+    /// documented fallback.</b> §10.4 makes <c>{page}</c> "the 1-based page number" and
+    /// <c>{pages}</c> "the total page count" and does not say whether either is the document's or
+    /// the selection's. The fallback in force is the document's: a file's name says which page of
+    /// the workbook it is, and does not change when the selection does, so <c>--pages 4</c> writes
+    /// <c>book-4.png</c> and not <c>book-1.png</c>. The report's <c>pages.count</c> is the other
+    /// number — how many files were written — and the row records that the two differ, the same cost
+    /// FS-10 OPEN-10's cell already records for <c>sheets[].printed</c>.
+    /// </para>
+    /// <para>
+    /// <b>The <c>{stem}</c> check comes second, deliberately.</b>
+    /// <see cref="PngNamePattern.TryExpand"/> refuses an unknown token and a missing
+    /// <c>{page}</c> — §10.4's own rule and FS-07 OPEN-9's fallback — and those are the earlier
+    /// faults: a pattern that is not one this rule accepts is not a pattern whose <c>{stem}</c> is
+    /// worth discussing. Only a pattern the expansion accepted is then read for the token, and on
+    /// one of those a plain <see cref="string.Contains(string, StringComparison)"/> is exact —
+    /// every <c>{</c> in an accepted pattern opens one of the three tokens, and none of the three
+    /// carries a <c>{</c> after its first character, so the substring occurs exactly where the
+    /// expansion saw a stem.
+    /// </para>
+    /// </remarks>
+    private static IReadOnlyList<string> PageNames(
+        string pattern,
+        string? fileName,
+        int documentPages,
+        IReadOnlyList<int> selectedPages)
+    {
+        string stem = fileName is null ? string.Empty : Path.GetFileNameWithoutExtension(fileName);
+
+        if (!PngNamePattern.TryExpand(
+            pattern,
+            stem,
+            documentPages,
+            out IReadOnlyList<string>? names,
+            out PngNamePatternError? error))
+        {
+            throw new PngNamePatternRefusedException(pattern, error);
+        }
+
+        if (fileName is null && pattern.Contains(PngNamePattern.StemToken, StringComparison.Ordinal))
+        {
+            throw new PngStemUnavailableException(pattern);
+        }
+
+        return [.. selectedPages.Select(page => names[page - 1])];
+    }
+
+    /// <summary>The 16 bytes FS-07 §8 makes a document's id.</summary>
+    /// <param name="contentDigest">
+    /// §8.2's <c>SHA-256(inputBytes ‖ canonicalizedOptionsJson)</c> prefix for a
+    /// <c>--deterministic</c> run, or <see langword="null"/> for any other.
+    /// </param>
+    /// <param name="request">The run's request, carrying §8.6's host entropy.</param>
+    /// <returns>Exactly <see cref="PdfDocMeta.DocumentIdLength"/> bytes.</returns>
+    /// <exception cref="InvalidOperationException">
+    /// The run is not deterministic and the host supplied no entropy, or the wrong number of bytes.
+    /// </exception>
+    /// <remarks>
+    /// Exactly one of the two rules applies and the same flag decides which, so there is no third
+    /// arm and no <c>!</c>: <paramref name="contentDigest"/> is non-null for a deterministic run and
+    /// <see cref="Entropy"/> throws rather than returning null for the other. A <c>??</c> chain
+    /// ending in a "this cannot happen" throw would have been the one place a document could
+    /// acquire an id from neither rule.
+    /// </remarks>
+    private static byte[] DocumentId(byte[]? contentDigest, ConversionRequest request) =>
+        contentDigest ?? Entropy(request);
 
     /// <summary>The FS-02 §15.4 snapshot FS-03 §11.2 formats a header's date through.</summary>
     /// <param name="options">The run's effective options.</param>
@@ -694,9 +937,12 @@ public static class WorkbookConversion
     /// <c>switch</c> whose discard arm refuses is what keeps it a compile-time-visible list.
     /// </para>
     /// <para>
-    /// <c>png</c> is the one value that refuses, and it refuses because FS-07 §10's rasteriser is
-    /// its own child: it reaches no <see cref="PdfProfile"/>, so there is nothing to hand the
-    /// emitter and nothing this pipeline could write under that name that would be a PNG.
+    /// <c>png</c> never arrives here. FS-07 §10's rasteriser is its own child and reaches no
+    /// <see cref="PdfProfile"/> at all, so <c>Convert</c> selects the raster arm ahead of this map
+    /// rather than asking it for a profile that does not exist. What the discard arm is left
+    /// guarding is the case with no front of any kind — an <see cref="OutputFormat"/> the enum
+    /// gains before a back-end carries it, which would otherwise be emitted as PDF 1.7 under its
+    /// own name.
     /// </para>
     /// </remarks>
     private static PdfProfile Profile(OutputFormat format) => format switch

@@ -139,18 +139,24 @@ internal static class ConversionRun
     /// <param name="format">FS-10's <c>--format</c>.</param>
     /// <param name="title">FS-10's <c>--title</c>, or <see langword="null"/> for a run that passed none.</param>
     /// <param name="sheets">FS-10's <c>--sheets</c>, or <see langword="null"/> for every sheet with print content.</param>
+    /// <param name="dpi">FS-10's <c>--dpi</c>; its §2 default when omitted.</param>
+    /// <param name="pngPattern">FS-10's <c>--png-pattern</c>; its §2 default when omitted.</param>
     /// <returns>The options.</returns>
     internal static ConvertOptions Options(
         bool deterministic = true,
         string? pages = null,
         OutputFormat format = OutputFormat.Pdf,
         string? title = null,
-        IReadOnlyList<string>? sheets = null) => new()
+        IReadOnlyList<string>? sheets = null,
+        int dpi = ConvertOptions.DefaultDpi,
+        string? pngPattern = null) => new()
         {
             Format = format,
             Pages = pages ?? ConvertOptions.AllPages,
             Title = title,
             Sheets = sheets,
+            Dpi = dpi,
+            PngPattern = pngPattern ?? ConvertOptions.DefaultPngPattern,
             Deterministic = deterministic,
             ReferenceDate = ReferenceDate,
             LicenseMode = LicenseModes.For(Unlicensed),
