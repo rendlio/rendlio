@@ -24,6 +24,12 @@ namespace Rendlio.Layout.Tests;
 /// </remarks>
 public sealed class CellContentLayoutTests
 {
+    /// <summary>The one normative copy of the section these rows read (FS-00 §15).</summary>
+    private const string Fs03 = "docs/FS/FS-03-layout-print.md";
+
+    /// <summary>The Open-decisions row §8.8's clip is recorded against.</summary>
+    private const string OpenRow = "OPEN-46";
+
     /// <summary>A column narrow enough that a five-digit number's formatted width exceeds it.</summary>
     private const double NarrowChars = 3.7109375;
 
@@ -2035,6 +2041,25 @@ public sealed class CellContentLayoutTests
         report.Features.ShouldNotContain(entry =>
             string.Equals(entry.Id, Features.F_LAY_Spill, StringComparison.Ordinal)
             && entry.Status == FeatureStatus.Rendered);
+    }
+
+    [Fact]
+    public void The_detail_names_the_open_row_FS_03s_table_holds_for_this_clip()
+    {
+        // The entry's whole job is to point at the rule nobody has measured, so the id in the
+        // string and the id in the table are one fact and not two. Three ways for them to come
+        // apart, all three closed here: the detail can cite a row nobody filed, the row can be
+        // renumbered under a detail nobody re-read, and a renumbering can hand this id to a
+        // DIFFERENT rule. None of that is hypothetical — this clip was written against OPEN-44
+        // and the table moved it, so the string and the table have already disagreed once.
+        CellContentLayout.SpillTrimEdgeApproximatedDetail.ShouldContain(OpenRow, Case.Sensitive);
+
+        string filed = RepoPaths.Lines(Fs03)
+            .Single(line => line.StartsWith($"| {OpenRow} |", StringComparison.Ordinal));
+
+        // …and it is THIS rule's row: the table names the one arm a ruling moves, so the row and
+        // the code point at each other rather than both at an id.
+        filed.ShouldContain("LeftAtTrimEdge", Case.Sensitive);
     }
 
     /// <summary>An <c>xf</c> stating one <c>@horizontal</c> and nothing else (FS-01 §6.8).</summary>
