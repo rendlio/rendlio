@@ -1,0 +1,264 @@
+using Rendlio.Ir;
+using Rendlio.Model;
+using Rendlio.NumberFormats;
+using Rendlio.Report;
+using Rendlio.Text;
+using static Rendlio.Layout.Tests.TestSheets;
+
+namespace Rendlio.Layout.Tests;
+
+/// <summary>
+/// FS-03 §8.6 steps 1 and 2 at the two cells no committed workbook holds: the one where <c>wB</c>'s
+/// two candidate readings give different numbers, and the one where step 1's exclusion has to stop.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>What this adds to the fixture tests, which is a boundary rather than a case.</b>
+/// <see cref="RotationFixtureTests"/> measures §8.6 over two committed workbooks, and every angled
+/// cell in them is edge-aligned and states an angle. Two of the section's sentences are therefore
+/// true of those workbooks for a second reason as well as the intended one, so a rule rewritten the
+/// other way leaves every assertion there green:
+/// </para>
+/// <list type="number">
+/// <item><description><b>"<c>wB</c> = max line advance"</b>. Under every §8.2 row but <c>fill</c>,
+/// the widest line's advance and the span of the block's drawn extremes are the same number — each
+/// line is placed once, so the extremes are one line wide. <c>fill</c> is the row where they part:
+/// it draws <em>whole copies</em> left-packed across the inner box, so the extremes span the copies
+/// while the block §8.6 turns is still one line. <see cref="CellContentLayout"/> keeps its
+/// <c>widestLinePt</c> beside the extremes for exactly that reason and says so at its own line; this
+/// is the assertion that would notice a later reader folding the two into one.</description></item>
+/// <item><description><b>"soft wrap is not applied to rotated text"</b>. Step 1's exclusion is
+/// written against the <em>angled</em> arm — <see cref="CellContentLayout.AngledRotation"/> — and
+/// <b>not</b> against <c>@textRotation != 0</c>, because the stacked 255 is a different paragraph of
+/// §8.6 and a different child's. The two spellings agree on every cell of both fixtures, since
+/// neither holds a stacked one. They disagree on a stacked cell that states <c>wrapText</c>, which
+/// is what the second half of this class lays out.</description></item>
+/// </list>
+/// <para>
+/// <b>At the pass's own boundary</b>, for the reason <see cref="CellContentLinesTests"/> gives: the
+/// number under test — <see cref="CellContent.RotatedHeightPt"/> — is a seam the IR does not carry,
+/// so no page could be asked about it.
+/// </para>
+/// </remarks>
+public sealed class RotationCellPassTests
+{
+    /// <summary>A cell wide enough for several copies of a short string.</summary>
+    private const double WidthPt = 60.0;
+
+    /// <summary>Four default rows, so nothing here is clipped for being too tall.</summary>
+    private const double HeightPt = 60.0;
+
+    /// <summary>The angle these cells state — <c>@textRotation="45"</c>.</summary>
+    private const int Rotation = 45;
+
+    /// <summary>Short enough that <c>fill</c> draws several whole copies of it inside 60 pt.</summary>
+    private const string ShortWord = "ab";
+
+    /// <summary>A line no column here can hold, and that no soft break in this release can divide.</summary>
+    private const string LongLine = "a string much too wide for sixty points";
+
+    [Fact]
+    public void The_block_an_angled_fill_cell_rotates_is_one_line_and_not_the_row_of_copies()
+    {
+        // §8.6 step 1's `wB = max line advance`, asked of the one §8.2 row where the line's advance
+        // and the drawn block's extremes are different numbers: fill repeats the string across the
+        // inner box, so this cell draws k copies of one line — the advance is one copy's and the
+        // extremes span all k.
+        Laid laid = Lay(TestSheets.Text("A1", ShortWord), Rotated(HorizontalAlignment.Fill));
+
+        // Not vacuous: the fill really did repeat, and the copies really are copies, so reading `wB`
+        // off any one of them is reading it off the line.
+        laid.Content.LineCount.ShouldBe(1);
+        laid.Ops.Count.ShouldBeGreaterThan(1);
+        laid.Advances.Distinct().ToList().ShouldHaveSingleItem();
+
+        double advance = laid.Advances[0];
+        double span = laid.Ops.Max(static op => op.XPt + Advance(op)) - laid.Ops.Min(static op => op.XPt);
+        span.ShouldBeGreaterThan(advance + LayoutConstants.Eps, "the copies span more than one line");
+
+        // The claim: `wB` is the advance. §8.6 step 2's h′ over a block one line high, which is what
+        // step 1's `hB = lines × lineHeight` makes of a cell §8.5 did not divide.
+        laid.Content.RotatedHeightPt.ShouldNotBeNull();
+        laid.Content.RotatedHeightPt.Value.ShouldBe(
+            RotatedBlock.ContentHeightPt(advance, laid.LineHeightPt, Rotation),
+            1e-9);
+
+        // And the defect this test exists to kill, named rather than merely excluded: a pass that
+        // read `wB` off the extremes would publish a taller row for the same text, and is green in
+        // every other rotation assertion in this project.
+        laid.Content.RotatedHeightPt.Value.ShouldNotBe(
+            RotatedBlock.ContentHeightPt(span, laid.LineHeightPt, Rotation));
+    }
+
+    [Fact]
+    public void An_angled_edge_aligned_cell_cannot_tell_the_two_readings_apart()
+    {
+        // The control that makes the assertion above a statement about `fill` rather than about
+        // rotation: the same text at the same angle, left-aligned, and now the extremes ARE the
+        // line. This is why every angled cell of both committed fixtures is blind to the swap.
+        Laid laid = Lay(TestSheets.Text("A1", ShortWord), Rotated(HorizontalAlignment.Left));
+
+        double advance = Advance(laid.Ops.ShouldHaveSingleItem());
+
+        laid.Content.RotatedHeightPt.ShouldNotBeNull();
+        laid.Content.RotatedHeightPt.Value.ShouldBe(
+            RotatedBlock.ContentHeightPt(advance, laid.LineHeightPt, Rotation),
+            1e-9);
+    }
+
+    [Fact]
+    public void Step_1_s_exclusion_is_the_angled_arm_and_not_every_rotation_the_attribute_states()
+    {
+        // §8.5's trigger less §8.6 step 1's exclusion, as a table. The angled half of
+        // `@textRotation` is out however the cell asked to wrap — through `wrapText` or through an
+        // alignment that implies it — and the four values are the two halves of §8.6's range and
+        // the boundary between them, the same four the committed fixture states.
+        foreach (int rotation in RotationFixtures.AngledRotations)
+        {
+            Wraps(rotation, CellAlignment.Default with { WrapText = true, TextRotation = rotation })
+                .ShouldBeFalse($"@textRotation={rotation} with wrapText");
+            Wraps(
+                rotation,
+                CellAlignment.Default with { Horizontal = HorizontalAlignment.Justify, TextRotation = rotation })
+                .ShouldBeFalse($"@textRotation={rotation} with justify");
+            Wraps(
+                rotation,
+                CellAlignment.Default with { Horizontal = HorizontalAlignment.Distributed, TextRotation = rotation })
+                .ShouldBeFalse($"@textRotation={rotation} with distributed");
+        }
+
+        // The two values the exclusion must NOT reach. 0 is the control every wrapped cell in this
+        // project already is; 255 is the one this clause could have swept up by being written
+        // against the attribute instead of against the angle, and no committed workbook holds one.
+        CellContentLayout.WrapApplies(CellAlignment.Default with { WrapText = true, TextRotation = 0 })
+            .ShouldBeTrue("@textRotation=0 with wrapText");
+        CellContentLayout.WrapApplies(Stacked(wrapText: true)).ShouldBeTrue("stacked with wrapText");
+        CellContentLayout
+            .WrapApplies(Stacked(wrapText: false) with { Horizontal = HorizontalAlignment.Justify })
+            .ShouldBeTrue("stacked with justify");
+
+        // Both halves of the clause refuse a missing alignment, as the pass's other predicates do:
+        // a cell's format is never null, and a caller that passed one would be asking about no cell.
+        Should.Throw<ArgumentNullException>(() => CellContentLayout.WrapApplies(null!));
+        Should.Throw<ArgumentNullException>(() => CellContentLayout.AngledRotation(null!));
+
+        static bool Wraps(int rotation, CellAlignment alignment)
+        {
+            // Read the angled arm too, so the row above is a claim about the exclusion rather than
+            // about whichever of the two halves happened to answer first.
+            CellContentLayout.AngledRotation(alignment).ShouldNotBeNull($"@textRotation={rotation}");
+            return CellContentLayout.WrapApplies(alignment);
+        }
+    }
+
+    [Fact]
+    public void A_stacked_cell_keeps_section_8_5_s_arm_and_earns_no_rotation_entry()
+    {
+        // The table above, through the pass. A stacked cell stating `wrapText` over a line no soft
+        // break in this release can divide is a §8.5 step 2 occurrence and says so — which is what
+        // proves step 1's exclusion stopped at the angled arm rather than taking 255 with it.
+        Laid stacked = Lay(TestSheets.Text("A1", LongLine), Xf() with { Alignment = Stacked(wrapText: true) });
+
+        stacked.Report.Feature(Features.F_LAY_Wrap, FeatureStatus.Unsupported).ShouldNotBeNull();
+
+        // And §8.6's angled rules did not reach it: no h′ was published for a cell that has no
+        // angle, and nothing was recorded under `F-LAY-rotation` — that id is the angled child's,
+        // and a stacked cell filed under it would be this pass claiming a decision it did not make.
+        // What a stacked cell IS owed is the stacked sibling's to record, and is not asserted here.
+        stacked.Content.RotatedHeightPt.ShouldBeNull();
+        Entries(stacked, Features.F_LAY_Rotation).ShouldBeEmpty();
+
+        // The control: the same text and the same wrap at an ANGLE loses the wrap entry and earns
+        // the rotation one. The difference between the two cells is the value of `@textRotation`.
+        Laid angled = Lay(TestSheets.Text("A1", LongLine), Rotated(HorizontalAlignment.General, wrapText: true));
+
+        Entries(angled, Features.F_LAY_Wrap).ShouldBeEmpty();
+        angled.Report.Feature(Features.F_LAY_Rotation, FeatureStatus.Unsupported).ShouldNotBeNull();
+        angled.Content.RotatedHeightPt.ShouldNotBeNull();
+    }
+
+    /// <summary>Every entry one feature id carries in a sealed report, at any status.</summary>
+    private static IReadOnlyList<FeatureEntry> Entries(Laid laid, string id) =>
+    [
+        .. laid.Report.Features.Where(entry => string.Equals(entry.Id, id, StringComparison.Ordinal)),
+    ];
+
+    /// <summary>An op's advance width — what the cell font made of its text at the size it drew.</summary>
+    private static double Advance(IrTextOp op) => op.Glyphs.Sum(static glyph => glyph.AdvPt);
+
+    /// <summary>An alignment stating the stacked 255, and nothing else but the wrap under test.</summary>
+    private static CellAlignment Stacked(bool wrapText) =>
+        CellAlignment.Default with { WrapText = wrapText, TextRotation = CellAlignment.StackedRotation };
+
+    /// <summary>An <c>xf</c> stating <see cref="Rotation"/> and one of §8.2's rows.</summary>
+    private static CellFormat Rotated(HorizontalAlignment horizontal, bool wrapText = false) =>
+        Xf() with
+        {
+            Alignment = CellAlignment.Default with
+            {
+                Horizontal = horizontal,
+                WrapText = wrapText,
+                TextRotation = Rotation,
+            },
+        };
+
+    /// <summary>Lays one cell out at a stated rect, through <see cref="CellContentLayout"/> itself.</summary>
+    /// <param name="cell">The cell.</param>
+    /// <param name="format">Its <c>xf</c> — the only one in the table, so the cell takes index 0.</param>
+    /// <returns>What the pass produced, the report it wrote, and the line height it drew at.</returns>
+    /// <remarks>
+    /// The same arrangement <see cref="CellContentLinesTests"/> uses, stated again rather than
+    /// shared: that helper is private to a class about §8.5 and §8.7, and this one seals the report
+    /// as well, which those assertions have no use for.
+    /// </remarks>
+    private static Laid Lay(Cell cell, CellFormat format)
+    {
+        var report = new ReportBuilder(LayoutEngineRun.Messages);
+        using var text = TextStage.Create(report);
+
+        StyleTable styles = Styles([format]);
+        var fonts = new CellFonts(styles, text.Fonts, LayoutEngineRun.NormalFace, LayoutEngineRun.NormalSizePt);
+        var pass = new CellContentLayout(
+            text.Shaper,
+            fonts,
+            new CellDisplayFormatter(styles, CultureSpec.EnUs, DateSystem.Date1900, report),
+            styles,
+            report);
+
+        Sheet sheet = Of([PlainRow(1, cell)], columns: []);
+        CellContent content = pass.Layout(new CellSite(
+            sheet,
+            sheet.Rows[0],
+            cell,
+            format,
+            WidthPt,
+            HeightPt,
+            LastColumn: 1,
+            new SheetGrid(
+                [new ColMetric(1, WidthPt, Hidden: false)],
+                [new RowMetric(1, HeightPt, false, false)],
+                WidthPt,
+                HeightPt,
+                7),
+            new MergeIndex(sheet.Merges),
+            ErrorDisplay.Displayed))!;
+
+        content.ShouldNotBeNull();
+
+        CellFont font = fonts.Of(format.FontId);
+        FontMetrics metrics = fonts.MetricsOf(fonts.Resolve(font.Key, ReportLocation.ForSheet(sheet.Name)));
+
+        return new Laid(content, LayoutReport.Seal(report), metrics.LineHeightPt(font.SizePt));
+    }
+
+    /// <summary>One cell laid out at the pass's boundary, with the report it wrote and its line height.</summary>
+    /// <param name="Content">What the pass produced.</param>
+    /// <param name="Report">The sealed report of that one cell.</param>
+    /// <param name="LineHeightPt">The cell font's line height at the size it drew, in points.</param>
+    private sealed record Laid(CellContent Content, CompatibilityReport Report, double LineHeightPt)
+    {
+        internal IReadOnlyList<IrTextOp> Ops => Content.Ops;
+
+        internal IReadOnlyList<double> Advances => [.. Ops.Select(Advance)];
+    }
+}
