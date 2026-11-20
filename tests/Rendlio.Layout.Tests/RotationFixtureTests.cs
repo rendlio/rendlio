@@ -2,6 +2,7 @@ using Rendlio.Ir;
 using Rendlio.Model;
 using Rendlio.NumberFormats;
 using Rendlio.Report;
+using ModelValue = Rendlio.Model.CellValue;
 
 namespace Rendlio.Layout.Tests;
 
@@ -182,6 +183,51 @@ public sealed class RotationFixtureTests
         // Neither raises a W3xxx: FS-03's table has no row for an un-rotated cell, §8.5 step 2 is a
         // faithful rendering that owes none, and this release invents neither.
         run.WarningsBeyondMetricSubstitution.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void An_angled_cell_divided_by_a_hard_break_still_earns_the_wrap_entry()
+    {
+        // The other half of the sentence above, and the half no assertion held until now. §8.6 step
+        // 1 takes an angled cell out of §8.5 step 2's SOFT fill and leaves §8.5 step 1's HARD-LF
+        // division exactly where it was — so an angled cell carrying a break is still a divided
+        // cell, and `ReportContent`'s second arm (`wraps || lineCount > 1`) files it `rendered`.
+        // That entry is faithful rather than a leak: the division really did happen, and FS-03's
+        // own sentence is careful to say a rotated cell is never a §8.5 step *2* occurrence, which
+        // stays true of it. What must not be read into "an angled cell earns no `F-LAY-wrap` entry
+        // at all" — true of every SINGLE-LINE angled cell, and of nothing else — is the general
+        // rule; this test is what stands between the two readings.
+        //
+        // Why THIS workbook can attribute the entry and no other assertion in the project can: A2
+        // and B1 are written with the same `cellXfs` index — the same angle, the same
+        // `vertical="top"`, the same absent `wrapText` — and differ only in that A2's text carries
+        // one U+000A. That index is read off the parse below rather than trusted, so the two cells
+        // cannot drift apart without this failing.
+        LayoutEngineRunResult run = LayoutEngineRun.Layout(RotationFixtures.Rotation45);
+
+        Cell a2 = CellOf(run, "A2");
+        Cell b1 = CellOf(run, "B1");
+        a2.XfIndex.ShouldNotBeNull();
+        a2.XfIndex.ShouldBe(b1.XfIndex);
+        PlainText(a2).ShouldBe(RotationFixtures.TwoLines);
+        PlainText(b1).ShouldBe(RotationFixtures.ShortWord);
+
+        // The exclusion held, on the very format the entry below is earned under: the cell is
+        // angled, and §8.5's fill does not apply to it.
+        CellAlignment alignment = run.Parse.Styles.Resolve(a2.XfIndex.Value).Alignment;
+        CellContentLayout.AngledRotation(alignment).ShouldBe(45);
+        CellContentLayout.WrapApplies(alignment).ShouldBeFalse();
+
+        // And the entry is earned anyway, at the one angled cell of the five that step 1 divided.
+        // B1, C1, D1 and E1 state the same four angles over one line each and are not among them.
+        Statuses(run, Features.F_LAY_Wrap).ShouldBe([FeatureStatus.Rendered]);
+        FeatureEntry wrap = run.Feature(Features.F_LAY_Wrap, FeatureStatus.Rendered);
+        wrap.Count.ShouldBe(1);
+        wrap.Locations.Select(static location => location.Ref).ShouldBe(["A2"]);
+
+        // `rendered` and not `approximated`: the approximated arm is §17's skip-overflow one, which
+        // carries a detail string with it, and this block fits the cell it is drawn in.
+        wrap.Detail.ShouldBeNull();
     }
 
     [Fact]
@@ -414,4 +460,15 @@ public sealed class RotationFixtureTests
             .Where(feature => string.Equals(feature.Id, id, StringComparison.Ordinal))
             .Select(static feature => feature.Status),
     ];
+
+    /// <summary>One cell of a run's parsed model, by its A1 reference.</summary>
+    private static Cell CellOf(LayoutEngineRunResult run, string reference) =>
+        run.Parse.Workbook.Sheets
+            .SelectMany(static sheet => sheet.Rows)
+            .SelectMany(static row => row.Cells)
+            .Single(cell => string.Equals(cell.Ref.ToA1(), reference, StringComparison.Ordinal));
+
+    /// <summary>A cell's text — every cell of these two workbooks is written as a single plain run.</summary>
+    private static string PlainText(Cell cell) =>
+        cell.Value.ShouldBeOfType<ModelValue.Text>().Value.Runs.ShouldHaveSingleItem().Text;
 }
