@@ -200,7 +200,12 @@ Row 9 — `--report`:
   destination was asked for.
 - `A_report_the_run_cannot_write_is_exit_3_and_names_the_path` — the destination that passes the
   up-front check and fails at write time, which is the only way into the FS-10 §4 exit-3 branch the
-  other rows reach past.
+  other rows reach past. Over this fixture's own input, so the run wrote no document either.
+- `A_report_that_fails_after_the_document_says_the_document_is_there` — the same failure over a
+  workbook that renders, which is FS-10 **OPEN-23**: FS-12 §10.4 emits the report *after* the §10
+  commit, so a completed conversion can lose its report and keep its document, and the remedy has to
+  say so rather than "no document was written". The pair is the point — the arm is chosen from the
+  report's own verdict, so both have to be driven.
 
 Row 10 — FS-10 OPEN-11:
 

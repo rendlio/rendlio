@@ -785,6 +785,59 @@ public sealed partial class ConvertDeterminismLimitsTests
             + "that far leaves the destination untouched.");
     }
 
+    [Fact]
+    public void A_report_that_fails_after_the_document_says_the_document_is_there()
+    {
+        using var scratch = new Scratch();
+        string reportPath = Path.Combine(scratch.Path, "report.json");
+
+        // FS-10 OPEN-23's branch, and the row above is its control: the same destination failure,
+        // over a workbook that RENDERS. FS-12 §10.4 emits the report after the FS-12 §10 commit, so
+        // this is the one destination failure a *completed* conversion can reach — the document is
+        // on disk and only the report is missing, and telling its user "no document was written"
+        // would send them to re-run a conversion whose output is already there and complete.
+        //
+        // The same directory-in-the-way arrangement, for the same reason PartialOutputScopeTests
+        // gives: it is how a write is made to fail on both platforms this repo gates on.
+        Directory.CreateDirectory(PartialOutputScope.PartialPathFor(reportPath));
+
+        string documentPath = Path.Combine(scratch.Path, "out.pdf");
+
+        var run = CliRun.Of(
+            "sheets",
+            CliGrammar.Convert,
+            Input(RenderingWorkbook),
+            CliGrammar.ShortOutputOption,
+            documentPath,
+            CliGrammar.ReportOption,
+            reportPath);
+
+        run.ExitCode.ShouldBe(
+            InvalidUsage,
+            "FS-10 OPEN-23 ships exit 3 for this: the run lost an artefact the caller asked for, and "
+            + "FS-10 §2's --report row says the playground worker asks for one on every run, so a "
+            + $"code of 1 would tell it nothing. Got: {run.Diagnostics}");
+
+        run.Diagnostics.ShouldContain("the report could not be written to");
+        run.Diagnostics.ShouldContain(reportPath, Case.Sensitive);
+        run.Diagnostics.ShouldContain(ConvertCommand.Remedy.ReportAfterDocument);
+
+        run.Diagnostics.ShouldNotContain(
+            ConvertCommand.Remedy.Destination,
+            Case.Sensitive,
+            "that remedy ends 'No document was written', which is the sentence this branch exists "
+            + "to avoid printing beside a document that was.");
+
+        File.Exists(documentPath).ShouldBeTrue(
+            "and it is there. The remedy is chosen from the report's own verdict rather than "
+            + "guessed, so a run whose document really was missing would take the other arm — "
+            + "which is what A_report_the_run_cannot_write_is_exit_3_and_names_the_path drives.");
+
+        File.Exists(reportPath).ShouldBeFalse(
+            "FS-12 §10.4 promotes a temp file only once it is whole, so a write that never got that "
+            + "far leaves the destination untouched.");
+    }
+
     // ---- row 8 continued: the precedence read off the echo rather than off an exit code -------
 
     [Fact]
