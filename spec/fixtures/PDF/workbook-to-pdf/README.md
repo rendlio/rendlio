@@ -78,12 +78,15 @@ claim about the whole report rather than about the warning list. `fonts.substitu
 `fonts.missing[]` is empty, and no entry is `unsupported` — so nothing here reaches exit 2. But
 `features[]` is not empty: the workbook's three cells are texts wider than column A, column A is the
 last column FS-03 §4.2's trimming kept (nothing in B onwards is significant), so §8.8's walk has no
-neighbour inside the print range to ask and §8.10 clips each cell at A's own right edge. The text
-layer of `out.pdf` still holds each string whole — that is what the ops row's "three clipped `text`
-runs" says, a wrapper around a run rather than a shortened one — so what the page loses is the ink
-past column A and nothing else. Whether Excel widens the automatic print range for overflow text is
-unmeasured — FS-03 **OPEN-46** — so the clip is one `F-LAY-spill` **`approximated`** occurrence
-(count 3) naming that row, and FS-09 §4 puts `approximated` on the same rung as a warning.
+neighbour inside the print range to ask and §8.10 clips each cell at A's own right edge. The page's
+content stream still carries each run whole — that is what the ops row's "three clipped `text` runs"
+says, a wrapper around a run and not a shortened one: the three `TJ` arrays hold 26, 39 and 26
+glyphs inside a 51 pt clip. So what the page loses is the ink past column A and nothing else. A text
+*extractor* may report the shortened string instead, because it applies the clip — `q … re W n` is
+what that is for — so this claim is checked against `Contents` rather than against an extraction.
+Whether Excel widens the automatic print range for overflow text is unmeasured — FS-03
+**OPEN-46** — so the clip is one `F-LAY-spill` **`approximated`** occurrence (count 3) naming that
+row, and FS-09 §4 puts `approximated` on the same rung as a warning.
 
 So the ladder sees no warning and one `approximated`, and gives `result.status = "warnings"`,
 exit **1**, on the entry alone: this fixture is the shape of a conversion whose only deviation is one recorded,

@@ -23,7 +23,7 @@ pin a code nothing is specified to produce.
 
 | exit | status | input | trigger | state |
 |---|---|---|---|---|
-| 0 | `success` | `clean.xlsx` — styles requesting Carlito directly | none | **pending** — not a code change: this build trusts no licence (RE-994), so the run is exactly one W9001 short of `success`. Asserted at that value — `warnings` = `[W9001]`, nothing approximated, nothing unsupported, a document written, exit **1** — see "Licensing" |
+| 0 | `success` | `clean.xlsx` — numeric cells, no style part | none | live |
 | 1 | `warnings` | `calibri.xlsx` — styles requesting Calibri | W5002 metric substitution | live |
 | 2 | `unsupported-content` | `charts.xlsx` — eight ChartML parts on one sheet | charts are M1S: detected → `unsupported` | live |
 | 3 | `invalid-input` | `input.xlsx` | not a workbook (W1001) | live |
@@ -47,7 +47,7 @@ committed and already probed, and each carries its source's verdict, hash and Ex
 
 | file | copied from | what this ladder reads off it |
 |---|---|---|
-| `clean.xlsx` | `spec/fixtures/TXT/metrics-default-row-height/input.xlsx` | its Normal style names **Carlito directly**, so nothing on FS-06 §3's substitution table fires and an unlicensed run's `warnings` array holds W9001 and nothing else. Three inline-string cells, one page |
+| `clean.xlsx` | `spec/fixtures/PARSE/date-1900-serial60/input.xlsx` | it declares **no style part**, so nothing on FS-06 §3's substitution table fires, and every cell in it is a **number or a date**, which FS-03 §8.8's first precondition excludes outright — so a run's `warnings` array is empty and so is its `features` array. Seven numeric cells, one page |
 | `calibri.xlsx` | `spec/fixtures/LAY/pagination-basic/input.xlsx` | its styles name **Calibri**, so FS-06 §3 records W5002 at severity `info`. Seven columns over an A4 portrait sheet, two pages |
 | `charts.xlsx` | `spec/fixtures/CHT/detect-families/input.xlsx` | **eight ChartML parts** whose union is the whole `F-CHT` registry, and five text cells beside them so the sheet still paginates. Only that fixture's `input.xlsx` is copied — its `dialect.xlsx` and `malformed.xlsx` are refused by design and would give this row a parse fault where it wants a chart |
 
@@ -62,7 +62,21 @@ touched.
 
 **Each copy was measured before it was chosen**, by running `convert` over it and reading the
 report: a candidate carrying an entry its row does not want would have had to be authored and
-probed instead. `clean.xlsx` came back `[W9001]` and nothing else, `calibri.xlsx` `[W9001, W5002]`
+probed instead.
+
+**`clean.xlsx` has been re-selected once, by that same procedure.** It was a copy of
+`spec/fixtures/TXT/metrics-default-row-height/input.xlsx`, chosen because that workbook's Normal
+style names Carlito directly. FS-03 **OPEN-46** (RE-1039) then gave those bytes an `F-LAY-spill`
+`approximated` entry — its three text cells are wider than column A, column A is the last column
+FS-03 §4.2's trimming keeps, and §8.10 clips them at an edge that section derived — which is an
+entry row 0 does not want: FS-09 §4 reads "any warning **or** any approximated", so the row would
+have kept its exit code and lost the property it exists to demonstrate. The replacement was chosen
+by converting **every** workbook `spec/excel-verdicts.json` records as `opens` and keeping those
+whose report was `[W9001]` with an empty `features` array, no substitution and no missing font: six
+of 145 qualified, and this is the one-page, `input.xlsx`-shaped one whose cleanliness is
+*structural* rather than current — no style part and no text cell, so neither FS-06 §3's table nor
+FS-03 §8's text rules can reach it. Row 0 is the only place the bottom rung of FS-09 §4's ladder is
+measured, which is why it was worth a swap rather than a pin edit. `clean.xlsx` came back `[W9001]` and nothing else, `calibri.xlsx` `[W9001, W5002]`
 with two `approximated` font entries and no `unsupported` one, `charts.xlsx` with twenty-two
 `unsupported` `F-CHT-*` entries and eight W4021 sentences. Those are the values the rows assert.
 

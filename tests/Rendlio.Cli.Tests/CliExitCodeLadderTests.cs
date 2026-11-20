@@ -56,9 +56,21 @@ public sealed partial class CliExitCodeLadderTests
     private const string NonWorkbook = "input.xlsx";
 
     /// <summary>
-    /// Rows 0 and 4's input: styles naming Carlito directly, so nothing on FS-06 §3's substitution
-    /// table fires and an unlicensed run's <c>warnings</c> array holds W9001 and nothing else.
+    /// Rows 0 and 4's input: a workbook of bare numeric serials and two <c>t="d"</c> cells that
+    /// declares no style part, so a run's <c>warnings</c> array is empty and so is its
+    /// else and its <c>features</c> array is empty.
     /// </summary>
+    /// <remarks>
+    /// <b>Two independent halves of the file keep it that way, which is why it is these bytes.</b>
+    /// Declaring no style part means nothing on FS-06 §3's substitution table fires; holding no text
+    /// cell at all means FS-03 §8's text rules never reach it, and §8.8's first precondition
+    /// ("FS-02-classified <b>text</b> — never numbers/dates") excludes every cell it has. Row 0 is
+    /// the only place the bottom rung of FS-09 §4's ladder is measured, so a workbook that is clean
+    /// by construction is worth more here than one that is clean today. It replaced a copy of
+    /// <c>TXT/metrics-default-row-height</c> under RE-1039, which named Carlito directly and was
+    /// chosen for that — and which FS-03 <b>OPEN-46</b> then gave an <c>approximated</c> entry for
+    /// the three text cells overflowing its column A, taking this row's arithmetic with it.
+    /// </remarks>
     private const string CleanWorkbook = "clean.xlsx";
 
     /// <summary>Row 1's input: styles naming Calibri, so FS-06 §3 records W5002.</summary>
@@ -115,7 +127,7 @@ public sealed partial class CliExitCodeLadderTests
     /// </remarks>
     public static TheoryData<string, string> Copies => new()
     {
-        { CleanWorkbook, "TXT/metrics-default-row-height" },
+        { CleanWorkbook, "PARSE/date-1900-serial60" },
         { CalibriWorkbook, "LAY/pagination-basic" },
         { ChartsWorkbook, "CHT/detect-families" },
     };
@@ -187,9 +199,9 @@ public sealed partial class CliExitCodeLadderTests
 
         WarningCodes(report).ShouldBe(
             [LicenseWarnings.NoLicenceFound],
-            "the workbook's Normal style names Carlito directly (FS-06 §3 substitutes nothing) and "
-            + "nothing else in it is out of contract, so the watermark is the only entry FS-15 §12 "
-            + "leaves between this run and `success`.");
+            "the workbook declares no style part (FS-06 §3 substitutes nothing) and nothing else in "
+            + "it is out of contract, so the watermark is the only entry FS-15 §12 leaves between "
+            + "this run and `success`.");
 
         FeatureStatuses(report).ShouldNotContain(
             FeatureStatus.Approximated.ToToken(),
@@ -220,7 +232,7 @@ public sealed partial class CliExitCodeLadderTests
         outcome.ExitCode.ShouldBe(Warnings, diagnostics.ToString());
         outcome.Report.ShouldNotBeNull();
         outcome.Report.Result.Status.ShouldBe(ReportStatus.Warnings);
-        outcome.Report.PageCount.ShouldBe(1, "the workbook is three text cells on one sheet.");
+        outcome.Report.PageCount.ShouldBe(1, "the workbook is seven numeric cells on one sheet.");
 
         outcome.Report.Warnings.Select(static warning => warning.Code)
             .ShouldBe([LicenseWarnings.NoLicenceFound]);
