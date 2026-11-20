@@ -62,23 +62,25 @@ uses is the sheet **list**.
 | 13 | `--png-pattern` `{stem}` / `{page}` / `{pages}` | each expands as FS-07 §10.4 says, over the run's own document |
 | 14 | `--png-pattern "page.png"` on this four-page document | exit 3, the message naming `{page}`, and the directory left exactly as it was found |
 | 15 | `--pages 5` / `--pages 1-2,9` | exit 3 naming the missing page and the document's four — FS-10 **OPEN-10**'s documented fallback — and nothing written |
-| 16 | `--sheets Default,Nope` | exit 3 naming `Nope`, and the destination directory left empty — a selection carrying one real name **paginates**, so this is the row that fails if the check ever moves after LAYOUT |
+| 16 | `--sheets Default,Nope` | exit 3 naming `Nope`, and the destination directory left empty — a selection carrying one real name **paginates**, so this is the only row here where the unknown-name rule decides the outcome rather than the wording |
 
 **Row 3's message must not list the workbook's sheets.** FS-12 §5 caps a workbook in the thousands
 of them, so the remedy is the rule (exact, case-sensitive) plus, when there is exactly one, the
 name that differs only in case. That is row 4, and it is the refusal a user is likeliest to read as
 a bug.
 
-**Row 16 is where rows 3–6 are decided, and it is last because it was added after them.** Rows 3
-and 4 name *only* unknown sheets, so their selections paginate to nothing and FS-10 **OPEN-19**'s
-zero-page refusal would answer them too — a build that checked the names after the run, or not at
-all, still exits 3 on both. `Default,Nope` is the case that separates the two: one real name is
-enough to produce a page, so a check made after LAYOUT would refuse a run whose document had
-already been promoted, and one made nowhere would write it. That is why `--sheets`' unknown-name
-rule is `Rendlio.Engine`'s `UnknownSheetException`, raised at the first moment there is a workbook
-for a name to be unknown to and before a single page is laid out. Appended rather than inserted
-beside row 4: the fifteen rows above are cited by number from `CliPagesFixtureTests`, and
-renumbering them to keep the grouping would rewrite comments that are correct.
+**Row 16 is where rows 3 and 4 are decided, and it is last because it was added after them.** Rows
+3 and 4 name *only* unknown sheets, so their selections paginate to nothing and FS-10 **OPEN-19**'s
+zero-page refusal is waiting behind them: measured with the unknown-name check removed, row 3 is
+**still exit 3** and says "no sheet has printable content" — the rule's absence shows up in the
+message and nowhere else. `Default,Nope` is the case that separates them, because one real name is
+enough to produce a page: the same removal is measured there as **exit 1 with a document written**,
+a run FS-10 §2 refuses, silently narrowed to the names that happened to match. That is what makes
+`--sheets`' unknown-name rule a refusal — `Rendlio.Engine`'s `UnknownSheetException`, raised at the
+first moment there is a workbook for a name to be unknown to — rather than a filter. Appended
+rather than inserted beside row 4: the fifteen rows above are cited by number from
+`CliPagesFixtureTests`, and renumbering them to keep the grouping would rewrite comments that are
+correct.
 
 ## The four rows that needed a page count, and what answers them
 

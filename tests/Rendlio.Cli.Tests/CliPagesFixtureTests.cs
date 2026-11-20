@@ -132,18 +132,19 @@ public sealed class CliPagesFixtureTests
     }
 
     [Fact]
-    public void A_selection_carrying_one_real_name_and_one_unknown_is_refused_before_it_paginates()
+    public void A_selection_carrying_one_real_name_and_one_unknown_is_refused_rather_than_narrowed()
     {
-        // Row 16, and the row rows 3 and 4 lean on. Both of those name ONLY unknown sheets, so
-        // their selections paginate to nothing and FS-10 OPEN-19's zero-page refusal would answer
-        // them as well: each is exit 3 whether the names are checked or not. This one is the case
-        // that separates the two — `Default` alone converts (row 5), so `Default,Nope` produces a
-        // page, and a build that compared the list after LAYOUT would refuse a run whose document
-        // had already been promoted while a build that never compared it would write one.
+        // Row 16, and the only row here where FS-10 §2's "unknown name → exit 3" changes the
+        // OUTCOME rather than the wording. Rows 3 and 4 name nothing the workbook has, so their
+        // selections paginate to nothing and FS-10 OPEN-19's zero-page refusal is waiting behind
+        // them — measured, with `RequireKnownSheets` deleted: row 3 still exits 3 and says "no
+        // sheet has printable content", so only its message assertion reds. A selection carrying
+        // `Default` does paginate (row 5 converts it), so the same deletion is measured here as
+        // **exit 1 with a document on disk** — a run FS-10 §2 refuses, silently narrowed to the
+        // names that happened to match.
         //
-        // The destination is therefore half the assertion. FS-10 §4's exit-3 row says "no output",
-        // and it is the only observable difference between the rule being where it is and the rule
-        // being one stage too late.
+        // Which is why the destination is half the assertion: the exit code and the empty
+        // directory are what say "refused", and the message alone cannot.
         using var output = new DocumentOutput(OutputPrefix);
         CliRun run = ConvertToPdf(output, "--sheets", $"{RealSheet},Nope");
 
@@ -158,12 +159,12 @@ public sealed class CliPagesFixtureTests
             "printable content",
             Case.Sensitive,
             "FS-10 OPEN-19's refusal is about a workbook that paginates to nothing, and this "
-            + $"selection does not: '{RealSheet}' alone converts. Reading this sentence here would "
-            + "mean the names were compared after the pages were laid out.");
+            + $"selection does not: '{RealSheet}' alone converts. That sentence here would mean "
+            + "the names were never compared and the run simply found no pages.");
 
         output.ShouldBeEmpty(
-            "FS-10 §4's exit-3 row writes no output, and this refusal is raised before LAYOUT — so "
-            + "neither the document nor a '.rendlio-partial' sibling may exist.");
+            "FS-10 §4's exit-3 row writes no output, and this refusal is raised before the FS-12 "
+            + "§10 scope opens — so neither the document nor a '.rendlio-partial' may exist.");
     }
 
     [Theory]
