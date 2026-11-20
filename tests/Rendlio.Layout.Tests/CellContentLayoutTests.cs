@@ -39,6 +39,12 @@ public sealed class CellContentLayoutTests
     /// <summary>The §8.4 theory's cell text: one narrow character, so a <c>fill</c> row draws copies.</summary>
     private const string IndentProbe = "n";
 
+    /// <summary>
+    /// A text wider than four <see cref="NarrowChars"/> columns together, so a cell that spills over
+    /// all of them is still cut by §8.10 at whatever stopped the walk.
+    /// </summary>
+    private const string SpillsPastFourColumns = "far too wide for even the neighbours this cell was allowed";
+
     /// <summary>The size the second rich run states — far enough from the cell font's to be unmistakable.</summary>
     private const double BigSizePt = 20.0;
 
@@ -1842,6 +1848,64 @@ public sealed class CellContentLayoutTests
 
         return runs;
     }
+
+    [Fact]
+    public void A_cell_that_spilled_and_then_ran_out_of_print_range_earns_both_of_the_ids_statuses()
+    {
+        // FS-03 OPEN-46's conjunction, which no committed workbook states and which the detail
+        // string and §8.8's own new sentence both claim: a walk that admits neighbours AND then runs
+        // out of columns at the trimmed range's own edge is both of the things §8.8 records — a
+        // neighbour took this cell's text (`rendered`), and the text was still cut at an edge §4.2
+        // derived rather than one the workbook drew (`approximated`). FS-09 §6 keys an aggregate on
+        // id and status, so one cell reaches two entries under one id.
+        //
+        // The two arms differ in ONE cell and in nothing else: which row the number sits on. On D3
+        // it makes column D significant three rows below the spilling one, so the range reaches D
+        // while D1 itself is empty and admits; on D1 it is the first non-admitting cell instead.
+        // A number rather than a text deliberately — §8.8's first precondition excludes it, so the
+        // anchor cannot spill and cannot earn an entry of its own at the same edge.
+        FeatureEntry taken = Spill(RanOutOfRange(), FeatureStatus.Rendered);
+        FeatureEntry cut = Spill(RanOutOfRange(), FeatureStatus.Approximated);
+
+        taken.Count.ShouldBe(1);
+        taken.Locations.ShouldHaveSingleItem().Ref.ShouldBe("A1");
+        cut.Count.ShouldBe(1);
+        cut.Locations.ShouldHaveSingleItem().Ref.ShouldBe("A1");
+        cut.Detail.ShouldBe(CellContentLayout.SpillTrimEdgeApproximatedDetail);
+
+        // The control, and what makes the pair above a conjunction rather than a coincidence: the
+        // same overflow into the same four columns, stopped by a value instead of by the range, is
+        // `rendered` alone. If the flag were "the walk reached its bound" rather than "the bound was
+        // §4.2's own edge", this arm would carry the second entry too.
+        CompatibilityReport refused = StoppedAtAValue();
+
+        Spill(refused, FeatureStatus.Rendered).Count.ShouldBe(1);
+        refused.Features.ShouldNotContain(entry =>
+            string.Equals(entry.Id, Features.F_LAY_Spill, StringComparison.Ordinal)
+            && entry.Status == FeatureStatus.Approximated);
+
+        static CompatibilityReport RanOutOfRange() => Report(
+            Of(
+                [PlainRow(1, TestSheets.Text("A1", SpillsPastFourColumns)), PlainRow(3, Number("D3", 1.0))],
+                columns: [Narrow(1, 4)]),
+            Xf());
+
+        static CompatibilityReport StoppedAtAValue() => Report(
+            Of(
+                [PlainRow(1, TestSheets.Text("A1", SpillsPastFourColumns), Number("D1", 1.0))],
+                columns: [Narrow(1, 4)]),
+            Xf());
+    }
+
+    /// <summary><c>F-LAY-spill</c>'s entry for one status, failing the test when it has none.</summary>
+    /// <param name="report">The sealed report.</param>
+    /// <param name="status">The status — §8.8 records two, and they are separate aggregates.</param>
+    /// <returns>The entry.</returns>
+    private static FeatureEntry Spill(CompatibilityReport report, FeatureStatus status) => report.Features
+        .Where(entry =>
+            string.Equals(entry.Id, Features.F_LAY_Spill, StringComparison.Ordinal) && entry.Status == status)
+        .ToList()
+        .ShouldHaveSingleItem();
 
     /// <summary>A cell whose text is several runs, each with its own overrides (FS-01 §5).</summary>
     /// <param name="runs">The runs' characters and what each overrides on the cell font.</param>
