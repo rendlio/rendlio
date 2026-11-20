@@ -203,6 +203,44 @@ public sealed class CliNarrationTests
     }
 
     [Fact]
+    public void The_result_event_of_a_run_that_wrote_a_document_carries_its_pages_and_its_path()
+    {
+        // Every other --log-json row in this file drives a refusal, so every one of them reads
+        // `pages` as 0 and `output` as a path nothing was written to: a build that dropped the key,
+        // hard-coded a zero, or named the INPUT after the arrow would satisfy all of them. That was
+        // free before RE-992 and is not now — this binary writes documents, and the playground
+        // worker reads this event to learn how many pages it got.
+        //
+        // The count is the REPORT's own `pages.count` carried through unchanged (FS-10 OPEN-13
+        // names five kinds and this front adds nothing to them), so it is asserted against the
+        // number the fixture's own README fixes for this workbook rather than against a re-read of
+        // the document.
+        using var output = new DocumentOutput("rendlio-narration-");
+        var run = CliRun.Of(
+            "sheets", "convert", Rendering, "-o", output.Path, "--deterministic", "--log-json");
+
+        run.ExitCode.ShouldBe(Warnings, run.Diagnostics);
+        output.ShouldBeADocument();
+
+        JsonObject last = Events(run)[^1];
+        Kind(last).ShouldBe(NdjsonLog.ResultEvent);
+        last["exitCode"]!.GetValue<int>().ShouldBe(run.ExitCode);
+        last["status"]!.GetValue<string>().ShouldBe(ReportStatus.Warnings.ToToken());
+        last["pages"]!.GetValue<int>().ShouldBe(
+            4,
+            "PNG/cli-pages' four sheets each carry their own pageSetup, so the document has four "
+            + "pages — and `pages` is the report's count of them rather than of anything the CLI "
+            + "recomputed.");
+        last["output"]!.GetValue<string>().ShouldBe(
+            output.Path,
+            "FS-10 OPEN-13 puts the `-o` token here verbatim, and for this run that token names a "
+            + "file that exists.");
+        last.ContainsKey("report").ShouldBeFalse(
+            "no --report was passed, and OPEN-13 drops a clause it cannot fill rather than writing "
+            + "it null.");
+    }
+
+    [Fact]
     public void The_event_stream_carries_the_runs_warnings()
     {
         using ScratchOutput scratch = Scratch();

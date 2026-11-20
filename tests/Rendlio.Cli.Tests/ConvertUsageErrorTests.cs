@@ -183,6 +183,62 @@ public sealed class ConvertUsageErrorTests
         run.Diagnostics.ShouldContain("cannot read 'in.xlsx'");
     }
 
+    [Fact]
+    public void An_output_that_cannot_work_is_refused_ahead_of_the_input_being_opened()
+    {
+        // The ordering claim OutputDestination's remarks make, asserted the only way it can be:
+        // both faults are on one command line, both are exit 3, and the message says which one was
+        // reached first. The row above is the same input with a usable `-o` and answers "cannot
+        // read 'in.xlsx'" — so a pre-flight that ran after the input was opened would print that
+        // sentence here too, and this test is what tells the two apart.
+        //
+        // It matters beyond tidiness: FS-12 §10 promotes the document at the very end, so a check
+        // made after the input would be a check made after a whole conversion had been spent on a
+        // destination that was never going to take it.
+        string absent = Path.Combine(Path.GetTempPath(), "rendlio-no-such-directory", "out.pdf");
+        var run = CliRun.Of("sheets", "convert", "in.xlsx", "-o", absent);
+
+        run.ExitCode.ShouldBe(InvalidUsage);
+        run.Diagnostics.ShouldNotContain(
+            "cannot read 'in.xlsx'",
+            Case.Sensitive,
+            "a path that does not resolve is wrong whatever the input turns out to be, so the "
+            + "destination is answered before the input is looked for.");
+        run.Diagnostics.ShouldContain(absent, Case.Sensitive);
+    }
+
+    [Fact]
+    public void An_unusable_output_refuses_a_real_workbook_with_FS10_section_4s_remedy()
+    {
+        // The same refusal over an input that WOULD have converted, which is what makes it a
+        // refusal rather than an accident of the input: `PDF/workbook-to-pdf` is the workbook
+        // A_well_formed_convert_of_a_real_workbook_writes_a_document drives, at a destination this
+        // build will not write to. FS-10 §4's exit-3 row wants the remedy beside the diagnosis, and
+        // ConvertCommand.Remedy.Output is the line written to be true of all four refusals
+        // OutputDestination makes — asserted through the constant rather than transcribed, so the
+        // day its wording changes this row follows it instead of pinning a copy.
+        using var scratch = new ScratchOutput(
+            "rendlio-usage-error-",
+            "FS-10 §4's exit-3 row writes no output, and this run is refused before the input is "
+            + "opened at all — so not even a '.rendlio-partial' may be left in the directory the "
+            + "user named as a parent.");
+
+        // A path two levels down: `scratch.Path` is a file name that does not exist, so naming it
+        // as a PARENT is the absent-directory refusal without needing a second temp tree.
+        string destination = Path.Combine(scratch.Path, "out.pdf");
+
+        var run = CliRun.Of(
+            "sheets",
+            CliGrammar.Convert,
+            CliTestPaths.FixtureInput("PDF/workbook-to-pdf"),
+            CliGrammar.ShortOutputOption,
+            destination);
+
+        run.ExitCode.ShouldBe(InvalidUsage, run.Diagnostics);
+        run.Diagnostics.ShouldContain(ConvertCommand.Remedy.Output, Case.Sensitive);
+        scratch.ShouldBeEmpty();
+    }
+
     [Theory]
     [InlineData("--dpi", "601")]
     [InlineData("--format", "jpeg")]

@@ -157,6 +157,55 @@ public sealed class StdinStagingTests
     }
 
     [Fact]
+    public void A_rewound_view_is_disposable_without_taking_the_staging_file_with_it()
+    {
+        // The reason BorrowedStream exists, and the one claim about it no end-to-end row can make.
+        // FS-07 §8.2 hashes the input's own bytes a second time for a --deterministic run's
+        // document id, and WorkbookConversion.For's second argument is documented as a stream the
+        // PIPELINE disposes — while this file's handle is the only one there is, and closing it is
+        // what deletes the file (FileOptions.DeleteOnClose). So the pipeline is handed a view.
+        //
+        // A view that forwarded its Dispose would delete the staged input in the middle of a run,
+        // and every row that reaches this through `convert` would still pass: the hash has already
+        // been taken by then, ConvertCommand's finally disposes idempotently, and the document is
+        // produced from memory. It would show up as a vanished temp file under a debugger and
+        // nowhere else, which is why it is asserted here.
+        byte[] payload = Payload(512);
+        using var scratch = new Scratch();
+        using var input = new PipedInput(payload, chunk: 64);
+
+        using var staged = StdinStaging.Capture(input, scratch.StagingPath, Generous);
+
+        // Read to the end first: the container walk leaves the handle wherever it finished, and
+        // Rewound is what puts FS-07 §8.2's second pass back at the first byte.
+        Drain(staged.Bytes).ShouldBe(payload);
+        staged.Bytes.Position.ShouldBe(payload.Length);
+
+        using (Stream view = staged.Rewound())
+        {
+            view.CanRead.ShouldBeTrue();
+            view.CanSeek.ShouldBeTrue();
+            view.Length.ShouldBe(payload.Length);
+            Drain(view).ShouldBe(payload, "FS-07 §8.2 hashes the input from its first byte.");
+
+            // Read-only, and not merely by convention: writing through a view whose owner is
+            // mid-run would move the position of a stream the walk is still using.
+            view.CanWrite.ShouldBeFalse();
+            Should.Throw<NotSupportedException>(() => view.Write([0], 0, 1));
+            Should.Throw<NotSupportedException>(() => view.SetLength(0));
+            Should.NotThrow(view.Flush);
+        }
+
+        File.Exists(scratch.StagingPath).ShouldBeTrue(
+            "the view was disposed and the staging file must not have been: it is the run's input "
+            + "and FS-12 §10.3 owns its deletion, in ConvertCommand's top-level finally.");
+
+        // And it is still usable, which is the same claim from the other side.
+        using Stream second = staged.Rewound();
+        second.Length.ShouldBe(payload.Length);
+    }
+
+    [Fact]
     public void A_leftover_at_the_staging_path_is_truncated_rather_than_appended_to()
     {
         // The staging name is fixed (FS-10 OPEN-17), so residue from a crashed prior run is a case

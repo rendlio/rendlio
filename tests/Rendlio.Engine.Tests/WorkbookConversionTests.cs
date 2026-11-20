@@ -226,6 +226,84 @@ public sealed class WorkbookConversionTests
     }
 
     [Fact]
+    public void A_sheets_selection_with_one_real_name_and_one_unknown_is_refused_before_LAYOUT()
+    {
+        // FS-10 §2's "Sheet filter by name (exact, case-sensitive); unknown name → exit 3", at the
+        // depth it is raised. The selection carries a name the workbook really has, so it
+        // paginates — which is the whole reason the rule is here rather than in the host: a check
+        // made after the run would compare the list once the document had already been promoted,
+        // and NoPrintableContentException (the refusal an all-unknown selection collides with)
+        // cannot stand in for it.
+        using ConversionRunResult run = ConversionRun.Run(
+            ConversionRun.Options(sheets: ["ExplicitDimensions", "Nope"]),
+            path: Path.Combine(RepoPaths.Fixture(MultiSheetWorkbook), "input.xlsx"));
+
+        UnknownSheetException refusal = run.Outcome.Failure.ShouldBeOfType<UnknownSheetException>();
+        refusal.Name.ShouldBe("Nope");
+        refusal.Message.ShouldContain("Nope");
+        refusal.Remedy.ShouldNotBeNullOrWhiteSpace(
+            "FS-10 §4's exit-3 row asks for the remedy beside the diagnosis, and none of these "
+            + "refusals has a W-code to carry one for it (FS-00 §15 rule 2).");
+
+        run.Output.FileNames().ShouldBeEmpty("FS-10 §4's exit-3 row writes no output.");
+    }
+
+    [Fact]
+    public void The_unknown_name_reported_is_the_first_in_the_users_own_order()
+    {
+        // RequireKnownSheets' own remarks: "Walked in the order the user typed, so which one is
+        // reported is their list's order rather than the workbook's." Two unknown names, and the
+        // one named is the one they wrote first — a walk over the workbook's sheets instead, or a
+        // last-one-wins fold, would report the other and read as arbitrary to whoever mistyped it.
+        using ConversionRunResult run = ConversionRun.Run(
+            ConversionRun.Options(sheets: ["Zebra", "Aardvark"]),
+            path: Path.Combine(RepoPaths.Fixture(MultiSheetWorkbook), "input.xlsx"));
+
+        run.Outcome.Failure.ShouldBeOfType<UnknownSheetException>().Name.ShouldBe("Zebra");
+    }
+
+    [Fact]
+    public void An_unknown_name_is_told_about_the_one_sheet_that_differs_from_it_only_in_case()
+    {
+        // The three shapes of the message, against the sheet list directly rather than through a
+        // run: one workbook cannot be all three at once. FS-10 §2 makes the match exact and
+        // case-sensitive and FS-10 OPEN-1 keeps globbing out until M3, so this is the refusal a
+        // user is likeliest to read as a bug — which is why the diagnosis is in the message.
+        new UnknownSheetException("data", ["Data", "Other"]).Message
+            .ShouldContain("'Data'", Case.Sensitive);
+
+        // No near miss: the rule alone, with no name invented to go with it.
+        new UnknownSheetException("Nope", ["Data", "Other"]).Message
+            .ShouldNotContain("It has one called", Case.Sensitive);
+
+        // And two near misses are not one, so there is no single name to offer. The alternative —
+        // naming the first — would answer a user who typed `data` with half the truth.
+        new UnknownSheetException("data", ["Data", "DATA"]).Message
+            .ShouldNotContain("It has one called", Case.Sensitive);
+
+        // The rule itself is on all three, because it is what a user has to change something about.
+        foreach (string[] sheets in new[] { new[] { "Data", "Other" }, ["Data", "DATA"] })
+        {
+            new UnknownSheetException("data", sheets).Message.ShouldContain("case-sensitive");
+        }
+    }
+
+    [Fact]
+    public void The_unknown_sheet_refusal_states_its_argument_contracts()
+    {
+        // A public type on a shipped assembly whose constructor documents two ArgumentNullExceptions
+        // and had neither asserted — while `Rendlio.Cli.Tests.ConvertOptionsReaderTests` says in so
+        // many words that they are asserted here. This is that assertion.
+        Should.Throw<ArgumentNullException>(() => new UnknownSheetException(null!, ["Data"]));
+        Should.Throw<ArgumentNullException>(() => new UnknownSheetException("Data", null!));
+
+        // An empty sheet list is not a null one: a workbook that declares no sheets at all cannot
+        // satisfy any name, and refusing to describe that would be inventing a rule §2 does not
+        // state.
+        new UnknownSheetException("Data", []).Name.ShouldBe("Data");
+    }
+
+    [Fact]
     public void A_non_deterministic_run_the_host_gave_no_instant_is_refused()
     {
         // FS-07 §8.6 makes real UTC timestamps the difference between the two modes, and FS-00 §9
