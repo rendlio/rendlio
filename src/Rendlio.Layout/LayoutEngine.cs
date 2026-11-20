@@ -283,8 +283,12 @@ public sealed class LayoutEngine : ILayoutEngine
             // §7's and §9's layers are per sheet and drawn per page: a shared edge on a strip
             // boundary is drawn on both adjacent pages (§9.3 step 5) and is still one occurrence, so
             // each record is written once, after the sheet's last page.
+            // §8.9's layer is per sheet for the same reason §7's and §9's are: its two records —
+            // F-LAY-merge and W3013 — are once per merged range however many pages draw it, and one
+            // MergeIndex then serves the cell walk and §7's interior-edge rule.
+            var merges = new MergeLayout(sheet.Sheet, sheet.Areas);
             var borders = new BorderLayer(sheet.Sheet, _inputs.Styles, NoCellFacets.Instance);
-            var gridlines = new GridlineLayer(sheet.Sheet, _inputs.Styles, setup.PrintGridlines);
+            var gridlines = new GridlineLayer(sheet.Sheet, _inputs.Styles, setup.PrintGridlines, merges.Index);
 
             HeaderFooterSheetState state = HeaderFooterComposer.Begin(sheet.Sheet, setup);
             int pageInSheet = 0;
@@ -313,7 +317,7 @@ public sealed class LayoutEngine : ILayoutEngine
                         placement,
                         grid.Ops,
                         strokes,
-                        content.Paint(sheet, placement),
+                        content.Paint(sheet, placement, merges),
                         composer.Compose(state, pageInSheet, page),
                         options.Watermark));
                 }
@@ -321,6 +325,7 @@ public sealed class LayoutEngine : ILayoutEngine
 
             gridlines.Report(report);
             borders.Report(report);
+            merges.Report(report);
             composer.End(state);
         }
 

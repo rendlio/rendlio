@@ -32,13 +32,16 @@ namespace Rendlio.Layout;
 /// behind, which is the one failure mode a shared predicate cannot have.
 /// </para>
 /// <para>
-/// <b>No merge mapping — FS-03 OPEN-33.</b> §8.9 says "the anchor's effective fill paints the whole
-/// union rect", which is a statement about what layer 3 <em>paints</em>; §7 asks what a cell
-/// <em>has</em>, and FS-01 §6.2 answers that per cell. Read as written, a member of a merged range
-/// whose own effective format states no fill does not suppress the gridline beside it — which for a
-/// range formatted through the Excel UI, where every member carries the anchor's <c>@s</c>
+/// <b>No merge mapping — FS-03 OPEN-33 half (ii).</b> §8.9 says "the anchor's effective fill paints
+/// the whole union rect", which is a statement about what layer 3 <em>paints</em>; §7 asks what a
+/// cell <em>has</em>, and FS-01 §6.2 answers that per cell. Read as written, a member of a merged
+/// range whose own effective format states no fill does not suppress the gridline beside it — which
+/// for a range formatted through the Excel UI, where every member carries the anchor's <c>@s</c>
 /// (FS-03 OPEN-29's own note), is the same answer either way. The reading is filed rather than
-/// inferred quietly; the row's discovery task is in FS-03's Open-decisions table.
+/// inferred quietly; the row's discovery task is in FS-03's Open-decisions table. Half (i) of that
+/// row is closed: §8.9 states the interior-gridline rule in so many words, and
+/// <see cref="GridlinePage"/> now applies it — so this predicate is asked only of edges a merged
+/// range has not already taken out.
 /// </para>
 /// <para>
 /// <b>No conditional formatting.</b> §7's rule (a) says "incl. CF borders" in so many words and its

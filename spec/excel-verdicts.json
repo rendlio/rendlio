@@ -410,6 +410,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/LAY/merged-layout/input.xlsx",
+      "sha256": "677a2c05a4fda3b5440bfd95b12e11944c7c3fdfb591bb59427e0b7869d8c1a9",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/merged-layout/README.md §\"Excel verdict\" — the FS-03 §8.9 workbook: three worksheets carrying five `mergeCell` refs between them, one four-sided `thin` border record, one `printOptions gridLines=\"1\"` element and one hidden `cols` span. Each `border` states its children in CT_Border's own sequence (left, right, top, bottom, diagonal) and `mergeCells`/`printOptions` sit in CT_Worksheet's sequence after `sheetData` and before `pageMargins` — either group out of order would be a repair prompt rather than an open. Observed, not argued: tools/fixture-verdicts probe opened the committed bytes in desktop Excel 16.0.20326 with no repair prompt.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/LAY/oversize-column/input.xlsx",
       "sha256": "c52bdc23ca54cd768d5296d1804aee3589850d069b781ece1dfc8aa88c2ebf7e",
       "verdict": "opens",
@@ -487,6 +495,14 @@
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/LAY/shrink-to-fit/README.md §\"Excel verdict\" — the FS-03 §8.7 / OPEN-4 workbook: a 7-part package with no theme, two worksheets, whose only unusual content is three `col/@width`s solved for exact pixel widths (4.25, 2.875, 1.375 → 30, 20, 10 px) and four `xf`s stating `shrinkToFit=\"1\"`. Both are ordinary schema values — `shrinkToFit` is a `CT_CellAlignment` attribute and a width is a double — so nothing in it is meant to be refused. The styles part is shared with LAY/wrap-greedy and LAY/wrap-hard-lf and now carries their alignment rows too, which are ordinary `CT_CellAlignment` values as well. Re-probed with the probe verb on these committed bytes; Excel opened it without a repair prompt.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/LAY/spill/input.xlsx",
+      "sha256": "f94fc5945a3e39187754442ea91aa22991b9a0b3225cbd288c788b2c5b13ae79",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/spill/README.md §\"Excel verdict\" — the FS-03 §8.8 workbook: three worksheets of inline-string cells over four alignment xfs, one `mergeCells` element of a single range, and one `cols` span carrying `hidden=\"1\"`. `mergeCells` sits in CT_Worksheet's sequence after `sheetData` and before `pageMargins`, and every `col` states `customWidth` beside its `width`, which is what Excel itself writes. Nothing in it is meant to be refused. Observed, not argued: tools/fixture-verdicts probe opened the committed bytes in desktop Excel 16.0.20326 with no repair prompt.",
       "excelBuild": "16.0.20326"
     },
     {

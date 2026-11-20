@@ -3,17 +3,19 @@ using Rendlio.Model;
 namespace Rendlio.Layout;
 
 /// <summary>
-/// Which merged range, if any, a cell belongs to — the two questions FS-03 §8 asks of
-/// <c>mergeCells</c> before the merge layout of §8.9 itself lands: whether a cell is a non-anchor
-/// member whose stored value is ignored, and whether a <c>centerContinuous</c> run has reached a
-/// merge and must stop (§8.2).
+/// Which merged range, if any, a cell belongs to — the membership question every FS-03 §8 rule that
+/// reads <c>mergeCells</c> asks: whether a cell is a non-anchor member whose stored value is ignored
+/// (§8.9), whether a <c>centerContinuous</c> run has reached a merge and must stop (§8.2), whether a
+/// neighbour admits spill (§8.8 step 2), and whether an edge is interior to a range and draws no
+/// gridline (§8.9, through <see cref="GridlinePage"/>).
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>A lookup, not the merge layout.</b> §8.9's union rect, anchor-only content over that rect,
-/// the perimeter borders and W3013 for a merge crossing a page break are the merge sibling's; this
-/// type answers membership and nothing else, so that sibling replaces the index rather than
-/// reshaping the callers.
+/// <b>A lookup, not the merge layout.</b> §8.9's union rect, the anchor's content over it, the
+/// per-page slice clip and W3013 are <see cref="MergeLayout"/>'s, and the perimeter borders are
+/// <see cref="BorderLayer"/>'s; this type answers membership and nothing else, and one instance per
+/// sheet (<see cref="MergeLayout.Index"/>) serves all of them so that no two rules can disagree
+/// about which cells are in a range.
 /// </para>
 /// <para>
 /// <b>Cost, and its bound.</b> The answer for a row is computed on first request and kept: one

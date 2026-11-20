@@ -72,7 +72,10 @@ bytes:
 `expected.ir.json` is the canonical IR (FS-08 §6) of the workbook as laid out today: four pages,
 each FS-03 §12's layer 1 — the white page background — the
 `save`/`clipRect(printable body)`/`restore` frame around layers 2–7, and **layer 6** inside that
-frame: the cell text of §8.1–§8.4 (RE-622). Layers 2 (§7's gridlines) and 5 (§9's borders) are
+frame: the cell text of §8.1–§8.4 (RE-622). Since RE-644 landed FS-03 §8.8, layer 6 also carries
+that section's decision: a cell whose neighbours hold nothing paints into their columns, so §8.10's
+per-cell wrapper is owed only where the text runs past what those neighbours allow. Layers 2 (§7's
+gridlines) and 5 (§9's borders) are
 implemented as well, and this workbook declares neither printed gridlines nor a border, so they
 contribute nothing here.
 

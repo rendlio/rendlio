@@ -261,6 +261,7 @@ public sealed class CellContentLinesTests
             format,
             WidthPt,
             heightPt,
+            FirstColumn: 1,
             LastColumn: 1,
             new SheetGrid([new ColMetric(1, WidthPt, Hidden: false)], [new RowMetric(1, heightPt, false, false)], WidthPt, heightPt, 7),
             new MergeIndex(sheet.Merges),
