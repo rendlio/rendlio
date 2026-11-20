@@ -240,6 +240,37 @@ public sealed class WorkbookConversionTests
 
         Should.Throw<ArgumentException>(static () => ConversionDestination.ToFile(" "));
         Should.Throw<ArgumentNullException>(static () => ConversionDestination.ToStream(null!));
+        Should.Throw<ArgumentException>(static () => ConversionDestination.ToDirectory(" "));
+        Should.Throw<ArgumentNullException>(static () => ConversionDestination.ToDirectory(null!));
+    }
+
+    [Fact]
+    public void Each_destination_factory_states_exactly_one_of_the_three_kinds()
+    {
+        // The record's own reason for having three factories rather than three settable members:
+        // "exactly one of them is a destination, and three nullable members would let a caller state
+        // several or none". Each arm of the pipeline picks its kind by asking for its member, so a
+        // factory that left two of them set would send a document somewhere it also sent pages.
+        using var stream = new MemoryStream();
+
+        var file = ConversionDestination.ToFile("out.pdf");
+        file.Path.ShouldBe("out.pdf");
+        file.Stream.ShouldBeNull();
+        file.Directory.ShouldBeNull();
+
+        var pages = ConversionDestination.ToDirectory("pages");
+        pages.Directory.ShouldBe("pages");
+        pages.Path.ShouldBeNull();
+        pages.Stream.ShouldBeNull();
+
+        var piped = ConversionDestination.ToStream(stream);
+        piped.Stream.ShouldBeSameAs(stream);
+        piped.Path.ShouldBeNull();
+        piped.Directory.ShouldBeNull();
+
+        // The diagnostic rides on all three and is independent of the kind (FS-10 §7.1 class 2).
+        ConversionDestination.ToDirectory("pages", "out.ir.json").IrPath.ShouldBe("out.ir.json");
+        pages.IrPath.ShouldBeNull();
     }
 
     [Fact]

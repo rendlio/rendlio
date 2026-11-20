@@ -116,9 +116,9 @@ FS-07 §10.3 puts no producer string and no timestamp into a PNG, so a bump alon
 
 ## What the fixture refuses
 
-Four refusals ride on this workbook. None invents a warning code — FS-00 §15 rule 2 makes that an FS
-change — and none leaves a file behind, because each is raised before the first page is rasterised
-and therefore before anything reaches FS-12 §10's scope.
+Four refusals ride on the **options** a run states. None invents a warning code — FS-00 §15 rule 2
+makes that an FS change — and none leaves a file behind, because each is raised before the first
+page is rasterised and therefore before anything reaches FS-12 §10's scope.
 
 | asked for | outcome | row |
 |---|---|---|
@@ -129,6 +129,31 @@ and therefore before anything reaches FS-12 §10's scope.
 
 `page-{page}.png` with the same nameless input converts normally: the third row is about the one
 token that has nothing to expand from, not about piped input.
+
+Two more failures ride on the *destination* and the *resolution* rather than on the pattern, and
+neither is a `ConversionRefusedException` or is raised before the input is opened:
+
+| asked for | outcome | row |
+|---|---|---|
+| an `-o` directory that is not there | the write fails, exit 5, and the directory is **not** created on the way | **FS-10 OPEN-21**'s own sentence — "a library caller that names a missing directory gets exit 5 rather than exit 3" until the CLI's pre-flight lands |
+| a `--dpi` outside FS-07 §10.1's 96…600 | `ArgumentOutOfRangeException`, exit 5, nothing written | FS-10 §2's reader refuses 95 and 601 with exit 3 *before* a run begins, so a value that reaches the rasteriser is a wiring fault. It throws rather than clamping: a clamp would be a page rasterised at a resolution nobody asked for, with no report entry to name it |
+
+## All or nothing
+
+FS-12 §10 item 2 — "Multi-page PNG output renames only after all pages succeeded" — is the one claim
+the eight refusals above cannot show. Each of them is raised before the first page is rasterised, so
+the empty directory they leave proves only that nothing was attempted.
+
+So one run here fails **after** the whole set has been written. The obstruction is placed on the
+`--emit-ir` temp path and on nothing else — the page names are unobstructed, and `WritePages` reaches
+the IR only once the last of them has returned, which the raised exception's own stack confirms. Four
+`.rendlio-partial` files therefore existed when the run failed, and what the directory holds
+afterwards is nothing at all: no promoted page, and no leftover temp file either (FS-12 §10.3's
+disposal). The commit that would have renamed them is `OutputProtocol.Run`'s and was never reached.
+
+A directory standing where a temp file belongs is the device `PartialOutputScopeTests` already uses
+for this: permanent rather than transient, provoked on demand, and refused identically on Windows and
+POSIX.
 
 ## What `{page}` counts
 
@@ -175,10 +200,27 @@ pinned:
 13. The report counts the files written, lists all four sheets, and carries exactly the three
     warnings above.
 14. Every number this README publishes as ground truth is the one the run produces.
+15. A run that fails **after** the whole set has been written promotes nothing and leaves no
+    `.rendlio-partial` behind — FS-12 §10 item 2, over a set that really was written (§All or
+    nothing above).
+16. An `-o` directory that is not there fails the run and is not created on the way (FS-10 OPEN-21);
+    a `--dpi` outside §10.1's range throws rather than being clamped.
+17. The names *and* the pixels are the same under `de-DE`, `tr-TR` and `ar-SA` — asserted against the
+    constants above rather than against a second run, with the host's culture data probed first so
+    the theory cannot pass vacuously on a box without ICU.
+18. A non-deterministic run needs no entropy and writes the same bytes as a deterministic one: FS-07
+    §10.3 puts neither a document id nor a timestamp into a PNG, so §8.6's "differ ONLY in" leaves
+    nothing to differ.
+19. `{stem}` is the FS-09 §2 *reported* file name's stem, not the path the pipeline opened — the two
+    differ for FS-10 §2's `-`, which buffers stdin to a guarded temp file (OPEN-17).
+20. `ResolverFaceSource` refuses a null resolver, rather than surfacing it as a
+    `NullReferenceException` from inside a page's first text op.
 
 `tests/Rendlio.Engine.Tests/WorkbookConversionTests.cs` keeps the format census beside it: `pdfa` is
 the one `--format` value this pipeline still refuses by name, and the day it is not, that test
-shrinks rather than going quietly stale.
+shrinks rather than going quietly stale. It also holds `ConversionDestination`'s three factories to
+setting exactly one of the three kinds each, which is the record's own stated reason for being three
+factories rather than three settable members.
 
 ## Provenance
 
