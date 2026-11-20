@@ -115,8 +115,8 @@ public static class OutputDestination
             // same refusal OutputProtocol.WriteReportFile's path check makes for the report.
             return new UsageError(
                 $"'{destination}' ends in '{PartialOutputScope.PartialSuffix}', which is the "
-                + "suffix a run writes its own unfinished output under (FS-12 §10.1). Name the "
-                + "document something else",
+                + "suffix a run writes its own unfinished output under. Name the document "
+                + "something else",
                 CliGrammar.Convert);
         }
 

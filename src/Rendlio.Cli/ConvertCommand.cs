@@ -569,11 +569,16 @@ internal static class ConvertCommand
         /// is itself a directory, a <c>--format png</c> run whose <c>-o</c> is not one, and a name
         /// already carrying FS-12 §10.1's temp suffix. Separate from <see cref="Destination"/>
         /// because dropping the flag is not an option here: FS-10 §2 makes <c>-o</c> required.
+        /// ASCII, like every other line in this class, and composed from the grammar's own row and
+        /// the enum's own token rather than from either spelled out — so a renamed flag cannot leave
+        /// it quoting one the parser no longer knows. <c>static readonly</c> and not <c>const</c>
+        /// for exactly that: <c>OutputFormat.Png.ToToken()</c> is a method call, and typing
+        /// <c>"png"</c> to keep the <c>const</c> would be the second spelling this avoids.
         /// </remarks>
-        internal const string Output =
-            "Name a destination FS-10 §2 admits for this format — a file inside an existing "
-            + "directory, an existing directory for '--format png', or '-' for standard output. No "
-            + "document was written.";
+        internal static readonly string Output =
+            "Write a path inside a directory that exists, or an existing directory for '"
+            + CliGrammar.FormatOption + " " + OutputFormat.Png.ToToken() + "', or '"
+            + CliGrammar.StreamToken + "' for standard output. No document was written.";
 
         /// <summary>
         /// Exit 3, a destination FS-10 §2 gives a diagnostic — <c>--report</c> or
