@@ -189,6 +189,66 @@ public sealed class ContentGeometryTests
     }
 
     [Fact]
+    public void A_segments_glyphs_and_its_rules_are_moved_by_one_addition()
+    {
+        // FS-06 hands a segment back in its own coordinates and §11.4 and §8's cell path both place
+        // it by adding the pen and the baseline. The two op kinds carry that position in different
+        // members — a `text` op in `XPt`/`YBaselinePt`, a `fillRect` in its rect's corner — so the
+        // one thing to assert is that the shift is the same for both and that nothing else moves:
+        // a rule scaled or offset by a second arithmetic is how it parts from the glyphs it crosses.
+        var text = new IrTextOp(
+            FontId: 0,
+            SizePt: 11.0,
+            Rgba: 0x000000FFu,
+            XPt: 2.0,
+            YBaselinePt: 9.0,
+            Dir: IrTextDirection.Ltr,
+            Unicode: "ab",
+            Glyphs: [new IrGlyph(33, 6.5, 0.25, -0.5)]);
+
+        IrTextOp moved = ContentGeometry.Translate(text, 10.0, 100.0).ShouldBeOfType<IrTextOp>();
+        moved.XPt.ShouldBe(12.0, tolerance: Eps);
+        moved.YBaselinePt.ShouldBe(109.0, tolerance: Eps);
+
+        // The glyphs are pen-relative (FS-08 §3.1), so the translation must not reach them.
+        moved.Glyphs.ShouldBe(text.Glyphs);
+        moved.SizePt.ShouldBe(text.SizePt);
+        moved.Rgba.ShouldBe(text.Rgba);
+
+        var rule = new IrFillRectOp(new IrRect(2.0, 10.1, 6.5, 0.55), 0x000000FFu);
+        IrFillRectOp ruleMoved = ContentGeometry.Translate(rule, 10.0, 100.0).ShouldBeOfType<IrFillRectOp>();
+
+        // The same dx and dy as the glyphs took, and a rectangle's width and height are not a
+        // position: a rule stretched by the translation would cross the wrong characters.
+        ruleMoved.Rect.X.ShouldBe(12.0, tolerance: Eps);
+        ruleMoved.Rect.Y.ShouldBe(110.1, tolerance: Eps);
+        ruleMoved.Rect.W.ShouldBe(rule.Rect.W, tolerance: Eps);
+        ruleMoved.Rect.H.ShouldBe(rule.Rect.H, tolerance: Eps);
+        ruleMoved.Rgba.ShouldBe(rule.Rgba);
+
+        // (0, 0) is the identity, which is what a caller that shaped at the placement itself passes.
+        ContentGeometry.Translate(rule, 0.0, 0.0).ShouldBe(rule);
+    }
+
+    [Fact]
+    public void Only_the_two_op_kinds_a_segment_is_made_of_can_be_placed()
+    {
+        // FS-06 §6 produces `text` and §8 produces `fillRect`, and the placement is written over
+        // `IrOp` because §8's rules travel with the glyphs. Anything else arriving there is a
+        // programming error rather than bad input — §8.10's clip wrappers are the page walk's and
+        // are added after this stage — so it is raised and not silently passed through unmoved,
+        // which is what a `_ => op` arm would do and what would put a wrapper at the sheet origin.
+        var clip = new IrClipRectOp(new IrRect(0.0, 0.0, 10.0, 10.0));
+
+        InvalidOperationException refused =
+            Should.Throw<InvalidOperationException>(() => ContentGeometry.Translate(clip, 1.0, 1.0));
+        refused.Message.ShouldContain(clip.Op);
+
+        Should.Throw<InvalidOperationException>(() => ContentGeometry.Translate(new IrSaveOp(), 1.0, 1.0));
+        Should.Throw<ArgumentNullException>(() => ContentGeometry.Translate(null!, 1.0, 1.0));
+    }
+
+    [Fact]
     public void Null_and_undefined_arguments_are_refused()
     {
         var metrics = new FontMetrics(

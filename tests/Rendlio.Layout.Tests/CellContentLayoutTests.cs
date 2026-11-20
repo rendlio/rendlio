@@ -1545,6 +1545,183 @@ public sealed class CellContentLayoutTests
         LayoutCodes(stacked).ShouldBeEmpty();
     }
 
+    [Fact]
+    public void Section_5_3_s_scale_reaches_a_rule_by_the_same_multiplication_as_its_run()
+    {
+        // §5.3: "every coordinate, font size and glyph advance is multiplied by s/100". FS-06 §8's
+        // rects are derived in cell-local sheet space from the run's baseline, advance and size, so
+        // they are coordinates and lengths of exactly that kind — and the page walk is the one place
+        // the multiplication happens. A rect that reached the page unscaled beside a scaled run
+        // would sit at the UNSCALED cell's baseline, which on a half-scale page is most of a cell
+        // away, and would be twice as wide as the characters it crosses.
+        //
+        // The accounting kind is the subject because its rect starts at the content box's left edge
+        // rather than at the run's pen, so its x is a coordinate that really differs from the run's:
+        // a `single` rule shares the run's x and an unscaled x would be masked by it.
+        StyleTable styles = Decorated(Indented(HorizontalAlignment.Left, IndentUnits), UnderlineKind.SingleAccounting);
+        Cell cell = TestSheets.Text("A1", "ab");
+
+        (IrTextOp naturalText, IrFillRectOp naturalRule, double naturalOriginX, double naturalOriginY) =
+            Placed(cell, styles, scale: 100);
+        (IrTextOp halfText, IrFillRectOp halfRule, double halfOriginX, double halfOriginY) =
+            Placed(cell, styles, scale: 50);
+
+        // §5.3 scales the content and not the margins, so A1 sits at the same page origin on both
+        // pages — which is what lets every number below be read as a distance from it.
+        halfOriginX.ShouldBe(naturalOriginX, 1e-9);
+        halfOriginY.ShouldBe(naturalOriginY, 1e-9);
+
+        // The run first, so the ratio the rule is held to is the one the glyphs really took.
+        halfText.SizePt.ShouldBe(naturalText.SizePt / 2.0, 1e-9);
+        (halfText.XPt - halfOriginX).ShouldBe((naturalText.XPt - naturalOriginX) / 2.0, 1e-9);
+        (halfText.YBaselinePt - halfOriginY).ShouldBe((naturalText.YBaselinePt - naturalOriginY) / 2.0, 1e-9);
+
+        // And the rule, by the same multiplication: its corner as a distance from the same origin,
+        // and its two lengths. Each of the four is an independent way for the rect arm to be missing
+        // its `scale *`, and the x is non-zero precisely because the accounting span starts at the
+        // content edge (an indent inside the inset) rather than at the pen.
+        (naturalRule.Rect.X - naturalOriginX).ShouldBeGreaterThan(0.0, "the accounting box starts inside the cell");
+        (halfRule.Rect.X - halfOriginX).ShouldBe((naturalRule.Rect.X - naturalOriginX) / 2.0, 1e-9);
+        (halfRule.Rect.Y - halfOriginY).ShouldBe((naturalRule.Rect.Y - naturalOriginY) / 2.0, 1e-9);
+        halfRule.Rect.W.ShouldBe(naturalRule.Rect.W / 2.0, 1e-9);
+        halfRule.Rect.H.ShouldBe(naturalRule.Rect.H / 2.0, 1e-9);
+
+        // What the reader of a page actually sees: the rule stays the same distance below the
+        // baseline in the page's own units, which is the claim §5.3's uniformity is worth.
+        (halfRule.Rect.Y - halfText.YBaselinePt)
+            .ShouldBe((naturalRule.Rect.Y - naturalText.YBaselinePt) / 2.0, 1e-9);
+    }
+
+    [Fact]
+    public void A_stacked_cell_s_rules_scale_with_the_column_they_run_beside()
+    {
+        // The stacked branch reaches the page through the same one placement, and it is the path
+        // where an unscaled rect would be least visible: every cluster is one narrow rule, so the
+        // pitch is the only thing that would still look right. Asserted per cluster, so a rect that
+        // kept the natural cell's baseline is caught at the first one rather than in aggregate.
+        StyleTable styles = Decorated(StackedXf(), UnderlineKind.Single);
+        Cell cell = TestSheets.Text("A1", "abc");
+
+        List<IrOp> natural = [.. Body(Sheet(cell, scale: 100), styles)];
+        List<IrOp> half = [.. Body(Sheet(cell, scale: 50), styles)];
+
+        natural.Count.ShouldBe(6, "three clusters, each followed by its rule");
+        half.Count.ShouldBe(natural.Count);
+
+        double naturalOriginY = OriginY(cell, styles, scale: 100);
+        double halfOriginY = OriginY(cell, styles, scale: 50);
+
+        for (int index = 0; index < natural.Count; index += 2)
+        {
+            IrTextOp cluster = natural[index].ShouldBeOfType<IrTextOp>();
+            IrFillRectOp rule = natural[index + 1].ShouldBeOfType<IrFillRectOp>();
+            IrTextOp halfCluster = half[index].ShouldBeOfType<IrTextOp>();
+            IrFillRectOp halfRule = half[index + 1].ShouldBeOfType<IrFillRectOp>();
+
+            halfCluster.Unicode.ShouldBe(cluster.Unicode);
+            (halfCluster.YBaselinePt - halfOriginY)
+                .ShouldBe((cluster.YBaselinePt - naturalOriginY) / 2.0, 1e-9, $"cluster {index / 2}");
+            (halfRule.Rect.Y - halfOriginY)
+                .ShouldBe((rule.Rect.Y - naturalOriginY) / 2.0, 1e-9, $"rule {index / 2}");
+            halfRule.Rect.W.ShouldBe(rule.Rect.W / 2.0, 1e-9, $"rule {index / 2} width");
+        }
+    }
+
+    [Fact]
+    public void An_accounting_span_in_a_cell_narrower_than_its_own_insets_draws_no_rule_at_all()
+    {
+        // §8.1's wIn is admitted negative (`ContentGeometry.InnerWidth` says so outright) and §8.4
+        // subtracts an indent from it, so the accounting span this section computes for a sliver of
+        // a column is a NEGATIVE length — and `CellContentSpan` refuses one at FS-06 §8's boundary.
+        // The floor is therefore load-bearing twice over: without it the conversion ends in an
+        // ArgumentOutOfRangeException rather than a page, and a span is a length either way.
+        //
+        // What a zero-width box draws is nothing, and nothing is reported for it. That is the FS's
+        // arithmetic carried out rather than a deviation — §8's span IS `wIn − indent`, and a rule of
+        // no width is what that number asks for here — but `CellContentSpan.Unavailable`'s own
+        // remarks put the report entry for a missing content box on this caller, so the silence is
+        // worth pinning where a later reading of that sentence would notice it.
+        Cell cell = TestSheets.Text("A1", "ab");
+        Sheet sliver = Of([PlainRow(1, cell)], columns: [Sliver(1, 1)]);
+
+        IReadOnlyList<IrOp> accounting =
+            Body(sliver, Decorated(Xf(), UnderlineKind.SingleAccounting));
+
+        accounting.OfType<IrTextOp>().ShouldNotBeEmpty("the characters are drawn and §8.10 clips them");
+        accounting.OfType<IrFillRectOp>().ShouldBeEmpty("a content box of no width has no rule in it");
+
+        Status(Report(sliver, Decorated(Xf(), UnderlineKind.SingleAccounting)), Features.F_TXT_Underline)
+            .ShouldBeNull("the entry is about what was drawn");
+
+        // The control, and the whole reason the assertion above is about the SPAN rather than about
+        // decorations having stopped working in a narrow cell: the same sliver under `single` spans
+        // the run instead of the box, and the run has an advance whatever the column does.
+        Body(sliver, Decorated(Xf(), UnderlineKind.Single))
+            .OfType<IrFillRectOp>()
+            .ToList()
+            .ShouldHaveSingleItem()
+            .Rect.W.ShouldBeGreaterThan(0.0);
+    }
+
+    [Fact]
+    public void An_accounting_span_takes_a_distributed_cells_indent_off_the_edge_it_stated()
+    {
+        // §8.4 admits the indent for "left, right, and distributed", and the third row is an M4
+        // fallback: `distributed` is drawn as left, approximated, with W3010. §8.2's own reading is
+        // that the indent follows what the WORKBOOK asked for and not what this release draws, so a
+        // distributed cell keeps its indent — and the accounting span, being `wIn − indent` off the
+        // edge §8.2 puts it on, has to come out the same as the `left` row's rather than the
+        // indentless `justify` row's. This is the third member of that list of three; the other two
+        // are pinned above.
+        Cell cell = TestSheets.Text("A1", "a");
+
+        IrFillRectOp distributed = Rule(
+            cell,
+            Decorated(Indented(HorizontalAlignment.Distributed, IndentUnits), UnderlineKind.SingleAccounting));
+        IrFillRectOp left = Rule(
+            cell,
+            Decorated(Indented(HorizontalAlignment.Left, IndentUnits), UnderlineKind.SingleAccounting));
+
+        distributed.Rect.X.ShouldBe(left.Rect.X, 1e-9);
+        distributed.Rect.W.ShouldBe(left.Rect.W, 1e-9);
+        distributed.Rect.W.ShouldBeLessThan(NarrowInnerWidth, "the indent came off it");
+
+        // And `justify`, the row of the pair that §8.4 does NOT list, keeps the whole inner width —
+        // so the equality above is about the indent this cell states and not about the fallback the
+        // two share.
+        Rule(cell, Decorated(Indented(HorizontalAlignment.Justify, IndentUnits), UnderlineKind.SingleAccounting))
+            .Rect.W.ShouldBe(NarrowInnerWidth, 1e-9);
+    }
+
+    [Fact]
+    public void A_stacked_number_too_wide_for_its_column_stacks_the_hash_repeats_it_was_replaced_by()
+    {
+        // §8.1's width rules run before §8.6's branch is taken, and FS-03 OPEN-44 states that
+        // reading outright: "§8.1's width rules DO run, unchanged and before the branch is taken …
+        // a stacked numeric cell too wide for its column is hashed, and the `#` repeats are then
+        // stacked". Nothing about the hash trigger is worded against the rotation, so inventing an
+        // exception for 255 would be the guess — and this is what the shipped reading looks like on
+        // a page.
+        Cell wide = Number("A1", 123456789012345.0);
+
+        IReadOnlyList<IrTextOp> stacked = CellOps.Text(Body(wide, StackedXf()));
+
+        stacked.Count.ShouldBeGreaterThan(1, "one op per cluster, and the display is several hashes");
+        stacked.ShouldAllBe(op => op.Unicode == "#");
+
+        // The control that makes it the HASH display and not the number's own digits: the same cell
+        // unstacked draws one op of exactly those characters, so the stack above is the replacement
+        // display cut into clusters rather than a coincidence of ops.
+        (IrTextOp unstacked, _) = OneOp(wide, Xf());
+        unstacked.Unicode.ShouldAllBe(static character => character == '#');
+        unstacked.Unicode.Length.ShouldBe(stacked.Count);
+
+        // §8.6's own id, and no §8.1 warning either way: §16's table has no row for a hashed cell
+        // (FS-02 §17 rule 4's "the compat report is unaffected") nor for a stacked one.
+        Status(wide, StackedXf(), Features.F_LAY_Stacked).ShouldBe(FeatureStatus.Rendered);
+        LayoutCodes(Report(wide, StackedXf())).ShouldBeEmpty();
+    }
+
     /// <summary>Rich-run properties that override the cell font in at most one member (FS-01 §5).</summary>
     /// <param name="underline">The run's <c>u</c>, or <see langword="null"/> to inherit.</param>
     /// <returns>The properties.</returns>
@@ -1583,9 +1760,16 @@ public sealed class CellContentLayoutTests
     /// One cell's layer-6 ops in paint order — everything inside §12's body clip frame, which is
     /// where a rule's position relative to its run can be read.
     /// </summary>
-    private static IReadOnlyList<IrOp> Body(Cell cell, StyleTable styles)
+    private static IReadOnlyList<IrOp> Body(Cell cell, StyleTable styles) =>
+        Body(Sheet(cell, ErrorDisplay.Displayed), styles);
+
+    /// <summary>One sheet's layer-6 ops in paint order.</summary>
+    /// <param name="sheet">The sheet — a stated column width or a stated §5.3 scale.</param>
+    /// <param name="styles">The table its cells resolve through.</param>
+    /// <returns>The ops inside §12's body clip frame, in paint order.</returns>
+    private static IReadOnlyList<IrOp> Body(Sheet sheet, StyleTable styles)
     {
-        IReadOnlyList<IrOp> ops = Ops(Sheet(cell, ErrorDisplay.Displayed), styles);
+        IReadOnlyList<IrOp> ops = Ops(sheet, styles);
 
         int open = 0;
         while (ops[open] is not IrClipRectOp)
@@ -1602,6 +1786,40 @@ public sealed class CellContentLayoutTests
     /// <summary>The one decoration rect a cell draws.</summary>
     private static IrFillRectOp Rule(Cell cell, StyleTable styles) =>
         Body(cell, styles).OfType<IrFillRectOp>().ToList().ShouldHaveSingleItem();
+
+    /// <summary>
+    /// One cell's run, its one rule, and the page origin its cell rect starts at — the three numbers
+    /// a §5.3 assertion needs, off a page laid out at a stated scale.
+    /// </summary>
+    /// <param name="cell">The cell, in A1.</param>
+    /// <param name="styles">The table it resolves through.</param>
+    /// <param name="scale"><c>pageSetup/@scale</c>, a percentage in §5.3's 10–400.</param>
+    /// <returns>The run, the rule, and the body block's top-left corner in page points.</returns>
+    /// <remarks>
+    /// The origin is read off §12's clip frame rather than recomputed from the margins, so the
+    /// distances every assertion is stated in are the page's own and not a second reading of §6.5.
+    /// A1 is the first cell of the block, so its cell rect's corner IS that origin — <c>columnX</c>
+    /// and <c>rowY</c> are both zero, which is also why the origin does not move with the scale.
+    /// </remarks>
+    private static (IrTextOp Text, IrFillRectOp Rule, double OriginXPt, double OriginYPt) Placed(
+        Cell cell,
+        StyleTable styles,
+        int scale)
+    {
+        Sheet sheet = Sheet(cell, scale);
+        IReadOnlyList<IrOp> ops = Ops(sheet, styles);
+        IrRect frame = ops.OfType<IrClipRectOp>().First().Rect;
+
+        return (
+            ops.OfType<IrTextOp>().ToList().ShouldHaveSingleItem(),
+            Body(sheet, styles).OfType<IrFillRectOp>().ToList().ShouldHaveSingleItem(),
+            frame.X,
+            frame.Y);
+    }
+
+    /// <summary>The body block's top edge in page points, at a stated §5.3 scale.</summary>
+    private static double OriginY(Cell cell, StyleTable styles, int scale) =>
+        Ops(Sheet(cell, scale), styles).OfType<IrClipRectOp>().First().Rect.Y;
 
     /// <summary>The text ops a rule was emitted for — each rect's immediate predecessor.</summary>
     /// <param name="ops">One cell's layer-6 ops, in paint order.</param>
@@ -1948,6 +2166,16 @@ public sealed class CellContentLayoutTests
             Print = PageSetupRun.Print(PageSetupRun.EmptyPageSetup with { Errors = Token(errors) }),
         };
 
+    /// <summary>A one-cell sheet on a narrow column, at a stated <c>pageSetup/@scale</c>.</summary>
+    /// <param name="cell">The cell, in A1.</param>
+    /// <param name="scale">The percentage, inside §5.3's 10–400 so that nothing is clamped.</param>
+    /// <returns>The sheet.</returns>
+    private static Sheet Sheet(Cell cell, int scale) =>
+        Of([PlainRow(1, cell)], columns: [Narrow(1, 1)]) with
+        {
+            Print = PageSetupRun.Print(PageSetupRun.EmptyPageSetup with { Scale = scale }),
+        };
+
     /// <summary>The <c>pageSetup/@errors</c> token FS-03 §5.5 names for a resolved value.</summary>
     private static string? Token(ErrorDisplay errors) => errors switch
     {
@@ -1982,6 +2210,28 @@ public sealed class CellContentLayoutTests
         min,
         max,
         NarrowChars,
+        Hidden: false,
+        CustomWidth: true,
+        StyleXf: null,
+        OutlineLevel: 0);
+
+    /// <summary>
+    /// A column narrower than §8.1's own insets, so that <c>wIn</c> is negative — the one width at
+    /// which a span computed as <c>wIn − indent</c> is not a length.
+    /// </summary>
+    /// <param name="min">The first column of the span.</param>
+    /// <param name="max">The last.</param>
+    /// <returns>The span.</returns>
+    /// <remarks>
+    /// Not hidden and not width 0: §2.4's hidden column and its zero-width neighbour are skipped
+    /// before §8 is asked anything, so neither reaches this arm. A stated width this small resolves
+    /// through §2.2's own formula to a column of a single 96-dpi pixel — 0.75 pt, against 3 pt of
+    /// insets — which is a column a person really can drag a boundary to.
+    /// </remarks>
+    private static ColumnSpan Sliver(int min, int max) => new(
+        min,
+        max,
+        0.1,
         Hidden: false,
         CustomWidth: true,
         StyleXf: null,
