@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Rendlio.Report;
 
 namespace Rendlio.Engine;
@@ -27,14 +28,52 @@ public static class OutputFormatNames
     /// <summary>The token FS-10 §2 accepts for a format.</summary>
     /// <param name="format">The format.</param>
     /// <returns><c>pdf</c>, <c>pdfa</c> or <c>png</c>.</returns>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="format"/> is not a declared value.</exception>
-    public static string ToToken(this OutputFormat format) => format switch
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="format"/> has no §2 token.</exception>
+    /// <remarks>
+    /// Throwing is the right answer for this front's callers and is deliberately kept: the FS-10
+    /// §7.1 echo puts the token into <c>canonicalizedOptionsJson</c>, which is half of FS-07 §8.2's
+    /// document id, so a value the table has no row for must stop the run rather than reach a
+    /// report under a name §2 never published. A caller that has to <em>describe</em> such a value
+    /// instead of echoing it takes <see cref="TryToToken"/>.
+    /// </remarks>
+    public static string ToToken(this OutputFormat format) =>
+        format.TryToToken(out string? token)
+            ? token
+            : throw new ArgumentOutOfRangeException(nameof(format), format, null);
+
+    /// <summary>The token FS-10 §2 accepts for a format, for a caller that has to survive one without.</summary>
+    /// <param name="format">The format.</param>
+    /// <param name="token">
+    /// <c>pdf</c>, <c>pdfa</c> or <c>png</c> when §2 publishes one for <paramref name="format"/>;
+    /// otherwise <see langword="null"/>.
+    /// </param>
+    /// <returns>Whether §2 publishes a token for it.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>The map is spelled once and read twice.</b> This is where the three rows are, and
+    /// <see cref="ToToken"/> is this method plus a throw — a second <c>switch</c> would be the
+    /// second spelling this type exists to prevent.
+    /// </para>
+    /// <para>
+    /// <b>Why a non-throwing reading exists at all.</b> <see cref="UnsupportedOutputFormatException"/>
+    /// is the pipeline's answer for an <see cref="OutputFormat"/> that reaches no output front, and
+    /// a value in that state is exactly a value this map has no row for — so a message built
+    /// through <see cref="ToToken"/> threw <see cref="ArgumentOutOfRangeException"/> out of the
+    /// refusal's own constructor, and the guard could not name the one case it exists for.
+    /// </para>
+    /// </remarks>
+    public static bool TryToToken(this OutputFormat format, [NotNullWhen(true)] out string? token)
     {
-        OutputFormat.Pdf => "pdf",
-        OutputFormat.PdfA => "pdfa",
-        OutputFormat.Png => "png",
-        _ => throw new ArgumentOutOfRangeException(nameof(format), format, null),
-    };
+        token = format switch
+        {
+            OutputFormat.Pdf => "pdf",
+            OutputFormat.PdfA => "pdfa",
+            OutputFormat.Png => "png",
+            _ => null,
+        };
+
+        return token is not null;
+    }
 }
 
 /// <summary>
