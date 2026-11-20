@@ -217,6 +217,29 @@ public sealed class CellSpillTests
     }
 
     [Fact]
+    public void A_range_that_ends_one_column_short_of_the_grid_still_has_a_cell_out_there()
+    {
+        // The mirror of `first: 2` above, at the other bound. One column past the range is all
+        // OPEN-46's question needs to have a subject, so a range ending at XFC records where the
+        // same range ending at XFD is silent — and this is the row that says so, because without
+        // it the right clause is pinned only AT the bound: widening it to
+        // `< CellRef.MaxColumn - 1` leaves every other row of this file, every OPEN-46 row of
+        // `CellContentLayoutTests` and all three whole-pipeline fixtures green while silencing the
+        // last column the format really has. The left side has this pair already (`first: 2`
+        // records, `first: 1` does not); the right side did not.
+        Row row = TestSheets.PlainRow(1, TestSheets.Text("A1", "wide"));
+        SpillExtent extent = CellSpill.Extend(
+            Site(row, column: 1, first: 1, last: CellRef.MaxColumn - 1, trimmed: new PageBand(1, CellRef.MaxColumn - 1)),
+            Right);
+
+        extent.RightAtTrimEdge.ShouldBeTrue("XFD lies past XFC, so §4.2 did leave a column out on this side.");
+
+        // Same walk as the two rows above, so the silence there is the clause and not the width:
+        // five stated columns admitted and the zero-width ones past the grid added nothing.
+        extent.RightColumns.ShouldBe(5);
+    }
+
+    [Fact]
     public void A_cell_already_standing_on_the_ranges_last_column_ran_out_at_it()
     {
         // The degenerate walk, and the shape the three shipped whole-pipeline fixtures have: the
