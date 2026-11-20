@@ -29,27 +29,32 @@ public sealed class WorkbookConversionTests
     /// </summary>
     private const string MultiSheetWorkbook = "PNG/cli-pages";
 
-    [Theory]
-    [InlineData(OutputFormat.Png)]
-    public void A_format_this_pipeline_does_not_carry_is_refused_by_name(OutputFormat format)
+    // RE-990 removed the per-format refusal theory that stood here rather than re-pointing it. Its
+    // rows named the FS-10 §2 values this pipeline did not carry, and once `pdfa` (RE-991) and
+    // `png` (RE-990) both landed there is no declared OutputFormat left to name: a Theory with no
+    // InlineData is red, and a row naming either of those two would assert the opposite of what the
+    // census below now proves. What belongs here instead is a Fact that drives the guard with a
+    // value outside the enum — the case UnsupportedOutputFormatException still exists for, per
+    // WorkbookConversion.Profile's discard arm — asserting the refusal is raised before PARSE. That
+    // is not a transcription of the deleted rows: OutputFormat.ToToken throws
+    // ArgumentOutOfRangeException for an undeclared value and the refusal builds its own message
+    // from it, so the replacement has to settle what the guard can say about a value it cannot name.
+    // RE-990 owns that Fact; until it lands, the census below is what holds the surface.
+    [Fact]
+    public void The_refusal_covers_exactly_the_format_values_this_build_does_not_emit()
     {
-        // One row, and it is `png` alone: `pdfa` was the second until RE-991 mapped it onto
-        // PdfProfile.PdfA2b, and WorkbookToPdfaFixtureTests is what asserts the emission that
-        // replaced this refusal. A Theory rather than a Fact because the claim is per format and
-        // FS-10 §2's table is what decides how many rows it has — png's own child removes the last
-        // one, and the class this drives (UnsupportedOutputFormatException) outlives it as the
-        // answer for a format that reaches no front at all.
-        using ConversionRunResult run = ConversionRun.Run(ConversionRun.Options(format: format));
+        // A census rather than a list, and it is now the whole claim: every declared value reaches a
+        // front, so the day FS-10 §2 publishes a fourth this arm reddens rather than letting a
+        // format nothing carries pass for one that does.
+        OutputFormat[] refused =
+        [
+            .. Enum.GetValues<OutputFormat>()
+                .Where(static format => Refuses(format)),
+        ];
 
-        UnsupportedOutputFormatException refusal =
-            run.Outcome.Failure.ShouldBeOfType<UnsupportedOutputFormatException>();
-        refusal.Format.ShouldBe(format);
-        refusal.Message.ShouldContain(format.ToToken());
-        refusal.Remedy.ShouldContain(OutputFormat.Pdf.ToToken());
-
-        // Refused before anything was read, so the workbook's own parse never happened either.
-        run.Output.FileNames().ShouldBeEmpty();
-        run.Outcome.Outputs.ShouldBeEmpty();
+        refused.ShouldBeEmpty(
+            "every OutputFormat is carried: pdf and pdfa through FS-07 §7's two profiles, png "
+            + "through FS-07 §10's rasteriser");
     }
 
     [Fact]
@@ -349,6 +354,32 @@ public sealed class WorkbookConversionTests
                 ["ExplicitDimensions"],
                 "only the selected sheet produced a page, and `printed` must name that sheet "
                 + "rather than whichever one sits at the surviving page map's position.");
+    }
+
+    /// <summary>Whether this pipeline refuses one <c>--format</c> value by name.</summary>
+    /// <param name="format">The value to try.</param>
+    /// <returns>Whether the run ended in <see cref="UnsupportedOutputFormatException"/>.</returns>
+    /// <remarks>
+    /// Every value gets a real run, over the fixture's own workbook and to the destination kind that
+    /// value calls for (FS-10 OPEN-21), so "not refused" means the pipeline actually wrote something
+    /// rather than merely getting past one <c>if</c>.
+    /// </remarks>
+    private static bool Refuses(OutputFormat format)
+    {
+        using var output = new OutputDirectory();
+        ConvertOptions options = ConversionRun.Options(format: format);
+
+        ConversionOutcome outcome = ConversionEngine.Convert(
+            ConversionRun.Request(ConversionRun.InputPath, options),
+            WorkbookConversion.ForFile(
+                ConversionRun.InputPath,
+                format == OutputFormat.Png
+                    ? ConversionDestination.ToDirectory(output.FullPath)
+                    : ConversionDestination.ToFile(output.PathTo(ConversionRun.DocumentName)),
+                ConversionRun.Unlicensed),
+            static _ => { });
+
+        return outcome.Failure is UnsupportedOutputFormatException;
     }
 
     private static byte[] Ir(ConversionRunResult run) =>

@@ -954,6 +954,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/PNG/workbook-to-png/input.xlsx",
+      "sha256": "c57ff0e3ca0b13b9f46e4ec5f036aa9c31f3834396ee3fa4eb6946a15c6a832d",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/PNG/workbook-to-png/README.md §'The input is a copy, on purpose' — these bytes are a byte-for-byte copy of spec/fixtures/LAY/paper-orientation/input.xlsx, and this row carries that row's verdict, hash and build because it is the same file: four sheets of FS-03 §5.1/§5.2 markup, all of it schema-valid, opened by desktop Excel at build 16.0.20326. Copied rather than authored because XLV021 wants an observed verdict and only a probe run against local Excel can write one (spec/fixtures/README.md §4); spec/fixtures/PNG/cli-pages/input.xlsx is the same workbook on the same footing, and spec/fixtures/PDF/workbook-to-pdf/input.xlsx is its PDF-side counterpart over another fixture's bytes. This fixture uses the workbook as the input to a whole conversion — four page setups become four PNG files — and nothing about paper sizes is asserted here; WorkbookToPngFixtureTests.The_input_is_the_byte_for_byte_copy_its_ledger_row_says_it_is compares the two files so that regenerating either one reds a named test rather than letting this hash go stale.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/REC/stale-calcchain/input-absent.xlsx",
       "sha256": "51320bc762d5a98ef6f0793cdc3a2afd918f049f25c488799581ddb8aa84b4f4",
       "verdict": "opens",

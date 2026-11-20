@@ -65,11 +65,13 @@ a bug.
 
 ## Pending — the four rows that need a page count
 
-This build's `convert` path supplies no page count: a workbook it accepts is refused with FS-10 §2's
-"not available in this build" before any stage that could count pages runs. As of the revision that
-wrote this, `src/Rendlio.Layout` does paginate — FS-03 §6's `LayoutEngine` (RE-616) cuts the strips
-and bands and emits one page per slice — and nothing under `src/Rendlio.Cli` or `src/Rendlio.Engine`
-composes it. Four of FS-10 §2's rules for these options are therefore pending, and each is a
+This build's `convert` **command** supplies no page count: a workbook it accepts is refused with
+FS-10 §2's "not available in this build" before any stage that could count pages runs. What has
+changed since this section was written is where the count exists: `src/Rendlio.Layout` paginates
+(FS-03 §6's `LayoutEngine`, RE-616), and `src/Rendlio.Engine`'s `WorkbookConversion` now composes it
+end to end for both `--format pdf` (RE-989) and `--format png` (RE-990) — so every rule below is
+answered *somewhere*, and none of them is answered from a command line, which is what these rows are
+about. They stay pending until the change that cuts `convert` over to that pipeline lands; each is a
 statement about a page count rather than about a command line:
 
 - **pending** — `--pages 1-2,4` renders exactly those pages.
@@ -94,8 +96,12 @@ version of this paragraph that did name one.
 
 FS-07 §10.4's naming rule (RE-674) landed in `src/Rendlio.Render.Png` too, and is the third row
 above stated a second time — `PngNamePattern` expands `{stem}` / `{page}` / `{pages}` against a page
-count it is handed and returns strings. That row is unmoved for the same reason as the rest: it is
-still a rule nothing here can call, because nothing here can supply the count.
+count it is handed and returns strings. It now has a caller: `src/Rendlio.Engine` expands it over a
+converted workbook's pages and writes them (RE-990,
+[`spec/fixtures/PNG/workbook-to-png`](../workbook-to-png/)). The row above is unmoved anyway, and the
+distinction is the whole of what these rows are for: what that pins is the *rule*, and what this
+fixture's row asks for is the **command line** — `ConvertOptionsReader.ForPageCount`, which is still
+called by nothing, because `convert` refuses before any stage that could hand it a count runs.
 
 `CliPagesFixtureTests.The_pending_rows_are_exactly_the_ones_this_build_cannot_paginate` holds that
 claim against the binary, the way `PARSE/cli-exitcodes-ladder`'s README does for its own three rows:
