@@ -778,6 +778,30 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/PARSE/cli-exitcodes-ladder/calibri.xlsx",
+      "sha256": "c15824193dbda43422cbe0d4cdf36dbaea3b88f341d80f9e8343cb23aa3fee27",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/PARSE/cli-exitcodes-ladder/README.md §\"Why three of the inputs are copies\" — byte-for-byte spec/fixtures/LAY/pagination-basic/input.xlsx (same sha256), whose own row carries the probe and the declaration: one A4 portrait sheet of FS-03 §6.3 markup — seven 20-character columns of which column D is hidden, thirty default rows and a $-anchored _xlnm.Print_Area — opened by desktop Excel at build 16.0.20326 without a repair prompt. Copied rather than authored because XLV021 wants an observed verdict and only a probe run against local Excel can write one (spec/fixtures/README.md §4); spec/fixtures/PNG/cli-pages/input.xlsx and spec/fixtures/PARSE/cli-stdin-stdout/input.xlsx sit on the same footing. The ladder uses it for the exit-1 row and reads one thing off it the source fixture does not: its styles name Calibri, so FS-06 §3's metric substitution records W5002 at severity info and FS-09 §4 puts the run at exit 1 anyway. CliExitCodeLadderTests.The_inputs_are_the_byte_for_byte_copies_their_ledger_rows_say_they_are compares the two files so that regenerating either one reds a named test rather than letting this hash go stale.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/PARSE/cli-exitcodes-ladder/charts.xlsx",
+      "sha256": "a0d5f08993805c84f42b97d0825eaaa98003b2e675f34d8b8382e2d902031013",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/PARSE/cli-exitcodes-ladder/README.md §\"Why three of the inputs are copies\" — byte-for-byte spec/fixtures/CHT/detect-families/input.xlsx (same sha256), whose own row carries the probe and the declaration: the FS-05 §12 detection package, eight well-formed ChartML parts on one sheet whose union is the whole F-CHT registry, opened by desktop Excel at build 16.0.20326 without a repair prompt. Only that fixture's input.xlsx is copied — its dialect.xlsx and malformed.xlsx are refused by design and would give the ladder a parse fault where it wants a chart. Copied rather than authored because XLV021 wants an observed verdict and only a probe run against local Excel can write one (spec/fixtures/README.md §4); spec/fixtures/PNG/cli-pages/input.xlsx and spec/fixtures/PARSE/cli-stdin-stdout/input.xlsx sit on the same footing. The ladder uses it for the exit-2 row: the package's five text cells give the run a page, and FS-05 §12 records every F-CHT-* id unsupported, which FS-09 §4 resolves to unsupported-content. CliExitCodeLadderTests.The_inputs_are_the_byte_for_byte_copies_their_ledger_rows_say_they_are compares the two files so that regenerating either one reds a named test rather than letting this hash go stale.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/PARSE/cli-exitcodes-ladder/clean.xlsx",
+      "sha256": "595d49fd23c83d2aa6f9b2a106119e8f17302fc5a3b432698981c238d7135658",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/PARSE/cli-exitcodes-ladder/README.md §\"Why three of the inputs are copies\" — byte-for-byte spec/fixtures/TXT/metrics-default-row-height/input.xlsx (same sha256), whose own row carries the probe and the declaration: an ordinary six-part hand-authored package with one sheetView, a sheetData, no theme part and no part it does not supply, opened by desktop Excel at build 16.0.20326. Copied rather than authored because XLV021 wants an observed verdict and only a probe run against local Excel can write one (spec/fixtures/README.md §4); spec/fixtures/PNG/cli-pages/input.xlsx and spec/fixtures/PARSE/cli-stdin-stdout/input.xlsx sit on the same footing. The ladder uses it twice, and for the one property the source fixture is built around: its Normal style names Carlito directly, so nothing on the FS-06 §3 substitution table fires and the only warnings-array entry an unlicensed run records is W9001. That makes it the exit-0 row's workbook and the exit-4 row's input. CliExitCodeLadderTests.The_inputs_are_the_byte_for_byte_copies_their_ledger_rows_say_they_are compares the two files so that regenerating either one reds a named test rather than letting this hash go stale.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/PARSE/cli-exitcodes-ladder/input.xlsx",
       "sha256": "fb9d042d390d82012bc81e27714ac4ae5ed2d3089cce89001ca65e23ef387419",
       "verdict": "refuses-by-design",
