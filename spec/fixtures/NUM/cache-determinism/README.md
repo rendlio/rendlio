@@ -86,7 +86,7 @@ FS-02's Fixtures table asks this fixture for two things, and they belong to diff
    cross-front dependency (FS-03 wires the engine; FS-07 emits the PDF; FS-10 owns the flag). All
    three have landed and `rendlio sheets convert --deterministic` writes a document (RE-992), so
    what is left is the assertion rather than the pipeline. It is still **not** claimed here: this
-   fixture's subject is the format engine's own cache, and the tier belongs to the work item below.
+   fixture's subject is the format engine's own cache, and the tier is owned elsewhere (below).
 
    **Owner: work item `e9443c327989448d8789d44d40ac8bfa`** — *"[FS-02 §18 / criterion 6]
    NUM/cache-determinism: byte-identical PDF across two --deterministic runs"*, filed by the FS-02
