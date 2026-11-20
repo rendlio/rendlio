@@ -154,6 +154,33 @@ public sealed class DecoratedStackTests
     }
 
     [Fact]
+    public void A_segment_whose_every_run_asks_for_nothing_comes_back_as_its_own_ops()
+    {
+        using var run = new ShaperRun(TestOptions.Default);
+
+        // The horizontal half of the same equivalence, over a segment of SEVERAL runs — which is the
+        // shape the single-run case cannot speak for. FS-03 §8.6's cell pass skips the decorator
+        // outright for a cell no run of which asks for a rule, and what that shortcut has to leave
+        // unchanged is the op list: §6 emits one styled run's ops consecutively and §8 walks the runs
+        // in the same order, so the two orders are one. A decorator that regrouped would make an
+        // undecorated cell and a decorated one disagree about paint order for the same glyphs.
+        ShapedLine line = run.Shape(
+            ShapedRuns.Of("first"),
+            ShapedRuns.Of("second"),
+            ShapedRuns.Of("third"));
+
+        line.RunAdvancesPt.Count.ShouldBe(3, "the subject needs several styled runs");
+
+        run.Decorator.Decorate(
+            new DecoratedSegment(
+                line,
+                [.. Enumerable.Repeat(RunDecoration.None, line.RunAdvancesPt.Count)],
+                CellContentSpan.Unavailable),
+            TestLocations.Cell)
+            .ShouldBe(line.Ops);
+    }
+
+    [Fact]
     public void The_entry_is_the_cells_and_is_recorded_once_per_kind()
     {
         using var run = new ShaperRun(TestOptions.Default);
