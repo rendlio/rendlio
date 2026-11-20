@@ -8,8 +8,9 @@ using static Rendlio.Layout.Tests.TestSheets;
 namespace Rendlio.Layout.Tests;
 
 /// <summary>
-/// FS-03 §8.6 steps 1 and 2 at the two cells no committed workbook holds: the one where <c>wB</c>'s
-/// two candidate readings give different numbers, and the one where step 1's exclusion has to stop.
+/// FS-03 §8.6 steps 1 and 2 at the three cells no committed workbook holds: the one where
+/// <c>wB</c>'s two candidate readings give different numbers, the one where step 1's exclusion has
+/// to stop, and the one where that exclusion silences an entry a different module owns.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -17,7 +18,8 @@ namespace Rendlio.Layout.Tests;
 /// <see cref="RotationFixtureTests"/> measures §8.6 over two committed workbooks, and every angled
 /// cell in them is edge-aligned and states an angle. Two of the section's sentences are therefore
 /// true of those workbooks for a second reason as well as the intended one, so a rule rewritten the
-/// other way leaves every assertion there green:
+/// other way leaves every assertion there green — and a third thing the section decides is
+/// exercised by no committed cell at all:
 /// </para>
 /// <list type="number">
 /// <item><description><b>"<c>wB</c> = max line advance"</b>. Under every §8.2 row but <c>fill</c>,
@@ -32,7 +34,16 @@ namespace Rendlio.Layout.Tests;
 /// <b>not</b> against <c>@textRotation != 0</c>, because the stacked 255 is a different paragraph of
 /// §8.6 and a different child's. The two spellings agree on every cell of both fixtures, since
 /// neither holds a stacked one. They disagree on a stacked cell that states <c>wrapText</c>, which
-/// is what the second half of this class lays out.</description></item>
+/// is what <see cref="A_stacked_cell_keeps_section_8_5_s_arm_and_earns_no_rotation_entry"/> lays
+/// out.</description></item>
+/// <item><description><b>What that exclusion does to somebody else's entry.</b> §8.5's closing
+/// paragraph puts an <c>F-TXT-linebreak</c> occurrence on a cell step 2's fill divided where a
+/// dictionary would not have, and the flag §8.6 step 1 clears is the same one that entry's page-side
+/// arm is gated on — so an angled cell stating <c>wrapText</c> over a dictionary script reports
+/// nothing under FS-06 §12's id. That is the right answer, because no fill ran over it; it is also
+/// a claim neither section's own tests can make, since §8.5's cells carry no angle and §8.6's two
+/// fixtures carry no Thai. The two rules were brought into one method, so they are measured
+/// there.</description></item>
 /// </list>
 /// <para>
 /// <b>At the pass's own boundary</b>, for the reason <see cref="CellContentLinesTests"/> gives: the
@@ -56,6 +67,23 @@ public sealed class RotationCellPassTests
 
     /// <summary>A line no column here can hold, and that §8.5 step 2's fill divides where it runs.</summary>
     private const string LongLine = "a string much too wide for sixty points";
+
+    /// <summary>
+    /// A Thai run wider than <see cref="WidthPt"/>'s box and, to UAX&#160;#14, a single break-unit.
+    /// </summary>
+    /// <remarks>
+    /// The same six base characters <c>CellContentLayoutTests</c> builds its dictionary-script cells
+    /// from — U+0E01, U+0E02, U+0E04, U+0E07, U+0E08, U+0E09, all <c>Lo</c>, so LB1 resolves each to
+    /// <c>AL</c> — repeated until the run cannot fit a 60 pt column. Longer changes nothing about the
+    /// breaking: Thai offers no interior opportunity at all, so the whole of it is one unit however
+    /// far it runs, which is what makes it §8.5 step 2's "single break-unit … placed alone".
+    /// </remarks>
+    private const string DictionaryRun =
+        "\u0E01\u0E02\u0E04\u0E07\u0E08\u0E09\u0E01\u0E02\u0E04\u0E07\u0E08\u0E09"
+        + "\u0E01\u0E02\u0E04\u0E07\u0E08\u0E09\u0E01\u0E02\u0E04\u0E07\u0E08\u0E09";
+
+    /// <summary>The UCD <c>Script</c> value <see cref="LineBreaker.DictionaryScripts"/> answers for Thai.</summary>
+    private const string ThaiScript = "Thai";
 
     [Fact]
     public void The_block_an_angled_fill_cell_rotates_is_one_line_and_not_the_row_of_copies()
@@ -181,6 +209,53 @@ public sealed class RotationCellPassTests
         Entries(angled, Features.F_LAY_Wrap).ShouldBeEmpty();
         angled.Report.Feature(Features.F_LAY_Rotation, FeatureStatus.Unsupported).ShouldNotBeNull();
         angled.Content.RotatedHeightPt.ShouldNotBeNull();
+    }
+
+    [Fact]
+    public void An_angled_cell_that_asked_to_wrap_owes_no_dictionary_script_entry_and_its_upright_control_does()
+    {
+        // Step 1's exclusion and FS-06 §12's entry are settled in one method by one flag: the
+        // `wraps` §8.6 takes off an angled cell is the same `wraps` that gates the page-side arm
+        // ReportLineBreak is answered from. So the exclusion does not only suppress the fill — it
+        // also silences an entry a DIFFERENT module owns, on the one cell shape both rules describe.
+        // Neither side's tests could hold that: §8.5's closing paragraph has no angled cell and this
+        // section's fixtures hold no dictionary script.
+        //
+        // Both halves of that entry's trigger are satisfied here, and each is measured rather than
+        // assumed, so the emptiness below is the exclusion and not a cell that never qualified.
+        LineBreaker.Segment(DictionaryRun).Count.ShouldBe(1, "the run offers no interior opportunity");
+        LineBreaker.DictionaryScripts(DictionaryRun).ShouldBe([ThaiScript]);
+
+        Laid angled = Lay(
+            TestSheets.Text("A1", DictionaryRun),
+            Rotated(HorizontalAlignment.General, wrapText: true));
+
+        // The page's half: the drawn line really is over `wIn`, which is the comparison
+        // `loneUnitSpill` is the complement of. Only the `wraps` gate stands between this cell and
+        // the entry — take it out and the cell reports a break decision no fill of it ever made.
+        Advance(angled.Ops.ShouldHaveSingleItem())
+            .ShouldBeGreaterThan(ContentGeometry.InnerWidth(WidthPt) + LayoutConstants.Eps);
+
+        // The claim: step 2 never ran over this text, so nothing about how it would have been
+        // divided is owed — the same reading `A_cell_that_does_not_wrap_reaches_no_step_2_and_so
+        // _owes_nothing` holds for an unwrapped cell, reached here through §8.6 instead.
+        Entries(angled, Features.F_TXT_Linebreak).ShouldBeEmpty();
+
+        // And what the cell IS owed, so the emptiness is not this pass falling silent about it: the
+        // clipping a reader might mistake for an unreported break is §8.6's, and it is recorded.
+        angled.Report.Feature(Features.F_LAY_Rotation, FeatureStatus.Unsupported).ShouldNotBeNull();
+
+        // The control, and it carries the verdict. Same text, same `wrapText`, same box, angle
+        // taken off — and the entry appears. Without this arm the assertion above would hold just
+        // as well over a rig that cannot produce an `F-TXT-linebreak` occurrence at all.
+        Laid upright = Lay(
+            TestSheets.Text("A1", DictionaryRun),
+            Xf() with { Alignment = CellAlignment.Default with { WrapText = true } });
+
+        Entries(upright, Features.F_TXT_Linebreak)
+            .ShouldHaveSingleItem()
+            .Status.ShouldBe(FeatureStatus.Approximated);
+        Entries(upright, Features.F_LAY_Rotation).ShouldBeEmpty();
     }
 
     /// <summary>Every entry one feature id carries in a sealed report, at any status.</summary>
