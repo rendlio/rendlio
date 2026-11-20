@@ -98,6 +98,43 @@ public sealed class WorkbookConversionTests
     }
 
     [Fact]
+    public void Every_declared_format_has_the_FS_10_2_token_both_readings_of_the_map_agree_on()
+    {
+        // The map itself, which the two Facts above reach only through a refusal's message.
+        // OutputFormatNames.TryToToken is public surface this change added, and it exists so that
+        // ONE switch answers both callers — so the property worth pinning is that the two readings
+        // never disagree, not that either of them has a particular row.
+        //
+        // A census rather than three rows: CliGrammar builds `--format`'s Choices by calling
+        // ToToken over Enum.GetValues, so a fourth OutputFormat with no map row does not fail a
+        // test today — it throws out of the CLI's grammar construction, before any command runs.
+        // This is what turns that into a named failure at the map.
+        foreach (OutputFormat format in Enum.GetValues<OutputFormat>())
+        {
+            format.TryToToken(out string? token).ShouldBeTrue(
+                $"FS-10 §2 publishes a --format token for every declared value, and {format} has none.");
+            token.ShouldBe(format.ToToken());
+        }
+    }
+
+    [Fact]
+    public void The_map_answers_a_value_it_has_no_row_for_twice_over_and_differently()
+    {
+        // The split the refusal is built on, asserted where it is decided rather than where it is
+        // consumed. ToToken's throw is deliberately kept — FS-10 §7.1's echo puts the token into
+        // canonicalizedOptionsJson, half of FS-07 §8.2's document id, so a value §2 never published
+        // must stop the run rather than reach a report under an invented name.
+        Should.Throw<ArgumentOutOfRangeException>(() => Undeclared.ToToken())
+            .ParamName.ShouldBe("format");
+
+        // And the non-throwing reading, including the half [NotNullWhen(true)] promises a caller
+        // that dereferences on `false`: the out parameter is null, never an empty string that would
+        // read as a token FS-10 §2 published.
+        Undeclared.TryToToken(out string? token).ShouldBeFalse();
+        token.ShouldBeNull();
+    }
+
+    [Fact]
     public void The_refusal_covers_exactly_the_format_values_this_build_does_not_emit()
     {
         // A census rather than a list, and it is now the whole claim: every declared value reaches a
@@ -222,8 +259,10 @@ public sealed class WorkbookConversionTests
             .Message.ShouldContain(nameof(ConversionRequest.Entropy));
     }
 
-    [Fact]
-    public void The_missing_entropy_refusal_arrives_before_the_container_is_opened()
+    [Theory]
+    [InlineData(OutputFormat.Pdf)]
+    [InlineData(OutputFormat.PdfA)]
+    public void The_missing_entropy_refusal_arrives_before_the_container_is_opened(OutputFormat format)
     {
         // WHERE that refusal sits, which the Fact above cannot see: it asserts a type and a member
         // name, and both hold whether the check runs before PARSE or at the PdfDocMeta three stages
@@ -231,8 +270,19 @@ public sealed class WorkbookConversionTests
         // byte is read and that discovering it after LAYOUT would throw a document away to say so —
         // this is what holds the code to that sentence. Both delegates refuse to be called, so a
         // check that had drifted back down the pipeline surfaces as UnreachableException here.
+        //
+        // BOTH PDF-family formats, because the condition this pins reads the format and the block's
+        // own sentence is about "a PDF-family run" rather than about `pdf`. It was written when this
+        // pipeline carried two formats and the second one was `png`, so `== OutputFormat.Png` and
+        // `!= OutputFormat.Pdf` were the same predicate; RE-991 landing `pdfa` separated them, and
+        // the second spelling would let a pdfa run that the host gave no entropy reach LAYOUT and
+        // die at DocumentId — throwing away the document this block exists to protect. Measured:
+        // with `!= OutputFormat.Pdf` in place the pdf row still passes and this one reds, naming
+        // PARSE.
         RefusedBeforeParse(
-            ConversionRun.Request(ConversionRun.InputPath, ConversionRun.Options(deterministic: false))
+            ConversionRun.Request(
+                ConversionRun.InputPath,
+                ConversionRun.Options(deterministic: false, format: format))
                 with
             { Entropy = null })
             .ShouldBeOfType<InvalidOperationException>()
@@ -263,6 +313,30 @@ public sealed class WorkbookConversionTests
 
         outcome.Failure.ShouldBeNull("a raster run needs no document id, so it needs no entropy.");
         output.FileNames().ShouldNotBeEmpty();
+    }
+
+    [Fact]
+    public void A_non_deterministic_pdfa_run_carries_the_hosts_entropy_into_the_document_id()
+    {
+        // The third arm of the same condition, driven to a FILE rather than to a refusal. The two
+        // rows above say when the sixteen bytes are demanded; this says the demand is not
+        // ceremonial — the format that RE-991 added to this pipeline actually spends them, and it
+        // spends the host's rather than any this project produced, which is what makes FS-00 §9's
+        // ban on a random source implementable at all.
+        //
+        // It is the suite's only non-deterministic `pdfa` run. WorkbookToPdfFixtureTests makes this
+        // claim over `pdf` and the Fact above makes the opposite one over `png`; between the three
+        // formats FS-10 §2 publishes, `pdfa` was the one whose non-deterministic mode nothing
+        // opened the produced document for — and it is precisely the one this pipeline grew last.
+        using ConversionRunResult run = ConversionRun.Run(
+            ConversionRun.Options(deterministic: false, format: OutputFormat.PdfA));
+
+        run.Outcome.Failure.ShouldBeNull();
+
+        // FS-07 §8.6's "a random document id", which under §8.2 is content-derived only in
+        // deterministic mode: a non-deterministic run of either profile writes what it was handed.
+        string hex = Convert.ToHexString(ConversionRun.Entropy.ToArray());
+        new PdfFile(run.Pdf).DocumentIds.ShouldBe([hex, hex]);
     }
 
     [Theory]
