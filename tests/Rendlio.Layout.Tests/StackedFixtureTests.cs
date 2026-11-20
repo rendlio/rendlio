@@ -45,7 +45,7 @@ public sealed class StackedFixtureTests
         // vertical pitch = lineHeight; emitted as ordinary upright `text` ops (one per cluster)".
         // A1 is four one-code-unit clusters, so the count is unambiguous and the pitch is read three
         // times over — which is what tells FS-06 §9's `k × pitch` from an accumulation of pitches.
-        IReadOnlyList<IrTextOp> stack = Cell(StackedFixtures.RotationStacked, page: 0, cell: 0);
+        IReadOnlyList<IrTextOp> stack = Cell(page: 0, cell: 0);
 
         stack.Count.ShouldBe(StackedFixtures.Stack.Length);
         string.Concat(stack.Select(static op => op.Unicode)).ShouldBe(StackedFixtures.Stack);
@@ -75,7 +75,7 @@ public sealed class StackedFixtureTests
         // cluster starts further right — which is the whole content of the rule and the thing a
         // left-packed stack would get wrong while still drawing one op per cluster at the right
         // pitch.
-        IReadOnlyList<IrTextOp> stack = Cell(StackedFixtures.RotationStacked, page: 0, cell: 0);
+        IReadOnlyList<IrTextOp> stack = Cell(page: 0, cell: 0);
 
         IReadOnlyList<double> advances = [.. stack.Select(Advance)];
         advances.Distinct().Count().ShouldBeGreaterThan(1, "the subject needs clusters of different widths");
@@ -99,7 +99,7 @@ public sealed class StackedFixtureTests
         // `x` is three code units and two grapheme clusters: a split on code units, code points or
         // characters draws three ops and puts the combining acute on a baseline of its own, one
         // pitch below the letter it belongs to.
-        IReadOnlyList<IrTextOp> stack = Cell(StackedFixtures.RotationStacked, page: 0, cell: 3);
+        IReadOnlyList<IrTextOp> stack = Cell(page: 0, cell: 3);
 
         StackedFixtures.Combining.Length.ShouldBe(3, "the subject is three code units");
         stack.Count.ShouldBe(2);
@@ -141,9 +141,9 @@ public sealed class StackedFixtureTests
     {
         // The block §8.3 places is `clusters × lineHeight` tall. Read through the three vertical
         // values on one row, so the only thing that differs between the three cells is the value.
-        double top = Cell(StackedFixtures.RotationStacked, page: 0, cell: 6)[0].YBaselinePt;
-        double centre = Cell(StackedFixtures.RotationStacked, page: 0, cell: 4)[0].YBaselinePt;
-        double bottom = Cell(StackedFixtures.RotationStacked, page: 0, cell: 5)[0].YBaselinePt;
+        double top = Cell(page: 0, cell: 6)[0].YBaselinePt;
+        double centre = Cell(page: 0, cell: 4)[0].YBaselinePt;
+        double bottom = Cell(page: 0, cell: 5)[0].YBaselinePt;
 
         top.ShouldBeLessThan(centre);
         centre.ShouldBeLessThan(bottom);
@@ -412,17 +412,17 @@ public sealed class StackedFixtureTests
     /// </remarks>
     private static double LineHeightPt()
     {
-        IReadOnlyList<IrTextOp> stack = Cell(StackedFixtures.RotationStacked, page: 0, cell: 0);
+        IReadOnlyList<IrTextOp> stack = Cell(page: 0, cell: 0);
         return stack[1].YBaselinePt - stack[0].YBaselinePt;
     }
 
     /// <summary>The left edge of one stacked cell's column: the leftmost glyph less nothing.</summary>
     private static double ColumnLeft(int page, int cell) =>
-        Cell(StackedFixtures.RotationStacked, page, cell).Min(static op => op.XPt);
+        Cell(page, cell).Min(static op => op.XPt);
 
     /// <summary>The width of one stacked cell's column — §8.6's "as wide as the widest cluster".</summary>
     private static double ColumnWidth(int page, int cell) =>
-        Cell(StackedFixtures.RotationStacked, page, cell).Max(Advance);
+        Cell(page, cell).Max(Advance);
 
     /// <summary>
     /// One cell's text ops on a page of the <c>Stacked</c> sheet, by the order the cells were
@@ -433,7 +433,7 @@ public sealed class StackedFixtureTests
     /// <em>ranges</em> of x each cell occupies would be a second reading of the placement under test.
     /// The cells are cut by their cluster counts instead, which the declaration states.
     /// </remarks>
-    private static IReadOnlyList<IrTextOp> Cell(string fixture, int page, int cell)
+    private static IReadOnlyList<IrTextOp> Cell(int page, int cell)
     {
         IReadOnlyList<int> counts = [4, 4, 4, 2, 4, 4, 4];
         IReadOnlyList<IrTextOp> ops = [.. BodyOps(page).OfType<IrTextOp>()];
