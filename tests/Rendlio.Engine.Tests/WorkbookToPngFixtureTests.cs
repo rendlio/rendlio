@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Globalization;
 using System.Security.Cryptography;
 using Rendlio.Ir;
 using Rendlio.Render.Png;
@@ -495,6 +496,224 @@ public sealed class WorkbookToPngFixtureTests
         output.FileNames().ShouldBeEmpty();
     }
 
+    [Fact]
+    public void Nothing_is_promoted_when_the_run_fails_after_every_page_has_been_written()
+    {
+        // FS-12 §10 item 2 — "Multi-page PNG output renames only after all pages succeeded" — over a
+        // set that really was written. Every other refusal in this class is raised *before* the
+        // first page is rasterised, so the empty directory those tests assert proves only that
+        // nothing was attempted; the all-or-nothing claim itself needs a failure with partials on
+        // disk, and this is the one place that has one.
+        //
+        // The obstruction is on the `--emit-ir` temp path and on nothing else: the four page names
+        // are unobstructed, and `WritePages` calls `WriteIr` only after the last of them has
+        // returned. So a run that fails here is a run whose four `.rendlio-partial` files all
+        // existed — which is what makes the empty listing below evidence rather than a
+        // tautology; the raised exception's own stack names `WriteIr` as its origin. A directory
+        // standing where a temp file belongs is PartialOutputScopeTests' own device for this:
+        // permanent, provoked on demand, refused identically on Windows and POSIX.
+        using var output = new OutputDirectory();
+        output.PlantDirectory(IrName + PartialOutputScope.PartialSuffix);
+
+        ConversionOutcome outcome = Convert(
+            ConversionRun.Options(format: OutputFormat.Png, dpi: Dpi, pngPattern: "p{page}.png"),
+            ConversionDestination.ToDirectory(output.FullPath, output.PathTo(IrName)),
+            fileName: "");
+
+        // Windows refuses the delete with UnauthorizedAccessException and POSIX maps EISDIR onto the
+        // same type; the common base keeps this about the protocol rather than about the platform.
+        outcome.Failure.ShouldBeAssignableTo<SystemException>();
+
+        // Not one promoted page, and not one leftover temp file: the commit was never reached, and
+        // FS-12 §10.3's disposal deleted the four partials the run had already written.
+        outcome.Outputs.ShouldBeEmpty();
+        output.FileNames().ShouldBeEmpty();
+        outcome.ExitCode.ShouldBe(5);
+    }
+
+    [Fact]
+    public void A_destination_directory_that_is_not_there_fails_the_run_and_creates_nothing()
+    {
+        // FS-10 OPEN-21's fallback says the `-o` directory must already exist, and says in the same
+        // row what a library caller who skips the pre-flight gets until the CLI's own lands: "exit 5
+        // rather than exit 3". That sentence is a promise about this build and nothing asserted it.
+        // The second half matters more than the exit code: a run that quietly created the tree would
+        // be the irreversible act the row rules out, so its absence is pinned too.
+        using var output = new OutputDirectory();
+        string absent = output.PathTo("pages");
+
+        ConversionOutcome outcome = Convert(
+            ConversionRun.Options(format: OutputFormat.Png, dpi: Dpi),
+            ConversionDestination.ToDirectory(absent),
+            fileName: "");
+
+        outcome.Failure.ShouldBeAssignableTo<SystemException>();
+        outcome.ExitCode.ShouldBe(5);
+        outcome.Outputs.ShouldBeEmpty();
+
+        Directory.Exists(absent).ShouldBeFalse(
+            "the run created the directory FS-10 OPEN-21 says it has to find already there.");
+        output.FileNames().ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("tr-TR")]
+    [InlineData("ar-SA")]
+    public void The_names_and_the_bytes_are_the_same_under_any_current_culture(string culture)
+    {
+        // FS-00 §3 R4 over the raster arm. WorkbookToPdfFixtureTests makes the same claim for the
+        // emitter over another workbook; this one is not a copy of it, because both of its halves
+        // are new. The pixels come out of a different back-end — Skia's rasteriser and
+        // TrueTypeFace's own reading of the `glyf` record — and this workbook reaches it through
+        // FS-03 §5.1's paperSize lookup, which the PDF fixture's does not. And the file NAME is a
+        // surface the PDF arm has not got at all: FS-07 §10.4 expands two numeric tokens into
+        // something a shell script then sorts, so a name that varied with the host would be a
+        // directory a caller could not enumerate.
+        //
+        // The three tags are hostile in three ways (de-DE's separators, tr-TR's dotless 'I' through
+        // every family-name comparison FS-06 §6 makes, ar-SA's Umm al-Qura calendar), and both
+        // halves are asserted against the constants above rather than against a second run taken
+        // here, so a path that reads the culture identically on both sides cannot agree with itself
+        // and pass.
+        RequireMeasuredVersion();
+
+        string invariant = ConversionRun.ReferenceDate.ToString("d", CultureInfo.InvariantCulture);
+
+        CultureInfo previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo(culture);
+
+            // Self-check, for WorkbookToPdfFixtureTests' reason: on a host with no ICU data every
+            // assertion below would pass while exercising nothing. The probe is the run's own
+            // reference date, which is culture-sensitive under all three tags.
+            ConversionRun.ReferenceDate.ToString("d", CultureInfo.CurrentCulture).ShouldNotBe(
+                invariant,
+                $"{culture} rendered a date exactly as the invariant culture does, so this host is "
+                + "not applying culture data and this test is not exercising what it claims to.");
+
+            using PngRunResult run = Run();
+
+            run.Output.FileNames().ShouldBe(
+                [.. Pinned.Select(static page => page.Name)],
+                $"a conversion under {culture} named its pages differently, so FS-07 §10.4's "
+                + "expansion read the ambient culture.");
+
+            foreach ((string name, string expected) in Pinned)
+            {
+                Digest(run.Bytes(name)).ShouldBe(
+                    expected,
+                    $"a run under {culture} rasterised {name} differently from every other run, so "
+                    + "something between the workbook's bytes and the pixels read the host's "
+                    + "locale. FS-02 §1 forbids exactly that.");
+            }
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
+    }
+
+    [Fact]
+    public void A_non_deterministic_raster_run_needs_no_entropy_and_writes_the_same_bytes()
+    {
+        // FS-07 §8.6 makes a non-deterministic run differ from a deterministic one only in real UTC
+        // timestamps and a random document id, and §10.3 puts neither into a PNG. Two consequences,
+        // and both are asserted because each fails on its own:
+        //
+        //  * the sixteen entropy bytes the PDF arm refuses a run for are not asked of a raster one,
+        //    which is what an eager `Entropy(request)` at the top of the pipeline would break — it
+        //    would refuse a PNG run for want of a value no PNG can carry; and
+        //  * the two modes therefore produce the same files, byte for byte, which is the only form
+        //    §8.6's "differ ONLY in" can take on an arm that has neither of the two things.
+        RequireMeasuredVersion();
+
+        ConversionRequest request = ConversionRun.Request(
+            InputPath,
+            ConversionRun.Options(deterministic: false, format: OutputFormat.Png, dpi: Dpi))
+            with
+        { Entropy = null };
+
+        using var output = new OutputDirectory();
+        ConversionOutcome outcome = ConversionEngine.Convert(
+            request,
+            WorkbookConversion.ForFile(
+                InputPath,
+                ConversionDestination.ToDirectory(output.FullPath),
+                ConversionRun.Unlicensed),
+            static _ => { });
+
+        outcome.Failure.ShouldBeNull();
+        output.FileNames().ShouldBe([.. Pinned.Select(static page => page.Name)]);
+
+        foreach ((string name, string expected) in Pinned)
+        {
+            Digest(File.ReadAllBytes(output.PathTo(name))).ShouldBe(
+                expected,
+                $"{name} differs between a deterministic and a non-deterministic run, so something "
+                + "the raster arm writes is a function of the mode — and FS-07 §10.3 leaves nothing "
+                + "in a PNG for it to be.");
+        }
+    }
+
+    [Fact]
+    public void A_one_page_selection_is_still_refused_a_pattern_that_names_no_page()
+    {
+        // The cost FS-07 OPEN-20 records rather than leaves to be discovered: because {page} counts
+        // the DOCUMENT's pages, §10.4's missing-{page} refusal is measured against the document too
+        // — so this run is refused although it would have written exactly one file and no two names
+        // could have collided. Stated in the row and made falsifiable here: the day the ruling moves
+        // to the selection's numbering, this stops being a refusal and this test is what says so.
+        using PngRunResult run = Run(pages: "2", pngPattern: "sheet.png");
+
+        run.Outcome.Failure.ShouldBeOfType<PngNamePatternRefusedException>()
+            .Code.ShouldBe(PngNamePatternErrorCode.MissingPageToken);
+        run.Output.FileNames().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void The_stem_is_the_reported_input_file_name_and_not_the_path_the_pipeline_opened()
+    {
+        // FS-07 §10.4 makes {stem} "the input filename stem" and FS-09 §2 is where a run's file name
+        // comes from — `input.fileName`, which the host resolves and which is not the path the bytes
+        // were read from. The two differ in the case FS-10 §2 already has: `-` buffers stdin to a
+        // guarded temp file (OPEN-17), so a pipeline that named its pages after the file it opened
+        // would name them after that temp file. Every other run in this class passes a name that
+        // happens to match the path, which is exactly the coincidence this one removes.
+        using PngRunResult run = Run(fileName: "Q3 Report.xlsm");
+
+        run.Outcome.Failure.ShouldBeNull();
+        run.Output.FileNames().ShouldBe(
+            ["Q3 Report-1.png", "Q3 Report-2.png", "Q3 Report-3.png", "Q3 Report-4.png"]);
+    }
+
+    [Theory]
+    [InlineData(PngGeometry.MinimumDpi - 1)]
+    [InlineData(PngGeometry.MaximumDpi + 1)]
+    public void A_dpi_outside_FS_07_10_1s_range_throws_rather_than_being_clamped(int dpi)
+    {
+        // FS-10 §2's reader refuses 95 and 601 with exit 3 before a run begins, so a value that
+        // reaches the rasteriser is a wiring fault rather than user input — and the branch that
+        // ships is the one that throws. A clamp would be FS-00 §3 R2's silent approximation with
+        // nothing to show for it: a page rasterised at a resolution nobody asked for and no report
+        // entry naming the substitution.
+        using PngRunResult run = Run(dpi: dpi);
+
+        run.Outcome.Failure.ShouldBeOfType<ArgumentOutOfRangeException>();
+        run.Outcome.ExitCode.ShouldBe(5);
+        run.Output.FileNames().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void The_face_source_refuses_a_resolver_it_was_not_given()
+    {
+        // The seam's own argument check, which the conversions above cannot reach. Without it a null
+        // resolver would surface as a NullReferenceException from inside a page's first text op —
+        // the point furthest from the wiring mistake that caused it.
+        Should.Throw<ArgumentNullException>(static () => new ResolverFaceSource(null!));
+    }
+
     /// <summary>The name <c>--emit-ir</c> writes under here. Nothing in FS-10 fixes it; the host chooses.</summary>
     private const string IrName = "out.ir.json";
 
@@ -509,17 +728,23 @@ public sealed class WorkbookToPngFixtureTests
     /// The FS-09 §2 <c>input.fileName</c>: the file's own name when left at <c>""</c>, or
     /// <see langword="null"/> to stand in for FS-10 §2's <c>-</c>, which reports no name.
     /// </param>
+    /// <param name="dpi">
+    /// FS-10 §2's <c>--dpi</c>; <see cref="Dpi"/>, the resolution the digests were measured at,
+    /// when omitted. Named only by the run that asks what happens to a value FS-10 §2's reader
+    /// would already have refused.
+    /// </param>
     /// <returns>The run. The caller disposes it.</returns>
     private static PngRunResult Run(
         string? pages = null,
         string? pngPattern = null,
         bool emitIr = false,
-        string? fileName = "") =>
+        string? fileName = "",
+        int dpi = Dpi) =>
         new(
             ConversionRun.Options(
                 pages: pages,
                 format: OutputFormat.Png,
-                dpi: Dpi,
+                dpi: dpi,
                 pngPattern: pngPattern),
             emitIr,
             fileName);
