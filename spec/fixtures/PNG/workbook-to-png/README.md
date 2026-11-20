@@ -76,17 +76,19 @@ one page four times.
 | fact | value | where it comes from |
 |---|---|---|
 | files written | 4, named by FS-07 §10.4's default pattern | one per printed page; `{stem}` is `input` |
-| ops per page | 17, 17, 17, 14 | FS-03 §12's layers: the page-background `fillRect`, three clipped `text` runs (§8), and FS-15 §9's `fillPath` last |
+| ops per page | 17, 17, 17, 14 | FS-03 §12's layers: the page-background `fillRect`, three clipped `text` runs (§8), and FS-15 §9's `fillPath` last. The fourth page is three ops short because `Default!A1`'s text fits column A and skips §8.10's wrapper — the one cell of twelve that does |
 | text ops | 12 — three per page | one per inline-string cell |
 | fonts | 1 — Carlito, weight 400, upright | FS-08 §3's `fonts[]`; the package names a family this build metric-substitutes, which is the `W5002` below |
 | warnings | `W3001`, `W5002` | the unknown paper code (FS-03 §5.1), the font substitution (FS-06 §1) |
-| feature entries | 3 | FS-09 §3 filters `rendered` in convert mode |
+| feature entries | 4 — `F-LAY-paper`, `F-LAY-spill` (count 11), `F-TXT-metric-subst`, `F-TXT-resolution`, all `approximated` | FS-09 §3 filters `rendered` in convert mode. The spill entry is FS-03 **OPEN-46**'s: eleven of the twelve cells are wider than column A with nothing significant in B onwards, so §8.8's walk runs out of print range and §8.10 cuts each at A's right edge |
 | `pages.count` | 4 | the number of **files written** — see "What `{page}` counts" below |
 
-**No warning is the rasteriser's, and that is the point of listing all three.** FS-07 §11 declares no
-report entry — nothing in the op mapping is approximated, and `image`, the one thing that would be,
-is unreachable at M1 (FS-07 OPEN-7). So the second emit arm added no deviation of its own, and this
-list is what says so.
+**No warning and no feature entry is the rasteriser's, and that is the point of listing all of
+them.** FS-07 §11 declares no report entry — nothing in the op mapping is approximated, and `image`,
+the one thing that would be, is unreachable at M1 (FS-07 OPEN-7). So the second emit arm added no
+deviation of its own: the four entries are FS-03 §5.1's substituted paper size, FS-03 §8.8's clip at
+the print range's edge, FS-06 §1's metric substitution and FS-07's raster resolution, and every one
+of them is raised before a pixel is written. These two lists are what say so.
 
 ### The per-page digests
 

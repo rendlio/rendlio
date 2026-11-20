@@ -156,6 +156,99 @@ public sealed class CellSpillTests
     }
 
     [Fact]
+    public void A_walk_that_ran_out_of_columns_at_a_trimmed_ranges_edge_says_so()
+    {
+        // FS-03 OPEN-46. Step 2 ends the extension "at the first non-admitting cell or the edge of
+        // the page strip", and this is the second ending on a strip whose edge is also the outer
+        // edge of a print range §4.2 trimmed — a rectangle derived from which cells are significant,
+        // and one no clause of §4.2 widens for overflow text. Both sides are the same question, and
+        // the flags are per side because a centred cell can meet a different ending on each.
+        Row row = TestSheets.PlainRow(1, TestSheets.Text("D1", "wide"));
+        SpillExtent extent = CellSpill.Extend(
+            Site(row, column: 4, first: 1, last: 6, trimmed: new PageBand(1, 6)),
+            Both);
+
+        extent.ShouldBe(new SpillExtent(3.0 * WidthPt, 2.0 * WidthPt, 3, 2, LeftAtTrimEdge: true, RightAtTrimEdge: true));
+    }
+
+    [Fact]
+    public void A_cell_already_standing_on_the_ranges_last_column_ran_out_at_it()
+    {
+        // The degenerate walk, and the shape the three shipped whole-pipeline fixtures have: the
+        // cell IS the last significant column, so the walk never enters its loop. That is still
+        // step 2's second ending — it ran out of columns at the first one it looked at — and it is
+        // the arm OPEN-46 was filed for, so it must not read as "a neighbour refused".
+        Row row = TestSheets.PlainRow(1, TestSheets.Text("F1", "wide"));
+        SpillExtent extent = CellSpill.Extend(
+            Site(row, column: 6, first: 6, last: 6, trimmed: new PageBand(1, 6)),
+            Right);
+
+        extent.RightColumns.ShouldBe(0);
+        extent.RightAtTrimEdge.ShouldBeTrue();
+        extent.LeftAtTrimEdge.ShouldBeFalse("step 1 gave this cell no leftward direction to walk.");
+    }
+
+    [Fact]
+    public void A_strip_boundary_inside_the_range_is_not_the_ranges_edge()
+    {
+        // The other half of step 2's second ending, and the reason the flag is not simply "the walk
+        // reached `stop`": a page break inside the print range is a boundary Excel prints against
+        // too, so the text is cut there faithfully and nothing is owed. Same walk, same admitted
+        // width — only the range's own last column moves.
+        Row row = TestSheets.PlainRow(1, TestSheets.Text("A1", "wide"));
+
+        CellSpill.Extend(Site(row, column: 1, last: 4, trimmed: new PageBand(1, 6)), Right)
+            .ShouldBe(new SpillExtent(0.0, 3.0 * WidthPt, 0, 3));
+
+        // …and the same strip when the range does end there.
+        CellSpill.Extend(Site(row, column: 1, last: 4, trimmed: new PageBand(1, 4)), Right)
+            .RightAtTrimEdge.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void A_neighbour_that_refused_is_never_the_ranges_edge()
+    {
+        // Step 2's FIRST ending, standing on the range's own last column. A cell that holds a value
+        // is an edge the workbook drew, so Excel stops there as well and the clip is faithful
+        // however the range was decided — which is why the refusal has to win over the bound rather
+        // than merely happen before it.
+        Row valued = TestSheets.PlainRow(1, TestSheets.Text("A1", "wide"), TestSheets.Text("F1", "stop"));
+
+        CellSpill.Extend(Site(valued, column: 1, last: 6, trimmed: new PageBand(1, 6)), Right)
+            .ShouldBe(new SpillExtent(0.0, 4.0 * WidthPt, 0, 4));
+
+        // A merged member at the edge is the same answer through step 2's other clause.
+        Row merged = TestSheets.PlainRow(1, TestSheets.Text("A1", "wide"));
+        CellSpill.Extend(
+                Site(merged, column: 1, last: 6, merges: [TestSheets.Range("F1", "F1")], trimmed: new PageBand(1, 6)),
+                Right)
+            .RightAtTrimEdge.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void An_explicit_print_area_has_no_trimmed_edge_to_report()
+    {
+        // §4.1's rectangle came from the workbook, so its edge is one the file drew and step 3's
+        // "then clipped to the page body" already decides it. `TrimmedColumns` is null for such an
+        // area, and that null is what keeps OPEN-46 to the shape §4.2 derives.
+        Row row = TestSheets.PlainRow(1, TestSheets.Text("A1", "wide"));
+
+        CellSpill.Extend(Site(row, column: 1, last: 6, trimmed: null), Right)
+            .ShouldBe(new SpillExtent(0.0, 5.0 * WidthPt, 0, 5));
+    }
+
+    [Fact]
+    public void A_direction_the_table_withholds_reaches_no_edge_either()
+    {
+        // Step 1's two "never" rows do not walk, so they cannot run out of columns: a `fill` cell on
+        // the range's last column is not an OPEN-46 occurrence, it is a cell §8.8 never reached.
+        Row row = TestSheets.PlainRow(1, TestSheets.Text("F1", "wide"));
+
+        CellSpill.Extend(Site(row, column: 6, first: 6, last: 6, trimmed: new PageBand(1, 6)), SpillSides.None)
+            .ShouldBe(SpillExtent.None);
+    }
+
+    [Fact]
     public void Arguments_are_guarded()
     {
         Should.Throw<ArgumentNullException>(() => CellSpill.Applies(null!, ValueClass.Text, merged: false, hasValue: true));
@@ -190,7 +283,8 @@ public sealed class CellSpillTests
         int last,
         int first = 1,
         IReadOnlyList<CellRange>? merges = null,
-        SheetGrid? grid = null)
+        SheetGrid? grid = null,
+        PageBand? trimmed = null)
     {
         Sheet sheet = TestSheets.Of([row], merges);
         Cell cell = row.Cells.Single(candidate => candidate.Ref.Col1 == column);
@@ -206,6 +300,7 @@ public sealed class CellSpillTests
             last,
             grid ?? Grid(),
             new MergeIndex(sheet.Merges),
-            ErrorDisplay.Displayed);
+            ErrorDisplay.Displayed,
+            TrimmedColumns: trimmed);
     }
 }

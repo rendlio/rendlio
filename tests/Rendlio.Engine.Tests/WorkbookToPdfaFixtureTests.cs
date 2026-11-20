@@ -465,27 +465,37 @@ public sealed class WorkbookToPdfaFixtureTests
     }
 
     [Fact]
-    public void An_unlicensed_run_carries_W9001_and_nothing_else()
+    public void An_unlicensed_run_carries_W9001_and_the_same_one_deviation_the_pdf_arm_records()
     {
         using ConversionRunResult run = Pdfa();
 
-        // The same exit-0 arithmetic PDF/workbook-to-pdf publishes, under the other profile — which
-        // is the claim worth pinning here: selecting PDF/A-2b costs this workbook no warning, no
-        // approximation and no unsupported entry. FS-09 §3 filters `rendered` occurrences in convert
-        // mode, so a substituted glyph would show up as W7002 alone; there is none (row 5's control
-        // above), and the run's whole distance from exit 0 is the licence.
+        // The same arithmetic PDF/workbook-to-pdf publishes, under the other profile — which is the
+        // claim worth pinning here: selecting PDF/A-2b costs this workbook no warning and no entry
+        // of its own. FS-09 §3 filters `rendered` occurrences in convert mode, so a substituted
+        // glyph would show up as W7002 alone; there is none (row 5's control above).
         ReportWarning warning = run.Report.Warnings.ShouldHaveSingleItem();
         warning.Code.ShouldBe(LicenseWarnings.NoLicenceFound);
 
         // The severity too, because the README's warnings row publishes it and because it is what
-        // the FS-09 §4 ladder reads: a W9001 that arrived as `info` would leave this run at exit 0
-        // and the row below would still pass on the code alone.
+        // the FS-09 §4 ladder reads.
         warning.Severity.ShouldBe(WarningSeverity.Warn);
 
         run.Report.Result.Status.ShouldBe(ReportStatus.Warnings);
         run.Outcome.ExitCode.ShouldBe(ReportStatus.Warnings.ToExitCode());
 
-        run.Report.Features.ShouldBeEmpty();
+        // The one entry is the layout stage's and arrives identically under both profiles: all three
+        // cells are wider than column A, column A is the last column §4.2 kept, and FS-03 OPEN-46
+        // has never been measured — so §8.10's clip at A's right edge is recorded rather than
+        // assumed. Pinned here as well as on the pdf arm because "the profile adds nothing" is a
+        // claim about this list and not only about the warnings.
+        FeatureEntry spill = run.Report.Features.ShouldHaveSingleItem();
+
+        spill.Id.ShouldBe(Features.F_LAY_Spill);
+        spill.Status.ShouldBe(FeatureStatus.Approximated);
+        spill.Count.ShouldBe(3);
+        spill.Locations.Select(static location => $"{location.Sheet}!{location.Ref}")
+            .ShouldBe(["Metrics!A1", "Metrics!A2", "Metrics!A3"]);
+
         run.Report.Fonts.Substitutions.ShouldBeEmpty("the fixture names Carlito, not Calibri.");
         run.Report.Fonts.Missing.ShouldBeEmpty();
     }

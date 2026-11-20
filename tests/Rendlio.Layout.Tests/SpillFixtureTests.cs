@@ -207,7 +207,10 @@ public sealed class SpillFixtureTests
     public void A_cell_at_the_far_edge_of_a_strip_has_nowhere_to_spill()
     {
         // Row 5 of `Edges`, drawn on the second strip: J is that strip's only column, so the walk
-        // finds no neighbour at all and the rect is the cell's own inner box.
+        // finds no neighbour at all and the rect is the cell's own inner box. J is also the last
+        // column §4.2's trimming kept, which is a different fact about the same geometry and is what
+        // FS-03 OPEN-46 records — the rect below is what the entry is about, and neither moves the
+        // other, because a report entry is not an op.
         var run = MergeSpillRun.Of(Fixture);
         PageClip clip = run.ClipsOn(EdgesSecondStrip).ShouldHaveSingleItem();
 
@@ -248,8 +251,8 @@ public sealed class SpillFixtureTests
     [Fact]
     public void Every_cell_that_spilled_is_recorded_once_and_no_other_cell_is()
     {
-        // FS-00 §3 R2's cadence for this section: the occurrence is the overflow into a neighbour,
-        // so the id counts the cells §8.8 let out of their own box. Nine of them — three on
+        // FS-00 §3 R2's cadence for this section: the `rendered` occurrence is the overflow into a
+        // neighbour, so it counts the cells §8.8 let out of their own box. Nine of them — three on
         // `Directions` (A1, E3, E5; the number of row 7 is not one, because §8.8's first
         // precondition excludes it, and A1 is one although it owes no wrapper, because it spilled
         // and then fitted), four on `Admission` (A1, A3, and both of row 5's), and two on the first
@@ -259,9 +262,51 @@ public sealed class SpillFixtureTests
         FeatureEntry spill = run.Run.Feature(Features.F_LAY_Spill, FeatureStatus.Rendered);
 
         spill.Count.ShouldBe(9);
-        run.Run.Features.Where(entry => string.Equals(entry.Id, Features.F_LAY_Spill, StringComparison.Ordinal))
-            .ToList()
-            .ShouldHaveSingleItem();
+        spill.Locations.Select(static location => $"{location.Sheet}!{location.Ref}").ShouldBe(
+            [
+                "Admission!A1", "Admission!A3", "Admission!A5", "Admission!D5",
+                "Directions!A1", "Directions!E3", "Directions!E5",
+                "Edges!A1", "Edges!H3",
+            ],
+            "the nine are named, so a clause that stopped spilling and another that started cannot "
+            + "make each other's count back up without moving this list.");
+    }
+
+    [Fact]
+    public void The_cell_whose_walk_ran_out_of_columns_at_the_used_ranges_own_edge_is_the_one_approximation()
+    {
+        // FS-03 OPEN-46. `Edges` J5 is the shape the row asks about: column J is the last column
+        // §4.2's trimming kept, J5's own text is wider than it, and the walk therefore has no
+        // neighbour inside the range to ask. The clip is at an edge this engine derived rather than
+        // at anything the workbook drew, so it is a recorded deviation and not silence.
+        //
+        // It is the ONLY one here, and each of the other three endings is why: A1 and H3 on `Edges`
+        // stop at a valued neighbour and at the I|J page break respectively, every row of
+        // `Directions` and `Admission` stops at a value or at a merged range, and A7 is wrapped and
+        // never reaches §8.8 at all. That list is the guard — this arm firing on a page break inside
+        // the range, or on a refusal, would show up as a second location rather than as nothing.
+        var run = MergeSpillRun.Of(Fixture);
+        FeatureEntry clipped = run.Run.Feature(Features.F_LAY_Spill, FeatureStatus.Approximated);
+
+        clipped.Count.ShouldBe(1);
+        ReportLocation only = clipped.Locations.ShouldHaveSingleItem();
+        only.Sheet.ShouldBe("Edges");
+        only.Ref.ShouldBe("J5");
+        clipped.Detail.ShouldBe(CellContentLayout.SpillTrimEdgeApproximatedDetail);
+    }
+
+    [Fact]
+    public void The_id_carries_those_two_statuses_and_no_third()
+    {
+        // FS-09 §6 keys an aggregate on id AND status, so §8.8's two answers are two entries under
+        // one id: the overflow a neighbour took, and the overflow that ran out of range. A third
+        // would mean some cell reached this section by a route neither test above describes.
+        var run = MergeSpillRun.Of(Fixture);
+
+        run.Run.Features
+            .Where(entry => string.Equals(entry.Id, Features.F_LAY_Spill, StringComparison.Ordinal))
+            .Select(static entry => entry.Status)
+            .ShouldBe([FeatureStatus.Rendered, FeatureStatus.Approximated], ignoreOrder: true);
     }
 
     [Fact]

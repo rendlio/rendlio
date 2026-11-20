@@ -416,24 +416,36 @@ public sealed class WorkbookToPdfFixtureTests
     }
 
     [Fact]
-    public void An_unlicensed_run_carries_W9001_and_nothing_else()
+    public void An_unlicensed_run_carries_W9001_and_the_one_deviation_this_workbook_earns()
     {
         using ConversionRunResult run = ConversionRun.Run();
 
         // The fixture names Carlito directly rather than reaching it through FS-06 §3's Calibri
         // substitution, so there is no W5002 either — which is what makes "exactly one warning" a
-        // statement about the licence and not about the fonts. FS-15 §12's W9001 is the only thing
-        // between this run and the ladder's exit 0.
+        // statement about the licence and not about the fonts.
         run.Report.Warnings.Select(static warning => warning.Code)
             .ShouldBe([LicenseWarnings.NoLicenceFound]);
         run.Report.Result.Status.ShouldBe(ReportStatus.Warnings);
         run.Outcome.ExitCode.ShouldBe(ReportStatus.Warnings.ToExitCode());
 
-        // And nothing else feeds the FS-09 §4 ladder: no entry is `approximated` or `unsupported`,
-        // and §3's convert-mode filter drops the `rendered` ones, so the run's whole distance from
-        // exit 0 is that one warning. That is the arithmetic — this workbook renders faithfully, and
-        // the only thing a licence would change is the exit code.
-        run.Report.Features.ShouldBeEmpty();
+        // One thing feeds the FS-09 §4 ladder. Every cell of this
+        // workbook is a text wider than column A; column A is the last column §4.2's trimming kept,
+        // because nothing in B onwards is significant; so §8.8's walk has no neighbour inside the
+        // print range to ask and §8.10 clips each cell at A's own right edge. FS-03 OPEN-46 is that
+        // the widening question has never been measured, and FS-00 §3 R2 puts the answer here rather
+        // than in a comment: the page really does print 'Normal fon' where the cell says more.
+        FeatureEntry spill = run.Report.Features.ShouldHaveSingleItem();
+
+        spill.Id.ShouldBe(Features.F_LAY_Spill);
+        spill.Status.ShouldBe(FeatureStatus.Approximated);
+        spill.Count.ShouldBe(3);
+        spill.Locations.Select(static location => $"{location.Sheet}!{location.Ref}")
+            .ShouldBe(["Metrics!A1", "Metrics!A2", "Metrics!A3"]);
+
+        // Nothing else does: that single item is the whole list, so §3's convert-mode filter dropped
+        // every `rendered` entry and nothing reached `unsupported` — which is what keeps this run off
+        // exit 2. It does NOT keep it off exit 1: `approximated` and `warning` are one rung of the §4
+        // ladder, so the run is exit 1 on the entry alone, and the distance from exit 0 is this clip.
         run.Report.Fonts.Substitutions.ShouldBeEmpty("the fixture names Carlito, not Calibri.");
         run.Report.Fonts.Missing.ShouldBeEmpty();
     }

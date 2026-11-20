@@ -33,7 +33,7 @@ nine columns of extent is exactly two strips. That is what makes the strip-edge 
 | `Admission` | 5 | step 5's mutual stop: A and D both spill right and meet exactly | two columns each |
 | `Edges` | 1 | "width 0 blocks nothing": C is hidden, so B and D are both admitted | two columns |
 | `Edges` | 3 | "or the edge of the page strip": I is admitted, J is on the next strip | one column |
-| `Edges` | 5 | the last column of the second strip — nowhere to spill at all | J's own inner box |
+| `Edges` | 5 | the last column of the second strip **and** of the used range — nowhere to spill at all, at an edge §4.2 derived (OPEN-46) | J's own inner box |
 | `Edges` | 7 | §8.5 step 4's control: the same text wrapped, which never spills | A's own inner box |
 
 **Every row but the first carries text wider than any set its clause admits**, so each of them owes
@@ -48,7 +48,19 @@ columns where the value clause of row 1 admits one: no two clauses of the walk a
 same number. The range holds no value of its own, so it is not the "no cached value" clause in
 disguise either.
 
-## Open decision
+## Open decisions
+
+**FS-03 OPEN-46** — §4.2's five significance clauses ask only about the cell itself, so a cell whose
+text overflows into columns nothing else touches is trimmed to its own column and §8.10 clips it at
+an edge this engine derived rather than one the workbook drew. Whether Excel widens the automatic
+print range for overflow text is unmeasured in both directions. `Edges` row 5's J is that shape
+exactly — J is the last column §4.2 kept, and `J5`'s own text is more than four times its width — so
+the row earns one `F-LAY-spill` **`approximated`** occurrence naming OPEN-46, and it is the only cell
+in this workbook that does. **Row 3 is the control that makes the distinction observable**: `H3` also
+runs out of columns rather than meeting a value, but it runs out at the I|J page break *inside* the
+range, which Excel prints against too — so it takes the ordinary `rendered` occurrence and nothing
+more. The nine rows that stop at a value or a merged range are the other control. No golden moves
+for any of it: a report entry is not an op.
 
 **FS-03 OPEN-42** — §8.8 step 2 lists "is not hidden" among the admission conditions and then says a
 width-0 column "blocks nothing — skip over it", and the two read opposite ways for a hidden column
@@ -87,10 +99,15 @@ repair prompt rather than an open.
 `tests/Rendlio.Layout.Tests/SpillFixtureTests.cs` — one per row of the table above, plus:
 
 1. Every cell §8.8 let out of its own box is one `F-LAY-spill` `rendered` occurrence, and nine of
-   them are: the cells that overflow with **nothing** admitted (`Edges` row 5's J, and the wrapped
-   A7) earn none, because no neighbour took their text.
-2. The workbook raises no `W3xxx` at all — §8.8 has no warning row in FS-03's table and none may be
-   invented (FS-00 §15 rule 2), and `Admission`'s range does not cross a page break.
+   them are, named sheet by sheet: the cells that overflow with **nothing** admitted (`Edges` row
+   5's J, and the wrapped A7) earn none, because no neighbour took their text.
+2. `Edges` row 5's J is instead the one `F-LAY-spill` **`approximated`** occurrence — the walk ran
+   out of print range rather than being refused (OPEN-46 above) — and the id carries those two
+   statuses and no third. The wrapped A7 earns neither: §8.8's wrap precondition excludes it before
+   any walk runs.
+3. The workbook raises no `W3xxx` at all — §8.8 has no warning row in FS-03's table and none may be
+   invented (FS-00 §15 rule 2), and `Admission`'s range does not cross a page break. That holds
+   **with** the entry above: FS-00 §15 rule 2 owes a feature occurrence and not a code.
 
 `tests/Rendlio.Layout.Tests/CellSpillTests.cs` carries the clauses no workbook here declares: the
 shrink, rotation and stacked preconditions, `justify`/`distributed` (which state no `wrapText` and

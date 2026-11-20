@@ -67,6 +67,7 @@ or by the named test in the right-hand column; none is a transcription that noth
 | ops on the page | 17 | identical to the PDF 1.7 arm — the profile changes no op on this document |
 | fonts | 1 — Carlito, embedded, `TAG+Carlito` | FS-07 §7 row 4 |
 | warnings | `W9001` (`warn`) | FS-15 §12, once per conversion |
+| feature entries | one — `F-LAY-spill` `approximated`, count 3, at `Metrics!A1`, `A2`, `A3` | the layout stage's and not the profile's; `PDF/workbook-to-pdf` explains it, FS-03 **OPEN-46** owns it |
 | `sheets[]` | `[{ "name": "Metrics", "index": 0, "printed": true }]` | FS-09 §2 |
 | DocInfo `/Title` | `input` | FS-07 §9 rule 2 — the input file name's stem |
 
@@ -190,8 +191,11 @@ each** — the 16 the emitter fixtures produce (8 fixtures × 2 target framework
 9. The profile is an emitter decision: both arms emit one canonical display list, byte for byte.
 10. The `--format pdf` arm of *this* workbook is the document `PDF/workbook-to-pdf` pins — the
     assertion that says this change moved which profile `pdfa` selects and moved nothing else.
-11. The unlicensed run's warning list is exactly `[W9001]`, with no feature entry, no substitution
-    and no missing font: selecting PDF/A-2b costs this workbook nothing on the FS-09 §4 ladder.
+11. The run's warning list is empty, and its feature list is exactly the one
+    `F-LAY-spill` `approximated` entry the `--format pdf` arm records at the same three cells, with
+    no substitution and no missing font: selecting PDF/A-2b costs this workbook nothing of its own
+    on the FS-09 §4 ladder. The entry is FS-03 **OPEN-46**'s — the three cells are clipped at the
+    print range's own edge — and it is what puts both arms at exit 1.
 12. The document the veraPDF gate validates is written, and found by the gate's own discovery rule.
 13. Every number in the "Ground truth" table above is the one this run produces.
 
