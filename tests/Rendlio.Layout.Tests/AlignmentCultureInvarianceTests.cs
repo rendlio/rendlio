@@ -17,14 +17,17 @@ namespace Rendlio.Layout.Tests;
 /// from the invariant one.
 /// </para>
 /// <para>
-/// The other <b>six</b> <c>*CultureInvarianceTests</c> in this project — <c>CfComposition</c>,
-/// <c>CfDataBar</c>, <c>CfPipeline</c>, <c>CfTwinMerge</c>, <c>PageSetup</c> and <c>Pagination</c> —
-/// cover sections whose culture-sensitive output is numbers in <i>warning messages</i> and in the
-/// geometry a golden records; <c>PaginationCultureInvarianceTests</c> holds its fixtures' canonical
-/// bytes as well as its messages. What none of them could cover before §8 is a golden carrying
-/// <b>drawn characters</b>. This one covers a section that formats numbers into <i>ink</i>, which is
-/// why it asserts the drawn characters by name as well as the bytes: a golden comparison says the
-/// document differs and not which of FS-02's five classes moved.
+/// The other <c>*CultureInvarianceTests</c> in this project fall into two groups. <b>Six</b> —
+/// <c>CfComposition</c>, <c>CfDataBar</c>, <c>CfPipeline</c>, <c>CfTwinMerge</c>, <c>PageSetup</c>
+/// and <c>Pagination</c> — cover sections whose culture-sensitive output is numbers in <i>warning
+/// messages</i> and in the geometry a golden records; <c>PaginationCultureInvarianceTests</c> holds
+/// its fixtures' canonical bytes as well as its messages. The other <b>two</b> —
+/// <c>MergeSpillCultureInvarianceTests</c> (§8.8–§8.10) and
+/// <c>StackedCultureInvarianceTests</c> (§8.6's stacked column) — are §8's own later fixtures and are
+/// written on this file's pattern. What none of the first six could cover before §8 is a golden
+/// carrying <b>drawn characters</b>. This one covers a section that formats numbers into <i>ink</i>,
+/// which is why it asserts the drawn characters by name as well as the bytes: a golden comparison
+/// says the document differs and not which of FS-02's five classes moved.
 /// </para>
 /// <para>
 /// Real cultures rather than a hand-built <see cref="NumberFormatInfo"/>, for the reason
