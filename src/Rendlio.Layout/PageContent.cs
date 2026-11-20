@@ -312,6 +312,12 @@ internal sealed class PageContent
             row => RowHeight(grid, row),
             new PageBand(grid.Rows[0].Index, grid.Rows[^1].Index));
 
+        // FS-03 OPEN-46's one input: the area's own column edges, but only where §4.2 derived the
+        // rectangle. §4.1's explicit area came from the file and its edge is step 3's page body.
+        PageBand? trimmed = sheet.Regions.Source == PrintRegionSource.UsedRange
+            ? new PageBand(area.Area.From.Col1, area.Area.To.Col1)
+            : null;
+
         IReadOnlyList<MergePlacement> placements = merges.Page(columns, rows);
         List<IrOp> ops = [];
         int nextMerge = 0;
@@ -337,15 +343,15 @@ internal sealed class PageContent
                         && nextCell < cells.Count
                         && cells[nextCell].Ref.Col1 < placement.FirstDrawnColumn)
                     {
-                        PaintCell(sheet.Sheet, before, cells[nextCell++], grid, columns, merges, setup, page, rowY, height, ops);
+                        PaintCell(sheet.Sheet, before, cells[nextCell++], grid, columns, merges, setup, page, rowY, height, trimmed, ops);
                     }
 
-                    PaintMerge(sheet.Sheet, placement, grid, merges, setup, page, ops);
+                    PaintMerge(sheet.Sheet, placement, grid, merges, setup, page, trimmed, ops);
                 }
 
                 while (drawn is Row after && nextCell < cells.Count)
                 {
-                    PaintCell(sheet.Sheet, after, cells[nextCell++], grid, columns, merges, setup, page, rowY, height, ops);
+                    PaintCell(sheet.Sheet, after, cells[nextCell++], grid, columns, merges, setup, page, rowY, height, trimmed, ops);
                 }
             }
         }
@@ -365,6 +371,7 @@ internal sealed class PageContent
         PagePlacement page,
         double rowY,
         double height,
+        PageBand? trimmed,
         List<IrOp> ops)
     {
         if (!columns.TryLocate(cell.Ref.Col1, out double columnX, out double width, out PageBand columnBand) || width <= 0.0)
@@ -391,7 +398,8 @@ internal sealed class PageContent
             columnBand.Last,
             grid,
             merges.Index,
-            setup.Errors));
+            setup.Errors,
+            TrimmedColumns: trimmed));
 
         if (content is not null)
         {
@@ -414,6 +422,7 @@ internal sealed class PageContent
         MergeLayout merges,
         ResolvedPageSetup setup,
         PagePlacement page,
+        PageBand? trimmed,
         List<IrOp> ops)
     {
         Row? anchorRow = RowAt(sheet.Rows, placement.Merge.From.Row1);
@@ -437,7 +446,8 @@ internal sealed class PageContent
             merges.Index,
             setup.Errors,
             placement.Merge,
-            placement.PaintLimit));
+            placement.PaintLimit,
+            trimmed));
 
         if (content is not null)
         {

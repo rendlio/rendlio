@@ -463,7 +463,28 @@ public sealed class WorkbookToPngFixtureTests
         font.Weight.ShouldBe(400);
         font.Italic.ShouldBeFalse();
 
-        run.Report.Features.Count.ShouldBe(3);
+        // The four entries, named rather than counted: the unknown paperSize code §5.1 substitutes
+        // Letter for, the metric font substitution, FS-07's raster resolution, and FS-03 OPEN-46's
+        // clip — eleven of this workbook's twelve cells are a text wider than column A with nothing
+        // significant in B onwards, so §8.8's walk runs out of print range and §8.10 cuts each of
+        // them at A's right edge. `Default!A1` is the twelfth and is the control: its text fits its
+        // column, so it is not a §8.8 candidate and earns nothing.
+        run.Report.Features.Select(static entry => $"{entry.Id}/{entry.Status}/{entry.Count}").ShouldBe(
+            [
+                "F-LAY-paper/Approximated/1",
+                "F-LAY-spill/Approximated/11",
+                "F-TXT-metric-subst/Approximated/1",
+                "F-TXT-resolution/Approximated/1",
+            ]);
+        run.Report.Features.Single(static entry => entry.Id == Features.F_LAY_Spill)
+            .Locations.Select(static location => $"{location.Sheet}!{location.Ref}")
+            .ShouldBe(
+                [
+                    "A4Landscape!A1", "A4Landscape!A2", "A4Landscape!A3",
+                    "Default!A2", "Default!A3",
+                    "ExplicitDimensions!A1", "ExplicitDimensions!A2", "ExplicitDimensions!A3",
+                    "UnknownCode!A1", "UnknownCode!A2", "UnknownCode!A3",
+                ]);
         run.Report.Fonts.Substitutions.Count.ShouldBe(1);
     }
 

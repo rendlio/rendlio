@@ -35,7 +35,20 @@ internal readonly record struct SpillSides(bool Left, bool Right)
 /// <param name="RightPt">The admitted width to the right.</param>
 /// <param name="LeftColumns">How many columns were admitted to the left.</param>
 /// <param name="RightColumns">How many to the right.</param>
-internal readonly record struct SpillExtent(double LeftPt, double RightPt, int LeftColumns, int RightColumns)
+/// <param name="LeftAtTrimEdge">
+/// Whether the leftward walk ran out of columns at the left edge of a print range FS-03 §4.2
+/// <em>trimmed</em> — rather than at a neighbour that refused, or at a strip boundary inside the
+/// range. <b>OPEN-46</b>: §4.2 states no rule for whether an overflowing cell makes the cells its
+/// overflow reaches significant, so the columns past that edge may be ones Excel prints.
+/// </param>
+/// <param name="RightAtTrimEdge">The same question on the right.</param>
+internal readonly record struct SpillExtent(
+    double LeftPt,
+    double RightPt,
+    int LeftColumns,
+    int RightColumns,
+    bool LeftAtTrimEdge = false,
+    bool RightAtTrimEdge = false)
 {
     /// <summary>No neighbour admitted spill — the extent of every cell §8.8 does not reach.</summary>
     internal static SpillExtent None { get; }
@@ -87,6 +100,22 @@ internal readonly record struct SpillExtent(double LeftPt, double RightPt, int L
 /// runs along a row, so a hidden row can only receive spill from a cell of its own row, and its
 /// cells are never laid out at all — <see cref="PageContent"/> skips a row of zero height before any
 /// text is shaped for it. Neither half is a test in this file, and both are asserted.
+/// </para>
+/// <para>
+/// <b>The edge the walk ran out of columns at is not always one the file drew — OPEN-46.</b> Step 2
+/// ends the extension "at the first non-admitting cell or the edge of the page strip", and step 3's
+/// closing sentence ("a cell whose every neighbour refused … records nothing") is written for the
+/// first of those: a neighbour that holds a value is one Excel stops at as well, so the clip is
+/// faithful and there is nothing to record. The second splits in two. A strip boundary <em>inside</em>
+/// the print range is a page break Excel prints against too — still faithful, still silent. But when
+/// the range is FS-03 §4.2's <em>trimmed</em> used range, its outer edge is a rectangle this engine
+/// derived from which cells are "significant", and §4.2 lists no clause that makes a cell
+/// significant because someone else's text would reach it. Whether Excel widens the automatic print
+/// range for overflow text is unstated in both directions, so a walk that ended there is recorded
+/// (<see cref="SpillExtent.LeftAtTrimEdge"/>, <see cref="SpillExtent.RightAtTrimEdge"/>) and
+/// <see cref="CellContentLayout.SpillTrimEdgeApproximatedDetail"/> names the row. An explicit §4.1
+/// print area is not this: the rectangle came from the file, and step 3's "clipped to the page body"
+/// already decides it.
 /// </para>
 /// <para>
 /// <b>Two spilling cells cannot collide.</b> §8.8 step 5 states it and the reason: "a spilling cell
@@ -192,14 +221,20 @@ internal static class CellSpill
         }
 
         int own = site.Cell.Ref.Col1;
-        (double leftPt, int leftColumns) = sides.Left
+        (double leftPt, int leftColumns, bool leftAtSegmentEdge) = sides.Left
             ? Walk(site, own - 1, site.FirstColumn, step: -1)
-            : (0.0, 0);
-        (double rightPt, int rightColumns) = sides.Right
+            : (0.0, 0, false);
+        (double rightPt, int rightColumns, bool rightAtSegmentEdge) = sides.Right
             ? Walk(site, own + 1, site.LastColumn, step: 1)
-            : (0.0, 0);
+            : (0.0, 0, false);
 
-        return new SpillExtent(leftPt, rightPt, leftColumns, rightColumns);
+        return new SpillExtent(
+            leftPt,
+            rightPt,
+            leftColumns,
+            rightColumns,
+            leftAtSegmentEdge && site.TrimmedColumns is PageBand trimLeft && site.FirstColumn == trimLeft.First,
+            rightAtSegmentEdge && site.TrimmedColumns is PageBand trimRight && site.LastColumn == trimRight.Last);
     }
 
     /// <summary>One side's walk, from the first neighbour to the page segment's edge.</summary>
@@ -207,16 +242,32 @@ internal static class CellSpill
     /// <param name="from">The first neighbour — the column beside the cell, on this side.</param>
     /// <param name="stop">The last column the page segment carries on this side; the walk never passes it.</param>
     /// <param name="step"><c>+1</c> rightwards, <c>-1</c> leftwards.</param>
-    /// <returns>The admitted width and column count.</returns>
+    /// <returns>
+    /// The admitted width and column count, and which of step 2's two endings the walk reached:
+    /// <c>AtSegmentEdge</c> is <see langword="true"/> when it ran out of columns at
+    /// <paramref name="stop"/> and <see langword="false"/> when a neighbour refused it.
+    /// </returns>
     /// <remarks>
+    /// <para>
     /// The bound is the page segment's edge and not the sheet's: §8.8 step 2 stops at "the edge of
     /// the page strip" and step 3 says "text never crosses a page/strip boundary", so a run that
     /// would have continued onto the next strip is cut here and the allowed rect never has to be
     /// intersected with the page afterwards. <see cref="CellSite.FirstColumn"/> and
     /// <see cref="CellSite.LastColumn"/> are the edges of the segment the cell sits in — the
     /// repeated title band or the body strip — which is what the page actually draws.
+    /// </para>
+    /// <para>
+    /// <b>Which ending it was is the caller's question and not this one's.</b> Step 2 names two, and
+    /// they are the same cut of the text here but different facts about the file: a neighbour that
+    /// refused is a neighbour Excel stops at too, while running out of columns is only as faithful
+    /// as the bound — a strip boundary inside the print range is one Excel draws too, and a print
+    /// range §4.2 <em>trimmed</em> is a rectangle this engine derived, which <b>OPEN-46</b> asks
+    /// about. <see cref="Extend"/> holds the bound against <see cref="CellSite.TrimmedColumns"/> to
+    /// tell those two apart; a walk that never entered its loop — a cell already sitting on
+    /// <paramref name="stop"/> — ran out of columns at the first one, which is the same ending.
+    /// </para>
     /// </remarks>
-    private static (double WidthPt, int Columns) Walk(CellSite site, int from, int stop, int step)
+    private static (double WidthPt, int Columns, bool AtSegmentEdge) Walk(CellSite site, int from, int stop, int step)
     {
         double widthPt = 0.0;
         int columns = 0;
@@ -234,14 +285,14 @@ internal static class CellSpill
 
             if (!Admits(site, column))
             {
-                break;
+                return (widthPt, columns, AtSegmentEdge: false);
             }
 
             widthPt += columnWidth;
             columns++;
         }
 
-        return (widthPt, columns);
+        return (widthPt, columns, AtSegmentEdge: true);
     }
 
     /// <summary>§8.8 step 2's two admission clauses for one neighbour of non-zero width.</summary>

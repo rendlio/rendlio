@@ -38,6 +38,14 @@ namespace Rendlio.Layout;
 /// of, in cell-local coordinates; <see langword="null"/> for anything the page draws whole, which is
 /// every cell that is not a range crossing a strip or band boundary.
 /// </param>
+/// <param name="TrimmedColumns">
+/// The print range's own first and last column when §4.2 <em>trimmed</em> that range out of the
+/// sheet's significant cells; <see langword="null"/> when §4.1's explicit print area gave the
+/// rectangle instead. It is the one thing that tells a §8.8 walk which ran out of columns whether it
+/// stopped where the file did or where this engine's own trimming did — FS-03 <b>OPEN-46</b>, and
+/// <see cref="CellSpill"/>'s remarks carry the reasoning. Never the page segment's edges, which
+/// <see cref="FirstColumn"/> and <see cref="LastColumn"/> already are.
+/// </param>
 internal sealed record CellSite(
     Sheet Sheet,
     Row Row,
@@ -51,7 +59,8 @@ internal sealed record CellSite(
     MergeIndex Merges,
     ErrorDisplay Errors,
     CellRange? Merge = null,
-    IrRect? PaintLimit = null);
+    IrRect? PaintLimit = null,
+    PageBand? TrimmedColumns = null);
 
 /// <summary>
 /// What one cell puts in FS-03 §12's layer 6, in cell-local sheet space: its text ops, and the clip
@@ -347,6 +356,29 @@ internal sealed class CellContentLayout
         + "yBaseline of cluster k = stackTop + Ascent × sizePt + k × pitch — and states no baseline "
         + "for a stack whose runs differ, so the runs are rendered as the concatenated characters "
         + "(FS-02 §12 rule 3) at the cell font. FS-03 OPEN-44 owns the rule.";
+
+    /// <summary>
+    /// The detail every <c>F-LAY-spill</c> <c>approximated</c> occurrence carries — §8.8 step 2's
+    /// walk stopped at the edge of a print range §4.2 trimmed, and the text is still wider than what
+    /// that leaves (FS-03 OPEN-46).
+    /// </summary>
+    /// <remarks>
+    /// No warning code beside it, for <see cref="WrapSkipOverflowApproximatedDetail"/>'s reason:
+    /// FS-03's §16 table has no row for a clipped overflow and FS-00 §15 rule 2 bans inventing one.
+    /// The entry is FS-00 §3 R2's "a <c>ReportBuilder</c> entry at the moment of decision", and it is
+    /// counted against <c>F-LAY-spill</c>, which is registered already — the id's own
+    /// <c>rendered</c> occurrences are the other arm of the same walk and aggregate separately
+    /// (FS-09 §6 keys on id <em>and</em> status).
+    /// </remarks>
+    internal const string SpillTrimEdgeApproximatedDetail =
+        "Text overflowing its column runs out of neighbours at the edge of the print range and is "
+        + "clipped there (FS-03 §8.8 step 2, §8.10). The range was not stated by the workbook: §4.2 "
+        + "trimmed it to the cells it calls significant, and no clause of §4.2 makes a cell "
+        + "significant because another cell's overflow would reach it — so whether Excel widens the "
+        + "automatic print range for overflow text decides whether this clip loses ink. FS-03 "
+        + "OPEN-46 owns the rule and names the probe that would close it. A cell stopped by a "
+        + "neighbour that holds a value, or by a page break inside the range, is clipped the same way "
+        + "and is faithful; neither is counted here.";
 
     /// <summary>
     /// The <c>detail</c> an <c>F-TXT-linebreak</c> <c>approximated</c> occurrence carries, naming
@@ -866,6 +898,23 @@ internal sealed class CellContentLayout
         IrRect? clip = ContentGeometry.Fits(contentLeft, contentRight, blockTop, blockTop + blockHeight, allowed)
             ? null
             : allowed;
+
+        // OPEN-46, and it is asked here rather than beside the `rendered` occurrence above because
+        // it needs the rect: the walk ending at §4.2's own edge costs nothing while the text still
+        // fits what the admitted neighbours gave it, and a cell whose overflow is entirely inside
+        // the allowed rect has lost no ink to that edge. So the question is per side and horizontal
+        // — the block's own extremes against the rect's, on the side that ran out of columns — and
+        // vertical overflow, which §8.8 step 4 clips to the cell rect for every cell, is not it.
+        bool leftLost = spill.LeftAtTrimEdge && contentLeft < allowed.X - LayoutConstants.Eps;
+        bool rightLost = spill.RightAtTrimEdge && contentRight > allowed.X + allowed.W + LayoutConstants.Eps;
+        if (leftLost || rightLost)
+        {
+            _report.Add(
+                Features.F_LAY_Spill,
+                FeatureStatus.Approximated,
+                location,
+                SpillTrimEdgeApproximatedDetail);
+        }
 
         return new CellContent(ops, clip, pieces.LineCount, rotatedHeightPt, StackedHeightPt: null);
     }

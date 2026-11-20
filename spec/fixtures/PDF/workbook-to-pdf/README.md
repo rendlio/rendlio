@@ -61,25 +61,35 @@ none of them, which is the difference between a digest and an assertion, and is 
 | PDF header | `%PDF-1.7` | FS-07 §7's `Pdf17` profile |
 | file size | 33 275 bytes | well under FS-07 §12's 52 428 800, so no W7001 |
 | pages | 1 | one worksheet, one print area, US Letter at 612 × 792 pt |
-| ops on the page | 17 | FS-03 §12's layers: `fillRect` (1), the body clip frame, three clipped `text` runs (§8), and the FS-15 §9 `fillPath` last |
+| ops on the page | 17 | FS-03 §12's layers: `fillRect` (1), the body clip frame, three clipped `text` runs (§8 — the clip is §8.10's, at the print range's own edge; see below), and the FS-15 §9 `fillPath` last |
 | fonts | 1 — Carlito, weight 400, upright | FS-08 §3's `fonts[]`, in first-use order |
 | text ops | 3, over 25 distinct gids | one per cell |
 | warnings | `W9001` (`warn`) | FS-15 §12, once per conversion |
-| feature entries | none | FS-09 §3 filters `rendered` in convert mode, and nothing was approximated or unsupported |
+| feature entries | one — `F-LAY-spill` `approximated`, count 3, at `Metrics!A1`, `A2`, `A3` | FS-09 §3 filters `rendered` in convert mode; this one is FS-03 **OPEN-46**'s and is the reason the three runs are clipped |
 | font substitutions | none | Carlito is named directly and is bundled |
 | `sheets[]` | `[{ "name": "Metrics", "index": 0, "printed": true }]` | FS-09 §2 |
 | `meta.title` | `null` | FS-08 §3: `--title` verbatim, and no `--title` was passed |
 | DocInfo `/Title` | `input` | FS-07 §9 rule 2 — the input file name's stem |
 
-### The exit-0 arithmetic
+### The exit-1 arithmetic
 
-`W9001` is the **only** thing between this run and exit 0, and that is a claim about the whole
-report rather than about the warning list alone: `features[]` is empty, `fonts.substitutions[]` is
-empty, `fonts.missing[]` is empty, and no entry is `approximated` or `unsupported`. So the FS-09 §4
-ladder sees exactly one `warn` and gives `result.status = "warnings"`, exit **1**. A licensed run of
-the same bytes would raise nothing at all and take the ladder's exit **0** — which is what makes this
-fixture the shape of a *clean* conversion rather than merely a passing one.
-`An_unlicensed_run_carries_W9001_and_nothing_else` asserts all five halves.
+`W9001` is not the only thing between this run and exit 0, and saying which the other thing is is a
+claim about the whole report rather than about the warning list. `fonts.substitutions[]` is empty,
+`fonts.missing[]` is empty, and no entry is `unsupported` — so nothing here reaches exit 2. But
+`features[]` is not empty: the workbook's three cells are texts wider than column A, column A is the
+last column FS-03 §4.2's trimming kept (nothing in B onwards is significant), so §8.8's walk has no
+neighbour inside the print range to ask and §8.10 clips each cell at A's own right edge. The text
+layer of `out.pdf` still holds each string whole — that is what the ops row's "three clipped `text`
+runs" says, a wrapper around a run rather than a shortened one — so what the page loses is the ink
+past column A and nothing else. Whether Excel widens the automatic print range for overflow text is
+unmeasured — FS-03 **OPEN-46** — so the clip is one `F-LAY-spill` **`approximated`** occurrence
+(count 3) naming that row, and FS-09 §4 puts `approximated` on the same rung as a warning.
+
+So the ladder sees no warning and one `approximated`, and gives `result.status = "warnings"`,
+exit **1**, on the entry alone: this fixture is the shape of a conversion whose only deviation is one recorded,
+located, explained clip — which is what a compatibility report is for.
+`WorkbookToPdfFixtureTests` asserts every half of it, the three cell references included. **The pinned bytes do not move for any of this** — a report
+entry is not ink, and `out.pdf` is the same 13 216 bytes it was before the entry existed.
 
 ### The deterministic digest
 
