@@ -488,7 +488,12 @@ registered in `spec/features.yaml` under three of this module's ids — `F-PDF-1
 `F-PDF-deterministic`, `F-PDF-embed-subset` — because a conversion is the first thing that exercises
 the three together. §8's acceptance paragraph is the clause it answers most directly — its
 deterministic document's digest is one constant the Windows and the Ubuntu runs both assert against
-— and the deviations it records are FS-10's, not this module's.
+— and the deviations it records are FS-10's and FS-03 `OPEN-46`'s, not this module's. The second of
+those arrived after this paragraph was written: the workbook's three cells overflow the last column
+FS-03 §4.2's trimming kept, so §8.10 clips them at a range edge that section derived, and the
+fixture is exit 1 on that `F-LAY-spill` `approximated` entry alone even when a licence is found.
+It moves nothing here — a report entry is not ink, and the digest this paragraph names is the
+constant it was.
 
 `spec/fixtures/PDF/workbook-to-pdfa/` is the same workbook under `--format pdfa` (RE-991), and is
 `F-PDF-a2b`'s only fixture from the workbook route. It exists because §7's checklist and its
