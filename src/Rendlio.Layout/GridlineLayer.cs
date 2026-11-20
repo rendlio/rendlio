@@ -64,6 +64,17 @@ namespace Rendlio.Layout;
 /// two pages sharing an edge agree about it), and a fill declared outside it is not.
 /// </para>
 /// <para>
+/// <b>A third suppression, and it is §8.9's rather than §7's.</b> §8.9 says of a merged range that
+/// "interior edges have no borders <b>and no gridlines</b>" — one sentence covering both layers,
+/// which is why §7 does not restate it and why reading §7 alone leaves it out. <see cref="BorderLayer"/>
+/// implements the first half (the perimeter takes the anchor's record, the interior sides declare
+/// nothing, FS-03 <b>OPEN-29</b>); the second is <see cref="GridlinePage.Interior"/>, and it is not
+/// the same rule seen twice: an interior edge whose two members declare no border wins §9.1 with
+/// <c>none</c>, so it arrives here <em>unpainted</em> and would be drawn as a gridline exactly like
+/// any other empty edge. FS-03 <b>OPEN-33</b>'s half (i) recorded the opposite reading and quoted
+/// §8.9's sentence with the gridline clause elided; the row now carries the correction.
+/// </para>
+/// <para>
 /// <b>Zero extent drops out of both halves — FS-03 OPEN-32.</b> §7 closes with "edges adjacent to
 /// hidden rows/cols with zero extent don't exist", which reads two ways, and one of them puts a gap
 /// in the grid. Implemented as <em>an edge exists iff its own entry has extent</em> — a horizontal
@@ -99,6 +110,7 @@ internal sealed class GridlineLayer
 {
     private readonly Sheet _sheet;
     private readonly SheetFills _fills;
+    private readonly MergeIndex _merges;
     private readonly bool _print;
     private bool _drew;
 
@@ -110,17 +122,24 @@ internal sealed class GridlineLayer
     /// A sheet that never lays out a page (a chartsheet at M1, §4.3) has no resolved setup and passes
     /// <see langword="false"/>.
     /// </param>
-    /// <exception cref="ArgumentNullException"><paramref name="sheet"/> or <paramref name="styles"/> is <see langword="null"/>.</exception>
-    internal GridlineLayer(Sheet sheet, StyleTable styles, bool print)
+    /// <param name="merges">
+    /// The sheet's merged ranges, for §8.9's "interior edges have no borders <b>and no gridlines</b>" —
+    /// <see cref="MergeLayout.Index"/>, so that this layer, the cell walk and §8.9's own records
+    /// answer membership from one place.
+    /// </param>
+    /// <exception cref="ArgumentNullException">A reference argument is <see langword="null"/>.</exception>
+    internal GridlineLayer(Sheet sheet, StyleTable styles, bool print, MergeIndex merges)
     {
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(styles);
+        ArgumentNullException.ThrowIfNull(merges);
 
         _sheet = sheet;
 
         // One resolver for the sheet, not one per page: its memo is per column and every page of the
         // sheet asks about the same columns. The shape BorderLayer's SheetBorders already takes.
         _fills = new SheetFills(sheet, styles);
+        _merges = merges;
         _print = print;
     }
 
@@ -144,7 +163,7 @@ internal sealed class GridlineLayer
         // still had §7 applied to it, and the suppression is the section's own rule rather than a
         // gap. See Report.
         _drew |= _print;
-        return new GridlinePage(_print, grid, slice, _fills);
+        return new GridlinePage(_print, grid, slice, _fills, _merges);
     }
 
     /// <summary>The sheet's <c>F-LAY-gridlines</c> record, written after its last page.</summary>
@@ -212,15 +231,17 @@ internal sealed class GridlinePage : IEdgeWinners
     private readonly SheetGrid _grid;
     private readonly PageSlice _slice;
     private readonly SheetFills _fills;
+    private readonly MergeIndex _merges;
     private readonly List<IrOp> _horizontal = [];
     private readonly List<IrOp>?[] _vertical;
 
-    internal GridlinePage(bool print, SheetGrid grid, PageSlice slice, SheetFills fills)
+    internal GridlinePage(bool print, SheetGrid grid, PageSlice slice, SheetFills fills, MergeIndex merges)
     {
         _print = print;
         _grid = grid;
         _slice = slice;
         _fills = fills;
+        _merges = merges;
 
         // One slot per vertical boundary of the slice, and none at all for a sheet that prints no
         // gridline: the array is the only state that scales with the page.
@@ -261,6 +282,13 @@ internal sealed class GridlinePage : IEdgeWinners
             return;
         }
 
+        // §8.9: "interior edges have no borders and no gridlines". An edge is interior to a merged
+        // range when the two cells it separates are members of one — see Interior.
+        if (Interior(lowerRow - 1, column, lowerRow, column))
+        {
+            return;
+        }
+
         // The two cells the edge separates. One of them is off the page at the region's top and
         // bottom edges — the row above the first body row, and the row after the last — and a cell
         // off the page paints no fill on it (§12 scopes layer 3 to the slice), so PaintsFill answers
@@ -277,6 +305,11 @@ internal sealed class GridlinePage : IEdgeWinners
     public void Vertical(int row, int rightColumn, double y1, double y2, double x, bool painted)
     {
         if (!_print || painted || y2 <= y1)
+        {
+            return;
+        }
+
+        if (Interior(row, rightColumn - 1, row, rightColumn))
         {
             return;
         }
@@ -321,6 +354,39 @@ internal sealed class GridlinePage : IEdgeWinners
             && HeightPt(row) > 0.0
             && _fills.At(new CellRef(row, column));
     }
+
+    /// <summary>
+    /// Whether an edge is interior to a merged range — FS-03 §8.9's "interior edges have no borders
+    /// and no gridlines", the second half of a sentence <see cref="BorderLayer"/> already implements
+    /// the first half of.
+    /// </summary>
+    /// <param name="firstRow">The row of the cell on one side of the edge.</param>
+    /// <param name="firstColumn">Its column.</param>
+    /// <param name="secondRow">The row of the cell on the other side.</param>
+    /// <param name="secondColumn">Its column.</param>
+    /// <returns>Whether both cells belong to one and the same merged range.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>Both cells, and the same range.</b> An edge of the <em>perimeter</em> separates a member
+    /// from a non-member, and §8.9 gives it the anchor's border rather than nothing; an edge between
+    /// two members is the interior one the sentence names. Two <em>different</em> ranges meeting at
+    /// an edge is a perimeter edge of each, so the equality is what distinguishes them — and FS-01
+    /// §4.7 has already rejected overlaps (W1008), so a cell is in at most one range and the
+    /// comparison is between two answers rather than two sets.
+    /// </para>
+    /// <para>
+    /// <b>Unscoped by the slice, unlike rule (b).</b> An interior edge is interior on whichever page
+    /// draws it: a range crossing a strip boundary has interior edges on both of them, and the cell
+    /// on the far side of the boundary is off this page's slice but is still a member. That is the
+    /// same reasoning §9.3 step 2's gather uses to reach one cell out on every side — the two pages
+    /// sharing an edge have to agree about it — and the opposite of rule (b), which is scoped to the
+    /// slice because a fill outside it lays down no ink to bleed.
+    /// </para>
+    /// </remarks>
+    private bool Interior(int firstRow, int firstColumn, int secondRow, int secondColumn) =>
+        _merges.Covering(firstRow, firstColumn) is CellRange first
+        && _merges.Covering(secondRow, secondColumn) is CellRange second
+        && first == second;
 
     private double WidthPt(int column)
     {

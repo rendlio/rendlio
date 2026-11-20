@@ -70,7 +70,10 @@ committed bytes:
 `expected.ir.json` is the canonical IR (FS-08 §6) of the workbook as laid out today: two pages, each
 FS-03 §12's layer 1, the `save`/`clipRect`/`restore` frame, and **layer 6** inside it — the cell
 text of §8.1–§8.4 (RE-622). It pins the page count and size, and now which cells fell on which side
-of the strip boundary. Where that boundary falls is still stated outright by the targeted assertions
+of the strip boundary. Since RE-644 landed FS-03 §8.8, layer 6 also carries that section's decision:
+a cell whose neighbours hold nothing paints into their columns, so §8.10's per-cell wrapper is owed
+only where the text runs past what those neighbours allow. Where that boundary falls is still stated
+outright by the targeted assertions
 above. Layers 2 (§7's gridlines) and 5 (§9's borders) are implemented; this workbook declares
 neither printed gridlines nor a border, so they contribute nothing here. Layers 3, 4 and 7 — cell
 fills, FS-04's CF geometry and drawings — are still their own children's, and each will regenerate

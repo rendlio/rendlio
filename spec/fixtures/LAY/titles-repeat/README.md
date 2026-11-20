@@ -94,7 +94,10 @@ committed bytes:
 
 `expected.ir.json` is the canonical IR (FS-08 §6) of the whole workbook as laid out today: per page,
 FS-03 §12's layer 1 — the white page background — the `save`/`clipRect(printable body)`/`restore`
-frame around layers 2–7, and **layer 6** inside it: the cell text of §8.1–§8.4 (RE-622). It pins the
+frame around layers 2–7, and **layer 6** inside it: the cell text of §8.1–§8.4 (RE-622). Since
+RE-644 landed FS-03 §8.8, layer 6 also carries that section's decision: a cell whose neighbours hold
+nothing paints into their columns, so §8.10's per-cell wrapper is owed only where the text runs past
+what those neighbours allow. It pins the
 page count, the page size and the page order, and now the slice-level claims too — the title rows'
 text is drawn again on pages 2 and 3, at the top of each, which is §6.1's repetition visible in the
 golden rather than only in the assertions. Those assertions still state it in slice terms. Layers 2

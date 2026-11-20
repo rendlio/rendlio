@@ -17,13 +17,27 @@ namespace Rendlio.Layout;
 /// <param name="Format">The cell's effective format (FS-01 §6.2).</param>
 /// <param name="WidthPt">The cell rect's width in sheet space — its column's §2 width.</param>
 /// <param name="HeightPt">The cell rect's height in sheet space — its row's §3 height.</param>
-/// <param name="LastColumn">
-/// The last column of the page segment the cell sits in — the title band or the body strip — which
-/// a <c>centerContinuous</c> run never passes (§8.2).
+/// <param name="FirstColumn">
+/// The first column of the page segment the cell sits in — the title band or the body strip — which
+/// a leftward §8.8 spill never passes ("the edge of the page strip").
 /// </param>
-/// <param name="Grid">The area's grid, for the widths of the columns a run spans.</param>
+/// <param name="LastColumn">
+/// The last column of that segment, which a <c>centerContinuous</c> run never passes (§8.2) and a
+/// rightward §8.8 spill never passes either.
+/// </param>
+/// <param name="Grid">The area's grid, for the widths of the columns a run or a spill spans.</param>
 /// <param name="Merges">The sheet's merged ranges.</param>
 /// <param name="Errors">The sheet's resolved <c>pageSetup/@errors</c> (§5.5).</param>
+/// <param name="Merge">
+/// The merged range this cell anchors (§8.9), or <see langword="null"/> for an ordinary cell. When
+/// it is set, <see cref="WidthPt"/> and <see cref="HeightPt"/> are the union rect's rather than the
+/// anchor cell's own, and <see cref="FirstColumn"/>/<see cref="LastColumn"/> are the range's.
+/// </param>
+/// <param name="PaintLimit">
+/// §8.9's "every page draws it clipped to that page's slice" for a merged range this page draws part
+/// of, in cell-local coordinates; <see langword="null"/> for anything the page draws whole, which is
+/// every cell that is not a range crossing a strip or band boundary.
+/// </param>
 internal sealed record CellSite(
     Sheet Sheet,
     Row Row,
@@ -31,10 +45,13 @@ internal sealed record CellSite(
     CellFormat Format,
     double WidthPt,
     double HeightPt,
+    int FirstColumn,
     int LastColumn,
     SheetGrid Grid,
     MergeIndex Merges,
-    ErrorDisplay Errors);
+    ErrorDisplay Errors,
+    CellRange? Merge = null,
+    IrRect? PaintLimit = null);
 
 /// <summary>
 /// What one cell puts in FS-03 §12's layer 6, in cell-local sheet space: its text ops, and the clip
@@ -109,13 +126,6 @@ internal sealed record CellContent(
 /// is drawn upright meanwhile and <b>says so</b>: <c>F-LAY-rotation</c> <c>Unsupported</c> with
 /// <see cref="RotationUnsupportedDetail"/>. The stacked value 255 is the stacked sibling's, through
 /// <see cref="TextShaper.ShapeVertical"/>.</description></item>
-/// <item><description><b>§8.8 spill</b> — a text block wider than its inner box is clipped to the
-/// inner box here, which is §8.8 step 3's allowed rect with no admitted neighbours; the spill
-/// sibling widens the rect and nothing else changes.</description></item>
-/// <item><description><b>§8.9 merges</b> — a value stored in a non-anchor member is ignored here,
-/// which is §8.9's own sentence and costs one lookup (<see cref="MergeIndex"/>); the union rect,
-/// the anchor's layout over it, the fill, the perimeter borders and W3013 are the merge
-/// sibling's, and until it lands an anchor is laid out against its own cell rect.</description></item>
 /// <item><description><b>FS-06 §8 decorations</b> — underline and strikethrough are
 /// <c>FillRect</c> ops FS-06 §8's <c>TextDecorator</c> draws from the shaped line and the run
 /// decorations; a dedicated sibling integrates them after the shaped ops of each run, and the
@@ -124,6 +134,22 @@ internal sealed record CellContent(
 /// None of these is reported as a deviation here: each is a section a sibling owns, the way §6's
 /// pagination left §5.3's fit search and its W3005 to the fit sibling, and the entries are that
 /// sibling's to record at the decision it makes.
+/// </para>
+/// <para>
+/// <b>§8.8 and §8.9 reach this pass through the allowed rect and through the site's size, and
+/// through nothing else.</b> Spill widens §8.10's allowed rect and moves no text: §8.2 has already
+/// placed each line against the cell's own inner box, and step 3's rect is "the union of the own
+/// inner box and the admitted neighbours' full widths" — so step 1's "half the overhang each side"
+/// for a centred cell is what centring already did, and the side whose neighbours ran out is the
+/// side step 4 clips. The preconditions, the direction table and the admission walk are
+/// <see cref="CellSpill"/>'s; what is decided here is the seventh precondition, "text wider than
+/// <c>wIn</c>", which needs the shaped block. A merged range arrives as a <see cref="CellSite"/>
+/// whose width and height are the <em>union's</em> (<see cref="MergeLayout"/>), which is how "content,
+/// alignment, wrap, rotation come from the top-left anchor cell only" and "wrapping width = union
+/// inner width" reach every rule above without either being restated: §8.1 takes its inner box from
+/// the union, §8.5 fills to that width, §8.3 centres in that height. The union rect itself, the
+/// per-page slice clip, <b>W3013</b> and the fill geometry layer 3 will paint are
+/// <see cref="MergeLayout"/>'s, and the perimeter borders are <see cref="BorderLayer"/>'s.
 /// </para>
 /// <para>
 /// <b>§8.5 is whole, and one thing about that is worth stating.</b> Step 2's greedy fill consumes
@@ -183,7 +209,8 @@ internal sealed record CellContent(
 /// <c>F-LAY-halign-fill</c> and <c>F-LAY-halign-cc</c> for theirs, <c>F-LAY-valign</c> for a placed
 /// block, <c>F-LAY-indent</c> where an indent moved the block, <c>F-LAY-print-errors</c> for an error
 /// cell laid out under a stated non-default <c>@errors</c>, <c>F-LAY-wrap</c> for a cell §8.5
-/// divided or was asked to wrap, <c>F-LAY-shrink</c> for a cell §8.7 sized, and the three deviations
+/// divided or was asked to wrap, <c>F-LAY-shrink</c> for a cell §8.7 sized, <c>F-LAY-spill</c> for a
+/// cell whose text §8.8 let run into a neighbour, and the three deviations
 /// this pass decides: <c>F-LAY-halign-justify</c> <c>approximated</c> with <b>W3010</b> for each
 /// axis that took its M4 fallback, <c>F-LAY-rotation</c> <c>unsupported</c> for an angled cell
 /// drawn upright, and <c>F-LAY-shrink</c> <c>approximated</c> with <b>W3011</b>
@@ -449,10 +476,13 @@ internal sealed class CellContentLayout
         string cellRef = cell.Ref.ToA1();
         var location = ReportLocation.ForCell(site.Sheet.Name, cellRef);
 
-        // §8.9: "values stored in non-anchor members are ignored". The anchor's layout over the
-        // union rect is the merge sibling's; this sentence costs one lookup and is faithful now.
-        if (site.Merges.Covering(cell.Ref.Row1, cell.Ref.Col1) is CellRange merge
-            && !MergeIndex.IsAnchor(merge, cell.Ref.Row1, cell.Ref.Col1))
+        // §8.9: "values stored in non-anchor members are ignored", so a member that is not the
+        // top-left anchor draws nothing whatever it holds. The anchor itself arrives with the union
+        // rect as its size (CellSite.Merge), which is what carries "content, alignment, wrap,
+        // rotation come from the top-left anchor cell only" and "wrapping width = union inner width"
+        // into every rule below without either being a second arithmetic.
+        CellRange? covering = site.Merges.Covering(cell.Ref.Row1, cell.Ref.Col1);
+        if (covering is CellRange member && !MergeIndex.IsAnchor(member, cell.Ref.Row1, cell.Ref.Col1))
         {
             return null;
         }
@@ -586,7 +616,12 @@ internal sealed class CellContentLayout
         double contentLeft = double.PositiveInfinity;
         double contentRight = double.NegativeInfinity;
         double allowedWidth = innerWidth;
-        if (horizontal.Kind == HorizontalKind.CenterContinuous)
+
+        // §8.2's run "never crosses a merge", so a merged anchor's run is the range itself and its
+        // union inner box is already `innerWidth` (§8.9 sized the site). Asking the walk here would
+        // answer with the anchor's own column — the walk stops at the next member — and narrow the
+        // box the section widened.
+        if (horizontal.Kind == HorizontalKind.CenterContinuous && site.Merge is null)
         {
             int lastColumn = CenterContinuousRuns.LastColumn(site.Sheet, _styles, site.Row, cell, site.LastColumn, site.Merges);
             allowedWidth = ContentGeometry.InnerWidth(RunWidth(site.Grid, cell.Ref.Col1, lastColumn));
@@ -691,17 +726,99 @@ internal sealed class CellContentLayout
             _report.Add(Features.F_LAY_Rotation, FeatureStatus.Unsupported, location, RotationUnsupportedDetail);
         }
 
+        // §8.8. Six of the seven preconditions are CellSpill's; the seventh — "text wider than wIn" —
+        // is the block this pass has just measured, and it is the widest drawn line rather than the
+        // extremes above, for §8.6's reason: `fill` draws copies, and its extremes span them.
+        SpillExtent spill = SpillExtent.None;
+        if (CellSpill.Applies(alignment, display.Class, covering is not null, PrintRegions.HasContent(cell.Value))
+            && widestLinePt > innerWidth + LayoutConstants.Eps)
+        {
+            spill = CellSpill.Extend(site, CellSpill.SidesOf(horizontal));
+
+            // The occurrence is the overflow and not the candidacy. `F-LAY-spill` is registered as
+            // "text overflow into neighbours", and nothing in a workbook selects it — FS-13 OPEN-18
+            // classes it among the "layout consequences no markup selects" for exactly this reason —
+            // so what there is to record is the consequence: this cell's text was let into a
+            // neighbour's column. A cell whose every neighbour refused is one §8.10 clips to its own
+            // inner box, which is what it would have done had §8.8 never been written, and it earns
+            // no entry. That is the difference from `F-LAY-halign-cc`, whose id counts anchors
+            // because a cell *states* centerContinuous whether or not a run joins it.
+            if (spill.Any)
+            {
+                _report.Add(Features.F_LAY_Spill, FeatureStatus.Rendered, location);
+            }
+        }
+
         Report(horizontal, alignment, verticalApproximated, indentPt > 0.0, location);
         ReportContent(wraps, pieces.LineCount, skipSpill, shrink, cellRef, location);
         ReportLineBreak(pieces, loneUnitSpill, location);
 
         // §8.10: the wrapper only where the advance box does not provably fit the allowed rect.
-        var allowed = new IrRect(innerLeft, 0.0, Math.Max(0.0, allowedWidth), site.HeightPt);
+        IrRect allowed = AllowedRect(site, innerLeft, allowedWidth, spill);
         IrRect? clip = ContentGeometry.Fits(contentLeft, contentRight, blockTop, blockTop + blockHeight, allowed)
             ? null
             : allowed;
 
         return new CellContent(ops, clip, pieces.LineCount, rotatedHeightPt);
+    }
+
+    /// <summary>
+    /// §8.8 step 3's allowed paint rect, with §8.9's slice clip applied to it — the rect §8.10 wraps
+    /// the ops in when the block does not provably fit inside it.
+    /// </summary>
+    /// <param name="site">The cell, for its rect's width and height and for a merged range's slice clip.</param>
+    /// <param name="innerLeft">§8.1's left inset.</param>
+    /// <param name="allowedWidth">The box §8.2 placed the lines against — the inner width, or a <c>centerContinuous</c> run's union.</param>
+    /// <param name="spill">§8.8 step 2's admitted widths, or <see cref="SpillExtent.None"/>.</param>
+    /// <returns>The allowed rect, cell-local.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>Step 3, verbatim: "the union of the own inner box and the admitted neighbours' full
+    /// widths".</b> A union of rectangles is their bounding box, so an admitted neighbour carries the
+    /// edge out to its own <em>outer</em> boundary and past the 1.5 pt inset §8.1 keeps — while the
+    /// side that admitted nothing keeps that inset, because the own box is what the union is taken
+    /// with there. A cell with no admitted neighbour therefore has exactly the rect it had before
+    /// §8.8 existed.
+    /// </para>
+    /// <para>
+    /// <b>Step 3's "then clipped to the page body" is already paid for.</b> §8.8 step 2's walk stops
+    /// at the edge of the page segment (<see cref="CellSite.FirstColumn"/>,
+    /// <see cref="CellSite.LastColumn"/>), so the rect cannot reach past what the page draws and
+    /// "text never crosses a page/strip boundary" needs no second intersection here.
+    /// </para>
+    /// <para>
+    /// <b>Vertically it is the cell rect and not the inner box</b> — §8.8 step 4: "Vertically, text
+    /// is always clipped to the cell rect" — which for a merged anchor is the union rect §8.9 sized
+    /// the site with.
+    /// </para>
+    /// <para>
+    /// <b>§8.9's slice clip is the one intersection taken.</b> A merged range crossing a strip or
+    /// band boundary is laid out once over the whole union and drawn "clipped to that page's slice",
+    /// which is <see cref="CellSite.PaintLimit"/>; every other cell passes <see langword="null"/> and
+    /// the rect is the union above, unchanged.
+    /// </para>
+    /// </remarks>
+    private static IrRect AllowedRect(CellSite site, double innerLeft, double allowedWidth, SpillExtent spill)
+    {
+        double left = spill.LeftColumns > 0 ? -spill.LeftPt : innerLeft;
+        double right = spill.RightColumns > 0 ? site.WidthPt + spill.RightPt : innerLeft + allowedWidth;
+        var allowed = new IrRect(left, 0.0, Math.Max(0.0, right - left), site.HeightPt);
+
+        if (site.PaintLimit is not IrRect slice)
+        {
+            return allowed;
+        }
+
+        double clippedLeft = Math.Max(allowed.X, slice.X);
+        double clippedTop = Math.Max(allowed.Y, slice.Y);
+        double clippedRight = Math.Min(allowed.X + allowed.W, slice.X + slice.W);
+        double clippedBottom = Math.Min(allowed.Y + allowed.H, slice.Y + slice.H);
+
+        return new IrRect(
+            clippedLeft,
+            clippedTop,
+            Math.Max(0.0, clippedRight - clippedLeft),
+            Math.Max(0.0, clippedBottom - clippedTop));
     }
 
     /// <summary>
@@ -1245,7 +1362,12 @@ internal sealed class CellContentLayout
     }
 
     /// <summary>The three shapes §8.2's rows come in, once <c>general</c> is classified.</summary>
-    private enum HorizontalKind
+    /// <remarks>
+    /// Internal rather than private because §8.8 step 1's direction table is keyed on it — <c>fill</c>
+    /// and <c>centerContinuous</c> "never" spill, and the three edges each name a side — and that
+    /// table belongs beside the walk it governs (<see cref="CellSpill.SidesOf"/>).
+    /// </remarks>
+    internal enum HorizontalKind
     {
         Edge,
         Fill,
@@ -1256,7 +1378,7 @@ internal sealed class CellContentLayout
     /// §8.2's table, one row resolved: the shape of the rule, its edge where it has one, whether
     /// §8.4's indent applies, and whether the row is an M4 fallback that owes W3010.
     /// </summary>
-    private readonly record struct HorizontalRule(HorizontalKind Kind, ContentEdge Edge, bool TakesIndent, bool Approximated)
+    internal readonly record struct HorizontalRule(HorizontalKind Kind, ContentEdge Edge, bool TakesIndent, bool Approximated)
     {
         /// <summary>§8.2's rows, exhaustively, with FS-02 §17's classification for <c>general</c>.</summary>
         internal static HorizontalRule Of(HorizontalAlignment alignment, ValueClass valueClass) => alignment switch

@@ -65,7 +65,7 @@ public sealed class GridlineLayerTests
         // The control arm for every count in this class: the same rig with the flag clear.
         Sheet sheet = Of([PlainRow(1, Blank("A1", 0))]);
         ReportBuilder report = LayoutReport.Builder();
-        var layer = new GridlineLayer(sheet, Plain(), print: false);
+        var layer = new GridlineLayer(sheet, Plain(), print: false, MergeIndex.Empty);
 
         GridlinePage page = layer.Page(Grid(1, 1), Slice(1, 1, 1, 1).Slice);
         new BorderLayer(sheet, Plain(), NoCellFacets.Instance)
@@ -268,7 +268,7 @@ public sealed class GridlineLayerTests
         Draw(sheet, styles, Slice(1, 1, 1, 1)).ShouldBeEmpty();
 
         ReportBuilder report = LayoutReport.Builder();
-        var layer = new GridlineLayer(sheet, styles, print: true);
+        var layer = new GridlineLayer(sheet, styles, print: true, MergeIndex.Empty);
         layer.Page(Grid(1, 1), Slice(1, 1, 1, 1).Slice);
         layer.Report(report);
 
@@ -283,7 +283,7 @@ public sealed class GridlineLayerTests
     public void A_sheet_with_no_page_records_nothing()
     {
         ReportBuilder report = LayoutReport.Builder();
-        new GridlineLayer(Of(), Plain(), print: true).Report(report);
+        new GridlineLayer(Of(), Plain(), print: true, MergeIndex.Empty).Report(report);
 
         LayoutReport.Seal(report).Features.ShouldBeEmpty();
     }
@@ -292,10 +292,11 @@ public sealed class GridlineLayerTests
     public void Arguments_are_guarded()
     {
         Sheet sheet = Of([PlainRow(1, Blank("A1", 0))]);
-        var layer = new GridlineLayer(sheet, Plain(), print: true);
+        var layer = new GridlineLayer(sheet, Plain(), print: true, MergeIndex.Empty);
 
-        Should.Throw<ArgumentNullException>(() => new GridlineLayer(null!, Plain(), print: true));
-        Should.Throw<ArgumentNullException>(() => new GridlineLayer(sheet, null!, print: true));
+        Should.Throw<ArgumentNullException>(() => new GridlineLayer(null!, Plain(), print: true, MergeIndex.Empty));
+        Should.Throw<ArgumentNullException>(() => new GridlineLayer(sheet, null!, print: true, MergeIndex.Empty));
+        Should.Throw<ArgumentNullException>(() => new GridlineLayer(sheet, Plain(), print: true, null!));
         Should.Throw<ArgumentNullException>(() => layer.Page(null!, Slice(1, 1, 1, 1).Slice));
         Should.Throw<ArgumentNullException>(() => layer.Page(Grid(1, 1), null!));
         Should.Throw<ArgumentNullException>(() => layer.Report(null!));
@@ -322,7 +323,7 @@ public sealed class GridlineLayerTests
         double titleHeightPt = 0.0)
     {
         SheetGrid metrics = grid ?? Grid(page.Slice.R2, page.Slice.C2);
-        GridlinePage collected = new GridlineLayer(sheet, styles, print: true).Page(metrics, page.Slice);
+        GridlinePage collected = new GridlineLayer(sheet, styles, print: true, MergeIndex.Empty).Page(metrics, page.Slice);
 
         new BorderLayer(sheet, styles, NoCellFacets.Instance)
             .Page(metrics, page, titleWidthPt: 0.0, titleHeightPt: titleHeightPt, collected);

@@ -314,6 +314,7 @@ public sealed class RotationCellPassTests
             format,
             WidthPt,
             HeightPt,
+            FirstColumn: 1,
             LastColumn: 1,
             new SheetGrid(
                 [new ColMetric(1, WidthPt, Hidden: false)],

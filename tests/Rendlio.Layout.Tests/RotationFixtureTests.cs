@@ -405,6 +405,7 @@ public sealed class RotationFixtureTests
                 parse.Styles.Resolve(StyleTable.StyleIndexFor(cell, row, sheet.Columns)),
                 CellContentLayout.ColumnWidth(grid, reference.Col1),
                 row.HeightPt!.Value,
+                grid.Cols[0].Index,
                 grid.Cols[^1].Index,
                 grid,
                 MergeIndex.Empty,

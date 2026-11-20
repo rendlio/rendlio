@@ -76,7 +76,12 @@ public sealed partial class Rfc0004M1CoverageRuleTests
     private const char EmDash = (char)0x2014;
 
     /// <summary>The phrase FS-13 §1.7 introduces its copy of the unfixtured IDs with.</summary>
-    private const string Fs13NoFixtureLead = "have no fixture to be pointed at:";
+    /// <remarks>
+    /// The verb is deliberately not in it. The sentence reads "2 of the 41 have no fixture to be
+    /// pointed at" while the count is above one and "1 of the 41 has" once it reaches one, and this
+    /// suite has no business reddening on grammar — the list that follows the colon is what it reads.
+    /// </remarks>
+    private const string Fs13NoFixtureLead = "no fixture to be pointed at:";
 
     /// <summary>The harness verb FS-13 §1.7 names as the enforcement of its own rule.</summary>
     private const string CoverageVerb = "coverage";
@@ -95,7 +100,7 @@ public sealed partial class Rfc0004M1CoverageRuleTests
     /// grows upward; a value below three needs them reworded, not a longer table.
     /// </summary>
     private static readonly string[] MoveWords =
-        ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
+        ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
 
     [Fact]
     public void Every_id_Appendix_A_lists_is_an_M1_entry_in_the_feature_registry()
@@ -482,23 +487,30 @@ public sealed partial class Rfc0004M1CoverageRuleTests
     /// and nothing here noticed — a stale cardinal one sentence further from the table than the
     /// list it paraphrases. Each row is one sentence, anchored to its section and matched exactly
     /// once, so a sentence reworded out of its pattern reds by name rather than passing by absence.
+    /// <para>
+    /// <b>Several patterns carry an alternation, and it is grammar rather than slack.</b> The count
+    /// reached one when RE-644 landed <c>spec/fixtures/LAY/spill</c>, and "the 2 rows above are
+    /// printed" had to become "the 1 row above is printed" — a sentence reworded out of its pattern
+    /// reds by name, so the pattern moved with it. Each alternation admits the singular and the plural
+    /// of one sentence and nothing else, so a sentence that says something different still reds.
+    /// </para>
     /// </summary>
     [Theory]
-    [InlineData(Rfc0004, Section24, @"\*\*(?<n>\d+) of the 41 have no fixture at all\.\*\*")]
-    [InlineData(Rfc0004, Section24, @"These are the (?<n>\d+) rows that fall inside the 41")]
+    [InlineData(Rfc0004, Section24, @"\*\*(?<n>\d+) of the 41 (?:have|has) no fixture at all\.\*\*")]
+    [InlineData(Rfc0004, Section24, @"(?:These are the (?<n>\d+) rows that fall|This is the (?<n>\d+) row that falls) inside the 41")]
     [InlineData(Rfc0004, Section24, @"landed, and (?<n>\d+) now\.")]
     [InlineData(Rfc0004, Section24, @"Note the shape of the (?<n>\d+):")]
-    [InlineData(Rfc0004, Section24, @"so the (?<n>\d+) rows above are printed")]
-    [InlineData(Rfc0004, Section24, @"those (?<n>\d+) M1 ids are held by no oracle")]
-    [InlineData(Rfc0004, Section31, @"(?<n>\d+) of them are in fact covered by nothing already")]
-    [InlineData(Rfc0004, Section32, @"for (?<n>\d+) ids the destination is currently empty")]
-    [InlineData(Rfc0004, Section32, @"deferring (?<n>\d+) fixtures")]
-    [InlineData(Rfc0004, Section34, @"§2\.4's (?<n>\d+) stay visible")]
-    [InlineData(Rfc0004, Section5, @"The (?<n>\d+) IDs of §2\.4")]
-    [InlineData(Rfc0004, Section6, @"that (?<n>\d+) of the 41 have no fixture \(§2\.4")]
-    [InlineData(Fs13, Fs13Section17, @"(?<n>\d+) of the 41 have no fixture to be pointed at")]
-    [InlineData(Fs13, Fs13Section17, @"those (?<n>\d+) M1 ids are held by no oracle")]
-    [InlineData(Fs13, Fs13OpenDecisions, @"the remaining (?<n>\d+) are listed in §1\.7")]
+    [InlineData(Rfc0004, Section24, @"so the (?<n>\d+) rows? above (?:are|is) printed")]
+    [InlineData(Rfc0004, Section24, @"(?:those (?<n>\d+) M1 ids are|that (?<n>\d+) M1 id is) held by no oracle")]
+    [InlineData(Rfc0004, Section31, @"(?<n>\d+) of them (?:are|is) in fact covered by nothing already")]
+    [InlineData(Rfc0004, Section32, @"for (?<n>\d+) ids? the destination is currently empty")]
+    [InlineData(Rfc0004, Section32, @"deferring (?<n>\d+) fixtures?")]
+    [InlineData(Rfc0004, Section34, @"§2\.4's (?<n>\d+) stays? visible")]
+    [InlineData(Rfc0004, Section5, @"The (?<n>\d+) IDs? of §2\.4")]
+    [InlineData(Rfc0004, Section6, @"that (?<n>\d+) of the 41 (?:have|has) no fixture \(§2\.4")]
+    [InlineData(Fs13, Fs13Section17, @"(?<n>\d+) of the 41 (?:have|has) no fixture to be pointed at")]
+    [InlineData(Fs13, Fs13Section17, @"(?:those (?<n>\d+) M1 ids are|that (?<n>\d+) M1 id is) held by no oracle")]
+    [InlineData(Fs13, Fs13OpenDecisions, @"the remaining (?<n>\d+) (?:are|is) listed in §1\.7")]
     public void Every_sentence_quoting_the_no_fixture_count_reads_what_Appendix_A_marks(
         string doc, string heading, string sentence)
     {
@@ -845,23 +857,23 @@ public sealed partial class Rfc0004M1CoverageRuleTests
     // wording that it cannot drift onto a different number, and every one of them required to
     // match by EveryCopyReads.
 
-    [GeneratedRegex(@"(?<n>\d+) of the 41 have no fixture", RegexOptions.ExplicitCapture)]
+    [GeneratedRegex(@"(?<n>\d+) of the 41 (?:have|has) no fixture", RegexOptions.ExplicitCapture)]
     private static partial Regex NoFixtureOfThe41();
 
     [GeneratedRegex(@"and (?<n>\d+) now", RegexOptions.ExplicitCapture)]
     private static partial Regex LadderNow();
 
     /// <summary>§3.2's "Against" bullet, which wraps between the number and its noun.</summary>
-    [GeneratedRegex(@"for (?<n>\d+)\s+ids the destination", RegexOptions.ExplicitCapture)]
+    [GeneratedRegex(@"for (?<n>\d+)\s+ids? the destination", RegexOptions.ExplicitCapture)]
     private static partial Regex EmptyDestination();
 
-    [GeneratedRegex(@"§2\.4's (?<n>\d+) stay visible", RegexOptions.ExplicitCapture)]
+    [GeneratedRegex(@"§2\.4's (?<n>\d+) stays? visible", RegexOptions.ExplicitCapture)]
     private static partial Regex StayVisible();
 
-    [GeneratedRegex(@"The (?<n>\d+) IDs of §2\.4", RegexOptions.ExplicitCapture)]
+    [GeneratedRegex(@"The (?<n>\d+) IDs? of §2\.4", RegexOptions.ExplicitCapture)]
     private static partial Regex AskThree();
 
-    [GeneratedRegex(@"deferring (?<n>\d+) fixtures", RegexOptions.ExplicitCapture)]
+    [GeneratedRegex(@"deferring (?<n>\d+) fixtures?", RegexOptions.ExplicitCapture)]
     private static partial Regex DeferringFixtures();
 
     /// <summary>§2.4's own heading, where the number is bold.</summary>
@@ -901,21 +913,21 @@ public sealed partial class Rfc0004M1CoverageRuleTests
     // Each was measured to survive a wrong value with the rest of this file green.
 
     /// <summary>§2.4's lead-in to the fenced REG002 rows, inside the sliced paragraph.</summary>
-    [GeneratedRegex(@"These are the (?<n>\d+) rows that fall inside the 41", RegexOptions.ExplicitCapture)]
+    [GeneratedRegex(@"(?:These are the (?<n>\d+) rows that fall|This is the (?<n>\d+) row that falls) inside the 41", RegexOptions.ExplicitCapture)]
     private static partial Regex RowsInsideThe41();
 
     [GeneratedRegex(@"shape of the (?<n>\d+)", RegexOptions.ExplicitCapture)]
     private static partial Regex ShapeOfThe();
 
-    [GeneratedRegex(@"the (?<n>\d+) rows above are printed", RegexOptions.ExplicitCapture)]
+    [GeneratedRegex(@"the (?<n>\d+) rows? above (?:are|is) printed", RegexOptions.ExplicitCapture)]
     private static partial Regex RowsAbovePrinted();
 
     /// <summary>§3.1's "Against" bullet, which wraps between the number and its verb.</summary>
-    [GeneratedRegex(@"(?<n>\d+) of them are in fact covered by nothing", RegexOptions.ExplicitCapture)]
+    [GeneratedRegex(@"(?<n>\d+) of them (?:are|is) in fact covered by nothing", RegexOptions.ExplicitCapture)]
     private static partial Regex CoveredByNothing();
 
     /// <summary>Written identically in both documents, so this runs over each of them.</summary>
-    [GeneratedRegex(@"those (?<n>\d+) M1 ids are held by no oracle", RegexOptions.ExplicitCapture)]
+    [GeneratedRegex(@"(?:those (?<n>\d+) M1 ids are|that (?<n>\d+) M1 id is) held by no oracle", RegexOptions.ExplicitCapture)]
     private static partial Regex HeldByNoOracle();
 
     // The output-side share. Two patterns over one sentence because EveryCopyReads holds a single

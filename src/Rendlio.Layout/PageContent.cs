@@ -7,6 +7,31 @@ using Rendlio.Text;
 namespace Rendlio.Layout;
 
 /// <summary>
+/// Where a range of columns or rows sits on one page's block, and how much of it the page draws
+/// (FS-03 §8.9's "laid out once in sheet space … clipped to that page's slice").
+/// </summary>
+/// <param name="FirstDrawn">The first index of the range the page draws — 1-based, and inside the range.</param>
+/// <param name="OffsetPt">
+/// The whole range's offset from the block's edge, extrapolated over the grid for the members the
+/// page does not draw; negative for a range reaching off the near edge of the page's band.
+/// </param>
+/// <param name="ExtentPt">The whole range's extent, on the same terms.</param>
+/// <param name="DrawnStartPt">Where the drawn part begins — never before <paramref name="OffsetPt"/>.</param>
+/// <param name="DrawnEndPt">Where the drawn part ends — never past <paramref name="OffsetPt"/> plus <paramref name="ExtentPt"/>.</param>
+internal readonly record struct PageSpan(
+    int FirstDrawn,
+    double OffsetPt,
+    double ExtentPt,
+    double DrawnStartPt,
+    double DrawnEndPt)
+{
+    /// <summary>Whether the page draws the whole range, so that nothing of it needs clipping away.</summary>
+    internal bool Whole =>
+        DrawnStartPt <= OffsetPt + LayoutConstants.Eps
+        && DrawnEndPt >= OffsetPt + ExtentPt - LayoutConstants.Eps;
+}
+
+/// <summary>
 /// One axis of a page's content block in sheet space: the repeated title band, when the page
 /// repeats one, followed by the body slice, with each entry's offset from the block's edge and its
 /// extent (FS-03 §6.1, §6.5).
@@ -24,12 +49,16 @@ internal sealed class PageAxis
     private readonly PageBand[] _bands;
     private readonly double[][] _offsets;
     private readonly double[][] _extents;
+    private readonly Func<int, double> _extentOf;
+    private readonly PageBand _grid;
 
-    private PageAxis(PageBand[] bands, double[][] offsets, double[][] extents)
+    private PageAxis(PageBand[] bands, double[][] offsets, double[][] extents, Func<int, double> extentOf, PageBand grid)
     {
         _bands = bands;
         _offsets = offsets;
         _extents = extents;
+        _extentOf = extentOf;
+        _grid = grid;
     }
 
     /// <summary>The bands of the axis, in draw order: the title band when repeated, then the body.</summary>
@@ -39,9 +68,15 @@ internal sealed class PageAxis
     /// <param name="titles">§6.1's title band, when the page repeats it; otherwise <see langword="null"/>.</param>
     /// <param name="body">The page's body slice on this axis.</param>
     /// <param name="extentOf">An entry's §2 width or §3 height in sheet space, hidden entries at zero.</param>
+    /// <param name="grid">
+    /// The indices the area's grid carries, which bounds every extrapolation
+    /// <see cref="TryProject"/> makes: outside it the grid states nothing and every entry is zero, so
+    /// a merged range reaching past the area costs one comparison rather than a walk to the sheet's
+    /// edge.
+    /// </param>
     /// <returns>The axis.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="extentOf"/> is <see langword="null"/>.</exception>
-    internal static PageAxis Of(PageBand? titles, PageBand body, Func<int, double> extentOf)
+    internal static PageAxis Of(PageBand? titles, PageBand body, Func<int, double> extentOf, PageBand grid)
     {
         ArgumentNullException.ThrowIfNull(extentOf);
 
@@ -64,16 +99,16 @@ internal sealed class PageAxis
             }
         }
 
-        return new PageAxis(bands, offsets, extents);
+        return new PageAxis(bands, offsets, extents, extentOf, grid);
     }
 
     /// <summary>Where an entry sits on the page's block, if the page draws it.</summary>
     /// <param name="index">The 1-based column or row.</param>
     /// <param name="offset">The entry's offset from the block's edge, in sheet-space points.</param>
     /// <param name="extent">The entry's extent, in sheet-space points; zero when hidden.</param>
-    /// <param name="lastInBand">The last index of the band the entry is in — §8.2's strip edge.</param>
+    /// <param name="band">The band the entry is in — §8.2's and §8.8's strip edges.</param>
     /// <returns>Whether the page draws the entry at all.</returns>
-    internal bool TryLocate(int index, out double offset, out double extent, out int lastInBand)
+    internal bool TryLocate(int index, out double offset, out double extent, out PageBand band)
     {
         for (int at = 0; at < _bands.Length; at++)
         {
@@ -81,15 +116,94 @@ internal sealed class PageAxis
             {
                 offset = _offsets[at][index - _bands[at].First];
                 extent = _extents[at][index - _bands[at].First];
-                lastInBand = _bands[at].Last;
+                band = _bands[at];
                 return true;
             }
         }
 
         offset = 0.0;
         extent = 0.0;
-        lastInBand = 0;
+        band = default;
         return false;
+    }
+
+    /// <summary>
+    /// Where a whole range of columns or rows sits on the page's block — FS-03 §8.9's union rect on
+    /// one axis, with the members the page does not draw extrapolated over the grid.
+    /// </summary>
+    /// <param name="first">The range's first 1-based index.</param>
+    /// <param name="last">Its last, inclusive.</param>
+    /// <param name="span">The projection; <see langword="default"/> when the page draws no member of the range.</param>
+    /// <returns>Whether the page draws any member of the range.</returns>
+    /// <remarks>
+    /// <para>
+    /// The drawn part is read off the axis and the rest is summed off the grid, so the two halves
+    /// cannot disagree: whatever the page draws lands exactly where that band's own cells land, and
+    /// the members before and after it push the range's edges out by their §2/§3 extents. A range
+    /// wholly inside one band therefore projects to exactly the offsets its members already have.
+    /// </para>
+    /// <para>
+    /// <b>The bands are walked rather than the range</b>, which is what keeps this constant for a
+    /// range spanning a million rows; only the members outside the drawn run are summed one by one,
+    /// and that sum is clipped to the grid, outside which every entry is zero.
+    /// </para>
+    /// <para>
+    /// <b>Two bands with a gap between them is the shape FS-03 OPEN-43 owns</b> — a page repeating
+    /// §6.1's titles draws two non-adjacent sheet ranges next to each other, so a range spanning the
+    /// seam has no rect that is both its sheet-space union and the box its drawn members occupy. What
+    /// comes out here is the second, which is the union for every range that does not span the seam.
+    /// </para>
+    /// </remarks>
+    internal bool TryProject(int first, int last, out PageSpan span)
+    {
+        span = default;
+
+        int lowest = int.MaxValue;
+        int highest = int.MinValue;
+        for (int at = 0; at < _bands.Length; at++)
+        {
+            int from = Math.Max(_bands[at].First, first);
+            int to = Math.Min(_bands[at].Last, last);
+            if (from > to)
+            {
+                continue;
+            }
+
+            lowest = Math.Min(lowest, from);
+            highest = Math.Max(highest, to);
+        }
+
+        if (lowest > highest)
+        {
+            return false;
+        }
+
+        // The bands ascend in both index and offset — §6.1 repeats titles only on a page whose body
+        // starts after them (PaginationAxis.RepeatsTitles) — so the lowest drawn index begins the
+        // drawn run and the highest ends it.
+        TryLocate(lowest, out double drawnStart, out _, out _);
+        TryLocate(highest, out double lastOffset, out double lastExtent, out _);
+        double drawnEnd = lastOffset + lastExtent;
+
+        double offset = drawnStart - Sum(first, lowest - 1);
+        double end = drawnEnd + Sum(highest + 1, last);
+
+        span = new PageSpan(lowest, offset, end - offset, drawnStart, drawnEnd);
+        return true;
+    }
+
+    /// <summary>The §2/§3 extents of an index range, clipped to the grid, which states nothing outside it.</summary>
+    private double Sum(int first, int last)
+    {
+        double total = 0.0;
+        int from = Math.Max(first, _grid.First);
+        int to = Math.Min(last, _grid.Last);
+        for (int index = from; index <= to; index++)
+        {
+            total += _extentOf(index);
+        }
+
+        return total;
     }
 }
 
@@ -104,6 +218,15 @@ internal sealed class PageAxis
 /// are walked in column order, and only those the page's column axis carries — repeated title
 /// columns, then the body strip — are drawn. A hidden row or column has zero extent and its cells
 /// paint nothing (§3.3), so they are skipped before any text is shaped for them.
+/// </para>
+/// <para>
+/// <b>§8.9's merged ranges are walked beside the cells, not through them.</b> A range crossing a
+/// strip boundary has its anchor on one page and the rest of its union on the next, and §8.9 says
+/// <em>every</em> page draws it — so the second page has to draw content whose anchor cell its own
+/// cell walk never reaches. <see cref="MergeLayout.Page"/> answers with every range the page touches
+/// and where the walk meets it, and the two sequences are interleaved by column so that §12's
+/// row-major order still describes the result. Every member of a range — the anchor included — is
+/// skipped by the cell walk, so a range is drawn exactly once however its members are stated.
 /// </para>
 /// <para>
 /// <b>One translation, one scale, in one place.</b> Each cell is laid out cell-locally at scale 1
@@ -162,13 +285,15 @@ internal sealed class PageContent
     /// <summary>The layer-6 ops of one page, in paint order.</summary>
     /// <param name="sheet">The paginated sheet the page belongs to.</param>
     /// <param name="page">The page, as §6.5 placed it.</param>
+    /// <param name="merges">The sheet's §8.9 layer, which answers which merged ranges this page draws.</param>
     /// <returns>The ops; empty for a page whose cells draw nothing.</returns>
-    /// <exception cref="ArgumentNullException">Either argument is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
     /// <exception cref="InvalidOperationException">The sheet was never laid out (§4.3: no page setup).</exception>
-    internal IReadOnlyList<IrOp> Paint(SheetPages sheet, PagePlacement page)
+    internal IReadOnlyList<IrOp> Paint(SheetPages sheet, PagePlacement page, MergeLayout merges)
     {
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(page);
+        ArgumentNullException.ThrowIfNull(merges);
 
         ResolvedPageSetup setup = sheet.Setup
             ?? throw new InvalidOperationException("A page exists for a sheet §4.3 never laid out.");
@@ -179,54 +304,145 @@ internal sealed class PageContent
         var columns = PageAxis.Of(
             slice.TitleCols ? sheet.Titles.Columns : null,
             new PageBand(slice.C1, slice.C2),
-            column => CellContentLayout.ColumnWidth(grid, column));
+            column => CellContentLayout.ColumnWidth(grid, column),
+            new PageBand(grid.Cols[0].Index, grid.Cols[^1].Index));
         var rows = PageAxis.Of(
             slice.TitleRows ? sheet.Titles.Rows : null,
             new PageBand(slice.R1, slice.R2),
-            row => RowHeight(grid, row));
+            row => RowHeight(grid, row),
+            new PageBand(grid.Rows[0].Index, grid.Rows[^1].Index));
 
-        var merges = new MergeIndex(sheet.Sheet.Merges);
+        IReadOnlyList<MergePlacement> placements = merges.Page(columns, rows);
         List<IrOp> ops = [];
+        int nextMerge = 0;
 
         foreach (PageBand band in rows.Bands)
         {
             for (int index = band.First; index <= band.Last; index++)
             {
-                Row? row = RowAt(sheet.Sheet.Rows, index);
-                if (row is null || !rows.TryLocate(index, out double rowY, out double height, out _) || height <= 0.0)
+                rows.TryLocate(index, out double rowY, out double height, out _);
+
+                // §3.3: a hidden row paints nothing, and a row the sheet does not state has no cell
+                // to paint. A merged range whose union reaches this row is still drawn — its rect is
+                // the union of the members' rects, "including hidden members' zero sizes" (§8.9) —
+                // so the index is walked either way and only its own cells drop out.
+                Row? drawn = height > 0.0 ? RowAt(sheet.Sheet.Rows, index) : null;
+                IReadOnlyList<Cell> cells = drawn?.Cells ?? [];
+                int nextCell = 0;
+
+                while (nextMerge < placements.Count && placements[nextMerge].FirstDrawnRow <= index)
                 {
-                    continue;
+                    MergePlacement placement = placements[nextMerge++];
+                    while (drawn is Row before
+                        && nextCell < cells.Count
+                        && cells[nextCell].Ref.Col1 < placement.FirstDrawnColumn)
+                    {
+                        PaintCell(sheet.Sheet, before, cells[nextCell++], grid, columns, merges, setup, page, rowY, height, ops);
+                    }
+
+                    PaintMerge(sheet.Sheet, placement, grid, merges, setup, page, ops);
                 }
 
-                foreach (Cell cell in row.Cells)
+                while (drawn is Row after && nextCell < cells.Count)
                 {
-                    if (!columns.TryLocate(cell.Ref.Col1, out double columnX, out double width, out int lastColumn) || width <= 0.0)
-                    {
-                        continue;
-                    }
-
-                    CellFormat format = _styles.Resolve(StyleTable.StyleIndexFor(cell, row, sheet.Sheet.Columns));
-                    CellContent? content = _cells.Layout(new CellSite(
-                        sheet.Sheet,
-                        row,
-                        cell,
-                        format,
-                        width,
-                        height,
-                        lastColumn,
-                        grid,
-                        merges,
-                        setup.Errors));
-
-                    if (content is not null)
-                    {
-                        Emit(content, page, columnX, rowY, ops);
-                    }
+                    PaintCell(sheet.Sheet, after, cells[nextCell++], grid, columns, merges, setup, page, rowY, height, ops);
                 }
             }
         }
 
         return ops;
+    }
+
+    /// <summary>One stated cell of a drawn row, unless §8.9 draws it as part of a merged range.</summary>
+    private void PaintCell(
+        Sheet sheet,
+        Row row,
+        Cell cell,
+        SheetGrid grid,
+        PageAxis columns,
+        MergeLayout merges,
+        ResolvedPageSetup setup,
+        PagePlacement page,
+        double rowY,
+        double height,
+        List<IrOp> ops)
+    {
+        if (!columns.TryLocate(cell.Ref.Col1, out double columnX, out double width, out PageBand columnBand) || width <= 0.0)
+        {
+            return;
+        }
+
+        // §8.9: every member of a range — the anchor included — is drawn once, by the merge walk,
+        // over the union rect. A member reached here would be a second drawing at its own cell rect.
+        if (merges.Index.Covering(row.Index1, cell.Ref.Col1) is not null)
+        {
+            return;
+        }
+
+        CellFormat format = _styles.Resolve(StyleTable.StyleIndexFor(cell, row, sheet.Columns));
+        CellContent? content = _cells.Layout(new CellSite(
+            sheet,
+            row,
+            cell,
+            format,
+            width,
+            height,
+            columnBand.First,
+            columnBand.Last,
+            grid,
+            merges.Index,
+            setup.Errors));
+
+        if (content is not null)
+        {
+            Emit(content, page, columnX, rowY, ops);
+        }
+    }
+
+    /// <summary>§8.9's anchor content over one merged range's union rect, clipped to this page's slice.</summary>
+    /// <remarks>
+    /// The anchor supplies "content, alignment, wrap, rotation … only", so the site is the anchor's
+    /// cell and its row with the <em>union's</em> width and height — which is also how "wrapping
+    /// width = union inner width" reaches §8.5 without a second rule. A range whose anchor cell the
+    /// sheet does not state has nothing to draw here; its fill and its perimeter borders are layers
+    /// 3 and 5 and are drawn from the range either way.
+    /// </remarks>
+    private void PaintMerge(
+        Sheet sheet,
+        MergePlacement placement,
+        SheetGrid grid,
+        MergeLayout merges,
+        ResolvedPageSetup setup,
+        PagePlacement page,
+        List<IrOp> ops)
+    {
+        Row? anchorRow = RowAt(sheet.Rows, placement.Merge.From.Row1);
+        Cell? anchor = anchorRow is null ? null : CenterContinuousRuns.CellAt(anchorRow, placement.Merge.From.Col1);
+        if (anchorRow is null || anchor is null)
+        {
+            return;
+        }
+
+        CellFormat format = _styles.Resolve(StyleTable.StyleIndexFor(anchor, anchorRow, sheet.Columns));
+        CellContent? content = _cells.Layout(new CellSite(
+            sheet,
+            anchorRow,
+            anchor,
+            format,
+            placement.WidthPt,
+            placement.HeightPt,
+            placement.Merge.From.Col1,
+            placement.Merge.To.Col1,
+            grid,
+            merges.Index,
+            setup.Errors,
+            placement.Merge,
+            placement.PaintLimit));
+
+        if (content is not null)
+        {
+            Emit(content, page, placement.XPt, placement.YPt, ops);
+        }
     }
 
     /// <summary>One cell's content through §6.5's translation and §5.3's scale, wrapped per §8.10.</summary>

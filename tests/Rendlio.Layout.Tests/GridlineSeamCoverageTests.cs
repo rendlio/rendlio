@@ -758,7 +758,7 @@ public sealed class GridlineSeamCoverageTests
         double titleWidthPt = 0.0)
     {
         SheetGrid metrics = grid ?? UniformGrid(page.Slice.R2, page.Slice.C2);
-        GridlinePage collected = new GridlineLayer(sheet, styles, print: true).Page(metrics, page.Slice);
+        GridlinePage collected = new GridlineLayer(sheet, styles, print: true, MergeIndex.Empty).Page(metrics, page.Slice);
 
         new BorderLayer(sheet, styles, facets).Page(metrics, page, titleWidthPt, titleHeightPt: 0.0, collected);
 
