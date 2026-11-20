@@ -3,7 +3,7 @@
 **Exercises:** FS-03 **§8.6 steps 1–4** — the signed-angle mapping `@textRotation` → θ, step 1's
 division into unrotated lines, step 2's rotated bounding box `w′`/`h′`, step 3's transform, and step
 4's handoff of `h′` to §3.2 auto row height. Also the `unsupported` entry an angled cell earns while
-step 5 has no glyph outlines to flatten from.
+`Rendlio.Layout` consumes no glyph outlines.
 
 **Registered under:** `F-LAY-rotation` (FS-03 — "text rotation 1–180").
 
@@ -50,7 +50,10 @@ word the two are within a third of a point of each other and the `C1` identity s
 **§8.6 step 5's flattening, and `W3017` with it.** Step 5 turns an angled run into `fillPath` ops
 from the glyph outlines FS-06 provides, and `Rendlio.Layout` consumes no glyph outlines. An outline
 is the FS-06 front's to produce: deriving one here would mean parsing font tables in the layout
-stage, which FS-00 §3 R1 and FS-00 §4 put upstream of it, and rasterizing is the emitters'. So the
+stage, which FS-00 §3 R1 and FS-00 §4 put upstream of it, and rasterizing is the emitters'. That
+producer now exists — `Rendlio.Text.GlyphOutlineSource`, landed by RE-1003 — and consuming it is
+RE-1007's, so what this fixture pins is a page laid out before that edge was wired, not one whose
+outlines were unavailable. So the
 five angled cells here are measured by steps 1–4 and **drawn upright**, each recording
 `F-LAY-rotation` `unsupported` with `CellContentLayout.RotationUnsupportedDetail`.
 
@@ -97,8 +100,9 @@ of contract.
 2. §8.6 step 2's two formulas hold at each of the four angles, evaluated over the `wB` and `hB` this
    workbook really produced: `wB` is the drawn advance read off the IR and `hB` is the gap between
    `A2`'s two baselines. Both quarter turns swap the sides **exactly** — `cos 90°` is 0 in
-   `DegreeTrig`'s table rather than 6e-17 — which matters because `h′` feeds §3.2 step 4's round-**up**
-   to a whole 96-dpi pixel, and a ceiling has no tolerance to absorb a representation step with.
+   `DegreeTrig`'s table rather than 6e-17 — which matters because `h′` is what §3.2 step 4 will
+   round **up** to a whole 96-dpi pixel, and a ceiling has no tolerance to absorb a representation
+   step with.
 3. `A2` draws two ops one line height apart, and its two-line block's box is strictly larger than the
    one-line block's on both axes.
 4. Exactly one `F-LAY-rotation` aggregate, `unsupported`, count 5, its locations `A2 B1 C1 D1 E1`

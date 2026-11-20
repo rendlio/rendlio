@@ -101,8 +101,11 @@ internal sealed record CellContent(
 /// <see cref="RotatedBlock"/> gives step 2's <c>w′</c>/<c>h′</c> and step 3's transform, and
 /// <see cref="CellContent.RotatedHeightPt"/> carries step 4's half of §3.2. What is <b>not</b> here
 /// is step 5 — the glyph outlines that make an angled run a <c>fillPath</c>, and the <b>W3017</b>
-/// beside them — because no producer-side glyph-outline API exists to flatten from, and neither
-/// parsing font tables nor rasterizing is this module's (FS-00 §3 R1, FS-00 §4). So an angled cell
+/// beside them — because <b>this pass consumes no glyph outlines</b>. The producer side landed with
+/// RE-1003 (<see cref="Rendlio.Text.GlyphOutlineSource"/>, whose own summary names this section as
+/// its caller); reading it and turning its points by §8.6 step 3's matrix is RE-1007's. What stays
+/// ruled out is deriving an outline <em>here</em>: neither parsing font tables nor rasterizing is
+/// this module's (FS-00 §3 R1, FS-00 §4). So an angled cell
 /// is drawn upright meanwhile and <b>says so</b>: <c>F-LAY-rotation</c> <c>Unsupported</c> with
 /// <see cref="RotationUnsupportedDetail"/>. The stacked value 255 is the stacked sibling's, through
 /// <see cref="TextShaper.ShapeVertical"/>.</description></item>
@@ -213,7 +216,7 @@ internal sealed class CellContentLayout
 
     /// <summary>
     /// The detail every <c>F-LAY-rotation</c> <c>unsupported</c> occurrence carries: an angled cell
-    /// measured by §8.6 steps 1–4 and drawn upright, because step 5 has nothing to flatten from.
+    /// measured by §8.6 steps 1–4 and drawn upright, because this pass consumes no glyph outlines.
     /// </summary>
     /// <remarks>
     /// Wording, not a code: FS-03's warning table has no <b>W3xxx</b> row for an un-rotated cell and
@@ -222,12 +225,20 @@ internal sealed class CellContentLayout
     /// FS-03's <b>W3017</b> is not this: its trigger is an angled run that <em>was</em> emitted as
     /// outlines, so it belongs to the change that emits them and would say the opposite of the truth
     /// here.
+    /// <para>
+    /// <b>It says what this module consumes, never what exists in the tree, and that is not a
+    /// stylistic choice.</b> It used to read "no producer-side glyph-outline API exists to flatten
+    /// from"; RE-1003 landed one (<see cref="Rendlio.Text.GlyphOutlineSource"/>) and the sentence
+    /// went false without a line of this file changing. It is not a comment — FS-09 puts it in the
+    /// emitted report, so it is printed to whoever converts a workbook with an angled cell. A claim
+    /// about what this pass consumes is one this file can keep true by itself.
+    /// </para>
     /// </remarks>
     internal const string RotationUnsupportedDetail =
         "Text with alignment/@textRotation in 1–180 is drawn upright: FS-03 §8.6 step 5 flattens an "
-        + "angled run to fillPath ops from the glyph outlines FS-06 provides, and no producer-side "
-        + "glyph-outline API exists to flatten from. The cell's rotated bounding box is measured "
-        + "(FS-03 §8.6 steps 1–4) and feeds auto row height (§3.2); only the emission is upright.";
+        + "angled run to fillPath ops from the glyph outlines FS-06 provides, and this release's "
+        + "layout stage consumes none. The cell's rotated bounding box is measured (FS-03 §8.6 "
+        + "steps 1–4) and published to auto row height (§3.2); only the emission is upright.";
 
     /// <summary>
     /// The detail every <c>F-LAY-shrink</c> <c>approximated</c> occurrence carries — §8.7 step 4's
@@ -664,7 +675,7 @@ internal sealed class CellContentLayout
         // takes the fill off a rotated cell — so `wB` is the widest of their advances and `hB` is
         // §8.3's block height, the same two numbers everything above is placed by.
         //
-        // Step 3's transform is not applied to the ops, because step 5 has nothing to flatten from
+        // Step 3's transform is not applied to the ops, because this pass consumes no glyph outlines
         // and the ops are therefore upright text rather than paths; RotatedBlock.AnchoredAt is where
         // it lives, ready for the change that emits them. What steps 2 and 4 give is used now: `h′`
         // is §3.2 step 3's content height for this cell, and it is the same expression the auto-row

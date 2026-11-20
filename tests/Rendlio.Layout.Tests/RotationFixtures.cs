@@ -41,8 +41,9 @@ namespace Rendlio.Layout.Tests;
 /// </para>
 /// <para>
 /// <b>What §8.6 step 5 will change here.</b> The angled cells are drawn upright today, because step
-/// 5 flattens an angled run from glyph outlines and no producer-side glyph-outline API exists to
-/// flatten from. Both goldens are therefore of the pre-flattening page and both READMEs say so;
+/// 5 flattens an angled run from glyph outlines and <c>Rendlio.Layout</c> consumes none — the
+/// producer side is <see cref="Rendlio.Text.GlyphOutlineSource"/> (RE-1003) and consuming it is
+/// RE-1007's. Both goldens are therefore of the pre-flattening page and both READMEs say so;
 /// the change that emits <c>fillPath</c> ops and raises <b>W3017</b> regenerates them.
 /// </para>
 /// </remarks>
