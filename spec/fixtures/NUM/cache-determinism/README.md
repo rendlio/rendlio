@@ -109,11 +109,12 @@ are live; they are asserted in different projects, because the layers they belon
    - **The memory half is a cap, not a byte threshold.** FS-12 §7 item 1 samples
      `Environment.WorkingSet`, which is a property of the process — usable in a spawned run, whose
      working set is that run's, and meaningless inside a test host that runs every other class in
-     the assembly beside it. The cap was chosen by sweeping this workbook (96 MB refuses, 128 MB
-     completes) and set at four times the peak, so the margin is a factor rather than a race. It
-     catches a layout-or-render path that retains something page-sized per code; the thin case —
-     10 001 compiled programs, single-digit megabytes — is the memo bound, and tier 1 pins that on
-     entries rather than on bytes.
+     the assembly beside it. The cap was chosen by sweeping this workbook on both gated platforms:
+     win-x64 Debug refuses at 96 MB and completes at 128, linux-x64 Release refuses at 128 and
+     completes at 160. It is set between three and four times the higher peak, so the margin is a
+     factor rather than a race. It catches a layout-or-render path that retains something page-sized
+     per code; the thin case — 10 001 compiled programs, single-digit megabytes — is the memo bound,
+     and tier 1 pins that on entries rather than on bytes.
 
    It sits under `tests/Rendlio.Cli.Tests` rather than beside tier 1 for two reasons:
    `tests/Rendlio.NumberFormats.Tests` references the format engine and nothing downstream of it,
