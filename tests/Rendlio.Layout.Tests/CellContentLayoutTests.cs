@@ -1963,6 +1963,86 @@ public sealed class CellContentLayoutTests
         NoApproximatedSpill(report);
     }
 
+    [Fact]
+    public void A_centred_cell_that_ran_out_at_the_grids_own_first_column_records_only_that_it_spilled()
+    {
+        // FS-03 OPEN-46 asks whether an overflowing text cell makes "the cells its overflow reaches"
+        // significant for §4.2's trimming. A centred cell in column A overflows leftwards towards a
+        // side that HAS no cells — column A is the grid's own first column, so §4.2 trimmed nothing
+        // away there and none of the row's three candidate answers (widen to the end of the text,
+        // widen to the last column touched, do not widen) can move this clip. The row's scope
+        // sentence enumerates what stays silent "because each of those is an edge the workbook itself
+        // drew"; this is one the FORMAT draws, and the row's question has no subject at it.
+        //
+        // The rightward half of the same cell is the control, and it is why this shape is the one
+        // worth siting the claim on: B and C admit, D holds a number and refuses, so §8.8 demonstrably
+        // ran and a neighbour demonstrably took this cell's text. A silent `approximated` here
+        // therefore cannot be silence because the section was never reached.
+        CompatibilityReport report = Report(
+            Of(
+                [PlainRow(1, TestSheets.Text("A1", SpillsPastFourColumns), Number("D1", 1.0))],
+                columns: [Narrow(1, 6)]),
+            Aligned(HorizontalAlignment.Center));
+
+        Spill(report, FeatureStatus.Rendered).Count.ShouldBe(1);
+
+        NoApproximatedSpill(report);
+    }
+
+    [Fact]
+    public void A_right_aligned_cell_in_the_grids_own_first_column_records_nothing()
+    {
+        // The same question with nothing admitted on either side: §8.8 step 1 gives a right-aligned
+        // cell one direction, leftwards, and in column A that walk runs out of columns before it can
+        // look at one. The pair with the test below is what makes this a statement about §4.2's
+        // trimming rather than about the walk — the two differ in which column the cell sits in and
+        // in nothing else, and only one of them is a range edge §4.2 derived by removing something.
+        CompatibilityReport report = Report(
+            Of(
+                [PlainRow(1, TestSheets.Text("A1", SpillsPastFourColumns), Number("D1", 1.0))],
+                columns: [Narrow(1, 6)]),
+            Aligned(HorizontalAlignment.Right));
+
+        NoApproximatedSpill(report);
+    }
+
+    [Fact]
+    public void A_right_aligned_cell_at_a_first_column_the_trimming_did_reach_is_the_row_mirrored()
+    {
+        // OPEN-46's left-hand arm, and the shape the row's own probe calls its third: the same string
+        // right-aligned in the range's first column, where §4.2 DID trim — "leading empty rows/cols
+        // are excluded too", so columns A and B are outside a range that starts at C, and the
+        // overflow reaches them. That is the row's question with a subject, and it is recorded on
+        // the same terms the three shipped whole-pipeline fixtures earn it on the right.
+        //
+        // Sited through the whole pass and not on `CellSpill` alone, which is handed its
+        // `TrimmedColumns` by a test: this pins that the leftward flag survives `PageContent`'s
+        // derivation and reaches the report — the `leftLost` half of the record predicate, whose
+        // rightward twin every committed fixture covers and which nothing else drives.
+        CompatibilityReport report = Report(
+            Of([PlainRow(1, TestSheets.Text("C1", SpillsPastFourColumns))], columns: [Narrow(1, 6)]),
+            Aligned(HorizontalAlignment.Right));
+
+        FeatureEntry cut = Spill(report, FeatureStatus.Approximated);
+
+        cut.Count.ShouldBe(1);
+        cut.Locations.ShouldHaveSingleItem().Ref.ShouldBe("C1");
+        cut.Detail.ShouldBe(CellContentLayout.SpillTrimEdgeApproximatedDetail);
+
+        // And no `rendered` beside it: the walk admitted nothing, so the only thing this cell did
+        // was run out of range. Asserted because it is what tells the two statuses apart here —
+        // the entry above is the clip and not an overflow some neighbour took.
+        report.Features.ShouldNotContain(entry =>
+            string.Equals(entry.Id, Features.F_LAY_Spill, StringComparison.Ordinal)
+            && entry.Status == FeatureStatus.Rendered);
+    }
+
+    /// <summary>An <c>xf</c> stating one <c>@horizontal</c> and nothing else (FS-01 §6.8).</summary>
+    /// <param name="horizontal">The alignment §8.2 resolves and §8.8 step 1 reads a direction off.</param>
+    /// <returns>The format.</returns>
+    private static CellFormat Aligned(HorizontalAlignment horizontal) =>
+        Xf() with { Alignment = CellAlignment.Default with { Horizontal = horizontal } };
+
     /// <summary>Asserts §8.8 recorded no OPEN-46 occurrence for any cell of a run.</summary>
     /// <param name="report">The sealed report.</param>
     private static void NoApproximatedSpill(CompatibilityReport report) => report.Features.ShouldNotContain(
