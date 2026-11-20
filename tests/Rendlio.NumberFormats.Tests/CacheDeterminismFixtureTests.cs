@@ -8,9 +8,11 @@ namespace Rendlio.NumberFormats.Tests;
 /// memory bounded.
 /// </summary>
 /// <remarks>
-/// The fixture's second tier is harness-level (a byte-identical PDF across two runs with
-/// <c>--deterministic</c>) and cannot be built before the render pipeline consumes the engine; the
-/// fixture's README records both tiers and which one is live.
+/// The fixture's second tier is the pipeline's (a byte-identical PDF across two runs with
+/// <c>--deterministic</c>) and lives in <c>Rendlio.Cli.Tests.CacheDeterminismSweepFixtureTests</c>,
+/// which is downstream of this project's whole reference graph; the fixture's README records both
+/// tiers and what each one adds. This one is the memo's own: bytes, entries and programs, with no
+/// document anywhere in it.
 /// </remarks>
 public sealed class CacheDeterminismFixtureTests
 {
