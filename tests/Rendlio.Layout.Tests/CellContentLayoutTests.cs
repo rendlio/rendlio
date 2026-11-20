@@ -1513,6 +1513,38 @@ public sealed class CellContentLayoutTests
             .Status.ShouldBe(FeatureStatus.Rendered);
     }
 
+    [Fact]
+    public void A_stacked_cell_whose_text_filters_away_still_reports_the_alignment_it_stated()
+    {
+        // The reachable shape: U+000A is the one C0 control an inline string admits, `IsVisible` is
+        // true for any OutText with characters in it, and FS-06 §6.1 drops C0 before §9 cuts
+        // anything — so a 255 cell whose text is nothing but hard breaks shapes to no cluster.
+        Cell breaks = TestSheets.Text("A1", HardBreak + HardBreak);
+
+        Body(breaks, StackedXf()).OfType<IrTextOp>().ShouldBeEmpty("§6.1 filtered every character");
+
+        CompatibilityReport stacked = Report(Sheet(breaks, ErrorDisplay.Displayed), StackedXf());
+
+        // §8.2 and §8.3 resolved this cell's alignment and §8.6 took its branch, and each is a
+        // decision the section made whether or not a glyph survived. The control is what makes that a
+        // rule rather than an accident: the SAME cell without the rotation records the same three
+        // ids, because the line-block path's Report call is unconditional too.
+        CompatibilityReport upright = Report(Sheet(breaks, ErrorDisplay.Displayed), Xf());
+
+        Status(stacked, Features.F_LAY_Halign).ShouldBe(Status(upright, Features.F_LAY_Halign));
+        Status(stacked, Features.F_LAY_Valign).ShouldBe(Status(upright, Features.F_LAY_Valign));
+        Status(stacked, Features.F_LAY_Halign).ShouldBe(FeatureStatus.Rendered);
+        Status(stacked, Features.F_LAY_Stacked).ShouldBe(FeatureStatus.Rendered);
+
+        // FS-06 §9's own id is the one that stays silent, and that asymmetry is the FS's: an entry
+        // there is about what was drawn, and nothing was. A test that asserted all four alike would
+        // be asserting this module's stance over the other front's.
+        Status(stacked, Features.F_TXT_Vertical).ShouldBeNull();
+
+        // Nothing drawn, nothing clipped, no warning either way.
+        LayoutCodes(stacked).ShouldBeEmpty();
+    }
+
     /// <summary>Rich-run properties that override the cell font in at most one member (FS-01 §5).</summary>
     /// <param name="underline">The run's <c>u</c>, or <see langword="null"/> to inherit.</param>
     /// <returns>The properties.</returns>

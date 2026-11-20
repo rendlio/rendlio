@@ -153,8 +153,11 @@ arithmetic itself — the segmentation, §9's three placements and §8's geometr
 
 `expected.ir.json` is the canonical IR (FS-08 §6) of the workbook as laid out today: two pages, each
 holding §12's layer 1 and its body clip frame, and layer 6 — 26 `text` ops on the `Stacked` page, and
-on the `Decorated` page 8 `text` ops with 8 `fillRect` rules interleaved after the runs they cross.
-Layers 2 (§7's gridlines) and 5 (§9's borders) are implemented; this workbook declares neither
+on the `Decorated` page 9 `text` ops with 9 `fillRect` rules interleaved after the runs they cross.
+Those 9 are what the cell table above adds up to: `A1`, `B1` and `C1` one each, `D1` four (a cluster
+apiece) and `A2` two (a line apiece). **A census of the file reports 10 `fillRect`s on that page and
+1 on the other**, because §12's layer 1 draws each page's background with one; subtract it before
+comparing. Layers 2 (§7's gridlines) and 5 (§9's borders) are implemented; this workbook declares neither
 printed gridlines nor a border, so they contribute nothing here. Layers 3, 4 and 7 — cell fills,
 FS-04's CF geometry and drawings — are still their own children's, and each will regenerate this
 golden when it lands.

@@ -1025,9 +1025,34 @@ internal sealed class CellContentLayout
             new VerticalStackOrigin(0.0, 0.0),
             location);
 
-        // A display of nothing but characters FS-06 §6.1 dropped shapes to no clusters at all. It
-        // occupies no block and draws no op, which is what Visible already answers for the display
-        // as a whole; this is the arm where the filtering is what emptied it.
+        // §8.3, with §8.2's own M4 fallback beside it — the same two lines the line-block path runs.
+        // Settled before the empty arm below, because the entries that go with it are owed either
+        // way: see there.
+        VerticalAlignment vertical = alignment.Vertical;
+        bool verticalApproximated = vertical is VerticalAlignment.Justify or VerticalAlignment.Distributed;
+        if (verticalApproximated)
+        {
+            vertical = VerticalAlignment.Top;
+        }
+
+        // §8.2–§8.4's entries and §8.6's own, before anything is placed: they are decisions this
+        // section made about this cell, and it made them whether or not a glyph survived — the
+        // alignment was resolved, the M4 fallback was taken or not, the indent was applied. The
+        // line-block path records them for a cell whose every line was empty (its loop places
+        // nothing and its `Report` call is unconditional), and a stacked cell whose text FS-06 §6.1
+        // filtered away is that same cell with a rotation on it. Recording them in one place and not
+        // the other would make the report say the two cells were laid out by different sections.
+        Report(horizontal, alignment, verticalApproximated, indentPt > 0.0, location);
+        ReportStacked(segments, site.Cell.Value, display, font, location);
+
+        // A display of nothing but characters FS-06 §6.1 dropped shapes to no clusters at all — the
+        // reachable shape is text that is nothing but hard breaks, which `IsVisible` admits and §6.1
+        // then empties. It occupies no block and draws no op.
+        //
+        // FS-06 §9's own id is NOT recorded for it, and that asymmetry with the entries above is the
+        // FS's rather than this pass's: `TextShaper.ShapeVertical` writes `F-TXT-vertical` for a
+        // stack that drew ops, on FS-06's stance that an entry is about what was drawn, while §8.2
+        // and §8.3 are about how a cell was aligned. Both are asked here and each answers for itself.
         if (stack.Clusters.Count == 0)
         {
             return null;
@@ -1043,14 +1068,6 @@ internal sealed class CellContentLayout
         }
 
         double blockHeightPt = stack.Clusters.Count * stack.PitchPt;
-
-        // §8.3, with §8.2's own M4 fallback beside it — the same two lines the line-block path runs.
-        VerticalAlignment vertical = alignment.Vertical;
-        bool verticalApproximated = vertical is VerticalAlignment.Justify or VerticalAlignment.Distributed;
-        if (verticalApproximated)
-        {
-            vertical = VerticalAlignment.Top;
-        }
 
         double stackTopPt = ContentGeometry.BlockTop(vertical, inner.TopPt, inner.HeightPt, blockHeightPt);
         double leftPt = ContentGeometry.HorizontalStart(
@@ -1075,9 +1092,6 @@ internal sealed class CellContentLayout
         {
             ops.Add(ContentGeometry.Translate(op, axisXPt, stackTopPt));
         }
-
-        Report(horizontal, alignment, verticalApproximated, indentPt > 0.0, location);
-        ReportStacked(segments, site.Cell.Value, display, font, location);
 
         // §8.10 against §8.8 step 3's rect with no admitted neighbour, which is the whole of what a
         // stacked cell's allowed rect is. Every cluster sits inside the column by construction — it
@@ -1123,6 +1137,19 @@ internal sealed class CellContentLayout
     /// one shaped segment, and it is computed here by subtracting the placement's pen from the
     /// cell-local box. The four ordinary kinds span the run itself and are the same in every copy;
     /// asking about them per placement costs a walk and cannot answer differently.
+    /// </para>
+    /// <para>
+    /// <b>A <c>fill</c> cell asking for an accounting kind draws <em>k</em> identical rules, and that
+    /// is the rule read literally rather than a defect.</b> §8.2's <c>fill</c> row draws <c>k</c>
+    /// whole copies of the string, so the segment is placed <c>k</c> times and §8's "a rule after the
+    /// corresponding <c>TextRun</c>" owes one per copy. The four ordinary kinds then span the copy
+    /// they cross and land where the glyphs did; an accounting kind spans the cell's content box,
+    /// which does not move between copies — <see cref="ContentBox.LeftPt"/> is cell-local and the
+    /// subtraction below is undone by the translation — so its <c>k</c> rects coincide exactly. They
+    /// are byte-identical, deterministic, and paint what one rect paints (alpha compositing of one
+    /// colour over itself is what §8's own paint-order note leans on), so nothing is approximated and
+    /// nothing is reported. Collapsing them would be a rule about a construct FS-06 §8 does not
+    /// mention, which is why the duplication is stated here rather than removed.
     /// </para>
     /// <para>
     /// <b>A cell no run of which asks for a rule does not reach the decorator at all</b>, and the two
