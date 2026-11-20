@@ -226,14 +226,16 @@ public sealed class WorkbookConversionTests
     }
 
     [Fact]
-    public void A_sheets_selection_with_one_real_name_and_one_unknown_is_refused_before_LAYOUT()
+    public void A_sheets_selection_with_one_real_name_and_one_unknown_is_refused_rather_than_narrowed()
     {
-        // FS-10 §2's "Sheet filter by name (exact, case-sensitive); unknown name → exit 3", at the
-        // depth it is raised. The selection carries a name the workbook really has, so it
-        // paginates — which is the whole reason the rule is here rather than in the host: a check
-        // made after the run would compare the list once the document had already been promoted,
-        // and NoPrintableContentException (the refusal an all-unknown selection collides with)
-        // cannot stand in for it.
+        // FS-10 §2's "Sheet filter by name (exact, case-sensitive); unknown name → exit 3", in the
+        // one shape where the rule decides the outcome rather than the wording. The selection
+        // carries a name the workbook really has, so it paginates: with RequireKnownSheets deleted
+        // this run is measured as a SUCCESS that quietly rendered `ExplicitDimensions` alone, while
+        // an all-unknown selection would still have been refused — by
+        // NoPrintableContentException, which is a sentence about print areas rather than about the
+        // name that was mistyped. That is the pair this row exists to keep apart, and it is why the
+        // rule cannot be left to the host to ask about after the run.
         using ConversionRunResult run = ConversionRun.Run(
             ConversionRun.Options(sheets: ["ExplicitDimensions", "Nope"]),
             path: Path.Combine(RepoPaths.Fixture(MultiSheetWorkbook), "input.xlsx"));
