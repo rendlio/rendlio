@@ -29,9 +29,10 @@ internal sealed record PageClip(int Page, double XPt, double YPt, double WidthPt
 /// <b>The body frame is not a wrapper, and telling them apart is the whole job.</b> §12 wraps the
 /// body layers in one <c>save</c>/<c>clipRect(printable body)</c>/…/<c>restore</c> and §8.10 wraps a
 /// cell whose content does not provably fit in another, so a page carries clips at two nesting
-/// depths. <see cref="Of"/> counts the nesting and keeps only the inner ones, which is
+/// depths. <see cref="PageOpIndex"/> counts the nesting and keeps only the inner ones, which is
 /// <see cref="PageLayers"/>'s reading of the same frame and is true of a page however many body
-/// layers land later.
+/// layers land later. The walk lives there rather than here because the hand-built models of
+/// <see cref="MergeSpillPageWalkTests"/> need the same reading of the same frame.
 /// </para>
 /// <para>
 /// <b>Advances are read off the run</b> — <see cref="PageText.AdvancePt"/> is the sum of the op's own
@@ -79,52 +80,9 @@ internal sealed class MergeSpillRun
     internal static MergeSpillRun Of(string fixture)
     {
         LayoutEngineRunResult run = LayoutEngineRun.Layout(fixture);
+        var ops = PageOpIndex.Of(run.Result.Ir);
 
-        List<PageText> texts = [];
-        List<PageClip> clips = [];
-        List<(int Page, IrLineOp Op)> lines = [];
-
-        for (int page = 0; page < run.Result.Ir.Pages.Count; page++)
-        {
-            int depth = 0;
-            foreach (IrOp op in run.Result.Ir.Pages[page].Ops)
-            {
-                switch (op)
-                {
-                    case IrSaveOp:
-                        depth++;
-                        break;
-
-                    case IrRestoreOp:
-                        depth--;
-                        break;
-
-                    case IrClipRectOp clip when depth > 1:
-                        clips.Add(new PageClip(page, clip.Rect.X, clip.Rect.Y, clip.Rect.W, clip.Rect.H));
-                        break;
-
-                    case IrTextOp text:
-                        texts.Add(new PageText(
-                            page,
-                            text.Unicode,
-                            text.XPt,
-                            text.YBaselinePt,
-                            text.Glyphs.Sum(static glyph => glyph.AdvPt),
-                            text.SizePt,
-                            text.FontId));
-                        break;
-
-                    case IrLineOp line:
-                        lines.Add((page, line));
-                        break;
-
-                    default:
-                        break;
-                }
-            }
-        }
-
-        return new MergeSpillRun(run, texts, clips, lines);
+        return new MergeSpillRun(run, ops.Texts, ops.Clips, ops.Lines);
     }
 
     /// <summary>The text ops of one page, in emission order.</summary>

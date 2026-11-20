@@ -114,7 +114,7 @@ public sealed class MergeLayoutTests
         body.OffsetPt.ShouldBe(3.0 * ExtentPt, Eps);
         body.Whole.ShouldBeTrue();
 
-        // The seam: rows 2 and 20 are adjacent on the page and thirteen apart in the sheet.
+        // The seam: rows 2 and 20 are adjacent on the page and eighteen apart in the sheet.
         axis.TryProject(2, 20, out PageSpan across).ShouldBeTrue();
         across.FirstDrawn.ShouldBe(2);
         across.OffsetPt.ShouldBe(1.0 * ExtentPt, Eps);
