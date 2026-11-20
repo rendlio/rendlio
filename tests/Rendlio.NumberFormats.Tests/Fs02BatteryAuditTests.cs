@@ -519,9 +519,10 @@ public sealed class Fs02BatteryAuditTests
         // run two and the byte comparison catches it.
         //
         // This is the engine-tier half of parent criterion 6. The PDF half — byte-identical output
-        // across two `--deterministic` runs — is a harness-level assertion over the whole pipeline,
-        // which exists as of RE-992, and is owned by the tracker item named in
-        // spec/fixtures/NUM/cache-determinism/README.md rather than by this suite.
+        // across two `--deterministic` runs — is an assertion over the whole pipeline and lives in
+        // Rendlio.Cli.Tests.CacheDeterminismSweepFixtureTests (RE-370), which this project cannot
+        // reach: it references the format engine and nothing downstream of it.
+        // spec/fixtures/NUM/cache-determinism/README.md carries both tiers.
         byte[] cold = Serialize(static () => new NumberFormatEngine());
 
         var shared = new NumberFormatEngine();

@@ -66,9 +66,10 @@ two *Rendlio* runs over these bytes, and Rendlio reads them without complaint. E
 only about whether Excel is available as an oracle here, and for this fixture it never was — the
 properties under test are statements FS-02 §5 makes about the engine.
 
-## The two tiers, and which one is live
+## The two tiers, and where each one lives
 
-FS-02's Fixtures table asks this fixture for two things, and they belong to different layers:
+FS-02's Fixtures table asks this fixture for two things, and they belong to different layers. Both
+are live; they are asserted in different projects, because the layers they belong to are.
 
 1. **Compile/format tier — live.** `CacheDeterminismFixtureTests` compiles and formats all 10 001
    codes twice and then again across threads, and asserts: the strings are identical run to run and
@@ -80,23 +81,45 @@ FS-02's Fixtures table asks this fixture for two things, and they belong to diff
    `ExpectedStringsFixtureTests` as ordinary render-tier cases, so the fixture's own JSON states what
    the strings are rather than leaving it to a loop.
 
-2. **Byte-identical-PDF tier — buildable now, and owned elsewhere.** FS-02's table also asks for a
-   byte-identical PDF across two runs with `--deterministic`. That is a harness-level assertion over
-   the whole pipeline, and it needed the render path to consume the format engine first — a
-   cross-front dependency (FS-03 wires the engine; FS-07 emits the PDF; FS-10 owns the flag). All
-   three have landed and `rendlio sheets convert --deterministic` writes a document (RE-992), so
-   what is left is the assertion rather than the pipeline. It is still **not** claimed here: this
-   fixture's subject is the format engine's own cache, and the tier is owned elsewhere (below).
+2. **Byte-identical-PDF tier — live, over the whole pipeline.** FS-02's table also asks for a
+   byte-identical PDF across two runs with `--deterministic`. That is an assertion about the
+   pipeline rather than about the format engine, and it needed the render path to consume the engine
+   first — a cross-front dependency (FS-03 wires the engine; FS-07 emits the PDF; FS-10 owns the
+   flag). All three have landed and `rendlio sheets convert --deterministic` writes a document
+   (RE-992), and **RE-370** is the assertion over them.
 
-   **Owner: work item `e9443c327989448d8789d44d40ac8bfa`** — *"[FS-02 §18 / criterion 6]
-   NUM/cache-determinism: byte-identical PDF across two --deterministic runs"*, filed by the FS-02
-   front's closing work item and gated on RE-6 (`7d54887fef644ee4ad7c3e5abc3d8d1b`, FS-03 layout),
-   RE-9 (`863f4c37b0e94421be2a0113deea30bc`, FS-07 PDF emit) and RE-10
-   (`5e700d006f9b46fd9cb83e28719f4ccb`, FS-10 CLI). None of the three had merged when it was filed:
-   `src/Rendlio.Layout/` and `src/Rendlio.Render.Pdf/` were empty scaffolds and no `--deterministic`
-   flag existed in `src/Rendlio.Cli/`. It is filed **non-transitive** so the FS-02 family is not
-   gated on a pipeline it does not own.
+   **Where it lives: `tests/Rendlio.Cli.Tests/CacheDeterminismSweepFixtureTests.cs`.** It converts
+   this workbook twice, byte-compares the two documents, holds both runs inside a stated FS-12 §7
+   memory cap, and checks that the two FS-09 reports agree on everything but their `timings` —
+   FS-14 §4 item 8's wording for the same rule one layer up. Three things about the arrangement are
+   deliberate:
 
-   So this README is no longer only the record that the tier is known and deliberately absent: it
-   names the work item that will make parent RE-5's acceptance criterion 6 true, and the criterion
-   has a state in the week-8 evidence pack rather than a silence.
+   - **Two processes, not two calls in one.** .NET randomises the string hash seed per process, so
+     any enumeration of a `Dictionary` keyed by a format code, a font name or a style key that
+     reached the document would agree with itself across two in-process runs and differ across two
+     invocations — and a workbook carrying 10 001 distinct string keys is exactly where that would
+     surface. So the runs are spawned. The in-process form of the same claim over a one-page
+     workbook already exists as `ConvertDeterminismLimitsTests`' row 3 for
+     `spec/fixtures/PARSE/cli-deterministic`; this is the hostile-scale, cross-process one, and the
+     pair is what makes the claim whole.
+   - **No cross-platform digest is pinned**, unlike `PDF/workbook-to-pdf`'s single-page document.
+     A digest over the hundreds of pages this workbook paginates into moves whenever row heights or
+     page assembly move, both of which are FS-03's to move and both of which still have arms in
+     flight. What the criterion asks for is that two runs agree, so that is what is asserted.
+   - **The memory half is a cap, not a byte threshold.** FS-12 §7 item 1 samples
+     `Environment.WorkingSet`, which is a property of the process — usable in a spawned run, whose
+     working set is that run's, and meaningless inside a test host that runs every other class in
+     the assembly beside it. The cap was chosen by sweeping this workbook (96 MB refuses, 128 MB
+     completes) and set at four times the peak, so the margin is a factor rather than a race. It
+     catches a layout-or-render path that retains something page-sized per code; the thin case —
+     10 001 compiled programs, single-digit megabytes — is the memo bound, and tier 1 pins that on
+     entries rather than on bytes.
+
+   It sits under `tests/Rendlio.Cli.Tests` rather than beside tier 1 for two reasons:
+   `tests/Rendlio.NumberFormats.Tests` references the format engine and nothing downstream of it,
+   so reaching the pipeline from there would invert the module graph; and `--deterministic` is
+   FS-10's flag, so the claim worth making is the one a command line makes.
+
+So this README is no longer the record that a tier is known and deliberately absent. Both tiers name
+their suite, and parent RE-5's acceptance criterion 6 is true on both sides of the pipeline seam
+rather than on one.
