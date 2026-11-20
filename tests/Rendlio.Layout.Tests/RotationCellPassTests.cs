@@ -54,7 +54,7 @@ public sealed class RotationCellPassTests
     /// <summary>Short enough that <c>fill</c> draws several whole copies of it inside 60 pt.</summary>
     private const string ShortWord = "ab";
 
-    /// <summary>A line no column here can hold, and that no soft break in this release can divide.</summary>
+    /// <summary>A line no column here can hold, and that §8.5 step 2's fill divides where it runs.</summary>
     private const string LongLine = "a string much too wide for sixty points";
 
     [Fact]
@@ -154,12 +154,14 @@ public sealed class RotationCellPassTests
     [Fact]
     public void A_stacked_cell_keeps_section_8_5_s_arm_and_earns_no_rotation_entry()
     {
-        // The table above, through the pass. A stacked cell stating `wrapText` over a line no soft
-        // break in this release can divide is a §8.5 step 2 occurrence and says so — which is what
-        // proves step 1's exclusion stopped at the angled arm rather than taking 255 with it.
+        // The table above, through the pass. A stacked cell stating `wrapText` is a §8.5 step 2
+        // occurrence and says so — which is what proves step 1's exclusion stopped at the angled
+        // arm rather than taking 255 with it. `rendered`, not `unsupported`: step 2's fill landed
+        // with RE-997 and divides this line, so the entry the exclusion is measured against is now
+        // the one a faithfully wrapped cell earns.
         Laid stacked = Lay(TestSheets.Text("A1", LongLine), Xf() with { Alignment = Stacked(wrapText: true) });
 
-        stacked.Report.Feature(Features.F_LAY_Wrap, FeatureStatus.Unsupported).ShouldNotBeNull();
+        stacked.Report.Feature(Features.F_LAY_Wrap, FeatureStatus.Rendered).ShouldNotBeNull();
 
         // And §8.6's angled rules did not reach it: no h′ was published for a cell that has no
         // angle, and nothing was recorded under `F-LAY-rotation` — that id is the angled child's,

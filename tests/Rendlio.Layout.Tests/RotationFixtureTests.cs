@@ -153,17 +153,24 @@ public sealed class RotationFixtureTests
     }
 
     [Fact]
-    public void Rotation_suppresses_the_soft_fill_and_the_unrotated_control_still_owes_it()
+    public void Rotation_suppresses_the_soft_fill_and_the_unrotated_control_is_divided_by_it()
     {
         // FS-03 OPEN-11's provisional, pinned from both sides. A1 states rotation 45 AND
         // `wrapText="1"` over a line far wider than its column; §8.6 step 1 says soft wrap is not
-        // applied to rotated text, so no soft break was owed it and it earns no `F-LAY-wrap`
-        // `unsupported`. B1 states the same text and the same wrap WITHOUT the rotation and does.
-        // The difference between the two cells is the rotation and nothing else.
+        // applied to rotated text, so no soft break was owed it and it earns no `F-LAY-wrap` entry
+        // at all. B1 states the same text and the same wrap WITHOUT the rotation, and §8.5 step 2
+        // divides it — `rendered`, which is the entry a faithfully wrapped cell earns. The
+        // difference between the two cells is the rotation and nothing else.
+        //
+        // The report arm below told the two cells apart before §8.5 step 2 landed as well — B1's
+        // entry was `unsupported` then and is `rendered` now. What step 2 changed is that the
+        // difference reached the PAGE: while the fill was absent both cells were drawn whole, so
+        // an engine that wrapped nothing at all satisfied the ink arm of this claim too. That arm
+        // is `The_rotated_cell_is_drawn_whole_where_its_unrotated_control_is_divided`.
         LayoutEngineRunResult run = LayoutEngineRun.Layout(RotationFixtures.RotationWrap);
 
-        Statuses(run, Features.F_LAY_Wrap).ShouldBe([FeatureStatus.Unsupported]);
-        FeatureEntry wrap = run.Feature(Features.F_LAY_Wrap, FeatureStatus.Unsupported);
+        Statuses(run, Features.F_LAY_Wrap).ShouldBe([FeatureStatus.Rendered]);
+        FeatureEntry wrap = run.Feature(Features.F_LAY_Wrap, FeatureStatus.Rendered);
         wrap.Count.ShouldBe(1);
         wrap.Locations.Select(static location => location.Ref).ShouldBe(["B1"]);
 
@@ -172,30 +179,65 @@ public sealed class RotationFixtureTests
         rotation.Count.ShouldBe(1);
         rotation.Locations.Select(static location => location.Ref).ShouldBe(["A1"]);
 
-        // Neither raises a W3xxx: FS-03's table has a row for neither an unwrapped line nor an
-        // un-rotated one, and this release invents none.
+        // Neither raises a W3xxx: FS-03's table has no row for an un-rotated cell, §8.5 step 2 is a
+        // faithful rendering that owes none, and this release invents neither.
         run.WarningsBeyondMetricSubstitution.ShouldBeEmpty();
     }
 
     [Fact]
-    public void Both_wrapped_cells_are_drawn_whole_and_clipped_to_their_own_inner_box()
+    public void The_rotated_cell_is_drawn_whole_where_its_unrotated_control_is_divided()
     {
-        // OPEN-11's second question — "how does clipping land at cell bounds?" — as this release
-        // answers it: the line is one op, wider than the column, and §8.10 wraps both cells in the
-        // inner box. §8.6 step 4's "no spill, no overhang" is that box, whichever way the cell is
-        // turned; the rotated cell is clipped like the upright one because it IS drawn upright.
-        IReadOnlyList<IrTextOp> ops = Texts(RotationFixtures.RotationWrap, page: 0);
+        // OPEN-11's two questions on one page, as ink rather than as report rows.
+        //
+        // The suppression: A1 draws its line in ONE op wider than the column the fill would have
+        // filled to, and B1 — same text, same `wrapText`, no angle — is divided by §8.5 step 2 into
+        // three that each fit inside it. That difference is the whole point of the fixture and the
+        // one thing step 5 must leave alone when it turns A1's op into `fillPath`s.
+        //
+        // And OPEN-11's second question, "how does clipping land at cell bounds?": §8.10 wraps a
+        // cell in its own inner box when something overflows it. The angled cell's undivided line
+        // does, so §8.6 step 4's "no spill, no overhang" holds for it through §8.10's rect rather
+        // than through anything §8.6 adds — it is clipped as an upright cell would be, because it
+        // IS drawn upright. The control, divided into lines that fit, needs no clip at all.
+        IReadOnlyList<CellContent> cells = LayoutCells(RotationFixtures.RotationWrap, "Wrap", "A1", "B1");
+        IReadOnlyList<IrTextOp> rotated = cells[0].Ops;
+        IReadOnlyList<IrTextOp> control = cells[1].Ops;
 
-        ops.Count.ShouldBe(2);
-        ops.ShouldAllBe(op => op.Unicode == RotationFixtures.LongLine);
-        ops.ShouldAllBe(op => Advance(op) > WrapInnerWidthPt);
+        IrTextOp whole = rotated.ShouldHaveSingleItem();
+        whole.Unicode.ShouldBe(RotationFixtures.LongLine);
+        Advance(whole).ShouldBeGreaterThan(WrapInnerWidthPt);
 
+        control.Count.ShouldBe(3);
+        control.ShouldAllBe(op => Advance(op) <= WrapInnerWidthPt);
+        string.Concat(control.Select(static op => op.Unicode)).ShouldBe(RotationFixtures.LongLine);
+
+        // §8.10 wraps a cell only when something overflows it. The rotated cell's undivided line
+        // does, so it keeps the wrapper. **The control no longer carries one at all** — step 2's
+        // fill made each of its three lines fit — which is OPEN-11's second question answered from
+        // the other side: the clip the angled cell needs is exactly the one the fill would have
+        // spared it.
         IReadOnlyList<IrRect> clips = CellClips(RotationFixtures.RotationWrap, page: 0);
-        clips.Count.ShouldBe(2);
+        clips.Count.ShouldBe(1);
         clips.ShouldAllBe(clip => clip.W == WrapInnerWidthPt);
 
-        // Every clip is the cell's own height, so nothing reaches the row above or below it.
+        // The clip is the cell's own height, so nothing reaches the row above or below it.
         clips.ShouldAllBe(clip => clip.H == RotationFixtures.FixedRowHeightPt);
+
+        // And it is the ROTATED cell's, not the control's. Read in the PAGE's frame, which is the
+        // one §8.10's wrapper is placed in — `LayoutCells` above answers per cell, and its ops are
+        // not positioned on the sheet. The clip opens on the undivided line's own origin, at EPS
+        // because the two are the same inner edge reached by two different sums, and closes before
+        // the leftmost of the three the fill produced.
+        IReadOnlyList<IrTextOp> painted = Texts(RotationFixtures.RotationWrap, page: 0);
+        painted.Count.ShouldBe(4);
+
+        IrTextOp paintedWhole = painted.Single(static op => op.Unicode == RotationFixtures.LongLine);
+        double controlLeft = painted
+            .Where(static op => op.Unicode != RotationFixtures.LongLine)
+            .Min(static op => op.XPt);
+
+        clips.ShouldAllBe(clip => clip.X <= paintedWhole.XPt + LayoutConstants.Eps);
+        clips.ShouldAllBe(clip => clip.X + clip.W < controlLeft);
     }
 
     [Fact]

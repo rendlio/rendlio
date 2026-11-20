@@ -407,18 +407,6 @@
           "op": "restore"
         },
         {
-          "op": "save"
-        },
-        {
-          "op": "clipRect",
-          "rect": {
-            "x": 160.65,
-            "y": 54,
-            "w": 105.75,
-            "h": 60
-          }
-        },
-        {
           "op": "text",
           "fontId": 0,
           "sizePt": 11,
@@ -426,7 +414,7 @@
           "xPt": 160.65,
           "yBaselinePt": 65.2236,
           "dir": "ltr",
-          "unicode": "a single line far wider than any column in this workbook",
+          "unicode": "a single line far wider ",
           "glyphs": [
             {
               "gid": 45,
@@ -571,7 +559,19 @@
               "advPt": 2.4868,
               "dxPt": 0,
               "dyPt": 0
-            },
+            }
+          ]
+        },
+        {
+          "op": "text",
+          "fontId": 0,
+          "sizePt": 11,
+          "rgba": "#000000ff",
+          "xPt": 160.65,
+          "yBaselinePt": 78.6514,
+          "dir": "ltr",
+          "unicode": "than any column in ",
+          "glyphs": [
             {
               "gid": 124,
               "advPt": 3.6846,
@@ -685,7 +685,19 @@
               "advPt": 2.4868,
               "dxPt": 0,
               "dyPt": 0
-            },
+            }
+          ]
+        },
+        {
+          "op": "text",
+          "fontId": 0,
+          "sizePt": 11,
+          "rgba": "#000000ff",
+          "xPt": 160.65,
+          "yBaselinePt": 92.0791,
+          "dir": "ltr",
+          "unicode": "this workbook",
+          "glyphs": [
             {
               "gid": 124,
               "advPt": 3.6846,
@@ -765,9 +777,6 @@
               "dyPt": 0
             }
           ]
-        },
-        {
-          "op": "restore"
         },
         {
           "op": "restore"

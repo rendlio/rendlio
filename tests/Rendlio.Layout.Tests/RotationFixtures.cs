@@ -127,7 +127,10 @@ internal static class RotationFixtures
     /// <summary>The two-line subject: one hard break, so <c>hB</c> is two line heights and not one.</summary>
     internal const string TwoLines = "one\ntwo";
 
-    /// <summary>A line no soft break can divide in this release, and wider than the column here.</summary>
+    /// <summary>
+    /// Wider than the column here, and with break opportunities §8.5 step 2's fill uses — so the
+    /// unrotated control is divided into three and the angled cell, excluded by §8.6 step 1, is not.
+    /// </summary>
     internal const string LongLine = "a single line far wider than any column in this workbook";
 
     private const string Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";

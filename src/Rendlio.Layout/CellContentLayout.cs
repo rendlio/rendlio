@@ -395,9 +395,13 @@ internal sealed class CellContentLayout
     /// this front already takes for OPEN-7's provisional and OPEN-2's provisional indent unit: what
     /// the row leaves open is which of two behaviours Excel has, not whether this one is faithfully
     /// drawn. It is visible in the report as an absence — a rotated cell whose line overflows earns
-    /// no <c>F-LAY-wrap</c> <c>unsupported</c>, because no soft break was owed it — and
-    /// <c>LAY/rotation-wrap</c> is the fixture that pins the absence and the probe that settles the
-    /// row. Stacked text (255) is <b>not</b> excluded here: §8.6's stacked paragraph splits on
+    /// no <c>F-LAY-wrap</c> entry <em>at all</em>, because no soft break was owed it, while the same
+    /// text under the same <c>wrapText</c> without the angle is divided by step 2 and recorded
+    /// <c>rendered</c> — and <c>LAY/rotation-wrap</c> is the fixture that pins that difference and
+    /// the probe that settles the row. <b>Which is a claim only since §8.5 step 2 landed</b>: while
+    /// the fill was absent, an angled cell and an upright one were both drawn whole, and the
+    /// exclusion could not be told from the vacuum by any observation of a page.
+    /// Stacked text (255) is <b>not</b> excluded here: §8.6's stacked paragraph splits on
     /// grapheme clusters instead and is the stacked sibling's, so nothing is claimed about it from
     /// this side.
     /// </para>
