@@ -19,7 +19,21 @@ namespace Rendlio.Layout;
 /// <param name="SizePt">The em size, in points; finite and above zero.</param>
 /// <param name="Color">The record's colour as FS-01 §6.7 resolved it, or <see langword="null"/> when it wrote none.</param>
 /// <param name="VertAlign">The record's <c>vertAlign</c> (FS-01 §6.4), which FS-06 §7 acts on.</param>
-internal sealed record CellFont(FontKey Key, double SizePt, Rgba? Color, VertAlignKind VertAlign);
+/// <param name="Underline">The record's <c>u</c> (FS-01 §6.4), which FS-06 §8 draws from.</param>
+/// <param name="Strike">The record's <c>strike</c> (FS-01 §6.4), which FS-06 §8 draws from.</param>
+/// <remarks>
+/// <see cref="Underline"/> and <see cref="Strike"/> are carried beside the shaping members rather
+/// than folded into <see cref="Key"/>: FS-06 §6 places glyphs and needs neither, and §8 is a second
+/// stage over what §6 handed back (<see cref="RunDecoration"/>). Putting them in the key would also
+/// make an underlined and a plain run of one face two faces to FS-06 §1's resolver.
+/// </remarks>
+internal sealed record CellFont(
+    FontKey Key,
+    double SizePt,
+    Rgba? Color,
+    VertAlignKind VertAlign,
+    UnderlineKind Underline,
+    bool Strike);
 
 /// <summary>
 /// Turns FS-01's font records and rich-run properties into what FS-06 shapes with — <see cref="FontKey"/>,
@@ -43,9 +57,12 @@ internal sealed record CellFont(FontKey Key, double SizePt, Rgba? Color, VertAli
 /// <b>Rich runs override the cell font member by member</b> (FS-01 §5: "every member nullable =
 /// inherit from the cell font"). A run's <c>rFont</c>, <c>b</c>, <c>i</c> and <c>sz</c> replace
 /// the corresponding halves of the key and the size; its <c>color</c> replaces the font colour
-/// beneath FS-02 §14's override; its <c>vertAlign</c> replaces the record's. Underline and strike
-/// are not read here — FS-06 §8 draws them from what the shaper hands back, and the sibling that
-/// owns decorations reads them at that seam.
+/// beneath FS-02 §14's override; its <c>vertAlign</c> replaces the record's; its <c>u</c> and
+/// <c>strike</c> replace the record's pair, which is what <see cref="Decoration"/> answers with. The
+/// pair travels beside the <see cref="StyledRun"/> rather than inside it, because FS-06 §6 places
+/// glyphs without reading either and §8 is a second stage over its output — so <see cref="Run"/>
+/// and <see cref="Decoration"/> are two answers about one run, built from one set of overrides and
+/// index-aligned by their caller.
 /// </para>
 /// <para>
 /// <b>Metrics are read once per <c>IrFontId</c>.</b> <see cref="FontMeasurement.ReadMetrics"/>
@@ -112,7 +129,9 @@ internal sealed class CellFonts
             new FontKey(NonBlank(record.Name) ?? _normalFamily, record.Bold, record.Italic),
             Size(record.SizePt) ?? _normalSizePt,
             record.Color,
-            record.VertAlign);
+            record.VertAlign,
+            record.Underline,
+            record.Strike);
     }
 
     /// <summary>One styled run for FS-06 §6: the cell font with a rich run's overrides applied.</summary>
@@ -142,6 +161,43 @@ internal sealed class CellFonts
             Size(props.SizePt) ?? font.SizePt,
             TextRgba(font, colorOverride, props.Color),
             props.VertAlign ?? font.VertAlign);
+    }
+
+    /// <summary>
+    /// What FS-06 §8 is to draw over one run: the cell font's <c>u</c> and <c>strike</c> with a rich
+    /// run's overrides applied — the decoration half of <see cref="Run"/>, for the same run.
+    /// </summary>
+    /// <param name="font">The cell font.</param>
+    /// <param name="props">The rich run's properties, or <see langword="null"/> for a plain run.</param>
+    /// <returns>What the run asks for.</returns>
+    /// <remarks>
+    /// <para>
+    /// FS-01 §5's inheritance, member by member and in the same shape <see cref="Run"/> applies it
+    /// to the family, the size, the colour and the <c>vertAlign</c>: a <see cref="RunProperties"/>
+    /// states each member nullably and a stated one replaces the cell font's. So a rich run that
+    /// writes <c>u="none"</c> inside an underlined cell font draws no rule — <see cref="UnderlineKind.None"/>
+    /// is "definitely not underlined" and a null is "inherit" (<c>FontEnums.cs</c>) — while a run
+    /// that writes no <c>u</c> at all takes the cell's.
+    /// </para>
+    /// <para>
+    /// <b>Split from <see cref="Run"/> rather than returned beside it</b>, because the two answers
+    /// have different lifetimes: FS-02 §17's replacements build runs the cell font alone styles (a
+    /// <c>#</c> repeat, a fill's copies) and FS-02 §12 rule 3 re-applies the rich runs only for the
+    /// display that is exactly their concatenation. Both callers ask this the same way, with the
+    /// <see cref="RunProperties"/> they gave <see cref="Run"/> or with none.
+    /// </para>
+    /// <para>
+    /// FS-02 §14's colour override is deliberately absent: it moves the glyphs' colour and §8 takes
+    /// its rects' rgba from the op the shaper emitted, so the override reaches the rules through the
+    /// run rather than through this.
+    /// </para>
+    /// </remarks>
+    internal static RunDecoration Decoration(CellFont font, RunProperties? props)
+    {
+        ArgumentNullException.ThrowIfNull(font);
+        return props is null
+            ? new RunDecoration(font.Underline, font.Strike)
+            : new RunDecoration(props.Underline ?? font.Underline, props.Strike ?? font.Strike);
     }
 
     /// <summary>

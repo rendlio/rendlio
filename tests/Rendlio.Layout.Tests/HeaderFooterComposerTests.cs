@@ -538,6 +538,36 @@ public sealed class HeaderFooterComposerTests
     }
 
     [Fact]
+    public void The_double_underline_toggle_draws_FS06_section_8s_second_rule()
+    {
+        // §11.1's third decoration toggle. &E is a kind and not a second flag: FS-06 §8's `double`
+        // row is "y₁ = yB + pos; y₂ = y₁ + 2t; each height t", so the run is followed by TWO rects a
+        // fixed distance apart — where a state that had folded &E into &U would draw one, and one
+        // that had treated the two as independent flags would draw three.
+        (LayoutResult result, CompatibilityReport report) = Layout(Sheet("&L&Etwice"));
+
+        List<IrOp> ops = [.. result.Ir.Pages[0].OutsideTheBodyClip()];
+        ops.Count.ShouldBe(3);
+
+        IrTextOp text = ops[0].ShouldBeOfType<IrTextOp>();
+        text.Unicode.ShouldBe("twice");
+
+        IrFillRectOp first = ops[1].ShouldBeOfType<IrFillRectOp>();
+        IrFillRectOp second = ops[2].ShouldBeOfType<IrFillRectOp>();
+
+        // Both under the baseline, both spanning the run, the second exactly two thicknesses below
+        // the first — the table's own arithmetic, read off the two rects rather than restated.
+        first.Rect.Y.ShouldBeGreaterThan(text.YBaselinePt);
+        second.Rect.H.ShouldBe(first.Rect.H, tolerance: 1e-9);
+        second.Rect.W.ShouldBe(first.Rect.W, tolerance: 1e-9);
+        second.Rect.X.ShouldBe(first.Rect.X, tolerance: 1e-9);
+        (second.Rect.Y - first.Rect.Y).ShouldBe(2.0 * first.Rect.H, tolerance: 1e-9);
+
+        // One cell, one entry: FS-09 §6 counts the cell that drew a rule of the kind, not the rules.
+        report.Feature(Features.F_TXT_Underline, FeatureStatus.Rendered).ShouldNotBeNull().Count.ShouldBe(1);
+    }
+
+    [Fact]
     public void The_default_font_is_the_Normal_face_at_its_size_in_black()
     {
         // §11.4 (OPEN-13): "Default font when no &"…"/&nn appears: the Normal style font at its size".

@@ -202,4 +202,47 @@ internal static class ContentGeometry
         && right <= allowed.X + allowed.W + LayoutConstants.Eps
         && top >= allowed.Y - LayoutConstants.Eps
         && bottom <= allowed.Y + allowed.H + LayoutConstants.Eps;
+
+    /// <summary>
+    /// One op of a shaped segment moved to where the segment was placed: the addition
+    /// <see cref="ShapedLine"/>'s own remarks name, applied to FS-06 §8's rules as well as to its
+    /// glyphs.
+    /// </summary>
+    /// <param name="op">A <c>text</c> or <c>fillRect</c> op in the segment's own coordinates.</param>
+    /// <param name="dxPt">Where the segment's pen starts.</param>
+    /// <param name="dyPt">The segment's baseline, or a stack's top edge.</param>
+    /// <returns>The op in the caller's coordinates.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="op"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The op is neither a <c>text</c> nor a <c>fillRect</c> — the two kinds FS-06 §6 and §8 produce
+    /// between them.
+    /// </exception>
+    /// <remarks>
+    /// <para>
+    /// <b>One expression for both kinds and for every caller</b>, which is what stops a rule and the
+    /// run it crosses being moved by two arithmetics. A <c>text</c> op's position is its pen and its
+    /// baseline; a <c>fillRect</c>'s is its rect's corner, and its width and height do not move —
+    /// so the two are the same translation written differently, and writing it twice is how a rule
+    /// ends up a line-height away from its glyphs when only one of the two is later scaled.
+    /// </para>
+    /// <para>
+    /// It is not §5.3's scale and not §6.5's page origin: those are the page walk's, applied once in
+    /// <see cref="PageContent"/> after this stage has finished in cell-local sheet space.
+    /// </para>
+    /// </remarks>
+    internal static IrOp Translate(IrOp op, double dxPt, double dyPt)
+    {
+        ArgumentNullException.ThrowIfNull(op);
+
+        return op switch
+        {
+            IrTextOp text => text with { XPt = text.XPt + dxPt, YBaselinePt = text.YBaselinePt + dyPt },
+            IrFillRectOp rect => rect with
+            {
+                Rect = new IrRect(rect.Rect.X + dxPt, rect.Rect.Y + dyPt, rect.Rect.W, rect.Rect.H),
+            },
+            _ => throw new InvalidOperationException(
+                $"FS-06 handed back a {op.Op} op for a segment; only text and fillRect are expected."),
+        };
+    }
 }

@@ -246,8 +246,8 @@ public sealed class RotationFixtureTests
         // than through anything §8.6 adds — it is clipped as an upright cell would be, because it
         // IS drawn upright. The control, divided into lines that fit, needs no clip at all.
         IReadOnlyList<CellContent> cells = LayoutCells(RotationFixtures.RotationWrap, "Wrap", "A1", "B1");
-        IReadOnlyList<IrTextOp> rotated = cells[0].Ops;
-        IReadOnlyList<IrTextOp> control = cells[1].Ops;
+        IReadOnlyList<IrTextOp> rotated = CellOps.Text(cells[0]);
+        IReadOnlyList<IrTextOp> control = CellOps.Text(cells[1]);
 
         IrTextOp whole = rotated.ShouldHaveSingleItem();
         whole.Unicode.ShouldBe(RotationFixtures.LongLine);
@@ -315,7 +315,7 @@ public sealed class RotationFixtureTests
         upright.RotatedHeightPt.ShouldBeNull();
         rotated.LineCount.ShouldBe(1);
 
-        double blockWidth = Advance(rotated.Ops.ShouldHaveSingleItem());
+        double blockWidth = Advance(CellOps.Text(rotated).ShouldHaveSingleItem());
         double lineHeight = LineHeightPt(Texts(RotationFixtures.Rotation45, page: 0));
 
         rotated.RotatedHeightPt.ShouldNotBeNull();
@@ -332,10 +332,11 @@ public sealed class RotationFixtureTests
         // one line height apart (§8.3) — so the expectation is built from the cell's own numbers and
         // not from a second reading of the workbook.
         twoLine.LineCount.ShouldBe(2);
-        twoLine.Ops.Count.ShouldBe(2);
+        IReadOnlyList<IrTextOp> twoLineOps = CellOps.Text(twoLine);
+        twoLineOps.Count.ShouldBe(2);
 
-        double twoLineWidth = twoLine.Ops.Max(Advance);
-        double twoLineHeight = twoLine.Ops[1].YBaselinePt - twoLine.Ops[0].YBaselinePt;
+        double twoLineWidth = twoLineOps.Max(Advance);
+        double twoLineHeight = twoLineOps[1].YBaselinePt - twoLineOps[0].YBaselinePt;
         twoLineHeight.ShouldBeGreaterThan(0.0);
 
         // §8.6 step 2's h′ over this cell's own block, transcribed rather than delegated.

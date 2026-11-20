@@ -162,6 +162,125 @@ public sealed class TextDecorator
     }
 
     /// <summary>
+    /// Decorates a vertical stack (FS-06 §9) — §8's rules over the clusters of one rotation-255
+    /// cell, and the cell's feature entries recorded once.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>A composition of two stated rules, not a third rule.</b> §8's first sentence is "all
+    /// decorations are emitted as <c>FillRect</c> ops <b>after</b> the corresponding
+    /// <c>TextRun</c>", and §9 emits a stack as "one <c>TextRun</c> per cluster" — so the
+    /// corresponding <c>TextRun</c> of a stacked cell is a cluster, and each cluster's rules follow
+    /// its own ops with the span, the size and the baseline that cluster was drawn at. Nothing here
+    /// decides a rectangle: <c>DecorationGeometry</c> is the table, exactly as it is for a
+    /// horizontal segment, and its two OPEN-5 constants have one home.
+    /// </para>
+    /// <para>
+    /// <b>One decoration for the stack, because §9 takes one font.</b>
+    /// <see cref="TextShaper.ShapeVertical"/> is written over text at one size in one font — its
+    /// pitch and its first baseline are functions of a single <c>sizePt</c> and a single
+    /// <c>Ascent</c> — so a stack has one <c>u</c> and one <c>strike</c> to honour and this takes a
+    /// <see cref="RunDecoration"/> rather than a list. A stacked cell whose rich runs asked for more
+    /// is FS-03's to report at the point it demoted them, which is where it decided (FS-00 §10).
+    /// </para>
+    /// <para>
+    /// <b>The ops come back in the stack's own coordinates</b> — the ones
+    /// <see cref="ShapedVerticalText.Ops"/> is already in, which are whatever
+    /// <see cref="VerticalStackOrigin"/> the caller shaped with — and
+    /// <see cref="DecoratedSegment.ContentSpan"/>'s convention holds here too:
+    /// <see cref="CellContentSpan.XPt"/> is measured in that same frame. A caller that shaped at
+    /// the stack's own origin and translates afterwards passes a span in the stack's coordinates and
+    /// translates the rules with the glyphs.
+    /// </para>
+    /// <para>
+    /// <b>A cluster that drew nothing is not decorated</b>, on the same stance
+    /// <see cref="DecorateSegment"/> takes for a run: §9 keeps every cluster of the text in
+    /// <see cref="ShapedVerticalText.Clusters"/> so that <c>k</c> counts them all, and one whose
+    /// <see cref="StackedCluster.OpCount"/> is zero established no position for a rule to sit at.
+    /// </para>
+    /// </remarks>
+    /// <param name="stack">The stack, as <see cref="TextShaper.ShapeVertical"/> returned it.</param>
+    /// <param name="decoration">What the stack's one run asks for.</param>
+    /// <param name="contentSpan">
+    /// FS-06 §8's accounting span, in the stack's own coordinates. Read only by the two accounting
+    /// kinds; pass <see cref="CellContentSpan.Unavailable"/> when neither is asked for.
+    /// </param>
+    /// <param name="location">The cell — where the report should say this happened.</param>
+    /// <returns>The stack's ops in paint order: each cluster's <c>text</c> ops, then its rules.</returns>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="stack"/> or <paramref name="location"/> is <see langword="null"/>.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="decoration"/>'s underline is not one of the five <c>ST_UnderlineValues</c>, or
+    /// <paramref name="contentSpan"/> is not finite and non-negative.
+    /// </exception>
+    public IReadOnlyList<IrOp> DecorateStack(
+        ShapedVerticalText stack,
+        RunDecoration decoration,
+        CellContentSpan contentSpan,
+        ReportLocation location)
+    {
+        ArgumentNullException.ThrowIfNull(stack);
+        ArgumentNullException.ThrowIfNull(location);
+
+        if (!Enum.IsDefined(decoration.Underline))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(decoration),
+                decoration.Underline,
+                "A run's underline must be one of the five ST_UnderlineValues (FS-01 §5).");
+        }
+
+        CheckSpan(contentSpan.XPt, index: 0, nameof(CellContentSpan.XPt), nameof(contentSpan));
+        CheckSpan(
+            contentSpan.WidthPt,
+            index: 0,
+            nameof(CellContentSpan.WidthPt),
+            nameof(contentSpan),
+            nonNegative: true);
+
+        lock (_gate)
+        {
+            List<IrOp> ops = new(stack.Ops.Count);
+            DrawnKinds drawn = DrawnKinds.None;
+
+            for (int index = 0; index < stack.Clusters.Count; index++)
+            {
+                StackedCluster cluster = stack.Clusters[index];
+                for (int op = 0; op < cluster.OpCount; op++)
+                {
+                    ops.Add(stack.Ops[cluster.FirstOp + op]);
+                }
+
+                if (cluster.OpCount == 0 || !decoration.Draws)
+                {
+                    continue;
+                }
+
+                // The face is the one that drew the cluster's first glyph and the size is §7's
+                // effective size for it, read off the cluster's own shaped line — the same two
+                // choices DecorateSegment makes about a run, and FS-06 OPEN-15's for the same
+                // reason. §9 states no vertAlign, so the effective size is the run's own.
+                ShapedLine line = stack.Lines[index];
+                drawn = drawn.Or(DecorationGeometry.Append(
+                    ops,
+                    decoration,
+                    MetricsOf(line.Runs[0].Font),
+                    new DecoratedRun(
+                        XPt: cluster.XPt,
+                        AdvancePt: cluster.AdvancePt,
+                        SizePt: line.RunPlacements[0].EffectiveSizePt,
+                        YBaselinePt: cluster.YBaselinePt,
+                        Rgba: stack.Ops[cluster.FirstOp].Rgba,
+                        ContentSpan: contentSpan)));
+            }
+
+            Report(drawn, location);
+            return ops;
+        }
+    }
+
+    /// <summary>
     /// FS-06 §8's report for one cell: one <c>rendered</c> entry per decoration the cell actually
     /// drew.
     /// </summary>

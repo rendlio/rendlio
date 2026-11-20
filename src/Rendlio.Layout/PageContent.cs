@@ -462,7 +462,7 @@ internal sealed class PageContent
                 scale * clip.H)));
         }
 
-        foreach (IrTextOp op in content.Ops)
+        foreach (IrOp op in content.Ops)
         {
             into.Add(Place(op, originX, originY, scale));
         }
@@ -474,10 +474,48 @@ internal sealed class PageContent
     }
 
     /// <summary>A cell-local op at the page: translated, and every length multiplied by §5.3's scale.</summary>
+    /// <param name="op">
+    /// One op of <see cref="CellContent.Ops"/> — §8.5's <c>text</c>, or one of FS-06 §8's decoration
+    /// <c>fillRect</c>s.
+    /// </param>
+    /// <param name="originX">The page x the cell rect's left edge sits at.</param>
+    /// <param name="originY">The page y its top edge sits at.</param>
+    /// <param name="scale">§5.3's <c>s/100</c>.</param>
+    /// <returns>The op in page coordinates.</returns>
     /// <remarks>
+    /// <para>
     /// At scale 1 the glyph list is shared rather than copied — a multiplication by exactly one
     /// changes no double, so the shared list is the scaled list and a copy would only cost.
+    /// </para>
+    /// <para>
+    /// <b>A rule scales with the run it crosses because both go through here.</b> FS-06 §8's rects
+    /// are derived from the run's baseline, advance and size in cell-local sheet space, so §5.3's
+    /// "every coordinate, font size and glyph advance is multiplied by <c>s/100</c>" reaches them by
+    /// the same multiplication that reaches the glyphs — a fillRect left unscaled beside a scaled
+    /// run would sit at the unscaled cell's baseline, which on a 50 % page is half a cell away.
+    /// </para>
+    /// <para>
+    /// A cell emits nothing else: §8.10's <c>save</c>/<c>clipRect</c>/<c>restore</c> are this
+    /// method's caller's, and every other layer of §12 is assembled elsewhere.
+    /// </para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">The cell emitted an op kind §8 does not produce.</exception>
+    private static IrOp Place(IrOp op, double originX, double originY, double scale) => op switch
+    {
+        IrTextOp text => Place(text, originX, originY, scale),
+        IrFillRectOp rect => rect with
+        {
+            Rect = new IrRect(
+                originX + (scale * rect.Rect.X),
+                originY + (scale * rect.Rect.Y),
+                scale * rect.Rect.W,
+                scale * rect.Rect.H),
+        },
+        _ => throw new InvalidOperationException(
+            $"A cell's content is text and FS-06 §8's decoration rects; {op.Op} is neither."),
+    };
+
+    /// <summary>One <c>text</c> op at the page — <see cref="Place(IrOp, double, double, double)"/>'s glyph arm.</summary>
     private static IrTextOp Place(IrTextOp op, double originX, double originY, double scale)
     {
         IReadOnlyList<IrGlyph> glyphs = op.Glyphs;
