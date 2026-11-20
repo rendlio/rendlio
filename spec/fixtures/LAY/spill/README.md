@@ -59,8 +59,12 @@ the row earns one `F-LAY-spill` **`approximated`** occurrence naming OPEN-46, an
 in this workbook that does. **Row 3 is the control that makes the distinction observable**: `H3` also
 runs out of columns rather than meeting a value, but it runs out at the I|J page break *inside* the
 range, which Excel prints against too — so it takes the ordinary `rendered` occurrence and nothing
-more. The nine rows that stop at a value or a merged range are the other control. No golden moves
-for any of it: a report entry is not an op.
+more. The nine rows that stop at a value or a merged range are the other control. A third silent
+case this workbook does not hold is the grid's own bound — a leftward overflow from a range that
+begins at column `A` reaches no cell, so OPEN-46's question has no subject there and the record
+requires a column to exist past the edge; `CellSpillTests` and `CellContentLayoutTests` carry that
+pair, because it takes a sheet whose range starts somewhere other than `A` to state the contrast and
+this one's starts at `A`. No golden moves for any of it: a report entry is not an op.
 
 **FS-03 OPEN-42** — §8.8 step 2 lists "is not hidden" among the admission conditions and then says a
 width-0 column "blocks nothing — skip over it", and the two read opposite ways for a hidden column
