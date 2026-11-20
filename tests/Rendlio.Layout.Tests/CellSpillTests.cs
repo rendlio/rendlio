@@ -163,12 +163,57 @@ public sealed class CellSpillTests
         // edge of a print range §4.2 trimmed — a rectangle derived from which cells are significant,
         // and one no clause of §4.2 widens for overflow text. Both sides are the same question, and
         // the flags are per side because a centred cell can meet a different ending on each.
+        //
+        // The range is B..F and not A..F, because A..F would not have been trimmed on the left at
+        // all: the row's subject is the cells the overflow reaches, and there are none left of
+        // column A. That case is the pair of rows below.
         Row row = TestSheets.PlainRow(1, TestSheets.Text("D1", "wide"));
         SpillExtent extent = CellSpill.Extend(
-            Site(row, column: 4, first: 1, last: 6, trimmed: new PageBand(1, 6)),
+            Site(row, column: 4, first: 2, last: 6, trimmed: new PageBand(2, 6)),
             Both);
 
-        extent.ShouldBe(new SpillExtent(3.0 * WidthPt, 2.0 * WidthPt, 3, 2, LeftAtTrimEdge: true, RightAtTrimEdge: true));
+        extent.ShouldBe(new SpillExtent(2.0 * WidthPt, 2.0 * WidthPt, 2, 2, LeftAtTrimEdge: true, RightAtTrimEdge: true));
+    }
+
+    [Fact]
+    public void A_range_that_starts_at_column_A_was_not_trimmed_on_the_left_and_reports_nothing()
+    {
+        // OPEN-46 asks whether an overflowing cell makes "the cells its overflow reaches"
+        // significant, so it needs a cell out there to ask about. Leftwards from a range that
+        // begins at column A there is none: A is the first column the format has, §4.2 removed
+        // nothing on that side, and every one of the row's candidate answers — widen to the end of
+        // the text, widen to the last column touched, do not widen — leaves this clip where it is.
+        // An edge the FORMAT draws is as faithful as one the workbook drew.
+        Row row = TestSheets.PlainRow(1, TestSheets.Text("A1", "wide"));
+        SpillExtent extent = CellSpill.Extend(
+            Site(row, column: 1, first: 1, last: 6, trimmed: new PageBand(1, 6)),
+            Both);
+
+        extent.LeftAtTrimEdge.ShouldBeFalse("column A has nothing to its left for §4.2 to have trimmed.");
+
+        // The right side of the same walk is the control: same cell, same call, same range — and
+        // there F IS followed by columns §4.2 left out, so the row's question has a subject.
+        extent.RightAtTrimEdge.ShouldBeTrue();
+        extent.RightColumns.ShouldBe(5);
+    }
+
+    [Fact]
+    public void A_range_that_ends_at_the_last_column_the_format_has_reports_nothing_either()
+    {
+        // The mirror, at the other bound: a range ending at XFD has nothing past it, so a rightward
+        // overflow there reaches no cell and OPEN-46's question has no subject. One clause per side,
+        // and this is the one that says the right arm is not simply "the walk reached its bound".
+        Row row = TestSheets.PlainRow(1, TestSheets.Text("A1", "wide"));
+        SpillExtent extent = CellSpill.Extend(
+            Site(row, column: 1, first: 1, last: CellRef.MaxColumn, trimmed: new PageBand(1, CellRef.MaxColumn)),
+            Right);
+
+        extent.RightAtTrimEdge.ShouldBeFalse("XFD is the last column the format has.");
+
+        // …and the walk did run to that bound rather than stopping early, so the silence above is
+        // the new clause and not a refusal: the five stated columns admitted, and the columns past
+        // the grid contribute nothing because they have no width (§8.8 step 2's parenthesis).
+        extent.RightColumns.ShouldBe(5);
     }
 
     [Fact]
