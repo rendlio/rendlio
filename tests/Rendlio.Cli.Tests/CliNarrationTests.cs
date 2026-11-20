@@ -47,7 +47,7 @@ public sealed class CliNarrationTests
     [Fact]
     public void A_convert_ends_with_one_FS10_section_6_summary_block()
     {
-        using var scratch = new ScratchOutput("rendlio-narration", "these bytes are not a workbook, so FS-10 §4 gives the run exit 3 and no output.");
+        using ScratchOutput scratch = Scratch();
         var run = CliRun.Of("sheets", "convert", NotAWorkbook, "-o", scratch.Path);
 
         string[] lines = Lines(run);
@@ -117,7 +117,7 @@ public sealed class CliNarrationTests
     [Fact]
     public void Quiet_leaves_the_errors_and_the_verdict_and_drops_the_headline()
     {
-        using var scratch = new ScratchOutput("rendlio-narration", "these bytes are not a workbook, so FS-10 §4 gives the run exit 3 and no output.");
+        using ScratchOutput scratch = Scratch();
         var loud = CliRun.Of("sheets", "convert", NotAWorkbook, "-o", scratch.Path);
         var quiet = CliRun.Of("sheets", "convert", NotAWorkbook, "-o", scratch.Path, "--quiet");
 
@@ -137,7 +137,7 @@ public sealed class CliNarrationTests
     {
         // FS-10 §7.1 exclusion class 3 is the ruling: how a run narrates itself cannot change what
         // it produced. Asserted end to end because the block and the verdict are rendered together.
-        using var scratch = new ScratchOutput("rendlio-narration", "these bytes are not a workbook, so FS-10 §4 gives the run exit 3 and no output.");
+        using ScratchOutput scratch = Scratch();
 
         int plain = CliRun.Of("sheets", "convert", NotAWorkbook, "-o", scratch.Path).ExitCode;
 
@@ -152,7 +152,7 @@ public sealed class CliNarrationTests
     [Fact]
     public void Verbose_says_at_least_as_much_as_the_default_and_still_ends_with_the_verdict()
     {
-        using var scratch = new ScratchOutput("rendlio-narration", "these bytes are not a workbook, so FS-10 §4 gives the run exit 3 and no output.");
+        using ScratchOutput scratch = Scratch();
         var plain = CliRun.Of("sheets", "convert", NotAWorkbook, "-o", scratch.Path);
         var verbose = CliRun.Of("sheets", "convert", NotAWorkbook, "-o", scratch.Path, "--verbose");
 
@@ -164,7 +164,7 @@ public sealed class CliNarrationTests
     [Fact]
     public void Log_json_makes_every_line_of_stderr_one_JSON_object()
     {
-        using var scratch = new ScratchOutput("rendlio-narration", "these bytes are not a workbook, so FS-10 §4 gives the run exit 3 and no output.");
+        using ScratchOutput scratch = Scratch();
         var run = CliRun.Of("sheets", "convert", NotAWorkbook, "-o", scratch.Path, "--log-json");
 
         JsonObject[] events = Events(run);
@@ -186,7 +186,7 @@ public sealed class CliNarrationTests
     [Fact]
     public void The_event_stream_opens_with_start_and_closes_with_result()
     {
-        using var scratch = new ScratchOutput("rendlio-narration", "these bytes are not a workbook, so FS-10 §4 gives the run exit 3 and no output.");
+        using ScratchOutput scratch = Scratch();
         var run = CliRun.Of("sheets", "convert", NotAWorkbook, "-o", scratch.Path, "--log-json");
 
         JsonObject[] events = Events(run);
@@ -205,7 +205,7 @@ public sealed class CliNarrationTests
     [Fact]
     public void The_event_stream_carries_the_runs_warnings()
     {
-        using var scratch = new ScratchOutput("rendlio-narration", "these bytes are not a workbook, so FS-10 §4 gives the run exit 3 and no output.");
+        using ScratchOutput scratch = Scratch();
         var run = CliRun.Of("sheets", "convert", NotAWorkbook, "-o", scratch.Path, "--log-json");
 
         string[] codes =
@@ -239,7 +239,7 @@ public sealed class CliNarrationTests
         // FS-10 OPEN-11's shipped branch, pinned here rather than only where it is implemented:
         // this is the file that asserts what the stream carries, and the refusal is the reason the
         // rows above can assume one object per line.
-        using var scratch = new ScratchOutput("rendlio-narration", "these bytes are not a workbook, so FS-10 §4 gives the run exit 3 and no output.");
+        using ScratchOutput scratch = Scratch();
         var run = CliRun.Of(
             "sheets", "convert", NotAWorkbook, "-o", scratch.Path,
             "--report", CliGrammar.StreamToken, "--log-json");
@@ -377,7 +377,7 @@ public sealed class CliNarrationTests
         // wrapper is chosen from argv, and the worker gets the stream it would have got without
         // --quiet. Compared against the --log-json-only run of the same input rather than against a
         // literal, so this row states the RELATION OPEN-14 (a) rules on.
-        using var scratch = new ScratchOutput("rendlio-narration", "these bytes are not a workbook, so FS-10 §4 gives the run exit 3 and no output.");
+        using ScratchOutput scratch = Scratch();
         string[] args = ["sheets", "convert", NotAWorkbook, "-o", scratch.Path, "--log-json"];
 
         BinaryRun loud = CliBinary.Spawn(args);
@@ -527,7 +527,7 @@ public sealed class CliNarrationTests
         // forcing UTF-8, so the check that matters is a spawned binary whose stderr is a pipe. The
         // summary must be there, and every byte of it must be ASCII — which is the whole reason
         // CliHost treats redirection as disqualifying for FS-10 §6's own glyphs.
-        using var scratch = new ScratchOutput("rendlio-narration", "these bytes are not a workbook, so FS-10 §4 gives the run exit 3 and no output.");
+        using ScratchOutput scratch = Scratch();
         BinaryRun run = CliBinary.Spawn(["sheets", "convert", NotAWorkbook, "-o", scratch.Path]);
 
         run.StandardError.Where(static value => value > 0x7F).ShouldBeEmpty(
@@ -546,7 +546,7 @@ public sealed class CliNarrationTests
     [Fact]
     public void The_spawned_binary_under_log_json_writes_only_JSON_objects()
     {
-        using var scratch = new ScratchOutput("rendlio-narration", "these bytes are not a workbook, so FS-10 §4 gives the run exit 3 and no output.");
+        using ScratchOutput scratch = Scratch();
         BinaryRun run = CliBinary.Spawn(
             ["sheets", "convert", NotAWorkbook, "-o", scratch.Path, "--log-json"]);
 
@@ -567,7 +567,7 @@ public sealed class CliNarrationTests
         // suppress. Stated rather than left unread: the two runs are byte-identical apart from the
         // timing FS-09 §2 calls "the one part of the report that varies", and neither carries an
         // ANSI escape.
-        using var scratch = new ScratchOutput("rendlio-narration", "these bytes are not a workbook, so FS-10 §4 gives the run exit 3 and no output.");
+        using ScratchOutput scratch = Scratch();
         string[] args = ["sheets", "convert", NotAWorkbook, "-o", scratch.Path];
 
         BinaryRun coloured = CliBinary.Spawn(args, new Dictionary<string, string?> { ["NO_COLOR"] = null });
@@ -653,6 +653,22 @@ public sealed class CliNarrationTests
         events[1..].ShouldAllBe(record => Kind(record) == NdjsonLog.MessageEvent);
         events.ShouldNotContain(record => Kind(record) == NdjsonLog.ResultEvent);
     }
+
+    /// <summary>
+    /// A destination for the rows that must write nothing, in a directory of its own.
+    /// </summary>
+    /// <returns>The scratch output. The caller disposes it.</returns>
+    /// <remarks>
+    /// Twelve rows here name one and every one of them names it for the same reason, so the reason
+    /// is written once: <see cref="NotAWorkbook"/> is 75 bytes of ASCII prose, FS-01 §1.1's sniff
+    /// ends the run at W1001, and FS-10 §4's exit-3 row writes nothing. The reason is the
+    /// <em>input's</em> and not the build's — <c>convert</c> writes documents as of RE-992 — which
+    /// is why it is worth stating rather than left as "this build writes none".
+    /// </remarks>
+    private static ScratchOutput Scratch() => new(
+        "rendlio-narration",
+        "these bytes are not a workbook, so FS-01 §1.1's sniff ends the run at W1001 and FS-10 §4's "
+        + "exit-3 row writes no output.");
 
     /// <summary>Every line of a run's stderr, blank lines dropped.</summary>
     private static string[] Lines(CliRun run) =>

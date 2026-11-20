@@ -19,9 +19,33 @@ namespace Rendlio.Cli;
 /// <b>What it does not check, deliberately.</b> Whether the destination is <em>writable</em> — that
 /// is a question only a write answers, and answering it here would either open a file the run has no
 /// document for yet or race whatever else is in the directory. FS-12 §10's temp-then-rename is what
-/// makes the failure safe when it comes: a write that never completed promotes nothing, and
-/// <see cref="ConvertCommand"/> reports it on FS-10 §4's exit-3 row. What is checked is the class of
-/// destination that cannot work at all, which is the class a user can act on before the run.
+/// makes the failure safe when it comes: a write that never completed promotes nothing, so the
+/// destination is left as it was found. What is checked here is the class of destination that cannot
+/// work at all, which is the class a user can act on before the run.
+/// </para>
+/// <para>
+/// <b>What happens to the rest, and the row that owns it.</b> A destination that passes this check
+/// and then refuses the write — a read-only directory, a full disk, a file another process is
+/// holding — ends the run at <b>exit 5</b> with the exception as its diagnostic:
+/// <see cref="PartialOutputScope"/> raises <see cref="IOException"/> or
+/// <see cref="UnauthorizedAccessException"/> from inside the pipeline, and FS-12 §10.3's classifier
+/// has "internal error" and no third terminal condition to reach for without a W-code (FS-00 §15
+/// rule 2 forbids minting one here). <b>FS-12 OPEN-10 (b)</b> is that decision, open and unresolved:
+/// it records this exact residue — "a destination that stays locked currently ends the run as an
+/// internal error at exit 5, with an opaque <c>UnauthorizedAccessException</c> as the only
+/// diagnostic" — and names <c>W8115</c> as the free code a resolution would spend, which would then
+/// give FS-10 §4 an exit row to put it on. Nothing here may take that decision, and this remark
+/// deliberately does not claim exit 3 for it.
+/// </para>
+/// <para>
+/// <b>What this pre-flight contributes to that row.</b> OPEN-10's discovery task asks a resolution
+/// to "pre-flight the read-only and directory cases so a permanent refusal fails immediately instead
+/// of paying 150 ms". This is that pre-flight for the cases a host can answer without writing: an
+/// absent parent directory, a path that is itself a directory, an absent <c>png</c> directory, and a
+/// name already carrying FS-12 §10.1's temp suffix are refused at exit 3 before the input is opened,
+/// so they never reach the retry budget at all. What is left for the row is the class that is
+/// genuinely indistinguishable from a lock in managed code, which is smaller than the row was
+/// written against.
 /// </para>
 /// <para>
 /// <b><c>-</c> is admitted here for every format</b>, and refused for <c>png</c> one layer up:

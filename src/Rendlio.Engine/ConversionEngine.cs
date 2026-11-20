@@ -47,13 +47,22 @@ public sealed record ConversionRequest
     /// How many bytes <see cref="Entropy"/> must carry — FS-07 §8 item 2's document-id length.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// Published because the host is who has to produce them and <c>Rendlio.Render.Pdf</c> is not on
     /// its reference list: <c>PdfDocMeta.DocumentIdLength</c> is the one definition, and this is
     /// where a caller of this record can read it. A host that sends a different count is refused
     /// rather than truncated, which would make a run's id a function of how much entropy it
     /// happened to send.
+    /// </para>
+    /// <para>
+    /// <c>static readonly</c> and deliberately not <c>const</c>. A <c>const</c> is inlined into
+    /// every consumer at compile time, so a host built against one version of this assembly and run
+    /// against another would keep sending the old count — into the one branch this member exists to
+    /// feed, which refuses rather than truncates. The value it forwards is not this project's to
+    /// begin with, which is the case where an inlined copy is least defensible.
+    /// </para>
     /// </remarks>
-    public const int EntropyLength = PdfDocMeta.DocumentIdLength;
+    public static readonly int EntropyLength = PdfDocMeta.DocumentIdLength;
 
     /// <summary>
     /// The input's identity for FS-09 §2: SHA-256 of the bytes, their length, and the file name or

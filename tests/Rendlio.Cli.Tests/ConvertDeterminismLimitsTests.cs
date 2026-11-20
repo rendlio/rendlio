@@ -65,11 +65,14 @@ public sealed partial class ConvertDeterminismLimitsTests
 
     private static readonly int InvalidUsage = ReportStatus.InvalidInput.ToExitCode();
 
+    /// <summary>FS-10 §4 row 5 — the code FS-12 §10.3 gives a failure it cannot name.</summary>
+    private static readonly int InternalError = ReportStatus.Error.ToExitCode();
+
     /// <summary>The temp-directory prefix this suite's document destinations are created under.</summary>
     private const string OutputPrefix = "rendlio-determinism-out-";
 
     /// <summary>FS-07 §8 item 2's document-id length, as the host owes it.</summary>
-    private const int DocumentIdBytes = ConversionRequest.EntropyLength;
+    private static readonly int DocumentIdBytes = ConversionRequest.EntropyLength;
     private static readonly int ResourceLimit = ReportStatus.ResourceLimit.ToExitCode();
 
     private static string MemoryVariable =>
@@ -691,7 +694,7 @@ public sealed partial class ConvertDeterminismLimitsTests
                 ]).Take(DocumentIdBytes),
         ];
 
-        string[] ids = DocumentIds(output.Bytes);
+        string[] ids = PdfTrailer.DocumentIds(output.Bytes);
 
         ids.Length.ShouldBe(
             2,
@@ -836,6 +839,81 @@ public sealed partial class ConvertDeterminismLimitsTests
         File.Exists(reportPath).ShouldBeFalse(
             "FS-12 §10.4 promotes a temp file only once it is whole, so a write that never got that "
             + "far leaves the destination untouched.");
+
+        // FS-10 §6's block closes "every convert/diagnose", and this run is one: it converted. The
+        // remedy above tells the user their document is complete, and this block is the only place
+        // this binary says what is ON it — so a branch that printed the one and not the other would
+        // assure them of a file and never mention that it carries FS-15 §9's evaluation watermark.
+        run.Diagnostics.ShouldContain(
+            LicenseWarnings.NoLicenceFound,
+            Case.Sensitive,
+            "W9001 reaches a user through §6's block and nowhere else, and this branch is where a "
+            + "user is likeliest to stop reading.");
+
+        run.Diagnostics.ShouldContain(
+            "(1 page,",
+            Case.Sensitive,
+            "§6's headline names what the run wrote, which on this branch is the fact the remedy "
+            + "just asserted.");
+
+        // And the clause §6 has to drop. Its last line carries "full report: <path>" when there is
+        // a file to name; here the write is what failed, so naming the path would be the second
+        // false sentence this branch exists to avoid.
+        run.Diagnostics.ShouldNotContain(
+            "full report:",
+            Case.Sensitive,
+            "§6 drops a clause it cannot fill, and there is no report at that path to point at.");
+    }
+
+    [Fact]
+    public void An_output_the_run_cannot_write_is_FS12_OPEN_10s_exit_5_residue()
+    {
+        using var scratch = new Scratch();
+        string documentPath = Path.Combine(scratch.Path, "out.pdf");
+
+        // The other half of the destination story, and the half no rule states. `-o`'s pre-flight
+        // (OutputDestination.Refuse) answers every case a host can answer without writing — an
+        // absent parent, a path that is a directory, a name already carrying FS-12 §10.1's temp
+        // suffix — with exit 3 before the input is opened. What it cannot answer is whether the
+        // write will be *refused*, and this is that: a directory occupying the temp name, which is
+        // how PartialOutputScopeTests makes a write fail on both platforms this repo gates on.
+        //
+        // The run therefore reaches PartialOutputScope.Write, which raises
+        // UnauthorizedAccessException, and FS-12 §10.3's classifier has "internal error" and no
+        // third terminal condition to reach for without a W-code — so exit 5, with the exception as
+        // the diagnostic. **FS-12 OPEN-10 (b) is that decision and it is open**: it records this
+        // exact residue in those words and names W8115 as the code a resolution would spend, which
+        // would then give FS-10 §4 an exit row to put it on. Minting one here is what FS-00 §15
+        // rule 2 forbids.
+        //
+        // Pinned rather than left unmeasured, and pinned as the *documented fallback* rather than as
+        // a desirable outcome: this row reds the day OPEN-10 (b) is resolved, which is exactly when
+        // someone should be reading it. Before RE-992 it was unreachable from any command line,
+        // because convert wrote no document at all.
+        Directory.CreateDirectory(PartialOutputScope.PartialPathFor(documentPath));
+
+        var run = CliRun.Of(
+            "sheets",
+            CliGrammar.Convert,
+            Input(RenderingWorkbook),
+            CliGrammar.ShortOutputOption,
+            documentPath);
+
+        run.ExitCode.ShouldBe(
+            InternalError,
+            "FS-12 OPEN-10 (b)'s documented fallback. When that row resolves this becomes W8115 and "
+            + $"whatever exit row FS-10 §4 gives it. Got: {run.Diagnostics}");
+
+        run.Diagnostics.ShouldContain(
+            nameof(UnauthorizedAccessException),
+            Case.Sensitive,
+            "FS-10 §4's exit-5 row says the diagnostic is never silently swallowed, and the "
+            + "exception is the whole of what this run knows: OPEN-10 (b) calls it opaque, which is "
+            + "the complaint the row exists to settle rather than a defect to fix here.");
+
+        File.Exists(documentPath).ShouldBeFalse(
+            "FS-12 §10.3 deletes every temp output on a failure and promotes nothing, so the "
+            + "destination is left exactly as it was found whatever the exit code says.");
     }
 
     // ---- row 8 continued: the precedence read off the echo rather than off an exit code -------
@@ -1104,30 +1182,6 @@ public sealed partial class ConvertDeterminismLimitsTests
     /// <summary>One <c>--deterministic</c> conversion of the rendering workbook.</summary>
     private static CliRun Deterministic(DocumentOutput output) =>
         CliRun.Of(["sheets", CliGrammar.Convert, .. DeterministicArgv(output)]);
-
-    /// <summary>
-    /// The two entries of a PDF's <c>/ID</c> array, lower-case hex.
-    /// </summary>
-    /// <param name="pdf">The document's bytes.</param>
-    /// <returns>The entries, in the order the trailer writes them.</returns>
-    /// <remarks>
-    /// Read with a regex over the trailer rather than through a PDF library, because a library is a
-    /// second reader of the same bytes and this repo ships none for reading: what FS-07 §8 fixes is
-    /// what the file <em>says</em>, and the hex string in the trailer is that. The pattern is
-    /// deliberately anchored on <c>/ID</c> so a hex literal elsewhere in the file cannot answer for
-    /// it.
-    /// </remarks>
-    private static string[] DocumentIds(byte[] pdf)
-    {
-        Match match = DocumentIdArray().Match(Encoding.Latin1.GetString(pdf));
-        return match.Success
-            ? [match.Groups[1].Value.ToLowerInvariant(), match.Groups[2].Value.ToLowerInvariant()]
-            : [];
-    }
-
-    /// <summary>ISO 32000-1's trailer <c>/ID</c>, as PDFsharp writes it: two hex strings.</summary>
-    [GeneratedRegex(@"/ID\s*\[\s*<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*\]")]
-    private static partial Regex DocumentIdArray();
 
     /// <summary>The suite's host with <c>RENDLIO_MAX_MEMORY</c> set, and nothing else.</summary>
     /// <remarks>

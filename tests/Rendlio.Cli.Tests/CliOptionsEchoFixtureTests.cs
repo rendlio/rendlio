@@ -1373,8 +1373,10 @@ public sealed partial class CliOptionsEchoFixtureTests
             + "invocations writes a document.");
 
         File.Exists(Path.Combine(scratch.Path, "out.pdf")).ShouldBeFalse(
-            "this build writes no document, so anything at the output path is a partial nobody "
-            + "deleted (FS-12 §10).");
+            "this fixture's input is 79 bytes of ASCII prose, so FS-01 §1.1's sniff ends every run "
+            + "here at W1001 and FS-10 §4's exit-3 row writes nothing — anything at the output path "
+            + "is a partial nobody deleted (FS-12 §10). The reason is the input's and not the "
+            + "build's: `convert` writes documents as of RE-992.");
 
         return run;
     }

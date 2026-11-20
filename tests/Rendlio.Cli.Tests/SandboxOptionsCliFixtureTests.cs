@@ -157,8 +157,14 @@ public sealed partial class SandboxOptionsCliFixtureTests
         using DocumentOutput sandboxed = Converted();
         using DocumentOutput plain = Converted();
 
-        BinaryRun inside = Convert(sandboxed, sandbox: true);
-        BinaryRun outside = Convert(plain, sandbox: false);
+        // `--deterministic` on both, and it is the assertion below that needs it rather than a
+        // preference: FS-07 §8.6 gives a non-deterministic run real DocInfo dates and a random
+        // `/ID`, both fixed-width, so two such runs differ in bytes and agree in *length* — and a
+        // length comparison would pass a sandbox that changed the document, which is the one thing
+        // this control exists to rule out. §8 item 1 pins the dates and §8.2 derives the id from
+        // the input and the FS-10 §7.1 echo, neither of which FS-12 §16 touches.
+        BinaryRun inside = Convert(sandboxed, sandbox: true, "--deterministic");
+        BinaryRun outside = Convert(plain, sandbox: false, "--deterministic");
 
         inside.ExitCode.ShouldBe(outside.ExitCode, inside.Diagnostics);
         Narration(inside, sandboxed).ShouldBe(Narration(outside, plain));
@@ -167,10 +173,31 @@ public sealed partial class SandboxOptionsCliFixtureTests
         sandboxed.ShouldBeADocument();
         plain.ShouldBeADocument();
 
-        // The bytes as well as the narration. FS-12 §16 scans no user directory and admits no OS
-        // font under the sandbox, and this workbook needs neither, so the two runs are the same
-        // conversion — which is the strongest form of "§16 hardens a run; it does not change it".
-        sandboxed.Bytes.Length.ShouldBe(plain.Bytes.Length);
+        // The bytes as well as the narration, and they cannot be compared raw — measured rather
+        // than assumed. FS-10 §7.1 puts `sandbox` among the keys of the canonical options form
+        // (`CanonicalOptions.SandboxKey`), and FS-07 §8.2 derives a `--deterministic` run's `/ID`
+        // from `SHA-256(inputBytes ‖ canonicalizedOptionsJson)` — so these two runs differ in that
+        // one field **by construction**, and a raw comparison is unpassable however correct the
+        // sandbox is. Asserted first, because it is what makes the mask below honest rather than a
+        // convenience: a build that dropped `sandbox` from the form would fail here.
+        string[] insideId = PdfTrailer.DocumentIds(sandboxed.Bytes);
+        string[] outsideId = PdfTrailer.DocumentIds(plain.Bytes);
+
+        insideId.Length.ShouldBe(2, "both runs write ISO 32000-1's two-entry /ID array.");
+        insideId.ShouldNotBe(
+            outsideId,
+            "FS-10 §7.1 carries `sandbox` in the form FS-07 §8.2 hashes, so these two runs are "
+            + "different runs and their documents say so. Equal ids here mean the flag left the "
+            + "canonical form and two differently-configured runs now share a provenance record.");
+
+        // And with that one field masked, everything else: the page, the font subset, every op,
+        // the pinned dates. FS-12 §16 scans no user directory and admits no OS
+        // font, and this workbook needs neither — so what "§16 hardens a run; it does not change it"
+        // means is that these two files differ in their identity and in nothing else. A length
+        // comparison would have passed a sandbox that dropped a glyph.
+        PdfTrailer.WithoutDocumentId(sandboxed.Bytes).ShouldBe(
+            PdfTrailer.WithoutDocumentId(plain.Bytes),
+            "the sandbox changed something about the document itself, not only its id.");
     }
 
     [Fact]

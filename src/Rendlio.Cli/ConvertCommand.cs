@@ -16,7 +16,9 @@ namespace Rendlio.Cli;
 /// conversion began</b> — a usage error, an unusable destination, an input that could not be read,
 /// or <c>--recalculate strict-v1</c>. A refusal is not a conversion, and FS-09 §1 gives a report to
 /// conversions. Every run that reached <see cref="ConversionEngine"/> carries one, on the success
-/// path and on every terminal condition alike (FS-12 §10.4).
+/// path, on every terminal condition, and on FS-10 <b>OPEN-23</b>'s branch — where the run finished
+/// and only the copy <c>--report</c> asked for was lost, so the report itself is still this run's
+/// (FS-12 §10.4 calls the emit callback exactly once whatever the outcome).
 /// </param>
 internal sealed record ConvertOutcome(int ExitCode, CompatibilityReport? Report);
 
@@ -250,12 +252,14 @@ internal static class ConvertCommand
                     ? ConversionDestination.ToDirectory(output, irPath)
                     : ConversionDestination.ToFile(output, irPath);
 
-            // Set inside the emit callback and read from the catch below. FS-12 §10.4 emits the
-            // report after the commit, so by the time a `--report` destination can fail the
-            // document either is on disk or never will be — and FS-10 §4's scripting contract makes
-            // the report's own verdict the way to tell: exit <= 2 means the document exists. That is
-            // the one fact the failure's remedy needs, and it may not be guessed (FS-10 OPEN-23).
-            bool documentWritten = false;
+            // Kept from the emit callback and read from the catch below. FS-12 §10.4 emits the
+            // report after the commit, so by the time a `--report` destination can fail the run has
+            // finished and its report is sealed — and losing the destination does not lose the
+            // report, which is the object every one of FS-10 §4's and §6's requirements is written
+            // against. Two of them need it here: §4's remedy has to know whether the document was
+            // written, which FS-10 §4's own scripting contract answers (exit <= 2), and §6's block
+            // closes "every convert/diagnose" including this one.
+            CompatibilityReport? sealedReport = null;
 
             ConversionOutcome outcome;
             try
@@ -280,25 +284,46 @@ internal static class ConvertCommand
                     WorkbookConversion.For(open, openInput, destination, license),
                     report =>
                     {
-                        documentWritten = report.Result.ExitCode
-                            <= ReportStatus.UnsupportedContent.ToExitCode();
+                        sealedReport = report;
                         Publish(diagnostics, reportPath, report);
                     });
             }
             catch (Exception failure) when (ReportDestination.IsWriteFailure(failure))
             {
                 // The run itself finished; what failed is the destination the user named for its
-                // report. FS-10 §4 puts that on the invalid-usage row rather than the engine's —
-                // and the verdict went with the report, so saying so is the honest outcome. Which
-                // remedy is FS-10 OPEN-23's: a run whose document was promoted before its report
-                // failed has lost only the report, and the remedy that says "no document was
-                // written" would be false for it.
+                // report. FS-10 §4 puts that on the invalid-usage row rather than the engine's, and
+                // saying so is the honest outcome. Which remedy is FS-10 OPEN-23's: a run whose
+                // document was promoted before its report failed has lost only the report, and the
+                // remedy that says "no document was written" would be false for it. The answer is
+                // the report's own verdict rather than a guess — FS-10 §4's scripting contract makes
+                // `exit <= 2` the definition of "the document exists".
+                bool documentWritten = sealedReport is { } written
+                    && written.Result.ExitCode <= ReportStatus.UnsupportedContent.ToExitCode();
+
                 diagnostics.WriteLine(
                     $"{CliGrammar.Binary}: the report could not be written to '{reportPath}': "
                     + failure.Message);
                 diagnostics.WriteLine(
                     "  " + (documentWritten ? Remedy.ReportAfterDocument : Remedy.Destination));
-                return Refused(ReportStatus.InvalidInput.ToExitCode());
+
+                // And then §6's block, which closes "every convert/diagnose" — this run included.
+                // It is the *only* place a user is told what their document carries, so a branch that printed the remedy above ("the document was written
+                // and is complete") and then fell silent would assure them of a file and never say
+                // what is on it. Summarised from the report the callback kept: the run produced one,
+                // and what failed was a place to put a copy of it.
+                //
+                // With `reportPath` deliberately dropped. §6's last line carries a "full report:"
+                // clause naming the file, and on this branch there is no file — §6 drops a clause it
+                // cannot fill, and printing the path the write just failed at would be the second
+                // false sentence this branch exists to avoid.
+                //
+                // The block's own `exit N` is the REPORT's verdict and the process returns 3, which
+                // is the one place the two differ and is FS-10 OPEN-23's stated cost: §6 "derives
+                // only from the report content", the run really did end in `warnings`, and the 3 is
+                // FS-10 §4 answering for the artefact that was lost rather than for the conversion.
+                Summarize(diagnostics, sealedReport, commandLine, output, reportPath: null, host);
+
+                return new ConvertOutcome(ReportStatus.InvalidInput.ToExitCode(), sealedReport);
             }
 
             if (outcome.Failure is not null)
@@ -309,10 +334,10 @@ internal static class ConvertCommand
                 Describe(diagnostics, outcome);
             }
 
-            // FS-10 §6's block closes "every convert", and this is the one branch of this method
-            // that reaches its end with a report to summarise: everything above refuses before a run
-            // begins, and a refusal has nothing to summarise — FS-09 §1 gives a report to
-            // conversions. So §6's block belongs here rather than beside each `return`.
+            // FS-10 §6's block, for the second of this method's two branches that reach a run.
+            // Everything above the `try` refuses before one begins, and a refusal has nothing to
+            // summarise — FS-09 §1 gives a report to conversions — so §6's block belongs on the two
+            // that do rather than beside each `return`.
             //
             // After Describe and not instead of it. The two say different things: §4 requires the
             // message that names the terminal condition and its remedy, and §6 requires the
@@ -322,16 +347,7 @@ internal static class ConvertCommand
             // Inside the staging `try` and not after it: the `finally` below owns the one file the
             // output protocol does not, and a summary written outside it would be a summary printed
             // after the staged input had already been released.
-            CliDiagnostics.Summarize(
-                diagnostics,
-                outcome.Report,
-                new SummaryContext
-                {
-                    OutputPath = output,
-                    ReportPath = ReportDestination.Names(reportPath),
-                    Verbosity = CliVerbosity.From(commandLine, host),
-                    Glyphs = host.Glyphs,
-                });
+            Summarize(diagnostics, outcome.Report, commandLine, output, reportPath, host);
 
             return new ConvertOutcome(outcome.ExitCode, outcome.Report);
         }
@@ -339,6 +355,58 @@ internal static class ConvertCommand
         {
             staging?.Dispose();
         }
+    }
+
+    /// <summary>
+    /// FS-10 §6's one-screen stderr block, for a run that reached <see cref="ConversionEngine"/>.
+    /// </summary>
+    /// <param name="diagnostics">Where every human line goes (FS-10 §1: stderr).</param>
+    /// <param name="report">
+    /// The sealed report, or <see langword="null"/> for a run whose report never reached the emit
+    /// callback — which is a host defect rather than an outcome, and prints nothing.
+    /// </param>
+    /// <param name="commandLine">The parse, read for FS-10 §2's three presentation flags.</param>
+    /// <param name="output">The <c>-o</c> value: §6's operand after the arrow.</param>
+    /// <param name="reportPath">The <c>--report</c> value, or <see langword="null"/>.</param>
+    /// <param name="host">What the run reads from outside its arguments.</param>
+    /// <remarks>
+    /// <para>
+    /// A method because §6's heading is normative and says <b>"end of every convert/diagnose"</b>,
+    /// and this command reaches its end two ways: with the outcome, and through the catch that
+    /// FS-10 <b>OPEN-23</b> is about. Both are runs that produced a report, so both owe the block —
+    /// and the second one owes it most, because its remedy tells the user their document is complete
+    /// and §6 is the only place this binary says what is <em>on</em> it (FS-06 §3's substitutions, FS-01 §4.9's unsupported sheets).
+    /// </para>
+    /// <para>
+    /// The <see langword="null"/> arm cannot be reached by a run that finished: FS-12 §10.4 calls
+    /// the emit callback exactly once whatever the outcome. It is written rather than asserted
+    /// because the alternative to printing nothing is a <see cref="NullReferenceException"/> on a
+    /// path whose whole subject is a failure already in flight.
+    /// </para>
+    /// </remarks>
+    private static void Summarize(
+        TextWriter diagnostics,
+        CompatibilityReport? report,
+        ParsedCommandLine commandLine,
+        string output,
+        string? reportPath,
+        CliHost host)
+    {
+        if (report is null)
+        {
+            return;
+        }
+
+        CliDiagnostics.Summarize(
+            diagnostics,
+            report,
+            new SummaryContext
+            {
+                OutputPath = output,
+                ReportPath = ReportDestination.Names(reportPath),
+                Verbosity = CliVerbosity.From(commandLine, host),
+                Glyphs = host.Glyphs,
+            });
     }
 
     /// <summary>Writes the sealed report where FS-10 §2's <c>--report</c> asked.</summary>
@@ -480,11 +548,6 @@ internal static class ConvertCommand
     /// <summary>
     /// FS-10 §2's own words for a surface a build does not carry.
     /// </summary>
-    /// <remarks>
-    /// One caller left, and it is FS-10 §2's own row rather than an interim anything:
-    /// <c>--recalculate strict-v1</c> is milestone M4's. The branch that refused an accepted
-    /// workbook because no stage could render it is gone (RE-992).
-    /// </remarks>
     /// <param name="diagnostics">Where every human line goes (FS-10 §1: stderr).</param>
     /// <param name="what">The surface this build cannot serve.</param>
     /// <param name="detail">Why, and what to do instead.</param>
@@ -494,18 +557,23 @@ internal static class ConvertCommand
     /// </param>
     /// <remarks>
     /// <para>
+    /// <b>One caller</b>, and it is FS-10 §2's own row rather than an interim anything:
+    /// <c>--recalculate strict-v1</c> is milestone M4's. The branch that refused an accepted
+    /// workbook because no stage could render it is gone (RE-992), and so is the one
+    /// <see cref="Publish"/> used to suppress.
+    /// </para>
+    /// <para>
     /// The usage block is deliberately not printed: nothing the user typed was wrong, so there is
     /// no remedy in it.
     /// </para>
     /// <para>
-    /// <b>A refusal that swallows a <c>--report</c> says so.</b> None of these three branches writes
-    /// one — two refuse before a run begins, and the third is <see cref="Publish"/>'s suppressed
-    /// case — and a user who named a destination and finds nothing there is owed the reason rather
-    /// than left to infer it. FS-00 §3 R2 puts a deviation on the record at the moment of decision;
-    /// there is no report to record this one in, precisely because it is the report that is
-    /// missing, so stderr is the only place it can go. Added to the message and not to
-    /// <see cref="Remedy"/>, because it is a statement about what happened rather than an
-    /// instruction, and it is omitted entirely when no destination was asked for.
+    /// <b>A refusal that swallows a <c>--report</c> says so.</b> This branch refuses before a run
+    /// begins, so there is no report to write and a user who named a destination and finds nothing
+    /// there is owed the reason rather than left to infer it. FS-00 §3 R2 puts a deviation on the
+    /// record at the moment of decision; there is no report to record this one in, precisely
+    /// because it is the report that is missing, so stderr is the only place it can go. Added to
+    /// the message and not to <see cref="Remedy"/>, because it is a statement about what happened
+    /// rather than an instruction, and it is omitted entirely when no destination was asked for.
     /// </para>
     /// </remarks>
     private static int NotInThisBuild(
