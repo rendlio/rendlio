@@ -129,20 +129,25 @@ public sealed class CacheDeterminismSweepFixtureTests
 
     /// <summary>
     /// The two invocations, run once. Both are the same command line but for the directory they
-    /// write into, which FS-10 §7.1 class 1 keeps out of the canonical form for exactly this
-    /// reason.
+    /// write into, which reaches argv twice — as <c>-o</c> and as <c>--report</c> — and is kept out
+    /// of the canonical form both times: FS-10 §7.1 excludes the first as a stream endpoint
+    /// (class 1) and the second as a diagnostic destination (class 2). Two runs whose only
+    /// difference the form carried could not be byte-identical, because FS-07 §8.2 hashes it.
     /// </summary>
     private static readonly Lazy<SweepRun[]> Sweeps = new(static () => [Convert(), Convert()]);
 
     [Fact]
     public void Every_option_these_runs_pass_is_a_row_of_the_FS10_section_2_table()
     {
-        // The guard ConvertDeterminismLimitsTests puts on its own reads, for this file's. Three of
-        // the four options below come from CliGrammar and cannot drift; --reference-date is a
-        // literal here, and a renamed row would make these runs exit 3 on an unknown argument with
-        // every assertion below reporting the wrong cause.
+        // The guard ConvertDeterminismLimitsTests puts on its own reads, for this file's. Every
+        // option these runs pass is here, so the row's name is the whole list rather than the part
+        // of it that looked fragile: four come from constants and cannot drift, --reference-date is
+        // a literal, and a renamed row would make these runs exit 3 on an unknown argument with
+        // every assertion below reporting the wrong cause. `-o` resolves through CliOption.Matches,
+        // which reads the ShortName as well as the Name.
         string[] passed =
         [
+            CliGrammar.ShortOutputOption,
             CliGrammar.DeterministicOption,
             CliGrammar.ReportOption,
             ResourceLimits.MaxMemoryFlag,
@@ -213,7 +218,7 @@ public sealed class CacheDeterminismSweepFixtureTests
 
             run.Names.ShouldBe(
                 [DocumentName, ReportName],
-                "FS-12 §10 promotes both and leaves no '.rendlio-partial' sibling behind. Wrote: "
+                "FS-12 §10 items 1-2 promote both and leave no '.rendlio-partial' sibling. Wrote: "
                 + string.Join(", ", run.Names) + ". " + run.Diagnostics);
 
             // The magic bytes and a floor as well as the name: a zero-byte file at the right path is
@@ -275,9 +280,12 @@ public sealed class CacheDeterminismSweepFixtureTests
     {
         // FS-12 §7 at pipeline scale. Two halves, and the second is the one that keeps the row from
         // being a no-op: that the run finished, and that the cap it finished under is the one the
-        // flag asked for. --max-memory is FS-10 §7.1 class 2, so the resolved byte count is in the
-        // report's own options block — a flag that never reached the governor would leave a null
-        // there and the run would have completed under no cap at all.
+        // flag asked for. `--max-memory` is an included row of FS-10 §7.1's table — none of its
+        // three exclusion classes reaches it — so it enters the canonical form as `maxMemoryBytes`
+        // and the resolved byte count is in the report's own options block. §7.1's worked example is
+        // this command line: `--max-memory 512` echoes "maxMemoryBytes":536870912. A flag that never
+        // reached the governor would leave a null there — the table's own "or null when no cap is in
+        // force" — and the run would have completed under no cap at all.
         long expected = CapMegabytes * ResourceLimits.BytesPerMegabyte;
 
         foreach (SweepRun run in Sweeps.Value)
@@ -386,9 +394,25 @@ public sealed class CacheDeterminismSweepFixtureTests
     /// <summary>The report, parsed.</summary>
     /// <param name="report">The report's text.</param>
     /// <returns>The envelope.</returns>
-    private static JsonObject Parsed(string report) =>
-        JsonNode.Parse(report)?.AsObject()
+    /// <remarks>
+    /// The empty case is named rather than left to <see cref="JsonNode"/>'s parser, which raises a
+    /// <see cref="JsonException"/> about position 0. <see cref="Convert"/> reports no bytes for an
+    /// artifact a run did not write, so this is the path a run refused before its report
+    /// destination was usable takes — and the row that owns such a refusal reds with its exit code
+    /// and diagnostics anyway, so all this buys is that a reader who arrives here first is told
+    /// which file is missing instead of that a document was malformed.
+    /// </remarks>
+    private static JsonObject Parsed(string report)
+    {
+        if (report.Length == 0)
+        {
+            throw new InvalidOperationException(
+                $"the run wrote no {ReportName}, so it has no FS-09 envelope to read.");
+        }
+
+        return JsonNode.Parse(report)?.AsObject()
             ?? throw new InvalidOperationException("the run's report is not a JSON object.");
+    }
 
     /// <summary>
     /// Converts the fixture once, in a process of its own, and reports what it left behind.
