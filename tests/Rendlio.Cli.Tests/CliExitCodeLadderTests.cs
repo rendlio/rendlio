@@ -1,8 +1,14 @@
+using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Rendlio.Charts;
 using Rendlio.Engine;
 using Rendlio.Licensing;
 using Rendlio.Ooxml;
 using Rendlio.Report;
+using Rendlio.Text;
 
 namespace Rendlio.Cli.Tests;
 
@@ -12,16 +18,16 @@ namespace Rendlio.Cli.Tests;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The fixture's README carries the whole ladder, one row per code 0–4, and says which rows this
-/// tree can serve. Two can: <b>exit 3</b> (the input is not a workbook) and <b>exit 4</b> (a
-/// resource limit trips). Both end before layout and emit, which is what has always made them
-/// independent of the composition. Rows 0, 1 and 2 all end "output written" and each needs a
-/// workbook of its own — a clean one, one requesting Calibri, one carrying a chart — which is what
-/// they now wait on and all they wait on: <c>convert</c> writes documents as of RE-992, and
-/// <see cref="An_accepted_workbook_reaches_the_pipeline_and_takes_the_zero_page_fallback"/> drives
-/// the whole pipeline through this command over a workbook that needs none of the three.
-/// <see cref="The_pending_rows_wait_on_their_three_workbooks_and_not_on_the_composition"/> holds
-/// the README's table against that, so a row and its stated reason cannot move apart.
+/// The fixture's README carries the whole ladder, one row per code 0–4, and every row is driven
+/// here. Rows 1, 2 and 3 differ only in what the workbook contains — a metric font substitution, a
+/// chart part, or bytes that are not a package at all — and row 4 puts a one-byte memory cap over
+/// the same clean workbook row 0 uses. <b>Row 0 is the one row this build cannot reach literally</b>,
+/// and not for want of a workbook: an unlicensed run records W9001 (FS-15 §5 step 1) and FS-09 §4
+/// puts any warnings-array entry above <c>success</c>, so what is asserted is the arithmetic —
+/// exactly <c>[W9001]</c>, nothing approximated, nothing unsupported, a document written, exit 1.
+/// Subtract the watermark and that run is a 0 by the ladder's own last line.
+/// <see cref="The_tables_state_column_says_which_rows_are_live_and_what_row_0_waits_on"/> holds the
+/// README's table to that, so the row and its stated reason cannot move apart.
 /// </para>
 /// <para>
 /// Spawned rather than driven in process, for the reason that is the whole point of a ladder
@@ -41,16 +47,37 @@ namespace Rendlio.Cli.Tests;
 /// flag-beats-environment precedence gets asserted for free.
 /// </para>
 /// </remarks>
-public sealed class CliExitCodeLadderTests
+public sealed partial class CliExitCodeLadderTests
 {
     /// <summary>The fixture, as FS-00 §7 spells a fixture id.</summary>
     private const string Fixture = "PARSE/cli-exitcodes-ladder";
+
+    /// <summary>Row 3's input: 75 bytes of ASCII prose that is not a package (FS-01 §1.1).</summary>
+    private const string NonWorkbook = "input.xlsx";
+
+    /// <summary>
+    /// Rows 0 and 4's input: styles naming Carlito directly, so nothing on FS-06 §3's substitution
+    /// table fires and an unlicensed run's <c>warnings</c> array holds W9001 and nothing else.
+    /// </summary>
+    private const string CleanWorkbook = "clean.xlsx";
+
+    /// <summary>Row 1's input: styles naming Calibri, so FS-06 §3 records W5002.</summary>
+    private const string CalibriWorkbook = "calibri.xlsx";
+
+    /// <summary>Row 2's input: eight ChartML parts, and five text cells so a page exists.</summary>
+    private const string ChartsWorkbook = "charts.xlsx";
 
     /// <summary>
     /// A workbook this engine accepts, for the row that drives the whole pipeline: three empty
     /// worksheets, a chartsheet, a dialogsheet and a macro sheet, so it paginates to nothing.
     /// </summary>
     private const string AcceptedWorkbook = "PARSE/workbook-sheets";
+
+    /// <summary>FS-10 §4 row 1 — output written, and the report has warnings.</summary>
+    private const int Warnings = 1;
+
+    /// <summary>FS-10 §4 row 2 — output written, and the report lists unsupported entries.</summary>
+    private const int UnsupportedContent = 2;
 
     /// <summary>FS-10 §4 row 3 — invalid input. No output.</summary>
     private const int InvalidInput = 3;
@@ -77,16 +104,249 @@ public sealed class CliExitCodeLadderTests
     /// </summary>
     private const string OneMegabyteCap = "1";
 
+    /// <summary>
+    /// Each copied input beside the already-probed workbook it was copied from.
+    /// </summary>
+    /// <remarks>
+    /// Only a probe run against desktop Excel can write an observed verdict and this repo's automation
+    /// cannot run one (<c>spec/fixtures/README.md</c> §4), so the three converting rows reuse bytes
+    /// that already carry one. <c>PNG/cli-pages</c> and <c>PARSE/cli-stdin-stdout</c> are the
+    /// precedents, and <c>CliPagesFixtureTests</c> the shape the two tests below follow.
+    /// </remarks>
+    public static TheoryData<string, string> Copies => new()
+    {
+        { CleanWorkbook, "TXT/metrics-default-row-height" },
+        { CalibriWorkbook, "LAY/pagination-basic" },
+        { ChartsWorkbook, "CHT/detect-families" },
+    };
+
+    [Theory]
+    [MemberData(nameof(Copies))]
+    public void The_inputs_are_the_byte_for_byte_copies_their_ledger_rows_say_they_are(
+        string copy,
+        string source)
+    {
+        // One sha256 stands for two paths in spec/excel-verdicts.json, so the day either file is
+        // regenerated the ledger's hash stops describing one of them — and this is the named test
+        // that says so rather than XLV032 on a file nobody touched.
+        byte[] fixture = File.ReadAllBytes(FixtureFile(copy));
+        byte[] original = File.ReadAllBytes(CliTestPaths.FixtureInput(source));
+
+        System.Convert.ToHexStringLower(SHA256.HashData(fixture)).ShouldBe(
+            System.Convert.ToHexStringLower(SHA256.HashData(original)),
+            $"'{Fixture}/{copy}' and '{source}/input.xlsx' are one file under two names, and "
+            + "spec/excel-verdicts.json gives them one hash. One of the two has been regenerated.");
+    }
+
+    [Theory]
+    [MemberData(nameof(Copies))]
+    public void The_ledger_rows_for_the_copies_carry_their_sources_verdict_and_build(
+        string copy,
+        string source)
+    {
+        // The other half: identical bytes are only worth having if the ledger says the same thing
+        // about both. A copy's row that drifted to a different verdict — or lost the build that
+        // observed it, which is what XLV021 is about — would leave the README claiming a provenance
+        // the ledger denies.
+        using var document = JsonDocument.Parse(
+            File.ReadAllText(Path.Combine(CliTestPaths.Root, "spec", "excel-verdicts.json"), Encoding.UTF8));
+
+        JsonElement copied = LedgerRow(document.RootElement, $"spec/fixtures/{Fixture}/{copy}");
+        JsonElement probed = LedgerRow(document.RootElement, $"spec/fixtures/{source}/input.xlsx");
+
+        foreach (string field in (string[])["sha256", "verdict", "excelBuild", "unsafeToProbe"])
+        {
+            copied.GetProperty(field).ToString().ShouldBe(
+                probed.GetProperty(field).ToString(),
+                $"'{field}' differs between the copy's ledger row and its source's — the bytes are "
+                + "the same file, so every observation about them is the same observation.");
+        }
+
+        copied.GetProperty("verdict").GetString().ShouldBe(
+            "opens",
+            "a converting row of the ladder needs a workbook desktop Excel opens; a refusal would "
+            + "make the copy a claim about a package rather than about the exit code.");
+    }
+
+    [Fact]
+    public void The_exit_0_row_is_the_clean_run_one_W9001_short_of_success()
+    {
+        // Row 0, at the value this build can reach. FS-09 §4's ladder ends `elif any warning OR any
+        // approximated → warnings / 1; else → success / 0`, so what separates this run from a 0 is
+        // the contents of two arrays — and all three of the absences are asserted, not just the
+        // exit code. A run that gained a second warning, or an `approximated` font entry, would
+        // still be exit 1 and would no longer be one subtraction away from 0.
+        using var output = new LadderOutput();
+        BinaryRun run = Convert(output, CleanWorkbook, report: true);
+
+        run.ExitCode.ShouldBe(Warnings, output.Describe(run));
+
+        JsonElement report = ReportOf(output, run);
+        report.GetProperty("result").GetProperty("status").GetString()
+            .ShouldBe(ReportStatus.Warnings.ToToken());
+
+        WarningCodes(report).ShouldBe(
+            [LicenseWarnings.NoLicenceFound],
+            "the workbook's Normal style names Carlito directly (FS-06 §3 substitutes nothing) and "
+            + "nothing else in it is out of contract, so the watermark is the only entry FS-15 §12 "
+            + "leaves between this run and `success`.");
+
+        FeatureStatuses(report).ShouldNotContain(
+            FeatureStatus.Approximated.ToToken(),
+            "FS-09 §4 reads `any warning OR any approximated`, so an approximated entry would be a "
+            + "second reason for the 1 and the row would stop being arithmetic on one warning.");
+
+        FeatureStatuses(report).ShouldNotContain(FeatureStatus.Unsupported.ToToken());
+
+        output.ShouldBeACompleteDocumentOf(
+            1,
+            report,
+            "FS-10 §4's exit-1 row is `Output written`, and the scripting contract makes `exit <= 2` "
+            + "mean the document exists and is complete per the report.");
+    }
+
+    [Fact]
+    public void The_exit_0_rows_arithmetic_is_the_same_on_the_report_object()
+    {
+        // The same claim in process, on the CompatibilityReport rather than on the JSON the binary
+        // wrote. Both, because the object is where FS-09 §4's ladder is computed and the JSON is
+        // what a `--report` consumer reads, and a row asserted on only one of them would let the
+        // other move alone.
+        using var output = new LadderOutput();
+        using var diagnostics = new StringWriter();
+
+        ConvertOutcome outcome = Run(output, CleanWorkbook, diagnostics);
+
+        outcome.ExitCode.ShouldBe(Warnings, diagnostics.ToString());
+        outcome.Report.ShouldNotBeNull();
+        outcome.Report.Result.Status.ShouldBe(ReportStatus.Warnings);
+        outcome.Report.PageCount.ShouldBe(1, "the workbook is three text cells on one sheet.");
+
+        outcome.Report.Warnings.Select(static warning => warning.Code)
+            .ShouldBe([LicenseWarnings.NoLicenceFound]);
+
+        outcome.Report.Features
+            .Select(static feature => feature.Status)
+            .Distinct()
+            .ShouldNotContain(FeatureStatus.Approximated);
+
+        outcome.Report.Features
+            .Select(static feature => feature.Status)
+            .Distinct()
+            .ShouldNotContain(FeatureStatus.Unsupported);
+    }
+
+    [Fact]
+    public void The_exit_1_row_returns_1_with_a_document_and_exactly_the_substitution_and_the_watermark()
+    {
+        // Row 1, and the row that says severity is not an input to the ladder. W5002 is severity
+        // `info` (FS-06 §3, FS-09 §14's table) and W9001 is `warn`; FS-09 §4 states it outright —
+        // "any warning means any entry in the warnings array, whatever its severity" — so the info
+        // entry would have earned this 1 on its own. Asserted as the whole array rather than as a
+        // membership test, because what makes the row a statement about severity is that these two
+        // are all there is.
+        using var output = new LadderOutput();
+        BinaryRun run = Convert(output, CalibriWorkbook, report: true);
+
+        run.ExitCode.ShouldBe(Warnings, output.Describe(run));
+
+        JsonElement report = ReportOf(output, run);
+        report.GetProperty("result").GetProperty("status").GetString()
+            .ShouldBe(ReportStatus.Warnings.ToToken());
+
+        WarningCodes(report).ShouldBe(
+            [TextWarnings.MetricCompatibleSubstitution, LicenseWarnings.NoLicenceFound],
+            "the workbook names Calibri and nothing else FS-06 §3 substitutes, and the run is "
+            + "unlicensed. Ordered by code rather than as FS-09 §6 emits them: the presentation "
+            + "order is that section's subject, not this ladder's.");
+
+        FeatureStatuses(report).ShouldNotContain(
+            FeatureStatus.Unsupported.ToToken(),
+            "an unsupported entry would put this run at exit 2 — FS-09 §4 ranks it above "
+            + "`warnings` — so its absence is half of why the row is a 1.");
+
+        run.Diagnostics.ShouldContain(
+            TextWarnings.MetricCompatibleSubstitution,
+            Case.Sensitive,
+            "FS-10 §6 prints the report's warnings, and a 1 whose cause was never named on stderr "
+            + "would leave a scripting user with a code and no sentence.");
+
+        output.ShouldBeACompleteDocumentOf(
+            2,
+            report,
+            "FS-10 §4's exit-1 row is `Output written`; the workbook's seven columns overflow A4 "
+            + "portrait, so FS-03 §6.3 paginates it to two pages.");
+    }
+
+    [Fact]
+    public void The_exit_2_row_returns_2_with_a_document_and_every_chart_id_unsupported()
+    {
+        // Row 2. FS-05 §12 records every F-CHT-* id `unsupported` for a package carrying chart
+        // parts, and FS-09 §4 puts one such entry above every warning there is — so the W9001 this
+        // run also carries changes nothing, which is the ordering half of the row.
+        using var output = new LadderOutput();
+        BinaryRun run = Convert(output, ChartsWorkbook, report: true);
+
+        run.ExitCode.ShouldBe(UnsupportedContent, output.Describe(run));
+
+        JsonElement report = ReportOf(output, run);
+        report.GetProperty("result").GetProperty("status").GetString()
+            .ShouldBe(ReportStatus.UnsupportedContent.ToToken());
+
+        // Read off the generated registry rather than transcribed, so a row added to
+        // spec/features.yaml arrives here as a failure instead of going quietly unreported.
+        IReadOnlyList<string> registered =
+            [.. Features.All.Where(static id => id.StartsWith("F-CHT-", StringComparison.Ordinal))
+                .Order(StringComparer.Ordinal)];
+
+        registered.ShouldNotBeEmpty(
+            "an empty registry slice would satisfy the comparison below without measuring "
+            + "anything. CliChartFlaggingTests owns the cardinal.");
+
+        FeatureEntries(report)
+            .Where(static entry => entry.Id.StartsWith("F-CHT-", StringComparison.Ordinal))
+            .Select(static entry => entry.Id)
+            .Order(StringComparer.Ordinal)
+            .ShouldBe(registered);
+
+        FeatureEntries(report)
+            .Where(static entry => entry.Id.StartsWith("F-CHT-", StringComparison.Ordinal))
+            .Select(static entry => entry.Status)
+            .Distinct(StringComparer.Ordinal)
+            .ShouldBe(
+                [FeatureStatus.Unsupported.ToToken()],
+                "FS-05 §12 draws nothing at M1, so every detected id is `unsupported` — one at "
+                + "`approximated` would be a family half-rendered and would not reach exit 2 alone.");
+
+        WarningCodes(report).ShouldContain(
+            LicenseWarnings.NoLicenceFound,
+            "the run is unlicensed like every other row here, and the exit code is 2 anyway: "
+            + "FS-09 §4 ranks `unsupported-content` above `warnings`.");
+
+        run.Diagnostics.ShouldContain(
+            ChartWarnings.ChartNotRendered,
+            Case.Sensitive,
+            "FS-05 W4021 is the sentence a chart part earns, and exit 2 without it would leave the "
+            + "user unable to tell which content was not rendered.");
+
+        output.ShouldBeACompleteDocumentOf(
+            1,
+            report,
+            "FS-10 §4's exit-2 row is `Output written` — the one stated exception is a "
+            + "`--recalculate=strict-v1` refusal, which this row is not. The chart frames render "
+            + "empty and the five text cells are what put a page under them.");
+    }
+
     [Fact]
     public void The_exit_3_row_returns_3_and_says_what_and_the_remedy()
     {
         using var output = new LadderOutput();
-        BinaryRun run = Convert(output);
+        BinaryRun run = Convert(output, NonWorkbook);
 
         run.ExitCode.ShouldBe(
             InvalidInput,
-            $"'{Fixture}' is not a workbook, so FS-09 §4 resolves 'invalid-input' and FS-10 §4 "
-            + $"gives that exit {InvalidInput}. Got: {output.Describe(run)}");
+            $"'{Fixture}/{NonWorkbook}' is not a workbook, so FS-09 §4 resolves 'invalid-input' and "
+            + $"FS-10 §4 gives that exit {InvalidInput}. Got: {output.Describe(run)}");
 
         run.Diagnostics.ShouldContain(
             ParseWarnings.NotAZipArchive,
@@ -105,13 +365,13 @@ public sealed class CliExitCodeLadderTests
     public void The_exit_4_row_returns_4_under_the_memory_cap()
     {
         using var output = new LadderOutput();
-        BinaryRun run = Convert(output, cap: OneByteCap);
+        BinaryRun run = Convert(output, CleanWorkbook, cap: OneByteCap);
 
         run.ExitCode.ShouldBe(
             ResourceLimit,
             "a one-byte cap is passed at the first governor checkpoint, so FS-09 §4 resolves "
-            + $"'resource-limit' — which outranks the 'invalid-input' the same bytes give without "
-            + $"the cap. Got: {output.Describe(run)}");
+            + "'resource-limit' — which outranks the 'warnings' the same bytes give without the "
+            + $"cap. Got: {output.Describe(run)}");
 
         run.Diagnostics.ShouldContain(
             SecurityWarnings.MemoryCapExceeded,
@@ -130,7 +390,7 @@ public sealed class CliExitCodeLadderTests
     {
         using var output = new LadderOutput();
 
-        _ = Convert(output, cap: OneByteCap);
+        _ = Convert(output, CleanWorkbook, cap: OneByteCap);
 
         File.Exists(output.Path).ShouldBeFalse(
             $"FS-10 §4's exit-4 row deletes partial outputs, and '{output.Path}' is still there.");
@@ -139,19 +399,27 @@ public sealed class CliExitCodeLadderTests
             "FS-12 §10.3 promises no leftover rather than usually no leftover, so the "
             + $"'{PartialOutputScope.PartialSuffix}' sibling must be gone as well. The deletion "
             + "mechanics are pinned by PartialOutputScopeTests; this is the observable absence.");
+
+        output.ShouldHoldNothing(
+            "the same workbook writes a document without the cap, so this is the deletion claim "
+            + "over an input that had something to delete — and the two names above are only two "
+            + "names somebody thought to check.");
     }
 
     [Theory]
-    [InlineData(null)]
-    [InlineData(OneByteCap)]
-    public void Neither_live_row_puts_a_byte_on_standard_output(string? cap)
+    [InlineData(NonWorkbook, null)]
+    [InlineData(CleanWorkbook, OneByteCap)]
+    [InlineData(CleanWorkbook, null)]
+    [InlineData(CalibriWorkbook, null)]
+    [InlineData(ChartsWorkbook, null)]
+    public void No_row_puts_a_byte_on_standard_output_and_stderr_is_ASCII(string input, string? cap)
     {
         using var output = new LadderOutput();
-        BinaryRun run = Convert(output, cap);
+        BinaryRun run = Convert(output, input, cap);
 
         run.StandardOutput.ShouldBeEmpty(
-            "FS-10 §1 reserves stdout for document bytes under '-o -'. Neither of these rows "
-            + "writes a document, and a byte here corrupts a piped conversion.");
+            "FS-10 §1 reserves stdout for document bytes under '-o -'. No row here uses it, and a "
+            + "byte here corrupts a piped conversion.");
 
         byte[] outside = [.. run.StandardError.Where(static value => value > LastAscii).Distinct()];
         outside.ShouldBeEmpty(
@@ -161,9 +429,16 @@ public sealed class CliExitCodeLadderTests
     }
 
     [Theory]
-    [InlineData(null, InvalidInput)]
-    [InlineData(OneMegabyteCap, ResourceLimit)]
-    public void The_process_exit_code_is_the_reports_own_result_exitCode(string? cap, int expected)
+    [InlineData(NonWorkbook, null, InvalidInput, 0)]
+    [InlineData(CleanWorkbook, OneMegabyteCap, ResourceLimit, 0)]
+    [InlineData(CleanWorkbook, null, Warnings, 1)]
+    [InlineData(CalibriWorkbook, null, Warnings, 2)]
+    [InlineData(ChartsWorkbook, null, UnsupportedContent, 1)]
+    public void The_process_exit_code_is_the_reports_own_result_exitCode(
+        string input,
+        string? cap,
+        int expected,
+        int pages)
     {
         using var output = new LadderOutput();
         using var diagnostics = new StringWriter();
@@ -173,23 +448,22 @@ public sealed class CliExitCodeLadderTests
         // and a `--report` consumer reading a code the process did not return is the whole reason
         // that matters. The cap arrives on the command line rather than in the environment — see
         // the class remarks for why that is not a preference.
-        ParsedCommandLine commandLine = Parse(output, cap: cap);
-        ConvertOutcome outcome = ConvertCommand.Run(
-            diagnostics,
-            commandLine,
-            Bind(commandLine),
-            Unlicensed(),
-            CliRun.Host);
+        ConvertOutcome outcome = Run(output, input, diagnostics, cap);
 
-        outcome.ExitCode.ShouldBe(expected);
+        outcome.ExitCode.ShouldBe(expected, diagnostics.ToString());
         outcome.Report.ShouldNotBeNull(
             "a run that reached a terminal condition produced a report — FS-12 §10.4 makes that "
             + "unconditional.");
         outcome.Report.Result.ExitCode.ShouldBe(
             outcome.ExitCode,
             "FS-09 §2's result.exitCode and the code the process returns are one value.");
+        outcome.Report.PageCount.ShouldBe(
+            pages,
+            "FS-09 §2's pages.count is zero for a run that wrote no document and the document's own "
+            + "page count for one that did — which is what makes exit <= 2 a promise a script can "
+            + "act on (FS-10 §4).");
         outcome.Report.Input.FileName.ShouldBe(
-            "input.xlsx",
+            input,
             "FS-09 §2 omits input.fileName for stdin and for nothing else, so a file input carries "
             + "the name it was given.");
     }
@@ -197,22 +471,16 @@ public sealed class CliExitCodeLadderTests
     [Fact]
     public void An_unlicensed_run_carries_W9001_with_severity_warn_and_echoes_evaluation()
     {
-        // FS-15 §12's half of the ladder, and the reason the exit-0 row cannot be reached by an
-        // unlicensed run at all: W9001 is severity `warn`, FS-09 §4 puts *any* warnings-array entry
-        // above `success`, so a watermarked conversion "exits 1 at best, never 0 — deliberate, so
-        // pipelines notice they are unlicensed". Asserted on a live row because the clean rows
-        // cannot be written yet; what the warning does to a clean run's code is arithmetic on the
-        // same ladder, and the fixture README carries it.
+        // FS-15 §12's half of the ladder, and the reason the exit-0 row cannot be reached literally
+        // by an unlicensed run at all: W9001 is severity `warn`, FS-09 §4 puts *any* warnings-array
+        // entry above `success`, so a watermarked conversion "exits 1 at best, never 0 —
+        // deliberate, so pipelines notice they are unlicensed". Asserted on the exit-3 row because
+        // the claim is about the resolution rather than about the workbook, and that row reaches it
+        // without converting anything.
         using var output = new LadderOutput();
         using var diagnostics = new StringWriter();
 
-        ParsedCommandLine commandLine = Parse(output);
-        ConvertOutcome outcome = ConvertCommand.Run(
-            diagnostics,
-            commandLine,
-            Bind(commandLine),
-            Unlicensed(),
-            CliRun.Host);
+        ConvertOutcome outcome = Run(output, NonWorkbook, diagnostics);
 
         outcome.Report.ShouldNotBeNull();
 
@@ -241,21 +509,16 @@ public sealed class CliExitCodeLadderTests
     [Fact]
     public void An_accepted_workbook_reaches_the_pipeline_and_takes_the_zero_page_fallback()
     {
-        // What replaced the interim refusal, and it is the same shape of claim: a workbook this
-        // engine accepts is now driven through FS-00 §3's whole pipeline, and the code it gets is
-        // the run's own rather than the build's. `PARSE/workbook-sheets` is three empty worksheets
-        // plus a chartsheet, a dialogsheet and a macro sheet, so LAYOUT paginates it to nothing and
+        // Not a row of the table, and here because it is the one shape of accepted workbook the
+        // table has no row for: `PARSE/workbook-sheets` is three empty worksheets plus a
+        // chartsheet, a dialogsheet and a macro sheet, so LAYOUT paginates it to nothing and
         // FS-10 OPEN-19's documented fallback is what answers — exit 3, "no sheet has printable
-        // content", and no document. Which is also what makes it the right input here: it reaches
-        // the end of the pipeline without needing a licence this binary trusts, so the whole
-        // composition is exercised by a row that is live today.
-        //
-        // The two facts that distinguish this from the refusal it replaced: the run has a report
-        // (FS-12 §10.4), and the report's own verdict is what the process returns.
+        // content", and no document. The ladder's own rows all paginate to at least one page, so
+        // without this the fallback would be reachable from this command and asserted nowhere.
         using var output = new LadderOutput();
         using var diagnostics = new StringWriter();
 
-        ParsedCommandLine commandLine = Parse(output, input: CliTestPaths.FixtureInput(AcceptedWorkbook));
+        ParsedCommandLine commandLine = Parse(output, CliTestPaths.FixtureInput(AcceptedWorkbook));
 
         ConvertOutcome outcome = ConvertCommand.Run(
             diagnostics,
@@ -287,55 +550,103 @@ public sealed class CliExitCodeLadderTests
     }
 
     [Fact]
-    public void The_pending_rows_wait_on_their_three_workbooks_and_not_on_the_composition()
+    public void The_tables_state_column_says_which_rows_are_live_and_what_row_0_waits_on()
     {
-        // The README's table still marks rows 0-2 pending, and the reason changed: the composition
-        // exists and `convert` writes a document (see the test above), so what those rows wait on is
-        // the three workbooks RE-993 brings — plus, for row 0, a licence this binary trusts
-        // (FS-15 §17 OPEN-1), which is RE-994's.
-        //
-        // Held against the tree so the count and the reason cannot drift apart: the day RE-993 moves
-        // a row this reds, and the day someone marks a fourth row pending it reds too.
+        // The README's table is the fixture's public statement of which codes this build returns.
+        // Held against the tree so the state and the reason cannot drift apart: the day a fifth row
+        // is marked pending this reds, and the day someone marks row 0 live without RE-994 landing
+        // it reds too.
         string readme = File.ReadAllText(ReadmePath, Encoding.UTF8);
 
-        int pending = readme.Split("**pending**", StringSplitOptions.None).Length - 1;
+        (readme.Split("**pending**", StringSplitOptions.None).Length - 1).ShouldBe(
+            1,
+            "four of the five codes are returned by the built binary today; only the literal 0 is "
+            + "not, and it waits on a licence rather than on anything in this tree.");
 
-        pending.ShouldBe(
-            3,
-            "rows 0, 1 and 2 all end 'output written' and each needs a workbook of its own — a "
-            + "clean one, one requesting Calibri, one carrying a chart. Rows 3 and 4 terminate "
-            + "before layout and are live.");
+        Dictionary<int, string> states = LadderStates(readme);
+        int[] rows = [.. states.Keys.Order()];
 
-        readme.ShouldContain(
-            "RE-993",
+        rows.ShouldBe(
+            [0, 1, 2, 3, 4],
+            "FS-10 §4 defines codes 0-5 and the README says why 5 is absent; a table missing one of "
+            + "the other five would leave this test asserting over whichever rows survived.");
+
+        foreach (int code in (int[])[Warnings, UnsupportedContent, InvalidInput, ResourceLimit])
+        {
+            states[code].ShouldBe(
+                "live",
+                $"exit {code} is driven end to end on the built binary by a test in this class.");
+        }
+
+        states[0].ShouldContain(
+            "RE-994",
             Case.Sensitive,
-            "the pending rows name the change that lands them, so a reader of this table can find "
+            "the one pending row names the change that lands it, so a reader of this table can find "
             + "it rather than inferring that nothing is happening.");
 
-        readme.ShouldNotContain(
-            "needs LAYOUT + EMIT",
+        states[0].ShouldContain(
+            "[W9001]",
             Case.Sensitive,
-            "both stages exist and `convert` composes them. A row still saying so would send a "
-            + "reader looking for the front that landed here.");
+            "and it states the value the row IS asserted at, so 'pending' cannot be read as "
+            + "'nothing is measured here' — The_exit_0_row_is_the_clean_run_one_W9001_short_of_"
+            + "success is exactly that array.");
     }
 
-    /// <summary>Spawns the binary on the fixture's exit-3/exit-4 row.</summary>
-    private static BinaryRun Convert(LadderOutput output, string? cap = null) => CliBinary.Spawn(
-        ["sheets", CliGrammar.Convert, InputPath, CliGrammar.ShortOutputOption, output.Path],
-        new Dictionary<string, string?>(StringComparer.Ordinal)
-        {
-            [ResourceLimitRegistry.For(LimitKind.Memory).EnvironmentVariable] = cap,
-        });
+    /// <summary>Spawns the binary on one row of the ladder.</summary>
+    /// <param name="output">The destination directory's paths.</param>
+    /// <param name="input">The fixture-local input file name.</param>
+    /// <param name="cap">A <c>RENDLIO_MAX_MEMORY</c> value in bytes, or null to set none.</param>
+    /// <param name="report">Whether to ask FS-10 §2's <c>--report</c> for the run's own verdict.</param>
+    /// <returns>The run.</returns>
+    private static BinaryRun Convert(
+        LadderOutput output,
+        string input,
+        string? cap = null,
+        bool report = false)
+    {
+        string[] destination = report
+            ? [CliGrammar.ShortOutputOption, output.Path, CliGrammar.ReportOption, output.ReportPath]
+            : [CliGrammar.ShortOutputOption, output.Path];
+
+        return CliBinary.Spawn(
+            ["sheets", CliGrammar.Convert, FixtureFile(input), .. destination],
+            new Dictionary<string, string?>(StringComparer.Ordinal)
+            {
+                [ResourceLimitRegistry.For(LimitKind.Memory).EnvironmentVariable] = cap,
+            });
+    }
+
+    /// <summary>Drives the same row in process, through the command the binary calls.</summary>
+    /// <param name="output">The destination directory's paths.</param>
+    /// <param name="input">The fixture-local input file name.</param>
+    /// <param name="diagnostics">Where FS-10 §1's human output goes.</param>
+    /// <param name="cap">A <c>--max-memory</c> value in megabytes, or null to pass no flag.</param>
+    /// <returns>The outcome.</returns>
+    private static ConvertOutcome Run(
+        LadderOutput output,
+        string input,
+        TextWriter diagnostics,
+        string? cap = null)
+    {
+        ParsedCommandLine commandLine = Parse(output, FixtureFile(input), cap);
+
+        return ConvertCommand.Run(
+            diagnostics,
+            commandLine,
+            Bind(commandLine),
+            Unlicensed(),
+            CliRun.Host);
+    }
 
     /// <summary>The same command line, parsed, for the in-process assertions.</summary>
     /// <param name="output">Where the run is told to write.</param>
-    /// <param name="input">The input to name, or null for the fixture's own.</param>
+    /// <param name="input">The absolute path of the input.</param>
     /// <param name="cap">A <c>--max-memory</c> value in megabytes, or null to pass no flag.</param>
-    private static ParsedCommandLine Parse(LadderOutput output, string? input = null, string? cap = null)
+    private static ParsedCommandLine Parse(LadderOutput output, string input, string? cap = null)
     {
         string[] argv = cap is null
-            ? [input ?? InputPath, CliGrammar.ShortOutputOption, output.Path]
-            : [input ?? InputPath, CliGrammar.ShortOutputOption, output.Path, ResourceLimits.MaxMemoryFlag, cap];
+            ? [input, CliGrammar.ShortOutputOption, output.Path]
+            : [input, CliGrammar.ShortOutputOption, output.Path, ResourceLimits.MaxMemoryFlag, cap];
 
         CommandLineParser.TryParse(
             CliGrammar.Convert,
@@ -387,33 +698,178 @@ public sealed class CliExitCodeLadderTests
     /// </remarks>
     private static LicenseOutcome Unlicensed() => LicenseGate.Resolve(CliRun.Host, explicitPath: null);
 
-    private static string InputPath { get; } = CliTestPaths.FixtureInput(Fixture);
+    /// <summary>The report a converting row wrote, parsed and detached from its document.</summary>
+    /// <param name="output">The destination the row was given.</param>
+    /// <param name="run">The run, for the failure message.</param>
+    /// <returns>The report.</returns>
+    private static JsonElement ReportOf(LadderOutput output, BinaryRun run)
+    {
+        File.Exists(output.ReportPath).ShouldBeTrue(
+            $"FS-12 §10.4 writes --report for every run that reached the engine. {output.Describe(run)}");
 
-    /// <summary>The fixture README this suite holds the pending-row count of.</summary>
-    private static string ReadmePath { get; } = Path.Combine(
+        // Cloned so the document can be disposed and the element still read, as
+        // CliChartFlaggingTests does for the same reason.
+        using var document = JsonDocument.Parse(File.ReadAllText(output.ReportPath, Encoding.UTF8));
+        return document.RootElement.Clone();
+    }
+
+    /// <summary>Every <c>warnings[]</c> code the report carries, in ordinal order.</summary>
+    /// <param name="report">The report.</param>
+    /// <returns>The codes, one per entry — duplicates included, because a code emitted twice is two facts.</returns>
+    private static IReadOnlyList<string> WarningCodes(JsonElement report) =>
+    [
+        .. report.GetProperty("warnings").EnumerateArray()
+            .Select(static warning => warning.GetProperty("code").GetString() ?? "")
+            .Order(StringComparer.Ordinal),
+    ];
+
+    /// <summary>Every <c>features[]</c> id and status the report carries.</summary>
+    /// <param name="report">The report.</param>
+    /// <returns>The entries.</returns>
+    private static IReadOnlyList<(string Id, string Status)> FeatureEntries(JsonElement report) =>
+    [
+        .. report.GetProperty("features").EnumerateArray().Select(static feature => (
+            feature.GetProperty("id").GetString() ?? "",
+            feature.GetProperty("status").GetString() ?? "")),
+    ];
+
+    /// <summary>The distinct <c>features[]</c> statuses the report carries.</summary>
+    /// <param name="report">The report.</param>
+    /// <returns>The status tokens.</returns>
+    private static IReadOnlyList<string> FeatureStatuses(JsonElement report) =>
+    [
+        .. FeatureEntries(report).Select(static entry => entry.Status).Distinct(StringComparer.Ordinal),
+    ];
+
+    /// <summary>One row of <c>spec/excel-verdicts.json</c>, by the path it names.</summary>
+    /// <param name="ledger">The parsed ledger.</param>
+    /// <param name="path">The repo-relative workbook path.</param>
+    /// <returns>The row.</returns>
+    private static JsonElement LedgerRow(JsonElement ledger, string path) =>
+        ledger.GetProperty("workbooks").EnumerateArray()
+            .Where(row => string.Equals(row.GetProperty("path").GetString(), path, StringComparison.Ordinal))
+            .ToList()
+            .ShouldHaveSingleItem($"every committed workbook under spec/ owes exactly one ledger row (XLV030): {path}");
+
+    /// <summary>
+    /// The <c>state</c> cell of every exit-code row of the README's ladder table.
+    /// </summary>
+    /// <param name="readme">The README's text.</param>
+    /// <returns>The cells, keyed by exit code.</returns>
+    /// <remarks>
+    /// Located by shape — a six-column row whose first cell is a bare integer — rather than by a
+    /// line number or by counting <c>**pending**</c> alone, so the assertion is about the row a
+    /// reader sees rather than about a substring that could sit anywhere in the document. The
+    /// README's other table has three columns and no numeric first cell, so it cannot answer here.
+    /// </remarks>
+    private static Dictionary<int, string> LadderStates(string readme)
+    {
+        var states = new Dictionary<int, string>();
+
+        foreach (string line in readme.Split('\n'))
+        {
+            string[] cells = line.Split('|');
+            if (cells.Length == 7
+                && int.TryParse(cells[1].Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out int code))
+            {
+                states[code] = cells[5].Trim();
+            }
+        }
+
+        return states;
+    }
+
+    /// <summary>A file committed inside this fixture's directory.</summary>
+    /// <param name="name">The file name.</param>
+    /// <returns>The absolute path.</returns>
+    private static string FixtureFile(string name) => Path.Combine(
         CliTestPaths.Root,
         "spec",
         "fixtures",
         Fixture.Replace('/', Path.DirectorySeparatorChar),
-        "README.md");
+        name);
+
+    /// <summary>The fixture README this suite holds the ladder table of.</summary>
+    private static string ReadmePath { get; } = FixtureFile("README.md");
 
     /// <summary>
-    /// A destination for a run that must not write one, in a directory of its own so that "no
-    /// output and no partial file" is a statement about an empty directory rather than about two
-    /// names somebody remembered to check.
+    /// A destination directory of one run's own, so that "no output and no partial file" is a
+    /// statement about an empty directory rather than about two names somebody remembered to check.
     /// </summary>
-    private sealed class LadderOutput : IDisposable
+    private sealed partial class LadderOutput : IDisposable
     {
+        /// <summary>ISO 32000-1's first bytes, which FS-07 §7's <c>Pdf17</c> profile writes.</summary>
+        private const string PdfHeader = "%PDF-";
+
+        /// <summary>ISO 32000-1's last bytes.</summary>
+        private const string PdfTrailer = "%%EOF\n";
+
         private readonly string _directory = Directory.CreateTempSubdirectory("rendlio-ladder-").FullName;
 
-        /// <summary>Where the run is told to write.</summary>
+        /// <summary>Where the run is told to write the document.</summary>
         internal string Path => System.IO.Path.Combine(_directory, "out.pdf");
+
+        /// <summary>Where the run is told to write FS-09's report.</summary>
+        internal string ReportPath => System.IO.Path.Combine(_directory, "report.json");
 
         /// <summary>A failure message naming the code and what the binary said.</summary>
         internal string Describe(BinaryRun run) =>
             $"exit {run.ExitCode}, stderr: {run.Diagnostics.Trim()}, "
             + $"directory: [{string.Join(", ", Directory.EnumerateFileSystemEntries(_directory).Select(System.IO.Path.GetFileName))}]";
 
+        /// <summary>
+        /// Asserts the run wrote a whole document of the stated page count, and that the report
+        /// counted the same pages.
+        /// </summary>
+        /// <param name="pages">How many pages the workbook paginates to.</param>
+        /// <param name="report">The report the same run wrote.</param>
+        /// <param name="because">Why the row writes one, in the FS's own terms.</param>
+        /// <remarks>
+        /// The page count is read out of the document's own page tree rather than out of the
+        /// report, and then the report is compared against it — FS-10 §4's scripting contract is
+        /// that "the document exists and is complete <em>per the report</em>", which is a claim
+        /// about two artefacts agreeing and cannot be made by reading either one alone. The header
+        /// and the trailer are the emitter's own byte checks, the same pair
+        /// <c>CliStdinStdoutFixtureTests</c> uses on a piped document; no PDF reader is added for
+        /// this, because ADR-001 contains PdfSharp inside <c>Rendlio.Render.Pdf</c>.
+        /// </remarks>
+        internal void ShouldBeACompleteDocumentOf(int pages, JsonElement report, string because)
+        {
+            File.Exists(Path).ShouldBeTrue(because);
+            File.Exists(PartialOutputScope.PartialPathFor(Path)).ShouldBeFalse(
+                "FS-12 §10.1 renames the '.rendlio-partial' sibling onto the document when the run "
+                + "commits, so a successful write leaves no trace of it.");
+
+            byte[] bytes = File.ReadAllBytes(Path);
+            bytes.Length.ShouldBeGreaterThan(1024, "a PDF this engine wrote is not a stub.");
+
+            string text = Encoding.Latin1.GetString(bytes);
+            text.ShouldStartWith(PdfHeader, Case.Sensitive);
+            text.ShouldEndWith(PdfTrailer, Case.Sensitive);
+
+            Match root = PageTree().Matches(text).ToList()
+                .ShouldHaveSingleItem("a PdfSharp document has one page-tree root.");
+
+            int.Parse(root.Groups[1].Value, CultureInfo.InvariantCulture).ShouldBe(pages, because);
+
+            report.GetProperty("pages").GetProperty("count").GetInt32().ShouldBe(
+                pages,
+                "FS-09 §2's pages.count is what the document holds, and a report claiming more "
+                + "pages than the file has is exactly what the scripting contract forbids.");
+        }
+
+        /// <summary>Asserts the run left the directory exactly as it found it.</summary>
+        /// <param name="because">Why it must have, in the FS's own terms.</param>
+        internal void ShouldHoldNothing(string because) =>
+            Directory.EnumerateFileSystemEntries(_directory)
+                .Select(System.IO.Path.GetFileName)
+                .ShouldBeEmpty(because);
+
+        /// <inheritdoc/>
         public void Dispose() => Directory.Delete(_directory, recursive: true);
+
+        /// <summary>The page tree's root, as PdfSharp writes it: <c>/Type/Pages</c> then <c>/Count</c>.</summary>
+        [GeneratedRegex(@"/Type\s*/Pages\b[^>]*?/Count\s+(\d+)")]
+        private static partial Regex PageTree();
     }
 }
