@@ -5,7 +5,7 @@ using System.Text.Json;
 namespace Rendlio.CliConformance.Tests;
 
 /// <summary>
-/// CONFORMANCE.md §2, executed. One row per test — T1..T12 and T14 as facts, T13's five usage
+/// CONFORMANCE.md §2, executed. One row per test — T1..T12, T14 and T15 as facts, T13's four usage
 /// errors as a theory: eighteen invocations of the binary under test, each one of the four §1
 /// shapes verbatim with paths substituted, each with <c>RENDLIO_SANDBOX=1</c>.
 /// </summary>
@@ -28,8 +28,9 @@ namespace Rendlio.CliConformance.Tests;
 /// them is per-binary — declined against the real CLI under OPEN-C and carried there by
 /// <see cref="FileNamePrivacyTests"/> — and no row's body mentions that either.</para>
 /// <para>The <c>Row</c> trait carries each row's id, which is how a leg selects a row subset:
-/// CONFORMANCE.md §5's progressive leg is "real CLI, rows T4–T6, T11–T13", i.e. a
-/// <c>--filter</c> expression rather than an edit to this file.</para>
+/// CONFORMANCE.md §5's progressive leg is "real CLI, rows T4–T6, T11–T13" — and T15 since
+/// RE-1040 — i.e. a <c>--filter</c> expression rather than an edit to this file. A row that leaves
+/// the filter leaves the leg, so the two move together or the leg quietly stops asking.</para>
 /// </remarks>
 public sealed class ContractMatrixTests
 {
@@ -351,13 +352,24 @@ public sealed class ContractMatrixTests
             .ShouldBe(["report.json"]);
     }
 
-    // ---- T13: usage errors -> exit 3 each, five invocations ---------------------------------
+    // ---- T13: usage errors -> exit 3 each, four invocations ---------------------------------
 
     /// <summary>
-    /// The five usage errors of row T13. Exit 3 covers both invalid input and invalid usage, and
+    /// The four usage errors of row T13. Exit 3 covers both invalid input and invalid usage, and
     /// only the former produces a report — so these are exempt from standing assertion 1 and
     /// assert the exemption rather than assuming it.
     /// </summary>
+    /// <remarks>
+    /// What every one of the four has in common is what makes the exemption sound, and it is a
+    /// property of the invocation rather than of the exit code: each is decided from the command
+    /// line alone, before the input is opened. An unknown <c>--sheets</c> name reads like a fifth
+    /// and is not one — it is matched against the workbook that was read, so FS-10 §2 puts it on
+    /// the invalid-input side of §4's shared exit-3 row and it is
+    /// <see cref="T15_an_unknown_sheet_name_is_refused_after_parse_and_still_writes_a_report"/>.
+    /// It sat here until RE-1040, back when the CLI answered it from a pre-flight; RE-992's
+    /// convert cutover moved the decision after PARSE, where a real binary can make it, and this
+    /// row was the last document still saying otherwise.
+    /// </remarks>
     /// <param name="label">Which usage error, for the scratch directory name.</param>
     [Theory]
     [Trait("Row", "T13")]
@@ -365,7 +377,6 @@ public sealed class ContractMatrixTests
     [InlineData("no-product-segment")]
     [InlineData("missing-output")]
     [InlineData("strict-v1")]
-    [InlineData("unknown-sheet")]
     public void T13_a_usage_error_exits_3_with_a_message_and_no_output(string label)
     {
         using var scratch = ScratchDirectory.ForRow($"T13-{label}");
@@ -393,9 +404,6 @@ public sealed class ContractMatrixTests
             // FS-10 §2: strict-v1 before the recalculation gate is exit 3, "not available in this
             // build" — never a silent fall back to off.
             "strict-v1" => [.. Invocations.C1(input, output, reportPath), "--recalculate", "strict-v1"],
-            // FS-10 §2: --sheets matches exactly and case-sensitively; an unknown name is exit 3
-            // rather than an empty document.
-            "unknown-sheet" => [.. Invocations.C1(input, output, reportPath), "--sheets", "NoSuchSheet"],
             _ => throw new InvalidOperationException($"Unhandled usage-error case '{label}'."),
         };
 
@@ -406,7 +414,9 @@ public sealed class ContractMatrixTests
         AssertStreamContract(run, output);
 
         // No pipeline ever ran, so there is nothing to report on. Asserted, because the exemption
-        // in assertion 1 is only sound if these invocations genuinely produce no report.
+        // in assertion 1 is only sound if these invocations genuinely produce no report — and the
+        // one way it stops being sound is an arm whose refusal moves later in the run, which is
+        // exactly what happened to the fifth (see the remarks above, and T15).
         File.Exists(reportPath).ShouldBeFalse(
             "A usage error runs no pipeline, so it writes no report (CONFORMANCE.md §1 assertion 1).");
     }
@@ -434,6 +444,60 @@ public sealed class ContractMatrixTests
         PdfStructure.ReadAndAssertParseable(output).ShouldHavePageCount(report.PageCount);
 
         AssertTheSandboxWasAcknowledged(run, report);
+    }
+
+    // ---- T15: the option names a sheet the workbook has not got -> exit 3 with a report -------
+
+    /// <summary>
+    /// Row T15. FS-10 §2's "unknown name → exit 3", and the half of that row RE-1040 added: the
+    /// name is matched against the workbook that was read, so the refusal is decided after PARSE
+    /// and is the invalid-input arm of §4's exit-3 row — no document, and a report.
+    /// </summary>
+    /// <remarks>
+    /// <para>The row exists because the alternative reading is the one §2 carried from the start
+    /// and is not one a shipped binary can take: to refuse an unknown name as a pre-flight usage
+    /// error, a CLI has to know the workbook's sheet names before the pipeline opens the
+    /// package. So this row and T13 partition §4's exit-3 class by <em>when</em> the refusal is
+    /// decided rather than by how the mistake reads to a user, and the report is the observable
+    /// difference between the two halves.</para>
+    /// <para>What it deliberately does not read: <c>sheets[]</c>. The two binaries answer
+    /// differently there — the engine's payload section is empty because nothing was laid out, the
+    /// stub's lists the workbook's declared sheets on every terminal condition, including T8's —
+    /// and no FS section says which a refused run should carry. <c>pages.count</c> is the field
+    /// FS-09 §2 does pin for this case ("0 for diagnose / failures"), and it is the one asserted.
+    /// </para>
+    /// </remarks>
+    [Fact]
+    [Trait("Row", "T15")]
+    public void T15_an_unknown_sheet_name_is_refused_after_parse_and_still_writes_a_report()
+    {
+        using var scratch = ScratchDirectory.ForRow("T15");
+        string input = RepoPaths.Fixture(Fixtures.Valid);
+        string output = scratch.File("out.pdf");
+        string reportPath = scratch.File("report.json");
+
+        CliUnderTest.Result run = CliUnderTest.Run(
+            [.. Invocations.C1(input, output, reportPath), "--sheets", Fixtures.UnknownSheetName]);
+
+        run.ExitCode.ShouldBe(3, run.StdErr);
+        AssertStreamContract(run, output);
+
+        // FS-10 §4's exit-3 row: "Message says exactly what and the remedy". The name the user
+        // typed is the *what*, and it is the one part of the wording both binaries can be held to
+        // without this suite inventing a sentence neither FS states.
+        run.StdErr.ShouldContain(Fixtures.UnknownSheetName, Case.Sensitive);
+
+        // The row's own claim, and the whole reason it is not a T13 arm: standing assertion 1
+        // applies here, which is what makes `invalid-input` — assertion 2's ladder value for exit
+        // 3 — the asserted status.
+        var report = CompatReport.ReadAndAssertStandingAssertions(reportPath, run, "convert");
+
+        // The report is about the workbook that was read, which is the fact the classification
+        // rests on: a pre-flight refusal could not have hashed it.
+        report.InputSha256.ShouldBe(Sha256Of(input));
+
+        // FS-09 §2: "0 for diagnose / failures".
+        report.PageCount.ShouldBe(0);
     }
 
     // ---- helpers ---------------------------------------------------------------------------

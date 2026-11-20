@@ -257,13 +257,18 @@ if (sheets.Count == 0)
     return Invalid("workbook declares no sheets");
 }
 
+// FS-10 §2: the names are matched against the workbook that was READ, so this sits below the
+// container walk and its outcome is Invalid rather than Usage — an input refusal (report written,
+// status invalid-input), not the report-less pre-flight class of CONFORMANCE.md row T13. The stub
+// refused it as a usage error until RE-1040, which is a spelling the real binary cannot have: a
+// CLI that has not opened the package does not know the sheet names to check the flag against.
 if (opt.TryGetValue("--sheets", out string? sheetFilter))
 {
     foreach (string name in sheetFilter.Split(','))
     {
         if (!sheets.Contains(name))
         {
-            return Usage($"unknown sheet '{name}' (--sheets matches exactly, case-sensitive)");
+            return Invalid($"unknown sheet '{name}' (--sheets matches exactly, case-sensitive)");
         }
     }
 }

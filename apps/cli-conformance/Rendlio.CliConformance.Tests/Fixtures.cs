@@ -26,6 +26,13 @@ internal static class Fixtures
     internal static readonly string[] ValidSheetNames = ["Summary", "Data"];
 
     /// <summary>
+    /// A sheet name <see cref="Valid"/> does not declare — row T15's trigger. That it really is
+    /// absent is asserted by <see cref="FixtureIntegrityTests"/>: a workbook that happened to carry
+    /// it would leave T15 asserting the outcome of a perfectly ordinary run.
+    /// </summary>
+    internal const string UnknownSheetName = "NoSuchSheet";
+
+    /// <summary>
     /// The one piece of cell text in <see cref="Valid"/>. Row T11 forbids cell content in any
     /// report string (ENG-12), and a sentinel is what makes that assertion non-vacuous: without
     /// distinctive text in the workbook, "no cell content leaked" is unprovable.

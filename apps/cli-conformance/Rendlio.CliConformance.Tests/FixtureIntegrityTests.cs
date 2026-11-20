@@ -56,6 +56,15 @@ public sealed class FixtureIntegrityTests
             + "T14 into exit-2 rows.");
 
         SheetNames(zip).ShouldBe(Fixtures.ValidSheetNames);
+
+        // Row T15 points --sheets at this name and expects a refusal, so the fixture declaring it
+        // would turn that row into an assertion about a successful two-sheet convert. Stated here
+        // rather than left to be read out of the list above, which is where a regeneration would
+        // change it.
+        SheetNames(zip).ShouldNotContain(
+            Fixtures.UnknownSheetName,
+            $"'{Fixtures.UnknownSheetName}' is row T15's unknown name and valid.xlsx must not have "
+            + "a sheet by that name.");
     }
 
     [Fact]

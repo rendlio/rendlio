@@ -19,7 +19,7 @@ These are the only invocation shapes the worker ever produces. The suite execute
 
 Standing assertions on every run of every row, both binaries:
 
-1. **Schema:** if `--report` was given and exit ≤ 4 from a run that **reached input processing** (rows T1–T12, T14), `report.json` exists and validates against `schemas/compat-report.v1.schema.json` (JSON Schema draft 2020-12, `additionalProperties` enforced). Usage-error invocations (T13) are **exempt**: the FS-10 exit-3 class covers both invalid input and invalid usage, and only the former produces a report (no pipeline ever ran on a usage error). T4–T6 are the invalid-input report coverage.
+1. **Schema:** if `--report` was given and exit ≤ 4 from a run that **reached input processing** (rows T1–T12, T14, T15), `report.json` exists and validates against `schemas/compat-report.v1.schema.json` (JSON Schema draft 2020-12, `additionalProperties` enforced). Usage-error invocations (T13) are **exempt**: the FS-10 exit-3 class covers both invalid input and invalid usage, and only the former produces a report — each of T13's four is decided from the command line alone, before the input is opened, so no pipeline ever ran. Where that line falls is FS-10 §2's to draw and not this file's, and one case reads like usage and is not: an unknown `--sheets` name is matched against the workbook that was read, so §2 puts it on the invalid-input side and it is row **T15**, never a T13 arm. T4–T6 and T15 are the invalid-input report coverage.
 2. **Consistency:** `result.exitCode` == process exit code; `result.status` matches the FS-09 §4 ladder for that code; `mode` matches the verb.
 3. **Streams:** stdout carries nothing unless `-o -` (FS-10 §1); human text is on stderr only.
 4. **No partial output:** on exit 3/4/5 the document output path does not exist (FS-10 §4).
@@ -44,8 +44,9 @@ Standing assertions on every run of every row, both binaries:
 | T10 | internal error | crash injection | C1 | **5** | worker maps to `failed/internal_error` + ops alert; message asks for an issue with `--verbose` | `PLAY_STUB_EXIT=5` | **[OPEN — decide via issue]** no defined way to force exit 5 on the real binary; acceptable to leave real-CLI T10 untested and rely on the worker-side poison/hard-kill integration tests (`play-poison-message`) |
 | T11 | diagnose, clean file | `valid.xlsx` | C4 | **0** | mode `diagnose`; `pages.count` == 0 (FS-09 §5); `rendered` entries present (diagnose-only, FS-09 §3); **no document written anywhere**; no cell content in any string (sentinel leak check, ENG-12) | same file | same file |
 | T12 | diagnose, VBA file | `vba.xlsm` | C4 | **2** | as T11 plus the VBA `unsupported` entry; still no document | same file | same file |
-| T13 | usage errors | n/a | unknown command (`sheets transmogrify`); a bare verb with no `sheets` segment (`rendlio convert …`, the pre-A2 grammar); missing `-o`; `--recalculate strict-v1`; unknown `--sheets` name | **3** each | usage/message on stderr; no output; no report required | same commands | same commands |
+| T13 | usage errors | n/a | unknown command (`sheets transmogrify`); a bare verb with no `sheets` segment (`rendlio convert …`, the pre-A2 grammar); missing `-o`; `--recalculate strict-v1` | **3** each | usage/message on stderr; no output; **no report** — every one of the four is refused before the input is opened | same commands | same commands |
 | T14 | sandbox acknowledgement | `valid.xlsx` | C1 (`RENDLIO_SANDBOX=1` is set on every row already) | as row | run does not fail because of the env var; real CLI additionally hard-disables fonts-dir/system fonts/strict-v1 (FS-12 §16) — asserted by the engine's own `SEC-sandbox-options` fixture, not re-tested here | acknowledge no-op | FS-12 §16 |
+| T15 | option names a sheet the workbook has not got | `valid.xlsx` | C1 + `--sheets NoSuchSheet` | **3** | status `invalid-input`; a report **is** written — the name is matched against the parsed workbook, so this is an input refusal and not a T13 usage error (FS-10 §2); `pages.count` 0; no output; stderr names the name and the remedy | same command | same command |
 
 The API-level 10 MB cap (`413 file_too_large`) is deliberately **not** in this table: the worker never sees an oversize upload — that check is FS-16 §3.1 step 2 and is covered by the service integration tests (`play-oversized-11mb`), not by the CLI seam.
 
@@ -113,7 +114,7 @@ in a third column, because those cells stay byte-identical for the RFC's quotati
   trigger, publishing `src/Rendlio.Cli` and pointing `CLI_UNDER_TEST` at it with
   `CLI_UNDER_TEST_KIND=real`. `src/**` joined both `paths:` lists in the same commit — a leg that
   exists to catch engine drift and that no engine change can start catches none of it.
-- **The rows.** T4, T5, T6, T11 and T13's five usage errors pass against the real binary; T12 and
+- **The rows.** T4, T5, T6, T11, T13's usage errors and T15 pass against the real binary; T12 and
   two claims inside other rows are declined and rostered, on OPEN-A, OPEN-C and OPEN-D above. No
   expectation was rewritten to match what the binary does: each row's cells still say what they
   said, the stub leg still holds every one of them, and each decline names the row that owes the
@@ -148,6 +149,19 @@ in a third column, because those cells stay byte-identical for the RFC's quotati
   published apphost to `rendlio` — conditionally, so the day the engine sets the property it is a
   no-op and then a deletion. The alternative was to teach three places a spelling that FS-10 §1,
   `/opt/rendlio/rendlio` and `command -v rendlio` all contradict.
+
+**Amended — 2026-11-18 (RE-1040), and the amendment is the leg doing its job.** Row T13 had five
+arms when this section was written, and all five passed: the CLI decided an unknown `--sheets` name
+from the command line, before the workbook was ever opened, so it wrote no report like the other
+four. RE-992's convert cutover moved that decision to the only place a real binary can make it —
+after PARSE, against the workbook that was read — and the run became exit 3 *with* a report. Nothing
+before this leg could see it: the stub leg's own 97 rows are green either way, because the stub had
+the pre-flight the CLI had just lost. FS-10 §2 now states which arm of exit 3 the case is (invalid
+input, not invalid usage), the arm left T13 for its own row **T15**, and the leg's filter gained
+`Row=T15` in the same commit — a row moved out of the filter's reach would be this suite quieting
+the failure it exists to raise. The stub follows the ruling rather than the row: its unknown-name
+branch returns the invalid-input outcome instead of the usage one, so T15's two trigger cells are
+still the same command.
 
 The playground's privacy mode is now exercising real engine parsing, months before swap day. What
 is left for B2-20 is the convert half: rows T1–T3, T7, T14, the `selftest` and `determinism`
