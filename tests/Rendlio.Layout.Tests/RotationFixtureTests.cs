@@ -130,7 +130,7 @@ public sealed class RotationFixtureTests
     [Fact]
     public void Every_angled_cell_is_reported_unsupported_once_and_no_W3xxx_is_raised()
     {
-        // The deviation §8.6 owes while step 5 has nothing to flatten from, at FS-09 §6's cadence:
+        // The deviation §8.6 owes while this pass consumes no glyph outlines, at FS-09 §6's cadence:
         // one aggregate, one occurrence per angled cell, and the five cells of this workbook that
         // state an angle — B1, C1, D1, E1 and A2 — are exactly its locations. A1 states
         // `textRotation="0"` and is not among them.

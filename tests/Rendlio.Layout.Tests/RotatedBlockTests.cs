@@ -198,7 +198,7 @@ public sealed class RotatedBlockTests
     public void A_quarter_turn_swaps_the_two_sides_exactly(int degrees)
     {
         // cos(90°) is 0 in the table rather than 6e-17, so the swap is exact rather than nearly so —
-        // which matters because h′ feeds §3.2 step 4's round-UP to a whole 96-dpi pixel, and a
+        // which matters because h′ is what §3.2 step 4 will round UP to a whole 96-dpi pixel, and a
         // ceiling has no tolerance to absorb the difference with.
         var block = RotatedBlock.Of(WidePt, TallPt, degrees);
 
@@ -224,7 +224,7 @@ public sealed class RotatedBlockTests
     [MemberData(nameof(EveryAngle))]
     public void The_auto_row_height_seam_is_the_box_s_own_height(int degrees)
     {
-        // §3.2 step 3 reads h′ through this method and §8.6 reads it off the box; one expression, so
+        // §3.2 step 3 will read h′ through this method and §8.6 reads it off the box; one expression, so
         // the height a row grows to and the box a cell is drawn in cannot drift apart.
         RotatedBlock.ContentHeightPt(WidePt, TallPt, degrees)
             .ShouldBe(RotatedBlock.Of(WidePt, TallPt, degrees).HeightPt, $"{degrees}°");
