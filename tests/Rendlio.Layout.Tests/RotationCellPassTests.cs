@@ -172,6 +172,10 @@ public sealed class RotationCellPassTests
 
         // The control: the same text and the same wrap at an ANGLE loses the wrap entry and earns
         // the rotation one. The difference between the two cells is the value of `@textRotation`.
+        // `LongLine` carries no hard break, so the emptiness below is a statement about the SOFT
+        // fill alone and must not be read as a general rule about angled cells. One that step 1 DID
+        // divide still earns the entry — RotationFixtureTests
+        // .An_angled_cell_divided_by_a_hard_break_still_earns_the_wrap_entry is where that is held.
         Laid angled = Lay(TestSheets.Text("A1", LongLine), Rotated(HorizontalAlignment.General, wrapText: true));
 
         Entries(angled, Features.F_LAY_Wrap).ShouldBeEmpty();
