@@ -50,10 +50,15 @@ namespace Rendlio.Engine;
 /// <see cref="ConversionEngine.Convert"/> at the envelope and never reaches here. A caller has to
 /// assemble the pipeline itself to see it, which is the standing FS-14's library path gives it and
 /// what <c>WorkbookConversionTests</c> holds at both depths. No recalculation stage: FS-11's
-/// <c>strict-v1</c> is M4's and FS-10 §2 refuses the flag before a run begins. And no CLI:
-/// <c>rendlio sheets convert</c> still refuses at its acceptance branch, and the change that cuts it
-/// over to this type is its own — which is why nothing in <c>src/Rendlio.Cli</c> names this class
-/// yet.
+/// <c>strict-v1</c> is M4's and FS-10 §2 refuses the flag before a run begins.
+/// </para>
+/// <para>
+/// <b>Its CLI caller is <c>ConvertCommand</c></b> (RE-992), which resolves FS-10 §2's <c>-o</c> into
+/// a <see cref="ConversionDestination"/>, hands over the FS-15 §5 outcome and the two values FS-07
+/// §8.6 makes the host's, and maps every <see cref="ConversionRefusedException"/> below onto FS-10
+/// §4's exit-3 row. FS-00 §4 is what keeps the two apart: the sequence is here because this is the
+/// only project that references every stage, and the CLI passes the pipeline through rather than
+/// sequencing it.
 /// </para>
 /// <para>
 /// <b>Determinism (FS-00 §3 R4, FS-07 §8).</b> Two runs of one workbook under one set of options
@@ -66,14 +71,16 @@ namespace Rendlio.Engine;
 /// <c>EngineDeterminismSourceTests</c> sweeps this project's sources for the APIs by name.
 /// </para>
 /// <para>
-/// <b>Four things are refused rather than approximated</b>, each with its Open-decisions row and its
-/// documented fallback: a <c>--pages</c> selection naming a page the document has not got (FS-10
-/// <b>OPEN-10</b>, <see cref="PageSelectionOutOfRangeException"/>), a workbook whose selection
-/// paginates to nothing (FS-10 <b>OPEN-19</b>, <see cref="NoPrintableContentException"/>), a
-/// <c>--png-pattern</c> that cannot name this document's pages (FS-07 §10.4 and FS-07 <b>OPEN-9</b>,
+/// <b>Five things are refused rather than approximated</b>, four with an Open-decisions row and a
+/// documented fallback: a <c>--sheets</c> name the workbook has not got (FS-10 §2's own "unknown
+/// name → exit 3", <see cref="UnknownSheetException"/>), a <c>--pages</c> selection naming a page
+/// the document has not got (FS-10 <b>OPEN-10</b>, <see cref="PageSelectionOutOfRangeException"/>),
+/// a workbook whose selection paginates to nothing (FS-10 <b>OPEN-19</b>,
+/// <see cref="NoPrintableContentException"/>), a <c>--png-pattern</c> that cannot name this
+/// document's pages (FS-07 §10.4 and FS-07 <b>OPEN-9</b>,
 /// <see cref="PngNamePatternRefusedException"/>) and a <c>{stem}</c> pattern over an input with no
 /// file name (FS-10 <b>OPEN-22</b>, <see cref="PngStemUnavailableException"/>). None invents a
-/// warning code, which FS-00 §15 rule 2 forbids; all four leave the report FS-12 §10.4 still emits.
+/// warning code, which FS-00 §15 rule 2 forbids; all five leave the report FS-12 §10.4 still emits.
 /// </para>
 /// </remarks>
 public static class WorkbookConversion
@@ -252,6 +259,12 @@ public static class WorkbookConversion
 
         TimeSpan parsedAt = governor.Elapsed;
         WorkbookModel workbook = loaded.Workbook;
+
+        // FS-10 §2's "unknown name → exit 3", at the first moment there is a workbook for a name to
+        // be unknown to and before a single page is laid out. Ahead of LAYOUT rather than after it
+        // because a selection naming one real sheet and one mistyped one paginates: checking
+        // afterwards would refuse a run whose document had already been written.
+        RequireKnownSheets(options, workbook);
 
         // ---- FS-06 §1/§6: one resolver and one shaper per conversion. ----
         // The host owns both lifetimes (LayoutInputs.Shaper's remarks). The shaper is what FS-06
@@ -439,6 +452,38 @@ public static class WorkbookConversion
                 (renderedAt - renderStartedAt).TotalMilliseconds,
                 governor.Elapsed.TotalMilliseconds),
         };
+    }
+
+    /// <summary>
+    /// FS-10 §2's <c>--sheets</c> against the workbook that was read.
+    /// </summary>
+    /// <param name="options">The run's effective options.</param>
+    /// <param name="workbook">The workbook PARSE produced.</param>
+    /// <exception cref="UnknownSheetException">A named sheet is not in the workbook.</exception>
+    /// <remarks>
+    /// The first name §2 does not know, and not all of them: FS-10 §4's exit-3 row asks for "exactly
+    /// what and the remedy", and a user who mistyped two names fixes them one run at a time either
+    /// way. Walked in the order the user typed, so which one is reported is their list's order
+    /// rather than the workbook's.
+    /// </remarks>
+    private static void RequireKnownSheets(ConvertOptions options, WorkbookModel workbook)
+    {
+        if (options.Sheets is not IReadOnlyList<string> requested)
+        {
+            return;
+        }
+
+        // Every sheet the workbook declares, not only the printable ones — see
+        // UnknownSheetException's remarks. `Sheet.Name` is the unescaped name §2 matches against.
+        string[] names = [.. workbook.Sheets.Select(static sheet => sheet.Name)];
+
+        foreach (string name in requested)
+        {
+            if (!names.Contains(name, StringComparer.Ordinal))
+            {
+                throw new UnknownSheetException(name, names);
+            }
+        }
     }
 
     /// <summary>

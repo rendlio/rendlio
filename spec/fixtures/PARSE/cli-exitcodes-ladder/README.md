@@ -23,49 +23,42 @@ pin a code nothing is specified to produce.
 
 | exit | status | input | trigger | state |
 |---|---|---|---|---|
-| 0 | `success` | clean workbook, styles requesting Carlito directly, **plus a licence this build trusts** | none | **pending** — needs LAYOUT + EMIT, and a licence (see "Licensing" below) |
-| 1 | `warnings` | workbook requesting Calibri | W5002 metric substitution | **pending** — needs LAYOUT + EMIT |
-| 2 | `unsupported-content` | workbook containing a chart | charts are M1S: detected → `unsupported` | **pending** — needs LAYOUT + EMIT |
+| 0 | `success` | clean workbook, styles requesting Carlito directly, **plus a licence this build trusts** | none | **pending** — needs its workbook (RE-993) and a licence (RE-994; see "Licensing" below) |
+| 1 | `warnings` | workbook requesting Calibri | W5002 metric substitution | **pending** — needs its workbook (RE-993) |
+| 2 | `unsupported-content` | workbook containing a chart | charts are M1S: detected → `unsupported` | **pending** — needs its workbook (RE-993) |
 | 3 | `invalid-input` | `input.xlsx` | not a workbook (W1001) | **live** |
 | 4 | `resource-limit` | `input.xlsx` | `RENDLIO_MAX_MEMORY=1` | **live** |
 
 ### Why three rows are pending
 
-Rows 0, 1 and 2 all end "output written" (FS-10 §4), and this build's `convert` path writes none: a
-workbook it accepts is refused with FS-10 §2's "not available in this build" before any document
-exists. That is the fact the rows rest on, and it is measured on the binary
-(`ConvertPathProbe.ConvertWritesNoDocument`) rather than read off the source tree. The reason for it,
-as of the revision that wrote this: FS-03 §6's pagination landed (RE-616) as
-`Rendlio.Layout.LayoutEngine`, which emits FS-03 §12's layer 1 and the body clip per page; FS-07 §8's
-emitter landed (RE-689) as `src/Rendlio.Render.Pdf/PdfSharpEmitter.cs`, which implements FS-07 §1's
-`IPdfEmitter` behind the `IrPlayback` driver that walks a `DocumentIr` into it; and nothing under
-`src/Rendlio.Cli` or `src/Rendlio.Engine` composes either. Asserting them today would mean stubbing
-that composition, which is the one thing a ladder fixture must not do — the code the row returns
-would then be a property of the stub. They arrive with the fronts that make them true, together with
-their inputs and those inputs'
-`spec/excel-verdicts.json` rows.
+Rows 0, 1 and 2 all end "output written" (FS-10 §4), and each needs **a workbook of its own**: a
+clean one whose styles request Carlito alone, one requesting Calibri so W5002 fires, and one
+carrying a chart so FS-01 §4.9's `unsupported` verdict does. That is the whole of what they wait
+on, and it is **RE-993**'s: three byte-for-byte copies of already-probed fixtures, so no Excel
+probe is needed, plus their `spec/excel-verdicts.json` rows. Row 0 waits on a second thing that is
+a product event rather than a code change — see "Licensing" below.
 
-**The composition could not simply be written either, and one half of that has since been fixed.**
-Measured 2026-11-17 (RE-757): FS-06 §11.1 subsets each face "over the union of gids used in the
-whole document", `Rendlio.Text.GlyphUsage` is that union's accumulator and it is fed at shaping
-time. The stage that shapes is LAYOUT — `CellContentLayout` calls `TextShaper.ShapeCell` and
-`HeaderFooterComposer` calls `TextShaper.Shape` — and it kept neither result: FS-03 §13's published
-seam is `LayoutResult(DocumentIr Ir, IReadOnlyList<SheetPageMap> PageMaps)`, with no glyph usage on
-it, so no union survived a layout run. Nor was one reconstructible afterwards: `IrGlyph` carries a
-gid and its advances but no cluster string, so §11.6's `gid → unicode` map cannot be rebuilt from
-the IR. **The carrier is now specified** (RE-986, FS-06 OPEN-18): the union is accumulated by the
-§6 shaper itself, as `TextShaper.Usage`, which records every result `Shape` / `ShapeCell` /
-`ShapeVertical` returns for drawing; the host that owns the shaper reads it after LAYOUT and hands
-it to `FontSubsetter`. FS-03 §13's seam is unchanged.
+**The composition they used to wait on exists.** `rendlio sheets convert <workbook> -o out.pdf`
+drives FS-00 §3's pipeline whole — PARSE → MODEL → the FS-06 text stage → LAYOUT → the FS-07
+back-end `--format` selects → the FS-12 §10 write scope — as `Rendlio.Engine`'s
+`WorkbookConversion` composes it (RE-989 for `pdf`, RE-990 for `png`, RE-991 for `pdfa`) and
+`ConvertCommand` passes it through (RE-992). The exit code the process returns is the report's own
+`result.exitCode` for every one of those runs, which is the property this fixture exists to hold.
+`CliExitCodeLadderTests.An_accepted_workbook_reaches_the_pipeline_and_takes_the_zero_page_fallback`
+is the live row that drives it: `PARSE/workbook-sheets` is accepted, laid out, and paginates to
+nothing, so FS-10 **OPEN-19**'s documented fallback answers with exit 3 and a report — which is a
+statement about the whole composition and needs neither a new workbook nor a licence.
 
-What these rows still wait on is the composition — nothing under `src/Rendlio.Cli` or
-`src/Rendlio.Engine` builds the FS-06 stage, drives LAYOUT over it, subsets from the shaper's union
-and plays the result into the emitter. `IrPlayback.Play` refuses a document that declares a font it
-was given no payload for, and every workbook with text declares one:
-`spec/fixtures/LAY/centering/expected.ir.json` carries `fonts[0]` = Carlito.
+The last piece of that composition to arrive was the one no seam carried: FS-06 §11.1 subsets each
+face "over the union of gids used in the whole document", the stage that shapes is LAYOUT, and
+FS-03 §13's published `LayoutResult` has no glyph usage on it — nor was one reconstructible
+afterwards, `IrGlyph` carrying a gid and its advances but no cluster string. **FS-06 OPEN-18**
+records the resolution and RE-986 landed it: the union is accumulated by the §6 shaper itself, as
+`TextShaper.Usage`, and the host that owns the shaper reads it after LAYOUT and hands it to
+`FontSubsetter`. FS-03 §13's seam is unchanged.
 
 Rows 3 and 4 terminate **before** layout and emit, in the guarded container walk and at the
-governor's first checkpoint, so they are true of the engine that exists.
+governor's first checkpoint, so they were never waiting on any of it.
 
 ### Licensing — the rider has landed, and the exit-0 row has a second blocker
 
@@ -94,7 +87,8 @@ a kid in `TrustedKeys.All` exists, because FS-15 §4 records that none has ever 
 `--license spec/fixtures/LIC/valid-professional/input.license` on the real binary is
 `unknown-kid` → `Invalid` → **exit 3**, which is the opposite of what that row needs. The row
 therefore waits on two things rather than one, and the second is a product event, not a code
-change: LAYOUT + EMIT, **and** a licence this binary trusts — the `2026-01` Key Vault key minting
+change: its clean workbook (RE-993), **and** a licence this binary trusts (RE-994) — the `2026-01`
+Key Vault key minting
 one (FS-15 §17 OPEN-1) or FS-15 §8.2's embedded community resource (`F-LIC-community-embedded`,
 M4). Injecting a trust hook into the CLI to close the gap is not available: §11 admits "no network,
 no configuration file, no environment override", and §3 rule 5 names the one assembly the test key
@@ -132,14 +126,18 @@ generator to keep in step and no seed to reproduce — `cat` explains the file.
 
 ## What this build actually runs
 
-`convert` does not render in this build. It resolves the FS-10 §5 licence, then the FS-12 §5 limits,
-establishes the input's FS-09 §2 identity, and runs the FS-12 §10 output protocol over an
-**input-acceptance** body — the guarded container walk plus the workbook part. A terminal condition
-is the run's verdict and the process returns the report's own `result.exitCode`. An input the engine
-*accepts* still produces no document, so the invocation is then refused with FS-10 §2's "not
-available in this build" (exit 3) and **no report is emitted**: a report claiming `success` for a
-run that wrote nothing would break FS-10 §4's scripting contract, which is that exit ≤ 2 means the
-document exists.
+`convert` renders. It resolves FS-10 §2's three destinations
+(`-o`, `--report`, `--emit-ir`), then the FS-12 §5 limits, establishes the input's FS-09 §2
+identity, and hands `ConversionEngine` the FS-00 §3 pipeline `Rendlio.Engine`'s
+`WorkbookConversion` composes. A terminal condition is the run's verdict and the process returns
+the report's own `result.exitCode`; so is a clean run's, which is what makes rows 0–2 assertable
+the moment they have their workbooks. `--report` is written for every run that reached the engine,
+which FS-12 §10.4 makes unconditional.
+
+One surface is still refused rather than converted, and it is not a stage: `--recalculate
+strict-v1` is milestone M4's, so FS-10 §2 gives it "not available in this build", exit 3, no
+document and no report — FS-10 §4's exit-2 row records it as the one stated exception to the
+scripting contract that exit ≤ 2 means the document exists.
 
 The licence comes first because FS-15 §12 gives an invalid explicit one "exit 3 …, no conversion
 attempted" — so it is resolved before the input file is opened, and the rows below therefore reach
@@ -165,8 +163,13 @@ the code asserted is the one the operating system saw:
   spawned rows keep the variable, where a child process is the only thing that sees it.
   This is the live half of the exit-0 row's second blocker: the warning that makes an unlicensed
   clean convert exit 1 rather than 0 exists and is recorded, and only the clean run is missing.
-- `The_pending_rows_are_exactly_the_ones_this_build_cannot_write` — the table above is held against
-  the binary's own `convert` path, so a row stops being "pending" only when someone edits both.
+- `An_accepted_workbook_reaches_the_pipeline_and_takes_the_zero_page_fallback` — in process, over
+  `PARSE/workbook-sheets`: the run reaches the end of FS-00 §3's pipeline, gets a report, and takes
+  FS-10 OPEN-19's exit-3 fallback because that workbook paginates to nothing. It is the live row
+  that says the composition rows 0–2 used to wait on is here.
+- `The_pending_rows_wait_on_their_three_workbooks_and_not_on_the_composition` — the table above is
+  held to three pending rows and to naming RE-993, so a row stops being "pending" only when someone
+  edits both, and the *reason* cannot go stale on its own.
 
 ## Excel verdict
 

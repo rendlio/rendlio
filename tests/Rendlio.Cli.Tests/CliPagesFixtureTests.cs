@@ -10,13 +10,12 @@ namespace Rendlio.Cli.Tests;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The fixture's README carries the row table and says which rows this tree can serve. The ones it
-/// can are exactly the ones that never need a page: a value FS-10 §2 does not admit is refused from
-/// argv alone, and <c>--sheets</c>'s "unknown name → exit 3" needs the workbook's sheet list, which
-/// is read by the stage this build does have. The four that need a page count are marked
-/// **pending** there, and
-/// <see cref="The_pending_rows_are_exactly_the_ones_this_build_cannot_paginate"/> holds that claim
-/// against the tree.
+/// The fixture's README carries the row table, and every row of it is live. Most are refusals from
+/// argv alone — a value FS-10 §2 does not admit, a format token it does not spell, a <c>-o -</c>
+/// that collides with "one file per page". The four that needed a page count went live with
+/// RE-992: <c>--pages</c> renders exactly what it names, <c>--png-pattern</c>'s three tokens expand
+/// over the document, a pattern without <c>{page}</c> is exit 3 for a multi-page one, and a
+/// selection past the last page takes FS-10 <b>OPEN-10</b>'s documented fallback.
 /// </para>
 /// <para>
 /// Driven in process through <see cref="RendlioCli.Run(IReadOnlyList{string}, TextWriter)"/>, like every other usage-error test in
@@ -36,6 +35,16 @@ public sealed class CliPagesFixtureTests
 
     /// <summary>FS-10 §4 row 3 — invalid input or invalid usage. No output.</summary>
     private const int InvalidUsage = 3;
+
+    /// <summary>
+    /// FS-10 §4 row 1 — output written, and the report has warnings. What every converting row
+    /// here gets: this workbook requests Calibri (W5002, FS-06 §3) and states a paper code FS-03
+    /// §5.1 does not tabulate (W3001).
+    /// </summary>
+    private const int Warnings = 1;
+
+    /// <summary>The temp-directory prefix every destination in this suite is created under.</summary>
+    private const string OutputPrefix = "rendlio-cli-pages-";
 
     /// <summary>A sheet the fixture workbook has, spelled as <c>workbook.xml</c> spells it.</summary>
     private const string RealSheet = "Default";
@@ -126,26 +135,33 @@ public sealed class CliPagesFixtureTests
     [InlineData(RealSheet)]
     [InlineData("ExplicitDimensions,Default")]
     [InlineData("A4Landscape")]
-    public void A_sheet_filter_the_workbook_satisfies_is_not_a_usage_error(string sheets)
+    public void A_sheet_filter_the_workbook_satisfies_converts(string sheets)
     {
         // Rows 5 and 6, and the control the three refusals above need: without it, a filter that
-        // refused *every* name would pass all of them. This build still cannot write a document, so
-        // what is asserted is which refusal comes back.
-        CliRun run = RunConvert("--sheets", sheets);
+        // refused *every* name would pass all of them. Now that `convert` writes documents the
+        // control is the conversion itself rather than which refusal came back.
+        using var output = new DocumentOutput(OutputPrefix);
+        CliRun run = ConvertToPdf(output, "--sheets", sheets);
 
-        run.Diagnostics.ShouldContain("not available in this build", Case.Sensitive);
+        run.ExitCode.ShouldBe(
+            Warnings,
+            "the workbook resolves Calibri onto Carlito (W5002) and the run is unlicensed (W9001), "
+            + $"so FS-09 §4's ladder gives it 'warnings'. Got: {run.Diagnostics}");
+
         run.Diagnostics.ShouldNotContain("names no sheet", Case.Sensitive);
+        output.ShouldBeADocument();
     }
 
     [Fact]
-    public void An_accepted_selection_is_not_a_usage_error_and_canonicalizes_to_its_set()
+    public void An_accepted_selection_converts_and_canonicalizes_to_its_set()
     {
-        // Row 7. The exit code cannot show this — every run of this build ends at exit 3 — so the
-        // echo is asserted where it is produced, and the run is asserted to have got past the
-        // option table to the build's own refusal.
-        CliRun run = RunConvert("--pages", "4,1-2,2");
+        // Row 7, both halves: the selection is admitted by the option table and re-rendered from
+        // the set it denotes, and the run it belongs to writes a document.
+        using var output = new DocumentOutput(OutputPrefix);
+        CliRun run = ConvertToPdf(output, "--pages", "4,1-2,2");
 
-        run.Diagnostics.ShouldContain("not available in this build", Case.Sensitive);
+        run.ExitCode.ShouldBe(Warnings, run.Diagnostics);
+        output.ShouldBeADocument();
 
         ConvertOptionsReader.TryRead(
             ParseFixtureCommandLine("--pages", "4,1-2,2"),
@@ -195,7 +211,7 @@ public sealed class CliPagesFixtureTests
     public void A_pattern_and_a_title_reach_the_FS10_section_7_1_echo()
     {
         // Row 11. Both are carried verbatim; the title is carried as the flag's own text and never
-        // resolved against the input's name, for the reason FS-10 §7.1's row gives (OPEN-8).
+        // resolved against the input's name, for the reason FS-10 7.1's row gives (OPEN-8).
         ConvertOptionsReader.TryRead(
             ParseFixtureCommandLine("--format", "png", "--png-pattern", "p{page}.png", "--title", "Q3"),
             CliRun.Host,
@@ -204,21 +220,93 @@ public sealed class CliPagesFixtureTests
 
         options!.PngPattern.ShouldBe("p{page}.png");
         options.Title.ShouldBe("Q3");
+
+        // And the run carrying both writes the files the pattern named, which the echo cannot show.
+        // A --title on a --format png run reaches no document metadata at all (FS-07 10.3 writes no
+        // chunk for it), so what this half asserts is that carrying it changes nothing about the
+        // pages: the flag is admitted and inert, not admitted and destructive.
+        using var pages = new PageDirectory(OutputPrefix);
+        CliRun run = ConvertToPngs(pages, "--png-pattern", "p{page}.png", "--title", "Q3");
+
+        run.ExitCode.ShouldBe(Warnings, run.Diagnostics);
+        pages.Names().ShouldBe(["p1.png", "p2.png", "p3.png", "p4.png"]);
+    }
+
+    [Fact]
+    public void A_selection_renders_exactly_the_pages_it_names()
+    {
+        // The first of the four rows that needed a page count. `--pages 1-2,4` over a workbook that
+        // paginates to four pages writes three files, and FS-07 10.4's `{page}` is the *document's*
+        // page number under FS-07 OPEN-20's fallback -- so the third file is `input-4.png` and not
+        // `input-3.png`, which is the whole difference between the two readings that row records.
+        using var pages = new PageDirectory(OutputPrefix);
+        CliRun run = ConvertToPngs(pages, "--pages", "1-2,4");
+
+        run.ExitCode.ShouldBe(Warnings, run.Diagnostics);
+        pages.Names().ShouldBe(
+            ["input-1.png", "input-2.png", "input-4.png"],
+            "the selection is a set, applied after pagination, and the names carry the document's "
+            + "own page numbers (FS-07 OPEN-20).");
+
+        run.Diagnostics.ShouldContain(
+            "(3 pages,",
+            Case.Sensitive,
+            "FS-09 2's pages.count is how many files were written, which FS-07 OPEN-20 records as "
+            + "the other number: the names say which pages of the workbook, the count how many.");
+    }
+
+    [Theory]
+    [InlineData("p{page}.png", "p1.png", "p4.png")]
+    [InlineData("{stem}-{page}.png", "input-1.png", "input-4.png")]
+    [InlineData("{stem}-{page}-of-{pages}.png", "input-1-of-4.png", "input-4-of-4.png")]
+    public void The_pattern_names_the_written_files_and_every_token_expands(
+        string pattern,
+        string first,
+        string last)
+    {
+        // The second row: FS-07 10.4's three tokens, expanded over a real conversion rather than
+        // over a page count handed to the rule. `{pages}` is the document's total and `{stem}` the
+        // input file name's, and only a run knows either.
+        using var pages = new PageDirectory(OutputPrefix);
+        CliRun run = ConvertToPngs(pages, "--png-pattern", pattern);
+
+        run.ExitCode.ShouldBe(Warnings, run.Diagnostics);
+
+        string[] written = pages.Names();
+        written.Length.ShouldBe(4, string.Join(", ", written));
+        written[0].ShouldBe(first);
+        written[^1].ShouldBe(last);
     }
 
     [Fact]
     public void A_pattern_without_the_page_token_is_refused_for_a_multi_page_document()
     {
-        // The pending row's rule, exercised against the page count it needs rather than against a
-        // document nothing can produce. FS-07 §10.4: "A pattern lacking {page} with a multi-page
-        // document → invalid input, exit 3".
+        // The third row, now against the document it needs. FS-07 10.4: "A pattern lacking {page}
+        // with a multi-page document -> invalid input, exit 3". The refusal is raised before the
+        // first page is rasterised, so the directory is left exactly as it was found -- the half a
+        // rule tested against a bare page count cannot show.
+        using var pages = new PageDirectory(OutputPrefix);
+        CliRun run = ConvertToPngs(pages, "--png-pattern", "page.png");
+
+        run.ExitCode.ShouldBe(InvalidUsage, run.Diagnostics);
+        run.Diagnostics.ShouldContain(ConvertOptionsReader.PageToken, Case.Sensitive);
+        pages.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void The_page_token_is_required_of_a_multi_page_document_and_of_nothing_else()
+    {
+        // The rule either side of the row above, which one workbook cannot show: this fixture's
+        // input paginates to four pages and always will. `ConvertOptionsReader.ForPageCount` is this
+        // front's spelling of 10.4, asserted against the counts directly; the rule that ships is
+        // the engine's `PngNamePattern`, and the row above is what holds that one.
         var options = new ConvertOptions { Format = OutputFormat.Png, PngPattern = "page.png" };
 
         ConvertOptionsReader.ForPageCount(options, 4).ShouldNotBeNull()
             .Message.ShouldContain(ConvertOptionsReader.PageToken, Case.Sensitive);
 
         ConvertOptionsReader.ForPageCount(options, 1).ShouldBeNull(
-            "§10.4 makes the token required for a multi-page document and for nothing else — one "
+            "10.4 makes the token required for a multi-page document and for nothing else - one "
             + "page written to one name is exactly what the pattern asked for.");
 
         ConvertOptionsReader.ForPageCount(
@@ -230,41 +318,60 @@ public sealed class CliPagesFixtureTests
             4).ShouldBeNull("a PDF is one file whatever the pattern says, so the rule is PNG's.");
     }
 
-    [Fact]
-    public void The_pending_rows_are_exactly_the_ones_this_build_cannot_paginate()
+    [Theory]
+    [InlineData("5")]
+    [InlineData("1-2,9")]
+    public void A_selection_past_the_last_page_takes_the_OPEN_10_fallback(string selection)
     {
-        // The fixture README marks four rows pending because this build's convert path supplies no
-        // page count: it refuses an accepted workbook before any stage that could count pages runs.
-        // That is a claim about the binary, so it is checked on the binary — the same probe as
-        // PARSE/cli-exitcodes-ladder's own pending check — and the day `convert` produces a
-        // document, this reds and the README has to be brought with it rather than quietly
-        // outliving its reason.
-        //
-        // Read against the four rows one at a time, every one of them needs a page count:
-        //
-        //   `--pages 1-2,4` renders exactly those          — needs pagination
-        //   `--png-pattern` names the written files        — needs pagination AND a write site
-        //   a pattern without `{page}` on a multi-page doc — needs a page count
-        //   a `--pages` selection past the last page       — needs a page count
-        //
-        // The predicate used to be a census of `src/Rendlio.Layout` for a type implementing
-        // `ILayoutEngine`, and it went stale the day FS-03 §6's pagination landed (RE-616): a layout
-        // stage exists and nothing under `src/Rendlio.Cli` or `src/Rendlio.Engine` composes it, so
-        // every row above stayed pending while the census flipped. Neither emitter project was ever
-        // in the predicate, for the reason the README gives: a page count is the layout stage's,
-        // and the one row that also needs a written file gets it from `PartialOutputScope`, the
-        // single write site (FS-07 §10, FS-12 §10). ConvertPathProbe's remarks carry the rest.
-        string readme = File.ReadAllText(FixtureFile(Fixture, "README.md"), Encoding.UTF8);
-        int pending = readme.Split("**pending**", StringSplitOptions.None).Length - 1;
+        // The fourth row. FS-10 OPEN-10 states no rule, so the documented fallback is what ships:
+        // refuse, exit 3, naming the page the selection reaches for and the document's page count,
+        // and write nothing. Both spellings are here because the message names the *smallest* page
+        // past the end - a range that starts inside the document must not be reported as page 1.
+        using var pages = new PageDirectory(OutputPrefix);
+        CliRun run = ConvertToPngs(pages, "--pages", selection);
 
-        ConvertPathProbe.ConvertWritesNoDocument().ShouldBe(
-            pending == 4,
-            "the fixture README marks four rows pending because this build's convert path supplies "
-            + "no page count. That has changed or the README has: either convert now paginates and "
-            + "the rows are assertable, or the README was edited without them being.");
+        run.ExitCode.ShouldBe(InvalidUsage, run.Diagnostics);
+        run.Diagnostics.ShouldContain("--pages", Case.Sensitive);
+        run.Diagnostics.ShouldContain(
+            "4 pages",
+            Case.Sensitive,
+            "FS-10 OPEN-10's fallback names the document's page count beside the page that is "
+            + "missing, so the user can see how far the selection overran.");
+        pages.ShouldBeEmpty();
     }
 
-    /// <summary>One <c>convert</c> of the fixture workbook, with the options under test.</summary>
+    /// <summary>One <c>convert</c> of the fixture workbook to a PDF, with the options under test.</summary>
+    /// <param name="output">Where the document goes.</param>
+    /// <param name="options">The options under test.</param>
+    private static CliRun ConvertToPdf(DocumentOutput output, params string[] options) => CliRun.Of(
+    [
+        "sheets",
+        CliGrammar.Convert,
+        Input,
+        CliGrammar.ShortOutputOption,
+        output.Path,
+        .. options,
+    ]);
+
+    /// <summary>
+    /// One <c>convert</c> of the fixture workbook to one PNG per printed page, with the options
+    /// under test.
+    /// </summary>
+    /// <param name="pages">The directory FS-10 OPEN-21 makes <c>-o</c> for this format.</param>
+    /// <param name="options">The options under test.</param>
+    private static CliRun ConvertToPngs(PageDirectory pages, params string[] options) => CliRun.Of(
+    [
+        "sheets",
+        CliGrammar.Convert,
+        Input,
+        CliGrammar.ShortOutputOption,
+        pages.Path,
+        CliGrammar.FormatOption,
+        "png",
+        .. options,
+    ]);
+
+    /// <summary>A run refused before anything is opened, so its destination is never written.</summary>
     private static CliRun RunConvert(params string[] options) => CliRun.Of(
     [
         "sheets",

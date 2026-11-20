@@ -5,6 +5,33 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The two Linux native satellites neither HarfBuzzSharp nor SkiaSharp brings with it.
+
+         Both nuspecs depend on their Win32 and macOS satellites for every non-mobile target
+         framework and on no Linux one, so `libHarfBuzzSharp.so` and `libSkiaSharp.so` are simply
+         absent from a build made on or for Linux — and the first shaping call then throws DllNotFoundException out of the wrapper's own statics.
+         `spec/dependency-policy.json` records both with restriction `none` and says outright what
+         they are for: "native assets for the linux-x64/linux-arm64 CLI publishes". This is that
+         project.
+
+         Here as of RE-992, and not before, because before it nothing this binary did reached
+         either library: `convert` refused an input it accepted, so no run shaped a glyph. It now
+         drives FS-00 §3's whole pipeline, so both are on the path of every conversion — which
+         `tools/linux-gate/linux-gate.ps1 engine` found first, as 23 reds in Rendlio.Cli.Tests that
+         Windows does not reproduce.
+
+         On the *application* rather than on `src/Rendlio.Engine`, which is the siting rule
+         `tests/Rendlio.Engine.Tests` states from the other side: a Linux-only native package on a
+         library lands in every consumer's graph including Windows ones, and the shipped closure
+         (FS-00 §5's per-RID publish) is this project's edge. A RID-less build puts each satellite
+         under `runtimes/<rid>/native/` and the host resolves it through the deps file at run time,
+         so a Windows build is unchanged and a Linux one works. Both are already pinned in
+         `Directory.Packages.props`, so neither is a dependency decision. -->
+    <PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- Three things this binary decides are internal because no caller outside it has any
          business asking, and every one of them decides an FS-10 §4 exit code. The process exit
          code and the report's own result.exitCode are one value, and asserting that requires

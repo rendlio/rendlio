@@ -22,9 +22,9 @@ precedent is FS-09 OPEN-4's, whose own `REPORT/` rows became `PARSE/report-*`.
 |---|---|---|---|
 | 1 | `--deterministic` reaches the run's own options, so the FS-10 §7.1 echo says `"deterministic":true` | FS-10 §7.1 | **live** |
 | 2 | the byte string FS-07 §8.2 hashes and the report's `options` block are the *same value* | FS-10 §7.1 | **live** |
-| 3 | two `--deterministic` runs of one workbook produce byte-identical PDFs | FS-07 §8 | **pending** — needs LAYOUT + EMIT |
-| 4 | `/ID` is the first 16 bytes of `SHA-256(input ‖ canonicalizedOptionsJson)`, both entries equal | FS-07 §8.2 | **pending** — needs LAYOUT + EMIT |
-| 5 | `--emit-ir` writes canonical IR through the one serializer, `IrValidator`-clean, temp-then-rename | FS-08 §6–§8 | **live at the writer**, pending through the CLI |
+| 3 | two `--deterministic` runs of one workbook produce byte-identical PDFs | FS-07 §8 | **live** |
+| 4 | `/ID` is the first 16 bytes of `SHA-256(input ‖ canonicalizedOptionsJson)`, both entries equal | FS-07 §8.2 | **live** |
+| 5 | `--emit-ir` writes canonical IR through the one serializer, `IrValidator`-clean, temp-then-rename | FS-08 §6–§8 | **live**, at the writer and through the CLI |
 | 6 | an `--emit-ir` path whose directory is not there is exit 3, before the input is opened | FS-10 §4 | **live** |
 | 7 | `--timeout` and `--max-memory` refuse `1.5`, `+3`, `" 3"`, `""` and `0` — exit 3 each, never a clamp | FS-12 §5 | **live** |
 | 8 | a flag beats its `RENDLIO_*` variable: `RENDLIO_MAX_MEMORY=1` with `--max-memory 4096` runs | FS-10 §7, FS-12 §5 | **live** |
@@ -32,33 +32,42 @@ precedent is FS-09 OPEN-4's, whose own `REPORT/` rows became `PARSE/report-*`.
 | 10 | `--report -` together with `--log-json` is refused, exit 3, naming both halves | FS-10 OPEN-11 | **live** |
 | 11 | the three presentation flags parse and none of them enters the §7.1 form | FS-10 §7.1 class 3 | **live** |
 
-### Why rows 3 and 4 are pending, and row 5 is half of one
+### Rows 3, 4 and 5, and the workbook they run over
 
-All three want a `DocumentIr` and a PDF, and this build's `convert` path produces neither: a workbook
-it accepts is refused with FS-10 §2's "not available in this build" before any document exists, which
-is the fact the rows rest on and is measured on the binary (`ConvertPathProbe.ConvertWritesNoDocument`)
-rather than read off the source tree. As of the revision that wrote this, both stages exist and
-neither is composed: `Rendlio.Layout.LayoutEngine` (FS-03 §6, RE-616) can produce a `DocumentIr` —
-FS-03 §12's layer 1 and the body clip per page — and `src/Rendlio.Render.Pdf/PdfSharpEmitter.cs`
-(FS-07 §8, RE-689) implements FS-07 §1's `IPdfEmitter` behind the `IrPlayback` driver that walks a
-`DocumentIr` into it, while nothing under `src/Rendlio.Cli` or `src/Rendlio.Engine` composes either.
-Asserting byte-identity today would mean stubbing that composition, and the bytes compared would
-then be a property of the stub rather than of FS-07 §8. **Row 4's
-`SHA-256(input ‖ canonicalizedOptionsJson)` half is still nobody's here**: FS-07 §8.2 hands the
-emitter the finished 16 bytes and puts the digest on its caller, so that half arrives with the
-convert path and not with the emitter.
+All three want a `DocumentIr` and a PDF, and until RE-992 this build's `convert` produced neither.
+It produces both now: `ConvertCommand` hands `ConversionEngine` the pipeline `Rendlio.Engine`'s
+`WorkbookConversion` composes — PARSE → MODEL → the FS-06 text stage → LAYOUT → FS-06 §11's
+subsetting → FS-07 §1's emitter → FS-12 §10's write scope — so a command line reaches FS-07 §8's
+guarantee rather than an emitter fixture reaching it on a hand-authored display list.
 
-Row 5 splits because only half of it depends on that. *Writing* canonical IR to a path is
-`OutputProtocol.WriteIrFile` and is asserted directly, against a hand-built `DocumentIr` — the
-canonical serializer is `Rendlio.Ir`'s and FS-08 §6 admits no second one, `IrValidator` runs before
-the write so an invalid display list leaves no file, and the write is temp-then-rename like every
-other output (FS-12 §10.4). What is pending is only the *call site*: the convert path has no display
-list to hand it. Its destination is still validated up front (row 6), because a path that was never
-going to work is wrong whatever the input turns out to be.
+**They run over another fixture's workbook, and this one's `input.xlsx` is not a workbook at all.**
+That is deliberate on both sides. Rows 8 and 9 need a run that reaches a *terminal condition* — row
+8 so the FS-12 §5 precedence is observed as two different exit codes, row 9 so `--report` has a
+verdict to write — and these 78 bytes of prose give it: exit **4** with the cap in force and exit
+**3** with the flag overriding it. A workbook that renders would leave row 8 comparing two
+successful runs that differ in nothing. Rows 3–5 need the opposite, so they read
+[`spec/fixtures/PDF/workbook-to-pdf/input.xlsx`](../../PDF/workbook-to-pdf/) — the fixture whose
+whole subject is that a workbook reaches the emitter. Cross-fixture reads are this suite's norm:
+`PNG/cli-pages` and `PARSE/cli-stdin-stdout` both borrow bytes rather than copying them, because a
+second copy owes `spec/excel-verdicts.json` a second row for a verdict already recorded.
+
+**Row 4's `SHA-256(input ‖ canonicalizedOptionsJson)` half is this front's**, and always was:
+FS-07 §8.2 hands the emitter the finished 16 bytes and puts the digest on its caller, so that half
+arrived with the convert path rather than with the emitter. The test recomputes it from the two
+operands rather than reading it back off the run, so a build that hashed the wrong thing fails
+where a build that hashed nothing would too.
+
+Row 5 splits no longer, but its two halves are still asserted in two places, and that is not
+duplication. *Writing* canonical IR to a path is `OutputProtocol.WriteIrFile` and is asserted
+directly against a hand-built `DocumentIr` — the canonical serializer is `Rendlio.Ir`'s and FS-08 §6
+admits no second one, `IrValidator` runs before the write so an invalid display list leaves no file,
+and the write is temp-then-rename like every other output (FS-12 §10.4). What the CLI row adds is
+the *call site*: that a `--emit-ir` path on a real command line receives the display list the run
+emitted, beside the document and promoted with it.
 
 Rows 1, 2 and 6–11 need none of that. Rows 1 and 2 are about the options a run resolved, which is
 settled before a single byte of the input is read; rows 6, 7, 10 and 11 are refusals or parses of
-argv; and rows 8 and 9 turn on a run that ends in a *terminal condition*, which this input produces.
+argv; and rows 8 and 9 turn on the terminal condition this fixture's own input produces.
 
 ## Intent
 
@@ -68,13 +77,14 @@ classifies the file as unknown on its first read and the run ends there with **W
 single ZIP structure is touched.
 
 **A non-workbook is the right input for this fixture, not a concession.** Rows 8 and 9 both need a
-run that reaches a verdict of its own, and in this build only a terminal condition produces one: an
-input the engine *accepts* is refused afterwards with FS-10 §2's "not available in this build",
-which writes no document and therefore no report (FS-10 §4's scripting contract is that exit ≤ 2
-means the document exists). So a valid workbook would leave row 9 with nothing to write and row 8
-comparing two refusals that differ in nothing. These bytes give row 8 exit **4** with the cap in
-force and exit **3** with the flag overriding it — the precedence observed rather than assumed —
-and row 9 a real FS-09 report to write.
+run that reaches a *terminal condition*: row 8 so FS-12 §5's precedence shows up as two different
+exit codes, and row 9 so the report it writes is one a reader can tell from the run beside it. A
+workbook that renders gives neither — both arms would succeed, and row 8 would be comparing two
+runs that differ in nothing observable. These bytes give row 8 exit **4** with the cap in force and
+exit **3** with the flag overriding it, and row 9 a report whose `result` says which.
+
+Rows 3, 4 and 5 need a workbook that renders and read one from `PDF/workbook-to-pdf` rather than
+turning this input into one; the section above says why.
 
 It is named `input.xlsx` like every other fixture input: the filename is the input contract, not a
 claim about the content (`docs/FEATURE-REGISTRY-TOOLING.md` §6.5).
@@ -88,14 +98,19 @@ re-reads.
 
 ## What this build actually runs
 
-`convert` does not render. It resolves the FS-12 §5 limits — defaults, then the `RENDLIO_*`
-variables, then `--max-memory` and `--timeout` over them — establishes the input's FS-09 §2
-identity, and runs the FS-12 §10 output protocol over an **input-acceptance** body: the guarded
-container walk plus the workbook part. A terminal condition is the run's verdict, the process
-returns the report's own `result.exitCode`, and `--report` writes that report. An input the engine
-accepts still produces no document, so the invocation is then refused with "not available in this
-build" (exit 3) and **no report is emitted** — see `ConvertCommand.Publish`, which carries the rule
-and FS-10 §4's reason for it.
+`convert` renders. It resolves FS-10 §2's three destinations — `-o`, `--report`, `--emit-ir`, each
+refused before the input is opened when it names somewhere this run cannot write — then the FS-12
+§5 limits (defaults, then the `RENDLIO_*` variables, then `--max-memory` and `--timeout` over
+them), establishes the input's FS-09 §2 identity, and hands `ConversionEngine` the FS-00 §3 pipeline
+`Rendlio.Engine`'s `WorkbookConversion` composes. The process returns the report's own
+`result.exitCode` whatever the run came to, and `--report` writes that report for **every** run that
+reached the engine — FS-12 §10.4 makes it unconditional, and `ConvertCommand.Publish` no longer
+suppresses anything.
+
+One surface is still refused before a run begins, and it is a value rather than a command:
+`--recalculate strict-v1` is milestone M4's, so FS-10 §2 gives it "not available in this build",
+exit 3, no document and no report. That is the branch `A_refusal_that_swallows_a_requested_report_says_so_on_stderr`
+now drives.
 
 ## Assertions
 
@@ -115,7 +130,16 @@ Row 2 — the echo and the hashed operand are one value:
 - `The_report_options_block_and_the_hashed_operand_are_one_value` — the report's own `options` block
   re-rendered through the byte form, so §7.1's "same value" claim is measured rather than assumed.
 
-Row 5's live half — the IR writer, in `tests/Rendlio.Engine.Tests/OutputProtocolIrFileTests.cs`:
+Row 3 — two `--deterministic` runs of one workbook:
+
+- `Two_deterministic_runs_of_one_workbook_are_byte_identical`
+
+Row 4 — the document id:
+
+- `The_document_id_is_the_digest_of_the_input_and_the_canonical_options` — the `/ID` read off the
+  produced file and compared against the digest recomputed from the two operands, both entries.
+
+Row 5's writer half — in `tests/Rendlio.Engine.Tests/OutputProtocolIrFileTests.cs`:
 
 - `The_bytes_written_are_the_canonical_serializer_s_own`
 - `The_file_is_utf8_without_a_bom_and_ends_in_one_newline`
@@ -136,8 +160,9 @@ Row 6 — `--emit-ir`'s destination:
 
 - `An_unusable_emit_ir_path_is_refused_before_the_input_is_opened`
 - `An_emit_ir_path_that_is_a_directory_is_refused`
-- `A_usable_emit_ir_path_is_accepted_and_writes_nothing_in_this_build` — the other half, without
-  which an up-front check that refused *every* path would look identical.
+- `A_usable_emit_ir_path_writes_the_canonical_IR_beside_the_document` — row 5's CLI half, and the
+  other half of the destination row, without which an up-front check that refused *every* path
+  would look identical.
 - `The_emit_ir_stream_token_names_a_file_and_not_a_second_stderr` — FS-10 §2 gives this row "path"
   where `--report`'s says "path or `-`", so `-` is a file name here; the writer is driven through
   `IrDestination.Write` to prove it.
@@ -168,8 +193,9 @@ Row 9 — `--report`:
 - `A_terminal_run_writes_its_report_where_report_asked`
 - `A_report_stream_token_puts_the_json_on_stderr_and_writes_no_file`
 - `An_unusable_report_path_is_refused_before_the_input_is_opened`
-- `A_run_this_build_refuses_after_accepting_the_input_writes_no_report` — the test that pins
-  `ConvertCommand.Publish`'s central rule.
+- `A_run_that_writes_a_document_writes_its_report_too` — the report of a completed conversion,
+  whose `result.exitCode` is the code the process returned and whose `pages.count` describes a file
+  that is there.
 - `A_refusal_that_swallows_a_requested_report_says_so_on_stderr` — and the clause is absent when no
   destination was asked for.
 - `A_report_the_run_cannot_write_is_exit_3_and_names_the_path` — the destination that passes the
@@ -192,8 +218,6 @@ Row 11 — the presentation flags:
 Holding this file against the tree:
 
 - `Every_option_this_front_names_is_a_row_of_the_FS10_section_2_table`
-- `The_pending_rows_are_exactly_the_ones_this_build_cannot_write` — the row table above is held
-  against the binary's own `convert` path, so a row stops being "pending" only when someone edits both.
 - `The_assertions_this_readme_names_are_all_real_test_methods` — this section, held against the
   tree.
 

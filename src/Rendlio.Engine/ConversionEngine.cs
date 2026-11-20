@@ -1,4 +1,5 @@
 using Rendlio.Ooxml;
+using Rendlio.Render.Pdf;
 using Rendlio.Report;
 
 namespace Rendlio.Engine;
@@ -42,6 +43,18 @@ public delegate ReportEnvelope ConversionPipeline(ConversionContext context, Par
 /// </remarks>
 public sealed record ConversionRequest
 {
+    /// <summary>
+    /// How many bytes <see cref="Entropy"/> must carry — FS-07 §8 item 2's document-id length.
+    /// </summary>
+    /// <remarks>
+    /// Published because the host is who has to produce them and <c>Rendlio.Render.Pdf</c> is not on
+    /// its reference list: <c>PdfDocMeta.DocumentIdLength</c> is the one definition, and this is
+    /// where a caller of this record can read it. A host that sends a different count is refused
+    /// rather than truncated, which would make a run's id a function of how much entropy it
+    /// happened to send.
+    /// </remarks>
+    public const int EntropyLength = PdfDocMeta.DocumentIdLength;
+
     /// <summary>
     /// The input's identity for FS-09 §2: SHA-256 of the bytes, their length, and the file name or
     /// <see langword="null"/> for stdin.

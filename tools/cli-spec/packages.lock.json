@@ -51,7 +51,9 @@
       "rendlio.cli": {
         "type": "Project",
         "dependencies": {
-          "Rendlio.Engine": "[1.0.0, )"
+          "HarfBuzzSharp.NativeAssets.Linux": "[8.3.1.1, )",
+          "Rendlio.Engine": "[1.0.0, )",
+          "SkiaSharp.NativeAssets.Linux.NoDependencies": "[3.119.0, )"
         }
       },
       "rendlio.engine": {
@@ -153,6 +155,12 @@
           "HarfBuzzSharp.NativeAssets.macOS": "8.3.1.1"
         }
       },
+      "HarfBuzzSharp.NativeAssets.Linux": {
+        "type": "CentralTransitive",
+        "requested": "[8.3.1.1, )",
+        "resolved": "8.3.1.1",
+        "contentHash": "3EZ1mpIiKWRLL5hUYA82ZHteeDIVaEA/Z0rA/wU6tjx6crcAkJnBPwDXZugBSfo8+J3EznvRJf49uMsqYfKrHg=="
+      },
       "Microsoft.Extensions.DependencyInjection": {
         "type": "CentralTransitive",
         "requested": "[10.0.11, )",
@@ -201,6 +209,12 @@
           "SkiaSharp.NativeAssets.Win32": "3.119.0",
           "SkiaSharp.NativeAssets.macOS": "3.119.0"
         }
+      },
+      "SkiaSharp.NativeAssets.Linux.NoDependencies": {
+        "type": "CentralTransitive",
+        "requested": "[3.119.0, )",
+        "resolved": "3.119.0",
+        "contentHash": "e92vdqf1VOETPjy1T67Fs1zPxfGMM1nbrpt69GM5foXSI/iIbq6L9avPz/bl/DbWtb81D0yF/NKjRmXuOZoLcg=="
       },
       "System.Security.Cryptography.Pkcs": {
         "type": "CentralTransitive",

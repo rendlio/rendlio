@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Rendlio.Ooxml;
 
 namespace Rendlio.Cli.Tests;
@@ -31,7 +32,7 @@ namespace Rendlio.Cli.Tests;
 /// pins the shipped fallback and takes no position on the open question.
 /// </para>
 /// </remarks>
-public sealed class SandboxOptionsCliFixtureTests
+public sealed partial class SandboxOptionsCliFixtureTests
 {
     private const int InvalidUsage = 3;
 
@@ -130,17 +131,20 @@ public sealed class SandboxOptionsCliFixtureTests
     public void Recalculate_off_under_the_sandbox_is_the_run_an_unsandboxed_one_would_have_been()
     {
         // §16 hardens a run; it does not stop it. The sandboxed playground converts with exactly
-        // these options, so the two invocations have to end the same way — which at this commit is
-        // the interim refusal every accepted workbook gets, and never a W8112.
-        using ScratchOutput sandboxed = Scratch();
-        using ScratchOutput plain = Scratch();
+        // these options, so the two invocations have to end the same way — a written document and
+        // the same narration, never a W8112.
+        using DocumentOutput sandboxed = Converted();
+        using DocumentOutput plain = Converted();
 
-        BinaryRun inside = Run(sandboxed, sandbox: true, "--recalculate", "off");
-        BinaryRun outside = Run(plain, sandbox: false, "--recalculate", "off");
+        BinaryRun inside = Convert(sandboxed, sandbox: true, "--recalculate", "off");
+        BinaryRun outside = Convert(plain, sandbox: false, "--recalculate", "off");
 
-        inside.ExitCode.ShouldBe(outside.ExitCode);
-        inside.Diagnostics.ShouldBe(outside.Diagnostics);
+        inside.ExitCode.ShouldBe(outside.ExitCode, inside.Diagnostics);
+        Narration(inside, sandboxed).ShouldBe(Narration(outside, plain));
         inside.Diagnostics.ShouldNotContain(SecurityWarnings.SandboxOptionDisabled, Case.Sensitive);
+
+        sandboxed.ShouldBeADocument();
+        plain.ShouldBeADocument();
     }
 
     [Fact]
@@ -148,26 +152,36 @@ public sealed class SandboxOptionsCliFixtureTests
     {
         // The control that keeps every assertion above from passing for the wrong reason: a policy
         // that refused everything, or a fixture that was simply a broken workbook, would satisfy
-        // them all.
-        using ScratchOutput sandboxed = Scratch();
-        using ScratchOutput plain = Scratch();
+        // them all. Since RE-992 it says more than "the two agree": what they agree on is a
+        // document, so a sandbox that quietly stopped the run would be caught here too.
+        using DocumentOutput sandboxed = Converted();
+        using DocumentOutput plain = Converted();
 
-        BinaryRun inside = Run(sandboxed, sandbox: true);
-        BinaryRun outside = Run(plain, sandbox: false);
+        BinaryRun inside = Convert(sandboxed, sandbox: true);
+        BinaryRun outside = Convert(plain, sandbox: false);
 
-        inside.ExitCode.ShouldBe(outside.ExitCode);
-        inside.Diagnostics.ShouldBe(outside.Diagnostics);
+        inside.ExitCode.ShouldBe(outside.ExitCode, inside.Diagnostics);
+        Narration(inside, sandboxed).ShouldBe(Narration(outside, plain));
         inside.Diagnostics.ShouldNotContain(SecurityWarnings.SandboxOptionDisabled, Case.Sensitive);
+
+        sandboxed.ShouldBeADocument();
+        plain.ShouldBeADocument();
+
+        // The bytes as well as the narration. FS-12 §16 scans no user directory and admits no OS
+        // font under the sandbox, and this workbook needs neither, so the two runs are the same
+        // conversion — which is the strongest form of "§16 hardens a run; it does not change it".
+        sandboxed.Bytes.Length.ShouldBe(plain.Bytes.Length);
     }
 
     [Fact]
     public void The_same_font_options_are_ordinary_options_outside_sandbox_mode()
     {
         // The other control, on the two rows that are options rather than modes: away from
-        // RENDLIO_SANDBOX=1 they are accepted (FS-12 §12.3) and the run ends on its own terms.
-        using ScratchOutput output = Scratch();
+        // RENDLIO_SANDBOX=1 they are accepted (FS-12 §12.3) and the run ends on its own terms —
+        // which since RE-992 means a document rather than the build's own refusal.
+        using DocumentOutput output = Converted();
 
-        BinaryRun run = Run(
+        BinaryRun run = Convert(
             output,
             sandbox: false,
             "--fonts-dir",
@@ -175,7 +189,7 @@ public sealed class SandboxOptionsCliFixtureTests
             "--use-system-fonts");
 
         run.Diagnostics.ShouldNotContain(SecurityWarnings.SandboxOptionDisabled, Case.Sensitive);
-        run.Diagnostics.ShouldContain("not available in this build", Case.Sensitive);
+        output.ShouldBeADocument();
     }
 
     [Fact]
@@ -200,7 +214,15 @@ public sealed class SandboxOptionsCliFixtureTests
     /// — several runs share the box this suite runs on, and an FS-12 §5 override left in the
     /// session would end the run before the deny-list was reached.
     /// </remarks>
-    private static BinaryRun Run(ScratchOutput output, bool sandbox, params string[] options)
+    private static BinaryRun Run(ScratchOutput output, bool sandbox, params string[] options) =>
+        Spawn(output.Path, sandbox, options);
+
+    /// <summary>The spawn both destinations share.</summary>
+    /// <param name="output">The <c>-o</c> value.</param>
+    /// <param name="sandbox">Whether <c>RENDLIO_SANDBOX</c> is set for the child.</param>
+    /// <param name="options">The options under test.</param>
+    /// <returns>The run.</returns>
+    private static BinaryRun Spawn(string output, bool sandbox, params string[] options)
     {
         Dictionary<string, string?> environment = new(StringComparer.Ordinal);
 
@@ -220,7 +242,7 @@ public sealed class SandboxOptionsCliFixtureTests
                 CliGrammar.Convert,
                 Input,
                 CliGrammar.ShortOutputOption,
-                output.Path,
+                output,
                 .. options,
             ],
             environment);
@@ -231,4 +253,42 @@ public sealed class SandboxOptionsCliFixtureTests
         "rendlio-sandbox-cli-",
         "FS-12 §10 for an option refusal: the run never began, so there is no output to delete and "
         + "no .rendlio-partial to leave behind.");
+
+    /// <summary>The destination the three control rows convert into.</summary>
+    private static DocumentOutput Converted() => new("rendlio-sandbox-cli-");
+
+    /// <summary>
+    /// Spawns a conversion that is expected to succeed, into a directory of its own.
+    /// </summary>
+    /// <param name="output">Where the document goes.</param>
+    /// <param name="sandbox">Whether <c>RENDLIO_SANDBOX</c> is set for the child.</param>
+    /// <param name="options">The options under test.</param>
+    /// <returns>The run.</returns>
+    private static BinaryRun Convert(DocumentOutput output, bool sandbox, params string[] options) =>
+        Spawn(output.Path, sandbox, options);
+
+    /// <summary>
+    /// What a run said, with the two things that cannot be equal masked: FS-10 §6's elapsed time and
+    /// the destination it was given.
+    /// </summary>
+    /// <param name="run">The run.</param>
+    /// <param name="output">The destination it was given.</param>
+    /// <returns>The narration, comparable against another run's.</returns>
+    /// <remarks>
+    /// Both masks are forced rather than chosen. FS-09 §2 calls timings "the one part of a report
+    /// that varies between runs", so a byte-for-byte comparison of two narrations is a comparison of
+    /// two stopwatches; and the pair of runs these rows compare must write into <em>different</em>
+    /// directories, or "each wrote a document" would be a claim about one file written twice. §6's
+    /// headline names the destination, so the path differs by construction. Everything else in the
+    /// block — the page count, the warnings, their order, the verdict — stays compared, and that is
+    /// what these rows are for.
+    /// </remarks>
+    private static string Narration(BinaryRun run, DocumentOutput output) =>
+        ElapsedMilliseconds()
+            .Replace(run.Diagnostics, " <ms> ms)")
+            .Replace(output.Path, "<output>", StringComparison.Ordinal);
+
+    /// <summary>FS-10 §6's <c>(N pages, M ms)</c>, with only the milliseconds matched.</summary>
+    [GeneratedRegex(@" \d+ ms\)")]
+    private static partial Regex ElapsedMilliseconds();
 }

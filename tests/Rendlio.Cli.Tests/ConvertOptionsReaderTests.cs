@@ -210,18 +210,19 @@ public sealed class ConvertOptionsReaderTests
     }
 
     [Fact]
-    public void The_two_refusals_that_need_more_than_argv_state_their_argument_contracts()
+    public void The_refusal_that_needs_more_than_argv_states_its_argument_contracts()
     {
-        // ForWorkbook and ForPageCount both document what they throw — two ArgumentNullExceptions
-        // and an ArgumentOutOfRangeException — and nothing exercised any of the three. They are
-        // public members of a public static class, so the <exception> docs are the only contract a
-        // caller sees, and the layout front that will finally call them is not written yet.
+        // ForPageCount documents what it throws — an ArgumentNullException and an
+        // ArgumentOutOfRangeException — and nothing exercised either. It is a public member of a
+        // public static class, so the <exception> docs are the only contract a caller sees.
+        //
+        // Its sibling ForWorkbook was deleted with RE-992: FS-10 §2's "unknown name → exit 3" needs
+        // the workbook, and the only two moments a host could ask are a second container open and
+        // after the run — one wasteful, the other too late, since `--sheets Data,Nope` paginates.
+        // The rule is Rendlio.Engine's UnknownSheetException now, raised as soon as PARSE has read a
+        // sheet list, and its own argument contracts are asserted in Rendlio.Engine.Tests.
         var options = new ConvertOptions { Format = OutputFormat.Png, PngPattern = "page.png" };
 
-        Should.Throw<ArgumentNullException>(
-            () => ConvertOptionsReader.ForWorkbook(null!, ["Default"]));
-        Should.Throw<ArgumentNullException>(
-            () => ConvertOptionsReader.ForWorkbook(options, null!));
         Should.Throw<ArgumentNullException>(
             () => ConvertOptionsReader.ForPageCount(null!, 1));
         Should.Throw<ArgumentOutOfRangeException>(
@@ -230,9 +231,6 @@ public sealed class ConvertOptionsReaderTests
         // Zero is not negative and is not multi-page: a document with no pages breaks no rule
         // ForPageCount enforces, and refusing it here would be inventing FS-10 OPEN-10's answer.
         ConvertOptionsReader.ForPageCount(options, 0).ShouldBeNull();
-
-        // No --sheets is no filter, which is the branch every ladder row takes without naming it.
-        ConvertOptionsReader.ForWorkbook(new ConvertOptions(), ["Default"]).ShouldBeNull();
     }
 
     [Fact]

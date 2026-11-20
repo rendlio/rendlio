@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -25,10 +26,12 @@ namespace Rendlio.Cli.Tests;
 /// run's own behaviour for the rows §7.1 excludes.
 /// </para>
 /// <para>
-/// The fixture's input is deliberately not a workbook (see its README §Intent). Every row below
-/// that needs a run with a verdict of its own needs a <em>terminal condition</em>, because in this
-/// build an input the engine accepts is refused afterwards with FS-10 §2's "not available in this
-/// build" and writes neither document nor report.
+/// The fixture's input is deliberately not a workbook (see its README §Intent), which is what rows
+/// 8 and 9 need: a run that ends in a <em>terminal condition</em>, so the FS-12 §5 precedence is
+/// observed as two different exit codes and <c>--report</c> has a verdict to write. Rows 3, 4 and 5
+/// need the opposite — a workbook that renders — and take
+/// <c>spec/fixtures/PDF/workbook-to-pdf</c>'s, read across fixtures the way every other suite here
+/// borrows a container it does not own.
 /// </para>
 /// </remarks>
 public sealed partial class ConvertDeterminismLimitsTests
@@ -38,7 +41,35 @@ public sealed partial class ConvertDeterminismLimitsTests
     /// <summary>A workbook the engine accepts — the other side of the report rule below.</summary>
     private const string AcceptedWorkbook = "PARSE/workbook-sheets";
 
+    /// <summary>
+    /// A workbook that <em>renders</em>, for rows 3, 4 and 5 — the one
+    /// <c>spec/fixtures/PDF/workbook-to-pdf</c> converts, whose whole subject is that a workbook
+    /// reaches the emitter.
+    /// </summary>
+    /// <remarks>
+    /// Borrowed rather than copied into this fixture. These rows are about what <c>--deterministic</c>
+    /// and <c>--emit-ir</c> do to a run and read no cell, so they need <em>a</em> workbook that
+    /// renders rather than a particular one, and a second copy would owe
+    /// <c>spec/excel-verdicts.json</c> a second row for bytes whose verdict is already recorded.
+    /// Cross-fixture reads are this suite's norm: <c>PNG/cli-pages</c> and
+    /// <c>PARSE/cli-stdin-stdout</c> both do it.
+    /// </remarks>
+    private const string RenderingWorkbook = "PDF/workbook-to-pdf";
+
+    /// <summary>FS-10 §4 row 1 — output written, and the report has warnings.</summary>
+    /// <remarks>
+    /// What every rendering row here gets: the rendering workbook earns one deviation of its own,
+    /// in the report and FS-09 §4 puts any warnings-array entry above <c>success</c>.
+    /// </remarks>
+    private static readonly int Warnings = ReportStatus.Warnings.ToExitCode();
+
     private static readonly int InvalidUsage = ReportStatus.InvalidInput.ToExitCode();
+
+    /// <summary>The temp-directory prefix this suite's document destinations are created under.</summary>
+    private const string OutputPrefix = "rendlio-determinism-out-";
+
+    /// <summary>FS-07 §8 item 2's document-id length, as the host owes it.</summary>
+    private const int DocumentIdBytes = ConversionRequest.EntropyLength;
     private static readonly int ResourceLimit = ReportStatus.ResourceLimit.ToExitCode();
 
     private static string MemoryVariable =>
@@ -320,27 +351,37 @@ public sealed partial class ConvertDeterminismLimitsTests
     }
 
     [Fact]
-    public void A_run_this_build_refuses_after_accepting_the_input_writes_no_report()
+    public void A_run_that_writes_a_document_writes_its_report_too()
     {
+        // What replaced ConvertCommand.Publish's suppression. That branch dropped a report whose own
+        // result.exitCode was <= 2, because a build that wrote no document could not honestly
+        // publish one of FS-10 §4's three "the document exists" verdicts. A run now writes the
+        // document its report describes, so FS-12 §10.4's "exactly once, whatever the outcome" is
+        // unconditional again — and the row is worth keeping because a host is the only thing that
+        // can break it.
         using var scratch = new Scratch();
         string reportPath = Path.Combine(scratch.Path, "report.json");
 
         var run = CliRun.Of(
             "sheets",
             CliGrammar.Convert,
-            Input(AcceptedWorkbook),
+            Input(RenderingWorkbook),
             CliGrammar.ShortOutputOption,
             Path.Combine(scratch.Path, "out.pdf"),
             CliGrammar.ReportOption,
             reportPath);
 
-        run.ExitCode.ShouldBe(InvalidUsage, run.Diagnostics);
-        run.Diagnostics.ShouldContain("not available in this build");
+        run.ExitCode.ShouldBe(Warnings, run.Diagnostics);
 
-        File.Exists(reportPath).ShouldBeFalse(
-            "FS-10 §4's scripting contract is that exit <= 2 means the document exists. This build "
-            + "writes none, so a report claiming `success` would be the one lie the report exists "
-            + "to prevent — ConvertCommand.Publish suppresses exactly that report and no other.");
+        JsonObject report = Parse(File.ReadAllBytes(reportPath));
+        report["result"]!["exitCode"]!.GetValue<int>().ShouldBe(
+            run.ExitCode,
+            "FS-09 §2's result.exitCode and the code the process returns are one value.");
+        report["pages"]!["count"]!.GetValue<int>().ShouldBe(1);
+
+        File.Exists(Path.Combine(scratch.Path, "out.pdf")).ShouldBeTrue(
+            "and the document the report describes is there, which is what makes its `warnings` "
+            + "verdict true under FS-10 §4's scripting contract.");
     }
 
     [Fact]
@@ -349,14 +390,22 @@ public sealed partial class ConvertDeterminismLimitsTests
         using var scratch = new Scratch();
         string reportPath = Path.Combine(scratch.Path, "report.json");
 
+        // The one refusal left that is taken before a run begins and therefore has no report to
+        // write: FS-10 §2's `--recalculate strict-v1` row. Driven over a workbook the engine
+        // ACCEPTS, so a pass cannot come from the input being refused first.
         var asked = CliRun.Of(
             "sheets",
             CliGrammar.Convert,
-            Input(AcceptedWorkbook),
+            Input(RenderingWorkbook),
             CliGrammar.ShortOutputOption,
             Path.Combine(scratch.Path, "out.pdf"),
+            CliGrammar.RecalculateOption,
+            RecalcMode.StrictV1.ToToken(),
             CliGrammar.ReportOption,
             reportPath);
+
+        asked.ExitCode.ShouldBe(InvalidUsage, asked.Diagnostics);
+        File.Exists(reportPath).ShouldBeFalse();
 
         // FS-00 §3 R2 records a deviation at the moment of decision, and there is no report to
         // record this one in — it is the report that is missing. So stderr is the only place it can
@@ -367,9 +416,11 @@ public sealed partial class ConvertDeterminismLimitsTests
         var silent = CliRun.Of(
             "sheets",
             CliGrammar.Convert,
-            Input(AcceptedWorkbook),
+            Input(RenderingWorkbook),
             CliGrammar.ShortOutputOption,
-            Path.Combine(scratch.Path, "out.pdf"));
+            Path.Combine(scratch.Path, "out.pdf"),
+            CliGrammar.RecalculateOption,
+            RecalcMode.StrictV1.ToToken());
 
         silent.Diagnostics.ShouldNotContain(
             "No report was written",
@@ -446,27 +497,59 @@ public sealed partial class ConvertDeterminismLimitsTests
     }
 
     [Fact]
-    public void A_usable_emit_ir_path_is_accepted_and_writes_nothing_in_this_build()
+    public void A_usable_emit_ir_path_writes_the_canonical_IR_beside_the_document()
     {
         using var scratch = new Scratch();
+        string documentPath = Path.Combine(scratch.Path, "out.pdf");
+        string irPath = Path.Combine(scratch.Path, "out.ir.json");
 
-        // The other half of the row above, and the reason it is here: an up-front check that
-        // refused every path would be indistinguishable from one that refused none. This build's
-        // convert path has no DocumentIr to serialize — it composes no layout stage — so the run
-        // reaches the input and is refused for what the input is, and the IR path stays empty.
-        // OutputProtocolIrFileTests owns the writer itself.
+        // Row 5 through the CLI. The other half of the destination row above, and the reason it is
+        // here: an up-front check that refused every path would be indistinguishable from one that
+        // refused none. What it asserts now is the whole of §6-§8 as a caller meets it — the bytes
+        // are the one serializer's, the document they describe passes FS-08 §7, and the file was
+        // promoted rather than streamed into place.
         var run = CliRun.Of(
             "sheets",
             CliGrammar.Convert,
-            Input(Fixture),
+            Input(RenderingWorkbook),
             CliGrammar.ShortOutputOption,
-            Path.Combine(scratch.Path, "out.pdf"),
+            documentPath,
             CliGrammar.EmitIrOption,
-            Path.Combine(scratch.Path, "out.ir.json"));
+            irPath,
+            CliGrammar.DeterministicOption);
 
-        run.ExitCode.ShouldBe(InvalidUsage, run.Diagnostics);
-        run.Diagnostics.ShouldContain("W1001", Case.Sensitive);
-        Directory.EnumerateFileSystemEntries(scratch.Path).ShouldBeEmpty();
+        run.ExitCode.ShouldBe(Warnings, run.Diagnostics);
+
+        string[] written =
+        [
+            .. Directory.EnumerateFileSystemEntries(scratch.Path)
+                .Select(Path.GetFileName)
+                .OfType<string>()
+                .Order(StringComparer.Ordinal),
+        ];
+
+        written.ShouldBe(
+            ["out.ir.json", "out.pdf"],
+            "FS-12 §10.4 writes both through the run's own scope and promotes them together, so "
+            + "neither a '.rendlio-partial' sibling nor a lone IR survives.");
+
+        byte[] emitted = File.ReadAllBytes(irPath);
+
+        // The canonical serializer's own bytes, which FS-08 §6 makes the only ones: parsed back and
+        // re-serialized, a canonical file is byte-identical to itself. That is what makes a golden
+        // IR diff mean anything, and it is the claim `--emit-ir` exists to serve.
+        DocumentIr document = IrJson.ReadUtf8(emitted);
+        IrJson.WriteUtf8(document).ShouldBe(
+            emitted,
+            "FS-08 §6 admits one serializer and the CLI reaches it through OutputProtocol rather "
+            + "than around it.");
+
+        IrValidator.Validate(document).IsValid.ShouldBeTrue(
+            "FS-08 §7 runs before the write, so a document that failed it would have left no file "
+            + "at all rather than an invalid one.");
+
+        document.Pages.Count.ShouldBe(1);
+        document.Meta.Deterministic.ShouldBeTrue();
     }
 
     // ---- rows 10 and 11: the presentation flags ----------------------------------------------
@@ -557,29 +640,66 @@ public sealed partial class ConvertDeterminismLimitsTests
     // ---- the pending rows --------------------------------------------------------------------
 
     [Fact]
-    public void The_pending_rows_are_exactly_the_ones_this_build_cannot_write()
+    public void Two_deterministic_runs_of_one_workbook_are_byte_identical()
     {
-        // The same probe CliExitCodeLadderTests runs on its own README, for this fixture's table:
-        // rows 3 and 4 want two PDFs to compare and a /ID to read, and row 5 wants a DocumentIr the
-        // convert path could hand to the writer. All three arrive with the change that makes
-        // `convert` produce a document, which is what ConvertPathProbe measures on the binary.
-        string readme = File.ReadAllText(
-            Path.Combine(
-                CliTestPaths.Root,
-                "spec",
-                "fixtures",
-                Fixture.Replace('/', Path.DirectorySeparatorChar),
-                "README.md"),
-            Encoding.UTF8);
+        // Row 3, and FS-07 §8's whole point at the level a user meets it: same workbook, same
+        // options, two runs, one file. Driven through the command rather than through the emitter,
+        // which is what this fixture adds to `PDF/deterministic-double-run` — that one pins the
+        // emitter against a hand-authored display list, and this one says a *command line* reaches
+        // the same guarantee.
+        using var first = new DocumentOutput(OutputPrefix);
+        using var second = new DocumentOutput(OutputPrefix);
 
-        int pending = readme.Split("**pending**", StringSplitOptions.None).Length - 1;
+        CliRun one = Deterministic(first);
+        CliRun two = Deterministic(second);
 
-        ConvertPathProbe.ConvertWritesNoDocument().ShouldBe(
-            pending == 2,
-            "the fixture README marks two rows pending outright because this build's convert path "
-            + "writes no document. One of those two facts has changed and the other has not: either "
-            + "convert now produces a document and rows 3-5 are assertable, or the README was edited "
-            + "without them being.");
+        one.ExitCode.ShouldBe(Warnings, one.Diagnostics);
+        two.ExitCode.ShouldBe(Warnings, two.Diagnostics);
+
+        first.ShouldBeADocument();
+        second.ShouldBeADocument();
+
+        second.Bytes.ShouldBe(
+            first.Bytes,
+            "FS-07 §8 pins both DocInfo dates, derives the document id from the input and the "
+            + "FS-10 §7.1 byte form, and makes every subset tag content-derived, so two "
+            + "--deterministic runs of one workbook differ in nothing at all.");
+    }
+
+    [Fact]
+    public void The_document_id_is_the_digest_of_the_input_and_the_canonical_options()
+    {
+        // Row 4. FS-07 §8.2: "/ID is the first 16 bytes of SHA-256(inputBytes ||
+        // canonicalizedOptionsJson)", both entries equal. Read off the file rather than off the
+        // engine, because the half this row owns is the *caller's*: §8.2 hands the emitter sixteen
+        // finished bytes and puts the digest on whoever drives it, which until RE-992 was nobody at
+        // the CLI level. The expected value is recomputed here from the two operands, so a run that
+        // hashed the wrong thing fails rather than a run that hashed nothing.
+        using var output = new DocumentOutput(OutputPrefix);
+
+        CliRun run = Deterministic(output);
+        run.ExitCode.ShouldBe(Warnings, run.Diagnostics);
+
+        byte[] expected =
+        [
+            .. SHA256.HashData(
+                [
+                    .. File.ReadAllBytes(Input(RenderingWorkbook)),
+                    .. CanonicalOptions.ToUtf8(
+                        Unlicensed(Read(DeterministicArgv(output))),
+                        ResourceLimits.Defaults),
+                ]).Take(DocumentIdBytes),
+        ];
+
+        string[] ids = DocumentIds(output.Bytes);
+
+        ids.Length.ShouldBe(
+            2,
+            "ISO 32000-1's /ID is an array of two strings, and FS-07 §8 makes a deterministic run's "
+            + "two entries equal. Found: " + string.Join(", ", ids));
+
+        ids[0].ShouldBe(Convert.ToHexStringLower(expected), "the /ID is not FS-07 §8.2's digest.");
+        ids[1].ShouldBe(ids[0]);
     }
 
     [Fact]
@@ -909,6 +1029,52 @@ public sealed partial class ConvertDeterminismLimitsTests
     }
 
     private static string Input(string fixture) => CliTestPaths.FixtureInput(fixture);
+
+    /// <summary>The argv rows 3 and 4 convert under, with the destination they write to.</summary>
+    /// <param name="output">Where the document goes.</param>
+    /// <returns>The arguments, without the `sheets convert` prefix.</returns>
+    /// <remarks>
+    /// <c>--reference-date</c> is stated rather than left to <c>CliHost.Today</c>: FS-10 §7.1 hashes
+    /// it into the byte form FS-07 §8.2 derives a document id from, so a row that let it default
+    /// would pin an id that changes at midnight UTC.
+    /// </remarks>
+    private static string[] DeterministicArgv(DocumentOutput output) =>
+    [
+        Input(RenderingWorkbook),
+        CliGrammar.ShortOutputOption,
+        output.Path,
+        CliGrammar.DeterministicOption,
+        "--reference-date",
+        "2026-08-19",
+    ];
+
+    /// <summary>One <c>--deterministic</c> conversion of the rendering workbook.</summary>
+    private static CliRun Deterministic(DocumentOutput output) =>
+        CliRun.Of(["sheets", CliGrammar.Convert, .. DeterministicArgv(output)]);
+
+    /// <summary>
+    /// The two entries of a PDF's <c>/ID</c> array, lower-case hex.
+    /// </summary>
+    /// <param name="pdf">The document's bytes.</param>
+    /// <returns>The entries, in the order the trailer writes them.</returns>
+    /// <remarks>
+    /// Read with a regex over the trailer rather than through a PDF library, because a library is a
+    /// second reader of the same bytes and this repo ships none for reading: what FS-07 §8 fixes is
+    /// what the file <em>says</em>, and the hex string in the trailer is that. The pattern is
+    /// deliberately anchored on <c>/ID</c> so a hex literal elsewhere in the file cannot answer for
+    /// it.
+    /// </remarks>
+    private static string[] DocumentIds(byte[] pdf)
+    {
+        Match match = DocumentIdArray().Match(Encoding.Latin1.GetString(pdf));
+        return match.Success
+            ? [match.Groups[1].Value.ToLowerInvariant(), match.Groups[2].Value.ToLowerInvariant()]
+            : [];
+    }
+
+    /// <summary>ISO 32000-1's trailer <c>/ID</c>, as PDFsharp writes it: two hex strings.</summary>
+    [GeneratedRegex(@"/ID\s*\[\s*<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*\]")]
+    private static partial Regex DocumentIdArray();
 
     /// <summary>The suite's host with <c>RENDLIO_MAX_MEMORY</c> set, and nothing else.</summary>
     /// <remarks>

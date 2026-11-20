@@ -104,12 +104,18 @@ internal sealed record EnvironmentOptions(
 /// (<see cref="TryReadDirectories"/>).
 /// </para>
 /// <para>
-/// <b>What it cannot decide, and does not pretend to.</b> Two of FS-10 §2's rules are functions of
-/// the page count — a <c>--png-pattern</c> without <c>{page}</c> is only wrong for a document with
-/// more than one page, and a <c>--pages</c> selection can only overrun a document that has been
-/// paginated. This build's convert path runs no layout stage, so neither is reachable.
-/// <see cref="ForPageCount"/> is the first, written against the page count it needs, for the front
-/// that will have one to give it; the second is FS-10 OPEN-10 and is answered nowhere yet.
+/// <b>What it cannot decide, and does not pretend to.</b> Three of FS-10 §2's rules are functions of
+/// something only the run knows — a <c>--sheets</c> name is unknown only relative to a workbook, a
+/// <c>--png-pattern</c> without <c>{page}</c> is only wrong for a document with more than one page,
+/// and a <c>--pages</c> selection can only overrun a document that has been paginated. All three are
+/// answered inside the run, by <c>Rendlio.Engine</c>'s <c>WorkbookConversion</c>, and reach the user
+/// as FS-10 §4's exit 3 through <c>ConversionRefusedException</c>: <c>UnknownSheetException</c>,
+/// <c>PngNamePatternRefusedException</c> and <c>PageSelectionOutOfRangeException</c>. Answering the
+/// first here as well would mean opening the container a second time, and answering it after the run
+/// would answer too late — <c>--sheets Data,Nope</c> paginates.
+/// <see cref="ForPageCount"/> is this front's own spelling of the second, written against a page
+/// count and unit-tested against one; the rule that ships is the engine's, which refuses before the
+/// first page is rasterised.
 /// </para>
 /// </remarks>
 public static class ConvertOptionsReader
@@ -129,8 +135,9 @@ public static class ConvertOptionsReader
     // a flag the parser no longer knows: ValueOf of an absent option is null, and null is "at its
     // default", so the option would silently stop being read. Four of the font/culture/recalc
     // spellings already have a constant on CliGrammar — three because FS-10 §3 reuses them, one
-    // because two files refuse it — and those are aliases, not second spellings.
-    private const string FormatOption = "--format";
+    // because two files refuse it — and those are aliases, not second spellings. `--format` joined
+    // them when OutputDestination gained a refusal that has to name it.
+    private const string FormatOption = CliGrammar.FormatOption;
     private const string PagesOption = "--pages";
     private const string SheetsOption = "--sheets";
     private const string DpiOption = "--dpi";
@@ -358,79 +365,6 @@ public static class ConvertOptionsReader
     }
 
     /// <summary>
-    /// FS-10 §2's <c>--sheets</c> against the workbook that was read: "Sheet filter by name (exact,
-    /// case-sensitive); unknown name → exit 3".
-    /// </summary>
-    /// <param name="options">The run's effective options.</param>
-    /// <param name="sheetNames">
-    /// Every sheet the workbook declares, in <c>workbook.xml</c> order — <c>Sheet.Name</c>
-    /// unescaped, which is the name §2 matches against.
-    /// </param>
-    /// <returns>The refusal, or <see langword="null"/> when every named sheet is in the workbook.</returns>
-    /// <exception cref="ArgumentNullException">Either argument is null.</exception>
-    /// <remarks>
-    /// <para>
-    /// Not part of <see cref="TryRead"/> because it cannot be: a name is unknown only relative to a
-    /// workbook, and the workbook is read after the command line. It is a usage error all the same
-    /// — what is wrong is a value the user typed, not the file.
-    /// </para>
-    /// <para>
-    /// <b>Ordinal, and the remedy leans on that.</b> §2 makes the match exact and case-sensitive
-    /// and FS-10 OPEN-1 keeps globbing out until M3, so a name differing only in case is refused —
-    /// which is the one refusal here a user is likely to read as a bug. When exactly one sheet
-    /// matches case-insensitively the message names it, so the diagnosis is in the message rather
-    /// than in a contract the user has not read. Every sheet counts, not only the ones with print
-    /// content: §2's default is "all with print content" and its filter is by name, so a name the
-    /// workbook really has is not an unknown name whatever ends up on a page.
-    /// </para>
-    /// <para>
-    /// <b>The refusal carries no <see cref="UsageError.OptionsFor"/>, and <see cref="ForPageCount"/>
-    /// deliberately does.</b> That record's own contract sets the field "for a failure inside a
-    /// command, where the remedy is a flag the user has not seen", and the two refusals differ on
-    /// exactly that: a pattern missing <c>{page}</c> is fixed by reading <c>--png-pattern</c>'s row,
-    /// while a sheet name that is not in the workbook is fixed by looking at the workbook — the
-    /// option table has nothing to add and twenty rows would bury the one line that matters. The
-    /// asymmetry is the ruling, not a call site the post-rebase fixup missed.
-    /// </para>
-    /// </remarks>
-    public static UsageError? ForWorkbook(ConvertOptions options, IReadOnlyList<string> sheetNames)
-    {
-        ArgumentNullException.ThrowIfNull(options);
-        ArgumentNullException.ThrowIfNull(sheetNames);
-
-        if (options.Sheets is not IReadOnlyList<string> requested)
-        {
-            return null;
-        }
-
-        foreach (string name in requested)
-        {
-            if (sheetNames.Contains(name, StringComparer.Ordinal))
-            {
-                continue;
-            }
-
-            string[] byCase =
-            [
-                .. sheetNames.Where(sheet => string.Equals(sheet, name, StringComparison.OrdinalIgnoreCase)),
-            ];
-
-            // The offending NAME, attributed to the flag it came from — not quoted as a whole flag
-            // invocation. `--sheets Summary,Nope` is one occurrence carrying two names, and
-            // "'--sheets Nope' names no sheet" would show the user a command line they did not
-            // type.
-            return new UsageError(
-                $"'{name}' (from {SheetsOption}) names no sheet in this workbook. "
-                + (byCase.Length == 1
-                    ? $"It has one called '{byCase[0]}', and sheet names are matched exactly and "
-                        + "are case-sensitive"
-                    : "Sheet names are matched exactly and are case-sensitive"));
-        }
-
-        return null;
-    }
-
-    /// <summary>
     /// FS-10 §2's <c>--culture</c> row, which §3 gives <c>diagnose</c> as well.
     /// </summary>
     /// <param name="command">The command being refused, so the usage block lists its own table.</param>
@@ -640,7 +574,7 @@ public static class ConvertOptionsReader
         {
             // The syntax half of §2's "unknown name → exit 3": no workbook has a sheet with an
             // empty name, so this can only be a mistyped list — and saying so needs no workbook,
-            // where ForWorkbook's half of the same refusal does.
+            // where UnknownSheetException's half of the same refusal does.
             sheets = null;
             why = "it has an empty name in it; write the names separated by single commas";
             return false;

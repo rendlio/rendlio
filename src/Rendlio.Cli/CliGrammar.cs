@@ -65,6 +65,19 @@ public static class CliGrammar
     /// <summary>FS-10 §2's <c>-o</c>, the one short alias the option table carries.</summary>
     public const string ShortOutputOption = "-o";
 
+    /// <summary>
+    /// FS-10 §2's <c>--format</c> — the row that decides what kind of thing <see cref="OutputOption"/>
+    /// names (a document, or FS-10 <b>OPEN-21</b>'s directory of pages).
+    /// </summary>
+    /// <remarks>
+    /// Named here rather than left a literal for the reason <see cref="RecalculateOption"/> is: two
+    /// files spell it — <see cref="ConvertOptionsReader"/>, which reads the row, and
+    /// <see cref="OutputDestination"/>, whose refusal for a <c>png</c> run has to name the flag that
+    /// made the destination a directory — and a row renamed on one side only would leave the other
+    /// quoting a flag the parser no longer knows.
+    /// </remarks>
+    public const string FormatOption = "--format";
+
     /// <summary>FS-10 §2's <c>--report</c>, which §3 also gives <c>diagnose</c>.</summary>
     public const string ReportOption = "--report";
 

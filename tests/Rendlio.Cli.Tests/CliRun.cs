@@ -38,6 +38,38 @@ internal sealed record CliRun(int ExitCode, string Diagnostics)
     internal static DateOnly Today { get; } = new(2026, 8, 19);
 
     /// <summary>
+    /// The sixteen bytes FS-07 §8.6 makes a non-deterministic document's <c>/ID</c>, for these runs.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A constant, and it has to be one. The real host takes them from the platform's cryptographic
+    /// source (<see cref="CliHost.Process"/>), which is exactly what a suite cannot have: a document
+    /// whose id changed per run is a document no assertion can compare. What these rows are entitled
+    /// to assert is that the engine writes the bytes it was handed — FS-07 §8.6 makes the randomness
+    /// the host's — and a test that generated its own would be asserting that the platform's random
+    /// source works.
+    /// </para>
+    /// <para>
+    /// Supplied rather than defaulted on <see cref="CliHost"/>, because "no entropy" is a real state
+    /// there and its answer is a refusal: a run that is not <c>--deterministic</c> and finds none is
+    /// exit 5 rather than given zeroes, which would put a fixed id into a document claiming a random
+    /// one. The same value <c>Rendlio.Engine.Tests</c>' own <c>ConversionRun</c> uses, for the same
+    /// reason.
+    /// </para>
+    /// <para>
+    /// <b>Declared above <see cref="Host"/>, and it has to be.</b> A static property initialiser
+    /// runs in declaration order, so a <see cref="Host"/> written first would read this one before
+    /// it was assigned and take <see cref="ReadOnlyMemory{T}"/>'s empty default — which the engine
+    /// then refuses as "carries 0", the one failure this whole value exists to avoid.
+    /// </para>
+    /// </remarks>
+    private static ReadOnlyMemory<byte> Entropy { get; } = new byte[]
+    {
+        0xA0, 0xA1, 0xA2, 0xA3, 0xB0, 0xB1, 0xB2, 0xB3,
+        0xC0, 0xC1, 0xC2, 0xC3, 0xD0, 0xD1, 0xD2, 0xD3,
+    };
+
+    /// <summary>
     /// The host context these runs use: outside the sandbox, on <see cref="Today"/>, with an
     /// environment that holds nothing.
     /// </summary>
@@ -55,7 +87,10 @@ internal sealed record CliRun(int ExitCode, string Diagnostics)
     /// <c>CliStdinStdoutFixtureTests</c> is the worked example.
     /// </para>
     /// </remarks>
-    internal static CliHost Host { get; } = new(SandboxPolicy.Off, Today, static _ => null);
+    internal static CliHost Host { get; } = new(SandboxPolicy.Off, Today, static _ => null)
+    {
+        Entropy = Entropy,
+    };
 
     /// <summary>Runs the binary with the given arguments, outside the sandbox.</summary>
     /// <param name="args">The arguments, without the executable name.</param>

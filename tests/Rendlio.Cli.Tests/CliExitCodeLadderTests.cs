@@ -14,16 +14,14 @@ namespace Rendlio.Cli.Tests;
 /// <para>
 /// The fixture's README carries the whole ladder, one row per code 0–4, and says which rows this
 /// tree can serve. Two can: <b>exit 3</b> (the input is not a workbook) and <b>exit 4</b> (a
-/// resource limit trips). Both end before layout and emit, and that is what makes them independent
-/// of the composition rather than dependent on it. Both stages exist —
-/// <c>Rendlio.Layout.LayoutEngine</c> implements <c>ILayoutEngine</c> (RE-616) and
-/// <c>Rendlio.Render.Pdf.PdfSharpEmitter</c> implements FS-07 §1's <c>IPdfEmitter</c> (RE-689) —
-/// and this build's <c>convert</c> path composes neither; but these two rows would terminate ahead
-/// of both even if it did, the exit-3 row because the input is not a workbook at all and the
-/// exit-4 row at the first governor checkpoint. Rows 0, 1 and 2 all end "output written" and
-/// arrive with the fronts that can write one;
-/// <see cref="The_pending_rows_are_exactly_the_ones_this_build_cannot_write"/> holds the README's
-/// table against the tree so neither can move without the other.
+/// resource limit trips). Both end before layout and emit, which is what has always made them
+/// independent of the composition. Rows 0, 1 and 2 all end "output written" and each needs a
+/// workbook of its own — a clean one, one requesting Calibri, one carrying a chart — which is what
+/// they now wait on and all they wait on: <c>convert</c> writes documents as of RE-992, and
+/// <see cref="An_accepted_workbook_reaches_the_pipeline_and_takes_the_zero_page_fallback"/> drives
+/// the whole pipeline through this command over a workbook that needs none of the three.
+/// <see cref="The_pending_rows_wait_on_their_three_workbooks_and_not_on_the_composition"/> holds
+/// the README's table against that, so a row and its stated reason cannot move apart.
 /// </para>
 /// <para>
 /// Spawned rather than driven in process, for the reason that is the whole point of a ladder
@@ -47,6 +45,12 @@ public sealed class CliExitCodeLadderTests
 {
     /// <summary>The fixture, as FS-00 §7 spells a fixture id.</summary>
     private const string Fixture = "PARSE/cli-exitcodes-ladder";
+
+    /// <summary>
+    /// A workbook this engine accepts, for the row that drives the whole pipeline: three empty
+    /// worksheets, a chartsheet, a dialogsheet and a macro sheet, so it paginates to nothing.
+    /// </summary>
+    private const string AcceptedWorkbook = "PARSE/workbook-sheets";
 
     /// <summary>FS-10 §4 row 3 — invalid input. No output.</summary>
     private const int InvalidInput = 3;
@@ -206,7 +210,7 @@ public sealed class CliExitCodeLadderTests
         ConvertOutcome outcome = ConvertCommand.Run(
             diagnostics,
             commandLine,
-            Bind(commandLine) with { LicenseMode = LicenseModes.For(Unlicensed()) },
+            Bind(commandLine),
             Unlicensed(),
             CliRun.Host);
 
@@ -235,22 +239,23 @@ public sealed class CliExitCodeLadderTests
     }
 
     [Fact]
-    public void An_accepted_input_still_refuses_because_this_build_writes_no_document()
+    public void An_accepted_workbook_reaches_the_pipeline_and_takes_the_zero_page_fallback()
     {
-        // The third branch, and the one that keeps the two above honest: a workbook this engine
-        // accepts reaches the end of input acceptance and is refused anyway, with no report at
-        // all. A report claiming `success` for a run that wrote nothing would break FS-10 §4's
-        // scripting contract — exit <= 2 means the document exists.
+        // What replaced the interim refusal, and it is the same shape of claim: a workbook this
+        // engine accepts is now driven through FS-00 §3's whole pipeline, and the code it gets is
+        // the run's own rather than the build's. `PARSE/workbook-sheets` is three empty worksheets
+        // plus a chartsheet, a dialogsheet and a macro sheet, so LAYOUT paginates it to nothing and
+        // FS-10 OPEN-19's documented fallback is what answers — exit 3, "no sheet has printable
+        // content", and no document. Which is also what makes it the right input here: it reaches
+        // the end of the pipeline without needing a licence this binary trusts, so the whole
+        // composition is exercised by a row that is live today.
+        //
+        // The two facts that distinguish this from the refusal it replaced: the run has a report
+        // (FS-12 §10.4), and the report's own verdict is what the process returns.
         using var output = new LadderOutput();
         using var diagnostics = new StringWriter();
 
-        ParsedCommandLine commandLine = Parse(output, input: Path.Combine(
-            CliTestPaths.Root,
-            "spec",
-            "fixtures",
-            "PARSE",
-            "workbook-sheets",
-            "input.xlsx"));
+        ParsedCommandLine commandLine = Parse(output, input: CliTestPaths.FixtureInput(AcceptedWorkbook));
 
         ConvertOutcome outcome = ConvertCommand.Run(
             diagnostics,
@@ -259,34 +264,59 @@ public sealed class CliExitCodeLadderTests
             Unlicensed(),
             CliRun.Host);
 
-        outcome.ExitCode.ShouldBe(InvalidInput);
-        outcome.Report.ShouldBeNull(
-            "a refusal is not a conversion, so FS-09 §1 gives it no report — and a report that "
-            + "said `success` here would be the one lie the report exists to prevent.");
-        diagnostics.ToString().ShouldContain("not available in this build");
-        File.Exists(output.Path).ShouldBeFalse();
+        outcome.ExitCode.ShouldBe(InvalidInput, diagnostics.ToString());
+        outcome.Report.ShouldNotBeNull(
+            "the run reached ConversionEngine, and FS-12 §10.4 gives every such run a report — "
+            + "success and terminal condition alike.");
+        outcome.Report.Result.ExitCode.ShouldBe(outcome.ExitCode);
+
+        diagnostics.ToString().ShouldContain(
+            "no sheet has printable content",
+            Case.Sensitive,
+            "FS-10 OPEN-19's fallback names the cause. The interim 'not available in this build' "
+            + "refusal this replaced said nothing about the workbook.");
+
+        diagnostics.ToString().ShouldNotContain(
+            "not available in this build",
+            Case.Sensitive,
+            "the acceptance-refusal branch is gone: an accepted workbook is converted, and what it "
+            + "gets back is FS-09 §4's ladder applied to the run.");
+
+        File.Exists(output.Path).ShouldBeFalse(
+            "FS-10 §4's exit-3 row writes no output, and FS-12 §10.3 leaves no partial behind.");
     }
 
     [Fact]
-    public void The_pending_rows_are_exactly_the_ones_this_build_cannot_write()
+    public void The_pending_rows_wait_on_their_three_workbooks_and_not_on_the_composition()
     {
-        // The README's table says rows 0-2 are pending because this build's convert path writes no
-        // document. That claim is about the binary, so it is checked on the binary rather than by a
-        // census of the source tree — ConvertPathProbe says why the census stopped being the fact
-        // the rows rest on. The day `convert` produces a document, this test reds and the README
-        // has to be brought with it rather than quietly outliving its reason.
-        string readme = File.ReadAllText(
-            Path.Combine(CliTestPaths.Root, "spec", "fixtures", "PARSE", "cli-exitcodes-ladder", "README.md"),
-            Encoding.UTF8);
+        // The README's table still marks rows 0-2 pending, and the reason changed: the composition
+        // exists and `convert` writes a document (see the test above), so what those rows wait on is
+        // the three workbooks RE-993 brings — plus, for row 0, a licence this binary trusts
+        // (FS-15 §17 OPEN-1), which is RE-994's.
+        //
+        // Held against the tree so the count and the reason cannot drift apart: the day RE-993 moves
+        // a row this reds, and the day someone marks a fourth row pending it reds too.
+        string readme = File.ReadAllText(ReadmePath, Encoding.UTF8);
 
         int pending = readme.Split("**pending**", StringSplitOptions.None).Length - 1;
 
-        ConvertPathProbe.ConvertWritesNoDocument().ShouldBe(
-            pending == 3,
-            "the fixture README marks three ladder rows pending because this build's convert path "
-            + "writes no document. One of those two facts has changed and the other has not: either "
-            + "convert now produces a document and rows 0-2 are assertable, or the README was edited "
-            + "without them being.");
+        pending.ShouldBe(
+            3,
+            "rows 0, 1 and 2 all end 'output written' and each needs a workbook of its own — a "
+            + "clean one, one requesting Calibri, one carrying a chart. Rows 3 and 4 terminate "
+            + "before layout and are live.");
+
+        readme.ShouldContain(
+            "RE-993",
+            Case.Sensitive,
+            "the pending rows name the change that lands them, so a reader of this table can find "
+            + "it rather than inferring that nothing is happening.");
+
+        readme.ShouldNotContain(
+            "needs LAYOUT + EMIT",
+            Case.Sensitive,
+            "both stages exist and `convert` composes them. A row still saying so would send a "
+            + "reader looking for the front that landed here.");
     }
 
     /// <summary>Spawns the binary on the fixture's exit-3/exit-4 row.</summary>
@@ -336,7 +366,11 @@ public sealed class CliExitCodeLadderTests
             out ConvertOptions? options,
             out UsageError? error).ShouldBeTrue(error?.Message);
 
-        return options!;
+        // FS-15 §12's derived mode, applied here because `RendlioCli.Convert` applies it there and
+        // `ConvertOptionsReader` cannot: the value is not a function of argv. FS-10 §7.1 calls a
+        // null in a completed conversion's report a defect and the pipeline refuses one as a host
+        // fault, so a row that left it out would exercise that refusal instead of the ladder.
+        return options! with { LicenseMode = LicenseModes.For(Unlicensed()) };
     }
 
     /// <summary>
@@ -353,12 +387,15 @@ public sealed class CliExitCodeLadderTests
     /// </remarks>
     private static LicenseOutcome Unlicensed() => LicenseGate.Resolve(CliRun.Host, explicitPath: null);
 
-    private static string InputPath { get; } = Path.Combine(
+    private static string InputPath { get; } = CliTestPaths.FixtureInput(Fixture);
+
+    /// <summary>The fixture README this suite holds the pending-row count of.</summary>
+    private static string ReadmePath { get; } = Path.Combine(
         CliTestPaths.Root,
         "spec",
         "fixtures",
         Fixture.Replace('/', Path.DirectorySeparatorChar),
-        "input.xlsx");
+        "README.md");
 
     /// <summary>
     /// A destination for a run that must not write one, in a directory of its own so that "no

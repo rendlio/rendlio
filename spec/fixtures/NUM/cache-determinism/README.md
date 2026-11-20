@@ -80,11 +80,13 @@ FS-02's Fixtures table asks this fixture for two things, and they belong to diff
    `ExpectedStringsFixtureTests` as ordinary render-tier cases, so the fixture's own JSON states what
    the strings are rather than leaving it to a loop.
 
-2. **Byte-identical-PDF tier — not yet buildable, and now owned.** FS-02's table also asks for a
+2. **Byte-identical-PDF tier — buildable now, and owned elsewhere.** FS-02's table also asks for a
    byte-identical PDF across two runs with `--deterministic`. That is a harness-level assertion over
-   the whole pipeline and cannot exist before the render path consumes the format engine, which is a
-   cross-front dependency (FS-03 wires the engine; FS-07 emits the PDF; FS-10 owns the flag). It is
-   **not** claimed here.
+   the whole pipeline, and it needed the render path to consume the format engine first — a
+   cross-front dependency (FS-03 wires the engine; FS-07 emits the PDF; FS-10 owns the flag). All
+   three have landed and `rendlio sheets convert --deterministic` writes a document (RE-992), so
+   what is left is the assertion rather than the pipeline. It is still **not** claimed here: this
+   fixture's subject is the format engine's own cache, and the tier belongs to the work item below.
 
    **Owner: work item `e9443c327989448d8789d44d40ac8bfa`** — *"[FS-02 §18 / criterion 6]
    NUM/cache-determinism: byte-identical PDF across two --deterministic runs"*, filed by the FS-02
@@ -93,7 +95,7 @@ FS-02's Fixtures table asks this fixture for two things, and they belong to diff
    (`5e700d006f9b46fd9cb83e28719f4ccb`, FS-10 CLI). None of the three had merged when it was filed:
    `src/Rendlio.Layout/` and `src/Rendlio.Render.Pdf/` were empty scaffolds and no `--deterministic`
    flag existed in `src/Rendlio.Cli/`. It is filed **non-transitive** so the FS-02 family is not
-   gated on a pipeline that does not exist yet.
+   gated on a pipeline it does not own.
 
    So this README is no longer only the record that the tier is known and deliberately absent: it
    names the work item that will make parent RE-5's acceptance criterion 6 true, and the criterion

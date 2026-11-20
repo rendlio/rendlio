@@ -200,10 +200,10 @@ public sealed record RenderOptions
     /// </para>
     /// <para>
     /// <b>An unknown name never reaches here.</b> FS-10 §2 makes it exit 3 and
-    /// <c>ConvertOptionsReader.ForWorkbook</c> refuses it against the parsed sheet list before the
-    /// layout stage is called, so a name in this list that matches nothing is a host that skipped
-    /// that check — and this stage still lays out what it can rather than inventing a refusal
-    /// FS-03 does not state.
+    /// <c>Rendlio.Engine</c>'s <c>UnknownSheetException</c> refuses it against the workbook's own
+    /// sheet list as soon as PARSE has read one — before this stage is called — so a name in this
+    /// list that matches nothing is a host that skipped that check, and this stage still lays out
+    /// what it can rather than inventing a refusal FS-03 does not state.
     /// </para>
     /// <para>
     /// <b>The filter selects among the <em>visible</em> sheets, and a hidden sheet named here is not

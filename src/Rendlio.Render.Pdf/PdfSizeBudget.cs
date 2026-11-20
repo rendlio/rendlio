@@ -55,9 +55,9 @@ namespace Rendlio.Render.Pdf;
 /// stream, so the operator route costs about five times <c>spec/fixtures/PDF/size-budget</c>'s
 /// 824,000 ops, and the row's ruling — that the arm waits for the incompressible input
 /// <c>F-PDF-images</c> brings — rests on that arithmetic rather than on the absence of a call site.
-/// <c>ConvertPathProbe.ConvertWritesNoDocument()</c> also still holds: the <em>CLI</em>'s
-/// <c>convert</c> writes nothing until the cutover, which is a separate change from the engine-level
-/// composition above.
+/// The CLI reaches the same call site as of RE-992 — <c>rendlio sheets convert</c> now drives that
+/// composition — so the budget is recorded for every user-facing conversion too, and the arm that is
+/// still missing is a large enough <em>document</em> rather than a caller.
 /// </para>
 /// </remarks>
 public static class PdfSizeBudget

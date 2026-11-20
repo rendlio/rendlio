@@ -3,26 +3,28 @@ using Rendlio.Ooxml;
 namespace Rendlio.Cli.Tests;
 
 /// <summary>
-/// The usage errors this build owns, and the interim refusals it does not.
+/// The usage errors this build owns.
 /// <para>
 /// FS-10 §4 gives exit 3 two jobs — invalid input and invalid usage — and one requirement: "Message
 /// says exactly what and the remedy". The tests below check the remedy as well as the code, because
 /// a bare "invalid usage" satisfies the number and not the contract.
 /// </para>
 /// <para>
-/// <b>The tests named <c>Interim_</c> are placeholders for behaviour that is scheduled to change.</b>
-/// <c>license</c> parses and then refuses; <c>convert</c> reads its input, answers for it, and
-/// then refuses if the input was one it accepts — because the pipeline stages after MODEL do not
-/// exist yet. FS-10 §2 sets the precedent with <c>--recalculate strict-v1</c>, which is exit 3
-/// "not available in this build" until the recalc engine ships. They are pinned so that the child
-/// implementing each command has to delete a named test rather than discover that a refusal is
-/// still there. <c>diagnose</c>, <c>fonts list</c> and <c>version</c> have landed and their
-/// placeholders are gone.
+/// <b>The <c>Interim_</c> placeholders are gone, and the last of them went with RE-992.</b> They
+/// pinned a refusal a command was scheduled to stop making, so that the child implementing it had to
+/// delete a named test rather than discover the refusal was still there. All five FS-10 §1 commands
+/// are served now, and
+/// <see cref="No_command_is_refused_as_a_surface_this_build_does_not_carry"/> is what replaced the
+/// population check they were counted by: it says the count is <em>zero</em>, which is the same
+/// guard read the other way round and reds if a command ever starts refusing again.
 /// </para>
 /// </summary>
 public sealed class ConvertUsageErrorTests
 {
     private const int InvalidUsage = 3;
+
+    /// <summary>FS-10 §4 row 2 — the highest code its scripting contract calls "the document exists".</summary>
+    private const int UnsupportedContent = 2;
 
     /// <summary>Every option that takes a value — one test per row, from the table itself.</summary>
     public static TheoryData<string> ValueTakingOptions
@@ -169,37 +171,16 @@ public sealed class ConvertUsageErrorTests
     }
 
     [Fact]
-    public void Interim_a_convert_of_an_accepted_workbook_is_refused_as_not_available_in_this_build()
+    public void A_convert_whose_input_is_not_there_is_refused_by_the_path()
     {
-        // Narrower than it was: `convert` now reads its input before it refuses, so the blanket
-        // refusal only survives for a workbook the engine ACCEPTS — everything else is answered by
-        // the engine's own W-code and its own exit code (CliExitCodeLadderTests). This is the
-        // remainder, and it is the part that needs a layout stage and an emitter.
-        var run = CliRun.Of(
-            "sheets",
-            "convert",
-            Path.Combine(CliTestPaths.Root, "spec", "fixtures", "PARSE", "workbook-sheets", "input.xlsx"),
-            "-o",
-            Path.Combine(Path.GetTempPath(), "rendlio-interim-refusal.pdf"));
-
-        run.ExitCode.ShouldBe(InvalidUsage);
-        run.Diagnostics.ShouldContain("'sheets convert' is not available in this build");
-
-        // Nothing the user typed was wrong, so the usage block is not the remedy and is not printed.
-        run.Diagnostics.ShouldNotContain("usage: rendlio");
-    }
-
-    [Fact]
-    public void Interim_a_convert_whose_input_is_not_there_is_refused_by_the_path_and_not_by_the_build()
-    {
-        // The half that stopped being interim. FS-10 §4's exit-3 row wants the message to say
-        // exactly what is wrong, and "this build cannot convert" is not what is wrong with a path
-        // that names nothing.
+        // FS-10 §4's exit-3 row wants the message to say exactly what is wrong, and what is wrong
+        // with a path that names nothing is the path. The clause that used to sit beside this —
+        // that the build's own blanket refusal is not what comes back — is now true of every
+        // convert there is, so it is asserted once, in the population check at the end of this file.
         var run = CliRun.Of("sheets", "convert", "in.xlsx", "-o", "out.pdf");
 
         run.ExitCode.ShouldBe(InvalidUsage);
         run.Diagnostics.ShouldContain("cannot read 'in.xlsx'");
-        run.Diagnostics.ShouldNotContain("not available in this build");
     }
 
     [Theory]
@@ -252,7 +233,7 @@ public sealed class ConvertUsageErrorTests
             "convert",
             LadderInput,
             "-o",
-            Unwritten,
+            Scratch,
             ResourceLimits.TimeoutFlag,
             "0");
 
@@ -329,28 +310,44 @@ public sealed class ConvertUsageErrorTests
         CliTestPaths.Root, "spec", "fixtures", "PARSE", "cli-exitcodes-ladder", "input.xlsx");
 
     /// <summary>
-    /// A destination no test here writes to, under the temp directory rather than the worktree so
-    /// that a regression writes somewhere harmless rather than into a tree the censuses read.
+    /// A destination for the rows that name one and do not care what lands there, under the temp
+    /// directory rather than the worktree so that what a run does write goes somewhere harmless
+    /// rather than into a tree the censuses read.
     /// </summary>
-    private static string Unwritten { get; } =
+    /// <remarks>
+    /// It said "no test here writes to" until RE-992, when that stopped being true of the one row
+    /// reaching a conversion: <see cref="ReachingInvocations"/>'s <c>convert</c> entry writes a
+    /// document here. The rows that must write nothing use <c>ScratchOutput</c>, which is a
+    /// directory and can say so.
+    /// </remarks>
+    private static string Scratch { get; } =
         Path.Combine(Path.GetTempPath(), "rendlio-usage-error.pdf");
 
     [Fact]
-    public void Interim_convert_refuses_a_well_formed_command_line_with_exit_3()
+    public void A_well_formed_convert_of_a_real_workbook_writes_a_document()
     {
-        // The one command left whose implementation has not landed, and the shape that reaches its
-        // refusal rather than an arity check: a real workbook and a real destination. `license`
-        // used to be the second row of this theory and is now served in full (LicenseCommand), so
-        // the sibling population check below moved with it.
+        // What the last `Interim_` row became. The shape is the same one it used: a real workbook
+        // and a real destination, so the run reaches the command's implementation rather than an
+        // arity check. What it asserts is the opposite claim — the implementation is there.
+        //
+        // The workbook is not the one that row used. `PARSE/cli-diagnose`'s reaches the command
+        // just as well and paginates to nothing (FS-10 OPEN-19), which is exit 3 — a fine answer
+        // and not this row's subject. `PDF/workbook-to-pdf`'s renders, which is.
+        using var output = new DocumentOutput("rendlio-usage-error-");
+
         var run = CliRun.Of(
             "sheets",
             CliGrammar.Convert,
-            CliTestPaths.FixtureInput("PARSE/cli-diagnose"),
+            CliTestPaths.FixtureInput("PDF/workbook-to-pdf"),
             CliGrammar.ShortOutputOption,
-            Unwritten);
+            output.Path);
 
-        run.ExitCode.ShouldBe(InvalidUsage);
-        run.Diagnostics.ShouldContain("is not available in this build");
+        run.ExitCode.ShouldBeLessThanOrEqualTo(
+            UnsupportedContent,
+            "FS-10 §4's scripting contract is that exit <= 2 means the document exists, and this "
+            + $"one does. Got: {run.Diagnostics}");
+
+        output.ShouldBeADocument();
     }
 
     /// <summary>
@@ -361,14 +358,15 @@ public sealed class ConvertUsageErrorTests
     /// The distinction is the whole point of the population check below. Probing every verb with
     /// the same <c>sheets &lt;verb&gt; in.xlsx</c> shape would exclude <c>convert</c> for the wrong
     /// reason — it is refused for the missing <c>-o</c>, and then for an input path that names
-    /// nothing, before <c>NotInThisBuild</c> is reached — so the assertion would read "only
-    /// `license` has not landed", which is not true and not what the shape was measuring.
-    /// <c>convert</c> and <c>diagnose</c> both get a real workbook for that reason.
+    /// nothing, before the command's own body is reached — so a verb could stop being served and
+    /// the check would still read empty. <c>convert</c> and <c>diagnose</c> both get a real
+    /// workbook for that reason, and <c>convert</c>'s destination is a temp path it now really
+    /// writes to.
     /// </remarks>
     private static (string Verb, string[] Args)[] ReachingInvocations { get; } =
     [
         (CliGrammar.Convert,
-            ["sheets", "convert", CliTestPaths.FixtureInput("PARSE/cli-diagnose"), "-o", Unwritten]),
+            ["sheets", "convert", CliTestPaths.FixtureInput("PARSE/cli-diagnose"), "-o", Scratch]),
         (CliGrammar.Diagnose, ["sheets", "diagnose", CliTestPaths.FixtureInput("PARSE/cli-diagnose")]),
         (CliGrammar.License, ["sheets", "license", "info"]),
         (CliGrammar.Fonts, ["sheets", "fonts", "list"]),
@@ -376,11 +374,18 @@ public sealed class ConvertUsageErrorTests
     ];
 
     [Fact]
-    public void The_interim_refusal_covers_only_the_commands_this_build_does_not_serve()
+    public void No_command_is_refused_as_a_surface_this_build_does_not_carry()
     {
-        // The population check for the fact above, which on its own would still pass if every other
-        // verb had quietly stopped working. FS-10 §1 lists five commands; one of them still has no
-        // implementation, and the day it lands this test and its neighbour move together.
+        // The population check, now read the other way round. It counted the commands FS-10 §2's
+        // "not available in this build" wording still covered — two once, then one — and the count
+        // is zero as of RE-992: every verb FS-10 §1 lists reaches its own implementation.
+        //
+        // Kept rather than deleted with the last `Interim_` row, because zero is the interesting
+        // number: a command that started refusing again would be caught here and nowhere else, and
+        // the row below keeps this a population rather than a sample.
+        //
+        // One surface is still refused and is deliberately outside this: `--recalculate strict-v1`
+        // is a value of a row rather than a command (FS-11 §3.8), and no invocation below passes it.
         string[] refused =
         [
             .. ReachingInvocations
@@ -389,11 +394,10 @@ public sealed class ConvertUsageErrorTests
                 .Select(static row => row.Verb),
         ];
 
-        refused.ShouldBe(
-            [CliGrammar.Convert],
-            "`license` was the second row until LicenseCommand landed FS-10 §3's two verbs. Only "
-            + "`convert` is left, and it waits on a layout stage and an output stage rather than on "
-            + "anything of its own.");
+        refused.ShouldBeEmpty(
+            "`license` fell off this list when LicenseCommand landed FS-10 §3's two verbs, and "
+            + "`convert` when RE-992 cut it over to Rendlio.Engine's pipeline. A verb here again is "
+            + "a command that stopped being served.");
     }
 
     [Fact]
