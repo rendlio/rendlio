@@ -45,6 +45,13 @@ public sealed class CellContentLayoutTests
     /// </summary>
     private const string SpillsPastFourColumns = "far too wide for even the neighbours this cell was allowed";
 
+    /// <summary>
+    /// A text wider than one <see cref="NarrowChars"/> column — so §8.8's seventh precondition holds
+    /// and the cell spills — and narrower than four of them together, so what the walk admitted is
+    /// enough and §8.10 clips nothing.
+    /// </summary>
+    private const string FitsInsideFourColumns = "spills a bit";
+
     /// <summary>The size the second rich run states — far enough from the cell font's to be unmistakable.</summary>
     private const double BigSizePt = 20.0;
 
@@ -1907,6 +1914,71 @@ public sealed class CellContentLayoutTests
         .ToList()
         .ShouldHaveSingleItem();
 
+    [Fact]
+    public void A_walk_that_ran_out_of_range_without_losing_ink_records_only_that_it_spilled()
+    {
+        // OPEN-46's predicate has two halves and this is the second: the walk ends at exactly the
+        // trimmed edge the test above measures — column D, made significant by a number three rows
+        // down — but the neighbours it admitted were enough, so the block stops inside the allowed
+        // rect and that edge cost this cell no ink. §8.10 clips nothing, so there is no deviation to
+        // record and §4.2's unmeasured question never arises. The cell is the one above's with a
+        // shorter string and nothing else changed, which is what makes the pair a minimal one.
+        CompatibilityReport report = Report(
+            Of(
+                [PlainRow(1, TestSheets.Text("A1", FitsInsideFourColumns)), PlainRow(3, Number("D3", 1.0))],
+                columns: [Narrow(1, 4)]),
+            Xf());
+
+        // The control, and it has to come first: a text that never spilled at all would satisfy the
+        // assertion below for the wrong reason. This one reached a neighbour and is recorded for it.
+        Spill(report, FeatureStatus.Rendered).Count.ShouldBe(1);
+
+        NoApproximatedSpill(report);
+    }
+
+    [Fact]
+    public void A_print_area_the_workbook_stated_reaches_no_trimmed_edge_through_the_whole_pass()
+    {
+        // §4.1's rectangle came from the file, so the edge the walk stopped at is one the workbook
+        // drew and OPEN-46 does not reach it — the FS says so in §4.2, in the row itself and in the
+        // detail string. The sheet is the conjunction test's, character for character, with a
+        // `_xlnm.Print_Area` over exactly the rectangle §4.2 would have trimmed to: same geometry,
+        // same strip, same clip, and the only thing that moved is where the rectangle came from.
+        //
+        // Sited here and not only on `CellSpill`, whose own test hands `TrimmedColumns` a null:
+        // that pins what the walk does when it is TOLD the range was stated, and this pins that the
+        // pass tells it so. `PrintRegions.Source` is the one expression between the two, and it is
+        // load-bearing for every workbook that declares a print area.
+        CompatibilityReport report = Report(
+            Of(
+                [PlainRow(1, TestSheets.Text("A1", SpillsPastFourColumns)), PlainRow(3, Number("D3", 1.0))],
+                columns: [Narrow(1, 4)]),
+            Xf(),
+            definedNames: [PrintArea("A1", "D3")]);
+
+        // The same control: this text does overflow past D, so the run really did reach the shape
+        // the row is about and is silent because of §4.1 rather than because nothing happened.
+        Spill(report, FeatureStatus.Rendered).Count.ShouldBe(1);
+
+        NoApproximatedSpill(report);
+    }
+
+    /// <summary>Asserts §8.8 recorded no OPEN-46 occurrence for any cell of a run.</summary>
+    /// <param name="report">The sealed report.</param>
+    private static void NoApproximatedSpill(CompatibilityReport report) => report.Features.ShouldNotContain(
+        entry => string.Equals(entry.Id, Features.F_LAY_Spill, StringComparison.Ordinal)
+            && entry.Status == FeatureStatus.Approximated);
+
+    /// <summary>A sheet-scoped <c>_xlnm.Print_Area</c> over one rectangle (FS-03 §4.1).</summary>
+    /// <param name="from">The top-left cell.</param>
+    /// <param name="to">The bottom-right cell.</param>
+    /// <returns>The name, on the sheet <see cref="TestSheets.Of"/> builds.</returns>
+    private static DefinedName PrintArea(string from, string to) => new(
+        DefinedName.PrintArea,
+        LocalSheetId: 0,
+        "Sheet1!$" + from + ":$" + to,
+        [new NameArea("Sheet1", NameAreaKind.Rectangle, TestSheets.Range(from, to))]);
+
     /// <summary>A cell whose text is several runs, each with its own overrides (FS-01 §5).</summary>
     /// <param name="runs">The runs' characters and what each overrides on the cell font.</param>
     /// <returns>The cell, stating no <c>@s</c> of its own.</returns>
@@ -2176,14 +2248,30 @@ public sealed class CellContentLayoutTests
     /// <summary>The report a sheet of more than one cell produces, under one xf.</summary>
     /// <param name="sheet">The sheet.</param>
     /// <param name="format">The format every cell of it resolves to.</param>
+    /// <param name="definedNames">
+    /// The workbook's <c>definedNames</c> — FS-03 §4.1's <c>_xlnm.Print_Area</c> among them; none
+    /// when omitted, which is the §4.2 used-range route.
+    /// </param>
     /// <returns>The sealed report.</returns>
     /// <remarks>
     /// The one-cell overload above cannot see an aggregate: FS-09 §6 aggregates occurrences by
     /// (id, status) across the conversion, so what a second cell does to the first one's entry is a
     /// fact only a sheet can state.
     /// </remarks>
-    private static CompatibilityReport Report(Sheet sheet, CellFormat format) =>
-        Report(sheet, Table(format, numberFormats: null));
+    private static CompatibilityReport Report(
+        Sheet sheet,
+        CellFormat format,
+        IReadOnlyList<DefinedName>? definedNames = null)
+    {
+        var report = new ReportBuilder(LayoutEngineRun.Messages);
+        using var text = TextStage.Create(report);
+        new LayoutEngine(Inputs(Table(format, numberFormats: null), text)).Layout(
+            Workbook(sheet, definedNames),
+            LayoutEngineRun.Options,
+            report);
+
+        return LayoutReport.Seal(report);
+    }
 
     /// <summary>The report a sheet produces under a stated style table — one with a decorated font.</summary>
     /// <param name="sheet">The sheet.</param>
@@ -2262,10 +2350,10 @@ public sealed class CellContentLayoutTests
         tableStyleCount: 0,
         IndexedPalette.Default);
 
-    private static WorkbookModel Workbook(Sheet sheet) => new(
+    private static WorkbookModel Workbook(Sheet sheet, IReadOnlyList<DefinedName>? definedNames = null) => new(
         DateSystem.Date1900,
         [sheet],
-        DefinedNames: [],
+        DefinedNames: definedNames ?? [],
         DocProps: null,
         WorkbookDetections.None);
 
