@@ -169,12 +169,18 @@ internal static class PdfRaster
     /// <param name="name">
     /// What to call the document in an HRN004 — the way the run names it, not a bare file name.
     /// </param>
+    /// <param name="ct">
+    /// Cancellation, observed once per page. A hundred-page document at 150 dpi is tens of seconds
+    /// of work and this is where nearly all of it is, so a token the caller can set and this loop
+    /// does not read is a pipeline that cannot be stopped mid-file.
+    /// </param>
     /// <returns>The rasterised document, or the HRN004 that says which page did not come out.</returns>
     /// <exception cref="ArgumentNullException">Either argument is null.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="ct"/> was cancelled.</exception>
     /// <exception cref="PlatformNotSupportedException">
     /// No pdfium native is published for the platform this is running on.
     /// </exception>
-    internal static RasterResult Rasterise(byte[] pdf, string name)
+    internal static RasterResult Rasterise(byte[] pdf, string name, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(pdf);
         ArgumentNullException.ThrowIfNull(name);
@@ -188,9 +194,11 @@ internal static class PdfRaster
         // the pipeline above it stays platform-neutral: the annotation would propagate to every
         // caller including the fixture tests, which is the shape
         // `tests/Rendlio.Harness.OracleRunner/Program.cs` avoids the same way.
+        ct.ThrowIfCancellationRequested();
+
         if (OperatingSystem.IsWindows() || OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())
         {
-            return RasteriseSupported(pdf, name);
+            return RasteriseSupported(pdf, name, ct);
         }
 
         throw new PlatformNotSupportedException(
@@ -201,11 +209,12 @@ internal static class PdfRaster
     /// <summary>The whole of the pdfium reach, on a platform that has one.</summary>
     /// <param name="pdf">The document's bytes.</param>
     /// <param name="name">What to call the document in an HRN004.</param>
+    /// <param name="ct">Cancellation, observed once per page.</param>
     /// <returns>The rasterised document, or the HRN004.</returns>
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
     [System.Runtime.Versioning.SupportedOSPlatform("linux")]
     [System.Runtime.Versioning.SupportedOSPlatform("macos")]
-    private static RasterResult RasteriseSupported(byte[] pdf, string name)
+    private static RasterResult RasteriseSupported(byte[] pdf, string name, CancellationToken ct)
     {
         int pageCount;
         double[] widthsPt;
@@ -243,6 +252,10 @@ internal static class PdfRaster
         var pages = new List<RasterPage>(pageCount);
         for (int index = 0; index < pageCount; index++)
         {
+            // Per page, before the work rather than after it: one page of a 150 dpi raster plus its
+            // luma derivation is the unit of time in this whole front.
+            ct.ThrowIfCancellationRequested();
+
             RasterPage? page = RasterisePage(pdf, index, widthsPt[index], heightsPt[index]);
             if (page is null)
             {

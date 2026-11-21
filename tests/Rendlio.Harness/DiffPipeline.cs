@@ -178,10 +178,16 @@ internal static class DiffPipeline
     /// <see cref="DiffPipelineRequest.CandidatePdfPath"/> as already prepared.
     /// </param>
     /// <param name="cache">The raster cache, or null to rasterise without one.</param>
-    /// <param name="ct">Cancellation.</param>
+    /// <param name="ct">
+    /// Cancellation, observed by every step — including on the step-1-skipped path, which is the
+    /// shape most runs take. A token the entry point accepts and only step 1 reads is a promise the
+    /// next sibling would believe: `rebaseline` over two prepared trees, or a hundred-page document
+    /// at 150 dpi, would run to completion whatever the caller asked for.
+    /// </param>
     /// <returns>The run state.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="request"/> is null.</exception>
     /// <exception cref="ArgumentException">An adapter was given with no workbook to render.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="ct"/> was cancelled.</exception>
     internal static async Task<DiffPipelineState> RunAsync(
         DiffPipelineRequest request,
         ICandidateAdapter? adapter,
@@ -189,6 +195,7 @@ internal static class DiffPipeline
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
+        ct.ThrowIfCancellationRequested();
 
         if (adapter is not null && request.WorkbookPath is null)
         {
@@ -228,6 +235,10 @@ internal static class DiffPipeline
         }
 
         // ---- Step 2: rasterise both PDFs at 150 dpi ---------------------------------------------
+        // After step 1, whether or not step 1 ran: on the step-1-skipped path this is the first
+        // point at which the token can be read at all.
+        ct.ThrowIfCancellationRequested();
+
         byte[] oracleBytes = File.ReadAllBytes(request.OraclePdfPath);
         byte[] candidateBytes = File.ReadAllBytes(request.CandidatePdfPath);
 
@@ -235,22 +246,24 @@ internal static class DiffPipeline
             cache,
             OracleKey(request, oracleBytes),
             oracleBytes,
-            Name(request.OraclePdfPath));
+            Name(request.OraclePdfPath),
+            ct);
 
         if (oracle.Document is null)
         {
-            return RasterFailed(request, candidate, oracle, oracleCache, RasterCacheOutcome.None);
+            return RasterFailed(request, candidate, oracle, oracleCache, RasterCacheOutcome.None, "oracle");
         }
 
         (RasterResult rendered2, RasterCacheOutcome candidateCache) = Rasterise(
             cache,
             CandidateKey(adapter, request, candidateBytes),
             candidateBytes,
-            Name(request.CandidatePdfPath));
+            Name(request.CandidatePdfPath),
+            ct);
 
         if (rendered2.Document is null)
         {
-            return RasterFailed(request, candidate, rendered2, oracleCache, candidateCache);
+            return RasterFailed(request, candidate, rendered2, oracleCache, candidateCache, "candidate");
         }
 
         var counts = new PageCounts(oracle.Document.PageCount, rendered2.Document.PageCount);
@@ -281,6 +294,8 @@ internal static class DiffPipeline
                 oracleCache,
                 candidateCache);
         }
+
+        ct.ThrowIfCancellationRequested();
 
         IReadOnlyList<RasterPagePair> pairs = RasterPairing.Pair(oracle.Document, rendered2.Document);
 
@@ -349,15 +364,17 @@ internal static class DiffPipeline
     /// <param name="key">The key, or null when the document cannot be keyed.</param>
     /// <param name="bytes">The document.</param>
     /// <param name="name">What to call it in an HRN004.</param>
+    /// <param name="ct">Cancellation, threaded into the cache and the per-page loop.</param>
     /// <returns>The rasters and what the lookup did.</returns>
     private static (RasterResult Result, RasterCacheOutcome Outcome) Rasterise(
         RasterCache? cache,
         IRasterKey? key,
         byte[] bytes,
-        string name) =>
+        string name,
+        CancellationToken ct) =>
         cache is null || key is null
-            ? (PdfRaster.Rasterise(bytes, name), RasterCacheOutcome.None)
-            : cache.GetOrAdd(key, () => PdfRaster.Rasterise(bytes, name));
+            ? (PdfRaster.Rasterise(bytes, name, ct), RasterCacheOutcome.None)
+            : cache.GetOrAdd(key, () => PdfRaster.Rasterise(bytes, name, ct), ct);
 
     /// <summary>The state a rasterisation failure leaves: HRN004, band D, nothing downstream.</summary>
     /// <param name="request">The request.</param>
@@ -365,21 +382,29 @@ internal static class DiffPipeline
     /// <param name="failed">The failed rasterisation.</param>
     /// <param name="oracleCache">What the cache did for the oracle side.</param>
     /// <param name="candidateCache">What it did for the candidate side.</param>
+    /// <param name="side">Which document would not rasterise: <c>oracle</c> or <c>candidate</c>.</param>
     /// <returns>The run state.</returns>
     /// <remarks>
-    /// FS-13 §3 step 2: "Rasterisation failure → HRN004, band D, stop." Band D is a property of a
-    /// finding list under RUBRIC §6, so the stop carries a <c>C-RENDER-FAIL</c> — RUBRIC §3.1 rule
-    /// C6's "candidate engine fails to produce a PDF … render error" — beside the HRN. A band D
+    /// <para>FS-13 §3 step 2: "Rasterisation failure → HRN004, band D, stop." Band D is a property
+    /// of a finding list under RUBRIC §6, so the stop carries a <c>C-RENDER-FAIL</c> — RUBRIC §3.1
+    /// rule C6's "candidate engine fails to produce a PDF … render error" — beside the HRN. A band D
     /// with no finding could not be reproduced from the rubric, and there is no finding code for "the
     /// harness could not read it": the honest reading of a document that will not rasterise is that
-    /// no usable PDF came out of the render.
+    /// no usable PDF came out of the render.</para>
+    /// <para><strong>Which is why the side is named in the detail.</strong> C6's wording is about the
+    /// *candidate* engine, and an oracle that will not rasterise is a bad baseline — so on that side
+    /// the code is a faithful reading of a step that says "band D" without distinguishing the two,
+    /// rather than a claim about the engine. FS-13 gives no second code, so what this front owes is
+    /// that a reader can tell them apart without opening the run: the detail says which document,
+    /// and the HRN004 line beside it names the file.</para>
     /// </remarks>
     private static DiffPipelineState RasterFailed(
         DiffPipelineRequest request,
         CandidateRenderRecord? candidate,
         RasterResult failed,
         RasterCacheOutcome oracleCache,
-        RasterCacheOutcome candidateCache) =>
+        RasterCacheOutcome candidateCache,
+        string side) =>
         Stopped(
             request,
             candidate,
@@ -387,7 +412,8 @@ internal static class DiffPipeline
             new PipelineFinding(
                 FindingCodes.RenderFail,
                 null,
-                failed.Diagnostic?.Line ?? "rasterisation failed"),
+                "the " + side + " document did not rasterise: "
+                    + (failed.Diagnostic?.Line ?? "no diagnostic")),
             failed.Diagnostic is null ? [] : [failed.Diagnostic],
             oracleCache,
             candidateCache);

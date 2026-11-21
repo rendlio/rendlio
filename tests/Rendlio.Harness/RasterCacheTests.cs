@@ -343,6 +343,142 @@ public sealed class RasterCacheTests
         }
     }
 
+    /// <summary>
+    /// A page's media box survives the cache bit for bit.
+    /// </summary>
+    /// <remarks>
+    /// The manifest used to write <c>widthPt</c>/<c>heightPt</c> with <c>"0.####"</c>, so a page
+    /// that hit the cache and the identical page that missed it disagreed in the sixth decimal —
+    /// and <see cref="MediaBoxDelta.IsZero"/>, which is the first question the step-5 drift rule
+    /// asks, came back false for one document compared with itself. The committed pairs' 612 × 792
+    /// box round-trips through four decimals unharmed, which is exactly why this row supplies A4's
+    /// real value instead: 595.2760009765625 pt is what a PDF produced at 210 mm actually carries.
+    /// </remarks>
+    [Fact]
+    public void A_media_box_survives_the_cache_bit_for_bit()
+    {
+        const double widthPt = 595.2760009765625;
+        const double heightPt = 841.8900146484375;
+
+        DirectoryInfo temp = Directory.CreateTempSubdirectory("rendlio-harness-cache-");
+        try
+        {
+            var cache = new RasterCache(temp.FullName);
+            RasterResult synthetic = new(
+                new RasterDocument([Synthetic(4, 3, widthPt, heightPt)]),
+                null);
+
+            cache.GetOrAdd(Candidate, () => synthetic);
+            (RasterResult hit, RasterCacheOutcome outcome) = cache.GetOrAdd(
+                Candidate,
+                () => throw new InvalidOperationException("a hit must not rasterise"));
+
+            outcome.Disposition.ShouldBe(RasterCacheDisposition.Hit);
+            RasterPage page = hit.Document.ShouldNotBeNull().Pages[0];
+
+            // Bit for bit, not to a tolerance: a tolerance is what let the defect through.
+            page.WidthPt.ShouldBe(widthPt);
+            page.HeightPt.ShouldBe(heightPt);
+
+            new MediaBoxDelta(
+                1,
+                page.WidthPt - widthPt,
+                page.HeightPt - heightPt).IsZero.ShouldBeTrue();
+        }
+        finally
+        {
+            temp.Delete(recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// A plane overwritten with different pixels at the same extent is a miss, not a raster.
+    /// </summary>
+    /// <remarks>
+    /// The extent alone does not identify a raster, so the manifest records a digest per plane. This
+    /// row writes a *decodable* replacement of the right size — the case a length check and a
+    /// successful decode both wave through, and the one that would otherwise be served up and
+    /// produce a wrong SSIM with no diagnostic. A truncated or corrupt plane is caught either way,
+    /// which is why the substitution here is a valid PNG.
+    /// </remarks>
+    [Fact]
+    public void A_plane_replaced_by_a_decodable_impostor_of_the_same_size_is_a_miss()
+    {
+        DirectoryInfo temp = Directory.CreateTempSubdirectory("rendlio-harness-cache-");
+        try
+        {
+            var cache = new RasterCache(temp.FullName);
+            byte[] pdf = Committed(HarnessPairs.IdenticalPair, HarnessPairs.OracleFileName);
+            cache.GetOrAdd(Candidate, () => PdfRaster.Rasterise(pdf, "oracle.pdf"));
+            cache.Contains(Candidate).ShouldBeTrue();
+
+            string digest = RasterCache.Digest(Candidate);
+            string plane = Path.Combine(temp.FullName, digest[..2], digest, RasterCache.RgbFileName(1));
+
+            // Same extent, all-black instead of the page. It decodes, and it is not the page.
+            RasterPage page = PdfRasterTests.Page(HarnessPairs.IdenticalPair, HarnessPairs.OracleFileName, 0);
+            byte[] impostor = PdfRaster.EncodePng(
+                page.WidthPx,
+                page.HeightPx,
+                new byte[page.WidthPx * page.HeightPx * RasterConstants.RgbBytesPerPixel],
+                SkiaSharp.SKColorType.Rgb888x);
+            SkiaSharp.SKBitmap.Decode(impostor).ShouldNotBeNull("the impostor has to be a valid PNG");
+            File.WriteAllBytes(plane, impostor);
+
+            cache.Contains(Candidate).ShouldBeFalse();
+
+            int rasterisations = 0;
+            (RasterResult _, RasterCacheOutcome outcome) = cache.GetOrAdd(Candidate, () =>
+            {
+                rasterisations++;
+                return PdfRaster.Rasterise(pdf, "oracle.pdf");
+            });
+
+            rasterisations.ShouldBe(1);
+            outcome.Disposition.ShouldBe(RasterCacheDisposition.Miss);
+        }
+        finally
+        {
+            temp.Delete(recursive: true);
+        }
+    }
+
+    /// <summary>A cancelled token stops the cache before it reads or writes anything.</summary>
+    /// <remarks>
+    /// Encoding two PNGs per page is the second-largest cost in step 2 after the rasterisation, so
+    /// the write loop reads the token too. A write cancelled part-way leaves planes with no
+    /// manifest, which is the state <c>TryRead</c> already treats as a miss — and the reason the
+    /// manifest goes last.
+    /// </remarks>
+    [Fact]
+    public void A_cancelled_token_stops_the_cache_before_it_stores_anything()
+    {
+        DirectoryInfo temp = Directory.CreateTempSubdirectory("rendlio-harness-cache-");
+        try
+        {
+            var cache = new RasterCache(temp.FullName);
+            using var cancelled = new CancellationTokenSource();
+            cancelled.Cancel();
+
+            int rasterisations = 0;
+            Should.Throw<OperationCanceledException>(() => cache.GetOrAdd(
+                Candidate,
+                () =>
+                {
+                    rasterisations++;
+                    return new RasterResult(new RasterDocument([Synthetic(2, 2, 1.0, 1.0)]), null);
+                },
+                cancelled.Token));
+
+            rasterisations.ShouldBe(0, "the token is read before the work, not after it");
+            cache.Contains(Candidate).ShouldBeFalse();
+        }
+        finally
+        {
+            temp.Delete(recursive: true);
+        }
+    }
+
     [Fact]
     public void The_cache_refuses_null_arguments()
     {
@@ -365,4 +501,24 @@ public sealed class RasterCacheTests
 
     private static byte[] Committed(string fixtureId, string fileName) =>
         File.ReadAllBytes(HarnessRepoPaths.FixtureFile(fixtureId, fileName));
+
+    /// <summary>A blank page of a stated pixel extent and media box.</summary>
+    /// <param name="widthPx">Pixel width.</param>
+    /// <param name="heightPx">Pixel height.</param>
+    /// <param name="widthPt">Media-box width.</param>
+    /// <param name="heightPt">Media-box height.</param>
+    /// <returns>The page.</returns>
+    /// <remarks>
+    /// Synthetic rather than a committed pair's own page, because the two rows that use it are about
+    /// what the manifest carries — a media box no fixture has, and a plane small enough that the
+    /// row is about the round trip rather than about six megabytes of PNG.
+    /// </remarks>
+    private static RasterPage Synthetic(int widthPx, int heightPx, double widthPt, double heightPt) =>
+        new(
+            widthPx,
+            heightPx,
+            widthPt,
+            heightPt,
+            new byte[widthPx * heightPx * RasterConstants.RgbBytesPerPixel],
+            new byte[widthPx * heightPx]);
 }

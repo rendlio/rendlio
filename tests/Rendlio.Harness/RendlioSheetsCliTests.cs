@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Text.RegularExpressions;
 
@@ -355,6 +356,80 @@ public sealed class RendlioSheetsCliTests
         }
         finally
         {
+            temp.Delete(recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// Cancelling a render kills the child, so no orphan finishes the work the caller stopped.
+    /// </summary>
+    /// <remarks>
+    /// <para><strong>The token is cancelled before the call, deliberately.</strong> Cancelling
+    /// part-way through would race the render: on a fast box the child has already exited and no
+    /// cancellation path runs at all, which is a row that passes by not testing anything. Cancelled
+    /// up front, <c>Process.Start</c> still happens — it does not observe the token — and the wait
+    /// is cancelled immediately after, so the child is certainly alive when the kill has to
+    /// happen.</para>
+    /// <para><strong>Which assertion discriminates.</strong> The exception type and the prompt
+    /// return say the caller's cancellation was observed rather than the patience ceiling. The one
+    /// that fails without the kill is the last: an unkilled child renders to completion in about a
+    /// second and writes <c>candidate.pdf</c> and <c>candidate.report.json</c> into a directory the
+    /// caller is unwinding. So the row waits — a bounded poll with an early exit, so a regression is
+    /// a fast red and a pass costs the ceiling once — and asserts the document never appears. It
+    /// asserts the harm, which is a child that carried on working, rather than the presence of a
+    /// process it has no handle on: this class hands the child's identity to nobody, and a sweep by
+    /// image name would see other sessions' engines.</para>
+    /// </remarks>
+    [Fact]
+    public async Task Cancelling_a_render_leaves_no_child_that_finishes_the_work()
+    {
+        DirectoryInfo temp = Directory.CreateTempSubdirectory("rendlio-harness-cli-");
+        try
+        {
+            RendlioSheetsCliAdapter adapter = Adapter(temp);
+            string output = Path.Combine(temp.FullName, "candidate.pdf");
+            string report = Path.ChangeExtension(output, ".report.json");
+
+            using var cancelled = new CancellationTokenSource();
+            await cancelled.CancelAsync();
+
+            long started = Stopwatch.GetTimestamp();
+            Exception? thrown = null;
+            try
+            {
+                await adapter.ConvertAsync(Workbook, output, cancelled.Token);
+            }
+            catch (Exception exception)
+            {
+                thrown = exception;
+            }
+
+            thrown.ShouldNotBeNull("a cancelled render must not report an exit code as if it ran");
+            thrown.ShouldBeAssignableTo<OperationCanceledException>();
+
+            // Nowhere near the patience ceiling: this is the caller's cancellation, not the timer.
+            Stopwatch.GetElapsedTime(started).TotalMilliseconds
+                .ShouldBeLessThan(RendlioSheetsCli.PatienceMilliseconds / 2.0);
+
+            // The discriminating half. ~5x the measured render, polled so a regression reds fast.
+            for (int elapsed = 0; elapsed < 5_000; elapsed += 100)
+            {
+                if (File.Exists(output) || File.Exists(report))
+                {
+                    Assert.Fail(
+                        "a child survived the cancellation and wrote "
+                        + string.Join(", ", new DirectoryInfo(temp.FullName).EnumerateFiles().Select(static file => file.Name))
+                        + " after the call had thrown.");
+                }
+
+                await Task.Delay(100, CancellationToken.None);
+            }
+        }
+        finally
+        {
+            // And the directory comes away clean, which a child holding a handle on candidate.pdf
+            // would prevent on Windows -- the failure the next run's clean-up of
+            // runs/<version>/<profile>/<id>/ would meet.
             temp.Delete(recursive: true);
         }
     }
