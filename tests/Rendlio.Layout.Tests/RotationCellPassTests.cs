@@ -67,6 +67,12 @@ public sealed class RotationCellPassTests
     /// <summary>Four default rows, so nothing here is clipped for being too tall.</summary>
     private const double HeightPt = 60.0;
 
+    /// <summary>
+    /// Two default rows — short enough that a turned <c>fill</c> cell's <em>copies</em> leave it
+    /// while the box §8.6 step 2 measured for one copy still fits.
+    /// </summary>
+    private const double ShortRowPt = 30.0;
+
     /// <summary>The angle these cells state — <c>@textRotation="45"</c>.</summary>
     private const int Rotation = 45;
 
@@ -305,6 +311,66 @@ public sealed class RotationCellPassTests
     }
 
     [Fact]
+    public void The_wrapper_measures_every_copy_a_turned_fill_cell_drew_and_not_just_the_first()
+    {
+        // §8.6 step 4 — "rotated text is clipped to its cell rect (no spill, no overhang)" — over the
+        // one §8.2 row where the box step 2 measured and the ink step 5 emitted are different sizes.
+        //
+        // Step 2 sizes the rotated box from `wB = max line advance`, which is ONE copy. `fill` then
+        // draws k whole copies left-packed across the inner box, so the ink spans `k·wB` and every
+        // copy past the first is turned clean out of that box. A fits-check reading `w′ × h′` sees a
+        // cell that fits, emits no wrapper, and paints the later copies over the neighbouring row.
+        //
+        // A short row, because that is what makes the two readings disagree in the answer and not
+        // merely in the number: `w′ × h′` for one copy fits inside it and the k-copy span does not.
+        Laid laid = Lay(TestSheets.Text("A1", ShortWord), Rotated(HorizontalAlignment.Fill), rowHeightPt: ShortRowPt);
+
+        // The three preconditions, measured rather than assumed — without them the assertion below
+        // could pass over a cell that never had the shape this test is about.
+        //
+        // (a) the fill really repeated, so the drawn span is wider than the block step 2 measured.
+        Laid control = Lay(TestSheets.Text("A1", ShortWord), Aligned(HorizontalAlignment.Fill), rowHeightPt: ShortRowPt);
+        control.Ops.Count.ShouldBeGreaterThan(1, "the fill must draw more than one copy");
+        CellOps.Paths(laid.Content).Count.ShouldBe(control.Ops.Count);
+
+        double advance = control.Advances[0];
+        double drawn = control.Ops.Max(static op => op.XPt + Advance(op)) - control.Ops.Min(static op => op.XPt);
+        drawn.ShouldBeGreaterThan(advance + LayoutConstants.Eps);
+
+        // (b) the box step 2 measured WOULD have fitted this cell on both axes — so a pass measuring
+        // it reports a fit, which is exactly the defect. At θ = 45 the two sides of `w′ × h′` are
+        // equal, so one comparison covers both.
+        var oneCopy = RotatedBlock.Of(advance, laid.LineHeightPt, Rotation);
+        oneCopy.HeightPt.ShouldBeLessThan(ShortRowPt - LayoutConstants.Eps);
+        oneCopy.WidthPt.ShouldBeLessThan(ContentGeometry.InnerWidth(WidthPt) - LayoutConstants.Eps);
+
+        // (c) and the block actually drawn does not fit it, which is what the wrapper is owed for.
+        RotatedBlock.Of(drawn, laid.LineHeightPt, Rotation).HeightPt
+            .ShouldBeGreaterThan(ShortRowPt + LayoutConstants.Eps);
+
+        // The claim. §8.10's wrapper is applied, and it is the cell's own rect — so the copies that
+        // left the box step 2 measured are cut at the cell edge instead of painting over the row
+        // above. Before this was measured against the drawn block the answer here was `null`.
+        laid.Content.Clip.ShouldNotBeNull();
+        laid.Content.Clip.Value.H.ShouldBe(ShortRowPt, LayoutConstants.Eps);
+
+        // And the ink really does leave the cell, which is what makes the wrapper load-bearing
+        // rather than decorative: a containment assertion would be green here either way, since the
+        // clip is a separate op and does not move a single path coordinate.
+        IrRect ink = CellOps.Bounds(CellOps.Paths(laid.Content));
+        (ink.Y < -LayoutConstants.Eps || ink.Y + ink.H > ShortRowPt + LayoutConstants.Eps)
+            .ShouldBeTrue($"the turned copies must overhang a {ShortRowPt} pt row; ink was {ink.Y}..{ink.Y + ink.H}");
+
+        // The control that keeps this a statement about `fill` and not about rotation: the same word
+        // at the same angle in the same short row under `general` draws ONE copy, whose turned box is
+        // `w′ × h′` — the (b) reading — and fits, so no wrapper is owed. A pass that clipped every
+        // angled cell would be green above and red here.
+        Laid single = Lay(TestSheets.Text("A1", ShortWord), Rotated(HorizontalAlignment.General), rowHeightPt: ShortRowPt);
+        CellOps.Paths(single.Content).ShouldHaveSingleItem();
+        single.Content.Clip.ShouldBeNull();
+    }
+
+    [Fact]
     public void An_underlined_angled_cell_turns_its_rule_with_the_block_rather_than_across_it()
     {
         // FS-03 OPEN-45's implemented reading, at the one place it can be measured. No committed
@@ -419,13 +485,18 @@ public sealed class RotationCellPassTests
     /// <param name="cell">The cell.</param>
     /// <param name="format">Its <c>xf</c> — the only one in the table, so the cell takes index 0.</param>
     /// <param name="fontRecord">The one font record the table holds; the plain Normal one when omitted.</param>
+    /// <param name="rowHeightPt">The row's height; <see cref="HeightPt"/>'s four default rows when omitted.</param>
     /// <returns>What the pass produced, the report it wrote, and the line height it drew at.</returns>
     /// <remarks>
     /// The same arrangement <see cref="CellContentLinesTests"/> uses, stated again rather than
     /// shared: that helper is private to a class about §8.5 and §8.7, and this one seals the report
     /// as well, which those assertions have no use for.
     /// </remarks>
-    private static Laid Lay(Cell cell, CellFormat format, FontRecord? fontRecord = null)
+    private static Laid Lay(
+        Cell cell,
+        CellFormat format,
+        FontRecord? fontRecord = null,
+        double rowHeightPt = HeightPt)
     {
         var report = new ReportBuilder(LayoutEngineRun.Messages);
         using var text = TextStage.Create(report);
@@ -446,14 +517,14 @@ public sealed class RotationCellPassTests
             cell,
             format,
             WidthPt,
-            HeightPt,
+            rowHeightPt,
             FirstColumn: 1,
             LastColumn: 1,
             new SheetGrid(
                 [new ColMetric(1, WidthPt, Hidden: false)],
-                [new RowMetric(1, HeightPt, false, false)],
+                [new RowMetric(1, rowHeightPt, false, false)],
                 WidthPt,
-                HeightPt,
+                rowHeightPt,
                 7),
             new MergeIndex(sheet.Merges),
             ErrorDisplay.Displayed))!;
