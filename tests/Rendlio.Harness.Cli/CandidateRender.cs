@@ -51,6 +51,16 @@ internal sealed record ActiveFontProfile(string Name, string Directory, FontLock
 /// <para>The harness's own <c>score</c> and <c>run</c> verbs are stubs in this build, so nothing
 /// here is executed yet — the pipeline children carry that edge. What is settled now is the argument vector, which is the part a later change
 /// would otherwise get to invent.</para>
+/// <para><strong>There is a second copy of this vector, and it does run.</strong>
+/// <c>tests/Rendlio.Harness/RendlioSheetsCli.cs</c> carries it for the FS-13 §3 steps 1-3 pipeline,
+/// which invokes the real binary; that project deliberately references no other project in the repo
+/// (the condition ADR-012 attaches to admitting pdfium, and what keeps its byte factories
+/// independent of the code that reads them), so the two cannot be shared. They are held together by
+/// reading instead: <c>RendlioSheetsCliTests</c> parses this file and asserts the two option sets
+/// are equal, and both are separately checked against FS-10 §2's own table. A flag added here and
+/// not there — or the reverse — is a red test, not two runs of one corpus measuring different
+/// renders. They become one type when the pipeline is lifted into a library <c>score</c> can
+/// call.</para>
 /// </remarks>
 internal static class CandidateRender
 {

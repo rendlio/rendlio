@@ -1,0 +1,434 @@
+using System.Globalization;
+
+namespace Rendlio.Harness;
+
+/// <summary>FS-13 §3's six steps, by number — the numbers <c>stepsSkipped</c> is written in.</summary>
+internal enum DiffStep
+{
+    /// <summary>Render candidate (FS-13 §3 step 1).</summary>
+    RenderCandidate = 1,
+
+    /// <summary>Rasterise both PDFs at 150 dpi (step 2).</summary>
+    Rasterise = 2,
+
+    /// <summary>Page-count compare (step 3).</summary>
+    PageCount = 3,
+
+    /// <summary>Per-page SSIM + region analysis (step 4).</summary>
+    RegionAnalysis = 4,
+
+    /// <summary>Text-layer diff (step 5).</summary>
+    TextDiff = 5,
+
+    /// <summary>Emit <c>score.json</c> (step 6).</summary>
+    EmitScore = 6,
+}
+
+/// <summary>FS-13 §3.1's <c>PageCounts</c>.</summary>
+/// <param name="Oracle">Pages in the oracle PDF.</param>
+/// <param name="Candidate">Pages in the candidate PDF.</param>
+internal sealed record PageCounts(int Oracle, int Candidate)
+{
+    /// <summary>FS-13 §3 step 3's condition.</summary>
+    internal bool Match => Oracle == Candidate;
+}
+
+/// <summary>
+/// FS-13 §3 step 1's record of one candidate render, as the run state keeps it.
+/// </summary>
+/// <param name="EngineName">The engine, as it named itself.</param>
+/// <param name="EngineVersion">Its version.</param>
+/// <param name="CanonicalOptionsJson">The FS-10 §7.1 options object from the compat report, or null.</param>
+/// <param name="ExitCode">The CLI exit code.</param>
+/// <param name="DocumentExists">
+/// Whether a document was produced, on FS-10 §4's scripting contract — <c>exit &lt;= 2</c>.
+/// </param>
+/// <param name="Diagnostics">Everything the engine wrote to stderr.</param>
+internal sealed record CandidateRenderRecord(
+    string EngineName,
+    string EngineVersion,
+    string? CanonicalOptionsJson,
+    int ExitCode,
+    bool DocumentExists,
+    string Diagnostics)
+{
+    /// <summary>Composes the record from what an adapter reported.</summary>
+    /// <param name="result">The adapter's result.</param>
+    /// <returns>The record.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="result"/> is null.</exception>
+    internal static CandidateRenderRecord From(AdapterResult result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+
+        return new CandidateRenderRecord(
+            result.EngineName,
+            result.EngineVersion,
+            result.CanonicalOptionsJson,
+            result.ExitCode,
+            result.DocumentExpected,
+            result.Diagnostics);
+    }
+}
+
+/// <summary>
+/// What one file's run through FS-13 §3 steps 1–3 established.
+/// </summary>
+/// <param name="CorpusId">The file, by its FS-13 §1.3 id — or a fixture id for a prepared pair.</param>
+/// <param name="Candidate">
+/// Step 1's record, or null when step 1 was skipped (a prepared pair, or <c>harness rebaseline</c>).
+/// </param>
+/// <param name="Pages">Step 3's two counts, or null when step 2 did not get that far.</param>
+/// <param name="MediaBoxDeltas">
+/// One signed media-box difference per paired page, in points — FS-13 §3 step 2's input to the
+/// drift rule, which the step-5 sibling consumes. Empty when no page was paired.
+/// </param>
+/// <param name="StepsSkipped">
+/// The FS-13 §3 step numbers this run must not reach, ascending. Step 6 is never in it: a stopped
+/// file still emits its <c>score.json</c>, which is what "emit <c>score.json</c> with band D, stop
+/// for this file" means.
+/// </param>
+/// <param name="Findings">Every RUBRIC finding steps 1–3 produced.</param>
+/// <param name="Diagnostics">Every HRN entry, at the moment of decision.</param>
+/// <param name="OracleRasters">What the cache did for the oracle side.</param>
+/// <param name="CandidateRasters">What it did for the candidate side.</param>
+/// <remarks>
+/// <para><strong>This is the run state, not <c>score.json</c>.</strong> FS-13 §3 step 6 emits the
+/// document and that is a sibling change; what steps 1–3 owe is a value carrying everything §3.1's
+/// record will need from them, which is what this is. The fields §3.1 has and this has not —
+/// <c>Oracle</c>, <c>FontProfile</c>, <c>RubricVersion</c>, <c>SsimPerPage</c>,
+/// <c>TextDiffs</c>, <c>WorstFindings</c> — belong to the run's configuration or to steps 4–5, and a
+/// field this front could not fill would be a promise rather than a value.</para>
+/// <para><strong>The verdict is derived.</strong> <see cref="Verdict"/> is RUBRIC §6 applied to
+/// <paramref name="Findings"/>, never a letter set alongside them: a band that could disagree with
+/// its own findings is a band no reader could reproduce from the evidence RUBRIC §1.3 requires.
+/// </para>
+/// </remarks>
+internal sealed record DiffPipelineState(
+    string CorpusId,
+    CandidateRenderRecord? Candidate,
+    PageCounts? Pages,
+    IReadOnlyList<MediaBoxDelta> MediaBoxDeltas,
+    IReadOnlyList<int> StepsSkipped,
+    IReadOnlyList<PipelineFinding> Findings,
+    IReadOnlyList<HrnEntry> Diagnostics,
+    RasterCacheOutcome OracleRasters,
+    RasterCacheOutcome CandidateRasters)
+{
+    /// <summary>RUBRIC §6's band and §5's acceptance, computed from <see cref="Findings"/>.</summary>
+    internal RubricVerdict Verdict => RubricVerdict.From(Findings);
+
+    /// <summary>Whether steps 4 and 5 may run — nothing was skipped and nothing stopped the file.</summary>
+    internal bool ReachedRegionAnalysis => !StepsSkipped.Contains((int)DiffStep.RegionAnalysis);
+
+    /// <summary>The page pairs steps 4–5 work over. Empty whenever <see cref="ReachedRegionAnalysis"/> is false.</summary>
+    internal IReadOnlyList<RasterPagePair> Pairs { get; init; } = [];
+}
+
+/// <summary>Everything one file's run needs to know before it starts.</summary>
+/// <param name="CorpusId">The file's FS-13 §1.3 id, or a fixture id.</param>
+/// <param name="OraclePdfPath">The pinned oracle PDF.</param>
+/// <param name="CandidatePdfPath">
+/// Where step 1 writes the candidate, or the prepared candidate when step 1 is skipped.
+/// </param>
+/// <param name="WorkbookPath">
+/// The workbook step 1 renders. Null when step 1 is skipped — which is also the only shape in which
+/// an adapter may be absent.
+/// </param>
+/// <param name="OracleBuild">
+/// The <c>&lt;build&gt;-&lt;channelCode&gt;</c> the oracle was exported under (FS-13 §2.3), for the
+/// oracle raster key. Null leaves oracle rasters uncached: an oracle whose build is unknown cannot
+/// be keyed on one, and inventing a token would make two builds' rasters one entry.
+/// </param>
+internal sealed record DiffPipelineRequest(
+    string CorpusId,
+    string OraclePdfPath,
+    string CandidatePdfPath,
+    string? WorkbookPath = null,
+    string? OracleBuild = null);
+
+/// <summary>
+/// FS-13 §3 steps 1–3: render the candidate, rasterise both documents at 150 dpi, compare page
+/// counts.
+/// </summary>
+/// <remarks>
+/// <para><strong>Step 1 is optional by construction.</strong> Pass no adapter and the run starts at
+/// step 2 over two prepared PDFs — which is how <c>harness rebaseline</c> diffs two oracle trees
+/// (FS-13 §2.4) and how every pair under <c>spec/fixtures/HARNESS/</c> runs (FS-13 §Fixtures: "inputs
+/// are prepared PDF pairs … not workbooks"). It is not a special case bolted on: skipping step 1 is
+/// half of what the module asks of this pipeline, so the entry point takes the adapter as
+/// nullable rather than requiring a no-op one that would have to invent an exit code.</para>
+/// <para><strong>Steps 4–6 are not here.</strong> Steps 4 and 5 are siblings, and step 6 emits the
+/// document. What this produces is <see cref="DiffPipelineState"/> — including the page pairs steps
+/// 4–5 read and the media-box deltas step 5's drift rule takes — and the two <c>stepsSkipped</c>
+/// entries FS-13 §3 step 3 fixes.</para>
+/// <para><strong>Nothing here scores a corpus.</strong> RUBRIC v1.0.0 §12 carries three blank
+/// signature rows, and no fidelity result may be produced or circulated before they are filled
+/// (M1-WORK-PLAN §1.2). This type measures; the verb that emits and publishes a score is the one
+/// that has to check <c>spec/harness-config.yaml</c>'s <c>rubric.signedDate</c>, and it is a
+/// sibling change. Until then the only inputs it sees are fixtures and unit-fixture workbooks.</para>
+/// </remarks>
+internal static class DiffPipeline
+{
+    /// <summary>
+    /// Runs steps 1–3 for one file.
+    /// </summary>
+    /// <param name="request">The file's paths and pins.</param>
+    /// <param name="adapter">
+    /// The candidate engine, or null to skip step 1 and take
+    /// <see cref="DiffPipelineRequest.CandidatePdfPath"/> as already prepared.
+    /// </param>
+    /// <param name="cache">The raster cache, or null to rasterise without one.</param>
+    /// <param name="ct">Cancellation.</param>
+    /// <returns>The run state.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="request"/> is null.</exception>
+    /// <exception cref="ArgumentException">An adapter was given with no workbook to render.</exception>
+    internal static async Task<DiffPipelineState> RunAsync(
+        DiffPipelineRequest request,
+        ICandidateAdapter? adapter,
+        RasterCache? cache = null,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        if (adapter is not null && request.WorkbookPath is null)
+        {
+            throw new ArgumentException(
+                "An adapter renders a workbook, and the request names none. A run with no workbook "
+                    + "is the step-1-skipped shape and takes no adapter.",
+                nameof(request));
+        }
+
+        // ---- Step 1: render candidate -----------------------------------------------------------
+        CandidateRenderRecord? candidate = null;
+        if (adapter is not null)
+        {
+            AdapterResult rendered = await adapter
+                .ConvertAsync(request.WorkbookPath!, request.CandidatePdfPath, ct)
+                .ConfigureAwait(false);
+            candidate = CandidateRenderRecord.From(rendered);
+
+            if (!candidate.DocumentExists)
+            {
+                // FS-13 §3 step 1: "Exit code 3/4/5 → finding C-RENDER-FAIL (CRITICAL), emit
+                // score.json with band D, stop for this file." Everything downstream is skipped —
+                // there is no document to rasterise, so steps 2, 3, 4 and 5 all go.
+                return Stopped(
+                    request,
+                    candidate,
+                    [(int)DiffStep.Rasterise, (int)DiffStep.PageCount, (int)DiffStep.RegionAnalysis, (int)DiffStep.TextDiff],
+                    new PipelineFinding(
+                        FindingCodes.RenderFail,
+                        null,
+                        "the candidate engine exited "
+                            + candidate.ExitCode.ToString(CultureInfo.InvariantCulture)
+                            + " and wrote no document (FS-10 §4: exit <= 2 is the contract that one "
+                            + "exists)"),
+                    []);
+            }
+        }
+
+        // ---- Step 2: rasterise both PDFs at 150 dpi ---------------------------------------------
+        byte[] oracleBytes = File.ReadAllBytes(request.OraclePdfPath);
+        byte[] candidateBytes = File.ReadAllBytes(request.CandidatePdfPath);
+
+        (RasterResult oracle, RasterCacheOutcome oracleCache) = Rasterise(
+            cache,
+            OracleKey(request, oracleBytes),
+            oracleBytes,
+            Name(request.OraclePdfPath));
+
+        if (oracle.Document is null)
+        {
+            return RasterFailed(request, candidate, oracle, oracleCache, RasterCacheOutcome.None);
+        }
+
+        (RasterResult rendered2, RasterCacheOutcome candidateCache) = Rasterise(
+            cache,
+            CandidateKey(adapter, request, candidateBytes),
+            candidateBytes,
+            Name(request.CandidatePdfPath));
+
+        if (rendered2.Document is null)
+        {
+            return RasterFailed(request, candidate, rendered2, oracleCache, candidateCache);
+        }
+
+        var counts = new PageCounts(oracle.Document.PageCount, rendered2.Document.PageCount);
+
+        // ---- Step 3: page-count compare ---------------------------------------------------------
+        if (!counts.Match)
+        {
+            // FS-13 §3 step 3: "oraclePages != candidatePages → finding C-PAGE-COUNT (CRITICAL),
+            // verdict band D, skip steps 4-5, emit score.json." No pairing happens, so no
+            // media-box delta exists either — pairing is what produces one, and RasterPairing
+            // refuses an unequal count rather than pairing a common prefix.
+            return new DiffPipelineState(
+                request.CorpusId,
+                candidate,
+                counts,
+                [],
+                [(int)DiffStep.RegionAnalysis, (int)DiffStep.TextDiff],
+                [
+                    new PipelineFinding(
+                        FindingCodes.PageCount,
+                        null,
+                        "oracle has "
+                            + counts.Oracle.ToString(CultureInfo.InvariantCulture)
+                            + " page(s), candidate has "
+                            + counts.Candidate.ToString(CultureInfo.InvariantCulture)),
+                ],
+                [],
+                oracleCache,
+                candidateCache);
+        }
+
+        IReadOnlyList<RasterPagePair> pairs = RasterPairing.Pair(oracle.Document, rendered2.Document);
+
+        return new DiffPipelineState(
+            request.CorpusId,
+            candidate,
+            counts,
+            [.. pairs.Select(static pair => pair.Delta)],
+            [],
+            [],
+            [],
+            oracleCache,
+            candidateCache)
+        {
+            Pairs = pairs,
+        };
+    }
+
+    /// <summary>The oracle raster key, or null when the request names no build to key it on.</summary>
+    /// <param name="request">The request.</param>
+    /// <param name="bytes">The oracle PDF's bytes.</param>
+    /// <returns>The key, or null.</returns>
+    private static OracleRasterKey? OracleKey(DiffPipelineRequest request, byte[] bytes) =>
+        request.OracleBuild is { Length: > 0 } build
+            ? new OracleRasterKey(build, RasterCache.Sha256(bytes))
+            : null;
+
+    /// <summary>
+    /// The candidate raster key, or null when there is no adapter to name the options and version.
+    /// </summary>
+    /// <param name="adapter">The adapter, or null for a prepared candidate.</param>
+    /// <param name="request">The request.</param>
+    /// <param name="candidateBytes">The candidate PDF's bytes.</param>
+    /// <returns>The key, or null.</returns>
+    /// <remarks>
+    /// FS-13 §3 step 1's key is <c>(input, options, engine version)</c> — the inputs to the render,
+    /// not its output — which is what makes it a key at all: it is knowable before the render and
+    /// identifies the document the render will produce. When step 1 was skipped there is no such
+    /// triple, so a prepared candidate is keyed on its own bytes under the oracle key's shape
+    /// instead. That is not a shortcut: two prepared PDF trees are what <c>harness rebaseline</c>
+    /// compares, and each side there really is identified by nothing but its build and its bytes.
+    /// </remarks>
+    private static IRasterKey? CandidateKey(
+        ICandidateAdapter? adapter,
+        DiffPipelineRequest request,
+        byte[] candidateBytes)
+    {
+        if (adapter is null)
+        {
+            return request.OracleBuild is { Length: > 0 } build
+                ? new OracleRasterKey(build, RasterCache.Sha256(candidateBytes))
+                : null;
+        }
+
+        byte[] workbook = File.ReadAllBytes(request.WorkbookPath!);
+
+        return new CandidateRasterKey(
+            RasterCache.Sha256(workbook),
+            adapter.CacheIdentity,
+            adapter.Name,
+            adapter.Version);
+    }
+
+    /// <summary>Rasterises one document, through the cache when there is one and a key for it.</summary>
+    /// <param name="cache">The cache, or null.</param>
+    /// <param name="key">The key, or null when the document cannot be keyed.</param>
+    /// <param name="bytes">The document.</param>
+    /// <param name="name">What to call it in an HRN004.</param>
+    /// <returns>The rasters and what the lookup did.</returns>
+    private static (RasterResult Result, RasterCacheOutcome Outcome) Rasterise(
+        RasterCache? cache,
+        IRasterKey? key,
+        byte[] bytes,
+        string name) =>
+        cache is null || key is null
+            ? (PdfRaster.Rasterise(bytes, name), RasterCacheOutcome.None)
+            : cache.GetOrAdd(key, () => PdfRaster.Rasterise(bytes, name));
+
+    /// <summary>The state a rasterisation failure leaves: HRN004, band D, nothing downstream.</summary>
+    /// <param name="request">The request.</param>
+    /// <param name="candidate">Step 1's record, or null.</param>
+    /// <param name="failed">The failed rasterisation.</param>
+    /// <param name="oracleCache">What the cache did for the oracle side.</param>
+    /// <param name="candidateCache">What it did for the candidate side.</param>
+    /// <returns>The run state.</returns>
+    /// <remarks>
+    /// FS-13 §3 step 2: "Rasterisation failure → HRN004, band D, stop." Band D is a property of a
+    /// finding list under RUBRIC §6, so the stop carries a <c>C-RENDER-FAIL</c> — RUBRIC §3.1 rule
+    /// C6's "candidate engine fails to produce a PDF … render error" — beside the HRN. A band D
+    /// with no finding could not be reproduced from the rubric, and there is no finding code for "the
+    /// harness could not read it": the honest reading of a document that will not rasterise is that
+    /// no usable PDF came out of the render.
+    /// </remarks>
+    private static DiffPipelineState RasterFailed(
+        DiffPipelineRequest request,
+        CandidateRenderRecord? candidate,
+        RasterResult failed,
+        RasterCacheOutcome oracleCache,
+        RasterCacheOutcome candidateCache) =>
+        Stopped(
+            request,
+            candidate,
+            [(int)DiffStep.PageCount, (int)DiffStep.RegionAnalysis, (int)DiffStep.TextDiff],
+            new PipelineFinding(
+                FindingCodes.RenderFail,
+                null,
+                failed.Diagnostic?.Line ?? "rasterisation failed"),
+            failed.Diagnostic is null ? [] : [failed.Diagnostic],
+            oracleCache,
+            candidateCache);
+
+    /// <summary>The state a stop leaves.</summary>
+    /// <param name="request">The request.</param>
+    /// <param name="candidate">Step 1's record, or null.</param>
+    /// <param name="skipped">The step numbers not reached.</param>
+    /// <param name="finding">The finding that stopped the file.</param>
+    /// <param name="diagnostics">Any HRN entries recorded on the way.</param>
+    /// <param name="oracleCache">What the cache did for the oracle side.</param>
+    /// <param name="candidateCache">What it did for the candidate side.</param>
+    /// <returns>The run state.</returns>
+    private static DiffPipelineState Stopped(
+        DiffPipelineRequest request,
+        CandidateRenderRecord? candidate,
+        IReadOnlyList<int> skipped,
+        PipelineFinding finding,
+        IReadOnlyList<HrnEntry> diagnostics,
+        RasterCacheOutcome? oracleCache = null,
+        RasterCacheOutcome? candidateCache = null) =>
+        new(
+            request.CorpusId,
+            candidate,
+            null,
+            [],
+            skipped,
+            [finding],
+            diagnostics,
+            oracleCache ?? RasterCacheOutcome.None,
+            candidateCache ?? RasterCacheOutcome.None);
+
+    /// <summary>A document's name for a diagnostic: repo-relative where it is under the repo.</summary>
+    /// <param name="path">The document's path.</param>
+    /// <returns>The name to print.</returns>
+    private static string Name(string path)
+    {
+        string full = Path.GetFullPath(path);
+
+        return full.StartsWith(HarnessRepoPaths.Root, StringComparison.Ordinal)
+            ? HarnessRepoPaths.Relative(full)
+            : full;
+    }
+}

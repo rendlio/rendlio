@@ -265,7 +265,7 @@ public sealed class MinimalPdfTests
     }
 
     [Fact]
-    public void No_source_file_here_writes_a_no_break_space_or_a_replacement_character_as_itself()
+    public void No_source_file_here_writes_an_invisible_character_as_itself()
     {
         // Both characters are load-bearing in this generator and both are invisible in review: a raw
         // U+00A0 reads as an ordinary space, and a raw U+FFFD renders as whatever the viewer picks.
@@ -284,7 +284,13 @@ public sealed class MinimalPdfTests
             string[] lines = File.ReadAllLines(file);
             for (int i = 0; i < lines.Length; i++)
             {
-                if (lines[i].Contains('\u00A0') || lines[i].Contains('\uFFFD'))
+                // A control character other than tab is the same defect one class wider, and it
+                // is not hypothetical: RE-621 wrote `string.Join(' ', ...)` and a raw U+0000 landed
+                // in the char literal, where it compiled, formatted clean, and satisfied every
+                // substring assertion over the value it produced.
+                if (lines[i].Contains('\u00A0')
+                    || lines[i].Contains('\uFFFD')
+                    || lines[i].Any(static character => char.IsControl(character) && character != '\t'))
                 {
                     offenders.Add(
                         $"{Path.GetFileName(file)}:{(i + 1).ToString(CultureInfo.InvariantCulture)}");
@@ -294,7 +300,8 @@ public sealed class MinimalPdfTests
 
         string report = string.Join(", ", offenders);
         report.ShouldBeEmpty(
-            "write U+00A0 as \\u00A0 and U+FFFD as \\uFFFD; a raw one is invisible in review.");
+            "write U+00A0 as \\u00A0, U+FFFD as \\uFFFD and any other control character as its own "
+            + "escape; a raw one is invisible in review.");
     }
 
     [Fact]

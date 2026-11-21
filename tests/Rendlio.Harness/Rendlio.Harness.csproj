@@ -32,6 +32,25 @@
       NumFixtures already live by.
     -->
     <PackageReference Include="PdfPig" />
+    <!--
+      PDF *rasterisation* — pdfium through the MIT PDFtoImage wrapper, the renderer FS-13 §3 step 2
+      names by name and the outcome ADR-012 recorded when it closed FS-13 OPEN-1.
+      `spec/dependency-policy.json` scopes it, and the three `bblanchon.PDFium.*` natives it loads,
+      `projects-only` to this project alone — the same single-project list PdfPig above carries, and
+      for a stricter reason: ADR-012's per-component attribution table is a table of *redistribution*
+      duties, and what keeps every row of it hypothetical is that this project is
+      `IsPackable=false` and nothing project-references it. `Adr012RasteriserPinTests` in
+      tests/Rendlio.Cli.Tests holds that second half from the outside.
+
+      This is the reference that pin was waiting for: until now the six ids resolved in no lock
+      file, so the licence gate's DEP008 containment check had nothing to fire on. It does now.
+
+      The natives arrive transitively under CentralPackageTransitivePinningEnabled, so they are not
+      listed here — a bump is a one-line diff in Directory.Packages.props, which is where a pdfium
+      move has to be visible: it can shift antialiasing by a pixel, and that re-baselines the whole
+      corpus diff.
+    -->
+    <PackageReference Include="PDFtoImage" />
   </ItemGroup>
 
   <ItemGroup>

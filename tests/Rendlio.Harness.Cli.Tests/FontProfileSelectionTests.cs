@@ -369,10 +369,12 @@ public sealed class FontProfileSelectionTests
     }
 
     /// <summary>
-    /// Every option the vector carries is a row FS-10 §2 defines. The CLI is a stub in this build,
-    /// so nothing executes this command line yet and a misspelling would sit in the tree until the
-    /// first pipeline run — at which point it is an engine invocation that fails, or worse, one that
-    /// silently ignores the option that makes the profile a closed set.
+    /// Every option the vector carries is a row FS-10 §2 defines. A misspelling here is an engine
+    /// invocation that fails, or worse, one that silently ignores the option that makes the profile
+    /// a closed set. The <c>score</c> verb that would execute this vector has not landed, so
+    /// nothing in THIS project runs it yet; the FS-13 §3 steps 1-3 pipeline in
+    /// <c>tests/Rendlio.Harness</c> carries the second copy and does run it against the real
+    /// binary, and <c>RendlioSheetsCliTests</c> holds the two option sets equal.
     /// </summary>
     [Fact]
     public void Every_option_the_candidate_render_passes_is_a_row_fs10_2_defines()
