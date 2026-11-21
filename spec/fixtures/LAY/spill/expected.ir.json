@@ -3592,24 +3592,12 @@
           "op": "restore"
         },
         {
-          "op": "save"
-        },
-        {
-          "op": "clipRect",
-          "rect": {
-            "x": 51.9,
-            "y": 144,
-            "w": 53.25,
-            "h": 15
-          }
-        },
-        {
           "op": "text",
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
           "xPt": 51.9,
-          "yBaselinePt": 74.7295,
+          "yBaselinePt": 155.7295,
           "dir": "ltr",
           "unicode": "far too ",
           "glyphs": [
@@ -3669,7 +3657,7 @@
           "sizePt": 11,
           "rgba": "#000000ff",
           "xPt": 51.9,
-          "yBaselinePt": 88.1572,
+          "yBaselinePt": 169.1572,
           "dir": "ltr",
           "unicode": "wide for ",
           "glyphs": [
@@ -3735,7 +3723,7 @@
           "sizePt": 11,
           "rgba": "#000000ff",
           "xPt": 51.9,
-          "yBaselinePt": 101.585,
+          "yBaselinePt": 182.585,
           "dir": "ltr",
           "unicode": "even the ",
           "glyphs": [
@@ -3801,7 +3789,7 @@
           "sizePt": 11,
           "rgba": "#000000ff",
           "xPt": 51.9,
-          "yBaselinePt": 115.0127,
+          "yBaselinePt": 196.0127,
           "dir": "ltr",
           "unicode": "neighbours ",
           "glyphs": [
@@ -3879,7 +3867,7 @@
           "sizePt": 11,
           "rgba": "#000000ff",
           "xPt": 51.9,
-          "yBaselinePt": 128.4404,
+          "yBaselinePt": 209.4404,
           "dir": "ltr",
           "unicode": "this cell ",
           "glyphs": [
@@ -3951,7 +3939,7 @@
           "sizePt": 11,
           "rgba": "#000000ff",
           "xPt": 51.9,
-          "yBaselinePt": 141.8682,
+          "yBaselinePt": 222.8682,
           "dir": "ltr",
           "unicode": "was ",
           "glyphs": [
@@ -3987,7 +3975,7 @@
           "sizePt": 11,
           "rgba": "#000000ff",
           "xPt": 51.9,
-          "yBaselinePt": 155.2959,
+          "yBaselinePt": 236.2959,
           "dir": "ltr",
           "unicode": "allowed",
           "glyphs": [
@@ -4034,9 +4022,6 @@
               "dyPt": 0
             }
           ]
-        },
-        {
-          "op": "restore"
         },
         {
           "op": "restore"

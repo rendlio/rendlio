@@ -167,6 +167,12 @@ internal static class SheetPaginator
     /// columns of every area's grid before the sheet's first grid is built. One instance per workbook,
     /// on the same terms.
     /// </param>
+    /// <param name="autoHeightCells">
+    /// FS-03 §3.2's per-cell measurement (<see cref="AutoHeightCells"/>), applied to every grid this
+    /// method builds before an axis is cut from it — so §5.3's fit search and §6.3's split are both
+    /// charged the grown row heights. <see cref="NoAutoHeightCells.Instance"/> for a caller with no
+    /// §8 pass to measure through, which grows nothing.
+    /// </param>
     /// <returns>The sheet's pages, or a result with no areas for a sheet that prints nothing.</returns>
     /// <exception cref="ArgumentNullException">Any reference argument is <see langword="null"/>.</exception>
     /// <exception cref="ResourceLimitException">
@@ -183,7 +189,8 @@ internal static class SheetPaginator
         double normalSizePt,
         ReportBuilder report,
         PageBudget pageBudget,
-        GridBudget gridBudget)
+        GridBudget gridBudget,
+        IAutoHeightCells autoHeightCells)
     {
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(definedNames);
@@ -193,6 +200,7 @@ internal static class SheetPaginator
         ArgumentNullException.ThrowIfNull(report);
         ArgumentNullException.ThrowIfNull(pageBudget);
         ArgumentNullException.ThrowIfNull(gridBudget);
+        ArgumentNullException.ThrowIfNull(autoHeightCells);
 
         // §4.3 at M1: a chartsheet (or a dialog or macro sheet, out of contract) contributes zero
         // pages and no entry of this module's — PrintRegions says whose the flag is. Its page setup
@@ -235,6 +243,13 @@ internal static class SheetPaginator
         IReadOnlyList<PageBreak> rowBreaks = fitMode ? [] : sheet.Print?.RowBreaks ?? [];
         IReadOnlyList<PageBreak> columnBreaks = fitMode ? [] : sheet.Print?.ColumnBreaks ?? [];
 
+        // §3.2, bound to this sheet before the first grid is built. It has to run on every grid
+        // this method makes — the fixed-scale branch's and the measuring pass's — because §5.3's
+        // search and §6.3's split are both charged row heights, and a grown row is taller than the
+        // one §3.1 handed over. §5.5's resolved @errors reaches it because an error cell's display
+        // is what §8.5 divides.
+        var autoHeight = new RowAutoHeight(sheet, styles, autoHeightCells, setup.Errors, report);
+
         double printableWidth = PageGeometry.PrintableWidthPt(setup);
         double printableHeight = PageGeometry.PrintableHeightPt(setup);
         var reportedColumns = new HashSet<int>();
@@ -253,7 +268,7 @@ internal static class SheetPaginator
         if (fitMode)
         {
             (measured, measuredColumns, measuredRows, floors) = Measure(
-                sheet, titles, regions, normalFace, normalSizePt, printableWidth, printableHeight, report, pageBudget);
+                sheet, titles, regions, normalFace, normalSizePt, printableWidth, printableHeight, report, pageBudget, autoHeight);
             setup = Fit(sheet, setup, measuredColumns, measuredRows, printableWidth, printableHeight, report, sheetLocation);
         }
 
@@ -264,8 +279,11 @@ internal static class SheetPaginator
 
             // Built here for a fixed-scale sheet, and handed over by the measuring pass for a
             // fit-mode one — where rebuilding it would be the same grid from the same inputs.
+            CellRange gridRange = GridRange(area, titles);
             SheetGrid grid = measured?[index]
-                ?? SheetGridBuilder.Build(sheet, GridRange(area, titles), normalFace, normalSizePt, report);
+                ?? autoHeight.Grow(
+                    SheetGridBuilder.Build(sheet, gridRange, normalFace, normalSizePt, report),
+                    gridRange);
             PaginationAxis columns = measuredColumns?[index] ?? PaginationAxis.Columns(grid, area, titles.Columns);
             PaginationAxis rows = measuredRows?[index] ?? PaginationAxis.Rows(grid, area, titles.Rows);
 
@@ -356,6 +374,7 @@ internal static class SheetPaginator
     /// <param name="printableHeight">§5.4's printable height at scale 1, in points.</param>
     /// <param name="report">The accumulator.</param>
     /// <param name="pageBudget">FS-12 §5's page budget, charged one area at a time.</param>
+    /// <param name="autoHeight">§3.2, applied to each grid before its axes are cut.</param>
     /// <returns>Each area's grid, its two axes, and the floor already committed for it.</returns>
     /// <exception cref="ResourceLimitException">
     /// The floors alone pass FS-12 §5's cap: W8113, exit 4, raised on the area that breached and
@@ -379,7 +398,8 @@ internal static class SheetPaginator
         double printableWidth,
         double printableHeight,
         ReportBuilder report,
-        PageBudget pageBudget)
+        PageBudget pageBudget,
+        RowAutoHeight autoHeight)
     {
         var grids = new SheetGrid[regions.Areas.Count];
         var columns = new PaginationAxis[regions.Areas.Count];
@@ -389,7 +409,10 @@ internal static class SheetPaginator
         for (int index = 0; index < regions.Areas.Count; index++)
         {
             CellRange area = regions.Areas[index];
-            grids[index] = SheetGridBuilder.Build(sheet, GridRange(area, titles), normalFace, normalSizePt, report);
+            CellRange gridRange = GridRange(area, titles);
+            grids[index] = autoHeight.Grow(
+                SheetGridBuilder.Build(sheet, gridRange, normalFace, normalSizePt, report),
+                gridRange);
             columns[index] = PaginationAxis.Columns(grids[index], area, titles.Columns);
             rows[index] = PaginationAxis.Rows(grids[index], area, titles.Rows);
 

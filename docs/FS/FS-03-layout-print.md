@@ -622,7 +622,7 @@ All under `spec/fixtures/LAY/<id>/` with `input.xlsx`, `README.md`, and golden `
 | col-default-explicit | §2.3 presence path | defaultColWidth 10 → 70 px → 52.5 pt |
 | col-hidden-outline | §2.4, collapse | hidden + collapsed-group cols are 0 pt; pagination unaffected |
 | row-heights | §3.1 | ht honored; customHeight never grows; zeroHeight default-hidden |
-| row-auto-metrics | §3.2, OPEN-3 | wrapped 3-line cell grows row to 3×lineHeight+pad ±0.75 pt; merged cell does NOT grow |
+| row-auto-metrics *(assertions)* | §3.2, OPEN-3 discovery | wrapped 3-line cell grows row to 3×lineHeight+pad ±0.75 pt; merged cell does NOT grow; shrink-to-fit and spill move no row; `@customHeight` is used exactly; §8.6's `h′` and `clusters × lineHeight` reach §3.2; pagination is charged the grown heights. The golden is **waived**, not deferred: step 4 is provisional under OPEN-3 and this row's expectation is a tolerance, which a byte comparison cannot carry |
 | used-range-trim | §4.2 | style-only fills extend range; font-only styling does not; leading empty rows trimmed |
 | used-range-cf | §4.2(d), OPEN-23 | a CF-painted blank cell extends the range and a font-only dxf does not; the rectangle differs between the two implementations of the facets seam |
 | print-area-multi | §4.1 | two ranges → pages concatenated in listed order; no trimming inside explicit area |

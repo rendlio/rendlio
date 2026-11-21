@@ -482,6 +482,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/LAY/row-auto-metrics/input.xlsx",
+      "sha256": "c33f82407d747cf2bacca52182fa3f61cfc3a159e162b3fe1abd4991dad4e6d9",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/row-auto-metrics/README.md §\"Excel verdict\" — FS-03 §3.2's workbook and OPEN-3's probe: a sixteen-row grid of four (family, size) pairs by one to four hard-LF lines, nine targeted cases, and twenty identical wrapped rows. Every construct in it is ordinary SpreadsheetML — inline strings carrying &#10;, one mergeCell, a small sheetFormatPr/@defaultRowHeight, textRotation=\"45\" and textRotation=\"255\", and five fonts of which two name families this engine has no metric-compatible face for. Nothing in it is meant to be refused, and the workbook has to open because OPEN-3's discovery task is to print this very file from Excel and measure its row extents. Nothing was read back out of Excel here: every height the fixture asserts is FS-03's own arithmetic. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/LAY/row-heights/input.xlsx",
       "sha256": "dd1f84e2bff5e8aa7954b4b032468c3425bd002f41812a8240b502025bc7f4f9",
       "verdict": "opens",

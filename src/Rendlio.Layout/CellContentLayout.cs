@@ -80,7 +80,7 @@ internal sealed record CellSite(
 /// <param name="LineCount">
 /// How many lines §8.5 divided the cell's text into — always at least one for a cell that draws.
 /// This is §3.2 step 3's "line count from §8.5 at the cell's inner width", published here because
-/// the pass that lays the lines out is the only thing that knows it; the auto-height sibling
+/// the pass that lays the lines out is the only thing that knows it; <see cref="AutoHeightCells"/>
 /// multiplies it by the line height rather than re-deriving the division.
 /// <para>
 /// <b>For a stacked cell it is the cluster count</b>, which is the same quantity §8.6's stacked

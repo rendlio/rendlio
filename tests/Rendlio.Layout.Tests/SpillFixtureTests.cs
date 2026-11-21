@@ -223,12 +223,8 @@ public sealed class SpillFixtureTests
     {
         // Row 7 of `Edges`: the same text as row 1, wrapped. §8.5 step 4 — "wrapped cells never
         // spill" — and §8.8's own `wrapText=0` precondition. So it is divided at the inner width and
-        // clipped to its own box although B, D and E would have admitted it in row 1's terms.
+        // stays inside its own column although B, D and E would have admitted it in row 1's terms.
         var run = MergeSpillRun.Of(Fixture);
-        PageClip clip = ClipInRow(run, EdgesFirstStrip, 6);
-
-        clip.XPt.ShouldBe(MergeSpillRun.InnerLeft(0), Eps);
-        clip.WidthPt.ShouldBe(MergeSpillRun.InnerWidth(1), Eps);
 
         // It really wrapped, so the control is a control: several lines, each drawn whole at the
         // inner left edge rather than one line drawn past it. They are picked out as the ops at that
@@ -242,10 +238,17 @@ public sealed class SpillFixtureTests
         lines.Count.ShouldBeGreaterThan(1);
         string.Concat(lines.Select(static line => line.Text)).ShouldBe(MergeSpillFixtures.WideText);
 
-        // And the block it divides into is taller than the row, so §8.8 step 4's vertical clause is
-        // what the wrapper's 15 pt height is doing: the block is bottom-aligned (§8.3's default) and
-        // reaches above the row, and the rect cuts it at the cell rect.
-        lines[0].BaselinePt.ShouldBeLessThan(MergeSpillRun.RowTop(6));
+        // Not one of them reaches past the cell's own inner box — which is what "never spills" is,
+        // measured rather than inferred: §8.8 admitted nothing, so the box is A's alone.
+        lines.ShouldAllBe(line => line.AdvancePt <= MergeSpillRun.InnerWidth(1) + Eps);
+
+        // And the cell owes no §8.10 wrapper, which is the stronger statement of the same thing:
+        // the section only omits it where the block PROVABLY fits the allowed rect, and for a
+        // wrapped cell that rect is its own inner box. §3.2 is why the block fits vertically — the
+        // row states neither `@ht` nor `@customHeight`, so auto row height grew it to hold the
+        // seven lines rather than letting them stand above a 15 pt cell rect and be cut at it.
+        ClipsInRow(run, EdgesFirstStrip, 6).ShouldBeEmpty();
+        lines.ShouldAllBe(line => line.BaselinePt > MergeSpillRun.RowTop(6));
     }
 
     [Fact]

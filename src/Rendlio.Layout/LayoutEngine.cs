@@ -211,6 +211,11 @@ public sealed class LayoutEngine : ILayoutEngine
         var pageBudget = PageBudget.For(_inputs.Limits);
         var gridBudget = GridBudget.For(_inputs.Limits);
 
+        // §3.2's measurement, for the whole call: it holds a shaper of its own (AutoHeightCells says
+        // why) and that shaper holds HarfBuzz faces, so it is disposed on the way out however this
+        // returns — including on the ResourceLimitException FS-12 §5's two caps throw from pass 1.
+        using var autoHeightCells = new AutoHeightCells(_inputs, options.Culture, model.DateSystem, report);
+
         // Pass 1: §4–§6 over the selection.
         List<SheetPages> paginated = [];
         List<SheetPageMap> maps = [];
@@ -241,7 +246,8 @@ public sealed class LayoutEngine : ILayoutEngine
                 _inputs.NormalSizePt,
                 report,
                 pageBudget,
-                gridBudget);
+                gridBudget,
+                autoHeightCells);
 
             // §7's headings half is a sheet-level fact and is flagged before any page of the sheet
             // exists — including for a worksheet that prints none, which asked all the same, so it is

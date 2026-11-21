@@ -286,7 +286,8 @@ public sealed class FitModeSheetTests
                 11.0,
                 builder,
                 LayoutReport.Budget(),
-                LayoutReport.Grids());
+                LayoutReport.Grids(),
+                NoAutoHeightCells.Instance);
 
             return new Run(pages, LayoutReport.Seal(builder));
         }

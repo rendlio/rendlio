@@ -255,7 +255,8 @@ public sealed partial class Fs03WarningTableTests
                 normalSizePt: 11.0,
                 builder,
                 LayoutReport.Budget(),
-                LayoutReport.Grids());
+                LayoutReport.Grids(),
+                NoAutoHeightCells.Instance);
         }
 
         return Recorded(builder, code);

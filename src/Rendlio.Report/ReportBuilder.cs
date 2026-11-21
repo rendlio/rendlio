@@ -41,6 +41,27 @@ public sealed class ReportBuilder
     }
 
     /// <summary>
+    /// The table this accumulator draws its warning wording from — the one it was built over.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// For a stage that needs a <em>second</em> accumulator whose entries are not the run's: a
+    /// measuring pass that runs a reporting sub-pass over cells another pass will run it over
+    /// again would double every occurrence it records, so it hands the duplicates to an
+    /// accumulator of its own and keeps only what it alone decides. FS-03 §3.2's auto-row-height
+    /// pass is that shape — it measures a cell the §8 content pass then lays out — and
+    /// <c>Rendlio.Layout</c>'s <c>AutoHeightCells</c> is the caller.
+    /// </para>
+    /// <para>
+    /// Exposing the table rather than the union of every module's is what keeps the second
+    /// accumulator's wording the first one's: a table assembled at the second call site is free to
+    /// omit a code, and <see cref="WarningMessageTable.Format"/> refuses a code it does not carry —
+    /// so a warning that only the measuring pass ever raised would throw rather than be dropped.
+    /// </para>
+    /// </remarks>
+    public WarningMessageTable Messages => _messages;
+
+    /// <summary>
     /// Records one occurrence of a feature. Occurrences sharing an
     /// <paramref name="featureId"/> and <paramref name="status"/> aggregate: the count rises
     /// and the location is appended while there is room (FS-09 §6).
