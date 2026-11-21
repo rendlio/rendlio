@@ -122,8 +122,9 @@ public sealed class CacheDeterminismSweepFixtureTests
     private const string ReportName = "report.json";
 
     /// <summary>
-    /// The report section FS-14 §4 item 8 excludes from "value-identical reports": the one thing
-    /// about a run that is a measurement of the box rather than of the input.
+    /// The report section FS-14 §5 item 8 — the determinism rule under "Behavioural contracts" —
+    /// excludes from "value-identical reports": the one thing about a run that is a measurement of
+    /// the box rather than of the input.
     /// </summary>
     private const string TimingsSection = "timings";
 
@@ -257,7 +258,7 @@ public sealed class CacheDeterminismSweepFixtureTests
     [Fact]
     public void The_two_runs_reports_agree_on_everything_but_their_timings()
     {
-        // FS-14 §4 item 8's other half — "value-identical reports except `timings`" — which is a
+        // FS-14 §5 item 8's other half — "value-identical reports except `timings`" — which is a
         // determinism claim the document cannot make: a warning list built in a non-deterministic
         // order, or a feature count that depended on traversal, lands in the report and not
         // necessarily in the PDF.
@@ -271,7 +272,7 @@ public sealed class CacheDeterminismSweepFixtureTests
 
         Untimed(second.Report).ShouldBe(
             Untimed(first.Report),
-            "the two runs' reports differ outside `timings`, which FS-14 §4 item 8 makes the only "
+            "the two runs' reports differ outside `timings`, which FS-14 §5 item 8 makes the only "
             + "section two runs of one input may disagree on.");
     }
 
