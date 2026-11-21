@@ -104,12 +104,12 @@ public sealed class HarnessFixtureManifestTests
         // Self-check first: a renamed heading would make every assertion below pass over nothing.
         rows.Count.ShouldBe(
             11,
-            $"{HarnessRepoPaths.Relative(HarnessRepoPaths.Fs13)} §Fixtures should hold eleven rows. "
+            $"{HarnessFixturePaths.Relative(HarnessFixturePaths.Fs13)} §Fixtures should hold eleven rows. "
                 + "Found: " + string.Join(", ", rows.Select(row => row.Id)));
 
         string[] onDisk =
         [
-            .. Directory.EnumerateDirectories(HarnessRepoPaths.HarnessFixtures)
+            .. Directory.EnumerateDirectories(HarnessFixturePaths.HarnessFixtures)
                 .Select(Path.GetFileName)
                 .OfType<string>()
                 .OrderBy(name => name, StringComparer.Ordinal),
@@ -146,7 +146,7 @@ public sealed class HarnessFixtureManifestTests
                     "README.md",
                 ])
             {
-                if (!File.Exists(HarnessRepoPaths.FixtureFile(fixtureId, fileName)))
+                if (!File.Exists(HarnessFixturePaths.FixtureFile(fixtureId, fileName)))
                 {
                     missing.Add($"{fixtureId}/{fileName}");
                 }
@@ -164,7 +164,7 @@ public sealed class HarnessFixtureManifestTests
         // is asserted in tests/Rendlio.Harness.Cli.Tests/FixtureTests.cs. It is here so the eleven
         // rows are pinned from one place, and this states what it is NOT so nobody "completes" it
         // with a pair that would never be scored.
-        string directory = HarnessRepoPaths.Fixture(HarnessPairs.MetaInvalid);
+        string directory = HarnessFixturePaths.Fixture(HarnessPairs.MetaInvalid);
 
         File.Exists(Path.Combine(directory, "README.md")).ShouldBeTrue();
         File.Exists(Path.Combine(directory, "public", "PUB-0001", "meta.yaml")).ShouldBeTrue();
@@ -183,8 +183,8 @@ public sealed class HarnessFixtureManifestTests
         string[] workbooks =
         [
             .. Directory
-                .EnumerateFiles(HarnessRepoPaths.HarnessFixtures, "*.xls*", SearchOption.AllDirectories)
-                .Select(HarnessRepoPaths.Relative),
+                .EnumerateFiles(HarnessFixturePaths.HarnessFixtures, "*.xls*", SearchOption.AllDirectories)
+                .Select(HarnessFixturePaths.Relative),
         ];
 
         workbooks.ShouldBeEmpty();
@@ -400,12 +400,12 @@ public sealed class HarnessFixtureManifestTests
 
         if (fragment.ProbeRegions is { } regionFile)
         {
-            File.Exists(HarnessRepoPaths.FixtureFile(fixtureId, regionFile)).ShouldBeTrue(
+            File.Exists(HarnessFixturePaths.FixtureFile(fixtureId, regionFile)).ShouldBeTrue(
                 $"{fixtureId}/{regionFile}");
         }
         else
         {
-            File.Exists(HarnessRepoPaths.FixtureFile(fixtureId, HarnessPairs.RegionsFileName))
+            File.Exists(HarnessFixturePaths.FixtureFile(fixtureId, HarnessPairs.RegionsFileName))
                 .ShouldBeFalse(
                     $"{fixtureId} commits a region file its fragment does not name, so nothing would "
                         + "feed it to the probe seam.");
@@ -455,10 +455,10 @@ public sealed class HarnessFixtureManifestTests
         // `majorCodes: ["M-SSIM-FLOOR"]` is satisfiable at 0.975, where RUBRIC §3.2 M6 does not fire
         // and the exhaustive set beside it is false. Nothing else in this suite reads the two
         // together — the bound was only ever range-checked into [0, 1].
-        File.ReadAllText(HarnessRepoPaths.Rubric).ShouldContain(
+        File.ReadAllText(HarnessFixturePaths.Rubric).ShouldContain(
             "0.9700",
             Case.Sensitive,
-            $"{HarnessRepoPaths.Relative(HarnessRepoPaths.Rubric)} §4 states the floor this "
+            $"{HarnessFixturePaths.Relative(HarnessFixturePaths.Rubric)} §4 states the floor this "
                 + "measures against; a moved floor is an edit here too.");
 
         Fragment fragment = Read(fixtureId);
@@ -524,7 +524,7 @@ public sealed class HarnessFixtureManifestTests
         // measured over fewer would not be an edge drift at all.
         movedWords.ShouldBeGreaterThanOrEqualTo(3, $"{fixtureId}: words sharing the moved edge.");
 
-        string rubric = File.ReadAllText(HarnessRepoPaths.Rubric);
+        string rubric = File.ReadAllText(HarnessFixturePaths.Rubric);
         rubric.ShouldContain("> 4.0 pt", Case.Sensitive, "RUBRIC §3.2 M1's threshold.");
         rubric.ShouldContain("(0.5, 4.0]", Case.Sensitive, "RUBRIC §3.3 N2's interval.");
 
@@ -560,7 +560,7 @@ public sealed class HarnessFixtureManifestTests
         documented.Length.ShouldBe(14, string.Join(", ", documented));
 
         using var json = JsonDocument.Parse(
-            File.ReadAllText(HarnessRepoPaths.FixtureFile(fixtureId, HarnessPairs.FragmentFileName)));
+            File.ReadAllText(HarnessFixturePaths.FixtureFile(fixtureId, HarnessPairs.FragmentFileName)));
 
         string[] present =
         [
@@ -572,7 +572,7 @@ public sealed class HarnessFixtureManifestTests
         present.ShouldBe(
             [.. documented.OrderBy(name => name, StringComparer.Ordinal)],
             $"{fixtureId}/{HarnessPairs.FragmentFileName} must carry exactly the keys "
-                + $"{HarnessRepoPaths.Relative(HarnessRepoPaths.HarnessFixturesReadme)} §3 "
+                + $"{HarnessFixturePaths.Relative(HarnessFixturePaths.HarnessFixturesReadme)} §3 "
                 + "documents — no key missing, none added that nothing reads.");
     }
 
@@ -588,7 +588,7 @@ public sealed class HarnessFixtureManifestTests
         int index = rows.FindIndex(r => string.Equals(r.Id, fixtureId, StringComparison.Ordinal));
         index.ShouldBeGreaterThanOrEqualTo(0, fixtureId);
 
-        string[] lines = File.ReadAllLines(HarnessRepoPaths.FixtureFile(fixtureId, "README.md"));
+        string[] lines = File.ReadAllLines(HarnessFixturePaths.FixtureFile(fixtureId, "README.md"));
 
         lines.Length.ShouldBeGreaterThan(0, $"{fixtureId}/README.md is empty.");
         lines[0].ShouldBe($"# HARNESS/{fixtureId}", $"{fixtureId}/README.md must title its own row.");
@@ -639,7 +639,7 @@ public sealed class HarnessFixtureManifestTests
 
         using var regions = JsonDocument.Parse(
             File.ReadAllText(
-                HarnessRepoPaths.FixtureFile(HarnessPairs.ColourDelta, HarnessPairs.RegionsFileName)));
+                HarnessFixturePaths.FixtureFile(HarnessPairs.ColourDelta, HarnessPairs.RegionsFileName)));
 
         JsonElement root = regions.RootElement;
         root.GetProperty("schemaVersion").GetInt32().ShouldBe(1);
@@ -673,7 +673,7 @@ public sealed class HarnessFixtureManifestTests
     /// <param name="fileName">The half.</param>
     /// <returns>The opened document.</returns>
     private static PdfDocument OpenCommitted(string fixtureId, string fileName) =>
-        PdfDocument.Open(File.ReadAllBytes(HarnessRepoPaths.FixtureFile(fixtureId, fileName)));
+        PdfDocument.Open(File.ReadAllBytes(HarnessFixturePaths.FixtureFile(fixtureId, fileName)));
 
     /// <summary>One SSIM bound, as a fragment states it.</summary>
     /// <param name="bound">The bound.</param>
@@ -761,7 +761,7 @@ public sealed class HarnessFixtureManifestTests
     {
         List<string> keys = [];
         bool inSection = false;
-        foreach (string line in File.ReadLines(HarnessRepoPaths.HarnessFixturesReadme))
+        foreach (string line in File.ReadLines(HarnessFixturePaths.HarnessFixturesReadme))
         {
             if (line.StartsWith("## ", StringComparison.Ordinal))
             {
@@ -787,7 +787,7 @@ public sealed class HarnessFixtureManifestTests
     private static Fragment Read(string fixtureId)
     {
         using var json = JsonDocument.Parse(
-            File.ReadAllText(HarnessRepoPaths.FixtureFile(fixtureId, HarnessPairs.FragmentFileName)));
+            File.ReadAllText(HarnessFixturePaths.FixtureFile(fixtureId, HarnessPairs.FragmentFileName)));
 
         JsonElement root = json.RootElement;
         JsonElement ssim = root.GetProperty("ssimPerPage");
@@ -857,10 +857,10 @@ public sealed class HarnessFixtureManifestTests
     /// <returns>The eighteen codes.</returns>
     private static List<string> FindingCodes()
     {
-        string line = File.ReadLines(HarnessRepoPaths.Fs13)
+        string line = File.ReadLines(HarnessFixturePaths.Fs13)
             .FirstOrDefault(l => l.StartsWith(ClosedSetPrefix, StringComparison.Ordinal))
             ?? throw new InvalidOperationException(
-                $"No line starting '{ClosedSetPrefix}' in {HarnessRepoPaths.Relative(HarnessRepoPaths.Fs13)}.");
+                $"No line starting '{ClosedSetPrefix}' in {HarnessFixturePaths.Relative(HarnessFixturePaths.Fs13)}.");
 
         List<string> codes = [];
         foreach (string chunk in line.Split('`').Where((_, index) => index % 2 == 1))
@@ -877,7 +877,7 @@ public sealed class HarnessFixtureManifestTests
     {
         List<FsRow> rows = [];
         bool inSection = false;
-        foreach (string line in File.ReadLines(HarnessRepoPaths.Fs13))
+        foreach (string line in File.ReadLines(HarnessFixturePaths.Fs13))
         {
             if (line.StartsWith("## ", StringComparison.Ordinal))
             {

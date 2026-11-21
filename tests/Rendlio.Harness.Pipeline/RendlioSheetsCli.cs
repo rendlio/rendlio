@@ -3,7 +3,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 
-namespace Rendlio.Harness;
+namespace Rendlio.Harness.Pipeline;
 
 /// <summary>
 /// The pins one candidate render is given — every one of them a value the run may not choose for
@@ -269,7 +269,7 @@ internal static class RendlioSheetsCli
 /// the exit code, the report file and the document on disk are all things only the process
 /// produces.</para>
 /// <para><strong>Every inherited <c>RENDLIO_*</c> variable is removed from the child.</strong>
-/// FS-10 §7's precedence is flag &gt; env &gt; default, so a developer with <c>RENDLIO_LICENSE</c>
+/// FS-10 §7's precedence is flag &gt; env &gt; default, so a developer with
 /// or <c>RENDLIO_FONTS_DIR</c> exported would score a different render from CI's — and
 /// <c>RENDLIO_FONTS_DIR</c> in particular joins <c>fontsDirs</c>, which is the profile FS-13 §2.5
 /// makes the whole mechanism. <c>tests/Rendlio.Cli.Tests/CliBinary</c> scrubs the same family for

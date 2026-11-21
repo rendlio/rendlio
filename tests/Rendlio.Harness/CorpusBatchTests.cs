@@ -640,7 +640,7 @@ public sealed class CorpusBatchTests
     private static Dictionary<string, string> Registry()
     {
         var registry = new Dictionary<string, string>(StringComparer.Ordinal);
-        string path = Path.Combine(HarnessRepoPaths.Root, "spec", "features.yaml");
+        string path = Path.Combine(HarnessFixturePaths.Root, "spec", "features.yaml");
 
         foreach (string line in File.ReadAllLines(path))
         {

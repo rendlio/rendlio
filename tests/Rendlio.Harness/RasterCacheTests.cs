@@ -29,7 +29,7 @@ public sealed class RasterCacheTests
         // committed tree would be the one artefact that could not be a CI artefact.
         string[] ignore =
         [
-            .. File.ReadAllText(Path.Combine(HarnessRepoPaths.Root, ".gitignore"))
+            .. File.ReadAllText(Path.Combine(HarnessFixturePaths.Root, ".gitignore"))
                 .Replace("\r\n", "\n", StringComparison.Ordinal)
                 .Split('\n')
                 .Select(static line => line.Trim()),
@@ -293,7 +293,7 @@ public sealed class RasterCacheTests
                 () => PdfRaster.Rasterise("not a PDF"u8.ToArray(), "runs/candidate.pdf"));
 
             result.Ok.ShouldBeFalse();
-            result.Diagnostic.ShouldNotBeNull().Row.Id.ShouldBe("HRN004");
+            result.Diagnostic.ShouldNotBeNull().Code.Id.ShouldBe("HRN004");
             outcome.Disposition.ShouldBe(RasterCacheDisposition.Miss);
 
             cache.Contains(Candidate).ShouldBeFalse();
@@ -564,7 +564,7 @@ public sealed class RasterCacheTests
     }
 
     private static byte[] Committed(string fixtureId, string fileName) =>
-        File.ReadAllBytes(HarnessRepoPaths.FixtureFile(fixtureId, fileName));
+        File.ReadAllBytes(HarnessFixturePaths.FixtureFile(fixtureId, fileName));
 
     /// <summary>A blank page of a stated pixel extent and media box.</summary>
     /// <param name="widthPx">Pixel width.</param>

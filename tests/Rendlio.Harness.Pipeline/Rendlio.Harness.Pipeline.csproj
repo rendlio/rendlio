@@ -1,0 +1,81 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    tests/Rendlio.Harness.Pipeline — the FS-13 §3 differential pipeline, as a library the FS-13 §7
+    `score` verb can call. Contract: README.md.
+
+    WHY IT IS A LIBRARY AND NOT PART OF EITHER NEIGHBOUR
+    FS-13 §3 step 1 invokes the Rendlio Sheets CLI as a process — "the surface under test" — and
+    FS-13 §7 says of the `harness` binary that it "holds itself to no Process.Start, no clock and
+    no Excel". Both sentences are normative, so the pipeline cannot live in that binary's own
+    source; and it cannot live in tests/Rendlio.Harness either, because that is an xUnit assembly
+    and tests/Rendlio.Harness.Cli's README rules out shipping a test suite inside a gate binary.
+    A library between them satisfies both: the process start is behind ICandidateAdapter, which is
+    the seam FS-13 §6.2 already put there for exactly this line, and `harness` composes the
+    pipeline without carrying it.
+
+    This is the `Rendlio.Harness.<Part>` lift tests/Rendlio.Harness.Cli's csproj reserved. It runs
+    the way that comment said it must — that project references this one, never the reverse.
+
+    THE pdfium CHAIN LIVES HERE NOW, AND THAT IS A LICENCE FACT
+    `spec/dependency-policy.json` admits PDFtoImage and the three bblanchon.PDFium.* natives
+    `projects-only`, and the list is no longer one project: this one plus every project that
+    references it, transitively — tests/Rendlio.Harness, tests/Rendlio.Harness.Cli and its suite,
+    and tests/Rendlio.Harness.OracleRunner and its suite. Six directories, all IsPackable=false,
+    none of them under src/. That closure is what ADR-012's "Do we owe anything today" now rests
+    on: every attribution duty in its per-component table is a duty of REDISTRIBUTION, and pdfium
+    still reaches a developer's machine and a CI runner and stops there.
+    Adr012RasteriserPinTests in tests/Rendlio.Cli.Tests measures the closure against the policy
+    list and against IsPackable, so a seventh referrer — or a packable one — is a red test rather
+    than a silent widening. tools/licence-gate's DEP008 holds the other half from the lock files.
+
+    NO ProjectReference OUT OF THIS PROJECT, and the reason is now transitive.
+    RendlioSheetsCli.Binary() locates the built `rendlio` binary by walking its own output path
+    rather than taking a build-order edge to src/Rendlio.Cli. tests/Rendlio.Harness references
+    this project, and its whole rule is that its byte factories reference no engine project — a
+    fixture that followed the code under test could not falsify it. An edge from here would put the
+    engine in that assembly's graph transitively, which is the same defect one hop further out.
+
+    Not under src/, so the RENDLIO001-005 analyzers do not see it. It MUST behave as if they did,
+    with one stated exception: Process.Start, because FS-13 §3 step 1 measures the product and an
+    in-process call would measure a library while the scoreboard claimed otherwise. No network, no
+    clock, no randomness — a raster cache key that read the clock would be no key at all.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Rendlio.Harness.Pipeline</RootNamespace>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!--
+      PDF *rasterisation* — pdfium through the MIT PDFtoImage wrapper, the renderer FS-13 §3 step 2
+      names by name and the outcome ADR-012 recorded when it closed FS-13 OPEN-1. The natives
+      arrive transitively under CentralPackageTransitivePinningEnabled, so they are not listed
+      here: a bump is a one-line diff in Directory.Packages.props, which is where a pdfium move has
+      to be visible, because it can shift antialiasing by a pixel and that re-baselines the whole
+      corpus diff.
+
+      PdfPig is deliberately NOT here. Steps 4-5 extract text with it and will need it; steps 1-3
+      do not, and its policy row is still scoped to tests/Rendlio.Harness alone — where the
+      FS-13 §Fixtures HARNESS pairs are proved extractable. Nothing references that project, so
+      that row's containment is untouched by this lift and stays exact.
+    -->
+    <PackageReference Include="PDFtoImage" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Internal rather than public: nothing in this repo packs, so a public surface here would be
+         a contract with no second reader. FS-13 §6.2 fixes ICandidateAdapter's SHAPE, not its
+         visibility. `harness` and `oracle-runner` are AssemblyNames, not project names — the
+         attribute names the consuming assembly, and the project-name spelling grants nothing. -->
+    <InternalsVisibleTo Include="Rendlio.Harness" />
+    <InternalsVisibleTo Include="harness" />
+    <InternalsVisibleTo Include="Rendlio.Harness.Cli.Tests" />
+    <InternalsVisibleTo Include="oracle-runner" />
+    <InternalsVisibleTo Include="Rendlio.Harness.OracleRunner.Tests" />
+  </ItemGroup>
+
+</Project>

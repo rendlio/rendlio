@@ -272,7 +272,7 @@ public sealed class MinimalPdfTests
         // The escapes are the point -- MinimalPdf's own NoBreakSpace comment says exactly that, and
         // the constant beside it held a raw U+00A0 anyway until this test existed. Every other
         // non-ASCII character in these files is prose in a comment and is left alone.
-        string sources = Path.Combine(HarnessRepoPaths.Root, "tests", "Rendlio.Harness");
+        string sources = Path.Combine(HarnessFixturePaths.Root, "tests", "Rendlio.Harness");
         string[] files = [.. Directory.EnumerateFiles(sources, "*.cs", SearchOption.TopDirectoryOnly)];
 
         // Self-check: a moved or renamed project would sweep nothing and pass.

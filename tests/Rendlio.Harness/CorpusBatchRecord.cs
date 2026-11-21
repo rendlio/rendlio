@@ -90,7 +90,7 @@ internal static class CorpusBatchRecord
 
     /// <summary>Absolute path of the committed record.</summary>
     internal static string RecordPath =>
-        Path.Combine(HarnessRepoPaths.Root, "docs", "internal", "corpus-intake", "gap-batch-2.json");
+        Path.Combine(HarnessFixturePaths.Root, "docs", "internal", "corpus-intake", "gap-batch-2.json");
 
     /// <summary>
     /// Absolute path of the public tier of the local corpus mirror.
@@ -100,7 +100,7 @@ internal static class CorpusBatchRecord
     /// FS-13 §1.2's tier directory. Repo-relative, because the writer only ever fills this
     /// machine's mirror; the blob container is the operator's step.
     /// </remarks>
-    internal static string MirrorPath => Path.Combine(HarnessRepoPaths.Root, "corpus", "public");
+    internal static string MirrorPath => Path.Combine(HarnessFixturePaths.Root, "corpus", "public");
 
     /// <summary>Builds the record from the batch.</summary>
     /// <returns>The document.</returns>

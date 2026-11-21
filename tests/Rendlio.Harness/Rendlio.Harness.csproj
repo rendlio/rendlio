@@ -32,30 +32,34 @@
       NumFixtures already live by.
     -->
     <PackageReference Include="PdfPig" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!--
-      PDF *rasterisation* — pdfium through the MIT PDFtoImage wrapper, the renderer FS-13 §3 step 2
-      names by name and the outcome ADR-012 recorded when it closed FS-13 OPEN-1.
-      `spec/dependency-policy.json` scopes it, and the three `bblanchon.PDFium.*` natives it loads,
-      `projects-only` to this project alone — the same single-project list PdfPig above carries, and
-      for a stricter reason: ADR-012's per-component attribution table is a table of *redistribution*
-      duties, and what keeps every row of it hypothetical is that this project is
-      `IsPackable=false` and nothing project-references it. `Adr012RasteriserPinTests` in
-      tests/Rendlio.Cli.Tests holds that second half from the outside.
+      The FS-13 §3 pipeline, which used to be compiled into this assembly and is now the library
+      the FS-13 §7 `score` verb can call. This project is its test suite: the pipeline's rows drive
+      the HARNESS fixture pairs and the committed unit-fixture workbooks that HarnessPairs,
+      MinimalPdf and CorpusWorkbookFactory below write, so the tests belong where those factories
+      are rather than in a suite that would have to link them.
 
-      This is the reference that pin was waiting for: until now the six ids resolved in no lock
-      file, so the licence gate's DEP008 containment check had nothing to fire on. It does now.
-
-      The natives arrive transitively under CentralPackageTransitivePinningEnabled, so they are not
-      listed here — a bump is a one-line diff in Directory.Packages.props, which is where a pdfium
-      move has to be visible: it can shift antialiasing by a pixel, and that re-baselines the whole
-      corpus diff.
+      THIS EDGE PUTS pdfium IN THIS PROJECT'S GRAPH, transitively, and that is a licence fact:
+      spec/dependency-policy.json's `projects` list for PDFtoImage and the three bblanchon.PDFium.*
+      natives names this directory for exactly that reason (ADR-012, and DEP008 from the lock file).
+      What has NOT changed is the rule below: nothing project-references THIS assembly, and this
+      assembly still references no engine project. The pipeline library holds itself to the second
+      half too, which is why RendlioSheetsCli.Binary() locates the built CLI rather than
+      referencing it — an edge over there would be an engine edge here, one hop out.
     -->
-    <PackageReference Include="PDFtoImage" />
+    <ProjectReference Include="..\Rendlio.Harness.Pipeline\Rendlio.Harness.Pipeline.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <Using Include="Xunit" />
     <Using Include="Shouldly" />
+    <!-- One import rather than a `using` in each of the eighteen files that read HarnessRepoPaths,
+         the pipeline types or the HRN table. Declared like Xunit and Shouldly above, for the same
+         reason: it is an import every file in the assembly is entitled to assume. -->
+    <Using Include="Rendlio.Harness.Pipeline" />
   </ItemGroup>
 
 </Project>

@@ -1,3 +1,5 @@
+using Rendlio.Harness.Pipeline;
+
 namespace Rendlio.Harness.Cli;
 
 /// <summary>One feature's row of the FS-13 §1.7 tag matrix.</summary>

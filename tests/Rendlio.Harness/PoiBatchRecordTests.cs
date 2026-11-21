@@ -225,7 +225,7 @@ public sealed class PoiBatchRecordTests
     /// <summary>The top-level keys of FS-13 §1.3's sidecar example, in document order.</summary>
     private static string[] SidecarFields()
     {
-        string fs13 = File.ReadAllText(HarnessRepoPaths.Fs13).Replace("\r\n", "\n", StringComparison.Ordinal);
+        string fs13 = File.ReadAllText(HarnessFixturePaths.Fs13).Replace("\r\n", "\n", StringComparison.Ordinal);
 
         // The first ```yaml fence of the module is §1.3's sidecar. Read as text rather than through
         // a markdown parser, the rule the other FS censuses in this repo already follow.
@@ -259,5 +259,5 @@ public sealed class PoiBatchRecordTests
         File.ReadAllText(Absolute(relativePath)).Replace("\r\n", "\n", StringComparison.Ordinal);
 
     private static string Absolute(string relativePath) =>
-        Path.Combine(HarnessRepoPaths.Root, relativePath.Replace('/', Path.DirectorySeparatorChar));
+        Path.Combine(HarnessFixturePaths.Root, relativePath.Replace('/', Path.DirectorySeparatorChar));
 }

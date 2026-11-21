@@ -30,10 +30,10 @@ public sealed class HarnessFixtureRegeneration
             // a directory on disk with both halves in it.
             foreach (string fixtureId in HarnessPairs.All)
             {
-                Directory.Exists(HarnessRepoPaths.Fixture(fixtureId)).ShouldBeTrue(fixtureId);
-                File.Exists(HarnessRepoPaths.FixtureFile(fixtureId, HarnessPairs.OracleFileName))
+                Directory.Exists(HarnessFixturePaths.Fixture(fixtureId)).ShouldBeTrue(fixtureId);
+                File.Exists(HarnessFixturePaths.FixtureFile(fixtureId, HarnessPairs.OracleFileName))
                     .ShouldBeTrue(fixtureId);
-                File.Exists(HarnessRepoPaths.FixtureFile(fixtureId, HarnessPairs.CandidateFileName))
+                File.Exists(HarnessFixturePaths.FixtureFile(fixtureId, HarnessPairs.CandidateFileName))
                     .ShouldBeTrue(fixtureId);
             }
 
@@ -42,12 +42,12 @@ public sealed class HarnessFixtureRegeneration
 
         foreach (string fixtureId in HarnessPairs.All)
         {
-            Directory.CreateDirectory(HarnessRepoPaths.Fixture(fixtureId));
+            Directory.CreateDirectory(HarnessFixturePaths.Fixture(fixtureId));
             File.WriteAllBytes(
-                HarnessRepoPaths.FixtureFile(fixtureId, HarnessPairs.OracleFileName),
+                HarnessFixturePaths.FixtureFile(fixtureId, HarnessPairs.OracleFileName),
                 HarnessPairs.OracleBytes(fixtureId));
             File.WriteAllBytes(
-                HarnessRepoPaths.FixtureFile(fixtureId, HarnessPairs.CandidateFileName),
+                HarnessFixturePaths.FixtureFile(fixtureId, HarnessPairs.CandidateFileName),
                 HarnessPairs.CandidateBytes(fixtureId));
         }
     }
@@ -62,9 +62,9 @@ public sealed class HarnessFixtureRegeneration
     [MemberData(nameof(MinimalPdfTests.Pairs), MemberType = typeof(MinimalPdfTests))]
     public void The_committed_pair_is_what_the_generator_writes(string fixtureId)
     {
-        File.ReadAllBytes(HarnessRepoPaths.FixtureFile(fixtureId, HarnessPairs.OracleFileName))
+        File.ReadAllBytes(HarnessFixturePaths.FixtureFile(fixtureId, HarnessPairs.OracleFileName))
             .ShouldBe(HarnessPairs.OracleBytes(fixtureId), $"{fixtureId}/{HarnessPairs.OracleFileName}");
-        File.ReadAllBytes(HarnessRepoPaths.FixtureFile(fixtureId, HarnessPairs.CandidateFileName))
+        File.ReadAllBytes(HarnessFixturePaths.FixtureFile(fixtureId, HarnessPairs.CandidateFileName))
             .ShouldBe(HarnessPairs.CandidateBytes(fixtureId), $"{fixtureId}/{HarnessPairs.CandidateFileName}");
     }
 

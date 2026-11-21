@@ -3,15 +3,20 @@ using System.Text.RegularExpressions;
 namespace Rendlio.Harness;
 
 /// <summary>
-/// The two tables FS-13 owns and this pipeline reads: the Warning-codes row it can emit, and §3.1's
-/// closed finding-code set with RUBRIC §3's severity for each.
+/// FS-13 §3.1's closed finding-code set with RUBRIC §3's severity for each, and the one
+/// Warning-codes row the §3 steps 1-3 pipeline emits.
 /// </summary>
 /// <remarks>
-/// Both are read out of the documents rather than restated here, which is the arrangement
-/// <c>tests/Rendlio.Harness.Cli.Tests/HrnTableTests.cs</c> already uses on the other reader of the
-/// same HRN table: the table is the contract, so drift has to be a red test and not a discrepancy
-/// nobody looks for. This is also what keeps the two readers of the HRN table from diverging without
-/// either project referencing the other — see <see cref="PipelineHrn"/>.
+/// <para>Both are read out of the documents rather than restated here: the table is the contract,
+/// so drift has to be a red test and not a discrepancy nobody looks for.</para>
+/// <para><strong>What used to be here, and where it went.</strong> The HRN table had two readers
+/// — one row in this project, all twelve in the <c>harness</c> binary — because neither project
+/// could reference the other, and this suite held its row against FS-13's own text so the two
+/// could not drift. The lift into <c>tests/Rendlio.Harness.Pipeline</c> made them one
+/// <see cref="Hrn"/>, and <c>tests/Rendlio.Harness.Cli.Tests/HrnTableTests</c> is the suite that
+/// holds it whole against FS-13's table. So the whole-table rows retired here rather than being
+/// run twice over one object; what stayed is the pipeline's own claim on <c>HRN004</c>, which is
+/// about a page that did not come out and not about the table.</para>
 /// </remarks>
 public sealed class PipelineContractTests
 {
@@ -21,43 +26,22 @@ public sealed class PipelineContractTests
     /// <summary>The opening of FS-13 §3.1's closed-set sentence.</summary>
     private const string ClosedSetPrefix = "Finding codes (closed set";
 
-    [Fact]
-    public void Every_hrn_row_this_pipeline_can_emit_is_fs13s_row_verbatim()
-    {
-        IReadOnlyDictionary<string, (string Severity, string Template)> table = WarningCodes();
-
-        // A scan that found nothing would pass every assertion below without reading anything.
-        table.Count.ShouldBe(12, "FS-13's Warning-codes table has twelve rows: " + string.Join(", ", table.Keys));
-
-        foreach (HrnRow row in PipelineHrn.All)
-        {
-            table.ShouldContainKey(row.Id);
-            (string severity, string template) = table[row.Id];
-
-            template.ShouldBe(row.Template, row.Id + "'s message template is FS-13's, verbatim");
-            severity.ShouldBe(
-                row.Severity == HrnSeverity.Error ? "error" : "warn",
-                row.Id + "'s severity is FS-13's Severity column");
-        }
-    }
-
     /// <summary>
-    /// Steps 1–3 have exactly one degraded path FS-13 gives a code to. The other eleven rows are
-    /// reachable from the <c>harness</c> binary and not from here, which is why this reader carries
-    /// one row rather than a copy of the table.
+    /// <c>HRN004</c> — the one Warning-codes row FS-13 gives steps 1-3.
     /// </summary>
-    [Fact]
-    public void The_pipeline_claims_exactly_the_one_row_steps_1_to_3_can_reach()
-    {
-        PipelineHrn.All.Select(static row => row.Id).ShouldBe(["HRN004"]);
-    }
-
+    /// <remarks>
+    /// Step 1's own failure is a <em>finding</em> and not a diagnostic (<c>C-RENDER-FAIL</c>,
+    /// RUBRIC §3.1 rule C6): a candidate engine that cannot render is a fidelity result about the
+    /// engine, not a fault in the measuring apparatus. Step 3's mismatch is likewise a finding. So
+    /// this is the whole of the pipeline's HRN surface, and <c>DiffPipelineTests</c> is where the
+    /// run state is asserted to carry no other code.
+    /// </remarks>
     [Fact]
     public void Hrn004_names_the_document_and_the_page_that_did_not_come_out()
     {
-        HrnEntry entry = PipelineHrn.Rasterisation("spec/fixtures/HARNESS/harness-identical-pair/oracle.pdf", 3);
+        HarnessDiagnostic entry = Hrn.Rasterisation("spec/fixtures/HARNESS/harness-identical-pair/oracle.pdf", 3);
 
-        entry.Row.ShouldBeSameAs(PipelineHrn.RasterisationFailed);
+        entry.Code.ShouldBeSameAs(Hrn.RasterisationFailed);
         entry.IsError.ShouldBeTrue("FS-13's Severity column reads 'error' for HRN004");
         entry.Line.ShouldBe(
             "HRN004: Rasterisation failed for "
@@ -69,19 +53,11 @@ public sealed class PipelineContractTests
         entry.Message.ShouldNotContain("}");
     }
 
-    [Fact]
-    public void An_hrn_row_refuses_the_wrong_number_of_arguments()
-    {
-        PipelineHrn.RasterisationFailed.Placeholders.ShouldBe(["pdf", "n"]);
-
-        Should.Throw<ArgumentException>(() => PipelineHrn.RasterisationFailed.Format("only-one"));
-    }
-
     /// <summary>
     /// A document whose own name looks like a placeholder is substituted once, not twice.
     /// </summary>
     /// <remarks>
-    /// <see cref="HrnRow.Format"/> makes one pass over the template rather than a <c>Replace</c> per
+    /// <see cref="HrnCode.Format"/> makes one pass over the template rather than a <c>Replace</c> per
     /// placeholder, and this is the case that tells the two apart: with repeated replacement the
     /// <c>{pdf}</c> pass puts a live <c>{n}</c> into the message and the <c>{n}</c> pass then
     /// rewrites the document's own name — so an HRN004 about <c>corpus/{n}.pdf</c> page 7 would name
@@ -91,12 +67,12 @@ public sealed class PipelineContractTests
     [Fact]
     public void A_document_named_like_a_placeholder_is_substituted_once()
     {
-        PipelineHrn.Rasterisation("corpus/{n}.pdf", 7).Line
+        Hrn.Rasterisation("corpus/{n}.pdf", 7).Line
             .ShouldBe("HRN004: Rasterisation failed for corpus/{n}.pdf page 7");
 
         // The placeholder list is read off the template, so an argument that contains a brace must
         // not be able to add one to it either.
-        PipelineHrn.RasterisationFailed.Placeholders.ShouldBe(["pdf", "n"]);
+        Hrn.RasterisationFailed.Placeholders.ShouldBe(["pdf", "n"]);
     }
 
     [Fact]
@@ -171,7 +147,7 @@ public sealed class PipelineContractTests
     /// <returns>Each row's severity and message template, read from the FS.</returns>
     private static Dictionary<string, (string Severity, string Template)> WarningCodes()
     {
-        string fs13 = Read(HarnessRepoPaths.Fs13);
+        string fs13 = Read(HarnessFixturePaths.Fs13);
         int start = fs13.IndexOf("\n" + WarningCodesHeading, StringComparison.Ordinal);
         start.ShouldBeGreaterThan(-1, "FS-13 has no " + WarningCodesHeading + " section");
         int end = fs13.IndexOf("\n## ", start + 1, StringComparison.Ordinal);
@@ -193,7 +169,7 @@ public sealed class PipelineContractTests
     /// <returns>The codes.</returns>
     private static IReadOnlyList<string> ClosedSet()
     {
-        string fs13 = Read(HarnessRepoPaths.Fs13);
+        string fs13 = Read(HarnessFixturePaths.Fs13);
         int start = fs13.IndexOf(ClosedSetPrefix, StringComparison.Ordinal);
         start.ShouldBeGreaterThan(-1, "FS-13 §3.1 no longer opens its closed set with '" + ClosedSetPrefix + "'");
         int end = fs13.IndexOf('\n', start);
@@ -214,7 +190,7 @@ public sealed class PipelineContractTests
     /// <returns>The map.</returns>
     private static Dictionary<string, FindingSeverity> RubricSeverities()
     {
-        string rubric = Read(HarnessRepoPaths.Rubric);
+        string rubric = Read(HarnessFixturePaths.Rubric);
 
         Dictionary<string, FindingSeverity> severities = new(StringComparer.Ordinal);
         foreach ((string heading, FindingSeverity severity) in new[]

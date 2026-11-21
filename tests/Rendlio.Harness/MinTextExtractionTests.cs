@@ -67,7 +67,7 @@ public sealed class MinTextExtractionTests
     public void The_document_has_one_page_at_the_inputs_size()
     {
         using PdfDocument pdf = Open();
-        using var input = JsonDocument.Parse(File.ReadAllBytes(HarnessRepoPaths.SpecFixtureFile(Fixture, Input)));
+        using var input = JsonDocument.Parse(File.ReadAllBytes(HarnessFixturePaths.SpecFixtureFile(Fixture, Input)));
         JsonElement page = input.RootElement.GetProperty("pages")[0];
 
         pdf.NumberOfPages.ShouldBe(1);
@@ -182,12 +182,12 @@ public sealed class MinTextExtractionTests
     }
 
     private static PdfDocument Open() =>
-        PdfDocument.Open(File.ReadAllBytes(HarnessRepoPaths.SpecFixtureFile(Fixture, Document)));
+        PdfDocument.Open(File.ReadAllBytes(HarnessFixturePaths.SpecFixtureFile(Fixture, Document)));
 
     /// <summary>The committed FS-06 §11.6 handoff for <c>fonts[0]</c>, minus the bytes: the advances and the em they are measured in.</summary>
     private static Handoff ReadHandoff()
     {
-        using var handoff = JsonDocument.Parse(File.ReadAllBytes(HarnessRepoPaths.SpecFixtureFile(Fixture, HandoffFile)));
+        using var handoff = JsonDocument.Parse(File.ReadAllBytes(HarnessFixturePaths.SpecFixtureFile(Fixture, HandoffFile)));
         JsonElement root = handoff.RootElement;
 
         var advances = new Dictionary<int, int>();
@@ -217,7 +217,7 @@ public sealed class MinTextExtractionTests
     /// <summary>The <c>text</c> ops of the committed input, in paint order.</summary>
     private static List<SourceRun> SourceRuns()
     {
-        using var input = JsonDocument.Parse(File.ReadAllBytes(HarnessRepoPaths.SpecFixtureFile(Fixture, Input)));
+        using var input = JsonDocument.Parse(File.ReadAllBytes(HarnessFixturePaths.SpecFixtureFile(Fixture, Input)));
         List<SourceRun> runs = [];
         foreach (JsonElement op in input.RootElement.GetProperty("pages")[0].GetProperty("ops").EnumerateArray())
         {
