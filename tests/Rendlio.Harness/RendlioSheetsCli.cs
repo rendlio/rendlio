@@ -434,6 +434,22 @@ internal sealed class RendlioSheetsCliAdapter(CandidateRenderOptions options, st
             startInfo.Environment.Remove(name);
         }
 
+        // BEFORE the launch, and this is the whole of the fix for a row that reddened CI two runs
+        // in three. `Process.Start` observes no token, so an already-cancelled call used to start an
+        // engine anyway and rely on the kill below to catch it — and between the launch and the kill
+        // there is a window the parent loses under load: a unit fixture renders in about a second,
+        // and `dotnet test rendlio.sln` runs thirty assemblies at once, so the continuation can be
+        // delayed past that. The child then finished, wrote candidate.pdf into a directory the
+        // caller was unwinding, and the row that watched for exactly that failed on Ubuntu while
+        // passing on Windows and passing again with this assembly alone.
+        //
+        // Guarding the launch is also the better semantics, not merely the testable one: work the
+        // caller has already cancelled should not be started. It is what makes "a cancelled render
+        // leaves no document" true on every platform under any load, because there is no child.
+        // The kill below stays, and stays necessary — it is the *mid-render* case, where a child
+        // does exist by the time the token trips.
+        ct.ThrowIfCancellationRequested();
+
         using Process started = Process.Start(startInfo)
             ?? throw new InvalidOperationException($"Could not start '{startInfo.FileName}'.");
 
@@ -456,6 +472,10 @@ internal sealed class RendlioSheetsCliAdapter(CandidateRenderOptions options, st
         }
         catch (OperationCanceledException)
         {
+            // Read before the kill. `Process.Id` throws once the handle has gone, and the patience
+            // message below is the one place a wedged corpus run says which process it lost.
+            int pid = Pid(started);
+
             // BOTH causes kill the child, and the caller's own cancellation is the one that used to
             // not. `using Process` disposes the wrapper and leaves the operating-system process
             // running, so an unkilled child outlives the call: it renders to completion, writes
@@ -482,7 +502,8 @@ internal sealed class RendlioSheetsCliAdapter(CandidateRenderOptions options, st
             }
 
             throw new InvalidOperationException(
-                $"'{startInfo.FileName}' did not exit within "
+                $"'{startInfo.FileName}' (pid {pid.ToString(CultureInfo.InvariantCulture)}) "
+                    + "did not exit within "
                     + RendlioSheetsCli.PatienceMilliseconds.ToString(CultureInfo.InvariantCulture)
                     + " ms and was killed. Every candidate render is bounded by the engine's own "
                     + "FS-12 governor well inside that, so the ceiling is a diagnosis rather than "
@@ -505,8 +526,14 @@ internal sealed class RendlioSheetsCliAdapter(CandidateRenderOptions options, st
     /// exited between the check and the call, and — on Windows — a handle that has already been
     /// released. Neither is a failure of the cancellation, and rethrowing either would replace the
     /// caller's <see cref="OperationCanceledException"/> with noise about the corpse.</para>
+    /// <para><strong>Internal so the kill itself can be pinned.</strong> The pre-cancelled path no
+    /// longer reaches it — the launch is guarded, which is the point — and the mid-render path
+    /// cannot assert a kill without racing the render. So
+    /// <c>RendlioSheetsCliTests.Terminating_a_live_child_kills_it_and_an_exited_one_is_a_no_op</c>
+    /// calls this against a child it starts itself and holds open, which is deterministic on both
+    /// platforms and under any load.</para>
     /// </remarks>
-    private static void Terminate(Process started)
+    internal static void Terminate(Process started)
     {
         try
         {
@@ -520,6 +547,21 @@ internal sealed class RendlioSheetsCliAdapter(CandidateRenderOptions options, st
         }
         catch (System.ComponentModel.Win32Exception)
         {
+        }
+    }
+
+    /// <summary>The child's process id, or 0 once its handle has gone.</summary>
+    /// <param name="started">The child.</param>
+    /// <returns>The id, or 0 when it can no longer be read.</returns>
+    private static int Pid(Process started)
+    {
+        try
+        {
+            return started.Id;
+        }
+        catch (InvalidOperationException)
+        {
+            return 0;
         }
     }
 
