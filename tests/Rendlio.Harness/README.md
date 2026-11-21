@@ -166,9 +166,21 @@ Three stops, and what each records:
 the shape most runs take, and the path on which step 1, the only step that used to read it, does not
 execute at all. It is read at the entry, after step 1, before each rasterisation, once per page
 inside the rasteriser and once per page of a cache write, which is where the time actually goes. A
-cancelled candidate render kills the child process and its tree: an unkilled one renders to
-completion into a directory the caller is unwinding and holds a handle on it, which over a corpus is
-one orphan `rendlio` per in-flight file and a next run whose clean-up fails on a locked file.
+render the caller has **already** cancelled starts no engine at all, and one cancelled in flight
+kills the child and its tree. Both halves are needed and the first is the one that was missing: an
+unkilled child renders to completion into a directory the caller is unwinding and holds a handle on
+it, which over a corpus is one orphan `rendlio` per in-flight file and a next run whose clean-up
+fails on a locked file.
+
+**The launch guard is why that is now testable, and the story is worth keeping.** The first draft
+started the engine even for an already-cancelled call and relied on the kill to catch it — correct
+reasoning, and exactly the defect: between the launch and the kill there is a window the parent
+loses under load. A unit fixture renders in about a second and `dotnet test rendlio.sln` runs thirty
+assemblies at once, so the child finished first, and the row watching for that failed on Ubuntu
+while passing on Windows and passing again with this assembly alone. Guarding the launch closes the
+window and makes the absence of a document unconditional. The mid-render kill stays best-effort by
+nature, so nothing asserts an absence of bytes for it; `Terminate` is pinned directly instead,
+against a child a test starts and holds open through `sheets convert -`'s unwritten standard input.
 
 Step 6 is never in `stepsSkipped`: *"emit `score.json` with band D, stop for this file"* means the
 score is emitted. And step 1's own failure is a finding rather than a diagnostic — RUBRIC §3.1 rule

@@ -361,34 +361,39 @@ public sealed class RendlioSheetsCliTests
     }
 
     /// <summary>
-    /// Cancelling a render kills the child, so no orphan finishes the work the caller stopped.
+    /// A render the caller has already cancelled starts no engine at all, so there is nothing to
+    /// orphan.
     /// </summary>
     /// <remarks>
-    /// <para><strong>The token is cancelled before the call, deliberately.</strong> Cancelling
-    /// part-way through would race the render: on a fast box the child has already exited and no
-    /// cancellation path runs at all, which is a row that passes by not testing anything. Cancelled
-    /// up front, <c>Process.Start</c> still happens — it does not observe the token — and the wait
-    /// is cancelled immediately after, so the child is certainly alive when the kill has to
-    /// happen.</para>
-    /// <para><strong>Which assertion discriminates.</strong> The exception type and the prompt
-    /// return say the caller's cancellation was observed rather than the patience ceiling. The one
-    /// that fails without the kill is the last: an unkilled child renders to completion in about a
-    /// second and writes <c>candidate.pdf</c> and <c>candidate.report.json</c> into a directory the
-    /// caller is unwinding. So the row waits — a bounded poll with an early exit, so a regression is
-    /// a fast red and a pass costs the ceiling once — and asserts the document never appears. It
-    /// asserts the harm, which is a child that carried on working, rather than the presence of a
-    /// process it has no handle on: this class hands the child's identity to nobody, and a sweep by
-    /// image name would see other sessions' engines.</para>
+    /// <para><strong>This row replaces one that reddened CI two runs in three, and the reason is
+    /// worth keeping.</strong> Its first draft cancelled up front and then asserted that no document
+    /// appeared, reasoning that <c>Process.Start</c> observes no token so the child would certainly
+    /// be alive when the kill had to happen. That reasoning was correct and was exactly the defect:
+    /// the child really did start, and between the launch and the kill there is a window the parent
+    /// loses under load. A unit fixture renders in about a second and
+    /// <c>dotnet test rendlio.sln</c> runs thirty assemblies at once, so the continuation arrived
+    /// after the render had finished and written the file. Green on Windows, green with this
+    /// assembly alone, red on the lane every workflow runs on.</para>
+    /// <para><strong>The launch is guarded now, and that is what makes this deterministic.</strong>
+    /// No child is started, so no document can appear on any platform under any load — and the
+    /// assertion is immediate rather than a poll waiting to see whether an orphan gets there. The
+    /// scratch directory is asserted <em>empty</em>, not merely short of two names: nothing ran, so
+    /// nothing it might have written is admissible.</para>
+    /// <para>What this row therefore does <em>not</em> cover is the kill, because it no longer
+    /// reaches it. <see cref="Terminating_a_live_child_kills_it_and_an_exited_one_is_a_no_op"/> pins
+    /// that against a child it starts and holds open itself.</para>
     /// </remarks>
     [Fact]
-    public async Task Cancelling_a_render_leaves_no_child_that_finishes_the_work()
+    public async Task A_render_cancelled_before_it_starts_launches_no_engine()
     {
         DirectoryInfo temp = Directory.CreateTempSubdirectory("rendlio-harness-cli-");
         try
         {
             RendlioSheetsCliAdapter adapter = Adapter(temp);
             string output = Path.Combine(temp.FullName, "candidate.pdf");
-            string report = Path.ChangeExtension(output, ".report.json");
+
+            // The font directory Adapter() materialises is the only thing in there.
+            string[] before = [.. Directory.EnumerateFileSystemEntries(temp.FullName)];
 
             using var cancelled = new CancellationTokenSource();
             await cancelled.CancelAsync();
@@ -411,25 +416,199 @@ public sealed class RendlioSheetsCliTests
             Stopwatch.GetElapsedTime(started).TotalMilliseconds
                 .ShouldBeLessThan(RendlioSheetsCli.PatienceMilliseconds / 2.0);
 
-            // The discriminating half. ~5x the measured render, polled so a regression reds fast.
-            for (int elapsed = 0; elapsed < 5_000; elapsed += 100)
-            {
-                if (File.Exists(output) || File.Exists(report))
-                {
-                    Assert.Fail(
-                        "a child survived the cancellation and wrote "
-                        + string.Join(", ", new DirectoryInfo(temp.FullName).EnumerateFiles().Select(static file => file.Name))
-                        + " after the call had thrown.");
-                }
+            // Immediately, and exhaustively. An engine that had started would leave candidate.pdf,
+            // candidate.report.json, or the engine's own .rendlio-partial scratch file; none of
+            // them is admissible, so the directory is asserted to be exactly what it was.
+            Directory
+                .EnumerateFileSystemEntries(temp.FullName)
+                .Order(StringComparer.Ordinal)
+                .ShouldBe(before.Order(StringComparer.Ordinal));
 
-                await Task.Delay(100, CancellationToken.None);
-            }
+            File.Exists(output).ShouldBeFalse();
+            File.Exists(Path.ChangeExtension(output, ".report.json")).ShouldBeFalse();
         }
         finally
         {
-            // And the directory comes away clean, which a child holding a handle on candidate.pdf
-            // would prevent on Windows -- the failure the next run's clean-up of
-            // runs/<version>/<profile>/<id>/ would meet.
+            temp.Delete(recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// The guard sits before the launch, proven by a binary that could not be launched.
+    /// </summary>
+    /// <remarks>
+    /// <para><strong>Why this row exists beside the one above.</strong> That one asserts the
+    /// consequence — nothing written — and it is one-sided: with the guard it can never fail, and
+    /// <em>without</em> the guard it fails only under load, because on a quiet box the kill wins the
+    /// race and the outcome looks correct. That is exactly how the defect reached CI in the first
+    /// place, and it means the absence of a document cannot pin the guard's <em>position</em>.</para>
+    /// <para>This one can, and deterministically, on either platform at any load: point the adapter
+    /// at a path no binary lives at. A guard before <c>Process.Start</c> raises
+    /// <see cref="OperationCanceledException"/>; a guard after it — or none — raises the
+    /// start failure instead, because the launch is attempted first. Two different exception types
+    /// from one command line, and no child is ever created either way.</para>
+    /// <para>The live-token arm is the control. Without it the row would pass on an adapter that
+    /// threw <see cref="OperationCanceledException"/> for some unrelated reason, or on a path where
+    /// the binary happened to resolve after all.</para>
+    /// </remarks>
+    [Fact]
+    public async Task The_cancellation_guard_runs_before_the_launch_is_attempted()
+    {
+        DirectoryInfo temp = Directory.CreateTempSubdirectory("rendlio-harness-cli-");
+        try
+        {
+            string missing = Path.Combine(temp.FullName, "no-such-binary");
+            File.Exists(missing).ShouldBeFalse();
+
+            var adapter = new RendlioSheetsCliAdapter(Options with { FontsDirectory = temp.FullName }, missing);
+            string output = Path.Combine(temp.FullName, "candidate.pdf");
+
+            // Control arm: with a live token the launch IS attempted, and fails as a launch.
+            Exception live = await Should.ThrowAsync<Exception>(
+                () => adapter.ConvertAsync(Workbook, output, CancellationToken.None));
+            live.ShouldNotBeAssignableTo<OperationCanceledException>(
+                "a live token must reach the launch, so this arm proves the launch is attempted at all");
+
+            // And with a cancelled one the guard gets there first, so the launch is never tried.
+            using var cancelled = new CancellationTokenSource();
+            await cancelled.CancelAsync();
+
+            Exception stopped = await Should.ThrowAsync<Exception>(
+                () => adapter.ConvertAsync(Workbook, output, cancelled.Token));
+            stopped.ShouldBeAssignableTo<OperationCanceledException>(
+                "the guard must precede Process.Start, or this would be the launch failure the "
+                + "control arm just produced");
+        }
+        finally
+        {
+            temp.Delete(recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// The kill itself: a live child dies, and one that has already gone is not an error.
+    /// </summary>
+    /// <remarks>
+    /// <para><strong>Why the child is started here rather than through the adapter.</strong> The two
+    /// cancellation paths cannot pin this between them. The pre-cancelled one no longer starts a
+    /// child — that is the fix above — and the mid-render one cannot assert a kill without racing
+    /// the render, which is the mistake this round exists to correct. So the row starts a child it
+    /// can guarantee is alive and calls the kill directly.</para>
+    /// <para><strong>The child is guaranteed to block, and by a measured mechanism.</strong>
+    /// <c>sheets convert -</c> buffers standard input to end of file (FS-10 §2), and an open pipe
+    /// nobody writes never reaches one — measured in <c>tests/Rendlio.Cli.Tests/CliBinary</c>, whose
+    /// remarks record that this exact invocation "never exits and is killed at
+    /// PatienceMilliseconds, while the same handle closed exits in under a second". So the child is
+    /// alive for as long as the pipe is held, on both platforms, at any load: there is no window to
+    /// lose.</para>
+    /// <para>The second half — that killing a corpse is a no-op — is the case the guard inside
+    /// <c>Terminate</c> exists for, and it is the ordinary one on the patience path, where the child
+    /// may exit between the wait giving up and the kill.</para>
+    /// </remarks>
+    [Fact]
+    public void Terminating_a_live_child_kills_it_and_an_exited_one_is_a_no_op()
+    {
+        string binary = RendlioSheetsCli.Binary();
+        var startInfo = new ProcessStartInfo(binary)
+        {
+            WorkingDirectory = HarnessRepoPaths.Root,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+
+        if (binary.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+        {
+            startInfo.FileName = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") is { Length: > 0 } host
+                ? host
+                : "dotnet";
+            startInfo.ArgumentList.Add(binary);
+        }
+
+        // Reading stdin to end of file, with nobody ever writing or closing it.
+        foreach (string argument in new[] { "sheets", "convert", "-", "--output", "-" })
+        {
+            startInfo.ArgumentList.Add(argument);
+        }
+
+        using Process child = Process.Start(startInfo).ShouldNotBeNull();
+        try
+        {
+            // Alive, and it stays alive: the pipe is held open below.
+            child.WaitForExit(1_000).ShouldBeFalse(
+                "the child exited on its own, so this row would pin nothing -- `sheets convert -` "
+                + "is supposed to block on an unwritten standard input (FS-10 §2)");
+
+            RendlioSheetsCliAdapter.Terminate(child);
+
+            child.WaitForExit(30_000).ShouldBeTrue("Terminate left the child running");
+            child.HasExited.ShouldBeTrue();
+
+            // And again, on the corpse. The patience path reaches exactly this when the child exits
+            // between the wait giving up and the kill.
+            Should.NotThrow(() => RendlioSheetsCliAdapter.Terminate(child));
+        }
+        finally
+        {
+            if (!child.HasExited)
+            {
+                child.Kill(entireProcessTree: true);
+            }
+
+            child.StandardInput.Close();
+        }
+    }
+
+    /// <summary>
+    /// A cancellation that lands while a render is in flight throws promptly and does not wait for
+    /// the engine.
+    /// </summary>
+    /// <remarks>
+    /// <para><strong>What this row can and cannot assert, stated because the previous draft got it
+    /// wrong.</strong> It asserts the exception and its promptness. It does <em>not</em> assert that
+    /// no document was written, and it must not: whether the token trips before or after the
+    /// launch, and before or after the render completes, is a race with the engine, and an assertion
+    /// about bytes would be the load-sensitive one this round removed.</para>
+    /// <para>The assertion it does carry is nonetheless deterministic across every outcome of that
+    /// race. Cancelled before the guard, the call throws having started nothing; cancelled after,
+    /// the wait is cancelled and the kill runs; either way the call throws
+    /// <see cref="OperationCanceledException"/> rather than returning an exit code, and it does so
+    /// far inside the patience ceiling. The kill's own behaviour is
+    /// <see cref="Terminating_a_live_child_kills_it_and_an_exited_one_is_a_no_op"/>'s.</para>
+    /// </remarks>
+    [Fact]
+    public async Task A_cancellation_in_flight_throws_rather_than_returning_an_exit_code()
+    {
+        DirectoryInfo temp = Directory.CreateTempSubdirectory("rendlio-harness-cli-");
+        try
+        {
+            RendlioSheetsCliAdapter adapter = Adapter(temp);
+
+            using var cancelled = new CancellationTokenSource();
+            cancelled.CancelAfter(1);
+
+            long started = Stopwatch.GetTimestamp();
+            Exception? thrown = null;
+            try
+            {
+                await adapter.ConvertAsync(
+                    Workbook,
+                    Path.Combine(temp.FullName, "candidate.pdf"),
+                    cancelled.Token);
+            }
+            catch (Exception exception)
+            {
+                thrown = exception;
+            }
+
+            thrown.ShouldNotBeNull();
+            thrown.ShouldBeAssignableTo<OperationCanceledException>();
+            Stopwatch.GetElapsedTime(started).TotalMilliseconds
+                .ShouldBeLessThan(RendlioSheetsCli.PatienceMilliseconds / 2.0);
+        }
+        finally
+        {
             temp.Delete(recursive: true);
         }
     }
