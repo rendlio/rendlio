@@ -77,6 +77,28 @@ public sealed class PipelineContractTests
         Should.Throw<ArgumentException>(() => PipelineHrn.RasterisationFailed.Format("only-one"));
     }
 
+    /// <summary>
+    /// A document whose own name looks like a placeholder is substituted once, not twice.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="HrnRow.Format"/> makes one pass over the template rather than a <c>Replace</c> per
+    /// placeholder, and this is the case that tells the two apart: with repeated replacement the
+    /// <c>{pdf}</c> pass puts a live <c>{n}</c> into the message and the <c>{n}</c> pass then
+    /// rewrites the document's own name — so an HRN004 about <c>corpus/{n}.pdf</c> page 7 would name
+    /// <c>corpus/7.pdf</c>, a diagnostic pointing at a file that does not exist. The defence is
+    /// stated in that method's remarks and was pinned by nothing; this is the row that holds it.
+    /// </remarks>
+    [Fact]
+    public void A_document_named_like_a_placeholder_is_substituted_once()
+    {
+        PipelineHrn.Rasterisation("corpus/{n}.pdf", 7).Line
+            .ShouldBe("HRN004: Rasterisation failed for corpus/{n}.pdf page 7");
+
+        // The placeholder list is read off the template, so an argument that contains a brace must
+        // not be able to add one to it either.
+        PipelineHrn.RasterisationFailed.Placeholders.ShouldBe(["pdf", "n"]);
+    }
+
     [Fact]
     public void The_finding_code_table_is_fs13s_closed_set_in_fs13s_order()
     {

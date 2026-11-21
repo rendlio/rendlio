@@ -348,6 +348,63 @@ public sealed class PdfRasterTests
         PdfRaster.Rasterise(pdf, "oracle.pdf", CancellationToken.None).Diagnostic.ShouldBeNull();
     }
 
+    /// <summary>
+    /// One document rasterises to the same bytes every time — the premise the raster cache rests on.
+    /// </summary>
+    /// <remarks>
+    /// <para>FS-13 §3's cache serves a stored raster in place of a fresh one, and every row in
+    /// <c>RasterCacheTests</c> checks that what comes back is what was <em>put in</em>. That is the
+    /// storage half. This is the other one: what was put in has to be what a second run would have
+    /// produced, or a hit is not returning "the same rasters" but one arbitrary run's. Nothing else
+    /// in this front asserts it, because every other row rasterises once — including the hit row,
+    /// which compares the stored page against the miss's own in-memory result.</para>
+    /// <para>Digests rather than a byte-by-byte comparison: a page of the committed geometry is
+    /// 1275 × 1649 px, so the 24-bit plane is six megabytes and a failure message that tried to
+    /// print the difference would be unreadable. Whether two digests agree is the whole of what
+    /// this row has to say.</para>
+    /// <para>The encoder is pinned in the same breath, as a consequence of the first half: the
+    /// manifest records a SHA-256 per <em>encoded</em> plane, so an encoder that varied between
+    /// runs would give an unchanged raster a fresh digest on every write — and
+    /// <c>Matches</c> would then read a re-written entry as a plane whose bytes had moved.</para>
+    /// </remarks>
+    [Fact]
+    public void Rasterising_one_document_twice_gives_the_same_bytes_both_times()
+    {
+        byte[] pdf = File.ReadAllBytes(
+            HarnessRepoPaths.FixtureFile(HarnessPairs.IdenticalPair, HarnessPairs.OracleFileName));
+
+        RasterDocument first = PdfRaster.Rasterise(pdf, "oracle.pdf").Document.ShouldNotBeNull();
+        RasterDocument second = PdfRaster.Rasterise(pdf, "oracle.pdf").Document.ShouldNotBeNull();
+
+        second.PageCount.ShouldBe(first.PageCount);
+
+        for (int index = 0; index < first.PageCount; index++)
+        {
+            RasterPage left = first.Pages[index];
+            RasterPage right = second.Pages[index];
+            string page = "page " + (index + 1);
+
+            right.WidthPx.ShouldBe(left.WidthPx, page);
+            right.HeightPx.ShouldBe(left.HeightPx, page);
+            right.WidthPt.ShouldBe(left.WidthPt, page);
+            right.HeightPt.ShouldBe(left.HeightPt, page);
+
+            RasterCache.Sha256(right.Rgb.ToArray())
+                .ShouldBe(RasterCache.Sha256(left.Rgb.ToArray()), page + " rgb");
+            RasterCache.Sha256(right.Gray.ToArray())
+                .ShouldBe(RasterCache.Sha256(left.Gray.ToArray()), page + " gray");
+
+            RasterCache.Sha256(PdfRaster.EncodePng(right.WidthPx, right.HeightPx, right.Rgb, SKColorType.Rgb888x))
+                .ShouldBe(
+                    RasterCache.Sha256(PdfRaster.EncodePng(left.WidthPx, left.HeightPx, left.Rgb, SKColorType.Rgb888x)),
+                    page + " rgb png");
+            RasterCache.Sha256(PdfRaster.EncodePng(right.WidthPx, right.HeightPx, right.Gray, SKColorType.Gray8))
+                .ShouldBe(
+                    RasterCache.Sha256(PdfRaster.EncodePng(left.WidthPx, left.HeightPx, left.Gray, SKColorType.Gray8)),
+                    page + " gray png");
+        }
+    }
+
     [Fact]
     public void Rasterise_refuses_a_null_document_or_a_null_name()
     {
