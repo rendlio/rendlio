@@ -392,6 +392,70 @@ public sealed class RasterCacheTests
     }
 
     /// <summary>
+    /// A fractional media box survives the manifest on a machine whose culture writes a decimal
+    /// comma.
+    /// </summary>
+    /// <remarks>
+    /// <para>The media box is the only <see cref="double"/> the cache writes, and it goes into a
+    /// JSON <em>number</em> literal — where a comma decimal separator is not a differently-spelled
+    /// number but a syntax error. So a manifest formatted under the ambient culture would not read
+    /// back wrong; it would not read back at all, and <c>TryRead</c> treats an unparseable manifest
+    /// as a miss because that is the right answer to the half-written entry a cancelled job leaves.
+    /// The two are indistinguishable from outside: on such a machine the cache would simply never
+    /// hit, every run would pay for a full rasterisation, and nothing anywhere would say why.</para>
+    /// <para><strong>The fractional box is what lets this row fail.</strong> A whole-numbered double
+    /// formats with no decimal separator in any culture, so the committed pairs' 612 × 792 pt would
+    /// round-trip through a hostile one and assert nothing — which is why A4's real
+    /// 595.2760009765625 pt is the value here, as it is in
+    /// <see cref="A_media_box_survives_the_cache_bit_for_bit"/> against the neighbouring defect.
+    /// </para>
+    /// <para>The manifest is parsed before the second lookup deliberately: a comma in the literal
+    /// fails there, with a <c>JsonException</c> naming the file, rather than two assertions later as
+    /// a miss that says nothing about its own cause.</para>
+    /// </remarks>
+    [Fact]
+    public void A_fractional_media_box_survives_the_manifest_under_a_comma_decimal_culture()
+    {
+        const double widthPt = 595.2760009765625;
+        const double heightPt = 841.8900146484375;
+
+        DirectoryInfo temp = Directory.CreateTempSubdirectory("rendlio-harness-cache-");
+        try
+        {
+            HostileNumberCulture.Run(() =>
+            {
+                var cache = new RasterCache(temp.FullName);
+                cache.GetOrAdd(
+                    Candidate,
+                    () => new RasterResult(new RasterDocument([Synthetic(4, 3, widthPt, heightPt)]), null));
+
+                string digest = RasterCache.Digest(Candidate);
+                using var manifest = JsonDocument.Parse(File.ReadAllText(
+                    Path.Combine(temp.FullName, digest[..2], digest, RasterCache.ManifestFileName)));
+
+                JsonElement written = manifest.RootElement.GetProperty("pages")[0];
+                written.GetProperty("widthPt").GetDouble().ShouldBe(widthPt);
+                written.GetProperty("heightPt").GetDouble().ShouldBe(heightPt);
+
+                (RasterResult hit, RasterCacheOutcome outcome) = cache.GetOrAdd(
+                    Candidate,
+                    () => throw new InvalidOperationException("a hit must not rasterise"));
+
+                outcome.Disposition.ShouldBe(RasterCacheDisposition.Hit);
+                RasterPage stored = hit.Document.ShouldNotBeNull().Pages[0];
+                stored.WidthPt.ShouldBe(widthPt);
+                stored.HeightPt.ShouldBe(heightPt);
+
+                return stored;
+            });
+        }
+        finally
+        {
+            temp.Delete(recursive: true);
+        }
+    }
+
+    /// <summary>
     /// A plane overwritten with different pixels at the same extent is a miss, not a raster.
     /// </summary>
     /// <remarks>
