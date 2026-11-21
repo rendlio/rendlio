@@ -321,6 +321,33 @@ public sealed class PdfRasterTests
         result.Diagnostic.ShouldNotBeNull().Row.Id.ShouldBe("HRN004");
     }
 
+    /// <summary>
+    /// A cancelled token stops the rasterisation, which is where nearly all of step 2's time goes.
+    /// </summary>
+    /// <remarks>
+    /// Asserted at the entry rather than mid-document, because a two-page fixture cannot be
+    /// cancelled reliably between its pages — what the per-page
+    /// <c>ThrowIfCancellationRequested</c> buys is that a hundred-page corpus file is interruptible,
+    /// and the reachable proof of the same statement is that the token is read at all. It was not,
+    /// before: <c>Rasterise</c> took no token.
+    /// </remarks>
+    [Fact]
+    public void A_cancelled_token_stops_the_rasterisation()
+    {
+        byte[] pdf = File.ReadAllBytes(
+            HarnessRepoPaths.FixtureFile(HarnessPairs.PageCountMismatch, HarnessPairs.OracleFileName));
+
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+
+        Should.Throw<OperationCanceledException>(
+            () => PdfRaster.Rasterise(pdf, "oracle.pdf", cancelled.Token));
+
+        // And the same bytes rasterise clean with a live token, so the throw above is the
+        // cancellation and not the document.
+        PdfRaster.Rasterise(pdf, "oracle.pdf", CancellationToken.None).Diagnostic.ShouldBeNull();
+    }
+
     [Fact]
     public void Rasterise_refuses_a_null_document_or_a_null_name()
     {

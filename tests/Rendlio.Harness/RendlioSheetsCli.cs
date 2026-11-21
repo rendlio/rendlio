@@ -454,9 +454,32 @@ internal sealed class RendlioSheetsCliAdapter(CandidateRenderOptions options, st
         {
             await started.WaitForExitAsync(patience.Token).ConfigureAwait(false);
         }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        catch (OperationCanceledException)
         {
-            started.Kill(entireProcessTree: true);
+            // BOTH causes kill the child, and the caller's own cancellation is the one that used to
+            // not. `using Process` disposes the wrapper and leaves the operating-system process
+            // running, so an unkilled child outlives the call: it renders to completion, writes
+            // candidate.pdf and candidate.report.json into a directory the caller is unwinding, and
+            // holds a handle on it. Over a corpus that is one orphan `rendlio` per in-flight file
+            // and a next run whose clean-up of runs/<version>/<profile>/<id>/ fails on a locked
+            // file. The filter that used to sit on this catch made the kill conditional on the one
+            // case where nobody had asked to stop.
+            Terminate(started);
+
+            // The two drains were handed the caller's token, so on its cancellation they are
+            // already cancelled and on patience expiry they end when the killed child's pipes
+            // close. Either way they are awaited rather than abandoned: a faulted Task nobody
+            // observes surfaces later as a TaskScheduler.UnobservedTaskException on the finalizer
+            // thread, attributed to whatever test happened to be running.
+            await Observe(errors).ConfigureAwait(false);
+            await Observe(output).ConfigureAwait(false);
+
+            if (ct.IsCancellationRequested)
+            {
+                // The caller asked. Cancellation is not a failure of the render, and dressing it as
+                // one would make a C-RENDER-FAIL out of an operator pressing Ctrl-C.
+                throw;
+            }
 
             throw new InvalidOperationException(
                 $"'{startInfo.FileName}' did not exit within "
@@ -470,6 +493,59 @@ internal sealed class RendlioSheetsCliAdapter(CandidateRenderOptions options, st
         _ = await output.ConfigureAwait(false);
 
         return (started.ExitCode, diagnostics.ToString().Replace("\r\n", "\n", StringComparison.Ordinal));
+    }
+
+    /// <summary>Kills a child and its whole tree, tolerating one that has already gone.</summary>
+    /// <param name="started">The child.</param>
+    /// <remarks>
+    /// <para><c>entireProcessTree</c> because the app host may be the muxer with the assembly as its
+    /// argument (the no-app-host configuration above), and killing the muxer alone would leave the
+    /// engine running under it.</para>
+    /// <para>The two exceptions swallowed are both "there is nothing left to kill": a process that
+    /// exited between the check and the call, and — on Windows — a handle that has already been
+    /// released. Neither is a failure of the cancellation, and rethrowing either would replace the
+    /// caller's <see cref="OperationCanceledException"/> with noise about the corpse.</para>
+    /// </remarks>
+    private static void Terminate(Process started)
+    {
+        try
+        {
+            if (!started.HasExited)
+            {
+                started.Kill(entireProcessTree: true);
+            }
+        }
+        catch (InvalidOperationException)
+        {
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+        }
+    }
+
+    /// <summary>
+    /// Awaits a stream drain that is being torn down, so its outcome is observed and discarded.
+    /// </summary>
+    /// <param name="drain">The read task.</param>
+    /// <returns>A task that completes when the drain has.</returns>
+    /// <remarks>
+    /// Only the two exceptions a torn-down redirect produces are swallowed — the read's own
+    /// cancellation, and the pipe going with the child. Anything else is a real fault and is left to
+    /// propagate: this path already has an exception to report and a second one hidden here would be
+    /// a cancellation that quietly ate a bug.
+    /// </remarks>
+    private static async Task Observe(Task<string> drain)
+    {
+        try
+        {
+            _ = await drain.ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (IOException)
+        {
+        }
     }
 
     /// <summary>The version stamped into the binary this adapter runs.</summary>

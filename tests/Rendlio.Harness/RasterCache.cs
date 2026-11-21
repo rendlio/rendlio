@@ -224,8 +224,13 @@ internal sealed class RasterCache
     /// <param name="rasterise">
     /// How to produce the rasters on a miss. Called at most once, and not at all on a hit.
     /// </param>
+    /// <param name="ct">
+    /// Cancellation, observed at entry and once per page of the write. Encoding two PNGs per page is
+    /// the second-largest cost in FS-13 §3 step 2 after the rasterisation itself.
+    /// </param>
     /// <returns>The rasters — or the HRN004 <paramref name="rasterise"/> reported — and what the lookup did.</returns>
     /// <exception cref="ArgumentNullException">Either argument is null.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="ct"/> was cancelled.</exception>
     /// <remarks>
     /// A rasterisation that failed is never stored. HRN004 is an error-severity diagnostic that
     /// stops the file (FS-13 §3 step 2), and a cached failure would make the next run's diagnosis
@@ -233,10 +238,12 @@ internal sealed class RasterCache
     /// </remarks>
     internal (RasterResult Result, RasterCacheOutcome Outcome) GetOrAdd(
         IRasterKey key,
-        Func<RasterResult> rasterise)
+        Func<RasterResult> rasterise,
+        CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(key);
         ArgumentNullException.ThrowIfNull(rasterise);
+        ct.ThrowIfCancellationRequested();
 
         string digest = Digest(key);
         string entry = EntryDirectory(digest);
@@ -251,7 +258,7 @@ internal sealed class RasterCache
 
         if (produced.Document is { } document)
         {
-            Write(entry, key, digest, document);
+            Write(entry, key, digest, document, ct);
         }
 
         return (produced, new RasterCacheOutcome(disposition, digest));
@@ -314,13 +321,24 @@ internal sealed class RasterCache
                     return null;
                 }
 
+                byte[] rgb = File.ReadAllBytes(rgbPath);
+                byte[] gray = File.ReadAllBytes(grayPath);
+
+                // The manifest's own digests. A plane whose bytes moved is a miss, not a raster:
+                // see the note beside where they are written for what being lenient here would
+                // serve up.
+                if (!Matches(page, "rgbSha256", rgb) || !Matches(page, "graySha256", gray))
+                {
+                    return null;
+                }
+
                 pages.Add(new RasterPage(
                     page.GetProperty("widthPx").GetInt32(),
                     page.GetProperty("heightPx").GetInt32(),
                     page.GetProperty("widthPt").GetDouble(),
                     page.GetProperty("heightPt").GetDouble(),
-                    PdfRaster.DecodePng(File.ReadAllBytes(rgbPath), SKColorType.Rgb888x),
-                    PdfRaster.DecodePng(File.ReadAllBytes(grayPath), SKColorType.Gray8)));
+                    PdfRaster.DecodePng(rgb, SKColorType.Rgb888x),
+                    PdfRaster.DecodePng(gray, SKColorType.Gray8)));
             }
 
             return pages.Count == 0 ? null : new RasterDocument(pages);
@@ -341,7 +359,17 @@ internal sealed class RasterCache
     /// <param name="key">The key, recorded so an entry says what produced it.</param>
     /// <param name="digest">The key's digest.</param>
     /// <param name="document">The rasters.</param>
-    private static void Write(string entry, IRasterKey key, string digest, RasterDocument document)
+    /// <param name="ct">Cancellation, observed once per page.</param>
+    /// <remarks>
+    /// A write cancelled part-way leaves planes with no manifest, which <see cref="TryRead"/> treats
+    /// as a miss — the same state a killed job leaves, and the reason the manifest goes last.
+    /// </remarks>
+    private static void Write(
+        string entry,
+        IRasterKey key,
+        string digest,
+        RasterDocument document,
+        CancellationToken ct)
     {
         Directory.CreateDirectory(entry);
 
@@ -356,22 +384,38 @@ internal sealed class RasterCache
 
         for (int index = 0; index < document.PageCount; index++)
         {
+            ct.ThrowIfCancellationRequested();
+
             RasterPage page = document.Pages[index];
             int number = index + 1;
 
-            File.WriteAllBytes(
-                Path.Combine(entry, RgbFileName(number)),
-                PdfRaster.EncodePng(page.WidthPx, page.HeightPx, page.Rgb, SKColorType.Rgb888x));
-            File.WriteAllBytes(
-                Path.Combine(entry, GrayFileName(number)),
-                PdfRaster.EncodePng(page.WidthPx, page.HeightPx, page.Gray, SKColorType.Gray8));
+            byte[] rgb = PdfRaster.EncodePng(page.WidthPx, page.HeightPx, page.Rgb, SKColorType.Rgb888x);
+            byte[] gray = PdfRaster.EncodePng(page.WidthPx, page.HeightPx, page.Gray, SKColorType.Gray8);
+
+            File.WriteAllBytes(Path.Combine(entry, RgbFileName(number)), rgb);
+            File.WriteAllBytes(Path.Combine(entry, GrayFileName(number)), gray);
 
             manifest.Append(index == 0 ? "\n" : ",\n")
                 .Append("    { \"page\": ").Append(number.ToString(CultureInfo.InvariantCulture))
                 .Append(", \"widthPx\": ").Append(page.WidthPx.ToString(CultureInfo.InvariantCulture))
                 .Append(", \"heightPx\": ").Append(page.HeightPx.ToString(CultureInfo.InvariantCulture))
-                .Append(", \"widthPt\": ").Append(page.WidthPt.ToString("0.####", CultureInfo.InvariantCulture))
-                .Append(", \"heightPt\": ").Append(page.HeightPt.ToString("0.####", CultureInfo.InvariantCulture))
+
+                // Round-trippable, NOT "0.####". A media box is a double and four decimals is not
+                // enough of one: A4's 595.2760009765625 pt comes back 595.276, so a page that hit
+                // the cache and the identical page that missed it would disagree by 1e-6 pt and
+                // report a NON-ZERO MediaBoxDelta for one document compared with itself. The
+                // residual cannot flip a RUBRIC §3.3 N2 classification against a 0.5 pt floor, but
+                // the step-5 sibling consumes the delta and `IsZero` is the question it asks first.
+                .Append(", \"widthPt\": ").Append(page.WidthPt.ToString(CultureInfo.InvariantCulture))
+                .Append(", \"heightPt\": ").Append(page.HeightPt.ToString(CultureInfo.InvariantCulture))
+
+                // A digest per plane, because the extent alone does not identify a raster. A PNG
+                // truncated after its IHDR still decodes to the declared size with blank trailing
+                // rows, and one overwritten with different pixels at the same size decodes
+                // perfectly — either would be served as a valid raster and produce a wrong SSIM
+                // with no diagnostic at all. With the digest, any byte that moved is a miss.
+                .Append(", \"rgbSha256\": \"").Append(Sha256(rgb)).Append('"')
+                .Append(", \"graySha256\": \"").Append(Sha256(gray)).Append('"')
                 .Append(" }");
         }
 
@@ -381,6 +425,21 @@ internal sealed class RasterCache
         // miss rather than one that names pages whose planes are not there yet.
         File.WriteAllText(Path.Combine(entry, ManifestFileName), manifest.ToString());
     }
+
+    /// <summary>Whether a manifest page's recorded digest matches the bytes on disk.</summary>
+    /// <param name="page">The manifest's page entry.</param>
+    /// <param name="property">Which digest — <c>rgbSha256</c> or <c>graySha256</c>.</param>
+    /// <param name="bytes">The plane as read.</param>
+    /// <returns><see langword="false"/> when the digest is absent or disagrees.</returns>
+    /// <remarks>
+    /// An absent digest is a miss rather than a pass: entries written before this field existed
+    /// carry no digest, and treating "no digest" as "nothing to check" would leave exactly the
+    /// entries this guards against unchecked. The cache is a CI-artefact tree, so re-earning one is
+    /// a rasterisation and not a loss.
+    /// </remarks>
+    private static bool Matches(JsonElement page, string property, byte[] bytes) =>
+        page.TryGetProperty(property, out JsonElement recorded)
+        && string.Equals(recorded.GetString(), Sha256(bytes), StringComparison.Ordinal);
 
     /// <summary>The 24-bit sRGB plane's file name for one 1-based page.</summary>
     /// <param name="page">The page number.</param>

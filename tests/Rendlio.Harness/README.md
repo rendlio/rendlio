@@ -126,6 +126,16 @@ are part of the file result and are not derivable from a raster. The saving that
 other side — an oracle PDF is fixed for the life of a build pin, so on the nightly full-corpus run
 every oracle raster is a hit.
 
+**A hit is the same raster or it is a miss.** The manifest records a SHA-256 per plane, and
+`TryRead` verifies both before it hands anything back. The extent alone does not identify a raster:
+a PNG truncated after its IHDR still decodes to the declared size with blank trailing rows, and one
+overwritten with different pixels at the same size decodes perfectly — either would be served up and
+produce a wrong SSIM with no diagnostic at all. An absent digest is a miss too, so an entry written
+before the field existed is re-earned rather than trusted. The media box is written round-trippable
+for the same reason one step out: at four decimals A4's 595.2760009765625 pt came back 595.276, so a
+page that hit the cache and the identical page that missed it reported a non-zero `MediaBoxDelta` —
+which is the first question the step-5 drift rule asks.
+
 **No sampling, and therefore no seed.** The reproducibility rail asks that any cache-bypass or
 sampling behaviour be seeded and the seed recorded. There is none to seed: the cache is consulted
 for every document, and the only way past it is an explicit `bypass` boolean a caller sets and the
@@ -149,13 +159,28 @@ Three stops, and what each records:
 | Condition | Finding | HRN | `stepsSkipped` |
 |---|---|---|---|
 | step 1 exits 3, 4 or 5 | `C-RENDER-FAIL` | — | 2, 3, 4, 5 |
-| either document will not rasterise | `C-RENDER-FAIL` | `HRN004` | 3, 4, 5 (or 4, 5) |
+| either document will not rasterise | `C-RENDER-FAIL` | `HRN004` | 3, 4, 5 |
 | `oraclePages != candidatePages` | `C-PAGE-COUNT` | — | 4, 5 |
+
+**Every step observes the cancellation token**, including on the step-1-skipped path — which is
+the shape most runs take, and the path on which step 1, the only step that used to read it, does not
+execute at all. It is read at the entry, after step 1, before each rasterisation, once per page
+inside the rasteriser and once per page of a cache write, which is where the time actually goes. A
+cancelled candidate render kills the child process and its tree: an unkilled one renders to
+completion into a directory the caller is unwinding and holds a handle on it, which over a corpus is
+one orphan `rendlio` per in-flight file and a next run whose clean-up fails on a locked file.
 
 Step 6 is never in `stepsSkipped`: *"emit `score.json` with band D, stop for this file"* means the
 score is emitted. And step 1's own failure is a finding rather than a diagnostic — RUBRIC §3.1 rule
 C6 — because a candidate engine that cannot render is a fidelity result about the engine, not a fault
 in the measuring apparatus.
+
+Both sides take the same three: step 2 *ran* and failed, so it is not itself skipped, and an
+oracle-side failure happens before the candidate is ever rasterised. Which side it was is in the
+finding's detail — RUBRIC §3.1 C6's wording is about the *candidate* engine and FS-13 §3 step 2 says
+"band D" without distinguishing the two, so a bad baseline scores a CRITICAL whose code reads as a
+claim about the engine. FS-13 offers no second code, so what this front owes is that a reader can
+tell them apart without opening the run.
 
 A rasterisation failure carries a `C-RENDER-FAIL` **beside** its `HRN004`, because FS-13 says "band
 D" and a band is a property of a finding list under RUBRIC §6. There is no code for "the harness
@@ -191,3 +216,10 @@ platform-sensitivity checklist, and it starts a process, which is row 5. Run the
 ```bash
 pwsh -File tools/linux-gate/linux-gate.ps1 engine
 ```
+
+**`engine`, and not this project as a scope.** `linux-gate`'s own help offers a single test project
+as a valid scope, and for this one it is not: four rows drive the built `rendlio` binary, a
+project-scoped run does not build `src/Rendlio.Cli`, and the four fail with
+`'/work/src/Rendlio.Cli/bin/Release' does not exist`. Those are not divergences. The reason they
+fail loudly rather than skipping is §6's — a skip nobody reads is worse — but a reader following the
+script needs to be told which scope answers the question.

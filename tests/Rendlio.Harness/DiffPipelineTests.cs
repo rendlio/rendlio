@@ -354,6 +354,79 @@ public sealed class DiffPipelineTests
         }
     }
 
+    /// <summary>
+    /// A cancelled token stops the pipeline on the step-1-skipped path, which is the shape most runs
+    /// take.
+    /// </summary>
+    /// <remarks>
+    /// Every <c>spec/fixtures/HARNESS/</c> pair and every <c>harness rebaseline</c> comparison runs
+    /// with no adapter, so step 1 — which was the only step that read the token — never executes at
+    /// all. The token was accepted and ignored entirely on the path the tree README calls the common
+    /// one, and a caller cancelling a rebaseline over two prepared trees got tens of seconds of
+    /// uninterruptible work per file.
+    /// </remarks>
+    [Fact]
+    public async Task A_cancelled_token_stops_the_pipeline_with_no_adapter_to_observe_it()
+    {
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+
+        DiffPipelineRequest request = new(
+            HarnessPairs.IdenticalPair,
+            HarnessRepoPaths.FixtureFile(HarnessPairs.IdenticalPair, HarnessPairs.OracleFileName),
+            HarnessRepoPaths.FixtureFile(HarnessPairs.IdenticalPair, HarnessPairs.CandidateFileName));
+
+        await Should.ThrowAsync<OperationCanceledException>(
+            () => DiffPipeline.RunAsync(request, adapter: null, cache: null, cancelled.Token));
+
+        // The same request runs clean with a live token, so the throw above is the cancellation.
+        DiffPipelineState state = await DiffPipeline.RunAsync(request, adapter: null);
+        state.Verdict.Band.ShouldBe('A');
+    }
+
+    /// <summary>
+    /// A rasterisation failure names which side of the pair would not rasterise.
+    /// </summary>
+    /// <remarks>
+    /// RUBRIC §3.1 rule C6's wording is about the *candidate* engine, and FS-13 §3 step 2 says
+    /// "band D" without distinguishing the sides — so an oracle that will not rasterise scores a
+    /// CRITICAL whose code reads as a claim about the engine. What this front owes, having no second
+    /// code to reach for, is that a reader can tell the two apart without opening the run.
+    /// </remarks>
+    [Theory]
+    [InlineData(true, "oracle")]
+    [InlineData(false, "candidate")]
+    public async Task A_rasterisation_failure_says_which_document_it_was(bool breakOracle, string side)
+    {
+        DirectoryInfo temp = Directory.CreateTempSubdirectory("rendlio-harness-pipeline-");
+        try
+        {
+            string broken = Path.Combine(temp.FullName, "broken.pdf");
+            File.WriteAllBytes(broken, "not a PDF at all"u8.ToArray());
+            string sound = HarnessRepoPaths.FixtureFile(HarnessPairs.IdenticalPair, HarnessPairs.OracleFileName);
+
+            DiffPipelineState state = await DiffPipeline.RunAsync(
+                new DiffPipelineRequest(
+                    "harness-broken-" + side,
+                    breakOracle ? broken : sound,
+                    breakOracle ? sound : broken),
+                adapter: null);
+
+            PipelineFinding finding = state.Findings.ShouldHaveSingleItem();
+            finding.Code.ShouldBe(FindingCodes.RenderFail);
+            finding.Detail.ShouldStartWith("the " + side + " document did not rasterise");
+            finding.Detail.ShouldContain("HRN004");
+            finding.Detail.ShouldContain("broken.pdf");
+
+            state.Verdict.Band.ShouldBe('D');
+            state.StepsSkipped.ShouldBe([3, 4, 5]);
+        }
+        finally
+        {
+            temp.Delete(recursive: true);
+        }
+    }
+
     [Fact]
     public async Task The_pipeline_refuses_a_null_request()
     {
