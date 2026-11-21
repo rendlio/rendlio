@@ -177,10 +177,11 @@ internal static class CellSpill
     /// </para>
     /// <para>
     /// <b>The rotation clause reads <c>@textRotation</c> and not what is drawn</b>, for
-    /// <see cref="CellContentLayout.ShrinkApplies"/>'s reason: §8.6 draws an angled cell upright
-    /// until its step 5 lands, and a clause reading what is drawn would spill every rotated cell
-    /// meanwhile and silently stop doing so afterwards. The stacked 255 is out too, which is §8.8's
-    /// "rotation = 0" read as it is written.
+    /// <see cref="CellContentLayout.ShrinkApplies"/>'s reason: §8.6 step 5 draws an angled cell
+    /// turned, and a face carrying no outlines sends that same cell back to an upright drawing — so a
+    /// clause reading what is drawn would spill a rotated cell or not depending on which font the
+    /// host resolved. It would also contradict §8.6 step 4's own "no spill, no overhang". The
+    /// stacked 255 is out too, which is §8.8's "rotation = 0" read as it is written.
     /// </para>
     /// </remarks>
     internal static bool Applies(CellAlignment alignment, ValueClass valueClass, bool merged, bool hasValue)

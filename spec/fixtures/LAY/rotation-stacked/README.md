@@ -70,10 +70,12 @@ and the assertion reads it against the indent measured on the *other* sheet, off
 
 ## What this fixture does *not* exercise, and why
 
-**Decorations on an angled run.** Neither FS-03 §8.6 nor FS-06 §8 states a rule for one, and §8.6
-step 5 has not landed, so an angled cell is drawn upright and its decoration is drawn beside the
-upright glyphs it really has. That is FS-03 **OPEN-45**; nothing here states an angle, and
-`LAY/rotation-45` is where the angled arm lives.
+**Decorations on an angled run.** Neither FS-03 §8.6 nor FS-06 §8 states a rule for one — that is
+FS-03 **OPEN-45**, and §8.6 step 5 has now landed, so the question is live: the implemented reading
+turns the rule's rect with the block and emits it as a fourth `fillPath`. Nothing here states an
+angle, so nothing here reaches it. The *stacked* arm is not open at all — §8 draws "after the
+corresponding `TextRun`" and §9 emits one per cluster, which is what this fixture's own `B1`
+measures — and `LAY/rotation-45` is where the angled arm lives.
 
 **A stacked cell whose rich runs differ.** FS-06 §9 places a stack from a single size and a single
 ascent, so a stack of differently styled runs has no baseline the FS states; such a cell is drawn in

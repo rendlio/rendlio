@@ -206,9 +206,11 @@ public sealed class RowAutoMetricsFixtureTests
         Quantized(row.HeightPt).ShouldBeTrue();
 
         // The premise: the cell is angled rather than stacked, and §8.6 measured it — the pass
-        // records `F-LAY-rotation` `unsupported` for exactly the angled cell it drew upright.
+        // records `F-LAY-rotation` `rendered` for exactly the one angled cell it turned (§8.6 step
+        // 5). What §3.2 reads off it is `h′`, which is measured the same way whether the emission is
+        // upright or flattened, so this row's height is the number it was before step 5 landed.
         Parse().Styles.Resolve(Cell(7).XfIndex ?? 0).Alignment.AngleDegrees.ShouldBe(45);
-        Run().Feature(Features.F_LAY_Rotation, FeatureStatus.Unsupported).Count.ShouldBe(1);
+        Run().Feature(Features.F_LAY_Rotation, FeatureStatus.Rendered).Count.ShouldBe(1);
     }
 
     [Fact]
@@ -290,9 +292,19 @@ public sealed class RowAutoMetricsFixtureTests
         // §3.2 defines no warning row in FS-03's table, and none may be invented (FS-00 §15 rule 2).
         // The two the fixture DOES raise are FS-06's, from the two families no bundled face is
         // metric-compatible with — which is the state of the tree and not a decision of §3.2's.
+        //
+        // The one W3xxx this workbook carries is **§8.6 step 5's**, not this section's: the cases
+        // sheet holds one angled cell (row 7), so that sheet owes W3017 once with a count of the
+        // runs it outlined. It is asserted by code rather than excluded by a filter, because the
+        // claim is that §3.2 raises nothing — and a `ShouldBeEmpty` that had to be relaxed to
+        // "except W3017" would stop saying which section the exception belongs to.
         LayoutEngineRunResult run = Run();
 
-        run.LayoutWarnings.ShouldBeEmpty();
+        run.LayoutWarnings.Select(static warning => warning.Code)
+            .ShouldBe([Rendlio.Layout.LayoutWarnings.RotatedRunsOutlined]);
+        run.Warning(Rendlio.Layout.LayoutWarnings.RotatedRunsOutlined).Location!.Sheet
+            .ShouldBe(RowAutoFixtures.CasesSheet);
+
         run.WarningsOf(TextWarnings.FontNotAvailable).Count.ShouldBe(2);
     }
 

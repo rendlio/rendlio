@@ -359,6 +359,22 @@ internal sealed class PageContent
         return ops;
     }
 
+    /// <summary>The sheet's <b>W3017</b>, written after its last page (§16, §8.6 step 5).</summary>
+    /// <param name="sheetName">The sheet whose pages have all been painted.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="sheetName"/> is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// Layer 6's only per-sheet record, and it is one for the reason §7's, §9's and §8.9's are:
+    /// §6.1's repeated title band lays one sheet row out again on every page that repeats it and
+    /// §8.9's merged range is drawn by every page its union reaches, so a count taken where the ops
+    /// are emitted would depend on how the sheet paginated. <see cref="CellContentLayout.ReportSheet"/>
+    /// carries the reading and <see cref="RotatedRunLedger"/> the arithmetic.
+    /// </remarks>
+    internal void Report(string sheetName)
+    {
+        ArgumentNullException.ThrowIfNull(sheetName);
+        _cells.ReportSheet(sheetName);
+    }
+
     /// <summary>One stated cell of a drawn row, unless §8.9 draws it as part of a merged range.</summary>
     private void PaintCell(
         Sheet sheet,
@@ -521,9 +537,61 @@ internal sealed class PageContent
                 scale * rect.Rect.W,
                 scale * rect.Rect.H),
         },
+        IrFillPathOp path => path with { Path = Place(path.Path, originX, originY, scale) },
         _ => throw new InvalidOperationException(
-            $"A cell's content is text and FS-06 §8's decoration rects; {op.Op} is neither."),
+            $"A cell's content is text, FS-06 §8's decoration rects and §8.6 step 5's outlines; {op.Op} is none of them."),
     };
+
+    /// <summary>
+    /// §8.6 step 5's flattened outline at the page — <see cref="Place(IrOp, double, double, double)"/>'s
+    /// path arm.
+    /// </summary>
+    /// <param name="path">The segments in cell-local sheet space.</param>
+    /// <param name="originX">The page x the cell rect's left edge sits at.</param>
+    /// <param name="originY">The page y its top edge sits at.</param>
+    /// <param name="scale">§5.3's <c>s/100</c>.</param>
+    /// <returns>The segments in page coordinates.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>Every argument is a coordinate, which is what makes one loop right for all four commands.</b>
+    /// FS-08 §3.1's path language is <c>M</c>, <c>L</c>, <c>C</c> and <c>Z</c> — two, two, six and
+    /// zero arguments, all of them points in pt — so a walk in pairs places each of them without a
+    /// switch, and a command carrying a length rather than a point would need one. There is none.
+    /// </para>
+    /// <para>
+    /// §5.3's "every coordinate … multiplied by <c>s/100</c>" reaches a turned glyph the same way it
+    /// reaches an upright one's advances: the outline was scaled to the run's size in cell-local
+    /// space, and the page's scale multiplies that whole geometry. A path left unscaled beside a
+    /// scaled run would draw a full-size word inside a half-size cell.
+    /// </para>
+    /// <para>
+    /// At scale 1 with the page at the origin the segments would be unchanged, and they are still
+    /// rebuilt: <see cref="IrPathSeg.Args"/> is a mutable array, and handing the page the cell's own
+    /// arrays would let one page's placement move another page's copy of a repeated title row.
+    /// </para>
+    /// </remarks>
+    private static IrPathSeg[] Place(
+        IReadOnlyList<IrPathSeg> path,
+        double originX,
+        double originY,
+        double scale)
+    {
+        var placed = new IrPathSeg[path.Count];
+        for (int at = 0; at < placed.Length; at++)
+        {
+            IrPathSeg segment = path[at];
+            double[] args = new double[segment.Args.Length];
+            for (int arg = 0; arg + 1 < args.Length; arg += 2)
+            {
+                args[arg] = originX + (scale * segment.Args[arg]);
+                args[arg + 1] = originY + (scale * segment.Args[arg + 1]);
+            }
+
+            placed[at] = new IrPathSeg(segment.Cmd, args);
+        }
+
+        return placed;
+    }
 
     /// <summary>One <c>text</c> op at the page — <see cref="Place(IrOp, double, double, double)"/>'s glyph arm.</summary>
     private static IrTextOp Place(IrTextOp op, double originX, double originY, double scale)

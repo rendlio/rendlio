@@ -332,6 +332,11 @@ public sealed class LayoutEngine : ILayoutEngine
             gridlines.Report(report);
             borders.Report(report);
             merges.Report(report);
+
+            // Layer 6's one per-sheet record — §8.6 step 5's W3017, "once per sheet (with count)".
+            // It writes to the report the pass was built over rather than to this one, which is what
+            // keeps §3.2's measuring instance of the same pass out of it (CellContentLayout.ReportSheet).
+            content.Report(sheet.Sheet.Name);
             composer.End(state);
         }
 

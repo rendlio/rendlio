@@ -4,53 +4,59 @@ using System.Reflection.PortableExecutable;
 namespace Rendlio.Layout.Tests;
 
 /// <summary>
-/// The sentence FS-09 prints to whoever converts a workbook holding an angled cell, held to the
-/// claim it makes rather than to the words it makes it in.
+/// The sentence FS-09 prints to whoever converts a workbook whose angled cell could not be
+/// flattened, held to the claim it makes rather than to the words it makes it in — and, beside it,
+/// the one fact about this module that makes FS-03 §8.6 step 5 landed rather than merely described.
 /// </summary>
 /// <remarks>
 /// <para>
 /// <b>Why the detail needs a test of its own.</b>
-/// <see cref="CellContentLayout.RotationUnsupportedDetail"/> is not a comment: FS-09 serializes it
-/// into the compatibility report of every conversion that meets <c>@textRotation</c> in 1–180, so
-/// it is customer-facing prose. The only assertion it had was
-/// <see cref="RotationFixtureTests.Every_angled_cell_is_reported_unsupported_once_and_no_W3xxx_is_raised"/>'s
-/// <c>rotation.Detail.ShouldBe(CellContentLayout.RotationUnsupportedDetail)</c> — the emitted detail
-/// against the constant it is emitted from, which is true whatever the constant says. That assertion
-/// is the right one for its own question (the report carries this detail and not another), and it
-/// leaves the text itself pinned by nothing.
+/// <see cref="CellContentLayout.RotationNoOutlinesDetail"/> is not a comment: FS-09 serializes it
+/// into the compatibility report of every conversion whose angled cell resolved to a face with no
+/// TrueType outlines, so it is user-facing prose. An assertion holding the emitted detail against
+/// the constant it is emitted from is true whatever the constant says, and leaves the text itself
+/// pinned by nothing.
 /// </para>
 /// <para>
-/// It has already cost the shipped report a false sentence once. The detail used to assert that
-/// "no producer-side glyph-outline API exists to flatten from"; RE-1003 landed one, and the claim
-/// went false with no line of this module changing and nothing going red. The repair was to make
-/// the sentence a claim about what this pass <em>consumes</em> — the constant's own remarks say so
-/// normatively — because that is a claim this assembly can keep true by itself. It can, while
-/// something checks it; these two tests are that check, and neither is worth much without the
-/// other. The first pins that the clause is still the consumption one, so the second is still
-/// measuring the claim the report makes. The second derives that claim from the compiled module
-/// rather than taking the prose's word for it.
+/// <b>It has already cost the shipped report a false sentence twice, each time from a change
+/// elsewhere.</b> The detail first asserted that "no producer-side glyph-outline API exists to
+/// flatten from"; RE-1003 landed one and the claim went false with no line of this module changing.
+/// It was then rewritten as a claim about what this pass <em>consumes</em> — true until RE-1007
+/// consumed it, which is this change. The third wording is the first that cannot be outlived by
+/// somebody else's commit: it is about <b>the face this cell's text resolved to</b>, and a cell that
+/// earns the entry establishes it by itself.
 /// </para>
 /// <para>
-/// <b>The second goes red when §8.6 step 5 lands, and that is the point.</b> Flattening an angled
-/// run means consuming <see cref="Rendlio.Text.GlyphOutlineSource"/> from here, and at that moment
-/// this detail says the opposite of the truth: the cell is no longer drawn upright, the deviation
-/// is no longer <c>unsupported</c>, and what the sheet owes is FS-03's <b>W3017</b> instead. So the
-/// change that wires the producer in is made to be the change that comes back to this file.
+/// <b>The metadata check is now the other way round, and it is the load-bearing one.</b> Before step
+/// 5 landed it proved this module referenced no outline producer; now it proves it does. That is the
+/// difference between a module whose <em>documentation</em> says an angled run is flattened and one
+/// whose IL calls the producer — the shape a rewrite of the prose alone would leave green.
 /// </para>
 /// </remarks>
 public sealed class RotationReportDetailTests
 {
     /// <summary>
-    /// The clause the shipped sentence has to keep making, in the form that makes it checkable
-    /// here: about this release's layout stage, not about what the repository contains.
+    /// The clause the shipped sentence has to keep making, in the form that makes it checkable:
+    /// about the face this cell resolved to, not about the tree and not about this release.
     /// </summary>
-    private const string ConsumptionClause = "this release's layout stage consumes none";
+    private const string FaceClause = "the face this cell's text resolved to";
 
     /// <summary>
-    /// FS-06 §8's outline producer — the type whose consumption from this assembly is exactly what
-    /// would falsify <see cref="ConsumptionClause"/>. Named as a string rather than through
-    /// <c>typeof</c> because the question is whether this module's metadata mentions it at all,
-    /// which a <c>typeof</c> in this test project cannot answer.
+    /// The two clauses the detail must NOT make again. Each was the shipped wording once and each
+    /// was falsified by a commit in another module, which is exactly the failure mode this file
+    /// exists to stop happening a third time.
+    /// </summary>
+    private static readonly string[] OutlivableClaims =
+    [
+        "no producer-side glyph-outline API exists",
+        "this release's layout stage consumes none",
+    ];
+
+    /// <summary>
+    /// FS-06 §13's outline producer — the type whose consumption from this assembly is what makes
+    /// §8.6 step 5 real. Named as a string rather than through <c>typeof</c> because the question is
+    /// whether this module's metadata mentions it, which a <c>typeof</c> in this test project cannot
+    /// answer.
     /// </summary>
     private const string OutlineProducer = "Rendlio.Text.GlyphOutlineSource";
 
@@ -59,8 +65,8 @@ public sealed class RotationReportDetailTests
     /// lives in — <c>TextShaper</c> is a field of <see cref="CellContentLayout"/> itself and
     /// <c>FontMeasurement</c> is FS-03 §2.1 step 3's max-digit width. They are the must-pass
     /// control: a reader that returned nothing, or that read some other file, would otherwise be
-    /// indistinguishable from a module that consumes no outlines, and this test would be green for
-    /// the wrong reason forever.
+    /// indistinguishable from a module that consumes what it should, and the assertion below would
+    /// be red for the wrong reason.
     /// </summary>
     private static readonly string[] MustBeReferenced =
     [
@@ -69,38 +75,45 @@ public sealed class RotationReportDetailTests
     ];
 
     [Fact]
-    public void The_shipped_detail_claims_what_this_pass_consumes_rather_than_what_the_tree_holds()
+    public void The_shipped_detail_claims_what_the_face_carries_rather_than_what_the_tree_holds()
     {
-        // This is a transcription, deliberately, and it is load-bearing rather than decorative: the
-        // test below derives the truth of ONE clause, and if the sentence is rewritten to claim
-        // something else — an absence in the tree, most of all, which is the shape that already
-        // went false once — then that derivation is still green and no longer about anything the
-        // customer is told. Rewriting the sentence has to come through here.
-        string detail = CellContentLayout.RotationUnsupportedDetail;
+        // A transcription, deliberately, and load-bearing rather than decorative: the report's
+        // sentence is checkable only while it makes a claim a cell settles. A wording that goes back
+        // to describing the repository, or this release, is the shape that has already gone false
+        // twice, and rewriting it has to come through here.
+        string detail = CellContentLayout.RotationNoOutlinesDetail;
 
-        detail.Contains(ConsumptionClause, StringComparison.Ordinal).ShouldBeTrue(
-            $"FS-09 prints this detail to whoever converts a workbook with an angled cell, and "
-            + $"'{ConsumptionClause}' is the clause "
-            + $"{nameof(The_consumption_clause_is_true_of_the_compiled_module)} derives. A sentence "
-            + "that claims what the repository holds rather than what this pass consumes is the one "
-            + "that went false when RE-1003 landed the producer; if the wording has to move, move "
-            + "that test with it. Detail now reads: " + detail);
+        detail.Contains(FaceClause, StringComparison.Ordinal).ShouldBeTrue(
+            $"FS-09 prints this detail to whoever converts a workbook whose angled cell could not be "
+            + $"flattened, and '{FaceClause}' is what makes it a claim about that cell rather than "
+            + "about the tree or about this release. Detail now reads: " + detail);
+
+        foreach (string outlived in OutlivableClaims)
+        {
+            detail.Contains(outlived, StringComparison.Ordinal).ShouldBeFalse(
+                $"'{outlived}' was the shipped wording once and a commit in another module made it "
+                + "false. The detail is about the face, and only about the face. Detail now reads: "
+                + detail);
+        }
 
         // And the two ends of the seam the sentence is about, so a reader of a failure here can see
-        // which section owes what without opening the FS: §8.6 step 5 is the flattening that is not
-        // done, FS-06 is who provides what it would be done from.
+        // which section owes what without opening the FS: §8.6 step 5 is the flattening, FS-06 §13
+        // is the producer whose limit this cell hit.
         detail.Contains("FS-03 §8.6 step 5", StringComparison.Ordinal).ShouldBeTrue(detail);
-        detail.Contains("FS-06", StringComparison.Ordinal).ShouldBeTrue(detail);
+        detail.Contains("FS-06 §13", StringComparison.Ordinal).ShouldBeTrue(detail);
+
+        // FS-06 OPEN-17 is the row that owns the limit and names the remedy (a charstring reader),
+        // so the report points at it rather than leaving the reader to find it.
+        detail.Contains("FS-06 OPEN-17", StringComparison.Ordinal).ShouldBeTrue(detail);
     }
 
     [Fact]
-    public void The_consumption_clause_is_true_of_the_compiled_module()
+    public void The_compiled_module_really_does_consume_the_outline_producer()
     {
-        // Metadata rather than source text, because the claim is about consumption and the source
-        // of this module names the producer twice on purpose — a <see cref> in the constant's
-        // remarks and one in the pass's own summary, both of which a grep cannot tell from a call.
-        // A type reference row is written when a type is USED, so a `using` alone does not put one
-        // there and a doc comment cannot.
+        // Metadata rather than source text, because the claim is about consumption and the source of
+        // this module names the producer several times in prose — a <see cref> reads exactly like a
+        // call to a grep. A type-reference row is written when a type is USED, so a `using` alone
+        // does not put one there and a doc comment cannot.
         HashSet<string> referenced = TypeReferencesOfTheCompiledLayoutModule();
 
         foreach (string control in MustBeReferenced)
@@ -108,30 +121,17 @@ public sealed class RotationReportDetailTests
             referenced.Contains(control).ShouldBeTrue(
                 $"'{control}' is consumed by this module, so its absence from the type-reference "
                 + "table means this test read the wrong file or read it wrongly — not that the "
-                + $"module consumes no outlines. {referenced.Count} type reference(s) were read "
+                + $"module fails to consume outlines. {referenced.Count} type reference(s) were read "
                 + $"from '{CompiledLayoutModule}'.");
         }
 
-        referenced.Contains(OutlineProducer).ShouldBeFalse(
-            $"{nameof(CellContentLayout)}.{nameof(CellContentLayout.RotationUnsupportedDetail)} is "
-            + $"printed into every compatibility report for an angled cell and says '{ConsumptionClause}', "
-            + $"but this module now consumes '{OutlineProducer}'. If FS-03 §8.6 step 5 has landed, "
-            + "the detail is no longer true: an angled run emitted as outlines is not `unsupported`, "
-            + "it is FS-03's W3017 once per sheet with a count. Replace the detail rather than "
-            + "this assertion.");
-
-        // The same claim once more, one step wider, so a second producer under another name does
-        // not walk past a check written against one string.
-        string[] outlineShaped = referenced
-            .Where(static name => name.StartsWith("Rendlio.Text.", StringComparison.Ordinal))
-            .Where(static name => name.Contains("Outline", StringComparison.Ordinal))
-            .Order(StringComparer.Ordinal)
-            .ToArray();
-
-        outlineShaped.ShouldBeEmpty(
-            "This module consumes an outline-shaped type from Rendlio.Text: "
-            + string.Join(", ", outlineShaped)
-            + $". The shipped detail says '{ConsumptionClause}'.");
+        referenced.Contains(OutlineProducer).ShouldBeTrue(
+            $"FS-03 §8.6 step 5 flattens an angled run to fillPath ops from the glyph outlines FS-06 "
+            + $"§13 provides, and this module no longer references '{OutlineProducer}'. Documentation "
+            + "and a golden of upright text can both be consistent with a pass that never asks for an "
+            + "outline; this is the assertion that cannot be. If step 5 has been withdrawn, the "
+            + "report owes the `unsupported` arm back for every angled cell — not just for a face "
+            + "with no outlines — and this file changes with it.");
     }
 
     /// <summary>
@@ -164,8 +164,7 @@ public sealed class RotationReportDetailTests
             string name = metadata.GetString(reference.Name);
 
             // A nested type's row carries an empty namespace and resolves through its declaring
-            // type's row; the simple name is kept either way, so a nested producer is still visible
-            // to the wider check above.
+            // type's row; the simple name is kept either way.
             names.Add(containing.Length == 0 ? name : containing + "." + name);
         }
 
