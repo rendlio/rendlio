@@ -113,7 +113,12 @@ public sealed class RowAutoSeamContractTests
         cells.Dispose();
         Should.NotThrow(cells.Dispose);
 
-        Should.Throw<ObjectDisposedException>(() => cells.Of(Site(parse, baseHeightPt: 0.0)));
+        // THE OBJECT NAME IS THE ASSERTION, not the exception type. A disposed `TextShaper` refuses
+        // its own calls, so `Of` throws `ObjectDisposedException` whether or not this class guards
+        // itself — and a test that only named the type would pass with the guard deleted. What is
+        // pinned is that the refusal came from HERE, before a released HarfBuzz face was touched.
+        Should.Throw<ObjectDisposedException>(() => cells.Of(Site(parse, baseHeightPt: 0.0)))
+            .ObjectName.ShouldBe(typeof(AutoHeightCells).FullName);
     }
 
     [Fact]
