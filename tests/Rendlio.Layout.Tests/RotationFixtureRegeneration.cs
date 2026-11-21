@@ -20,9 +20,13 @@ namespace Rendlio.Layout.Tests;
 /// <b>The golden is written from the workbook just written</b>, through the real FS-01 parse and the
 /// engine, so <c>expected.ir.json</c> can never describe a declaration the committed bytes do not
 /// carry. It is the canonical IR of FS-08 §6 and holds §12's layer 1, its clip frame and layer 6.
-/// Both are goldens of the <b>pre-flattening</b> page: §8.6 step 5 turns an angled run into
-/// <c>fillPath</c> ops and raises <b>W3017</b>, and until it does these cells draw upright
-/// <c>text</c> ops. The change that lands step 5 regenerates both, and each README says so.
+/// Both are goldens of the <b>flattened</b> page: §8.6 step 5 turns each angled run into one
+/// <c>fillPath</c> of that run's glyph outlines and the sheet raises <b>W3017</b> once, so an
+/// angled cell contributes path coordinates and only an unrotated control is still a <c>text</c>
+/// op. That is why these two are the largest goldens in <c>LAY/</c> — the size half of FS-03's
+/// OPEN-12 — and why a change to <see cref="Rendlio.Text.GlyphOutlineSource"/>, to a bundled
+/// face's bytes, or to the shaper's placement moves them where a change to §8.6's arithmetic
+/// alone would not.
 /// </para>
 /// </remarks>
 public sealed class RotationFixtureRegeneration

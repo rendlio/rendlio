@@ -40,16 +40,28 @@ namespace Rendlio.Layout.Tests;
 /// two fixtures are stated the same way for one reason each.
 /// </para>
 /// <para>
-/// <b>What §8.6 step 5 will change here.</b> The angled cells are drawn upright today, because step
-/// 5 flattens an angled run from glyph outlines and <c>Rendlio.Layout</c> consumes none — the
-/// producer side is <see cref="Rendlio.Text.GlyphOutlineSource"/> (RE-1003) and consuming it is
-/// RE-1007's. Both goldens are therefore of the pre-flattening page and both READMEs say so;
-/// the change that emits <c>fillPath</c> ops and raises <b>W3017</b> regenerates them.
+/// <b>What §8.6 step 5 makes of these workbooks.</b> Every angled cell here is drawn <em>turned</em>:
+/// each of its runs is one <c>fillPath</c> of that run's glyph outlines through step 3's transform
+/// (<see cref="Rendlio.Text.GlyphOutlineSource"/> produces the outlines, RE-1003; RE-1007 consumes
+/// them), it records <c>F-LAY-rotation</c> <c>rendered</c>, and its sheet raises <b>W3017</b> once
+/// with the count of the runs it outlined. Both goldens are therefore of the flattened page — the
+/// two largest in <c>LAY/</c>, which is the size half of FS-03's OPEN-12 measured rather than
+/// argued.
+/// </para>
+/// <para>
+/// <b>What that costs a reader of these fixtures, and what each keeps.</b> A golden of path
+/// coordinates says less on its face than a golden of <c>text</c> ops did: it can no longer be read
+/// for the word drawn or the baseline it sat on. So the claims that were legible in the golden are
+/// held by assertions beside it instead — <see cref="RotationFixtureTests"/> reads the ink's bounds
+/// back out of the paths and checks them against <c>w′</c>/<c>h′</c>, and every unrotated
+/// <em>control</em> in both workbooks is still a <c>text</c> op precisely so that the turned cell
+/// has something on its own page to be compared with. That is why <c>A1</c> here and <c>B1</c> in
+/// <see cref="RotationWrap"/> state no rotation: they are the fixtures' own oracle, not padding.
 /// </para>
 /// </remarks>
 internal static class RotationFixtures
 {
-    /// <summary>FS-03 §8.6 steps 1–4 — the signed angle mapping and the rotated bounding box.</summary>
+    /// <summary>FS-03 §8.6 steps 1–5 — the signed angle mapping, the rotated bounding box, and the turn.</summary>
     internal const string Rotation45 = "LAY/rotation-45";
 
     /// <summary>FS-03 OPEN-11's probe — rotation with <c>wrapText</c>, and the control beside it.</summary>

@@ -47,20 +47,22 @@ word the two are within a third of a point of each other and the `C1` identity s
 
 ## What this fixture does *not* exercise, and why
 
-**§8.6 step 5's flattening, and `W3017` with it.** Step 5 turns an angled run into `fillPath` ops
-from the glyph outlines FS-06 provides, and `Rendlio.Layout` consumes no glyph outlines. An outline
-is the FS-06 front's to produce: deriving one here would mean parsing font tables in the layout
-stage, which FS-00 §3 R1 and FS-00 §4 put upstream of it, and rasterizing is the emitters'. That
-producer now exists — `Rendlio.Text.GlyphOutlineSource`, landed by RE-1003 — and consuming it is
-RE-1007's, so what this fixture pins is a page laid out before that edge was wired, not one whose
-outlines were unavailable. So the
-five angled cells here are measured by steps 1–4 and **drawn upright**, each recording
-`F-LAY-rotation` `unsupported` with `CellContentLayout.RotationUnsupportedDetail`.
+**A face with no outlines.** FS-06 §13 reads TrueType `glyf` records and not CFF charstrings, so an
+`OTTO` face gives step 5 nothing to flatten and the cell falls back to an upright drawing recorded
+`F-LAY-rotation` `unsupported` with `CellContentLayout.RotationNoOutlinesDetail`. This workbook
+cannot reach that arm and neither can any other in `spec/fixtures/`: every one states Calibri 11, no
+face FS-06 §2 bundles is CFF-flavoured, and §1 admits one only through `--fonts-dir` or the opt-in
+system scan. Pinning it would mean shipping a font, which `spec/fixtures/README.md` does not do, so
+the arm is **stated rather than measured** — FS-03 §8.6's own paragraph says so in the same words,
+and only `RotationReportDetailTests` holds it, by its wording.
 
-**No `W3017` is raised, and that is the assertion rather than an omission.** Its own row's trigger is
-an angled run that *was* emitted as outlines; raising it on a cell drawn upright would report the
-opposite of what happened. FS-03's table has no row for an un-rotated cell and this release invents
-none (CONTRIBUTING.md's warning-codes rule), so the feature entry carries it.
+**The decoration arm of OPEN-45.** No cell here is underlined or struck, so the fourth `fillPath` the
+row describes is never emitted from this workbook. That is deliberate rather than an oversight:
+OPEN-45 is open, and a golden of the reading it *currently* implements would have to be regenerated
+by the discovery PR that closes it — a measured fixture moved by a change of mind rather than by a
+change of behaviour. The row names `RotatedRuns.Quadrilateral` as the one expression a ruling moves,
+and `RotationCellPassTests.An_underlined_angled_cell_turns_its_rule_with_the_block_rather_than_across_it`
+is what holds it meanwhile, at the pass's own boundary where no golden is owed.
 
 **The stacked value 255.** §8.6's stacked paragraph splits on grapheme clusters and emits upright
 `text` ops; FS-03's own `rotation-stacked` row is that work's to commit. Nothing here states 255.
@@ -119,13 +121,21 @@ table of sines the whole section rests on.
 ## Expectation at this milestone
 
 `expected.ir.json` is the canonical IR (FS-08 §6) of the workbook as laid out today: one page holding
-§12's layer 1, its body clip frame, and layer 6 — seven `text` ops, being five in row 1 and `A2`'s
-two. Layers 2 (§7's gridlines) and 5 (§9's borders) are implemented; this workbook declares neither
-printed gridlines nor a border, so they contribute nothing here. Layers 3, 4 and 7 — cell fills,
-FS-04's CF geometry and drawings — are still their own children's, and each will regenerate this
-golden when it lands.
+§12's layer 1, its body clip frame, and layer 6 — **one `text` op and six `fillPath` ops**. The
+`text` op is `A1`, the unrotated control; the six paths are the five angled cells' runs, `A2`
+contributing two because its hard break divides it (§8.6 step 1 divides at U+000A whatever
+`wrapText` says). No `clipRect` beyond the body frame: every turned box fits the cell it is anchored
+in, so §8.10 owes no wrapper on this page. Layers 2 (§7's gridlines) and 5 (§9's borders) are
+implemented; this workbook declares neither printed gridlines nor a border, so they contribute
+nothing here. Layers 3, 4 and 7 — cell fills, FS-04's CF geometry and drawings — are still their own
+children's, and each will regenerate this golden when it lands.
 
-**It will also be regenerated when §8.6 step 5 lands**, and more thoroughly than that: the five
-angled cells' `text` ops become `fillPath` ops, `A2`'s two become paths as well, `A1`'s stays a
-`text` op, and a `W3017` appears in the report. The golden here is of the pre-flattening page, and
-that is the one sentence in this file with a date on it.
+**Reading a golden of coordinates.** Before §8.6 step 5 this file was seven `text` ops and could be
+read for the words drawn and the baselines they sat on; it is now 253 kB of path coordinates and
+cannot. That is the cost the flattening imposes and it is the size half of FS-03's **OPEN-12**,
+measured rather than argued. Two things follow for anyone changing this fixture. The golden now
+moves under any change to `Rendlio.Text.GlyphOutlineSource`, to a bundled face's bytes, or to the
+shaper's placement — none of which is §8.6 — so a diff here is not by itself a rotation defect. And
+the claims that used to be legible in it are held by assertions instead: `RotationFixtureTests` reads
+the ink's bounds back out of the paths and checks them against `w′`/`h′` for each angle, which is
+what the coordinates would have to be read for.

@@ -62,11 +62,9 @@ does meanwhile so that the rig's finding lands as a diff rather than as a redisc
 
 ## What this fixture does *not* exercise, and why
 
-**§8.6 step 5's flattening, and `W3017` with it.** `Rendlio.Layout` consumes no glyph outlines, so an
-angled run is drawn upright and records `F-LAY-rotation` `unsupported`; `LAY/rotation-45`'s README
-sets out why the outline belongs to the FS-06 front. `A1` is therefore clipped like an upright cell
-because it *is* drawn upright — which is why question 2 above is a question for the rig and not a
-claim this fixture makes about Excel.
+**A face with no outlines, and the decoration arm of OPEN-45.** Both are `LAY/rotation-45`'s README
+to explain and neither is reachable from any committed workbook; this one states Calibri 11 and
+underlines nothing.
 
 **§8.5 step 2's own rules on the control.** `B1` runs the greedy fill, but nothing here pins *how* it
 breaks: the UAX-14 opportunities, the unbreakable-token overflow and the indent-narrowed width are
@@ -106,29 +104,42 @@ cell; nothing in the package is out of contract.
 
 1. `F-LAY-wrap` carries exactly one row, `rendered`, count 1, and its one location is **`B1`** — so
    the rotated cell was taken out of §8.5 and the unrotated one was not.
-2. `F-LAY-rotation` carries exactly one `unsupported` row, count 1, and its one location is **`A1`**.
-3. Neither raises a `W3xxx`: FS-03's table has no row for an un-rotated cell, a faithfully wrapped
-   cell owes none, and this release invents neither.
-4. `A1` draws **one** op, wider than `wIn`; `B1` draws **three**, each inside `wIn`, and they
-   concatenate back to `A1`'s single line — one text, told apart by the rotation and nothing else.
-5. Exactly one §8.10 cell clip is emitted, it is `A1`'s (its span opens on that cell's text origin
-   and closes before `B1`'s column), and it is the cell's own inner width and full height, so
-   nothing reaches the row above or below. `B1` carries no clip: the fill left it nothing to cut.
+2. `F-LAY-rotation` carries exactly one `rendered` row, count 1, and its one location is **`A1`** —
+   §8.6 step 5 drew the turn the rest of the section measured.
+3. **`W3017` once, count 1**, and it is the only `W3xxx` the workbook raises. One is the smallest
+   count the row can carry, and it is the arm that separates "count the runs" from "count the cells"
+   nowhere but on `LAY/rotation-45`. A faithfully wrapped cell owes no code, so `B1` adds none.
+4. `A1` draws **one** `fillPath` — its line is undivided, and the block behind it is wider than
+   `wIn`, read off the same cell under this workbook's unrotated `xf`; `B1` draws **three** `text`
+   ops, each inside `wIn`, and they concatenate back to `A1`'s single line. One text, told apart by
+   the rotation and nothing else.
+5. Exactly one §8.10 cell clip is emitted and it is `A1`'s: it is the cell's own inner width and full
+   height, and it closes before the leftmost of `B1`'s three lines, so nothing reaches the row above
+   or below or the column beside. `B1` carries no clip: the fill left it nothing to cut. **What that
+   clip now cuts is the turned box** — 185 pt square (`w′ = h′` at 45°) inside a 60 pt row
+   `customHeight="1"` forbids growing — where before step 5 it cut an upright line merely wider than
+   its column. Nearly all the cell's ink is removed, because the box's text runs along its
+   anti-diagonal and leaves the cell almost at once. That is §8.6 step 4 read as written, not a
+   defect of the pass: `h′` is what §3.2 would grow the row by, and this workbook forbids growing it
+   on purpose.
 
 ## Expectation at this milestone
 
 `expected.ir.json` is the canonical IR (FS-08 §6) of the workbook as laid out today: one page holding
-§12's layer 1, its body clip frame, and layer 6 — four `text` ops, of which `A1`'s single one is
-inside a cell clip and `B1`'s three are not. Layers 2 (§7's gridlines) and 5 (§9's borders) are
-implemented; this workbook declares neither printed gridlines nor a border, so they contribute
-nothing here. Layers 3, 4 and 7 — cell fills, FS-04's CF geometry and drawings — are still their own
-children's, and each will regenerate this golden when it lands.
+§12's layer 1, its body clip frame, and layer 6 — **one `fillPath` inside a cell clip, and three
+`text` ops outside it**. The path is `A1`'s single turned run; the three ops are `B1`'s three lines,
+which need no clip. Layers 2 (§7's gridlines) and 5 (§9's borders) are implemented; this workbook
+declares neither printed gridlines nor a border, so they contribute nothing here. Layers 3, 4 and 7
+— cell fills, FS-04's CF geometry and drawings — are still their own children's, and each will
+regenerate this golden when it lands.
 
-**It will be regenerated once more on this front.** When §8.6 step 5 lands, `A1`'s `text` op becomes
-`fillPath` ops and a `W3017` appears in the report — and `B1`'s three stay three, which is the whole
-claim of this fixture and the one thing that change must leave alone.
+**Both halves of this fixture's anticipated regeneration have now been spent.** §8.5 step 2 landed
+while this child was in review and `B1`'s one op became three; §8.6 step 5 landed after it and
+`A1`'s one op became a path. Each was the event the fixture was written for, and each turned an
+*ink* claim from a statement about an absence into a measurement — the report half discriminated all
+along. **`B1`'s three stayed three across both**, which is the whole claim of this fixture and the
+one thing either change had to leave alone.
 
-The other half of that sentence has already been spent: §8.5 step 2 landed while this child was in
-review, `B1`'s one op became three, and this golden was regenerated for it. That is the event the
-fixture was written in anticipation of, and it is what turned the *ink* half of the claim from a
-statement about an absence into a measurement — the report half discriminated all along.
+**One `fillPath` is 307 kB of golden**, more than `LAY/rotation-45`'s six: this cell's run is a whole
+long line at 11 pt rather than a single word. That is FS-03 **OPEN-12**'s size half at its own
+extreme, and `LAY/rotation-45`'s README says what a golden of coordinates costs a reader.
