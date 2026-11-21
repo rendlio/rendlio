@@ -110,6 +110,13 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
         // FS-02 before FS-06, and not only for the pruning below: a cell that displays nothing
         // resolves no font in the §8 pass either, and resolving one here would put a family in the
         // IR's fonts[] (FS-08 §3) that no op on any page addresses.
+        //
+        // A cell that survives CannotRaise has its display formatted a SECOND time inside
+        // CellContentLayout.Layout, because that pass takes a cell and not a display. Both writes
+        // go to the dropped accumulator so the report is unaffected, and it is one number format
+        // on a path that is already laying the cell out twice — but it is a real cost and is
+        // stated rather than left to be rediscovered. Threading the display through Layout would
+        // widen §8's signature for §3.2's benefit alone.
         CellDisplay display = _display.Display(site.Cell.Value, site.Format, site.Errors, location);
         if (!display.IsVisible)
         {

@@ -161,35 +161,75 @@ public sealed class RowAutoHeightTests
     public void A_cell_in_a_hidden_or_zero_width_column_is_not_visible()
     {
         // §3.2 step 1's "visible cell", read as §12's paint pass reads it: §2.4 step 2's flag, and a
-        // column of no width, which has no inner box for §8.5 to fill against — §8.1's wIn would be
-        // −3 pt. FS-03 states no rule for the second and this reading is the documented fallback.
-        Sheet sheet = Of([PlainRow(1, TestSheets.Text("A1", "a"), TestSheets.Text("B1", "b"))]);
+        // column §2.2 converts to no width at all, which PageContent.PaintCell skips on the same
+        // `width <= 0.0` test. FS-03 states no rule for the second and this reading is the
+        // documented fallback.
+        //
+        // The two are stated as `cols` SPANS and not as the grid's metrics, because §3.2 now resolves
+        // its own widths over the whole sheet (SheetColumnWidths) — §2.4's own input is what decides
+        // this, and B's 0.001 characters is how a column reaches zero points without §2.4 step 2
+        // calling it hidden: at MDW 7, `Truncate(((256 × 0.001 + 18) / 256) × 7)` is 0 px.
+        Sheet sheet = Of(
+            [PlainRow(1, TestSheets.Text("A1", "a"), TestSheets.Text("B1", "b"), TestSheets.Text("C1", "c"))],
+            columns:
+            [
+                new ColumnSpan(1, 1, WidthChars: null, Hidden: true, CustomWidth: false, StyleXf: null, OutlineLevel: 0),
+                new ColumnSpan(2, 2, WidthChars: 0.001, Hidden: false, CustomWidth: true, StyleXf: null, OutlineLevel: 0),
+            ]);
         var cells = new Measured(new AutoHeightCell(TallLinePt, 4.0 * TallLinePt, Divides: true));
 
-        SheetGrid grown = Grow(
-            sheet,
-            cells,
-            cols: [new ColMetric(1, 0.0, Hidden: true), new ColMetric(2, 0.0, Hidden: false)]);
+        SheetGrid grown = Grow(sheet, cells, columns: 3);
 
-        cells.Asked.ShouldBeEmpty();
-        grown.Rows.ShouldHaveSingleItem().AutoGrown.ShouldBeFalse();
+        // C is the control: it states no span, so it takes §2.3's default width and IS measured.
+        // Without it, an implementation that skipped every cell would pass the two claims above.
+        cells.Asked.ShouldBe([Ref("C1")]);
+        grown.Rows.ShouldHaveSingleItem().AutoGrown.ShouldBeTrue();
     }
 
     [Fact]
-    public void A_cell_outside_the_grids_range_is_not_this_areas_business()
+    public void A_cell_outside_the_grids_range_still_counts_because_a_row_height_is_the_sheets()
     {
         // A grid may describe a print area rather than the whole sheet (§4.1), and a row of the sheet
-        // reaches past it. The cell outside is a cell some other area's grid measures, and reading it
-        // here would index off the end of the column list.
+        // reaches past it. §3.2 step 1 says "for each visible cell IN THE ROW" and step 5 takes the
+        // maximum "over cells", neither with an area qualifier, and §3.1's two sources are one number
+        // per row each — so the cell outside is still the row's, and skipping it would print the row
+        // shorter than it is because of where a print area happens to end.
         Sheet sheet = Of([PlainRow(1, TestSheets.Text("A1", "a"), TestSheets.Text("C1", "c"))]);
         var cells = new Measured(
             (Ref("A1"), new AutoHeightCell(ShortLinePt, ShortLinePt, Divides: false)),
             (Ref("C1"), new AutoHeightCell(TallLinePt, 4.0 * TallLinePt, Divides: true)));
 
+        // The grid is columns 1–2; C1 is outside it and has no ColMetric there.
         SheetGrid grown = Grow(sheet, cells, columns: 2);
 
-        cells.Asked.ShouldBe([Ref("A1")]);
-        grown.Rows.ShouldHaveSingleItem().AutoGrown.ShouldBeFalse();
+        cells.Asked.ShouldBe([Ref("A1"), Ref("C1")]);
+        grown.Rows.ShouldHaveSingleItem().HeightPt.ShouldBe(GridMath.AutoHeightNeedPt(4.0 * TallLinePt));
+    }
+
+    [Fact]
+    public void Two_areas_over_one_row_answer_with_one_height()
+    {
+        // The consequence that makes the area-local reading untenable rather than merely narrow:
+        // `_xlnm.Print_Area` may name several ranges (§4.1, and `LAY/print-area-multi` is that
+        // shape), each paginated separately over a grid of its own. `row/@ht` is one number per row
+        // and nothing in FS-03 licenses two, so both grids have to come out at the same height —
+        // including the one whose columns hold nothing that could have grown it.
+        Sheet sheet = Of([PlainRow(1, TestSheets.Text("A1", "a"), TestSheets.Text("D1", "d"))]);
+        var cells = new Measured(
+            (Ref("A1"), new AutoHeightCell(ShortLinePt, ShortLinePt, Divides: false)),
+            (Ref("D1"), new AutoHeightCell(ShortLinePt, 3.0 * ShortLinePt, Divides: true)));
+        RowAutoHeight pass = RowAutoHeight(sheet, cells);
+        double expected = GridMath.AutoHeightNeedPt(3.0 * ShortLinePt);
+
+        SheetGrid left = pass.Grow(Grid(columns: 2), Range("A1", "B1"));
+        SheetGrid right = pass.Grow(Grid(columns: 2, first: 3), Range("C1", "D1"));
+
+        left.Rows.ShouldHaveSingleItem().HeightPt.ShouldBe(expected);
+        right.Rows.ShouldHaveSingleItem().HeightPt.ShouldBe(expected);
+
+        // And the row was measured once, not once per area: both inputs are sheet-level, so a second
+        // walk could only spend a second §8 layout on every cell to reach the same number.
+        cells.Asked.ShouldBe([Ref("A1"), Ref("D1")]);
     }
 
     [Fact]
@@ -268,11 +308,21 @@ public sealed class RowAutoHeightTests
     private static RowAutoHeight RowAutoHeight(Sheet sheet, IAutoHeightCells cells, ReportBuilder? report = null) =>
         new(sheet, Styles([Xf()]), cells, ErrorDisplay.Displayed, report ?? LayoutReport.Builder());
 
+    /// <summary>
+    /// A grid over <paramref name="columns"/> columns from <paramref name="first"/>, at §2.3's
+    /// 48 pt default and the MDW 7 of (Calibri, 11, regular).
+    /// </summary>
+    /// <remarks>
+    /// Its <see cref="SheetGrid.Cols"/> are what an AREA describes; §3.2 reads only the three
+    /// sheet-level constants off it and resolves its own widths over the whole sheet, which is why
+    /// a test can hand it a grid narrower than the row it is about.
+    /// </remarks>
     private static SheetGrid Grid(
         IReadOnlyList<RowMetric>? rows = null,
         int columns = 1,
-        IReadOnlyList<ColMetric>? cols = null) => new(
-        cols ?? [.. Enumerable.Range(1, columns).Select(static index => new ColMetric(index, 48.0, Hidden: false))],
+        IReadOnlyList<ColMetric>? cols = null,
+        int first = 1) => new(
+        cols ?? [.. Enumerable.Range(first, columns).Select(static index => new ColMetric(index, 48.0, Hidden: false))],
         rows ?? [new RowMetric(1, BasePt, Hidden: false, AutoGrown: false)],
         DefaultColWidthPt: 48.0,
         DefaultRowHeightPt: BasePt,
@@ -283,10 +333,11 @@ public sealed class RowAutoHeightTests
     /// which cells the pass actually asked about.
     /// </summary>
     /// <remarks>
-    /// The record is what makes an assertion about a <em>skip</em> possible. A merged member, a cell
-    /// in a hidden column and a cell outside the grid's range all leave the row at its base, and a
-    /// height alone cannot tell "the section refused to look" from "the section looked and the answer
-    /// did not matter" — which are different rules and fail differently.
+    /// The record is what makes an assertion about a <em>skip</em> possible. A merged member and a
+    /// cell in a hidden column both leave the row at its base, and a height alone cannot tell "the
+    /// section refused to look" from "the section looked and the answer did not matter" — which are
+    /// different rules and fail differently. It is also how the memo is asserted: a row two areas
+    /// share is measured once, which is a claim about the calls and not about the number.
     /// </remarks>
     private sealed class Measured : IAutoHeightCells
     {

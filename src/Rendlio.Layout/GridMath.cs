@@ -240,12 +240,12 @@ internal static class GridMath
     /// <remarks>
     /// <para>
     /// <b>Provisional under FS-03 OPEN-3</b>, through both of the constants it reads; see
-    /// <see cref="LayoutConstants.AutoRowHeightPaddingPt"/>. The full §3.2 pass — which cells are
-    /// candidates, the line count from §8.5, the rotated bounding box from §8.6 — is a sibling
-    /// child of this front and is not implemented here. This is the seam it will call, landed with
-    /// the one caller §3.1 already has: the default row height of a sheet stating no
-    /// <c>sheetFormatPr</c> is "AutoHeight of an empty single line", which is this expression at
-    /// <c>contentH = lineHeightPt</c>.
+    /// <see cref="LayoutConstants.AutoRowHeightPaddingPt"/>. The rest of the §3.2 pass — which
+    /// cells are candidates, the line count from §8.5, the rotated bounding box from §8.6 — is
+    /// <see cref="RowAutoHeight"/> and <see cref="AutoHeightCells"/>, which call this for step 4
+    /// and for <c>CannotRaise</c>'s proof. §3.1 is the third caller by way of the identity below:
+    /// the default row height of a sheet stating no <c>sheetFormatPr</c> is "AutoHeight of an empty
+    /// single line", which is this expression at <c>contentH = lineHeightPt</c>.
     /// </para>
     /// <para>
     /// <b>Nothing in §3.1's own path calls it, deliberately.</b> That default is taken from FS-06
