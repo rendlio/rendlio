@@ -1,0 +1,523 @@
+using System.Globalization;
+using System.Text.Json;
+
+namespace Rendlio.Harness;
+
+/// <summary>
+/// FS-13 §3 steps 1–3, over the two <c>spec/fixtures/HARNESS/</c> pairs whose whole content is
+/// steps 2–3, and over the exit-code ladder step 1 maps.
+/// </summary>
+/// <remarks>
+/// <para>The two fixture rows are asserted <em>from their own committed
+/// <c>expected.score.json</c></em> rather than from literals repeated here: FS-13 §Fixtures fixes
+/// what each pair must conclude, the tree README §3 fixes the fragment's shape, and a test that
+/// restated those values would be checking this file against itself.</para>
+/// <para>Step 1 is exercised with a fake adapter for the ladder — a real render cannot be made to
+/// exit 4 or 5 on demand — and with the real binary in <c>RendlioSheetsCliTests</c>. The two halves
+/// are deliberately separate: this one is about what the run state records for each exit code, that
+/// one about whether the command line reaches a real engine at all.</para>
+/// </remarks>
+public sealed class DiffPipelineTests
+{
+    /// <summary>The pins a fake render is recorded under; no file is opened with them.</summary>
+    private static CandidateRenderOptions Options { get; } =
+        new("fr-FR", new DateOnly(2000, 1, 1), "ofl-only", "/fonts/ofl-only");
+
+    /// <summary>
+    /// FS-13 §Fixtures row 1 — the whole pipeline on byte-identical PDFs — as far as steps 2–3 go.
+    /// </summary>
+    [Fact]
+    public async Task The_identical_pair_reaches_step_4_with_no_findings_and_band_A()
+    {
+        var expected = Fragment.Read(HarnessPairs.IdenticalPair);
+        DiffPipelineState state = await RunPair(HarnessPairs.IdenticalPair);
+
+        state.CorpusId.ShouldBe(HarnessPairs.IdenticalPair);
+
+        // Step 1 was skipped: a HARNESS pair has no workbook (FS-13 §Fixtures), so there is nothing
+        // to render and no exit code to record. That is the step-1-skippable path, run by the
+        // fixture rather than described.
+        state.Candidate.ShouldBeNull();
+
+        PageCounts pages = state.Pages.ShouldNotBeNull();
+        pages.Oracle.ShouldBe(expected.OraclePages);
+        pages.Candidate.ShouldBe(expected.CandidatePages);
+        pages.Match.ShouldBeTrue();
+
+        state.StepsSkipped.ShouldBe(expected.StepsSkipped);
+        state.ReachedRegionAnalysis.ShouldBeTrue();
+        state.Findings.ShouldBeEmpty();
+        state.Diagnostics.ShouldBeEmpty();
+        state.Verdict.Band.ShouldBe(expected.Band);
+        state.Verdict.Acceptable.ShouldBe(expected.Acceptable);
+        expected.TotalFindings.ShouldBe(0);
+
+        // The pairs steps 4-5 read, and the media-box delta step 5's drift rule takes. Both halves
+        // of this pair are byte-identical PDFs, so the delta is zero and the grayscale planes are
+        // equal — which is what makes the fragment's own `ssimPerPage: exactly 1.0` reachable.
+        state.Pairs.Count.ShouldBe(pages.Oracle);
+        state.MediaBoxDeltas.Count.ShouldBe(pages.Oracle);
+        state.MediaBoxDeltas.ShouldAllBe(static delta => delta.IsZero);
+        state.Pairs[0].Candidate.Gray.ToArray().ShouldBe(state.Pairs[0].Oracle.Gray.ToArray());
+    }
+
+    /// <summary>
+    /// FS-13 §Fixtures row 2 — step 3's early exit.
+    /// </summary>
+    /// <remarks>
+    /// FS-13 §3 step 3: "oraclePages != candidatePages → finding C-PAGE-COUNT (CRITICAL), verdict
+    /// band D, skip steps 4-5, emit score.json." Every clause of that sentence is a line below, and
+    /// the fragment's <c>forbiddenCodes</c> is what rules out the plausible misreading — that a
+    /// document one page short would be reported as missing text.
+    /// </remarks>
+    [Fact]
+    public async Task The_pagecount_mismatch_pair_is_a_single_critical_and_skips_steps_4_and_5()
+    {
+        var expected = Fragment.Read(HarnessPairs.PageCountMismatch);
+        DiffPipelineState state = await RunPair(HarnessPairs.PageCountMismatch);
+
+        PageCounts pages = state.Pages.ShouldNotBeNull();
+        pages.Oracle.ShouldBe(expected.OraclePages);
+        pages.Candidate.ShouldBe(expected.CandidatePages);
+        pages.Match.ShouldBeFalse();
+
+        state.StepsSkipped.ShouldBe(expected.StepsSkipped);
+        state.ReachedRegionAnalysis.ShouldBeFalse();
+
+        state.Findings.Count.ShouldBe(expected.TotalFindings.ShouldNotBeNull());
+        state.Findings
+            .Where(static finding => finding.Severity == FindingSeverity.Critical)
+            .Select(static finding => finding.Code)
+            .Distinct(StringComparer.Ordinal)
+            .ShouldBe(expected.CriticalCodes);
+        state.Findings
+            .Where(static finding => finding.Severity == FindingSeverity.Major)
+            .Select(static finding => finding.Code)
+            .Distinct(StringComparer.Ordinal)
+            .ShouldBe(expected.MajorCodes);
+
+        foreach (string forbidden in expected.ForbiddenCodes)
+        {
+            state.Findings.ShouldNotContain(finding => string.Equals(finding.Code, forbidden, StringComparison.Ordinal));
+        }
+
+        state.Verdict.Band.ShouldBe(expected.Band);
+        state.Verdict.Acceptable.ShouldBe(expected.Acceptable);
+
+        // No page was paired, so no media-box delta exists — pairing is what produces one, and
+        // RasterPairing refuses an unequal count rather than pairing a common prefix.
+        state.Pairs.ShouldBeEmpty();
+        state.MediaBoxDeltas.ShouldBeEmpty();
+
+        // The finding says which counts it saw. RUBRIC §1.3 asks that every cited finding be
+        // reproducible, and "page count mismatch" without the two numbers is not.
+        state.Findings[0].Detail.ShouldContain("oracle has 2 page(s)");
+        state.Findings[0].Detail.ShouldContain("candidate has 1");
+        state.Findings[0].Page.ShouldBeNull();
+    }
+
+    /// <summary>
+    /// FS-10 §4's scripting contract, as step 1 reads it: <c>exit &lt;= 2</c> ⇒ the document exists.
+    /// </summary>
+    /// <param name="exitCode">The exit code the engine returned.</param>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task An_exit_of_0_1_or_2_is_a_document_and_the_pipeline_carries_on(int exitCode)
+    {
+        DiffPipelineState state = await RunWorkbook(HarnessPairs.IdenticalPair, exitCode);
+
+        CandidateRenderRecord candidate = state.Candidate.ShouldNotBeNull();
+        candidate.ExitCode.ShouldBe(exitCode);
+        candidate.DocumentExists.ShouldBeTrue();
+        candidate.EngineName.ShouldBe("Rendlio Sheets");
+        candidate.EngineVersion.ShouldBe("9.9.9");
+        candidate.CanonicalOptionsJson.ShouldBe("{\"culture\":\"fr-FR\"}");
+
+        // Steps 2 and 3 ran over the document the fake adapter left behind.
+        state.StepsSkipped.ShouldBeEmpty();
+        state.Pages.ShouldNotBeNull().Match.ShouldBeTrue();
+        state.Verdict.Band.ShouldBe('A');
+    }
+
+    /// <summary>
+    /// FS-13 §3 step 1: "Exit code 3/4/5 → finding <c>C-RENDER-FAIL</c> (CRITICAL), emit
+    /// <c>score.json</c> with band D, stop for this file."
+    /// </summary>
+    /// <param name="exitCode">The exit code the engine returned.</param>
+    [Theory]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    public async Task An_exit_of_3_4_or_5_is_c_render_fail_band_D_and_a_stop(int exitCode)
+    {
+        DiffPipelineState state = await RunWorkbook(HarnessPairs.IdenticalPair, exitCode);
+
+        CandidateRenderRecord candidate = state.Candidate.ShouldNotBeNull();
+        candidate.ExitCode.ShouldBe(exitCode);
+        candidate.DocumentExists.ShouldBeFalse();
+
+        state.Findings.Count.ShouldBe(1);
+        state.Findings[0].Code.ShouldBe(FindingCodes.RenderFail);
+        state.Findings[0].Severity.ShouldBe(FindingSeverity.Critical);
+        state.Findings[0].Detail.ShouldContain(exitCode.ToString(CultureInfo.InvariantCulture));
+
+        state.Verdict.Band.ShouldBe('D');
+        state.Verdict.Acceptable.ShouldBeFalse();
+        state.Verdict.Criticals.ShouldBe(1);
+
+        // Stop for this file: nothing downstream ran, so there are no page counts and no pairs.
+        // Step 6 is NOT skipped — the FS says the score is emitted.
+        state.StepsSkipped.ShouldBe([2, 3, 4, 5]);
+        state.StepsSkipped.ShouldNotContain((int)DiffStep.EmitScore);
+        state.Pages.ShouldBeNull();
+        state.Pairs.ShouldBeEmpty();
+
+        // No HRN: a candidate engine that cannot render is a fidelity result about the engine, not a
+        // fault in the measuring apparatus, and FS-13's Warning-codes table gives it no code.
+        state.Diagnostics.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// FS-13 §3 step 2's failure path, driven by a candidate PDF the rasteriser cannot read.
+    /// </summary>
+    /// <remarks>
+    /// "Rasterisation failure → HRN004, band D, stop." The band is a property of a finding list
+    /// under RUBRIC §6, so the stop carries a <c>C-RENDER-FAIL</c> beside the HRN — RUBRIC §3.1 rule
+    /// C6's "render error" — because a band D with no finding could not be reproduced from the
+    /// rubric.
+    /// </remarks>
+    [Fact]
+    public async Task A_candidate_that_will_not_rasterise_is_hrn004_and_band_D()
+    {
+        DirectoryInfo temp = Directory.CreateTempSubdirectory("rendlio-harness-pipeline-");
+        try
+        {
+            string candidate = Path.Combine(temp.FullName, "candidate.pdf");
+            File.WriteAllBytes(candidate, "%PDF-1.7 and then nothing that parses"u8.ToArray());
+
+            DiffPipelineState state = await DiffPipeline.RunAsync(
+                new DiffPipelineRequest(
+                    "harness-corrupt-candidate",
+                    HarnessRepoPaths.FixtureFile(HarnessPairs.IdenticalPair, HarnessPairs.OracleFileName),
+                    candidate),
+                adapter: null);
+
+            HrnEntry diagnostic = state.Diagnostics.ShouldHaveSingleItem();
+            diagnostic.Row.Id.ShouldBe("HRN004");
+            diagnostic.IsError.ShouldBeTrue();
+            diagnostic.Message.ShouldContain("candidate.pdf");
+            diagnostic.Message.ShouldEndWith("page 1");
+
+            state.Verdict.Band.ShouldBe('D');
+            state.Findings.ShouldHaveSingleItem().Code.ShouldBe(FindingCodes.RenderFail);
+
+            // The oracle rasterised, so step 2 got as far as the candidate. Step 3 never ran.
+            state.StepsSkipped.ShouldBe([3, 4, 5]);
+            state.Pages.ShouldBeNull();
+        }
+        finally
+        {
+            temp.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task An_oracle_that_will_not_rasterise_is_hrn004_against_the_oracle()
+    {
+        DirectoryInfo temp = Directory.CreateTempSubdirectory("rendlio-harness-pipeline-");
+        try
+        {
+            string oracle = Path.Combine(temp.FullName, "oracle.pdf");
+            File.WriteAllBytes(oracle, []);
+
+            DiffPipelineState state = await DiffPipeline.RunAsync(
+                new DiffPipelineRequest(
+                    "harness-corrupt-oracle",
+                    oracle,
+                    HarnessRepoPaths.FixtureFile(HarnessPairs.IdenticalPair, HarnessPairs.CandidateFileName)),
+                adapter: null);
+
+            state.Diagnostics.ShouldHaveSingleItem().Message.ShouldContain("oracle.pdf");
+            state.Verdict.Band.ShouldBe('D');
+
+            // The candidate was never rasterised, so its cache lookup never happened either.
+            state.CandidateRasters.Disposition.ShouldBe(RasterCacheDisposition.NotAttempted);
+        }
+        finally
+        {
+            temp.Delete(recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// A run with a cache: the oracle keys on its build and its bytes, the candidate on the FS-13
+    /// §3 step 1 triple, and a second run of the same file is two hits.
+    /// </summary>
+    [Fact]
+    public async Task A_second_run_of_one_file_hits_the_cache_on_both_sides()
+    {
+        DirectoryInfo temp = Directory.CreateTempSubdirectory("rendlio-harness-pipeline-");
+        try
+        {
+            var cache = new RasterCache(Path.Combine(temp.FullName, "raster-cache"));
+            DiffPipelineRequest request = Prepared(temp.FullName, HarnessPairs.IdenticalPair) with
+            {
+                WorkbookPath = HarnessRepoPaths.SpecFixtureFile("LAY/centering", "input.xlsx"),
+                OracleBuild = "16.0.19029.20144-MEC",
+            };
+            var adapter = new FakeAdapter(0, request.CandidatePdfPath);
+
+            DiffPipelineState first = await DiffPipeline.RunAsync(request, adapter, cache);
+            first.OracleRasters.Disposition.ShouldBe(RasterCacheDisposition.Miss);
+            first.CandidateRasters.Disposition.ShouldBe(RasterCacheDisposition.Miss);
+
+            DiffPipelineState second = await DiffPipeline.RunAsync(request, adapter, cache);
+            second.OracleRasters.Disposition.ShouldBe(RasterCacheDisposition.Hit);
+            second.CandidateRasters.Disposition.ShouldBe(RasterCacheDisposition.Hit);
+
+            // The same keys both times, and the two sides are different entries.
+            second.OracleRasters.Key.ShouldBe(first.OracleRasters.Key);
+            second.CandidateRasters.Key.ShouldBe(first.CandidateRasters.Key);
+            first.CandidateRasters.Key.ShouldNotBe(first.OracleRasters.Key);
+
+            // The oracle key is the build and the bytes; recomputing it here is what proves the
+            // pipeline composed the key FS-13 §2.3 describes rather than some other one.
+            first.OracleRasters.Key.ShouldBe(RasterCache.Digest(new OracleRasterKey(
+                "16.0.19029.20144-MEC",
+                RasterCache.Sha256(File.ReadAllBytes(request.OraclePdfPath)))));
+
+            first.CandidateRasters.Key.ShouldBe(RasterCache.Digest(new CandidateRasterKey(
+                RasterCache.Sha256(File.ReadAllBytes(request.WorkbookPath!)),
+                adapter.CacheIdentity,
+                adapter.Name,
+                adapter.Version)));
+
+            // A hit changes nothing a score is computed from.
+            second.Verdict.ShouldBe(first.Verdict);
+            second.Pages.ShouldBe(first.Pages);
+        }
+        finally
+        {
+            temp.Delete(recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// With no oracle build to key on, the oracle rasters are not cached rather than keyed on an
+    /// invented token.
+    /// </summary>
+    /// <remarks>
+    /// <c>spec/harness-config.yaml</c> pins no build today and says at length why, so this is the
+    /// state every run in this repo is in. Two builds' rasters sharing one entry would be the one
+    /// failure the key exists to prevent, and a fabricated build number is how you get there.
+    /// </remarks>
+    [Fact]
+    public async Task Without_an_oracle_build_the_oracle_rasters_are_not_cached()
+    {
+        DirectoryInfo temp = Directory.CreateTempSubdirectory("rendlio-harness-pipeline-");
+        try
+        {
+            var cache = new RasterCache(Path.Combine(temp.FullName, "raster-cache"));
+
+            DiffPipelineState state = await DiffPipeline.RunAsync(
+                Prepared(temp.FullName, HarnessPairs.IdenticalPair),
+                adapter: null,
+                cache);
+
+            state.OracleRasters.Disposition.ShouldBe(RasterCacheDisposition.NotAttempted);
+            state.OracleRasters.Key.ShouldBe(string.Empty);
+            state.CandidateRasters.Disposition.ShouldBe(RasterCacheDisposition.NotAttempted);
+            state.Verdict.Band.ShouldBe('A');
+        }
+        finally
+        {
+            temp.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task An_adapter_with_no_workbook_to_render_is_refused()
+    {
+        DirectoryInfo temp = Directory.CreateTempSubdirectory("rendlio-harness-pipeline-");
+        try
+        {
+            DiffPipelineRequest request = Prepared(temp.FullName, HarnessPairs.IdenticalPair);
+
+            await Should.ThrowAsync<ArgumentException>(
+                () => DiffPipeline.RunAsync(request, new FakeAdapter(0, request.CandidatePdfPath)));
+        }
+        finally
+        {
+            temp.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task The_pipeline_refuses_a_null_request()
+    {
+        await Should.ThrowAsync<ArgumentNullException>(() => DiffPipeline.RunAsync(null!, adapter: null));
+    }
+
+    /// <summary>Steps 2–3 over one committed pair, step 1 skipped.</summary>
+    /// <param name="fixtureId">The pair.</param>
+    /// <returns>The run state.</returns>
+    private static Task<DiffPipelineState> RunPair(string fixtureId) =>
+        DiffPipeline.RunAsync(
+            new DiffPipelineRequest(
+                fixtureId,
+                HarnessRepoPaths.FixtureFile(fixtureId, HarnessPairs.OracleFileName),
+                HarnessRepoPaths.FixtureFile(fixtureId, HarnessPairs.CandidateFileName)),
+            adapter: null);
+
+    /// <summary>Steps 1–3 with a fake adapter that returns one exit code.</summary>
+    /// <param name="fixtureId">The pair whose oracle and candidate stand in for the render's output.</param>
+    /// <param name="exitCode">What the fake engine returns.</param>
+    /// <returns>The run state.</returns>
+    private static async Task<DiffPipelineState> RunWorkbook(string fixtureId, int exitCode)
+    {
+        DirectoryInfo temp = Directory.CreateTempSubdirectory("rendlio-harness-pipeline-");
+        try
+        {
+            DiffPipelineRequest request = Prepared(temp.FullName, fixtureId) with
+            {
+                // Any workbook: the fake adapter does not open it, and only its bytes reach the
+                // cache key. A unit fixture rather than an invented file, so the path is real.
+                WorkbookPath = HarnessRepoPaths.SpecFixtureFile("LAY/centering", "input.xlsx"),
+            };
+
+            return await DiffPipeline.RunAsync(request, new FakeAdapter(exitCode, request.CandidatePdfPath));
+        }
+        finally
+        {
+            temp.Delete(recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// A request over one committed pair with the candidate copied into a scratch directory.
+    /// </summary>
+    /// <param name="directory">The scratch directory.</param>
+    /// <param name="fixtureId">The pair.</param>
+    /// <returns>The request.</returns>
+    /// <remarks>
+    /// The candidate is copied rather than read in place because step 1 writes to
+    /// <see cref="DiffPipelineRequest.CandidatePdfPath"/>, and a run pointed at
+    /// <c>spec/fixtures/</c> would have a committed fixture as its output path.
+    /// </remarks>
+    private static DiffPipelineRequest Prepared(string directory, string fixtureId)
+    {
+        string candidate = Path.Combine(directory, "candidate.pdf");
+        File.Copy(HarnessRepoPaths.FixtureFile(fixtureId, HarnessPairs.CandidateFileName), candidate, overwrite: true);
+
+        return new DiffPipelineRequest(
+            fixtureId,
+            HarnessRepoPaths.FixtureFile(fixtureId, HarnessPairs.OracleFileName),
+            candidate);
+    }
+
+    /// <summary>
+    /// An adapter that returns a stated exit code and leaves the document that is already there.
+    /// </summary>
+    /// <remarks>
+    /// The only way to exercise FS-13 §3 step 1's ladder: a real engine cannot be asked for exit 4
+    /// or exit 5 on demand, and exits 0, 1 and 2 differ in what the compat report says rather than
+    /// in what the pipeline then does. <c>RendlioSheetsCliTests</c> drives the real binary for the
+    /// exits it can produce.
+    /// </remarks>
+    /// <param name="exitCode">What to return.</param>
+    /// <param name="candidatePath">The document the fake render is to have produced.</param>
+    private sealed class FakeAdapter(int exitCode, string candidatePath) : ICandidateAdapter
+    {
+        /// <inheritdoc/>
+        public string Name => "Rendlio Sheets";
+
+        /// <inheritdoc/>
+        public string Version => "9.9.9";
+
+        /// <inheritdoc/>
+        public string CacheIdentity => RendlioSheetsCli.CacheIdentity(Options);
+
+        /// <inheritdoc/>
+        public Task<AdapterResult> ConvertAsync(string xlsxPath, string pdfOutPath, CancellationToken ct)
+        {
+            pdfOutPath.ShouldBe(candidatePath, "step 1 renders to the path the request names");
+
+            if (exitCode > 2)
+            {
+                // FS-10 §4's exit 3/4/5 rows: no output, and exit 4 deletes any partial one.
+                File.Delete(pdfOutPath);
+            }
+
+            return Task.FromResult(new AdapterResult(
+                exitCode,
+                Name,
+                Version,
+                "{\"culture\":\"fr-FR\"}",
+                "fake adapter, exit " + exitCode.ToString(CultureInfo.InvariantCulture)));
+        }
+    }
+
+    /// <summary>
+    /// The fields of one committed <c>expected.score.json</c> that steps 2–3 can be held to.
+    /// </summary>
+    /// <param name="OraclePages">The fragment's <c>pages.oracle</c>.</param>
+    /// <param name="CandidatePages">Its <c>pages.candidate</c>.</param>
+    /// <param name="StepsSkipped">Its <c>stepsSkipped</c>.</param>
+    /// <param name="CriticalCodes">Its exhaustive CRITICAL set.</param>
+    /// <param name="MajorCodes">Its exhaustive MAJOR set.</param>
+    /// <param name="ForbiddenCodes">Its <c>forbiddenCodes</c>.</param>
+    /// <param name="TotalFindings">Its <c>totalFindings</c>, or null where the FS row does not fix one.</param>
+    /// <param name="Band">Its <c>verdict.band</c>.</param>
+    /// <param name="Acceptable">Its <c>verdict.acceptable</c>.</param>
+    /// <remarks>
+    /// The tree README §3 documents every key; the ones this record leaves out — <c>ssimPerPage</c>,
+    /// <c>probeRegions</c>, <c>regionColourError</c>, <c>minorCodesAtLeast</c> — are steps 4–5's and
+    /// belong to those siblings. Reading a subset is not the same as ignoring the rest:
+    /// <c>HarnessFixtureManifestTests</c> already holds every fragment's whole key set and every
+    /// value against the FS and the RUBRIC.
+    /// </remarks>
+    private sealed record Fragment(
+        int OraclePages,
+        int CandidatePages,
+        IReadOnlyList<int> StepsSkipped,
+        IReadOnlyList<string> CriticalCodes,
+        IReadOnlyList<string> MajorCodes,
+        IReadOnlyList<string> ForbiddenCodes,
+        int? TotalFindings,
+        char Band,
+        bool Acceptable)
+    {
+        /// <summary>Reads one pair's committed fragment.</summary>
+        /// <param name="fixtureId">The pair.</param>
+        /// <returns>The fields steps 2–3 answer for.</returns>
+        internal static Fragment Read(string fixtureId)
+        {
+            using var document = JsonDocument.Parse(
+                File.ReadAllText(HarnessRepoPaths.FixtureFile(fixtureId, HarnessPairs.FragmentFileName)));
+            JsonElement root = document.RootElement;
+
+            root.GetProperty("fixtureId").GetString().ShouldBe(fixtureId);
+
+            string band = root.GetProperty("verdict").GetProperty("band").GetString().ShouldNotBeNull();
+            band.Length.ShouldBe(1);
+
+            return new Fragment(
+                root.GetProperty("pages").GetProperty("oracle").GetInt32(),
+                root.GetProperty("pages").GetProperty("candidate").GetInt32(),
+                [.. root.GetProperty("stepsSkipped").EnumerateArray().Select(static step => step.GetInt32())],
+                Codes(root, "criticalCodes"),
+                Codes(root, "majorCodes"),
+                Codes(root, "forbiddenCodes"),
+                root.GetProperty("totalFindings") is { ValueKind: JsonValueKind.Number } total
+                    ? total.GetInt32()
+                    : null,
+                band[0],
+                root.GetProperty("verdict").GetProperty("acceptable").GetBoolean());
+        }
+
+        private static IReadOnlyList<string> Codes(JsonElement root, string property) =>
+            [.. root.GetProperty(property).EnumerateArray().Select(static code => code.GetString()!)];
+    }
+}
