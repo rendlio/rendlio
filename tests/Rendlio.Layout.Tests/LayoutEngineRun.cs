@@ -235,6 +235,14 @@ internal static class LayoutEngineRun
     /// <param name="budget">The FS-12 §5 page budget, or a fresh one at the published cap.</param>
     /// <param name="grids">The FS-12 §5 grid budget, or a fresh one at the published cap.</param>
     /// <returns>The sheet's pages.</returns>
+    /// <remarks>
+    /// <b>FS-03 §3.2 runs, exactly as it does in the engine.</b> Auto row height is settled while
+    /// the grid is built and every page slice is cut from the grown heights, so a helper that
+    /// skipped it would answer with slices <see cref="Layout(string)"/> never produces — and every
+    /// caller here asserts about a committed fixture whose golden the engine wrote. That is why the
+    /// FS-06 stage is built here at all: the measurement lays each candidate cell out through §8,
+    /// which needs a resolver and a shaper.
+    /// </remarks>
     internal static SheetPages Paginate(
         LayoutFixtureRunResult parse,
         string sheet,
@@ -243,6 +251,14 @@ internal static class LayoutEngineRun
         GridBudget? grids = null)
     {
         Sheet target = parse.Workbook.Sheets.Single(candidate => string.Equals(candidate.Name, sheet, StringComparison.Ordinal));
+        ReportBuilder builder = report ?? new ReportBuilder(Messages);
+
+        using var text = TextStage.Create(builder);
+        using var autoHeight = new AutoHeightCells(
+            Inputs(parse, [], text),
+            Options.Culture,
+            parse.Workbook.DateSystem,
+            builder);
 
         return SheetPaginator.Paginate(
             target,
@@ -251,9 +267,10 @@ internal static class LayoutEngineRun
             NoConditionalFormatFacets.Instance,
             NormalFace,
             NormalSizePt,
-            report ?? new ReportBuilder(Messages),
+            builder,
             budget ?? PageBudget.For(ResourceLimits.Defaults),
-            grids ?? GridBudget.For(ResourceLimits.Defaults));
+            grids ?? GridBudget.For(ResourceLimits.Defaults),
+            autoHeight);
     }
 
     /// <summary>The committed golden of a fixture, if it has one.</summary>

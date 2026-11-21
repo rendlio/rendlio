@@ -404,5 +404,6 @@ public sealed class GridCapTests
             11.0,
             report,
             LayoutReport.Budget(),
-            grids);
+            grids,
+            NoAutoHeightCells.Instance);
 }

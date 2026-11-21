@@ -12,9 +12,11 @@ namespace Rendlio.Layout;
 /// The whole of §2's MDW arithmetic happens here, once per sheet, and nothing downstream sees a
 /// stored <c>col/@width</c> again — which is what <see cref="ColMetric"/>'s own remarks say the type
 /// is for. §3's precedence happens here too; the one part of the row model that does <b>not</b> is
-/// §3.2's auto-height pass, which grows a row above its base and is a sibling child of this front.
-/// The seam it will use is <see cref="GridMath.AutoHeightNeedPt"/> and the flag it will set is
-/// <see cref="RowMetric.AutoGrown"/>, which this builder always leaves <see langword="false"/>.
+/// §3.2's auto-height pass, which grows a row above the base this builder gives it and is
+/// <see cref="RowAutoHeight"/>, applied by <see cref="SheetPaginator"/> to every grid this method
+/// produces. It uses <see cref="GridMath.AutoHeightNeedPt"/> and sets
+/// <see cref="RowMetric.AutoGrown"/>, which this builder always leaves <see langword="false"/> —
+/// so the grid this method returns is §3.1's base and never a final row height.
 /// </para>
 /// <para>
 /// <b>Internal.</b> FS-03 §13's published surface is the records and <see cref="ILayoutEngine"/>;

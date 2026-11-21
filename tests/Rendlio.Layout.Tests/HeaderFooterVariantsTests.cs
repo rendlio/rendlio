@@ -164,5 +164,6 @@ public sealed class HeaderFooterVariantsTests
         11.0,
         new ReportBuilder(LayoutEngineRun.Messages),
         LayoutReport.Budget(),
-        LayoutReport.Grids());
+        LayoutReport.Grids(),
+        NoAutoHeightCells.Instance);
 }

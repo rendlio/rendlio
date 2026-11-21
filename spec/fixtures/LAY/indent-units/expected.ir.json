@@ -123,24 +123,12 @@
           ]
         },
         {
-          "op": "save"
-        },
-        {
-          "op": "clipRect",
-          "rect": {
-            "x": 51.9,
-            "y": 84,
-            "w": 105.75,
-            "h": 15
-          }
-        },
-        {
           "op": "text",
           "fontId": 0,
           "sizePt": 18,
           "rgba": "#000000ff",
           "xPt": 60.0387,
-          "yBaselinePt": 93.416,
+          "yBaselinePt": 102.416,
           "dir": "ltr",
           "unicode": "x",
           "glyphs": [
@@ -151,21 +139,6 @@
               "dyPt": 0
             }
           ]
-        },
-        {
-          "op": "restore"
-        },
-        {
-          "op": "save"
-        },
-        {
-          "op": "clipRect",
-          "rect": {
-            "x": 160.65,
-            "y": 84,
-            "w": 105.75,
-            "h": 15
-          }
         },
         {
           "op": "text",
@@ -173,7 +146,7 @@
           "sizePt": 18,
           "rgba": "#000000ff",
           "xPt": 176.9273,
-          "yBaselinePt": 93.416,
+          "yBaselinePt": 102.416,
           "dir": "ltr",
           "unicode": "x",
           "glyphs": [
@@ -184,21 +157,6 @@
               "dyPt": 0
             }
           ]
-        },
-        {
-          "op": "restore"
-        },
-        {
-          "op": "save"
-        },
-        {
-          "op": "clipRect",
-          "rect": {
-            "x": 269.4,
-            "y": 84,
-            "w": 105.75,
-            "h": 15
-          }
         },
         {
           "op": "text",
@@ -206,7 +164,7 @@
           "sizePt": 18,
           "rgba": "#000000ff",
           "xPt": 293.816,
-          "yBaselinePt": 93.416,
+          "yBaselinePt": 102.416,
           "dir": "ltr",
           "unicode": "x",
           "glyphs": [
@@ -217,21 +175,6 @@
               "dyPt": 0
             }
           ]
-        },
-        {
-          "op": "restore"
-        },
-        {
-          "op": "save"
-        },
-        {
-          "op": "clipRect",
-          "rect": {
-            "x": 378.15,
-            "y": 84,
-            "w": 105.75,
-            "h": 15
-          }
         },
         {
           "op": "text",
@@ -239,7 +182,7 @@
           "sizePt": 18,
           "rgba": "#000000ff",
           "xPt": 410.7047,
-          "yBaselinePt": 93.416,
+          "yBaselinePt": 102.416,
           "dir": "ltr",
           "unicode": "x",
           "glyphs": [
@@ -252,15 +195,12 @@
           ]
         },
         {
-          "op": "restore"
-        },
-        {
           "op": "text",
           "fontId": 1,
           "sizePt": 11,
           "rgba": "#000000ff",
           "xPt": 56.74,
-          "yBaselinePt": 125.5,
+          "yBaselinePt": 134.5,
           "dir": "ltr",
           "unicode": "x",
           "glyphs": [
@@ -278,7 +218,7 @@
           "sizePt": 11,
           "rgba": "#000000ff",
           "xPt": 170.33,
-          "yBaselinePt": 125.5,
+          "yBaselinePt": 134.5,
           "dir": "ltr",
           "unicode": "x",
           "glyphs": [
@@ -296,7 +236,7 @@
           "sizePt": 11,
           "rgba": "#000000ff",
           "xPt": 283.92,
-          "yBaselinePt": 125.5,
+          "yBaselinePt": 134.5,
           "dir": "ltr",
           "unicode": "x",
           "glyphs": [
@@ -314,7 +254,7 @@
           "sizePt": 11,
           "rgba": "#000000ff",
           "xPt": 397.51,
-          "yBaselinePt": 125.5,
+          "yBaselinePt": 134.5,
           "dir": "ltr",
           "unicode": "x",
           "glyphs": [
@@ -376,24 +316,12 @@
           ]
         },
         {
-          "op": "save"
-        },
-        {
-          "op": "clipRect",
-          "rect": {
-            "x": 51.9,
-            "y": 84,
-            "w": 105.75,
-            "h": 15
-          }
-        },
-        {
           "op": "text",
           "fontId": 0,
           "sizePt": 18,
           "rgba": "#000000ff",
           "xPt": 92.5934,
-          "yBaselinePt": 93.416,
+          "yBaselinePt": 102.416,
           "dir": "ltr",
           "unicode": "x",
           "glyphs": [
@@ -406,15 +334,12 @@
           ]
         },
         {
-          "op": "restore"
-        },
-        {
           "op": "text",
           "fontId": 1,
           "sizePt": 11,
           "rgba": "#000000ff",
           "xPt": 76.1,
-          "yBaselinePt": 125.5,
+          "yBaselinePt": 134.5,
           "dir": "ltr",
           "unicode": "x",
           "glyphs": [
