@@ -1,9 +1,11 @@
 # LAY/rotation-45
 
-**Exercises:** FS-03 **§8.6 steps 1–4** — the signed-angle mapping `@textRotation` → θ, step 1's
-division into unrotated lines, step 2's rotated bounding box `w′`/`h′`, step 3's transform, and step
-4's handoff of `h′` to §3.2 auto row height. Also the `unsupported` entry an angled cell earns while
-`Rendlio.Layout` consumes no glyph outlines.
+**Exercises:** FS-03 **§8.6 steps 1–5** — the signed-angle mapping `@textRotation` → θ, step 1's
+division into unrotated lines, step 2's rotated bounding box `w′`/`h′`, step 3's transform, step 4's
+handoff of `h′` to §3.2 auto row height, and step 5's emission: every angled cell's runs are
+`fillPath` ops of their glyph outlines through that transform. Also the entries that go with it —
+`F-LAY-rotation` **`rendered`** on each of the five angled cells, and one **`W3017`** for the sheet
+with count **6** (six runs over five cells; `A2`'s hard break makes it two).
 
 **Registered under:** `F-LAY-rotation` (FS-03 — "text rotation 1–180").
 
