@@ -56,7 +56,7 @@
   <ItemGroup>
     <Using Include="Xunit" />
     <Using Include="Shouldly" />
-    <!-- One import rather than a `using` in each of the eighteen files that read HarnessRepoPaths,
+    <!-- One import rather than a `using` in each of the files that read HarnessRepoPaths,
          the pipeline types or the HRN table. Declared like Xunit and Shouldly above, for the same
          reason: it is an import every file in the assembly is entitled to assume. -->
     <Using Include="Rendlio.Harness.Pipeline" />
