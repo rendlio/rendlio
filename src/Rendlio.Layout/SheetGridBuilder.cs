@@ -244,41 +244,66 @@ internal static class SheetGridBuilder
         for (int index = range.From.Col1; index <= range.To.Col1; index++)
         {
             ColumnSpan? span = winners[index - range.From.Col1];
+            ColMetric metric = ColumnMetric(index, span, mdwPx, defaultWidthPt);
+            columns.Add(metric);
 
-            // Step 2. Both tests are on what the file STATES: @hidden, or a width written as zero.
-            // A width that merely converts to zero pixels — a very small one, or one the clamp
-            // floored — is a legitimately zero-width column and not an occurrence of
-            // F-LAY-col-hidden, which is the distinction ColMetric carries Hidden beside WidthPt
-            // for. Outline collapse needs nothing here: Excel writes @hidden on the members of a
-            // collapsed group, and @collapsed marks only the summary column and hides nothing
-            // (§2.4's closing paragraph), which is why the model carries no such flag to read.
-            if (span is { Hidden: true } or { WidthChars: 0.0 })
+            // The report is this method's and not ColumnMetric's: a grid records a column once per
+            // AREA, and the other caller of that arithmetic — SheetColumnWidths, for §3.2 — answers
+            // about columns no grid describes and must record nothing at all.
+            //
+            // Two of §2.4's three branches are occurrences and the third is not: step 4's sheet
+            // default was recorded once for the sheet by the caller, and a second entry per column
+            // would count the columns that said nothing, which is every column of an ordinary sheet.
+            if (metric.Hidden)
             {
-                columns.Add(new ColMetric(index, 0.0, Hidden: true));
                 report.Add(Features.F_LAY_ColHidden, FeatureStatus.Rendered, ColumnAt(sheet.Name, range, index));
-                continue;
             }
-
-            // Step 3. @customWidth and @bestFit are UI metadata and change nothing, so neither is
-            // consulted — ColumnSpan carries the first and the model carries no second.
-            if (span?.WidthChars is double stated)
+            else if (span?.WidthChars is not null)
             {
-                double widthPt = GridMath.PointsFromPixels(
-                    GridMath.PixelsFromCharacters(GridMath.ClampStoredWidth(stated), mdwPx));
-
-                columns.Add(new ColMetric(index, widthPt, Hidden: false));
                 report.Add(Features.F_LAY_ColWidth, FeatureStatus.Rendered, ColumnAt(sheet.Name, range, index));
-                continue;
             }
-
-            // Step 4. The sheet default, already recorded once for the sheet by the caller — a
-            // second entry per column would count the columns that said nothing, which is every
-            // column of an ordinary sheet.
-            columns.Add(new ColMetric(index, defaultWidthPt, Hidden: false));
         }
 
         return columns;
     }
+
+    /// <summary>§2.4 steps 2–4 for one column, given the span step 1 chose for it.</summary>
+    /// <remarks>
+    /// <para>
+    /// Step 2's two tests are on what the file <b>states</b>: <c>@hidden</c>, or a width written as
+    /// zero. A width that merely converts to zero pixels — a very small one, or one the clamp
+    /// floored — is a legitimately zero-width column and not an occurrence of
+    /// <c>F-LAY-col-hidden</c>, which is the distinction <see cref="ColMetric"/> carries
+    /// <see cref="ColMetric.Hidden"/> beside <see cref="ColMetric.WidthPt"/> for. Outline collapse
+    /// needs nothing here: Excel writes <c>hidden="1"</c> on the members of a collapsed group, and
+    /// <c>@collapsed</c> marks only the summary column and hides nothing (§2.4's closing paragraph),
+    /// which is why the model carries no such flag to read.
+    /// </para>
+    /// <para>
+    /// Step 3 consults neither <c>@customWidth</c> nor <c>@bestFit</c> — both are UI metadata and
+    /// change nothing; <see cref="ColumnSpan"/> carries the first and the model carries no second.
+    /// </para>
+    /// <para>
+    /// <b>Extracted so that §2.4 has one spelling.</b> <see cref="SheetColumnWidths"/> answers the
+    /// same question for a column outside any one area's grid, which is what FS-03 §3.2's
+    /// sheet-level candidate set needs; two copies of these three steps would be free to disagree
+    /// about a width that a row height and a page slice are both computed from.
+    /// </para>
+    /// </remarks>
+    /// <param name="index">The column's 1-based number.</param>
+    /// <param name="span">The <c>cols/col</c> entry §2.4 step 1 chose, or <see langword="null"/>.</param>
+    /// <param name="mdwPx">The sheet's MDW in whole pixels; at least 1.</param>
+    /// <param name="defaultWidthPt">§2.3's default column width, in points.</param>
+    /// <returns>The column's metric.</returns>
+    internal static ColMetric ColumnMetric(int index, ColumnSpan? span, int mdwPx, double defaultWidthPt) => span switch
+    {
+        { Hidden: true } or { WidthChars: 0.0 } => new ColMetric(index, 0.0, Hidden: true),
+        { WidthChars: double stated } => new ColMetric(
+            index,
+            GridMath.PointsFromPixels(GridMath.PixelsFromCharacters(GridMath.ClampStoredWidth(stated), mdwPx)),
+            Hidden: false),
+        _ => new ColMetric(index, defaultWidthPt, Hidden: false),
+    };
 
     /// <summary>§3.1 and §3.3, applied to every row of the range in ascending order.</summary>
     /// <param name="sheet">The sheet.</param>
@@ -398,7 +423,7 @@ internal static class SheetGridBuilder
     /// One entry per column of the range, in ascending order: the winning span, or
     /// <see langword="null"/> where none covers the column.
     /// </returns>
-    private static ColumnSpan?[] WinningSpans(IReadOnlyList<ColumnSpan> spans, CellRange range)
+    internal static ColumnSpan?[] WinningSpans(IReadOnlyList<ColumnSpan> spans, CellRange range)
     {
         var winners = new ColumnSpan?[range.To.Col1 - range.From.Col1 + 1];
 

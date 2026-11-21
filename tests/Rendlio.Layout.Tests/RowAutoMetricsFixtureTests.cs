@@ -50,8 +50,8 @@ public sealed class RowAutoMetricsFixtureTests
         (lineHeightPt + LayoutConstants.AutoRowHeightPaddingPt).ShouldBe(14.9, tolerance: Tolerance);
         GridMath.AutoHeightNeedPt(lineHeightPt).ShouldBe(15.0, tolerance: Eps);
 
-        // And as a row of the probe grid, whose default is 12 pt so that the 15 is §3.2's output and
-        // not a floor it was already sitting on.
+        // And as a row of the probe grid, whose default is 6 pt — below the 12 pt smallest need in
+        // the grid — so that the 15 is §3.2's output and not a floor it was already sitting on.
         Probe(1, 1).HeightPt.ShouldBe(15.0, tolerance: Eps);
     }
 

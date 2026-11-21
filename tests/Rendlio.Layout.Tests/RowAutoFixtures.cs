@@ -24,11 +24,12 @@ namespace Rendlio.Layout.Tests;
 /// children already share.
 /// </para>
 /// <para>
-/// <b>Two sheets, because the fixture has two jobs.</b> <see cref="ProbeSheet"/> is FS-03 OPEN-3's
-/// discovery grid — families × sizes × 1–4 lines, one cell per row, to be Excel-printed and its row
-/// extents measured against §3.2 — and <see cref="CasesSheet"/> carries the targeted assertions the
-/// section owes today: the wrapped three-line cell, the merged cell that does not trigger, and the
-/// two non-effects §3.2's closing sentences state.
+/// <b>Three sheets, because the fixture has three jobs.</b> <see cref="ProbeSheet"/> is FS-03
+/// OPEN-3's discovery grid — families × sizes × 1–4 lines, one cell per row, to be Excel-printed and
+/// its row extents measured against §3.2; <see cref="CasesSheet"/> carries the targeted assertions
+/// the section owes today, among them the wrapped three-line cell, the merged cell that does not
+/// trigger, and the two non-effects §3.2's closing sentences state; and <see cref="PagesSheet"/> is
+/// the page-count A/B that shows §6.3 charged the grown heights.
 /// </para>
 /// <para>
 /// <b>What is deliberately absent.</b> No borders, no fills, no gridlines, no header/footer and no
@@ -50,7 +51,11 @@ internal static class RowAutoFixtures
     /// <summary>OPEN-3's discovery grid: families × sizes × 1–4 lines, one cell to a row.</summary>
     internal const string ProbeSheet = "Probe";
 
-    /// <summary>§3.2's targeted assertions: the trigger, the maximum, and the three non-effects.</summary>
+    /// <summary>
+    /// §3.2's targeted assertions: the four trigger arms, step 5's maximum, the two non-effects
+    /// §3.2's closing sentences state, and §3.1's <c>@customHeight</c> row that the section leaves
+    /// alone.
+    /// </summary>
     internal const string CasesSheet = "Cases";
 
     /// <summary>
