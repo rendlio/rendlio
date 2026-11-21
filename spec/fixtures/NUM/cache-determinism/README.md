@@ -91,7 +91,7 @@ are live; they are asserted in different projects, because the layers they belon
    **Where it lives: `tests/Rendlio.Cli.Tests/CacheDeterminismSweepFixtureTests.cs`.** It converts
    this workbook twice, byte-compares the two documents, holds both runs inside a stated FS-12 §7
    memory cap, and checks that the two FS-09 reports agree on everything but their `timings` —
-   FS-14 §4 item 8's wording for the same rule one layer up. Three things about the arrangement are
+   FS-14 §5 item 8's wording for the same rule one layer up. Three things about the arrangement are
    deliberate:
 
    - **Two processes, not two calls in one.** .NET randomises the string hash seed per process, so
