@@ -216,7 +216,7 @@ the pre-measurement runs in *both* directions before the round is called finishe
 BASE=$(git merge-base origin/main HEAD)   # the base the gates were taken on
 NEW=$(git rev-parse origin/main)          # where main is now (fetch first)
 # Direction 2, step 1: the test files the base move brings in — everything under tests/ (the
-# directory tests/Rendlio.Harness has no Tests in its name; a *Tests* glob alone drops all twelve
+# directory tests/Rendlio.Harness has no Tests in its name; a *Tests* glob alone drops every one
 # of its test files), the *Tests* directories under tools/ and apps/, and the helpers under
 # apps/testing/ that the apps suites compile in.
 INCOMING=$(git diff --name-only "$BASE..$NEW" -- \
