@@ -4,6 +4,31 @@ namespace Rendlio.Report.Tests;
 public sealed class ReportBuilderTests
 {
     [Fact]
+    public void The_message_table_is_readable_so_a_second_accumulator_can_be_built_over_it()
+    {
+        // `Messages` is public for one caller and one shape of caller: a stage that measures cells
+        // another stage will lay out again hands the duplicate occurrences to a SECOND accumulator
+        // and keeps only what it alone decides (FS-03 §3.2's auto-row-height pass, RE-652).
+        //
+        // What is asserted is the reason, not just the getter. A table assembled at the second call
+        // site is free to omit a code, and `Warn` refuses one the table does not carry — so a
+        // warning that only the measuring pass ever raised would end the conversion in an
+        // ArgumentException instead of being dropped. Building the second accumulator over the
+        // FIRST one's table is what forecloses that, and this is the pin on it.
+        ReportBuilder run = ReportFactory.Builder();
+
+        run.Messages.ShouldBeSameAs(ReportFactory.Messages);
+
+        var measured = new ReportBuilder(run.Messages);
+        Should.NotThrow(() => measured.Warn("W3001", WarningSeverity.Error, ["Data"]));
+
+        // And the duplicate stays out of the run's own report, which is the whole point of the
+        // second accumulator: the entry exists, on the builder that is thrown away.
+        run.Build(ReportFactory.Envelope()).Warnings.ShouldBeEmpty();
+        measured.Build(ReportFactory.Envelope()).Warnings.ShouldHaveSingleItem().Code.ShouldBe("W3001");
+    }
+
+    [Fact]
     public void Occurrences_of_the_same_id_and_status_aggregate()
     {
         ReportBuilder builder = ReportFactory.Builder();
