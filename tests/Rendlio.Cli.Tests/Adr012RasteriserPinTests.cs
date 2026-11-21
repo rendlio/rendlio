@@ -7,14 +7,14 @@ namespace Rendlio.Cli.Tests;
 /// The four records ADR-012 leaves behind, and the invariants that keep them agreeing. FS-13 §3
 /// step 2's rasteriser is <c>PDFtoImage</c>: pinned in <c>Directory.Packages.props</c>, attested in
 /// <c>spec/dependency-policy.json</c>, enumerated component-by-component in the ADR, and scoped to
-/// <c>tests/Rendlio.Harness</c> alone.
+/// the six projects of <c>tests/Rendlio.Harness.Pipeline</c>'s graph and nothing else.
 /// <para>
-/// None of that is reachable by <c>tools/licence-gate</c> today, which is the whole reason this
-/// suite exists. The six ids arrive as pins nothing resolves — the consuming
-/// <c>PackageReference</c> lands with the FS-13 §3 steps 1–3 change — so the gate's pin path checks
-/// the id, the policy entry and the recorded licence, while its nuspec cross-check (DEP011/DEP013)
-/// cannot reach a package that appears in no lock file. `evidence` is an opaque string to the gate,
-/// and a version quoted in an ADR or an FS module is opaque to everything.
+/// Only some of that is reachable by <c>tools/licence-gate</c>, which is the whole reason this
+/// suite exists. The chain resolves now, so DEP008 holds the policy list from the lock files and
+/// the nuspec cross-check (DEP011/DEP013) applies — but <c>evidence</c> is an opaque string to the
+/// gate, a version quoted in an ADR or an FS module is opaque to everything, and
+/// <c>IsPackable</c> is invisible to it: a packable project added to <c>projects</c> would satisfy
+/// the gate and turn ADR-012's whole duty table live in silence.
 /// </para>
 /// <para>
 /// So the version is READ from the pins file and every other record is asserted to quote *it*,
@@ -36,8 +36,14 @@ public sealed class Adr012RasteriserPinTests
     private const string Policy = "spec/dependency-policy.json";
     private const string Pins = "Directory.Packages.props";
 
-    /// <summary>The one project FS-00 §5's harness-only exception admits the chain into.</summary>
+    /// <summary>The project the FS-13 §Fixtures HARNESS pairs and the byte factories live in.</summary>
     private const string Harness = "tests/Rendlio.Harness";
+
+    /// <summary>
+    /// The project that holds the rasteriser's <c>PackageReference</c> — the root of the chain's
+    /// graph, and the only project in it that names PDFtoImage.
+    /// </summary>
+    private const string Pipeline = "tests/Rendlio.Harness.Pipeline";
 
     /// <summary>
     /// The pdfium natives the rasteriser loads. One <c>pdfium-binaries</c> commit builds all three,
@@ -105,43 +111,144 @@ public sealed class Adr012RasteriserPinTests
         Assert.Equal(PinnedVersion("SkiaSharp"), PinnedVersion("SkiaSharp.NativeAssets.WebAssembly"));
     }
 
+    /// <summary>
+    /// Every id in the chain is scoped to the same list, and that list is the whole of the
+    /// rasteriser's project graph — no wider, and no narrower.
+    /// </summary>
+    /// <remarks>
+    /// <para>`projects-only` naming exactly the closure is what makes every attribution duty in
+    /// ADR-012's table a duty of redistribution we never incur. `none` or `not-in-src` would both
+    /// still admit pdfium into a `tools/**` graph, and DEP008 is silent *inside* the list — so the
+    /// restriction's FORM is the containment, not the prose around it.</para>
+    /// <para>The list is asserted against <see cref="PdfiumGraph"/> rather than against a literal,
+    /// because a literal here and a reference graph over there is two records of one fact. Six
+    /// entries too many is a widening nothing would have caught; six too few is a DEP008 on the
+    /// next restore.</para>
+    /// </remarks>
     [Fact]
-    public void Every_pdfium_chain_package_is_scoped_to_the_harness_alone()
+    public void Every_pdfium_chain_package_is_scoped_to_the_whole_graph_and_nothing_else()
     {
-        // `projects-only` naming exactly the harness is what makes every attribution duty in
-        // ADR-012's table a duty of redistribution we never incur. `none` or `not-in-src` would
-        // both still admit pdfium into a tests/** or tools/** graph, and DEP008 is silent inside
-        // the list — so the restriction's FORM is the containment, not the prose around it.
-        string[] expected = [Harness];
+        string[] expected = [.. PdfiumGraph().Order(StringComparer.Ordinal)];
+
+        // The chain reaches more than the project that names it, and that IS the change RE-1047
+        // made — so a graph that came back as one project would mean the walk stopped finding
+        // referrers, not that the containment tightened.
+        Assert.Contains(Pipeline, expected);
+        Assert.Contains(Harness, expected);
+        Assert.True(expected.Length > 2, $"the referrer walk found only {expected.Length} projects");
 
         foreach (string id in Chain)
         {
             JsonElement entry = PolicyEntry(id);
 
             Assert.Equal("projects-only", entry.GetProperty("restriction").GetString());
-            Assert.Equal(expected, Projects(entry));
+            Assert.Equal(expected, Projects(entry).Order(StringComparer.Ordinal).ToArray());
         }
     }
 
+    /// <summary>
+    /// Nothing in the rasteriser's project graph packs, and nothing in it is an engine project.
+    /// </summary>
+    /// <remarks>
+    /// <para>This is the load-bearing half of ADR-012's "we owe nothing today", and RE-1047 is why
+    /// it is phrased this way. The ADR used to rest it on "no project has a
+    /// <c>ProjectReference</c> to <c>tests/Rendlio.Harness</c>" — true while the rasteriser lived
+    /// in an xUnit assembly, and no longer the question, because FS-13 §7's <c>score</c> verb has
+    /// to reach the §3 pipeline and the pipeline is now a library that verb references. Referrers
+    /// exist by design.</para>
+    /// <para>What still has to hold is what the duties are duties *of*: redistribution. A referrer
+    /// only matters if it ships. So the closure is walked and every project in it is asserted
+    /// <c>IsPackable=false</c> and outside <c>src/</c> — pdfium reaches a developer's machine and a
+    /// CI runner and stops there. Four test projects consume harness *source* through a linked
+    /// <c>&lt;Compile&gt;</c>, which puts no package in the referrer's graph and no project in this
+    /// closure.</para>
+    /// <para>DEP008 covers the policy list from the lock files now that the chain resolves. What it
+    /// cannot see is <c>IsPackable</c>: a packable project added to <c>projects</c> would satisfy
+    /// the gate and turn the whole duty table live in silence. That is the gap this row is for.</para>
+    /// </remarks>
     [Fact]
-    public void No_project_reference_reaches_the_harness_that_carries_the_chain()
+    public void Nothing_in_the_pdfium_graph_packs_and_nothing_in_it_is_an_engine_project()
     {
-        // ADR-012 calls this the load-bearing half of "we owe nothing today": the harness is
-        // IsPackable=false AND nothing project-references it, so pdfium reaches a developer's
-        // machine and a CI runner and stops there. Four test projects consume harness *source*
-        // through a linked <Compile>, which puts no package in the referrer's graph.
-        //
-        // The gate cannot hold this yet. DEP008 fires on a resolved package in a project outside
-        // `projects`, and nothing resolves the chain until the FS-13 §3 steps 1–3 change lands — so
-        // a ProjectReference added today turns the whole duty table live in silence.
         string root = RepoRoot();
-        var referrers = new List<string>();
+        var packable = new List<string>();
+        var inSrc = new List<string>();
+
+        foreach (string directory in PdfiumGraph())
+        {
+            string file = Path.Combine(
+                root,
+                directory.Replace('/', Path.DirectorySeparatorChar),
+                Path.GetFileName(directory) + ".csproj");
+
+            Assert.True(File.Exists(file), $"{directory} has no csproj named after it: {file}");
+
+            // The repo default in Directory.Build.props is IsPackable=false, but every project in
+            // this closure states it for itself — so the value is read rather than inferred, and an
+            // <IsPackable>true</IsPackable> here reddens whether the default moves or not.
+            string[] declared =
+            [
+                .. XDocument
+                    .Load(file)
+                    .Descendants()
+                    .Where(static element => string.Equals(
+                        element.Name.LocalName,
+                        "IsPackable",
+                        StringComparison.Ordinal))
+                    .Select(static element => element.Value.Trim()),
+            ];
+
+            if (declared.Length != 1 || !string.Equals(declared[0], "false", StringComparison.OrdinalIgnoreCase))
+            {
+                packable.Add($"{directory} declares IsPackable {(declared.Length == 0 ? "nowhere" : string.Join("/", declared))}");
+            }
+
+            if (directory.StartsWith("src/", StringComparison.Ordinal))
+            {
+                inSrc.Add(directory);
+            }
+        }
+
+        Assert.True(
+            packable.Count == 0,
+            "every project in the pdfium chain's graph must state IsPackable=false: a packable one "
+            + "puts a pdfium native inside a shipped artefact, which turns every attribution duty "
+            + "in ADR-012's per-component table into a bill the packages do not discharge "
+            + $"({string.Join(", ", packable.Order(StringComparer.Ordinal))}).");
+
+        Assert.True(
+            inSrc.Count == 0,
+            "these engine projects are in the pdfium chain's graph, so a Rendlio.Sheets consumer "
+            + "would resolve pdfium: the one engine edge in the closure is the harness referencing "
+            + "src/Rendlio.Ooxml, which points the other way and cannot carry a package "
+            + $"({string.Join(", ", inSrc.Order(StringComparer.Ordinal))}).");
+    }
+
+    /// <summary>
+    /// The projects the pdfium chain resolves in: the one that references it, plus every project
+    /// that reaches that one through <c>ProjectReference</c> edges, transitively.
+    /// </summary>
+    /// <returns>Repo-relative project directories, unordered.</returns>
+    /// <remarks>
+    /// Computed from the project files rather than from the lock files, so it is the same walk
+    /// whether or not a restore has run, and so a referrer added in the same change as its policy
+    /// row is still measured. Edges are read out of every <c>csproj</c>, <c>props</c> and
+    /// <c>targets</c> in the tree — a <c>ProjectReference</c> in an imported file is an edge too.
+    /// </remarks>
+    private static HashSet<string> PdfiumGraph()
+    {
+        string root = RepoRoot();
+        var referrersOf = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         int projectFiles = 0;
         int references = 0;
 
         foreach (string file in ProjectFiles())
         {
             projectFiles++;
+
+            // An imported .props/.targets contributes its edges to whichever project imports it,
+            // which the walk cannot know — so its own directory is used, which can only ever make
+            // the closure larger. A larger closure is a red test, never a silent widening.
+            string owner = DirectoryOf(file);
 
             foreach (XElement reference in XDocument
                 .Load(Path.Combine(root, file))
@@ -155,25 +262,51 @@ public sealed class Adr012RasteriserPinTests
 
                 string include = (reference.Attribute("Include")?.Value ?? string.Empty)
                     .Replace('\\', '/');
+                string target = Path
+                    .GetRelativePath(root, Path.GetFullPath(Path.Combine(root, DirectoryOf(file), include)))
+                    .Replace(Path.DirectorySeparatorChar, '/');
 
-                if (include.EndsWith("Rendlio.Harness.csproj", StringComparison.Ordinal))
+                if (!referrersOf.TryGetValue(DirectoryOf(target), out List<string>? list))
                 {
-                    referrers.Add(file);
+                    referrersOf[DirectoryOf(target)] = list = [];
                 }
+
+                list.Add(owner);
             }
         }
 
-        // A walk that finds nothing passes, so the walk is asserted before its result is.
+        // A walk that finds nothing would make every assertion over its result vacuous.
         Assert.True(projectFiles > 20, $"the walk found only {projectFiles} project files under {root}");
         Assert.True(references > 0, "the walk found no ProjectReference at all, so it asserts nothing");
 
-        Assert.True(
-            referrers.Count == 0,
-            "these projects reference tests/Rendlio.Harness, which pulls the pdfium chain into "
-            + "their graph: that fails the licence gate with DEP008 once the rasteriser resolves, "
-            + "and if the referrer ships it turns every attribution duty in ADR-012's per-component "
-            + $"table into a bill ({string.Join(", ", referrers.Order(StringComparer.Ordinal))}).");
+        var graph = new HashSet<string>(StringComparer.Ordinal);
+        var pending = new Stack<string>([Pipeline]);
+
+        while (pending.Count > 0)
+        {
+            string directory = pending.Pop();
+            if (!graph.Add(directory) || !referrersOf.TryGetValue(directory, out List<string>? referrers))
+            {
+                continue;
+            }
+
+            foreach (string referrer in referrers)
+            {
+                pending.Push(referrer);
+            }
+        }
+
+        return graph;
     }
+
+    /// <summary>The directory of a repo-relative, forward-slashed project file path.</summary>
+    /// <param name="relative">The path.</param>
+    /// <returns>
+    /// Its directory, forward-slashed and without a trailing slash; <c>"."</c> for a file at the
+    /// repo root, which <c>Directory.Build.props</c> and <c>Directory.Packages.props</c> are.
+    /// </returns>
+    private static string DirectoryOf(string relative) =>
+        relative.LastIndexOf('/') is var slash && slash < 0 ? "." : relative[..slash];
 
     [Fact]
     public void FS_13_records_OPEN_1_as_resolved_by_the_ADR()
@@ -182,7 +315,11 @@ public sealed class Adr012RasteriserPinTests
 
         Assert.Contains("Resolved", open1, StringComparison.Ordinal);
         Assert.Contains(Adr, open1, StringComparison.Ordinal);
-        Assert.Contains(Harness, open1, StringComparison.Ordinal);
+
+        // The scope is half the resolution: OPEN-1 was closed as "usable" BECAUSE the chain is
+        // contained, so the row has to name the project the reference is in. Asserted on the
+        // pipeline and not on `Harness`, which is a prefix of it and would pass on either wording.
+        Assert.Contains(Pipeline, open1, StringComparison.Ordinal);
 
         // The register is not the only place that called the chain unaudited. §3 step 2 named
         // OPEN-1 in the normative sentence, and that is the copy whoever builds the diff pipeline

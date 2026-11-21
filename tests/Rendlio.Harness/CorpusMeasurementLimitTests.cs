@@ -499,7 +499,7 @@ public sealed class CorpusMeasurementLimitTests
         var referenced = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (string file in Directory.EnumerateFiles(
-            Path.Combine(HarnessRepoPaths.Root, "src"), "*.cs", SearchOption.AllDirectories))
+            Path.Combine(HarnessFixturePaths.Root, "src"), "*.cs", SearchOption.AllDirectories))
         {
             if (string.Equals(file, generated, StringComparison.OrdinalIgnoreCase)
                 || file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
@@ -526,7 +526,7 @@ public sealed class CorpusMeasurementLimitTests
     {
         var milestones = new Dictionary<string, string>(StringComparer.Ordinal);
 
-        foreach (string line in File.ReadAllLines(Path.Combine(HarnessRepoPaths.Root, "spec", "features.yaml")))
+        foreach (string line in File.ReadAllLines(Path.Combine(HarnessFixturePaths.Root, "spec", "features.yaml")))
         {
             Match match = Regex.Match(
                 line,
@@ -582,7 +582,7 @@ public sealed class CorpusMeasurementLimitTests
     {
         string[] rows =
         [
-            .. File.ReadAllLines(HarnessRepoPaths.Fs13)
+            .. File.ReadAllLines(HarnessFixturePaths.Fs13)
                 .Where(line => line.StartsWith($"| {openId} |", StringComparison.Ordinal)),
         ];
 
@@ -620,5 +620,5 @@ public sealed class CorpusMeasurementLimitTests
         File.ReadAllText(Absolute(relativePath)).Replace("\r\n", "\n", StringComparison.Ordinal);
 
     private static string Absolute(string relativePath) =>
-        Path.Combine(HarnessRepoPaths.Root, relativePath.Replace('/', Path.DirectorySeparatorChar));
+        Path.Combine(HarnessFixturePaths.Root, relativePath.Replace('/', Path.DirectorySeparatorChar));
 }

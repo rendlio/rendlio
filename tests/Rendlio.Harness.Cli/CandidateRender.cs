@@ -1,4 +1,4 @@
-using System.Globalization;
+using Rendlio.Harness.Pipeline;
 using Rendlio.Tools.FontProfiles;
 
 namespace Rendlio.Harness.Cli;
@@ -31,91 +31,36 @@ internal sealed record ActiveFontProfile(string Name, string Directory, FontLock
     /// <summary>The families the profile is required to offer and does not.</summary>
     /// <returns>The gap, ordinal-sorted; empty for a complete profile.</returns>
     internal IReadOnlyList<string> MissingFamilies() => Lock.MissingRequiredFamilies();
-}
-
-/// <summary>
-/// Assembles the engine command line one candidate render is invoked with (FS-13 §3 step 1).
-/// </summary>
-/// <remarks>
-/// <para><strong>Why this is a function and not a string in a workflow.</strong> Every option below
-/// is a pin: the profile decides <c>--fonts-dir</c>, the config decides <c>--reference-date</c>,
-/// the sidecar decides <c>--culture</c>, and <c>--deterministic</c> is what makes candidate bytes a
-/// pure function of (input, options, engine version) so the raster cache in §3 step 2 is sound.
-/// Assembled here, the whole set is one unit-testable value; spelled in a workflow, a dropped flag
-/// is a scoring run that silently measured something else.</para>
-/// <para><strong>What is deliberately absent.</strong> <c>--use-system-fonts</c>. FS-13 §2.5's two
-/// columns differ by their font sets and by nothing else, and FS-06 §1 step 2 turns the OS set off
-/// by default precisely so machine state cannot leak into output. Adding it would make the
-/// scoreboard a property of the runner. <see cref="Arguments"/> asserts its own absence rather than
-/// leaving that to a reader.</para>
-/// <para>The harness's own <c>score</c> and <c>run</c> verbs are stubs in this build, so nothing
-/// here is executed yet — the pipeline children carry that edge. What is settled now is the argument vector, which is the part a later change
-/// would otherwise get to invent.</para>
-/// <para><strong>There is a second copy of this vector, and it does run.</strong>
-/// <c>tests/Rendlio.Harness/RendlioSheetsCli.cs</c> carries it for the FS-13 §3 steps 1-3 pipeline,
-/// which invokes the real binary; that project deliberately references no other project in the repo
-/// (the condition ADR-012 attaches to admitting pdfium, and what keeps its byte factories
-/// independent of the code that reads them), so the two cannot be shared. They are held together by
-/// reading instead: <c>RendlioSheetsCliTests</c> parses this file and asserts the two option sets
-/// are equal, and both are separately checked against FS-10 §2's own table. A flag added here and
-/// not there — or the reverse — is a red test, not two runs of one corpus measuring different
-/// renders. They become one type when the pipeline is lifted into a library <c>score</c> can
-/// call.</para>
-/// </remarks>
-internal static class CandidateRender
-{
-    /// <summary>FS-10 §2 — the verb a candidate render invokes.</summary>
-    internal static readonly string[] Verb = ["sheets", "convert"];
-
-    /// <summary>The option FS-13 §2.5 makes the profile's whole mechanism.</summary>
-    internal const string FontsDirOption = "--fonts-dir";
-
-    /// <summary>The option that must never appear on a profile run (FS-06 §1 step 2).</summary>
-    internal const string SystemFontsOption = "--use-system-fonts";
 
     /// <summary>
-    /// The full argument vector for one candidate render.
+    /// The pins one candidate render is invoked under (FS-13 §3 step 1), for this profile.
     /// </summary>
-    /// <param name="profile">The active profile.</param>
-    /// <param name="inputPath">The workbook.</param>
-    /// <param name="outputPath">Where the candidate PDF goes.</param>
-    /// <param name="reportPath">Where the FS-09 compat report goes.</param>
-    /// <param name="culture">The BCP-47 tag from the sidecar's <c>locale</c>.</param>
-    /// <param name="referenceDate">The <c>referenceDate</c> pin from the harness config.</param>
-    /// <returns>The arguments, without the program name.</returns>
-    /// <exception cref="ArgumentNullException">Any argument is null.</exception>
-    internal static IReadOnlyList<string> Arguments(
-        ActiveFontProfile profile,
-        string inputPath,
-        string outputPath,
-        string reportPath,
-        string culture,
-        DateOnly referenceDate)
+    /// <param name="culture">The BCP-47 tag from the entry's sidecar <c>locale</c> (FS-13 §1.3).</param>
+    /// <param name="referenceDate">The <c>referenceDate</c> pin from <c>spec/harness-config.yaml</c>.</param>
+    /// <returns>The record the pipeline's adapter builds its argument vector from.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="culture"/> is null.</exception>
+    /// <remarks>
+    /// <para><strong>The argument vector itself is not here, and used to be.</strong> This file
+    /// carried a second copy of FS-10 §2's option list for the <c>score</c> verb, held equal to
+    /// the pipeline's by a test that read the other file's source, because the pipeline lived in an
+    /// xUnit assembly this project could not reference. It can now:
+    /// <see cref="Rendlio.Harness.Pipeline.RendlioSheetsCli.Arguments"/> is the one vector, and this
+    /// method is the whole of what was left — the mapping from a *verified* profile to the pins,
+    /// which is the part that was never duplicated.</para>
+    /// <para><strong>Why the name and the directory both travel.</strong> The directory becomes
+    /// <c>--fonts-dir</c>; the name is what reaches the raster cache key and every
+    /// <c>score.json</c> (FS-13 §3.1), because it is the machine-independent identity of the same
+    /// font set. A key carrying the directory would be per-machine.</para>
+    /// <para><strong>Only a verified profile can produce one.</strong> There is no path to an
+    /// <see cref="ActiveFontProfile"/> except <see cref="FontProfileSelector.Select"/>, which
+    /// returns null rather than an unverified profile — so a run that may not score has no pins
+    /// to render under (FS-13 §2.5, §4.2 exit 2).</para>
+    /// </remarks>
+    internal CandidateRenderOptions RenderOptions(string culture, DateOnly referenceDate)
     {
-        ArgumentNullException.ThrowIfNull(profile);
-        ArgumentNullException.ThrowIfNull(inputPath);
-        ArgumentNullException.ThrowIfNull(outputPath);
-        ArgumentNullException.ThrowIfNull(reportPath);
         ArgumentNullException.ThrowIfNull(culture);
 
-        return
-        [
-            .. Verb,
-            inputPath,
-            "--output",
-            outputPath,
-            "--format",
-            "pdf",
-            "--culture",
-            culture,
-            FontsDirOption,
-            profile.Directory,
-            "--reference-date",
-            referenceDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-            "--deterministic",
-            "--report",
-            reportPath,
-        ];
+        return new CandidateRenderOptions(culture, referenceDate, Name, Directory);
     }
 }
 

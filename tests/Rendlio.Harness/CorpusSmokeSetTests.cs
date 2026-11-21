@@ -216,7 +216,7 @@ public sealed class CorpusSmokeSetTests
     private static IReadOnlyList<string> Section4()
     {
         string path = Path.Combine(
-            HarnessRepoPaths.Root, "docs", "internal", "corpus-intake", "gap-batch-2.md");
+            HarnessFixturePaths.Root, "docs", "internal", "corpus-intake", "gap-batch-2.md");
         string[] lines = File.ReadAllLines(path);
 
         int start = Array.FindIndex(
@@ -272,7 +272,7 @@ public sealed class CorpusSmokeSetTests
     private static Dictionary<string, string> Areas()
     {
         var areas = new Dictionary<string, string>(StringComparer.Ordinal);
-        string path = Path.Combine(HarnessRepoPaths.Root, "spec", "features.yaml");
+        string path = Path.Combine(HarnessFixturePaths.Root, "spec", "features.yaml");
 
         foreach (string line in File.ReadAllLines(path))
         {
@@ -302,7 +302,7 @@ public sealed class CorpusSmokeSetTests
     private static Dictionary<string, PoiEntry> ReadFirstBatch()
     {
         string path = Path.Combine(
-            HarnessRepoPaths.Root, "docs", "internal", "corpus-intake", "poi-batch-1.json");
+            HarnessFixturePaths.Root, "docs", "internal", "corpus-intake", "poi-batch-1.json");
 
         var entries = new Dictionary<string, PoiEntry>(StringComparer.Ordinal);
         using var record = JsonDocument.Parse(File.ReadAllBytes(path));

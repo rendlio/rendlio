@@ -200,12 +200,12 @@ public sealed class DiffPipelineTests
             DiffPipelineState state = await DiffPipeline.RunAsync(
                 new DiffPipelineRequest(
                     "harness-corrupt-candidate",
-                    HarnessRepoPaths.FixtureFile(HarnessPairs.IdenticalPair, HarnessPairs.OracleFileName),
+                    HarnessFixturePaths.FixtureFile(HarnessPairs.IdenticalPair, HarnessPairs.OracleFileName),
                     candidate),
                 adapter: null);
 
-            HrnEntry diagnostic = state.Diagnostics.ShouldHaveSingleItem();
-            diagnostic.Row.Id.ShouldBe("HRN004");
+            HarnessDiagnostic diagnostic = state.Diagnostics.ShouldHaveSingleItem();
+            diagnostic.Code.Id.ShouldBe("HRN004");
             diagnostic.IsError.ShouldBeTrue();
             diagnostic.Message.ShouldContain("candidate.pdf");
             diagnostic.Message.ShouldEndWith("page 1");
@@ -236,7 +236,7 @@ public sealed class DiffPipelineTests
                 new DiffPipelineRequest(
                     "harness-corrupt-oracle",
                     oracle,
-                    HarnessRepoPaths.FixtureFile(HarnessPairs.IdenticalPair, HarnessPairs.CandidateFileName)),
+                    HarnessFixturePaths.FixtureFile(HarnessPairs.IdenticalPair, HarnessPairs.CandidateFileName)),
                 adapter: null);
 
             state.Diagnostics.ShouldHaveSingleItem().Message.ShouldContain("oracle.pdf");
@@ -264,7 +264,7 @@ public sealed class DiffPipelineTests
             var cache = new RasterCache(Path.Combine(temp.FullName, "raster-cache"));
             DiffPipelineRequest request = Prepared(temp.FullName, HarnessPairs.IdenticalPair) with
             {
-                WorkbookPath = HarnessRepoPaths.SpecFixtureFile("LAY/centering", "input.xlsx"),
+                WorkbookPath = HarnessFixturePaths.SpecFixtureFile("LAY/centering", "input.xlsx"),
                 OracleBuild = "16.0.19029.20144-MEC",
             };
             var adapter = new FakeAdapter(0, request.CandidatePdfPath);
@@ -373,8 +373,8 @@ public sealed class DiffPipelineTests
 
         DiffPipelineRequest request = new(
             HarnessPairs.IdenticalPair,
-            HarnessRepoPaths.FixtureFile(HarnessPairs.IdenticalPair, HarnessPairs.OracleFileName),
-            HarnessRepoPaths.FixtureFile(HarnessPairs.IdenticalPair, HarnessPairs.CandidateFileName));
+            HarnessFixturePaths.FixtureFile(HarnessPairs.IdenticalPair, HarnessPairs.OracleFileName),
+            HarnessFixturePaths.FixtureFile(HarnessPairs.IdenticalPair, HarnessPairs.CandidateFileName));
 
         await Should.ThrowAsync<OperationCanceledException>(
             () => DiffPipeline.RunAsync(request, adapter: null, cache: null, cancelled.Token));
@@ -403,7 +403,7 @@ public sealed class DiffPipelineTests
         {
             string broken = Path.Combine(temp.FullName, "broken.pdf");
             File.WriteAllBytes(broken, "not a PDF at all"u8.ToArray());
-            string sound = HarnessRepoPaths.FixtureFile(HarnessPairs.IdenticalPair, HarnessPairs.OracleFileName);
+            string sound = HarnessFixturePaths.FixtureFile(HarnessPairs.IdenticalPair, HarnessPairs.OracleFileName);
 
             DiffPipelineState state = await DiffPipeline.RunAsync(
                 new DiffPipelineRequest(
@@ -440,8 +440,8 @@ public sealed class DiffPipelineTests
         DiffPipeline.RunAsync(
             new DiffPipelineRequest(
                 fixtureId,
-                HarnessRepoPaths.FixtureFile(fixtureId, HarnessPairs.OracleFileName),
-                HarnessRepoPaths.FixtureFile(fixtureId, HarnessPairs.CandidateFileName)),
+                HarnessFixturePaths.FixtureFile(fixtureId, HarnessPairs.OracleFileName),
+                HarnessFixturePaths.FixtureFile(fixtureId, HarnessPairs.CandidateFileName)),
             adapter: null);
 
     /// <summary>Steps 1–3 with a fake adapter that returns one exit code.</summary>
@@ -457,7 +457,7 @@ public sealed class DiffPipelineTests
             {
                 // Any workbook: the fake adapter does not open it, and only its bytes reach the
                 // cache key. A unit fixture rather than an invented file, so the path is real.
-                WorkbookPath = HarnessRepoPaths.SpecFixtureFile("LAY/centering", "input.xlsx"),
+                WorkbookPath = HarnessFixturePaths.SpecFixtureFile("LAY/centering", "input.xlsx"),
             };
 
             return await DiffPipeline.RunAsync(request, new FakeAdapter(exitCode, request.CandidatePdfPath));
@@ -482,11 +482,11 @@ public sealed class DiffPipelineTests
     private static DiffPipelineRequest Prepared(string directory, string fixtureId)
     {
         string candidate = Path.Combine(directory, "candidate.pdf");
-        File.Copy(HarnessRepoPaths.FixtureFile(fixtureId, HarnessPairs.CandidateFileName), candidate, overwrite: true);
+        File.Copy(HarnessFixturePaths.FixtureFile(fixtureId, HarnessPairs.CandidateFileName), candidate, overwrite: true);
 
         return new DiffPipelineRequest(
             fixtureId,
-            HarnessRepoPaths.FixtureFile(fixtureId, HarnessPairs.OracleFileName),
+            HarnessFixturePaths.FixtureFile(fixtureId, HarnessPairs.OracleFileName),
             candidate);
     }
 
@@ -568,7 +568,7 @@ public sealed class DiffPipelineTests
         internal static Fragment Read(string fixtureId)
         {
             using var document = JsonDocument.Parse(
-                File.ReadAllText(HarnessRepoPaths.FixtureFile(fixtureId, HarnessPairs.FragmentFileName)));
+                File.ReadAllText(HarnessFixturePaths.FixtureFile(fixtureId, HarnessPairs.FragmentFileName)));
             JsonElement root = document.RootElement;
 
             root.GetProperty("fixtureId").GetString().ShouldBe(fixtureId);

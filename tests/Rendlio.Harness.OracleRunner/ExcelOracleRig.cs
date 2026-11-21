@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using Microsoft.Win32;
 using Rendlio.Harness.Cli;
+using Rendlio.Harness.Pipeline;
 
 namespace Rendlio.Harness.OracleRunner;
 

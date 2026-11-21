@@ -1176,9 +1176,14 @@
       "evidence": "nuspec 5.1.1: license type=expression value=MIT; authors David Sungaila; repository https://github.com/sungaila/PDFtoImage.git commit 9a38ef598d6851d83dcb4865fa51d71447f5a677. Read from the downloaded .nupkg. The pdfium natives it pulls carry their own chain, enumerated per component in docs/adr/012-pdfium-rasteriser-licence-chain.md.",
       "restriction": "projects-only",
       "projects": [
-        "tests/Rendlio.Harness"
+        "tests/Rendlio.Harness",
+        "tests/Rendlio.Harness.Cli",
+        "tests/Rendlio.Harness.Cli.Tests",
+        "tests/Rendlio.Harness.OracleRunner",
+        "tests/Rendlio.Harness.OracleRunner.Tests",
+        "tests/Rendlio.Harness.Pipeline"
       ],
-      "why": "FS-00 §5 exception: the FS-13 §3 step 2 rasteriser (pdfium) for the corpus diff pipeline, harness-only. Resolves FS-13 OPEN-1 as outcome A (ADR-012). 5.1.1 rather than the latest, because PDFtoImage's SkiaSharp floor is repo-wide under CentralPackageTransitivePinningEnabled and 5.3.0+ would force a SkiaSharp 3.x -> 4.x major bump on the engine. Nothing project-references the harness, so the graph restriction is exact."
+      "why": "FS-00 §5 exception: the FS-13 §3 step 2 rasteriser (pdfium) for the corpus diff pipeline, harness-only. Resolves FS-13 OPEN-1 as outcome A (ADR-012). 5.1.1 rather than the latest, because PDFtoImage's SkiaSharp floor is repo-wide under CentralPackageTransitivePinningEnabled and 5.3.0+ would force a SkiaSharp 3.x -> 4.x major bump on the engine. The reference is in tests/Rendlio.Harness.Pipeline; the other five directories are its referrers, transitively, and the list is the whole closure so DEP008 fires on a seventh. Every one of them is IsPackable=false and none is under src/, which is what keeps ADR-012's per-component attribution table a table of redistribution duties this repo does not incur."
     },
     {
       "id": "PdfPig",
@@ -1188,7 +1193,7 @@
       "projects": [
         "tests/Rendlio.Harness"
       ],
-      "why": "FS-00 §5 exception: PDF *reading* for structural assertions in the corpus harness only. The engine writes PDFs, it never reads them. Nothing project-references the harness, so the graph restriction is exact; add any future referencing project to `projects` if that changes."
+      "why": "FS-00 §5 exception: PDF *reading* for structural assertions in the corpus harness only. The engine writes PDFs, it never reads them. Still exactly one project after the FS-13 §3 pipeline was lifted into tests/Rendlio.Harness.Pipeline: steps 1-3 rasterise and do not extract text, so the library takes PDFtoImage and not this, and nothing project-references tests/Rendlio.Harness. The FS-13 §3 step 5 text diff is what will widen this row, and it widens to the pdfium closure or it is a second reader of the same PDFs."
     },
     {
       "id": "SSH.NET",
@@ -1263,9 +1268,14 @@
       "evidence": "nuspec 3.119.0: license type=expression value=MIT; © Microsoft Corporation. Read from the downloaded .nupkg.",
       "restriction": "projects-only",
       "projects": [
-        "tests/Rendlio.Harness"
+        "tests/Rendlio.Harness",
+        "tests/Rendlio.Harness.Cli",
+        "tests/Rendlio.Harness.Cli.Tests",
+        "tests/Rendlio.Harness.OracleRunner",
+        "tests/Rendlio.Harness.OracleRunner.Tests",
+        "tests/Rendlio.Harness.Pipeline"
       ],
-      "why": "Transitive via PDFtoImage 5.1.1 (ADR-012), whose non-browser dependency group is not yet split, so this arrives with it and cannot be declined. Inert on the win/linux RIDs the harness runs on. Unlike the Win32/macOS entries above it does NOT arrive with SkiaSharp itself, so it is scoped to the one project that pulls it; it disappears at PDFtoImage 5.2.1."
+      "why": "Transitive via PDFtoImage 5.1.1 (ADR-012), whose non-browser dependency group is not yet split, so this arrives with it and cannot be declined. Inert on the win/linux RIDs the harness runs on. Unlike the Win32/macOS entries above it does NOT arrive with SkiaSharp itself, so it is scoped to the pdfium closure rather than tree-wide; it disappears at PDFtoImage 5.2.1."
     },
     {
       "id": "SkiaSharp.NativeAssets.Win32",
@@ -1287,7 +1297,12 @@
       "evidence": "nuspec 134.0.6982: license type=expression value=Apache-2.0; repository https://github.com/sungaila/pdfium-binaries.git commit a7974bc63692a1ffd3012029be47201308830ce4. Read from the downloaded .nupkg. As with the bblanchon.PDFium.* entries, the expression covers the packaging; the pdfium code inside is BSD-3-Clause AND Apache-2.0 (ADR-012).",
       "restriction": "projects-only",
       "projects": [
-        "tests/Rendlio.Harness"
+        "tests/Rendlio.Harness",
+        "tests/Rendlio.Harness.Cli",
+        "tests/Rendlio.Harness.Cli.Tests",
+        "tests/Rendlio.Harness.OracleRunner",
+        "tests/Rendlio.Harness.OracleRunner.Tests",
+        "tests/Rendlio.Harness.Pipeline"
       ],
       "why": "Transitive via PDFtoImage 5.1.1 (ADR-012) and not declinable: a SECOND, older pdfium build (134.0.6982) for the Blazor WebAssembly path, which this repo never runs. Attested rather than ignored precisely because it is a distinct pdfium. It disappears at PDFtoImage 5.2.1, which splits the browser target framework out."
     },
@@ -1503,9 +1518,14 @@
       "evidence": "nuspec 139.0.7215: license type=expression value=Apache-2.0; copyright Benoît Blanchon 2017-2025; repository https://github.com/bblanchon/pdfium-binaries.git commit c2d9784c571386d4bbb0581377fb3c8c4ef3aa69. Read from the downloaded .nupkg. The expression covers the packaging only: runtimes/linux-*/native/libpdfium.so is upstream pdfium (BSD-3-Clause AND Apache-2.0) plus FreeType, libjpeg-turbo 3.1.0, OpenJPEG, zlib, ICU, lcms2, AGG, Abseil and libc++, each enumerated from the shipped binary with its attribution duty in docs/adr/012-pdfium-rasteriser-licence-chain.md. No GPL/LGPL/MPL notice text is present in the binary.",
       "restriction": "projects-only",
       "projects": [
-        "tests/Rendlio.Harness"
+        "tests/Rendlio.Harness",
+        "tests/Rendlio.Harness.Cli",
+        "tests/Rendlio.Harness.Cli.Tests",
+        "tests/Rendlio.Harness.OracleRunner",
+        "tests/Rendlio.Harness.OracleRunner.Tests",
+        "tests/Rendlio.Harness.Pipeline"
       ],
-      "why": "Transitive via PDFtoImage 5.1.1: the pdfium natives the FS-13 §3 step 2 rasteriser loads (ADR-012). Pinned centrally so a pdfium bump is a visible one-line diff — it can move antialiasing by a pixel, which re-baselines the whole corpus. The package ships no LICENSE file despite its own headers pointing at one, so the attribution duty is undischarged upstream; harness-only scope is what keeps it from being ours (ADR-012 §\"Do we owe anything today\")."
+      "why": "Transitive via PDFtoImage 5.1.1: the pdfium natives the FS-13 §3 step 2 rasteriser loads (ADR-012). Pinned centrally so a pdfium bump is a visible one-line diff — it can move antialiasing by a pixel, which re-baselines the whole corpus. The package ships no LICENSE file despite its own headers pointing at one, so the attribution duty is undischarged upstream; what keeps it from being ours is that the six projects listed are the whole closure of the rasteriser's graph and every one of them is IsPackable=false (ADR-012 §\"Do we owe anything today\")."
     },
     {
       "id": "bblanchon.PDFium.Win32",
@@ -1513,7 +1533,12 @@
       "evidence": "nuspec 139.0.7215: license type=expression value=Apache-2.0; copyright Benoît Blanchon 2017-2025; repository https://github.com/bblanchon/pdfium-binaries.git commit c2d9784c571386d4bbb0581377fb3c8c4ef3aa69. Read from the downloaded .nupkg. Same chain as the Linux entry — one pdfium-binaries commit builds all three — and the same component table in docs/adr/012-pdfium-rasteriser-licence-chain.md; the win-x64 PE retains only two third_party paths and writes them with backslashes, so its column of that table comes from per-component string probes while the object-level enumeration comes from the macOS image's linker debug map — every probe and its hit count is published in the ADR's method section. No GPL/LGPL/MPL notice text is present in the binary.",
       "restriction": "projects-only",
       "projects": [
-        "tests/Rendlio.Harness"
+        "tests/Rendlio.Harness",
+        "tests/Rendlio.Harness.Cli",
+        "tests/Rendlio.Harness.Cli.Tests",
+        "tests/Rendlio.Harness.OracleRunner",
+        "tests/Rendlio.Harness.OracleRunner.Tests",
+        "tests/Rendlio.Harness.Pipeline"
       ],
       "why": "Transitive via PDFtoImage 5.1.1: the pdfium natives the FS-13 §3 step 2 rasteriser loads on the Windows local loop's RID (ADR-012)."
     },
@@ -1523,7 +1548,12 @@
       "evidence": "nuspec 139.0.7215: license type=expression value=Apache-2.0; copyright Benoît Blanchon 2017-2025; repository https://github.com/bblanchon/pdfium-binaries.git commit c2d9784c571386d4bbb0581377fb3c8c4ef3aa69. Read from the downloaded .nupkg. Same chain and same component table as the Linux entry (docs/adr/012-pdfium-rasteriser-licence-chain.md). No GPL/LGPL/MPL notice text is present in the binary.",
       "restriction": "projects-only",
       "projects": [
-        "tests/Rendlio.Harness"
+        "tests/Rendlio.Harness",
+        "tests/Rendlio.Harness.Cli",
+        "tests/Rendlio.Harness.Cli.Tests",
+        "tests/Rendlio.Harness.OracleRunner",
+        "tests/Rendlio.Harness.OracleRunner.Tests",
+        "tests/Rendlio.Harness.Pipeline"
       ],
       "why": "Transitive via PDFtoImage 5.1.1 and not declinable — PDFtoImage depends on all three platform packages regardless of RID (ADR-012). No macOS lane exists in CI; it is pinned and attested so the graph is complete rather than silently partial."
     },

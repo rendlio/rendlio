@@ -167,8 +167,17 @@ usage:
 FS-12 §15.6 asks for these to be *verified*, not described:
 
 - **PdfPig is harness-only.** `restriction: projects-only`, `projects: ["tests/Rendlio.Harness"]`.
-  The gate asserts it appears in no other project's graph (DEP008). Exact today because nothing
-  project-references the harness; if that changes, add the referencing project to `projects`.
+  The gate asserts it appears in no other project's graph (DEP008). Still exactly one project after
+  RE-1047 lifted the FS-13 §3 pipeline out of that assembly: the pipeline rasterises and does not
+  extract text, so the library took PDFtoImage and not this one, and nothing project-references
+  `tests/Rendlio.Harness`. FS-13 §3 step 5's text diff is what will widen it.
+- **The pdfium rasteriser chain is harness-*family*-only**, which is the same restriction over six
+  directories rather than one: `PDFtoImage`, the three `bblanchon.PDFium.*` natives and the two
+  browser satellites are `projects-only` to `tests/Rendlio.Harness.Pipeline` — which holds the
+  reference — plus every project that reaches it transitively. DEP008 is the half the gate holds;
+  the half it cannot is `IsPackable`, since a packable project added to `projects` satisfies the
+  gate and turns ADR-012's whole attribution table into a bill. `Adr012RasteriserPinTests` in
+  `tests/Rendlio.Cli.Tests` computes the closure from the project files and holds both halves.
 - **veraPDF is CI-only.** It is not a `packages` entry at all — it is a `ciOnlyTools` entry, and
   the gate asserts the id appears as a NuGet dependency of **nothing** (DEP009), which subsumes
   "never a dependency of any `src/Rendlio.*` project" and calls that case out by name in the

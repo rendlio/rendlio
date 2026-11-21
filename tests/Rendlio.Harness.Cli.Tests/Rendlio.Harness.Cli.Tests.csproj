@@ -48,6 +48,10 @@
     <Using Include="Xunit" />
     <Using Include="Shouldly" />
     <Using Include="Rendlio.Harness" />
+    <!-- The lifted FS-13 §3 pipeline: the HRN table this suite holds against FS-13's own text, and
+         the argument vector FontProfileSelectionTests reads. Reached through the tool's own
+         ProjectReference, so this suite sees exactly what `harness` sees. -->
+    <Using Include="Rendlio.Harness.Pipeline" />
   </ItemGroup>
 
   <ItemGroup>

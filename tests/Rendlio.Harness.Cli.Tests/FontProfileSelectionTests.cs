@@ -155,19 +155,17 @@ public sealed class FontProfileSelectionTests
     {
         using Tree tree = Verified(out ActiveFontProfile profile);
 
-        IReadOnlyList<string> args = CandidateRender.Arguments(
-            profile,
+        IReadOnlyList<string> args = RendlioSheetsCli.Arguments(
+            profile.RenderOptions("fr-FR", Reference),
             "/corpus/PUB-0001/workbook.xlsx",
             "/runs/candidate.pdf",
-            "/runs/report.json",
-            "fr-FR",
-            Reference);
+            "/runs/report.json");
 
         args[0].ShouldBe("sheets");
         args[1].ShouldBe("convert");
         args[2].ShouldBe("/corpus/PUB-0001/workbook.xlsx");
 
-        int at = args.ToList().IndexOf(CandidateRender.FontsDirOption);
+        int at = args.ToList().IndexOf(RendlioSheetsCli.FontsDirOption);
         at.ShouldBeGreaterThan(-1, string.Join(" ", args));
         args[at + 1].ShouldBe(profile.Directory);
 
@@ -190,8 +188,9 @@ public sealed class FontProfileSelectionTests
     {
         using Tree tree = Verified(out ActiveFontProfile profile);
 
-        CandidateRender.Arguments(profile, "in.xlsx", "out.pdf", "report.json", "en-US", Reference)
-            .ShouldNotContain(CandidateRender.SystemFontsOption);
+        RendlioSheetsCli
+            .Arguments(profile.RenderOptions("en-US", Reference), "in.xlsx", "out.pdf", "report.json")
+            .ShouldNotContain(RendlioSheetsCli.SystemFontsOption);
     }
 
     /// <summary>The reference date is the config's pin, rendered ISO and culture-free.</summary>
@@ -207,7 +206,12 @@ public sealed class FontProfileSelectionTests
         {
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(culture);
 
-            CandidateRender.Arguments(profile, "in.xlsx", "out.pdf", "r.json", "en-US", new DateOnly(2000, 1, 1))
+            RendlioSheetsCli
+                .Arguments(
+                    profile.RenderOptions("en-US", new DateOnly(2000, 1, 1)),
+                    "in.xlsx",
+                    "out.pdf",
+                    "r.json")
                 .ShouldContain("2000-01-01");
         }
         finally
@@ -397,18 +401,18 @@ public sealed class FontProfileSelectionTests
         // A scan that found nothing would pass every assertion below without reading anything, and
         // a scan that matched everything would pass them without meaning anything.
         declared.Count.ShouldBeGreaterThan(15, "the §2 option scan found almost nothing");
-        declared.ShouldContain(CandidateRender.SystemFontsOption);
+        declared.ShouldContain(RendlioSheetsCli.SystemFontsOption);
         declared.ShouldNotContain("--font-dir");
 
         using Tree tree = Verified(out ActiveFontProfile profile);
-        IReadOnlyList<string> args = CandidateRender.Arguments(
-            profile, "in.xlsx", "out.pdf", "report.json", "en-US", Reference);
+        IReadOnlyList<string> args = RendlioSheetsCli.Arguments(
+            profile.RenderOptions("en-US", Reference), "in.xlsx", "out.pdf", "report.json");
 
         foreach (string option in args.Where(argument => argument.StartsWith("--", StringComparison.Ordinal)))
         {
             declared.ShouldContain(option, option + " is not an option FS-10 §2 defines");
         }
 
-        args.ShouldNotContain(CandidateRender.SystemFontsOption);
+        args.ShouldNotContain(RendlioSheetsCli.SystemFontsOption);
     }
 }

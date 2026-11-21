@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Security.Cryptography;
+using Rendlio.Harness.Pipeline;
 
 namespace Rendlio.Harness.Cli;
 

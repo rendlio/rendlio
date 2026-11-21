@@ -274,7 +274,7 @@ public sealed class PdfRasterTests
     /// </summary>
     /// <remarks>
     /// The document is named the way the run names it and the page is 1 — the first unit of work
-    /// asked for and not delivered, which <see cref="PipelineHrn.Rasterisation"/> records as the
+    /// asked for and not delivered, which <see cref="Hrn.Rasterisation"/> records as the
     /// reading of a page-scoped template on a page-less failure.
     /// </remarks>
     [Fact]
@@ -285,8 +285,8 @@ public sealed class PdfRasterTests
         result.Ok.ShouldBeFalse();
         result.Document.ShouldBeNull();
 
-        HrnEntry diagnostic = result.Diagnostic.ShouldNotBeNull();
-        diagnostic.Row.Id.ShouldBe("HRN004");
+        HarnessDiagnostic diagnostic = result.Diagnostic.ShouldNotBeNull();
+        diagnostic.Code.Id.ShouldBe("HRN004");
         diagnostic.IsError.ShouldBeTrue();
         diagnostic.Line.ShouldBe(
             "HRN004: Rasterisation failed for corpus/public/PUB-0001/candidate.pdf page 1");
@@ -298,7 +298,7 @@ public sealed class PdfRasterTests
         RasterResult result = PdfRaster.Rasterise([], "runs/candidate.pdf");
 
         result.Ok.ShouldBeFalse();
-        result.Diagnostic.ShouldNotBeNull().Row.Id.ShouldBe("HRN004");
+        result.Diagnostic.ShouldNotBeNull().Code.Id.ShouldBe("HRN004");
     }
 
     /// <summary>
@@ -313,12 +313,12 @@ public sealed class PdfRasterTests
     public void A_pdf_truncated_to_its_header_is_hrn004()
     {
         byte[] committed = File.ReadAllBytes(
-            HarnessRepoPaths.FixtureFile(HarnessPairs.IdenticalPair, HarnessPairs.OracleFileName));
+            HarnessFixturePaths.FixtureFile(HarnessPairs.IdenticalPair, HarnessPairs.OracleFileName));
 
         RasterResult result = PdfRaster.Rasterise(committed[..64], "runs/truncated.pdf");
 
         result.Ok.ShouldBeFalse();
-        result.Diagnostic.ShouldNotBeNull().Row.Id.ShouldBe("HRN004");
+        result.Diagnostic.ShouldNotBeNull().Code.Id.ShouldBe("HRN004");
     }
 
     /// <summary>
@@ -335,7 +335,7 @@ public sealed class PdfRasterTests
     public void A_cancelled_token_stops_the_rasterisation()
     {
         byte[] pdf = File.ReadAllBytes(
-            HarnessRepoPaths.FixtureFile(HarnessPairs.PageCountMismatch, HarnessPairs.OracleFileName));
+            HarnessFixturePaths.FixtureFile(HarnessPairs.PageCountMismatch, HarnessPairs.OracleFileName));
 
         using var cancelled = new CancellationTokenSource();
         cancelled.Cancel();
@@ -371,7 +371,7 @@ public sealed class PdfRasterTests
     public void Rasterising_one_document_twice_gives_the_same_bytes_both_times()
     {
         byte[] pdf = File.ReadAllBytes(
-            HarnessRepoPaths.FixtureFile(HarnessPairs.IdenticalPair, HarnessPairs.OracleFileName));
+            HarnessFixturePaths.FixtureFile(HarnessPairs.IdenticalPair, HarnessPairs.OracleFileName));
 
         RasterDocument first = PdfRaster.Rasterise(pdf, "oracle.pdf").Document.ShouldNotBeNull();
         RasterDocument second = PdfRaster.Rasterise(pdf, "oracle.pdf").Document.ShouldNotBeNull();
@@ -418,9 +418,9 @@ public sealed class PdfRasterTests
     /// <returns>The result.</returns>
     internal static RasterResult Rasterise(string fixtureId, string fileName)
     {
-        string path = HarnessRepoPaths.FixtureFile(fixtureId, fileName);
+        string path = HarnessFixturePaths.FixtureFile(fixtureId, fileName);
 
-        return PdfRaster.Rasterise(File.ReadAllBytes(path), HarnessRepoPaths.Relative(path));
+        return PdfRaster.Rasterise(File.ReadAllBytes(path), HarnessFixturePaths.Relative(path));
     }
 
     /// <summary>One page of one committed fixture document.</summary>
@@ -442,7 +442,7 @@ public sealed class PdfRasterTests
     {
         string[] matches =
         [
-            .. File.ReadAllText(HarnessRepoPaths.Fs13)
+            .. File.ReadAllText(HarnessFixturePaths.Fs13)
                 .Replace("\r\n", "\n", StringComparison.Ordinal)
                 .Split('\n')
                 .Where(static line => line.StartsWith("2. **Rasterise both PDFs at 150 dpi.**", StringComparison.Ordinal)),

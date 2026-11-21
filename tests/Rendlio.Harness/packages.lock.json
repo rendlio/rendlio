@@ -18,23 +18,6 @@
         "resolved": "0.1.15",
         "contentHash": "Bf0NO4o2ZSVnemMyj21KDU1sfSgmamFC0pD4aAv19CDNXQsoO1Z6O99gNqpiK/XWWZ5d5i7JkQoT7PUBxEPz5g=="
       },
-      "PDFtoImage": {
-        "type": "Direct",
-        "requested": "[5.1.1, )",
-        "resolved": "5.1.1",
-        "contentHash": "u5hLPUi17wG/wUIWv1h0pFR2Z8w1xE4XwJiIhDq5qdj1ggfaEW0rxFdZUtoFteClXIp/IT7lmh1P+S2CiS8RzQ==",
-        "dependencies": {
-          "SkiaSharp": "3.119.0",
-          "SkiaSharp.NativeAssets.Linux.NoDependencies": "3.119.0",
-          "SkiaSharp.NativeAssets.WebAssembly": "3.119.0",
-          "SkiaSharp.NativeAssets.Win32": "3.119.0",
-          "SkiaSharp.NativeAssets.macOS": "3.119.0",
-          "Sungaila.PDFium.BlazorWebAssembly": "134.0.6982",
-          "bblanchon.PDFium.Linux": "139.0.7215",
-          "bblanchon.PDFium.Win32": "139.0.7215",
-          "bblanchon.PDFium.macOS": "139.0.7215"
-        }
-      },
       "Shouldly": {
         "type": "Direct",
         "requested": "[4.3.0, )",
@@ -163,6 +146,12 @@
           "xunit.extensibility.core": "[2.9.3]"
         }
       },
+      "rendlio.harness.pipeline": {
+        "type": "Project",
+        "dependencies": {
+          "PDFtoImage": "[5.1.1, )"
+        }
+      },
       "bblanchon.PDFium.Linux": {
         "type": "CentralTransitive",
         "requested": "[139.0.7215, )",
@@ -180,6 +169,23 @@
         "requested": "[139.0.7215, )",
         "resolved": "139.0.7215",
         "contentHash": "IGhQ+jvnrPs6gV+oL259BDM4eqmSgrTlTgnn01iGv1Lqt4AwJQfq1yyv8K5Py61vPLXtCjzK/Cll1yfXZ06IMg=="
+      },
+      "PDFtoImage": {
+        "type": "CentralTransitive",
+        "requested": "[5.1.1, )",
+        "resolved": "5.1.1",
+        "contentHash": "u5hLPUi17wG/wUIWv1h0pFR2Z8w1xE4XwJiIhDq5qdj1ggfaEW0rxFdZUtoFteClXIp/IT7lmh1P+S2CiS8RzQ==",
+        "dependencies": {
+          "SkiaSharp": "3.119.0",
+          "SkiaSharp.NativeAssets.Linux.NoDependencies": "3.119.0",
+          "SkiaSharp.NativeAssets.WebAssembly": "3.119.0",
+          "SkiaSharp.NativeAssets.Win32": "3.119.0",
+          "SkiaSharp.NativeAssets.macOS": "3.119.0",
+          "Sungaila.PDFium.BlazorWebAssembly": "134.0.6982",
+          "bblanchon.PDFium.Linux": "139.0.7215",
+          "bblanchon.PDFium.Win32": "139.0.7215",
+          "bblanchon.PDFium.macOS": "139.0.7215"
+        }
       },
       "SkiaSharp": {
         "type": "CentralTransitive",

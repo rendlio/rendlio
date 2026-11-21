@@ -22,9 +22,6 @@ namespace Rendlio.Harness;
 /// </remarks>
 public sealed class RendlioSheetsCliTests
 {
-    /// <summary>The other copy of the argument vector in this tree.</summary>
-    private const string HarnessCliSource = "tests/Rendlio.Harness.Cli/CandidateRender.cs";
-
     /// <summary>The pins these rows render under.</summary>
     private static CandidateRenderOptions Options { get; } =
         new("fr-FR", new DateOnly(2000, 1, 1), "ofl-only", "/fonts/ofl-only");
@@ -85,45 +82,6 @@ public sealed class RendlioSheetsCliTests
         {
             declared.ShouldContain(option, option + " is not an option FS-10 §2 defines");
         }
-    }
-
-    /// <summary>
-    /// The two copies of the vector in this tree pass the same set of options.
-    /// </summary>
-    /// <remarks>
-    /// <c>tests/Rendlio.Harness.Cli/CandidateRender.cs</c> holds the other, for the
-    /// <c>harness score</c> verb. Neither project may reference the other — this one references no
-    /// project in the repo at all, which is the condition ADR-012 attaches to admitting pdfium and
-    /// what keeps its byte factories independent of the code that reads them — so the copies are
-    /// held together by reading, not by sharing. A flag added to one and not the other is the
-    /// failure this catches: two runs of one corpus that measured different renders.
-    /// </remarks>
-    [Fact]
-    public void The_harness_binarys_copy_of_the_vector_passes_the_same_options()
-    {
-        string source = File.ReadAllText(Path.Combine(
-            HarnessRepoPaths.Root,
-            HarnessCliSource.Replace('/', Path.DirectorySeparatorChar)));
-
-        HashSet<string> theirs = new(
-            Regex.Matches(source, @"""(--[a-z][a-z-]*)""").Select(static match => match.Groups[1].Value),
-            StringComparer.Ordinal);
-
-        // That copy declares --use-system-fonts as the option it must never pass, so the set it
-        // spells is the options it uses plus that one. Removed here so the two sides compare like
-        // for like, and asserted first so a copy that stopped naming it is a red rather than a
-        // silently smaller set.
-        theirs.ShouldContain(RendlioSheetsCli.SystemFontsOption, HarnessCliSource + " no longer names the forbidden flag");
-        theirs.Remove(RendlioSheetsCli.SystemFontsOption);
-
-        HashSet<string> ours = new(
-            RendlioSheetsCli
-                .Arguments(Options, "in.xlsx", "out.pdf", "report.json")
-                .Where(static argument => argument.StartsWith("--", StringComparison.Ordinal)),
-            StringComparer.Ordinal);
-
-        ours.Count.ShouldBeGreaterThan(4, "the vector carries more than four options");
-        theirs.Order(StringComparer.Ordinal).ShouldBe(ours.Order(StringComparer.Ordinal));
     }
 
     /// <summary>
@@ -333,7 +291,7 @@ public sealed class RendlioSheetsCliTests
             DiffPipelineState state = await DiffPipeline.RunAsync(
                 new DiffPipelineRequest(
                     "unit-fixture-invalid-input",
-                    HarnessRepoPaths.FixtureFile(HarnessPairs.IdenticalPair, HarnessPairs.OracleFileName),
+                    HarnessFixturePaths.FixtureFile(HarnessPairs.IdenticalPair, HarnessPairs.OracleFileName),
                     Path.Combine(temp.FullName, "candidate.pdf"),
                     input),
                 Adapter(temp),
@@ -511,7 +469,7 @@ public sealed class RendlioSheetsCliTests
         string binary = RendlioSheetsCli.Binary();
         var startInfo = new ProcessStartInfo(binary)
         {
-            WorkingDirectory = HarnessRepoPaths.Root,
+            WorkingDirectory = HarnessFixturePaths.Root,
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
@@ -666,7 +624,7 @@ public sealed class RendlioSheetsCliTests
     /// FS-13 §1.1's unit tier rather than its corpus tier. The corpus is git-ignored and unsigned
     /// rubric or not, a development tree has none.
     /// </remarks>
-    private static string Workbook => HarnessRepoPaths.SpecFixtureFile("LAY/centering", "input.xlsx");
+    private static string Workbook => HarnessFixturePaths.SpecFixtureFile("LAY/centering", "input.xlsx");
 
     /// <summary>
     /// An adapter under the fr-FR pins, with a font directory that exists and holds nothing.
@@ -700,7 +658,7 @@ public sealed class RendlioSheetsCliTests
     private static HashSet<string> Fs10Options()
     {
         string cli = File
-            .ReadAllText(Path.Combine(HarnessRepoPaths.Root, "docs", "FS", "FS-10-cli.md"))
+            .ReadAllText(Path.Combine(HarnessFixturePaths.Root, "docs", "FS", "FS-10-cli.md"))
             .Replace("\r\n", "\n", StringComparison.Ordinal);
 
         int start = cli.IndexOf("\n## 2. ", StringComparison.Ordinal);

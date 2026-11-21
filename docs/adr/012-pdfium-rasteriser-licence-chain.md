@@ -10,7 +10,9 @@ licences: MIT/Apache-2.0/BSD/OFL only"). Tracker: RE-606.
 ## Decision
 
 **Outcome A — usable.** The FS-13 §3 step 2 rasteriser is `PDFtoImage`, pinned at **5.1.1**, scoped
-`projects-only` to `tests/Rendlio.Harness`. Nothing in the chain carries a copyleft or commercial
+`projects-only` to the harness family — `tests/Rendlio.Harness.Pipeline`, which holds the
+reference, and the five projects that reach it transitively (amended 2026-11-19, RE-1047; see
+"Do we owe anything today", which is where the scope does its work). Nothing in the chain carries a copyleft or commercial
 licence; every component resolves to a licence already on the FS-00 §5 allow-list. The fallback in
 OPEN-1 (a pdfium build we compile ourselves, invoked as an external process) is **not** taken.
 
@@ -213,19 +215,42 @@ for The PDFium Authors followed by the full Apache-2.0 text.
 
 ### Do we owe anything today
 
-No, and the reason is the scope, not the licences. Every duty above is a duty of **redistribution**:
+No, and the reason is the scope, not the licences. Every duty above is a duty of **redistribution**.
 
-- `tests/Rendlio.Harness` sets `IsPackable=false`, and the repo default in `Directory.Build.props` is
-  `IsPackable=false` anyway, so it is in no `Rendlio.Sheets` / `Rendlio.Sheets.Tool` package.
-- **No project has a `ProjectReference` to it** — measured across every `csproj`, `props` and
-  `targets` in the tree, and this is the load-bearing half. Four test projects consume harness
-  *source* instead: `Rendlio.Engine.Tests`, `Rendlio.NumberFormats.Tests` and `Rendlio.Ooxml.Tests`
-  through `<Using Include="Rendlio.Harness" />` alongside a linked
-  `<Compile Include="..\Rendlio.Harness\…" />`, and `Rendlio.Text.Tests` through the linked
-  `<Compile>` alone. A linked source file puts no package in the referrer's graph. Every other
-  mention of the harness in a project file is prose in a comment. The `projects-only` restriction is
-  therefore exact, and the gate asserts it.
+**Restated 2026-11-19 (RE-1047), because the graph moved and the old wording described a graph that
+no longer exists.** This ADR originally rested the answer on two facts about one project: the
+rasteriser lived in `tests/Rendlio.Harness`, and *nothing had a `ProjectReference` to it*. FS-13 §7's
+`score` verb is specified to run §3 steps 1–6 and could not reach step 1–3 code sitting in an xUnit
+assembly, so the pipeline was lifted into `tests/Rendlio.Harness.Pipeline` — a library `harness`
+references. pdfium is in more than one graph now, and "nothing references it" is no longer the
+sentence to check. The conclusion is unchanged; the argument is the closure instead of the absence:
+
+- **The closure is six projects, and it is closed.** `tests/Rendlio.Harness.Pipeline` holds the
+  `PackageReference`; `tests/Rendlio.Harness` (its suite), `tests/Rendlio.Harness.Cli` (the
+  `harness` binary), `tests/Rendlio.Harness.Cli.Tests`, `tests/Rendlio.Harness.OracleRunner` and
+  `tests/Rendlio.Harness.OracleRunner.Tests` reach it transitively. Those six are exactly the
+  `projects` list of all six ids in `spec/dependency-policy.json`, so a seventh referrer is a DEP008
+  failure on its first restore rather than a silent widening.
+- **Every one of the six sets `IsPackable=false`**, and the repo default in `Directory.Build.props`
+  is `IsPackable=false` anyway, so none is in a `Rendlio.Sheets` / `Rendlio.Sheets.Tool` package.
+  That is now the load-bearing half, and it is the half that was always doing the work: a referrer
+  matters only if it *ships*.
+- **The closure contains no `src/**` project, and the one engine edge inside it points outward.**
+  `tests/Rendlio.Harness.Cli` references `src/Rendlio.Ooxml` (FS-13 §1.5 step 2's intake screen), so
+  the engine is a *dependency* of the harness and never a referrer of it — pdfium cannot travel that
+  edge. `tests/Rendlio.Harness` still references no engine project at all, and
+  `RendlioSheetsCli.Binary()` locates the built CLI by walking its own output path rather than taking
+  a build-order `ProjectReference`, which would have put the engine in that assembly's graph one hop
+  out.
+- Four test projects consume harness *source* rather than referencing it, and still do:
+  `Rendlio.Engine.Tests`, `Rendlio.NumberFormats.Tests` and `Rendlio.Ooxml.Tests` through
+  `<Using Include="Rendlio.Harness" />` alongside a linked `<Compile Include="..\Rendlio.Harness\…" />`, and `Rendlio.Text.Tests` through
+  the linked `<Compile>` alone. A linked source file puts no package in the referrer's graph.
 - It is in no CLI publish, no `ghcr.io/rendlio/sheets` image layer, and no release archive.
+
+`Adr012RasteriserPinTests` in `tests/Rendlio.Cli.Tests` computes that closure from the project files
+and holds it against the policy list and against `IsPackable`, so neither half of this paragraph is
+prose a reader has to take on trust.
 
 pdfium reaches a developer's machine and a CI runner and stops there, which is use, not distribution.
 **The moment that changes — a pdfium native inside any shipped artefact — the table above becomes a
@@ -263,5 +288,9 @@ discharges the OFL for Carlito and Caladea. That move needs its own ADR; this on
 - Rasterisation stays reproducible only as far as the pin does: a pdfium bump can move antialiasing
   by a pixel and is a corpus-wide re-baseline of FS-13's diff pipeline, never a routine dependency
   update. That is why the natives are pinned exactly and not by range.
-- The harness may never be `ProjectReference`d. Doing so would pull pdfium into that project's graph,
-  fail the gate with DEP008, and — if the referrer ships — turn the whole duty table live.
+- A project that references the rasteriser's project joins the closure, and that is a licence edit
+  rather than a build detail: it needs a `projects` row for all six ids or the gate fails it with
+  DEP008, and it must be `IsPackable=false` or the whole duty table goes live. RE-1047 is the worked
+  example — one lift, six directories, the paragraph above re-read against the graph it produced.
+  `tests/Rendlio.Harness` itself is still referenced by nothing and still references no engine
+  project, so neither of the two reasons that project was fenced has been spent.

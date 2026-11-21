@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text;
 
-namespace Rendlio.Harness.Cli;
+namespace Rendlio.Harness.Pipeline;
 
 /// <summary>How badly a <see cref="HrnCode"/> reads on a run: FS-13's Warning-codes "Severity" column.</summary>
 internal enum HrnSeverity
@@ -95,15 +95,23 @@ internal sealed record HarnessDiagnostic(HrnCode Code, string Message)
 /// code is an edit to FS-13's table in the same change, never a string appearing here first.</para>
 /// <para><strong>Why HRN and not W-anything.</strong> The <c>HRN</c> namespace sits deliberately
 /// outside the engine's <c>W1xxx</c>–<c>W9xxx</c> ranges (FS-00 §8). These are diagnostics about the
-/// measuring apparatus, not about a customer's workbook, and they must never reach a compat
+/// measuring apparatus, not about a user's workbook, and they must never reach a compat
 /// report: reusing an engine range would make that mistake possible by construction.</para>
-/// <para><strong>What keeps that structural, now that the graph no longer does.</strong> Until the
-/// FS-13 §1.5 step 2 screen landed, this project referenced no engine assembly at all and could not
-/// have reached <c>Rendlio.Report</c> if it tried. It reaches it transitively today, through
-/// <c>Rendlio.Ooxml</c>. So the claim is asserted rather than assumed: nothing here binds a
-/// <c>Rendlio.Report</c> type, the compiler therefore emits no assembly reference to it, and
-/// <c>HrnTableTests</c> reads that reference list back. A <c>ReportBuilder</c> appearing in this
-/// project would redden a test rather than pass unnoticed.</para>
+/// <para><strong>What keeps that structural, now that the graph no longer does.</strong> The
+/// <c>harness</c> binary reaches <c>Rendlio.Report</c> transitively, through the
+/// <c>Rendlio.Ooxml</c> edge FS-13 §1.5 step 2's intake screen needs, so the claim is asserted
+/// rather than assumed: nothing that emits an <c>HRN</c> binds a <c>Rendlio.Report</c> type, the
+/// compiler therefore emits no assembly reference to it, and <c>HrnTableTests</c> reads that
+/// reference list back off the tool assembly. This project reaches no engine assembly at all —
+/// <see cref="RendlioSheetsCli"/> locates the built CLI rather than referencing it — so a
+/// <c>ReportBuilder</c> here would have to arrive with a <c>ProjectReference</c> of its own.</para>
+/// <para><strong>Why the table lives in this project and not in the binary that emits most of
+/// it.</strong> There are two emitters and one contract. The FS-13 §7 verbs reach all twelve rows;
+/// the §3 pipeline reaches <c>HRN004</c>. The verbs are in <c>tests/Rendlio.Harness.Cli</c>, which
+/// references this project, and the pipeline is here, which cannot reference back — so the one
+/// point in the graph both can read is this one. It was two readers of one table until the lift
+/// (each asserted against FS-13's own text, so neither could drift); it is one now, and that is
+/// what the lift bought.</para>
 /// </remarks>
 internal static class Hrn
 {
@@ -201,6 +209,30 @@ internal static class Hrn
     /// <returns>The diagnostic.</returns>
     internal static HarnessDiagnostic ConfidentialBreach(string id) =>
         new(ConfidentialIsolationBreach, ConfidentialIsolationBreach.Format(id));
+
+    /// <summary>
+    /// HRN004 — pdfium could not produce one page of one document (FS-13 §3 step 2).
+    /// </summary>
+    /// <param name="pdf">
+    /// The document, named the way the run names it: repo-relative for a committed fixture, the
+    /// corpus id's file for a corpus entry. A bare <c>candidate.pdf</c> would not say whose.
+    /// </param>
+    /// <param name="page">
+    /// The 1-based page that failed. A document pdfium cannot open at all fails on page 1 — the
+    /// first unit of work the rasteriser asks for and does not get — rather than on a page number
+    /// invented for the occasion; FS-13's template is page-scoped, so the honest reading is the one
+    /// that fills the slot with a page that really did not come out.
+    /// </param>
+    /// <returns>The diagnostic.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="pdf"/> is null.</exception>
+    internal static HarnessDiagnostic Rasterisation(string pdf, int page)
+    {
+        ArgumentNullException.ThrowIfNull(pdf);
+
+        return new HarnessDiagnostic(
+            RasterisationFailed,
+            RasterisationFailed.Format(pdf, page.ToString(CultureInfo.InvariantCulture)));
+    }
 
     /// <summary>HRN005 — a sidecar that is missing, unreadable, or violates a §1.3 rule.</summary>
     /// <param name="path">The entry, named relative to the corpus root.</param>

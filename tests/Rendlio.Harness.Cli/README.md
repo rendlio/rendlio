@@ -48,10 +48,17 @@ No COM, no Excel automation, and **no compile-time dependency on the Excel-rig c
 (`Rendlio.Harness.OracleRunner`, FS-13 §2.2) — ever. The dependency runs the other way, and now
 does: the rig runner references this project for the §2.3 baseline tree, the `oracle.json` record,
 the corpus scanner, the config pins and the HRN table, reached through `InternalsVisibleTo`. What
-that anticipated — lifting them into a separate `Rendlio.Harness.<Part>` library — was not needed,
-because the runner is the only consumer and a third project would have been indirection with one
-caller. If a second consumer appears that cannot reference an executable, that is the point at which
-the lift is worth its own change.
+that anticipated — lifting them into a separate `Rendlio.Harness.<Part>` library — was not needed
+*for those*, because the runner is the only consumer and a third project would have been
+indirection with one caller.
+
+**The lift did happen, for the other direction (RE-1047).** `tests/Rendlio.Harness.Pipeline` is the
+FS-13 §3 differential pipeline, and this project references it: §7's `score` verb is specified to
+run §3 steps 1–6, and steps 1–3 lived in an xUnit assembly no gate binary may reference. So the
+`<Part>` shape is now in the tree, taken in the direction the paragraph above fixes — that library
+does not reference this project, and never may. It also brings the pdfium chain into this project's
+graph; see "Determinism" below for the one rail that crosses with it, and that library's README §3
+for the licence closure it puts this directory inside.
 
 The one thing this project is not is format-agnostic, and FS-13 decided that rather than this file:
 §1.5 step 2's screen "runs `Rendlio.Ooxml` guarded parse with default limits", and §3 step 4's probe
@@ -69,7 +76,13 @@ one definition of where a baseline lives.
 ### Determinism
 
 Not under `src/`, so the `RENDLIO001`–`005` analyzers do not see this project. It behaves as if they
-did: no network, no `Process.Start`, no clock, no randomness. Directory enumeration is ordinal-sorted
+did: no network, no `Process.Start`, no clock, no randomness. **Still literally true of this
+assembly's own source after RE-1047**, and it is the reason the FS-13 §3 pipeline is a library
+rather than part of this project: §3 step 1 calls the Rendlio Sheets CLI "the surface under test",
+which is a process by construction, and the seam that crosses this line is §6.2's
+`ICandidateAdapter`. A verb gets a candidate render by handing an adapter to `DiffPipeline`. **Never
+add `Process.Start` here** — that would make this sentence a carve-out, and FS-13 §7 states it
+normatively, not as a local preference. Directory enumeration is ordinal-sorted
 and diagnostics are emitted in entry order then rule order, so two runs over one corpus produce
 identical bytes — which is what makes a CI log diffable and a diagnostic reproducible on another box.
 The one quantity that needs a date is `referenceDate` in `spec/harness-config.yaml`, which is data;

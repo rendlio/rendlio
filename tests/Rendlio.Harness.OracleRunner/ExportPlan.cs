@@ -1,4 +1,5 @@
 using Rendlio.Harness.Cli;
+using Rendlio.Harness.Pipeline;
 
 namespace Rendlio.Harness.OracleRunner;
 

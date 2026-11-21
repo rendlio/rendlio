@@ -69,6 +69,22 @@
          which is why HrnTableTests asserts it instead, over the assembly references the compiler
          actually emitted. -->
     <ProjectReference Include="..\..\src\Rendlio.Ooxml\Rendlio.Ooxml.csproj" />
+    <!-- FS-13 §3's differential pipeline, and with it the §Warning-codes table and the FS-10 §2
+         argument vector one candidate render is invoked with. This is the lift the CLUSTER note
+         above reserved, taken at the point it was reserved for: `score` (§7) is specified to run
+         steps 1-6 and could not reach step 1-3 code that lived in an xUnit assembly.
+
+         The pipeline starts a process and this project does not, which is not a contradiction and
+         not a carve-out: FS-13 §3 step 1 calls the CLI "the surface under test", the seam that
+         crosses the line is ICandidateAdapter (§6.2), and the sentence above stays literally true
+         of this assembly's own source. Never add Process.Start HERE — the adapter is how a verb
+         gets a candidate render.
+
+         It also brings the pdfium chain into this project's graph. That is attested, not
+         incidental: spec/dependency-policy.json names this directory in the `projects` list of all
+         six ids, ADR-012 restates its redistribution conclusion against the whole closure, and
+         Adr012RasteriserPinTests measures the closure rather than trusting the prose. -->
+    <ProjectReference Include="..\Rendlio.Harness.Pipeline\Rendlio.Harness.Pipeline.csproj" />
   </ItemGroup>
 
   <ItemGroup>

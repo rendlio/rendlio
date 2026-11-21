@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace Rendlio.Harness;
+namespace Rendlio.Harness.Pipeline;
 
 /// <summary>FS-13 §3's six steps, by number — the numbers <c>stepsSkipped</c> is written in.</summary>
 internal enum DiffStep
@@ -110,7 +110,7 @@ internal sealed record DiffPipelineState(
     IReadOnlyList<MediaBoxDelta> MediaBoxDeltas,
     IReadOnlyList<int> StepsSkipped,
     IReadOnlyList<PipelineFinding> Findings,
-    IReadOnlyList<HrnEntry> Diagnostics,
+    IReadOnlyList<HarnessDiagnostic> Diagnostics,
     RasterCacheOutcome OracleRasters,
     RasterCacheOutcome CandidateRasters)
 {
@@ -432,7 +432,7 @@ internal static class DiffPipeline
         CandidateRenderRecord? candidate,
         IReadOnlyList<int> skipped,
         PipelineFinding finding,
-        IReadOnlyList<HrnEntry> diagnostics,
+        IReadOnlyList<HarnessDiagnostic> diagnostics,
         RasterCacheOutcome? oracleCache = null,
         RasterCacheOutcome? candidateCache = null) =>
         new(

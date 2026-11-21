@@ -1,4 +1,4 @@
-namespace Rendlio.Harness;
+namespace Rendlio.Harness.Pipeline;
 
 /// <summary>
 /// The media-box difference of one page pair, in points — FS-13 §3 step 2's input to the drift rule.

@@ -1,4 +1,4 @@
-namespace Rendlio.Harness;
+namespace Rendlio.Harness.Pipeline;
 
 /// <summary>
 /// What one candidate render reported about itself — FS-13 §3 step 1's "Record engine version,

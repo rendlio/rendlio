@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 using PDFtoImage;
 using SkiaSharp;
 
-namespace Rendlio.Harness;
+namespace Rendlio.Harness.Pipeline;
 
 /// <summary>
 /// The numbers FS-13 §3 step 2 fixes. Every one of them is specification, not a tuning knob.
@@ -123,7 +123,7 @@ internal sealed record RasterDocument(IReadOnlyList<RasterPage> Pages)
 /// <summary>What one rasterisation produced: a document, or the HRN004 that says why not.</summary>
 /// <param name="Document">The rasterised document, or null when pdfium returned an error.</param>
 /// <param name="Diagnostic">The HRN004 occurrence, or null on success.</param>
-internal sealed record RasterResult(RasterDocument? Document, HrnEntry? Diagnostic)
+internal sealed record RasterResult(RasterDocument? Document, HarnessDiagnostic? Diagnostic)
 {
     /// <summary>Whether the document came out.</summary>
     internal bool Ok => Document is not null;
@@ -143,7 +143,7 @@ internal sealed record RasterResult(RasterDocument? Document, HrnEntry? Diagnost
 /// and this asks for one page at a time, because FS-13's HRN004 template is page-scoped
 /// ("Rasterisation failed for {pdf} page {n}") and a document-wide call can only report that
 /// something, somewhere, failed. The one case with no page of its own is a document pdfium declines
-/// to open; <see cref="PipelineHrn.Rasterisation"/> records why that is page 1.</para>
+/// to open; <see cref="Hrn.Rasterisation"/> records why that is page 1.</para>
 /// <para><strong>What is not configured, and why that is not an omission.</strong> FS-13 fixes the
 /// resolution and nothing else about the render. Anti-aliasing in particular is left at the
 /// wrapper's default (all of it, which is pdfium's own default) because RUBRIC §3.3 N1 exists to
@@ -235,7 +235,7 @@ internal static class PdfRaster
         catch (Exception exception) when (IsRasterFailure(exception))
         {
             // The document did not open, so no page of it exists to be named. Page 1 is the first
-            // unit of work asked for and not delivered; PipelineHrn.Rasterisation records the
+            // unit of work asked for and not delivered; Hrn.Rasterisation records the
             // reading.
             return Failed(name, 1);
         }
@@ -518,7 +518,7 @@ internal static class PdfRaster
     /// <param name="page">The 1-based page.</param>
     /// <returns>The failed result.</returns>
     private static RasterResult Failed(string name, int page) =>
-        new(null, PipelineHrn.Rasterisation(name, page));
+        new(null, Hrn.Rasterisation(name, page));
 
     /// <summary>
     /// Whether an exception out of the wrapper is "pdfium returned an error" — FS-13's HRN004 "When".

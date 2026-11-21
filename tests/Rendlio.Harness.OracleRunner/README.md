@@ -70,7 +70,15 @@ installed. `dotnet build rendlio.sln` and `pwsh -File tools/linux-gate/linux-gat
 cover this project, and its suite has a row in `spec/test-assemblies.json`.
 
 The project takes **no `PackageReference` of its own**. Its resolved graph is whatever
-`Rendlio.Harness.Cli` carries (`YamlDotNet`, for the `meta.yaml` sidecars) and nothing else.
+`Rendlio.Harness.Cli` carries and nothing else — `YamlDotNet` for the `meta.yaml` sidecars, and,
+since RE-1047 lifted the FS-13 §3 pipeline into `tests/Rendlio.Harness.Pipeline`, the pdfium
+rasteriser chain that library references. The second is transitive twice over and this project
+binds nothing from it, but it is not invisible: `spec/dependency-policy.json` names this directory
+in the `projects` list of all six chain ids, because a `projects-only` package resolving in a
+project outside that list is a DEP008 failure whether or not any code here reaches it. What keeps
+that harmless is the same property as everywhere else in the closure — `IsPackable=false`, so the
+duties in `docs/adr/012-pdfium-rasteriser-licence-chain.md` stay duties of a redistribution that
+never happens.
 
 What late binding costs is recorded in ADR-013 and is why `PinnedExportSettings` exists: IDispatch
 has no named arguments, so `Workbooks.Open`'s fifteen parameters and `ExportAsFixedFormat`'s nine are

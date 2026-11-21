@@ -4,7 +4,7 @@ using System.Text;
 using System.Text.Json;
 using SkiaSharp;
 
-namespace Rendlio.Harness;
+namespace Rendlio.Harness.Pipeline;
 
 /// <summary>What a cache lookup did.</summary>
 internal enum RasterCacheDisposition

@@ -1,4 +1,4 @@
-namespace Rendlio.Harness;
+namespace Rendlio.Harness.Pipeline;
 
 /// <summary>FS-13 §3.1's <c>Severity</c> enum — RUBRIC §3's three bands.</summary>
 internal enum FindingSeverity
