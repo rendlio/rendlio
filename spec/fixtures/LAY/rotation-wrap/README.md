@@ -118,10 +118,22 @@ cell; nothing in the package is out of contract.
    or below or the column beside. `B1` carries no clip: the fill left it nothing to cut. **What that
    clip now cuts is the turned box** — 185 pt square (`w′ = h′` at 45°) inside a 60 pt row
    `customHeight="1"` forbids growing — where before step 5 it cut an upright line merely wider than
-   its column. Nearly all the cell's ink is removed, because the box's text runs along its
-   anti-diagonal and leaves the cell almost at once. That is §8.6 step 4 read as written, not a
-   defect of the pass: `h′` is what §3.2 would grow the row by, and this workbook forbids growing it
-   on purpose.
+   its column. **The clip leaves none of the cell's ink** — not almost none: the clip rect and the
+   turned run are disjoint. The picture to discard is a run that starts inside the cell and exits.
+   Step 3 anchors the box at the inner box's top-left (every row here states `vertical="top"`), a
+   +45° run occupies that box's anti-diagonal from the **bottom**-left corner to the top-right one,
+   and the bottom-left corner is some 125 pt *below* a 60 pt row — so the run begins outside the cell
+   and travels away from it, never entering.
+   `RotationFixtureTests.What_survives_this_cells_clip_is_measured_and_it_is_none_of_it` pins that by
+   separating the two along `x + y`: a +45° turn leaves that quantity constant *along* the run and
+   growing *across* it — over this golden's own path it spans 13.5 pt where `x − y` spans 351 pt, and
+   the test asserts that ratio rather than assuming it — so one line of that family holds the whole
+   block on its far side, and the nearest point of the path clears the clip's far corner by 15.0 pt,
+   of which the assertion insists on 10. Exact rather than sampled, because a half-plane is convex
+   and a Bézier lies inside the hull of its control points. That is §8.6 step 4 read as written and
+   not a defect of the pass — `h′` is what §3.2 would grow the row by, and this workbook forbids
+   growing it on purpose — but it is also the sharpest thing this fixture has to say to **OPEN-11**,
+   because what the engine prints for `A1` today is an empty cell.
 
 ## Expectation at this milestone
 
