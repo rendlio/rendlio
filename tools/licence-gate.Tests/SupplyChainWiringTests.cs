@@ -116,15 +116,7 @@ public sealed class SupplyChainWiringTests
         // removal on either side does. The clause's other mention of `.icc`/`.icm` is deliberately
         // written without the `*` glob: it is a historical statement about ADR-016 that stays true
         // whatever the current list is, so it is not part of what this pins.
-        string fs12 = Read("docs/FS/FS-12-security-hostile-files.md");
-        int section = fs12.IndexOf("## 15. Supply chain", StringComparison.Ordinal);
-        section.ShouldBeGreaterThan(-1, "FS-12 has no '## 15. Supply chain' section");
-
-        int clause = fs12.IndexOf("6. **Licence policy gate.**", section, StringComparison.Ordinal);
-        clause.ShouldBeGreaterThan(-1, "FS-12 §15 has no item 6 — the clause that specifies this gate");
-
-        int next = fs12.IndexOf("\n## ", clause, StringComparison.Ordinal);
-        string item = next < 0 ? fs12[clause..] : fs12[clause..next];
+        string item = SupplyChainItemSix();
 
         string[] named =
         [
@@ -145,6 +137,62 @@ public sealed class SupplyChainWiringTests
             + "and no ADR while every gate stays green.");
     }
 
+    [Fact]
+    public void The_FS_clause_that_specifies_the_gate_names_the_PdfPig_scope_the_policy_enforces()
+    {
+        // The other enforced list in §15.6's assertion pair, and the one that had no pin. The
+        // extension list above got one when it went stale; this went stale the same way and
+        // nothing said so: the clause read "`tests/Rendlio.Harness`'s graph" for the whole commit
+        // in which ADR-012's amendment widened the policy to the pdfium closure (RE-624), green on
+        // both configurations and on Ubuntu. Narrower by four directories rather than by wording —
+        // the other four are not reachable from that one in any direction "graph" carries — so it
+        // documented a containment nothing held, and CONTRIBUTING.md rule 1 makes the FS text the
+        // requirement.
+        //
+        // The prose names the FAMILY, never its members: RealRepositoryTests asserts the
+        // `projects` list whole and ordinally, and a second transcription would be a second thing
+        // to go stale. So what is pinned here is that the family the prose names and the family the
+        // gate enforces are the same one — the stem has to be the listed directories' own common
+        // prefix, neither narrower (the defect) nor wider (a `tests/*` that admits everything and
+        // asserts nothing) — and that it carries the glob while the list names more than one
+        // directory, because a bare directory name reads as exactly one.
+        string half = PdfPigHalfOfTheGateClause();
+
+        string[] scopes =
+        [
+            .. Regex.Matches(half, @"`(tests/[A-Za-z0-9.*/-]+)`")
+                .Select(match => match.Groups[1].Value)
+                .Distinct(StringComparer.Ordinal),
+        ];
+
+        scopes.Length.ShouldBe(
+            1,
+            "FS-12 §15.6's PdfPig assertion should name exactly one `tests/…` scope — the family "
+            + "the gate holds the package to. It names: "
+            + (scopes.Length == 0 ? "(none)" : string.Join(", ", scopes)));
+
+        IReadOnlyList<string> projects = Policy().Find("PdfPig").ShouldNotBeNull().Projects;
+        projects.ShouldNotBeEmpty(
+            "the PdfPig policy row restricts the package to no project at all, so there is no "
+            + "scope for the FS clause to be describing");
+
+        string stem = scopes[0].TrimEnd('*');
+        stem.ShouldBe(
+            CommonPrefix(projects),
+            "FS-12 §15.6's PdfPig scope and spec/dependency-policy.json's `projects` list for it "
+            + "describe different families. Whichever of the two moved, the clause is now either "
+            + "narrower than the gate enforces — documenting a containment nothing holds — or "
+            + "wider, which asserts nothing. The FS text is the requirement, so reword the clause "
+            + "to name the family the policy list forms; do not enumerate its members here.");
+
+        if (projects.Count > 1)
+        {
+            scopes[0].EndsWith('*').ShouldBeTrue(
+                "the policy lists more than one directory but FS-12 §15.6 names a bare one. That "
+                + "is the exact shape this clause went stale in: one directory's graph does not "
+                + "contain its siblings'.");
+        }
+    }
     [Fact]
     public void Build_ci_emits_a_cyclonedx_sbom_and_uploads_it_as_an_artifact()
     {
@@ -414,6 +462,70 @@ public sealed class SupplyChainWiringTests
         second.Stderr.ShouldBe(first.Stderr);
     }
 
+    /// <summary>
+    /// FS-12 §15 item 6 — the clause FS-00 §5 points at ("See FS-12 §15.6 and ADR-007") — from its
+    /// marker to the end of the section.
+    /// </summary>
+    private static string SupplyChainItemSix()
+    {
+        string fs12 = Read("docs/FS/FS-12-security-hostile-files.md");
+        int section = fs12.IndexOf("## 15. Supply chain", StringComparison.Ordinal);
+        section.ShouldBeGreaterThan(-1, "FS-12 has no '## 15. Supply chain' section");
+
+        int clause = fs12.IndexOf("6. **Licence policy gate.**", section, StringComparison.Ordinal);
+        clause.ShouldBeGreaterThan(-1, "FS-12 §15 has no item 6 — the clause that specifies this gate");
+
+        int next = fs12.IndexOf("\n## ", clause, StringComparison.Ordinal);
+        return next < 0 ? fs12[clause..] : fs12[clause..next];
+    }
+
+    /// <summary>
+    /// The PdfPig side of item 6's assertion pair: from the hinge that announces the pair as
+    /// executed rather than described, up to where the veraPDF side begins. Read as a half rather
+    /// than whole, because the provenance sentence that follows the pair names two family members
+    /// in passing — prose about how the scope moved, not a statement of what it is.
+    /// </summary>
+    private static string PdfPigHalfOfTheGateClause()
+    {
+        const string Hinge = "as graph assertions rather than describing them:";
+
+        string item = SupplyChainItemSix();
+        int hinge = item.IndexOf(Hinge, StringComparison.Ordinal);
+        hinge.ShouldBeGreaterThan(
+            -1,
+            $"FS-12 §15.6 no longer says '{Hinge}', which is where it states the two exceptions it "
+            + "executes. If the clause was reworded, re-point this test at the new wording — the "
+            + "PdfPig scope it states is enforced, and has to keep agreeing with the policy.");
+
+        int veraPdf = item.IndexOf("veraPDF", hinge, StringComparison.Ordinal);
+        veraPdf.ShouldBeGreaterThan(
+            -1,
+            "FS-12 §15.6 states no veraPDF assertion after the PdfPig one, so the pair this reads "
+            + "is not the pair the section documents");
+
+        return item[hinge..veraPdf];
+    }
+
+    /// <summary>The longest character-wise common prefix of <paramref name="values"/>.</summary>
+    private static string CommonPrefix(IReadOnlyList<string> values)
+    {
+        string prefix = values[0];
+        foreach (string value in values)
+        {
+            int shared = 0;
+            while (shared < prefix.Length && shared < value.Length && prefix[shared] == value[shared])
+            {
+                shared++;
+            }
+
+            prefix = prefix[..shared];
+        }
+
+        return prefix;
+    }
+
+    private static DependencyPolicy Policy() =>
+        PolicyLoader.Load(RepoRoot.Path).Policy.ShouldNotBeNull();
     /// <summary>The workflow's step names, in file order.</summary>
     private static string[] StepNames(string workflow) =>
     [
