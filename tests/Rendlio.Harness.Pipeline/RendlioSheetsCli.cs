@@ -349,6 +349,7 @@ internal sealed class RendlioSheetsCliAdapter(CandidateRenderOptions options, st
         string name = ProductName;
         string version = Version;
         string? canonicalOptions = null;
+        IReadOnlyList<FontSubstitution> substitutions = [];
 
         if (File.Exists(reportPath))
         {
@@ -370,6 +371,8 @@ internal sealed class RendlioSheetsCliAdapter(CandidateRenderOptions options, st
                 {
                     canonicalOptions = engineOptions.GetRawText();
                 }
+
+                substitutions = Substitutions(report.RootElement);
             }
             catch (JsonException)
             {
@@ -378,11 +381,66 @@ internal sealed class RendlioSheetsCliAdapter(CandidateRenderOptions options, st
                 // records what the run reported, and an unparseable report reported nothing. The
                 // exit code and stderr below are still the run's facts.
                 canonicalOptions = null;
+                substitutions = [];
             }
         }
 
-        return new AdapterResult(exitCode, name, version, canonicalOptions, diagnostics);
+        return new AdapterResult(exitCode, name, version, canonicalOptions, diagnostics)
+        {
+            FontSubstitutions = substitutions,
+        };
     }
+
+    /// <summary>
+    /// FS-09 §2's <c>fonts.substitutions</c>, or empty where the report carries none.
+    /// </summary>
+    /// <param name="report">The compat report's root object.</param>
+    /// <returns>One entry per substitution, in the report's own order.</returns>
+    /// <remarks>
+    /// Every field is read defensively and an entry missing one is skipped rather than defaulted:
+    /// FS-13 §3 step 5e reads this to decide between <c>M-FONT-LINES</c> and <c>N-KERN</c>, and a
+    /// substitution invented out of a malformed entry would put a MAJOR on a file over a report
+    /// this harness misread. The engine's own contract tests hold the shape from the other side.
+    /// </remarks>
+    private static List<FontSubstitution> Substitutions(JsonElement report)
+    {
+        if (!report.TryGetProperty("fonts", out JsonElement fonts)
+            || fonts.ValueKind != JsonValueKind.Object
+            || !fonts.TryGetProperty("substitutions", out JsonElement entries)
+            || entries.ValueKind != JsonValueKind.Array)
+        {
+            return [];
+        }
+
+        List<FontSubstitution> substitutions = [];
+        foreach (JsonElement entry in entries.EnumerateArray())
+        {
+            if (entry.ValueKind != JsonValueKind.Object)
+            {
+                continue;
+            }
+
+            string? requested = Text(entry, "requested");
+            string? used = Text(entry, "used");
+            if (requested is null || used is null)
+            {
+                continue;
+            }
+
+            substitutions.Add(new FontSubstitution(requested, used, Text(entry, "reason") ?? string.Empty));
+        }
+
+        return substitutions;
+    }
+
+    /// <summary>One string property of a JSON object, or null when it is absent or not a string.</summary>
+    /// <param name="element">The object.</param>
+    /// <param name="property">The property's name.</param>
+    /// <returns>The value, or null.</returns>
+    private static string? Text(JsonElement element, string property) =>
+        element.TryGetProperty(property, out JsonElement value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
 
     /// <summary>Runs the binary once and drains both its streams.</summary>
     /// <param name="arguments">The argument vector.</param>

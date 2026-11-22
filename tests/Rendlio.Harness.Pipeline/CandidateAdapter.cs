@@ -50,6 +50,25 @@ internal sealed record AdapterResult(
     /// <see cref="RendlioSheetsCli.Arguments"/> — which is not visible from here.
     /// </remarks>
     internal bool DocumentExpected => ExitCode <= 2;
+
+    /// <summary>
+    /// FS-09 §2's <c>fonts.substitutions</c>, as the compat report recorded them.
+    /// </summary>
+    /// <remarks>
+    /// <para>Empty by default and empty whenever no report was written, which is the same set of
+    /// runs <see cref="CanonicalOptionsJson"/> is null on. It is a separate field rather than
+    /// something read back out of that JSON because the two are read for opposite reasons: the
+    /// options string is the engine's record of a run and is stored verbatim, while this is a
+    /// <em>measurement input</em> — FS-13 §3 step 5e turns "a substitution recorded in the compat
+    /// report" plus a changed line count into <c>M-FONT-LINES</c> and the same substitution with an
+    /// unchanged one into <c>N-KERN</c>, so a pipeline that had to re-parse a raw options blob to
+    /// find it would be deciding a RUBRIC rule inside a JSON reader.</para>
+    /// <para>An init-only property with a default rather than a positional parameter, so that an
+    /// adapter which has nothing to say about fonts — every competitor adapter, and every fake in a
+    /// test — says nothing rather than passing an empty list it had to invent. The same shape
+    /// <see cref="DiffPipelineState.Pairs"/> already uses.</para>
+    /// </remarks>
+    internal IReadOnlyList<FontSubstitution> FontSubstitutions { get; init; } = [];
 }
 
 /// <summary>

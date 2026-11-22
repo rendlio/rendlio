@@ -288,8 +288,11 @@ public sealed class MinimalPdfTests
                 // is not hypothetical: RE-621 wrote `string.Join(' ', ...)` and a raw U+0000 landed
                 // in the char literal, where it compiled, formatted clean, and satisfied every
                 // substring assertion over the value it produced.
-                if (lines[i].Contains('\u00A0')
-                    || lines[i].Contains('\uFFFD')
+                // Ordinal spelled out: this project opts out of InvariantGlobalization so that
+                // FS-13 \u00A73 step 5a's NFC normalisation exists at all (see the csproj), which makes
+                // the CA131x analyzers live here. Behaviour-identical -- Contains(char) is ordinal.
+                if (lines[i].Contains('\u00A0', StringComparison.Ordinal)
+                    || lines[i].Contains('\uFFFD', StringComparison.Ordinal)
                     || lines[i].Any(static character => char.IsControl(character) && character != '\t'))
                 {
                     offenders.Add(
