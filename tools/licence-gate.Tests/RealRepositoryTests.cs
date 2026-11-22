@@ -121,7 +121,6 @@ public sealed class RealRepositoryTests
             "tests/Rendlio.Harness.OracleRunner.Tests",
             "tests/Rendlio.Harness.Pipeline",
         ]);
-        pdfPig.Projects.ShouldAllBe(project => project.StartsWith("tests/Rendlio.Harness", StringComparison.Ordinal));
 
         // veraPDF: CI-only, so it is not a package entry at all — it is an assertion that the id
         // never appears as a dependency anywhere.
