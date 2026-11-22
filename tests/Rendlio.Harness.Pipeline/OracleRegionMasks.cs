@@ -1,4 +1,4 @@
-namespace Rendlio.Harness;
+namespace Rendlio.Harness.Pipeline;
 
 /// <summary>
 /// FS-13 §3 step 4's two PdfPig-derived region sources, read out of the ORACLE document: the

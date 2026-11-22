@@ -67,8 +67,8 @@ permissively licensed and would have worked, and both were rejected:
   whose own transitive graph nobody has reviewed inverts the control it is supposed to provide,
   and every version bump of the gate becomes a review of the gate rather than of the code.
 - **The two FS-00 §5 exceptions are not expressible in a generic tool.** The requirement is not
-  "every licence is on a list"; it is *"PdfPig appears only inside `tests/Rendlio.Harness`'s
-  dependency graph, and veraPDF never appears as a NuGet dependency of any `src/Rendlio.*`
+  "every licence is on a list"; it is *"PdfPig appears only inside the `tests/Rendlio.Harness*`
+  family's dependency graph, and veraPDF never appears as a NuGet dependency of any `src/Rendlio.*`
   project"*. Those are graph-shape assertions about which project may reach which package. A
   generic licence reporter emits a list of licences and leaves the reading to a human — which
   is exactly the manual step `dependabot.yml` documented and §15.6 asks us to automate.
@@ -109,9 +109,13 @@ permissively licensed and would have worked, and both were rejected:
 - **ADR-001's confinement is not enforceable here.** ADR-001 says no PdfSharp *type* may leak
   outside `src/Rendlio.Render.Pdf`. That is a type-visibility rule; this gate sees package
   graphs, so PDFsharp is recorded `restriction: none` and the confinement stays a review rule.
-  The `projects-only` restriction is exact for PdfPig only because nothing project-references
-  `tests/Rendlio.Harness` — if that changes, the referencing project must be added to the
-  entry's `projects` list.
+  The `projects-only` restriction is exact only while its `projects` list is the whole closure of
+  the graph the package can be reached from — if a referrer appears, it must be added to the
+  entry's list. **That contingency has since been exercised twice, and both times the answer was
+  to widen the list rather than to weaken the restriction:** RE-1047 lifted the FS-13 §3 pipeline
+  into `tests/Rendlio.Harness.Pipeline` and took the pdfium chain's row from one directory to six,
+  and RE-624 took PdfPig's row to the same six when FS-13 §3 step 4's PDF reader followed it
+  (ADR-012, amended 2026-11-20, is where the closure argument for both lives).
 - **The remit is "third-party code this repo ships", not "NuGet packages".** That distinction only
   became visible when FS-06 §2 vendored eight OFL font faces as `EmbeddedResource`s: they are in no
   lock file, no pin and no CycloneDX run, so the mechanism this ADR built could not see them at all

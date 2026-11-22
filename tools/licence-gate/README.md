@@ -166,11 +166,16 @@ usage:
 
 FS-12 §15.6 asks for these to be *verified*, not described:
 
-- **PdfPig is harness-only.** `restriction: projects-only`, `projects: ["tests/Rendlio.Harness"]`.
-  The gate asserts it appears in no other project's graph (DEP008). Still exactly one project after
-  RE-1047 lifted the FS-13 §3 pipeline out of that assembly: the pipeline rasterises and does not
-  extract text, so the library took PDFtoImage and not this one, and nothing project-references
-  `tests/Rendlio.Harness`. FS-13 §3 step 5's text diff is what will widen it.
+- **PdfPig is harness-*family*-only.** `restriction: projects-only`, and since 2026-11-20 the
+  `projects` list is the same six directories the pdfium chain has rather than
+  `tests/Rendlio.Harness` alone. The gate asserts it appears in no other project's graph (DEP008).
+  What widened it is FS-13 §3 step 4: it builds text-region and table masks from the oracle PDF
+  "via PdfPig path enumeration", step 5 extracts both text layers with it, and after RE-1047 the
+  `harness` binary reaches step code only through `tests/Rendlio.Harness.Pipeline` — so the reader
+  has to resolve in that library or the two steps FS-13 §7 says `score` runs are inert. Recorded as
+  a dated amendment to ADR-012 (whose closure argument it inherits verbatim, PdfPig being
+  Apache-2.0, pure managed and IsPackable-false everywhere in the list) rather than as a new ADR,
+  because the scope is the decision and the scope is that ADR's.
 - **The pdfium rasteriser chain is harness-*family*-only**, which is the same restriction over six
   directories rather than one: `PDFtoImage`, the three `bblanchon.PDFium.*` natives and the two
   browser satellites are `projects-only` to `tests/Rendlio.Harness.Pipeline` — which holds the

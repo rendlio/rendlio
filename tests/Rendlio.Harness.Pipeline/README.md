@@ -1,9 +1,11 @@
 # `Rendlio.Harness.Pipeline` — the FS-13 §3 differential pipeline, where `harness score` can call it
 
-Steps **1–3** of [FS-13 §3](../../docs/FS/FS-13-corpus-oracle-harness.md), as a library rather than
+Steps **1–4** of [FS-13 §3](../../docs/FS/FS-13-corpus-oracle-harness.md), as a library rather than
 as test code: `DiffPipeline`, `PdfRaster`, `RasterPairing`, `RasterCache`, `ICandidateAdapter` and
-`RendlioSheetsCliAdapter`, plus the two things the family shares with them — FS-13's Warning-codes
-table (`Hrn`) and FS-10 §2's candidate-render argument vector (`RendlioSheetsCli`).
+`RendlioSheetsCliAdapter` for steps 1–3; `RegionAnalysis`, `Ssim`, `Ciede2000` and the region seam
+(`IRegionSource`, `OracleRegionMasks`, `FixtureRegionFile`, `PdfTextExtraction`) for step 4; plus the
+two things the family shares with them — FS-13's Warning-codes table (`Hrn`) and FS-10 §2's
+candidate-render argument vector (`RendlioSheetsCli`).
 
 FS-13 is the contract; this file records the choices it delegates. `H-HARN-diff-pipeline`.
 
@@ -53,7 +55,7 @@ how `harness rebaseline` diffs two oracle trees (FS-13 §2.4) and how every pair
 `score.json` fragment, not workbooks."* A no-op adapter would have had to invent an exit code it
 never saw.
 
-## 3. The pdfium chain lives here now, and that is a licence fact
+## 3. The pdfium chain and the PDF reader live here now, and that is a licence fact
 
 `spec/dependency-policy.json` admits `PDFtoImage` and the three `bblanchon.PDFium.*` natives
 `projects-only`. The list used to be one project and is now six: this one, which holds the
@@ -80,9 +82,25 @@ the closure:
 holds it against both halves, because `tools/licence-gate` cannot see `IsPackable`: a packable
 project added to `projects` would satisfy DEP008 and turn the whole duty table live in silence.
 
-**`PdfPig` is not here**, and its row is still the single project it always was. Steps 1–3
-rasterise; step 5 extracts text and will need it. That row widens when step 5 lands — to this
-closure, or to a second reader of the same PDFs.
+**`PdfPig` is here too, and that widened its row to this same closure** (ADR-012 amendment
+2026-11-20, RE-624). It used to be `projects-only` to `tests/Rendlio.Harness` alone, on the argument
+that steps 1–3 rasterise and do not read text. Step 4 reads text: FS-13 §3 step 4 takes its
+text-region masks from "oracle word bounding boxes" and its table masks "via PdfPig path
+enumeration", step 5 extracts both text layers with it, and FS-13 §7 says the `score` verb runs
+"Steps 1–6". Since the lift, `harness` reaches step code only through this project — so a reader
+anywhere else would leave steps 4–5 **inert in every real run** while looking implemented, which is
+the outcome the FS forbids by naming those steps at all. One reader, here: `PdfTextExtraction`, which
+step 5 consumes as it stands.
+
+Three things make that a scope edit rather than a decision: `PdfPig` 0.1.15 is **Apache-2.0**, which
+FS-00 §5 admits and ADR-007 already attested; it is **pure managed with no native assets**, so it
+adds no component to ADR-012's per-component table and no platform to reason about; and its
+containment is the three bullets above, which are about the *graph* and never mention pdfium.
+`tests/Rendlio.Harness` keeps its own `PackageReference` as well — three of its rows open the
+committed pairs with the reader directly, and a package a project compiles against belongs in that
+project's reference list — but that is a second name on one list, not a seventh directory.
+`Adr012RasteriserPinTests` measures **seven** ids against the one walk for the same reason a second
+policy row would have been wrong: a copy can drift from the original.
 
 ## 4. Three things this project may not do
 
@@ -117,8 +135,13 @@ would have had to link those files or reference that assembly, which is a second
 graph for no gain, and it would add a `spec/test-assemblies.json` floor whose rows already exist.
 
 So the suites are: `DiffPipelineTests`, `PdfRasterTests`, `RasterPairingTests`, `RasterCacheTests`,
-`RendlioSheetsCliTests` and `PipelineContractTests` in `tests/Rendlio.Harness`, and
-`HrnTableTests` in `tests/Rendlio.Harness.Cli.Tests` for the shared table.
+`RendlioSheetsCliTests` and `PipelineContractTests` for steps 1–3, `SsimTests`, `Ciede2000Tests`,
+`RegionAnalysisTests`, `RegionAnalysisContractTests` and `RegionSeamTests` for step 4 — all in
+`tests/Rendlio.Harness` — and `HrnTableTests` in `tests/Rendlio.Harness.Cli.Tests` for the shared
+table. The step-4 rows are there for the same reason as the rest: they are driven by the HARNESS
+pairs and by PDFs `MinimalPdf` writes, and `tests/Rendlio.Harness/README.md` §6 carries the
+hand-worked SSIM derivations they assert, because re-deriving a literal is a reader's business with
+the suite rather than with the library.
 
 ## 6. The two shared readers this lift made single
 
@@ -128,7 +151,7 @@ could reference the other:
 | | |
 |---|---|
 | **FS-10 §2's argument vector** | `RendlioSheetsCli.Arguments` is the one vector. `tests/Rendlio.Harness.Cli/CandidateRender.cs` used to carry a second copy for `score`, and `RendlioSheetsCliTests` held them equal by parsing its source; both retired here. What is left over there is `ActiveFontProfile.RenderOptions` — the mapping from a *verified* profile to the pins, which was never the duplicated part. `RendlioSheetsCliTests` still checks the vector against FS-10 §2's own option table, from both sides. |
-| **FS-13's Warning-codes table** | `Hrn` is the one table, all twelve rows. `PipelineHrn` carried the one row steps 1–3 can emit and is gone; `HrnTableTests` holds the survivor whole against FS-13's own text. The rows in `PipelineContractTests` that verified the pipeline's copy against the FS retired with the copy — what stayed is the pipeline's own claim on `HRN004`, which is about a page that did not come out and not about the table. |
+| **FS-13's Warning-codes table** | `Hrn` is the one table, all **thirteen** rows — twelve, plus `HRN013` for a step-4 region source that cannot produce its set. `PipelineHrn` carried the rows the pipeline could emit and is gone; `HrnTableTests` holds the survivor whole against FS-13's own text. The rows in `PipelineContractTests` that verified the pipeline's copy against the FS retired with the copy — what stayed is the pipeline's own claim on which rows it emits, which since step 4 is `HRN004` **and** `HRN013`, and is about a page that did not come out and a source that would not read rather than about the table. |
 
 `HarnessRepoPaths` is the third: the repo-root walk is here, because `RendlioSheetsCli` needs the
 same root to locate the built CLI, and `tests/Rendlio.Harness/HarnessFixturePaths.cs` is the fixture
@@ -155,10 +178,10 @@ Four readings the FS leaves to an implementation, each measured rather than assu
   front asks the renderer for 150 dpi and records what it gives rather than forcing pixel dimensions,
   which would be rasterising *to a size* instead of *at a resolution*. **Steps 1–3 do not depend on
   the difference** — a page pair goes through one rasteriser, so both halves get the same extent —
-  but the step-4 sibling maps probe regions from points into pixels, where the shortfall accumulates
-  to 0.48 pt over 792 pt, just inside RUBRIC §3.3 N2's 0.5 pt noise floor. Which of the two mappings
-  a mask uses is a decision that front has to take deliberately, and FS-13 states the factor without
-  stating the extent.
+  but step 4 maps probe regions from points into pixels, where the shortfall accumulates to 0.48 pt
+  over 792 pt, just inside RUBRIC §3.3 N2's 0.5 pt noise floor. FS-13 states the factor without
+  stating the extent, so which of the two mappings a mask uses was step 4's decision to take: it
+  takes the **factor** and records the clip where a rectangle then runs off the raster (§10).
 - **The media box comes from pdfium, not from the raster.** Back-converting 1649 px would give
   791.52 pt, and the media-box delta this feeds to the drift rule is compared against that same
   0.5 pt floor.
@@ -225,7 +248,8 @@ harness does not have by design.
 `DiffPipelineState` — the run state. Not `score.json`: FS-13 §3 step 6 emits that document and is a
 sibling change, so what this front owes is a value carrying everything §3.1's record will need from
 steps 1–3. The fields §3.1 has and this has not (`Oracle`, `FontProfile`, `RubricVersion`,
-`SsimPerPage`, `TextDiffs`, `WorstFindings`) belong to the run's configuration or to steps 4–5.
+`TextDiffs`, `WorstFindings`) belong to the run's configuration or to step 5. `SsimPerPage` was on
+that list until step 4 landed; it now arrives on the same value, through `Regions` (§11).
 
 The verdict is **derived**: `RubricVerdict.From` is RUBRIC §6 applied to the finding list, and §5's
 acceptance with it. A band that could be set alongside its own findings is a band nobody could
@@ -277,7 +301,124 @@ D" and a band is a property of a finding list under RUBRIC §6. There is no code
 could not read it", and the honest reading of a document that will not rasterise is that no usable
 PDF came out of the render.
 
-## 10. Definition of done for a change here
+## 10. Step 4 — per-page SSIM, region masks, colour error
+
+`RegionAnalysis.Run(state, sources, ct)` is FS-13 §3 step 4. It is a **separate call** rather than
+part of `DiffPipeline.RunAsync` because it needs the region sources, and which sources a run has is
+a property of the run rather than of the two documents. It returns the same run state with `Regions`
+filled and any `HRN013` merged into `Diagnostics`; a run that skipped step 4 comes back untouched,
+because `stepsSkipped` already records the skip and a second refusal beside it would say one thing
+twice.
+
+**Measurements, not findings.** Step 4 produces numbers and step 6 classifies them. The one place
+the two nearly touch is `PageSsim.BelowFloor`, which is the raw comparison against RUBRIC §4's
+0.9700 and carries *none* of RUBRIC §11 rule 2's suppression — a page already carrying a CRITICAL
+adds no M6, but that is a fact about the page's other findings, and a measurement that arrived
+pre-suppressed could not be reproduced from the rasters, which RUBRIC §1.3 requires of everything a
+verdict cites. The four pixel counts on `RegionMeasurement` exist for the same reason: RUBRIC §3.3
+N1 is *stated* as "pixel diffs eliminated by 1-px erosion", so `DifferingPixels > 0` with
+`ErodedDifferingPixels == 0` is N1's condition, and step 6 can read it off the record instead of
+going back to the images.
+
+### The region seam
+
+Step 4 consumes an abstract per-page region set — `RectPt` rectangles in **points**, top-left origin
+— and knows nothing about where they came from. Nothing on this side of the seam is
+format-specific, which is what lets the workbook probe source land later without step 4 moving.
+FS-13 §3 step 4 names three sources and all three are `IRegionSource`:
+
+| source | `Name` | what it reads |
+|---|---|---|
+| `OracleRegionMasks` | `oracle-masks` | the **oracle** PDF: word boxes inflated by 1.5 pt, and stroked segments over 36 pt |
+| `FixtureRegionFile` | `fixture-regions` | a committed `regions.json` — `spec/fixtures/HARNESS/README.md` §4 |
+| `RegionSources.WorkbookProbes()` | `workbook-probes` | nothing yet: chart frames and CF ranges come from the workbook through `Rendlio.Ooxml` + `Rendlio.Layout`, which is layout work with its own change, and this project may reference no other project in any case (§4) |
+
+**An absent source is recorded, never silently empty.** A region list that is empty because the page
+had nothing and one that is empty because nobody could read it produce identical metrics and mean
+opposite things. So a source that cannot run contributes an explicitly empty set, a
+`RegionSourceRecord` carrying its reason, and an `HRN013` — a row this change added to FS-13's
+Warning-codes table, at severity **warn**. The severity is the load-bearing half: every HARNESS pair
+emits one, because a prepared PDF pair has no workbook behind it (FS-13 §Fixtures), and an
+error-severity row would fail every fixture in the tree under FS-13 §4.2.
+
+**The mask is the union; the region is the rectangle.** FS-13 §3 step 4 asks for a "union of oracle
+word bounding boxes inflated by 1.5 pt" and then for a measurement over "each text region", so the
+two are different objects. The mask eroded is the union of that page's regions **of that kind**, and
+each region's numbers are taken over what survives inside its own rectangle. It is not cosmetic:
+two words whose inflated boxes touch share an interior boundary, and eroding them one at a time
+would throw away a band of pixels down the middle of a run of text that no anti-aliasing ever
+touched. Per *kind* rather than across all four, because a CF fill under a word is two regions of
+two kinds, and merging their masks would make each one's erosion depend on the other being there.
+
+**Region SSIM is over the rectangle; colour error is over the eroded mask.** That split is the FS's
+own sentence, and it is why both come back with their populations beside them — `SsimWindows` and
+`ErodedPixels`. Either can legitimately be **zero**, and then the metric is `null` rather than 0.0:
+a region under 11 px in an axis admits no window, and one under 3 px loses everything to the
+erosion. A table mask over a hairline rule is both. `0.0` would read as a total structural mismatch
+and `1.0` as a perfect match, and neither was measured.
+
+**Points to pixels: the FS's factor, and the clip is recorded.** §7 above leaves this open for step
+4. `RectPt.ToPixels` uses FS-13 §3 step 2's stated `150/72`, not the raster's own scale: the factor
+is specification and the one-pixel shortfall is one wrapper's arithmetic, which a pdfium bump could
+move again. A rectangle that then runs past the raster is clipped at the point of use and
+`RegionMeasurement.Clipped` says so, rather than the difference being absorbed into a second,
+unstated resolution.
+
+**What FS-13 does not state about table masks is FS-13 OPEN-21**, and this front implements that
+row's fallbacks: a segment is horizontal (vertical) when its endpoints differ perpendicular by less
+than **one raster pixel** — 72/150 = 0.48 pt, the finest distinction the rasters carry — and the mask
+is the segment's own bounding box grown by half the stroke's line width on each side, the area the
+stroke inks and nothing more. No inflation: the FS gives text regions 1.5 pt and gives table masks
+none, and stretching one over the other would widen every rule by three pixels a side and pull the
+cells' contents into a measurement about their border. A line width of 0 is ISO 32000-1 §8.4.3.2's
+thinnest line and takes one raster pixel, so a hairline gets a mask rather than nothing.
+
+### SSIM and CIEDE2000 are implemented here
+
+No imaging or colour package was added, and none was needed. Both are fully specified by public
+standards, both are about a hundred lines, and every constant in them has to be traceable to FS-13
+or the RUBRIC in any case — a dependency would need an ADR and a licence chain (FS-00 §5) and would
+put a third party between a signed threshold and the number measured against it.
+
+- **`Ssim`** is Wang, Bovik, Sheikh and Simoncelli (2004) with FS-13's five constants. The Gaussian
+  is separable, so a window position costs two passes of eleven multiply-adds rather than a hundred
+  and twenty-one, and the intermediate rows are a rolling eleven-row buffer instead of five maps of
+  two million doubles. **Two identical rasters give exactly 1.0**: the five weighted sums are
+  accumulated in the same order from the same values, so the numerator and the denominator are the
+  same two products, and a mean of exact ones is exact. `harness-identical-pair` commits
+  `exactly 1.0` and means it.
+- **`Ciede2000`** is the CIE 2001 formula with `kL = kC = kH = 1`, in Sharma, Wu and Dalal's (2005)
+  arrangement; all 34 of their supplementary pairs are asserted in `Ciede2000Tests`. sRGB to Lab
+  uses IEC 61966-2-1's transfer function and matrix with **that standard's own D65 chromaticity**,
+  (0.9504559, 1, 1.0890578). The published matrix's rows sum to the four-decimal rounding of the
+  same white, so pure white lands at `a* = 0.0025`, `b* = 0.014` rather than exactly neutral. The
+  pair is kept as published because it is the one
+  `spec/fixtures/HARNESS/harness-colour-delta/README.md` tabulates its Lab coordinates under, and
+  reproducing those to four decimals is worth more than the cosmetic property. It makes no
+  difference to the metric — that fixture measures the spread across all three legitimate readings
+  of D65 at 0.0059 — but D50 does: the same pair comes out at 5.86 under it.
+
+**FS-13 OPEN-7's parameters ship verbatim and are *not* in `spec/harness-config.yaml`.** That row's
+discovery task ends "fix parameters in harness config", which is the state *after* the sweep. Before
+it, a config key would be a movable face on a number nobody may move — and `HarnessConfigReader`
+rejects an undeclared key, and `Fs07DoubleRunGateTests` reddens on a new top-level key there, so it
+could not land quietly even if it should. `SsimTests` pins both halves: the parameters against
+FS-13's and the RUBRIC's own sentences, and the config against declaring any key named for one.
+
+## 11. What step 4 produces, and what step 6 will read
+
+`DiffPipelineState.Regions` — a `RegionAnalysisResult` carrying one `PageSsim` per paired page, one
+`RegionMeasurement` per probed region, and one `RegionSourceRecord` per source consulted.
+`SsimPerPage` is offered as FS-13 §3.1 types it, `IReadOnlyList<double>`, **or null**: §3.1 has no
+way to say "this page has no measurement", so rather than invent a value or silently shorten the
+list — which would misalign every page after it — the whole list is unavailable and `Pages` says
+which page it was. Composing the serialised field is step 6's; this is the shape it composes from.
+
+Region provenance travels on the region and on the record, because FS-13 §3.1's chart/CF attribution
+turns a region into a finding code (`M-CF-VISUAL` against `M-COLOUR`), and a reader of that finding
+has to be able to ask which source drew the box.
+
+## 12. Definition of done for a change here
 
 Per `CONTRIBUTING.md`, with FS-13's two adaptations: the PR names its `H-*` id (FS-13 contributes no `F-*`
 ids, so there is no `spec/features.yaml` entry), and "report coverage" means HRN-table coverage —
@@ -285,9 +426,9 @@ every diagnostic comes from `Hrn`, whose rows are asserted against FS-13's own t
 `tests/Rendlio.Harness.Cli.Tests/HrnTableTests`.
 
 A change that adds a referrer to this project is a **licence** change: `spec/dependency-policy.json`
-needs the new directory in the `projects` list of all six chain ids, the new project has to be
-`IsPackable=false`, and ADR-012's closure paragraph has to still be true of the result. §3 above is
-the checklist.
+needs the new directory in the `projects` list of all **seven** scoped ids — the six pdfium-chain
+ids and `PdfPig` — the new project has to be `IsPackable=false`, and ADR-012's closure paragraph has
+to still be true of the result. §3 above is the checklist.
 
 A diff here reaches pdfium and Skia natives, which is row 7 of `docs/DEVELOPMENT.md` §6's
 platform-sensitivity checklist, and it starts a process, which is row 5. Run the Linux leg:

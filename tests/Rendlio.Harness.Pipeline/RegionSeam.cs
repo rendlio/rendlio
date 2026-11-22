@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace Rendlio.Harness;
+namespace Rendlio.Harness.Pipeline;
 
 /// <summary>
 /// A rectangle in points on a top-left origin — FS-00 §6's units, and the only shape a probe region
@@ -241,7 +241,7 @@ internal sealed record RegionSourceRecord(
 internal sealed record RegionSet(
     IReadOnlyList<ProbeRegion> Regions,
     IReadOnlyList<RegionSourceRecord> Sources,
-    IReadOnlyList<HrnEntry> Diagnostics)
+    IReadOnlyList<HarnessDiagnostic> Diagnostics)
 {
     /// <summary>The regions on one page.</summary>
     /// <param name="page">The 1-based page.</param>
@@ -289,7 +289,7 @@ internal static class RegionSources
 
         List<ProbeRegion> regions = [];
         List<RegionSourceRecord> records = [];
-        List<HrnEntry> diagnostics = [];
+        List<HarnessDiagnostic> diagnostics = [];
         HashSet<string> seen = new(StringComparer.Ordinal);
 
         foreach (IRegionSource source in sources)
@@ -317,7 +317,7 @@ internal static class RegionSources
             }
 
             records.Add(new RegionSourceRecord(source.Name, false, outcome.UnavailableReason, 0));
-            diagnostics.Add(PipelineHrn.RegionSourceUnavailable(
+            diagnostics.Add(Hrn.RegionSource(
                 source.Name,
                 corpusId,
                 outcome.UnavailableReason!));

@@ -34,8 +34,8 @@ public sealed class SsimTests
     [Fact]
     public void The_parameters_are_the_ones_fs13_step_4_and_the_rubric_state()
     {
-        string fs13 = File.ReadAllText(HarnessRepoPaths.Fs13);
-        string rubric = File.ReadAllText(HarnessRepoPaths.Rubric);
+        string fs13 = File.ReadAllText(HarnessFixturePaths.Fs13);
+        string rubric = File.ReadAllText(HarnessFixturePaths.Rubric);
 
         // FS-13 §3 step 4's own sentence, and RUBRIC §2's definition of the same quantity. Read out
         // of both documents rather than restated here: the parameters are specification, and a
@@ -68,7 +68,7 @@ public sealed class SsimTests
         // would be a movable face on a number nobody may move, and HarnessConfigReader rejects an
         // undeclared key in any case.
         string[] lines = File.ReadAllLines(
-            Path.Combine(HarnessRepoPaths.Root, "spec", "harness-config.yaml"));
+            Path.Combine(HarnessFixturePaths.Root, "spec", "harness-config.yaml"));
 
         // Keys, not prose: a comment in that file is free to discuss any of this, and the thing that
         // would matter is a run being able to set one.

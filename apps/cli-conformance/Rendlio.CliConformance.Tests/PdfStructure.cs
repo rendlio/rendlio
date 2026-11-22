@@ -7,8 +7,8 @@ namespace Rendlio.CliConformance.Tests;
 /// A cross-reference-level read of a PDF, enough to say the word "parseable" and mean it.
 /// </summary>
 /// <remarks>
-/// <para>Deliberately not a PDF library. <c>PdfPig</c> is pinned in the repo but restricted to
-/// <c>tests/Rendlio.Harness</c> by <c>spec/dependency-policy.json</c>, and any other reader would
+/// <para>Deliberately not a PDF library. <c>PdfPig</c> is pinned in the repo but restricted to the
+/// <c>tests/Rendlio.Harness*</c> family by <c>spec/dependency-policy.json</c>, and any other reader would
 /// be a new package — which this lane cannot add without an M1-queue item first
 /// (apps/README.md, "Dependencies"). What the contract needs is narrow: that the file declares a
 /// header, that its trailer points at a cross-reference table, that every offset in that table

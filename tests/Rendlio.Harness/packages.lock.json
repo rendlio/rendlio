@@ -149,7 +149,8 @@
       "rendlio.harness.pipeline": {
         "type": "Project",
         "dependencies": {
-          "PDFtoImage": "[5.1.1, )"
+          "PDFtoImage": "[5.1.1, )",
+          "PdfPig": "[0.1.15, )"
         }
       },
       "bblanchon.PDFium.Linux": {
