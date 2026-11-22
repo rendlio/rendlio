@@ -886,17 +886,18 @@ internal sealed class CellContentLayout
         // RotatedBlock, and it is the expression the auto-row-height side calls
         // (RotatedBlock.ContentHeightPt) rather than a second reading of step 2.
         double? rotatedHeightPt = null;
-        RotatedBox? angled = null;
+        RotatedPlacement? turn = null;
         if (AngledRotation(alignment) is int theta)
         {
             var block = RotatedBlock.Of(widestLinePt, blockHeight, theta);
             double boxLeft = RotatedBoxLeft(horizontal, innerLeft, innerWidth, allowedWidth, block.WidthPt, indentPt);
             double boxTop = ContentGeometry.BlockTop(vertical, innerTop, innerHeight, block.HeightPt);
 
-            RotatedPlacement placement = block.AnchoredAt(boxLeft, boxTop);
-
             rotatedHeightPt = block.HeightPt;
-            angled = new RotatedBox(placement, TurnedExtremes(placement, contentRight - contentLeft, blockHeight));
+
+            // The transform alone. Where the turned ink LANDS cannot be settled here: it depends on
+            // the ops, and FS-06 §8's rules are not emitted until below.
+            turn = block.AnchoredAt(boxLeft, boxTop);
         }
 
         // §8.8. Six of the seven preconditions are CellSpill's; the seventh — "text wider than wIn" —
@@ -942,12 +943,21 @@ internal sealed class CellContentLayout
         // measured from the block's own edge, so there is no second alignment rule here to disagree
         // with the first.
         IReadOnlyList<IrOp> content = ops;
-        if (angled is RotatedBox box)
+        IrRect? turnedInk = null;
+        if (turn is RotatedPlacement placement)
         {
-            RotatedContent? flattened = RotatedRuns.Flatten(ops, box.Placement, contentLeft, blockTop, _fonts);
+            RotatedContent? flattened = RotatedRuns.Flatten(ops, placement, contentLeft, blockTop, _fonts);
             if (flattened is RotatedContent turned)
             {
                 content = turned.Ops;
+
+                // Measured from `ops` and not from `content`: the two describe the same ink, and the
+                // pre-flattening list still says which part of it is a decoration rect and where
+                // that rect's own sides are. After the turn every op is a path of mapped points.
+                turnedInk = TurnedExtremes(
+                    placement,
+                    DrawnBlock(ops, contentLeft, contentRight, blockTop, blockHeight));
+
                 _report.Add(Features.F_LAY_Rotation, FeatureStatus.Rendered, location);
 
                 // The count is the sheet's and the cadence is the sheet's; this pass runs per page,
@@ -956,9 +966,8 @@ internal sealed class CellContentLayout
             }
             else
             {
-                // No outlines to flatten from, so the cell keeps its upright ops and its box is not
-                // what §8.10 measures below — the ink really is the block's.
-                angled = null;
+                // No outlines to flatten from, so the cell keeps its upright ops and is measured
+                // below as the upright cell it now is — the ink really is the block's.
                 _report.Add(Features.F_LAY_Rotation, FeatureStatus.Unsupported, location, RotationNoOutlinesDetail);
             }
         }
@@ -971,18 +980,24 @@ internal sealed class CellContentLayout
         // and the accounting kinds span the content box, which is inside the inner box by
         // construction (ContentSpanOf).
         //
+        // **That last clause is the one a rotation destroys**, which is why the turned arm cannot
+        // reuse this reasoning: "inside the inner box" stops implying "inside the cell" the moment
+        // the ink is turned about a corner of that box, so an accounting rule spanning a wide
+        // column swings out of the cell while the text it decorates stays well inside. The turned
+        // arm therefore measures the ops (DrawnBlock) rather than the text extremes above.
+        //
         // For a flattened angled cell it is the TURNED extremes instead — §8.10's own scope sentence
         // covers "the fillPath ops of rotated text", and those ops sit where step 3's transform put
         // them rather than in the upright advance box that produced them. Measuring the upright box
         // would spare the wrapper a turned cell that overhangs its rect, which is §8.6 step 4's
         // "no spill, no overhang" going unenforced.
         IrRect allowed = AllowedRect(site, innerLeft, allowedWidth, spill);
-        bool fits = angled is RotatedBox turnedBox
+        bool fits = turnedInk is IrRect turnedBox
             ? ContentGeometry.Fits(
-                turnedBox.Ink.X,
-                turnedBox.Ink.X + turnedBox.Ink.W,
-                turnedBox.Ink.Y,
-                turnedBox.Ink.Y + turnedBox.Ink.H,
+                turnedBox.X,
+                turnedBox.X + turnedBox.W,
+                turnedBox.Y,
+                turnedBox.Y + turnedBox.H,
                 allowed)
             : ContentGeometry.Fits(contentLeft, contentRight, blockTop, blockTop + blockHeight, allowed);
 
@@ -1009,39 +1024,98 @@ internal sealed class CellContentLayout
     }
 
     /// <summary>
+    /// The block-local box one angled cell's ops actually cover — its <em>drawn</em> extent, before
+    /// the turn.
+    /// </summary>
+    /// <param name="ops">The cell's ops as §8.2 and FS-06 §8 produced them, cell-local, unflattened.</param>
+    /// <param name="contentLeftPt">The leftmost drawn text extreme, cell-local.</param>
+    /// <param name="contentRightPt">The rightmost, cell-local.</param>
+    /// <param name="blockTopPt">§8.3's block top, cell-local.</param>
+    /// <param name="blockHeightPt">§8.3's block height.</param>
+    /// <returns>The union, in the block-local frame <see cref="RotatedPlacement.Map"/> takes.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>Two things reach past the text, and each is a different §8.2 or FS-06 row.</b> The text's
+    /// own extremes are <c>contentLeft</c>…<c>contentRight</c> by §8.3's block height, and they are
+    /// what the upright arm measures. Beyond them:
+    /// </para>
+    /// <list type="bullet">
+    /// <item><description><b><c>fill</c>'s copies</b> are already inside those extremes — the loop
+    /// widens them per copy — which is why the pair is used here rather than step 2's <c>w′</c>,
+    /// built from <c>wB = max line advance</c> and so a single copy wide.</description></item>
+    /// <item><description><b>FS-06 §8's accounting rules are not.</b>
+    /// <c>singleAccounting</c>/<c>doubleAccounting</c> span the <em>content box</em>
+    /// (<see cref="ContentSpanOf"/> — the inner box less indent) and not the run they decorate, so
+    /// on a short word in a wide column the rect runs far past <c>contentRight</c>. Upright that is
+    /// harmless, the content box being inside the inner box by construction; turned it is not, and
+    /// the rect is emitted as a <c>fillPath</c> like everything else.</description></item>
+    /// </list>
+    /// <para>
+    /// <b>Read off the rects that were emitted, never off <see cref="ContentSpanOf"/>.</b> An
+    /// undecorated cell emits no rect and must keep the text's own extremes: widening every angled
+    /// cell to the content box would put §8.10's wrapper on cells that need none — <c>rotation-45</c>
+    /// among them — and move committed goldens for a decoration that is not there. Walking
+    /// <paramref name="ops"/> is conditional by construction.
+    /// </para>
+    /// <para>
+    /// The vertical union is taken for the same reason and costs the same: §8's rules sit inside the
+    /// block's line box under every kind this pass emits today, so the union is <c>hB</c> in
+    /// practice — but that is a fact about the current geometry rather than a rule either document
+    /// states, and a reading of it that turns out wrong should widen a rect and not escape a clip.
+    /// </para>
+    /// </remarks>
+    private static IrRect DrawnBlock(
+        IReadOnlyList<IrOp> ops,
+        double contentLeftPt,
+        double contentRightPt,
+        double blockTopPt,
+        double blockHeightPt)
+    {
+        double left = 0.0;
+        double right = contentRightPt - contentLeftPt;
+        double top = 0.0;
+        double bottom = blockHeightPt;
+
+        foreach (IrOp op in ops)
+        {
+            if (op is not IrFillRectOp rect)
+            {
+                continue;
+            }
+
+            left = Math.Min(left, rect.Rect.X - contentLeftPt);
+            right = Math.Max(right, rect.Rect.X + rect.Rect.W - contentLeftPt);
+            top = Math.Min(top, rect.Rect.Y - blockTopPt);
+            bottom = Math.Max(bottom, rect.Rect.Y + rect.Rect.H - blockTopPt);
+        }
+
+        return new IrRect(left, top, right - left, bottom - top);
+    }
+
+    /// <summary>
     /// The cell-local box §8.6 step 5's ops actually occupy — the block <em>as drawn</em>, turned.
     /// </summary>
     /// <param name="placement">Step 3's transform, already anchored.</param>
-    /// <param name="drawnWidthPt">The span of the block's own drawn extremes, block-local.</param>
-    /// <param name="drawnHeightPt">§8.3's block height.</param>
+    /// <param name="drawn">The block-local extent of what was drawn (<see cref="DrawnBlock"/>).</param>
     /// <returns>The bounding rectangle of the four mapped corners, cell-local.</returns>
     /// <remarks>
-    /// <para>
-    /// <b>The drawn span and not step 2's <c>w′</c>, because under <c>fill</c> they are different
-    /// numbers.</b> Step 2 sizes the box from <c>wB = max line advance</c>, which is <em>one</em>
-    /// copy; §8.2's <c>fill</c> row then draws <c>k</c> whole copies left-packed across the inner
-    /// box, so the ink spans <c>k·wB</c> and the copies past the first are turned clean out of the
-    /// box step 2 measured. Measuring <c>w′ × h′</c> there reports a fit the ops do not have, and
-    /// §8.10's wrapper — the only thing enforcing step 4's "no spill, no overhang" — is never
-    /// applied. Under every other §8.2 row the drawn span <em>is</em> <c>wB</c>, so the four mapped
-    /// corners span exactly <c>w′ × h′</c> and this changes no answer.
-    /// </para>
-    /// <para>
     /// Four corners rather than two, because <see cref="RotatedPlacement.Map"/> is a rotation: the
     /// image of an axis-aligned rectangle is not axis-aligned, and its extremes are attained at
-    /// corners that depend on θ's quadrant. The map is affine, so the four are the whole of it —
-    /// no interior point of the rectangle maps outside their hull. Which is also why this measures
-    /// the block rather than the emitted paths: the block is what §8.10's rect is about, and the
-    /// upright arm below it measures the same block the same way (<c>contentLeft</c> to
-    /// <c>contentRight</c>).
-    /// </para>
+    /// corners that depend on θ's quadrant. The map is affine, so the four are the whole of it — no
+    /// interior point of the rectangle maps outside their hull, which is what lets one rectangle
+    /// stand for every op inside it.
     /// </remarks>
-    private static IrRect TurnedExtremes(RotatedPlacement placement, double drawnWidthPt, double drawnHeightPt)
+    private static IrRect TurnedExtremes(RotatedPlacement placement, IrRect drawn)
     {
-        (double leftTopX, double leftTopY) = placement.Map(0.0, 0.0);
-        (double rightTopX, double rightTopY) = placement.Map(drawnWidthPt, 0.0);
-        (double rightFootX, double rightFootY) = placement.Map(drawnWidthPt, drawnHeightPt);
-        (double leftFootX, double leftFootY) = placement.Map(0.0, drawnHeightPt);
+        double nearX = drawn.X;
+        double farX = drawn.X + drawn.W;
+        double nearY = drawn.Y;
+        double farY = drawn.Y + drawn.H;
+
+        (double leftTopX, double leftTopY) = placement.Map(nearX, nearY);
+        (double rightTopX, double rightTopY) = placement.Map(farX, nearY);
+        (double rightFootX, double rightFootY) = placement.Map(farX, farY);
+        (double leftFootX, double leftFootY) = placement.Map(nearX, farY);
 
         double left = Math.Min(Math.Min(leftTopX, rightTopX), Math.Min(rightFootX, leftFootX));
         double right = Math.Max(Math.Max(leftTopX, rightTopX), Math.Max(rightFootX, leftFootX));
@@ -2150,25 +2224,6 @@ internal sealed class CellContentLayout
     /// <param name="TopPt">The inset top edge.</param>
     /// <param name="HeightPt">§8.1's <c>hIn</c>.</param>
     private readonly record struct InnerBox(double LeftPt, double WidthPt, double TopPt, double HeightPt);
-
-    /// <summary>
-    /// §8.6 steps 2 and 3 for one angled cell, anchored: the transform step 5 emits through, and the
-    /// rectangle §8.10 measures against.
-    /// </summary>
-    /// <remarks>
-    /// The two halves travel together because they are one placement seen twice — the transform
-    /// carries the anchored box's own left and top inside it
-    /// (<see cref="RotatedBlock.AnchoredAt"/>), and <see cref="Ink"/> is that same transform applied
-    /// to the block's drawn corners. Kept as a struct that is <see langword="null"/> for an upright
-    /// cell, so the one test that decides §8.10's rect reads "was this cell turned" rather than
-    /// re-asking the alignment.
-    /// </remarks>
-    /// <param name="Placement">Step 3's transform, block-local to cell-local.</param>
-    /// <param name="Ink">
-    /// Where the turned block lands, cell-local — <see cref="TurnedExtremes"/>, which is step 2's
-    /// <c>w′ × h′</c> for every §8.2 row but <c>fill</c> and is wider than it for that one.
-    /// </param>
-    private readonly record struct RotatedBox(RotatedPlacement Placement, IrRect Ink);
 
     /// <summary>
     /// FS-06 §8's accounting span in the <em>cell's</em> coordinates, before a placement's pen is

@@ -8,10 +8,11 @@ using static Rendlio.Layout.Tests.TestSheets;
 namespace Rendlio.Layout.Tests;
 
 /// <summary>
-/// FS-03 §8.6 at the four cells no committed workbook holds: the one where <c>wB</c>'s two candidate
+/// FS-03 §8.6 at the cells no committed workbook holds: the one where <c>wB</c>'s two candidate
 /// readings give different numbers, the one where step 1's exclusion has to stop, the one where that
-/// exclusion silences an entry a different module owns, and the underlined angled cell that is
-/// <b>OPEN-45</b>'s implemented reading.
+/// exclusion silences an entry a different module owns, the underlined angled cell that is
+/// <b>OPEN-45</b>'s implemented reading, and the two whose turned ink reaches past the box step 2
+/// measured — where step 4's clip is either enforced or silently skipped.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -52,6 +53,17 @@ namespace Rendlio.Layout.Tests;
 /// here instead, at a boundary that owes no golden, and
 /// <see cref="An_underlined_angled_cell_turns_its_rule_with_the_block_rather_than_across_it"/>
 /// discriminates the reading from both alternatives the row names.</description></item>
+/// <item><description><b>Step 4's clip, on the two cells whose ink reaches past step 2's box.</b>
+/// §8.10's turned arm measures what the cell <em>draws</em>, and two rows make that wider than
+/// <c>w′ × h′</c>: §8.2's <c>fill</c>, whose <c>k</c> copies span <c>k·wB</c> where step 2 sized one,
+/// and FS-06 §8's <b>accounting</b> underlines, which span the content box rather than the run.
+/// Upright neither can leave the cell — the copies are inside the extremes the wrapper already
+/// reads, and the content box is inside the inner box by construction — so <em>both</em> are new
+/// questions that only a turn asks, and neither committed fixture holds either shape.
+/// <see cref="The_wrapper_measures_every_copy_a_turned_fill_cell_drew_and_not_just_the_first"/> and
+/// <see cref="The_wrapper_measures_an_accounting_rule_the_turned_text_block_does_not_cover"/> are
+/// the two, each with the undecorated/unrepeated twin as its control so that a pass which clipped
+/// every angled cell is red beside them.</description></item>
 /// </list>
 /// <para>
 /// <b>At the pass's own boundary</b>, for the reason <see cref="CellContentLinesTests"/> gives: the
@@ -72,6 +84,12 @@ public sealed class RotationCellPassTests
     /// while the box §8.6 step 2 measured for one copy still fits.
     /// </summary>
     private const double ShortRowPt = 30.0;
+
+    /// <summary>
+    /// A column far wider than <see cref="ShortWord"/>'s advance — so an <em>accounting</em> rule,
+    /// which spans the content box and not the run, reaches well past the block it decorates.
+    /// </summary>
+    private const double WideColumnPt = 200.0;
 
     /// <summary>The angle these cells state — <c>@textRotation="45"</c>.</summary>
     private const int Rotation = 45;
@@ -371,6 +389,73 @@ public sealed class RotationCellPassTests
     }
 
     [Fact]
+    public void The_wrapper_measures_an_accounting_rule_the_turned_text_block_does_not_cover()
+    {
+        // The `fill` finding one step further, and the step is what §8.10 is asked about: it must
+        // measure what is DRAWN, and FS-06 §8's two ACCOUNTING underline kinds are drawn without
+        // spanning the run they belong to. `AccountingXPt`/`AccountingWidthPt` span the CONTENT BOX
+        // — the whole inner box less indent, independent of how wide the text is — so a short word
+        // in a wide column carries a rule reaching far past the text block's own extremes. Turned,
+        // its far end swings clean out of the cell.
+        //
+        // Upright that rule could never leave the cell: the content box is inside the inner box by
+        // construction, which is exactly why the upright arm of the fits-check ignores decorations
+        // and says so at its own line. **That reasoning does not survive a rotation** — "inside the
+        // inner box" stops implying "inside the cell" once the ink is turned about a corner of it —
+        // and this is the cell that shows the difference.
+        Laid laid = Lay(
+            TestSheets.Text("A1", ShortWord),
+            Rotated(HorizontalAlignment.General),
+            Accounting,
+            colWidthPt: WideColumnPt);
+
+        // (a) The rule really is an accounting one, drawn, and reaching past the text. Read off the
+        // upright twin, where the rect and the run are both still in the IR to be compared.
+        Laid upright = Lay(
+            TestSheets.Text("A1", ShortWord),
+            Aligned(HorizontalAlignment.General),
+            Accounting,
+            colWidthPt: WideColumnPt);
+
+        IrFillRectOp rule = upright.Content.Ops.OfType<IrFillRectOp>().ToList().ShouldHaveSingleItem();
+        IrTextOp run = upright.Content.Ops.OfType<IrTextOp>().ToList().ShouldHaveSingleItem();
+        rule.Rect.X.ShouldBeLessThan(run.XPt + Advance(run));
+        (rule.Rect.X + rule.Rect.W).ShouldBeGreaterThan(
+            run.XPt + Advance(run) + LayoutConstants.Eps,
+            "an accounting rule spans the content box, so it must overrun the run it decorates");
+
+        // (b) The turned TEXT block on its own fits this cell on both axes — so a pass measuring
+        // only that block reports a fit, which is the defect. At θ = 45 the box is square.
+        var textBlock = RotatedBlock.Of(Advance(run), laid.LineHeightPt, Rotation);
+        textBlock.HeightPt.ShouldBeLessThan(HeightPt - LayoutConstants.Eps);
+        textBlock.WidthPt.ShouldBeLessThan(ContentGeometry.InnerWidth(WideColumnPt) - LayoutConstants.Eps);
+
+        // The claim. §8.10's wrapper is applied, because the rule is part of what this cell draws.
+        laid.Content.Clip.ShouldNotBeNull();
+
+        // And it is load-bearing: the turned ink genuinely leaves the cell rect, so without the
+        // wrapper this paints over a neighbouring row. The clip is a separate op and moves no path
+        // coordinate, which is why the overhang has to be asserted separately from the clip.
+        IrRect ink = CellOps.Bounds(CellOps.Paths(laid.Content));
+        (ink.Y < -LayoutConstants.Eps || ink.Y + ink.H > HeightPt + LayoutConstants.Eps
+            || ink.X < -LayoutConstants.Eps
+            || ink.X + ink.W > ContentGeometry.InnerWidth(WideColumnPt) + LayoutConstants.Eps)
+            .ShouldBeTrue($"the turned rule must leave the cell; ink was {ink.X},{ink.Y} {ink.W}x{ink.H}");
+
+        // (c) The control that keeps this about the DECORATION and not about the column: the same
+        // word at the same angle in the same wide cell with no underline draws one path, fits, and
+        // takes no wrapper. So a pass that measured the content box unconditionally — the trap in
+        // the obvious fix — would be red here and green above.
+        Laid bare = Lay(
+            TestSheets.Text("A1", ShortWord),
+            Rotated(HorizontalAlignment.General),
+            colWidthPt: WideColumnPt);
+
+        CellOps.Paths(bare.Content).ShouldHaveSingleItem();
+        bare.Content.Clip.ShouldBeNull();
+    }
+
+    [Fact]
     public void An_underlined_angled_cell_turns_its_rule_with_the_block_rather_than_across_it()
     {
         // FS-03 OPEN-45's implemented reading, at the one place it can be measured. No committed
@@ -481,11 +566,19 @@ public sealed class RotationCellPassTests
     private static readonly FontRecord Underlined =
         FontRecord.Default with { Underline = UnderlineKind.Single };
 
+    /// <summary>
+    /// The Normal record with FS-06 §8's <c>singleAccounting</c> underline — the kind whose span is
+    /// the <em>content box</em> rather than the run it crosses.
+    /// </summary>
+    private static readonly FontRecord Accounting =
+        FontRecord.Default with { Underline = UnderlineKind.SingleAccounting };
+
     /// <summary>Lays one cell out at a stated rect, through <see cref="CellContentLayout"/> itself.</summary>
     /// <param name="cell">The cell.</param>
     /// <param name="format">Its <c>xf</c> — the only one in the table, so the cell takes index 0.</param>
     /// <param name="fontRecord">The one font record the table holds; the plain Normal one when omitted.</param>
     /// <param name="rowHeightPt">The row's height; <see cref="HeightPt"/>'s four default rows when omitted.</param>
+    /// <param name="colWidthPt">The column's width; <see cref="WidthPt"/> when omitted.</param>
     /// <returns>What the pass produced, the report it wrote, and the line height it drew at.</returns>
     /// <remarks>
     /// The same arrangement <see cref="CellContentLinesTests"/> uses, stated again rather than
@@ -496,7 +589,8 @@ public sealed class RotationCellPassTests
         Cell cell,
         CellFormat format,
         FontRecord? fontRecord = null,
-        double rowHeightPt = HeightPt)
+        double rowHeightPt = HeightPt,
+        double colWidthPt = WidthPt)
     {
         var report = new ReportBuilder(LayoutEngineRun.Messages);
         using var text = TextStage.Create(report);
@@ -516,14 +610,14 @@ public sealed class RotationCellPassTests
             sheet.Rows[0],
             cell,
             format,
-            WidthPt,
+            colWidthPt,
             rowHeightPt,
             FirstColumn: 1,
             LastColumn: 1,
             new SheetGrid(
-                [new ColMetric(1, WidthPt, Hidden: false)],
+                [new ColMetric(1, colWidthPt, Hidden: false)],
                 [new RowMetric(1, rowHeightPt, false, false)],
-                WidthPt,
+                colWidthPt,
                 rowHeightPt,
                 7),
             new MergeIndex(sheet.Merges),
