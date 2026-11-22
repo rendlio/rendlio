@@ -79,6 +79,35 @@ public sealed class EdgeDriftTests
         Shape(shuffled).ShouldBe(Shape(ordered));
     }
 
+    /// <summary>
+    /// A line is named for the coordinate its cluster opened at, not for its lowest-indexed member.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="EdgeDrift.Cluster"/> sorts each cluster's members by index before returning it, so
+    /// the two differ whenever the members do not arrive in ascending coordinate order — which is
+    /// every real page, because step 5a orders tokens line-major and a column's words are on
+    /// different lines. Here the first-drawn word is the rightmost of the three, so a name taken
+    /// from <c>cluster[0]</c> would read 72.4 and the anchor is 72.
+    /// </remarks>
+    [Fact]
+    public void A_line_is_named_for_the_coordinate_its_cluster_opened_at()
+    {
+        List<NormalisedToken> oracle =
+        [
+            Token(0, 72.4, 96.0),
+            Token(1, 72.0, 116.0),
+            Token(2, 72.2, 136.0),
+        ];
+        List<TokenMatch> matches = [new TokenMatch(0, 0), new TokenMatch(1, 1), new TokenMatch(2, 2)];
+        List<NormalisedToken> candidate = [.. oracle.Select(token => token with { LeftPt = token.LeftPt + 9.0 })];
+
+        SharedEdge column = EdgeDrift.Edges(1, oracle, candidate, matches, Delta(0.0, 0.0))
+            .First(static edge => edge.Kind == SharedEdgeKind.Column);
+
+        column.Words.ShouldBe(3);
+        column.Name.ShouldBe("column edge at x = 72 pt");
+    }
+
     [Fact]
     public void Clustering_refuses_a_null_sample_and_a_negative_tolerance()
     {

@@ -88,6 +88,18 @@ internal sealed class TextExtractionStore
         writer.WriteString("side", oracleSide ? "oracle" : "candidate");
         writer.WriteString("units", "points, top-left origin (FS-00 §6)");
 
+        // FS-13 OPEN-21: a document the reader refused is stored as an empty extraction that says
+        // why. Written unconditionally, null when it read, so a reader of this file never has to
+        // decide whether an empty `pages` is a document with no text or one nobody could read.
+        if (text.Unreadable is { } reason)
+        {
+            writer.WriteString("unreadable", reason);
+        }
+        else
+        {
+            writer.WriteNull("unreadable");
+        }
+
         writer.WriteStartArray("pages");
         foreach (PageText page in text.Pages)
         {

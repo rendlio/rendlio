@@ -2,6 +2,8 @@ using System.Globalization;
 using System.Text;
 using UglyToad.PdfPig;
 using UglyToad.PdfPig.Content;
+using UglyToad.PdfPig.Core;
+using UglyToad.PdfPig.Exceptions;
 
 namespace Rendlio.Harness;
 
@@ -114,6 +116,20 @@ internal sealed record DocumentText(IReadOnlyList<PageText> Pages, IReadOnlyList
 {
     /// <summary>How many pages the document has.</summary>
     internal int PageCount => Pages.Count;
+
+    /// <summary>
+    /// Why the reader refused the document, or null when it read — FS-13 OPEN-21's fallback.
+    /// </summary>
+    /// <remarks>
+    /// Document-scoped rather than page-scoped, deliberately. A page that <em>threw</em> and a page
+    /// that holds no text are the same value once the pages are a list, and the second is FS-13 §3
+    /// step 5c's garble rule — a CRITICAL. So a document whose reader refused any part of it is not
+    /// measured at all, and <see cref="Pages"/> is empty rather than short.
+    /// </remarks>
+    internal string? Unreadable { get; init; }
+
+    /// <summary>Whether the text layer was read. False only on OPEN-21's fallback path.</summary>
+    internal bool Readable => Unreadable is null;
 }
 
 /// <summary>
@@ -326,14 +342,49 @@ internal static class TextLayer
     /// </summary>
     /// <param name="pdf">The document's bytes.</param>
     /// <param name="ct">Cancellation, observed once per page.</param>
-    /// <returns>The normalised extraction.</returns>
+    /// <returns>
+    /// The normalised extraction, or — where the reader refused the document — an empty one whose
+    /// <see cref="DocumentText.Unreadable"/> carries the reason. Never an exception out of step 5:
+    /// FS-13 OPEN-21's documented fallback.
+    /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="pdf"/> is null.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="ct"/> was cancelled.</exception>
+    /// <remarks>
+    /// <para><strong>Reaching this point proves only that pdfium opened the document.</strong> Step
+    /// 2's rasteriser is the more lenient of the two parsers in this pipeline, so "rasterises, will
+    /// not extract" is a case that survives step 3 and arrives here — and for a corpus that will
+    /// hold competitor renders (FS-13 OPEN-6) beside Excel's own exports it is not hypothetical.
+    /// Unguarded, that is an exception out of <see cref="DiffPipeline.RunAsync"/>: no finding, no
+    /// diagnostic, no band, and one file kills the run.</para>
+    /// <para><strong><c>ParsingOptions.SkipMissingFonts</c> is deliberately not set.</strong> PdfPig
+    /// documents it as the switch that "will prevent the library throwing where the source PDF has
+    /// some corrupted text", which is exactly the trade this front must not take: it converts a loud
+    /// refusal into a quiet partial extraction, and a partial extraction is indistinguishable from
+    /// missing content — which step 5c reports as a CRITICAL against the engine. A refusal recorded
+    /// as <c>HRN015</c> costs a run; a silent short read costs a wrong verdict. OPEN-21 carries the
+    /// question of whether a corpus that meets this often should read leniently instead.</para>
+    /// </remarks>
     internal static DocumentText Extract(byte[] pdf, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(pdf);
         ct.ThrowIfCancellationRequested();
 
+        try
+        {
+            return Read(pdf, ct);
+        }
+        catch (Exception exception) when (IsExtractionFailure(exception))
+        {
+            return new DocumentText([], []) { Unreadable = Describe(exception) };
+        }
+    }
+
+    /// <summary>Reads one document, letting the reader's own failures out.</summary>
+    /// <param name="pdf">The document's bytes.</param>
+    /// <param name="ct">Cancellation, observed once per page.</param>
+    /// <returns>The normalised extraction.</returns>
+    private static DocumentText Read(byte[] pdf, CancellationToken ct)
+    {
         using var document = PdfDocument.Open(pdf);
 
         var pages = new List<PageText>(document.NumberOfPages);
@@ -354,6 +405,54 @@ internal static class TextLayer
 
         return new DocumentText(pages, anomalies);
     }
+
+    /// <summary>
+    /// Whether an exception out of the reader is a statement about the document.
+    /// </summary>
+    /// <param name="exception">What the reader threw.</param>
+    /// <returns><see langword="true"/> when the failure belongs to the document rather than to this code.</returns>
+    /// <remarks>
+    /// <para>The same shape, and the same argument, as <c>PdfRaster.IsRasterFailure</c> one step
+    /// earlier. PdfPig 0.1.15 declares three exceptions of its own and gives them no common base —
+    /// <c>PdfDocumentFormatException</c>, <c>PdfDocumentEncryptedException</c> and
+    /// <c>PdfDocumentStackDepthException</c> all derive straight from <see cref="Exception"/> — so
+    /// they are listed. Four framework exceptions are added because the reader reaches its own
+    /// argument validation before its parser on bytes that are not a PDF, because a truncated
+    /// document runs out of stream, because an unsupported filter or security handler is a property
+    /// of the document, and because <see cref="string.Normalize(System.Text.NormalizationForm)"/>
+    /// throws <see cref="ArgumentException"/> on invalid Unicode — an unpaired surrogate out of a
+    /// broken <c>/ToUnicode</c> is precisely that.</para>
+    /// <para>Deliberately <em>not</em> a bare <c>catch (Exception)</c>, for the reason
+    /// <c>PdfRaster</c> gives: an <c>OutOfMemoryException</c> is the apparatus failing and FS-13
+    /// §4.2 calls that an infrastructure error rather than a result about a file. Nor does it catch
+    /// <see cref="OperationCanceledException"/>, which is the caller's own answer coming back.
+    /// <see cref="IndexOutOfRangeException"/> is not an <see cref="ArgumentException"/>, so a real
+    /// indexing bug in the loops above still surfaces as one.</para>
+    /// </remarks>
+    private static bool IsExtractionFailure(Exception exception) => exception
+        is PdfDocumentFormatException
+        or PdfDocumentEncryptedException
+        or PdfDocumentStackDepthException
+        or ArgumentException
+        or InvalidOperationException
+        or NotSupportedException
+        or EndOfStreamException;
+
+    /// <summary>
+    /// The reader's refusal, on one line: the exception's type and its message.
+    /// </summary>
+    /// <param name="exception">What the reader threw.</param>
+    /// <returns>The reason an <c>HRN015</c> carries.</returns>
+    /// <remarks>
+    /// The type name is kept because the message alone does not say which of the reader's refusals
+    /// it was, and OPEN-21's discovery task asks for exactly that. Flattened to one line because an
+    /// HRN is a line: a reader's message with a newline in it would break the log into two
+    /// diagnostics, one of them anonymous.
+    /// </remarks>
+    private static string Describe(Exception exception) => string.Join(
+        ' ',
+        (exception.GetType().Name + ": " + exception.Message)
+            .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
 
     /// <summary>
     /// The OPEN-3 deviation note one page earns, or null when its order is not in question.

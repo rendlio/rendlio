@@ -16,9 +16,10 @@ namespace Rendlio.Harness;
 /// 5 alone — because what a fixture fixes is a file result.</para>
 /// <para>What the fixtures cannot reach is here too, over pages written on the fly: the backwards
 /// arm of the cross-page reconciliation, a page break with a genuine deletion in front of it, an
-/// empty text layer, the two flow rules, the two font-substitution rules, and the alignment bound.
-/// Those are rules FS-13 states and the committed pairs do not exercise; without them the code
-/// would be asserted only where it happens to be looked at.</para>
+/// empty text layer, a document the reader refuses outright, the two flow rules, the two
+/// font-substitution rules, and the alignment bound. Those are rules FS-13 states — two of them
+/// through an Open row's documented fallback — and the committed pairs do not exercise; without
+/// them the code would be asserted only where it happens to be looked at.</para>
 /// </remarks>
 public sealed class TextLayerDiffTests
 {
@@ -434,6 +435,113 @@ public sealed class TextLayerDiffTests
         diagnostic.Message.ShouldContain("2001 x 2001");
         diagnostic.Message.ShouldContain(TokenAlignment.MaxCells.ToString(CultureInfo.InvariantCulture));
         diagnostic.Message.ShouldNotContain("{");
+    }
+
+    /// <summary>
+    /// FS-13 OPEN-21's fallback, through the pipeline: <c>HRN015</c>, and the file unmeasured.
+    /// </summary>
+    /// <param name="breakOracle">Whether it is the oracle that will not read.</param>
+    /// <param name="side">The side the diagnostic must name.</param>
+    /// <remarks>
+    /// <para>The second half is the one that matters. Comparing a real text layer against an empty
+    /// one is arithmetically fine and would report every token of the other document as missing or
+    /// spurious — the reader's limit written down as a page of CRITICALs about the engine, and on
+    /// the oracle side about an engine that did nothing wrong at all. So the file's text layer is
+    /// not measured on <em>either</em> side, and the diagnostic is the whole of what the run
+    /// records.</para>
+    /// <para>The refusal is document-scoped rather than page-scoped for the same class of reason: a
+    /// page that threw and a page with no text are the same value once the pages are a list, and
+    /// the second is step 5c's garble rule.</para>
+    /// </remarks>
+    [Theory]
+    [InlineData(true, "oracle")]
+    [InlineData(false, "candidate")]
+    public void A_document_the_reader_refuses_is_hrn015_and_the_file_is_not_measured(bool breakOracle, string side)
+    {
+        byte[] sound = Write(Rows(("Alpha", 96.0), ("Beta", 116.0), ("Gamma", 136.0)));
+        byte[] broken = [.. sound[..(sound.Length / 2)]];
+
+        TextLayerDiffResult result = TextLayerDiff.Run(
+            "synthetic",
+            breakOracle ? broken : sound,
+            breakOracle ? sound : broken,
+            [new MediaBoxDelta(1, 0.0, 0.0)],
+            []);
+
+        HrnEntry diagnostic = result.Diagnostics.ShouldHaveSingleItem();
+        diagnostic.Row.Id.ShouldBe("HRN015");
+        diagnostic.IsError.ShouldBeTrue("a file nobody could read has no text verdict to give");
+        diagnostic.Line.ShouldStartWith("HRN015: Text extraction failed for synthetic: " + side + ": ");
+        diagnostic.Message.ShouldNotContain("{");
+
+        // Nothing is claimed about the file: no finding, no diff, no edge, no alignment.
+        result.Findings.ShouldBeEmpty();
+        result.TextDiffs.ShouldBeEmpty();
+        result.Edges.ShouldBeEmpty();
+        result.Alignments.ShouldBeEmpty();
+        RubricVerdict.From(result.Findings).Band.ShouldBe('A', "a band D would be a claim this run cannot make");
+
+        // And the side that did read is still there for a reader of the stored extraction.
+        DocumentText refused = breakOracle ? result.Oracle : result.Candidate;
+        DocumentText read = breakOracle ? result.Candidate : result.Oracle;
+        refused.Readable.ShouldBeFalse();
+        read.Readable.ShouldBeTrue();
+        read.Pages[0].Tokens.ShouldNotBeEmpty();
+    }
+
+    /// <summary>Both sides refused is two diagnostics, and still no finding.</summary>
+    [Fact]
+    public void Two_documents_the_reader_refuses_are_two_diagnostics_and_no_finding()
+    {
+        byte[] sound = Write(Rows(("Alpha", 96.0)));
+        byte[] broken = [.. sound[..(sound.Length / 2)]];
+
+        TextLayerDiffResult result = Diff(broken, broken);
+
+        result.Diagnostics.Count.ShouldBe(2);
+        result.Diagnostics.ShouldAllBe(entry => entry.Row.Id == "HRN015");
+        result.Diagnostics[0].Message.ShouldContain("oracle: ");
+        result.Diagnostics[1].Message.ShouldContain("candidate: ");
+        result.Findings.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// A refused document is stored as an empty extraction that says why it is empty.
+    /// </summary>
+    /// <remarks>
+    /// RUBRIC §1.3 asks that a finding be reproducible from the stored extraction. There is no
+    /// finding here — but a reader of `runs/text-extractions/` still has to be able to tell a
+    /// document with no text from one nobody could read, and an empty `pages` array alone cannot.
+    /// </remarks>
+    [Fact]
+    public void A_refused_documents_stored_extraction_says_why_it_is_empty()
+    {
+        DirectoryInfo temp = Directory.CreateTempSubdirectory("rendlio-harness-refused-");
+        try
+        {
+            byte[] sound = Write(Rows(("Alpha", 96.0)));
+            byte[] broken = [.. sound[..(sound.Length / 2)]];
+
+            TextLayerDiffResult result = TextLayerDiff.Run(
+                "refused",
+                broken,
+                sound,
+                [],
+                [],
+                new TextExtractionStore(temp.FullName));
+
+            using var refused = JsonDocument.Parse(File.ReadAllText(result.OracleExtractionPath.ShouldNotBeNull()));
+            refused.RootElement.GetProperty("pages").GetArrayLength().ShouldBe(0);
+            refused.RootElement.GetProperty("unreadable").GetString().ShouldNotBeNullOrEmpty();
+
+            using var read = JsonDocument.Parse(File.ReadAllText(result.CandidateExtractionPath.ShouldNotBeNull()));
+            read.RootElement.GetProperty("pages").GetArrayLength().ShouldBe(1);
+            read.RootElement.GetProperty("unreadable").ValueKind.ShouldBe(JsonValueKind.Null);
+        }
+        finally
+        {
+            temp.Delete(recursive: true);
+        }
     }
 
     /// <summary>
