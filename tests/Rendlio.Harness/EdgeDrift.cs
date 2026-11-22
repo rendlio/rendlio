@@ -300,7 +300,7 @@ internal static class EdgeDrift
             lines.Add(new SharedEdge(
                 page,
                 kind,
-                Name(kind, positions[cluster[0]]),
+                Name(kind, Anchor(positions, cluster)),
                 cluster.Count,
                 deltas.Count,
                 deltas.Count > 0,
@@ -332,9 +332,35 @@ internal static class EdgeDrift
         yield return new SharedEdge(page, SharedEdgeKind.PageEdge, "page bottom edge", 0, 0, measured, height);
     }
 
+    /// <summary>
+    /// The coordinate one cluster opened at.
+    /// </summary>
+    /// <param name="positions">The coordinates the cluster indexes into.</param>
+    /// <param name="cluster">One cluster's member indices.</param>
+    /// <returns>The anchor: the smallest coordinate in the cluster.</returns>
+    /// <remarks>
+    /// <see cref="Cluster"/> walks its input in ascending <em>value</em> order and sorts each
+    /// cluster's members by <em>index</em> before returning it, so <c>cluster[0]</c> is the
+    /// lowest-indexed member and not the one that opened the cluster. The two differ by less than
+    /// the tolerance and no fixture can tell them apart today — every drift pair's column sits at
+    /// exactly 72.0 pt — but a name printed in a finding should be the coordinate the rule actually
+    /// grouped on. The anchor is the minimum by construction: the walk opens a cluster at the
+    /// smallest value it will hold, and every later member is within the tolerance <em>above</em> it.
+    /// </remarks>
+    private static double Anchor(double[] positions, IReadOnlyList<int> cluster)
+    {
+        double anchor = positions[cluster[0]];
+        foreach (int index in cluster)
+        {
+            anchor = Math.Min(anchor, positions[index]);
+        }
+
+        return anchor;
+    }
+
     /// <summary>What a clustered line is called in a finding's detail.</summary>
     /// <param name="kind">The line's kind.</param>
-    /// <param name="positionPt">The coordinate the cluster opened at.</param>
+    /// <param name="positionPt">The coordinate the cluster opened at — its <see cref="Anchor"/>.</param>
     /// <returns>The name.</returns>
     private static string Name(SharedEdgeKind kind, double positionPt) =>
         kind == SharedEdgeKind.Column

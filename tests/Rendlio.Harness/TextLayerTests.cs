@@ -293,6 +293,70 @@ public sealed class TextLayerTests
             () => TextLayer.Extract(HarnessPairs.OracleBytes(HarnessPairs.IdenticalPair), cancelled.Token));
     }
 
+    /// <summary>
+    /// FS-13 OPEN-21's fallback: a document the reader refuses comes back unreadable, not thrown.
+    /// </summary>
+    /// <param name="pdf">Bytes the reader cannot make a document of.</param>
+    /// <param name="what">What the row is.</param>
+    /// <remarks>
+    /// <para>Reaching step 5 proves only that <em>pdfium</em> opened both files, and pdfium is the
+    /// more lenient of the two parsers — so "rasterises, will not extract" is a case that survives
+    /// step 3 and arrives here. Unguarded it is an exception out of the whole pipeline: no finding,
+    /// no diagnostic, no band, and one file kills the run.</para>
+    /// <para>The truncated row is the one that matters most: it is a real PDF's real bytes with the
+    /// tail cut off, which is what a half-written render or a truncated download actually looks
+    /// like, and it is the shape a synthetic "not a PDF at all" input cannot stand in for.</para>
+    /// </remarks>
+    [Theory]
+    [MemberData(nameof(UnreadableDocuments))]
+    public void A_document_the_reader_refuses_is_unreadable_rather_than_an_exception(byte[] pdf, string what)
+    {
+        DocumentText text = TextLayer.Extract(pdf);
+
+        text.Readable.ShouldBeFalse(what);
+        text.Pages.ShouldBeEmpty(what);
+        text.Anomalies.ShouldBeEmpty(what);
+
+        string reason = text.Unreadable.ShouldNotBeNull(what);
+
+        // The reader's own type and message, on one line: OPEN-21's discovery task asks which of the
+        // refusals it was, and an HRN is a line.
+        reason.ShouldNotBeEmpty(what);
+        reason.ShouldContain(":", Case.Sensitive, what);
+        reason.ShouldNotContain("\n", Case.Sensitive, what);
+        reason.ShouldNotContain("\r", Case.Sensitive, what);
+    }
+
+    /// <summary>A document that reads is readable, and says so.</summary>
+    [Fact]
+    public void A_document_that_reads_carries_no_refusal()
+    {
+        DocumentText text = Extract(HarnessPairs.OracleBytes(HarnessPairs.IdenticalPair));
+
+        text.Readable.ShouldBeTrue();
+        text.Unreadable.ShouldBeNull();
+        text.Pages.ShouldNotBeEmpty();
+    }
+
+    /// <summary>Bytes the reader cannot make a document of, one row each.</summary>
+    public static TheoryData<byte[], string> UnreadableDocuments
+    {
+        get
+        {
+            byte[] sound = HarnessPairs.OracleBytes(HarnessPairs.IdenticalPair);
+
+            var data = new TheoryData<byte[], string>
+            {
+                { [.. "%PDF-1.7 and then nothing that is a PDF"u8], "a header and no document" },
+                { [.. sound[..(sound.Length / 2)]], "a real document truncated in half" },
+                { [.. sound[..32]], "a real document truncated to its header" },
+                { [], "no bytes at all" },
+            };
+
+            return data;
+        }
+    }
+
     /// <summary>A one-page document whose glyphs are re-mapped to one scalar by a CMap.</summary>
     /// <param name="mapped">The scalar every drawn code claims to mean.</param>
     /// <returns>The document's bytes.</returns>

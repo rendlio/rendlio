@@ -194,6 +194,10 @@ internal static class Hrn
     internal static readonly HrnCode TextOrderUnreliable =
         new("HRN014", HrnSeverity.Warn, "Text order may be unreliable for {id} page {n}: {reason}");
 
+    /// <summary>A document whose text layer the reader refused (FS-13 §3 step 5a).</summary>
+    internal static readonly HrnCode TextExtractionFailed =
+        new("HRN015", HrnSeverity.Error, "Text extraction failed for {id}: {reason}");
+
     /// <summary>The whole table, in code order. Every diagnostic the harness can emit comes from here.</summary>
     internal static readonly IReadOnlyList<HrnCode> All =
     [
@@ -212,6 +216,7 @@ internal static class Hrn
         RegionSourceUnavailable,
         AlignmentBoundExceeded,
         TextOrderUnreliable,
+        TextExtractionFailed,
     ];
 
     /// <summary>HRN001 — an export that threw, or timed out twice (FS-13 §2.2 rule 1).</summary>

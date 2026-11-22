@@ -149,12 +149,20 @@ internal static class TextLayerDiff
         DocumentText candidate = TextLayer.Extract(candidatePdf, ct);
 
         List<HrnEntry> diagnostics = [];
+        Refused(diagnostics, corpusId, "oracle", oracle);
+        Refused(diagnostics, corpusId, "candidate", candidate);
         Note(diagnostics, corpusId, "oracle", oracle);
         Note(diagnostics, corpusId, "candidate", candidate);
 
         // Step 3 has already made the two counts equal; the minimum is what makes that a fact this
-        // loop does not depend on rather than an assumption it would index past.
-        int pages = Math.Min(oracle.PageCount, candidate.PageCount);
+        // loop does not depend on rather than an assumption it would index past. A document the
+        // reader refused has no pages at all (FS-13 OPEN-21), and the file is then not measured on
+        // either side: comparing a real text layer against an empty one would report every token of
+        // the other as missing, which is the reader's limit written down as a CRITICAL about the
+        // engine.
+        int pages = oracle.Readable && candidate.Readable
+            ? Math.Min(oracle.PageCount, candidate.PageCount)
+            : 0;
 
         // ---- 5b: per-page longest common subsequence ---------------------------------------------
         var alignments = new List<PageAlignment>(pages);
@@ -282,6 +290,19 @@ internal static class TextLayerDiff
             diagnostics,
             store?.Write(corpusId, oracleSide: true, oracle),
             store?.Write(corpusId, oracleSide: false, candidate));
+    }
+
+    /// <summary>An <c>HRN015</c> for a document whose text layer the reader refused.</summary>
+    /// <param name="diagnostics">The run's diagnostics.</param>
+    /// <param name="corpusId">The file.</param>
+    /// <param name="side">Which document: <c>oracle</c> or <c>candidate</c>.</param>
+    /// <param name="text">That document's extraction.</param>
+    private static void Refused(List<HrnEntry> diagnostics, string corpusId, string side, DocumentText text)
+    {
+        if (text.Unreadable is { } reason)
+        {
+            diagnostics.Add(PipelineHrn.TextExtraction(corpusId, side + ": " + reason));
+        }
     }
 
     /// <summary>An <c>HRN014</c> per page whose extraction order FS-13 OPEN-3 has not decided.</summary>

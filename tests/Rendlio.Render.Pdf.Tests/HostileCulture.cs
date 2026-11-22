@@ -9,11 +9,13 @@ namespace Rendlio.Render.Pdf.Tests;
 /// <remarks>
 /// <para>
 /// A <em>clone</em> of the invariant culture rather than a real one such as <c>de-DE</c>:
-/// <c>InvariantGlobalization</c> is <see langword="true"/> repo-wide (Directory.Build.props), so
-/// every real culture name collapses to the invariant culture and a test written against one would
-/// pass while asserting nothing. A clone needs no ICU data and stays hostile. Same shape, and same
-/// reason, as <c>tests/Rendlio.Harness/HostileNumberCulture.cs</c> — written locally because nothing
-/// project-references the harness.
+/// <c>InvariantGlobalization</c> is <see langword="true"/> repo-wide (Directory.Build.props) and
+/// this project does not opt out, so every real culture name collapses to the invariant culture and
+/// a test written against one would pass while asserting nothing. A clone needs no ICU data and
+/// stays hostile. Same shape as <c>tests/Rendlio.Harness/HostileNumberCulture.cs</c>, written
+/// locally because nothing project-references the harness — note that <em>that</em> project has
+/// since opted out for FS-13 §3 step 5a's NFC, so it keeps the clone by preference rather than by
+/// force. The shape is the same; the reason there is now the weaker of the two.
 /// </para>
 /// <para>
 /// The self-check is the point: without it, "the formatter is culture-independent" and "the culture

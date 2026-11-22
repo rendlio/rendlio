@@ -289,7 +289,7 @@ public sealed class MinimalPdfTests
                 // in the char literal, where it compiled, formatted clean, and satisfied every
                 // substring assertion over the value it produced.
                 // Ordinal spelled out: this project opts out of InvariantGlobalization so that
-                // FS-13 \u00A73 step 5a's NFC normalisation exists at all (see the csproj), which makes
+                // FS-13 §3 step 5a's NFC normalisation exists at all (see the csproj), which makes
                 // the CA131x analyzers live here. Behaviour-identical -- Contains(char) is ordinal.
                 if (lines[i].Contains('\u00A0', StringComparison.Ordinal)
                     || lines[i].Contains('\uFFFD', StringComparison.Ordinal)

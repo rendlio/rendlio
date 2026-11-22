@@ -156,7 +156,9 @@ public sealed class PngNamePatternSubstitutionTests
         // and `PredefinedCulturesOnly` both true (its own `runtimeconfig.json` carries them), and
         // `new CultureInfo("de-DE")` here would not merely be un-hostile — it would not be
         // constructible. A clone needs no ICU data and stays hostile, which is why
-        // `tests/Rendlio.Harness/HostileNumberCulture.cs` is built the same way, and why
+        // `tests/Rendlio.Harness/HostileNumberCulture.cs` is built the same way — though that
+        // project now sets `InvariantGlobalization=false` for FS-13 §3 step 5a's NFC, so its clone
+        // is a preference and this one is a necessity — and why
         // `Rendlio.Cli.Tests.PageSelectionTests` declines to move `CurrentCulture` at all.
         //
         // The self-check is what keeps this honest, and it states exactly how far the guard
