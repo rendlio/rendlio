@@ -94,9 +94,10 @@ cell text of §8.1–§8.4 (RE-622). It pins the page count and size, and now al
 which page and where in it, since a text op carries its column's and row's offsets. Since RE-644
 landed FS-03 §8.8, layer 6 also carries that section's decision: a cell whose neighbours hold
 nothing paints into their columns, so §8.10's per-cell wrapper is owed only where the text runs past
-what those neighbours allow. Which rows and
-columns each page holds is still stated outright by the targeted assertions above, which say it in
-slice terms rather than in points. Layers 2 (§7's gridlines) and 5 (§9's borders) are implemented;
-this workbook declares neither printed gridlines nor a border, so they contribute nothing here.
-Layers 3, 4 and 7 — cell fills, FS-04's CF geometry and drawings — are still their own children's,
-and each will regenerate this golden when it lands.
+what those neighbours allow. Which rows and columns each page holds is still stated outright by the
+targeted assertions above, which say it in slice terms rather than in points. Layers 2 (§7's
+gridlines) and 5 (§9's borders) are implemented; this workbook declares neither printed gridlines
+nor a border, so they contribute nothing here. Layer 3 (§12's cell fills) is implemented as well,
+and this workbook declares no filled cell, so it contributes nothing here. Layers 4 and 7 — FS-04's
+CF geometry and drawings — are still their own children's, and each will regenerate this golden when
+it lands.

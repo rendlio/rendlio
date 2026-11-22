@@ -81,23 +81,28 @@ public sealed record LayoutInputs(
 
 /// <summary>
 /// The first implementation of FS-03 §13's <see cref="ILayoutEngine"/>: §4–§6 over every sheet in
-/// the selection, §12's layer 1 — the page background and the body clip — on every page, §8's cell
-/// content in layer 6 inside that clip, and §11's headers and footers in layer 8 outside it.
+/// the selection, and §12's page assembly on every page — layer 1's background and the body clip,
+/// the body layers inside it and §11's headers and footers in layer 8 outside it.
 /// </summary>
 /// <remarks>
 /// <para>
 /// <b>What it emits, and what it does not.</b> Per page, in §12's order: the explicit white
 /// <c>fillRect</c> covering the page (layer 1, "never assumed"), then the <c>save</c> /
 /// <c>clipRect(printable body)</c> / <c>restore</c> that layers 2–7 draw inside, holding layer 2
-/// (<see cref="GridlineLayer"/>, §7), layer 5 (<see cref="BorderLayer"/>, §9.3) and over them layer 6
+/// (<see cref="GridlineLayer"/>, §7), layer 3 (<see cref="CellFillLayer"/>, the effective cell fills
+/// and §8.9's merged unions, row-major over the page slice), layer 5
+/// (<see cref="BorderLayer"/>, §9.3) and over them layer 6
 /// (<see cref="PageContent"/>, §8.1–§8.4's cell text, row-major over the page slice), then the header
-/// and footer text runs (layer 8), outside that clip. Layers 3, 4 and 7 are still empty: cell fills,
-/// FS-04's CF geometry and drawings are their own children's and §12's assembly child's, and they
-/// slot in beside these three in the same list. So the page <em>count</em>, <em>size</em> and
-/// <em>order</em> a full-IR golden already pinned are joined by every printed gridline and every
-/// shared edge of every page, by the glyphs, their font ids and their baselines, by the page's header
-/// and footer, and by a <see cref="LayoutResult"/> whose <see cref="LayoutResult.PageMaps"/> are the
-/// numbers FS-09's <c>pages</c> and <c>sheets[]</c> publish.
+/// and footer text runs (layer 8), outside that clip, and FS-15 §9's watermark (layer 9) after them
+/// on an unlicensed run. Layers 4 and 7 are still empty: FS-04's CF geometry and drawings are their
+/// own children's, and they slot in beside these four in the same list — each is a positioned
+/// parameter of <see cref="PageAssembly.Page"/> rather than an omission, so an empty one is a page
+/// with nothing of that layer to draw. So the page <em>count</em>, <em>size</em> and
+/// <em>order</em> a full-IR golden already pinned are joined by every printed gridline, every cell
+/// fill and every shared edge of every page, by the glyphs, their font ids and their baselines, by
+/// the page's header and footer, and by a <see cref="LayoutResult"/> whose
+/// <see cref="LayoutResult.PageMaps"/> are the numbers FS-09's <c>pages</c> and <c>sheets[]</c>
+/// publish.
 /// </para>
 /// <para>
 /// <b>Two passes, because §11.2 needs the whole document.</b> <c>&amp;N</c> is the physical page count
@@ -296,6 +301,12 @@ public sealed class LayoutEngine : ILayoutEngine
             var borders = new BorderLayer(sheet.Sheet, _inputs.Styles, NoCellFacets.Instance);
             var gridlines = new GridlineLayer(sheet.Sheet, _inputs.Styles, setup.PrintGridlines, merges.Index);
 
+            // §12's layer 3. Per sheet like the three above, and for the plainest of their reasons:
+            // FS-01 §6.2's ladder memoises the covering `cols` span per column, which is the same
+            // answer on every page of the sheet. It records nothing — the fills' own feature ids and
+            // W2003/W2004 belong to the reader that resolved them (CellFillLayer's remarks).
+            var fills = new CellFillLayer(sheet.Sheet, _inputs.Styles, merges.Index);
+
             HeaderFooterSheetState state = HeaderFooterComposer.Begin(sheet.Sheet, setup);
             int pageInSheet = 0;
             foreach (AreaPages area in sheet.Areas)
@@ -318,12 +329,24 @@ public sealed class LayoutEngine : ILayoutEngine
 
                     var page = new HeaderFooterPage(logical[index][pageInSheet], physicalTotal, sheet.Sheet.Name);
                     pageInSheet++;
+
+                    // §12's layers 3 and 6 are placed against one set of axes and one list of §8.9
+                    // placements, built here rather than by each of them (PageFrame). The border and
+                    // gridline layers above take the same geometry as prefix sums off the grid —
+                    // §9.3 step 1 states its two edge grids in the area's own indices — and are left
+                    // as they are; what the frame exists to keep together is the pair that both draw
+                    // a merged range over "the union of the member cell rects".
+                    var frame = PageFrame.Of(sheet, placement, merges);
+
                     pages.Add(PageAssembly.Page(
                         setup,
                         placement,
                         grid.Ops,
+                        fills.Page(placement, frame),
+                        conditionalFormatting: [],
                         strokes,
-                        content.Paint(sheet, placement, merges),
+                        content.Paint(sheet, placement, merges, frame),
+                        drawings: [],
                         composer.Compose(state, pageInSheet, page),
                         options.Watermark));
                 }
@@ -379,23 +402,31 @@ public sealed class LayoutEngine : ILayoutEngine
 }
 
 /// <summary>
-/// FS-03 §12's layer 1, the clip frame around layers 2–7 with layers 2, 5 and 6 inside it, and
-/// layers 8 and 9 outside it — the ops one page is made of today.
+/// FS-03 §12's page assembly: layer 1, the clip frame around layers 2–7 with all six body layers
+/// inside it in the section's order, and layers 8 and 9 outside it.
 /// </summary>
 /// <remarks>
+/// <para>
 /// §12: "1. Page background: explicit white <c>fillRect</c> covering the page (never assumed)", and
 /// "The body layers 2–7 are wrapped in <c>save</c>/<c>clipRect(printable body rect)</c>/…/<c>restore</c>.
-/// Layers 8–9 emit outside that clip." So a page is <c>fillRect</c>, <c>save</c>, <c>clipRect</c>,
-/// the body layers, <c>restore</c>, §11's header and footer runs, and — on an unlicensed run —
-/// FS-15 §9's watermark. Layers 2, 5 and 6 are the body layers emitted today; the children that own
-/// the others insert between the gridlines and the borders (layers 3 and 4) or between the cell
-/// content and the <c>restore</c> (layer 7). White is FS-00 §6's sRGB, opaque, taken from
+/// Layer 8 emits outside that clip." So a page is <c>fillRect</c>, <c>save</c>, <c>clipRect</c>,
+/// layers 2, 3, 4, 5, 6 and 7 in that order, <c>restore</c>, then §11's header and footer runs. White is FS-00 §6's sRGB, opaque, taken from
 /// <c>Rendlio.Model.Rgba</c> unchanged (FS-08 §4).
+/// </para>
 /// <para>
-/// All three layers' ops are passed in rather than produced here: §7 and §9.3 need the sheet, the
-/// style table and the area's grid and §8 needs the shaper and the resolved faces, none of which a
-/// page-assembly helper has any other use for, and the clip they sit inside is §9.3 step 5's own
-/// ("border ops are clipped to the page body rect").
+/// <b>Every body layer is a parameter, and the order is this method's alone.</b> Six lists arrive in
+/// §12's order and are concatenated in it; nothing decides an order downstream and no layer can
+/// append to another's. Two of the six are empty today — layer 4's FS-04 geometry and layer 7's
+/// drawings are their own children's — and an empty list is a page with nothing of that layer to
+/// draw rather than a layer that has not been implemented, which is why they are positioned
+/// parameters rather than absent ones: the child that lands one fills its slot and moves no other
+/// call site.
+/// </para>
+/// <para>
+/// The ops are passed in rather than produced here: §7 and §9.3 need the sheet, the style table and
+/// the area's grid, §12's layer 3 needs FS-01 §6.2's ladder and §8 needs the shaper and the resolved
+/// faces, none of which a page-assembly helper has any other use for, and the clip they sit inside
+/// is §9.3 step 5's own ("border ops are clipped to the page body rect").
 /// </para>
 /// </remarks>
 internal static class PageAssembly
@@ -404,10 +435,9 @@ internal static class PageAssembly
     /// How many frame ops a page carries: the background and the three-op clip frame.
     /// </summary>
     /// <remarks>
-    /// This is layer 8's start index only on a page whose body layers are all empty. The gridlines
-    /// (layer 2), the borders (layer 5) and the cell content (layer 6) are emitted <em>inside</em>
-    /// the frame, before the <c>restore</c>, so on a page that draws any of them the header and
-    /// footer begin <c>FrameOpCount + gridlines.Count + borders.Count + content.Count</c> ops in.
+    /// This is layer 8's start index only on a page whose body layers are all empty. Layers 2–7 are
+    /// emitted <em>inside</em> the frame, before the <c>restore</c>, so on a page that draws any of
+    /// them the header and footer begin <c>FrameOpCount</c> plus every body layer's count ops in.
     /// <para>
     /// <b>Do not read layer 8 off this constant.</b> §11's suites used to, on the premise that their
     /// fixtures declared none of the three — a premise RE-622's cell content ended, since the
@@ -418,7 +448,7 @@ internal static class PageAssembly
     /// </remarks>
     internal const int FrameOpCount = 4;
 
-    /// <summary>One page's ops: layer 1, the body clip frame with layers 2, 5 and 6 inside it, and layer 8.</summary>
+    /// <summary>One page's ops: layer 1, the body clip frame with layers 2–7 inside it, then 8 and 9.</summary>
     /// <param name="setup">The sheet's resolved page setup, for the page size and §5.4's body rect.</param>
     /// <param name="placement">The page's placement; carried for the children that fill the frame.</param>
     /// <param name="gridlines">
@@ -426,16 +456,28 @@ internal static class PageAssembly
     /// <c>printOptions/@gridLines</c> is clear, which is a page with no printed gridline and not a
     /// page whose layer 2 has not been implemented.
     /// </param>
+    /// <param name="cellFills">
+    /// §12's layer 3 for this page (<see cref="CellFillLayer"/>), row-major over the page slice and
+    /// including §8.9's merged unions; empty for a page no cell of which states an effective fill.
+    /// </param>
+    /// <param name="conditionalFormatting">
+    /// §12's layer 4 for this page — FS-04's CF fills, data bars and colour scales, over the cell
+    /// fills. Empty today: the geometry is FS-04's and its child has not landed, and the seam it
+    /// arrives through is <see cref="ICellFacets"/>, which <see cref="LayoutEngine"/> wires to
+    /// <see cref="NoCellFacets.Instance"/>. The parameter is positioned so that landing it moves this
+    /// method and no ordering.
+    /// </param>
     /// <param name="borders">
-    /// §12's layer 5 for this page (§9.3), in paint order. The remaining body layers are their own
-    /// children's and slot in around these three — 3 and 4 between the gridlines and the borders, 7
-    /// after the content — so the parameters are positioned rather than appended: an empty list is a
-    /// page with no border and not a page whose layer 5 has not been implemented.
+    /// §12's layer 5 for this page (§9.3), in paint order; an empty list is a page with no border
+    /// and not a page whose layer 5 has not been implemented.
     /// </param>
     /// <param name="content">
-    /// §12's layer 6 for this page (§8.1–§8.4), in row-major cell order. Positioned after
-    /// <paramref name="borders"/> for the same reason: an empty list is a page with nothing to
-    /// draw and not a page whose layer 6 has not been implemented.
+    /// §12's layer 6 for this page (§8.1–§8.4), in row-major cell order. An empty list is a page
+    /// with nothing to draw and not a page whose layer 6 has not been implemented.
+    /// </param>
+    /// <param name="drawings">
+    /// §12's layer 7 for this page — images then charts, in sheet drawing order (FS-05, M1S). Empty
+    /// today, and positioned for the same reason <paramref name="conditionalFormatting"/> is.
     /// </param>
     /// <param name="headerFooter">§11's ops for this page, in paint order; empty when the page has neither.</param>
     /// <param name="watermark">
@@ -449,27 +491,46 @@ internal static class PageAssembly
         ResolvedPageSetup setup,
         PagePlacement placement,
         IReadOnlyList<IrOp> gridlines,
+        IReadOnlyList<IrOp> cellFills,
+        IReadOnlyList<IrOp> conditionalFormatting,
         IReadOnlyList<IrOp> borders,
         IReadOnlyList<IrOp> content,
+        IReadOnlyList<IrOp> drawings,
         IReadOnlyList<IrOp> headerFooter,
         bool watermark)
     {
         ArgumentNullException.ThrowIfNull(setup);
         ArgumentNullException.ThrowIfNull(placement);
         ArgumentNullException.ThrowIfNull(gridlines);
+        ArgumentNullException.ThrowIfNull(cellFills);
+        ArgumentNullException.ThrowIfNull(conditionalFormatting);
         ArgumentNullException.ThrowIfNull(borders);
         ArgumentNullException.ThrowIfNull(content);
+        ArgumentNullException.ThrowIfNull(drawings);
         ArgumentNullException.ThrowIfNull(headerFooter);
 
-        List<IrOp> ops = new(FrameOpCount + gridlines.Count + borders.Count + content.Count + headerFooter.Count + (watermark ? 1 : 0))
+        int body = gridlines.Count
+            + cellFills.Count
+            + conditionalFormatting.Count
+            + borders.Count
+            + content.Count
+            + drawings.Count;
+
+        List<IrOp> ops = new(FrameOpCount + body + headerFooter.Count + (watermark ? 1 : 0))
         {
             new IrFillRectOp(new IrRect(0.0, 0.0, setup.PaperWPt, setup.PaperHPt), Rgba.White.Value),
             new IrSaveOp(),
             new IrClipRectOp(PageGeometry.BodyRect(setup)),
         };
+
+        // §12's body order, and the only place it is stated: 2 gridlines, 3 cell fills, 4 CF
+        // geometry, 5 borders, 6 cell content, 7 drawings.
         ops.AddRange(gridlines);
+        ops.AddRange(cellFills);
+        ops.AddRange(conditionalFormatting);
         ops.AddRange(borders);
         ops.AddRange(content);
+        ops.AddRange(drawings);
         ops.Add(new IrRestoreOp());
         ops.AddRange(headerFooter);
 

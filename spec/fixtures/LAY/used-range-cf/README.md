@@ -119,8 +119,15 @@ argument contract.
 
 ## Expectation at this milestone
 
-There is no `expected.ir.json` yet, and the assertions are targeted rather than golden — the same
-position the sibling fixture is in and for the same reason: FS-03 §12's page assembly is what turns
-a print rectangle into an IR page, and it is unmerged. The FS-03 §12 assembly child backfills the
-golden IR for this fixture; until then the targeted assertions above are what satisfy the registry's
-REG005.
+**`expected.ir.json` is here** — §12's page assembly (RE-657) backfilled it, which is what turns a
+print rectangle into an IR page.
+
+**What it holds is the empty-facets arm, and that is the honest half to hold.** One US Letter page of
+six ops: §12's layer 1, the body clip frame, and layer 6's two stated cells. The CF-painted blank
+cell that widens §4.2's rectangle contributes **no op at all** — the rectangle it extends is visible
+in the golden only as the region the page covers, because layer 4 is FS-04's geometry and
+`LayoutEngine` wires the facets seam to `NoCellFacets`, so no rule claims anything and nothing is
+painted for it. The other arm of the seam — the wider rectangle a real evaluator produces — is a
+different run of the same workbook and stays a targeted assertion, because a golden is of one wiring
+and this fixture's subject is that the two differ. No row is grown by §3.2 (no `F-LAY-row-auto`
+occurrence), so **OPEN-3** cannot re-baseline it.

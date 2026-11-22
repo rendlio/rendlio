@@ -3,15 +3,20 @@ using Rendlio.Model;
 namespace Rendlio.Layout;
 
 /// <summary>
-/// One sheet's <b>effective fill</b> question, cell by cell — FS-03 §7's suppression rule (b),
-/// "either adjacent cell has an effective fill".
+/// One sheet's <b>effective fill</b>, cell by cell: the colour FS-03 §12's layer 3 paints
+/// (<see cref="ColorAt"/>), and §7's suppression rule (b) — "either adjacent cell has an effective
+/// fill" — read off the same resolution (<see cref="At"/>).
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>A predicate, not a colour.</b> §7 asks only whether the neighbour has a fill; which colour it
-/// paints is layer 3's, and a resolver that answered with one would be a second producer of the
-/// cell-fill layer. So the answer is a <see langword="bool"/> and nothing downstream of it can drift
-/// from what layer 3 will paint.
+/// <b>One resolution, and the predicate is derived from the colour rather than beside it.</b> §7's
+/// rule (b) exists because "fills paint over gridlines anyway … suppressing avoids hairline bleed at
+/// fill boundaries", so the cell it must answer <see langword="true"/> for is exactly the cell layer
+/// 3 lays ink down on. While layer 3 was unwritten this type answered the predicate alone, on the
+/// argument that a resolver returning a colour would be a second producer of the fill layer; the
+/// layer now exists and consumes this one, so the colour is the primary answer and the predicate is
+/// <c>ColorAt(…) is not null</c>. A gridline can no longer be suppressed under a cell that paints
+/// nothing, nor survive under one that paints.
 /// </para>
 /// <para>
 /// <b>"Effective" is FS-01 §6.2's, so the ladder is <see cref="CellStyleLadder"/>'s.</b> A fill
@@ -29,7 +34,9 @@ namespace Rendlio.Layout;
 /// anything on the page — and FS-03 <b>OPEN-20</b> is open on one arm of it (a
 /// <c>gradientFill</c> states no <c>patternType</c>, so §4.2(b)'s wording neither includes nor
 /// excludes one). A second spelling here would let a ruling on that row move §4.2 and leave §7
-/// behind, which is the one failure mode a shared predicate cannot have.
+/// behind, which is the one failure mode a shared predicate cannot have. <see cref="ColorAt"/> is
+/// gated on it for that reason and does not re-decide it: what the record <em>is</em> once it does
+/// paint is FS-01 §6.5's <see cref="Fill.M1Solid"/>, and the two questions stay apart.
 /// </para>
 /// <para>
 /// <b>No merge mapping — FS-03 OPEN-33 half (ii).</b> §8.9 says "the anchor's effective fill paints
@@ -74,13 +81,46 @@ internal sealed class SheetFills
     /// <see langword="false"/> for a reference outside FS-01 §4.2's addressable grid, which states
     /// nothing and therefore fills nothing.
     /// </returns>
-    internal bool At(CellRef cell)
+    internal bool At(CellRef cell) => ColorAt(cell) is not null;
+
+    /// <summary>
+    /// The single opaque sRGB colour FS-03 §12's layer 3 paints over one cell's rect, or
+    /// <see langword="null"/> when the cell's effective fill paints nothing.
+    /// </summary>
+    /// <param name="cell">The cell; may name a cell the sheet states nothing for, or none at all.</param>
+    /// <returns>
+    /// The colour, or <see langword="null"/> for a cell whose effective fill is
+    /// <see cref="PatternType.None"/>, whose <c>gradientFill</c> declares no usable stop, or whose
+    /// reference is outside FS-01 §4.2's addressable grid.
+    /// </returns>
+    /// <remarks>
+    /// <para>
+    /// <b>What a non-solid pattern paints is FS-01 §6.5's, not a reading taken here.</b> §6.5 gives
+    /// every one of its nineteen <c>ST_PatternType</c> values an M1 treatment and every
+    /// <c>gradientFill</c> a midpoint solid, and the model computes both into
+    /// <see cref="Fill.M1Solid"/> before layout ever sees the record — so the fill this layer is
+    /// handed is already one colour, and there is no rasterisation rule for this module to invent or
+    /// to file an OPEN row against. The approximation the other seventeen patterns and every
+    /// gradient are is <em>reported where it is decided</em> (FS-00 §3 R2), by the reader that built
+    /// the record: <c>Rendlio.Ooxml.FillReader</c> writes <b>W2003</b> and <b>W2004</b> with an
+    /// <c>approximated</c> occurrence of <c>F-STY-fills-pattern</c> / <c>F-STY-fills-gradient</c>
+    /// once per selectable record. A second entry here would double-count one deviation, and a
+    /// silent paint would be the approximation the project forbids; neither happens.
+    /// </para>
+    /// <para>
+    /// A slot past the <c>fills</c> table is <see cref="PrintRegions.StatesAFill"/>'s
+    /// <see langword="false"/> and never indexes the list — the range check is that method's, and
+    /// this one runs only after it has passed.
+    /// </para>
+    /// </remarks>
+    internal Rgba? ColorAt(CellRef cell)
     {
         if (!cell.IsAddressable)
         {
-            return false;
+            return null;
         }
 
-        return PrintRegions.StatesAFill(_styles, _styles.Resolve(_ladder.IndexAt(cell)).FillId);
+        int fillId = _styles.Resolve(_ladder.IndexAt(cell)).FillId;
+        return PrintRegions.StatesAFill(_styles, fillId) ? _styles.Fills[fillId].M1Solid : null;
     }
 }

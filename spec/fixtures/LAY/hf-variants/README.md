@@ -72,12 +72,14 @@ bytes:
 
 ## Expectation at this milestone
 
-`expected.ir.json` is the canonical IR (FS-08 §6) of the workbook as laid out today: seven pages, each
-FS-03 §12's layer 1, the `save`/`clipRect`/`restore` frame holding **layer 6** (§8's cell content),
-and layer 8 outside that frame — one centered header run per page and, on pages 2 and 3, one centered
-footer run — in Carlito (FS-06 §3's Calibri substitute) at 11 pt. Those nine header and footer runs
-and layer 6's eight are the golden's 17 `text` ops: one for each of the workbook's eight cells with a
-value, one per page but page 3's two. Layers 2 (§7's gridlines) and 5 (§9's borders) are implemented;
-this workbook declares neither printed gridlines nor a border, so they contribute nothing here.
-Layers 3, 4 and 7 — cell fills, FS-04's CF geometry and drawings — are still their own children's and
-slot in between the `clipRect` and the `restore` without moving anything after them.
+`expected.ir.json` is the canonical IR (FS-08 §6) of the workbook as laid out today: seven pages,
+each FS-03 §12's layer 1, the `save`/`clipRect`/`restore` frame holding **layer 6** (§8's cell
+content), and layer 8 outside that frame — one centered header run per page and, on pages 2 and 3,
+one centered footer run — in Carlito (FS-06 §3's Calibri substitute) at 11 pt. Those nine header and
+footer runs and layer 6's eight are the golden's 17 `text` ops: one for each of the workbook's eight
+cells with a value, one per page but page 3's two. Layers 2 (§7's gridlines) and 5 (§9's borders)
+are implemented; this workbook declares neither printed gridlines nor a border, so they contribute
+nothing here. Layer 3 (§12's cell fills) is implemented as well, and this workbook declares no
+filled cell, so it contributes nothing here. Layers 4 and 7 — FS-04's CF geometry and drawings — are
+still their own children's and slot in between the `clipRect` and the `restore` without moving
+anything after them.

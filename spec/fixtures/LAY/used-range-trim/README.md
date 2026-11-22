@@ -105,8 +105,17 @@ when a provider answers and is empty at this milestone, and the argument contrac
 
 ## Expectation at this milestone
 
-There is no `expected.ir.json` yet, and the assertions are targeted rather than golden. Two things
-have to land first: FS-01 §6's style resolution over a parsed workbook, and FS-03 §12's page
-assembly, which is what turns a print rectangle into an IR page. The FS-03 §12 assembly child
-backfills the golden IR for this fixture; until then the targeted assertions above are what satisfy
-the registry's REG005.
+**`expected.ir.json` is here** — both of the things it waited on have landed: FS-01 §6's style
+resolution over a parsed workbook, and §12's page assembly (RE-657), which turns a print rectangle
+into an IR page.
+
+**The style-only fill is now ink, which is what makes this golden say something the assertions
+cannot.** One US Letter page of ten ops, and the second `fillRect` on it — `(50.4, 69)` sized
+`48 × 15`, `#fff2ccff` — is the cell that carries a fill and **no value**, the one whose whole job
+here is to extend §4.2's rectangle. Until §12's layer 3 landed, that cell's effect on the range was
+observable only as the range's own numbers; now the reason the range reaches it is drawn on the page.
+Beside it the golden holds one `line` in the workbook's own border colour (layer 5), and four `text`
+ops — including the whitespace-only cell, which draws a single space rather than nothing, and the
+leading empty rows that were trimmed, which draw nothing at all and shift every `yPt` up by their
+absence. No row is grown by §3.2 (no `F-LAY-row-auto` occurrence), so **OPEN-3** cannot re-baseline
+it.

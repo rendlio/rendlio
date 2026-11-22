@@ -96,7 +96,9 @@ font update.
 `expected.ir.json` is the canonical IR (FS-08 §6) of the workbook as laid out today: six pages, each
 FS-03 §12's layer 1, its `save`/`clipRect(printable body)`/`restore` frame, and **layer 6** — the
 cell text of §8 — inside it. Layers 2 (§7's gridlines) and 5 (§9's borders) are implemented; this
-workbook declares neither printed gridlines nor a border, so they contribute nothing here. Layers 3,
-4 and 7 — cell fills, FS-04's CF geometry and drawings — are still their own children's, and each
-will regenerate this golden when it lands. The `fonts[]` array is the one face the workbook resolves
-to (Carlito, FS-06 §3's metric substitute for the Calibri every LAY fixture declares).
+workbook declares neither printed gridlines nor a border, so they contribute nothing here. Layer 3
+(§12's cell fills) is implemented as well, and this workbook declares no filled cell, so it
+contributes nothing here. Layers 4 and 7 — FS-04's CF geometry and drawings — are still their own
+children's, and each will regenerate this golden when it lands. The `fonts[]` array is the one face
+the workbook resolves to (Carlito, FS-06 §3's metric substitute for the Calibri every LAY fixture
+declares).

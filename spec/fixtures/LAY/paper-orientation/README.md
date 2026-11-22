@@ -84,9 +84,16 @@ does not is what Excel prints for an unknown `@paperSize`; §5.1 states the answ
 rule, and OPEN-16 carries the neighbouring question the section leaves open (a paper-dimension pair
 that is half-stated or unreadable).
 
-`expected.ir.json` is deliberately absent: §5 resolves a `ResolvedPageSetup` and emits no IR at all.
-The golden is backfilled by the §12 page-assembly child, which is the first thing in this front that
-produces a document for the canonical serializer to write.
+**`expected.ir.json` is here.** It was deliberately absent for two milestones — §5 resolves a
+`ResolvedPageSetup` and emits no IR at all — and §12's page assembly (RE-657) is the thing that
+produced a document for the canonical serializer to write. What the golden adds over the assertions
+above is that the resolved sizes reach the *page*: four pages, whose `widthPt` × `heightPt` are
+`841.8898 × 595.2756` (A4 landscape — the swap, in the page object), `612 × 792` (the unknown code
+99 falling back to Letter), `595.2756 × 841.8898` (A4 portrait) and `612 × 792`. So §5.2's swap is
+pinned as two numbers in the emitted document rather than only as two fields on a resolved record,
+and the fallback sheet's page is Letter-sized beside the `W3001` that reports it. No row on any sheet
+is grown by §3.2 (the run records no `F-LAY-row-auto` occurrence), so §3.2 step 4's provisional
+padding (**OPEN-3**) cannot re-baseline it.
 
 ### Desktop Excel verdict
 

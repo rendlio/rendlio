@@ -132,15 +132,16 @@ committed bytes:
 `expected.ir.json` is the canonical IR (FS-08 §6) of the workbook as laid out today: six pages, each
 FS-03 §12's layer 1 and the `save`/`clipRect`/`restore` frame, holding **layer 6** (§8's cell
 content) — nine `text` ops for the workbook's nine cells with a value, three on page 1, two each on
-pages 2 and 3 and one each on pages 5 and 6, two of them inside their own §8.10 per-cell clip and the
-other seven provably fitting the rect §8.8 allows them. That split moved when RE-644 landed §8.8: a
-cell whose neighbours hold nothing now paints into their columns, so most of these cells' text fits
-the allowed rect where it used to overrun the cell's own inner box. The fixture declares no header
-and no footer, so layer 8 emits
-nothing and page 4 — the one page whose slice carries no valued cell — is the only body clip here
-that really is empty. Layers 2 (§7's gridlines) and 5 (§9's borders) are implemented; this workbook
-declares neither printed gridlines nor a border, so they contribute nothing either. Layers 3, 4 and
-7 — cell fills, FS-04's CF geometry and drawings — are still their own children's, and each will
-regenerate this golden when it lands. Beyond the page count and size it therefore already pins those
-nine cells' glyphs; the scale each page is drawn at, and which rows and columns it holds, are the
-targeted assertions' claim above — `PagePlacement` is not in the IR at M1.
+pages 2 and 3 and one each on pages 5 and 6, two of them inside their own §8.10 per-cell clip and
+the other seven provably fitting the rect §8.8 allows them. That split moved when RE-644 landed
+§8.8: a cell whose neighbours hold nothing now paints into their columns, so most of these cells'
+text fits the allowed rect where it used to overrun the cell's own inner box. The fixture declares
+no header and no footer, so layer 8 emits nothing and page 4 — the one page whose slice carries no
+valued cell — is the only body clip here that really is empty. Layers 2 (§7's gridlines) and 5 (§9's
+borders) are implemented; this workbook declares neither printed gridlines nor a border, so they
+contribute nothing either. Layer 3 (§12's cell fills) is implemented as well, and this workbook
+declares no filled cell, so it contributes nothing here. Layers 4 and 7 — FS-04's CF geometry and
+drawings — are still their own children's, and each will regenerate this golden when it lands.
+Beyond the page count and size it therefore already pins those nine cells' glyphs; the scale each
+page is drawn at, and which rows and columns it holds, are the targeted assertions' claim above —
+`PagePlacement` is not in the IR at M1.

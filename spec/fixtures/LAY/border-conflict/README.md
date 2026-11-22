@@ -193,13 +193,14 @@ written and through the real parse; then review the diff and **re-probe
 
 `expected.ir.json` is the canonical IR (FS-08 §6) of the workbook as laid out today: two pages, each
 FS-03 §12's layer 1 and the `save`/`clipRect`/`restore` frame — with **layer 5 inside it**, which is
-what this fixture exists to pin. Layers 2 (§7's gridlines) and 6 (§8's cell content) are implemented;
-this workbook sets no `printOptions/@gridLines` and gives no cell a value — every `<c>` here carries a
-style and nothing else — so neither contributes an op, and the golden holds 153 `line` ops and no
-`text` op. Layers 3, 4 and 7 — cell fills, FS-04's CF geometry and drawings — are still their own
-children's and slot in around it, so the golden is regenerated when they land; the border ops
-themselves are stable, because the coalescing and the emission order are the assertion target rather
-than a by-product.
+what this fixture exists to pin. Layers 2 (§7's gridlines) and 6 (§8's cell content) are
+implemented; this workbook sets no `printOptions/@gridLines` and gives no cell a value — every `<c>`
+here carries a style and nothing else — so neither contributes an op, and the golden holds 153
+`line` ops and no `text` op. Layer 3 (§12's cell fills) is implemented as well, and no cell here
+resolves to a fill that paints, so it contributes nothing either. Layers 4 and 7 — FS-04's CF
+geometry and drawings — are still their own children's and slot in around it, so the golden is
+regenerated when they land; the border ops themselves are stable, because the coalescing and the
+emission order are the assertion target rather than a by-product.
 
 **No warning of any kind** — §9 defines no `W3xxx` row — and exit **1** all the same. The report
 carries `F-LAY-borders` twice: one `rendered` occurrence located at the sheet, and **22**

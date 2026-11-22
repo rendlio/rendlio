@@ -56,29 +56,32 @@ namespace Rendlio.Layout.Tests;
 /// and 7 are not, in a single sentence joined by a semicolon. A sentence-wide check would read that
 /// implemented pair as pending and redden on prose that is true, so the text is cut at each semicolon
 /// and at each sentence end before the numbers beside a still-to-come phrase are read. The layers
-/// judged are <see cref="Emitted"/> — 1, 2, 5, 6 and 8, which <c>LayoutEngine</c>'s own remarks name
-/// as the ones it emits; 3, 4 and 7 are the empty ones and are free to be called so. Layer 9, FS-15's
-/// watermark, is deliberately left unjudged: whether it is emitted is not this assembly's to say, and
-/// a census that guessed would be asserting something it had not measured.</para>
+/// judged are <see cref="Emitted"/> — 1, 2, 3, 5, 6 and 8, which <c>LayoutEngine</c>'s own remarks
+/// name as the ones it emits; 4 and 7 are the empty ones and are free to be called so. Layer 9,
+/// FS-15's watermark, is deliberately left unjudged: whether it is emitted is not this assembly's to
+/// say, and a census that guessed would be asserting something it had not measured.</para>
 /// <para><b>And <see cref="Emitted"/> is pinned to the sentence it was transcribed from, because the
 /// next layer it is wrong about is one the census would then stop reading.</b> A transcribed list
-/// goes stale silently: when §12's cell-fill, CF-geometry or drawing child lands,
+/// goes stale silently: when §12's CF-geometry or drawing child lands,
 /// <c>LayoutEngine</c>'s remarks change and this file does not, and the second census keeps letting
 /// every LAY README call that layer "still their own children's" long after it draws — the same
 /// wrong reason for a right emptiness, one layer over, which is how the sixteen sentences this class
 /// retires came to exist in the first place. So the third Fact reads the engine's own sentence and
 /// asserts that every layer from 1 to 8 it does not name is one <see cref="Emitted"/> holds. It
 /// reddens on the commit that lands the next layer, which is exactly when the READMEs have to be
-/// re-read.</para>
+/// re-read — and it did, on the one that landed §12's layer 3 (RE-657), which is where the list
+/// below and every LAY README that had named layer 3 as pending moved together. No count is given
+/// here on purpose: the set is whatever the census finds, and a number in this comment would be one
+/// more transcription to go stale.</para>
 /// </remarks>
 public sealed partial class LayFixtureReadmeLayerStateTests
 {
     /// <summary>
     /// FS-03 §12's layers this engine emits today, so that a LAY golden lacking one of them lacks it
     /// because its workbook declares nothing for it. <c>LayoutEngine</c>'s remarks name layer 1, the
-    /// body layers 2, 5 and 6, and layer 8, and call 3, 4 and 7 the only empty ones.
+    /// body layers 2, 3, 5 and 6, and layer 8, and call 4 and 7 the only empty ones.
     /// </summary>
-    private static readonly int[] Emitted = [1, 2, 5, 6, 8];
+    private static readonly int[] Emitted = [1, 2, 3, 5, 6, 8];
 
     /// <summary>The engine whose remarks <see cref="Emitted"/> is a transcription of.</summary>
     private const string LayoutEngineSource = "src/Rendlio.Layout/LayoutEngine.cs";
@@ -107,10 +110,10 @@ public sealed partial class LayFixtureReadmeLayerStateTests
 
     /// <summary>What to write instead, quoted in the failure so the fix does not need this file.</summary>
     private const string Remedy =
-        "Layers 2 (§7's gridlines) and 5 (§9's borders) are implemented; this workbook declares "
-        + "neither printed gridlines nor a border, so they contribute nothing here. Layers 3, 4 and "
-        + "7 — cell fills, FS-04's CF geometry and drawings — are still their own children's, and "
-        + "each will regenerate this golden when it lands.";
+        "Layers 2 (§7's gridlines), 3 (§12's cell fills) and 5 (§9's borders) are implemented; this "
+        + "workbook declares no printed gridlines, no filled cell and no border, so they contribute "
+        + "nothing here. Layers 4 and 7 — FS-04's CF geometry and drawings — are still their own "
+        + "children's, and each will regenerate this golden when it lands.";
 
     [Fact]
     public void No_LAY_fixture_README_blames_an_empty_layer_on_an_unlanded_gridline_or_border_child()
@@ -136,7 +139,7 @@ public sealed partial class LayFixtureReadmeLayerStateTests
 
         stale.ShouldBeEmpty(
             "FS-03 §7's gridline child (RE-648) and §9's border child (RE-625) both landed on "
-            + "2026-11-12, and src/Rendlio.Layout/LayoutEngine.cs names layers 3, 4 and 7 as the "
+            + "2026-11-12, and src/Rendlio.Layout/LayoutEngine.cs names layers 4 and 7 as the "
             + "only empty ones. A LAY golden with no gridline and no border op has one now because "
             + "its workbook declares neither, so say that instead of blaming an unlanded child — "
             + $"e.g. \"{Remedy}\"");
@@ -147,13 +150,13 @@ public sealed partial class LayFixtureReadmeLayerStateTests
     {
         // Two claims about the control, and the second is the one the first cannot make: the three
         // phrasings do not reach this sentence, which is why this census exists, and the numbers
-        // read out of it are the emitted ones it names — 2 and 6, out of the 2, 3, 4, 6, 7 its two
-        // ranges expand to. A reader that stopped expanding ranges, stopped splitting on "and", or
-        // stopped recognising the still-to-come phrase would fail here rather than go quiet.
+        // read out of it are the emitted ones it names — 2, 3 and 6, out of the 2, 3, 4, 6, 7 its
+        // two ranges expand to. A reader that stopped expanding ranges, stopped splitting on "and",
+        // or stopped recognising the still-to-come phrase would fail here rather than go quiet.
         Retired().IsMatch(Normalised(EmittedLayerControl)).ShouldBeFalse();
         EmittedLayersCalledPending(Normalised(EmittedLayerControl))
             .Select(finding => finding.Layer)
-            .ShouldBe([2, 6]);
+            .ShouldBe([2, 3, 6]);
 
         var stale = new List<string>();
 
@@ -166,12 +169,12 @@ public sealed partial class LayFixtureReadmeLayerStateTests
         }
 
         stale.ShouldBeEmpty(
-            "src/Rendlio.Layout/LayoutEngine.cs names FS-03 §12's layers 3, 4 and 7 as the only "
-            + "empty ones, so layers 1, 2, 5, 6 and 8 are emitted and a LAY golden without one of "
-            + "them is short because its workbook declares nothing for it — no printed gridlines, "
-            + "no styled edge, no cell value — and not because the tree owes it. Name the "
-            + "declaration that is missing instead, and leave the still-their-own-children's list "
-            + $"to layers 3, 4 and 7 — e.g. \"{Remedy}\"");
+            "src/Rendlio.Layout/LayoutEngine.cs names FS-03 §12's layers 4 and 7 as the only "
+            + "empty ones, so layers 1, 2, 3, 5, 6 and 8 are emitted and a LAY golden without one "
+            + "of them is short because its workbook declares nothing for it — no printed "
+            + "gridlines, no fill, no styled edge, no cell value — and not because the tree owes "
+            + "it. Name the declaration that is missing instead, and leave the "
+            + $"still-their-own-children's list to layers 4 and 7 — e.g. \"{Remedy}\"");
     }
 
     /// <summary>

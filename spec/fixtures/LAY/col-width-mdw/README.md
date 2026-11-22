@@ -111,14 +111,23 @@ and neither of the two omissions Excel refuses is present.
 
 ## Expectation at this milestone
 
-**There is no `expected.ir.json`, and that is a deferral rather than a waiver.** FS-03's fixture
-table defaults to a golden and does **not** mark this row *assertions* — that marker means "instead
-of", and this fixture's golden is coming. What makes it impossible today is that §2 produces a
-`SheetGrid` and no pages: a grid metric is not a display list, and no producer exists yet that could
-emit one. Pages arrive with this front's §12 assembly child, which is what backfills the golden;
-FS-03's Fixtures section records the deferral for all five of these rows. The targeted assertions
-above are this fixture's expectations until then (`FEATURE-REGISTRY-TOOLING.md` §6.5, REG005), and
-until §12 lands nothing in the tree enforces the golden.
+**`expected.ir.json` is here, and the deferral this section used to record is closed.** For two
+milestones there was none, because §2 produces a `SheetGrid` and no pages: a grid metric is not a
+display list, and no producer existed that could emit one. §8's cell content and then §12's page
+assembly (RE-657) changed that, and RE-657 backfilled the golden for this row and the four others
+FS-03's Fixtures section deferred alongside it.
+
+**What the golden pins that the assertions above cannot.** One US Letter page of 12 ops: §12's
+layer 1, the body clip frame, and layer 6's two cells — each inside §8.10's wrapper, because each
+states more text than its column holds. The second cell's `xPt` is **108.15**, which is the left
+margin (50.4) plus this column's resolved width plus §8.1's 1.5 pt inset — so `56.25` appears in the
+golden as a *distance between two drawn things* rather than as a number a test transcribed, and the
+`53.25` and `45` pt clip widths beside it are the same two columns measured a second way (inner
+width = full width − 2 × inset). A build that dropped §2.2's quantization would move that `x`.
+
+Nothing here is height-fragile. Neither row is grown by §3.2 — the run records no `F-LAY-row-auto`
+occurrence at all — so every `y` in this golden is a stated `@ht` or §3.1's default, and §3.2 step
+4's provisional padding (**OPEN-3**) cannot re-baseline it when that row closes.
 
 No W-code. FS-03 §2 defines no `W3xxx` row: a column width resolved by the rule is not an
 approximation of anything, so there is nothing to report at the moment of decision beyond the

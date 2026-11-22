@@ -154,15 +154,16 @@ arithmetic itself — the segmentation, §9's three placements and §8's geometr
 ## Expectation at this milestone
 
 `expected.ir.json` is the canonical IR (FS-08 §6) of the workbook as laid out today: two pages, each
-holding §12's layer 1 and its body clip frame, and layer 6 — 26 `text` ops on the `Stacked` page, and
-on the `Decorated` page 9 `text` ops with 9 `fillRect` rules interleaved after the runs they cross.
-Those 9 are what the cell table above adds up to: `A1`, `B1` and `C1` one each, `D1` four (a cluster
-apiece) and `A2` two (a line apiece). **A census of the file reports 10 `fillRect`s on that page and
-1 on the other**, because §12's layer 1 draws each page's background with one; subtract it before
-comparing. Layers 2 (§7's gridlines) and 5 (§9's borders) are implemented; this workbook declares neither
-printed gridlines nor a border, so they contribute nothing here. Layers 3, 4 and 7 — cell fills,
-FS-04's CF geometry and drawings — are still their own children's, and each will regenerate this
-golden when it lands.
+holding §12's layer 1 and its body clip frame, and layer 6 — 26 `text` ops on the `Stacked` page,
+and on the `Decorated` page 9 `text` ops with 9 `fillRect` rules interleaved after the runs they
+cross. Those 9 are what the cell table above adds up to: `A1`, `B1` and `C1` one each, `D1` four (a
+cluster apiece) and `A2` two (a line apiece). **A census of the file reports 10 `fillRect`s on that
+page and 1 on the other**, because §12's layer 1 draws each page's background with one; subtract it
+before comparing. Layers 2 (§7's gridlines) and 5 (§9's borders) are implemented; this workbook
+declares neither printed gridlines nor a border, so they contribute nothing here. Layer 3 (§12's
+cell fills) is implemented as well, and this workbook declares no filled cell, so it contributes
+nothing here. Layers 4 and 7 — FS-04's CF geometry and drawings — are still their own children's,
+and each will regenerate this golden when it lands.
 
 **Two numbers in it are provisional and are named where they live.** §8.4's indent unit is FS-03
 **OPEN-2**, and the accounting rules' vertical offset and edge gap are FS-06 **OPEN-5**; both are

@@ -101,9 +101,14 @@ this branch is step 2 by giving a sheet both attributes.
 
 ## Expectation at this milestone
 
-**There is no `expected.ir.json`, and that is a deferral rather than a waiver** — FS-03's fixture
-table defaults to a golden and marks none of these rows *assertions*; the golden is backfilled by
-this front's §12 assembly child, which is the first point at which the workbook renders end to end.
+**`expected.ir.json` is here** — the deferral this section used to record was closed by §12's page
+assembly (RE-657), which backfilled the golden for this row and the four others FS-03's Fixtures
+section deferred with it. One US Letter page of 12 ops: §12's layer 1, the body clip frame, and layer
+6's two cells inside §8.10's wrappers. The second cell's `xPt` is **99.9** — the left margin (50.4)
+plus one absence-path column (48) plus §8.1's 1.5 pt inset — so the `48` this fixture exists for is
+in the golden as a distance between two drawn things, and each cell's 45 pt clip width is the same
+column measured again as `48 − 2 × 1.5`. Neither row is grown by §3.2 (no `F-LAY-row-auto`
+occurrence), so **OPEN-3** cannot re-baseline it.
 See [`col-width-mdw/README.md`](../col-width-mdw/README.md#expectation-at-this-milestone).
 
 No W-code: FS-03 §2 defines no `W3xxx` row. The occurrence is `F-LAY-col-default`, `rendered`, once

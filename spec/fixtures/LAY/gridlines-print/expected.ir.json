@@ -1726,6 +1726,16 @@
           "widthPt": 0.75
         },
         {
+          "op": "fillRect",
+          "rect": {
+            "x": 98.4,
+            "y": 69,
+            "w": 48,
+            "h": 15
+          },
+          "rgba": "#fff2ccff"
+        },
+        {
           "op": "text",
           "fontId": 0,
           "sizePt": 11,

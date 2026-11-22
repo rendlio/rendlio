@@ -123,5 +123,6 @@ still never spill, §8.5 step 4), and step 1's two "never" rows.
 (`Directions`, `Admission`, and `Edges`'s two strips), each holding §12's layer 1, its body clip
 frame, and layer 6 with §8.10's per-cell wrappers. Layers 2 (§7's gridlines) and 5 (§9's borders)
 are implemented; this workbook declares neither printed gridlines nor a border, so they contribute
-nothing here. Layers 3, 4 and 7 — cell fills, FS-04's CF geometry and drawings — are still their own
-children's, and each will regenerate this golden when it lands.
+nothing here. Layer 3 (§12's cell fills) is implemented as well, and this workbook declares no
+filled cell, so it contributes nothing here. Layers 4 and 7 — FS-04's CF geometry and drawings — are
+still their own children's, and each will regenerate this golden when it lands.
