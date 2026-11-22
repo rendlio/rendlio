@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace Rendlio.Harness;
+namespace Rendlio.Harness.Pipeline;
 
 /// <summary>
 /// Where FS-13 §3 step 5a's normalised extraction is kept, so that RUBRIC §1.3's "reproducible from
@@ -88,7 +88,7 @@ internal sealed class TextExtractionStore
         writer.WriteString("side", oracleSide ? "oracle" : "candidate");
         writer.WriteString("units", "points, top-left origin (FS-00 §6)");
 
-        // FS-13 OPEN-21: a document the reader refused is stored as an empty extraction that says
+        // FS-13 OPEN-22: a document the reader refused is stored as an empty extraction that says
         // why. Written unconditionally, null when it read, so a reader of this file never has to
         // decide whether an empty `pages` is a document with no text or one nobody could read.
         if (text.Unreadable is { } reason)

@@ -408,7 +408,7 @@ public sealed class TextLayerDiffTests
     }
 
     /// <summary>
-    /// FS-13 §3 step 5b's bound, through the pipeline: <c>HRN013</c>, and no finding for the page.
+    /// FS-13 §3 step 5b's bound, through the pipeline: <c>HRN016</c>, and no finding for the page.
     /// </summary>
     /// <remarks>
     /// The page carries 2 001 tokens on each side, one cell past the bound. What the row is really
@@ -416,7 +416,7 @@ public sealed class TextLayerDiffTests
     /// as missing would fail the run for the right reason and blame the engine for it.
     /// </remarks>
     [Fact]
-    public void A_page_past_the_alignment_bound_is_hrn013_and_no_finding()
+    public void A_page_past_the_alignment_bound_is_hrn016_and_no_finding()
     {
         const int Tokens = 2001;
 
@@ -429,8 +429,8 @@ public sealed class TextLayerDiffTests
         result.TextDiffs.ShouldBeEmpty();
         result.Alignments.ShouldHaveSingleItem().Measured.ShouldBeFalse();
 
-        HrnEntry diagnostic = result.Diagnostics.ShouldHaveSingleItem();
-        diagnostic.Row.Id.ShouldBe("HRN013");
+        HarnessDiagnostic diagnostic = result.Diagnostics.ShouldHaveSingleItem();
+        diagnostic.Code.Id.ShouldBe("HRN016");
         diagnostic.IsError.ShouldBeTrue("a page nobody measured has no verdict to give");
         diagnostic.Message.ShouldContain("2001 x 2001");
         diagnostic.Message.ShouldContain(TokenAlignment.MaxCells.ToString(CultureInfo.InvariantCulture));
@@ -438,7 +438,7 @@ public sealed class TextLayerDiffTests
     }
 
     /// <summary>
-    /// FS-13 OPEN-21's fallback, through the pipeline: <c>HRN015</c>, and the file unmeasured.
+    /// FS-13 OPEN-22's fallback, through the pipeline: <c>HRN015</c>, and the file unmeasured.
     /// </summary>
     /// <param name="breakOracle">Whether it is the oracle that will not read.</param>
     /// <param name="side">The side the diagnostic must name.</param>
@@ -468,8 +468,8 @@ public sealed class TextLayerDiffTests
             [new MediaBoxDelta(1, 0.0, 0.0)],
             []);
 
-        HrnEntry diagnostic = result.Diagnostics.ShouldHaveSingleItem();
-        diagnostic.Row.Id.ShouldBe("HRN015");
+        HarnessDiagnostic diagnostic = result.Diagnostics.ShouldHaveSingleItem();
+        diagnostic.Code.Id.ShouldBe("HRN015");
         diagnostic.IsError.ShouldBeTrue("a file nobody could read has no text verdict to give");
         diagnostic.Line.ShouldStartWith("HRN015: Text extraction failed for synthetic: " + side + ": ");
         diagnostic.Message.ShouldNotContain("{");
@@ -499,7 +499,7 @@ public sealed class TextLayerDiffTests
         TextLayerDiffResult result = Diff(broken, broken);
 
         result.Diagnostics.Count.ShouldBe(2);
-        result.Diagnostics.ShouldAllBe(entry => entry.Row.Id == "HRN015");
+        result.Diagnostics.ShouldAllBe(entry => entry.Code.Id == "HRN015");
         result.Diagnostics[0].Message.ShouldContain("oracle: ");
         result.Diagnostics[1].Message.ShouldContain("candidate: ");
         result.Findings.ShouldBeEmpty();
@@ -558,9 +558,9 @@ public sealed class TextLayerDiffTests
 
         TextLayerDiffResult result = Diff(document, document);
 
-        HrnEntry[] notes = [.. result.Diagnostics];
+        HarnessDiagnostic[] notes = [.. result.Diagnostics];
         notes.Length.ShouldBe(2, "one per document: " + string.Join("; ", notes.Select(static note => note.Line)));
-        notes.ShouldAllBe(note => note.Row.Id == "HRN014");
+        notes.ShouldAllBe(note => note.Code.Id == "HRN014");
         notes.ShouldAllBe(note => !note.IsError);
         notes[0].Message.ShouldContain("oracle: right-to-left script");
         notes[1].Message.ShouldContain("candidate: right-to-left script");
@@ -693,8 +693,8 @@ public sealed class TextLayerDiffTests
         DiffPipeline.RunAsync(
             new DiffPipelineRequest(
                 fixtureId,
-                HarnessRepoPaths.FixtureFile(fixtureId, HarnessPairs.OracleFileName),
-                HarnessRepoPaths.FixtureFile(fixtureId, HarnessPairs.CandidateFileName)),
+                HarnessFixturePaths.FixtureFile(fixtureId, HarnessPairs.OracleFileName),
+                HarnessFixturePaths.FixtureFile(fixtureId, HarnessPairs.CandidateFileName)),
             adapter: null);
 
     /// <summary>Step 5 alone, over two documents written on the fly.</summary>

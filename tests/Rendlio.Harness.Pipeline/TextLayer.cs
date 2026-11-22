@@ -1,34 +1,7 @@
 using System.Globalization;
 using System.Text;
-using UglyToad.PdfPig;
-using UglyToad.PdfPig.Content;
-using UglyToad.PdfPig.Core;
-using UglyToad.PdfPig.Exceptions;
 
-namespace Rendlio.Harness;
-
-/// <summary>
-/// A rectangle in points with a top-left origin — FS-00 §6's convention, and FS-13 §3.1's
-/// <c>RectPt</c>.
-/// </summary>
-/// <param name="LeftPt">Distance from the page's left edge.</param>
-/// <param name="TopPt">Distance from the page's top edge.</param>
-/// <param name="WidthPt">Width.</param>
-/// <param name="HeightPt">Height.</param>
-/// <remarks>
-/// A PDF's own origin is bottom-left; the conversion happens once, in <see cref="TextLayer"/>, so
-/// that every consumer downstream of the extraction reads one convention. FS-13 §3.1 gives this
-/// shape to <c>TextDiff.OracleBox</c> and to <c>Finding.Region</c>; the step-6 emitter serialises
-/// it and the step-4 sibling maps it into pixels.
-/// </remarks>
-internal readonly record struct RectPt(double LeftPt, double TopPt, double WidthPt, double HeightPt)
-{
-    /// <summary>The right edge.</summary>
-    internal double RightPt => LeftPt + WidthPt;
-
-    /// <summary>The bottom edge.</summary>
-    internal double BottomPt => TopPt + HeightPt;
-}
+namespace Rendlio.Harness.Pipeline;
 
 /// <summary>
 /// One token of one page's text layer, after FS-13 §3 step 5a's normalisation.
@@ -102,7 +75,7 @@ internal sealed record PageText(int Page, double WidthPt, double HeightPt, IRead
 /// OPEN-3 is "text-diff ordering normalisation for RTL and wrapped/hyphenated text", and its
 /// discovery task needs the oracle rig. Until it is decided, step 5a runs the FS rule as written
 /// and records this beside the result, so a page whose order may be wrong is never scored silently.
-/// <see cref="PipelineHrn.TextOrder"/> is how it leaves the run.
+/// <see cref="Hrn.TextOrder"/> is how it leaves the run.
 /// </remarks>
 internal sealed record TextOrderAnomaly(int Page, string Reason);
 
@@ -118,7 +91,7 @@ internal sealed record DocumentText(IReadOnlyList<PageText> Pages, IReadOnlyList
     internal int PageCount => Pages.Count;
 
     /// <summary>
-    /// Why the reader refused the document, or null when it read — FS-13 OPEN-21's fallback.
+    /// Why the reader refused the document, or null when it read — FS-13 OPEN-22's fallback.
     /// </summary>
     /// <remarks>
     /// Document-scoped rather than page-scoped, deliberately. A page that <em>threw</em> and a page
@@ -128,7 +101,7 @@ internal sealed record DocumentText(IReadOnlyList<PageText> Pages, IReadOnlyList
     /// </remarks>
     internal string? Unreadable { get; init; }
 
-    /// <summary>Whether the text layer was read. False only on OPEN-21's fallback path.</summary>
+    /// <summary>Whether the text layer was read. False only on OPEN-22's fallback path.</summary>
     internal bool Readable => Unreadable is null;
 }
 
@@ -140,7 +113,7 @@ internal sealed record DocumentText(IReadOnlyList<PageText> Pages, IReadOnlyList
 /// normalisation and <see cref="char.IsWhiteSpace(char)"/> are properties of the code points, not
 /// of a locale; the repo's CA1304/1305/1307/1309/1310/1311 analyzers are errors and this file
 /// passes them by having no culture-sensitive call in it at all. That is not bookkeeping: this code
-/// runs on a Windows machine and on the Linux runner, whose ICU builds differ
+/// runs on a Windows box and on the Linux runner, whose ICU builds differ
 /// (<c>docs/DEVELOPMENT.md</c> §6 row 3), and a token boundary that moved between them would
 /// make one corpus score two ways.</para>
 /// <para><strong>Whitespace includes U+00A0, and that is what makes the number rows robust.</strong>
@@ -345,11 +318,17 @@ internal static class TextLayer
     /// <returns>
     /// The normalised extraction, or — where the reader refused the document — an empty one whose
     /// <see cref="DocumentText.Unreadable"/> carries the reason. Never an exception out of step 5:
-    /// FS-13 OPEN-21's documented fallback.
+    /// FS-13 OPEN-22's documented fallback.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="pdf"/> is null.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="ct"/> was cancelled.</exception>
     /// <remarks>
+    /// <para><strong>The document is read by <see cref="PdfTextExtraction"/> and by nothing else.</strong>
+    /// FS-13 §3 step 4 builds its text-region masks "from step 5's PdfPig extraction of the ORACLE
+    /// pdf", so the FS names the sharing; what this method adds is step 5a's rules — NFC, whitespace
+    /// collapsing, baseline grouping, ordering — over the runs that reader already produced. A second
+    /// <c>PdfDocument.Open</c> here would be a second opinion about where a word is, and step 4's
+    /// mask would then be measured against a token list that disagrees with it.</para>
     /// <para><strong>Reaching this point proves only that pdfium opened the document.</strong> Step
     /// 2's rasteriser is the more lenient of the two parsers in this pipeline, so "rasterises, will
     /// not extract" is a case that survives step 3 and arrives here — and for a corpus that will
@@ -361,7 +340,7 @@ internal static class TextLayer
     /// some corrupted text", which is exactly the trade this front must not take: it converts a loud
     /// refusal into a quiet partial extraction, and a partial extraction is indistinguishable from
     /// missing content — which step 5c reports as a CRITICAL against the engine. A refusal recorded
-    /// as <c>HRN015</c> costs a run; a silent short read costs a wrong verdict. OPEN-21 carries the
+    /// as <c>HRN015</c> costs a run; a silent short read costs a wrong verdict. OPEN-22 carries the
     /// question of whether a corpus that meets this often should read leniently instead.</para>
     /// </remarks>
     internal static DocumentText Extract(byte[] pdf, CancellationToken ct = default)
@@ -369,90 +348,36 @@ internal static class TextLayer
         ArgumentNullException.ThrowIfNull(pdf);
         ct.ThrowIfCancellationRequested();
 
-        try
-        {
-            return Read(pdf, ct);
-        }
-        catch (Exception exception) when (IsExtractionFailure(exception))
-        {
-            return new DocumentText([], []) { Unreadable = Describe(exception) };
-        }
-    }
+        PdfTextResult read = PdfTextExtraction.Extract(pdf, ct);
 
-    /// <summary>Reads one document, letting the reader's own failures out.</summary>
-    /// <param name="pdf">The document's bytes.</param>
-    /// <param name="ct">Cancellation, observed once per page.</param>
-    /// <returns>The normalised extraction.</returns>
-    private static DocumentText Read(byte[] pdf, CancellationToken ct)
-    {
-        using var document = PdfDocument.Open(pdf);
+        if (read.Document is not { } document)
+        {
+            // The refusal is document-scoped, never page-scoped: a page that threw must not be
+            // mistakeable for a page with no text, which is step 5c's garble rule and a CRITICAL.
+            return new DocumentText([], [])
+            {
+                Unreadable = read.FailureReason ?? "the reader produced no document and gave no reason",
+            };
+        }
 
-        var pages = new List<PageText>(document.NumberOfPages);
+        var pages = new List<PageText>(document.Pages.Count);
         List<TextOrderAnomaly> anomalies = [];
 
-        for (int number = 1; number <= document.NumberOfPages; number++)
+        foreach (PdfTextPage extracted in document.Pages)
         {
             ct.ThrowIfCancellationRequested();
 
-            PageText page = ReadPage(document.GetPage(number), number);
+            PageText page = ReadPage(extracted);
             pages.Add(page);
 
             if (Anomaly(page) is { } reason)
             {
-                anomalies.Add(new TextOrderAnomaly(number, reason));
+                anomalies.Add(new TextOrderAnomaly(extracted.Page, reason));
             }
         }
 
         return new DocumentText(pages, anomalies);
     }
-
-    /// <summary>
-    /// Whether an exception out of the reader is a statement about the document.
-    /// </summary>
-    /// <param name="exception">What the reader threw.</param>
-    /// <returns><see langword="true"/> when the failure belongs to the document rather than to this code.</returns>
-    /// <remarks>
-    /// <para>The same shape, and the same argument, as <c>PdfRaster.IsRasterFailure</c> one step
-    /// earlier. PdfPig 0.1.15 declares three exceptions of its own and gives them no common base —
-    /// <c>PdfDocumentFormatException</c>, <c>PdfDocumentEncryptedException</c> and
-    /// <c>PdfDocumentStackDepthException</c> all derive straight from <see cref="Exception"/> — so
-    /// they are listed. Four framework exceptions are added because the reader reaches its own
-    /// argument validation before its parser on bytes that are not a PDF, because a truncated
-    /// document runs out of stream, because an unsupported filter or security handler is a property
-    /// of the document, and because <see cref="string.Normalize(System.Text.NormalizationForm)"/>
-    /// throws <see cref="ArgumentException"/> on invalid Unicode — an unpaired surrogate out of a
-    /// broken <c>/ToUnicode</c> is precisely that.</para>
-    /// <para>Deliberately <em>not</em> a bare <c>catch (Exception)</c>, for the reason
-    /// <c>PdfRaster</c> gives: an <c>OutOfMemoryException</c> is the apparatus failing and FS-13
-    /// §4.2 calls that an infrastructure error rather than a result about a file. Nor does it catch
-    /// <see cref="OperationCanceledException"/>, which is the caller's own answer coming back.
-    /// <see cref="IndexOutOfRangeException"/> is not an <see cref="ArgumentException"/>, so a real
-    /// indexing bug in the loops above still surfaces as one.</para>
-    /// </remarks>
-    private static bool IsExtractionFailure(Exception exception) => exception
-        is PdfDocumentFormatException
-        or PdfDocumentEncryptedException
-        or PdfDocumentStackDepthException
-        or ArgumentException
-        or InvalidOperationException
-        or NotSupportedException
-        or EndOfStreamException;
-
-    /// <summary>
-    /// The reader's refusal, on one line: the exception's type and its message.
-    /// </summary>
-    /// <param name="exception">What the reader threw.</param>
-    /// <returns>The reason an <c>HRN015</c> carries.</returns>
-    /// <remarks>
-    /// The type name is kept because the message alone does not say which of the reader's refusals
-    /// it was, and OPEN-21's discovery task asks for exactly that. Flattened to one line because an
-    /// HRN is a line: a reader's message with a newline in it would break the log into two
-    /// diagnostics, one of them anonymous.
-    /// </remarks>
-    private static string Describe(Exception exception) => string.Join(
-        ' ',
-        (exception.GetType().Name + ": " + exception.Message)
-            .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
 
     /// <summary>
     /// The OPEN-3 deviation note one page earns, or null when its order is not in question.
@@ -519,16 +444,15 @@ internal static class TextLayer
         return false;
     }
 
-    /// <summary>Reads and orders one page.</summary>
+    /// <summary>Normalises and orders one already-extracted page.</summary>
     /// <param name="page">The reader's page.</param>
-    /// <param name="number">Its 1-based index.</param>
     /// <returns>The normalised page.</returns>
-    private static PageText ReadPage(Page page, int number)
+    private static PageText ReadPage(PdfTextPage page)
     {
         List<NormalisedToken> unordered = [];
-        foreach (Word word in page.GetWords())
+        foreach (PdfWordRun run in page.Runs)
         {
-            unordered.AddRange(Tokens(word, number, page.Height));
+            unordered.AddRange(Tokens(run, page.Page));
         }
 
         // Lines by baseline, top to bottom; then left to right inside a line. The secondary key is
@@ -561,7 +485,7 @@ internal static class TextLayer
 
         Flush(lines, current);
 
-        return new PageText(number, page.Width, page.Height, lines);
+        return new PageText(page.Page, page.WidthPt, page.HeightPt, lines);
     }
 
     /// <summary>Appends one finished line's tokens, left to right.</summary>
@@ -577,86 +501,42 @@ internal static class TextLayer
         lines.AddRange(current.OrderBy(static token => token.LeftPt));
     }
 
-    /// <summary>
-    /// The tokens one extracted word yields, with the geometry of the glyphs each is drawn from.
-    /// </summary>
-    /// <param name="word">The reader's word.</param>
+    /// <summary>The tokens one extracted run normalises to, carrying the run's own geometry.</summary>
+    /// <param name="run">The reader's whitespace-free run.</param>
     /// <param name="page">The 1-based page.</param>
-    /// <param name="pageHeightPt">The media box's height, for the origin flip.</param>
-    /// <returns>One entry per whitespace-delimited token, in the word's own order.</returns>
+    /// <returns>The tokens, in the run's own order.</returns>
     /// <remarks>
-    /// Usually one. A reader that keeps a no-break space inside a word gives two, and the split is
-    /// made on the letters rather than on the string so each token keeps its own left edge and
-    /// baseline: assigning both halves of <c>1&#160;234,56</c> the whole word's left edge would put
-    /// a phantom member in a column cluster 0.5 pt wide.
+    /// <para>Normally exactly one, and the split that makes a word into several runs has already
+    /// happened: <see cref="PdfWordRun"/> is what a reader that kept a no-break space inside
+    /// <c>1&#160;234,56</c> yields two of, each with its own pen position, so this method never has
+    /// to give two tokens one left edge.</para>
+    /// <para>It can still yield more than one, for a case the letters cannot resolve either: a
+    /// single glyph mapped to "a b" by a <c>/ToUnicode</c> CMap. Those DO share the run's geometry,
+    /// because there is no finer geometry to give them — one glyph was drawn in one place — and
+    /// RUBRIC §2 still makes them two tokens.</para>
+    /// <para>Zero is the third answer. A run whose whole normalised form is empty — a reader that
+    /// mapped every glyph of it to nothing — contributes no token rather than an empty one, which
+    /// would align against real text and be classified as a mismatch by step 5c.</para>
     /// </remarks>
-    private static IEnumerable<NormalisedToken> Tokens(Word word, int page, double pageHeightPt)
+    private static IEnumerable<NormalisedToken> Tokens(PdfWordRun run, int page)
     {
-        List<Letter> run = [];
-        foreach (Letter letter in word.Letters)
-        {
-            if (letter.Value.Length > 0 && letter.Value.All(char.IsWhiteSpace))
-            {
-                foreach (NormalisedToken token in Emit(run, page, pageHeightPt))
-                {
-                    yield return token;
-                }
-
-                run = [];
-                continue;
-            }
-
-            run.Add(letter);
-        }
-
-        foreach (NormalisedToken token in Emit(run, page, pageHeightPt))
-        {
-            yield return token;
-        }
-    }
-
-    /// <summary>One run of non-whitespace letters, as tokens.</summary>
-    /// <param name="run">The letters.</param>
-    /// <param name="page">The 1-based page.</param>
-    /// <param name="pageHeightPt">The media box's height.</param>
-    /// <returns>The tokens the run normalises to.</returns>
-    /// <remarks>
-    /// Normally exactly one. A letter whose own value carries whitespace — a cluster mapped to
-    /// "a b" by a <c>/ToUnicode</c> CMap — makes it more than one, and those share the run's
-    /// geometry because there is no finer geometry to give them: one glyph was drawn in one place.
-    /// </remarks>
-    private static IEnumerable<NormalisedToken> Emit(List<Letter> run, int page, double pageHeightPt)
-    {
-        if (run.Count == 0)
-        {
-            yield break;
-        }
-
-        string normalised = TextNormalisation.Normalise(string.Concat(run.Select(static letter => letter.Value)));
+        string normalised = TextNormalisation.Normalise(run.Text);
         if (normalised.Length == 0)
         {
             yield break;
         }
 
-        double left = run[0].StartBaseLine.X;
-        double baseline = pageHeightPt - run[0].StartBaseLine.Y;
-
-        double inkLeft = run.Min(static letter => letter.BoundingBox.Left);
-        double inkRight = run.Max(static letter => letter.BoundingBox.Right);
-        double inkBottom = run.Min(static letter => letter.BoundingBox.Bottom);
-        double inkTop = run.Max(static letter => letter.BoundingBox.Top);
-
-        var box = new RectPt(
-            inkLeft,
-            pageHeightPt - inkTop,
-            Math.Max(0.0, inkRight - inkLeft),
-            Math.Max(0.0, inkTop - inkBottom));
-
         foreach (string text in normalised.Split(TextNormalisation.Space))
         {
             if (text.Length > 0)
             {
-                yield return new NormalisedToken(page, 0, text, left, baseline, box);
+                yield return new NormalisedToken(
+                    page,
+                    0,
+                    text,
+                    run.PenLeftPt,
+                    run.BaselineTopPt,
+                    run.InkBounds);
             }
         }
     }

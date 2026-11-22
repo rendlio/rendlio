@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace Rendlio.Harness;
+namespace Rendlio.Harness.Pipeline;
 
 /// <summary>FS-13 §3.1's <c>TextDiffKind</c>, verbatim.</summary>
 internal enum TextDiffKind
@@ -66,7 +66,7 @@ internal sealed record TextLayerDiffResult(
     IReadOnlyList<TextDiff> TextDiffs,
     IReadOnlyList<SharedEdge> Edges,
     IReadOnlyList<PipelineFinding> Findings,
-    IReadOnlyList<HrnEntry> Diagnostics,
+    IReadOnlyList<HarnessDiagnostic> Diagnostics,
     string? OracleExtractionPath,
     string? CandidateExtractionPath);
 
@@ -95,11 +95,14 @@ internal sealed record TextLayerDiffResult(
 /// <para><strong>What is page-level rather than region-level, and why.</strong> Two of the rules
 /// this step owns are written against a region: 5c's "empty extraction where the oracle has text in
 /// the same region", and 5e's "wrapped line count per region differs". Regions are step 4's — its
-/// text masks, chart frames and CF ranges — and step 4 is a sibling that has not landed. Both are
-/// therefore evaluated over the page, which is the coarsest honest reading and never invents a
-/// boundary: a candidate page that extracts nothing at all is the empty-extraction case under any
-/// region decomposition, and a page whose matched tokens occupy a different number of lines has
-/// some region that wrapped differently. When step 4 lands, both narrow.</para>
+/// text masks, chart frames and CF ranges — and step 4 has landed, but it is not upstream of this:
+/// <see cref="RegionAnalysis.Run"/> takes a finished <see cref="DiffPipelineState"/> and its text
+/// masks are built from the oracle extraction step 5 is the reader of, so it necessarily runs after
+/// the classification that would consume it. Both rules are therefore evaluated over the page, which
+/// is the coarsest honest reading and never invents a boundary: a candidate page that extracts
+/// nothing at all is the empty-extraction case under any region decomposition, and a page whose
+/// matched tokens occupy a different number of lines has some region that wrapped differently.
+/// Narrowing them means interleaving the two steps — an FS-13 §3 edit, tracked as RE-1057.</para>
 /// <para><strong>M5 is more specific than M2, and takes the observation.</strong> A changed line
 /// count is <c>M-ROW-FLOW</c> (RUBRIC M2) and, where the compat report records a font substitution,
 /// also <c>M-FONT-LINES</c> (M5). Both are MAJOR, so RUBRIC §11 rule 1 does not order them by
@@ -148,7 +151,7 @@ internal static class TextLayerDiff
         DocumentText oracle = TextLayer.Extract(oraclePdf, ct);
         DocumentText candidate = TextLayer.Extract(candidatePdf, ct);
 
-        List<HrnEntry> diagnostics = [];
+        List<HarnessDiagnostic> diagnostics = [];
         Refused(diagnostics, corpusId, "oracle", oracle);
         Refused(diagnostics, corpusId, "candidate", candidate);
         Note(diagnostics, corpusId, "oracle", oracle);
@@ -156,7 +159,7 @@ internal static class TextLayerDiff
 
         // Step 3 has already made the two counts equal; the minimum is what makes that a fact this
         // loop does not depend on rather than an assumption it would index past. A document the
-        // reader refused has no pages at all (FS-13 OPEN-21), and the file is then not measured on
+        // reader refused has no pages at all (FS-13 OPEN-22), and the file is then not measured on
         // either side: comparing a real text layer against an empty one would report every token of
         // the other as missing, which is the reader's limit written down as a CRITICAL about the
         // engine.
@@ -180,7 +183,7 @@ internal static class TextLayerDiff
 
             if (!alignment.Measured)
             {
-                diagnostics.Add(PipelineHrn.AlignmentBound(
+                diagnostics.Add(Hrn.AlignmentBound(
                     corpusId,
                     left.Page,
                     left.Tokens.Count,
@@ -297,11 +300,11 @@ internal static class TextLayerDiff
     /// <param name="corpusId">The file.</param>
     /// <param name="side">Which document: <c>oracle</c> or <c>candidate</c>.</param>
     /// <param name="text">That document's extraction.</param>
-    private static void Refused(List<HrnEntry> diagnostics, string corpusId, string side, DocumentText text)
+    private static void Refused(List<HarnessDiagnostic> diagnostics, string corpusId, string side, DocumentText text)
     {
         if (text.Unreadable is { } reason)
         {
-            diagnostics.Add(PipelineHrn.TextExtraction(corpusId, side + ": " + reason));
+            diagnostics.Add(Hrn.TextExtraction(corpusId, side + ": " + reason));
         }
     }
 
@@ -310,14 +313,14 @@ internal static class TextLayerDiff
     /// <param name="corpusId">The file.</param>
     /// <param name="side">Which document: <c>oracle</c> or <c>candidate</c>.</param>
     /// <param name="text">That document's extraction.</param>
-    private static void Note(List<HrnEntry> diagnostics, string corpusId, string side, DocumentText text)
+    private static void Note(List<HarnessDiagnostic> diagnostics, string corpusId, string side, DocumentText text)
     {
         foreach (TextOrderAnomaly anomaly in text.Anomalies)
         {
             // The Open row's id is in the message rather than only in this file: the operator who
             // reads the warning is the one who needs to know that the rule behind it is undecided,
             // and FS-13 OPEN-3 is where that is written down.
-            diagnostics.Add(PipelineHrn.TextOrder(
+            diagnostics.Add(Hrn.TextOrder(
                 corpusId,
                 anomaly.Page,
                 side + ": " + anomaly.Reason + " (ordering rule undecided, FS-13 OPEN-3)"));

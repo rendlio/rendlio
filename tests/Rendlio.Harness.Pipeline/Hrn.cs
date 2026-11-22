@@ -88,10 +88,10 @@ internal sealed record HarnessDiagnostic(HrnCode Code, string Message)
 /// and nothing else.
 /// </summary>
 /// <remarks>
-/// <para><strong>Why all thirteen are here before all thirteen are reachable.</strong> The table is the
+/// <para><strong>Why all sixteen are here before all sixteen are reachable.</strong> The table is the
 /// contract, not a by-product of the code that happens to emit each row. FS-13 fixes the codes, the
 /// severities and the wording; a feature that lands later finds its row already written and cannot
-/// quietly invent a fourteenth spelling of a failure the FS already named. Adding a genuinely new
+/// quietly invent a seventeenth spelling of a failure the FS already named. Adding a genuinely new
 /// code is an edit to FS-13's table in the same change, never a string appearing here first.</para>
 /// <para><strong>Why HRN and not W-anything.</strong> The <c>HRN</c> namespace sits deliberately
 /// outside the engine's <c>W1xxx</c>–<c>W9xxx</c> ranges (FS-00 §8). These are diagnostics about the
@@ -107,9 +107,10 @@ internal sealed record HarnessDiagnostic(HrnCode Code, string Message)
 /// <c>ReportBuilder</c> here would have to arrive with a <c>ProjectReference</c> of its own.</para>
 /// <para><strong>Why the table lives in this project and not in the binary that emits most of
 /// it.</strong> There are two emitters and one contract. The FS-13 §7 verbs reach twelve of the
-/// thirteen rows; the §3 pipeline reaches <c>HRN004</c> and, since step 4, <c>HRN013</c> — the one
-/// row no verb emits for itself, because a region source is consulted inside the pipeline and a
-/// verb only ever sees the diagnostic it hands back. The verbs are in
+/// sixteen rows; the §3 pipeline reaches <c>HRN004</c>, and — since step 4 and step 5 — the four
+/// rows no verb emits for itself: <c>HRN013</c>, because a region source is consulted inside the
+/// pipeline and a verb only ever sees the diagnostic it hands back, and <c>HRN014</c>,
+/// <c>HRN015</c> and <c>HRN016</c>, which are step 5's reading of a text layer. The verbs are in
 /// <c>tests/Rendlio.Harness.Cli</c>, which
 /// references this project, and the pipeline is here, which cannot reference back — so the one
 /// point in the graph both can read is this one. It was two readers of one table until the lift
@@ -182,14 +183,6 @@ internal static class Hrn
     internal static readonly HrnCode RegionSourceUnavailable =
         new("HRN013", HrnSeverity.Warn, "Region source {source} unavailable for {id}: {reason}");
 
-    /// <summary>A page past the text-diff alignment bound (FS-13 §3 step 5b).</summary>
-    internal static readonly HrnCode AlignmentBoundExceeded =
-        new(
-            "HRN013",
-            HrnSeverity.Error,
-            "Text alignment bound exceeded for {id} page {n}: {oracle} x {candidate} tokens exceed "
-                + "the {limit}-cell bound");
-
     /// <summary>A page whose text-extraction order is not settled (FS-13 §3 step 5a).</summary>
     internal static readonly HrnCode TextOrderUnreliable =
         new("HRN014", HrnSeverity.Warn, "Text order may be unreliable for {id} page {n}: {reason}");
@@ -197,6 +190,21 @@ internal static class Hrn
     /// <summary>A document whose text layer the reader refused (FS-13 §3 step 5a).</summary>
     internal static readonly HrnCode TextExtractionFailed =
         new("HRN015", HrnSeverity.Error, "Text extraction failed for {id}: {reason}");
+
+    /// <summary>A page past the text-diff alignment bound (FS-13 §3 step 5b).</summary>
+    /// <remarks>
+    /// <c>HRN016</c> and not <c>HRN013</c>, which this row claimed while it was written against a
+    /// twelve-row table: step 4 landed first and took that id for
+    /// <see cref="RegionSourceUnavailable"/>. A code is born in FS-13's Warning-codes table, so the
+    /// two ids could not both stand and the one whose table row was already on <c>main</c> is the
+    /// one that keeps it.
+    /// </remarks>
+    internal static readonly HrnCode AlignmentBoundExceeded =
+        new(
+            "HRN016",
+            HrnSeverity.Error,
+            "Text alignment bound exceeded for {id} page {n}: {oracle} x {candidate} tokens exceed "
+                + "the {limit}-cell bound");
 
     /// <summary>The whole table, in code order. Every diagnostic the harness can emit comes from here.</summary>
     internal static readonly IReadOnlyList<HrnCode> All =
@@ -214,9 +222,9 @@ internal static class Hrn
         RebaselineReviewRequired,
         HonestFlaggingFailure,
         RegionSourceUnavailable,
-        AlignmentBoundExceeded,
         TextOrderUnreliable,
         TextExtractionFailed,
+        AlignmentBoundExceeded,
     ];
 
     /// <summary>HRN001 — an export that threw, or timed out twice (FS-13 §2.2 rule 1).</summary>
@@ -312,5 +320,81 @@ internal static class Hrn
         return new HarnessDiagnostic(
             RegionSourceUnavailable,
             RegionSourceUnavailable.Format(source, corpusId, reason));
+    }
+
+    /// <summary>
+    /// HRN014 — one page carries text whose extraction order FS-13 OPEN-3 has not settled.
+    /// </summary>
+    /// <param name="id">The file, by its FS-13 §1.3 id or its fixture id.</param>
+    /// <param name="page">The 1-based page.</param>
+    /// <param name="reason">Which document, what was observed, and the Open row to read.</param>
+    /// <returns>The diagnostic.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="id"/> or <paramref name="reason"/> is null.</exception>
+    /// <remarks>
+    /// Warn severity, because the page <em>is</em> measured: OPEN-3's documented fallback is that
+    /// step 5a runs the FS rule as written and records the deviation, never that it silently
+    /// misorders and never that it refuses. An error here would fail every run over a right-to-left
+    /// corpus file on a question nobody has answered yet.
+    /// </remarks>
+    internal static HarnessDiagnostic TextOrder(string id, int page, string reason)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        ArgumentNullException.ThrowIfNull(reason);
+
+        return new HarnessDiagnostic(
+            TextOrderUnreliable,
+            TextOrderUnreliable.Format(id, page.ToString(CultureInfo.InvariantCulture), reason));
+    }
+
+    /// <summary>
+    /// HRN015 — one document's text layer could not be read at all.
+    /// </summary>
+    /// <param name="id">The file, by its FS-13 §1.3 id or its fixture id.</param>
+    /// <param name="reason">Which document it was and what the reader said.</param>
+    /// <returns>The diagnostic.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="id"/> or <paramref name="reason"/> is null.</exception>
+    /// <remarks>
+    /// Error severity and no finding, for <see cref="AlignmentBound"/>'s reason: FS-13 §3.1's closed
+    /// set has no code for "the harness could not read it", and <c>C-GARBLED</c> would attribute the
+    /// reader's limit to the engine — the more so on the oracle side, where the honest reading is a
+    /// bad baseline rather than a bad render. The side is in the reason because the two mean
+    /// opposite things and there is one template. FS-13 OPEN-22 carries the decision.
+    /// </remarks>
+    /// <seealso cref="RegionSource"/>
+    internal static HarnessDiagnostic TextExtraction(string id, string reason)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        ArgumentNullException.ThrowIfNull(reason);
+
+        return new HarnessDiagnostic(TextExtractionFailed, TextExtractionFailed.Format(id, reason));
+    }
+
+    /// <summary>
+    /// HRN016 — one page's two token sequences are past the step-5b alignment bound.
+    /// </summary>
+    /// <param name="id">The file, by its FS-13 §1.3 id or its fixture id.</param>
+    /// <param name="page">The 1-based page that was not aligned.</param>
+    /// <param name="oracleTokens">How many tokens the oracle page has.</param>
+    /// <param name="candidateTokens">How many the candidate page has.</param>
+    /// <returns>The diagnostic.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="id"/> is null.</exception>
+    /// <remarks>
+    /// Error severity, so the run fails (FS-13 §4.2 exit code 1). A page the harness declined to
+    /// align has no verdict to give, and a run that reported band A over it would be reporting the
+    /// bound rather than the file. Both counts and the bound are in the message because the reader
+    /// who has to decide whether to raise the bound cannot decide it from "exceeded".
+    /// </remarks>
+    internal static HarnessDiagnostic AlignmentBound(string id, int page, int oracleTokens, int candidateTokens)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+
+        return new HarnessDiagnostic(
+            AlignmentBoundExceeded,
+            AlignmentBoundExceeded.Format(
+                id,
+                page.ToString(CultureInfo.InvariantCulture),
+                oracleTokens.ToString(CultureInfo.InvariantCulture),
+                candidateTokens.ToString(CultureInfo.InvariantCulture),
+                TokenAlignment.MaxCells.ToString(CultureInfo.InvariantCulture)));
     }
 }

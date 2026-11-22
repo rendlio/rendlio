@@ -158,7 +158,7 @@ public sealed class TokenAlignmentTests
     /// <remarks>
     /// The distinction is the whole point of the guard. Returning "everything is unmatched" would
     /// be arithmetically true and would put thousands of CRITICAL findings on a file the harness
-    /// declined to measure, attributing the bound to the engine. <c>HRN013</c> beside an empty
+    /// declined to measure, attributing the bound to the engine. <c>HRN016</c> beside an empty
     /// result says what happened.
     /// </remarks>
     [Fact]

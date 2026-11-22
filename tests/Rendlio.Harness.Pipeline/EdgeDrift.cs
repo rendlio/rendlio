@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace Rendlio.Harness;
+namespace Rendlio.Harness.Pipeline;
 
 /// <summary>Which kind of shared edge RUBRIC §2 a line is.</summary>
 internal enum SharedEdgeKind

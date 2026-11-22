@@ -1,6 +1,7 @@
 using UglyToad.PdfPig;
 using UglyToad.PdfPig.Content;
 using UglyToad.PdfPig.Core;
+using UglyToad.PdfPig.Exceptions;
 using UglyToad.PdfPig.Graphics;
 
 namespace Rendlio.Harness.Pipeline;
@@ -21,16 +22,49 @@ namespace Rendlio.Harness.Pipeline;
 /// </param>
 internal sealed record PdfWordBox(string Text, RectPt Bounds, double BaselineTopPt);
 
+/// <summary>
+/// One whitespace-free run of one word's letters — what FS-13 §3 step 5a normalises into a token.
+/// </summary>
+/// <param name="Text">
+/// The run's characters exactly as the extractor produced them, <strong>not normalised</strong>, for
+/// <see cref="PdfWordBox.Text"/>'s reason.
+/// </param>
+/// <param name="PenLeftPt">
+/// Where the run's first glyph was placed: the x of its start baseline, in points from the page's
+/// left edge. The pen position rather than the ink's left edge, because step 5e clusters left edges
+/// at 0.5 pt and a glyph's left side bearing is a property of the face — under the very font
+/// substitution step 5e is measuring, an ink-left cluster would drift for a reason that is not the
+/// layout's.
+/// </param>
+/// <param name="BaselineTopPt">The run's baseline, from the page's top edge — step 5e's <c>dy</c>.</param>
+/// <param name="InkBounds">The union of the run's glyph boxes, points, top-left origin.</param>
+/// <remarks>
+/// <strong>Why a run and not a word.</strong> RUBRIC §2 makes a token whitespace-delimited, and
+/// PdfPig's word extractor does not: a no-break space inside <c>1&#160;234,56</c> comes back as one
+/// <see cref="PdfWordBox"/> holding two tokens. Splitting on the string afterwards would give both
+/// halves the whole word's left edge and baseline, which puts a phantom member in a 0.5 pt column
+/// cluster; splitting on the letters is the only place the second half's own geometry exists. That
+/// split is done here rather than in step 5 because it needs the letters, and letters are what this
+/// reader deliberately does not retain — see <see cref="PdfTextExtraction"/>.
+/// </remarks>
+internal sealed record PdfWordRun(string Text, double PenLeftPt, double BaselineTopPt, RectPt InkBounds);
+
 /// <summary>One page of an extracted text layer.</summary>
 /// <param name="Page">The 1-based page number.</param>
 /// <param name="WidthPt">The page's width in points.</param>
 /// <param name="HeightPt">The page's height in points — the flip that puts the origin top-left.</param>
 /// <param name="Words">The words, in the order the extractor produced them.</param>
+/// <param name="Runs">
+/// The same text as whitespace-free runs, in the same order — FS-13 §3 step 5a's input. Usually one
+/// per entry of <paramref name="Words"/> and never fewer; a word the extractor kept a space inside
+/// yields more.
+/// </param>
 internal sealed record PdfTextPage(
     int Page,
     double WidthPt,
     double HeightPt,
-    IReadOnlyList<PdfWordBox> Words);
+    IReadOnlyList<PdfWordBox> Words,
+    IReadOnlyList<PdfWordRun> Runs);
 
 /// <summary>One axis-aligned straight segment of a stroked path, in points, top-left origin.</summary>
 /// <param name="FromLeftPt">The first endpoint's distance from the left edge.</param>
@@ -90,10 +124,15 @@ internal sealed record PdfTextResult(PdfTextDocument? Document, string? FailureR
 /// space has its origin at the bottom left; FS-00 §6 puts this repo's at the top left, and the flip
 /// happens here, once. Every consumer downstream — masks, drift, the raster mapping — is then in one
 /// coordinate system, and <c>MinimalPdf</c> already writes its fixtures from the same one.</para>
-/// <para><strong>Words, not letters.</strong> PdfPig's default word extractor is what FS-13 §3
-/// step 5a's "words per page" means, and its boxes are what step 4 inflates. Letters are available
-/// from the same reader if a later rule needs them; nothing here does, and a component that carried
-/// every glyph of a thousand-page document would be paying for it on every run.</para>
+/// <para><strong>Words, not letters — still.</strong> PdfPig's default word extractor is what FS-13
+/// §3 step 5a's "words per page" means, and its boxes are what step 4 inflates. Letters are the one
+/// thing this reader will not hand out: a component that carried every glyph of a thousand-page
+/// document would be paying for it on every run. Step 5a is the later rule that needs them, and it
+/// gets what it needs rather than what it asked for — the letters are walked here, once, and what
+/// survives the walk is <see cref="PdfWordRun"/>, which is bounded by the token count and not by the
+/// glyph count. Two readings of one document are the thing this component exists to prevent, so a
+/// step 5 that opened the file again to see the letters would defeat it just as surely as a second
+/// <c>PdfDocument.Open</c>.</para>
 /// <para><strong>Strokes come out of the same read.</strong> Step 4's table masks are "horizontal/
 /// vertical stroked path segments longer than 36 pt extracted from the oracle PDF content streams
 /// via PdfPig path enumeration", so the paths are read where the words are: one open of the
@@ -126,7 +165,8 @@ internal static class PdfTextExtraction
                 ct.ThrowIfCancellationRequested();
 
                 Page page = document.GetPage(number);
-                pages.Add(new PdfTextPage(number, page.Width, page.Height, Words(page)));
+                (List<PdfWordBox> words, List<PdfWordRun> runs) = Walk(page);
+                pages.Add(new PdfTextPage(number, page.Width, page.Height, words, runs));
                 strokes.Add(new PdfStrokePage(number, page.Height, Segments(page)));
             }
 
@@ -138,16 +178,24 @@ internal static class PdfTextExtraction
             // PdfRaster.IsRasterFailure draws, and for the same reason: an OutOfMemoryException or a
             // missing assembly is the apparatus failing and must not be reported as a property of
             // the file.
-            return new PdfTextResult(null, "PdfPig could not read it: " + exception.Message);
+            return new PdfTextResult(null, Describe(exception));
         }
     }
 
-    /// <summary>One page's words, flipped into FS-00 §6's coordinate system.</summary>
+    /// <summary>
+    /// One page's words and whitespace-free runs, flipped into FS-00 §6's coordinate system.
+    /// </summary>
     /// <param name="page">The page.</param>
-    /// <returns>The words.</returns>
-    private static List<PdfWordBox> Words(Page page)
+    /// <returns>The words step 4 inflates, and the runs step 5a normalises.</returns>
+    /// <remarks>
+    /// One traversal for both. <c>Page.GetWords</c> runs the word extractor over the page's letters
+    /// on every call, so asking it twice would cost the extraction twice and — worse — leave two
+    /// lists that a later change could make disagree about how many words the page holds.
+    /// </remarks>
+    private static (List<PdfWordBox> Words, List<PdfWordRun> Runs) Walk(Page page)
     {
         var words = new List<PdfWordBox>();
+        var runs = new List<PdfWordRun>();
 
         foreach (Word word in page.GetWords())
         {
@@ -165,9 +213,70 @@ internal static class PdfTextExtraction
                 word.Text,
                 new RectPt(box.Left, page.Height - box.Top, box.Width, box.Height),
                 baseline));
+
+            Split(page, word, runs);
         }
 
-        return words;
+        return (words, runs);
+    }
+
+    /// <summary>Appends one word's whitespace-free runs.</summary>
+    /// <param name="page">The page, for the height the flip needs.</param>
+    /// <param name="word">The extractor's word.</param>
+    /// <param name="runs">The page's runs so far.</param>
+    /// <remarks>
+    /// A letter whose own value is whitespace closes the run it follows. The test is on the letter's
+    /// value rather than on the word's string because a <c>/ToUnicode</c> CMap can map one glyph to
+    /// several characters, and it is the glyph that carries the geometry.
+    /// </remarks>
+    private static void Split(Page page, Word word, List<PdfWordRun> runs)
+    {
+        List<Letter> run = [];
+
+        foreach (Letter letter in word.Letters)
+        {
+            if (letter.Value.Length > 0 && letter.Value.All(char.IsWhiteSpace))
+            {
+                Emit(page, run, runs);
+                run.Clear();
+                continue;
+            }
+
+            run.Add(letter);
+        }
+
+        Emit(page, run, runs);
+    }
+
+    /// <summary>Appends one finished run, or nothing when it is empty.</summary>
+    /// <param name="page">The page, for the height the flip needs.</param>
+    /// <param name="run">The run's letters.</param>
+    /// <param name="runs">The page's runs so far.</param>
+    private static void Emit(Page page, List<Letter> run, List<PdfWordRun> runs)
+    {
+        if (run.Count == 0)
+        {
+            return;
+        }
+
+        // Letter.BoundingBox is PdfPig's "box surrounding the visible glyph as it appears on the
+        // page" — the ink, descenders included. GlyphRectangleLoose is the alternative and is
+        // deliberately not taken: it is the same for every glyph of a face, so a box built from it
+        // would measure the font's ascent and descent rather than what was drawn.
+        double inkLeft = run.Min(static letter => letter.BoundingBox.Left);
+        double inkRight = run.Max(static letter => letter.BoundingBox.Right);
+        double inkBottom = run.Min(static letter => letter.BoundingBox.Bottom);
+        double inkTop = run.Max(static letter => letter.BoundingBox.Top);
+
+        runs.Add(new PdfWordRun(
+            string.Concat(run.Select(static letter => letter.Value)),
+            run[0].StartBaseLine.X,
+            page.Height - run[0].StartBaseLine.Y,
+            new RectPt(
+                inkLeft,
+                page.Height - inkTop,
+                Math.Max(0.0, inkRight - inkLeft),
+                Math.Max(0.0, inkTop - inkBottom))));
     }
 
     /// <summary>One page's stroked straight segments, flipped into FS-00 §6's coordinate system.</summary>
@@ -253,9 +362,55 @@ internal static class PdfTextExtraction
     /// </summary>
     /// <param name="exception">What was thrown.</param>
     /// <returns><see langword="true"/> when the document is at fault.</returns>
+    /// <remarks>
+    /// <para>The same shape, and the same argument, as <c>PdfRaster.IsRasterFailure</c> one step
+    /// earlier. PdfPig 0.1.15 declares three exceptions of its own and gives them no common base —
+    /// <c>PdfDocumentFormatException</c>, <c>PdfDocumentEncryptedException</c> and
+    /// <c>PdfDocumentStackDepthException</c> all derive straight from <see cref="Exception"/> — so
+    /// they are listed. Four framework exceptions are added because the reader reaches its own
+    /// argument validation before its parser on bytes that are not a PDF, because a truncated
+    /// document runs out of stream, because an unsupported filter or security handler is a property
+    /// of the document, and because <see cref="string.Normalize(System.Text.NormalizationForm)"/>
+    /// throws <see cref="ArgumentException"/> on invalid Unicode — an unpaired surrogate out of a
+    /// broken <c>/ToUnicode</c> is precisely that, and FS-13 §3 step 5a normalises what this reader
+    /// hands it.</para>
+    /// <para>Deliberately <em>not</em> a bare <c>catch (Exception)</c>, for the reason
+    /// <c>PdfRaster</c> gives: an <see cref="OutOfMemoryException"/> is the apparatus failing and
+    /// FS-13 §4.2 calls that an infrastructure error rather than a result about a file. Nor does it
+    /// catch <see cref="OperationCanceledException"/>, which is the caller's own answer coming back.
+    /// <see cref="IndexOutOfRangeException"/> is not an <see cref="ArgumentException"/>, so a real
+    /// indexing bug in the walks above still surfaces as one.</para>
+    /// <para><strong>One guard, two consumers.</strong> Step 4 reports a refusal as a region source
+    /// it could not collect (<c>HRN013</c>) and step 5 as a text layer it could not measure
+    /// (<c>HRN015</c>); both consequences are read off <see cref="PdfTextResult.FailureReason"/>, so
+    /// a document either is readable for both steps or is readable for neither. A second list of
+    /// exception types beside this one is the arrangement in which a file is a fidelity result to
+    /// one step and an apparatus failure to the other.</para>
+    /// </remarks>
     private static bool IsExtractionFailure(Exception exception) => exception
         is PdfDocumentFormatException
+        or PdfDocumentEncryptedException
+        or PdfDocumentStackDepthException
         or ArgumentException
         or InvalidOperationException
-        or NotSupportedException;
+        or NotSupportedException
+        or EndOfStreamException;
+
+    /// <summary>
+    /// The reader's refusal, on one line: the exception's type and its message.
+    /// </summary>
+    /// <param name="exception">What the reader threw.</param>
+    /// <returns>The reason <c>HRN013</c> and <c>HRN015</c> carry.</returns>
+    /// <remarks>
+    /// The type name is kept because the message alone does not say which of the reader's refusals
+    /// it was, and FS-13 OPEN-22's discovery task asks for exactly that. Flattened to one line
+    /// because an HRN is a line: a reader's message with a newline in it would break the log into
+    /// two diagnostics, one of them anonymous. Both consumers frame it themselves — "text extraction
+    /// failed for {id}", "the oracle document's text layer and paths could not be read" — so this
+    /// says only why, and no third sentence repeats them.
+    /// </remarks>
+    private static string Describe(Exception exception) => string.Join(
+        ' ',
+        (exception.GetType().Name + ": " + exception.Message)
+            .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
 }
