@@ -1,4 +1,4 @@
-namespace Rendlio.Harness;
+namespace Rendlio.Harness.Pipeline;
 
 /// <summary>One aligned token pair — FS-13 §3 step 5b's "matched pair" (RUBRIC §2).</summary>
 /// <param name="Oracle">The token's index in the oracle page's sequence.</param>
@@ -11,7 +11,7 @@ internal readonly record struct TokenMatch(int Oracle, int Candidate);
 /// <param name="Page">The 1-based page.</param>
 /// <param name="Measured">
 /// Whether the page was aligned at all. False only when
-/// <see cref="TokenAlignment.MaxCells"/> was exceeded, which is <c>HRN013</c> and leaves every
+/// <see cref="TokenAlignment.MaxCells"/> was exceeded, which is <c>HRN016</c> and leaves every
 /// other list empty: a page nobody aligned has no matches and no non-matches, and reporting its
 /// tokens as missing would turn a bound the harness hit into a fidelity result about the engine.
 /// </param>
@@ -34,7 +34,7 @@ internal sealed record PageAlignment(
 /// is quadratic; the harness has no watchdog over this loop, so a pathological page — a
 /// thousand-column sheet against a candidate that agrees with none of it — would hang the run
 /// rather than fail it. The bound is on the DP's own work, <see cref="MaxCells"/> cells, and a page
-/// past it is <c>HRN013</c>: an error-severity diagnostic that fails the run (FS-13 §4.2 exit 1)
+/// past it is <c>HRN016</c>: an error-severity diagnostic that fails the run (FS-13 §4.2 exit 1)
 /// and produces no finding. That combination is deliberate. A page the harness could not measure is
 /// a fact about the harness, and there is no finding code in FS-13 §3.1's closed set for one — the
 /// nearest, <c>C-RENDER-FAIL</c>, would name the engine for something the engine did not do.</para>
@@ -61,7 +61,7 @@ internal static class TokenAlignment
     /// <remarks>
     /// Four million cells is four megabytes of direction matrix and a few tens of milliseconds. It
     /// is a headroom figure rather than a rule: FS-13 asks for "a bounded implementation" and fixes
-    /// no number, so the number is here — where it is one edit, is named in the <c>HRN013</c> a run
+    /// no number, so the number is here — where it is one edit, is named in the <c>HRN016</c> a run
     /// prints, and is nowhere near a real page. The widest page in the corpus tiers this measures
     /// carries a few thousand tokens; two thousand a side is four million.
     /// </remarks>

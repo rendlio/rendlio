@@ -159,7 +159,7 @@ could reference the other:
 | | |
 |---|---|
 | **FS-10 §2's argument vector** | `RendlioSheetsCli.Arguments` is the one vector. `tests/Rendlio.Harness.Cli/CandidateRender.cs` used to carry a second copy for `score`, and `RendlioSheetsCliTests` held them equal by parsing its source; both retired here. What is left over there is `ActiveFontProfile.RenderOptions` — the mapping from a *verified* profile to the pins, which was never the duplicated part. `RendlioSheetsCliTests` still checks the vector against FS-10 §2's own option table, from both sides. |
-| **FS-13's Warning-codes table** | `Hrn` is the one table, all **thirteen** rows — twelve, plus `HRN013` for a step-4 region source that cannot produce its set. `PipelineHrn` carried the rows the pipeline could emit and is gone; `HrnTableTests` holds the survivor whole against FS-13's own text. The rows in `PipelineContractTests` that verified the pipeline's copy against the FS retired with the copy — what stayed is the pipeline's own claim on which rows it emits, which since step 4 is `HRN004` **and** `HRN013`, and is about a page that did not come out and a source that would not read rather than about the table. |
+| **FS-13's Warning-codes table** | `Hrn` is the one table, all **sixteen** rows — twelve, plus `HRN013` for a step-4 region source that cannot produce its set and step 5's `HRN014`/`HRN015`/`HRN016`. `PipelineHrn` carried the rows the pipeline could emit and is gone; `HrnTableTests` holds the survivor whole against FS-13's own text. The rows in `PipelineContractTests` that verified the pipeline's copy against the FS retired with the copy — what stayed is the pipeline's own claim on which rows it emits, which since steps 4 and 5 is five of the sixteen, and is about pages and documents the apparatus could not measure rather than about the table. |
 
 `HarnessRepoPaths` is the third: the repo-root walk is here, because `RendlioSheetsCli` needs the
 same root to locate the built CLI, and `tests/Rendlio.Harness/HarnessFixturePaths.cs` is the fixture
@@ -256,8 +256,9 @@ harness does not have by design.
 `DiffPipelineState` — the run state. Not `score.json`: FS-13 §3 step 6 emits that document and is a
 sibling change, so what this front owes is a value carrying everything §3.1's record will need from
 steps 1–3. The fields §3.1 has and this has not (`Oracle`, `FontProfile`, `RubricVersion`,
-`TextDiffs`, `WorstFindings`) belong to the run's configuration or to step 5. `SsimPerPage` was on
-that list until step 4 landed; it now arrives on the same value, through `Regions` (§11).
+`WorstFindings`) belong to the run's configuration. `SsimPerPage` was on that list until step 4
+landed and now arrives through `Regions` (§11); `TextDiffs` was on it until step 5 landed and now
+arrives through `TextLayer` (§13).
 
 The verdict is **derived**: `RubricVerdict.From` is RUBRIC §6 applied to the finding list, and §5's
 acceptance with it. A band that could be set alongside its own findings is a band nobody could
@@ -426,7 +427,80 @@ Region provenance travels on the region and on the record, because FS-13 §3.1's
 turns a region into a finding code (`M-CF-VISUAL` against `M-COLOUR`), and a reader of that finding
 has to be able to ask which source drew the box.
 
-## 12. Definition of done for a change here
+## 12. Step 5 — extraction, normalisation, alignment, classification, drift
+
+FS-13 §3 step 5's five sub-steps are four types: `TextLayer` (5a, normalisation and ordering),
+`TokenAlignment` (5b), `TextLayerDiff` (5c and 5d, and the orchestration) and `EdgeDrift` (5e).
+`TextExtractionStore` persists what RUBRIC §1.3 asks a cited finding to be reproducible from.
+
+**One reader for steps 4 and 5, and the FS is what makes it one.** Step 4's text-region masks come
+"from step 5's PdfPig extraction of the ORACLE pdf", so the numbering is not the dependency.
+`PdfTextExtraction` (§6) opens each document once and hands out both the word boxes step 4 inflates
+and the whitespace-free `PdfWordRun`s step 5a normalises. The runs exist because RUBRIC §2 makes a
+token whitespace-delimited and PdfPig's word extractor does not: a no-break space inside
+`1 234,56` (the space is U+00A0) comes back as one word holding two tokens, and only the letters
+know where the second one starts. That split happens inside the single walk, so the glyphs are never
+retained — the cost is bounded by the token count, not by the character count.
+
+Four readings the FS delegates, each decided once and pinned:
+
+- **A token's left edge is the pen origin, not the ink.** Step 5e clusters oracle left-edges within
+  0.5 pt, and a glyph's ink begins at its own left side bearing — Helvetica's `R`, `N`, `S` and `E`
+  span 0.42 pt of that tolerance at 10 pt. A column of four words that share an origin exactly would
+  be clustered by their bearings instead of by the grid, and a bearing moves with the face under the
+  very substitution step 5e measures. The pen origin is also what a laid-out cell's text origin is,
+  which is the thing whose drift the rule is about.
+- **Lines and clusters are anchored, not chained.** "Within 2.0 pt" and "within 0.5 pt" say how far
+  a member may be from the cluster; single-linkage answers "from its neighbour", so a hundred tokens
+  each 0.1 pt below the last would be one line spanning 10 pt. Every group is measured from the
+  value that opened it, so no group is ever wider than its tolerance.
+- **Whitespace includes U+00A0, so the amount rows do not depend on the reader.** Step 5a collapses
+  any whitespace run, so the French-grouped number above is two tokens whether the reader split it
+  or not — which is what `spec/fixtures/HARNESS/harness-number-typo` is built not to care about.
+- **Two of step 5's rules are written against a region and are evaluated over the page.** Step 5c's
+  "empty extraction where the oracle has text in the same region" and step 5e's "wrapped line count
+  per region" want step 4's masks. Those masks now exist, and they are still not available here:
+  step 4 reads step 5's extraction, so it runs after the classification that would consume it.
+  Region-scoping the two rules means interleaving the steps, which is an FS-13 §3 edit rather than a
+  caller's. **RE-1057** is the tracker key; the page is the coarsest reading that invents no
+  boundary.
+
+**RUBRIC M2's first clause cannot fire, and nothing is lost by it.** "Matched tokens change relative
+vertical order within a page" is unobservable under an LCS: step 5a orders a page line-major and the
+alignment is increasing in both index sequences, so the matched pairs' line numbers are
+non-decreasing on both sides by construction. A candidate that swapped two rows comes out of step 5c
+as a deletion and an insertion per moved token — CRITICAL, against M2's MAJOR, which is what RUBRIC
+§11 rule 1 asks for. `A_page_whose_rows_were_swapped_is_reported_at_critical_and_not_as_row_flow`
+holds it, and RE-1057 carries the rest.
+
+**Step 5a's NFC needs an executable that is not globalization-invariant, and this library cannot be
+one.** `InvariantGlobalization` "only takes effect for executables" (`Directory.Build.props`), so the
+property is inert here while the code that needs it lives here. In invariant mode `string.Normalize`
+returns its input and `IsNormalized` answers true for everything, so a decomposed `e`+U+0301 never
+meets a composed U+00E9 — a `C-TEXT-MISSING` and a `C-TEXT-EXTRA` over a word both documents spell
+the same way. Both hosts that run this code opt out in their own csproj: `tests/Rendlio.Harness` for
+the suites, and `tests/Rendlio.Harness.Cli` for the `harness` binary FS-13 §7 gives "Steps 1-6" to.
+The second is the one nothing else can see — the suites pass either way — and
+`HarnessGlobalizationTests` is what reddens if it is removed.
+
+**Three HRN rows landed with this step**, all in FS-13's Warning-codes table:
+
+| | |
+|---|---|
+| `HRN014` (warn) | FS-13 OPEN-3's documented fallback. The FS rule runs as written and any page carrying a bidirectional control character, strongly right-to-left script or a private-use character is named. Warn, not error: the page is measured, and failing the run would put every right-to-left corpus file out on a question nobody has answered. U+FFFD is deliberately not a trigger — that is step 5c's `C-GARBLED` and says nothing about order. |
+| `HRN015` (error) | FS-13 OPEN-22's documented fallback: the reader refused a document pdfium had opened. Reaching step 5 proves only that *pdfium* opened both files, and pdfium is the more lenient of the two parsers — "rasterises, will not extract" is the case that survives. The file's text layer is then not measured on **either** side, and no finding is produced, for `HRN016`'s reason. Document-scoped rather than page-scoped so that a page that threw can never be mistaken for a page with no text — which is step 5c's garble rule, and a CRITICAL. `ParsingOptions.SkipMissingFonts` is deliberately left at its default: it trades a loud refusal for a quiet partial extraction, and a partial extraction is indistinguishable from missing content. The classification is `PdfTextExtraction`'s single `IsExtractionFailure`, so step 4's `HRN013` and this row can never disagree about whether a document is readable. |
+| `HRN016` (error) | A page past `TokenAlignment.MaxCells`. The page is not aligned and produces **no** finding: a bound the harness hit is not a fidelity result, and reporting the page's tokens as missing would attribute it to the engine. The message carries both counts and the bound, because the reader who has to decide whether to raise it cannot decide that from "exceeded". It is `HRN016` and not the `HRN013` it was written as — step 4 landed first and took that id. |
+
+## 13. What step 5 produces
+
+`DiffPipelineState.TextLayer` — a `TextLayerDiffResult` carrying the two normalised extractions, the
+per-page alignments, FS-13 §3.1's `TextDiffs`, the shared edges step 5e measured, the findings and
+the diagnostics. The whole of step 5 hangs off one property rather than six because the six are one
+measurement: the extractions are the evidence RUBRIC §1.3 asks a finding to be reproducible from and
+the alignment is what the findings were derived through, so a caller able to read a diff without the
+extraction it came out of could cite a finding nobody could reproduce.
+
+## 14. Definition of done for a change here
 
 Per `CONTRIBUTING.md`, with FS-13's two adaptations: the PR names its `H-*` id (FS-13 contributes no `F-*`
 ids, so there is no `spec/features.yaml` entry), and "report coverage" means HRN-table coverage —
@@ -439,7 +513,9 @@ ids and `PdfPig` — the new project has to be `IsPackable=false`, and ADR-012's
 to still be true of the result. §3 above is the checklist.
 
 A diff here reaches pdfium and Skia natives, which is row 7 of `docs/DEVELOPMENT.md` §6's
-platform-sensitivity checklist, and it starts a process, which is row 5. Run the Linux leg:
+platform-sensitivity checklist; it starts a process, which is row 5; and since step 5 landed it
+loads **ICU**, which is row 3 — the two boxes carry different ICU builds, and step 5a's NFC is the
+one question in this tree that is put to the library rather than answered in it. Run the Linux leg:
 
 ```bash
 pwsh -File tools/linux-gate/linux-gate.ps1 engine

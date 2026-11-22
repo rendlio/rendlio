@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text.Json;
 
 namespace Rendlio.Harness;
 
@@ -29,7 +28,7 @@ public sealed class DiffPipelineTests
     [Fact]
     public async Task The_identical_pair_reaches_step_4_with_no_findings_and_band_A()
     {
-        var expected = Fragment.Read(HarnessPairs.IdenticalPair);
+        var expected = ExpectedFragment.Read(HarnessPairs.IdenticalPair);
         DiffPipelineState state = await RunPair(HarnessPairs.IdenticalPair);
 
         state.CorpusId.ShouldBe(HarnessPairs.IdenticalPair);
@@ -73,7 +72,7 @@ public sealed class DiffPipelineTests
     [Fact]
     public async Task The_pagecount_mismatch_pair_is_a_single_critical_and_skips_steps_4_and_5()
     {
-        var expected = Fragment.Read(HarnessPairs.PageCountMismatch);
+        var expected = ExpectedFragment.Read(HarnessPairs.PageCountMismatch);
         DiffPipelineState state = await RunPair(HarnessPairs.PageCountMismatch);
 
         PageCounts pages = state.Pages.ShouldNotBeNull();
@@ -377,7 +376,7 @@ public sealed class DiffPipelineTests
             HarnessFixturePaths.FixtureFile(HarnessPairs.IdenticalPair, HarnessPairs.CandidateFileName));
 
         await Should.ThrowAsync<OperationCanceledException>(
-            () => DiffPipeline.RunAsync(request, adapter: null, cache: null, cancelled.Token));
+            () => DiffPipeline.RunAsync(request, adapter: null, cache: null, ct: cancelled.Token));
 
         // The same request runs clean with a live token, so the throw above is the cancellation.
         DiffPipelineState state = await DiffPipeline.RunAsync(request, adapter: null);
@@ -530,67 +529,5 @@ public sealed class DiffPipelineTests
                 "{\"culture\":\"fr-FR\"}",
                 "fake adapter, exit " + exitCode.ToString(CultureInfo.InvariantCulture)));
         }
-    }
-
-    /// <summary>
-    /// The fields of one committed <c>expected.score.json</c> that steps 2–3 can be held to.
-    /// </summary>
-    /// <param name="OraclePages">The fragment's <c>pages.oracle</c>.</param>
-    /// <param name="CandidatePages">Its <c>pages.candidate</c>.</param>
-    /// <param name="StepsSkipped">Its <c>stepsSkipped</c>.</param>
-    /// <param name="CriticalCodes">Its exhaustive CRITICAL set.</param>
-    /// <param name="MajorCodes">Its exhaustive MAJOR set.</param>
-    /// <param name="ForbiddenCodes">Its <c>forbiddenCodes</c>.</param>
-    /// <param name="TotalFindings">Its <c>totalFindings</c>, or null where the FS row does not fix one.</param>
-    /// <param name="Band">Its <c>verdict.band</c>.</param>
-    /// <param name="Acceptable">Its <c>verdict.acceptable</c>.</param>
-    /// <remarks>
-    /// The tree README §3 documents every key; the ones this record leaves out — <c>ssimPerPage</c>,
-    /// <c>probeRegions</c>, <c>regionColourError</c>, <c>minorCodesAtLeast</c> — are steps 4–5's and
-    /// belong to those siblings. Reading a subset is not the same as ignoring the rest:
-    /// <c>HarnessFixtureManifestTests</c> already holds every fragment's whole key set and every
-    /// value against the FS and the RUBRIC.
-    /// </remarks>
-    private sealed record Fragment(
-        int OraclePages,
-        int CandidatePages,
-        IReadOnlyList<int> StepsSkipped,
-        IReadOnlyList<string> CriticalCodes,
-        IReadOnlyList<string> MajorCodes,
-        IReadOnlyList<string> ForbiddenCodes,
-        int? TotalFindings,
-        char Band,
-        bool Acceptable)
-    {
-        /// <summary>Reads one pair's committed fragment.</summary>
-        /// <param name="fixtureId">The pair.</param>
-        /// <returns>The fields steps 2–3 answer for.</returns>
-        internal static Fragment Read(string fixtureId)
-        {
-            using var document = JsonDocument.Parse(
-                File.ReadAllText(HarnessFixturePaths.FixtureFile(fixtureId, HarnessPairs.FragmentFileName)));
-            JsonElement root = document.RootElement;
-
-            root.GetProperty("fixtureId").GetString().ShouldBe(fixtureId);
-
-            string band = root.GetProperty("verdict").GetProperty("band").GetString().ShouldNotBeNull();
-            band.Length.ShouldBe(1);
-
-            return new Fragment(
-                root.GetProperty("pages").GetProperty("oracle").GetInt32(),
-                root.GetProperty("pages").GetProperty("candidate").GetInt32(),
-                [.. root.GetProperty("stepsSkipped").EnumerateArray().Select(static step => step.GetInt32())],
-                Codes(root, "criticalCodes"),
-                Codes(root, "majorCodes"),
-                Codes(root, "forbiddenCodes"),
-                root.GetProperty("totalFindings") is { ValueKind: JsonValueKind.Number } total
-                    ? total.GetInt32()
-                    : null,
-                band[0],
-                root.GetProperty("verdict").GetProperty("acceptable").GetBoolean());
-        }
-
-        private static IReadOnlyList<string> Codes(JsonElement root, string property) =>
-            [.. root.GetProperty(property).EnumerateArray().Select(static code => code.GetString()!)];
     }
 }

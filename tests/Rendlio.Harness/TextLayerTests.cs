@@ -294,7 +294,7 @@ public sealed class TextLayerTests
     }
 
     /// <summary>
-    /// FS-13 OPEN-21's fallback: a document the reader refuses comes back unreadable, not thrown.
+    /// FS-13 OPEN-22's fallback: a document the reader refuses comes back unreadable, not thrown.
     /// </summary>
     /// <param name="pdf">Bytes the reader cannot make a document of.</param>
     /// <param name="what">What the row is.</param>
@@ -319,7 +319,7 @@ public sealed class TextLayerTests
 
         string reason = text.Unreadable.ShouldNotBeNull(what);
 
-        // The reader's own type and message, on one line: OPEN-21's discovery task asks which of the
+        // The reader's own type and message, on one line: OPEN-22's discovery task asks which of the
         // refusals it was, and an HRN is a line.
         reason.ShouldNotBeEmpty(what);
         reason.ShouldContain(":", Case.Sensitive, what);

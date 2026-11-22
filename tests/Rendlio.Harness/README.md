@@ -52,7 +52,7 @@ unchanged:
 |---|---|
 | ~~The `score` verb cannot call this yet.~~ | Done, and this file's own §1 was the note that said it would be its own change. |
 | ~~The FS-10 §2 argument vector exists twice.~~ | One vector: `Rendlio.Harness.Pipeline.RendlioSheetsCli.Arguments`. The copy in `tests/Rendlio.Harness.Cli/CandidateRender.cs` retired with the test that read its source to hold the two equal. `RendlioSheetsCliTests` still checks the survivor against FS-10 §2's own option table. |
-| ~~FS-13's Warning-codes table has two readers.~~ | One table: `Rendlio.Harness.Pipeline.Hrn`, all **thirteen** rows — twelve, plus `HRN013` for a step-4 region source that cannot produce its set — asserted whole against FS-13's own text by `tests/Rendlio.Harness.Cli.Tests/HrnTableTests`. `PipelineHrn` is gone. What `PipelineContractTests` still holds is the pipeline's own claim on the two rows it emits, `HRN004` and `HRN013`, built from a call to each rather than from a list. |
+| ~~FS-13's Warning-codes table has two readers.~~ | One table: `Rendlio.Harness.Pipeline.Hrn`, all **sixteen** rows — twelve, plus `HRN013` for a step-4 region source that cannot produce its set and step 5's `HRN014`/`HRN015`/`HRN016` — asserted whole against FS-13's own text by `tests/Rendlio.Harness.Cli.Tests/HrnTableTests`. `PipelineHrn` is gone. What `PipelineContractTests` still holds is the pipeline's own claim on the five rows it emits, and the partition of the table between the pipeline and the FS-13 §7 verbs. |
 | **This assembly still references no engine project.** | Unchanged, and now held one hop further out: the pipeline library takes no `ProjectReference` either, so `RendlioSheetsCli.Binary()` locates the built CLI by walking its own output path. §5 below. |
 
 ## 2. What the byte factories may never do
@@ -214,8 +214,10 @@ every diagnostic comes from `Rendlio.Harness.Pipeline.Hrn`, whose rows are asser
 own table by `tests/Rendlio.Harness.Cli.Tests/HrnTableTests`.
 
 A diff here reaches pdfium and Skia natives, which is row 7 of `docs/DEVELOPMENT.md` §6's
-platform-sensitivity checklist, and the pipeline it drives starts a process, which is row 5. Run the
-Linux leg:
+platform-sensitivity checklist; the pipeline it drives starts a process, which is row 5; and since
+step 5 landed it loads **ICU**, which is row 3 — this project opts out of the repo-wide
+`InvariantGlobalization` so that step 5a's NFC does something, and the two boxes carry different ICU
+builds. Run the Linux leg:
 
 ```bash
 pwsh -File tools/linux-gate/linux-gate.ps1 engine

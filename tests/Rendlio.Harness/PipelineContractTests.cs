@@ -3,8 +3,8 @@ using System.Text.RegularExpressions;
 namespace Rendlio.Harness;
 
 /// <summary>
-/// FS-13 §3.1's closed finding-code set with RUBRIC §3's severity for each, and the two
-/// Warning-codes rows the §3 steps 1-4 pipeline emits.
+/// FS-13 §3.1's closed finding-code set with RUBRIC §3's severity for each, and the five
+/// Warning-codes rows the §3 steps 1-5 pipeline emits.
 /// </summary>
 /// <remarks>
 /// <para>Both are read out of the documents rather than restated here: the table is the contract,
@@ -14,16 +14,19 @@ namespace Rendlio.Harness;
 /// could reference the other, and this suite held its row against FS-13's own text so the two
 /// could not drift. The lift into <c>tests/Rendlio.Harness.Pipeline</c> made them one
 /// <see cref="Hrn"/>, and <c>tests/Rendlio.Harness.Cli.Tests/HrnTableTests</c> is the suite that
-/// holds it whole against FS-13's table — thirteen rows, each template and severity word for word.
+/// holds it whole against FS-13's table — sixteen rows, each template and severity word for word.
 /// So the whole-table rows retired here rather than being run twice over one object.</para>
-/// <para><strong>What stayed is the pipeline's own claim on which rows it emits</strong>, and step 4
-/// made that claim two rows rather than one: <c>HRN004</c>, a page that did not come out, and
-/// <c>HRN013</c>, a region source that could not produce its set. Neither is about the table. Each
-/// is also pinned at the point of emission — <c>DiffPipelineTests</c> asserts a rasterisation
+/// <para><strong>What stayed is the pipeline's own claim on which rows it emits</strong>, and steps
+/// 4 and 5 made that claim five rows rather than one: <c>HRN004</c>, a page that did not come out;
+/// <c>HRN013</c>, a region source that could not produce its set; and step 5's <c>HRN014</c>,
+/// <c>HRN015</c> and <c>HRN016</c> — a page whose extraction order FS-13 OPEN-3 has not decided, a
+/// document the reader refuses, and a page past step 5b's alignment bound. None is about the table.
+/// Each is also pinned at the point of emission — <c>DiffPipelineTests</c> asserts a rasterisation
 /// failure's run state carries no other code, <c>RegionSeamTests</c> and
-/// <c>RegionAnalysisTests</c> the same for a source that cannot run — so the row below that names
-/// the pair builds both from a real call rather than from a list, and the set it measures is
-/// therefore the set the code produces.</para>
+/// <c>RegionAnalysisTests</c> the same for a source that cannot run, <c>TextLayerDiffTests</c> the
+/// same for each of step 5's three — so the row below that names the set builds what it can from a
+/// real call rather than from a list, and asserts the partition the point-of-emission rows cannot
+/// see.</para>
 /// </remarks>
 public sealed class PipelineContractTests
 {
@@ -124,13 +127,19 @@ public sealed class PipelineContractTests
     /// path (the two rows above render it), and <see cref="RegionSources.Collect"/> is step 4's
     /// seam consulting a source that cannot produce its set — which is the shape every HARNESS pair
     /// takes.</para>
+    /// <para>Step 5's three are collected from their own constructors rather than from a run,
+    /// because a run that produced all three would need three prepared documents and each is
+    /// already asserted where it is emitted: <c>TextLayerDiffTests</c> holds <c>HRN014</c> against a
+    /// page of right-to-left text, <c>HRN015</c> against a document the reader refuses, and
+    /// <c>HRN016</c> against a page past step 5b's bound, each with the run state beside it. What
+    /// this row adds to those is the partition, which none of them can see.</para>
     /// <para>The complement is asserted too, and that is the half that keeps the split honest. A
-    /// fourteenth row added to <see cref="Hrn"/> without a decision about which side of the graph
+    /// seventeenth row added to <see cref="Hrn"/> without a decision about which side of the graph
     /// emits it reddens here rather than joining neither side, and a row moved from the verbs to
     /// the pipeline (or back) has to be moved here in the same change.</para>
     /// </remarks>
     [Fact]
-    public void The_pipeline_emits_exactly_two_of_the_thirteen_rows_steps_1_to_4_can_reach()
+    public void The_pipeline_emits_exactly_five_of_the_sixteen_rows_steps_1_to_5_can_reach()
     {
         RegionSet set = RegionSources.Collect(
             HarnessPairs.IdenticalPair,
@@ -138,18 +147,25 @@ public sealed class PipelineContractTests
 
         string[] emitted =
         [
-            .. new[] { Hrn.Rasterisation("oracle.pdf", 1), set.Diagnostics.ShouldHaveSingleItem() }
+            .. new[]
+                {
+                    Hrn.Rasterisation("oracle.pdf", 1),
+                    set.Diagnostics.ShouldHaveSingleItem(),
+                    Hrn.TextOrder(HarnessPairs.IdenticalPair, 1, "right-to-left script"),
+                    Hrn.TextExtraction(HarnessPairs.IdenticalPair, "oracle: PdfDocumentFormatException"),
+                    Hrn.AlignmentBound(HarnessPairs.IdenticalPair, 1, 2001, 2001),
+                }
                 .Select(static diagnostic => diagnostic.Code.Id)
                 .Order(StringComparer.Ordinal),
         ];
 
-        emitted.ShouldBe(["HRN004", "HRN013"]);
+        emitted.ShouldBe(["HRN004", "HRN013", "HRN014", "HRN015", "HRN016"]);
 
-        // The denominator, and it is load-bearing rather than decorative: with HRN013 missing from
+        // The denominator, and it is load-bearing rather than decorative: with a row missing from
         // the table the complement below would still be eleven, so the split would read as intact
-        // over a table that had lost one of the two rows this row is about. That the thirteen are
-        // FS-13's thirteen is HrnTableTests' claim, not this one's.
-        Hrn.All.Count.ShouldBe(13, "Hrn.All carries thirteen rows");
+        // over a table that had lost one of the rows this row is about. That the sixteen are
+        // FS-13's sixteen is HrnTableTests' claim, not this one's.
+        Hrn.All.Count.ShouldBe(16, "Hrn.All carries sixteen rows");
         Hrn.All
             .Count(code => !emitted.Contains(code.Id, StringComparer.Ordinal))
             .ShouldBe(11, "the other eleven rows are the FS-13 §7 verbs'");

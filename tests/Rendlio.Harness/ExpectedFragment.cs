@@ -50,7 +50,7 @@ internal sealed record ExpectedFragment(
         ArgumentNullException.ThrowIfNull(fixtureId);
 
         using var document = JsonDocument.Parse(
-            File.ReadAllText(HarnessRepoPaths.FixtureFile(fixtureId, HarnessPairs.FragmentFileName)));
+            File.ReadAllText(HarnessFixturePaths.FixtureFile(fixtureId, HarnessPairs.FragmentFileName)));
         JsonElement root = document.RootElement;
 
         root.GetProperty("fixtureId").GetString().ShouldBe(fixtureId);
