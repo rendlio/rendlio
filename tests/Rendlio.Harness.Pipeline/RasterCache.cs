@@ -405,7 +405,7 @@ internal sealed class RasterCache
                 // the cache and the identical page that missed it would disagree by 1e-6 pt and
                 // report a NON-ZERO MediaBoxDelta for one document compared with itself. The
                 // residual cannot flip a RUBRIC §3.3 N2 classification against a 0.5 pt floor, but
-                // the step-5 sibling consumes the delta and `IsZero` is the question it asks first.
+                // step 5e consumes the delta and `IsZero` is the question it asks first.
                 .Append(", \"widthPt\": ").Append(page.WidthPt.ToString(CultureInfo.InvariantCulture))
                 .Append(", \"heightPt\": ").Append(page.HeightPt.ToString(CultureInfo.InvariantCulture))
 

@@ -1,10 +1,11 @@
 # `Rendlio.Harness.Pipeline` — the FS-13 §3 differential pipeline, where `harness score` can call it
 
-Steps **1–4** of [FS-13 §3](../../docs/FS/FS-13-corpus-oracle-harness.md), as a library rather than
+Steps **1–5** of [FS-13 §3](../../docs/FS/FS-13-corpus-oracle-harness.md), as a library rather than
 as test code: `DiffPipeline`, `PdfRaster`, `RasterPairing`, `RasterCache`, `ICandidateAdapter` and
 `RendlioSheetsCliAdapter` for steps 1–3; `RegionAnalysis`, `Ssim`, `Ciede2000` and the region seam
-(`IRegionSource`, `OracleRegionMasks`, `FixtureRegionFile`, `PdfTextExtraction`) for step 4; plus the
-two things the family shares with them — FS-13's Warning-codes table (`Hrn`) and FS-10 §2's
+(`IRegionSource`, `OracleRegionMasks`, `FixtureRegionFile`, `PdfTextExtraction`) for step 4;
+`TextLayer`, `TokenAlignment`, `TextLayerDiff`, `EdgeDrift` and `TextExtractionStore` for step 5;
+plus the two things the family shares with them — FS-13's Warning-codes table (`Hrn`) and FS-10 §2's
 candidate-render argument vector (`RendlioSheetsCli`).
 
 FS-13 is the contract; this file records the choices it delegates. `H-HARN-diff-pipeline`.
@@ -251,14 +252,18 @@ for every document, and the only way past it is an explicit `bypass` boolean a c
 run state records as `Bypassed`. A probabilistic bypass would need a random source, which this
 harness does not have by design.
 
-## 9. What steps 1–3 produce
+## 9. What steps 1–3 and step 5 produce
 
 `DiffPipelineState` — the run state. Not `score.json`: FS-13 §3 step 6 emits that document and is a
 sibling change, so what this front owes is a value carrying everything §3.1's record will need from
-steps 1–3. The fields §3.1 has and this has not (`Oracle`, `FontProfile`, `RubricVersion`,
+the steps that ran. The fields §3.1 has and this has not (`Oracle`, `FontProfile`, `RubricVersion`,
 `WorstFindings`) belong to the run's configuration. `SsimPerPage` was on that list until step 4
 landed and now arrives through `Regions` (§11); `TextDiffs` was on it until step 5 landed and now
 arrives through `TextLayer` (§13).
+
+`Findings` carries steps 1–3's and step 5's classifications together, because `Verdict` is
+`RubricVerdict.From(Findings)` and RUBRIC §6's band has to be over all of them. Step 4 is the one
+step that adds nothing to it: it measures, and its output is `Regions`.
 
 The verdict is **derived**: `RubricVerdict.From` is RUBRIC §6 applied to the finding list, and §5's
 acceptance with it. A band that could be set alongside its own findings is a band nobody could
@@ -435,12 +440,28 @@ FS-13 §3 step 5's five sub-steps are four types: `TextLayer` (5a, normalisation
 
 **One reader for steps 4 and 5, and the FS is what makes it one.** Step 4's text-region masks come
 "from step 5's PdfPig extraction of the ORACLE pdf", so the numbering is not the dependency.
-`PdfTextExtraction` (§6) opens each document once and hands out both the word boxes step 4 inflates
-and the whitespace-free `PdfWordRun`s step 5a normalises. The runs exist because RUBRIC §2 makes a
-token whitespace-delimited and PdfPig's word extractor does not: a no-break space inside
-`1 234,56` (the space is U+00A0) comes back as one word holding two tokens, and only the letters
-know where the second one starts. That split happens inside the single walk, so the glyphs are never
-retained — the cost is bounded by the token count, not by the character count.
+`PdfTextExtraction` (§6) is the only thing here that opens a PDF for text, and one open hands out
+both the word boxes step 4 inflates and the whitespace-free `PdfWordRun`s step 5a normalises. That
+is a correctness property, not a performance one: the reader is a pure function of the bytes, so the
+mask that says a difference is inside a word and the token list that says which word cannot
+disagree.
+
+**What is shared is the reader, not yet the read.** `TextLayer.Extract` and
+`OracleRegionMasks.Collect` each call it for themselves, so a run that does step 5 in
+`DiffPipeline.RunAsync` and then step 4 in `RegionAnalysis.Run` parses the oracle **twice** — which
+`RegionAnalysisContractTests` does today and the `score` verb will do per tier. It costs a second
+parse and cannot cost a different answer. Closing it is **RE-1069**, deliberately not done here: the
+step-4 seam takes region sources built by the caller *from bytes*, so sharing the read means a
+source built from an already-read document, and carrying that read on the run state holds every word
+box of every page for the length of a run — a memory decision that belongs with the step-6 wiring
+that first has a real caller. Both this paragraph and `PdfTextExtraction`'s class remark are written
+to the half that holds; when RE-1069 lands they both change.
+
+The `PdfWordRun`s exist because RUBRIC §2 makes a token whitespace-delimited and PdfPig's word
+extractor does not: a no-break space inside `1 234,56` (the space is U+00A0) comes back as one word
+holding two tokens, and only the letters know where the second one starts. That split happens inside
+the walk, so the glyphs are never retained — the cost is bounded by the token count, not by the
+character count.
 
 Four readings the FS delegates, each decided once and pinned:
 

@@ -30,6 +30,13 @@ internal sealed class TextExtractionStore
     internal const string DirectoryName = "text-extractions";
 
     /// <summary>The schema version every written document carries.</summary>
+    /// <remarks>
+    /// Still <c>1</c> though the document gained its <c>unreadable</c> field after the writer was
+    /// first written: both shapes are inside the same unmerged change, so no reader has ever seen a
+    /// version 1 without that field. This constant records when the shape moved <em>between
+    /// releases</em>, and bumping it here would claim a move between two shapes that never both
+    /// existed.
+    /// </remarks>
     internal const int SchemaVersion = 1;
 
     /// <summary>The oracle side's file name.</summary>

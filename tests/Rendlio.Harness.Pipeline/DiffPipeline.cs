@@ -81,7 +81,7 @@ internal sealed record CandidateRenderRecord(
 }
 
 /// <summary>
-/// What one file's run through FS-13 §3 steps 1–4 established.
+/// What one file's run through FS-13 §3 steps 1–5 established.
 /// </summary>
 /// <param name="CorpusId">The file, by its FS-13 §1.3 id — or a fixture id for a prepared pair.</param>
 /// <param name="Candidate">
@@ -90,14 +90,22 @@ internal sealed record CandidateRenderRecord(
 /// <param name="Pages">Step 3's two counts, or null when step 2 did not get that far.</param>
 /// <param name="MediaBoxDeltas">
 /// One signed media-box difference per paired page, in points — FS-13 §3 step 2's input to the
-/// drift rule, which the step-5 sibling consumes. Empty when no page was paired.
+/// drift rule, which step 5e consumes: <see cref="DiffPipeline.RunAsync"/> hands these to
+/// <see cref="TextLayerDiff.Run"/> in the same call that produced them. Empty when no page was
+/// paired.
 /// </param>
 /// <param name="StepsSkipped">
 /// The FS-13 §3 step numbers this run must not reach, ascending. Step 6 is never in it: a stopped
 /// file still emits its <c>score.json</c>, which is what "emit <c>score.json</c> with band D, stop
 /// for this file" means.
 /// </param>
-/// <param name="Findings">Every RUBRIC finding steps 1–3 produced. Step 4 measures and does not classify.</param>
+/// <param name="Findings">
+/// Every RUBRIC finding steps 1–3 and step 5 produced. Step 5c's and 5d's classifications arrive
+/// here through <see cref="DiffPipeline.RunAsync"/> and <see cref="Verdict"/> is derived from the
+/// whole list, so this field is where <c>harness-number-typo</c>'s band D comes from. Step 4
+/// measures and does not classify: its output is <see cref="Regions"/>, and its one degraded path
+/// is an <c>HRN013</c> in <paramref name="Diagnostics"/>.
+/// </param>
 /// <param name="Diagnostics">Every HRN entry, at the moment of decision.</param>
 /// <param name="OracleRasters">What the cache did for the oracle side.</param>
 /// <param name="CandidateRasters">What it did for the candidate side.</param>
@@ -105,10 +113,11 @@ internal sealed record CandidateRenderRecord(
 /// <para><strong>This is the run state, not <c>score.json</c>.</strong> FS-13 §3 step 6 emits the
 /// document and that is a sibling change; what the steps before it owe is a value carrying
 /// everything §3.1's record will need from them, which is what this is. The fields §3.1 has and
-/// this has not — <c>Oracle</c>, <c>FontProfile</c>, <c>RubricVersion</c>, <c>TextDiffs</c>,
-/// <c>WorstFindings</c> — belong to the run's configuration or to step 5, and a field no step here
-/// could fill would be a promise rather than a value. <c>SsimPerPage</c> was on that list until
-/// step 4 landed; it is now reachable through <see cref="Regions"/>.</para>
+/// this has not — <c>Oracle</c>, <c>FontProfile</c>, <c>RubricVersion</c>, <c>WorstFindings</c> —
+/// belong to the run's configuration, and a field no step here could fill would be a promise rather
+/// than a value. Two have come off that list as their steps landed: <c>SsimPerPage</c> is now
+/// reachable through <see cref="Regions"/>, and <c>TextDiffs</c> through
+/// <see cref="DiffPipelineState.TextLayer"/>.</para>
 /// <para><strong>The verdict is derived.</strong> <see cref="Verdict"/> is RUBRIC §6 applied to
 /// <paramref name="Findings"/>, never a letter set alongside them: a band that could disagree with
 /// its own findings is a band no reader could reproduce from the evidence RUBRIC §1.3 requires.
@@ -152,12 +161,20 @@ internal sealed record DiffPipelineState(
     /// What FS-13 §3 step 5 measured, or null when the run stopped before it.
     /// </summary>
     /// <remarks>
-    /// The whole of step 5 hangs off one property rather than six, because the six are one
-    /// measurement: the extractions are the evidence RUBRIC §1.3 asks a finding to be reproducible
-    /// from, the alignment is what the findings were derived through, and separating them on the
-    /// run state would let a caller read a diff without the extraction it came out of. Step 6 emits
-    /// <c>TextDiffs</c> from here; step 4 reads <c>Oracle</c> for its text-region masks, which
-    /// FS-13 §3 step 4 takes "from step 5's PdfPig extraction of the ORACLE pdf".
+    /// <para><strong>One property, not six.</strong> The six are one measurement: the extractions
+    /// are the evidence RUBRIC §1.3 asks a finding to be reproducible from, the alignment is what
+    /// the findings were derived through, and separating them on the run state would let a caller
+    /// read a diff without the extraction it came out of. Step 6 emits <c>TextDiffs</c> from
+    /// here.</para>
+    /// <para><strong>Step 4 does not read <c>Oracle</c> off this property</strong>, though FS-13 §3
+    /// step 4 takes its text-region masks "from step 5's PdfPig extraction of the ORACLE pdf". The
+    /// sharing the FS names is satisfied one level down — <see cref="OracleRegionMasks"/> and step
+    /// 5a call the same <see cref="PdfTextExtraction"/>, so the two steps get one answer about where
+    /// a word is — but each calls it for itself, so the oracle is parsed twice in a run that does
+    /// both. Closing that is <c>RE-1069</c>: it is a change to the step-4 seam, where region sources
+    /// are built by the caller from bytes, and it carries a memory question this property would
+    /// answer by force — the read holds every word box of every page, and this record is what step 6
+    /// serialises.</para>
     /// </remarks>
     internal TextLayerDiffResult? TextLayer { get; init; }
 
@@ -201,12 +218,15 @@ internal sealed record DiffPipelineRequest(
 /// are prepared PDF pairs … not workbooks"). It is not a special case bolted on: skipping step 1 is
 /// half of what the module asks of this pipeline, so the entry point takes the adapter as
 /// nullable rather than requiring a no-op one that would have to invent an exit code.</para>
-/// <para><strong>Steps 4–6 are not here.</strong> Step 4 is <see cref="RegionAnalysis.Run"/>, a
-/// separate call because it needs the region sources and the set of them is a property of the run
-/// rather than of the two documents; step 5 is a sibling change and step 6 emits the document.
-/// What this produces is <see cref="DiffPipelineState"/> — including the page pairs steps 4–5 read
-/// and the media-box deltas step 5's drift rule takes — and the two <c>stepsSkipped</c> entries
-/// FS-13 §3 step 3 fixes.</para>
+/// <para><strong>Step 5 runs here; steps 4 and 6 do not.</strong> Step 4 is
+/// <see cref="RegionAnalysis.Run"/>, a separate call because it needs the region sources and the set
+/// of them is a property of the run rather than of the two documents; step 6 emits the document and
+/// is a sibling change. Step 5 is in this call because it needs neither — the two documents' bytes
+/// and step 2's media-box deltas are all it takes, and both are already here — and because FS-13 §3
+/// step 4 depends on it rather than the other way round. What this produces is
+/// <see cref="DiffPipelineState"/> — including the page pairs steps 4–5 read and the media-box
+/// deltas step 5e's drift rule takes — and the two <c>stepsSkipped</c> entries FS-13 §3 step 3
+/// fixes.</para>
 /// <para><strong>Nothing here scores a corpus.</strong> RUBRIC v1.0.0 §12 carries three blank
 /// signature rows, and no fidelity result may be produced or circulated before they are filled
 /// (M1-WORK-PLAN §1.2). This type measures; the verb that emits and publishes a score is the one
@@ -354,10 +374,11 @@ internal static class DiffPipeline
         IReadOnlyList<MediaBoxDelta> deltas = [.. pairs.Select(static pair => pair.Delta)];
 
         // ---- Step 5: text-layer diff -------------------------------------------------------------
-        // Step 4 is a sibling and is not run here; step 5 does not depend on it. FS-13 §3 step 4
-        // depends on step 5 rather than the other way round — its text-region masks come "from step
-        // 5's PdfPig extraction of the ORACLE pdf" — so the order the two land in is not the order
-        // the FS numbers them in, and nothing about this call has to move when step 4 arrives.
+        // Step 4 is not run here and step 5 does not wait for it. FS-13 §3 step 4 depends on step 5
+        // rather than the other way round — its text-region masks come "from step 5's PdfPig
+        // extraction of the ORACLE pdf" — so the FS's numbering is not the dependency, and
+        // RegionAnalysis.Run folds step 4 onto whatever this produced (`state with`) rather than
+        // replacing it: the text layer, the findings and the alignments all survive that call.
         TextLayerDiffResult text = TextLayerDiff.Run(
             request.CorpusId,
             oracleBytes,

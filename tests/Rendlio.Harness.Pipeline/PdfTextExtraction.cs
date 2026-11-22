@@ -112,14 +112,22 @@ internal sealed record PdfTextDocument(
 internal sealed record PdfTextResult(PdfTextDocument? Document, string? FailureReason);
 
 /// <summary>
-/// The one PdfPig reading of a PDF this harness does.
+/// The one PdfPig reader of a PDF this harness has.
 /// </summary>
 /// <remarks>
 /// <para><strong>Shared between step 4 and step 5, on purpose.</strong> FS-13 §3 step 4's
 /// text-region masks are "union of oracle word bounding boxes … (from step 5's PdfPig extraction of
-/// the ORACLE pdf)" — the FS names the sharing itself. Two extractions of one document would be two
-/// readings that could disagree about where a word is, and the mask that says a difference is
-/// inside a word would then be measured against a token list that puts it outside one.</para>
+/// the ORACLE pdf)" — the FS names the sharing itself. Two <em>readers</em> of one document would be
+/// two answers about where a word is, and the mask that says a difference is inside a word would
+/// then be measured against a token list that puts it outside one. This is the one reader, and it is
+/// a pure function of the bytes, so the two steps cannot get different answers.</para>
+/// <para><strong>What is shared is this reader, not yet one read.</strong>
+/// <see cref="OracleRegionMasks"/> and <c>TextLayer.Extract</c> each call <see cref="Extract"/> for
+/// themselves, so a run that does step 5 and then step 4 parses the oracle twice. That costs a
+/// second parse and cannot cost a wrong answer — which is why the paragraph above is about readers
+/// and not about opens. Sharing the read as well is <c>RE-1069</c>, and it belongs with the step-6
+/// wiring: it needs a region source built from an already-read document rather than from bytes, and
+/// a decision about carrying a whole document's word boxes for the length of a run.</para>
 /// <para><strong>Everything comes out in points on a top-left origin.</strong> A PDF's own user
 /// space has its origin at the bottom left; FS-00 §6 puts this repo's at the top left, and the flip
 /// happens here, once. Every consumer downstream — masks, drift, the raster mapping — is then in one
@@ -130,9 +138,10 @@ internal sealed record PdfTextResult(PdfTextDocument? Document, string? FailureR
 /// document would be paying for it on every run. Step 5a is the later rule that needs them, and it
 /// gets what it needs rather than what it asked for — the letters are walked here, once, and what
 /// survives the walk is <see cref="PdfWordRun"/>, which is bounded by the token count and not by the
-/// glyph count. Two readings of one document are the thing this component exists to prevent, so a
-/// step 5 that opened the file again to see the letters would defeat it just as surely as a second
-/// <c>PdfDocument.Open</c>.</para>
+/// glyph count. A step 5 that opened the file a second time to see the letters would be a second
+/// reader of one document, which is the thing the first paragraph rules out — so the split happens
+/// inside this walk rather than after it, and no caller ever needs a <c>PdfDocument.Open</c> of its
+/// own.</para>
 /// <para><strong>Strokes come out of the same read.</strong> Step 4's table masks are "horizontal/
 /// vertical stroked path segments longer than 36 pt extracted from the oracle PDF content streams
 /// via PdfPig path enumeration", so the paths are read where the words are: one open of the
