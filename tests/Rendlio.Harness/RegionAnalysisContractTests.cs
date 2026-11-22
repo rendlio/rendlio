@@ -307,10 +307,14 @@ public sealed class RegionAnalysisContractTests
     /// </summary>
     /// <remarks>
     /// <para>Every other multi-window assertion in this project is either exactly 1.0 — which two
-    /// identical planes give under any indexing whatsoever, so it cannot see a stride or
-    /// ring-buffer fault — or a loose inequality from a fixture README. The three hand-worked cases
-    /// in <c>SsimTests</c> are exact but are 11 x 11, which is one window position: none of them
-    /// reaches the two-pass rolling window at all.</para>
+    /// identical planes give under any indexing whatsoever — or a loose inequality from a fixture
+    /// README; and the three hand-worked cases in <c>SsimTests</c> are exact but are 11 x 11, which
+    /// is one window position. So this is the only <em>exact</em> value over more than one window,
+    /// and that is what it is for rather than a claim that nothing else can see the rolling window:
+    /// measured, a vertical slot shifted by one also reds <c>Hand_case_2</c>, and a ring buffer that
+    /// stops wrapping also reds the degraded pair's bound. Both of those are caught here at the
+    /// decimal they first move, and there only once they are severe enough to leave an
+    /// inequality.</para>
     /// <para>So: two planes defined by integer arithmetic, mean SSIM over all 91 window positions,
     /// and the same over one region of them. The reference is a direct non-separable double loop
     /// applying <c>w[i]·w[j]</c> per pixel, validated first against the three closed forms
@@ -355,6 +359,21 @@ public sealed class RegionAnalysisContractTests
 
         Should.Throw<OperationCanceledException>(
             () => RegionAnalysis.Run(Synthetic([(Plane(200), Plane(200))]), [], cancelled.Token));
+
+        // A SKIPPED run is where step 4's entry-point check is the only observation point: it
+        // returns before it consults a source or reads a page, so with the check gone nothing
+        // would look at the token at all. Measured: removing it reds this line and nothing else
+        // in the assembly.
+        DiffPipelineState skipped = Synthetic([(Plane(200), Plane(200))]) with
+        {
+            StepsSkipped = [(int)DiffStep.RegionAnalysis],
+            Pairs = [],
+        };
+
+        skipped.ReachedRegionAnalysis.ShouldBeFalse();
+        Should.Throw<OperationCanceledException>(
+            () => RegionAnalysis.Run(skipped, [RegionSources.WorkbookProbes()], cancelled.Token));
+
         Should.Throw<OperationCanceledException>(
             () => RegionSources.Collect("PUB-0001", [RegionSources.WorkbookProbes()], cancelled.Token));
         Should.Throw<OperationCanceledException>(
