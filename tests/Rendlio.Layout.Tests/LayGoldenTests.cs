@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Rendlio.Ir;
+using Rendlio.Report;
 
 namespace Rendlio.Layout.Tests;
 
@@ -44,6 +45,48 @@ namespace Rendlio.Layout.Tests;
 /// </remarks>
 public sealed partial class LayGoldenTests
 {
+    /// <summary>
+    /// The LAY fixtures whose run grows a row through FS-03 §3.2, with why each is allowed to —
+    /// the allow-list behind <see cref="A_LAY_fixture_grows_a_row_through_section_3_2_only_if_it_is_named_for_it"/>.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Why this is pinned at all.</b> §3.2 step 4's padding is provisional under FS-03
+    /// <b>OPEN-3</b>, so a <em>golden</em> that encodes a row §3.2 grew is re-baselined on the day
+    /// that row closes — for a reason that has nothing to do with the section the fixture exists
+    /// for. Which fixtures are in that position is therefore worth knowing, and it is exactly the
+    /// kind of claim that rots: it is a property of 39 directories, held by no declaration, that
+    /// changes whenever a workbook gains a wrapped cell or a larger font in a row with no `@ht`.
+    /// FS-03's Fixtures section carried it as prose and the prose was <em>wrong</em> — it said none
+    /// of them did — which is what this fact exists to have caught.
+    /// </para>
+    /// <para>
+    /// <b>The distinction is the golden, not the growth.</b> Growing a row is §3.2 working;
+    /// `row-auto-metrics` is the fixture that exists to grow rows and grows 41 of them. What makes
+    /// it harmless there is that its golden is <em>waived</em> — its expectation is a ±0.75 pt
+    /// tolerance, which a byte comparison cannot carry — so there are no committed bytes for OPEN-3
+    /// to move. `indent-units` and `spill` each grow one row and each carry a golden, so each bakes
+    /// one provisional height into committed bytes. Neither is this branch's to re-baseline: both
+    /// goldens predate it, and re-authoring another section's fixture to dodge OPEN-3 would be a
+    /// change to what that fixture pins.
+    /// </para>
+    /// </remarks>
+    private static readonly Dictionary<string, string> GrowsARow = new(StringComparer.Ordinal)
+    {
+        ["LAY/indent-units"] =
+            "one row (Indent!A3:E3) — its font row is Calibri 18, and a Carlito 18 line is taller "
+            + "than the §3.1 default the row leaves it at. That is §3.2's FOURTH trigger, the one "
+            + "with nothing in the markup that looks like a height: the cells hold single glyphs "
+            + "and nothing wraps. Carries a golden, so OPEN-3 moves it.",
+        ["LAY/spill"] =
+            "one row (Edges!A7:J7) — A7 states wrapText, which is why §8.8 excludes it from the "
+            + "spill walk, and wrapping to more than one line in a row that states no @ht is §3.2's "
+            + "FIRST trigger. Carries a golden, so OPEN-3 moves it.",
+        ["LAY/row-auto-metrics"] =
+            "41 rows — this is the fixture §3.2 exists for. Its golden is waived (the expectation is "
+            + "a ±0.75 pt tolerance), so there are no committed bytes for OPEN-3 to move.",
+    };
+
     /// <summary>Every LAY fixture directory, in ordinal name order.</summary>
     public static TheoryData<string> Fixtures => [.. Directories()];
 
@@ -134,6 +177,46 @@ public sealed partial class LayGoldenTests
 
         IrJson.Write(second.Result.Ir).ShouldBe(IrJson.Write(first.Result.Ir), fixture);
         second.Canonical.ShouldBe(first.Canonical, fixture);
+    }
+
+    /// <summary>
+    /// FS-03 §3.2's grown rows, held to <see cref="GrowsARow"/> in both directions — a fixture that
+    /// starts growing one fails, and so does an allow-list entry that stops.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Read off the report rather than off the heights.</b> <c>RowAutoHeight.Grow</c> records
+    /// <c>F-LAY-row-auto</c> only on the branch that actually raises a row, so the occurrence's
+    /// presence <em>is</em> the question — a comparison of resolved heights against §3.1's defaults
+    /// would re-implement §3.2 here to ask it, and would then agree with a §3.2 that had broken.
+    /// </para>
+    /// <para>
+    /// The other direction is the one that keeps the reason honest. An allow-list entry whose
+    /// fixture stopped growing is a stale exemption, and on a fixture that carries a golden it is
+    /// also a golden that has quietly become OPEN-3-safe and should be described as such in FS-03's
+    /// Fixtures section. Both readings are wrong to leave sitting.
+    /// </para>
+    /// </remarks>
+    /// <param name="fixture">The <c>LAY/name</c> id.</param>
+    [Theory]
+    [MemberData(nameof(Fixtures))]
+    public void A_LAY_fixture_grows_a_row_through_section_3_2_only_if_it_is_named_for_it(string fixture)
+    {
+        bool grows = LayoutEngineRun.Layout(fixture).Mentions(Features.F_LAY_RowAuto);
+        bool named = GrowsARow.TryGetValue(fixture, out string? reason);
+
+        grows.ShouldBe(
+            named,
+            named
+                ? $"{fixture} is on LayGoldenTests.GrowsARow (\"{reason}\") and no longer records an "
+                    + "F-LAY-row-auto occurrence. Drop the entry — and if the fixture carries a golden, "
+                    + "say in FS-03's Fixtures section that it is now OPEN-3-safe."
+                : $"{fixture} grows a row through FS-03 §3.2 and is not named for it. If it carries an "
+                    + "expected.ir.json, that golden now bakes a §3.2-computed height — step 4's padding "
+                    + "is provisional under OPEN-3 — and will be re-baselined when that row closes. "
+                    + "Either author the row's @ht with customHeight=\"1\" so §3.2 does not apply to it "
+                    + "(§3.1: \"@ht is user-fixed\"), or add it to GrowsARow with the reason and update "
+                    + "FS-03's Fixtures section, which names the fixtures in this position.");
     }
 
     /// <summary>
