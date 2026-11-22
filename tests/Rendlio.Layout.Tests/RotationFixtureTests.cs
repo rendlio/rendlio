@@ -405,6 +405,49 @@ public sealed class RotationFixtureTests
         clips.ShouldAllBe(clip => clip.X + clip.W < controlLeft);
     }
 
+    [Fact]
+    public void What_survives_this_cells_clip_is_measured_and_it_is_none_of_it()
+    {
+        // How much of `A1` the wrapper actually leaves, asserted rather than described. Every other
+        // claim about this cell is about the clip's RECT — its width, its height, where it closes —
+        // and none of them says what is inside it, so "the extreme of step 4" has never been a
+        // number here. It is one now, and the number is zero: the whole of the turned run is outside
+        // the rect that clips it, and the nearest it comes is fifteen points away.
+        //
+        // Why it lands that way, which is not the picture "leaves the cell almost at once" gives:
+        // step 3 anchors a 185 pt box at the inner box's top-left, and a +45° run occupies that
+        // box's anti-diagonal from the BOTTOM-left corner to the top-right one. The bottom-left
+        // corner is ~125 pt below a 60 pt row, so the run starts well outside the cell and travels
+        // away from it — it never enters. A cell whose row could grow (§3.2 step 3) carries the same
+        // block whole; this workbook states `customHeight="1"` on every row precisely so it cannot.
+        CellContent rotated = LayoutCells(RotationFixtures.RotationWrap, "Wrap", "A1")[0];
+        IrRect clip = rotated.Clip.ShouldNotBeNull();
+        IReadOnlyList<IrPathSeg> path = CellOps.Paths(rotated).ShouldHaveSingleItem().Path;
+
+        // Preconditions, so a pass cannot mean "there was nothing to clip". The cell really did emit
+        // a large path, and the clip really is the cell's own box rather than something degenerate.
+        path.Count.ShouldBeGreaterThan(1_000);
+        clip.W.ShouldBe(WrapInnerWidthPt, LayoutConstants.Eps);
+        clip.H.ShouldBe(RotationFixtures.FixedRowHeightPt, LayoutConstants.Eps);
+
+        // The claim, as a separating line rather than as a scan of the ink.
+        //
+        // Along a +45° turn the quantity `x + y` grows in the direction the run travels, so the two
+        // are separated by the line `x + y = k` whenever every point of the path is beyond the
+        // clip's far corner. That is exact for a path of cubics and a scan of sampled curve points
+        // would not be: a half-plane is CONVEX, and a Bézier lies inside the hull of its control
+        // points — so the control points satisfying the inequality is the whole curve satisfying it,
+        // and the rect, being inside the complementary half-plane, cannot hold any of it.
+        double reach = clip.X + clip.W + clip.Y + clip.H;
+        double nearest = path
+            .SelectMany(static segment => Enumerable
+                .Range(0, segment.Args.Length / 2)
+                .Select(at => segment.Args[(2 * at) + 1] + segment.Args[2 * at]))
+            .Min();
+
+        nearest.ShouldBeGreaterThan(reach + 10.0);
+    }
+
 
     [Fact]
     public void Rotated_cells_publish_the_h_prime_the_auto_height_seam_will_read()
