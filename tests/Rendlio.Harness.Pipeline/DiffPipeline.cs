@@ -71,7 +71,7 @@ internal sealed record CandidateRenderRecord(
 }
 
 /// <summary>
-/// What one file's run through FS-13 §3 steps 1–3 established.
+/// What one file's run through FS-13 §3 steps 1–4 established.
 /// </summary>
 /// <param name="CorpusId">The file, by its FS-13 §1.3 id — or a fixture id for a prepared pair.</param>
 /// <param name="Candidate">
@@ -87,17 +87,18 @@ internal sealed record CandidateRenderRecord(
 /// file still emits its <c>score.json</c>, which is what "emit <c>score.json</c> with band D, stop
 /// for this file" means.
 /// </param>
-/// <param name="Findings">Every RUBRIC finding steps 1–3 produced.</param>
+/// <param name="Findings">Every RUBRIC finding steps 1–3 produced. Step 4 measures and does not classify.</param>
 /// <param name="Diagnostics">Every HRN entry, at the moment of decision.</param>
 /// <param name="OracleRasters">What the cache did for the oracle side.</param>
 /// <param name="CandidateRasters">What it did for the candidate side.</param>
 /// <remarks>
 /// <para><strong>This is the run state, not <c>score.json</c>.</strong> FS-13 §3 step 6 emits the
-/// document and that is a sibling change; what steps 1–3 owe is a value carrying everything §3.1's
-/// record will need from them, which is what this is. The fields §3.1 has and this has not —
-/// <c>Oracle</c>, <c>FontProfile</c>, <c>RubricVersion</c>, <c>SsimPerPage</c>,
-/// <c>TextDiffs</c>, <c>WorstFindings</c> — belong to the run's configuration or to steps 4–5, and a
-/// field this front could not fill would be a promise rather than a value.</para>
+/// document and that is a sibling change; what the steps before it owe is a value carrying
+/// everything §3.1's record will need from them, which is what this is. The fields §3.1 has and
+/// this has not — <c>Oracle</c>, <c>FontProfile</c>, <c>RubricVersion</c>, <c>TextDiffs</c>,
+/// <c>WorstFindings</c> — belong to the run's configuration or to step 5, and a field no step here
+/// could fill would be a promise rather than a value. <c>SsimPerPage</c> was on that list until
+/// step 4 landed; it is now reachable through <see cref="Regions"/>.</para>
 /// <para><strong>The verdict is derived.</strong> <see cref="Verdict"/> is RUBRIC §6 applied to
 /// <paramref name="Findings"/>, never a letter set alongside them: a band that could disagree with
 /// its own findings is a band no reader could reproduce from the evidence RUBRIC §1.3 requires.
@@ -120,8 +121,22 @@ internal sealed record DiffPipelineState(
     /// <summary>Whether steps 4 and 5 may run — nothing was skipped and nothing stopped the file.</summary>
     internal bool ReachedRegionAnalysis => !StepsSkipped.Contains((int)DiffStep.RegionAnalysis);
 
-    /// <summary>The page pairs steps 4–5 work over. Empty whenever <see cref="ReachedRegionAnalysis"/> is false.</summary>
+    /// <summary>The page pairs steps 4–5 read. Empty whenever <see cref="ReachedRegionAnalysis"/> is false.</summary>
     internal IReadOnlyList<RasterPagePair> Pairs { get; init; } = [];
+
+    /// <summary>
+    /// FS-13 §3 step 4's measurements, or null when step 4 has not run over this state.
+    /// </summary>
+    /// <value>The per-page SSIM, the per-region metrics and the region provenance.</value>
+    /// <remarks>
+    /// Filled by <see cref="RegionAnalysis.Run"/>, which is a separate call rather than part of
+    /// <see cref="DiffPipeline.RunAsync"/>: step 4 needs the region sources, and the set of them a
+    /// run has is a property of the run and not of the two documents. Null and an empty result are
+    /// different states — the first says step 4 has not been asked for, the second that it ran and
+    /// found the page unremarkable — and <see cref="StepsSkipped"/> says which of the two a skipped
+    /// run is.
+    /// </remarks>
+    internal RegionAnalysisResult? Regions { get; init; }
 }
 
 /// <summary>Everything one file's run needs to know before it starts.</summary>
@@ -157,10 +172,12 @@ internal sealed record DiffPipelineRequest(
 /// are prepared PDF pairs … not workbooks"). It is not a special case bolted on: skipping step 1 is
 /// half of what the module asks of this pipeline, so the entry point takes the adapter as
 /// nullable rather than requiring a no-op one that would have to invent an exit code.</para>
-/// <para><strong>Steps 4–6 are not here.</strong> Steps 4 and 5 are siblings, and step 6 emits the
-/// document. What this produces is <see cref="DiffPipelineState"/> — including the page pairs steps
-/// 4–5 read and the media-box deltas step 5's drift rule takes — and the two <c>stepsSkipped</c>
-/// entries FS-13 §3 step 3 fixes.</para>
+/// <para><strong>Steps 4–6 are not here.</strong> Step 4 is <see cref="RegionAnalysis.Run"/>, a
+/// separate call because it needs the region sources and the set of them is a property of the run
+/// rather than of the two documents; step 5 is a sibling change and step 6 emits the document.
+/// What this produces is <see cref="DiffPipelineState"/> — including the page pairs steps 4–5 read
+/// and the media-box deltas step 5's drift rule takes — and the two <c>stepsSkipped</c> entries
+/// FS-13 §3 step 3 fixes.</para>
 /// <para><strong>Nothing here scores a corpus.</strong> RUBRIC v1.0.0 §12 carries three blank
 /// signature rows, and no fidelity result may be produced or circulated before they are filled
 /// (M1-WORK-PLAN §1.2). This type measures; the verb that emits and publishes a score is the one

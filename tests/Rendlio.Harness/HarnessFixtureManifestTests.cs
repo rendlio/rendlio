@@ -48,11 +48,14 @@ public sealed class HarnessFixtureManifestTests
 
     /// <summary>RUBRIC §4's per-page SSIM floor: a page below it is RUBRIC §3.2 M6's MAJOR.</summary>
     /// <remarks>
-    /// Here for the reason <see cref="CfColourErrorThreshold"/> gives — it is the RUBRIC's number,
-    /// not a fixture's. A fragment states the bound its own pair carries; this decides which side of
-    /// the floor that bound puts it on.
+    /// The RUBRIC's number, not a fixture's — the reason <see cref="CfColourErrorThreshold"/> gives.
+    /// A fragment states the bound its own pair carries; this decides which side of the floor that
+    /// bound puts it on. Taken from <see cref="RubricThresholds"/>, which is where the pipeline
+    /// measures against it, so the fixture side and the measuring side cannot end up holding two
+    /// different floors; <c>A_stated_ssim_bound_produces_the_finding_its_own_fragment_expects</c>
+    /// checks both against RUBRIC §4's own text.
     /// </remarks>
-    private const double SsimFloor = 0.9700;
+    private const double SsimFloor = RubricThresholds.SsimFloor;
 
     /// <summary>RUBRIC §3.2 M1: edge drift strictly above this is a MAJOR.</summary>
     private const double EdgeDriftMajorThresholdPt = 4.0;

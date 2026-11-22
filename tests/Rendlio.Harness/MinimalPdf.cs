@@ -83,13 +83,46 @@ internal sealed record MinimalPdfFill(
     double HeightPt,
     MinimalPdfColour Colour);
 
-/// <summary>One page: its fills, painted first, then its text.</summary>
+/// <summary>
+/// One straight stroked segment, stated top-left-origin like everything else here.
+/// </summary>
+/// <param name="FromLeftPt">The first endpoint's distance from the page's left edge.</param>
+/// <param name="FromTopPt">The first endpoint's distance from the page's top edge.</param>
+/// <param name="ToLeftPt">The second endpoint's distance from the left edge.</param>
+/// <param name="ToTopPt">The second endpoint's distance from the top edge.</param>
+/// <param name="WidthPt">The stroke width in points; 0 is a PDF hairline.</param>
+/// <param name="Colour">The stroking colour.</param>
+/// <remarks>
+/// The counterpart of <see cref="MinimalPdfFill"/>, and it exists for the difference between them:
+/// FS-13 §3 step 4 builds table masks from <em>stroked</em> segments, so a generator that could only
+/// fill could assert that a fill is not a table mask and could never show that a stroke is one. No
+/// committed fixture uses it — none of FS-13 §Fixtures' eleven rows is about table masks — so a page
+/// with no stroke writes exactly the bytes it wrote before this record existed.
+/// </remarks>
+internal sealed record MinimalPdfStroke(
+    double FromLeftPt,
+    double FromTopPt,
+    double ToLeftPt,
+    double ToTopPt,
+    double WidthPt,
+    MinimalPdfColour Colour);
+
+/// <summary>One page: its fills, painted first, then its strokes, then its text.</summary>
 /// <param name="Fills">Rectangles, in paint order.</param>
 /// <param name="Runs">Text runs, in draw order.</param>
 internal sealed record MinimalPdfPage(
     IReadOnlyList<MinimalPdfFill> Fills,
     IReadOnlyList<MinimalPdfText> Runs)
 {
+    /// <summary>Stroked segments, painted after the fills and before the text.</summary>
+    /// <value>Empty on every committed fixture page.</value>
+    /// <remarks>
+    /// An init-only property rather than a third positional parameter, so that not one of the
+    /// generator's existing call sites moves and the committed bytes cannot change by accident:
+    /// <c>HarnessFixtureRegeneration</c> re-derives all twenty PDFs on every run and compares.
+    /// </remarks>
+    internal IReadOnlyList<MinimalPdfStroke> Strokes { get; init; } = [];
+
     /// <summary>A page carrying only text.</summary>
     /// <param name="runs">The text runs.</param>
     /// <returns>The page.</returns>
@@ -318,6 +351,24 @@ internal static class MinimalPdf
                 .Append(' ')
                 .Append(Number(fill.HeightPt))
                 .Append(" re\nf\n");
+        }
+
+        foreach (MinimalPdfStroke stroke in page.Strokes)
+        {
+            // Stroking colour is RG and stroking width is w — the upper-case twins of the rg the
+            // fills above use. A page that mixed them up would paint an invisible line and leave the
+            // fill colour set for the next operator.
+            content.Append(Colour(stroke.Colour)).Append(" RG\n");
+            content.Append(Number(stroke.WidthPt)).Append(" w\n");
+            content
+                .Append(Number(stroke.FromLeftPt))
+                .Append(' ')
+                .Append(Number(document.HeightPt - stroke.FromTopPt))
+                .Append(" m\n")
+                .Append(Number(stroke.ToLeftPt))
+                .Append(' ')
+                .Append(Number(document.HeightPt - stroke.ToTopPt))
+                .Append(" l\nS\n");
         }
 
         if (page.Runs.Count == 0)
