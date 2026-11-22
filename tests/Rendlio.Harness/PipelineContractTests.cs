@@ -117,11 +117,11 @@ public sealed class PipelineContractTests
     }
 
     /// <summary>
-    /// Steps 1-4 have exactly two degraded paths FS-13 gives a code to; the other eleven rows are
+    /// Steps 1-5 have exactly five degraded paths FS-13 gives a code to; the other eleven rows are
     /// the FS-13 §7 verbs' and are reached from <c>tests/Rendlio.Harness.Cli</c>.
     /// </summary>
     /// <remarks>
-    /// <para>Both codes are <em>collected from a call</em> rather than transcribed into a list,
+    /// <para>Steps 1-4's two are <em>collected from a call</em> rather than transcribed into a list,
     /// because a hand-written pair asserted against its own literals would pass over any code the
     /// pipeline actually emitted. <see cref="Hrn.Rasterisation"/> is the rasteriser's own failure
     /// path (the two rows above render it), and <see cref="RegionSources.Collect"/> is step 4's

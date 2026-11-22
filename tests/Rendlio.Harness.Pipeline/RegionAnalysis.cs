@@ -141,7 +141,13 @@ internal static class RegionAnalysis
     /// <summary>
     /// Runs step 4 over a run that reached it, and folds the result into the run state.
     /// </summary>
-    /// <param name="state">The state FS-13 §3 steps 1–3 produced.</param>
+    /// <param name="state">
+    /// The state <see cref="DiffPipeline.RunAsync"/> produced — FS-13 §3 steps 1–3 and step 5. Step
+    /// 5's measurements are carried through unchanged, because this returns <c>state with</c> and
+    /// not a new record; nothing here reads them. The text-region masks step 4 needs come from
+    /// <paramref name="sources"/> instead, and <see cref="OracleRegionMasks"/> is the one that reads
+    /// them out of the oracle with the same <see cref="PdfTextExtraction"/> step 5 used.
+    /// </param>
     /// <param name="sources">
     /// The region sources, in the order they should be consulted. FS-13 §3 step 4 names three;
     /// <see cref="RegionSources.WorkbookProbes"/> is how the one that is not built here is still

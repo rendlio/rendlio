@@ -15,10 +15,11 @@ namespace Rendlio.Harness.Pipeline;
 /// <para><strong>Points, not pixels.</strong> The raster boundary is the only pixel domain in the
 /// harness (<see cref="RasterConstants"/>); the drift rule's thresholds — 0.5 pt and 4.0 pt — are
 /// in points, so this is where the conversion stops rather than one step further on.</para>
-/// <para>The step-5 sibling consumes this. Nothing in steps 1–3 turns it into a finding: which of
+/// <para>Step 5e consumes this — <see cref="DiffPipeline.RunAsync"/> hands the per-page deltas to
+/// <see cref="TextLayerDiff.Run"/>. Nothing in steps 1–3 turns it into a finding: which of
 /// <c>M-EDGE-DRIFT</c> and <c>N-DRIFT</c> a delta earns is RUBRIC §3.2 M1 / §3.3 N2 applied to the
 /// median over a cluster, and a page-edge cluster is one member — the classification is step 5's,
-/// and inventing it here would be two fronts deciding one rule.</para>
+/// and deciding it here would be two places deciding one rule.</para>
 /// </remarks>
 internal sealed record MediaBoxDelta(int Page, double WidthPt, double HeightPt)
 {
