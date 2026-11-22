@@ -73,7 +73,7 @@ PDFs with the reader directly — `HarnessFixtureManifestTests`, `MinimalPdfTest
 very reader FS-13 §3 steps 4–5 read them with, and a package a project compiles against belongs in
 that project's own reference list. What changed is the *scope*: step 4 reads text, so the reader
 itself is library code now, and PdfPig's `projects` row widened from this directory alone to the
-six-project pdfium closure (ADR-012 amendment 2026-11-20 — the pipeline's README §3 has the
+six-project pdfium closure (ADR-012 amendment 2026-11-21 — the pipeline's README §3 has the
 argument). It arrives here transitively through the `ProjectReference` above in any case; the
 `PackageReference` stays because three rows here bind it, not because this is the only project that
 may.
@@ -114,9 +114,10 @@ it is the same defect one hop out. Its absence is a named failure pointing at
 
 ## 6. The hand-worked SSIM cases
 
-FS-13's step-4 work is done only when the SSIM implementation is cross-checked against hand-computed
-small-window cases "documented in a test README (so a reviewer can re-derive them)". This is that
-README, and the implementation is `Rendlio.Harness.Pipeline.Ssim`.
+FS-13 §3 step 4 fixes SSIM's five parameters and says nothing about how an implementation of it is
+to be shown correct. What RE-624 committed to instead was a cross-check against hand-computed
+small-window cases, written out somewhere a reviewer can re-derive them rather than left as
+literals in a test. This is that place, and the implementation is `Rendlio.Harness.Pipeline.Ssim`.
 
 ### 6.1 The three hand-worked windows
 

@@ -145,7 +145,11 @@ public sealed class PipelineContractTests
 
         emitted.ShouldBe(["HRN004", "HRN013"]);
 
-        Hrn.All.Count.ShouldBe(13, "FS-13's Warning-codes table has thirteen rows");
+        // The denominator, and it is load-bearing rather than decorative: with HRN013 missing from
+        // the table the complement below would still be eleven, so the split would read as intact
+        // over a table that had lost one of the two rows this row is about. That the thirteen are
+        // FS-13's thirteen is HrnTableTests' claim, not this one's.
+        Hrn.All.Count.ShouldBe(13, "Hrn.All carries thirteen rows");
         Hrn.All
             .Count(code => !emitted.Contains(code.Id, StringComparer.Ordinal))
             .ShouldBe(11, "the other eleven rows are the FS-13 §7 verbs'");

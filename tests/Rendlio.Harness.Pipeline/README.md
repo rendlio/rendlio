@@ -83,7 +83,7 @@ holds it against both halves, because `tools/licence-gate` cannot see `IsPackabl
 project added to `projects` would satisfy DEP008 and turn the whole duty table live in silence.
 
 **`PdfPig` is here too, and that widened its row to this same closure** (ADR-012 amendment
-2026-11-20, RE-624). It used to be `projects-only` to `tests/Rendlio.Harness` alone, on the argument
+2026-11-21, RE-624). It used to be `projects-only` to `tests/Rendlio.Harness` alone, on the argument
 that steps 1–3 rasterise and do not read text. Step 4 reads text: FS-13 §3 step 4 takes its
 text-region masks from "oracle word bounding boxes" and its table masks "via PdfPig path
 enumeration", step 5 extracts both text layers with it, and FS-13 §7 says the `score` verb runs
@@ -336,7 +336,7 @@ FS-13 §3 step 4 names three sources and all three are `IRegionSource`:
 **An absent source is recorded, never silently empty.** A region list that is empty because the page
 had nothing and one that is empty because nobody could read it produce identical metrics and mean
 opposite things. So a source that cannot run contributes an explicitly empty set, a
-`RegionSourceRecord` carrying its reason, and an `HRN013` — a row this change added to FS-13's
+`RegionSourceRecord` carrying its reason, and an `HRN013` — the row RE-624 added to FS-13's
 Warning-codes table, at severity **warn**. The severity is the load-bearing half: every HARNESS pair
 emits one, because a prepared PDF pair has no workbook behind it (FS-13 §Fixtures), and an
 error-severity row would fail every fixture in the tree under FS-13 §4.2.
