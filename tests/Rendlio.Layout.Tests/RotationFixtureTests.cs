@@ -472,9 +472,11 @@ public sealed class RotationFixtureTests
         // Read on that axis the run does not recede from the cell, it **passes** it. The corner of
         // the clip rect the run comes nearest to is its far one — largest `x + y` — and the foot of
         // the perpendicular from that corner onto the run lands strictly INSIDE the run's own span.
-        // So the run closes on the cell over roughly its first two thirds, misses by about ten
-        // points, and only then draws away. "Begins outside the cell" is the right half of §8.6
-        // step 4's intuition pump; "and travels away from it" is the wrong half of the same sentence.
+        // So the run closes on the cell over roughly its first two thirds, coming within 12.4 pt
+        // of that corner — which itself sits 10.6 pt from the separating line, measured
+        // perpendicular — and only then draws away. "Begins outside the cell" is the right half
+        // of §8.6 step 4's intuition pump; "and travels away from it" is the wrong half of the
+        // same sentence.
         CellContent rotated = LayoutCells(RotationFixtures.RotationWrap, "Wrap", "A1")[0];
         IrRect clip = rotated.Clip.ShouldNotBeNull();
         IReadOnlyList<IrPathSeg> path = CellOps.Paths(rotated).ShouldHaveSingleItem().Path;
