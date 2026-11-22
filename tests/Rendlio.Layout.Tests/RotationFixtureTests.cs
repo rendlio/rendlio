@@ -454,6 +454,69 @@ public sealed class RotationFixtureTests
     }
 
     [Fact]
+    public void The_turned_run_passes_this_cell_rather_than_receding_from_it()
+    {
+        // The other diagonal, which is the axis every assertion about this cell is blind to.
+        //
+        // `What_survives_this_cells_clip_is_measured_and_it_is_none_of_it` separates the run from its
+        // clip along `x + y`, and that separation is exact. It is also **invariant** under sliding
+        // the whole block along its own anti-diagonal: a shift by `t·(1, −1)` leaves every `x + y`
+        // unchanged. So the block could be moved two hundred points up-and-right, out of any
+        // relation to the cell step 3 anchored it in, and every `across` assertion there would still
+        // pass — as would the box arithmetic, which never looks at position. What fixes the block's
+        // place along that axis is `x − y`, and nothing in the tree reads it. This does.
+        //
+        // Read on that axis the run does not recede from the cell, it **passes** it. The corner of
+        // the clip rect the run comes nearest to is its far one — largest `x + y` — and the foot of
+        // the perpendicular from that corner onto the run lands strictly INSIDE the run's own span.
+        // So the run closes on the cell over roughly its first two thirds, misses by about ten
+        // points, and only then draws away. "Begins outside the cell" is the right half of §8.6
+        // step 4's intuition pump; "and travels away from it" is the wrong half of the same sentence.
+        CellContent rotated = LayoutCells(RotationFixtures.RotationWrap, "Wrap", "A1")[0];
+        IrRect clip = rotated.Clip.ShouldNotBeNull();
+        IReadOnlyList<IrPathSeg> path = CellOps.Paths(rotated).ShouldHaveSingleItem().Path;
+
+        // Preconditions, so no arm below can pass on a degenerate path: the cell emitted a large one
+        // and the run really is long on the axis a ±45° turn puts its length on.
+        path.Count.ShouldBeGreaterThan(1_000);
+        IReadOnlyList<double> along = Diagonal(path, -1.0);
+        double lowest = along.Min();
+        double highest = along.Max();
+        (highest - lowest).ShouldBeGreaterThan(4.0 * RotationFixtures.FixedRowHeightPt);
+
+        // 1. The corner the run comes nearest is one it reaches past on BOTH sides — its `x − y`
+        //    lies in the middle half of the run's own span (measured: 63 %). A slide along the
+        //    anti-diagonal in either direction eventually reds this, and only this.
+        double cornerAlong = clip.X + clip.W - (clip.Y + clip.H);
+        double reachedAlong = (cornerAlong - lowest) / (highest - lowest);
+        reachedAlong.ShouldBeGreaterThan(0.25);
+        reachedAlong.ShouldBeLessThan(0.75);
+
+        // 2. And the distance itself, so "passes" is measured rather than read off one coordinate.
+        //    Over the path's own points the nearest approach to the clip rect is a small fraction of
+        //    the gap at EITHER end of the run: it closes on the cell and then opens away again. A
+        //    run that genuinely receded would attain its minimum at an end, not between them.
+        IReadOnlyList<(double Along, double Gap)> walk =
+        [
+            .. Points(path).Select(point => (point.X - point.Y, GapToRect(point, clip))),
+        ];
+
+        double nearest = walk.Min(static step => step.Gap);
+        double atLowEnd = walk.MinBy(static step => step.Along).Gap;
+        double atHighEnd = walk.MaxBy(static step => step.Along).Gap;
+
+        nearest.ShouldBeGreaterThan(0.0);
+        nearest.ShouldBeLessThan(0.25 * Math.Min(atLowEnd, atHighEnd));
+
+        // 3. The half of that sentence which IS right, pinned beside the half that is not: the end
+        //    the run opens at sits far below the row it belongs to — more than a row and a half of
+        //    clear space under the row's bottom edge, which is where "some 125 pt below a 60 pt row"
+        //    comes from.
+        double lowestInk = Points(path).Max(static point => point.Y);
+        (lowestInk - (clip.Y + clip.H)).ShouldBeGreaterThan(1.5 * RotationFixtures.FixedRowHeightPt);
+    }
+
+    [Fact]
     public void Rotated_cells_publish_the_h_prime_the_auto_height_seam_will_read()
     {
         // The cell pass's own number, read where the auto-height sibling's will be read from —
@@ -689,6 +752,31 @@ public sealed class RotationFixtureTests
             .Range(0, segment.Args.Length / 2)
             .Select(at => segment.Args[2 * at] + (sign * segment.Args[(2 * at) + 1]))),
     ];
+
+    /// <summary>
+    /// Every point a path lists, as a pair — control points and on-curve points alike, in emission
+    /// order. The companion of <see cref="Diagonal"/> for claims that need both coordinates.
+    /// </summary>
+    /// <param name="path">The segments, as emitted.</param>
+    /// <returns>One pair per point, in emission order.</returns>
+    private static IReadOnlyList<(double X, double Y)> Points(IReadOnlyList<IrPathSeg> path) =>
+    [
+        .. path.SelectMany(segment => Enumerable
+            .Range(0, segment.Args.Length / 2)
+            .Select(at => (segment.Args[2 * at], segment.Args[(2 * at) + 1]))),
+    ];
+
+    /// <summary>
+    /// How far a point lies from a rectangle: zero inside it, and otherwise the length of the
+    /// shortest segment joining the two. Read per axis and combined, which is exact for a rect —
+    /// each axis contributes its own overhang, or nothing where the point is between the edges.
+    /// </summary>
+    /// <param name="point">The point, in the same space as <paramref name="rect"/>.</param>
+    /// <param name="rect">The rectangle.</param>
+    /// <returns>The distance in points.</returns>
+    private static double GapToRect((double X, double Y) point, IrRect rect) => double.Hypot(
+        Math.Max(Math.Max(rect.X - point.X, point.X - (rect.X + rect.W)), 0.0),
+        Math.Max(Math.Max(rect.Y - point.Y, point.Y - (rect.Y + rect.H)), 0.0));
 
     /// <summary>An op's advance width — what the cell font made of its text at the size it drew.</summary>
     private static double Advance(IrTextOp op) => op.Glyphs.Sum(static glyph => glyph.AdvPt);
