@@ -403,6 +403,16 @@ public sealed class RegionAnalysisContractTests
         Should.Throw<ArgumentNullException>(() => RegionSources.Collect(null!, []));
         Should.Throw<ArgumentNullException>(() => RegionSources.Collect("PUB-0001", null!));
 
+        // HRN013's helper, which the seam above reaches with the reason a source handed back. Its
+        // three guards are the one part of step 4's surface whose failure would be a rendered
+        // diagnostic rather than an exception: HrnCode.Format substitutes positionally through
+        // StringBuilder.Append(string?), on which a null is a no-op, so a null arriving here would
+        // pass the arity check and come out as a row naming no source, no file, or no reason — an
+        // absence recorded illegibly, which is the one thing an HRN013 exists not to be.
+        Should.Throw<ArgumentNullException>(() => Hrn.RegionSource(null!, "PUB-0001", "reason"));
+        Should.Throw<ArgumentNullException>(() => Hrn.RegionSource("name", null!, "reason"));
+        Should.Throw<ArgumentNullException>(() => Hrn.RegionSource("name", "PUB-0001", null!));
+
         // A blank reason is refused rather than recorded: HRN013's message is the whole of what a
         // reader of an absent region set has, so a row carrying nothing after the colon would make
         // the absence visible and useless at once.
