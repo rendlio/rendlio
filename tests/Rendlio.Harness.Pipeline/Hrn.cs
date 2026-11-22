@@ -182,6 +182,18 @@ internal static class Hrn
     internal static readonly HrnCode RegionSourceUnavailable =
         new("HRN013", HrnSeverity.Warn, "Region source {source} unavailable for {id}: {reason}");
 
+    /// <summary>A page past the text-diff alignment bound (FS-13 §3 step 5b).</summary>
+    internal static readonly HrnCode AlignmentBoundExceeded =
+        new(
+            "HRN013",
+            HrnSeverity.Error,
+            "Text alignment bound exceeded for {id} page {n}: {oracle} x {candidate} tokens exceed "
+                + "the {limit}-cell bound");
+
+    /// <summary>A page whose text-extraction order is not settled (FS-13 §3 step 5a).</summary>
+    internal static readonly HrnCode TextOrderUnreliable =
+        new("HRN014", HrnSeverity.Warn, "Text order may be unreliable for {id} page {n}: {reason}");
+
     /// <summary>The whole table, in code order. Every diagnostic the harness can emit comes from here.</summary>
     internal static readonly IReadOnlyList<HrnCode> All =
     [
@@ -198,6 +210,8 @@ internal static class Hrn
         RebaselineReviewRequired,
         HonestFlaggingFailure,
         RegionSourceUnavailable,
+        AlignmentBoundExceeded,
+        TextOrderUnreliable,
     ];
 
     /// <summary>HRN001 — an export that threw, or timed out twice (FS-13 §2.2 rule 1).</summary>

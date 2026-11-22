@@ -52,6 +52,13 @@ internal sealed record CandidateRenderRecord(
     bool DocumentExists,
     string Diagnostics)
 {
+    /// <summary>
+    /// FS-09 §2's <c>fonts.substitutions</c> from the run's compat report — FS-13 §3 step 5e's
+    /// input to <c>M-FONT-LINES</c> and <c>N-KERN</c>. Empty where no report was written, and empty
+    /// on every run with no step 1 at all.
+    /// </summary>
+    internal IReadOnlyList<FontSubstitution> FontSubstitutions { get; init; } = [];
+
     /// <summary>Composes the record from what an adapter reported.</summary>
     /// <param name="result">The adapter's result.</param>
     /// <returns>The record.</returns>
@@ -66,7 +73,10 @@ internal sealed record CandidateRenderRecord(
             result.CanonicalOptionsJson,
             result.ExitCode,
             result.DocumentExpected,
-            result.Diagnostics);
+            result.Diagnostics)
+        {
+            FontSubstitutions = result.FontSubstitutions,
+        };
     }
 }
 
@@ -137,6 +147,25 @@ internal sealed record DiffPipelineState(
     /// run is.
     /// </remarks>
     internal RegionAnalysisResult? Regions { get; init; }
+
+    /// <summary>
+    /// What FS-13 §3 step 5 measured, or null when the run stopped before it.
+    /// </summary>
+    /// <remarks>
+    /// The whole of step 5 hangs off one property rather than six, because the six are one
+    /// measurement: the extractions are the evidence RUBRIC §1.3 asks a finding to be reproducible
+    /// from, the alignment is what the findings were derived through, and separating them on the
+    /// run state would let a caller read a diff without the extraction it came out of. Step 6 emits
+    /// <c>TextDiffs</c> from here; step 4 reads <c>Oracle</c> for its text-region masks, which
+    /// FS-13 §3 step 4 takes "from step 5's PdfPig extraction of the ORACLE pdf".
+    /// </remarks>
+    internal TextLayerDiffResult? TextLayer { get; init; }
+
+    /// <summary>FS-13 §3.1's <c>TextDiffs</c> — empty when step 5 did not run.</summary>
+    internal IReadOnlyList<TextDiff> TextDiffs => TextLayer?.TextDiffs ?? [];
+
+    /// <summary>Every shared edge grid line step 5e measured — empty when step 5 did not run.</summary>
+    internal IReadOnlyList<SharedEdge> Edges => TextLayer?.Edges ?? [];
 }
 
 /// <summary>Everything one file's run needs to know before it starts.</summary>
@@ -162,8 +191,8 @@ internal sealed record DiffPipelineRequest(
     string? OracleBuild = null);
 
 /// <summary>
-/// FS-13 §3 steps 1–3: render the candidate, rasterise both documents at 150 dpi, compare page
-/// counts.
+/// FS-13 §3 steps 1–3 and step 5: render the candidate, rasterise both documents at 150 dpi,
+/// compare page counts, and diff the two text layers.
 /// </summary>
 /// <remarks>
 /// <para><strong>Step 1 is optional by construction.</strong> Pass no adapter and the run starts at
@@ -187,7 +216,7 @@ internal sealed record DiffPipelineRequest(
 internal static class DiffPipeline
 {
     /// <summary>
-    /// Runs steps 1–3 for one file.
+    /// Runs steps 1–3 and step 5 for one file.
     /// </summary>
     /// <param name="request">The file's paths and pins.</param>
     /// <param name="adapter">
@@ -195,6 +224,12 @@ internal static class DiffPipeline
     /// <see cref="DiffPipelineRequest.CandidatePdfPath"/> as already prepared.
     /// </param>
     /// <param name="cache">The raster cache, or null to rasterise without one.</param>
+    /// <param name="extractions">
+    /// Where step 5a's normalised extraction is persisted, or null not to persist it. RUBRIC §1.3
+    /// asks that every cited finding be reproducible "from the stored rasters and text
+    /// extractions", so a scoring run passes one; a unit test that only reads the findings does
+    /// not, for the same reason it passes no raster cache.
+    /// </param>
     /// <param name="ct">
     /// Cancellation, observed by every step — including on the step-1-skipped path, which is the
     /// shape most runs take. A token the entry point accepts and only step 1 reads is a promise the
@@ -209,6 +244,7 @@ internal static class DiffPipeline
         DiffPipelineRequest request,
         ICandidateAdapter? adapter,
         RasterCache? cache = null,
+        TextExtractionStore? extractions = null,
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -315,19 +351,35 @@ internal static class DiffPipeline
         ct.ThrowIfCancellationRequested();
 
         IReadOnlyList<RasterPagePair> pairs = RasterPairing.Pair(oracle.Document, rendered2.Document);
+        IReadOnlyList<MediaBoxDelta> deltas = [.. pairs.Select(static pair => pair.Delta)];
+
+        // ---- Step 5: text-layer diff -------------------------------------------------------------
+        // Step 4 is a sibling and is not run here; step 5 does not depend on it. FS-13 §3 step 4
+        // depends on step 5 rather than the other way round — its text-region masks come "from step
+        // 5's PdfPig extraction of the ORACLE pdf" — so the order the two land in is not the order
+        // the FS numbers them in, and nothing about this call has to move when step 4 arrives.
+        TextLayerDiffResult text = TextLayerDiff.Run(
+            request.CorpusId,
+            oracleBytes,
+            candidateBytes,
+            deltas,
+            candidate?.FontSubstitutions ?? [],
+            extractions,
+            ct);
 
         return new DiffPipelineState(
             request.CorpusId,
             candidate,
             counts,
-            [.. pairs.Select(static pair => pair.Delta)],
+            deltas,
             [],
-            [],
-            [],
+            text.Findings,
+            text.Diagnostics,
             oracleCache,
             candidateCache)
         {
             Pairs = pairs,
+            TextLayer = text,
         };
     }
 

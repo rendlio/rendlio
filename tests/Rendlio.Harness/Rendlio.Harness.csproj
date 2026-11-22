@@ -11,6 +11,29 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
+    <!--
+      FS-13 §3 step 5a opens with "normalise: Unicode NFC", and in globalization-invariant mode
+      there is no such thing: `string.Normalize` returns its input unchanged and `IsNormalized`
+      answers true for every string, so a decomposed `e`+U+0301 and a composed U+00E9 stay two
+      tokens. That is a C-TEXT-MISSING and a C-TEXT-EXTRA over a word the oracle and the candidate
+      spell identically — a CRITICAL, twice, on a correct render. Measured on this box under
+      Directory.Build.props' repo-wide `InvariantGlobalization=true`; `TextLayerTests` is what
+      reddens if it comes back.
+
+      Opting out here does not weaken the rule that property exists for. Its stated reason is that
+      ENGINE output must never vary with the host's culture or ICU version, and nothing in this
+      assembly renders: it measures, it is IsPackable=false, and no project references it. Culture
+      cannot leak in either, because CA1304/1305/1307/1309/1310/1311 are errors (.editorconfig) and
+      every comparison in this project is Ordinal — those analyzers are inert while the switch is on
+      and become live with it off, so this opt-out tightens the check rather than loosening it.
+
+      What it does take on is a Unicode-version dependency, and it is a small one: canonical
+      decomposition and the composition exclusions are frozen by Unicode's own stability policy, so
+      two ICU builds agree on the NFC of every character both of them know. A character assigned
+      after the older build is the only case that can differ, and it would already be a glyph that
+      build cannot name.
+    -->
+    <InvariantGlobalization>false</InvariantGlobalization>
   </PropertyGroup>
 
   <ItemGroup>

@@ -212,16 +212,26 @@ public sealed class RendlioSheetsCliTests
     }
 
     /// <summary>
-    /// Steps 1–3 end to end on the real binary, with the render's own output as its oracle.
+    /// Steps 1–3 and step 5 end to end on the real binary, with the render's own output as its
+    /// oracle.
     /// </summary>
     /// <remarks>
-    /// A document paired with itself is the only oracle a development tree has, and it is enough to
-    /// prove the three steps compose: step 1 renders, step 2 rasterises both sides through the
-    /// cache, step 3 finds the counts equal, and the run reaches step 4 with no findings. It says
-    /// nothing about fidelity, and the band A below is a statement about the pipeline.
+    /// <para>A document paired with itself is the only oracle a development tree has, and it is
+    /// enough to prove the steps compose: step 1 renders, step 2 rasterises both sides through the
+    /// cache, step 3 finds the counts equal, and step 5 finds two identical text layers. It says
+    /// nothing about fidelity, and the band A below is a statement about the pipeline.</para>
+    /// <para><strong>The one finding is the compat report reaching step 5e.</strong> The render
+    /// substitutes Carlito for Calibri and says so in <c>fonts.substitutions</c> (FS-09 §2), and
+    /// FS-13 §3 step 5e is unconditional about what that means with the line counts unchanged:
+    /// <c>N-KERN</c>, which RUBRIC §3.3 N4 makes MINOR and §6 keeps out of the band. Both sides
+    /// here were drawn with the substituted face, so nothing actually differs — but the rule reads
+    /// the report and the line count, not the pixels, and under the <c>ofl-only</c> profile that is
+    /// the point: RUBRIC §5 reports MINOR findings "for transparency", and a profile that
+    /// substitutes every font should say so on every file. Narrowing the rule to cases with a
+    /// measurable difference would be this harness editing a signed rubric.</para>
     /// </remarks>
     [Fact]
-    public async Task Steps_1_to_3_run_end_to_end_on_the_real_binary()
+    public async Task Steps_1_to_3_and_5_run_end_to_end_on_the_real_binary()
     {
         DirectoryInfo temp = Directory.CreateTempSubdirectory("rendlio-harness-cli-");
         try
@@ -241,7 +251,7 @@ public sealed class RendlioSheetsCliTests
                     Workbook),
                 adapter,
                 cache,
-                CancellationToken.None);
+                ct: CancellationToken.None);
 
             CandidateRenderRecord candidate = state.Candidate.ShouldNotBeNull();
             candidate.DocumentExists.ShouldBeTrue();
@@ -249,8 +259,21 @@ public sealed class RendlioSheetsCliTests
             candidate.CanonicalOptionsJson.ShouldNotBeNull();
 
             state.StepsSkipped.ShouldBeEmpty();
-            state.Findings.ShouldBeEmpty();
             state.Diagnostics.ShouldBeEmpty();
+
+            // Step 5 read the two text layers and found them identical: no text diff, no drift.
+            state.TextDiffs.ShouldBeEmpty();
+            state.Edges.Where(static edge => edge.Measured).ShouldAllBe(edge => edge.DriftPt == 0.0);
+            state.TextLayer.ShouldNotBeNull().Oracle.Pages[0].Tokens.ShouldNotBeEmpty();
+
+            // And the only finding is the substitution the engine reported, at MINOR.
+            candidate.FontSubstitutions.ShouldNotBeEmpty("the ofl-only profile has no Calibri");
+            PipelineFinding kerning = state.Findings.ShouldHaveSingleItem();
+            kerning.Code.ShouldBe(FindingCodes.Kerning);
+            kerning.Severity.ShouldBe(FindingSeverity.Minor);
+            kerning.Page.ShouldBeNull();
+            kerning.Detail.ShouldContain(candidate.FontSubstitutions[0].Requested);
+            kerning.Detail.ShouldContain(candidate.FontSubstitutions[0].Used);
             state.Verdict.Band.ShouldBe('A');
 
             PageCounts pages = state.Pages.ShouldNotBeNull();
@@ -296,7 +319,7 @@ public sealed class RendlioSheetsCliTests
                     input),
                 Adapter(temp),
                 cache: null,
-                CancellationToken.None);
+                ct: CancellationToken.None);
 
             CandidateRenderRecord candidate = state.Candidate.ShouldNotBeNull();
             candidate.ExitCode.ShouldBe(3, candidate.Diagnostics);
