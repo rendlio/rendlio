@@ -43,10 +43,17 @@ public sealed class PdfReaderReachabilityTests
     /// The reader is in the library, and the library is what this binary references.
     /// </summary>
     /// <remarks>
-    /// Structural, and it is the half that catches a re-home undone. Both types are named through
-    /// their own <c>typeof</c> rather than by string, so the assertion cannot outlive them: a reader
-    /// moved back into <c>tests/Rendlio.Harness</c> reds here, because that assembly is not in this
-    /// binary's reference list and — asserted below rather than left implied — may not be.
+    /// <para>Structural, and it pins which assembly the reader's <em>type</em> lands in — not which
+    /// file it is written in, so a <c>&lt;Compile Include&gt;</c> link is correctly invisible here.
+    /// Every subject is named through its own <c>typeof</c> rather than by string, so the assertion
+    /// cannot outlive the types it is about.</para>
+    /// <para>A move all the way back into <c>tests/Rendlio.Harness</c> would not reach this row at
+    /// all: the library's own <c>OracleRegionMasks</c> calls the reader, this project may take no
+    /// <c>ProjectReference</c> out of itself, and this file's <c>typeof</c> would not bind either —
+    /// so that one is a build failure, which is a better outcome than a test failure. What this row
+    /// is for is the move that <em>compiles</em>: the reader re-sited in some third assembly, or the
+    /// pipeline's own identity changed under it, either of which leaves the FS-13 §7 verbs reaching
+    /// step code that no longer contains the reader.</para>
     /// </remarks>
     [Fact]
     public void The_step_4_and_5_pdf_reader_lives_in_the_library_this_binary_references()
