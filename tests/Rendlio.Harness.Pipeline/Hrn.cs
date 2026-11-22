@@ -88,10 +88,10 @@ internal sealed record HarnessDiagnostic(HrnCode Code, string Message)
 /// and nothing else.
 /// </summary>
 /// <remarks>
-/// <para><strong>Why all twelve are here before all twelve are reachable.</strong> The table is the
+/// <para><strong>Why all thirteen are here before all thirteen are reachable.</strong> The table is the
 /// contract, not a by-product of the code that happens to emit each row. FS-13 fixes the codes, the
 /// severities and the wording; a feature that lands later finds its row already written and cannot
-/// quietly invent a thirteenth spelling of a failure the FS already named. Adding a genuinely new
+/// quietly invent a fourteenth spelling of a failure the FS already named. Adding a genuinely new
 /// code is an edit to FS-13's table in the same change, never a string appearing here first.</para>
 /// <para><strong>Why HRN and not W-anything.</strong> The <c>HRN</c> namespace sits deliberately
 /// outside the engine's <c>W1xxx</c>–<c>W9xxx</c> ranges (FS-00 §8). These are diagnostics about the

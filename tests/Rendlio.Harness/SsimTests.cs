@@ -8,7 +8,7 @@ namespace Rendlio.Harness;
 /// </summary>
 /// <remarks>
 /// <para>The derivations behind the three cases are written out in
-/// <c>tests/Rendlio.Harness/README.md</c> §5, in enough detail to be redone with a calculator. They
+/// <c>tests/Rendlio.Harness/README.md</c> §6.1, in enough detail to be redone with a calculator. They
 /// are here as closed forms as well as as literals, so a reader can see the arithmetic and a
 /// maintainer can see the number it produces.</para>
 /// <para>Each case is 11 × 11 — exactly one window position — because that is the size at which

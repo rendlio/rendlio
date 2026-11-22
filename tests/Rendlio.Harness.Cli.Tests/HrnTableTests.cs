@@ -7,7 +7,7 @@ namespace Rendlio.Harness.Cli.Tests;
 /// <para>The table IS the contract, and a contract only one side of which is checked has a side that
 /// drifts. Without this, the code becomes the source of truth by default: a template reworded in a
 /// commit that touched no documentation would leave FS-13 describing messages nobody emits, and a
-/// thirteenth code could appear in a diagnostic with the FS never mentioning it.</para>
+/// fourteenth code could appear in a diagnostic with the FS never mentioning it.</para>
 /// <para>Read as text rather than through a markdown parser, which would be a new package reference
 /// under FS-00 §5 for a four-column table. <c>tests/Rendlio.Cli.Tests</c> hand-parses
 /// <c>rendlio.sln</c> and <c>tools/licence-gate.Tests</c> hand-parses the workflows for the same

@@ -75,7 +75,7 @@ internal static class CorpusValidator
         // The tree's own shape first, then each entry's contents. A file one level too high is a
         // corpus file nothing measures and nothing reports missing, so it is named under the same
         // code the entries use — §1.2 gives a tier `<id>/` directories and nothing else, and no
-        // thirteenth HRN is invented for a case FS-13's table already covers as a layout failure.
+        // fourteenth HRN is invented for a case FS-13's table already covers as a layout failure.
         foreach (string stray in scan.StrayFiles)
         {
             diagnostics.Add(Hrn.Sidecar(
