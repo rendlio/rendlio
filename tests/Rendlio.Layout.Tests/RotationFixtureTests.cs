@@ -415,13 +415,16 @@ public sealed class RotationFixtureTests
         // claim about this cell is about the clip's RECT — its width, its height, where it closes —
         // and none of them says what is inside it, so "the extreme of step 4" has never been a
         // number here. It is one now, and the number is zero: the whole of the turned run is outside
-        // the rect that clips it, and the nearest it comes is fifteen points away.
+        // the rect that clips it, and the nearest it comes is 12.4 pt.
         //
         // Why it lands that way, which is not the picture "leaves the cell almost at once" gives:
         // step 3 anchors a 185 pt box at the inner box's top-left, and a +45° run occupies that
         // box's anti-diagonal from the BOTTOM-left corner to the top-right one. The bottom-left
-        // corner is ~125 pt below a 60 pt row, so the run starts well outside the cell and travels
-        // away from it — it never enters. A cell whose row could grow (§3.2 step 3) carries the same
+        // corner is ~125 pt below a 60 pt row, so the run starts well outside the cell and PASSES it
+        // rather than travelling away: `x + y` is constant along a +45° run, so it runs parallel
+        // to the cell's anti-diagonal frontier — nearest at about 12 pt, reached mid-run,
+        // and crossing at no point. `The_turned_run_passes_this_cell_rather_than_receding_from_it`
+        // reads that axis. It never enters. A cell whose row could grow (§3.2 step 3) carries the same
         // block whole; this workbook states `customHeight="1"` on every row precisely so it cannot.
         CellContent rotated = LayoutCells(RotationFixtures.RotationWrap, "Wrap", "A1")[0];
         IrRect clip = rotated.Clip.ShouldNotBeNull();

@@ -123,14 +123,20 @@ cell; nothing in the package is out of contract.
    Step 3 anchors the box at the inner box's top-left (every row here states `vertical="top"`), a
    +45° run occupies that box's anti-diagonal from the **bottom**-left corner to the top-right one,
    and the bottom-left corner is some 125 pt *below* a 60 pt row — so the run begins outside the cell
-   and travels away from it, never entering.
-   `RotationFixtureTests.What_survives_this_cells_clip_is_measured_and_it_is_none_of_it` pins that by
-   separating the two along `x + y`: a +45° turn leaves that quantity constant *along* the run and
-   growing *across* it — over this golden's own path it spans 13.5 pt where `x − y` spans 351 pt, and
-   the test asserts that ratio rather than assuming it — so one line of that family holds the whole
-   block on its far side, and the nearest point of the path clears the clip's far corner by 15.0 pt,
-   of which the assertion insists on 10. Exact rather than sampled, because a half-plane is convex
-   and a Bézier lies inside the hull of its control points. That is §8.6 step 4 read as written and
+   and **passes** it rather than travelling away from it, never entering: it runs parallel to the
+   cell's anti-diagonal frontier, opening 123 pt clear of the row, closing on the cell
+   over roughly its first two thirds, nearest the clip rect's far corner at about 12 pt, and
+   drawing away only after that — `The_turned_run_passes_this_cell_rather_than_receding_from_it`
+   reads the `x − y` axis and pins that nearest approach strictly between the run's two ends.
+   `RotationFixtureTests.What_survives_this_cells_clip_is_measured_and_it_is_none_of_it` pins the
+   disjointness by separating the two along `x + y`: a +45° turn leaves that quantity constant
+   *along* the run and growing *across* it — which is why the offset is fixed — and over this
+   golden's own path it spans 13.5 pt where `x − y` spans 351 pt, and the test asserts that ratio
+   rather than assuming it, so one line of that family holds the whole block on its far side. The
+   path clears the clip's far corner by 15.0 in `x + y`, of which the assertion insists on 10 — a
+   separation in that coordinate and not a distance: the nearest ink sits 12.4 pt from the corner,
+   10.6 pt off the separating line. Exact rather than sampled, because a half-plane is convex and
+   a Bézier lies inside the hull of its control points. That is §8.6 step 4 read as written and
    not a defect of the pass — `h′` is what §3.2 would grow the row by, and this workbook forbids
    growing it on purpose — but it is also the sharpest thing this fixture has to say to **OPEN-11**,
    because what the engine prints for `A1` today is an empty cell.
