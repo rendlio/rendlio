@@ -21,14 +21,14 @@ public sealed class HrnTableTests
     private sealed record Row(string Code, string Severity, string Template);
 
     [Fact]
-    public void The_code_table_is_exactly_the_twelve_rows_fs13_declares()
+    public void The_code_table_is_exactly_the_thirteen_rows_fs13_declares()
     {
         List<Row> rows = TableRows();
 
         // Self-check first: a heading rename would make every assertion below pass over nothing.
         rows.Count.ShouldBe(
-            12,
-            $"{Fs13} §Warning codes should hold HRN001-HRN012. Found: "
+            13,
+            $"{Fs13} §Warning codes should hold HRN001-HRN013. Found: "
                 + string.Join(", ", rows.Select(row => row.Code)));
 
         Hrn.All.Select(code => code.Id).ShouldBe(

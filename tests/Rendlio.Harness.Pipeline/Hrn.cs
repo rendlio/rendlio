@@ -166,6 +166,19 @@ internal static class Hrn
     internal static readonly HrnCode HonestFlaggingFailure =
         new("HRN012", HrnSeverity.Error, "Honest-flagging failure: {featureId} not reported in compat report of {id}");
 
+    /// <summary>
+    /// A FS-13 §3 step 4 region source could not produce its set — a text layer that will not read,
+    /// a malformed region file, or a run with no workbook to probe.
+    /// </summary>
+    /// <remarks>
+    /// <c>warn</c> because the commonest occurrence is legitimate: FS-13 §Fixtures' pairs are
+    /// prepared PDFs with no workbook behind them, so their chart and CF probes have no source, and
+    /// an error-severity row would fail every one of them under §4.2. The row exists so that an
+    /// empty region list which was never read cannot be mistaken for one that was measured.
+    /// </remarks>
+    internal static readonly HrnCode RegionSourceUnavailable =
+        new("HRN013", HrnSeverity.Warn, "Region source {source} unavailable for {id}: {reason}");
+
     /// <summary>The whole table, in code order. Every diagnostic the harness can emit comes from here.</summary>
     internal static readonly IReadOnlyList<HrnCode> All =
     [
@@ -181,6 +194,7 @@ internal static class Hrn
         ScoreSchemaInvalid,
         RebaselineReviewRequired,
         HonestFlaggingFailure,
+        RegionSourceUnavailable,
     ];
 
     /// <summary>HRN001 — an export that threw, or timed out twice (FS-13 §2.2 rule 1).</summary>

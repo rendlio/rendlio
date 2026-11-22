@@ -77,10 +77,12 @@ internal static class RasterConstants
     /// corpus.</para>
     /// <para>Nothing in steps 1–3 depends on the difference: a page pair is rasterised by one
     /// rasteriser, so both halves get the same extent, and FS-13 §3 step 2's padding rule covers the
-    /// case where they do not. It matters to the step-4 sibling, which maps probe regions from
+    /// case where they do not. It matters to step 4, which maps probe regions from
     /// points into pixels — over 792 pt the shortfall accumulates to 0.48 pt, just inside RUBRIC
-    /// §3.3 N2's 0.5 pt noise floor — so which of the two mappings a mask uses is a decision that
-    /// front has to take deliberately. FS-13 states the factor and not the extent, which is why
+    /// §3.3 N2's 0.5 pt noise floor — so which of the two mappings a mask uses was a decision that
+    /// front had to take deliberately: <see cref="RectPt.ToPixels"/> takes the FS's factor and
+    /// records the clip where a rectangle then runs past the raster. FS-13 states the factor and
+    /// not the extent, which is why
     /// this front asks the renderer for 150 dpi and records what it gives rather than forcing an
     /// extent: passing explicit pixel dimensions would be rasterising to a size, not at a
     /// resolution.</para>
