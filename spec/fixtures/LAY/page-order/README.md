@@ -71,6 +71,7 @@ cell text of §8.1–§8.4 (RE-622). Every page of this fixture is the same size
 could pin only the count; the content layer is what tells the two page orders apart, because each
 page now carries the cells of its own slice. The targeted assertions above still state the sequence
 in slice terms. Layers 2 (§7's gridlines) and 5 (§9's borders) are implemented; this workbook
-declares neither printed gridlines nor a border, so they contribute nothing here. Layers 3, 4 and 7
-— cell fills, FS-04's CF geometry and drawings — are still their own children's, and each will
-regenerate this golden when it lands.
+declares neither printed gridlines nor a border, so they contribute nothing here. Layer 3 (§12's
+cell fills) is implemented as well, and this workbook declares no filled cell, so it contributes
+nothing here. Layers 4 and 7 — FS-04's CF geometry and drawings — are still their own children's,
+and each will regenerate this golden when it lands.

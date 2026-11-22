@@ -143,13 +143,14 @@ cell; nothing in the package is out of contract.
 
 ## Expectation at this milestone
 
-`expected.ir.json` is the canonical IR (FS-08 §6) of the workbook as laid out today: one page holding
-§12's layer 1, its body clip frame, and layer 6 — **one `fillPath` inside a cell clip, and three
-`text` ops outside it**. The path is `A1`'s single turned run; the three ops are `B1`'s three lines,
-which need no clip. Layers 2 (§7's gridlines) and 5 (§9's borders) are implemented; this workbook
-declares neither printed gridlines nor a border, so they contribute nothing here. Layers 3, 4 and 7
-— cell fills, FS-04's CF geometry and drawings — are still their own children's, and each will
-regenerate this golden when it lands.
+`expected.ir.json` is the canonical IR (FS-08 §6) of the workbook as laid out today: one page
+holding §12's layer 1, its body clip frame, and layer 6 — **one `fillPath` inside a cell clip, and
+three `text` ops outside it**. The path is `A1`'s single turned run; the three ops are `B1`'s three
+lines, which need no clip. Layers 2 (§7's gridlines) and 5 (§9's borders) are implemented; this
+workbook declares neither printed gridlines nor a border, so they contribute nothing here. Layer 3
+(§12's cell fills) is implemented as well, and this workbook declares no filled cell, so it
+contributes nothing here. Layers 4 and 7 — FS-04's CF geometry and drawings — are still their own
+children's, and each will regenerate this golden when it lands.
 
 **Both halves of this fixture's anticipated regeneration have now been spent.** §8.5 step 2 landed
 while this child was in review and `B1`'s one op became three; §8.6 step 5 landed after it and

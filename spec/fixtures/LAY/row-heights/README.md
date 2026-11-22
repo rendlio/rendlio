@@ -131,10 +131,24 @@ provisional paddings cannot drift apart while they sit in two modules.
 
 ## Expectation at this milestone
 
-**There is no `expected.ir.json`, and that is a deferral rather than a waiver** — FS-03's fixture
-table defaults to a golden and marks none of these rows *assertions*; the golden is backfilled by
-this front's §12 assembly child, which is the first point at which the workbook renders end to end.
-See [`col-width-mdw/README.md`](../col-width-mdw/README.md#expectation-at-this-milestone).
+**`expected.ir.json` is here** — the deferral this section used to record was closed by §12's page
+assembly (RE-657). See
+[`col-width-mdw/README.md`](../col-width-mdw/README.md#expectation-at-this-milestone).
+
+**The golden pins §3.1's three answers as three stacked rects.** One US Letter page of 16 ops, whose
+three §8.10 wrapper clips run `(51.9, 54)` × 30 pt, `(51.9, 84)` × 24 pt and `(51.9, 108)` × 15 pt —
+so `54 + 30 = 84` and `84 + 24 = 108` are in the golden as adjacency rather than as arithmetic a test
+performed: the `customHeight` row is used exactly, the growable row's stated `@ht` is used exactly,
+and the row that states no `@ht` takes the sheet default. The three rows the sheet hides contribute
+no op at all, which is `zeroHeight` and `hidden` read off the ink.
+
+**And no row here is one §3.2 grew.** The run records no `F-LAY-row-auto` occurrence: the second and
+third rows leave `customHeight` false, so §3.2 does apply to them, and none of its four triggers
+fires — one laid-out line each, no hard LF, no rotation, and a Carlito 11 line that does not exceed
+the base height. So every `y` above is §3.1's, and §3.2 step 4's provisional padding (**OPEN-3**)
+cannot re-baseline this golden when that row closes. `LAY/row-auto-metrics` is the fixture that owns
+the grown case, and its expectation is a tolerance, which is why its golden is waived rather than
+written.
 
 No W-code: FS-03 §3.1 defines no `W3xxx` row, and the `[0, 409.5]` clamp is silent by specification.
 The occurrences are `F-LAY-row-height` (`rendered`: once for the sheet's default, then once for each

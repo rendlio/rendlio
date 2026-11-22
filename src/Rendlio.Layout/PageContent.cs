@@ -286,39 +286,31 @@ internal sealed class PageContent
     /// <param name="sheet">The paginated sheet the page belongs to.</param>
     /// <param name="page">The page, as §6.5 placed it.</param>
     /// <param name="merges">The sheet's §8.9 layer, which answers which merged ranges this page draws.</param>
+    /// <param name="frame">
+    /// The page's shared sheet-space geometry — the two axes and the ranges §8.9 draws on this page.
+    /// Built once per page by <see cref="LayoutEngine"/> and handed to every §12 layer that needs it,
+    /// so that layer 3's fill and this layer's content cannot be placed against two rectangles
+    /// (<see cref="PageFrame"/>).
+    /// </param>
     /// <returns>The ops; empty for a page whose cells draw nothing.</returns>
     /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
     /// <exception cref="InvalidOperationException">The sheet was never laid out (§4.3: no page setup).</exception>
-    internal IReadOnlyList<IrOp> Paint(SheetPages sheet, PagePlacement page, MergeLayout merges)
+    internal IReadOnlyList<IrOp> Paint(SheetPages sheet, PagePlacement page, MergeLayout merges, PageFrame frame)
     {
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(page);
         ArgumentNullException.ThrowIfNull(merges);
+        ArgumentNullException.ThrowIfNull(frame);
 
         ResolvedPageSetup setup = sheet.Setup
             ?? throw new InvalidOperationException("A page exists for a sheet §4.3 never laid out.");
-        AreaPages area = sheet.Areas[page.Slice.AreaIndex];
-        SheetGrid grid = area.Grid;
-        PageSlice slice = page.Slice;
+        SheetGrid grid = sheet.Areas[page.Slice.AreaIndex].Grid;
 
-        var columns = PageAxis.Of(
-            slice.TitleCols ? sheet.Titles.Columns : null,
-            new PageBand(slice.C1, slice.C2),
-            column => CellContentLayout.ColumnWidth(grid, column),
-            new PageBand(grid.Cols[0].Index, grid.Cols[^1].Index));
-        var rows = PageAxis.Of(
-            slice.TitleRows ? sheet.Titles.Rows : null,
-            new PageBand(slice.R1, slice.R2),
-            row => RowHeight(grid, row),
-            new PageBand(grid.Rows[0].Index, grid.Rows[^1].Index));
+        PageAxis columns = frame.Columns;
+        PageAxis rows = frame.Rows;
+        PageBand? trimmed = frame.TrimmedColumns;
 
-        // FS-03 OPEN-46's one input: the area's own column edges, but only where §4.2 derived the
-        // rectangle. §4.1's explicit area came from the file and its edge is step 3's page body.
-        PageBand? trimmed = sheet.Regions.Source == PrintRegionSource.UsedRange
-            ? new PageBand(area.Area.From.Col1, area.Area.To.Col1)
-            : null;
-
-        IReadOnlyList<MergePlacement> placements = merges.Page(columns, rows);
+        IReadOnlyList<MergePlacement> placements = frame.Merges;
         List<IrOp> ops = [];
         int nextMerge = 0;
 
@@ -616,13 +608,6 @@ internal sealed class PageContent
             YBaselinePt = originY + (scale * op.YBaselinePt),
             Glyphs = glyphs,
         };
-    }
-
-    /// <summary>A row's §3 height from the grid, or zero for one the grid does not carry.</summary>
-    private static double RowHeight(SheetGrid grid, int row)
-    {
-        int at = row - grid.Rows[0].Index;
-        return at >= 0 && at < grid.Rows.Count ? grid.Rows[at].HeightPt : 0.0;
     }
 
     /// <summary>The <c>row</c> element a sheet states at an index, or <see langword="null"/> — rows ascend by index (FS-01 §4.1).</summary>

@@ -87,7 +87,7 @@ features:
 
   # --- LAY (FS-03) ---
   - { id: F-LAY-background,      area: LAY, title: "sheet background image (detected, never printed)",  milestone: M1,  fs: FS-03, fixtures: [LAY/background-image] }
-  - { id: F-LAY-borders,         area: LAY, title: "border conflict resolution & painting",             milestone: M1,  fs: FS-03, fixtures: [LAY/border-conflict] }
+  - { id: F-LAY-borders,         area: LAY, title: "border conflict resolution & painting",             milestone: M1,  fs: FS-03, fixtures: [LAY/border-conflict, LAY/assembly-order] }
   - { id: F-LAY-breaks,          area: LAY, title: "manual row/column breaks",                          milestone: M1,  fs: FS-03, fixtures: [LAY/manual-breaks] }
   - { id: F-LAY-bw-draft,        area: LAY, title: "blackAndWhite / draft options",                     milestone: M5,  fs: FS-03 }
   - { id: F-LAY-centering,       area: LAY, title: "horizontal/vertical centering",                     milestone: M1,  fs: FS-03, fixtures: [LAY/centering] }
@@ -97,26 +97,26 @@ features:
   - { id: F-LAY-col-width,       area: LAY, title: "per-column widths (cols/col)",                      milestone: M1,  fs: FS-03, fixtures: [LAY/col-width-mdw, LAY/col-hidden-outline] }
   - { id: F-LAY-comments-print,  area: LAY, title: "printed cell comments (cellComments ≠ none)",       milestone: M6,  fs: FS-03 }
   - { id: F-LAY-fit,             area: LAY, title: "fit-to-width/height",                               milestone: M1,  fs: FS-03, fixtures: [LAY/fit-to-width] }
-  - { id: F-LAY-gridlines,       area: LAY, title: "printed gridlines",                                 milestone: M1,  fs: FS-03, fixtures: [LAY/gridlines-print, LAY/grid-color] }
+  - { id: F-LAY-gridlines,       area: LAY, title: "printed gridlines",                                 milestone: M1,  fs: FS-03, fixtures: [LAY/gridlines-print, LAY/grid-color, LAY/assembly-order] }
   - { id: F-LAY-halign,          area: LAY, title: "general/left/center/right alignment",               milestone: M1,  fs: FS-03, fixtures: [LAY/halign-general, LAY/indent-units] }
   - { id: F-LAY-halign-cc,       area: LAY, title: "center-continuous alignment",                       milestone: M1,  fs: FS-03, fixtures: [LAY/center-continuous] }
   - { id: F-LAY-halign-fill,     area: LAY, title: "fill alignment",                                    milestone: M1,  fs: FS-03, fixtures: [LAY/halign-fill] }
   - { id: F-LAY-halign-justify,  area: LAY, title: "justify/distributed (horizontal & vertical)",       milestone: M4,  fs: FS-03, fixtures: [LAY/halign-general] }
   - { id: F-LAY-headings,        area: LAY, title: "printed row/col headings",                          milestone: M4,  fs: FS-03, fixtures: [LAY/gridlines-print] }
-  - { id: F-LAY-hf,              area: LAY, title: "headers/footers with field codes",                  milestone: M1,  fs: FS-03, fixtures: [LAY/hf-align-margins, LAY/hf-field-codes, LAY/hf-variants] }
+  - { id: F-LAY-hf,              area: LAY, title: "headers/footers with field codes",                  milestone: M1,  fs: FS-03, fixtures: [LAY/hf-align-margins, LAY/hf-field-codes, LAY/hf-variants, LAY/assembly-order] }
   - { id: F-LAY-hf-path,         area: LAY, title: "&Z path field",                                     milestone: M4,  fs: FS-03, fixtures: [LAY/hf-field-codes] }
   - { id: F-LAY-hf-picture,      area: LAY, title: "&G header/footer pictures",                         milestone: M4,  fs: FS-03, fixtures: [LAY/hf-field-codes] }
   - { id: F-LAY-hf-variants,     area: LAY, title: "differentFirst / differentOddEven",                 milestone: M1,  fs: FS-03, fixtures: [LAY/hf-variants] }
   - { id: F-LAY-indent,          area: LAY, title: "indent",                                            milestone: M1,  fs: FS-03, fixtures: [LAY/indent-units] }
   - { id: F-LAY-margins,         area: LAY, title: "page + header/footer margins",                      milestone: M1,  fs: FS-03 }
   - { id: F-LAY-mdw,             area: LAY, title: "MDW measurement & px/pt conversion",                milestone: M1,  fs: FS-03, fixtures: [LAY/col-width-mdw] }
-  - { id: F-LAY-merge,           area: LAY, title: "merged-cell layout",                                milestone: M1,  fs: FS-03, fixtures: [LAY/merged-layout] }
+  - { id: F-LAY-merge,           area: LAY, title: "merged-cell layout",                                milestone: M1,  fs: FS-03, fixtures: [LAY/merged-layout, LAY/assembly-order] }
   - { id: F-LAY-page-order,      area: LAY, title: "downThenOver / overThenDown",                       milestone: M1,  fs: FS-03, fixtures: [LAY/page-order] }
   - { id: F-LAY-pagination,      area: LAY, title: "automatic pagination",                              milestone: M1,  fs: FS-03, fixtures: [LAY/oversize-column, LAY/pagination-basic] }
   - { id: F-LAY-paper,           area: LAY, title: "Paper size, explicit paper dimensions, orientation",      milestone: M1,  fs: FS-03, fixtures: [LAY/paper-orientation] }
   - { id: F-LAY-print-area,      area: LAY, title: "_xlnm.Print_Area incl. multi-range",                milestone: M1,  fs: FS-03, fixtures: [LAY/print-area-multi] }
   - { id: F-LAY-print-errors,    area: LAY, title: "pageSetup/@errors display",                         milestone: M1,  fs: FS-03 }
-  - { id: F-LAY-rotation,        area: LAY, title: "text rotation 1–180",                               milestone: M1,  fs: FS-03, fixtures: [LAY/rotation-45, LAY/rotation-wrap] }
+  - { id: F-LAY-rotation,        area: LAY, title: "text rotation 1–180",                               milestone: M1,  fs: FS-03, fixtures: [LAY/rotation-45, LAY/rotation-wrap, LAY/assembly-order] }
   - { id: F-LAY-row-auto,        area: LAY, title: "auto row height (wrap / LF / rotation / large fonts)", milestone: M1,  fs: FS-03, fixtures: [LAY/row-auto-metrics] }
   - { id: F-LAY-row-height,      area: LAY, title: "explicit & default row heights, zeroHeight",        milestone: M1,  fs: FS-03, fixtures: [LAY/row-heights] }
   - { id: F-LAY-row-hidden,      area: LAY, title: "hidden rows",                                       milestone: M1,  fs: FS-03, fixtures: [LAY/row-heights] }

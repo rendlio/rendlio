@@ -163,11 +163,18 @@ afterwards.
 
 `expected.ir.json` is the canonical IR (FS-08 §6) of the workbook as laid out today: six pages, each
 FS-03 §12's layer 1 — the white page background — then the `save`/`clipRect(printable body)`/
-`restore` frame, holding layer 2 (§7's gridlines), layer 5 (§9's borders) and layer 6 (§8's cell
-content), and nothing else. The cells' `x` contents are drawn: 89 `text` ops for the workbook's 96
-content cells, sixteen on every page but the `Hidden` sheet's, whose hidden row and hidden column
-account for the other seven. Layers 3, 4 and 7 — cell fills, FS-04's CF geometry and drawings — are
-still their own children's, so the `Fills` sheet's amber does not appear: the fill that suppresses
-four gridlines on that page is visible in the golden only as the four ops that are missing, which is
-exactly what §7's rule (b) is. When layer 3 lands, this golden gains the fill rects and loses
-nothing.
+`restore` frame, holding layer 2 (§7's gridlines), layer 3 (§12's cell fills), layer 5 (§9's
+borders) and layer 6 (§8's cell content), and nothing else. The cells' `x` contents are drawn: 89
+`text` ops for the workbook's 96 content cells, sixteen on every page but the `Hidden` sheet's,
+whose hidden row and hidden column account for the other seven. Layers 4 and 7 — FS-04's CF geometry
+and drawings — are still their own children's, and each will regenerate this golden when it lands.
+
+**Layer 3 is one op here, and where it is not is the point.** Since RE-657 the `Fills` sheet's amber
+appears: a single `fillRect` at `(98.4, 69)` sized `48 × 15`, `#fff2ccff` — `C3`'s own cell rect, the
+sheet's only cell whose effective fill paints. It sits after that page's last gridline and before its
+first `text` op, which is §12's layers 2, 3, 6 in order over a page that carries all three, and the
+four gridlines the fill suppresses are still missing beside it: rule (b) and layer 3 read one
+resolution (`SheetFills`), so the ink and the suppression cannot disagree. The `Hidden` sheet fills
+its hidden row 4 and its hidden column D and contributes **no** `fillRect` at all — both are 0 pt
+(§2.4, §3.1) and paint nothing (§3.3), which is the same zero-extent reading §7's own clause takes
+there (FS-03 OPEN-32).

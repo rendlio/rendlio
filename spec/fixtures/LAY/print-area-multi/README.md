@@ -86,7 +86,15 @@ package carrying one here would be a copy of it.
 
 ## Expectation at this milestone
 
-There is no `expected.ir.json` yet, and the assertions are targeted rather than golden. §4.1 hands
-the rectangles to §6, and how many pages each becomes is that section's; the FS-03 §12 assembly
-child backfills the golden IR for this fixture. Until then the targeted assertions above are what
-satisfy the registry's REG005.
+**`expected.ir.json` is here** — §12's page assembly (RE-657) backfilled it, which is what turns
+§4.1's rectangles into IR pages.
+
+**And it pins the one thing about this fixture that is an ordering rather than a count.** Two US
+Letter pages, and the first one draws **`Right block`** while the second draws **`Left block`**: the
+two `printArea` ranges are emitted in the order the defined name *lists* them, which here is the
+reverse of their order on the sheet. A build that sorted the areas geometrically — or that walked
+them in any order the file did not state — would swap those two strings and change nothing else, so
+the golden is where that claim is cheapest to make. Both pages carry the same body clip and each
+block starts at its own page origin, which is why the two `xPt` values are identical and only the
+text differs. Neither page's rows are grown by §3.2 (no `F-LAY-row-auto` occurrence), so **OPEN-3**
+cannot re-baseline it.

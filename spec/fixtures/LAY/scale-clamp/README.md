@@ -69,8 +69,13 @@ workbook, not one of `spec/fixtures/README.md` §1's refused-by-design category.
 What Excel *prints* for such a file is a separate question this fixture does not answer and §5.3
 does not leave open: the section states the clamp outright, so there is no OPEN row here.
 
-`expected.ir.json` is deliberately absent: §5 resolves a `ResolvedPageSetup` and emits no IR at all.
-The golden is backfilled by the §12 page-assembly child.
+**`expected.ir.json` is here.** It was deliberately absent for two milestones — §5 resolves a
+`ResolvedPageSetup` and emits no IR at all — and §12's page assembly (RE-657) backfilled it. What
+the golden adds is that the clamped scale reaches the ink: §5.3's factor multiplies every block-space
+offset once (`PagePlacement.ScaleFactor`), so the clamp is visible in each page's drawn coordinates
+rather than only in a resolved field, and a clamp that let 500 through would move every `xPt` and
+`yBaselinePt` on the affected sheets. Four pages, all `612 × 792`. No row is grown by §3.2 (the run
+records no `F-LAY-row-auto` occurrence), so **OPEN-3** cannot re-baseline it.
 
 ### Desktop Excel verdict
 

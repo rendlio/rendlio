@@ -104,24 +104,16 @@ public sealed class LayoutEngineTests
     public void The_body_layers_emit_in_section_12s_order_and_the_header_and_footer_outside_the_clip()
     {
         // The frame test above drives the engine, and on a one-cell sheet only layer 6 is ever
-        // non-empty — so it cannot see the order of the four. This asks PageAssembly directly,
-        // which is where §12's order is decided, with all four lists non-empty and each op
-        // distinguishable by reference. Layer 8 is here for the half a count cannot see: §12 puts
-        // the header and footer OUTSIDE the body clip, so what is asserted is that layer 6 precedes
-        // the `restore` and layer 8 follows it — swap those two and every op count still agrees
-        // while the header paints inside the clip that exists to keep it out.
+        // non-empty — so it cannot see the order of the rest. This asks PageAssembly directly,
+        // which is where §12's order is decided, with EVERY body list non-empty and each op
+        // distinguishable by reference — including layers 4 and 7, which no workbook can yet fill
+        // and which a golden therefore cannot pin at all. Layer 8 is here for the half a count
+        // cannot see: §12 puts the header and footer OUTSIDE the body clip, so what is asserted is
+        // that layer 6 precedes the `restore` and layer 8 follows it — swap those two and every op
+        // count still agrees while the header paints inside the clip that exists to keep it out.
         //
-        // The order is not unpinned: swapping `.. borders` and `.. content` in the emitted list was
-        // measured to redden `GridlineFixtureRegeneration` and `GridlinesPrintFixtureTests` as well
-        // as this test. What it is, is pinned in exactly ONE place, and that place belongs to
-        // another section — `LAY/gridlines-print` (§7's fixture) is the tree's only committed page
-        // carrying all three body layers at once, because it is the only workbook that both enables
-        // printed gridlines and draws text. `LAY/border-conflict` has the strokes and no text; every
-        // §8 fixture has the text and no strokes. So §8's position in §12 is asserted today only as
-        // a side effect of a sibling front's golden, and would be lost — silently, since a golden
-        // records what the code did rather than what §12 says — if that workbook ever stopped
-        // enabling gridlines or dropped its one bordered cell. Stating it here costs fifteen lines
-        // and does not depend on a fixture this section does not own.
+        // `LAY/assembly-order`'s golden pins the same order over a real workbook for the six layers
+        // a workbook can declare. This states it for all nine, over a page nothing has to declare.
         ResolvedPageSetup setup = PageSetupRun.Resolve(PageSetupRun.Print()).Setup;
         PagePlacement placement = PageGeometry.Place(
             new PageSlice(0, 0, 0, 1, 1, 1, 1, TitleRows: false, TitleCols: false),
@@ -130,6 +122,8 @@ public sealed class LayoutEngineTests
             10.0);
 
         var gridline = new IrLineOp(1.0, 1.0, 2.0, 1.0, 0x808080FFu, 0.75);
+        var cellFill = new IrFillRectOp(new IrRect(1.0, 1.0, 8.0, 8.0), 0xFFF2CCFFu);
+        var dataBar = new IrFillRectOp(new IrRect(2.0, 2.0, 4.0, 4.0), 0x638EC6FFu);
         var border = new IrLineOp(3.0, 3.0, 4.0, 3.0, 0x000000FFu, 1.0);
         var glyph = new IrTextOp(
             0,
@@ -140,6 +134,7 @@ public sealed class LayoutEngineTests
             IrTextDirection.Ltr,
             "x",
             [new IrGlyph(1, 5.0, 0.0, 0.0)]);
+        var drawing = new IrFillRectOp(new IrRect(6.0, 6.0, 2.0, 2.0), 0x00FF00FFu);
         var headerRun = new IrTextOp(
             0,
             11.0,
@@ -150,30 +145,56 @@ public sealed class LayoutEngineTests
             "h",
             [new IrGlyph(2, 7.0, 0.0, 0.0)]);
 
-        IrPage page = PageAssembly.Page(setup, placement, [gridline], [border], [glyph], [headerRun], watermark: false);
+        IrPage page = PageAssembly.Page(
+            setup,
+            placement,
+            [gridline],
+            [cellFill],
+            [dataBar],
+            [border],
+            [glyph],
+            [drawing],
+            [headerRun],
+            watermark: false);
 
-        // Layer 1, the clip frame, the three body layers in §12's order, the restore, then layer 8.
-        page.Ops.Count.ShouldBe(8);
+        // Layer 1, the clip frame, the six body layers in §12's order, the restore, then layer 8.
+        page.Ops.Count.ShouldBe(11);
         page.Ops[0].ShouldBeOfType<IrFillRectOp>();
         page.Ops[1].ShouldBeOfType<IrSaveOp>();
         page.Ops[2].ShouldBeOfType<IrClipRectOp>();
         page.Ops[3].ShouldBeSameAs(gridline);
-        page.Ops[4].ShouldBeSameAs(border);
-        page.Ops[5].ShouldBeSameAs(glyph);
-        page.Ops[6].ShouldBeOfType<IrRestoreOp>();
-        page.Ops[7].ShouldBeSameAs(headerRun);
+        page.Ops[4].ShouldBeSameAs(cellFill);
+        page.Ops[5].ShouldBeSameAs(dataBar);
+        page.Ops[6].ShouldBeSameAs(border);
+        page.Ops[7].ShouldBeSameAs(glyph);
+        page.Ops[8].ShouldBeSameAs(drawing);
+        page.Ops[9].ShouldBeOfType<IrRestoreOp>();
+        page.Ops[10].ShouldBeSameAs(headerRun);
 
         // The two sides of the clip, stated as the relation rather than as indices: an assembly
-        // that appended layer 6 after the restore, or layer 8 before it, would still emit eight ops.
+        // that appended layer 7 after the restore, or layer 8 before it, would still emit eleven
+        // ops. Both ends of the body are named, so a layer that escaped the clip at either end
+        // fails here rather than only at the index it moved to.
         List<IrOp> ops = [.. page.Ops];
         int restore = ops.FindIndex(static op => op is IrRestoreOp);
-        ops.IndexOf(glyph).ShouldBeLessThan(restore);
+        ops.IndexOf(gridline).ShouldBeLessThan(restore);
+        ops.IndexOf(drawing).ShouldBeLessThan(restore);
         ops.IndexOf(headerRun).ShouldBeGreaterThan(restore);
 
         // Layer 9 is the same assembly's, asked for by the flag rather than by a list, and it goes
-        // after layer 8 — so the same six lists with the flag on are one op longer and the extra op
-        // is last. Asserted against the same page so the difference is the flag and nothing else.
-        IrPage watermarked = PageAssembly.Page(setup, placement, [gridline], [border], [glyph], [headerRun], watermark: true);
+        // after layer 8 — so the same lists with the flag on are one op longer and the extra op is
+        // last. Asserted against the same page so the difference is the flag and nothing else.
+        IrPage watermarked = PageAssembly.Page(
+            setup,
+            placement,
+            [gridline],
+            [cellFill],
+            [dataBar],
+            [border],
+            [glyph],
+            [drawing],
+            [headerRun],
+            watermark: true);
 
         watermarked.Ops.Count.ShouldBe(page.Ops.Count + 1);
         watermarked.Ops.Take(page.Ops.Count).ShouldBe(page.Ops);
@@ -182,19 +203,32 @@ public sealed class LayoutEngineTests
         RepoPaths.Text(Fs15).ShouldContain("Append to the END of every page's op array");
 
         // The order asserted above is the FS's, read from its own numbered list rather than
-        // transcribed here: a §12 renumbering this code did not follow fails here too.
+        // transcribed here: a §12 renumbering this code did not follow fails here too. All nine
+        // rows are read, so a section that reordered two of them cannot leave this green.
         string layers = Section(RepoPaths.Text(Fs03), "## 12. ", "## 13. ");
-        int gridlines = layers.IndexOf("2. Printed gridlines", StringComparison.Ordinal);
-        int borders = layers.IndexOf("5. Borders", StringComparison.Ordinal);
-        int cells = layers.IndexOf("6. Cell content", StringComparison.Ordinal);
-        int headerFooter = layers.IndexOf("8. Header & footer text runs", StringComparison.Ordinal);
-        int watermarkLayer = layers.IndexOf("9. Watermark (FS-15), if unlicensed", StringComparison.Ordinal);
-        gridlines.ShouldBeGreaterThanOrEqualTo(0);
-        borders.ShouldBeGreaterThan(gridlines);
-        cells.ShouldBeGreaterThan(borders);
-        headerFooter.ShouldBeGreaterThan(cells);
-        watermarkLayer.ShouldBeGreaterThan(headerFooter);
+        int[] rows =
+        [
+            layers.IndexOf("1. Page background", StringComparison.Ordinal),
+            layers.IndexOf("2. Printed gridlines", StringComparison.Ordinal),
+            layers.IndexOf("3. Cell fills", StringComparison.Ordinal),
+            layers.IndexOf("4. CF fills / data bars / color scales", StringComparison.Ordinal),
+            layers.IndexOf("5. Borders", StringComparison.Ordinal),
+            layers.IndexOf("6. Cell content", StringComparison.Ordinal),
+            layers.IndexOf("7. Images then charts", StringComparison.Ordinal),
+            layers.IndexOf("8. Header & footer text runs", StringComparison.Ordinal),
+            layers.IndexOf("9. Watermark (FS-15), if unlicensed", StringComparison.Ordinal),
+        ];
+
+        rows[0].ShouldBeGreaterThanOrEqualTo(0, "FS-03 §12 no longer opens with the page background");
+        for (int layer = 1; layer < rows.Length; layer++)
+        {
+            rows[layer].ShouldBeGreaterThan(
+                rows[layer - 1],
+                $"FS-03 §12's layer {layer + 1} no longer follows layer {layer}");
+        }
+
         layers.ShouldContain("emit outside that clip");
+        layers.ShouldContain("The body layers 2–7 are wrapped in `save`/`clipRect(printable body rect)`");
     }
 
     [Fact]

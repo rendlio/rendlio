@@ -114,10 +114,21 @@ under any culture, and the package carries the Normal font the arithmetic is key
 
 ## Expectation at this milestone
 
-**There is no `expected.ir.json`, and that is a deferral rather than a waiver** — FS-03's fixture
-table defaults to a golden and marks none of these rows *assertions*; the golden is backfilled by
-this front's §12 assembly child. See
-[`col-width-mdw/README.md`](../col-width-mdw/README.md#expectation-at-this-milestone). FS-03's
+**`expected.ir.json` is here** — the deferral this section used to record was closed by §12's page
+assembly (RE-657). See
+[`col-width-mdw/README.md`](../col-width-mdw/README.md#expectation-at-this-milestone).
+
+**The golden states §2.4's zero extent as a gap that is not there.** One US Letter page of 13 ops,
+whose three `text` ops sit at `xPt` **51.9**, **114.9** and **177.9** — columns A, D and F, the three
+the sheet does not hide. Each step is **63 pt**, exactly one column's width, even though B and C lie
+between the first pair and E between the second: a hidden column occupies an index and no space, so
+the drawn columns close up rather than leaving a gap for it. That is the same fact as assertion 2
+above, read off the ink instead of off the grid, and a build that gave a hidden column any width at
+all would move those two numbers apart. The first cell fits its column and carries no §8.10 wrapper;
+the other two do not and carry one each. No row is grown by §3.2 (no `F-LAY-row-auto` occurrence),
+so **OPEN-3** cannot re-baseline it.
+
+FS-03's
 fixture table also names *"pagination unaffected"* for this row: that half needs §6.3, which is a
 sibling child, and lands with it. What this front owes it is the property §6.3 leans on — the hidden
 columns are in the grid, at zero extent, in index order — and assertion 2 above is exactly that.

@@ -122,15 +122,16 @@ table of sines the whole section rests on.
 
 ## Expectation at this milestone
 
-`expected.ir.json` is the canonical IR (FS-08 §6) of the workbook as laid out today: one page holding
-§12's layer 1, its body clip frame, and layer 6 — **one `text` op and six `fillPath` ops**. The
-`text` op is `A1`, the unrotated control; the six paths are the five angled cells' runs, `A2`
+`expected.ir.json` is the canonical IR (FS-08 §6) of the workbook as laid out today: one page
+holding §12's layer 1, its body clip frame, and layer 6 — **one `text` op and six `fillPath` ops**.
+The `text` op is `A1`, the unrotated control; the six paths are the five angled cells' runs, `A2`
 contributing two because its hard break divides it (§8.6 step 1 divides at U+000A whatever
 `wrapText` says). No `clipRect` beyond the body frame: every turned box fits the cell it is anchored
 in, so §8.10 owes no wrapper on this page. Layers 2 (§7's gridlines) and 5 (§9's borders) are
 implemented; this workbook declares neither printed gridlines nor a border, so they contribute
-nothing here. Layers 3, 4 and 7 — cell fills, FS-04's CF geometry and drawings — are still their own
-children's, and each will regenerate this golden when it lands.
+nothing here. Layer 3 (§12's cell fills) is implemented as well, and this workbook declares no
+filled cell, so it contributes nothing here. Layers 4 and 7 — FS-04's CF geometry and drawings — are
+still their own children's, and each will regenerate this golden when it lands.
 
 **Reading a golden of coordinates.** Before §8.6 step 5 this file was seven `text` ops and could be
 read for the words drawn and the baselines they sat on; it is now 253 kB of path coordinates and
