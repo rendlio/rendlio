@@ -14,8 +14,13 @@ namespace Rendlio.Layout;
 /// <c>@customFormat</c>, else a covering <c>cols/col/@style</c> — because selecting a whole column
 /// in Excel and giving it a fill writes no <c>c</c> element at all, so a pass that walked only
 /// stated cells would drop every fill a styled column declares. <see cref="SheetFills"/> is that
-/// resolution and is shared with §7's suppression rule (b), which is what makes a suppressed
-/// gridline and a painted fill the same cell by construction rather than by agreement.
+/// resolution, and §7's suppression rule (b) asks the same type the same question — so a suppressed
+/// gridline and a painted fill are the same cell by construction rather than by agreement. The
+/// construction is <b>purity, not a shared instance</b>: this layer and <see cref="GridlineLayer"/>
+/// each build their own <see cref="SheetFills"/> over the same (sheet, styles), which is a pure
+/// function of them, so the two cannot diverge while there is one definition of "effective fill" to
+/// diverge from. One resolver handed to both would save a ladder memo per sheet and is worth doing
+/// if that memo ever matters; it would not make the property any more true than it is.
 /// </para>
 /// <para>
 /// <b>The walk is dense over the slice, and that is the difference from layer 6.</b> §8's cell pass

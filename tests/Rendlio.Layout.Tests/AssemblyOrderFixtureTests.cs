@@ -206,10 +206,11 @@ public sealed class AssemblyOrderFixtureTests
     /// cells layer 3 filled.
     /// </summary>
     /// <remarks>
-    /// The two are read off one resolution (<see cref="SheetFills"/>), so this cannot fail for a
-    /// disagreement about <em>which</em> cells have a fill; what it can catch is a layer that placed
-    /// its rect somewhere the suppression did not expect — a fill drawn at the wrong offset would sit
-    /// over gridlines that are still there, and over an edge the suppression took out somewhere else.
+    /// Both layers ask <see cref="SheetFills"/>, which is pure over (sheet, styles) — each builds its
+    /// own instance, and two of them cannot disagree — so this cannot fail for a disagreement about
+    /// <em>which</em> cells have a fill. What it can catch is a layer that placed its rect somewhere
+    /// the suppression did not expect: a fill drawn at the wrong offset would sit over gridlines that
+    /// are still there, and over an edge the suppression took out somewhere else.
     /// </remarks>
     [Fact]
     public void No_gridline_is_drawn_on_an_edge_layer_3_filled()

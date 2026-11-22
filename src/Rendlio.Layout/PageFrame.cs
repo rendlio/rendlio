@@ -78,10 +78,13 @@ internal sealed record PageFrame(
     }
 
     /// <summary>A row's §3 height from the grid, or zero for one the grid does not carry.</summary>
-    internal static double RowHeight(SheetGrid grid, int row)
+    /// <remarks>
+    /// <c>private</c>, as it was on <see cref="PageContent"/> before the move: <see cref="Of"/> is
+    /// its only caller and hands it the grid it just read off the area, so it needs no null guard
+    /// either.
+    /// </remarks>
+    private static double RowHeight(SheetGrid grid, int row)
     {
-        ArgumentNullException.ThrowIfNull(grid);
-
         int at = row - grid.Rows[0].Index;
         return at >= 0 && at < grid.Rows.Count ? grid.Rows[at].HeightPt : 0.0;
     }

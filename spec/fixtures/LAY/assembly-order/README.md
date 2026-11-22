@@ -31,7 +31,7 @@ margins is `(50.4, 54)` sized `494.4756 × 733.8898`.
 | 3 — cell fills | three kinds of effective fill (below) | 7 `fillRect` ops in `#fff2ccff` |
 | 4 — CF geometry | nothing — no `conditionalFormatting` element | empty |
 | 5 — borders | four `thin` sides on the merged anchor | 4 `line` ops in `#1f1f1fff` |
-| 6 — cell content | six drawn cells, one of them angled | 4 loose `text` ops + 3 §8.10 wrappers |
+| 6 — cell content | seven drawn cells, one of them angled | 4 loose `text` ops + 3 §8.10 wrappers |
 | 7 — drawings | nothing — no `drawing` part | empty |
 | 8 — header & footer | `&LAssembly&Corder` / `&Cpage &P` | 3 `text` ops, outside the clip |
 
@@ -64,9 +64,9 @@ following it.
 ### §7's rule (b) and layer 3 name the same cells
 
 Every fill the sheet paints suppresses the gridlines on its own edges — "either adjacent cell has an
-effective fill". The two are read off **one** resolution (`SheetFills`), so the ink and the
-suppression cannot disagree about *which* cells have a fill; what the fixture adds is that they
-agree about *where*. Column D contributes **zero** gridlines at either of its edges and zero along
+effective fill". Both layers ask one type, `SheetFills`, which is pure over (sheet, styles) — each
+builds its own instance and two of them cannot disagree — so the ink and the suppression cannot part
+company over *which* cells have a fill; what the fixture adds is that they agree about *where*. Column D contributes **zero** gridlines at either of its edges and zero along
 any row of it, and the 34 that survive are exactly the edges no filled cell touches. A fill drawn at
 the wrong offset would sit over gridlines that are still there and leave a gap somewhere else, which
 is what `No_gridline_is_drawn_on_an_edge_layer_3_filled` measures.
