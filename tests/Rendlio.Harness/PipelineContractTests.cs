@@ -3,8 +3,8 @@ using System.Text.RegularExpressions;
 namespace Rendlio.Harness;
 
 /// <summary>
-/// FS-13 §3.1's closed finding-code set with RUBRIC §3's severity for each, and the one
-/// Warning-codes row the §3 steps 1-3 pipeline emits.
+/// FS-13 §3.1's closed finding-code set with RUBRIC §3's severity for each, and the two
+/// Warning-codes rows the §3 steps 1-4 pipeline emits.
 /// </summary>
 /// <remarks>
 /// <para>Both are read out of the documents rather than restated here: the table is the contract,
@@ -14,9 +14,16 @@ namespace Rendlio.Harness;
 /// could reference the other, and this suite held its row against FS-13's own text so the two
 /// could not drift. The lift into <c>tests/Rendlio.Harness.Pipeline</c> made them one
 /// <see cref="Hrn"/>, and <c>tests/Rendlio.Harness.Cli.Tests/HrnTableTests</c> is the suite that
-/// holds it whole against FS-13's table. So the whole-table rows retired here rather than being
-/// run twice over one object; what stayed is the pipeline's own claim on <c>HRN004</c>, which is
-/// about a page that did not come out and not about the table.</para>
+/// holds it whole against FS-13's table — thirteen rows, each template and severity word for word.
+/// So the whole-table rows retired here rather than being run twice over one object.</para>
+/// <para><strong>What stayed is the pipeline's own claim on which rows it emits</strong>, and step 4
+/// made that claim two rows rather than one: <c>HRN004</c>, a page that did not come out, and
+/// <c>HRN013</c>, a region source that could not produce its set. Neither is about the table. Each
+/// is also pinned at the point of emission — <c>DiffPipelineTests</c> asserts a rasterisation
+/// failure's run state carries no other code, <c>RegionSeamTests</c> and
+/// <c>RegionAnalysisTests</c> the same for a source that cannot run — so the row below that names
+/// the pair builds both from a real call rather than from a list, and the set it measures is
+/// therefore the set the code produces.</para>
 /// </remarks>
 public sealed class PipelineContractTests
 {
@@ -33,7 +40,7 @@ public sealed class PipelineContractTests
     /// Step 1's own failure is a <em>finding</em> and not a diagnostic (<c>C-RENDER-FAIL</c>,
     /// RUBRIC §3.1 rule C6): a candidate engine that cannot render is a fidelity result about the
     /// engine, not a fault in the measuring apparatus. Step 3's mismatch is likewise a finding. So
-    /// this is the whole of the pipeline's HRN surface, and <c>DiffPipelineTests</c> is where the
+    /// this is the whole of steps 1-3's HRN surface, and <c>DiffPipelineTests</c> is where the
     /// run state is asserted to carry no other code.
     /// </remarks>
     [Fact]
@@ -73,6 +80,75 @@ public sealed class PipelineContractTests
         // The placeholder list is read off the template, so an argument that contains a brace must
         // not be able to add one to it either.
         Hrn.RasterisationFailed.Placeholders.ShouldBe(["pdf", "n"]);
+    }
+
+    /// <summary>
+    /// <c>HRN013</c>'s severity is the half of the row that decides whether a fixture run can pass
+    /// at all.
+    /// </summary>
+    /// <remarks>
+    /// FS-13 §4.2 makes an error-severity diagnostic exit 1, and every HARNESS pair emits an
+    /// <c>HRN013</c> — they are prepared PDFs with no workbook behind them (FS-13 §Fixtures), so
+    /// step 4's third region source has nothing to read. The severity is read out of the FS's own
+    /// Severity column by <c>HrnTableTests</c>; it is stated again here because the consequence of
+    /// it moving is not local to that file, and because the rendered line is what a reader of a CI
+    /// log has to be able to act on — which of three sources, over which file, and why.
+    /// </remarks>
+    [Fact]
+    public void Hrn013_is_a_warning_and_names_the_source_the_file_and_the_reason()
+    {
+        HarnessDiagnostic entry = Hrn.RegionSource(
+            RegionSources.WorkbookProbesName,
+            HarnessPairs.IdenticalPair,
+            "there is no workbook");
+
+        entry.Code.ShouldBeSameAs(Hrn.RegionSourceUnavailable);
+        entry.IsError.ShouldBeFalse("FS-13's Severity column reads 'warn' for HRN013");
+        entry.Line.ShouldBe(
+            "HRN013: Region source workbook-probes unavailable for harness-identical-pair: "
+            + "there is no workbook");
+
+        entry.Message.ShouldNotContain("{");
+        entry.Message.ShouldNotContain("}");
+        Hrn.RegionSourceUnavailable.Placeholders.ShouldBe(["source", "id", "reason"]);
+    }
+
+    /// <summary>
+    /// Steps 1-4 have exactly two degraded paths FS-13 gives a code to; the other eleven rows are
+    /// the FS-13 §7 verbs' and are reached from <c>tests/Rendlio.Harness.Cli</c>.
+    /// </summary>
+    /// <remarks>
+    /// <para>Both codes are <em>collected from a call</em> rather than transcribed into a list,
+    /// because a hand-written pair asserted against its own literals would pass over any code the
+    /// pipeline actually emitted. <see cref="Hrn.Rasterisation"/> is the rasteriser's own failure
+    /// path (the two rows above render it), and <see cref="RegionSources.Collect"/> is step 4's
+    /// seam consulting a source that cannot produce its set — which is the shape every HARNESS pair
+    /// takes.</para>
+    /// <para>The complement is asserted too, and that is the half that keeps the split honest. A
+    /// fourteenth row added to <see cref="Hrn"/> without a decision about which side of the graph
+    /// emits it reddens here rather than joining neither side, and a row moved from the verbs to
+    /// the pipeline (or back) has to be moved here in the same change.</para>
+    /// </remarks>
+    [Fact]
+    public void The_pipeline_emits_exactly_two_of_the_thirteen_rows_steps_1_to_4_can_reach()
+    {
+        RegionSet set = RegionSources.Collect(
+            HarnessPairs.IdenticalPair,
+            [RegionSources.WorkbookProbes()]);
+
+        string[] emitted =
+        [
+            .. new[] { Hrn.Rasterisation("oracle.pdf", 1), set.Diagnostics.ShouldHaveSingleItem() }
+                .Select(static diagnostic => diagnostic.Code.Id)
+                .Order(StringComparer.Ordinal),
+        ];
+
+        emitted.ShouldBe(["HRN004", "HRN013"]);
+
+        Hrn.All.Count.ShouldBe(13, "FS-13's Warning-codes table has thirteen rows");
+        Hrn.All
+            .Count(code => !emitted.Contains(code.Id, StringComparer.Ordinal))
+            .ShouldBe(11, "the other eleven rows are the FS-13 §7 verbs'");
     }
 
     [Fact]

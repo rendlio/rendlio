@@ -119,9 +119,13 @@
          and pinning the frozen Apache-2.0 v7 forever is a dead end. Decision
          recorded here so nobody "helpfully" adds FluentAssertions later. -->
     <PackageVersion Include="Shouldly" Version="4.3.0" />
-    <!-- Apache-2.0. PDF *reading* for structural assertions in
-         tests/Rendlio.Harness ONLY (FS-00: PdfPig is harness-only). Any reference
-         from src/ fails review — the engine writes PDFs, it never reads them.
+    <!-- Apache-2.0. PDF *reading* for the FS-13 §3 step 4/5 harness front, scoped to the
+         pdfium closure of tests/Rendlio.Harness.Pipeline — the six projects of that
+         library's graph, no wider (ADR-012 amendment 2026-11-21, RE-624; the row is in
+         spec/dependency-policy.json). It was tests/Rendlio.Harness alone until the reader
+         moved into the library `harness score` reaches step code through. Still
+         harness-only (FS-00 §5): any reference from src/ fails review — the engine writes
+         PDFs, it never reads them.
          The package id is `PdfPig`, NOT `UglyToad.PdfPig` (that is only the root
          namespace). This pin used to read `UglyToad.PdfPig` 0.1.10, which does not
          exist: the id `UglyToad.PdfPig` on nuget.org is an unrelated package with no

@@ -58,12 +58,26 @@
       to be visible, because it can shift antialiasing by a pixel and that re-baselines the whole
       corpus diff.
 
-      PdfPig is deliberately NOT here. Steps 4-5 extract text with it and will need it; steps 1-3
-      do not, and its policy row is still scoped to tests/Rendlio.Harness alone — where the
-      FS-13 §Fixtures HARNESS pairs are proved extractable. Nothing references that project, so
-      that row's containment is untouched by this lift and stays exact.
+      PDF *reading* — PdfPig, and it is here because FS-13 says so twice. §3 step 4 builds its
+      text-region masks from "oracle word bounding boxes" and its table masks "via PdfPig path
+      enumeration", and §3 step 5 extracts the text layer of both documents with it; §7 says the
+      `harness score` verb runs "Steps 1-6". Since the lift, `harness` reaches step code only
+      through this library, so a reader that lived anywhere else would leave steps 4-5 inert in
+      every real run while looking implemented. One reader, here: PdfTextExtraction, which step 5
+      consumes as it stands.
+
+      That widened PdfPig's `projects` row from this project's suite alone to the same six-project
+      closure the pdfium chain already has, which is an ADR-012 amendment (dated 2026-11-21) and
+      not a new decision: PdfPig is Apache-2.0, on the FS-00 §5 allow-list, pure managed with no
+      natives, and every project in the closure is IsPackable=false and outside src/ — so its
+      attribution duty is a duty of redistribution this repo does not incur, word for word the
+      argument that ADR puts pdfium under. tests/Rendlio.Harness keeps its own PackageReference: three
+      of its rows bind the reader directly (HarnessFixtureManifestTests, MinimalPdfTests,
+      MinTextExtractionTests) to prove the FS-13 §Fixtures pairs extractable by the very reader the
+      pipeline reads them with.
     -->
     <PackageReference Include="PDFtoImage" />
+    <PackageReference Include="PdfPig" />
   </ItemGroup>
 
   <ItemGroup>

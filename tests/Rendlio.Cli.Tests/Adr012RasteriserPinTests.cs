@@ -52,13 +52,24 @@ public sealed class Adr012RasteriserPinTests
     private static readonly string[] Natives =
         ["bblanchon.PDFium.Linux", "bblanchon.PDFium.Win32", "bblanchon.PDFium.macOS"];
 
-    /// <summary>Every id ADR-012 adds to the tree — six pins, six policy rows, one scope.</summary>
+    /// <summary>
+    /// Every id scoped to the closure ADR-012 argues about — its own six, plus <c>PdfPig</c>.
+    /// </summary>
+    /// <remarks>
+    /// The first six are the ids ADR-012 brought into the tree. <c>PdfPig</c> is ADR-007's and was
+    /// scoped to <c>tests/Rendlio.Harness</c> alone until the FS-13 §3 step 4/5 text reader moved
+    /// into the pipeline library; the ADR's 2026-11-21 amendment puts it under the same closure
+    /// argument, so it is measured by the same row rather than by a copy of it. What is NOT shared
+    /// is the version and evidence pins above — those are about a pdfium build and say nothing
+    /// about a managed PDF reader, which is why only the scope rows below name all seven.
+    /// </remarks>
     private static readonly string[] Chain =
     [
         "PDFtoImage",
         "SkiaSharp.NativeAssets.WebAssembly",
         "Sungaila.PDFium.BlazorWebAssembly",
         .. Natives,
+        "PdfPig",
     ];
 
     [Fact]
@@ -124,6 +135,12 @@ public sealed class Adr012RasteriserPinTests
     /// because a literal here and a reference graph over there is two records of one fact. Six
     /// entries too many is a widening nothing would have caught; six too few is a DEP008 on the
     /// next restore.</para>
+    /// <para><c>PdfPig</c> rides in <see cref="Chain"/> too, which is why this row's name is
+    /// narrower than what it measures. It is not a pdfium package — it is the FS-13 §3 step 4/5
+    /// PDF *reader*, ADR-007's, Apache-2.0 and pure managed — but since 2026-11-21 it is scoped to
+    /// the same closure by the same argument (ADR-012's amendment), and one closure asserted once
+    /// is better than a second row that could drift from this one. A third id joining the scope
+    /// belongs here rather than in a copy.</para>
     /// </remarks>
     [Fact]
     public void Every_pdfium_chain_package_is_scoped_to_the_whole_graph_and_nothing_else()

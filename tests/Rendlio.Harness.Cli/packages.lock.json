@@ -30,7 +30,8 @@
       "rendlio.harness.pipeline": {
         "type": "Project",
         "dependencies": {
-          "PDFtoImage": "[5.1.1, )"
+          "PDFtoImage": "[5.1.1, )",
+          "PdfPig": "[0.1.15, )"
         }
       },
       "rendlio.model": {
@@ -67,6 +68,12 @@
         "requested": "[139.0.7215, )",
         "resolved": "139.0.7215",
         "contentHash": "IGhQ+jvnrPs6gV+oL259BDM4eqmSgrTlTgnn01iGv1Lqt4AwJQfq1yyv8K5Py61vPLXtCjzK/Cll1yfXZ06IMg=="
+      },
+      "PdfPig": {
+        "type": "CentralTransitive",
+        "requested": "[0.1.15, )",
+        "resolved": "0.1.15",
+        "contentHash": "Bf0NO4o2ZSVnemMyj21KDU1sfSgmamFC0pD4aAv19CDNXQsoO1Z6O99gNqpiK/XWWZ5d5i7JkQoT7PUBxEPz5g=="
       },
       "PDFtoImage": {
         "type": "CentralTransitive",

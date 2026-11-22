@@ -83,7 +83,7 @@ public sealed class RegionSeamTests
         set.Sources[1].UnavailableReason.ShouldNotBeNullOrWhiteSpace();
 
         set.Diagnostics.Count.ShouldBe(1);
-        set.Diagnostics[0].Row.Id.ShouldBe("HRN013");
+        set.Diagnostics[0].Code.Id.ShouldBe("HRN013");
         set.Diagnostics[0].IsError.ShouldBeFalse();
         set.Diagnostics[0].Line.ShouldStartWith(
             "HRN013: Region source workbook-probes unavailable for PUB-0001: ");
@@ -133,7 +133,7 @@ public sealed class RegionSeamTests
     public void The_committed_region_file_reads_as_the_cf_probe_its_fixture_documents()
     {
         var source = new FixtureRegionFile(
-            HarnessRepoPaths.FixtureFile(HarnessPairs.ColourDelta, HarnessPairs.RegionsFileName));
+            HarnessFixturePaths.FixtureFile(HarnessPairs.ColourDelta, HarnessPairs.RegionsFileName));
 
         RegionSourceOutcome outcome = source.Collect();
 
@@ -154,7 +154,7 @@ public sealed class RegionSeamTests
     [Fact]
     public void A_region_file_that_is_not_there_is_unavailable_and_says_where_it_looked()
     {
-        string missing = HarnessRepoPaths.FixtureFile(HarnessPairs.IdenticalPair, HarnessPairs.RegionsFileName);
+        string missing = HarnessFixturePaths.FixtureFile(HarnessPairs.IdenticalPair, HarnessPairs.RegionsFileName);
         File.Exists(missing).ShouldBeFalse("only one fixture in the tree commits a region file");
 
         RegionSourceOutcome outcome = new FixtureRegionFile(missing).Collect();

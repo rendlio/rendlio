@@ -105,10 +105,23 @@ public sealed class RealRepositoryTests
     {
         DependencyPolicy policy = LoadPolicy();
 
-        // PdfPig: harness-only, and the allowed project list actually names the harness.
+        // PdfPig: harness-only, and the allowed project list actually names the harness family.
+        // Six directories rather than one since the FS-13 §3 step 4/5 PDF reader moved into
+        // tests/Rendlio.Harness.Pipeline — the library FS-13 §7's `score` verb reaches step code
+        // through — which is ADR-012's closure and its amendment of 2026-11-21. The list is
+        // asserted whole, ordinally: FS-00 §5's exception is the *scope*, so a seventh directory
+        // arriving without an argument is what this row exists to catch.
         PolicyPackage pdfPig = policy.Find("PdfPig").ShouldNotBeNull();
         pdfPig.Restriction.ShouldBe(Restriction.ProjectsOnly);
-        pdfPig.Projects.ShouldBe(["tests/Rendlio.Harness"]);
+        pdfPig.Projects.ShouldBe([
+            "tests/Rendlio.Harness",
+            "tests/Rendlio.Harness.Cli",
+            "tests/Rendlio.Harness.Cli.Tests",
+            "tests/Rendlio.Harness.OracleRunner",
+            "tests/Rendlio.Harness.OracleRunner.Tests",
+            "tests/Rendlio.Harness.Pipeline",
+        ]);
+        pdfPig.Projects.ShouldAllBe(project => project.StartsWith("tests/Rendlio.Harness", StringComparison.Ordinal));
 
         // veraPDF: CI-only, so it is not a package entry at all — it is an assertion that the id
         // never appears as a dependency anywhere.

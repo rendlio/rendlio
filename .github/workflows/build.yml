@@ -92,8 +92,9 @@ jobs:
       #                  spec/dependency-policy.json; the licence is MIT/Apache-2.0/BSD/OFL, or
       #                  CC0-1.0 for a public-domain dedication (ADR-016 — no NuGet package has
       #                  ever claimed it, only a vendored file);
-      #                  no banned id (iText*, HyperFormula*, *GPL*); PdfPig appears only in
-      #                  tests/Rendlio.Harness; veraPDF and CycloneDX appear nowhere as NuGet
+      #                  no banned id (iText*, HyperFormula*, *GPL*); PdfPig appears only in the
+      #                  tests/Rendlio.Harness* family its policy row names (six directories since
+      #                  RE-624 — ADR-012's closure); veraPDF and CycloneDX appear nowhere as NuGet
       #                  dependencies. --require-nuspec additionally re-reads each restored
       #                  package's own nuspec and fails if the licence it declares disagrees
       #                  with what the policy records — so a relicensing (FluentAssertions v8

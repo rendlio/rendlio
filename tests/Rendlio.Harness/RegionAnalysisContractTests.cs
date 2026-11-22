@@ -286,7 +286,7 @@ public sealed class RegionAnalysisContractTests
     [Fact]
     public void The_committed_region_file_reads_the_same_in_every_culture()
     {
-        string path = HarnessRepoPaths.FixtureFile(HarnessPairs.ColourDelta, HarnessPairs.RegionsFileName);
+        string path = HarnessFixturePaths.FixtureFile(HarnessPairs.ColourDelta, HarnessPairs.RegionsFileName);
 
         RegionSourceOutcome invariant = new FixtureRegionFile(path).Collect();
         RegionSourceOutcome hostile = HostileNumberCulture.Run(
@@ -350,7 +350,7 @@ public sealed class RegionAnalysisContractTests
     public void Every_step_4_entry_point_observes_an_already_cancelled_token()
     {
         byte[] oracle = HarnessPairs.OracleBytes(HarnessPairs.IdenticalPair);
-        string regions = HarnessRepoPaths.FixtureFile(
+        string regions = HarnessFixturePaths.FixtureFile(
             HarnessPairs.ColourDelta,
             HarnessPairs.RegionsFileName);
 
@@ -496,8 +496,8 @@ public sealed class RegionAnalysisContractTests
         DiffPipelineState state = await DiffPipeline.RunAsync(
             new DiffPipelineRequest(
                 fixtureId,
-                HarnessRepoPaths.FixtureFile(fixtureId, HarnessPairs.OracleFileName),
-                HarnessRepoPaths.FixtureFile(fixtureId, HarnessPairs.CandidateFileName)),
+                HarnessFixturePaths.FixtureFile(fixtureId, HarnessPairs.OracleFileName),
+                HarnessFixturePaths.FixtureFile(fixtureId, HarnessPairs.CandidateFileName)),
             adapter: null);
 
         state.ReachedRegionAnalysis.ShouldBeTrue();
@@ -516,7 +516,7 @@ public sealed class RegionAnalysisContractTests
     [
         new OracleRegionMasks(HarnessPairs.OracleBytes(HarnessPairs.ColourDelta)),
         new FixtureRegionFile(
-            HarnessRepoPaths.FixtureFile(HarnessPairs.ColourDelta, HarnessPairs.RegionsFileName)),
+            HarnessFixturePaths.FixtureFile(HarnessPairs.ColourDelta, HarnessPairs.RegionsFileName)),
         RegionSources.WorkbookProbes(),
     ];
 

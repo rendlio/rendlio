@@ -1,4 +1,4 @@
-namespace Rendlio.Harness;
+namespace Rendlio.Harness.Pipeline;
 
 /// <summary>
 /// The numbers FS-13 §3 step 4 fixes for SSIM. Every one of them is specification, not a knob.

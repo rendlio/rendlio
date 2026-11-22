@@ -1,4 +1,4 @@
-namespace Rendlio.Harness;
+namespace Rendlio.Harness.Pipeline;
 
 /// <summary>The RUBRIC numbers FS-13 §3 step 4 measures against.</summary>
 /// <remarks>

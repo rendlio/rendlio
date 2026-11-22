@@ -106,8 +106,11 @@ internal sealed record HarnessDiagnostic(HrnCode Code, string Message)
 /// <see cref="RendlioSheetsCli"/> locates the built CLI rather than referencing it — so a
 /// <c>ReportBuilder</c> here would have to arrive with a <c>ProjectReference</c> of its own.</para>
 /// <para><strong>Why the table lives in this project and not in the binary that emits most of
-/// it.</strong> There are two emitters and one contract. The FS-13 §7 verbs reach all twelve rows;
-/// the §3 pipeline reaches <c>HRN004</c>. The verbs are in <c>tests/Rendlio.Harness.Cli</c>, which
+/// it.</strong> There are two emitters and one contract. The FS-13 §7 verbs reach twelve of the
+/// thirteen rows; the §3 pipeline reaches <c>HRN004</c> and, since step 4, <c>HRN013</c> — the one
+/// row no verb emits for itself, because a region source is consulted inside the pipeline and a
+/// verb only ever sees the diagnostic it hands back. The verbs are in
+/// <c>tests/Rendlio.Harness.Cli</c>, which
 /// references this project, and the pipeline is here, which cannot reference back — so the one
 /// point in the graph both can read is this one. It was two readers of one table until the lift
 /// (each asserted against FS-13's own text, so neither could drift); it is one now, and that is
@@ -268,4 +271,27 @@ internal static class Hrn
     /// <returns>The diagnostic.</returns>
     internal static HarnessDiagnostic Coverage(string featureId, int count) =>
         new(CoverageGap, CoverageGap.Format(featureId, count.ToString(CultureInfo.InvariantCulture)));
+
+    /// <summary>
+    /// HRN013 — a FS-13 §3 step 4 region source that could not produce its set.
+    /// </summary>
+    /// <param name="source">
+    /// The source, by its <see cref="IRegionSource.Name"/>. A run consults three, and a diagnostic
+    /// that did not say which would leave a reader unable to tell "no workbook was probed" from
+    /// "the oracle's text layer would not read".
+    /// </param>
+    /// <param name="corpusId">The file the run is about — FS-13 §1.3's id, or a fixture id.</param>
+    /// <param name="reason">Why the source could not run, in one clause.</param>
+    /// <returns>The diagnostic.</returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    internal static HarnessDiagnostic RegionSource(string source, string corpusId, string reason)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(corpusId);
+        ArgumentNullException.ThrowIfNull(reason);
+
+        return new HarnessDiagnostic(
+            RegionSourceUnavailable,
+            RegionSourceUnavailable.Format(source, corpusId, reason));
+    }
 }

@@ -1,4 +1,4 @@
-namespace Rendlio.Harness;
+namespace Rendlio.Harness.Pipeline;
 
 /// <summary>A colour in CIELAB, as FS-13 §3 step 4's <c>sRGB → Lab under D65</c> produces it.</summary>
 /// <param name="L">Lightness, 0 (black) to 100 (diffuse white).</param>

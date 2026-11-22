@@ -1191,9 +1191,14 @@
       "evidence": "nuspec 0.1.15: license type=expression value=Apache-2.0; authors UglyToad; repository https://github.com/UglyToad/PdfPig",
       "restriction": "projects-only",
       "projects": [
-        "tests/Rendlio.Harness"
+        "tests/Rendlio.Harness",
+        "tests/Rendlio.Harness.Cli",
+        "tests/Rendlio.Harness.Cli.Tests",
+        "tests/Rendlio.Harness.OracleRunner",
+        "tests/Rendlio.Harness.OracleRunner.Tests",
+        "tests/Rendlio.Harness.Pipeline"
       ],
-      "why": "FS-00 §5 exception: PDF *reading* for structural assertions in the corpus harness only. The engine writes PDFs, it never reads them. Still exactly one project after the FS-13 §3 pipeline was lifted into tests/Rendlio.Harness.Pipeline: steps 1-3 rasterise and do not extract text, so the library takes PDFtoImage and not this, and nothing project-references tests/Rendlio.Harness. The FS-13 §3 step 5 text diff is what will widen this row, and it widens to the pdfium closure or it is a second reader of the same PDFs."
+      "why": "FS-00 §5 exception: PDF *reading* for the corpus harness only. The engine writes PDFs, it never reads them. Widened from tests/Rendlio.Harness alone to the pdfium closure on 2026-11-21 (RE-624, ADR-012 amendment): FS-13 §3 step 4 builds text-region and table masks from the ORACLE pdf 'via PdfPig path enumeration' and step 5 extracts both text layers with it, and since the RE-1047 lift the `harness` binary reaches step code only through tests/Rendlio.Harness.Pipeline -- so the one reader has to resolve there or steps 4-5 are inert in every run FS-13 §7 specifies as 'Steps 1-6'. The reference is in tests/Rendlio.Harness.Pipeline; tests/Rendlio.Harness also names it, because three of its rows bind the reader directly to prove the §Fixtures pairs extractable; the other four directories are referrers, transitively, and the list is the whole closure so DEP008 fires on a seventh. Same containment as PDFtoImage above -- every project IsPackable=false, none under src/, the one engine edge inside points outward -- and PdfPig is pure managed with no native assets, so nothing platform-specific rides in with it."
     },
     {
       "id": "SSH.NET",

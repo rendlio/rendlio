@@ -100,7 +100,7 @@ public sealed class RegionAnalysisTests
         DiffPipelineState state = await Step4(
             HarnessPairs.ColourDelta,
             new FixtureRegionFile(
-                HarnessRepoPaths.FixtureFile(HarnessPairs.ColourDelta, HarnessPairs.RegionsFileName)));
+                HarnessFixturePaths.FixtureFile(HarnessPairs.ColourDelta, HarnessPairs.RegionsFileName)));
 
         RegionAnalysisResult regions = state.Regions.ShouldNotBeNull();
 
@@ -163,7 +163,7 @@ public sealed class RegionAnalysisTests
 
         // The diagnostic is on the run state, where FS-13 §4.2 reads them — not only inside the
         // step-4 result.
-        HrnEntry entry = state.Diagnostics.Single(static line => line.Row.Id == "HRN013");
+        HarnessDiagnostic entry = state.Diagnostics.Single(static line => line.Code.Id == "HRN013");
         entry.IsError.ShouldBeFalse();
         entry.Message.ShouldContain(HarnessPairs.IdenticalPair);
         entry.Message.ShouldContain(RegionSources.WorkbookProbesName);
@@ -350,7 +350,7 @@ public sealed class RegionAnalysisTests
     private static IRegionSource[] Sources(string fixtureId) =>
     [
         new OracleRegionMasks(
-            File.ReadAllBytes(HarnessRepoPaths.FixtureFile(fixtureId, HarnessPairs.OracleFileName))),
+            File.ReadAllBytes(HarnessFixturePaths.FixtureFile(fixtureId, HarnessPairs.OracleFileName))),
         RegionSources.WorkbookProbes(),
     ];
 
@@ -361,8 +361,8 @@ public sealed class RegionAnalysisTests
         DiffPipeline.RunAsync(
             new DiffPipelineRequest(
                 fixtureId,
-                HarnessRepoPaths.FixtureFile(fixtureId, HarnessPairs.OracleFileName),
-                HarnessRepoPaths.FixtureFile(fixtureId, HarnessPairs.CandidateFileName)),
+                HarnessFixturePaths.FixtureFile(fixtureId, HarnessPairs.OracleFileName),
+                HarnessFixturePaths.FixtureFile(fixtureId, HarnessPairs.CandidateFileName)),
             adapter: null);
 
     /// <summary>One fragment's <c>ssimPerPage</c> bound for page 1.</summary>
@@ -372,7 +372,7 @@ public sealed class RegionAnalysisTests
     private static double Bound(string fixtureId, string kind)
     {
         using var document = JsonDocument.Parse(
-            File.ReadAllText(HarnessRepoPaths.FixtureFile(fixtureId, HarnessPairs.FragmentFileName)));
+            File.ReadAllText(HarnessFixturePaths.FixtureFile(fixtureId, HarnessPairs.FragmentFileName)));
 
         JsonElement entry = document.RootElement.GetProperty("ssimPerPage").EnumerateArray().Single();
         entry.GetProperty("page").GetInt32().ShouldBe(1);
@@ -386,7 +386,7 @@ public sealed class RegionAnalysisTests
     private static (double Expected, double Tolerance) ColourError(string fixtureId)
     {
         using var document = JsonDocument.Parse(
-            File.ReadAllText(HarnessRepoPaths.FixtureFile(fixtureId, HarnessPairs.FragmentFileName)));
+            File.ReadAllText(HarnessFixturePaths.FixtureFile(fixtureId, HarnessPairs.FragmentFileName)));
 
         JsonElement error = document.RootElement.GetProperty("regionColourError");
 

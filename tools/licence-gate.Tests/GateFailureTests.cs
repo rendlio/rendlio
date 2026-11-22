@@ -75,7 +75,10 @@ public sealed class GateFailureTests
     [Fact]
     public void The_harness_only_exception_is_executed_by_the_gate_not_merely_documented()
     {
-        // FS-00 §5 exception 1: PdfPig may appear ONLY inside tests/Rendlio.Harness's graph.
+        // FS-00 §5 exception 1 in its simplest shape: a projects-only package may appear ONLY
+        // inside the graph its entry names. The synthetic policy below scopes PdfPig to one
+        // directory; the committed one names the whole six-project harness family, and
+        // RealRepositoryTests is where that list is held.
         using TestRepo repo = Repo(HarnessOnly("PdfPig", "Apache-2.0"));
         repo.Write("src/Rendlio.Render.Pdf/packages.lock.json", Lock(("PdfPig", "0.1.15")));
 
