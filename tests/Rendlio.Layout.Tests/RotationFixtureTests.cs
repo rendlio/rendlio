@@ -373,8 +373,11 @@ public sealed class RotationFixtureTests
         // at the inner box's top-left (§8.2 `general` over text is left, §8.3 states `top`), step 4
         // clips to the cell rect, and here that box overruns the cell on BOTH axes — a 45° turn of a
         // line several columns long is 185 pt square where the cell is 60 pt tall and 105.75 pt
-        // wide inside its insets. So the wrapper is owed, and what survives it is very nearly
-        // nothing: the box's ink runs along its anti-diagonal, which leaves the cell almost at once.
+        // wide inside its insets. So the wrapper is owed, and what survives it is NOTHING — the clip
+        // rect and the turned run are disjoint, because the run travels along the box's anti-diagonal
+        // from a corner some 125 pt below the row and so never enters the cell.
+        // `What_survives_this_cells_clip_is_measured_and_it_is_none_of_it` is where that is measured
+        // rather than described; this method's own claim is only that the cell was emitted whole.
         //
         // That is the section read as written and not a defect of this pass: `h′` is what §3.2 grows
         // a row by, and this workbook states `customHeight="1"` on every row precisely so that it
@@ -432,22 +435,23 @@ public sealed class RotationFixtureTests
 
         // The claim, as a separating line rather than as a scan of the ink.
         //
-        // Along a +45° turn the quantity `x + y` grows in the direction the run travels, so the two
-        // are separated by the line `x + y = k` whenever every point of the path is beyond the
-        // clip's far corner. That is exact for a path of cubics and a scan of sampled curve points
-        // would not be: a half-plane is CONVEX, and a Bézier lies inside the hull of its control
-        // points — so the control points satisfying the inequality is the whole curve satisfying it,
-        // and the rect, being inside the complementary half-plane, cannot hold any of it.
+        // A +45° turn leaves `x + y` CONSTANT along the direction the run travels and growing across
+        // it — the opposite way round from "the quantity grows as the run advances", and the reason
+        // ONE line `x + y = k` can hold the whole block on its far side. That is asserted here and
+        // not assumed: the path's spread in `x + y` is a fraction of its spread in `x − y`, which is
+        // where a +45° advance puts the run's length (13.5 pt against 351 pt on this golden). The two
+        // are then separated whenever every point of the path is beyond the clip's far corner — exact
+        // for a path of cubics where a scan of sampled curve points would not be, because a
+        // half-plane is CONVEX and a Bézier lies inside the hull of its control points: the control
+        // points satisfying the inequality is the whole curve satisfying it, and the rect, being
+        // inside the complementary half-plane, cannot hold any of it.
         double reach = clip.X + clip.W + clip.Y + clip.H;
-        double nearest = path
-            .SelectMany(static segment => Enumerable
-                .Range(0, segment.Args.Length / 2)
-                .Select(at => segment.Args[(2 * at) + 1] + segment.Args[2 * at]))
-            .Min();
+        IReadOnlyList<double> across = Diagonal(path, 1.0);
+        IReadOnlyList<double> along = Diagonal(path, -1.0);
 
-        nearest.ShouldBeGreaterThan(reach + 10.0);
+        (across.Max() - across.Min()).ShouldBeLessThan(0.1 * (along.Max() - along.Min()));
+        across.Min().ShouldBeGreaterThan(reach + 10.0);
     }
-
 
     [Fact]
     public void Rotated_cells_publish_the_h_prime_the_auto_height_seam_will_read()
@@ -669,6 +673,21 @@ public sealed class RotationFixtureTests
             .OfType<IrClipRectOp>()
             .Select(static op => op.Rect)
             .Skip(1),
+    ];
+
+    /// <summary>
+    /// Every point of a path as <c>x + sign·y</c> — one of the two diagonals a ±45° turn is read
+    /// along. Control points and on-curve points alike, which is what makes a conclusion drawn from
+    /// them exact for the curve: a Bézier lies inside the hull of the points listed for it.
+    /// </summary>
+    /// <param name="path">The segments, as emitted.</param>
+    /// <param name="sign"><c>1</c> for <c>x + y</c>, <c>-1</c> for <c>x − y</c>.</param>
+    /// <returns>One value per point, in emission order.</returns>
+    private static IReadOnlyList<double> Diagonal(IReadOnlyList<IrPathSeg> path, double sign) =>
+    [
+        .. path.SelectMany(segment => Enumerable
+            .Range(0, segment.Args.Length / 2)
+            .Select(at => segment.Args[2 * at] + (sign * segment.Args[(2 * at) + 1]))),
     ];
 
     /// <summary>An op's advance width — what the cell font made of its text at the size it drew.</summary>
