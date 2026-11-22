@@ -92,6 +92,14 @@ anywhere else would leave steps 4–5 **inert in every real run** while looking 
 the outcome the FS forbids by naming those steps at all. One reader, here: `PdfTextExtraction`, which
 step 5 consumes as it stands.
 
+That last sentence is asserted rather than left as prose, and from inside the binary's own graph:
+`tests/Rendlio.Harness.Cli.Tests/PdfReaderReachabilityTests` holds the reader's assembly to be this
+one and drives an extraction through it. Both halves are needed, because neither failure is visible
+to anything else here — a reader moved back into `tests/Rendlio.Harness` compiles (that assembly
+declares `PdfPig` itself) and every suite exercising step 4 runs inside it, while asset flow is not a
+reference at all, so `PrivateAssets="all" ExcludeAssets="runtime"` on the reference below keeps the
+package out of `harness`'s output and reds nothing.
+
 Three things make that a scope edit rather than a decision: `PdfPig` 0.1.15 is **Apache-2.0**, which
 FS-00 §5 admits and ADR-007 already attested; it is **pure managed with no native assets**, so it
 adds no component to ADR-012's per-component table and no platform to reason about; and its
