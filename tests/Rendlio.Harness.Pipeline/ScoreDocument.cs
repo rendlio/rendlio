@@ -158,7 +158,7 @@ internal static class ScoreDocument
         ArgumentNullException.ThrowIfNull(state);
 
         IReadOnlyList<PipelineFinding> classified = RubricClassifier.Classify(state, ct);
-        ScoreFinding[] findings = [.. classified.Select(Finding)];
+        ScoreFinding[] findings = [.. classified.Select(Convert)];
 
         return new ScoreJson(
             SchemaVersion,
@@ -295,7 +295,21 @@ internal static class ScoreDocument
     /// <summary>FS-13 §3.1's <c>Finding</c> from the pipeline's.</summary>
     /// <param name="finding">The pipeline's finding.</param>
     /// <returns>The document's.</returns>
-    private static ScoreFinding Finding(PipelineFinding finding) => new(
+    /// <exception cref="ArgumentNullException"><paramref name="finding"/> is null.</exception>
+    /// <remarks>
+    /// Internal rather than private because <c>harness rebaseline</c> orders its review rows'
+    /// findings through <see cref="Worst"/>, which takes this shape: FS-13 §2.4 step 3 runs the same
+    /// §3 pipeline, so its report has to order findings by the same rule a <c>score.json</c> does,
+    /// and two implementations of "CRITICAL &gt; MAJOR &gt; MINOR then by page" would be one too many.
+    /// </remarks>
+    internal static ScoreFinding Finding(PipelineFinding finding)
+    {
+        ArgumentNullException.ThrowIfNull(finding);
+
+        return Convert(finding);
+    }
+
+    private static ScoreFinding Convert(PipelineFinding finding) => new(
         finding.Severity,
         finding.Code,
         finding.Page,

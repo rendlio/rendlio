@@ -21,10 +21,20 @@ version: 1
 # nobody checked cannot produce a score. The channel itself is FS-13 OPEN-2.
 #
 # Moving these is FS-13 §2.4: update on the rig, re-export the full corpus under the new build,
-# run the pipeline oracle-vs-oracle, review every file worse than band A, then move the pin.
+# run the pipeline oracle-vs-oracle (`harness rebaseline --old <b1> --new <b2>`), review every file
+# worse than band A, then move the pin.
+#
+# reviewRef IS THAT LAST STEP, MADE MECHANICAL. §2.4 step 5 says the pin moves only after a review,
+# and a rule of that shape is worthless as an instruction: the move that breaks it is the move
+# nobody remembered was forbidden. So a pinned build names the docs/ops/rebaseline-log.md entry that
+# reviewed it, the harness resolves the citation on every run, and a pin whose entry is missing,
+# reviewed a different build, or rejected this one stops every verb with exit 2. The first pin a rig
+# ever has is not a re-baseline — its entry is the commissioning row, written `—` in `From build`.
+# It is null here because there is no pin: all three move together or none of them does.
 oracle:
   build: null
   channel: null
+  reviewRef: null
 
 # FS-13 §2.5 — the candidate is rendered once per profile and the scoreboard publishes both columns
 # side by side (URS ENG-22). Only these two names exist; a third is an amendment to §2.5.

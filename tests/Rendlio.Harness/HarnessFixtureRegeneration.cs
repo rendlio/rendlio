@@ -1,3 +1,5 @@
+using System.Text;
+
 namespace Rendlio.Harness;
 
 /// <summary>
@@ -51,6 +53,104 @@ public sealed class HarnessFixtureRegeneration
                 HarnessPairs.CandidateBytes(fixtureId));
         }
     }
+
+    /// <summary>
+    /// The same switch over FS-13 §Fixtures row 12, whose fixture is two oracle trees rather than a
+    /// pair.
+    /// </summary>
+    /// <remarks>
+    /// A second method rather than a branch inside the loop above: the two shapes share the opt-in
+    /// and nothing else — one writes two files per directory, the other writes an
+    /// <c>oracle/&lt;build&gt;-&lt;channelCode&gt;/</c> tree of PDFs and their FS-13 §2.2 rule 3
+    /// sidecars — and a loop that tested the id on every iteration would read as though the shapes
+    /// were variants of one thing.
+    /// </remarks>
+    [Fact]
+    public void Rewrites_the_rebaseline_trees_only_when_asked()
+    {
+        bool write = string.Equals(Environment.GetEnvironmentVariable(OptIn), "1", StringComparison.Ordinal);
+
+        foreach (string build in (string[])[HarnessPairs.RebaselineOldBuild, HarnessPairs.RebaselineNewBuild])
+        {
+            string tree = RebaselineTree(build);
+            if (write)
+            {
+                Directory.CreateDirectory(tree);
+            }
+
+            foreach (string id in HarnessPairs.RebaselineIds)
+            {
+                string pdf = Path.Combine(tree, id + ".pdf");
+                string sidecar = Path.Combine(tree, id + ".oracle.json");
+
+                if (!write)
+                {
+                    File.Exists(pdf).ShouldBeTrue(pdf);
+                    File.Exists(sidecar).ShouldBeTrue(sidecar);
+                    continue;
+                }
+
+                File.WriteAllBytes(pdf, HarnessPairs.RebaselinePdfBytes(build, id));
+                File.WriteAllBytes(
+                    sidecar,
+                    new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)
+                        .GetBytes(HarnessPairs.RebaselineSidecar(build, id)));
+            }
+        }
+    }
+
+    /// <summary>
+    /// The committed trees are what the generator produces — <c>The_committed_pair_is_what_the_generator_writes</c>
+    /// for row 12, and for the same reason: without it the generator could drift from the fixture it
+    /// owns, and the run that noticed would be the run that overwrote the evidence.
+    /// </summary>
+    [Fact]
+    public void The_committed_rebaseline_trees_are_what_the_generator_writes()
+    {
+        foreach (string build in (string[])[HarnessPairs.RebaselineOldBuild, HarnessPairs.RebaselineNewBuild])
+        {
+            foreach (string id in HarnessPairs.RebaselineIds)
+            {
+                File.ReadAllBytes(Path.Combine(RebaselineTree(build), id + ".pdf"))
+                    .ShouldBe(HarnessPairs.RebaselinePdfBytes(build, id), $"{build}/{id}.pdf");
+
+                Read(Path.Combine(RebaselineTree(build), id + ".oracle.json"))
+                    .ShouldBe(HarnessPairs.RebaselineSidecar(build, id), $"{build}/{id}.oracle.json");
+            }
+        }
+    }
+
+    /// <summary>
+    /// And the same bytes under a hostile ambient culture, for the reason the pair theory below
+    /// gives: the sidecar writer formats nothing, and a change that made it format something would
+    /// write different bytes on a German desktop and identical ones here.
+    /// </summary>
+    [Fact]
+    public void The_generator_writes_the_same_rebaseline_trees_under_a_hostile_culture()
+    {
+        foreach (string build in (string[])[HarnessPairs.RebaselineOldBuild, HarnessPairs.RebaselineNewBuild])
+        {
+            foreach (string id in HarnessPairs.RebaselineIds)
+            {
+                HostileNumberCulture.Run(() => HarnessPairs.RebaselinePdfBytes(build, id))
+                    .ShouldBe(HarnessPairs.RebaselinePdfBytes(build, id), $"{build}/{id}.pdf");
+                HostileNumberCulture.Run(() => HarnessPairs.RebaselineSidecar(build, id))
+                    .ShouldBe(HarnessPairs.RebaselineSidecar(build, id), $"{build}/{id}.oracle.json");
+            }
+        }
+    }
+
+    /// <summary>One of row 12's two baseline trees, inside the fixture's own oracle root.</summary>
+    /// <param name="build">The <c>&lt;build&gt;-&lt;channelCode&gt;</c>.</param>
+    /// <returns>The absolute directory.</returns>
+    private static string RebaselineTree(string build) => Path.Combine(
+        HarnessFixturePaths.Fixture(HarnessPairs.RebaselineDrift),
+        HarnessPairs.RebaselineOracleDirectory,
+        build);
+
+    /// <summary>One committed sidecar's text, LF-normalised so a checkout's line endings cannot decide.</summary>
+    private static string Read(string path) =>
+        File.ReadAllText(path).Replace("\r\n", "\n", StringComparison.Ordinal);
 
     /// <summary>
     /// The committed bytes are what the generator produces. Without this the generator could drift

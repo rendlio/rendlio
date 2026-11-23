@@ -1,0 +1,11 @@
+{
+  "corpusId": "PUB-0002",
+  "sha256OfInput": "3e7c31078d2bd4641a61411e37f8844b22cee2cd7eaafd66c088f56b102d4688",
+  "excelBuild": "16.0.20228.20190",
+  "channel": "MEC",
+  "exportedAtUtc": "2026-06-20T09:00:00Z",
+  "machine": "harness-fixture",
+  "sha256OfPdf": "f74e7bd3d5b44800da84633142f9b7dae0d972d21e693fe862a1869b73919b15",
+  "fontListHash": "ce1bef21b8dbb15e8df04777ae7a6eff73dfcf60b5e30678f2e8cbb9c1cb4718",
+  "resolvedPaletteHash": "65fc444beb36eb93a6622c0a90fcec6d8a1b45513d5ccd1677a28bf37e213c65"
+}

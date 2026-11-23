@@ -362,6 +362,7 @@ internal sealed class TestOracleRepo : IDisposable
         oracle:
           build: {BUILD}
           channel: {CHANNEL}
+          reviewRef: {REVIEWREF}
         fontProfiles:
           - ms-fonts
           - ofl-only
@@ -386,11 +387,28 @@ internal sealed class TestOracleRepo : IDisposable
             "hox-" + Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture));
         Directory.CreateDirectory(Path.Combine(Root, "spec"));
         Write(Path.Combine(Root, "rendlio.sln"), "Microsoft Visual Studio Solution File\n");
+
+        // FS-13 §2.4 step 5: a pinned build cites the review that authorised it, and the citation is
+        // resolved on every run. A repo that pins one therefore writes a log too — the guard working,
+        // not a fixture detail: without this the config is refused and every row below would fail on
+        // the configuration rather than on the queue it is about.
+        bool pinned = build is not null && channel is not null;
+        if (pinned)
+        {
+            Write(
+                Path.Combine(Root, RebaselineLog.RelativePath.Replace('/', Path.DirectorySeparatorChar)),
+                TestCorpus.RebaselineLogText(build + "-" + channel));
+        }
+
         Write(
             Path.Combine(Root, "spec", "harness-config.yaml"),
             ConfigTemplate
                     .Replace("{BUILD}", build ?? "null", StringComparison.Ordinal)
                     .Replace("{CHANNEL}", channel ?? "null", StringComparison.Ordinal)
+                    .Replace(
+                        "{REVIEWREF}",
+                        pinned ? TestCorpus.ReviewEntry : "null",
+                        StringComparison.Ordinal)
                 + "\n");
     }
 
@@ -493,9 +511,12 @@ internal sealed class TestOracleRepo : IDisposable
         Hash,
         Hash);
 
-    private static void Write(string path, string text) =>
+    private static void Write(string path, string text)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllBytes(
             path,
             new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)
                 .GetBytes(text.Replace("\r\n", "\n", StringComparison.Ordinal)));
+    }
 }

@@ -181,6 +181,13 @@ Work top to bottom. Nothing below may be ticked from memory or from another mach
       OPEN-12 asks for. §6 feeds all nine probe inputs *through the runner*, so item 11 comes first:
       a disagreement found there would otherwise be read as a finding about Excel rather than about
       the rig.
+- [ ] **13. Build pinned in the harness configuration, with its commissioning entry.** Write the
+      first row of [`rebaseline-log.md`](rebaseline-log.md) — `—` in `From build`, this machine's
+      `<build>-<channelCode>` in `To build`, outcome `accepted` — and set `oracle.build`,
+      `oracle.channel` **and** `oracle.reviewRef` in `spec/harness-config.yaml` in the same commit.
+      The harness resolves the citation on every run (FS-13 §2.4 step 5), so a pin without its entry
+      refuses every verb and a half-done edit cannot ship. This is last because items 4, 6, 7 and 11
+      are what make the values it copies true of the machine.
 
 Items 9 and 12 are the two that cannot be completed in a single sitting: item 9 takes three days of
 wall-clock, and item 12 is nine exports plus a three-state theme reading. Both are still
@@ -255,7 +262,8 @@ well-defined, and it says nothing about which channel churns less.
 
 A pin under this fallback still binds. Updates stay disabled in-app at the recorded build (§2,
 rule 7), and a build move goes through the FS-13 §2.4 re-baseline procedure exactly as it would
-under a measured pin.
+under a measured pin — [`rebaseline-log.md`](rebaseline-log.md) is the register that enforces it,
+and the harness refuses a pin that does not cite an accepted entry for its own build.
 
 ### 5.2 The measurement, still open
 

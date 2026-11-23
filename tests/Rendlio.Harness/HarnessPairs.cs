@@ -1,3 +1,6 @@
+using System.Security.Cryptography;
+using System.Text;
+
 namespace Rendlio.Harness;
 
 /// <summary>
@@ -62,9 +65,17 @@ internal static class HarnessPairs
     /// <summary>
     /// FS-13 §Fixtures row 11. It has no pair: it is a corpus tree for <c>harness validate</c> and
     /// is asserted in <c>tests/Rendlio.Harness.Cli.Tests/FixtureTests.cs</c>. Named here only so the
-    /// manifest test can pin all eleven rows of the table from one list.
+    /// manifest test can pin all twelve rows of the table from one list.
     /// </summary>
     internal const string MetaInvalid = "harness-meta-invalid";
+
+    /// <summary>
+    /// FS-13 §Fixtures row 12. It has no pair either: it is two prepared <em>oracle trees</em> for
+    /// <c>harness rebaseline</c> (FS-13 §2.4 step 3), and is asserted in
+    /// <c>tests/Rendlio.Harness.Cli.Tests/RebaselineFixtureTests.cs</c>. The bytes are generated
+    /// here, from the same shared page every pair above is built from.
+    /// </summary>
+    internal const string RebaselineDrift = "harness-rebaseline-drift";
 
     /// <summary>The fixture area these all live under.</summary>
     internal const string Area = "HARNESS";
@@ -80,6 +91,14 @@ internal static class HarnessPairs
 
     /// <summary>The probe-region file, present only where a row needs one.</summary>
     internal const string RegionsFileName = "regions.json";
+
+    /// <summary>
+    /// The expected fragment beside FS-13 §Fixtures row 12's two trees. Not
+    /// <see cref="FragmentFileName"/>: what that row produces is a re-baseline review report and not
+    /// a <c>score.json</c>, and a fragment named after the wrong document would be read by the wrong
+    /// suite.
+    /// </summary>
+    internal const string RebaselineFragmentFileName = "expected.review.json";
 
     /// <summary>Media-box width, points.</summary>
     internal const double PageWidthPt = 612.0;
@@ -162,8 +181,11 @@ internal static class HarnessPairs
         ColourDelta,
     ];
 
-    /// <summary>All eleven rows of FS-13 §Fixtures, in the FS's order.</summary>
-    internal static IReadOnlyList<string> AllIncludingMetaInvalid { get; } = [.. All, MetaInvalid];
+    /// <summary>
+    /// All twelve rows of FS-13 §Fixtures, in the FS's order — the ten pairs above and the two rows
+    /// that are not pairs.
+    /// </summary>
+    internal static IReadOnlyList<string> AllRows { get; } = [.. All, MetaInvalid, RebaselineDrift];
 
     /// <summary>The mean of the stripe field: 50 % coverage of black on white.</summary>
     internal static MinimalPdfColour StripeFieldMean { get; } = new(128, 128, 128);
@@ -252,6 +274,38 @@ internal static class HarnessPairs
         _ => throw Unknown(fixtureId),
     };
 
+    /// <summary>
+    /// The <c>oracle/</c> directory inside FS-13 §Fixtures row 12's fixture — an oracle root in the
+    /// FS-13 §1.2 shape, holding one directory per baseline.
+    /// </summary>
+    internal const string RebaselineOracleDirectory = "oracle";
+
+    /// <summary>Row 12's retiring baseline, FS-13 §2.3's <c>&lt;build&gt;-&lt;channelCode&gt;</c>.</summary>
+    internal const string RebaselineOldBuild = "16.0.19029.20144-MEC";
+
+    /// <summary>
+    /// Row 12's proposed baseline. A higher build on the same channel, because §2.4 is about an
+    /// update that the pinned channel published; a channel move is a different event.
+    /// </summary>
+    internal const string RebaselineNewBuild = "16.0.20228.20190-MEC";
+
+    /// <summary>The one id row 12's new build lays out differently.</summary>
+    internal const string RebaselineDriftedId = "PUB-0002";
+
+    /// <summary>The rig name row 12's sidecars record. Synthetic, and it says so.</summary>
+    internal const string RebaselineMachine = "harness-fixture";
+
+    /// <summary>The ids both of row 12's trees hold, ordinal.</summary>
+    internal static IReadOnlyList<string> RebaselineIds { get; } = ["PUB-0001", RebaselineDriftedId, "PUB-0003"];
+
+    /// <summary>When each of row 12's two trees was exported, by build. Fixed: this repo has no clock.</summary>
+    internal static IReadOnlyDictionary<string, string> RebaselineExportedAt { get; } =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [RebaselineOldBuild] = "2026-03-14T09:00:00Z",
+            [RebaselineNewBuild] = "2026-06-20T09:00:00Z",
+        };
+
     /// <summary>The oracle bytes of one pair.</summary>
     /// <param name="fixtureId">One of <see cref="All"/>.</param>
     /// <returns>The committed file's bytes.</returns>
@@ -261,6 +315,112 @@ internal static class HarnessPairs
     /// <param name="fixtureId">One of <see cref="All"/>.</param>
     /// <returns>The committed file's bytes.</returns>
     internal static byte[] CandidateBytes(string fixtureId) => MinimalPdf.Write(Candidate(fixtureId));
+
+    /// <summary>
+    /// One exported PDF of FS-13 §Fixtures row 12's two oracle trees.
+    /// </summary>
+    /// <param name="build">
+    /// <see cref="RebaselineOldBuild"/> or <see cref="RebaselineNewBuild"/>.
+    /// </param>
+    /// <param name="id">One of <see cref="RebaselineIds"/>.</param>
+    /// <returns>The committed file's bytes.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The build or the id is not one of row 12's.</exception>
+    /// <remarks>
+    /// <para>Every file in both trees is the shared front page, except <see cref="RebaselineDriftedId"/>
+    /// under the new build: that one is <see cref="Drift5Pt"/>'s candidate — the same page with
+    /// column 1 moved <see cref="MajorDriftPt"/> to the right. So the two trees differ in exactly one
+    /// file and in exactly one measurable way, and the review list §2.4 step 3 produces is that file
+    /// and nothing else.</para>
+    /// <para>Reusing row 7's candidate rather than inventing a difference is the point: the distance,
+    /// its band and the code it produces are already derived in
+    /// <c>../harness-drift-5pt/README.md</c> and already held against RUBRIC §3.2 M1 by
+    /// <c>ScoreDocumentTests</c>. What this row adds is the <em>tree</em> shape — two builds, three
+    /// ids, one changed — and it should add nothing else.</para>
+    /// </remarks>
+    internal static byte[] RebaselinePdfBytes(string build, string id)
+    {
+        ArgumentNullException.ThrowIfNull(build);
+        ArgumentNullException.ThrowIfNull(id);
+
+        if (!RebaselineExportedAt.ContainsKey(build))
+        {
+            throw UnknownBuild(build);
+        }
+
+        if (!RebaselineIds.Contains(id, StringComparer.Ordinal))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(id),
+                id,
+                "Not one of FS-13 §Fixtures row 12's ids: " + string.Join(", ", RebaselineIds) + ".");
+        }
+
+        return string.Equals(build, RebaselineNewBuild, StringComparison.Ordinal)
+            && string.Equals(id, RebaselineDriftedId, StringComparison.Ordinal)
+                ? CandidateBytes(Drift5Pt)
+                : OracleBytes(IdenticalPair);
+    }
+
+    /// <summary>
+    /// One <c>&lt;id&gt;.oracle.json</c> of FS-13 §Fixtures row 12's two trees — FS-13 §2.2 rule 3's
+    /// nine fields, in the documented order.
+    /// </summary>
+    /// <param name="build">
+    /// <see cref="RebaselineOldBuild"/> or <see cref="RebaselineNewBuild"/>.
+    /// </param>
+    /// <param name="id">One of <see cref="RebaselineIds"/>.</param>
+    /// <returns>The committed file's text: two-space indent, LF, one trailing newline.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The build or the id is not one of row 12's.</exception>
+    /// <remarks>
+    /// <para><strong>Written here rather than through <c>OracleRecord.ToJson</c>.</strong> That type
+    /// is <c>tests/Rendlio.Harness.Cli</c>'s — the code under test — and a fixture whose bytes follow
+    /// the code that reads them cannot falsify it. The rule <see cref="MinimalPdf"/> and
+    /// <c>ZipBuilder</c> already live by; the canonical form is FS-13 §2.2's and is restated in the
+    /// fixture's README, and <c>RebaselineFixtureTests</c> asserts the reader accepts what this
+    /// writes.</para>
+    /// <para><strong>Two of the four hashes are real and two are stated.</strong>
+    /// <c>sha256OfPdf</c> is the digest of the committed PDF beside it, so it is checkable; the other
+    /// three are digests of named synthetic strings, because there is no workbook, no font directory
+    /// and no desktop behind a prepared tree. A plausible-looking digest of nothing would be
+    /// indistinguishable from a measurement, so each one's input is written down.</para>
+    /// </remarks>
+    internal static string RebaselineSidecar(string build, string id)
+    {
+        byte[] pdf = RebaselinePdfBytes(build, id);
+        int separator = build.LastIndexOf('-');
+
+        return "{\n"
+            + Field("corpusId", id)
+            + Field("sha256OfInput", Digest("synthetic workbook for " + id))
+            + Field("excelBuild", build[..separator])
+            + Field("channel", build[(separator + 1)..])
+            + Field("exportedAtUtc", RebaselineExportedAt[build])
+            + Field("machine", RebaselineMachine)
+            + Field("sha256OfPdf", Convert.ToHexStringLower(SHA256.HashData(pdf)))
+            + Field("fontListHash", Digest(RebaselineMachine + " font list"))
+            + Field("resolvedPaletteHash", Digest(RebaselineMachine + " palette"), last: true)
+            + "}\n";
+    }
+
+    /// <summary>The digest of a named synthetic string, lower-case hex.</summary>
+    /// <param name="input">The string, which the fixture's README states.</param>
+    /// <returns>The SHA-256, lower-case hex.</returns>
+    internal static string Digest(string input)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(input)));
+    }
+
+    /// <summary>One line of a sidecar, in the shape <c>Utf8JsonWriter</c>'s indented writer emits.</summary>
+    private static string Field(string name, string value, bool last = false) =>
+        "  \"" + name + "\": \"" + value + "\"" + (last ? string.Empty : ",") + "\n";
+
+    private static ArgumentOutOfRangeException UnknownBuild(string build) => new(
+        nameof(build),
+        build,
+        "Not one of FS-13 §Fixtures row 12's two baselines: " + RebaselineOldBuild + ", "
+            + RebaselineNewBuild + ".");
 
     /// <summary>The baseline of a row slot, measured from the page's top edge.</summary>
     /// <param name="slot">The slot index, 0 for the topmost.</param>

@@ -1,0 +1,336 @@
+using System.Globalization;
+using System.Text;
+
+namespace Rendlio.Harness.Cli.Tests;
+
+/// <summary>
+/// <c>docs/ops/rebaseline-log.md</c> and the FS-13 §2.4 step 5 pin-move guard it registers.
+/// </summary>
+/// <remarks>
+/// <para><strong>What the guard is for.</strong> §2.4 step 5 says the pin moves only after a review,
+/// and a rule of that shape is worthless as an instruction: the move that breaks it is the move
+/// nobody remembered was forbidden. So a pinned build cites the log entry that reviewed it, the
+/// citation is resolved on every run, and every way of getting that wrong has a row here — including
+/// the one a hurried edit actually makes, which is to change the build and leave the citation
+/// pointing at the review before it.</para>
+/// <para>The negative rows drive <see cref="HarnessConfigReader.Load"/> rather than the tool, because
+/// that is where the guard lives and a finding is the whole of its output. One row drives the tool,
+/// to show that a verb with nothing to do with the pin stops too.</para>
+/// </remarks>
+public sealed class RebaselineLogTests
+{
+    private const string Build = "16.0.19029.20144";
+    private const string Channel = "MEC";
+    private const string Pinned = Build + "-" + Channel;
+
+    [Fact]
+    public void The_committed_log_reads_and_declares_no_entry()
+    {
+        // The state of this repository: FS-13 §2.1's rig is not commissioned, nothing is pinned, and
+        // the register is empty. Not a test to delete when the first entry lands — it is the one that
+        // says which state the repo is in, the way ConfigTests' unpinned-oracle row does.
+        RebaselineLog.Result log = RebaselineLog.Load(TestCorpus.RepoRoot);
+
+        log.Findings.ShouldBeEmpty();
+        log.Entries.ShouldNotBeNull().ShouldBeEmpty(
+            RebaselineLog.RelativePath + " has an entry, so a build has been reviewed — pin it in "
+                + RepoLocator.ConfigRelativePath + " and update this assertion.");
+    }
+
+    [Fact]
+    public void The_committed_config_pins_nothing_and_cites_nothing()
+    {
+        HarnessConfigReader.Result loaded = HarnessConfigReader.Load(TestCorpus.RepoRoot);
+
+        loaded.Findings.ShouldBeEmpty();
+        loaded.Config.ShouldNotBeNull().Oracle.ReviewRef.ShouldBeNull();
+    }
+
+    [Fact]
+    public void A_pinned_build_that_cites_no_review_is_refused()
+    {
+        using var repo = new PinnedRepo(reviewRef: null);
+
+        Findings(repo).ShouldContain(finding =>
+            finding.Contains("carries no " + RebaselineLog.ConfigKey, StringComparison.Ordinal)
+            && finding.Contains("§2.4 step 5", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_review_reference_naming_no_entry_is_refused()
+    {
+        using var repo = new PinnedRepo(reviewRef: "RB-0009");
+
+        Findings(repo).ShouldContain(finding =>
+            finding.Contains("'RB-0009', which " + RebaselineLog.RelativePath + " does not declare",
+                StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_citation_left_pointing_at_the_previous_builds_review_is_refused()
+    {
+        // The silent move this guard exists for: the build is edited and the citation is not, so the
+        // pin claims a review of a tree it is no longer on.
+        using var repo = new PinnedRepo(log: TestCorpus.RebaselineLogText("16.0.18000.10000-MEC"));
+
+        Findings(repo).ShouldContain(finding =>
+            finding.Contains("cites " + TestCorpus.ReviewEntry, StringComparison.Ordinal)
+            && finding.Contains("which reviewed 16.0.18000.10000-MEC", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_rejected_review_does_not_authorise_its_own_build()
+    {
+        // §2.4 step 4 (b): a rig fault is fixed and re-exported, and the pin stays where it was. The
+        // entry is a completed record — it just is not one the pin may cite.
+        using var repo = new PinnedRepo(
+            log: TestCorpus.RebaselineLogText(Pinned, outcome: RebaselineLog.Rejected));
+
+        Findings(repo).ShouldContain(finding =>
+            finding.Contains("whose outcome is 'rejected'", StringComparison.Ordinal)
+            && finding.Contains("§2.4 step 4 (b)", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_review_reference_with_no_pin_records_a_move_that_did_not_happen()
+    {
+        using var repo = new PinnedRepo(build: null, channel: null, reviewRef: TestCorpus.ReviewEntry);
+
+        Findings(repo).ShouldContain(finding =>
+            finding.Contains("with no oracle build pinned", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_pin_whose_log_is_missing_says_so_rather_than_that_the_entry_is_unknown()
+    {
+        // Two different problems with two different fixes: an operator told "RB-0001 is not declared"
+        // goes looking for a row in a file that is not there.
+        using var repo = new PinnedRepo(log: null);
+
+        IReadOnlyList<string> findings = Findings(repo);
+
+        findings.ShouldContain(finding =>
+            finding.Contains("cannot be resolved", StringComparison.Ordinal));
+        findings.ShouldContain(finding =>
+            finding.Contains(RebaselineLog.RelativePath + " is missing", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_reviewed_pin_loads()
+    {
+        // The positive control. Without it every row above is satisfied by a guard that refuses
+        // everything.
+        using var repo = new PinnedRepo();
+
+        HarnessConfigReader.Result loaded = HarnessConfigReader.Load(repo.Root);
+
+        loaded.Findings.ShouldBeEmpty();
+        OraclePin pin = loaded.Config.ShouldNotBeNull().Oracle;
+        pin.BaselineDirectory.ShouldBe(Pinned);
+        pin.ReviewRef.ShouldBe(TestCorpus.ReviewEntry);
+    }
+
+    [Fact]
+    public void The_commissioning_row_carries_no_previous_build()
+    {
+        // The first pin a rig ever has is not a §2.4 re-baseline — nothing precedes it. It still gets
+        // an entry, which is what makes the guard total rather than blind to the first move.
+        RebaselineLog.Result log = RebaselineLog.Read(TestCorpus.RebaselineLogText(Pinned));
+
+        RebaselineLogEntry entry = log.Entries.ShouldNotBeNull().ShouldHaveSingleItem();
+        entry.FromBuild.ShouldBeNull();
+        entry.ToBuild.Directory.ShouldBe(Pinned);
+        entry.AuthorisesPin.ShouldBeTrue();
+        entry.Date.ShouldBe(new DateOnly(2026, 3, 1));
+    }
+
+    [Fact]
+    public void A_re_baseline_row_carries_the_build_the_pin_left()
+    {
+        RebaselineLog.Result log = RebaselineLog.Read(
+            TestCorpus.RebaselineLogText(Pinned, fromBuild: "16.0.18000.10000-MEC"));
+
+        log.Entries.ShouldNotBeNull().ShouldHaveSingleItem()
+            .FromBuild.ShouldNotBeNull().Directory.ShouldBe("16.0.18000.10000-MEC");
+    }
+
+    [Theory]
+    [InlineData("| RB-1 | 2026-03-01 | — | " + Pinned + " | 0 | accepted | a | RE-646 |", "not RB-nnnn")]
+    [InlineData("| RB-0001 | 01/03/2026 | — | " + Pinned + " | 0 | accepted | a | RE-646 |", "not an ISO")]
+    [InlineData("| RB-0001 | 2026-03-01 | 16.0 | " + Pinned + " | 0 | accepted | a | RE-646 |", "'From build'")]
+    [InlineData("| RB-0001 | 2026-03-01 | — | MEC | 0 | accepted | a | RE-646 |", "'To build'")]
+    [InlineData("| RB-0001 | 2026-03-01 | — | " + Pinned + " | many | accepted | a | RE-646 |", "not a count")]
+    [InlineData("| RB-0001 | 2026-03-01 | — | " + Pinned + " | 0 | pending | a | RE-646 |", "outcome 'pending'")]
+    [InlineData("| RB-0001 | 2026-03-01 | — | " + Pinned + " | 0 | accepted |  | RE-646 |", "names no reviewer")]
+    [InlineData("| RB-0001 | 2026-03-01 | — | " + Pinned + " | 0 | accepted | a |  |", "names no tracker")]
+    [InlineData("| RB-0001 | 2026-03-01 | — | " + Pinned + " | 0 | accepted |", "columns, not 8")]
+    public void A_malformed_entry_is_a_finding_rather_than_a_skipped_row(string row, string expected)
+    {
+        // Skipping it would answer a citation of that entry with "no such entry", which reads as an
+        // unreviewed pin and sends the operator to fix the config rather than the record.
+        RebaselineLog.Result log = RebaselineLog.Read(Document(row));
+
+        log.Entries.ShouldBeNull();
+        log.Findings.ShouldContain(finding => finding.Contains(expected, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Two_rows_with_one_id_are_refused_rather_than_resolved_to_the_first()
+    {
+        // A citation that resolves to two different reviews cannot be resolved at all, and whichever
+        // one a reader picked would be the one nobody meant.
+        RebaselineLog.Result log = RebaselineLog.Read(
+            Document(
+                "| RB-0001 | 2026-03-01 | — | " + Pinned + " | 0 | accepted | a | RE-646 |",
+                "| RB-0001 | 2026-04-01 | " + Pinned + " | 16.0.20228.20190-MEC | 3 | rejected | b | RE-646 |"));
+
+        log.Entries.ShouldBeNull();
+        log.Findings.ShouldContain(finding =>
+            finding.Contains("declares entry 'RB-0001' twice", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_document_with_no_entries_heading_can_carry_no_citation()
+    {
+        RebaselineLog.Result log = RebaselineLog.Read("# Not the log\n\n## Something else\n");
+
+        log.Entries.ShouldBeNull();
+        log.Findings.ShouldContain(finding =>
+            finding.Contains("has no '" + RebaselineLog.EntriesHeading + "' heading", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_row_outside_the_entries_section_is_not_an_entry()
+    {
+        // §3 of the committed document has a table of its own describing the columns, and §Reviews
+        // will grow prose tables per entry. Neither is the register, so the reader is scoped to the
+        // one heading rather than to "any row starting RB-".
+        RebaselineLog.Result log = RebaselineLog.Read(
+            "## How to write one\n\n"
+                + "| RB-0001 | 2026-03-01 | — | " + Pinned + " | 0 | accepted | a | RE-646 |\n\n"
+                + RebaselineLog.EntriesHeading + "\n\n"
+                + "| Entry | Date | From build | To build | Files reviewed | Outcome | Reviewers | Tracker |\n"
+                + "|---|---|---|---|---|---|---|---|\n");
+
+        log.Findings.ShouldBeEmpty();
+        log.Entries.ShouldNotBeNull().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void The_text_reader_checks_the_shape_of_a_citation_and_not_its_resolution()
+    {
+        // HarnessConfigReader.Read is handed text and the log is a second document, so the split is
+        // structural. What Read can still say is that `oracle.reviewRef: yesterday` is not an id.
+        HarnessConfigReader.Result loaded = HarnessConfigReader.Read(
+            Config(Build, Channel, "yesterday"));
+
+        loaded.Config.ShouldBeNull();
+        loaded.Findings.ShouldContain(finding =>
+            finding.Contains("is not a " + RebaselineLog.RelativePath + " entry id", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void An_unauthorised_pin_stops_a_verb_that_never_reads_the_pin()
+    {
+        // The guard is in the configuration reader and not in one verb, because the tree a pin names
+        // is what `score` measures against, what `oracle-export` exports into, and what the
+        // scoreboard records beside every published number. `validate` reads none of that and stops
+        // anyway: a pin nobody reviewed must not be usable at all.
+        using var repo = new PinnedRepo(reviewRef: null);
+        using var corpus = new TestCorpus();
+        corpus.WriteValidPublicEntry("PUB-0001");
+
+        ToolRun run = TestCorpus.Run(
+            "validate", "--corpus", corpus.Root, "--repo-root", repo.Root);
+
+        run.ExitCode.ShouldBe(Program.ExitInfrastructure);
+        run.Stdout.ShouldBeEmpty();
+        run.Stderr.ShouldContain(RebaselineLog.ConfigKey);
+    }
+
+    /// <summary>The findings loading a repository's configuration produced.</summary>
+    private static IReadOnlyList<string> Findings(PinnedRepo repo)
+    {
+        HarnessConfigReader.Result loaded = HarnessConfigReader.Load(repo.Root);
+
+        loaded.Config.ShouldBeNull("the pin is not authorised, so the configuration may not load");
+        return loaded.Findings;
+    }
+
+    /// <summary>A log document holding the given entry rows.</summary>
+    private static string Document(params string[] rows) =>
+        RebaselineLog.EntriesHeading + "\n\n"
+            + "| Entry | Date | From build | To build | Files reviewed | Outcome | Reviewers | Tracker |\n"
+            + "|---|---|---|---|---|---|---|---|\n"
+            + string.Join("\n", rows) + "\n";
+
+    private static string Config(string? build, string? channel, string? reviewRef) =>
+        "version: 1\n"
+            + "oracle:\n"
+            + "  build: " + (build ?? "null") + "\n"
+            + "  channel: " + (channel ?? "null") + "\n"
+            + "  reviewRef: " + (reviewRef ?? "null") + "\n"
+            + "fontProfiles:\n"
+            + "  - ms-fonts\n"
+            + "  - ofl-only\n"
+            + "paths:\n"
+            + "  corpus: corpus\n"
+            + "  oracle: oracle\n"
+            + "  runs: runs\n"
+            + "  fonts: fonts\n"
+            + "referenceDate: 2000-01-01\n"
+            + "rubric:\n"
+            + "  version: 1.0.0\n"
+            + "  signedDate: null\n";
+
+    /// <summary>A repository whose configuration pins a build, with or without a log to cite.</summary>
+    private sealed class PinnedRepo : IDisposable
+    {
+        internal PinnedRepo(
+            string? build = Build,
+            string? channel = Channel,
+            string? reviewRef = TestCorpus.ReviewEntry,
+            string? log = "")
+        {
+            Root = Path.Combine(
+                Path.GetTempPath(),
+                "rh-log-" + Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture));
+
+            Write(Path.Combine(Root, "rendlio.sln"), "Microsoft Visual Studio Solution File\n");
+            Write(Path.Combine(Root, "spec", "harness-config.yaml"), Config(build, channel, reviewRef));
+
+            // "" means the default log, which authorises the pinned build; null means no log at all.
+            if (log is not null)
+            {
+                Write(
+                    Path.Combine(Root, RebaselineLog.RelativePath.Replace('/', Path.DirectorySeparatorChar)),
+                    log.Length == 0 ? TestCorpus.RebaselineLogText(Pinned) : log);
+            }
+        }
+
+        internal string Root { get; }
+
+        public void Dispose()
+        {
+            try
+            {
+                Directory.Delete(Root, recursive: true);
+            }
+            catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
+        }
+
+        private static void Write(string path, string text)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllBytes(
+                path,
+                new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)
+                    .GetBytes(text.Replace("\r\n", "\n", StringComparison.Ordinal)));
+        }
+    }
+}

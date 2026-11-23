@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "fixtureId": "harness-rebaseline-drift",
+  "exercises": "§2.4 step 3's oracle-vs-oracle diff",
+  "oldBuild": "16.0.19029.20144-MEC",
+  "newBuild": "16.0.20228.20190-MEC",
+  "filesCompared": 3,
+  "reviewRequired": 1,
+  "unchanged": 2,
+  "hrn011": "HRN011: Re-baseline diff: 1 files changed between 16.0.19029.20144-MEC and 16.0.20228.20190-MEC; review required",
+  "review": [
+    {
+      "id": "PUB-0002",
+      "band": "B",
+      "criticalCodes": [],
+      "majorCodes": ["M-EDGE-DRIFT"],
+      "forbiddenCodes": ["N-DRIFT", "M-SSIM-FLOOR", "M-ROW-FLOW", "M-COLOUR"]
+    }
+  ],
+  "unpaired": [],
+  "unreviewed": ["PUB-0001", "PUB-0003"]
+}

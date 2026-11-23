@@ -102,7 +102,7 @@ internal static class Program
     private static int Dispatch(string[] args, TextWriter stdout, TextWriter stderr, string currentDirectory)
     {
         // Anywhere on the line, not only as the whole of it. `harness validate --help` is the first
-        // thing typed after one of the six routing verbs exits 2 pointing at the grammar, and
+        // thing typed after one of the three routing verbs exits 2 pointing at the grammar, and
         // answering it with "'validate' takes no option '--help'" sends the reader looking for a
         // typo. A usage request is answered rather than parsed, so it never reaches the verb.
         if (args.Contains("--help", StringComparer.Ordinal) || args.Contains("-h", StringComparer.Ordinal))
@@ -163,6 +163,7 @@ internal static class Program
             Verbs.IntakeVerb => Intake(invocation, repoRoot, config.Config, stdout, stderr),
             Verbs.CoverageVerb => Coverage(invocation, repoRoot, config.Config, stdout, stderr),
             Verbs.OracleExportVerb => OracleExport(invocation, repoRoot, config.Config, stdout, stderr),
+            Verbs.RebaselineVerb => Rebaseline(invocation, repoRoot, config.Config, stdout, stderr),
             Verbs.ScoreVerb => Score(invocation, repoRoot, config.Config, stdout, stderr),
 
             // Unreachable: the Implemented gate above answers every other verb of the table. Kept
@@ -441,6 +442,38 @@ internal static class Program
 
         return ScoreRun
             .ExecuteAsync(repoRoot, config, corpus.Root, corpus.Name, new ScoreRun.Options(profile, ids), stdout, stderr)
+            .GetAwaiter()
+            .GetResult();
+    }
+
+    /// <summary>
+    /// FS-13 §7's <c>rebaseline</c>: §2.4 step 3's oracle-vs-oracle diff over two exported trees.
+    /// </summary>
+    /// <remarks>
+    /// <para><strong>Asynchronous for one reason, and it is not step 1.</strong> The work is
+    /// <see cref="RebaselineRun"/>'s and it shares the §3 pipeline's <c>Task</c>-returning entry
+    /// point with <c>score</c> — which is asynchronous because step 1 waits on a process. There is no
+    /// step 1 here: both sides are PDFs Excel already produced. Joined at this one point for
+    /// <see cref="Score"/>'s reason.</para>
+    /// <para><strong>No corpus root is read.</strong> The inputs are two <c>paths.oracle</c> trees,
+    /// so <c>--corpus</c> changes nothing about this verb and a missing corpus is not its problem —
+    /// FS-13 §2.4 compares baselines, not workbooks.</para>
+    /// </remarks>
+    private static int Rebaseline(
+        Invocation invocation,
+        string repoRoot,
+        HarnessConfig config,
+        TextWriter stdout,
+        TextWriter stderr)
+    {
+        // FS-13 §7's table marks both Required, so CommandLine.Parse has already refused a line
+        // without them. The suppressions are that grammar restated, not a hope about a caller.
+        var options = new RebaselineRun.Options(
+            invocation.Value(Verbs.OldOption)!,
+            invocation.Value(Verbs.NewOption)!);
+
+        return RebaselineRun
+            .ExecuteAsync(repoRoot, config, options, stdout, stderr)
             .GetAwaiter()
             .GetResult();
     }

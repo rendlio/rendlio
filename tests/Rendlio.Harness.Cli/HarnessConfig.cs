@@ -9,15 +9,21 @@ namespace Rendlio.Harness.Cli;
 /// </summary>
 /// <param name="Build">Excel build number, e.g. <c>16.0.19029.20144</c>, or null while unpinned.</param>
 /// <param name="Channel">Channel code, e.g. <c>MEC</c> for Monthly Enterprise Channel, or null.</param>
+/// <param name="ReviewRef">
+/// The <c>docs/ops/rebaseline-log.md</c> entry that reviewed this build (FS-13 §2.4 step 5), or null
+/// while unpinned. <see cref="RebaselineLog.Authorise"/> resolves it; a pinned build that cites
+/// nothing, or cites an entry that reviewed another build or rejected this one, is a configuration
+/// error and stops every verb.
+/// </param>
 /// <remarks>
-/// Both halves are nullable and both are null today, deliberately. §2.1 sets these at rig
+/// All three are nullable and all three are null today, deliberately. §2.1 sets the first two at rig
 /// registration and §2.4 step 5 moves them only after a reviewed re-baseline; the rig itself is the
 /// operator's own machine and is not registered yet. Writing FS-13 §2.3's worked example into the
 /// file as though it were the pin would make a fabricated build number look like a measurement — and
 /// §2.3 makes scoring against an unpinned build HRN003, which is exactly the failure a plausible
 /// wrong value would hide.
 /// </remarks>
-internal sealed record OraclePin(string? Build, string? Channel)
+internal sealed record OraclePin(string? Build, string? Channel, string? ReviewRef = null)
 {
     /// <summary>Whether a build has been pinned at all.</summary>
     internal bool IsPinned => Build is not null && Channel is not null;
@@ -99,6 +105,11 @@ internal sealed record HarnessConfig(
 /// <para><strong>No secret ever lives here.</strong> Not a storage key, not a SAS token, not a
 /// connection string. The corpus containers are reached with the workflow's federated OIDC identity
 /// (see <c>.github/workflows/corpus-nightly.yml</c>), and this file is committed.</para>
+/// <para><strong><see cref="Load"/> checks one thing <see cref="Read"/> cannot.</strong> FS-13 §2.4
+/// step 5's pin-move guard resolves <c>oracle.reviewRef</c> against
+/// <c>docs/ops/rebaseline-log.md</c>, which is a second document and therefore needs a repo rather
+/// than a string. Everything else is the same reader, so a suite can drive the file's own rules
+/// without a checkout.</para>
 /// </remarks>
 internal static class HarnessConfigReader
 {
@@ -110,7 +121,7 @@ internal static class HarnessConfigReader
         ["version", "oracle", "fontProfiles", "paths", "referenceDate", "rubric"];
 
     /// <summary>The keys under <c>oracle:</c>.</summary>
-    internal static readonly string[] OracleFields = ["build", "channel"];
+    internal static readonly string[] OracleFields = ["build", "channel", "reviewRef"];
 
     /// <summary>The keys under <c>paths:</c>.</summary>
     internal static readonly string[] PathFields = ["corpus", "oracle", "runs", "fonts"];
@@ -160,7 +171,19 @@ internal static class HarnessConfigReader
             return Failed("cannot be read — " + ex.Message);
         }
 
-        return Read(text);
+        Result read = Read(text);
+        if (read.Config is not { } config)
+        {
+            return read;
+        }
+
+        // FS-13 §2.4 step 5's pin-move guard, and it is here rather than in one verb because a pin
+        // nobody reviewed must not be usable by any of them: the tree it names is what `score`
+        // measures against, what `oracle-export` exports into, and what the scoreboard records
+        // beside every published number. Read cannot do it — it is handed text and the log is a
+        // second document — which is the only reason this is two calls and not one.
+        IReadOnlyList<string> unauthorised = RebaselineLog.Authorise(repoRoot, config.Oracle);
+        return unauthorised.Count > 0 ? new Result(null, unauthorised) : read;
     }
 
     /// <summary>Reads the configuration from its text. Exposed so the tests can drive it directly.</summary>
@@ -260,6 +283,7 @@ internal static class HarnessConfigReader
 
         string? build = Scalar(mapping, "build");
         string? channel = Scalar(mapping, "channel");
+        string? reviewRef = Scalar(mapping, "reviewRef");
 
         // Half a pin is worse than none: a build with no channel names a directory §2.3 cannot
         // spell, and a channel with no build is a claim about a rig nobody registered.
@@ -288,7 +312,17 @@ internal static class HarnessConfigReader
                     + " writes them as letters and digits, e.g. MEC."));
         }
 
-        return new OraclePin(build, channel);
+        // The shape only. Whether the entry exists, reviewed THIS build and accepted it is
+        // RebaselineLog.Authorise's, because it needs the repo and this reader is given only text.
+        if (reviewRef is not null && !RebaselineLog.IsEntryId(reviewRef))
+        {
+            findings.Add(Finding(
+                "pins oracle.reviewRef '" + reviewRef + "', which is not a " + RebaselineLog.RelativePath
+                    + " entry id — they are written " + RebaselineLog.IdPrefix + "nnnn, e.g. "
+                    + RebaselineLog.IdPrefix + "0001."));
+        }
+
+        return new OraclePin(build, channel, reviewRef);
     }
 
     private static List<string> ReadFontProfiles(YamlMappingNode root, List<string> findings)

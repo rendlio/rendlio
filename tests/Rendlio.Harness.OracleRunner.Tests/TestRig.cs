@@ -130,11 +130,30 @@ internal sealed class TestRepo : IDisposable
     /// <summary>The channel the temp config pins.</summary>
     internal const string PinnedChannel = "MEC";
 
+    /// <summary>The <c>docs/ops/rebaseline-log.md</c> entry the temp config's pin cites.</summary>
+    /// <remarks>
+    /// FS-13 §2.4 step 5: a pinned build names the review that authorised it, and
+    /// <c>HarnessConfigReader</c> resolves the citation on every run — including the runner's, which
+    /// reads the same configuration. A temp repo that pins a build therefore writes a log too.
+    /// </remarks>
+    private const string ReviewEntry = "RB-0001";
+
+    private const string LogTemplate = """
+        # Oracle re-baseline log — synthetic
+
+        ## Entries
+
+        | Entry | Date | From build | To build | Files reviewed | Outcome | Reviewers | Tracker |
+        |---|---|---|---|---|---|---|---|
+        | RB-0001 | 2026-03-01 | — | {BUILD}-{CHANNEL} | 0 | accepted | a synthetic reviewer | RE-646 |
+        """;
+
     private const string ConfigTemplate = """
         version: 1
         oracle:
           build: {BUILD}
           channel: {CHANNEL}
+          reviewRef: {REVIEWREF}
         fontProfiles:
           - ms-fonts
           - ofl-only
@@ -156,11 +175,24 @@ internal sealed class TestRepo : IDisposable
             "or-" + Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture));
         Directory.CreateDirectory(Path.Combine(Root, "spec"));
         Write(Path.Combine(Root, "rendlio.sln"), "Microsoft Visual Studio Solution File\n");
+
+        bool pinned = build is not null && channel is not null;
+        if (pinned)
+        {
+            Write(
+                Path.Combine(Root, "docs", "ops", "rebaseline-log.md"),
+                LogTemplate
+                        .Replace("{BUILD}", build!, StringComparison.Ordinal)
+                        .Replace("{CHANNEL}", channel!, StringComparison.Ordinal)
+                    + "\n");
+        }
+
         Write(
             Path.Combine(Root, "spec", "harness-config.yaml"),
             ConfigTemplate
                     .Replace("{BUILD}", build ?? "null", StringComparison.Ordinal)
                     .Replace("{CHANNEL}", channel ?? "null", StringComparison.Ordinal)
+                    .Replace("{REVIEWREF}", pinned ? ReviewEntry : "null", StringComparison.Ordinal)
                 + "\n");
     }
 
@@ -302,11 +334,14 @@ internal sealed class TestRepo : IDisposable
         }
     }
 
-    private static void Write(string path, string text) =>
+    private static void Write(string path, string text)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllBytes(
             path,
             new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)
                 .GetBytes(text.Replace("\r\n", "\n", StringComparison.Ordinal)));
+    }
 
     private static string Normalise(StringWriter writer) =>
         writer.ToString().Replace("\r\n", "\n", StringComparison.Ordinal);
