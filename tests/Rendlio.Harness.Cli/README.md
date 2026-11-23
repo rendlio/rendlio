@@ -433,10 +433,15 @@ written a PDF into `runs/` would be a refusal to *publish*; the rule forbids *pr
 `ScoreVerbTests` drives that ordering with an adapter that counts what it was asked to render and
 asserts the count is zero.
 
-Runs whose every input lies under `spec/fixtures/HARNESS/` are exempt by construction: a prepared
-pair has no corpus file and no Excel oracle behind it. The exemption is decided by where the
-documents are, under the repo the run resolved, rather than by a flag — a flag is what a nightly
-workflow sets by accident.
+The gate exempts a check whose every input lies under `spec/fixtures/HARNESS/`: a prepared pair has
+no corpus file and no Excel oracle behind it. The exemption is decided by where the documents are,
+under the repo the run resolved, rather than by a flag — a flag is what a nightly workflow sets by
+accident. **`score` itself never takes that branch**, and that is deliberate: the input list it hands
+the gate carries each entry's path under `paths.oracle` beside the entry directory, so a verb run
+over a corpus tree is never wholly fixture-borne even when the tree happens to be one
+(`spec/fixtures/HARNESS/harness-meta-invalid` *is* a corpus root). The exemption is the pipeline
+suites', which call the gate over a pair and score it; the verb's own answer to a corpus is the
+refusal.
 
 **Everything else the verb refuses on is exit `2` as well**, because it means nothing was judged: no
 pinned oracle build, an unverified font profile (FS-13 §2.5), an `--ids` value no entry carries, an
@@ -444,7 +449,9 @@ empty tree, or a corpus none of whose entries has an oracle under the pinned bui
 oracle has not been exported yet takes `HRN002` (warn) and is skipped, not failed — that is
 `harness oracle-export`'s backlog. Exit `1` is a run that judged and found an error-severity
 diagnostic: `HRN008` (a confidential entry), `HRN004`, `HRN015`, `HRN016`, or `HRN010` — a
-`score.json` that failed its own schema check after being written.
+`score.json` that failed its own schema check after being written, which now includes the file whose
+`ssimPerPage` is empty because a page admitted no SSIM window (FS-13 `OPEN-24`). The page and its
+window count are printed under that line, indented, because no field of §3.1 can carry them.
 
 **Step 1 is behind `ICandidateAdapter`, which is why this project still starts no process.** FS-13
 §3 step 1 renders the candidate by invoking the Rendlio Sheets CLI, and §6.2's seam is what crosses

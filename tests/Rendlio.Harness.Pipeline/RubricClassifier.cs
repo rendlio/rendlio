@@ -23,6 +23,14 @@ namespace Rendlio.Harness.Pipeline;
 /// SSIM finding beside a garbled page would be a second name for the same failure. Every
 /// <em>other</em> finding on that page is still recorded — the rule suppresses M6 and nothing else,
 /// and its own sentence says so.</para>
+/// <para><strong>RUBRIC §11 rule 3 — a difference nothing captured is still recorded, region by
+/// region.</strong> §11.3's subject is the difference, not the page: "<em>any</em> visible
+/// difference not captured by rules C1–C6, M1–M7, N1–N4 … never silently disappears". So the
+/// backstop is read once per probed region that differs, and a region is accounted for only by a
+/// finding that could be about it — see <see cref="Accounted"/> for what that means and why the
+/// page cannot be the unit. RUBRIC §4 says the same thing from the other side about the one
+/// page-level rule there is: the SSIM floor "is a backstop: passing it never excuses findings under
+/// any other rule".</para>
 /// <para><strong>Text regions carry no colour rule.</strong> RUBRIC M7's scope is "fills, chart
 /// regions", M4's is a CF range, and N3 is the same measurement one severity down. FS-13 §Fixtures
 /// row 8 fixes band A for a 3.0 pt column drift, and band A admits no MAJOR — so a positional
@@ -72,7 +80,6 @@ internal static class RubricClassifier
         {
             ct.ThrowIfCancellationRequested();
 
-            int before = findings.Count;
             bool critical = state.Findings.Any(finding =>
                 finding.Page == page.Page && finding.Severity == FindingSeverity.Critical);
 
@@ -81,26 +88,34 @@ internal static class RubricClassifier
                 findings.Add(SsimFloor(page));
             }
 
-            IReadOnlyList<RegionMeasurement> onPage =
-                [.. measured.Regions.Where(region => region.Page == page.Page)];
+            List<RegionMeasurement> uncaptured = [];
 
-            foreach (RegionMeasurement region in onPage)
+            foreach (RegionMeasurement region in measured.Regions.Where(
+                region => region.Page == page.Page))
             {
                 if (Region(region) is { } finding)
                 {
                     findings.Add(finding);
                 }
+                else if (region.DifferingPixels > 0)
+                {
+                    uncaptured.Add(region);
+                }
             }
 
-            // RUBRIC §11.3, last: whether anything the page produced accounts for what differs on
-            // it. Read after the rules rather than beside them, because "captured" means captured by
-            // any of them.
-            bool anything = findings.Count > before
-                || state.Findings.Any(finding => finding.Page == page.Page);
+            // RUBRIC §11.3, last and region by region: which of the differences no rule of §3
+            // captured is accounted for by something else the page carries. Read after the rules
+            // rather than beside them, because "captured" means captured by any of them — and read
+            // off a snapshot taken before the first backstop is added, so one backstop record can
+            // never be the reason a second region's difference goes unrecorded.
+            PipelineFinding[] accounting = [.. findings.Where(finding => finding.Page == page.Page)];
 
-            if (!anything && Uncaptured(onPage) is { } backstop)
+            foreach (RegionMeasurement region in uncaptured)
             {
-                findings.Add(backstop);
+                if (!Accounted(region, accounting))
+                {
+                    findings.Add(Uncaptured(region));
+                }
             }
         }
 
@@ -258,19 +273,50 @@ internal static class RubricClassifier
     }
 
     /// <summary>
-    /// RUBRIC §11.3 over one page: a difference no rule captured, recorded as MINOR rather than
-    /// dropped.
+    /// Whether something the page already carries accounts for one region's difference.
     /// </summary>
-    /// <param name="onPage">Every region measured on the page.</param>
-    /// <returns>The finding, or null when nothing on the page differs.</returns>
+    /// <param name="region">The region whose difference no rule of RUBRIC §3 captured.</param>
+    /// <param name="onPage">
+    /// Every finding recorded on that region's page, taken before any backstop was added.
+    /// </param>
+    /// <returns><see langword="true"/> when the difference is already in the record.</returns>
+    /// <remarks>
+    /// <para><strong>A finding that carries a rectangle accounts for the regions it overlaps and
+    /// for no others.</strong> That is §11 rule 1 read at its own granularity: the observation is
+    /// the probed region, so an <c>N-COLOUR</c> measured over a chart frame says nothing about a
+    /// text region at a disjoint rectangle on the same page. A page-scoped test would drop the
+    /// second difference as soon as the first was recorded, which is the one outcome §11.3
+    /// forbids.</para>
+    /// <para><strong>A finding that carries none is a statement about the page</strong>, so it
+    /// accounts for every region on it. Steps 1–3 and step 5 record without a rectangle: a
+    /// <c>C-TEXT-NUM</c> is one token's difference and nothing in the finding says which word box
+    /// the token sits in, while an <c>M-SSIM-FLOOR</c> or an <c>N-DRIFT</c> is the whole page's.
+    /// §11.3 is for a difference <em>nothing</em> captured, and a finding whose location is
+    /// unstated cannot be shown not to be about this region — a MINOR recorded beside it would
+    /// assert something no measurement supports. It is also what keeps a second MINOR from
+    /// restating the drift that moved the ink (FS-13 §Fixtures row 8).</para>
+    /// </remarks>
+    private static bool Accounted(RegionMeasurement region, IReadOnlyList<PipelineFinding> onPage) =>
+        onPage.Any(finding =>
+            finding.Region is not { } rectangle || Overlaps(rectangle, region.Bounds));
+
+    /// <summary>
+    /// RUBRIC §11.3 over one probed region: a difference no rule captured, recorded as MINOR
+    /// rather than dropped.
+    /// </summary>
+    /// <param name="region">The region that differs.</param>
+    /// <returns>The finding.</returns>
     /// <remarks>
     /// <para><strong>What it is for.</strong> "Any visible difference not captured by rules C1–C6,
     /// M1–M7, N1–N4 is recorded as MINOR with a free-text detail … it never silently disappears."
-    /// The case this reaches mechanically is a text region that differs on a page the run scored
-    /// nothing for — ink the candidate drew in a different colour at the same place, say, which is
-    /// not a token difference, not drift, and outside the colour rules' scope. A page that visibly
-    /// differs and produces no finding at all is the one outcome §11.3 forbids, and this is the
-    /// backstop that makes that structural rather than a hope about the rules being complete.</para>
+    /// The case this reaches mechanically is a text region that differs and that nothing else
+    /// accounts for — ink the candidate drew in a different colour at the same place, say, which is
+    /// not a token difference, not drift, and outside the colour rules' scope.</para>
+    /// <para><strong>One record per region, because that is the unit §11 rule 1 counts.</strong>
+    /// Two regions on one page that differ and that nothing accounts for are two observations and
+    /// two findings, each carrying its own rectangle, so each is reproducible from the stored
+    /// rasters on its own (RUBRIC §1.3). <see cref="Accounted"/> is what decides which regions
+    /// reach here.</para>
     /// <para><strong>The code is <c>N-COLOUR</c>, and it is FS-13 OPEN-23.</strong> §11.3 creates a
     /// MINOR category and FS-13 §3.1's closed finding-code set has no member for it; the set is
     /// closed there and RUBRIC §3 gives each code its severity, so a nineteenth code cannot be
@@ -280,31 +326,17 @@ internal static class RubricClassifier
     /// measured value beside it, so a reader can tell the two apart. Dropping it instead is the
     /// outcome the rule exists to prevent.</para>
     /// </remarks>
-    private static PipelineFinding? Uncaptured(IReadOnlyList<RegionMeasurement> onPage)
-    {
-        RegionMeasurement[] differing = [.. onPage.Where(static region => region.DifferingPixels > 0)];
-        if (differing.Length == 0)
-        {
-            return null;
-        }
-
-        RegionMeasurement worst = differing
-            .OrderByDescending(static region => region.MeanColourError ?? 0.0)
-            .ThenByDescending(static region => region.DifferingPixels)
-            .First();
-
-        return Finding(
-            FindingCodes.MinorColour,
-            worst,
-            string.Create(
-                CultureInfo.InvariantCulture,
-                $"RUBRIC §11.3: {differing.Length} probed region(s) on this page differ and no rule "
-                    + $"of C1-C6, M1-M7 or N1-N4 captured the difference; worst is the "
-                    + $"{Describe(worst.Kind)} region at {worst.Bounds} with colour error "
-                    + $"{worst.MeanColourError ?? 0.0:0.###} over {worst.ErodedDifferingPixels} "
-                    + $"eroded differing pixel(s). Recorded under the closed set's nearest MINOR "
-                    + $"code (FS-13 OPEN-23), never dropped"));
-    }
+    private static PipelineFinding Uncaptured(RegionMeasurement region) => Finding(
+        FindingCodes.MinorColour,
+        region,
+        string.Create(
+            CultureInfo.InvariantCulture,
+            $"RUBRIC §11.3: the {Describe(region.Kind)} region at {region.Bounds} differs and no "
+                + $"rule of C1-C6, M1-M7 or N1-N4 captured the difference — colour error "
+                + $"{region.MeanColourError ?? 0.0:0.###} over {region.ErodedDifferingPixels} of "
+                + $"{region.ErodedPixels} eroded pixel(s), and nothing else recorded on this page "
+                + $"covers the rectangle. Recorded under the closed set's nearest MINOR code "
+                + $"(FS-13 OPEN-23), never dropped"));
 
     /// <summary>Whether RUBRIC's colour rules apply to a region of this kind.</summary>
     /// <param name="kind">The region kind.</param>

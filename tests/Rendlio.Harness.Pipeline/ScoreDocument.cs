@@ -168,6 +168,13 @@ internal static class ScoreDocument
             pins.FontProfile,
             authority.RubricVersion,
             state.Pages ?? UncountedPages,
+
+            // FS-13 §3.1 types this IReadOnlyList<double>, and an empty list is what a run that
+            // stopped before step 4 carries. A run that reached step 4 and met a page admitting no
+            // SSIM window has no shape in §3.1 to say so (OPEN-24), so it composes the same empty
+            // list — and HRN010 refuses that document, because every stop before step 4 records a
+            // CRITICAL and this one records none. UnmeasuredPages is the page-by-page half the
+            // bytes cannot carry.
             state.Regions?.SsimPerPage ?? [],
             state.TextDiffs,
             findings,
@@ -233,9 +240,52 @@ internal static class ScoreDocument
     /// FS-13 §3 steps 1 and 2 both emit a <c>score.json</c> for a file that stopped before anything
     /// was counted, and §3.1's <c>Pages</c> is not nullable. Zero is not a measurement here and the
     /// FS says so in §3.1; what says which document did not come out is the <c>C-RENDER-FAIL</c>
-    /// beside it, whose detail names the side and the engine's exit code.
+    /// beside it — from step 1, naming the engine's exit code, and from step 2, naming the side that
+    /// did not rasterise and its <c>HRN004</c>.
     /// </remarks>
     private static PageCounts UncountedPages { get; } = new(0, 0);
+
+    /// <summary>
+    /// Every page step 4 could not measure, one clause each — the fact FS-13 §3.1 has no field for.
+    /// </summary>
+    /// <param name="state">The run state, after step 4.</param>
+    /// <returns>
+    /// One line per unmeasurable page, in page order. Empty when every page was measured, and empty
+    /// when step 4 never ran.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="state"/> is null.</exception>
+    /// <remarks>
+    /// <para><strong>Why this is not in the document.</strong> §3.1 types <c>SsimPerPage</c> as
+    /// <c>IReadOnlyList&lt;double&gt;</c>, which has no way to say "this page has no measurement":
+    /// step 4 hands step 6 a null list when any page admits no window — a page under 11 px in either
+    /// axis, about 5.3 pt at 150 dpi — rather than inventing a value for it or shortening the list
+    /// and misaligning every page after it. So the composed field is <c>[]</c>, <c>ScoreSchema</c>
+    /// refuses that document under HRN010, and this is what the verb prints beside the refusal:
+    /// which page it was and how many window positions it admitted. FS-13 OPEN-24 owns the missing
+    /// shape.</para>
+    /// <para>Not a finding, and deliberately: a page nobody could measure is not a visible
+    /// difference, and §3.1's code set is closed. Not a zero either — RUBRIC §4's floor is a
+    /// comparison and a page with no measurement is on neither side of it.</para>
+    /// </remarks>
+    internal static IReadOnlyList<string> UnmeasuredPages(DiffPipelineState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+
+        if (state.Regions is not { } measured)
+        {
+            return [];
+        }
+
+        return
+        [
+            .. measured.Pages
+                .Where(static page => page.Ssim is null)
+                .Select(static page => string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"page {page.Page} admits no SSIM window ({page.Windows} window position(s)), "
+                        + $"so FS-13 §3.1's ssimPerPage carries no value for any page (OPEN-24)")),
+        ];
+    }
 
     /// <summary>FS-13 §3.1's <c>Finding</c> from the pipeline's.</summary>
     /// <param name="finding">The pipeline's finding.</param>
@@ -263,8 +313,9 @@ internal static class ScoreDocument
 /// <para><strong>What it checks is the schema and the arithmetic, not the measurements.</strong>
 /// Every field of FS-13 §3.1 present, in its order, with nothing extra; every code in the closed
 /// set; every severity the one RUBRIC §3 gives its code; the verdict's four counts equal to the
-/// finding list's, and its band and acceptance equal to RUBRIC §6 and §5 over those counts; and
-/// <c>worstFindings</c> a correctly ordered prefix-by-severity of at most ten of them. Those are the
+/// finding list's, and its band and acceptance equal to RUBRIC §6 and §5 over those counts;
+/// <c>worstFindings</c> the ten worst of <c>findings</c> themselves, in FS-13 §3 step 6's order; and
+/// an <c>ssimPerPage</c> that is empty only for a file that stopped before step 4. Those are the
 /// properties a reader of the document is entitled to assume without recomputing the run — and each
 /// of them is a way a composer could go wrong silently.</para>
 /// <para><strong>It cannot check whether the numbers are right.</strong> Nothing here re-measures an
@@ -410,7 +461,9 @@ internal static class ScoreSchema
                 }
             }
 
-            return Pages(root) ?? Ssim(root) ?? Diffs(root) ?? Findings(root);
+            // Findings ahead of Measured: the last of these reads the entries' severities, and
+            // it may only do that once they have been proved to be findings at all.
+            return Pages(root) ?? Ssim(root) ?? Diffs(root) ?? Findings(root) ?? Measured(root);
         }
     }
 
@@ -455,8 +508,9 @@ internal static class ScoreSchema
         int length = ssim.GetArrayLength();
 
         // Empty is the shape of a run that never reached step 4 — FS-13 §3 steps 1-3 all stop that
-        // way, and spec/fixtures/HARNESS/harness-pagecount-mismatch commits it. A non-empty list has
-        // to be one value per page, or every reader that indexes it by page is reading the wrong one.
+        // way, and spec/fixtures/HARNESS/harness-pagecount-mismatch commits it; `Measured` is what
+        // holds it to that. A non-empty list has to be one value per page, or every reader that
+        // indexes it by page is reading the wrong one.
         if (length != 0 && length != candidatePages)
         {
             return "ssimPerPage has " + length.ToString(CultureInfo.InvariantCulture)
@@ -690,7 +744,122 @@ internal static class ScoreSchema
             previous = (severity, page);
         }
 
+        return Members(findings, worst);
+    }
+
+    /// <summary>
+    /// Whether <c>worstFindings</c> holds the findings FS-13 §3 step 6's order picks, and not merely
+    /// some findings in an order that happens to be monotone.
+    /// </summary>
+    /// <param name="findings">The document's <c>findings</c>.</param>
+    /// <param name="worst">Its <c>worstFindings</c>.</param>
+    /// <returns>The reason, or null.</returns>
+    /// <remarks>
+    /// The check above is monotonicity, which ten correctly ordered MINORs satisfy while a CRITICAL
+    /// sits unquoted in <c>findings</c> — and <c>worstFindings</c> is the list an auto-filed
+    /// regression issue quotes (FS-13 §4.2), so a document that buried the headline would read as a
+    /// clean one. This applies <see cref="ScoreDocument.Worst"/>'s own ordering to the document's own
+    /// findings, so membership and precedence are checked together rather than the sort restated.
+    /// </remarks>
+    private static string? Members(JsonElement findings, JsonElement worst)
+    {
+        string[] expected =
+        [
+            .. findings.EnumerateArray()
+                .Select(static finding => (
+                    Severity: (int)FindingCodes.SeverityOf(finding.GetProperty("code").GetString()!),
+                    Page: Paged(finding),
+                    Key: Identity(finding)))
+                .OrderBy(static entry => entry.Severity)
+                .ThenBy(static entry => entry.Page)
+                .Take(ScoreDocument.WorstFindingsLimit)
+                .Select(static entry => entry.Key),
+        ];
+
+        string[] present = [.. worst.EnumerateArray().Select(Identity)];
+
+        for (int index = 0; index < present.Length; index++)
+        {
+            if (!string.Equals(present[index], expected[index], StringComparison.Ordinal))
+            {
+                return "worstFindings[" + index.ToString(CultureInfo.InvariantCulture) + "] is "
+                    + present[index] + " and FS-13 §3 step 6's ten worst put " + expected[index]
+                    + " there";
+            }
+        }
+
         return null;
+    }
+
+    /// <summary>One findings entry, as identity for the comparison above.</summary>
+    /// <param name="finding">The entry.</param>
+    /// <returns>Its code, page and detail in one string.</returns>
+    private static string Identity(JsonElement finding) =>
+        "'" + finding.GetProperty("code").GetString() + "' on page " + Named(finding) + " ("
+            + finding.GetProperty("detail").GetString() + ")";
+
+    /// <summary>One findings entry's page, sorting a file-level finding first.</summary>
+    /// <param name="finding">The entry.</param>
+    /// <returns>The page, or <see cref="int.MinValue"/>.</returns>
+    /// <remarks><see cref="ScoreDocument.Worst"/>'s own <c>Page ?? int.MinValue</c>.</remarks>
+    private static int Paged(JsonElement finding) =>
+        finding.GetProperty("page").ValueKind == JsonValueKind.Number
+            ? finding.GetProperty("page").GetInt32()
+            : int.MinValue;
+
+    /// <summary>One findings entry's page, as a message names it.</summary>
+    /// <param name="finding">The entry.</param>
+    /// <returns>The page number, or a dash.</returns>
+    private static string Named(JsonElement finding) =>
+        finding.GetProperty("page").ValueKind == JsonValueKind.Number
+            ? finding.GetProperty("page").GetInt32().ToString(CultureInfo.InvariantCulture)
+            : "-";
+
+    /// <summary>
+    /// FS-13 §3.1's <c>ssimPerPage</c> is empty only for a file that stopped before step 4.
+    /// </summary>
+    /// <param name="root">The document.</param>
+    /// <returns>The reason, or null.</returns>
+    /// <remarks>
+    /// <para><strong>What this catches.</strong> Step 4 hands step 6 no per-page list at all when any
+    /// one page admits no SSIM window, and §3.1's field type has no way to say which page that was
+    /// (FS-13 OPEN-24). Composed as <c>[]</c> that document is byte-identical to one from a file that
+    /// never reached step 4 — same empty list, no finding, nothing naming the page — so a page nobody
+    /// could measure would score its file band A in a document a scoreboard and a nightly gate
+    /// read.</para>
+    /// <para><strong>Why it is decidable from the bytes.</strong> Every FS-13 §3 stop before step 4
+    /// records a CRITICAL: steps 1 and 2 a <c>C-RENDER-FAIL</c>, step 3 a <c>C-PAGE-COUNT</c>. So an
+    /// empty list beside a counted candidate page and no CRITICAL at all is a document that lost a
+    /// measurement, and HRN010 — a post-emit self-check — is where a document that cannot describe
+    /// its own run is refused. The <c>pages.candidate</c> guard keeps steps 1 and 2 out of it: those
+    /// carry <c>{0, 0}</c>.</para>
+    /// </remarks>
+    private static string? Measured(JsonElement root)
+    {
+        if (root.GetProperty("ssimPerPage").GetArrayLength() != 0)
+        {
+            return null;
+        }
+
+        int candidatePages = root.GetProperty("pages").GetProperty("candidate").GetInt32();
+        if (candidatePages == 0)
+        {
+            return null;
+        }
+
+        bool stopped = root.GetProperty("findings").EnumerateArray().Any(static finding =>
+            string.Equals(
+                finding.GetProperty("severity").GetString(),
+                nameof(FindingSeverity.Critical),
+                StringComparison.Ordinal));
+
+        return stopped
+            ? null
+            : "ssimPerPage is empty for a file that counted "
+                + candidatePages.ToString(CultureInfo.InvariantCulture)
+                + " candidate page(s) and carries no CRITICAL finding: FS-13 §3.1's empty list is"
+                + " the shape of a run that stopped before step 4, and every such stop records one"
+                + " (OPEN-24)";
     }
 
     /// <summary>A rectangle's shape, or null when it is absent or well formed.</summary>
