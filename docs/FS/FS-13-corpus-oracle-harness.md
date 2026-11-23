@@ -584,7 +584,7 @@ build, which `docs/DEVELOPMENT.md` §5 makes an operator step and which `OPEN-6`
 pinned competitor with no adapter is refused, naming the operator step. The execution context of rule
 2 — network-isolated containers where a competitor ships on Linux, the dedicated benchmark machine
 where it does not — and rule 5's re-run triggers are documented as the operator runbook in
-`tests/Rendlio.Harness.Cli/README.md` §10, and nothing here provisions either.
+`tests/Rendlio.Harness.Cli/README.md` §11, and nothing here provisions either.
 
 ---
 

@@ -57,7 +57,7 @@ namespace Rendlio.Harness.Pipeline;
 /// Writing one means obtaining a competitor build, which is an operator step under
 /// <c>docs/DEVELOPMENT.md</c> §5 and is gated on FS-13 OPEN-6's legal review. The seam, the pin
 /// manifest and the refusals are what is built; the adapters are not. See
-/// <c>tests/Rendlio.Harness.Cli/README.md</c> §10.</para>
+/// <c>tests/Rendlio.Harness.Cli/README.md</c> §11.</para>
 /// </remarks>
 internal interface ICompetitorAdapter : ICandidateAdapter
 {

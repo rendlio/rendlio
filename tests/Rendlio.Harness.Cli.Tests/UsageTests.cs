@@ -138,7 +138,7 @@ public sealed class UsageTests
         // Both halves are read back. The rows, because a verb missing from the table is a verb an
         // operator does not know exists; and the two cardinals of the sentence above it, because a
         // number in prose has nothing behind it unless something counts the thing it claims.
-        // §2 alone: §10's runbook has a table of `harness competitors` invocations whose rows begin
+        // §2 alone: §11's runbook has a table of `harness competitors` invocations whose rows begin
         // the same way, and a sweep of the whole file reads three of them as verbs.
         string readme = Section(
             File.ReadAllText(Path.Combine(TestCorpus.RepoRoot, "tests", "Rendlio.Harness.Cli", "README.md")),
