@@ -264,9 +264,10 @@ internal interface IWorkbookProbeReader
 /// <para><strong>The engine's own grid is not this shape, and an implementation of
 /// <see cref="ISheetProbeGeometry"/> owes the difference.</strong> <c>Rendlio.Layout.SheetGrid</c>
 /// is ordered, dense and zero-extent-for-hidden as this is, but it is a grid per <em>print area</em>
-/// rather than per sheet, and it begins at that area's own first line: <c>ColMetric.Index</c> exists,
-/// in its own words, "because a <c>SheetGrid</c> may describe a print area rather than the whole
-/// sheet", and <c>SheetGridBuilder.Build</c> materialises exactly the range FS-03 §4 chose. A sheet
+/// rather than per sheet, and it need not begin at row 1 or column <c>A</c>: it begins where that
+/// area does, or at a §6.1 print-title band ahead of it. <c>ColMetric.Index</c> exists, in its own
+/// words, "because a <c>SheetGrid</c> may describe a print area rather than the whole sheet", and
+/// <c>SheetGridBuilder.Build</c> materialises exactly the range FS-03 §4 chose. A sheet
 /// whose <c>_xlnm.Print_Area</c> lists two rectangles (§4.1) therefore has two engine grids, and this
 /// record models one. So an adapter owes the sheet's real widths and heights for every index from 1,
 /// and where it cannot resolve them it owes <c>SheetGeometryOutcome.Unavailable</c> instead:
