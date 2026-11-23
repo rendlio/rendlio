@@ -9,8 +9,10 @@ namespace Rendlio.Harness.Cli;
 /// <para><strong>Steps 2–6 are not re-implemented here; they are not even reached from here.</strong>
 /// FS-13 §6 rule 1 says a competitor run is the same corpus, the same oracle and the same pipeline,
 /// and that "only step 1 changes". So this verb resolves a pin, builds the adapter for it, checks
-/// its version, and then hands the whole run to <see cref="ScoreRun"/> with that adapter in the
-/// place the Rendlio Sheets CLI adapter would otherwise occupy. Everything a competitor run does
+/// its version, and then hands the whole run to <see cref="ScoreRun"/> with that adapter's factory
+/// in the place the Rendlio Sheets CLI adapter's would otherwise occupy — a factory rather than an
+/// instance because §3 step 1's render decisions are per corpus file and construction is the only
+/// channel that reaches an adapter (see <see cref="Adapters"/>). Everything a competitor run does
 /// after step 1 is literally the code <c>harness score</c> runs — including the rubric-signature
 /// gate, which is checked inside that call and before anything is rendered, because a competitor
 /// result over a corpus file is a fidelity result exactly as an engine one is.</para>
@@ -45,16 +47,36 @@ internal static class CompetitorRun
     /// Every competitor adapter this build can construct, by the <c>name</c> its pin carries.
     /// </summary>
     /// <remarks>
-    /// <strong>Empty, deliberately, and a row here is not an ordinary code change.</strong> An
+    /// <para><strong>Empty, deliberately, and a row here is not an ordinary code change.</strong> An
     /// adapter drives a competitor product; obtaining one, installing it or accepting its licence is
     /// forbidden to everything that works in this tree (<c>docs/DEVELOPMENT.md</c> §5) and is
     /// gated on FS-13 OPEN-6 besides. The dictionary exists so that the shape of "resolve a pin to
     /// an adapter" is written down and testable rather than deferred — a run that met a pinned
     /// competitor with no adapter has to say so, and it can only say so if there is somewhere for
-    /// the adapter to have been.
+    /// the adapter to have been.</para>
+    /// <para><strong>Two arguments, because an adapter is built twice over.</strong> A pin says
+    /// which build; <see cref="CandidateRenderOptions"/> says what FS-13 §3 step 1 decided for the
+    /// corpus file about to be rendered — the culture from that entry's <c>meta.yaml</c>, the
+    /// reference date from the config, the font profile and its directory — and §6.2's three members
+    /// carry a workbook and an output path and nothing else, so construction is the only channel
+    /// there is. The render options are <see langword="null"/> for exactly one call: the start-up
+    /// probe in <see cref="ResolveAsync"/>, which happens before any corpus file is in hand and asks
+    /// the instance only for <see cref="ICandidateAdapter.Name"/>,
+    /// <see cref="ICandidateAdapter.Version"/> and
+    /// <see cref="ICompetitorAdapter.ReportedVersionAsync"/>. Every other call carries a file's
+    /// options, and the adapter it returns is asked to convert.</para>
+    /// <para><strong>Why the seam is not narrowed to the pin instead.</strong> A competitor told
+    /// only which build it is would render every file under whatever locale its container defaults
+    /// to, while the engine's leg rendered each under its sidecar's — every date and separator in a
+    /// <c>de-DE</c> entry would differ from the oracle, RUBRIC would score real text findings, and
+    /// the scoreboard would report a gap that is an artefact of the harness. Its
+    /// <see cref="ICandidateAdapter.CacheIdentity"/> could not be written either: that key is
+    /// required to fold in every option, and an option left out is two different renders sharing one
+    /// entry. What a product cannot honour is a comparability limit its adapter's own record must
+    /// state; making sure it was told is this seam's job.</para>
     /// </remarks>
-    internal static readonly IReadOnlyDictionary<string, Func<CompetitorPin, ICompetitorAdapter>> Adapters =
-        new Dictionary<string, Func<CompetitorPin, ICompetitorAdapter>>(StringComparer.Ordinal);
+    internal static readonly IReadOnlyDictionary<string, Func<CompetitorPin, CandidateRenderOptions?, ICompetitorAdapter>> Adapters =
+        new Dictionary<string, Func<CompetitorPin, CandidateRenderOptions?, ICompetitorAdapter>>(StringComparer.Ordinal);
 
     /// <summary>
     /// Runs the verb.
@@ -70,9 +92,10 @@ internal static class CompetitorRun
     /// <param name="stdout">Where the verdict goes.</param>
     /// <param name="stderr">Where diagnostics go.</param>
     /// <param name="adapters">
-    /// How to build the adapter for one pin, or null for <see cref="Adapters"/>. A parameter so a
-    /// suite can drive the whole verb with a fake — which is the only way this path can be exercised
-    /// at all, and the only way it ever should be here.
+    /// How to build the adapter for one pin and one file's render options — null render options for
+    /// the start-up probe, as <see cref="Adapters"/> describes — or null for <see cref="Adapters"/>
+    /// itself. A parameter so a suite can drive the whole verb with a fake, which is the only way
+    /// this path can be exercised at all and the only way it ever should be here.
     /// </param>
     /// <param name="ct">Cancellation, threaded into every leg.</param>
     /// <returns>The FS-13 §4.2 exit code.</returns>
@@ -84,7 +107,7 @@ internal static class CompetitorRun
         Options options,
         TextWriter stdout,
         TextWriter stderr,
-        Func<CompetitorPin, ICompetitorAdapter?>? adapters = null,
+        Func<CompetitorPin, CandidateRenderOptions?, ICompetitorAdapter?>? adapters = null,
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(repoRoot);
@@ -114,7 +137,7 @@ internal static class CompetitorRun
         // A sweep that rendered one competitor's corpus and then discovered it could not build the
         // next one's adapter would have written half a benchmark into runs/, and the half that
         // exists is the half a scoreboard would read.
-        if (await ResolveAsync(pins, adapters, stderr, ct).ConfigureAwait(false) is not { } resolved)
+        if (!await ResolveAsync(pins, adapters, stderr, ct).ConfigureAwait(false))
         {
             return Program.ExitInfrastructure;
         }
@@ -125,7 +148,7 @@ internal static class CompetitorRun
         }
 
         int worst = Program.ExitPass;
-        foreach ((CompetitorPin pin, ICompetitorAdapter adapter) in resolved)
+        foreach (CompetitorPin pin in pins)
         {
             ct.ThrowIfCancellationRequested();
 
@@ -143,6 +166,9 @@ internal static class CompetitorRun
                 [pin.Name + " " + pin.Version + " (" + CompetitorLockReader.Token(pin.Distribution) + " "
                     + pin.Artefact + ")"]);
 
+            // One adapter per corpus file, built with that file's FS-13 §3 step 1 decisions — see
+            // `Adapters`. ScoreRun asks for it at exactly the point those decisions are known, which
+            // is why the seam it hands them to is a factory and not an instance.
             int leg = await ScoreRun
                 .ExecuteAsync(
                     repoRoot,
@@ -152,7 +178,7 @@ internal static class CompetitorRun
                     new ScoreRun.Options(Profile, Ids: null),
                     stdout,
                     stderr,
-                    _ => adapter,
+                    render => PerFile(pin, render, adapters),
                     ct)
                 .ConfigureAwait(false);
 
@@ -211,22 +237,27 @@ internal static class CompetitorRun
     }
 
     /// <summary>
-    /// Builds every selected pin's adapter and checks the version each one reports (FS-13 §6 rule 3).
+    /// Builds every selected pin's adapter once, before any of them renders anything, and checks its
+    /// identity and the version it reports (FS-13 §6 rule 3).
     /// </summary>
-    /// <returns>The pins with their adapters, or null when one of them could not be run.</returns>
-    private static async Task<IReadOnlyList<(CompetitorPin Pin, ICompetitorAdapter Adapter)>?> ResolveAsync(
+    /// <remarks>
+    /// The instance built here is the start-up probe and is not the one that converts: no corpus
+    /// file is in hand yet, so it is constructed from the pin alone (null render options) and asked
+    /// only what it is and what version answered. The adapters that render are built per file, in
+    /// <see cref="PerFile"/>, from the same factory.
+    /// </remarks>
+    /// <returns>Whether every selected pin may run.</returns>
+    private static async Task<bool> ResolveAsync(
         IReadOnlyList<CompetitorPin> pins,
-        Func<CompetitorPin, ICompetitorAdapter?>? adapters,
+        Func<CompetitorPin, CandidateRenderOptions?, ICompetitorAdapter?>? adapters,
         TextWriter stderr,
         CancellationToken ct)
     {
-        var resolved = new List<(CompetitorPin, ICompetitorAdapter)>();
-
         foreach (CompetitorPin pin in pins)
         {
             ct.ThrowIfCancellationRequested();
 
-            ICompetitorAdapter? adapter = adapters is null ? Build(pin) : adapters(pin);
+            ICompetitorAdapter? adapter = Build(pin, render: null, adapters);
             if (adapter is null)
             {
                 stderr.WriteLine(
@@ -234,7 +265,7 @@ internal static class CompetitorRun
                         + " for it. An adapter drives a competitor product, and obtaining one is an"
                         + " operator step (docs/DEVELOPMENT.md §5) — see"
                         + " tests/Rendlio.Harness.Cli/README.md §10.");
-                return null;
+                return false;
             }
 
             // Both halves of the identity, because both are recorded. FS-13 §6 rule 3 files a
@@ -244,8 +275,7 @@ internal static class CompetitorRun
             // something nobody pinned, and neither the document nor the scoreboard could tell.
             // Checked rather than trusted: nothing in the type system ties an adapter to the row it
             // was built from.
-            if (!string.Equals(adapter.Name, pin.Name, StringComparison.Ordinal)
-                || !string.Equals(adapter.Version, pin.Version, StringComparison.Ordinal))
+            if (!Identifies(adapter, pin))
             {
                 stderr.WriteLine(
                     "harness competitors: the adapter for the pin '" + pin.Name + " " + pin.Version
@@ -253,7 +283,7 @@ internal static class CompetitorRun
                         + "'. A competitor's figures are filed under its pin (FS-13 §6 rule 3), so an"
                         + " adapter that is not its pin's would attribute the result to a build"
                         + " nobody pinned.");
-                return null;
+                return false;
             }
 
             // FS-13 §6 rule 3, at start-up: before this competitor renders anything, and before the
@@ -265,16 +295,68 @@ internal static class CompetitorRun
             {
                 stderr.WriteLine(Hrn.CompetitorDrift(pin.Name, pin.Version, reported).Line);
             }
-
-            resolved.Add((pin, adapter));
         }
 
-        return resolved;
+        return true;
     }
 
-    /// <summary>The adapter for one pin, or null when this build has none.</summary>
-    private static ICompetitorAdapter? Build(CompetitorPin pin) =>
-        Adapters.TryGetValue(pin.Name, out Func<CompetitorPin, ICompetitorAdapter>? factory)
-            ? factory(pin)
+    /// <summary>
+    /// The adapter that renders one corpus file: this pin's, built with FS-13 §3 step 1's decisions
+    /// for that file.
+    /// </summary>
+    /// <remarks>
+    /// <para>The identity is re-checked rather than assumed. <see cref="ResolveAsync"/> checked the
+    /// probe, and every later construction is a fresh instance from the same factory — so a factory
+    /// that answered the probe and then handed back something else, or nothing, would file this
+    /// file's figure under a build nobody pinned or drop into a run directory named after another
+    /// version. Both are the same fault and neither can be reported here: the seam
+    /// <see cref="ScoreRun"/> asks through returns an adapter, not a refusal, and the refusal point
+    /// for this run is behind us. It is a fault in this assembly's own factory rather than anything
+    /// an operator typed, so it throws, and <c>Program.Run</c>'s catch-all turns it into the FS-13
+    /// §4.2 infrastructure exit it would have been.</para>
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">The factory did not build this pin's adapter.</exception>
+    private static ICandidateAdapter PerFile(
+        CompetitorPin pin,
+        CandidateRenderOptions render,
+        Func<CompetitorPin, CandidateRenderOptions?, ICompetitorAdapter?>? adapters)
+    {
+        ICompetitorAdapter? adapter = Build(pin, render, adapters);
+
+        return adapter is not null && Identifies(adapter, pin)
+            ? adapter
+            : throw new InvalidOperationException(
+                "The adapter factory for the pin '" + pin.Name + " " + pin.Version + "' answered the"
+                    + " start-up probe and then built "
+                    + (adapter is null
+                        ? "nothing"
+                        : "'" + adapter.Name + " " + adapter.Version + "'")
+                    + " for a corpus file. An adapter is constructed per file so that it can be given"
+                    + " that file's render decisions (FS-13 §3 step 1), not so that it can be a"
+                    + " different build between them.");
+    }
+
+    /// <summary>Whether an adapter is the one its pin names, in both halves of the identity.</summary>
+    private static bool Identifies(ICompetitorAdapter adapter, CompetitorPin pin) =>
+        string.Equals(adapter.Name, pin.Name, StringComparison.Ordinal)
+            && string.Equals(adapter.Version, pin.Version, StringComparison.Ordinal);
+
+    /// <summary>
+    /// This pin's adapter for the given render options — null render options for the start-up probe
+    /// — or null when this build has no adapter for it.
+    /// </summary>
+    private static ICompetitorAdapter? Build(
+        CompetitorPin pin,
+        CandidateRenderOptions? render,
+        Func<CompetitorPin, CandidateRenderOptions?, ICompetitorAdapter?>? adapters)
+    {
+        if (adapters is not null)
+        {
+            return adapters(pin, render);
+        }
+
+        return Adapters.TryGetValue(pin.Name, out Func<CompetitorPin, CandidateRenderOptions?, ICompetitorAdapter>? factory)
+            ? factory(pin, render)
             : null;
+    }
 }

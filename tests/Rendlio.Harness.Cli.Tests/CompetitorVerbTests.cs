@@ -107,7 +107,7 @@ public sealed class CompetitorVerbTests
         repo.WriteCompetitorLock(Manifest(Pin(Fake, PinnedVersion)));
 
         (int exit, string stdout, string stderr) = await Run(
-            repo, Fake, pin => new FakeCompetitor(repo, pin, PinnedVersion));
+            repo, Fake, (pin, render) => new FakeCompetitor(repo, pin, render, PinnedVersion));
 
         exit.ShouldBe(Program.ExitPass, stderr);
         repo.Renders.ShouldBe(1);
@@ -143,7 +143,7 @@ public sealed class CompetitorVerbTests
         repo.WriteCompetitorLock(Manifest(Pin(Fake, PinnedVersion)));
 
         (int exit, string stdout, string stderr) = await Run(
-            repo, Fake, pin => new FakeCompetitor(repo, pin, PinnedVersion));
+            repo, Fake, (pin, render) => new FakeCompetitor(repo, pin, render, PinnedVersion));
 
         exit.ShouldBe(Program.ExitPass, stderr);
         stdout.ShouldContain(Id + " band D");
@@ -152,6 +152,71 @@ public sealed class CompetitorVerbTests
         parsed.RootElement.GetProperty("findings").EnumerateArray()
             .Select(finding => finding.GetProperty("code").GetString())
             .ShouldContain(FindingCodes.TextNum);
+    }
+
+    [Fact]
+    public async Task The_adapter_is_built_per_file_and_is_handed_that_files_render_decisions()
+    {
+        // FS-13 §3 step 1's four decisions reach an adapter through its construction and through
+        // nothing else — §6.2's ConvertAsync carries a workbook and a path. A competitor built from
+        // its pin alone would render every file under whatever its container defaulted to while the
+        // engine's leg rendered each under its sidecar's, and the two scoreboard columns would differ
+        // by the harness rather than by the engines.
+        using SyntheticRepo repo = Repo();
+        repo.WriteEntry(Id, SyntheticRepo.IdenticalPair);
+        repo.WriteCompetitorLock(Manifest(Pin(Fake, PinnedVersion)));
+
+        var built = new List<CandidateRenderOptions?>();
+        (int exit, _, string stderr) = await Run(
+            repo,
+            Fake,
+            (pin, render) =>
+            {
+                built.Add(render);
+                return new FakeCompetitor(repo, pin, render, PinnedVersion);
+            });
+
+        exit.ShouldBe(Program.ExitPass, stderr);
+
+        // Twice: the start-up probe, which precedes any corpus file and so has no options to be
+        // given, and then the one corpus file this tree holds.
+        built.Count.ShouldBe(2);
+        built[0].ShouldBeNull("the start-up probe runs before any corpus file is in hand");
+
+        CandidateRenderOptions render = built[1].ShouldNotBeNull();
+
+        // The sidecar's locale, not the runner's; the config's pin, not today; and the profile
+        // FS-13 §6 rule 5 fixes competitor runs to, materialised.
+        render.Culture.ShouldBe("fr-FR");
+        render.ReferenceDate.ShouldBe(new DateOnly(2000, 1, 1));
+        render.FontProfileName.ShouldBe(CompetitorRun.Profile);
+        Path.GetFileName(render.FontsDirectory).ShouldBe(CompetitorRun.Profile);
+        Path.IsPathRooted(render.FontsDirectory).ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task A_factory_that_answers_the_probe_and_then_builds_another_build_is_not_let_through()
+    {
+        // The identity check ResolveAsync makes on the probe has to hold for every instance it later
+        // builds, or one file's figure lands in another version's run directory under a name nobody
+        // pinned. There is no channel to refuse through by then — ScoreRun asks for an adapter, not
+        // for a verdict — so it throws, and Program's catch-all makes that the exit 2 it would
+        // otherwise have been.
+        using SyntheticRepo repo = Repo();
+        repo.WriteEntry(Id, SyntheticRepo.IdenticalPair);
+        repo.WriteCompetitorLock(Manifest(Pin(Fake, PinnedVersion)));
+
+        InvalidOperationException thrown = await Should.ThrowAsync<InvalidOperationException>(
+            () => Run(
+                repo,
+                Fake,
+                (pin, render) => render is null
+                    ? new FakeCompetitor(repo, pin, render, PinnedVersion)
+                    : new FakeCompetitor(repo, pin, render, PinnedVersion, version: "9.9.9")));
+
+        thrown.Message.ShouldContain("'" + Fake + " " + PinnedVersion + "'");
+        thrown.Message.ShouldContain("built '" + Fake + " 9.9.9'");
+        repo.Renders.ShouldBe(0);
     }
 
     [Fact]
@@ -165,7 +230,7 @@ public sealed class CompetitorVerbTests
         repo.WriteCompetitorLock(Manifest(Pin(Fake, PinnedVersion)));
 
         (int exit, string stdout, string stderr) = await Run(
-            repo, Fake, pin => new FakeCompetitor(repo, pin, reportedVersion: "7.2.4"));
+            repo, Fake, (pin, render) => new FakeCompetitor(repo, pin, render, reportedVersion: "7.2.4"));
 
         exit.ShouldBe(Program.ExitPass, stderr);
         stderr.ShouldContain(
@@ -187,7 +252,7 @@ public sealed class CompetitorVerbTests
         repo.WriteCompetitorLock(Manifest(Pin(Fake, PinnedVersion)));
 
         (int exit, _, string stderr) = await Run(
-            repo, Fake, pin => new FakeCompetitor(repo, pin, PinnedVersion));
+            repo, Fake, (pin, render) => new FakeCompetitor(repo, pin, render, PinnedVersion));
 
         exit.ShouldBe(Program.ExitPass, stderr);
         stderr.ShouldNotContain("HRN009");
@@ -206,7 +271,7 @@ public sealed class CompetitorVerbTests
         (int exit, _, string stderr) = await Run(
             repo,
             Fake,
-            pin => new FakeCompetitor(repo, pin, reportedVersion: "7.2.4", observed: order));
+            (pin, render) => new FakeCompetitor(repo, pin, render, reportedVersion: "7.2.4", observed: order));
 
         exit.ShouldBe(Program.ExitPass, stderr);
         order.ShouldBe(["version", "convert"], ignoreOrder: false);
@@ -224,7 +289,7 @@ public sealed class CompetitorVerbTests
         (int exit, string stdout, string stderr) = await Run(
             repo,
             Fake,
-            pin => new FakeCompetitor(repo, pin, PinnedVersion, name: "something-else"));
+            (pin, render) => new FakeCompetitor(repo, pin, render, PinnedVersion, name: "something-else"));
 
         exit.ShouldBe(Program.ExitInfrastructure);
         stdout.ShouldBeEmpty();
@@ -247,7 +312,7 @@ public sealed class CompetitorVerbTests
         (int exit, string stdout, string stderr) = await Run(
             repo,
             Fake,
-            pin => new FakeCompetitor(repo, pin, PinnedVersion, version: "9.9.9"));
+            (pin, render) => new FakeCompetitor(repo, pin, render, PinnedVersion, version: "9.9.9"));
 
         exit.ShouldBe(Program.ExitInfrastructure);
         stdout.ShouldBeEmpty();
@@ -267,7 +332,7 @@ public sealed class CompetitorVerbTests
         repo.WriteCompetitorLock(Manifest(Pin(Fake, PinnedVersion)));
 
         (int exit, string stdout, string stderr) = await Run(
-            repo, Fake, pin => new FakeCompetitor(repo, pin, PinnedVersion));
+            repo, Fake, (pin, render) => new FakeCompetitor(repo, pin, render, PinnedVersion));
 
         exit.ShouldBe(Program.ExitInfrastructure);
         stdout.ShouldContain(Fake + " " + PinnedVersion);
@@ -302,8 +367,8 @@ public sealed class CompetitorVerbTests
         (int exit, string stdout, string stderr) = await Run(
             repo,
             name: null,
-            pin => string.Equals(pin.Name, Fake, StringComparison.Ordinal)
-                ? new FakeCompetitor(repo, pin, PinnedVersion)
+            (pin, render) => string.Equals(pin.Name, Fake, StringComparison.Ordinal)
+                ? new FakeCompetitor(repo, pin, render, PinnedVersion)
                 : null);
 
         exit.ShouldBe(Program.ExitInfrastructure);
@@ -324,7 +389,7 @@ public sealed class CompetitorVerbTests
         repo.WriteCompetitorLock(Manifest(Pin(Fake, PinnedVersion), Pin("second-fake", "1.0.0")));
 
         (int exit, string stdout, string stderr) = await Run(
-            repo, name: null, pin => new FakeCompetitor(repo, pin, pin.Version));
+            repo, name: null, (pin, render) => new FakeCompetitor(repo, pin, render, pin.Version));
 
         exit.ShouldBe(Program.ExitPass, stderr);
         repo.Renders.ShouldBe(2);
@@ -351,9 +416,10 @@ public sealed class CompetitorVerbTests
         (int exit, string stdout, string stderr) = await Run(
             repo,
             name: null,
-            pin => new FakeCompetitor(
+            (pin, render) => new FakeCompetitor(
                 repo,
                 pin,
+                render,
                 pin.Version,
                 broken: !string.Equals(pin.Name, Fake, StringComparison.Ordinal)));
 
@@ -372,10 +438,15 @@ public sealed class CompetitorVerbTests
         new(signed, profile: CompetitorRun.Profile);
 
     /// <summary>Runs the verb over one synthetic repository.</summary>
+    /// <remarks>
+    /// <paramref name="adapters"/> is <c>CompetitorRun.Adapters</c>' own shape: the pin, and the
+    /// render options of the corpus file about to be scored — null for the start-up probe, which
+    /// runs before any file is in hand.
+    /// </remarks>
     private static async Task<(int Exit, string Stdout, string Stderr)> Run(
         SyntheticRepo repo,
         string? name,
-        Func<CompetitorPin, ICompetitorAdapter?>? adapters)
+        Func<CompetitorPin, CandidateRenderOptions?, ICompetitorAdapter?>? adapters)
     {
         using var stdout = new StringWriter();
         using var stderr = new StringWriter();
@@ -415,13 +486,17 @@ public sealed class CompetitorVerbTests
     /// which is the whole of what FS-13 §3 step 1 owes the rest of the pipeline.
     /// </summary>
     /// <remarks>
-    /// The version it reports is a constructor argument and its pinned version comes from the pin,
-    /// so the two can be made to disagree — which is the only way FS-13 §6 rule 3's drift check can
-    /// be exercised without a competitor build, and the reason no competitor build is needed.
+    /// <para>The version it reports is a constructor argument and its pinned version comes from the
+    /// pin, so the two can be made to disagree — which is the only way FS-13 §6 rule 3's drift check
+    /// can be exercised without a competitor build, and the reason no competitor build is needed.</para>
+    /// <para><paramref name="render"/> is null for the start-up probe and this file's options for a
+    /// render, exactly as <c>CompetitorRun.Adapters</c> describes; it folds into
+    /// <see cref="CacheIdentity"/> because a real adapter's would have to.</para>
     /// </remarks>
     private sealed class FakeCompetitor(
         SyntheticRepo repo,
         CompetitorPin pin,
+        CandidateRenderOptions? render,
         string reportedVersion,
         string? name = null,
         string? version = null,
@@ -433,7 +508,9 @@ public sealed class CompetitorVerbTests
 
         public string Version => version ?? pin.Version;
 
-        public string CacheIdentity => "fake:" + pin.Name + ":" + pin.Version;
+        public string CacheIdentity =>
+            "fake:" + pin.Name + ":" + pin.Version + ":"
+                + (render is null ? "probe" : render.Culture + ":" + render.FontProfileName);
 
         public Task<string> ReportedVersionAsync(CancellationToken ct)
         {
