@@ -1,6 +1,6 @@
 # `spec/fixtures/HARNESS/` — the differential harness's self-test fixtures
 
-The eleven rows of the **Fixtures** table in
+The twelve rows of the **Fixtures** table in
 [`docs/FS/FS-13-corpus-oracle-harness.md`](../../../docs/FS/FS-13-corpus-oracle-harness.md), one
 directory each. That table is the set: a directory here that the table does not name, or a row the
 tree does not have, reds `HarnessFixtureManifestTests` in `tests/Rendlio.Harness`.
@@ -40,8 +40,18 @@ harness-<row>/
   regions.json          probe regions, on the one row whose metric needs them
 ```
 
-`harness-meta-invalid` is the exception: it exercises `harness validate`, not the diff pipeline, so
-it holds a corpus tree rather than a pair. Its own README says why.
+**Two rows are not pairs**, and each says why in its own README:
+
+- `harness-meta-invalid` exercises `harness validate`, so it holds a **corpus tree** —
+  `public/<id>/meta.yaml` — and no PDF at all.
+- `harness-rebaseline-drift` exercises `harness rebaseline`, so it holds **two oracle trees** in the
+  FS-13 §1.2 shape (`oracle/<build>-<channelCode>/<id>.pdf` + `<id>.oracle.json`) and an
+  `expected.review.json` rather than an `expected.score.json`. FS-13 §2.4 step 3 compares two
+  baselines, and a pair of documents cannot state which files of a corpus changed.
+
+Both are pinned by `HarnessFixtureManifestTests` in the same place as the ten pairs, and each has a
+shape assertion of its own there stating what it is **not** — so nobody "completes" either with a
+pair that would never be read.
 
 **The pairs are generated, not hand-drawn.** `tests/Rendlio.Harness/HarnessPairs.cs` states every
 one as a one-line difference from a shared page, and `tests/Rendlio.Harness/MinimalPdf.cs` writes
@@ -58,6 +68,12 @@ pair's geometry, and moving the geometry can invalidate the argument without cha
 assertion.
 
 ## 3. `expected.score.json` — the fragment
+
+*This section is about the ten pairs.* `harness-rebaseline-drift` carries an
+`expected.review.json` instead — a fragment of the FS-13 §2.4 step 3 **review report**, which has
+its own keys — and that row's own README documents them. Rules 1–5 below still hold there and are
+enforced by the same suite: exhaustive at CRITICAL and MAJOR, sets rather than counts, forbidden
+codes naming the wrong answers, and the band derived rather than asserted.
 
 A **fragment** of FS-13 §3.1's `score.json`, not a whole one: the fields a fixture can fix from the
 FS and the RUBRIC alone. Everything a run supplies about itself — engine version, oracle build, font

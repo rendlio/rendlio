@@ -97,6 +97,40 @@ internal sealed class TestCorpus : IDisposable
     /// <returns>The 64-character hash.</returns>
     internal static string Hash(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
 
+    /// <summary>The entry id a synthetic repository's pin cites by default.</summary>
+    internal const string ReviewEntry = "RB-0001";
+
+    /// <summary>
+    /// A <c>docs/ops/rebaseline-log.md</c> authorising one build — what a synthetic repository must
+    /// write before it may pin one (FS-13 §2.4 step 5).
+    /// </summary>
+    /// <param name="toBuild">The <c>&lt;build&gt;-&lt;channelCode&gt;</c> the entry reviewed.</param>
+    /// <param name="entryId">The entry id, which the config cites.</param>
+    /// <param name="fromBuild">The build the pin left, or the commissioning row's <c>—</c>.</param>
+    /// <param name="outcome">
+    /// <c>accepted</c> or <c>rejected</c>. A rejected review is a completed record that does not
+    /// authorise its build (§2.4 step 4 (b)), which is what the negative rows drive.
+    /// </param>
+    /// <returns>The document's text.</returns>
+    /// <remarks>
+    /// The commissioning shape by default: one entry, no previous build, accepted. The committed log
+    /// carries no entry at all, because no rig is registered — so a suite that wants a pinned repo
+    /// has to write this, which is the guard working rather than an inconvenience.
+    /// </remarks>
+    internal static string RebaselineLogText(
+        string toBuild,
+        string entryId = ReviewEntry,
+        string fromBuild = RebaselineLog.NoPreviousBuild,
+        string outcome = RebaselineLog.Accepted) =>
+        "# Oracle re-baseline log — synthetic\n"
+            + "\n"
+            + "## Entries\n"
+            + "\n"
+            + "| Entry | Date | From build | To build | Files reviewed | Outcome | Reviewers | Tracker |\n"
+            + "|---|---|---|---|---|---|---|---|\n"
+            + "| " + entryId + " | 2026-03-01 | " + fromBuild + " | " + toBuild
+            + " | 0 | " + outcome + " | a synthetic reviewer | RE-646 |\n";
+
     /// <summary>
     /// Writes one entry. Either file may be omitted, because an incomplete entry is a case
     /// <c>validate</c> has to report rather than a case a test cannot construct.

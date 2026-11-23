@@ -98,6 +98,18 @@ internal static class Verbs
     /// <summary>FS-13 §2.2's export queue.</summary>
     internal const string OracleExportVerb = "oracle-export";
 
+    /// <summary>FS-13 §2.4's oracle-vs-oracle diff and review report.</summary>
+    internal const string RebaselineVerb = "rebaseline";
+
+    /// <summary>
+    /// <c>rebaseline</c>'s retiring baseline — the <c>&lt;build&gt;-&lt;channelCode&gt;</c> of FS-13
+    /// §2.3, for <see cref="BuildOption"/>'s reason: §2.4 moves the two halves together.
+    /// </summary>
+    internal const string OldOption = "--old";
+
+    /// <summary><c>rebaseline</c>'s proposed baseline, in the same form.</summary>
+    internal const string NewOption = "--new";
+
     /// <summary>FS-13 §3's differential pipeline, steps 1-6.</summary>
     internal const string ScoreVerb = "score";
 
@@ -134,13 +146,13 @@ internal static class Verbs
             "Drive the rig runner for files lacking oracles under the pinned build (FS-13 §2.2).",
             Implemented: true),
         new(
-            "rebaseline",
+            RebaselineVerb,
             [
-                new("--old", OptionArity.Single, Required: true),
-                new("--new", OptionArity.Single, Required: true),
+                new(OldOption, OptionArity.Single, Required: true),
+                new(NewOption, OptionArity.Single, Required: true),
             ],
             "Oracle-vs-oracle diff + review report (FS-13 §2.4).",
-            Implemented: false),
+            Implemented: true),
         new(
             ScoreVerb,
             [

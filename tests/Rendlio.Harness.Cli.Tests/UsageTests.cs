@@ -3,7 +3,7 @@ using System.Globalization;
 namespace Rendlio.Harness.Cli.Tests;
 
 /// <summary>
-/// The FS-13 §7 grammar and the FS-13 §4.2 exit codes: all nine verbs parse and route, the four
+/// The FS-13 §7 grammar and the FS-13 §4.2 exit codes: all nine verbs parse and route, the three
 /// that are not implemented say so under exit 2, and no invocation that judged nothing exits 0.
 /// </summary>
 public sealed class UsageTests
@@ -37,11 +37,10 @@ public sealed class UsageTests
         }
     }
 
-    /// <summary>The four §7 verbs no build carries out yet, with a satisfying command line each.</summary>
+    /// <summary>The three §7 verbs no build carries out yet, with a satisfying command line each.</summary>
     public static TheoryData<string, string[]> UnimplementedVerbs =>
         new()
         {
-            { "rebaseline", ["rebaseline", "--old", "16.0.1-MEC", "--new", "16.0.2-MEC"] },
             { "run", ["run", "--nightly"] },
             { "competitors", ["competitors"] },
             { "competitors", ["competitors", "--name", "libreoffice"] },
@@ -109,13 +108,15 @@ public sealed class UsageTests
     }
 
     [Fact]
-    public void Five_verbs_are_implemented_in_this_build()
+    public void Six_verbs_are_implemented_in_this_build()
     {
-        // Named rather than counted: which five is the fact a reader wants, and a count would stay
+        // Named rather than counted: which six is the fact a reader wants, and a count would stay
         // green while a verb quietly swapped places with another. Asserted rather than derived, so
         // that flipping `Implemented` is a diff a reviewer sees.
         Verbs.All.Where(verb => verb.Implemented).Select(verb => verb.Name)
-            .ShouldBe(["validate", "intake", "coverage", "oracle-export", "score"], ignoreOrder: false);
+            .ShouldBe(
+                ["validate", "intake", "coverage", "oracle-export", "rebaseline", "score"],
+                ignoreOrder: false);
     }
 
     [Fact]
@@ -156,11 +157,10 @@ public sealed class UsageTests
     [InlineData("run --nightly --help")]
     public void Help_is_answered_wherever_it_appears_on_the_line(string commandLine)
     {
-        // `harness rebaseline --help` is the first thing typed after one of the six routing verbs
-        // exits 2 pointing at the grammar. Parsed as an option of the verb it comes back as "takes
-        // no option '--help'" under exit 2, which reads exactly like a typo — and `rebaseline
-        // --help` would additionally be told it is missing --old and --new, neither of which the
-        // reader has yet been shown.
+        // `harness rebaseline --help` is the first thing typed after a verb exits 2 pointing at the
+        // grammar. Parsed as an option of the verb it comes back as "takes no option '--help'" under
+        // exit 2, which reads exactly like a typo — and `rebaseline --help` would additionally be
+        // told it is missing --old and --new, neither of which the reader has yet been shown.
         ToolRun run = TestCorpus.Run(commandLine.Split(' '));
 
         run.ExitCode.ShouldBe(Program.ExitPass);

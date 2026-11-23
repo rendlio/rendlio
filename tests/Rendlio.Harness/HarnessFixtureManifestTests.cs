@@ -100,14 +100,14 @@ public sealed class HarnessFixtureManifestTests
         bool Acceptable);
 
     [Fact]
-    public void The_fs_table_is_the_eleven_rows_this_tree_has()
+    public void The_fs_table_is_the_twelve_rows_this_tree_has()
     {
         List<FsRow> rows = FixturesTable();
 
         // Self-check first: a renamed heading would make every assertion below pass over nothing.
         rows.Count.ShouldBe(
-            11,
-            $"{HarnessFixturePaths.Relative(HarnessFixturePaths.Fs13)} §Fixtures should hold eleven rows. "
+            12,
+            $"{HarnessFixturePaths.Relative(HarnessFixturePaths.Fs13)} §Fixtures should hold twelve rows. "
                 + "Found: " + string.Join(", ", rows.Select(row => row.Id)));
 
         string[] onDisk =
@@ -126,9 +126,9 @@ public sealed class HarnessFixtureManifestTests
     }
 
     [Fact]
-    public void The_generator_knows_the_same_eleven_rows_in_the_fs_order()
+    public void The_generator_knows_the_same_twelve_rows_in_the_fs_order()
     {
-        HarnessPairs.AllIncludingMetaInvalid.ShouldBe(
+        HarnessPairs.AllRows.ShouldBe(
             [.. FixturesTable().Select(row => row.Id)],
             ignoreOrder: false,
             customMessage: "HarnessPairs must list FS-13 §Fixtures' rows in the FS's order, so a "
@@ -164,7 +164,7 @@ public sealed class HarnessFixtureManifestTests
     public void The_meta_invalid_row_holds_a_corpus_tree_and_no_pair()
     {
         // Row 11 is not a diff-pipeline fixture: it drives `harness validate` over a corpus tree and
-        // is asserted in tests/Rendlio.Harness.Cli.Tests/FixtureTests.cs. It is here so the eleven
+        // is asserted in tests/Rendlio.Harness.Cli.Tests/FixtureTests.cs. It is here so the twelve
         // rows are pinned from one place, and this states what it is NOT so nobody "completes" it
         // with a pair that would never be scored.
         string directory = HarnessFixturePaths.Fixture(HarnessPairs.MetaInvalid);
@@ -174,6 +174,216 @@ public sealed class HarnessFixtureManifestTests
 
         Directory.EnumerateFiles(directory, "*.pdf", SearchOption.AllDirectories).ShouldBeEmpty();
         File.Exists(Path.Combine(directory, HarnessPairs.FragmentFileName)).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void The_rebaseline_row_holds_two_oracle_trees_and_no_pair()
+    {
+        // Row 12 is the other non-pair row: FS-13 §2.4 step 3 diffs two exported ORACLE TREES, so its
+        // fixture is an oracle root in the §1.2 shape rather than an oracle.pdf and a candidate.pdf.
+        // Stated here for row 11's reason — so nobody "completes" it with a pair, which would be a
+        // second copy of harness-drift-5pt under a name that promises a tree.
+        string directory = HarnessFixturePaths.Fixture(HarnessPairs.RebaselineDrift);
+
+        File.Exists(Path.Combine(directory, "README.md")).ShouldBeTrue();
+        File.Exists(Path.Combine(directory, HarnessPairs.RebaselineFragmentFileName)).ShouldBeTrue();
+        File.Exists(Path.Combine(directory, HarnessPairs.OracleFileName)).ShouldBeFalse();
+        File.Exists(Path.Combine(directory, HarnessPairs.CandidateFileName)).ShouldBeFalse();
+        File.Exists(Path.Combine(directory, HarnessPairs.FragmentFileName)).ShouldBeFalse();
+
+        foreach (string build in (string[])[HarnessPairs.RebaselineOldBuild, HarnessPairs.RebaselineNewBuild])
+        {
+            string tree = Path.Combine(directory, HarnessPairs.RebaselineOracleDirectory, build);
+
+            // Both artefacts per id, which is FS-13 §2.2 rule 3: a PDF whose sidecar is missing
+            // cannot be tied to a build, and a tree of those is not a baseline.
+            foreach (string id in HarnessPairs.RebaselineIds)
+            {
+                File.Exists(Path.Combine(tree, id + ".pdf")).ShouldBeTrue($"{build}/{id}.pdf");
+                File.Exists(Path.Combine(tree, id + ".oracle.json"))
+                    .ShouldBeTrue($"{build}/{id}.oracle.json");
+            }
+
+            // And nothing else: a stray PDF in either tree would be compared, or reported unpaired,
+            // and either way the fixture would stop measuring what its fragment says it measures.
+            Directory.EnumerateFiles(tree).Select(Path.GetFileName).Order(StringComparer.Ordinal)
+                .ShouldBe(
+                    [
+                        .. HarnessPairs.RebaselineIds
+                            .SelectMany(id => new[] { id + ".oracle.json", id + ".pdf" })
+                            .Order(StringComparer.Ordinal),
+                    ],
+                    ignoreOrder: false,
+                    customMessage: build);
+        }
+    }
+
+    [Fact]
+    public void The_rebaseline_trees_differ_in_exactly_one_file()
+    {
+        // The whole design of the row: two builds over three ids, and the new build lays one of them
+        // out 5.0 pt to the right. A second changed file would make the review list two rows long
+        // and the fragment's "exactly the worsened file" false; an identical drifted file would make
+        // it empty, and HRN011's count zero, which is also what a pipeline that measured nothing
+        // reports.
+        foreach (string id in HarnessPairs.RebaselineIds)
+        {
+            byte[] old = File.ReadAllBytes(RebaselinePdf(HarnessPairs.RebaselineOldBuild, id));
+            byte[] fresh = File.ReadAllBytes(RebaselinePdf(HarnessPairs.RebaselineNewBuild, id));
+
+            if (string.Equals(id, HarnessPairs.RebaselineDriftedId, StringComparison.Ordinal))
+            {
+                fresh.ShouldNotBe(old, id);
+                fresh.ShouldBe(
+                    File.ReadAllBytes(
+                        HarnessFixturePaths.FixtureFile(HarnessPairs.Drift5Pt, HarnessPairs.CandidateFileName)),
+                    $"{id} under the new build is row 7's candidate half, so its distance, its band "
+                        + "and its code are the ones that row already derives.");
+            }
+            else
+            {
+                fresh.ShouldBe(old, id);
+            }
+        }
+    }
+
+    [Fact]
+    public void The_rebaseline_fragment_states_what_the_fs_row_and_the_rubric_fix()
+    {
+        // Row 12's fragment is not a score.json fragment — a re-baseline produces a review report —
+        // so it is held here rather than by the ten-pair theories above, and against the same three
+        // things: the FS row it quotes, FS-13 §3.1's closed code set, and RUBRIC §6's derivation of
+        // a band from a code set.
+        using var json = JsonDocument.Parse(
+            File.ReadAllText(HarnessFixturePaths.FixtureFile(
+                HarnessPairs.RebaselineDrift,
+                HarnessPairs.RebaselineFragmentFileName)));
+
+        JsonElement root = json.RootElement;
+        FsRow row = FixturesTable().Single(candidate =>
+            string.Equals(candidate.Id, HarnessPairs.RebaselineDrift, StringComparison.Ordinal));
+
+        root.GetProperty("schemaVersion").GetInt32().ShouldBe(1);
+        root.GetProperty("fixtureId").GetString().ShouldBe(HarnessPairs.RebaselineDrift);
+        root.GetProperty("exercises").GetString().ShouldBe(
+            row.Exercises,
+            "the fragment's `exercises` is FS-13 §Fixtures' Exercises cell, verbatim.");
+
+        // The two builds and the id set are the generator's, so the fragment cannot describe a tree
+        // pair that is not the one committed beside it.
+        root.GetProperty("oldBuild").GetString().ShouldBe(HarnessPairs.RebaselineOldBuild);
+        root.GetProperty("newBuild").GetString().ShouldBe(HarnessPairs.RebaselineNewBuild);
+        root.GetProperty("filesCompared").GetInt32().ShouldBe(HarnessPairs.RebaselineIds.Count);
+        root.GetProperty("unpaired").GetArrayLength().ShouldBe(
+            0,
+            "both trees hold every id, so FS-13 §2.4 step 2's full re-export is complete here.");
+
+        JsonElement review = root.GetProperty("review");
+        root.GetProperty("reviewRequired").GetInt32().ShouldBe(
+            review.GetArrayLength(),
+            "HRN011's count is the length of the review list — FS-13 §2.4 step 3 sends every file "
+                + "worse than band A to review and no others.");
+        root.GetProperty("unchanged").GetInt32().ShouldBe(
+            HarnessPairs.RebaselineIds.Count - review.GetArrayLength());
+
+        // `unreviewed` is what makes "exactly the worsened file" falsifiable from the other side:
+        // the behavioural suite asserts each of these is absent from the run's review list, and an
+        // empty list would make that loop vacuous. Every id is in exactly one of the two.
+        string[] reviewed = [.. review.EnumerateArray().Select(row => row.GetProperty("id").GetString()!)];
+        string[] quiet = [.. Strings(root, "unreviewed")];
+
+        quiet.ShouldNotBeEmpty();
+        reviewed.Intersect(quiet, StringComparer.Ordinal).ShouldBeEmpty();
+        reviewed.Concat(quiet).Order(StringComparer.Ordinal).ShouldBe(
+            [.. HarnessPairs.RebaselineIds.Order(StringComparer.Ordinal)],
+            ignoreOrder: false,
+            customMessage: "every id both trees hold is either reviewed or explicitly unremarkable.");
+
+        List<string> closedSet = FindingCodes();
+        closedSet.Count.ShouldBe(18, string.Join(", ", closedSet));
+
+        foreach (JsonElement file in review.EnumerateArray())
+        {
+            string id = file.GetProperty("id").GetString().ShouldNotBeNull();
+            HarnessPairs.RebaselineIds.ShouldContain(id);
+
+            string[] criticals = [.. Strings(file, "criticalCodes")];
+            string[] majors = [.. Strings(file, "majorCodes")];
+
+            foreach (string code in criticals.Concat(majors).Concat(Strings(file, "forbiddenCodes")))
+            {
+                closedSet.ShouldContain(code, $"{id}: FS-13 §3.1's finding-code set is closed.");
+            }
+
+            // RUBRIC §6 over the row's own two exhaustive sets, the derivation the ten pairs' theory
+            // makes: the band is a function of the CRITICAL and MAJOR counts and of nothing else.
+            char expected = criticals.Length > 0
+                ? 'D'
+                : majors.Length switch { 0 => 'A', 1 or 2 => 'B', _ => 'C' };
+
+            file.GetProperty("band").GetString().ShouldBe(
+                expected.ToString(CultureInfo.InvariantCulture),
+                $"{id}: RUBRIC §6 over {criticals.Length} CRITICAL and {majors.Length} MAJOR.");
+
+            expected.ShouldNotBe(
+                'A',
+                $"{id}: a band-A file is not worse than band A, so FS-13 §2.4 step 3 does not send "
+                    + "it to review and it may not be a row of this list.");
+        }
+    }
+
+    [Fact]
+    public void The_rebaseline_fragment_carries_the_hrn011_line_fs13s_template_produces()
+    {
+        // The message is the contract (HrnTableTests holds the template against FS-13's own table),
+        // so the fixture states the whole rendered line rather than "an HRN011 appears". A count
+        // that disagreed with the review list would otherwise be invisible on both sides.
+        using var json = JsonDocument.Parse(
+            File.ReadAllText(HarnessFixturePaths.FixtureFile(
+                HarnessPairs.RebaselineDrift,
+                HarnessPairs.RebaselineFragmentFileName)));
+
+        JsonElement root = json.RootElement;
+        int required = root.GetProperty("reviewRequired").GetInt32();
+
+        root.GetProperty("hrn011").GetString().ShouldBe(
+            Hrn.RebaselineDiff(
+                    required,
+                    HarnessPairs.RebaselineOldBuild,
+                    HarnessPairs.RebaselineNewBuild)
+                .Line);
+    }
+
+    [Fact]
+    public void The_rebaseline_readme_records_the_intent_and_provenance_of_row_twelve()
+    {
+        // The ten pairs' README theory cannot reach this row — it iterates HarnessPairs.All — and a
+        // README nothing reads is a README that ends up describing the fixture it was copied from.
+        List<FsRow> rows = FixturesTable();
+        int index = rows.FindIndex(row =>
+            string.Equals(row.Id, HarnessPairs.RebaselineDrift, StringComparison.Ordinal));
+        index.ShouldBeGreaterThanOrEqualTo(0);
+
+        string[] lines = File.ReadAllLines(
+            HarnessFixturePaths.FixtureFile(HarnessPairs.RebaselineDrift, "README.md"));
+
+        lines[0].ShouldBe("# HARNESS/" + HarnessPairs.RebaselineDrift);
+
+        string exercises = lines.First(line => line.StartsWith(ExercisesPrefix, StringComparison.Ordinal));
+        exercises.ShouldContain(rows[index].Exercises, Case.Sensitive);
+        exercises.ShouldEndWith(
+            "FS-13 §Fixtures row " + (index + 1).ToString(CultureInfo.InvariantCulture) + ".");
+
+        // "The trees" rather than the pairs' "The pair": this row's input shape is two oracle trees,
+        // and a heading promising a pair would be the first thing a reader looked for and missed.
+        foreach (string heading in (string[])
+            ["## Intent", "## The trees", "## Why the expected values hold", "## Provenance"])
+        {
+            lines.ShouldContain(heading);
+        }
+
+        int provenance = Array.IndexOf(lines, "## Provenance");
+        lines.Skip(provenance + 1).Any(line => line.Trim().Length > 0).ShouldBeTrue();
     }
 
     [Fact]
@@ -816,6 +1026,23 @@ public sealed class HarnessFixtureManifestTests
             verdict.GetProperty("band").GetString() ?? string.Empty,
             verdict.GetProperty("acceptable").GetBoolean());
     }
+
+    /// <summary>One exported PDF of FS-13 §Fixtures row 12's two trees.</summary>
+    /// <param name="build">The <c>&lt;build&gt;-&lt;channelCode&gt;</c>.</param>
+    /// <param name="id">The corpus id.</param>
+    /// <returns>The absolute path.</returns>
+    private static string RebaselinePdf(string build, string id) => Path.Combine(
+        HarnessFixturePaths.Fixture(HarnessPairs.RebaselineDrift),
+        HarnessPairs.RebaselineOracleDirectory,
+        build,
+        id + ".pdf");
+
+    /// <summary>The strings of one array property of a review row.</summary>
+    /// <param name="row">The row.</param>
+    /// <param name="property">The property name.</param>
+    /// <returns>Its values, in document order.</returns>
+    private static IEnumerable<string> Strings(JsonElement row, string property) =>
+        row.GetProperty(property).EnumerateArray().Select(code => code.GetString() ?? string.Empty);
 
     /// <summary>Reads the <c>regionColourError</c> object, or null where a row constrains none.</summary>
     /// <param name="element">The property's value.</param>

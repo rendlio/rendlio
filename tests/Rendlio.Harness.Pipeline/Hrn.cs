@@ -255,6 +255,38 @@ internal static class Hrn
         new(ConfidentialIsolationBreach, ConfidentialIsolationBreach.Format(id));
 
     /// <summary>
+    /// HRN011 — the oracle-vs-oracle diff of a re-baseline needs human review (§2.4 step 3).
+    /// </summary>
+    /// <param name="changed">
+    /// How many files came out worse than band A, which is §2.4 step 3's own criterion for "changed":
+    /// every one of them goes to review. Not the number of files compared, and not the number whose
+    /// bytes differ — two builds that lay out one file a quarter of a point apart differ in their
+    /// bytes and in nothing a reviewer is being asked about.
+    /// </param>
+    /// <param name="oldBuild">The retiring baseline, <c>&lt;build&gt;-&lt;channelCode&gt;</c>.</param>
+    /// <param name="newBuild">The proposed baseline, in the same form.</param>
+    /// <returns>The diagnostic.</returns>
+    /// <exception cref="ArgumentNullException">Any argument is null.</exception>
+    /// <remarks>
+    /// Warn severity, which is FS-13's table and is the right reading: a re-baseline diff that found
+    /// changes is the procedure working, not a failure. What must not happen silently is the pin
+    /// move that follows, and that is refused by the configuration rather than by this code —
+    /// <c>Rendlio.Harness.Cli.RebaselineLog</c>.
+    /// </remarks>
+    internal static HarnessDiagnostic RebaselineDiff(int changed, string oldBuild, string newBuild)
+    {
+        ArgumentNullException.ThrowIfNull(oldBuild);
+        ArgumentNullException.ThrowIfNull(newBuild);
+
+        return new HarnessDiagnostic(
+            RebaselineReviewRequired,
+            RebaselineReviewRequired.Format(
+                changed.ToString(CultureInfo.InvariantCulture),
+                oldBuild,
+                newBuild));
+    }
+
+    /// <summary>
     /// HRN004 — pdfium could not produce one page of one document (FS-13 §3 step 2).
     /// </summary>
     /// <param name="pdf">

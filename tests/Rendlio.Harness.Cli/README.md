@@ -8,6 +8,7 @@ dotnet run --project tests/Rendlio.Harness.Cli -- validate
 dotnet run --project tests/Rendlio.Harness.Cli -- intake --report intake.json
 dotnet run --project tests/Rendlio.Harness.Cli -- coverage --report coverage.json
 dotnet run --project tests/Rendlio.Harness.Cli -- oracle-export
+dotnet run --project tests/Rendlio.Harness.Cli -- rebaseline --old 16.0.19029.20144-MEC --new 16.0.20228.20190-MEC
 dotnet run --project tests/Rendlio.Harness.Cli -- --help
 ```
 
@@ -108,7 +109,7 @@ a `W8109` limit trip — rather than silently.
 
 ## 2. Verbs
 
-All nine verbs of FS-13 §7 parse and route. Five are implemented; the other four exit `2` naming
+All nine verbs of FS-13 §7 parse and route. Six are implemented; the other three exit `2` naming
 themselves and their FS section.
 
 | Verb | Status |
@@ -117,13 +118,13 @@ themselves and their FS section.
 | `harness intake [--staging <dir>] [--report <path>]` | implemented |
 | `harness coverage [--report <path>]` | implemented |
 | `harness oracle-export [--build <b>]` | implemented |
-| `harness score --profile <p> [--ids …]` | implemented — and refuses a corpus while RUBRIC §12 is unsigned (§9) |
-| `harness rebaseline --old <b1> --new <b2>` | routes, exit 2 |
+| `harness rebaseline --old <b1> --new <b2>` | implemented — and refuses a corpus while RUBRIC §12 is unsigned (§9 below) |
+| `harness score --profile <p> [--ids …]` | implemented — and refuses a corpus while RUBRIC §12 is unsigned (§10 below) |
 | `harness run --nightly` | routes, exit 2 |
 | `harness competitors [--name <n>]` | routes, exit 2 |
 | `harness export-benchmarks` | routes, exit 2 |
 
-**Why the unimplemented four route rather than not existing.** The grammar is the contract a
+**Why the unimplemented three route rather than not existing.** The grammar is the contract a
 workflow and an operator's muscle memory are written against, and it is settled in FS-13 §7. A
 dispatcher grown a verb at a time spends the whole of M1 answering `harness rebaseline` with
 "unknown verb", which reads exactly like a typo and sends the reader looking for one.
@@ -405,18 +406,114 @@ An unpinned config is exit 2 and **not** HRN003: that code's template names the 
 not match, and an unregistered rig has none. Today's committed config is exactly that case, so the
 verb's answer in this repo right now is "`spec/harness-config.yaml` pins no oracle build".
 
-### Two pieces of §2.4 with no caller yet
+### The two pieces of §2.4 that used to have no caller
 
 `OracleBaseline.Retain` (§2.4 step 2's "keep the last 2 builds") and `OracleBacklog.Trees` (the
-baseline trees on disk, newest first) are the retention rule and its input. Nothing calls them: the
-consumer is `harness rebaseline`, which has not landed. They are here, and tested, because §2.3's
-tree layout and §2.4's ordering over it are one piece of reasoning — the ordering has to be numeric
-per component, or the newest tree sorts below one with fewer digits and the rule deletes the baseline
-every published score is measured against. `Retain` reports what *may* go and never that anything
-must: an oracle tree costs a full corpus export to produce, so the decision is §2.4's review step and
-the caller's, and a caller that has pinned a build must check the pin is among the retained.
+baseline trees on disk, newest first) are the retention rule and its input. They landed before their
+consumer, because §2.3's tree layout and §2.4's ordering over it are one piece of reasoning — the
+ordering has to be numeric per component, or the newest tree sorts below one with fewer digits and
+the rule deletes the baseline every published score is measured against. `harness rebaseline` is the
+caller now (§9). `Retain` still reports what *may* go and never that anything must: an oracle tree
+costs a full corpus export to produce, so the decision is §2.4's review step and the caller's — and
+the caller checks the pin is among the retained, which is the caveat that rule was written with.
 
-## 9. `harness score` — FS-13 §3, §7
+## 9. `harness rebaseline` — FS-13 §2.4, §7
+
+`harness rebaseline --old <b1> --new <b2>` is §2.4 step 3: the §3 pipeline run **oracle against
+oracle**, old baseline as "oracle" and new baseline as "candidate", over every corpus id both
+`oracle/<build>-<channelCode>/` trees hold.
+
+```
+16.0.19029.20144-MEC → 16.0.20228.20190-MEC: 3 files compared, 1 worse than band A (FS-13 §2.4 step 3).
+  PUB-0002 band B — M-EDGE-DRIFT
+Review report: runs/rebaseline/16.0.19029.20144-MEC__16.0.20228.20190-MEC/review.md (and review.json beside it).
+FS-13 §2.4 step 5: only after review does the pin move. …
+```
+
+**Step 1 does not run, by construction.** Neither side is a render: both are PDFs desktop Excel
+already produced. `DiffPipeline.RunAsync` takes a null adapter for exactly this shape — it is half of
+what FS-13 asks of that pipeline, the other half being the prepared pairs of §Fixtures — so no engine
+is started and nothing here is a fidelity result about Rendlio Sheets. What it measures is how far
+one Excel build's output has moved from another's.
+
+**One band per file, and there is no second one to state.** The pipeline runs once over each id, so
+a file has exactly one verdict; the old build measured against itself is band A by construction, and
+FS-13 §2.4 names no other measurement to put beside it.
+
+**The step-4 columns are emitted empty.** `excel-change` or `rig-fault` is a person's judgement and
+this section gives the harness no rule to make it with — the same arrangement `adjudication.json`
+uses for FS-13 OPEN-4. `review.md` is the document the reviewers fill in; `review.json` is what a
+later gate and the scoreboard's re-baseline row read. Both are rendered from one record, so the two
+cannot disagree about what the diff found, and neither carries a timestamp: two runs over two trees
+write identical bytes, which is what lets a reviewer diff a re-run against the run they were reading.
+
+| Situation | Code | Exit |
+|---|---|---|
+| files worse than band A — the review list | `HRN011` (warn) | 0 — a diff that needs review is the procedure working |
+| a tree that will not rasterise, a text layer the reader refuses, a page past the alignment bound | `HRN004` / `HRN015` / `HRN016` | 1 |
+| a workbook probe with no workbook behind it, once per file | `HRN013` (warn) | 0 |
+| an `--old`/`--new` that is not `<build>-<channelCode>`, the two being equal, a tree that is not there, no id in both trees, an unsigned rubric | — | 2 |
+
+Five things FS-13 delegates, decided here:
+
+- **Both artefacts, or the id is not the tree's.** §2.2 rule 3 again: a PDF whose sidecar is missing
+  or names another id cannot be tied to a build, and here it would be compared against another
+  build's file of the same name — the one comparison a re-baseline must not make silently. It
+  surfaces in the unpaired list rather than vanishing.
+- **An id only one tree holds is reported and not measured.** §2.4 step 2 re-exports the *full*
+  corpus, so a short tree is an export that has not finished. It does not fail the run: refusing
+  outright would withhold the review of every file that did export.
+- **Two trees with no id in common are exit 2.** The rule every other verb applies to an empty
+  input — a run that measured nothing must never report that nothing changed.
+- **The report goes under `paths.runs`, in `rebaseline/<old>__<new>/`** (FS-13 §1.2, amended in the
+  same change). Not under an engine version, because there is no engine; beside
+  `runs/text-extractions/`, which is under that tree for the same kind of reason. Two underscores
+  join the two names because a baseline directory carries a dash and dots and an underscore is the
+  one separator that reads back.
+- **No raster cache and no stored text extraction.** §1.2 pins no directory for a cache, and the
+  extractions RUBRIC §1.3 asks to be kept are the evidence behind a *published* fidelity finding.
+  Nothing here is published; the report carries every finding the run made, with its detail.
+
+The rubric-signature gate is checked before a tree is opened, and refuses with exit `2`: an
+oracle-vs-oracle diff over corpus trees is scoring output, because its bands are RUBRIC §6's,
+computed by the classifier a `score.json` uses. The exemption is the same path-based one — a run
+whose every input lies under `spec/fixtures/HARNESS/` of the repo the run resolved — and unlike
+`score`, this verb *does* take that branch, on the one input shape that is entirely prepared:
+FS-13 §Fixtures row 12's two committed trees.
+
+### The pin-move guard — §2.4 step 5
+
+Step 5 is a sentence — "only after review does the harness config pin move to the new build" — and a
+rule of that shape is worthless as an instruction. So `oracle.reviewRef` in
+`spec/harness-config.yaml` names the `docs/ops/rebaseline-log.md` entry that reviewed the pinned
+build, and `HarnessConfigReader.Load` resolves the citation on **every** run. The configuration is
+refused, and with it every verb, when:
+
+| The pin | Why it is refused |
+|---|---|
+| is set and cites nothing | step 5 has an authorisation and this one has none |
+| cites an entry the log does not declare | a pin no review record names is a pin nobody recorded |
+| cites an entry whose `To build` is another build | the silent move: the build was edited and the citation was not |
+| cites an entry whose outcome is `rejected` | §2.4 step 4 (b) fixes the rig and re-exports; the pin stays |
+| is unset and cites an entry | a record of a move that did not happen |
+
+**Every pinned build resolves to an entry, including the first.** A configuration cannot know what
+the previous pin was — nothing in the repo records the pin's history but that log — so authorising
+only *moves* would leave the commissioning pin, and any edit made while the log is still empty,
+unrecorded. The first pin's entry is the rig's commissioning record (§2.1) and writes `—` where a
+re-baseline writes the build it left. That requirement is this register's rather than §2.4's
+sentence, and FS-13 §2.4's amendment of 2026-11-22 states it.
+
+**The guard is in the configuration reader and not in this verb**, because the tree a pin names is
+what `score` measures against, what `oracle-export` exports into, and what the scoreboard records
+beside every published number. `harness validate` reads none of that and stops anyway: a pin nobody
+reviewed must not be usable at all. What the guard does **not** check is whether the review was any
+good — that is what the names in the log's `Reviewers` column are for.
+
+`HarnessConfigReader.Read`, which is handed text, checks only that a citation has the shape of an
+entry id; resolving it needs a second document and therefore a repo.
+
+## 10. `harness score` — FS-13 §3, §7
 
 `harness score --profile <p> [--ids …]` runs FS-13 §3's six steps over the named entries, or over
 every entry of the tree, and writes §1.2's run layout:
@@ -475,7 +572,7 @@ lost, because a page can only be named when step 4 ran and a run that reached st
 the line; `ScoreRun` takes the adapter factory as a parameter, so the competitor child of §6 has
 somewhere to put its own and a suite can drive the whole verb without the engine binary.
 
-## 10. `spec/harness-config.yaml`
+## 11. `spec/harness-config.yaml`
 
 The pins a run may not choose for itself: the §2.3 oracle build and channel, the §2.5 font profiles,
 the §1.2 paths, the `--reference-date` candidate renders are anchored to, and the rubric attestation.
@@ -490,7 +587,7 @@ signature rows and no scoring output may exist before the signatures.
 **No secret ever goes in that file** — not a storage key, not a SAS token, not a connection string.
 The corpus containers are reached with the nightly workflow's federated OIDC identity.
 
-## 11. Fixtures
+## 12. Fixtures
 
 `spec/fixtures/HARNESS/harness-meta-invalid` is FS-13's §Fixtures row 11: a broken sidecar, `HRN005`,
 run fails. The fixture directory *is* a corpus root, so the whole fixture is one invocation. Its
@@ -501,7 +598,7 @@ run fails. The fixture directory *is* a corpus root, so the whole fixture is one
 Do not add a required-files rule for the tree — `gen-features` has a test asserting an empty
 directory under it validates clean.
 
-## 12. Definition of done for a change here
+## 13. Definition of done for a change here
 
 Per `CONTRIBUTING.md`, with FS-13's two adaptations: the PR names its `H-*` id (FS-13 contributes no `F-*`
 ids, so there is no `spec/features.yaml` entry), and "report coverage" means HRN-table coverage —

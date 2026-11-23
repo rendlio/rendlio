@@ -313,6 +313,7 @@ public sealed class ScoreVerbTests
 
             WriteRubric();
             WriteFontProfile();
+            WriteRebaselineLog();
             WriteConfig();
         }
 
@@ -463,12 +464,28 @@ public sealed class ScoreVerbTests
                     + "}\n");
         }
 
+        /// <summary>
+        /// The FS-13 §2.4 step 5 record the pin cites. Written whenever a build is pinned, because
+        /// the configuration refuses a pin that cites no accepted review of its own build — the
+        /// guard, not a fixture detail.
+        /// </summary>
+        private void WriteRebaselineLog()
+        {
+            if (pinned)
+            {
+                Write(
+                    Path.Combine(Root, RebaselineLog.RelativePath.Replace('/', Path.DirectorySeparatorChar)),
+                    TestCorpus.RebaselineLogText(Build + "-" + Channel));
+            }
+        }
+
         private void WriteConfig() => Write(
             Path.Combine(Root, "spec", "harness-config.yaml"),
             "version: 1\n"
                 + "oracle:\n"
                 + "  build: " + (pinned ? Build : "null") + "\n"
                 + "  channel: " + (pinned ? Channel : "null") + "\n"
+                + "  reviewRef: " + (pinned ? TestCorpus.ReviewEntry : "null") + "\n"
                 + "fontProfiles:\n"
                 + "  - " + Profile + "\n"
                 + "paths:\n"

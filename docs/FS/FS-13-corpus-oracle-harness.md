@@ -66,7 +66,8 @@ spec/
   corpus-baseline.json        # per-file band baseline used by the nightly gate (§4.2) — committed
   corpus-waivers.yaml         # recorded regression waivers (§4.2) — committed
   harness-config.yaml         # the pins a run may not choose for itself — committed. Holds the one
-                              # current oracle build + channel (§2.3), the active candidate font
+                              # current oracle build + channel (§2.3) and the docs/ops/rebaseline-log.md
+                              # entry that reviewed it (§2.4 step 5), the active candidate font
                               # profiles (§2.5), the three paths below, the fixed --reference-date
                               # every candidate render is given (FS-10; FS-04 §5.7), and the rubric
                               # version + signature date the scoring verbs check before emitting a
@@ -78,6 +79,9 @@ oracle/                       # oracle PDFs, keyed by Excel build (§2.3) — bl
     PUB-0001.oracle.json
 runs/                         # candidate renders + scores, per engine version (CI artefacts, not committed)
   <engineVersion>/<profile>/<id>/candidate.pdf, report.json, score.json
+  rebaseline/<oldBuild>__<newBuild>/review.json, review.md
+                              # §2.4 step 3's review report. NOT under an engine version, because a
+                              # re-baseline has no engine: both sides are Excel.
 data/
   benchmarks/                 # scoreboard export (§5) — committed
 ```
@@ -251,6 +255,26 @@ Oracle outputs are versioned per Excel build number: stored under `oracle/<build
 3. The differential pipeline (§3) is run oracle-vs-oracle: old baseline as "oracle", new baseline as "candidate". Every file whose verdict is worse than band A (RUBRIC §6) goes to human review.
 4. Reviewers classify each change as (a) Excel rendering change — accept new baseline, note in `docs/ops/rebaseline-log.md`; or (b) rig fault — fix and re-export. HRN011 summarises the diff count.
 5. Only after review does the harness config pin move to the new build. The scoreboard records which Excel build each published score used.
+
+**Amended 2026-11-22 (RE-646): step 5 is a gate rather than an instruction, and the log is what
+gates it.** Steps 1, 2 and the step-4 classification are the operator's and the reviewers'; steps 3
+and 5 are the harness's, and the second of them was a sentence nobody could be held to. A rule of
+that shape is worthless as written — the move that breaks it is the move nobody remembered was
+forbidden — so `oracle.reviewRef` in `spec/harness-config.yaml` names the `docs/ops/rebaseline-log.md`
+entry that reviewed the pinned build, the harness resolves the citation on **every** run, and a pin
+whose entry is missing, reviewed a different build or recorded a `rejected` outcome (step 4 (b),
+which re-exports rather than moving the pin) is a configuration error under §4.2 exit 2. The pin and
+its authorisation therefore move in one commit or not at all.
+
+Two consequences the steps above do not state and this amendment does. **Every pinned build resolves
+to a log entry, including the first**: a configuration cannot know what the previous pin was, so
+requiring only *moves* to be authorised would leave the commissioning pin — and any edit made while
+the log is still empty — unrecorded. The first pin's entry is the rig's commissioning record (§2.1)
+and writes `—` where a re-baseline writes the build it left. And **step 2's retention is reported,
+never enforced**: `harness rebaseline` names the trees outside the last-2 window, and never proposes
+the pinned build or either side of the diff being reviewed — an oracle tree costs a full corpus
+export to produce, and a pinned build outside the window is a rig fault to resolve rather than a tree
+to delete. Deleting one stays a manual act.
 
 ### 2.5 Font profiles (URS ENG-22)
 
@@ -571,6 +595,23 @@ answer and is what its tests assert. The rig is the operator's
 own licensed Windows machine with an interactive desktop session (§2.1), which no workflow and no
 development worktree has, so `export` is operator-run by construction rather than by policy.
 
+**Amended 2026-11-22 (RE-646): `rebaseline` is the sixth implemented verb, and it is the one that
+runs the §3 pipeline with no engine behind it.** It reads the two `oracle/<build>-<channelCode>/`
+trees `--old` and `--new` name, runs §3 over every id both hold — old as "oracle", new as
+"candidate", **step 1 skipped by construction**, because neither side is a render — and writes §2.4
+step 3's review report to `runs/rebaseline/<oldBuild>__<newBuild>/`, in a machine-readable and a
+human-readable form. `HRN011` carries the count of files worse than band A. The step-4 classification
+columns are emitted empty: the harness measures, and this section gives it no rule with which to
+decide whether a change is Excel's or the rig's. An id only one tree holds is reported and not
+measured — §2.4 step 2 re-exports the *full* corpus, so a short tree is an export that has not
+finished — and it does not fail the run, because refusing the whole run would withhold the review of
+every file that did export. **Its refusals are `score`'s**: an oracle-vs-oracle diff over corpus
+trees is scoring output, so §3.1's rubric-signature gate is checked before a tree is opened, with the
+same path-based exemption for a run whose every input is a prepared tree under
+`spec/fixtures/HARNESS/`. Exit 1 is reserved for an error-severity HRN — a tree that would not
+rasterise, a text layer the reader refused, a page past the alignment bound; a diff that needs review
+is exit 0, because a re-baseline is not a gate over the corpus.
+
 ---
 
 ## Feature registry entries
@@ -617,7 +658,7 @@ Harness diagnostics use the `HRN` namespace, deliberately outside the engine `W1
 
 ## Fixtures
 
-Harness self-test fixtures live under `spec/fixtures/HARNESS/` (directory reserved for pipeline self-tests; inputs are prepared PDF pairs plus an expected `score.json` fragment, not workbooks).
+Harness self-test fixtures live under `spec/fixtures/HARNESS/` (directory reserved for pipeline self-tests; inputs are prepared PDF pairs plus an expected `score.json` fragment, not workbooks). Two rows are not pairs, and each says so in its own README: `harness-meta-invalid` is a corpus tree for `harness validate`, and `harness-rebaseline-drift` is two prepared **oracle trees** in the §1.2 shape with an expected `review.json` fragment, because §2.4 step 3 compares baselines rather than a document pair.
 
 | Fixture id | Exercises | Key assertions |
 |---|---|---|
@@ -632,6 +673,7 @@ Harness self-test fixtures live under `spec/fixtures/HARNESS/` (directory reserv
 | harness-ssim-degraded | SSIM floor | Blurred page, SSIM ≈ 0.95 → `M-SSIM-FLOOR` |
 | harness-colour-delta | Region colour metric | CF probe region CIEDE2000 ≈ 8 → `M-CF-VISUAL` candidate flagged |
 | harness-meta-invalid | Validation | Broken sidecar → HRN005, run fails |
+| harness-rebaseline-drift | §2.4 step 3's oracle-vs-oracle diff | Two prepared oracle trees, three ids in both, one laid out 5.0 pt right in the new build → HRN011 count 1; the review list is that file alone, at band B |
 
 ## Traceability
 

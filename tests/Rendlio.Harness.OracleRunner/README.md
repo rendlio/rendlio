@@ -135,6 +135,13 @@ for a value the FS says is registered.
 
 A build that disagrees with the pin is **HRN003** and the run stops before a workbook is opened.
 
+**And a pin nobody reviewed stops the runner too, for free.** This tool reads
+`spec/harness-config.yaml` through `Rendlio.Harness.Cli`'s own reader, which since RE-646 resolves
+`oracle.reviewRef` against `docs/ops/rebaseline-log.md` (FS-13 §2.4 step 5). So a build pinned
+without its review entry — the half-done edit a re-baseline invites — refuses `plan` and `export`
+with exit `2` naming the key, exactly as it refuses every `harness` verb. Nothing here had to be
+written for that; it is what one reader for one configuration buys.
+
 ## 6. Confidential entries are refused, not exported
 
 FS-13 §1.2 places the `oracle/` tree in blob container `corpus-public`; §1.6 says any harness
