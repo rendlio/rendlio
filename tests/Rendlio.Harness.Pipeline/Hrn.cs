@@ -317,6 +317,39 @@ internal static class Hrn
     internal static HarnessDiagnostic Sidecar(string path, string reason) =>
         new(SidecarInvalid, SidecarInvalid.Format(path, reason));
 
+    /// <summary>
+    /// HRN009 — a competitor build reports a version other than the one <c>tools/competitors.lock.json</c>
+    /// pins (FS-13 §6 rule 3).
+    /// </summary>
+    /// <param name="name">The competitor, by the <c>name</c> its lock row carries.</param>
+    /// <param name="pinned">The pinned version.</param>
+    /// <param name="actual">The version the build reported at start-up.</param>
+    /// <returns>The diagnostic.</returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <remarks>
+    /// <para>Warn severity, which FS-13's table fixes and which is the right one: the build is
+    /// measurable and the measurement is real, it is just not the measurement the lock says was
+    /// asked for. Refusing would leave a scoreboard with no figure at all for a competitor whose
+    /// container was rebuilt under one tag.</para>
+    /// <para><strong>The document records the pin, not what drifted.</strong> §6 rule 3 asks for
+    /// both halves in different places: "Every competitor <c>score.json</c> records the pinned
+    /// version; a runtime version mismatch is HRN009." §3.1's key set is closed and HRN010 refuses a
+    /// document carrying anything else, so this diagnostic could not go into <c>score.json</c> even
+    /// if the rule wanted it there — the run's log is where it goes, and the pin in the document is
+    /// what makes the pair legible: the document says which build was asked for, and the log beside
+    /// it says which one answered.</para>
+    /// </remarks>
+    internal static HarnessDiagnostic CompetitorDrift(string name, string pinned, string actual)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(pinned);
+        ArgumentNullException.ThrowIfNull(actual);
+
+        return new HarnessDiagnostic(
+            CompetitorVersionDrift,
+            CompetitorVersionDrift.Format(name, pinned, actual));
+    }
+
     /// <summary>HRN006 — a feature tag absent from the registry.</summary>
     /// <param name="featureId">The tag as written in the sidecar.</param>
     /// <param name="id">The corpus id carrying it.</param>

@@ -1,0 +1,370 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+
+namespace Rendlio.Harness.Cli.Tests;
+
+/// <summary>
+/// A repository in the FS-13 §1.2 shape, in a temp directory, with everything a scoring run reads
+/// and nothing else.
+/// </summary>
+/// <remarks>
+/// <para><strong>Nothing built here scores a corpus file.</strong> The attestation this writes is
+/// true of its own directory and of nothing else: the committed <c>spec/harness-config.yaml</c>
+/// still records <c>signedDate: null</c>, and <c>ConfigTests</c> holds it against RUBRIC §12's blank
+/// signature rows. What it buys is the only view of the scoring path that exists while the rubric is
+/// unsigned — a two-PDF pair copied out of <c>spec/fixtures/HARNESS/</c>, an oracle record over it,
+/// and a font profile of one fabricated file. No corpus workbook, no Excel oracle, no artefact that
+/// outlives the test.</para>
+/// <para>The rubric it writes states the version the committed one states, read at construction, so
+/// the two cannot drift and the version check is exercised against a real value.</para>
+/// <para><strong>Shared by two suites, and that is the point of the pair.</strong>
+/// <c>ScoreVerbTests</c> drives <c>harness score</c> over it and <c>CompetitorVerbTests</c> drives
+/// <c>harness competitors</c>, which is FS-13 §6 rule 1's claim made checkable: the same tree, the
+/// same oracle and the same steps 2–6, with only step 1 swapped. Two copies of this fixture would
+/// have let the two paths quietly diverge in exactly the way that rule forbids.</para>
+/// </remarks>
+internal sealed class SyntheticRepo : IDisposable
+{
+    /// <summary>The engine name the pair adapter reports.</summary>
+    internal const string EngineName = "Rendlio Sheets";
+
+    /// <summary>The version the pair adapter reports — the run directory's first segment.</summary>
+    internal const string EngineVersion = "0.0.0-synthetic";
+
+    /// <summary>The Excel build this repository's oracle records.</summary>
+    internal const string Build = "16.0.19029.20144";
+
+    /// <summary>Its channel code — FS-13 §2.3 keys the tree on both halves.</summary>
+    internal const string Channel = "MEC";
+
+    /// <summary>The committed fixture area the two PDFs come out of.</summary>
+    internal const string FixtureArea = "HARNESS";
+
+    /// <summary>The pair whose two documents are byte-identical (FS-13 §Fixtures).</summary>
+    internal const string IdenticalPair = "harness-identical-pair";
+
+    /// <summary>The pair whose candidate carries a numeric typo.</summary>
+    internal const string NumberTypoPair = "harness-number-typo";
+
+    /// <summary>The oracle half of a committed pair.</summary>
+    internal const string OraclePdf = "oracle.pdf";
+
+    /// <summary>The candidate half of a committed pair.</summary>
+    internal const string CandidatePdf = "candidate.pdf";
+
+    /// <summary>The FS-13 §2.5 profile a scoring run uses unless the caller names another.</summary>
+    internal const string DefaultProfile = "ofl-only";
+
+    private const string FontFile = "Synthetic-Regular.ttf";
+
+    private readonly bool signed;
+    private readonly bool pinned;
+    private readonly string attestedVersion;
+
+    /// <summary>Builds the tree.</summary>
+    /// <param name="signed">Whether the configuration attests RUBRIC §12's signatures.</param>
+    /// <param name="attestedVersion">
+    /// The rubric version the configuration attests, or null for the one the document states.
+    /// </param>
+    /// <param name="pinned">Whether the configuration pins an oracle build.</param>
+    /// <param name="profile">
+    /// The FS-13 §2.5 profile this repository locks and declares. <c>ms-fonts</c> for a competitor
+    /// run, which FS-13 §6 rule 5 fixes to that profile's machine configuration.
+    /// </param>
+    internal SyntheticRepo(
+        bool signed,
+        string? attestedVersion = null,
+        bool pinned = true,
+        string profile = DefaultProfile)
+    {
+        this.signed = signed;
+        this.pinned = pinned;
+        Profile = profile;
+
+        Root = Path.Combine(
+            Path.GetTempPath(),
+            "rh-score-" + Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture));
+        RubricVersion = RubricDocument.Version(TestCorpus.RepoRoot).Version!;
+        this.attestedVersion = attestedVersion ?? RubricVersion;
+
+        WriteRubric();
+        WriteFontProfile();
+        WriteRebaselineLog();
+        WriteConfig();
+    }
+
+    /// <summary>The synthetic repository's root.</summary>
+    internal string Root { get; }
+
+    /// <summary>The FS-13 §2.5 profile it locks.</summary>
+    internal string Profile { get; }
+
+    /// <summary>The version its <c>docs/RUBRIC.md</c> states.</summary>
+    internal string RubricVersion { get; }
+
+    /// <summary>How many candidate renders an adapter over this repository was asked for.</summary>
+    internal int Renders { get; private set; }
+
+    /// <summary>The committed pair an adapter over this repository renders.</summary>
+    internal string Pair { get; private set; } = IdenticalPair;
+
+    /// <summary>Its corpus root.</summary>
+    internal string CorpusRoot => Path.Combine(Root, "corpus");
+
+    /// <summary>Writes one corpus entry, its sidecar, and — unless asked not to — its oracle.</summary>
+    /// <param name="id">The corpus id.</param>
+    /// <param name="fixtureId">The committed pair whose two PDFs stand in for oracle and candidate.</param>
+    /// <param name="oracle">Whether to write the oracle PDF and its sidecar.</param>
+    internal void WriteEntry(string id, string fixtureId, bool oracle = true)
+    {
+        Pair = fixtureId;
+
+        byte[] workbook = Encoding.UTF8.GetBytes("synthetic workbook for " + id);
+        string entry = Path.Combine(CorpusRoot, "public", id);
+        Directory.CreateDirectory(entry);
+        File.WriteAllBytes(Path.Combine(entry, CorpusScanner.WorkbookFileName), workbook);
+        Write(
+            Path.Combine(entry, CorpusScanner.SidecarFileName),
+            TestCorpus.ValidSidecar(id, TestCorpus.Hash(workbook)));
+
+        if (!oracle)
+        {
+            return;
+        }
+
+        byte[] pdf = File.ReadAllBytes(Fixture(fixtureId, OraclePdf));
+        string tree = Path.Combine(Root, "oracle", Build + "-" + Channel);
+        Directory.CreateDirectory(tree);
+        File.WriteAllBytes(Path.Combine(tree, id + OracleRecord.PdfSuffix), pdf);
+        Write(
+            Path.Combine(tree, id + OracleRecord.FileSuffix),
+            new OracleRecord(
+                id,
+                TestCorpus.Hash(workbook),
+                Build,
+                Channel,
+                new DateTimeOffset(2026, 3, 14, 9, 0, 0, TimeSpan.Zero),
+                "synthetic-rig",
+                TestCorpus.Hash(pdf),
+                TestCorpus.Hash([1]),
+                TestCorpus.Hash([2])).ToJson());
+    }
+
+    /// <summary>Writes this repository's <c>tools/competitors.lock.json</c>.</summary>
+    /// <param name="json">The manifest's text.</param>
+    /// <remarks>
+    /// Written rather than copied from the committed one: the committed manifest pins nothing (FS-13
+    /// OPEN-6), so a suite that used it could only ever exercise the refusal.
+    /// </remarks>
+    internal void WriteCompetitorLock(string json) =>
+        Write(
+            Path.Combine(Root, CompetitorLockReader.RelativePath.Replace('/', Path.DirectorySeparatorChar)),
+            json);
+
+    /// <summary>This repository's configuration, as its own reader loads it.</summary>
+    /// <returns>The configuration.</returns>
+    internal HarnessConfig Config()
+    {
+        HarnessConfigReader.Result loaded = HarnessConfigReader.Load(Root);
+        loaded.Findings.ShouldBeEmpty();
+        return loaded.Config.ShouldNotBeNull();
+    }
+
+    /// <summary>Counts one render — what an adapter over this repository calls when asked for one.</summary>
+    internal void CountRender() => Renders++;
+
+    /// <summary>Runs <c>harness score</c> over this repository with the pair adapter.</summary>
+    /// <returns>The exit code and both streams, LF-normalised.</returns>
+    internal async Task<(int Exit, string Stdout, string Stderr)> Score()
+    {
+        using var stdout = new StringWriter();
+        using var stderr = new StringWriter();
+
+        int exit = await ScoreRun.ExecuteAsync(
+            Root,
+            Config(),
+            CorpusRoot,
+            "corpus",
+            new ScoreRun.Options(Profile, null),
+            stdout,
+            stderr,
+            Adapter);
+
+        return (exit, Normalise(stdout), Normalise(stderr));
+    }
+
+    /// <summary>A file inside one entry's run directory, under the pair adapter's version.</summary>
+    /// <param name="id">The corpus id.</param>
+    /// <param name="fileName">The file's name.</param>
+    /// <returns>The absolute path.</returns>
+    internal string RunFile(string id, string fileName) => RunFile(EngineVersion, id, fileName);
+
+    /// <summary>A file inside one entry's run directory (FS-13 §1.2's layout).</summary>
+    /// <param name="version">The engine version the run was filed under.</param>
+    /// <param name="id">The corpus id.</param>
+    /// <param name="fileName">The file's name.</param>
+    /// <returns>The absolute path.</returns>
+    internal string RunFile(string version, string id, string fileName) =>
+        Path.Combine(Root, "runs", version, Profile, id, fileName);
+
+    /// <summary>A file inside one entry's stored text extraction.</summary>
+    /// <param name="id">The corpus id.</param>
+    /// <param name="fileName">The file's name.</param>
+    /// <returns>The absolute path.</returns>
+    internal string ExtractionFile(string id, string fileName) =>
+        Path.Combine(Root, "runs", TextExtractionStore.DirectoryName, id, fileName);
+
+    /// <summary>One run artefact's text, LF-normalised.</summary>
+    /// <param name="id">The corpus id.</param>
+    /// <param name="fileName">The file's name.</param>
+    /// <returns>Its text.</returns>
+    internal string Read(string id, string fileName) => Read(EngineVersion, id, fileName);
+
+    /// <summary>One run artefact's text, LF-normalised.</summary>
+    /// <param name="version">The engine version the run was filed under.</param>
+    /// <param name="id">The corpus id.</param>
+    /// <param name="fileName">The file's name.</param>
+    /// <returns>Its text.</returns>
+    internal string Read(string version, string id, string fileName) =>
+        File.ReadAllText(RunFile(version, id, fileName)).Replace("\r\n", "\n", StringComparison.Ordinal);
+
+    /// <summary>A file of one committed <c>spec/fixtures/HARNESS/</c> pair.</summary>
+    /// <param name="fixtureId">The pair's directory name.</param>
+    /// <param name="fileName">The file inside it.</param>
+    /// <returns>The absolute path.</returns>
+    internal static string Fixture(string fixtureId, string fileName) => Path.Combine(
+        TestCorpus.RepoRoot,
+        "spec",
+        "fixtures",
+        FixtureArea,
+        fixtureId,
+        fileName);
+
+    /// <summary>Both streams of one run, LF-normalised.</summary>
+    /// <param name="writer">The stream.</param>
+    /// <returns>Its text.</returns>
+    internal static string Normalise(StringWriter writer)
+    {
+        ArgumentNullException.ThrowIfNull(writer);
+
+        return writer.ToString().Replace("\r\n", "\n", StringComparison.Ordinal);
+    }
+
+    public void Dispose()
+    {
+        try
+        {
+            Directory.Delete(Root, recursive: true);
+        }
+        catch (IOException)
+        {
+        }
+        catch (UnauthorizedAccessException)
+        {
+        }
+    }
+
+    private ICandidateAdapter Adapter(CandidateRenderOptions options) => new PairAdapter(this, options);
+
+    private void WriteRubric() => Write(
+        Path.Combine(Root, "docs", "RUBRIC.md"),
+        "# Rendlio Acceptance Rubric (RUBRIC)\n\n**Version:** " + RubricVersion
+            + " · **Status:** synthetic copy for a harness self-test\n");
+
+    private void WriteFontProfile()
+    {
+        // A profile is a hash-locked directory (FS-13 §2.5) and FontProfileSelector will not hand
+        // back one it has not verified. One fabricated file is enough to make the lock true of the
+        // directory, which is the property the selector checks.
+        byte[] font = Encoding.UTF8.GetBytes("not a font, and the lock does not read one");
+        string directory = Path.Combine(Root, "fonts", Profile);
+        Directory.CreateDirectory(directory);
+        File.WriteAllBytes(Path.Combine(directory, FontFile), font);
+
+        Write(
+            Path.Combine(Root, "spec", "font-profiles", Profile, "fonts.lock.json"),
+            "{\n"
+                + "  \"schemaVersion\": 1,\n"
+                + "  \"profile\": \"" + Profile + "\",\n"
+                + "  \"state\": \"locked\",\n"
+                + "  \"requiredFamilies\": [\"Synthetic\"],\n"
+                + "  \"fonts\": [\n"
+                + "    {\n"
+                + "      \"family\": \"Synthetic\",\n"
+                + "      \"file\": \"" + FontFile + "\",\n"
+                + "      \"sha256\": \"" + Convert.ToHexStringLower(SHA256.HashData(font)) + "\",\n"
+                + "      \"sizeBytes\": " + font.Length.ToString(CultureInfo.InvariantCulture) + "\n"
+                + "    }\n"
+                + "  ]\n"
+                + "}\n");
+    }
+
+    /// <summary>
+    /// The FS-13 §2.4 step 5 record the pin cites. Written whenever a build is pinned, because
+    /// the configuration refuses a pin that cites no accepted review of its own build — the
+    /// guard, not a fixture detail.
+    /// </summary>
+    private void WriteRebaselineLog()
+    {
+        if (pinned)
+        {
+            Write(
+                Path.Combine(Root, RebaselineLog.RelativePath.Replace('/', Path.DirectorySeparatorChar)),
+                TestCorpus.RebaselineLogText(Build + "-" + Channel));
+        }
+    }
+
+    private void WriteConfig() => Write(
+        Path.Combine(Root, "spec", "harness-config.yaml"),
+        "version: 1\n"
+            + "oracle:\n"
+            + "  build: " + (pinned ? Build : "null") + "\n"
+            + "  channel: " + (pinned ? Channel : "null") + "\n"
+            + "  reviewRef: " + (pinned ? TestCorpus.ReviewEntry : "null") + "\n"
+            + "fontProfiles:\n"
+            + "  - " + Profile + "\n"
+            + "paths:\n"
+            + "  corpus: corpus\n"
+            + "  oracle: oracle\n"
+            + "  runs: runs\n"
+            + "  fonts: fonts\n"
+            + "referenceDate: 2000-01-01\n"
+            + "rubric:\n"
+            + "  version: " + attestedVersion + "\n"
+            + "  signedDate: " + (signed ? "2026-09-01" : "null") + "\n");
+
+    private static void Write(string path, string text)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllBytes(
+            path,
+            new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)
+                .GetBytes(text.Replace("\r\n", "\n", StringComparison.Ordinal)));
+    }
+
+    /// <summary>
+    /// The step-1 seam, standing in for the engine: it copies the committed pair's candidate half to
+    /// where the pipeline expects the render.
+    /// </summary>
+    /// <remarks>
+    /// FS-13 §6.2 makes step 1 an interface precisely so it can be replaced — by a competitor
+    /// adapter there, by this here. Everything downstream of it is the real pipeline.
+    /// </remarks>
+    private sealed class PairAdapter(SyntheticRepo repo, CandidateRenderOptions options) : ICandidateAdapter
+    {
+        public string Name => EngineName;
+
+        public string Version => EngineVersion;
+
+        public string CacheIdentity => "synthetic:" + options.FontProfileName + ":" + options.Culture;
+
+        public Task<AdapterResult> ConvertAsync(string xlsxPath, string pdfOutPath, CancellationToken ct)
+        {
+            repo.CountRender();
+            File.Copy(Fixture(repo.Pair, CandidatePdf), pdfOutPath, overwrite: true);
+
+            return Task.FromResult(new AdapterResult(0, EngineName, EngineVersion, null, string.Empty));
+        }
+    }
+}

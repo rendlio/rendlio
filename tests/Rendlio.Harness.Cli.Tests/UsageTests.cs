@@ -3,7 +3,7 @@ using System.Globalization;
 namespace Rendlio.Harness.Cli.Tests;
 
 /// <summary>
-/// The FS-13 §7 grammar and the FS-13 §4.2 exit codes: all nine verbs parse and route, the three
+/// The FS-13 §7 grammar and the FS-13 §4.2 exit codes: all nine verbs parse and route, the two
 /// that are not implemented say so under exit 2, and no invocation that judged nothing exits 0.
 /// </summary>
 public sealed class UsageTests
@@ -37,13 +37,11 @@ public sealed class UsageTests
         }
     }
 
-    /// <summary>The three §7 verbs no build carries out yet, with a satisfying command line each.</summary>
+    /// <summary>The two §7 verbs no build carries out yet, with a satisfying command line each.</summary>
     public static TheoryData<string, string[]> UnimplementedVerbs =>
         new()
         {
             { "run", ["run", "--nightly"] },
-            { "competitors", ["competitors"] },
-            { "competitors", ["competitors", "--name", "libreoffice"] },
             { "export-benchmarks", ["export-benchmarks"] },
         };
 
@@ -108,14 +106,19 @@ public sealed class UsageTests
     }
 
     [Fact]
-    public void Six_verbs_are_implemented_in_this_build()
+    public void Seven_verbs_are_implemented_in_this_build()
     {
-        // Named rather than counted: which six is the fact a reader wants, and a count would stay
+        // Named rather than counted: which seven is the fact a reader wants, and a count would stay
         // green while a verb quietly swapped places with another. Asserted rather than derived, so
         // that flipping `Implemented` is a diff a reviewer sees.
+        //
+        // `competitors` is implemented in the sense the other six are — it parses, routes, and
+        // carries FS-13 §6 out to the end. What it will not do while tools/competitors.lock.json
+        // pins nothing is run a competitor, and that refusal is the verb working (FS-13 OPEN-6);
+        // CompetitorVerbTests holds both halves.
         Verbs.All.Where(verb => verb.Implemented).Select(verb => verb.Name)
             .ShouldBe(
-                ["validate", "intake", "coverage", "oracle-export", "rebaseline", "score"],
+                ["validate", "intake", "coverage", "oracle-export", "rebaseline", "score", "competitors"],
                 ignoreOrder: false);
     }
 

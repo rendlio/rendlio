@@ -24,7 +24,12 @@ namespace Rendlio.Harness.Cli;
 /// <c>tests/Rendlio.Harness.Cli</c> holds itself to no <c>Process.Start</c>; FS-13 §3 step 1 renders
 /// the candidate by invoking the CLI, and <c>ICandidateAdapter</c> (§6.2) is the seam that crosses
 /// the line. The factory is a parameter so a suite can drive the whole verb without the engine
-/// binary — and so the competitor child of §6 has somewhere to put its own adapter.</para>
+/// binary — and it is what <see cref="CompetitorRun"/> hands a competitor adapter through.</para>
+/// <para><strong>This is also the whole of FS-13 §6.</strong> §6 rule 1 makes a competitor run this
+/// run with a different step 1, so <c>harness competitors</c> resolves a pin and then calls
+/// <see cref="ExecuteAsync"/>; nothing below step 1 knows which engine it is measuring. The one
+/// thing that does is <see cref="Version"/>, and that is §6 rule 3 rather than a branch in the
+/// pipeline.</para>
 /// </remarks>
 internal static class ScoreRun
 {
@@ -320,9 +325,7 @@ internal static class ScoreRun
 
         // Step 6.
         var pins = new ScoreRunPins(
-            new EngineInfo(
-                state.Candidate?.EngineName ?? adapter.Name,
-                state.Candidate?.EngineVersion ?? adapter.Version),
+            new EngineInfo(state.Candidate?.EngineName ?? adapter.Name, Version(adapter, state)),
             new OracleInfo(oracle.Record.ExcelBuild, oracle.Record.Channel),
             profile.Name);
 
@@ -354,6 +357,30 @@ internal static class ScoreRun
 
         return (new Scored(id, score.Verdict.Band, RepoLocator.Display(repoRoot, path)), errored);
     }
+
+    /// <summary>
+    /// The version FS-13 §3.1's <c>engine.version</c> carries for one run.
+    /// </summary>
+    /// <param name="adapter">The step-1 adapter this run used.</param>
+    /// <param name="state">The run state, for what the render reported about itself.</param>
+    /// <returns>The version to record.</returns>
+    /// <remarks>
+    /// <para><strong>A competitor records its pin; the engine under test records what ran.</strong>
+    /// FS-13 §6 rule 3 says it outright — "Every competitor <c>score.json</c> records the pinned
+    /// version" — and the two halves of that rule are what make a benchmark figure attributable: the
+    /// document names the build the manifest asked for, and an <c>HRN009</c> beside it in the run's
+    /// log names the one that answered. Recording the reported version instead would put the drift
+    /// into the document and leave the pin nowhere, so a reader could not tell a rebuilt container
+    /// from a re-pinned one.</para>
+    /// <para>The engine under test has no pin to record. Its
+    /// <see cref="ICandidateAdapter.Version"/> is read off the binary the harness is about to run,
+    /// so the reported value is the better of two readings of one fact, and the fallback to the
+    /// adapter's own is for a run that wrote no compat report.</para>
+    /// </remarks>
+    private static string Version(ICandidateAdapter adapter, DiffPipelineState state) =>
+        adapter is ICompetitorAdapter
+            ? adapter.Version
+            : state.Candidate?.EngineVersion ?? adapter.Version;
 
     /// <summary>
     /// FS-13 OPEN-4's two-reviewer review report, for a run that is not a fixture self-test.

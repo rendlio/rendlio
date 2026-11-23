@@ -39,6 +39,7 @@ public sealed class Fs13OpenRowTests
         ("OPEN-2", "Excel update channel pin", "OracleBaseline.cs"),
         ("OPEN-4", "chart/CF structural adjudication", "ScoreRun.cs"),
         ("OPEN-5", "storage hardening", "ConfidentialIsolation.cs"),
+        ("OPEN-6", "EULA benchmark-clause clearance", "CompetitorRun.cs"),
         ("OPEN-9", "is present and workbook.xlsx is not", "CorpusValidator.cs"),
         ("OPEN-10", "declared sizeClass agrees with the workbook", "CorpusValidator.cs"),
         ("OPEN-11", "Where source.permissionRef resolves", "CorpusValidator.cs"),
@@ -48,6 +49,7 @@ public sealed class Fs13OpenRowTests
         ("OPEN-16", "nowhere to be exported to", "README.md"),
         ("OPEN-24", "a page step 4 could not measure", "README.md"),
         ("OPEN-26", "carries mc:AlternateContent", "WorkbookProbeReader.cs"),
+        ("OPEN-28", "Which directory a second engine's run writes into", "CompetitorRun.cs"),
     ];
 
     /// <summary>

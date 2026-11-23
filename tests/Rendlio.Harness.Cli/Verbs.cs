@@ -119,6 +119,12 @@ internal static class Verbs
     /// <summary>The corpus ids a scoring run is narrowed to.</summary>
     internal const string IdsOption = "--ids";
 
+    /// <summary>FS-13 §6's competitor benchmark runs.</summary>
+    internal const string CompetitorsVerb = "competitors";
+
+    /// <summary>The pinned competitor a benchmark run is narrowed to.</summary>
+    internal const string NameOption = "--name";
+
     /// <summary>Every verb of FS-13 §7, in the FS's order.</summary>
     internal static readonly IReadOnlyList<Verb> All =
     [
@@ -167,10 +173,10 @@ internal static class Verbs
             "Full corpus, both profiles, gate evaluation (FS-13 §4.2).",
             Implemented: false),
         new(
-            "competitors",
-            [new("--name", OptionArity.Single, Required: false)],
+            CompetitorsVerb,
+            [new(NameOption, OptionArity.Single, Required: false)],
             "Competitor runs (FS-13 §6).",
-            Implemented: false),
+            Implemented: true),
         new(
             "export-benchmarks",
             [],

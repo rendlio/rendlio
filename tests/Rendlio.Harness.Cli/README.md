@@ -109,7 +109,7 @@ a `W8109` limit trip — rather than silently.
 
 ## 2. Verbs
 
-All nine verbs of FS-13 §7 parse and route. Six are implemented; the other three exit `2` naming
+All nine verbs of FS-13 §7 parse and route. Seven are implemented; the other two exit `2` naming
 themselves and their FS section.
 
 | Verb | Status |
@@ -120,11 +120,16 @@ themselves and their FS section.
 | `harness oracle-export [--build <b>]` | implemented |
 | `harness rebaseline --old <b1> --new <b2>` | implemented — and refuses a corpus while RUBRIC §12 is unsigned (§9 below) |
 | `harness score --profile <p> [--ids …]` | implemented — and refuses a corpus while RUBRIC §12 is unsigned (§10 below) |
+| `harness competitors [--name <n>]` | implemented — and refuses while `tools/competitors.lock.json` pins nothing (§11 below) |
 | `harness run --nightly` | routes, exit 2 |
-| `harness competitors [--name <n>]` | routes, exit 2 |
 | `harness export-benchmarks` | routes, exit 2 |
 
-**Why the unimplemented three route rather than not existing.** The grammar is the contract a
+Three of the seven answer a refusal today and that is not the same as being unimplemented: they
+parse, route and carry their FS section out to the end, and what stops them is a rule rather than a
+gap — RUBRIC §12's blank signatures for `rebaseline` and `score`, FS-13 `OPEN-6`'s undecided
+competitor list for `competitors`. A verb in the bottom two has no implementation at all.
+
+**Why the unimplemented two route rather than not existing.** The grammar is the contract a
 workflow and an operator's muscle memory are written against, and it is settled in FS-13 §7. A
 dispatcher grown a verb at a time spends the whole of M1 answering `harness rebaseline` with
 "unknown verb", which reads exactly like a typo and sends the reader looking for one.
@@ -570,10 +575,108 @@ lost, because a page can only be named when step 4 ran and a run that reached st
 
 **Step 1 is behind `ICandidateAdapter`, which is why this project still starts no process.** FS-13
 §3 step 1 renders the candidate by invoking the Rendlio Sheets CLI, and §6.2's seam is what crosses
-the line; `ScoreRun` takes the adapter factory as a parameter, so the competitor child of §6 has
-somewhere to put its own and a suite can drive the whole verb without the engine binary.
+the line; `ScoreRun` takes the adapter factory as a parameter, so §11 has somewhere to hand a
+competitor adapter through and a suite can drive the whole verb without the engine binary.
 
-## 11. `spec/harness-config.yaml`
+## 11. `harness competitors` — FS-13 §6, §7
+
+```
+harness competitors [--name <n>]
+```
+
+FS-13 §6's benchmark run: the same corpus, the same oracle and the same §3 steps 2–6, with a
+competitor's adapter in step 1's place. Concretely the verb resolves a pin, builds its adapter,
+checks the build's version against the pin, and then calls `ScoreRun` — the entry point `harness
+score` calls, unchanged. Nothing below step 1 knows which engine it is measuring, which is FS-13 §6
+rule 1 as a fact about the code rather than a claim about it.
+
+The profile is `ms-fonts` and is not an option: FS-13 §6 rule 5 fixes competitor runs to that
+profile's machine configuration, and §7's row for this verb carries `--name` alone.
+
+**The manifest is read before the corpus root.** Every other verb resolves the corpus first, because
+every other verb's work is over corpus files. This one's first question is whether it may run a
+competitor at all, and that is answered by a committed file — while a corpus root is a local
+checkout, so on a machine without one "no corpus" would be the only thing this verb ever said,
+hiding the refusal that is the point.
+
+### What it answers today, and why that is the answer
+
+`tools/competitors.lock.json` is committed pinning **nothing**, and no adapter for any competitor is
+implemented. So every invocation is an infrastructure error (`2`) naming which of the two it hit:
+
+| Invocation | Answer |
+|---|---|
+| `harness competitors` | `tools/competitors.lock.json` pins no competitor, so there is nothing to run — FS-13 `OPEN-6` |
+| `harness competitors --name <n>` for an unpinned `n` | the manifest pins no competitor called `<n>`; FS-13 §6.3 pins the version and the artefact every figure is measured from |
+| `harness competitors --name <n>` for a pinned `n` | `<n>` is pinned but this build has no adapter for it, naming the operator step |
+
+That is FS-13 §6.4's publication fence made mechanical rather than remembered: while nothing is
+pinned, nothing can be run, so no competitor figure can exist to be published before the legal
+review of `OPEN-6`. Lifting it needs a decided list, `legal/benchmark-clearance.md`, and then a pin
+whose `licenceRef` points into it — in that order.
+
+### The manifest
+
+`tools/competitors.lock.json` is FS-13 §6.3's pin list. One row per competitor:
+
+| Field | Meaning |
+|---|---|
+| `name` | what `--name` spells, and what `score.json`'s `engine.name` carries |
+| `version` | the pinned version — what every competitor `score.json` records (§6 rule 3) |
+| `distribution` | `nuget`, `docker` or `msi` |
+| `artefactSha256` | 64 lower-case hex, on a `nuget` or `msi` row |
+| `imageDigest` | `sha256:` + 64 lower-case hex, on a `docker` row |
+| `licenceRef` | where this competitor's benchmark-publication basis is recorded |
+
+A row carries exactly one of the two artefact names, paired with its distribution: two names identify
+no artefact, and none identifies no build. The reader rejects undeclared keys, the way the font locks
+and `spec/harness-config.yaml` do — a lock is a file where a typo is silent by construction, and a
+figure measured from an artefact nobody can name is worse than no figure because it looks like
+evidence. `notes` carries the file's own prose (JSON has no comments and this file's emptiness is a
+decision), and `example` is a worked row the same validator checks and `--name` never finds.
+
+**Version drift is `HRN009`, at start-up.** Before a competitor renders anything, the adapter is
+asked what version it is; a disagreement with the pin is recorded (warn — the build is measurable, it
+is just not the one the manifest asked for) and the run goes on. The document records the **pin**:
+§3.1's key set is closed, so the drift could not go in `score.json` even if the rule wanted it there,
+and the pair is what makes a figure attributable — the document says which build was asked for, the
+log beside it says which one answered.
+
+### Operator runbook: what an internal competitor run needs, and what may not be done here
+
+**The boundary first.** `docs/DEVELOPMENT.md` §5 forbids installing a competitor product,
+accepting its EULA, or reading its source or documentation — LibreOffice headless included. Nothing
+that works in this tree may do any of it, and no change here may ask for it. That is why there is no
+adapter and why the fake in `tests/Rendlio.Harness.Cli.Tests/CompetitorVerbTests.cs` — which
+"converts" by copying a committed `spec/fixtures/HARNESS/` candidate — is the test double for the
+whole seam. It is enough: what is under test is the seam, not anybody's rendering.
+
+The steps below are the **operator's**, in order, and the first two are not this repository's to
+take:
+
+1. **Legal review (`OPEN-6`, URS COR-30 / GOV-03).** Decide the candidate list; for each, confirm the
+   licence does not prohibit benchmark publication, or record the basis on which we proceed. Output:
+   `legal/benchmark-clearance.md`, authored by that review. An uncleared competitor may be run
+   internally and **never** published (FS-13 §6.4).
+2. **Obtain the builds** — the step that needs an EULA accepted and a product installed, and the
+   reason 1 comes first. Record each artefact's digest.
+3. **Pin them.** One row per competitor in `tools/competitors.lock.json`, `licenceRef` pointing into
+   the clearance record.
+4. **Stand up the execution context (FS-13 §6.2).** A competitor that ships on Linux runs in a
+   **network-isolated Docker container**; a Windows-only one runs on a **dedicated benchmark
+   machine**. Both are configured as the `ms-fonts` profile machine (§6 rule 5) — the same font set
+   the engine's `ms-fonts` column is measured under, or the two columns are not comparable. Nothing
+   in this repository provisions either; this section documents what has to exist.
+5. **Write the adapters.** One `ICompetitorAdapter` per pinned competitor, in
+   `CompetitorRun.Adapters`. `ReportedVersionAsync` asks the build what it is; `ConvertAsync`
+   produces the PDF. Everything after that is `ScoreRun`'s.
+6. **Re-run triggers (§6 rule 5).** Every competitor version bump, and every oracle re-baseline
+   (§2.4) — the scoreboard note in §2.4 step 5 is the other half of that rule. A figure carried over
+   a re-baseline is a figure measured against a different oracle.
+7. **Publication stays fenced until 1 is done.** The aggregate's competitor block is empty in
+   anything committed or published while `OPEN-6` is open.
+
+## 12. `spec/harness-config.yaml`
 
 The pins a run may not choose for itself: the §2.3 oracle build and channel, the §2.5 font profiles,
 the §1.2 paths, the `--reference-date` candidate renders are anchored to, and the rubric attestation.
@@ -588,7 +691,7 @@ signature rows and no scoring output may exist before the signatures.
 **No secret ever goes in that file** — not a storage key, not a SAS token, not a connection string.
 The corpus containers are reached with the nightly workflow's federated OIDC identity.
 
-## 12. Fixtures
+## 13. Fixtures
 
 `spec/fixtures/HARNESS/harness-meta-invalid` is FS-13's §Fixtures row 11: a broken sidecar, `HRN005`,
 run fails. The fixture directory *is* a corpus root, so the whole fixture is one invocation. Its
@@ -599,7 +702,7 @@ run fails. The fixture directory *is* a corpus root, so the whole fixture is one
 Do not add a required-files rule for the tree — `gen-features` has a test asserting an empty
 directory under it validates clean.
 
-## 13. Definition of done for a change here
+## 14. Definition of done for a change here
 
 Per `CONTRIBUTING.md`, with FS-13's two adaptations: the PR names its `H-*` id (FS-13 contributes no `F-*`
 ids, so there is no `spec/features.yaml` entry), and "report coverage" means HRN-table coverage —
