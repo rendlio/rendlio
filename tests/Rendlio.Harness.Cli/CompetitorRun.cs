@@ -27,7 +27,7 @@ namespace Rendlio.Harness.Cli;
 /// before FS-13 OPEN-6's legal review has decided the candidate list. So on this repository the
 /// verb's whole answer is a refusal that names why, which is the intended answer and is what its
 /// tests assert. The seam, the manifest, the drift check and the refusals are what is built; the
-/// procedure for the internal run is <c>README.md</c> §10.</para>
+/// procedure for the internal run is <c>README.md</c> §11.</para>
 /// <para><strong>The publication fence is mechanical.</strong> FS-13 §6.4 lets an uncleared
 /// competitor be run internally and never published. While <c>tools/competitors.lock.json</c> pins
 /// nothing, nothing can be run either — so no competitor figure can exist to be published by
@@ -264,7 +264,7 @@ internal static class CompetitorRun
                     "harness competitors: '" + pin.Name + "' is pinned but this build has no adapter"
                         + " for it. An adapter drives a competitor product, and obtaining one is an"
                         + " operator step (docs/DEVELOPMENT.md §5) — see"
-                        + " tests/Rendlio.Harness.Cli/README.md §10.");
+                        + " tests/Rendlio.Harness.Cli/README.md §11.");
                 return false;
             }
 

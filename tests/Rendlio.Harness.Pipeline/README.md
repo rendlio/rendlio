@@ -67,7 +67,7 @@ start-up and compares two versions — the pin, which for a competitor is what `
 what the build says about itself — and §6.2's three members can supply only one of them.
 `AdapterResult` is reused verbatim and gains nothing for competitors, **including no timing**: this
 project holds no clock, a duration is not a fidelity measurement, and FS-13 §3.1's document has no
-field for one. Nothing here implements the interface; `tests/Rendlio.Harness.Cli/README.md` §10 has
+field for one. Nothing here implements the interface; `tests/Rendlio.Harness.Cli/README.md` §11 has
 why, and it is not a gap.
 
 ## 3. The pdfium chain and the PDF reader live here now, and that is a licence fact

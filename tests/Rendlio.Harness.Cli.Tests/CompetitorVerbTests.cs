@@ -95,7 +95,7 @@ public sealed class CompetitorVerbTests
         CompetitorRun.Adapters.ShouldBeEmpty(
             "An adapter drives a competitor product. Adding one is gated on FS-13 OPEN-6's legal "
                 + "review and on an operator obtaining the build — see "
-                + "tests/Rendlio.Harness.Cli/README.md §10.");
+                + "tests/Rendlio.Harness.Cli/README.md §11.");
     }
 
     [Fact]
