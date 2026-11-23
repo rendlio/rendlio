@@ -406,8 +406,9 @@ public sealed class WorkbookProbeReaderTests
     [InlineData("A4294968296")]
     [InlineData("A99999999999999999999")]
     [InlineData("A1:A4294967396")]
-    // Column letters overflow the same way, though nothing wraps back into range: refusing on the
-    // fourth letter keeps 26^n out of the accumulator entirely.
+    // Column letters overflow the accumulator the same way, but nothing wraps back into range: a
+    // length check after the loop refuses this token too, so this row pins the refusal and NOT the
+    // in-loop bail beside it — measured, by removing that bail and watching every row still pass.
     [InlineData("AAAAAAAAAAAAAAAAAAAAAAAA1")]
     public void A_token_that_names_no_cells_is_reported_rather_than_repaired(string token)
     {
