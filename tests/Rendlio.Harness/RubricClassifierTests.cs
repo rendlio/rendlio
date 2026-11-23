@@ -472,6 +472,30 @@ public sealed class RubricClassifierTests
     }
 
     [Fact]
+    public void An_already_cancelled_token_stops_the_classifier_before_it_classifies_a_page()
+    {
+        // Classify documents OperationCanceledException and observes the token once on entry and
+        // once per page, because step 6 is the step that walks every page of every file a profile
+        // names — `score --profile` over a profile and, later, the nightly run over the corpus. A
+        // contract that is documented and not honoured is the one that reads as honoured.
+        DiffPipelineState state = State(
+            [],
+            Result([Page(1, 0.9412, below: true), Page(2, 0.9500, below: true)], []));
+
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+
+        Should.Throw<OperationCanceledException>(
+            () => RubricClassifier.Classify(state, cancelled.Token));
+
+        // The control arm, without which the row above would pass over a state that had nothing to
+        // say: the same two pages score their two M-SSIM-FLOORs under a live token.
+        RubricClassifier.Classify(state, CancellationToken.None)
+            .Select(finding => finding.Code)
+            .ShouldBe([FindingCodes.SsimFloor, FindingCodes.SsimFloor]);
+    }
+
+    [Fact]
     public void The_classifier_and_the_attribution_refuse_a_null_argument()
     {
         Should.Throw<ArgumentNullException>(() => RubricClassifier.Classify(null!));
