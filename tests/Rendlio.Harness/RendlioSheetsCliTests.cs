@@ -268,6 +268,18 @@ public sealed class RendlioSheetsCliTests
                 cache,
                 ct: CancellationToken.None);
 
+            // Two renders, two directories, two reports — asserted rather than left as a property of
+            // the arrangement above. FS-13 §1.2's name is the run directory's, so it is the
+            // directory that keeps two reports apart, and §6's competitor adapter puts its render in
+            // the same layout under its own version: the first thing that ever reads a report by
+            // §1.2's name will be reading one of several, each in its own run directory. A report
+            // written to the wrong directory, or a second one written over the first, is invisible
+            // to every other assertion in this row.
+            File.Exists(Path.Combine(Path.GetDirectoryName(oracle)!, ICandidateAdapter.ReportFileName))
+                .ShouldBeTrue("the oracle render's report belongs beside the oracle render");
+            File.Exists(Path.Combine(temp.FullName, ICandidateAdapter.ReportFileName))
+                .ShouldBeTrue("the candidate render's report belongs beside the candidate render");
+
             CandidateRenderRecord candidate = state.Candidate.ShouldNotBeNull();
             candidate.DocumentExists.ShouldBeTrue();
             candidate.EngineName.ShouldBe(RendlioSheetsCliAdapter.ProductName);
