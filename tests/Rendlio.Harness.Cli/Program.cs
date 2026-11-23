@@ -163,6 +163,7 @@ internal static class Program
             Verbs.IntakeVerb => Intake(invocation, repoRoot, config.Config, stdout, stderr),
             Verbs.CoverageVerb => Coverage(invocation, repoRoot, config.Config, stdout, stderr),
             Verbs.OracleExportVerb => OracleExport(invocation, repoRoot, config.Config, stdout, stderr),
+            Verbs.ScoreVerb => Score(invocation, repoRoot, config.Config, stdout, stderr),
 
             // Unreachable: the Implemented gate above answers every other verb of the table. Kept
             // rather than defaulted to one of the three, because a verb that quietly ran a different
@@ -401,6 +402,47 @@ internal static class Program
         }
 
         return IntakeProcedure.OverStaging(root, name, repoRoot, notes.Notes);
+    }
+
+    /// <summary>
+    /// FS-13 §7's <c>score</c>: steps 1-6 over the corpus files a run names.
+    /// </summary>
+    /// <remarks>
+    /// <para><strong>The work is <see cref="ScoreRun"/>'s, and it is asynchronous.</strong> FS-13
+    /// §3 step 1 renders each candidate by invoking the engine as a process and waiting for it, so
+    /// the pipeline's entry point is a <c>Task</c>. This is the one place in the tool where that is
+    /// joined: a console verb has nothing to overlap the wait with, and an <c>async Main</c> would
+    /// put a <c>Task</c> on every other verb's route for the sake of one.</para>
+    /// <para><strong>The rubric-signature gate is inside that call, not here</strong>, and before
+    /// anything is rendered. See <see cref="ScoreRun"/>.</para>
+    /// </remarks>
+    private static int Score(
+        Invocation invocation,
+        string repoRoot,
+        HarnessConfig config,
+        TextWriter stdout,
+        TextWriter stderr)
+    {
+        if (Corpus(invocation, repoRoot, config, stderr) is not { } corpus)
+        {
+            return ExitInfrastructure;
+        }
+
+        // Absent rather than empty: --ids given at all means "these files", and the parser refuses
+        // the option with no value, so a null here is the whole corpus and never a narrowed nothing.
+        IReadOnlyList<string>? ids =
+            invocation.Values.TryGetValue(Verbs.IdsOption, out IReadOnlyList<string>? named)
+                ? named
+                : null;
+
+        // FS-13 §7's table marks --profile Required, so CommandLine.Parse has already refused a line
+        // without it. The suppression is that grammar restated, not a hope about a caller.
+        string profile = invocation.Value(Verbs.ProfileOption)!;
+
+        return ScoreRun
+            .ExecuteAsync(repoRoot, config, corpus.Root, corpus.Name, new ScoreRun.Options(profile, ids), stdout, stderr)
+            .GetAwaiter()
+            .GetResult();
     }
 
     private static int Coverage(

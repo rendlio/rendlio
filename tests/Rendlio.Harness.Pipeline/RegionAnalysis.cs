@@ -1,16 +1,52 @@
 namespace Rendlio.Harness.Pipeline;
 
-/// <summary>The RUBRIC numbers FS-13 §3 step 4 measures against.</summary>
+/// <summary>
+/// The RUBRIC numbers FS-13 §3's measurements and §3 step 6's classification are held against.
+/// </summary>
 /// <remarks>
-/// Only the SSIM floor is here, and that is the whole of what step 4 needs. RUBRIC's colour
-/// thresholds — M4 and M7's 5.0, N3's "at or below" — turn a measurement into a finding, and that
-/// is the classifier's job (FS-13 §3 step 6): applying them here would put the same rule in two
-/// places and would make step 4's output a verdict rather than a measurement.
+/// <para><strong>Written down once, and traceable to the rubric.</strong> Every constant here cites
+/// the RUBRIC section that fixes it. The harness measures and never redefines: a measurement that
+/// seems to disagree with a band is an Open row and an escalation, not an edit to a number here —
+/// <c>docs/RUBRIC.md</c> is amended by version bump and re-signature (RUBRIC §12) and never from
+/// this front.</para>
+/// <para><strong>Step 4 reads one of them; step 6 reads the rest.</strong>
+/// <see cref="SsimFloor"/> appears in step 4 only as <see cref="PageSsim.BelowFloor"/>, the raw
+/// comparison with none of RUBRIC §11's precedence on it. The colour thresholds turn a measurement
+/// into a finding and are <see cref="RubricClassifier"/>'s alone: applying them in step 4 would put
+/// one rule in two places and would make that step's output a verdict rather than a measurement.
+/// The two drift numbers are not here because they are not measured here — <c>EdgeDrift</c> owns
+/// RUBRIC M1's 4.0 pt and N2's 0.5 pt noise floor, beside the measurement they classify.</para>
 /// </remarks>
 internal static class RubricThresholds
 {
     /// <summary>RUBRIC §4: "The per-page SSIM floor is <b>0.9700</b>."</summary>
     internal const double SsimFloor = 0.9700;
+
+    /// <summary>
+    /// RUBRIC §3.2 M4 and M7, and §3.3 N3: a colour error <em>above</em> 5.0 is MAJOR, at or below
+    /// it MINOR.
+    /// </summary>
+    /// <remarks>
+    /// Strictly above, in both directions. M7 reads "> 5.0" and N3 reads "≤ 5.0", so exactly 5.0 is
+    /// N3's and the two rules partition the measurement with no gap and no overlap.
+    /// </remarks>
+    internal const double ColourError = 5.0;
+
+    /// <summary>
+    /// RUBRIC §3.2 M4: "region SSIM &lt; 0.90 over a CF probed region".
+    /// </summary>
+    /// <remarks>
+    /// M4's second arm, and the only rule in the rubric stated over a <em>region's</em> SSIM rather
+    /// than a page's. It is not a second page floor: §4's 0.9700 is the page's, this is one
+    /// conditional-formatting range's, and the two are compared against different measurements.
+    /// </remarks>
+    internal const double CfRegionSsimFloor = 0.90;
+
+    /// <summary>
+    /// RUBRIC §5: a file renders acceptably with "zero CRITICAL findings and at most 2 MAJOR
+    /// findings".
+    /// </summary>
+    internal const int AcceptableMajors = 2;
 }
 
 /// <summary>One page's global SSIM — FS-13 §3 step 4's first bullet.</summary>

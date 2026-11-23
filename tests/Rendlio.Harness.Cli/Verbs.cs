@@ -98,6 +98,15 @@ internal static class Verbs
     /// <summary>FS-13 §2.2's export queue.</summary>
     internal const string OracleExportVerb = "oracle-export";
 
+    /// <summary>FS-13 §3's differential pipeline, steps 1-6.</summary>
+    internal const string ScoreVerb = "score";
+
+    /// <summary>The FS-13 §2.5 font profile a scoring run measures under.</summary>
+    internal const string ProfileOption = "--profile";
+
+    /// <summary>The corpus ids a scoring run is narrowed to.</summary>
+    internal const string IdsOption = "--ids";
+
     /// <summary>Every verb of FS-13 §7, in the FS's order.</summary>
     internal static readonly IReadOnlyList<Verb> All =
     [
@@ -133,13 +142,13 @@ internal static class Verbs
             "Oracle-vs-oracle diff + review report (FS-13 §2.4).",
             Implemented: false),
         new(
-            "score",
+            ScoreVerb,
             [
-                new("--profile", OptionArity.Single, Required: true),
-                new("--ids", OptionArity.List, Required: false),
+                new(ProfileOption, OptionArity.Single, Required: true),
+                new(IdsOption, OptionArity.List, Required: false),
             ],
             "Steps 1-6 for the given files (FS-13 §3).",
-            Implemented: false),
+            Implemented: true),
         new(
             "run",
             [new("--nightly", OptionArity.Flag, Required: true)],
