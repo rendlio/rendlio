@@ -493,6 +493,19 @@ public sealed class RubricClassifierTests
         RubricClassifier.Classify(state, CancellationToken.None)
             .Select(finding => finding.Code)
             .ShouldBe([FindingCodes.SsimFloor, FindingCodes.SsimFloor]);
+
+        // And the stopped shape, which has no page loop to observe the token in: a file that never
+        // reached step 4 returns early, so the entry guard is the only thing standing there. Without
+        // this arm the two guards are redundant and neither is falsifiable on its own — measured:
+        // deleting the entry guard leaves the row above green on the page loop alone.
+        DiffPipelineState stopped = State(
+            [new PipelineFinding(FindingCodes.PageCount, null, "2 pages against 1")],
+            regions: null);
+
+        Should.Throw<OperationCanceledException>(
+            () => RubricClassifier.Classify(stopped, cancelled.Token));
+
+        RubricClassifier.Classify(stopped, CancellationToken.None).ShouldHaveSingleItem();
     }
 
     [Fact]
