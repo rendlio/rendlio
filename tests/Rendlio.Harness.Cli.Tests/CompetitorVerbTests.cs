@@ -548,19 +548,27 @@ public sealed class CompetitorVerbTests
 
         using var cancelling = new CancellationTokenSource();
 
+        // Every pin's start-up probe is built before any leg runs, so what says the second leg never
+        // began is the absence of a construction carrying a corpus file's render options for it.
+        var rendered = new List<string>();
+
         await Should.ThrowAsync<OperationCanceledException>(
             () => Run(
                 repo,
                 name: null,
-                (pin, render) => new FakeCompetitor(
-                    repo,
-                    pin,
-                    render,
-                    pin.Version,
-                    onConvert: cancelling.Cancel),
+                (pin, render) =>
+                {
+                    if (render is not null)
+                    {
+                        rendered.Add(pin.Name);
+                    }
+
+                    return new FakeCompetitor(repo, pin, render, pin.Version, onConvert: cancelling.Cancel);
+                },
                 ct: cancelling.Token));
 
         repo.Renders.ShouldBe(1, "the second leg must not render after the run was cancelled");
+        rendered.ShouldBe([Fake], "the second leg must not build an adapter for a corpus file either");
     }
 
     [Fact]
