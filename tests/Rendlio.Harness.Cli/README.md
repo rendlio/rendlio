@@ -20,17 +20,28 @@ Assembly name is `harness`, so the built binary is invoked exactly the way FS-13
   `Rendlio.Harness.Cli`, assembly name `harness`, `IsPackable=false`.
 - A member of `rendlio.sln`, so `dotnet build` covers it, `dotnet restore rendlio.sln` warms its
   packages for `tools/licence-gate`, and it cannot rot silently.
-- Three references, all load-bearing:
+- Five references, all load-bearing:
   - **YamlDotNet** (ADR-004, the existing 16.3.0 pin) for the `meta.yaml` sidecars, the harness
     config and the redacted confidential index. `spec/dependency-policy.json` restricts it to
     `not-in-src`, which this is.
   - **`tools/gen-features`** for `RegistryLoader`, so FS-13 §1.3 rule 3 checks feature tags with the
     registry's own parser rather than a second one that could disagree with it. `tools/sec-status`
     already does this, for the same reason; the reach is confined to `FeatureRegistry.cs`.
-  - **`src/Rendlio.Ooxml`** for the guarded parse FS-13 §1.5 step 2 names by name. The engine's own
-    guards under `ResourceLimits.Defaults`, not a screen with limits of its own — and RENDLIO005
-    makes that structural, since a second OOXML reader in this repo is a build error. The reach is
-    confined to `HostileFileScreen.cs`.
+  - **`tools/font-profiles`** for FS-13 §2.5's profile lock and the check that validates it, read
+    through that project's own reader rather than a second one that could disagree with it; the
+    reach is confined to `FontProfileSelection` in `HarnessConfig.cs`.
+  - **`src/Rendlio.Ooxml`** for the two reads FS-13 names by name, each confined to one file. §1.5
+    step 2's guarded parse is `HostileFileScreen.cs`: the engine's own guards under
+    `ResourceLimits.Defaults`, not a screen with limits of its own. §3 step 4's probe regions are
+    `WorkbookProbeReader.cs`, which reads chart anchors and `conditionalFormatting/@sqref` through
+    the same `GuardedPackage` + `GuardedXml` factories and the engine's own relationship registry.
+    RENDLIO005 makes the arrangement structural — a second OOXML reader in this repo is a build
+    error — and neither file constructs a `ReportBuilder`, which `HrnTableTests` asserts over the
+    emitted assembly references.
+  - **`tests/Rendlio.Harness.Pipeline`** for FS-13 §3's differential pipeline, which is what the
+    `score` verb runs and where the region seam `WorkbookProbeReader.cs` feeds lives. It brings the
+    pdfium and PdfPig chains into this project's graph, which ADR-012 records and
+    `Adr012RasteriserPinTests` measures.
 - `tests/Rendlio.Harness.Cli.Tests` is the acceptance suite and the way `dotnet test` reaches this
   tool. It has a row of its own in `spec/test-assemblies.json`.
 
@@ -40,7 +51,9 @@ That project is an xUnit assembly holding the hostile-input byte factories FS-12
 csproj records why it references no engine project. Making it also the harness executable would ship
 a test suite inside a gate binary and give one assembly two jobs. Every tool in this repo is a
 `tools/X` + `tools/X.Tests` pair instead, and this follows it. `dotnet test tests/Rendlio.Harness`
-is untouched, and its 93-test floor in `spec/test-assemblies.json` is unchanged.
+is untouched, and its floor in `spec/test-assemblies.json` moves only when its own suite does. (That
+floor read 93 when this project was split out; it is four figures now, so the number is not quoted
+here — `spec/test-assemblies.json` is the one place it lives.)
 
 ### Cluster: FAMILY-SHARED HARNESS
 

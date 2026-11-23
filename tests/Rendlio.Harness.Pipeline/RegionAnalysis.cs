@@ -186,8 +186,8 @@ internal static class RegionAnalysis
     /// </param>
     /// <param name="sources">
     /// The region sources, in the order they should be consulted. FS-13 §3 step 4 names three;
-    /// <see cref="RegionSources.WorkbookProbes"/> is how the one that is not built here is still
-    /// accounted for.
+    /// <see cref="RegionSources.WorkbookProbes()"/> is how a run with no workbook still accounts
+    /// for the third, and <see cref="WorkbookProbeSource"/> is that source when there is one.
     /// </param>
     /// <param name="ct">Cancellation, observed per source, per page and per SSIM output row.</param>
     /// <returns>

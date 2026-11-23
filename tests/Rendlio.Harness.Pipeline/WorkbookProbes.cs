@@ -1,0 +1,777 @@
+using System.Globalization;
+
+namespace Rendlio.Harness.Pipeline;
+
+/// <summary>
+/// FS-00 §6's one conversion between a drawing anchor's unit and this pipeline's.
+/// </summary>
+/// <remarks>
+/// The constant is here rather than in the reader that uses it because it is the seam's unit rule:
+/// every rectangle crossing <see cref="IRegionSource"/> is in points, so a producer of anchors owes
+/// the conversion and nothing downstream may see an EMU. 914 400 EMU to the inch and 72 pt to the
+/// inch give the exact integer 12 700, so the division is exact for every anchor Excel writes.
+/// </remarks>
+internal static class DrawingUnits
+{
+    /// <summary>English Metric Units per point — FS-00 §6.</summary>
+    internal const double EmuPerPoint = 12_700.0;
+
+    /// <summary>One anchor offset in points.</summary>
+    /// <param name="emu">The offset as the drawing part states it.</param>
+    /// <returns>The offset in points.</returns>
+    internal static double ToPoints(long emu) => emu / EmuPerPoint;
+}
+
+/// <summary>
+/// A rectangle of cells, 1-based and inclusive on all four sides — FS-01 §4.2's addressable shape.
+/// </summary>
+/// <param name="Row1">The first row.</param>
+/// <param name="Col1">The first column (<c>A</c> is 1).</param>
+/// <param name="Row2">The last row, at or after <paramref name="Row1"/>.</param>
+/// <param name="Col2">The last column, at or after <paramref name="Col1"/>.</param>
+/// <remarks>
+/// <c>Rendlio.Model.CellRange</c> is the engine's spelling of the same shape and this project
+/// references no engine assembly (see the csproj), so the seam carries its own — the reason
+/// <see cref="RectPt"/> exists beside <c>IrRect</c>. The corners arrive ordered: an
+/// <c>@sqref</c> may write <c>B5:A1</c>, and ordering it at the producer means no consumer has to
+/// cope with a first corner past its second.
+/// </remarks>
+internal readonly record struct CellBox(int Row1, int Col1, int Row2, int Col2)
+{
+    /// <summary>How many columns the box spans.</summary>
+    internal int Columns => Col2 - Col1 + 1;
+
+    /// <summary>How many rows the box spans.</summary>
+    internal int Rows => Row2 - Row1 + 1;
+
+    /// <summary>The box, for a diagnostic or a record.</summary>
+    /// <returns>Its four 1-based indices.</returns>
+    public override string ToString() => string.Create(
+        CultureInfo.InvariantCulture,
+        $"r{Row1}c{Col1}:r{Row2}c{Col2}");
+}
+
+/// <summary>
+/// One corner of a drawing anchor: the cell it hangs off and its offset inside that cell.
+/// </summary>
+/// <param name="Col1">The 1-based column. <c>xdr:col</c> counts from zero; the producer adds one.</param>
+/// <param name="ColOffPt">The offset from that column's left edge, in points.</param>
+/// <param name="Row1">The 1-based row. <c>xdr:row</c> counts from zero; the producer adds one.</param>
+/// <param name="RowOffPt">The offset from that row's top edge, in points.</param>
+/// <remarks>
+/// Points, not EMU, and 1-based, not 0-based: both conversions belong at the parse boundary
+/// (FS-00 §6), so a reader of this record is never one unit or one index away from a rectangle in
+/// the wrong place.
+/// </remarks>
+internal readonly record struct AnchorCell(int Col1, double ColOffPt, int Row1, double RowOffPt);
+
+/// <summary>
+/// One chart frame as the workbook states it — FS-13 §3 step 4's
+/// <c>xdr:twoCellAnchor</c>/<c>xdr:oneCellAnchor</c>, resolved to cells and points.
+/// </summary>
+/// <param name="SheetName">The sheet the drawing part belongs to, verbatim from <c>sheet/@name</c>.</param>
+/// <param name="From">The anchor's <c>xdr:from</c> corner.</param>
+/// <param name="To">
+/// The anchor's <c>xdr:to</c> corner for a <c>twoCellAnchor</c>, or null for a
+/// <c>oneCellAnchor</c>, which states an extent instead.
+/// </param>
+/// <param name="ExtWidthPt">
+/// A <c>oneCellAnchor</c>'s <c>xdr:ext/@cx</c> in points, or null for a <c>twoCellAnchor</c>.
+/// </param>
+/// <param name="ExtHeightPt">Its <c>xdr:ext/@cy</c> in points, on the same terms.</param>
+/// <remarks>
+/// <para><strong>Two shapes, because the file has two.</strong> A two-cell anchor's far corner
+/// moves with the grid and a one-cell anchor's does not, so collapsing them here would need the
+/// grid — which is the next stage's input, not this one's. Exactly one of
+/// <paramref name="To"/> and the extent pair is present, and
+/// <see cref="WorkbookProbeSet.Validate"/> is where that is enforced.</para>
+/// <para><strong>Frame geometry only.</strong> FS-13 §3.1 makes <c>M-CHART-STRUCT</c> an
+/// adjudication input (OPEN-4), so nothing about series, axes or chart type is read here: the
+/// probe's whole contribution is a box on a page.</para>
+/// </remarks>
+internal sealed record ChartFrame(
+    string SheetName,
+    AnchorCell From,
+    AnchorCell? To,
+    double? ExtWidthPt,
+    double? ExtHeightPt)
+{
+    /// <summary>Whether the frame states a far corner rather than an extent.</summary>
+    internal bool IsTwoCell => To is not null;
+}
+
+/// <summary>
+/// One conditional-formatting range as the workbook states it — FS-13 §3 step 4's
+/// <c>conditionalFormatting/@sqref</c>.
+/// </summary>
+/// <param name="SheetName">The sheet the <c>conditionalFormatting</c> element sits in.</param>
+/// <param name="Box">One rectangle of the <c>@sqref</c> list.</param>
+/// <remarks>
+/// <para>One record per rectangle rather than per element: <c>@sqref</c> is a space-separated list
+/// (<c>A1:A8 C1:C4</c>), the two rectangles can land on different pages, and FS-13 §3.1 attributes
+/// a finding by the box its region intersects. A record carrying the whole list would have to be
+/// split by every consumer.</para>
+/// <para><strong>A rectangle stated by two blocks is two records — FS-13 <c>OPEN-25</c>.</strong>
+/// Three <c>conditionalFormatting</c> blocks over <c>A1:A6</c> is the shape
+/// <c>spec/fixtures/CF/priority-stop</c> has by construction, and step 4 says only that CF ranges
+/// come from <c>conditionalFormatting/@sqref</c>. The literal reading is implemented — each element
+/// states its own ranges, so each contributes them — because the two readings measure identically
+/// and differ only in the region count, and collapsing them here would be a rule about CF the
+/// section does not state.</para>
+/// </remarks>
+internal sealed record CfRange(string SheetName, CellBox Box);
+
+/// <summary>
+/// What one workbook contributes to FS-13 §3 step 4: its chart frames and its CF ranges.
+/// </summary>
+/// <param name="ChartFrames">Every chart frame, in package order.</param>
+/// <param name="CfRanges">Every CF rectangle, in package order.</param>
+/// <remarks>
+/// Package order — sheets in <c>xl/workbook.xml</c> order, anchors and elements in part order — is
+/// part of the contract: FS-00 §3 R4 admits no enumeration-order dependence anywhere a measurement
+/// can see, and two runs over one workbook have to produce the same region list in the same order.
+/// </remarks>
+internal sealed record WorkbookProbeSet(
+    IReadOnlyList<ChartFrame> ChartFrames,
+    IReadOnlyList<CfRange> CfRanges)
+{
+    /// <summary>A set with nothing in it — a workbook that was read and holds neither.</summary>
+    internal static WorkbookProbeSet Empty { get; } = new([], []);
+
+    /// <summary>How many regions the set can contribute before pagination.</summary>
+    internal int Count => ChartFrames.Count + CfRanges.Count;
+
+    /// <summary>
+    /// Refuses a set no rectangle can be computed from.
+    /// </summary>
+    /// <exception cref="ArgumentException">
+    /// A chart frame states neither a far corner nor an extent, or states both.
+    /// </exception>
+    /// <remarks>
+    /// Checked here rather than trusted, because the alternative failure is silent: a frame with
+    /// neither would map to a zero-extent rectangle, which <see cref="RectPt.IsEmpty"/> then drops,
+    /// and the run would report one chart frame fewer than the workbook holds with nothing said.
+    /// </remarks>
+    internal void Validate()
+    {
+        foreach (ChartFrame frame in ChartFrames)
+        {
+            bool extent = frame.ExtWidthPt is not null && frame.ExtHeightPt is not null;
+
+            if (frame.IsTwoCell == extent)
+            {
+                throw new ArgumentException(
+                    $"The chart frame on sheet '{frame.SheetName}' anchored at "
+                        + $"r{frame.From.Row1}c{frame.From.Col1} states "
+                        + (frame.IsTwoCell
+                            ? "both a far corner and an extent"
+                            : "neither a far corner nor an extent")
+                        + ". A twoCellAnchor states the first and a oneCellAnchor the second, and a "
+                        + "frame that states no far edge has no rectangle.",
+                    nameof(ChartFrames));
+            }
+        }
+    }
+}
+
+/// <summary>
+/// What a workbook read produced, or the reason there was nothing to read.
+/// </summary>
+/// <param name="Set">The frames and ranges, or null when the workbook could not be read.</param>
+/// <param name="UnavailableReason">Why it could not, or null when it was.</param>
+/// <remarks>
+/// The same distinction <see cref="RegionSourceOutcome"/> draws one level up, and for the same
+/// reason: a workbook with no conditional formatting and a workbook nobody could open both yield
+/// no CF range, and the two mean opposite things.
+/// </remarks>
+internal sealed record WorkbookProbeOutcome(WorkbookProbeSet? Set, string? UnavailableReason)
+{
+    /// <summary>Whether the workbook was read.</summary>
+    internal bool Available => UnavailableReason is null;
+
+    /// <summary>An outcome for a workbook that was read.</summary>
+    /// <param name="set">What it holds, possibly nothing.</param>
+    /// <returns>The outcome.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="set"/> is null.</exception>
+    /// <exception cref="ArgumentException">A chart frame states no far edge.</exception>
+    internal static WorkbookProbeOutcome Found(WorkbookProbeSet set)
+    {
+        ArgumentNullException.ThrowIfNull(set);
+        set.Validate();
+
+        return new WorkbookProbeOutcome(set, null);
+    }
+
+    /// <summary>An outcome for a workbook that could not be read.</summary>
+    /// <param name="reason">Why not, in one clause and without a trailing stop.</param>
+    /// <returns>The outcome.</returns>
+    /// <exception cref="ArgumentException"><paramref name="reason"/> is null or blank.</exception>
+    internal static WorkbookProbeOutcome Unavailable(string reason)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(reason);
+
+        return new WorkbookProbeOutcome(null, reason);
+    }
+}
+
+/// <summary>
+/// The workbook half of FS-13 §3 step 4's third region source.
+/// </summary>
+/// <remarks>
+/// <para>Separate from <see cref="ISheetProbeGeometry"/> because the two halves have different
+/// dependencies and, today, different availability: step 4 reads the anchors and the
+/// <c>@sqref</c>s "in-process through <c>Rendlio.Ooxml</c>" and maps them "through grid metrics and
+/// pagination", and only the first of those is a published surface. Splitting them is what lets an
+/// <c>HRN013</c> say which half was missing instead of "the workbook source did not run".</para>
+/// <para>An implementation lives in <c>tests/Rendlio.Harness.Cli</c>, which is where the
+/// <c>Rendlio.Ooxml</c> edge FS-13 §1.5 step 2 and §3 step 4 both call for already is. It cannot
+/// live here: this project declares no <c>ProjectReference</c>, and
+/// <c>EngineEdgeContainmentTests</c> is what holds that.</para>
+/// </remarks>
+internal interface IWorkbookProbeReader
+{
+    /// <summary>What this reader is reading, for the <c>HRN013</c> that names it.</summary>
+    /// <value>A repo-relative path or corpus id — something a reader of a CI log can act on.</value>
+    public string Describe { get; }
+
+    /// <summary>Reads the workbook's chart frames and CF ranges.</summary>
+    /// <param name="ct">Cancellation.</param>
+    /// <returns>What it holds, or why it could not be read.</returns>
+    public WorkbookProbeOutcome Read(CancellationToken ct = default);
+}
+
+/// <summary>
+/// One sheet's resolved grid metrics, as FS-13 §3 step 4 consumes them.
+/// </summary>
+/// <param name="ColWidthsPt">
+/// Column widths in points, left→right from column 1, hidden columns included at zero
+/// (FS-03 §2.4 step 2).
+/// </param>
+/// <param name="RowHeightsPt">
+/// Row heights in points, top→bottom from row 1, hidden rows included at zero (FS-03 §3.1).
+/// </param>
+/// <remarks>
+/// <para><strong>Dense from index 1, and that is the contract.</strong>
+/// <c>Rendlio.Layout.SheetGrid</c> is the engine's own spelling and is ordered, dense and
+/// zero-extent-for-hidden for the same reason; the seam carries widths rather than that type
+/// because this project references no engine assembly. A column past the end of the list is
+/// outside the metrics the probe was given and is reported rather than defaulted — see
+/// <see cref="WorkbookProbeMapping"/>.</para>
+/// <para>Nothing here is a cumulative offset. FS-03 §13 says why: "a stored offset is a second
+/// encoding of the same fact, free to disagree with the widths it was derived from", so the prefix
+/// sums are computed once per sheet by the consumer that needs them.</para>
+/// </remarks>
+internal sealed record SheetProbeGrid(
+    IReadOnlyList<double> ColWidthsPt,
+    IReadOnlyList<double> RowHeightsPt);
+
+/// <summary>
+/// One output page's share of a sheet, and where that share lands on the page.
+/// </summary>
+/// <param name="Page">
+/// The 1-based page number in the document the candidate render produced — the same numbering
+/// <see cref="ProbeRegion.Page"/> and <see cref="RasterPagePair"/> use, not a per-sheet count.
+/// </param>
+/// <param name="R1">First body row on the page, 1-based inclusive; excludes repeated title rows.</param>
+/// <param name="R2">Last body row on the page, 1-based inclusive.</param>
+/// <param name="C1">First body column on the page, 1-based inclusive; excludes repeated title columns.</param>
+/// <param name="C2">Last body column on the page, 1-based inclusive.</param>
+/// <param name="OriginXPt">
+/// The page x, in points from the page's left edge, of the <em>body</em> slice's top-left corner —
+/// after FS-03 §6.1's repeated titles and after §6.5's centering and scale.
+/// </param>
+/// <param name="OriginYPt">The page y of the same corner, from the page's top edge.</param>
+/// <param name="Scale">FS-03 §5.3's <c>s/100</c>: sheet-space points per page point on this page.</param>
+/// <remarks>
+/// <para><strong>The body's corner, not the block's.</strong> FS-03 §6.5 places a content block
+/// that is "titles + body slice at final scale", so a page whose slice repeats title rows has its
+/// body below the block's own origin. Carrying the body corner means this seam models no title
+/// rule at all: whoever computes the geometry applies §6.1 and §6.5, and the mapping below only
+/// ever adds a scaled sheet-space delta to a corner it was handed.</para>
+/// <para>FS-03 §6.3's slice is deliberately geometry-free and §6.5's placement is the geometry
+/// beside it; this record is the pair, because a probe region needs both and the two are always
+/// read together.</para>
+/// </remarks>
+internal sealed record SheetProbePage(
+    int Page,
+    int R1,
+    int R2,
+    int C1,
+    int C2,
+    double OriginXPt,
+    double OriginYPt,
+    double Scale);
+
+/// <summary>One sheet's grid metrics and the pages it printed.</summary>
+/// <param name="Grid">The resolved column widths and row heights.</param>
+/// <param name="Pages">
+/// The sheet's pages, in output order (FS-03 §6.4). Empty for a sheet that printed nothing — which
+/// is a measurement, not a gap: FS-03 §4.2 emits zero pages for a sheet with no significant cells.
+/// </param>
+internal sealed record SheetProbeGeometry(
+    SheetProbeGrid Grid,
+    IReadOnlyList<SheetProbePage> Pages);
+
+/// <summary>
+/// One sheet's geometry, or the reason it could not be computed.
+/// </summary>
+/// <param name="Geometry">The grid and the pages, or null when neither could be had.</param>
+/// <param name="UnavailableReason">Why not, or null when it could.</param>
+internal sealed record SheetGeometryOutcome(SheetProbeGeometry? Geometry, string? UnavailableReason)
+{
+    /// <summary>Whether the geometry was computed.</summary>
+    internal bool Available => UnavailableReason is null;
+
+    /// <summary>An outcome for a sheet whose geometry was computed.</summary>
+    /// <param name="geometry">The grid and the pages.</param>
+    /// <returns>The outcome.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="geometry"/> is null.</exception>
+    internal static SheetGeometryOutcome Found(SheetProbeGeometry geometry)
+    {
+        ArgumentNullException.ThrowIfNull(geometry);
+
+        return new SheetGeometryOutcome(geometry, null);
+    }
+
+    /// <summary>An outcome for a sheet whose geometry could not be computed.</summary>
+    /// <param name="reason">Why not, in one clause and without a trailing stop.</param>
+    /// <returns>The outcome.</returns>
+    /// <exception cref="ArgumentException"><paramref name="reason"/> is null or blank.</exception>
+    internal static SheetGeometryOutcome Unavailable(string reason)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(reason);
+
+        return new SheetGeometryOutcome(null, reason);
+    }
+}
+
+/// <summary>
+/// The layout half of FS-13 §3 step 4's third region source: "grid metrics and pagination".
+/// </summary>
+/// <remarks>
+/// <para><strong>An interface and not a call into <c>Rendlio.Layout</c>, because there is nothing
+/// to call.</strong> FS-03 §2's grid and §6.3's pagination are computed by
+/// <c>SheetGridBuilder</c>, <c>SheetPaginator</c> and <c>PageGeometry</c>, and all three are
+/// <see langword="internal"/> to that assembly, as are the records that carry their output
+/// (<c>AreaPages</c>, <c>SheetPages</c>, <c>PagePlacement</c>); its one
+/// <c>InternalsVisibleTo</c> names its own test project. What it publishes is
+/// <c>ILayoutEngine.Layout</c>, whose <c>LayoutResult</c> is a <c>DocumentIr</c> plus per-sheet
+/// page counts — and an <c>IrPage</c> carries a width, a height and a display list, with no sheet,
+/// no slice and no grid on it. So no published surface maps a cell range to a page rectangle.
+/// Measured 2026-11-21, RE-637.</para>
+/// <para>That is why this is a seam with a recorded-unavailable implementation rather than an
+/// adapter: the mapping below is the harness's own arithmetic and is exercised against stated
+/// metrics, and the day layout publishes a probe surface the only change is a second
+/// implementation of this interface. Exposing that surface is the layout front's work, not
+/// something to reach into from here.</para>
+/// </remarks>
+internal interface ISheetProbeGeometry
+{
+    /// <summary>Computes one sheet's grid metrics and pages.</summary>
+    /// <param name="sheetName">The sheet's name, verbatim from <c>sheet/@name</c>.</param>
+    /// <param name="ct">Cancellation.</param>
+    /// <returns>The geometry, or why it could not be computed.</returns>
+    public SheetGeometryOutcome For(string sheetName, CancellationToken ct = default);
+}
+
+/// <summary>
+/// FS-13 §3 step 4's "mapped through grid metrics and pagination to per-page rectangles".
+/// </summary>
+/// <remarks>
+/// <para><strong>What this owns, and what it takes as given.</strong> The grid metrics and the page
+/// slices are FS-03's and arrive on a <see cref="SheetProbeGeometry"/>; the arithmetic from a cell
+/// box or a drawing anchor to a rectangle on each page it paints is step 4's own, and is here. The
+/// two are kept apart so that neither can quietly re-derive the other — a harness that computed a
+/// column width would be a fixture following the code under test.</para>
+/// <para><strong>Prefix sums are computed once per sheet.</strong> FS-03 §13 states them as prefix
+/// sums over the grid in index order, and building the two cumulative arrays once means every
+/// reference to the offset of column <c>c</c> is the same <see cref="double"/> bit for bit. That is
+/// what lets the page-window comparisons below be exact: a range whose right edge is a page
+/// boundary and the page whose left edge is that boundary are comparing one number with itself, so
+/// no tolerance has to be invented for the case FS-03 §1's tolerance does not cover.</para>
+/// </remarks>
+internal static class WorkbookProbeMapping
+{
+    /// <summary>
+    /// The cumulative sheet-space offsets of one axis — <c>offsets[i]</c> is the distance from the
+    /// sheet origin to the leading edge of the axis's <c>i + 1</c>th entry.
+    /// </summary>
+    /// <param name="extents">The per-entry extents in points, in index order.</param>
+    /// <returns>
+    /// <c>extents.Count + 1</c> offsets: the first is zero and the last is the axis's whole extent,
+    /// so the trailing edge of the last entry is addressable without a special case.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="extents"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An extent is negative or not finite.</exception>
+    internal static double[] Offsets(IReadOnlyList<double> extents)
+    {
+        ArgumentNullException.ThrowIfNull(extents);
+
+        double[] offsets = new double[extents.Count + 1];
+        for (int index = 0; index < extents.Count; index++)
+        {
+            double extent = extents[index];
+
+            if (!double.IsFinite(extent) || extent < 0.0)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(extents),
+                    extent,
+                    "A grid extent must be a finite, non-negative number of points; FS-03 §2.4 and "
+                        + "§3.1 resolve a hidden entry to zero and never below it.");
+            }
+
+            offsets[index + 1] = offsets[index] + extent;
+        }
+
+        return offsets;
+    }
+
+    /// <summary>
+    /// The sheet-space rectangle of a cell box: from the leading edge of its first row and column
+    /// to the trailing edge of its last.
+    /// </summary>
+    /// <param name="colOffsets">The column axis's cumulative offsets.</param>
+    /// <param name="rowOffsets">The row axis's cumulative offsets.</param>
+    /// <param name="box">The cell box, 1-based and inclusive.</param>
+    /// <returns>The rectangle in sheet-space points, or null when the box runs past the metrics.</returns>
+    /// <remarks>
+    /// A box outside the metrics yields null rather than a clamped rectangle: the metrics describe
+    /// the grid the probe was given, and a range past its end is a range whose position nobody
+    /// knows. <see cref="Regions"/> turns that into an <c>HRN013</c> for the whole source rather
+    /// than a rectangle in the wrong place.
+    /// </remarks>
+    internal static RectPt? SheetRect(double[] colOffsets, double[] rowOffsets, CellBox box)
+    {
+        ArgumentNullException.ThrowIfNull(colOffsets);
+        ArgumentNullException.ThrowIfNull(rowOffsets);
+
+        if (box.Col1 < 1
+            || box.Row1 < 1
+            || box.Col2 < box.Col1
+            || box.Row2 < box.Row1
+            || box.Col2 >= colOffsets.Length
+            || box.Row2 >= rowOffsets.Length)
+        {
+            return null;
+        }
+
+        double left = colOffsets[box.Col1 - 1];
+        double top = rowOffsets[box.Row1 - 1];
+
+        return new RectPt(left, top, colOffsets[box.Col2] - left, rowOffsets[box.Row2] - top);
+    }
+
+    /// <summary>
+    /// The sheet-space rectangle of a chart frame: its <c>xdr:from</c> corner plus either its
+    /// <c>xdr:to</c> corner or its <c>xdr:ext</c>.
+    /// </summary>
+    /// <param name="colOffsets">The column axis's cumulative offsets.</param>
+    /// <param name="rowOffsets">The row axis's cumulative offsets.</param>
+    /// <param name="frame">The frame.</param>
+    /// <returns>The rectangle in sheet-space points, or null when a corner runs past the metrics.</returns>
+    /// <remarks>
+    /// The corners are ordered after they are resolved, not before: which of two anchor cells is
+    /// the upper-left one is a fact about the grid — a hidden column between them has zero width —
+    /// and ordering the cell indices instead would swap the offsets with them.
+    /// </remarks>
+    internal static RectPt? SheetRect(double[] colOffsets, double[] rowOffsets, ChartFrame frame)
+    {
+        ArgumentNullException.ThrowIfNull(colOffsets);
+        ArgumentNullException.ThrowIfNull(rowOffsets);
+        ArgumentNullException.ThrowIfNull(frame);
+
+        if (!Corner(colOffsets, rowOffsets, frame.From, out double fromX, out double fromY))
+        {
+            return null;
+        }
+
+        double toX;
+        double toY;
+
+        if (frame.To is { } far)
+        {
+            if (!Corner(colOffsets, rowOffsets, far, out toX, out toY))
+            {
+                return null;
+            }
+        }
+        else
+        {
+            // A oneCellAnchor's extent is an absolute size, so it needs no second cell — which is
+            // also why it cannot be ordered against one.
+            toX = fromX + (frame.ExtWidthPt ?? 0.0);
+            toY = fromY + (frame.ExtHeightPt ?? 0.0);
+        }
+
+        return new RectPt(
+            Math.Min(fromX, toX),
+            Math.Min(fromY, toY),
+            Math.Abs(toX - fromX),
+            Math.Abs(toY - fromY));
+    }
+
+    /// <summary>
+    /// The pages one sheet-space rectangle paints, and its rectangle on each of them.
+    /// </summary>
+    /// <param name="colOffsets">The column axis's cumulative offsets.</param>
+    /// <param name="rowOffsets">The row axis's cumulative offsets.</param>
+    /// <param name="pages">The sheet's pages, in output order.</param>
+    /// <param name="sheetRect">The rectangle in sheet-space points.</param>
+    /// <param name="kind">Which kind of probe region it is.</param>
+    /// <param name="source">The <see cref="IRegionSource.Name"/> to record on each region.</param>
+    /// <returns>One region per page the rectangle paints, in page order.</returns>
+    /// <remarks>
+    /// <para><strong>A range crossing a page break yields a rectangle on each page.</strong> That
+    /// is the whole reason this returns a list: FS-13 §3 step 4 measures a region against one
+    /// page's raster, and a CF range broken across two pages is two regions, each clipped to its
+    /// page's slice. A single rectangle spanning both would measure pixels that are not there.</para>
+    /// <para>The clip is against the page's <em>slice</em> in sheet space, not against the page's
+    /// paper. FS-03 §6.6 clips a column at the page edge, so the slice is the authority on what the
+    /// page shows; the paper is where it landed.</para>
+    /// </remarks>
+    internal static IReadOnlyList<ProbeRegion> Regions(
+        double[] colOffsets,
+        double[] rowOffsets,
+        IReadOnlyList<SheetProbePage> pages,
+        RectPt sheetRect,
+        RegionKind kind,
+        string source)
+    {
+        ArgumentNullException.ThrowIfNull(colOffsets);
+        ArgumentNullException.ThrowIfNull(rowOffsets);
+        ArgumentNullException.ThrowIfNull(pages);
+        ArgumentNullException.ThrowIfNull(source);
+
+        List<ProbeRegion> regions = [];
+
+        foreach (SheetProbePage page in pages)
+        {
+            RectPt? window = SheetRect(
+                colOffsets,
+                rowOffsets,
+                new CellBox(page.R1, page.C1, page.R2, page.C2));
+
+            if (window is not { } slice)
+            {
+                // A page whose own slice is outside the metrics it was handed describes a grid this
+                // mapping was not given. Reported by the caller for the source as a whole, because
+                // a page silently contributing nothing is the failure the seam exists to prevent.
+                return [];
+            }
+
+            double left = Math.Max(sheetRect.LeftPt, slice.LeftPt);
+            double top = Math.Max(sheetRect.TopPt, slice.TopPt);
+            double right = Math.Min(sheetRect.RightPt, slice.RightPt);
+            double bottom = Math.Min(sheetRect.BottomPt, slice.BottomPt);
+
+            if (right <= left || bottom <= top)
+            {
+                continue;
+            }
+
+            regions.Add(new ProbeRegion(
+                page.Page,
+                kind,
+                new RectPt(
+                    page.OriginXPt + ((left - slice.LeftPt) * page.Scale),
+                    page.OriginYPt + ((top - slice.TopPt) * page.Scale),
+                    (right - left) * page.Scale,
+                    (bottom - top) * page.Scale),
+                source));
+        }
+
+        return regions;
+    }
+
+    /// <summary>One anchor corner in sheet-space points.</summary>
+    /// <param name="colOffsets">The column axis's cumulative offsets.</param>
+    /// <param name="rowOffsets">The row axis's cumulative offsets.</param>
+    /// <param name="cell">The corner.</param>
+    /// <param name="x">Its sheet-space x.</param>
+    /// <param name="y">Its sheet-space y.</param>
+    /// <returns><see langword="true"/> when the cell is inside the metrics.</returns>
+    /// <remarks>
+    /// The offset is added to the cell's leading edge and is not clamped to the cell's extent.
+    /// ECMA-376 admits an offset past its cell — Excel writes one whenever a column is narrowed
+    /// under an anchored frame — and clamping it would move the frame rather than report it.
+    /// </remarks>
+    private static bool Corner(
+        double[] colOffsets,
+        double[] rowOffsets,
+        AnchorCell cell,
+        out double x,
+        out double y)
+    {
+        x = 0.0;
+        y = 0.0;
+
+        if (cell.Col1 < 1
+            || cell.Row1 < 1
+            || cell.Col1 > colOffsets.Length
+            || cell.Row1 > rowOffsets.Length)
+        {
+            return false;
+        }
+
+        x = colOffsets[cell.Col1 - 1] + cell.ColOffPt;
+        y = rowOffsets[cell.Row1 - 1] + cell.RowOffPt;
+
+        return true;
+    }
+}
+
+/// <summary>
+/// FS-13 §3 step 4's third region source: chart frames and CF ranges from the workbook, mapped to
+/// per-page rectangles.
+/// </summary>
+/// <remarks>
+/// <para><strong>Two halves, either of which can be missing, and the diagnostic says which.</strong>
+/// The source is unavailable — an explicitly empty set, a <see cref="RegionSourceRecord"/> and an
+/// <c>HRN013</c> — when the workbook cannot be read, when a sheet's geometry cannot be computed, or
+/// when a range falls outside the metrics the geometry supplied. The reason names the half and, for
+/// the geometry case, what the workbook had already yielded: "3 chart frames and 2 CF ranges were
+/// read, and none could be placed" is a different fact from "there is no workbook", and a run whose
+/// region list is empty for the first reason must not read like the second.</para>
+/// <para><strong>Never partially available.</strong> A source that returned the sheets it could
+/// place and dropped the ones it could not would report a measured empty set for the sheets it
+/// dropped, which is the one thing <see cref="RegionSourceOutcome"/> exists to make impossible. So
+/// the first sheet that cannot be placed makes the whole source unavailable.</para>
+/// </remarks>
+internal sealed class WorkbookProbeSource : IRegionSource
+{
+    private readonly IWorkbookProbeReader workbook;
+    private readonly ISheetProbeGeometry geometry;
+
+    /// <summary>Composes the two halves of the workbook probe.</summary>
+    /// <param name="workbook">The reader that supplies the anchors and the <c>@sqref</c>s.</param>
+    /// <param name="geometry">The provider that supplies the grid metrics and the pages.</param>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    internal WorkbookProbeSource(IWorkbookProbeReader workbook, ISheetProbeGeometry geometry)
+    {
+        ArgumentNullException.ThrowIfNull(workbook);
+        ArgumentNullException.ThrowIfNull(geometry);
+
+        this.workbook = workbook;
+        this.geometry = geometry;
+    }
+
+    /// <inheritdoc/>
+    public string Name => RegionSources.WorkbookProbesName;
+
+    /// <inheritdoc/>
+    public RegionSourceOutcome Collect(CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+
+        WorkbookProbeOutcome read = workbook.Read(ct);
+
+        if (!read.Available)
+        {
+            return RegionSourceOutcome.Unavailable(read.UnavailableReason!);
+        }
+
+        WorkbookProbeSet set = read.Set!;
+        List<ProbeRegion> regions = [];
+
+        // Sheet by sheet, in the order the workbook lists them, so the region list is a pure
+        // function of the package (FS-00 §3 R4). The geometry provider is asked once per sheet the
+        // probe has something on, and never for a sheet it does not.
+        foreach (string sheet in Sheets(set))
+        {
+            ct.ThrowIfCancellationRequested();
+
+            SheetGeometryOutcome outcome = geometry.For(sheet, ct);
+
+            if (!outcome.Available)
+            {
+                return RegionSourceOutcome.Unavailable(
+                    $"sheet '{sheet}' of {workbook.Describe} could not be placed: "
+                        + outcome.UnavailableReason
+                        + $", so none of the {Summarise(set)} read from the workbook is contributed");
+            }
+
+            SheetProbeGeometry placed = outcome.Geometry!;
+            double[] colOffsets = WorkbookProbeMapping.Offsets(placed.Grid.ColWidthsPt);
+            double[] rowOffsets = WorkbookProbeMapping.Offsets(placed.Grid.RowHeightsPt);
+
+            foreach (ChartFrame frame in set.ChartFrames.Where(
+                frame => string.Equals(frame.SheetName, sheet, StringComparison.Ordinal)))
+            {
+                RectPt? rect = WorkbookProbeMapping.SheetRect(colOffsets, rowOffsets, frame);
+
+                if (rect is not { } chart)
+                {
+                    return RegionSourceOutcome.Unavailable(Outside(
+                        sheet,
+                        "chart frame anchored at "
+                            + $"r{frame.From.Row1}c{frame.From.Col1}"));
+                }
+
+                regions.AddRange(WorkbookProbeMapping.Regions(
+                    colOffsets,
+                    rowOffsets,
+                    placed.Pages,
+                    chart,
+                    RegionKind.Chart,
+                    Name));
+            }
+
+            foreach (CfRange range in set.CfRanges.Where(
+                range => string.Equals(range.SheetName, sheet, StringComparison.Ordinal)))
+            {
+                RectPt? rect = WorkbookProbeMapping.SheetRect(colOffsets, rowOffsets, range.Box);
+
+                if (rect is not { } cf)
+                {
+                    return RegionSourceOutcome.Unavailable(Outside(
+                        sheet,
+                        "conditional-formatting range " + range.Box.ToString()));
+                }
+
+                regions.AddRange(WorkbookProbeMapping.Regions(
+                    colOffsets,
+                    rowOffsets,
+                    placed.Pages,
+                    cf,
+                    RegionKind.Cf,
+                    Name));
+            }
+        }
+
+        return RegionSourceOutcome.Found(regions);
+    }
+
+    /// <summary>Every sheet the probe set names, in first-mention order.</summary>
+    /// <param name="set">The set.</param>
+    /// <returns>The sheet names, deduplicated, in package order.</returns>
+    private static IEnumerable<string> Sheets(WorkbookProbeSet set)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (string sheet in set.ChartFrames
+            .Select(static frame => frame.SheetName)
+            .Concat(set.CfRanges.Select(static range => range.SheetName)))
+        {
+            if (seen.Add(sheet))
+            {
+                yield return sheet;
+            }
+        }
+    }
+
+    /// <summary>How many frames and ranges a set holds, in words.</summary>
+    /// <param name="set">The set.</param>
+    /// <returns>A clause for a diagnostic.</returns>
+    private static string Summarise(WorkbookProbeSet set) => string.Create(
+        CultureInfo.InvariantCulture,
+        $"{set.ChartFrames.Count} chart frame(s) and {set.CfRanges.Count} CF range(s)");
+
+    /// <summary>The reason for a range the supplied metrics do not reach.</summary>
+    /// <param name="sheet">The sheet it is on.</param>
+    /// <param name="what">Which range it is.</param>
+    /// <returns>A clause for a diagnostic.</returns>
+    private string Outside(string sheet, string what) =>
+        $"the {what} on sheet '{sheet}' of {workbook.Describe} lies outside the grid metrics the "
+            + "probe was given, so its position is not known";
+}
