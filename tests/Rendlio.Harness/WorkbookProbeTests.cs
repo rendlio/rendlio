@@ -176,9 +176,8 @@ public sealed class WorkbookProbeTests
         // 90 pt of page 1 and the remaining 30 pt of page 2 — and page 2's slice starts at sheet
         // y = 90, so the second rectangle sits at the page's own origin, not 90 pt below it.
         IReadOnlyList<ProbeRegion> regions = WorkbookProbeMapping.Regions(
-            columns,
-            rows,
             Pages,
+            Windows(Pages),
             WorkbookProbeMapping.SheetRect(columns, rows, new CellBox(1, 1, 8, 1))!.Value,
             RegionKind.Cf,
             "workbook-probes");
@@ -199,9 +198,8 @@ public sealed class WorkbookProbeTests
         double[] rows = WorkbookProbeMapping.Offsets(Grid.RowHeightsPt);
 
         IReadOnlyList<ProbeRegion> regions = WorkbookProbeMapping.Regions(
-            columns,
-            rows,
             Pages,
+            Windows(Pages),
             WorkbookProbeMapping.SheetRect(columns, rows, new CellBox(1, 3, 4, 3))!.Value,
             RegionKind.Cf,
             "workbook-probes");
@@ -222,9 +220,8 @@ public sealed class WorkbookProbeTests
         // and a zero-height rectangle on page 2 would be a region with no pixels whose colour error
         // is undefined.
         IReadOnlyList<ProbeRegion> regions = WorkbookProbeMapping.Regions(
-            columns,
-            rows,
             Pages,
+            Windows(Pages),
             WorkbookProbeMapping.SheetRect(columns, rows, new CellBox(1, 1, 6, 1))!.Value,
             RegionKind.Cf,
             "workbook-probes");
@@ -242,10 +239,11 @@ public sealed class WorkbookProbeTests
         // FS-03 §5.3's s/100 multiplies every sheet-space coordinate on the page; §6.5's origin is
         // already a page coordinate, so it is added afterwards and never scaled. C2:C4 is sheet
         // x 96..144, y 15..60, and at 50 % that is 48..72 x 7.5..30 from the origin.
+        IReadOnlyList<SheetProbePage> half = [new SheetProbePage(3, 1, 12, 1, 8, 36.0, 24.0, 0.5)];
+
         IReadOnlyList<ProbeRegion> regions = WorkbookProbeMapping.Regions(
-            columns,
-            rows,
-            [new SheetProbePage(3, 1, 12, 1, 8, 36.0, 24.0, 0.5)],
+            half,
+            Windows(half),
             WorkbookProbeMapping.SheetRect(columns, rows, new CellBox(2, 3, 4, 3))!.Value,
             RegionKind.Chart,
             "workbook-probes");
@@ -270,9 +268,8 @@ public sealed class WorkbookProbeTests
         ];
 
         IReadOnlyList<ProbeRegion> regions = WorkbookProbeMapping.Regions(
-            columns,
-            rows,
             strips,
+            Windows(strips),
             WorkbookProbeMapping.SheetRect(columns, rows, new CellBox(1, 1, 2, 8))!.Value,
             RegionKind.Cf,
             "workbook-probes");
@@ -285,22 +282,98 @@ public sealed class WorkbookProbeTests
     }
 
     [Fact]
-    public void A_page_whose_own_slice_is_outside_the_metrics_contributes_nothing_rather_than_a_partial_answer()
+    public void A_page_whose_own_slice_is_outside_the_metrics_names_the_page_it_could_not_place()
     {
         double[] columns = WorkbookProbeMapping.Offsets(Grid.ColWidthsPt);
         double[] rows = WorkbookProbeMapping.Offsets(Grid.RowHeightsPt);
 
-        // The caller turns this into an unavailable source. Returning the pages it could place would
-        // report a measured empty set for the page it could not, which is the one outcome the region
-        // seam exists to make impossible.
-        WorkbookProbeMapping.Regions(
+        // Page 2 claims rows 7..99 over a twelve-row grid. Asked once for the sheet, so a
+        // per-range answer cannot disagree with it, and answered by NAME: the caller has to be able
+        // to say which page, and "no regions" is the one answer it must not give.
+        WorkbookProbeMapping.TryPageWindows(
             columns,
             rows,
             [new SheetProbePage(1, 1, 6, 1, 8, 72.0, 90.0, 1.0), new SheetProbePage(2, 7, 99, 1, 8, 72.0, 90.0, 1.0)],
+            out RectPt[] windows,
+            out int unplaceable)
+            .ShouldBeFalse();
+
+        unplaceable.ShouldBe(2);
+        windows.ShouldBeEmpty("a partial window list would be read by index against the full page list");
+
+        // The control: the same two pages with page 2 inside the grid place, and their windows are
+        // the two slices in page order.
+        WorkbookProbeMapping.TryPageWindows(columns, rows, Pages, out windows, out unplaceable)
+            .ShouldBeTrue();
+
+        unplaceable.ShouldBe(0);
+        windows.ShouldBe([new RectPt(0.0, 0.0, 384.0, 90.0), new RectPt(0.0, 90.0, 384.0, 90.0)]);
+    }
+
+    [Fact]
+    public void A_sheet_with_an_unplaceable_page_makes_the_whole_source_unavailable()
+    {
+        // What the mapping's refusal is *for*, asserted through the seam rather than through the
+        // arithmetic: a page contributing nothing looks exactly like a page with nothing on it, so
+        // the source records that it measured nothing and names the sheet and the page. Two ranges,
+        // one of them wholly on the page that does place, so a source that reported what it could
+        // would come back Available with one region — measured, and wrong.
+        RegionSet set = RegionSources.Collect(
+            "PUB-0001",
+            [
+                new WorkbookProbeSource(
+                    new StubReader(new WorkbookProbeSet(
+                        [],
+                        [
+                            new CfRange(Sheet, new CellBox(1, 1, 6, 1)),
+                            new CfRange(Sheet, new CellBox(1, 3, 4, 3)),
+                        ])),
+                    new StubGeometry(new SheetProbeGeometry(
+                        Grid,
+                        [
+                            new SheetProbePage(1, 1, 6, 1, 8, 72.0, 90.0, 1.0),
+                            new SheetProbePage(2, 7, 99, 1, 8, 72.0, 90.0, 1.0),
+                        ]))),
+            ]);
+
+        set.Regions.ShouldBeEmpty();
+        set.Sources.ShouldHaveSingleItem().Available.ShouldBeFalse();
+        set.Sources[0].RegionCount.ShouldBe(0);
+
+        string line = set.Diagnostics.ShouldHaveSingleItem().Line;
+
+        line.ShouldStartWith("HRN013: Region source workbook-probes unavailable for PUB-0001: ");
+        line.ShouldContain("page 2's own row/column slice");
+        line.ShouldContain("on sheet 'Dups'");
+        line.ShouldContain("outside the grid metrics");
+    }
+
+    [Fact]
+    public void A_window_list_that_does_not_match_the_page_list_is_refused()
+    {
+        // The two are read by index, so a mismatch would clip a range to another page's window —
+        // a rectangle in the wrong place rather than an exception, which is the failure this guard
+        // exists for.
+        Should.Throw<ArgumentException>(() => WorkbookProbeMapping.Regions(
+            Pages,
+            [new RectPt(0.0, 0.0, 384.0, 90.0)],
             new RectPt(0.0, 0.0, 48.0, 120.0),
             RegionKind.Cf,
-            "workbook-probes")
-            .ShouldBeEmpty();
+            "workbook-probes"));
+
+        Should.Throw<ArgumentNullException>(() => WorkbookProbeMapping.Regions(
+            Pages,
+            null!,
+            new RectPt(0.0, 0.0, 48.0, 120.0),
+            RegionKind.Cf,
+            "workbook-probes"));
+
+        Should.Throw<ArgumentNullException>(() => WorkbookProbeMapping.TryPageWindows(
+            null!,
+            [0.0],
+            Pages,
+            out _,
+            out _));
     }
 
     [Fact]
@@ -560,6 +633,27 @@ public sealed class WorkbookProbeTests
         box.Intersects(box).ShouldBeTrue();
         box.Intersects(new RectPt(0.0, 0.0, 1000.0, 1000.0)).ShouldBeTrue();
         box.Intersects(new RectPt(100.0, 100.0, 0.0, 20.0)).ShouldBeFalse();
+    }
+
+    /// <summary>The stated grid's page windows, with the placement asserted before it is used.</summary>
+    /// <param name="pages">The pages.</param>
+    /// <returns>One window per page, in the same order.</returns>
+    /// <remarks>
+    /// Asserted rather than assumed: a row that mistyped a page's slice would otherwise get an
+    /// empty window array and then a rectangle-list mismatch from <c>Regions</c>, which reads as
+    /// a defect in the mapping rather than in the row.
+    /// </remarks>
+    private static RectPt[] Windows(IReadOnlyList<SheetProbePage> pages)
+    {
+        WorkbookProbeMapping.TryPageWindows(
+            WorkbookProbeMapping.Offsets(Grid.ColWidthsPt),
+            WorkbookProbeMapping.Offsets(Grid.RowHeightsPt),
+            pages,
+            out RectPt[] windows,
+            out int unplaceable)
+            .ShouldBeTrue($"page {unplaceable} of this row's pagination is outside the stated grid");
+
+        return windows;
     }
 
     /// <summary>A workbook half that answers with what it was given.</summary>

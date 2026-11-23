@@ -70,6 +70,18 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
     /// </remarks>
     internal const string ChartGraphicUri = "http://schemas.openxmlformats.org/drawingml/2006/chart";
 
+    /// <summary>
+    /// Column letters per A1 token. FS-01 §4.2: "at most 3" — <c>XFD</c> is the last column, so a
+    /// fourth letter cannot name one.
+    /// </summary>
+    /// <remarks>
+    /// The engine's own <c>A1Reference.MaxColumnLetters</c> is the same 3 and is
+    /// <see langword="internal"/>, which is the same visibility wall the grammar itself is behind
+    /// (see the type's remarks). Held as a constant rather than a literal because
+    /// <see cref="TryCell"/> uses it to bound the accumulation, not merely to check a length.
+    /// </remarks>
+    private const int MaxColumnLetters = 3;
+
     private const string SheetsElement = "sheets";
     private const string SheetElement = "sheet";
     private const string NameAttribute = "name";
@@ -132,12 +144,20 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
 
             List<ChartFrame> frames = [];
             List<CfRange> ranges = [];
+            List<(string Name, string RelationshipId)> sheets = [];
 
-            foreach ((string sheetName, string relationshipId) in Sheets(
+            if (!TrySheets(
                 package,
                 governor,
                 ref reading,
-                workbookPart))
+                workbookPart,
+                sheets,
+                out string? workbookRefusal))
+            {
+                return WorkbookProbeOutcome.Unavailable(workbookRefusal!);
+            }
+
+            foreach ((string sheetName, string relationshipId) in sheets)
             {
                 ct.ThrowIfCancellationRequested();
 
@@ -160,10 +180,16 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
                             + $"'{relationshipId}', which resolves to no worksheet part");
                 }
 
-                if (!TrySheetRanges(package, governor, ref reading, sheetPart, sheetName, ranges,
-                    out string? refusal))
+                if (!TrySheetRanges(
+                    package,
+                    governor,
+                    ref reading,
+                    sheetPart,
+                    sheetName,
+                    ranges,
+                    out string? sheetRefusal))
                 {
-                    return WorkbookProbeOutcome.Unavailable(refusal!);
+                    return WorkbookProbeOutcome.Unavailable(sheetRefusal!);
                 }
 
                 if (TryRelatedPart(
@@ -173,9 +199,17 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
                     sheetPart,
                     relationshipId: null,
                     PartRole.Drawing,
-                    out string? drawingPart))
+                    out string? drawingPart)
+                    && !TryChartFrames(
+                        package,
+                        governor,
+                        ref reading,
+                        drawingPart,
+                        sheetName,
+                        frames,
+                        out string? drawingRefusal))
                 {
-                    frames.AddRange(ChartFrames(package, governor, ref reading, drawingPart, sheetName));
+                    return WorkbookProbeOutcome.Unavailable(drawingRefusal!);
                 }
             }
 
@@ -344,9 +378,22 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
             index++;
         }
 
+        // Both accumulations are bounded INSIDE their loop, which is the shape
+        // `A1Reference.TryColumn`/`TryRow` take and the reason they state: a token wider than the
+        // axis is "a refusal rather than an overflow to guard against". Bounding afterwards instead
+        // lets a hostile row number wrap through `int` and land back inside the grid —
+        // `A4294967396` is row 100 modulo 2^32, and a probe box at a row the file never named is
+        // worse than no box, because it is measured and reported like a real one.
         int letters = index;
         while (index < token.Length && token[index] is >= 'A' and <= 'Z')
         {
+            if (index - letters == MaxColumnLetters)
+            {
+                // A fourth letter cannot name a column (XFD is the last), so the answer is settled
+                // and 26^4 never reaches the accumulator.
+                return None(out column, out row);
+            }
+
             column = (column * 26) + (token[index] - 'A' + 1);
             index++;
         }
@@ -362,6 +409,15 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
         while (index < token.Length && token[index] is >= '0' and <= '9')
         {
             row = (row * 10) + (token[index] - '0');
+
+            if (row > CellRef.MaxRow)
+            {
+                // Every remaining digit only makes it larger, so this is settled here too — and
+                // returning now is what keeps the accumulation inside an int for a token carrying
+                // a hundred digits.
+                return None(out column, out row);
+            }
+
             index++;
         }
 
@@ -371,19 +427,33 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
         // and "A1:B2:C3" both stop short of the end.
         if (index != token.Length || letters + digits == 0)
         {
-            column = 0;
-            row = 0;
-            return false;
+            return None(out column, out row);
         }
 
-        if (letters > 3 || column > CellRef.MaxColumn || row > CellRef.MaxRow || (digits > 0 && row == 0))
+        if (column > CellRef.MaxColumn || (digits > 0 && row == 0))
         {
-            column = 0;
-            row = 0;
-            return false;
+            return None(out column, out row);
         }
 
         return true;
+    }
+
+    /// <summary>The refusal every arm of <see cref="TryCell"/> takes: no column, no row, false.</summary>
+    /// <param name="column">Set to zero.</param>
+    /// <param name="row">Set to zero.</param>
+    /// <returns>Always <see langword="false"/>.</returns>
+    /// <remarks>
+    /// One helper rather than four copies of the three lines, because a refusal that forgot to zero
+    /// one of the two outs would hand a caller half a parsed reference beside a
+    /// <see langword="false"/> — and <see cref="TryRange"/> reads both outs to tell a band from a
+    /// rectangle.
+    /// </remarks>
+    private static bool None(out int column, out int row)
+    {
+        column = 0;
+        row = 0;
+
+        return false;
     }
 
     /// <summary>A path as the repo names it, where it is under the repo.</summary>
@@ -501,33 +571,46 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
     /// <param name="governor">The governor every part read is charged to.</param>
     /// <param name="reading">The part the reader is on, for an <see cref="XmlException"/>.</param>
     /// <param name="workbookPart">The workbook part's name.</param>
-    /// <returns>Each sheet's name and the <c>r:id</c> of its part.</returns>
+    /// <param name="sheets">
+    /// Each sheet's name and the <c>r:id</c> of its part, appended in document order.
+    /// </param>
+    /// <param name="refusal">Why the read stopped, or null when it did not.</param>
+    /// <returns><see langword="true"/> when the part was read.</returns>
     /// <remarks>
     /// Every sheet, including a hidden one. FS-03 §4.3 decides which sheets print and the
     /// pagination this maps through is what carries that decision: a hidden sheet has no pages, so
     /// its ranges place onto nothing and contribute no region — measured, rather than filtered here
     /// against a rule this project does not own.
     /// </remarks>
-    private static List<(string Name, string RelationshipId)> Sheets(
+    private bool TrySheets(
         GuardedPackage package,
         ResourceGovernor governor,
         ref string? reading,
-        string workbookPart)
+        string workbookPart,
+        List<(string Name, string RelationshipId)> sheets,
+        out string? refusal)
     {
+        refusal = null;
+
         if (!package.TryGetPart(workbookPart, out OpcPart? found))
         {
-            return [];
+            return true;
         }
 
         reading = workbookPart;
         using MemoryStream content = package.OpenPart(found);
         using XmlReader reader = GuardedXml.CreateReader(content, governor, workbookPart);
 
-        List<(string, string)> sheets = [];
         bool inSheets = false;
 
         while (reader.Read())
         {
+            if (IsAlternateContent(reader))
+            {
+                refusal = Unresolved(workbookPart);
+                return false;
+            }
+
             if (reader.NodeType == XmlNodeType.EndElement
                 && Named(reader, OoxmlNamespaces.SpreadsheetMl, SheetsElement))
             {
@@ -561,8 +644,51 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
             }
         }
 
-        return sheets;
+        return true;
     }
+
+    /// <summary>
+    /// Whether the reader is on an <c>mc:AlternateContent</c> element — markup FS-01 §2.3 requires
+    /// be resolved away, and which this probe cannot resolve.
+    /// </summary>
+    /// <param name="reader">The reader, on any node.</param>
+    /// <returns><see langword="true"/> when the part carries unresolved Markup Compatibility.</returns>
+    /// <remarks>
+    /// <para><strong>Refused, not read past — FS-13 <c>OPEN-26</c>.</strong> The engine resolves
+    /// §2.3 with <c>AlternateContent.CreateReader</c>, a decorator whose own remarks say why it is
+    /// a decorator and not a helper: "a helper is something a reader can forget to call". This probe
+    /// cannot wrap it, because it takes a <c>ReportBuilder</c> and
+    /// <c>HrnTableTests.The_tool_cannot_reach_a_compat_report</c> forbids this project from binding
+    /// one. Reading the part unfiltered is not the fallback: an <c>mc:Choice</c> the engine rejects
+    /// and an <c>mc:Fallback</c> it takes would both be read, so a chart written into both branches
+    /// — the shape Excel emits for a 2010+ drawing feature — yields two frames where the engine
+    /// resolves to one, and a rejected Choice's <c>@sqref</c> yields a box over a range the engine
+    /// discards. And the argument the CF-duplicate row of FS-13's Open table makes applies to both
+    /// directions: the region <em>count</em> reaches
+    /// <c>RegionMeasurement</c> and, past step 6, <c>totalFindings</c>, so either direction moves a
+    /// verdict.</para>
+    /// <para>So the part is refused and the whole source becomes unavailable with an
+    /// <c>HRN013</c> naming it. That is this section's rule applied to the apparatus rather than to
+    /// the document: a set nobody could measure must not read like a set that was measured and came
+    /// back empty. Implementing §2.3 here instead would be a second copy of engine semantics —
+    /// including <c>mc:Ignorable</c> and the attribute-level rules — and a copy that was subtly
+    /// wrong would be silently wrong, which is the outcome this whole seam exists to prevent.</para>
+    /// </remarks>
+    private static bool IsAlternateContent(XmlReader reader) =>
+        reader.NodeType == XmlNodeType.Element
+        && Named(
+            reader,
+            OoxmlNamespaces.MarkupCompatibility,
+            AlternateContent.AlternateContentElement);
+
+    /// <summary>The refusal for a part carrying unresolved Markup Compatibility.</summary>
+    /// <param name="part">The part it was found in.</param>
+    /// <returns>A clause for a diagnostic.</returns>
+    private string Unresolved(string part) =>
+        $"{part} of {Describe} carries mc:AlternateContent, which FS-01 §2.3 requires be resolved "
+            + "before a consumer reads it; this probe reads no branch rather than reading every "
+            + "branch, because a rejected mc:Choice would put a probe box over content the engine "
+            + "discards (FS-13 OPEN-26)";
 
     /// <summary>Whether an element is the named one in the named namespace.</summary>
     /// <param name="reader">The reader, on an element or end element.</param>
@@ -582,7 +708,7 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
     /// <param name="ranges">The ranges, appended in document order.</param>
     /// <param name="refusal">Why the read stopped, or null when it did not.</param>
     /// <returns><see langword="true"/> when every token of every <c>@sqref</c> parsed.</returns>
-    private static bool TrySheetRanges(
+    private bool TrySheetRanges(
         GuardedPackage package,
         ResourceGovernor governor,
         ref string? reading,
@@ -606,6 +732,12 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
 
         while (reader.Read())
         {
+            if (IsAlternateContent(reader))
+            {
+                refusal = Unresolved(sheetPart);
+                return false;
+            }
+
             if (reader.NodeType != XmlNodeType.Element
                 || !Named(reader, OoxmlNamespaces.SpreadsheetMl, ConditionalFormattingElement))
             {
@@ -637,27 +769,37 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
     /// <param name="reading">The part the reader is on, for an <see cref="XmlException"/>.</param>
     /// <param name="drawingPart">The drawing part's name.</param>
     /// <param name="sheetName">The sheet the drawing belongs to.</param>
-    /// <returns>The chart frames; anchors holding anything else are not frames.</returns>
-    private static List<ChartFrame> ChartFrames(
+    /// <param name="frames">The chart frames, appended in document order.</param>
+    /// <param name="refusal">Why the read stopped, or null when it did not.</param>
+    /// <returns><see langword="true"/> when the part was read; anchors holding anything else are not frames.</returns>
+    private bool TryChartFrames(
         GuardedPackage package,
         ResourceGovernor governor,
         ref string? reading,
         string drawingPart,
-        string sheetName)
+        string sheetName,
+        List<ChartFrame> frames,
+        out string? refusal)
     {
+        refusal = null;
+
         if (!package.TryGetPart(drawingPart, out OpcPart? found))
         {
-            return [];
+            return true;
         }
 
         reading = drawingPart;
         using MemoryStream content = package.OpenPart(found);
         using XmlReader reader = GuardedXml.CreateReader(content, governor, drawingPart);
 
-        List<ChartFrame> frames = [];
-
         while (reader.Read())
         {
+            if (IsAlternateContent(reader))
+            {
+                refusal = Unresolved(drawingPart);
+                return false;
+            }
+
             if (reader.NodeType != XmlNodeType.Element
                 || !Named(reader, SpreadsheetDrawingNamespace, TwoCellAnchorElement)
                     && !Named(reader, SpreadsheetDrawingNamespace, OneCellAnchorElement))
@@ -671,7 +813,7 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
             }
         }
 
-        return frames;
+        return true;
     }
 
     /// <summary>

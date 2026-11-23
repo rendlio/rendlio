@@ -46,6 +46,7 @@ public sealed class Fs13OpenRowTests
         ("OPEN-15", "appearing in a public CI log", "ConfidentialIsolation.cs"),
         ("OPEN-16", "nowhere to be exported to", "README.md"),
         ("OPEN-24", "a page step 4 could not measure", "README.md"),
+        ("OPEN-26", "carries mc:AlternateContent", "WorkbookProbeReader.cs"),
     ];
 
     /// <summary>One row of FS-13's Open-decisions table.</summary>
