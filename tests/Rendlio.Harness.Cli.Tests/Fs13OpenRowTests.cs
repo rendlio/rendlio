@@ -65,8 +65,10 @@ public sealed class Fs13OpenRowTests
     /// operator, so folding it into that equality would put this suite in the way of every one of
     /// those fronts for no guarantee it does not already have.</para>
     /// <para>What is worth having there is the half uniqueness cannot see, for the rows <em>this</em>
-    /// front owns: <c>OPEN-25</c> and <c>OPEN-27</c> are the newest ids in the table and so the ones
-    /// a concurrent renumber is likeliest to take. They get the subject pin below and no equality —
+    /// front owns: <c>OPEN-25</c> and <c>OPEN-27</c> were appended at the end of the table, which is
+    /// where a concurrent front appends too and so where a renumber is likeliest to land — as one
+    /// since has, and the row it moved was the newcomer's, now <c>OPEN-28</c> in the census above.
+    /// They get the subject pin below and no equality —
     /// so a pipeline-side citation of somebody else's row is out of scope here and stays out, which
     /// is the trade, stated rather than left to be discovered.</para>
     /// </remarks>
