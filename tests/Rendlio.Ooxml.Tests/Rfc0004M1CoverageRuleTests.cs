@@ -100,7 +100,7 @@ public sealed partial class Rfc0004M1CoverageRuleTests
     /// grows upward; a value below three needs them reworded, not a longer table.
     /// </summary>
     private static readonly string[] MoveWords =
-        ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+        ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven"];
 
     [Fact]
     public void Every_id_Appendix_A_lists_is_an_M1_entry_in_the_feature_registry()

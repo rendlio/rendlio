@@ -161,12 +161,13 @@ public sealed partial class Rfc0002ProductNamePinTests
     }
 
     /// <summary>
-    /// The second instance, on a rendered string, ruled B2. Nothing implements FS-15 §9 yet, which
-    /// is why RFC-0002 §3.3 put a deadline on the ruling: §17 OPEN-5 freezes a golden whose every
-    /// coordinate is a function of this text — §9 step 4 scales by its shaped advance width — and
-    /// after that a change costs a regold rather than a line. The deadline was met, and OPEN-5 is
-    /// still open, so this pin is now what the unwritten <c>LIC/watermark-evaluation</c> fixture
-    /// will be authored against.
+    /// The second instance, on a rendered string, ruled B2. RFC-0002 §3.3 put a deadline on the
+    /// ruling because §17 OPEN-5 freezes a golden whose every coordinate is a function of this
+    /// text — §9 step 4 scales by its shaped advance width — and after that a change costs a regold
+    /// rather than a line. The deadline was met, and OPEN-5 has since been resolved (RE-810):
+    /// <c>LIC/watermark-evaluation</c> and <c>LIC/watermark-tiny-page</c> are authored against this
+    /// pin and their <c>expected.ir.json</c> is frozen, so from here a change to it is exactly the
+    /// regold §3.3 was written to avoid.
     /// </summary>
     [Fact]
     public void FS_15_pins_the_watermark_text_the_ruling_settled()
