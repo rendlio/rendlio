@@ -4,8 +4,8 @@ using static Rendlio.Layout.Tests.TestSheets;
 namespace Rendlio.Layout.Tests;
 
 /// <summary>
-/// FS-03 §7's rule-(b) resolver on its own: which cells have an effective fill, and which of them
-/// paint.
+/// FS-03 §7's rule-(b) resolver on its own: which cells have an effective fill, which of them paint,
+/// and — since §12's layer 3 landed (RE-657) — what colour.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -125,10 +125,92 @@ public sealed class SheetFillsTests
     }
 
     [Fact]
+    public void The_predicate_is_still_exactly_the_one_section_4_2b_asks()
+    {
+        // §7's rule (b) used to BE `PrintRegions.StatesAFill`; since §12's layer 3 landed (RE-657)
+        // it is `ColorAt(…) is not null`, which is the same question only while every record the
+        // predicate admits also names a colour. That is FS-01 §6.5's doing and not this module's:
+        // `Blend` returns null for `none` alone, and a `gradientFill` with no usable stop is the one
+        // the predicate already refuses. Neither fact is stated in Rendlio.Layout, so a §6.5 arm that
+        // began returning null — a pattern the M4 rasteriser hands back unresolved, say — would move
+        // §7's suppression silently, under a cell that is still filled. This is where that shows up.
+        foreach (Fill record in EveryRecordShape())
+        {
+            StyleTable styles = Styles([Xf(), Xf(fillId: 1)], fills: [Fill.None, record]);
+            var fills = new SheetFills(Of([PlainRow(1, Blank("A1", 1))]), styles);
+
+            fills.At(Ref("A1")).ShouldBe(
+                PrintRegions.StatesAFill(styles, 1),
+                $"§7's rule (b) and §4.2(b) part company on {Describe(record)}");
+        }
+    }
+
+    [Fact]
+    public void The_colour_is_the_records_own_M1_solid_and_not_a_second_reading()
+    {
+        // §12's layer 3 paints "the FS-01 §6.2-resolved effective fill", and what a non-solid pattern
+        // or a gradient resolves TO is §6.5's arithmetic, computed into Fill.M1Solid before layout
+        // sees the record. So the layer's colour source is asserted against the model's own answer
+        // rather than against a literal: a resolver that re-derived the blend here, or reached for
+        // the foreground alone, would agree with a hand-written expectation for `solid` and differ
+        // for the seventeen approximated patterns and every gradient.
+        foreach (Fill record in EveryRecordShape())
+        {
+            StyleTable styles = Styles([Xf(), Xf(fillId: 1)], fills: [Fill.None, record]);
+            var fills = new SheetFills(Of([PlainRow(1, Blank("A1", 1))]), styles);
+
+            fills.ColorAt(Ref("A1")).ShouldBe(record.M1Solid, Describe(record));
+        }
+
+        // The two shapes that name no record at all answer null on the same terms the predicate
+        // answers false on: a slot past the `fills` table, and a reference off FS-01 §4.2's grid.
+        StyleTable past = Styles([Xf(), Xf(fillId: 9)], fills: [Fill.None, Solid]);
+        new SheetFills(Of([PlainRow(1, Blank("A1", 1))]), past).ColorAt(Ref("A1")).ShouldBeNull();
+        new SheetFills(Of(columns: [StyledColumns(1, 16384, 1)]), Styles([Xf(), Xf(fillId: 1)], fills: [Fill.None, Solid]))
+            .ColorAt(new CellRef(0, 1)).ShouldBeNull();
+    }
+
+    [Fact]
     public void Arguments_are_guarded()
     {
         Should.Throw<ArgumentNullException>(() => new SheetFills(null!, Styles([Xf()])));
         Should.Throw<ArgumentNullException>(() => new SheetFills(Of(), null!));
         Should.Throw<ArgumentNullException>(() => new CellStyleLadder(null!));
     }
+
+    /// <summary>
+    /// One <c>fills/fill</c> record of every shape FS-01 §6.5 admits: each declared
+    /// <see cref="PatternType"/>, and a <c>gradientFill</c> with no stop, with one, and with two.
+    /// </summary>
+    /// <remarks>
+    /// The pattern arm is swept rather than tabulated so that a nineteenth-plus value cannot be added
+    /// without both facts above reaching it; that the count is nineteen is
+    /// <c>Rendlio.Model.Tests.FillsTests</c>' assertion and is not restated here.
+    /// </remarks>
+    private static IEnumerable<Fill> EveryRecordShape()
+    {
+        foreach (PatternType pattern in Enum.GetValues<PatternType>())
+        {
+            yield return new Fill.Pattern(pattern, Rgba.FromRgb(0x00FF00), Rgba.FromRgb(0x0000FF));
+        }
+
+        yield return new Fill.Gradient(GradientType.Linear, 0, 0, 0, 0, 0, []);
+        yield return new Fill.Gradient(GradientType.Linear, 0, 0, 0, 0, 0, [new GradientStop(0.0, Rgba.FromRgb(0x00FF00))]);
+        yield return new Fill.Gradient(
+            GradientType.Linear,
+            0,
+            0,
+            0,
+            0,
+            0,
+            [new GradientStop(0.0, Rgba.FromRgb(0x000000)), new GradientStop(1.0, Rgba.FromRgb(0xFFFFFF))]);
+    }
+
+    /// <summary>The record, as a failure message names it.</summary>
+    private static string Describe(Fill record) => record switch
+    {
+        Fill.Pattern pattern => $"patternType {pattern.Type}",
+        Fill.Gradient gradient => $"a gradientFill of {gradient.Stops.Count} stop(s)",
+        _ => record.GetType().Name,
+    };
 }
