@@ -348,15 +348,15 @@ which is exactly this, and a second code for the same condition would split one 
 Publishing the layout surface is FS-03's decision and is filed against that module.
 
 **Three open decisions opened by the same change.** Whether two `conditionalFormatting` blocks whose
-`@sqref` names the same rectangle are one CF probe region or two — `OPEN-23`; the implemented
+`@sqref` names the same rectangle are one CF probe region or two — `OPEN-25`; the implemented
 fallback is the literal reading, two, because this step derives its ranges from `@sqref` and each
 element states its own. And what the probe does with a part carrying `mc:AlternateContent`, which
 FS-01 §2.3 requires be resolved before a consumer reads it and which the probe cannot resolve
-(the engine's resolver takes a `ReportBuilder` this project may not bind) — `OPEN-24`; the
+(the engine's resolver takes a `ReportBuilder` this project may not bind) — `OPEN-26`; the
 implemented fallback is to refuse the part and record it, because reading every branch would place
 a probe box over content the engine discards, and a region count is what reaches step 6. And whether
 a CF range the grid metrics do not reach — a whole-column `@sqref` is the ordinary case — is clipped
-or refused over: `OPEN-25`; the implemented fallback is clipped, because intersecting rather than
+or refused over: `OPEN-27`; the implemented fallback is clipped, because intersecting rather than
 refusing is what FS-04 §4 and W2509 already do with the same range. The extent is *not* the engine's,
 the row says so, and it says what that costs: these metrics are the grid the sheet was paginated
 over, which FS-03 §4 builds per print area, and FS-01 §3's used range is a different rectangle. A
