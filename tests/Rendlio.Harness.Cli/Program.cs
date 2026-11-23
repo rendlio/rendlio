@@ -165,6 +165,7 @@ internal static class Program
             Verbs.OracleExportVerb => OracleExport(invocation, repoRoot, config.Config, stdout, stderr),
             Verbs.RebaselineVerb => Rebaseline(invocation, repoRoot, config.Config, stdout, stderr),
             Verbs.ScoreVerb => Score(invocation, repoRoot, config.Config, stdout, stderr),
+            Verbs.CompetitorsVerb => Competitors(invocation, repoRoot, config.Config, stdout, stderr),
 
             // Unreachable: the Implemented gate above answers every other verb of the table. Kept
             // rather than defaulted to one of the three, because a verb that quietly ran a different
@@ -477,6 +478,38 @@ internal static class Program
             .GetAwaiter()
             .GetResult();
     }
+
+    /// <summary>FS-13 §7's <c>harness competitors [--name &lt;n&gt;]</c> — FS-13 §6's benchmark runs.</summary>
+    /// <remarks>
+    /// <para>Joined here for <see cref="Score"/>'s reason, and by the same route: the work is
+    /// <see cref="CompetitorRun"/>'s, it is asynchronous because a candidate render is a process
+    /// this verb waits for, and a console verb has nothing to overlap that wait with.</para>
+    /// <para><strong>No <c>--profile</c>.</strong> FS-13 §6 rule 5 fixes competitor runs to the
+    /// <c>ms-fonts</c> profile machine configuration, and §7's row for this verb carries
+    /// <c>--name</c> alone — so there is no option here to disagree with the rule.</para>
+    /// <para><strong>The corpus is passed as a resolver, not as a root</strong>, so that
+    /// <see cref="CompetitorRun"/> can look at the pin manifest first. Every other verb resolves the
+    /// corpus before anything else because every other verb's work is over corpus files; this one's
+    /// first question is whether it may run a competitor at all, and that is answered by a committed
+    /// file. A corpus root is a local checkout, so on a machine without one "no corpus" would be the
+    /// only thing this verb ever said — hiding the refusal that is actually the point.</para>
+    /// </remarks>
+    private static int Competitors(
+        Invocation invocation,
+        string repoRoot,
+        HarnessConfig config,
+        TextWriter stdout,
+        TextWriter stderr) =>
+        CompetitorRun
+            .ExecuteAsync(
+                repoRoot,
+                config,
+                () => Corpus(invocation, repoRoot, config, stderr),
+                new CompetitorRun.Options(invocation.Value(Verbs.NameOption)),
+                stdout,
+                stderr)
+            .GetAwaiter()
+            .GetResult();
 
     private static int Coverage(
         Invocation invocation,

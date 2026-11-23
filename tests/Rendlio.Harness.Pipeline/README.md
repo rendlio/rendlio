@@ -58,6 +58,18 @@ how `harness rebaseline` diffs two oracle trees (FS-13 §2.4) and how every pair
 `score.json` fragment, not workbooks."* A no-op adapter would have had to invent an exit code it
 never saw.
 
+**`ICompetitorAdapter` is that same seam, refined — not a second one beside it.** FS-13 §6.2 writes
+the competitor contract with the three members `ICandidateAdapter` already declares, so the
+competitor interface *derives* from it: the pipeline goes on consuming the base and knows nothing
+about competitors, and §6 rule 1's "unchanged" is a fact about the code rather than a claim in
+prose. It adds one member, `ReportedVersionAsync`, because §6 rule 3's drift check happens at
+start-up and compares two versions — the pin, which for a competitor is what `Version` means, and
+what the build says about itself — and §6.2's three members can supply only one of them.
+`AdapterResult` is reused verbatim and gains nothing for competitors, **including no timing**: this
+project holds no clock, a duration is not a fidelity measurement, and FS-13 §3.1's document has no
+field for one. Nothing here implements the interface; `tests/Rendlio.Harness.Cli/README.md` §10 has
+why, and it is not a gap.
+
 ## 3. The pdfium chain and the PDF reader live here now, and that is a licence fact
 
 `spec/dependency-policy.json` admits `PDFtoImage` and the three `bblanchon.PDFium.*` natives
