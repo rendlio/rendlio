@@ -412,6 +412,121 @@ public sealed class LayoutProbeTests
         }
     }
 
+    [Fact]
+    public void The_body_origin_is_the_corner_the_document_drew_its_gridline_grid_from()
+    {
+        // The join none of the tests above makes. Every one of them compares the probe against the
+        // PAGINATOR — against PagePlacement.OriginXPt plus the title band at scale, which is the
+        // expression Flatten itself evaluates — so a placement that meant something other than the
+        // content block's top-left would satisfy all of them while putting FS-13 §3 step 4's
+        // rectangles systematically off the page they claim to describe. §7's printed gridlines are
+        // the one thing a page draws on the body region's own boundaries with no padding, no
+        // baseline and no alignment of any kind, so the top-left of the grid a page EMITTED is the
+        // body origin measured in the document rather than in the engine.
+        LayoutEngineRunResult run = LayoutEngineRun.Layout("LAY/gridlines-print");
+        IReadOnlyList<ProbePage> probed = Probe("LAY/gridlines-print");
+
+        probed.Count.ShouldBe(run.Result.Ir.Pages.Count);
+
+        int joined = 0;
+        for (int index = 0; index < probed.Count; index++)
+        {
+            IReadOnlyList<IrLineOp> lines = [.. run.Result.Ir.Pages[index].Ops.OfType<IrLineOp>()];
+            if (lines.Count == 0)
+            {
+                // The fixture's `Off` and `Headings` sheets print no gridlines, so those two pages
+                // have nothing to be joined against. Counted rather than skipped silently — see the
+                // floor below, without which a change that stopped emitting gridlines altogether
+                // would turn this test into a loop that asserts nothing.
+                continue;
+            }
+
+            string at = $"page {probed[index].PageNumber} ({probed[index].SheetName})";
+
+            lines.Min(static line => Math.Min(line.X1, line.X2))
+                .ShouldBe(probed[index].BodyOriginXPt, LayoutConstants.Eps, at);
+            lines.Min(static line => Math.Min(line.Y1, line.Y2))
+                .ShouldBe(probed[index].BodyOriginYPt, LayoutConstants.Eps, at);
+            joined++;
+        }
+
+        joined.ShouldBe(4, "LAY/gridlines-print draws gridlines on four of its six sheets.");
+    }
+
+    [Fact]
+    public void Centering_moves_the_body_origin_inside_the_printable_body_the_document_clipped_to()
+    {
+        // The gridline join above cannot tell the body origin from the printable body's own corner:
+        // LAY/gridlines-print states the Normal margins and centres nothing, so the two coincide at
+        // (50.4, 54) and a probe publishing the CLIP rect's corner would pass it. LAY/centering is
+        // where they part — §6.5 translates the block on one axis, on the other, on both or on
+        // neither, one sheet each — and it is the fixture that makes the origin a number no page
+        // geometry hands out for free.
+        //
+        // Nothing here is transcribed from the fixture's table. The printable body is the clipRect
+        // §12 wrapped the page's body layers in, read off the emitted document; the block's extent
+        // is the sum of the probed slice's OWN metrics at its own scale. So the two candidate
+        // origins per axis are computed from the two objects being joined, and which sheet is which
+        // is not asserted at all — only that all four combinations occur, which is §6.5's claim.
+        LayoutEngineRunResult run = LayoutEngineRun.Layout("LAY/centering");
+        IReadOnlyList<ProbePage> probed = Probe("LAY/centering");
+
+        probed.Count.ShouldBe(run.Result.Ir.Pages.Count);
+        probed.Count.ShouldBe(4);
+
+        List<(bool CenteredX, bool CenteredY)> seen = [];
+        for (int index = 0; index < probed.Count; index++)
+        {
+            ProbePage page = probed[index];
+            string at = $"page {page.PageNumber} ({page.SheetName})";
+
+            IrRect body = run.Result.Ir.Pages[index].Ops.OfType<IrClipRectOp>().First().Rect;
+
+            // §6.1 repeats no titles anywhere in this fixture, so the block is the body and the
+            // slice's own columns and rows are its whole extent.
+            page.Slice.TitleRows.ShouldBeFalse(at);
+            page.Slice.TitleCols.ShouldBeFalse(at);
+
+            double blockWidthPt = page.ScaleFactor * page.Grid.Cols
+                .Where(column => column.Index >= page.Slice.C1 && column.Index <= page.Slice.C2)
+                .Sum(static column => column.WidthPt);
+            double blockHeightPt = page.ScaleFactor * page.Grid.Rows
+                .Where(row => row.Index >= page.Slice.R1 && row.Index <= page.Slice.R2)
+                .Sum(static row => row.HeightPt);
+
+            double centeredX = body.X + ((body.W - blockWidthPt) / 2.0);
+            double centeredY = body.Y + ((body.H - blockHeightPt) / 2.0);
+
+            // Self-check: the block is far enough inside the printable body on both axes that the
+            // centred origin and the anchored one cannot be confused for each other, which is what
+            // makes the pair below a two-way choice rather than a tolerance.
+            (centeredX - body.X).ShouldBeGreaterThan(1.0, at);
+            (centeredY - body.Y).ShouldBeGreaterThan(1.0, at);
+
+            bool centredX = Math.Abs(page.BodyOriginXPt - centeredX) <= LayoutConstants.Eps;
+            bool centredY = Math.Abs(page.BodyOriginYPt - centeredY) <= LayoutConstants.Eps;
+
+            // §6.5's other arm, stated as an assertion rather than as the `else` of a boolean: a
+            // page that is not centred on an axis is anchored at the printable body's edge on it.
+            if (!centredX)
+            {
+                page.BodyOriginXPt.ShouldBe(body.X, LayoutConstants.Eps, at);
+            }
+
+            if (!centredY)
+            {
+                page.BodyOriginYPt.ShouldBe(body.Y, LayoutConstants.Eps, at);
+            }
+
+            seen.Add((centredX, centredY));
+        }
+
+        // One sheet per combination — so the fixture exercised both arms of both axes, and a probe
+        // that had collapsed to "always the printable body's corner" (or to "always centred") could
+        // not produce this set.
+        seen.Order().ShouldBe([(false, false), (false, true), (true, false), (true, true)]);
+    }
+
     /// <summary>Probes a committed fixture under the options every LAY fixture is stated with.</summary>
     /// <param name="fixture">The <c>AREA/name</c> id.</param>
     /// <returns>The probe's pages.</returns>
