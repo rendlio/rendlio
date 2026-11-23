@@ -87,6 +87,13 @@ the content model as `Choice+` then an optional `Fallback`, which makes that mar
 unreachable for a conforming file; closing it would mean buffering the Fallback subtree and
 giving up streaming (FS-01 §3).
 
+`tests/Rendlio.Ooxml.Tests/AlternateContentReportFreeTests.cs` covers §2.3's report-free form —
+`AlternateContent.CreateReader(XmlReader, Action)`, for a caller that produces no compat report at
+all. Nothing this fixture exercises takes it, and that is the point: it has no CLI-observable
+behaviour, so what those tests assert is the equivalence instead — the same documents through both
+overloads, element for element and skip for skip, so a future fork of the resolution reddens rather
+than quietly measuring a workbook the engine reads differently.
+
 ## Expectation once the pipeline lands
 
 Unchanged in outcome. The worksheet reader (`F-PARSE-worksheet`) **has landed**, so the restatement

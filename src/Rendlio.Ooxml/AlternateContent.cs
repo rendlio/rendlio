@@ -53,6 +53,53 @@ public static class AlternateContent
     public static XmlReader CreateReader(XmlReader inner, ReportBuilder report, string partName) =>
         Create(inner, report, partName);
 
+    /// <summary>
+    /// Wraps a reader in the §2.3 filter without recording anything.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The resolution is the same one <see cref="CreateReader(XmlReader, ReportBuilder, string)"/>
+    /// performs — same understood set, same first-satisfiable-<c>mc:Choice</c>-then-<c>mc:Fallback</c>
+    /// order, same splice depth, same <c>mc:Ignorable</c> capture. Only the record differs: no
+    /// W1029 and no <c>F-PARSE-mc-compat</c> occurrence, and no <see cref="ReportBuilder"/>
+    /// anywhere in the signature.
+    /// </para>
+    /// <para>
+    /// A caller that takes this overload is a caller that has no compat report to write to. It is
+    /// not a way to render a workbook more quietly: FS-00 §3 requires every deviation from
+    /// faithful rendering to be a <see cref="ReportBuilder"/> entry at the moment of decision, so
+    /// anything on the conversion path takes the reporting overload. What this one exists for is a
+    /// measuring apparatus reading the same bytes — an out-of-band probe that produces no compat
+    /// report at all — which would otherwise have to choose between refusing every part that
+    /// carries an <c>mc:AlternateContent</c> and re-implementing §2.3 beside it. A second copy of
+    /// these semantics that was subtly wrong would be silently wrong, which is the same argument
+    /// this type's own remarks make for being a decorator.
+    /// </para>
+    /// </remarks>
+    /// <param name="inner">
+    /// The reader to wrap, from <see cref="GuardedXml.CreateReader(Stream, ResourceGovernor, string)"/>.
+    /// The filter takes ownership and disposes it.
+    /// </param>
+    /// <param name="onSkipped">
+    /// Invoked once per <c>mc:AlternateContent</c> element that has neither an understood
+    /// <c>mc:Choice</c> nor an <c>mc:Fallback</c> — the W1029 case, whose content is not read —
+    /// at the same point in the read where the reporting overload records it, so the callbacks
+    /// arrive in document order. Not knowing this happened is what makes a measurement quietly
+    /// short, so the callback is required rather than optional; a caller that has genuinely
+    /// decided to ignore dropped content passes an empty delegate and says so at that call site.
+    /// An exception thrown out of it propagates through <see cref="XmlReader.Read"/>.
+    /// </param>
+    /// <returns>A reader in which <c>mc:AlternateContent</c> has already been resolved.</returns>
+    /// <exception cref="ArgumentNullException">Any argument is null.</exception>
+    /// <example>
+    /// <code>
+    /// int unresolved = 0;
+    /// using XmlReader reader = AlternateContent.CreateReader(guarded, () => unresolved++);
+    /// </code>
+    /// </example>
+    public static XmlReader CreateReader(XmlReader inner, Action onSkipped) =>
+        Create(inner, onSkipped);
+
     internal static AlternateContentReader Create(
         XmlReader inner,
         ReportBuilder report,
@@ -61,7 +108,14 @@ public static class AlternateContent
         ArgumentNullException.ThrowIfNull(inner);
         ArgumentNullException.ThrowIfNull(report);
         ArgumentNullException.ThrowIfNull(partName);
-        return new AlternateContentReader(inner, report, partName);
+        return new AlternateContentReader(inner, () => ReportSkipped(report, partName));
+    }
+
+    internal static AlternateContentReader Create(XmlReader inner, Action onSkipped)
+    {
+        ArgumentNullException.ThrowIfNull(inner);
+        ArgumentNullException.ThrowIfNull(onSkipped);
+        return new AlternateContentReader(inner, onSkipped);
     }
 
     /// <summary>
@@ -98,6 +152,32 @@ public static class AlternateContent
 
         return true;
     }
+
+    /// <summary>
+    /// The record FS-01 §2.3 asks for when an element has neither an understood
+    /// <c>mc:Choice</c> nor an <c>mc:Fallback</c>.
+    /// </summary>
+    private static void ReportSkipped(ReportBuilder report, string partName)
+    {
+        report.Warn(ParseWarnings.AlternateContentSkipped, WarningSeverity.Info, []);
+
+        // The warning alone is not enough. Skipping the element discards content the producer
+        // wrote, and FS-00 §3 requires every deviation from faithful rendering to be a
+        // ReportBuilder entry at the decision point — a report whose `features` array is empty
+        // tells a consumer checking feature statuses nothing at all.
+        //
+        // Skipped rather than Unsupported: §2.3 gives W1029 *info* severity, which FS-09 §2
+        // reserves for "no fidelity impact", and FS-01 §7 pairs no-visual-impact detections
+        // with `skipped` and "never escalate the exit code beyond 1". §2.3 names no status for
+        // W1029 at all, so the choice is recorded as FS-01 OPEN-15 rather than assumed.
+        // objectId carries the part name for the reason FS-01 OPEN-12 sets out.
+        report.Add(
+            Features.F_PARSE_McCompat,
+            FeatureStatus.Skipped,
+            ReportLocation.ForObject(null, partName),
+            "AlternateContent element had no understood mc:Choice and no mc:Fallback; the "
+                + "content inside it is not read.");
+    }
 }
 
 /// <summary>
@@ -114,14 +194,19 @@ internal sealed class AlternateContentReader : XmlReader
 
     private readonly HashSet<string> _ignorable = new(StringComparer.Ordinal);
     private readonly XmlReader _inner;
-    private readonly ReportBuilder _report;
-    private readonly string _partName;
 
-    internal AlternateContentReader(XmlReader inner, ReportBuilder report, string partName)
+    /// <summary>
+    /// What the filter does about an element it could not resolve. A delegate rather than a
+    /// <see cref="ReportBuilder"/> so the read loop is the same code on both sides of
+    /// <see cref="AlternateContent.CreateReader(XmlReader, Action)"/> — a caller with no compat
+    /// report changes what is recorded, never how the branch is chosen.
+    /// </summary>
+    private readonly Action _onSkipped;
+
+    internal AlternateContentReader(XmlReader inner, Action onSkipped)
     {
         _inner = inner;
-        _report = report;
-        _partName = partName;
+        _onSkipped = onSkipped;
     }
 
     /// <summary>
@@ -255,7 +340,7 @@ internal sealed class AlternateContentReader : XmlReader
         {
             // <mc:AlternateContent/> — no Choice and no Fallback, which is the W1029 case with
             // nothing to skip.
-            ReportSkipped();
+            _onSkipped();
             return;
         }
 
@@ -264,7 +349,7 @@ internal sealed class AlternateContentReader : XmlReader
         {
             if (_inner.NodeType == XmlNodeType.EndElement && _inner.Depth == wrapperDepth)
             {
-                ReportSkipped();
+                _onSkipped();
                 return;
             }
 
@@ -298,7 +383,7 @@ internal sealed class AlternateContentReader : XmlReader
         // Unreachable for well-formed XML — an unterminated element is an XmlException from the
         // reader, not a silent EOF. Reported rather than ignored so the element is never
         // dropped without a trace.
-        ReportSkipped();
+        _onSkipped();
     }
 
     private bool IsWinningBranch()
@@ -364,27 +449,5 @@ internal sealed class AlternateContentReader : XmlReader
                 _ignorable.Add(resolved);
             }
         }
-    }
-
-    private void ReportSkipped()
-    {
-        _report.Warn(ParseWarnings.AlternateContentSkipped, WarningSeverity.Info, []);
-
-        // The warning alone is not enough. Skipping the element discards content the producer
-        // wrote, and FS-00 §3 requires every deviation from faithful rendering to be a
-        // ReportBuilder entry at the decision point — a report whose `features` array is empty
-        // tells a consumer checking feature statuses nothing at all.
-        //
-        // Skipped rather than Unsupported: §2.3 gives W1029 *info* severity, which FS-09 §2
-        // reserves for "no fidelity impact", and FS-01 §7 pairs no-visual-impact detections
-        // with `skipped` and "never escalate the exit code beyond 1". §2.3 names no status for
-        // W1029 at all, so the choice is recorded as FS-01 OPEN-15 rather than assumed.
-        // objectId carries the part name for the reason FS-01 OPEN-12 sets out.
-        _report.Add(
-            Features.F_PARSE_McCompat,
-            FeatureStatus.Skipped,
-            ReportLocation.ForObject(null, _partName),
-            "AlternateContent element had no understood mc:Choice and no mc:Fallback; the "
-                + "content inside it is not read.");
     }
 }
