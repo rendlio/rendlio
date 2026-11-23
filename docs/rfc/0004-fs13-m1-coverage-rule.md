@@ -179,11 +179,13 @@ and §6 kept the third move's number, and proof-reading caught that too. Those p
 by the suite from this change on, so a later move reds it rather than splitting the document against
 itself.
 
-Note the shape of the 0: **0 of them are from the 14-strong output-side class** — the class that is
-least able to be corpus-covered is now the class with no gap left in it, which is a reversal of what
-this section reported when it was written and is the whole of the eighth and ninth moves together. The tier that
-Option A2 wants to hand the work to is no longer thinnest where A2 leans on it hardest; what is left
-is one licensing id.
+Note the shape of the 0: **0 of them are from the 14-strong output-side class** — and none from any
+other class either, which is what makes the split uninformative now in a way it was not when this
+section was written. The output-side class, the one least able to be corpus-covered, held nine of
+the twelve gaps this section opened with and is empty like the rest; the eighth and ninth moves
+together are what emptied it. The tier that Option A2 wants to hand the work to is therefore no
+longer thinnest where A2 leans on it hardest, and there is nothing left to hand it: the last gap
+anywhere was a feature id closed by the eleventh move and since withdrawn.
 
 **These rows are reported today, and they block nothing.** `spec/gate.current` reads `none`, and
 `--gate none` skips REG002 entirely (`docs/FEATURE-REGISTRY-TOOLING.md` §6.3), so the *blocking*
