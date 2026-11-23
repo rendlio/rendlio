@@ -95,7 +95,7 @@ a `W8109` limit trip — rather than silently.
 
 ## 2. Verbs
 
-All nine verbs of FS-13 §7 parse and route. Four are implemented; the other five exit `2` naming
+All nine verbs of FS-13 §7 parse and route. Five are implemented; the other four exit `2` naming
 themselves and their FS section.
 
 | Verb | Status |
@@ -104,13 +104,13 @@ themselves and their FS section.
 | `harness intake [--staging <dir>] [--report <path>]` | implemented |
 | `harness coverage [--report <path>]` | implemented |
 | `harness oracle-export [--build <b>]` | implemented |
+| `harness score --profile <p> [--ids …]` | implemented — and refuses a corpus while RUBRIC §12 is unsigned (§9) |
 | `harness rebaseline --old <b1> --new <b2>` | routes, exit 2 |
-| `harness score --profile <p> [--ids …]` | routes, exit 2 |
 | `harness run --nightly` | routes, exit 2 |
 | `harness competitors [--name <n>]` | routes, exit 2 |
 | `harness export-benchmarks` | routes, exit 2 |
 
-**Why the unimplemented six route rather than not existing.** The grammar is the contract a
+**Why the unimplemented four route rather than not existing.** The grammar is the contract a
 workflow and an operator's muscle memory are written against, and it is settled in FS-13 §7. A
 dispatcher grown a verb at a time spends the whole of M1 answering `harness rebaseline` with
 "unknown verb", which reads exactly like a typo and sends the reader looking for one.
@@ -134,8 +134,8 @@ folder on one box, and committing a path to it would be committing somebody's de
 
 `--help` (or `-h`) **anywhere** on the line writes the grammar and exits `0`, before the verb is
 parsed — so `harness rebaseline --help` answers the question rather than reporting an option
-`rebaseline` does not take. It is the first thing typed after one of the six routing verbs exits
-`2` pointing at the grammar.
+`rebaseline` does not take. It is the first thing typed after one of the routing verbs exits `2`
+pointing at the grammar.
 
 ## 3. Exit codes
 
@@ -403,7 +403,55 @@ every published score is measured against. `Retain` reports what *may* go and ne
 must: an oracle tree costs a full corpus export to produce, so the decision is §2.4's review step and
 the caller's, and a caller that has pinned a build must check the pin is among the retained.
 
-## 9. `spec/harness-config.yaml`
+## 9. `harness score` — FS-13 §3, §7
+
+`harness score --profile <p> [--ids …]` runs FS-13 §3's six steps over the named entries, or over
+every entry of the tree, and writes §1.2's run layout:
+
+```
+runs/<engineVersion>/<profile>/<id>/
+  candidate.pdf        step 1's render
+  score.json           step 6's document, §3.1 field for field
+  adjudication.json    only where the file has a chart or CF candidate (FS-13 OPEN-4)
+runs/text-extractions/<id>/
+  oracle.text.json     step 5a's normalised extraction, both sides
+  candidate.text.json
+```
+
+The render and the two extractions are not by-products: RUBRIC §1.3 asks every cited finding to be
+reproducible "from the stored rasters and text extractions", and a `C-TEXT-NUM` whose two token
+sequences were thrown away is a CRITICAL nobody can check. There is no raster cache — §1.2's pin
+list has no directory for one, and a cache root invented here would be a path nobody pinned.
+
+**The rubric-signature gate is the first thing that can stop the run, and today it always does.**
+RUBRIC v1.0.0 §12 carries three blank signature rows, and no fidelity result over a corpus file may
+be produced or circulated before they are filled. So the verb checks `rubric.signedDate` and
+`rubric.version` in `spec/harness-config.yaml` against the version `docs/RUBRIC.md`'s header states
+**before** it looks at the oracle pin, before it verifies a font profile, and before it renders
+anything — and refuses with exit `2` naming the gate. A refusal that arrived after the engine had
+written a PDF into `runs/` would be a refusal to *publish*; the rule forbids *producing* the result.
+`ScoreVerbTests` drives that ordering with an adapter that counts what it was asked to render and
+asserts the count is zero.
+
+Runs whose every input lies under `spec/fixtures/HARNESS/` are exempt by construction: a prepared
+pair has no corpus file and no Excel oracle behind it. The exemption is decided by where the
+documents are, under the repo the run resolved, rather than by a flag — a flag is what a nightly
+workflow sets by accident.
+
+**Everything else the verb refuses on is exit `2` as well**, because it means nothing was judged: no
+pinned oracle build, an unverified font profile (FS-13 §2.5), an `--ids` value no entry carries, an
+empty tree, or a corpus none of whose entries has an oracle under the pinned build. An entry whose
+oracle has not been exported yet takes `HRN002` (warn) and is skipped, not failed — that is
+`harness oracle-export`'s backlog. Exit `1` is a run that judged and found an error-severity
+diagnostic: `HRN008` (a confidential entry), `HRN004`, `HRN015`, `HRN016`, or `HRN010` — a
+`score.json` that failed its own schema check after being written.
+
+**Step 1 is behind `ICandidateAdapter`, which is why this project still starts no process.** FS-13
+§3 step 1 renders the candidate by invoking the Rendlio Sheets CLI, and §6.2's seam is what crosses
+the line; `ScoreRun` takes the adapter factory as a parameter, so the competitor child of §6 has
+somewhere to put its own and a suite can drive the whole verb without the engine binary.
+
+## 10. `spec/harness-config.yaml`
 
 The pins a run may not choose for itself: the §2.3 oracle build and channel, the §2.5 font profiles,
 the §1.2 paths, the `--reference-date` candidate renders are anchored to, and the rubric attestation.
@@ -418,7 +466,7 @@ signature rows and no scoring output may exist before the signatures.
 **No secret ever goes in that file** — not a storage key, not a SAS token, not a connection string.
 The corpus containers are reached with the nightly workflow's federated OIDC identity.
 
-## 10. Fixtures
+## 11. Fixtures
 
 `spec/fixtures/HARNESS/harness-meta-invalid` is FS-13's §Fixtures row 11: a broken sidecar, `HRN005`,
 run fails. The fixture directory *is* a corpus root, so the whole fixture is one invocation. Its
@@ -429,7 +477,7 @@ run fails. The fixture directory *is* a corpus root, so the whole fixture is one
 Do not add a required-files rule for the tree — `gen-features` has a test asserting an empty
 directory under it validates clean.
 
-## 11. Definition of done for a change here
+## 12. Definition of done for a change here
 
 Per `CONTRIBUTING.md`, with FS-13's two adaptations: the PR names its `H-*` id (FS-13 contributes no `F-*`
 ids, so there is no `spec/features.yaml` entry), and "report coverage" means HRN-table coverage —

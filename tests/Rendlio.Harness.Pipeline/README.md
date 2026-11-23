@@ -1,12 +1,14 @@
 # `Rendlio.Harness.Pipeline` — the FS-13 §3 differential pipeline, where `harness score` can call it
 
-Steps **1–5** of [FS-13 §3](../../docs/FS/FS-13-corpus-oracle-harness.md), as a library rather than
+Steps **1–6** of [FS-13 §3](../../docs/FS/FS-13-corpus-oracle-harness.md), as a library rather than
 as test code: `DiffPipeline`, `PdfRaster`, `RasterPairing`, `RasterCache`, `ICandidateAdapter` and
 `RendlioSheetsCliAdapter` for steps 1–3; `RegionAnalysis`, `Ssim`, `Ciede2000` and the region seam
 (`IRegionSource`, `OracleRegionMasks`, `FixtureRegionFile`, `PdfTextExtraction`) for step 4;
 `TextLayer`, `TokenAlignment`, `TextLayerDiff`, `EdgeDrift` and `TextExtractionStore` for step 5;
-plus the two things the family shares with them — FS-13's Warning-codes table (`Hrn`) and FS-10 §2's
-candidate-render argument vector (`RendlioSheetsCli`).
+`RubricClassifier`, `ScoreDocument`, `ScoreSchema` and `ChartCfAdjudication` for step 6, with
+`RubricSignatureGate` in front of all of it; plus the two things the family shares with them —
+FS-13's Warning-codes table (`Hrn`) and FS-10 §2's candidate-render argument vector
+(`RendlioSheetsCli`).
 
 FS-13 is the contract; this file records the choices it delegates. `H-HARN-diff-pipeline`.
 
@@ -127,12 +129,14 @@ lift; it acquired a second project to hold. The binary's absence is a named fail
 raster cache key that read the clock would be no key at all.
 
 **No corpus file is scored.** RUBRIC v1.0.0 §12 carries three blank signature rows, and no fidelity
-result may be produced or circulated until they are filled (M1-WORK-PLAN §1.2). The mechanical
-enforcement lands with the step-6 scorer, which is the verb that reads
-`spec/harness-config.yaml`'s `rubric.signedDate`; until then the only inputs this pipeline sees are
-`spec/fixtures/HARNESS/` pairs and committed unit-fixture workbooks. A unit fixture is not a corpus
-file — FS-13 §1.1 keeps the tiers distinct — and a band A over a document paired with itself is a
-statement about the pipeline, not about the engine.
+result may be produced or circulated until they are filled (M1-WORK-PLAN §1.2). Since step 6 that is
+**structural** rather than a rule to remember: `ScoreDocument.Compose` takes a `ScoringAuthority`,
+the only way to obtain one is `RubricSignatureGate.Check`, and the gate refuses any input outside
+`spec/fixtures/HARNESS/` while `spec/harness-config.yaml` records no `rubric.signedDate` — so there
+is no value a corpus `score.json` could be composed with. §15 has the rest. The only inputs this
+pipeline sees today are `spec/fixtures/HARNESS/` pairs and committed unit-fixture workbooks. A unit
+fixture is not a corpus file — FS-13 §1.1 keeps the tiers distinct — and a band A over a document
+paired with itself is a statement about the pipeline, not about the engine.
 
 ## 5. Why the suite is `tests/Rendlio.Harness` and not `…Pipeline.Tests`
 
@@ -419,14 +423,16 @@ rejects an undeclared key, and `Fs07DoubleRunGateTests` reddens on a new top-lev
 could not land quietly even if it should. `SsimTests` pins both halves: the parameters against
 FS-13's and the RUBRIC's own sentences, and the config against declaring any key named for one.
 
-## 11. What step 4 produces, and what step 6 will read
+## 11. What step 4 produces, and what step 6 reads
 
 `DiffPipelineState.Regions` — a `RegionAnalysisResult` carrying one `PageSsim` per paired page, one
 `RegionMeasurement` per probed region, and one `RegionSourceRecord` per source consulted.
 `SsimPerPage` is offered as FS-13 §3.1 types it, `IReadOnlyList<double>`, **or null**: §3.1 has no
 way to say "this page has no measurement", so rather than invent a value or silently shorten the
 list — which would misalign every page after it — the whole list is unavailable and `Pages` says
-which page it was. Composing the serialised field is step 6's; this is the shape it composes from.
+which page it was. Composing the serialised field is step 6's (§14); this is the shape it composes
+from, and a run whose list is unavailable emits `[]` rather than a short list — which `ScoreSchema`
+then holds to "empty, or one value per candidate page".
 
 Region provenance travels on the region and on the record, because FS-13 §3.1's chart/CF attribution
 turns a region into a finding code (`M-CF-VISUAL` against `M-COLOUR`), and a reader of that finding
@@ -521,7 +527,70 @@ measurement: the extractions are the evidence RUBRIC §1.3 asks a finding to be 
 the alignment is what the findings were derived through, so a caller able to read a diff without the
 extraction it came out of could cite a finding nobody could reproduce.
 
-## 14. Definition of done for a change here
+## 14. Step 6 — classification, the document, and the self-check
+
+Four types, and the split is FS-13's own: measurement, classification, emission, validation.
+
+`RubricClassifier` applies RUBRIC §3 to step 4's numbers — the only step whose output is measurement
+without classification — under §11's precedence:
+
+- **Rule 1, one observation one finding.** A probed region yields at most one finding, the
+  highest-severity rule that matches. A CF range whose colour error is 9.8 is `M-CF-VISUAL`, not
+  that beside an `N-COLOUR`. Steps 1–3 and step 5 apply the same rule at their own points of
+  decision.
+- **Rule 2, a CRITICAL page adds no M6.** The page is band D whatever its SSIM is. Every *other*
+  finding on it is still recorded — the rule suppresses `M-SSIM-FLOOR` and nothing else, and says so.
+- **Text regions carry no colour rule.** RUBRIC M7's scope is "fills, chart regions", M4's is a CF
+  range, N3 is the same measurement one severity down; FS-13 §Fixtures row 8 fixes band A for a
+  3.0 pt column drift, and band A admits no MAJOR, so ink moving inside an oracle word box cannot
+  raise a colour finding or that row's band is unreachable. The reading is
+  `spec/fixtures/HARNESS/README.md` §3's, written there for this to read.
+- **Rule 3, nothing disappears.** A page on which some probed region visibly differs and which
+  produced no finding at all takes one MINOR naming RUBRIC §11.3, the measured error and the region.
+  The closed finding-code set has no member for §11.3's category and cannot grow one from this front
+  — that is **FS-13 OPEN-23**, whose documented fallback is the nearest MINOR code with the stretch
+  spelled out in the detail.
+- **M3 is not derived, and that is a boundary rather than a gap.** `M-CHART-STRUCT` is a missing
+  series, a wrong axis bound or a different chart type, none of which is a pixel measurement, and
+  the automation level for adjudicating chart and CF structure on corpus files is **FS-13 OPEN-4**.
+  `ChartCfAdjudication` carries the flagged candidates to the two reviewers that row's fallback
+  names, with every reviewer field empty. No series-mark counting, no axis-label parsing.
+
+`ScoreDocument` composes FS-13 §3.1's record field for field and renders it: camelCase, indented, LF,
+one trailing newline, no BOM, enums as §3.1's own identifiers. `WorstFindings` is up to ten,
+CRITICAL > MAJOR > MINOR then by page, with a file-level finding ahead of every paged one of its
+severity and a stable sort under both keys — FS-13 §4.2 quotes that list into an auto-filed issue, so
+two runs over one file have to quote the same ten in the same order.
+
+`ScoreSchema` is **HRN010**, and it reads the written bytes rather than the record: every §3.1 field
+present and in order with nothing extra, every code in the closed set, every severity the one RUBRIC
+§3 gives its code, the verdict's counts equal to the finding list's and its band and acceptance
+recomputed from them, `ssimPerPage` empty or one value per page, and `worstFindings` a correctly
+ordered prefix of at most ten. A check over the record the serializer was handed would pass on a run
+whose serializer dropped a field.
+
+Writing is not here. FS-13 §1.6's isolation guard is `tests/Rendlio.Harness.Cli`'s, because it is
+about what leaves a run, so this hands back bytes and the verb checks them before they reach a disk.
+
+## 15. The rubric-signature gate
+
+`RubricSignatureGate.Check` is the whole of M1-WORK-PLAN §1.2 in one function, and
+`ScoringAuthority` — which only it constructs, and which `ScoreDocument.Compose` requires — is what
+makes the rule structural. Two conditions, failing differently:
+
+- **The signature** says *whether* a corpus may be scored. Absent `rubric.signedDate`, any input
+  outside `spec/fixtures/HARNESS/` is refused.
+- **The version** says *which* document the verdict is computed under, and is checked on every run,
+  fixture ones included: `rubric.version` in the config must equal what `docs/RUBRIC.md`'s header
+  states, which `RubricDocument` parses rather than restating. A fixture verdict under a rubric that
+  has moved is as wrong as a corpus one.
+
+The exemption is path-based and rooted at the repo the run resolved, so a corpus mirror holding a
+directory of that name cannot buy it, and `spec/fixtures/HARNESSED/` is not `spec/fixtures/HARNESS/`.
+It is a property of the whole input list, not of each entry: nine fixtures and one corpus file is a
+corpus scoring result.
+
+## 16. Definition of done for a change here
 
 Per `CONTRIBUTING.md`, with FS-13's two adaptations: the PR names its `H-*` id (FS-13 contributes no `F-*`
 ids, so there is no `spec/features.yaml` entry), and "report coverage" means HRN-table coverage —

@@ -1,0 +1,300 @@
+namespace Rendlio.Harness;
+
+/// <summary>
+/// FS-13 HRN010 — the post-emit self-check, and every way of failing it.
+/// </summary>
+/// <remarks>
+/// <para>The rows below mutate the <em>rendered bytes</em> of a valid document, one property at a
+/// time, and each one is a way a composer could go wrong without anything else noticing: a field
+/// dropped from the record, a code invented, a severity that disagrees with RUBRIC §3, a band that
+/// disagrees with its own counts, a <c>worstFindings</c> in the wrong order. A schema check that
+/// only proved the document parses would catch none of them.</para>
+/// <para><c>ScoreDocumentTests</c> holds the other direction: every committed pair's document passes
+/// this check. A validator nothing valid passes is as useless as one nothing fails.</para>
+/// </remarks>
+public sealed class ScoreSchemaTests
+{
+    private const string Id = "PUB-0113";
+
+    [Fact]
+    public void A_valid_document_raises_nothing()
+    {
+        ScoreSchema.Validate(Valid, Id).ShouldBeNull();
+    }
+
+    [Fact]
+    public void The_diagnostic_is_hrn010_at_error_severity_and_names_the_file_and_the_reason()
+    {
+        HarnessDiagnostic entry = ScoreSchema.Validate("not json at all", Id).ShouldNotBeNull();
+
+        entry.Code.ShouldBeSameAs(Hrn.ScoreSchemaInvalid);
+        entry.IsError.ShouldBeTrue("FS-13's Severity column reads 'error' for HRN010");
+        entry.Line.ShouldStartWith("HRN010: score.json schema validation failed for " + Id + ": ");
+        entry.Message.ShouldNotContain("{");
+    }
+
+    [Fact]
+    public void A_document_that_is_not_an_object_is_refused()
+    {
+        Reason("[]").ShouldContain("not an object");
+    }
+
+    [Fact]
+    public void A_field_fs13_declares_and_the_document_omits_is_refused()
+    {
+        Reason(Without("\"rubricVersion\": \"1.0.0\",")).ShouldContain("FS-13 §3.1 declares");
+    }
+
+    [Fact]
+    public void A_field_fs13_does_not_declare_is_refused()
+    {
+        // The set is closed in both directions. A composer that added a field would otherwise ship a
+        // document its consumers have no schema for.
+        Reason(Valid.Replace(
+            "\"schemaVersion\": 1,",
+            "\"schemaVersion\": 1,\n  \"notes\": \"extra\",",
+            StringComparison.Ordinal))
+            .ShouldContain("notes");
+    }
+
+    [Fact]
+    public void A_document_whose_fields_are_out_of_order_is_refused()
+    {
+        // Order is part of the shape here, and cheaply so: FS-13 §3.1 declares the record's fields in
+        // one order and a reader diffing two runs' documents should never see a reordering.
+        string reordered = Valid
+            .Replace("\"schemaVersion\": 1,\n  \"corpusId\": \"" + Id + "\",",
+                "\"corpusId\": \"" + Id + "\",\n  \"schemaVersion\": 1,",
+                StringComparison.Ordinal);
+
+        Reason(reordered).ShouldContain("FS-13 §3.1 declares");
+    }
+
+    [Fact]
+    public void A_wrong_schema_version_is_refused()
+    {
+        Reason(Valid.Replace("\"schemaVersion\": 1,", "\"schemaVersion\": 2,", StringComparison.Ordinal))
+            .ShouldContain("schemaVersion is not 1");
+    }
+
+    [Fact]
+    public void A_field_holding_the_wrong_type_is_a_reason_and_never_a_throw()
+    {
+        // The self-check exists to turn a bad document into a diagnostic, so it may not itself throw
+        // on one. `GetInt32` over a string is the shortest way to prove the guard is there.
+        Reason(Valid.Replace("\"schemaVersion\": 1,", "\"schemaVersion\": \"1\",", StringComparison.Ordinal))
+            .ShouldContain("does not hold the type");
+    }
+
+    [Fact]
+    public void An_empty_identifying_field_is_refused()
+    {
+        Reason(Valid.Replace("\"corpusId\": \"" + Id + "\"", "\"corpusId\": \"\"", StringComparison.Ordinal))
+            .ShouldContain("corpusId is empty");
+
+        Reason(Valid.Replace(
+            "\"rubricVersion\": \"1.0.0\"",
+            "\"rubricVersion\": \" \"",
+            StringComparison.Ordinal))
+            .ShouldContain("rubricVersion is empty");
+    }
+
+    [Fact]
+    public void A_code_outside_the_closed_set_is_refused()
+    {
+        // FS-13 §3.1's set is closed and a nineteenth member is an edit to that sentence. A document
+        // carrying one would be a code addition that never went through the FS.
+        Reason(Valid.Replace("\"M-SSIM-FLOOR\"", "\"M-BLURRY\"", StringComparison.Ordinal))
+            .ShouldContain("not in FS-13 §3.1's closed set");
+    }
+
+    [Fact]
+    public void A_severity_that_disagrees_with_the_rubric_is_refused()
+    {
+        // RUBRIC §3 fixes one severity per code. A document recording M-SSIM-FLOOR as MINOR would
+        // put the file a band better than the rubric says, and the verdict beside it would agree.
+        Reason(Valid.Replace(
+            "\"severity\": \"Major\",\n      \"code\": \"M-SSIM-FLOOR\"",
+            "\"severity\": \"Minor\",\n      \"code\": \"M-SSIM-FLOOR\"",
+            StringComparison.Ordinal))
+            .ShouldContain("RUBRIC §3 gives it Major");
+    }
+
+    [Fact]
+    public void A_finding_with_no_detail_is_refused()
+    {
+        // RUBRIC §1.3 asks that every cited finding be reproducible from the stored artefacts, and
+        // the detail is where the numbers are. A blank one is a code with no evidence.
+        Reason(Valid.Replace(
+            "\"detail\": \"page SSIM 0.9412 is below the floor\"",
+            "\"detail\": \"\"",
+            StringComparison.Ordinal))
+            .ShouldContain("carries no detail");
+    }
+
+    [Fact]
+    public void A_verdict_whose_counts_disagree_with_the_findings_is_refused()
+    {
+        Reason(Valid.Replace("\"majors\": 1,", "\"majors\": 0,", StringComparison.Ordinal))
+            .ShouldContain("(CRITICAL/MAJOR/MINOR)");
+    }
+
+    [Fact]
+    public void A_band_that_disagrees_with_its_own_counts_is_refused()
+    {
+        Reason(Valid.Replace("\"band\": \"B\",", "\"band\": \"A\",", StringComparison.Ordinal))
+            .ShouldContain("RUBRIC §6 gives 'B'");
+    }
+
+    [Fact]
+    public void An_acceptance_that_disagrees_with_its_own_counts_is_refused()
+    {
+        Reason(Valid.Replace("\"acceptable\": true", "\"acceptable\": false", StringComparison.Ordinal))
+            .ShouldContain("RUBRIC §5 gives true");
+    }
+
+    [Fact]
+    public void An_ssim_list_that_is_not_one_value_per_page_is_refused()
+    {
+        // Empty is the shape of a run that never reached step 4. Anything else has to be one value
+        // per page, or every reader that indexes it by page reads the wrong one.
+        Reason(Valid.Replace(
+            "[\n    0.9412,\n    0.9931\n  ]",
+            "[\n    0.9412\n  ]",
+            StringComparison.Ordinal))
+            .ShouldContain("1 entr(y/ies) for 2 candidate page(s)");
+    }
+
+    [Fact]
+    public void An_ssim_outside_the_metrics_own_range_is_refused()
+    {
+        Reason(Valid.Replace("0.9931", "1.4", StringComparison.Ordinal)).ShouldContain("[-1, 1]");
+    }
+
+    [Fact]
+    public void An_empty_ssim_list_is_accepted_because_that_is_what_a_stopped_file_carries()
+    {
+        ScoreSchema.Validate(
+            Valid.Replace("[\n    0.9412,\n    0.9931\n  ]", "[]", StringComparison.Ordinal),
+            Id)
+            .ShouldBeNull();
+    }
+
+    [Fact]
+    public void A_text_diff_kind_outside_the_five_is_refused()
+    {
+        Reason(Valid.Replace("\"NumericMismatch\"", "\"Reflowed\"", StringComparison.Ordinal))
+            .ShouldContain("TextDiffKind");
+    }
+
+    [Fact]
+    public void A_worst_findings_list_in_the_wrong_order_is_refused()
+    {
+        // FS-13 §3 step 6 fixes the order, and it is the order an auto-filed regression issue quotes
+        // (§4.2). A list that opened with the MINOR would bury the CRITICAL.
+        Reason(Swapped()).ShouldContain("not ordered CRITICAL > MAJOR > MINOR then by page");
+    }
+
+    [Fact]
+    public void A_worst_findings_list_shorter_than_the_findings_it_summarises_is_refused()
+    {
+        Reason(Valid.Replace(
+            "  \"worstFindings\": [\n" + Worst,
+            "  \"worstFindings\": [\n",
+            StringComparison.Ordinal))
+            .ShouldContain("worstFindings is short");
+    }
+
+    [Fact]
+    public void The_validator_refuses_a_null_argument()
+    {
+        Should.Throw<ArgumentNullException>(() => ScoreSchema.Validate(null!, Id));
+        Should.Throw<ArgumentNullException>(() => ScoreSchema.Validate(Valid, null!));
+    }
+
+    /// <summary>The reason a mutated document was refused.</summary>
+    /// <param name="json">The document.</param>
+    /// <returns>HRN010's rendered message.</returns>
+    private static string Reason(string json) =>
+        ScoreSchema.Validate(json, Id).ShouldNotBeNull().Message;
+
+    /// <summary>The valid document without one line.</summary>
+    /// <param name="line">The line's text, without its indent.</param>
+    /// <returns>The document.</returns>
+    private static string Without(string line) =>
+        Valid.Replace("  " + line + "\n", string.Empty, StringComparison.Ordinal);
+
+    /// <summary>The valid document with its two worst findings swapped.</summary>
+    /// <returns>The document.</returns>
+    private static string Swapped() => Valid.Replace(
+        Worst,
+        """
+            {
+              "severity": "Minor",
+              "code": "N-DRIFT",
+              "page": 2,
+              "detail": "max edge drift 3.0 pt",
+              "region": null
+            },
+            {
+              "severity": "Major",
+              "code": "M-SSIM-FLOOR",
+              "page": 1,
+              "detail": "page SSIM 0.9412 is below the floor",
+              "region": null
+            }
+        """.Replace("\r\n", "\n", StringComparison.Ordinal),
+        StringComparison.Ordinal);
+
+    /// <summary>The two entries of the valid document's <c>worstFindings</c>, in order.</summary>
+    private const string Worst = """
+            {
+              "severity": "Major",
+              "code": "M-SSIM-FLOOR",
+              "page": 1,
+              "detail": "page SSIM 0.9412 is below the floor",
+              "region": null
+            },
+            {
+              "severity": "Minor",
+              "code": "N-DRIFT",
+              "page": 2,
+              "detail": "max edge drift 3.0 pt",
+              "region": null
+            }
+        """;
+
+    /// <summary>
+    /// One valid document, rendered by the emitter itself so a mutation is a mutation of what a run
+    /// really writes.
+    /// </summary>
+    private static string Valid { get; } = ScoreDocument.Render(new ScoreJson(
+        ScoreDocument.SchemaVersion,
+        Id,
+        new EngineInfo("Rendlio Sheets", "0.1.0"),
+        new OracleInfo("16.0.19029.20144", "MEC"),
+        "ms-fonts",
+        "1.0.0",
+        new PageCounts(2, 2),
+        [0.9412, 0.9931],
+        [new TextDiff(1, TextDiffKind.NumericMismatch, "1 234,56", "1 234,65", null)],
+        [
+            new ScoreFinding(
+                FindingSeverity.Major,
+                FindingCodes.SsimFloor,
+                1,
+                "page SSIM 0.9412 is below the floor",
+                null),
+            new ScoreFinding(FindingSeverity.Minor, FindingCodes.Drift, 2, "max edge drift 3.0 pt", null),
+        ],
+        new RubricVerdict('B', 0, 1, 1, true),
+        [
+            new ScoreFinding(
+                FindingSeverity.Major,
+                FindingCodes.SsimFloor,
+                1,
+                "page SSIM 0.9412 is below the floor",
+                null),
+            new ScoreFinding(FindingSeverity.Minor, FindingCodes.Drift, 2, "max edge drift 3.0 pt", null),
+        ]));
+}

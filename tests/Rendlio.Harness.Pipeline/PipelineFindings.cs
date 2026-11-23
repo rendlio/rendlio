@@ -163,18 +163,29 @@ internal static class FindingCodes
 /// numbers rather than a restatement of the code.
 /// </param>
 /// <remarks>
-/// <para>FS-13 §3.1's record also carries <c>Severity</c> and <c>Region</c>. Severity is
-/// <em>derived</em> here — <see cref="FindingCodes.SeverityOf"/> — because RUBRIC §3 fixes one
-/// severity per code and a constructor that took both would admit a <c>C-PAGE-COUNT</c> recorded as
-/// MINOR, which is a band nobody could reproduce from the rubric. <c>Region</c> belongs to step 4,
-/// which is not this change; a step-1–3 finding has no region, and a nullable field nothing can set
-/// would be a promise rather than a value. The score.json emitter (step 6) composes the FS-13 §3.1
-/// record from these; that sibling owns the serialised shape.</para>
+/// <para>FS-13 §3.1's record also carries <c>Severity</c>, and it is <em>derived</em> here —
+/// <see cref="FindingCodes.SeverityOf"/> — because RUBRIC §3 fixes one severity per code and a
+/// constructor that took both would admit a <c>C-PAGE-COUNT</c> recorded as MINOR, which is a band
+/// nobody could reproduce from the rubric. <see cref="ScoreDocument"/> (step 6) composes §3.1's
+/// record from these.</para>
+/// <para><strong><see cref="Region"/> is init-only and defaults to null</strong>, the shape
+/// <see cref="DiffPipelineState.Pairs"/> already uses: a finding from steps 1–3 or step 5 is about a
+/// token, a page or a whole file and has no rectangle, while every finding step 6 derives from a
+/// step-4 measurement carries the region it was measured over. FS-13 §3.1's chart/CF attribution is
+/// stated in terms of that rectangle — "a finding whose <c>Region</c> intersects a chart probe box
+/// is chart-attributed" — so a finding that dropped it could not be attributed at all.</para>
 /// </remarks>
 internal sealed record PipelineFinding(string Code, int? Page, string Detail)
 {
     /// <summary>The severity RUBRIC §3 gives <see cref="Code"/>.</summary>
     internal FindingSeverity Severity => FindingCodes.SeverityOf(Code);
+
+    /// <summary>
+    /// Where the finding was measured, in points on a top-left origin — or null for a finding that
+    /// is not about a rectangle.
+    /// </summary>
+    /// <value>The probed region, or null.</value>
+    internal RectPt? Region { get; init; }
 }
 
 /// <summary>
@@ -224,8 +235,19 @@ internal sealed record RubricVerdict(char Band, int Criticals, int Majors, int M
             }
         }
 
-        char band = criticals > 0 ? 'D' : majors >= 3 ? 'C' : majors > 0 ? 'B' : 'A';
+        // RUBRIC §6's four rows, read top to bottom in reverse: D is ≥ 1 CRITICAL, C is 0 CRITICAL
+        // with ≥ 3 MAJOR, B is 0 CRITICAL with 1-2 MAJOR, A is 0 and 0. The 3 is not a threshold of
+        // its own — it is one past §5's acceptable limit, which is why it is spelled that way rather
+        // than as a second constant that could move independently of the one §5 fixes.
+        char band = criticals > 0
+            ? 'D'
+            : majors > RubricThresholds.AcceptableMajors ? 'C' : majors > 0 ? 'B' : 'A';
 
-        return new RubricVerdict(band, criticals, majors, minors, criticals == 0 && majors <= 2);
+        return new RubricVerdict(
+            band,
+            criticals,
+            majors,
+            minors,
+            criticals == 0 && majors <= RubricThresholds.AcceptableMajors);
     }
 }

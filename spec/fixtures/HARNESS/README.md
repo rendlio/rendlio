@@ -108,10 +108,19 @@ Five rules that make those fields mean one thing each:
    `A_stated_colour_error_produces_the_finding_its_own_fragment_expects` checks that every value the
    interval admits is above the threshold, and that the two fields agree in both directions.
 
-Fragments are written **from the FS and the RUBRIC**, never from an implementation's output — there
-is no implementation yet, which is the point (DEVELOPMENT §2.2: fixtures precede the code they
-exercise). Where a value rests on the pair's geometry rather than on a rule, the fixture's README
+Fragments are written **from the FS and the RUBRIC**, never from an implementation's output —
+originally because there was no implementation, which was the point (DEVELOPMENT §2.2: fixtures
+precede the code they exercise), and now because that is what makes them an oracle rather than a
+snapshot. Where a value rests on the pair's geometry rather than on a rule, the fixture's README
 derives it.
+
+**Since RE-631 every fragment is answered whole.** FS-13 §3 step 6 exists, so a run over each pair
+produces the finding set, the band and the acceptance the fragment states, and
+`tests/Rendlio.Harness/ScoreDocumentTests` holds all ten against them — the two exhaustive severity
+sets, the MINOR lower bound, the forbidden codes, `stepsSkipped`, `pages` and `ssimPerPage`. Before
+that each suite could only answer the part of a fragment its own step reached. A fragment is
+therefore now the thing that fails when a classification rule moves, which is what it was written to
+be: change a rule and read this tree's diff before believing the change.
 
 ### Why no text row expects a colour finding
 

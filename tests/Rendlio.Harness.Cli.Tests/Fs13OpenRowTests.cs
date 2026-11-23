@@ -36,6 +36,7 @@ public sealed class Fs13OpenRowTests
     private static readonly (string Id, string Subject, string CitingFile)[] Implemented =
     [
         ("OPEN-2", "Excel update channel pin", "OracleBaseline.cs"),
+        ("OPEN-4", "chart/CF structural adjudication", "ScoreRun.cs"),
         ("OPEN-5", "storage hardening", "ConfidentialIsolation.cs"),
         ("OPEN-9", "is present and workbook.xlsx is not", "CorpusValidator.cs"),
         ("OPEN-10", "declared sizeClass agrees with the workbook", "CorpusValidator.cs"),

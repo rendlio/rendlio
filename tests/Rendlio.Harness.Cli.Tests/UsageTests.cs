@@ -3,7 +3,7 @@ using System.Globalization;
 namespace Rendlio.Harness.Cli.Tests;
 
 /// <summary>
-/// The FS-13 §7 grammar and the FS-13 §4.2 exit codes: all nine verbs parse and route, the five
+/// The FS-13 §7 grammar and the FS-13 §4.2 exit codes: all nine verbs parse and route, the four
 /// that are not implemented say so under exit 2, and no invocation that judged nothing exits 0.
 /// </summary>
 public sealed class UsageTests
@@ -37,13 +37,11 @@ public sealed class UsageTests
         }
     }
 
-    /// <summary>The five §7 verbs no build carries out yet, with a satisfying command line each.</summary>
+    /// <summary>The four §7 verbs no build carries out yet, with a satisfying command line each.</summary>
     public static TheoryData<string, string[]> UnimplementedVerbs =>
         new()
         {
             { "rebaseline", ["rebaseline", "--old", "16.0.1-MEC", "--new", "16.0.2-MEC"] },
-            { "score", ["score", "--profile", "ms-fonts"] },
-            { "score", ["score", "--profile", "ofl-only", "--ids", "PUB-0001", "PUB-0002"] },
             { "run", ["run", "--nightly"] },
             { "competitors", ["competitors"] },
             { "competitors", ["competitors", "--name", "libreoffice"] },
@@ -111,13 +109,13 @@ public sealed class UsageTests
     }
 
     [Fact]
-    public void Four_verbs_are_implemented_in_this_build()
+    public void Five_verbs_are_implemented_in_this_build()
     {
-        // Named rather than counted: which four is the fact a reader wants, and a count would stay
+        // Named rather than counted: which five is the fact a reader wants, and a count would stay
         // green while a verb quietly swapped places with another. Asserted rather than derived, so
         // that flipping `Implemented` is a diff a reviewer sees.
         Verbs.All.Where(verb => verb.Implemented).Select(verb => verb.Name)
-            .ShouldBe(["validate", "intake", "coverage", "oracle-export"], ignoreOrder: false);
+            .ShouldBe(["validate", "intake", "coverage", "oracle-export", "score"], ignoreOrder: false);
     }
 
     [Fact]

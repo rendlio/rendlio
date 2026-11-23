@@ -63,7 +63,13 @@ referenceDate: 2000-01-01
 # adjusted to fit one — which is why the harness records the signature rather than assuming it.
 #
 # signedDate IS NULL: RUBRIC v1.0.0 §12 carries three blank signature rows as of 2026-10-20. No
-# scoring output may exist while it is null; the verb that emits scores is the one that enforces it.
+# scoring output may exist while it is null, and since RE-631 that is enforced rather than asked for:
+# `harness score` refuses any corpus file with exit 2 naming this key, before it looks at the oracle
+# pin, before it verifies a font profile and before it renders anything. Runs whose every input is a
+# prepared pair under spec/fixtures/HARNESS/ are exempt — there is no corpus file and no Excel oracle
+# behind one. `version` is the operator's attestation of what docs/RUBRIC.md's header states and must
+# equal it; a disagreement is refused on every run, fixture ones included, because it means the
+# verdict would be computed under a document nobody signed.
 rubric:
   version: 1.0.0
   signedDate: null
