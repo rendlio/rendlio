@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO.Compression;
 using System.Text;
 using Rendlio.Ooxml;
@@ -324,6 +325,42 @@ public sealed class WorkbookProbeReaderTests
 
         set.ChartFrames.ShouldHaveSingleItem().From.ShouldBe(new AnchorCell(2, 72.0, 3, 36.0));
         set.ChartFrames[0].To.ShouldBe(new AnchorCell(5, 15.0, 6, 0.0));
+    }
+
+    [Fact]
+    public void A_signed_anchor_offset_is_read_the_same_whatever_the_machines_culture_spells_a_sign()
+    {
+        // The ambient culture is the one input neither the corpus nor the rig chooses, and this is
+        // the parse it can reach: `NumberStyles.Integer` includes `AllowLeadingSign`, which reads
+        // the sign off `NumberFormatInfo.NegativeSign`, so a parse that lost its invariant provider
+        // refuses a negative offset on a machine that spells the sign anything else. `TryNumber`
+        // answers false, `Assign` is never called for that leaf, and the corner keeps the zero it
+        // was default-constructed with — a frame silently moved to its cell's edge rather than a
+        // refusal. ECMA-376's ST_Coordinate is signed and `Corner`'s remarks say an offset is
+        // bounded by nothing, so a negative one is well-formed input rather than a hostile shape;
+        // this row is also the only one that reads one at all.
+        using var temp = new TempDirectory();
+        string path = Package(
+            temp,
+            sheet: "<worksheet xmlns=\"" + Main + "\"><sheetData/></worksheet>",
+            drawing: Anchor(
+                "<xdr:from><xdr:col>1</xdr:col><xdr:colOff>-12700</xdr:colOff>"
+                + "<xdr:row>2</xdr:row><xdr:rowOff>914400</xdr:rowOff></xdr:from>"
+                + "<xdr:to><xdr:col>4</xdr:col><xdr:colOff>190500</xdr:colOff>"
+                + "<xdr:row>5</xdr:row><xdr:rowOff>-457200</xdr:rowOff></xdr:to>"));
+
+        ChartFrame hostile = InHostileCulture(() =>
+            new WorkbookProbeReader(path).Read().Set.ShouldNotBeNull().ChartFrames.ShouldHaveSingleItem());
+
+        // -12 700 EMU is -1 pt and -457 200 is -36 pt, both recorded rather than clamped to zero.
+        hostile.From.ShouldBe(new AnchorCell(2, -1.0, 3, 72.0));
+        hostile.To.ShouldBe(new AnchorCell(5, 15.0, 6, -36.0));
+
+        // The same bytes under the culture the suite itself runs in. Asserting the two are equal is
+        // what makes this invariance rather than one culture's answer written down twice.
+        new WorkbookProbeReader(path).Read().Set.ShouldNotBeNull().ChartFrames
+            .ShouldHaveSingleItem()
+            .ShouldBe(hostile);
     }
 
     [Fact]
@@ -873,6 +910,63 @@ public sealed class WorkbookProbeReaderTests
     {
         using Stream entry = archive.CreateEntry(name).Open();
         entry.Write(new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(content));
+    }
+
+    /// <summary>
+    /// Runs <paramref name="body"/> under a culture that spells a negative sign differently from the
+    /// invariant one, then restores the culture.
+    /// </summary>
+    /// <typeparam name="T">The body's result.</typeparam>
+    /// <param name="body">The body.</param>
+    /// <returns>The body's result.</returns>
+    /// <remarks>
+    /// <para>The shape is <see cref="OracleCultureInvarianceTests"/>'s, and a clone rather than a
+    /// named locale for its reason: a synthetic culture needs no ICU data, so this row reads
+    /// identically here and on the Linux leg, which is
+    /// <c>docs/DEVELOPMENT.md</c> §6 checklist row 3. It is hostile by construction rather than
+    /// by whichever ICU build the runner carries.</para>
+    /// <para><see cref="CultureInfo.CurrentCulture"/> is ambient to the execution context, so a
+    /// concurrently running test collection is unaffected.</para>
+    /// </remarks>
+    private static T InHostileCulture<T>(Func<T> body)
+    {
+        CultureInfo original = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = HostileCulture();
+
+            // Self-check, and the second line is the one that matters here: it is the parse
+            // `TryNumber` would make if it lost its provider, and it has to REFUSE under this
+            // culture. Without it a clone that stopped being hostile — or a test project that lost
+            // the ability to set a culture at all — would leave the assertions above passing while
+            // measuring nothing.
+            1.5.ToString(CultureInfo.CurrentCulture).ShouldBe("1,5");
+            long.TryParse("-12700", NumberStyles.Integer, CultureInfo.CurrentCulture, out _)
+                .ShouldBeFalse("a culture this parse still succeeds under cannot catch a lost provider");
+
+            return body();
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = original;
+        }
+    }
+
+    /// <summary>A clone of the invariant culture whose negative sign is <c>!</c>.</summary>
+    /// <returns>The culture.</returns>
+    /// <remarks>
+    /// No real locale spells a negative sign <c>!</c>, which is the point: a sign that reached a
+    /// coordinate could not be mistaken for a plausible rendering of one. The decimal and group
+    /// separators are moved with it because <c>ST_Coordinate</c>'s lexical space is integral and a
+    /// future reader of a fractional attribute would want them hostile too.
+    /// </remarks>
+    private static CultureInfo HostileCulture()
+    {
+        var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+        culture.NumberFormat.NumberDecimalSeparator = ",";
+        culture.NumberFormat.NumberGroupSeparator = ".";
+        culture.NumberFormat.NegativeSign = "!";
+        return culture;
     }
 
     /// <summary>A layout half that answers with the geometry it was given.</summary>

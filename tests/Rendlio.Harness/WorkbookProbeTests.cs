@@ -666,6 +666,79 @@ public sealed class WorkbookProbeTests
     }
 
     [Fact]
+    public void Each_sheet_is_placed_against_its_own_grid_and_not_the_first_sheets()
+    {
+        // The source asks the geometry half once per sheet, and the answer belongs to the sheet it
+        // was asked about: FS-03 §2.4 resolves widths per sheet and two sheets of one workbook
+        // rarely share them. A source that kept the first sheet's answer and reused it would put
+        // every rectangle after the first sheet at the wrong x, on the wrong page, and still report
+        // `Available` — a rectangle in the wrong place that reads as measured, which is the one
+        // outcome `SheetProbeGrid`'s own remarks say this seam exists to prevent.
+        //
+        // `StubGeometry` cannot see this: it answers every sheet name with the same record, which is
+        // exactly what a source reusing one grid for another needs in order to look right.
+        var wide = new SheetProbeGeometry(
+            new SheetProbeGrid([96.0, 96.0], [30.0, 30.0]),
+            [new SheetProbePage(1, 1, 2, 1, 2, 10.0, 20.0, 1.0)]);
+        var narrow = new SheetProbeGeometry(
+            new SheetProbeGrid([12.0, 12.0], [5.0, 5.0]),
+            [new SheetProbePage(2, 1, 2, 1, 2, 40.0, 50.0, 1.0)]);
+
+        RegionSourceOutcome outcome = new WorkbookProbeSource(
+            new StubReader(new WorkbookProbeSet(
+                [],
+                [
+                    new CfRange("Wide", new CellBox(1, 2, 2, 2)),
+                    new CfRange("Narrow", new CellBox(1, 2, 2, 2)),
+                ])),
+            new PerSheetGeometry(new Dictionary<string, SheetProbeGeometry>(StringComparer.Ordinal)
+            {
+                ["Wide"] = wide,
+                ["Narrow"] = narrow,
+            })).Collect();
+
+        outcome.Available.ShouldBeTrue(outcome.UnavailableReason);
+
+        // One box, `B1:B2`, against two grids. On Wide it is sheet x 96..192 and y 0..60, whose page
+        // slice starts at the sheet origin, so it lands at that page's own corner plus the delta:
+        // (10 + 96, 20 + 0) 96 x 60. On Narrow the same box is x 12..24 and y 0..10, so (40 + 12,
+        // 50 + 0) 12 x 10 — and on page 2, because that is the page Narrow printed. Reusing Wide's
+        // answer gives two 96 x 60 rectangles, both on page 1.
+        outcome.Regions.Select(region => (region.Page, region.Bounds)).ShouldBe(
+        [
+            (1, new RectPt(106.0, 20.0, 96.0, 60.0)),
+            (2, new RectPt(52.0, 50.0, 12.0, 10.0)),
+        ]);
+    }
+
+    [Fact]
+    public void Cancellation_between_two_sheets_stops_before_the_second_is_asked_for()
+    {
+        // The check on entry is not the whole contract. A corpus workbook has many sheets and each
+        // one costs a geometry computation, so cancellation has to be observed BETWEEN them —
+        // otherwise a cancelled run still walks every sheet of the workbook it was cancelled on and
+        // only the last ask refuses.
+        //
+        // The geometry half cancels the run once it has answered for the first sheet, and it records
+        // the ask BEFORE observing the token: that is what tells the two apart. With the in-loop
+        // check the second sheet is never asked; without it the second ask happens and refuses
+        // itself, which produces the same exception from a walk that did the work anyway.
+        using var source = new CancellationTokenSource();
+        var geometry = new CancellingGeometry(new SheetProbeGeometry(Grid, Pages), source);
+
+        Should.Throw<OperationCanceledException>(() => new WorkbookProbeSource(
+            new StubReader(new WorkbookProbeSet(
+                [],
+                [
+                    new CfRange("One", new CellBox(1, 1, 2, 1)),
+                    new CfRange("Two", new CellBox(1, 1, 2, 1)),
+                ])),
+            geometry).Collect(source.Token));
+
+        geometry.Asked.ShouldBe(["One"]);
+    }
+
+    [Fact]
     public void A_frame_that_states_no_far_edge_is_refused_when_the_set_is_built()
     {
         // Not silently dropped: a frame with neither a far corner nor an extent maps to a
@@ -808,6 +881,50 @@ public sealed class WorkbookProbeTests
             return reason is null
                 ? WorkbookProbeOutcome.Found(set!)
                 : WorkbookProbeOutcome.Unavailable(reason);
+        }
+    }
+
+    /// <summary>A layout half with a different answer for each sheet.</summary>
+    /// <remarks>
+    /// <see cref="StubGeometry"/> answers every sheet name with one record, so it cannot tell a
+    /// source that looks its sheet up from one that reuses whatever it computed first. This one can.
+    /// A sheet it was given no answer for is unavailable rather than absent, so a row that misspelt
+    /// a sheet name fails as a refusal it can read instead of as a missing rectangle.
+    /// </remarks>
+    private sealed class PerSheetGeometry(IReadOnlyDictionary<string, SheetProbeGeometry> bySheet)
+        : ISheetProbeGeometry
+    {
+        public SheetGeometryOutcome For(string sheetName, CancellationToken ct = default)
+        {
+            ct.ThrowIfCancellationRequested();
+
+            return bySheet.TryGetValue(sheetName, out SheetProbeGeometry? geometry)
+                ? SheetGeometryOutcome.Found(geometry)
+                : SheetGeometryOutcome.Unavailable($"no geometry was supplied for sheet '{sheetName}'");
+        }
+    }
+
+    /// <summary>A layout half that cancels the run once it has answered for one sheet.</summary>
+    /// <remarks>
+    /// The ask is recorded <em>before</em> the token is observed, deliberately: what the row using
+    /// this needs to see is whether the second sheet was asked about at all, and a stub that
+    /// refused before recording would look identical either way.
+    /// </remarks>
+    private sealed class CancellingGeometry(SheetProbeGeometry geometry, CancellationTokenSource source)
+        : ISheetProbeGeometry
+    {
+        private readonly List<string> asked = [];
+
+        /// <summary>The sheets the source asked about, in order.</summary>
+        internal IReadOnlyList<string> Asked => asked;
+
+        public SheetGeometryOutcome For(string sheetName, CancellationToken ct = default)
+        {
+            asked.Add(sheetName);
+            ct.ThrowIfCancellationRequested();
+            source.Cancel();
+
+            return SheetGeometryOutcome.Found(geometry);
         }
     }
 
