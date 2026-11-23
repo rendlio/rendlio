@@ -531,7 +531,65 @@ public interface ILayoutEngine
 }
 public sealed record LayoutResult(DocumentIr Ir, IReadOnlyList<SheetPageMap> PageMaps);
 public sealed record SheetPageMap(int SheetIndex, string SheetName, bool Printed, int PageCount);
+
+public sealed record ProbePage(int PageNumber, int SheetIndex, string SheetName,
+                               SheetGrid Grid, PageSlice Slice, double ScaleFactor,
+                               double BodyOriginXPt, double BodyOriginYPt);
+
+public sealed class LayoutEngine : ILayoutEngine
+{
+    public IReadOnlyList<ProbePage> Probe(WorkbookModel model, RenderOptions options);
+}
 ```
+
+### 13.1 Probe mode
+
+FS-13 §3 step 4 requires a measuring apparatus to compute chart frames and CF ranges "in page
+coordinates by loading the workbook in-process through `Rendlio.Ooxml` + `Rendlio.Layout` (probe
+mode, no rendering) … both mapped through grid metrics and pagination to per-page rectangles".
+`LayoutEngine.Probe` is that route. It runs §4–§6 over FS-10's selection — the same pass the
+conversion runs, over the same `LayoutInputs`, charging the same FS-12 §5 budgets — and returns one
+`ProbePage` per printed page instead of assembling one. Pass 2 does not run: no header is composed,
+no cell is shaped, no IR is emitted.
+
+Three properties make the records usable as an oracle input, and each is a constraint on the
+implementation rather than a description of it:
+
+1. **`PageNumber` is the IR's page index plus one.** The pages come out in the order the document
+   carries them — FS-10's sheet order, §4.1's areas within a sheet, §6.4's pages within an area — so
+   a probe run and an emitted document over the same (model, options) align page-for-page, which is
+   what lets a rasterised page be compared against the cells it shows. It is not §11.3's logical
+   number, which restarts per sheet and can be set by `firstPageNumber`.
+2. **`Grid` is the print area's, not the sheet's.** §6.1 takes titles from the sheet even where the
+   area excludes them, so a grid is built per area over the area widened to the title band; a sheet
+   with a comma-separated `_xlnm.Print_Area` (§4.1) has one per rectangle, each starting at its own
+   row and column. Every page carries the grid it was paginated over, so a consumer never has to
+   decide which of a sheet's grids applies. Hidden rows and columns are present at zero extent
+   (§2.4 step 2, §3.1), because §6.3 step 1 paginates over them, and `ColMetric.Index` /
+   `RowMetric.Index` carry the absolute 1-based number rather than leaving it to list position —
+   which is what lets a consumer index a page's grid without knowing where its area starts.
+
+   **A sheet-level grid is not a shape this module can publish honestly, and that is why the grid
+   hangs off the page.** §2 resolves a column's width per grid over that grid's own range, so a
+   multi-range area leaves the columns between its rectangles unmeasured: `Areas!$H$1:$M$40,Areas!$A$1:$F$40`
+   measures columns 1–6 and 8–13 and never asks about column 7. A single dense-from-column-1 array
+   for the sheet would have to carry a value there, and any value it carried — the §2.3 default, or
+   the zero that means hidden — would be a number no §2 pass produced. A consumer that wants one
+   anyway (FS-13 §3 step 4's own seam does) must build it from these per-page grids and record what
+   it put in the gaps; the arithmetic it needs is unaffected, because a target column and its page's
+   first body column are always inside one area, so a gap index never falls between them.
+3. **`BodyOriginXPt`/`BodyOriginYPt` are the *body* slice's corner, not the content block's.** §6.5
+   places the block — repeated titles, then the body — so the body's own origin is the block origin
+   plus the titles' extent at final scale, where the page repeats them (§6.1). That is the same
+   expression §9.3's edge grids are placed against.
+
+**No report parameter.** FS-00 §3 R2 has every deviation written at the moment of decision, so §4–§6
+cannot run with nowhere to put one; probe mode composes an accumulator internally and discards it.
+That is forced by the consumer and it is safe there: FS-13 §3 step 1 renders the same workbook
+through the CLI with compat-report emission on, over the same options, so every entry a probe drops
+is published by the run it is measuring. A probe is a second reading of a document whose report the
+harness already holds — it is not a conversion, and the conversion seam stays the one-member
+`ILayoutEngine` above.
 
 ## 14. Drawing anchors (M1S)
 

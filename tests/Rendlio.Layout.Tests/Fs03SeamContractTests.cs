@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Text.RegularExpressions;
+using Rendlio.Report;
 
 namespace Rendlio.Layout.Tests;
 
@@ -55,6 +56,14 @@ public sealed class Fs03SeamContractTests
         RegexOptions.None);
 
     /// <summary>
+    /// §13.1's probe entry point. The return type carries a generic argument, so the group is not
+    /// the bare identifier <see cref="SketchLayoutMethod"/>'s is.
+    /// </summary>
+    private static readonly Regex SketchProbeMethod = new(
+        @"(?<returns>IReadOnlyList<[A-Za-z][A-Za-z0-9]*>) Probe\((?<params>[^)]*)\);",
+        RegexOptions.None);
+
+    /// <summary>
     /// Ways a module could reach an ambient value, none of which FS-03 §1's "pure function of
     /// (model, options)" admits. RENDLIO001/002 are the build-time half and they name three APIs
     /// exhaustively by design; this list covers the neighbours that are not on it.
@@ -106,6 +115,10 @@ public sealed class Fs03SeamContractTests
         (nameof(PageSlice), typeof(PageSlice)),
         (nameof(LayoutResult), typeof(LayoutResult)),
         (nameof(SheetPageMap), typeof(SheetPageMap)),
+
+        // §13.1's probe record, last because the sketch prints it last: this list is compared
+        // against the document in document order, not by name.
+        (nameof(ProbePage), typeof(ProbePage)),
     ];
 
     /// <summary>The types §13 declares as enums.</summary>
@@ -197,6 +210,36 @@ public sealed class Fs03SeamContractTests
         layout.GetParameters()
             .Select(static parameter => $"{CSharpName(parameter.ParameterType)} {parameter.Name}")
             .ShouldBe(Parameters(sketched.Groups["params"].Value));
+    }
+
+    [Fact]
+    public void The_probe_entry_point_is_the_signature_section_13_1_prints()
+    {
+        // §13.1's route is published on the CLASS, not on the interface, and the distinction is the
+        // decision rather than a detail of where it was convenient to put it: the interface above is
+        // the conversion seam and the test before this one holds it to one member. So the sketch
+        // prints a second declaration, and this is the double entry for it.
+        Match sketched = SketchProbeMethod.Match(Sketch());
+        sketched.Success.ShouldBeTrue();
+
+        MethodInfo probe = typeof(LayoutEngine).GetMethod(nameof(LayoutEngine.Probe)).ShouldNotBeNull();
+
+        CSharpName(probe.ReturnType).ShouldBe(sketched.Groups["returns"].Value);
+        probe.GetParameters()
+            .Select(static parameter => $"{CSharpName(parameter.ParameterType)} {parameter.Name}")
+            .ShouldBe(Parameters(sketched.Groups["params"].Value));
+
+        // The load-bearing half of the signature (§13.1's closing paragraph): the consumer FS-13 §3
+        // step 4 names may not bind a compat-report type at all, so a probe that threaded one in
+        // would not be reachable from the project that hosts the call. Asserted over the parameter
+        // types rather than over the count, because a fourth parameter of some other type is a
+        // different change and this is not the test that should refuse it.
+        probe.GetParameters()
+            .Select(static parameter => parameter.ParameterType.Assembly.GetName().Name)
+            .ShouldNotContain(
+                typeof(ReportBuilder).Assembly.GetName().Name,
+                "FS-03 §13.1: probe mode takes no report, because the harness that consumes it "
+                    + "cannot bind a Rendlio.Report type.");
     }
 
     [Fact]
