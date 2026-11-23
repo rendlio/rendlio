@@ -536,9 +536,11 @@ public sealed record ProbePage(int PageNumber, int SheetIndex, string SheetName,
                                SheetGrid Grid, PageSlice Slice, double ScaleFactor,
                                double BodyOriginXPt, double BodyOriginYPt);
 
-public sealed class LayoutEngine : ILayoutEngine
+public static class LayoutProbe
 {
-    public IReadOnlyList<ProbePage> Probe(WorkbookModel model, RenderOptions options);
+    public static IReadOnlyList<ProbePage> Pages(WorkbookModel model, RenderOptions options,
+                                                 StyleTable styles, FontResolverOptions fontOptions,
+                                                 ResourceLimits limits, DateOnly cfReferenceDate);
 }
 ```
 
@@ -547,10 +549,17 @@ public sealed class LayoutEngine : ILayoutEngine
 FS-13 §3 step 4 requires a measuring apparatus to compute chart frames and CF ranges "in page
 coordinates by loading the workbook in-process through `Rendlio.Ooxml` + `Rendlio.Layout` (probe
 mode, no rendering) … both mapped through grid metrics and pagination to per-page rectangles".
-`LayoutEngine.Probe` is that route. It runs §4–§6 over FS-10's selection — the same pass the
-conversion runs, over the same `LayoutInputs`, charging the same FS-12 §5 budgets — and returns one
-`ProbePage` per printed page instead of assembling one. Pass 2 does not run: no header is composed,
-no cell is shaped, no IR is emitted.
+`LayoutProbe.Pages` is that route. It runs §4–§6 over FS-10's selection — the same pass the
+conversion runs, through the same `LayoutEngine`, charging the same FS-12 §5 budgets — and returns
+one `ProbePage` per printed page instead of assembling one. Pass 2 does not run: no header is
+composed, no cell is shaped, no IR is emitted.
+
+**This section publishes the mapping's *input* and nothing on the harness side.** FS-13 §3 step 4's
+region source — the reader of `xdr:*Anchor` and `conditionalFormatting/@sqref`, the arithmetic from a
+cell box to a rectangle on each page that paints it, and the `HRN013` a run records while that source
+cannot answer — is FS-13's own front, and `RE-637` owns it. Until it consumes this route a run still
+records `HRN013` and still contributes an explicitly empty probe set, which is that step's own
+documented fallback.
 
 Three properties make the records usable as an oracle input, and each is a constraint on the
 implementation rather than a description of it:
@@ -583,13 +592,34 @@ implementation rather than a description of it:
    plus the titles' extent at final scale, where the page repeats them (§6.1). That is the same
    expression §9.3's edge grids are placed against.
 
-**No report parameter.** FS-00 §3 R2 has every deviation written at the moment of decision, so §4–§6
-cannot run with nowhere to put one; probe mode composes an accumulator internally and discards it.
-That is forced by the consumer and it is safe there: FS-13 §3 step 1 renders the same workbook
-through the CLI with compat-report emission on, over the same options, so every entry a probe drops
-is published by the run it is measuring. A probe is a second reading of a document whose report the
-harness already holds — it is not a conversion, and the conversion seam stays the one-member
-`ILayoutEngine` above.
+**No report parameter, and no report type anywhere on the way in.** FS-00 §3 R2 has every deviation
+written at the moment of decision, so §4–§6 cannot run with nowhere to put one; probe mode composes
+an accumulator over the five tables the stage can raise from (§4's own, FS-04's, FS-06's, FS-02's and
+FS-01's — `W2001` reaches this stage from one site, a CF `dxf` whose `numFmt` claims an unresolvable
+id) and discards it. Safe because FS-13 §3 step 1 renders the same workbook through the CLI with
+compat-report emission on, over the same options, so every entry a probe drops is published by the
+run it is measuring. A probe is a second reading of a document whose report the harness already
+holds — it is not a conversion, and the conversion seam stays the one-member `ILayoutEngine` above.
+
+**A report-free signature is not by itself a reachable route, and the difference is the reason this
+entry point is shaped as it is.** The consumer may bind no `Rendlio.Report` type at all
+(`HrnTableTests.The_tool_cannot_reach_a_compat_report`, asserted over the emitted assembly
+references). Taking no `ReportBuilder` parameter does not achieve that if *composing the call* needs
+one — and `LayoutInputs` does: its `Fonts` and `Shaper` have one public constructor each and both
+take a `ReportBuilder`, and its `NormalFace` can only come from `FontResolver.Resolve(FontKey,
+ReportLocation)`. So the published route is **static**, takes the style table, FS-06 §1's font
+sources, the §5 registry and §5.7's **R** instead of a composed `LayoutInputs`, and builds the FS-06
+half itself. Static plus report-free parameters is the whole argument: there is no instance to
+construct and no parameter to name.
+
+Two consequences of building that half per call, both deliberate. It **owns the resolver**, so a
+probe cannot renumber a conversion's `IrFontId`s — a shared resolver assigns dense ids in first-use
+order, and a probe run before a conversion would otherwise put the probed workbook's faces in the
+converted document's `fonts[]`, making the same (model, options) produce different IR bytes depending
+on whether a probe ran first (against FS-00 §3 R4). And the font sources are a **parameter, not a
+default**: the Normal face decides §2.1's MDW, which decides every column width and so every page
+boundary, so a probe resolving fonts differently from the render it measures answers about a
+different document.
 
 ## 14. Drawing anchors (M1S)
 
