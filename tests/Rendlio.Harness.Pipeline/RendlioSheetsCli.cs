@@ -320,7 +320,14 @@ internal sealed class RendlioSheetsCliAdapter(CandidateRenderOptions options, st
         ArgumentNullException.ThrowIfNull(xlsxPath);
         ArgumentNullException.ThrowIfNull(pdfOutPath);
 
-        string reportPath = Path.ChangeExtension(pdfOutPath, ".report.json");
+        // FS-13 §1.2's name, in the render's own directory: the report is one of the run
+        // directory's three artefacts, not a sidecar of the PDF, so the output path says which
+        // directory and nothing about the name. See ICandidateAdapter.ReportFileName for why it is
+        // fixed rather than derived from the PDF's stem.
+        string reportPath = Path.Combine(
+            Path.GetDirectoryName(pdfOutPath) ?? string.Empty,
+            ICandidateAdapter.ReportFileName);
+
         IReadOnlyList<string> arguments = RendlioSheetsCli.Arguments(options, xlsxPath, pdfOutPath, reportPath);
 
         (int exitCode, string diagnostics) = await RunAsync(arguments, ct).ConfigureAwait(false);
@@ -537,7 +544,7 @@ internal sealed class RendlioSheetsCliAdapter(CandidateRenderOptions options, st
             // BOTH causes kill the child, and the caller's own cancellation is the one that used to
             // not. `using Process` disposes the wrapper and leaves the operating-system process
             // running, so an unkilled child outlives the call: it renders to completion, writes
-            // candidate.pdf and candidate.report.json into a directory the caller is unwinding, and
+            // candidate.pdf and report.json into a directory the caller is unwinding, and
             // holds a handle on it. Over a corpus that is one orphan `rendlio` per in-flight file
             // and a next run whose clean-up of runs/<version>/<profile>/<id>/ fails on a locked
             // file. The filter that used to sit on this catch made the kill conditional on the one

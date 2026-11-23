@@ -521,6 +521,7 @@ every entry of the tree, and writes §1.2's run layout:
 ```
 runs/<engineVersion>/<profile>/<id>/
   candidate.pdf        step 1's render
+  report.json          step 1's compat report, as the engine wrote it (FS-09 §2)
   score.json           step 6's document, §3.1 field for field
   adjudication.json    only where the file has a chart or CF candidate (FS-13 OPEN-4)
 runs/text-extractions/<id>/
