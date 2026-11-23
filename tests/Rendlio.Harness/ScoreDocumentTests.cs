@@ -573,8 +573,9 @@ public sealed class ScoreDocumentTests
     /// <remarks>
     /// Read out of the rendered bytes rather than off the record, so what is asserted is what a
     /// consumer reads. It has to be decoded to be asserted on: <c>System.Text.Json</c>'s default
-    /// encoder escapes an apostrophe as <c>'</c> and <c>§</c> as <c>§</c>, so a raw
-    /// substring test against a detail carrying either silently never matches.
+    /// encoder escapes an apostrophe, and every non-ASCII character such as the section sign,
+    /// into six-character JSON escape sequences, so a raw substring test against a detail
+    /// carrying either silently never matches.
     /// </remarks>
     private static IReadOnlyList<string> Details(
         string fixtureId,
