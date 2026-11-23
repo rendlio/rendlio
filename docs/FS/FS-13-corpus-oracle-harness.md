@@ -547,6 +547,23 @@ can supply only the pinned half of a comparison between two versions. `AdapterRe
 verbatim and gains nothing for competitors — in particular no elapsed time: the harness contains no
 clock, a duration is not a fidelity measurement, and §3.1's document has no field for one.
 
+*A competitor adapter is constructed per corpus file, and is handed §3 step 1's render decisions.*
+Rule 2's `ConvertAsync` carries a workbook and an output path; the culture, the reference date, the
+font profile and its materialised directory — step 1's four decisions, of which the culture is per
+file, since it comes from that entry's `meta.yaml` — can therefore reach an adapter only through its
+construction. `harness competitors` builds one twice over: once from the pin alone at start-up, which
+is asked only for its identity and rule 3's reported version because no corpus file is in hand yet,
+and then once per file with that file's options, exactly as the engine's own adapter is built. An
+adapter handed only its pin would render a whole corpus under whatever locale its container defaults
+to while the engine's leg rendered each file under its sidecar's — every date and separator of a
+`de-DE` entry would differ from the oracle, §3 step 5 would score real text findings, and §5's
+scoreboard would report a gap produced by the harness rather than by either engine. Its raster-cache
+key could not be written either: §3 step 1 makes candidate bytes a function of `(input, options,
+engine version)`, so a key missing an option is two different renders sharing one entry. What a
+competitor product cannot honour is a comparability limit its adapter's own record must state; that
+it was told is not optional, and the identity an adapter answers with is re-checked against its pin
+on every construction, not only on the probe.
+
 *Rule 3 is split across two places, and deliberately.* `score.json` records the **pinned** version —
 the `version` of the competitor's row in `tools/competitors.lock.json` — and the drift is `HRN009` in
 the run's log. It cannot be anywhere else: §3.1's key set is closed and `HRN010` refuses a document
@@ -567,7 +584,7 @@ build, which `docs/DEVELOPMENT.md` §5 makes an operator step and which `OPEN-6`
 pinned competitor with no adapter is refused, naming the operator step. The execution context of rule
 2 — network-isolated containers where a competitor ships on Linux, the dedicated benchmark machine
 where it does not — and rule 5's re-run triggers are documented as the operator runbook in
-`tests/Rendlio.Harness.Cli/README.md` §11, and nothing here provisions either.
+`tests/Rendlio.Harness.Cli/README.md` §10, and nothing here provisions either.
 
 ---
 

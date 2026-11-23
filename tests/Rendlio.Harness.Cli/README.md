@@ -670,6 +670,19 @@ take:
 5. **Write the adapters.** One `ICompetitorAdapter` per pinned competitor, in
    `CompetitorRun.Adapters`. `ReportedVersionAsync` asks the build what it is; `ConvertAsync`
    produces the PDF. Everything after that is `ScoreRun`'s.
+
+   The dictionary's factory takes the pin **and** a `CandidateRenderOptions?`, and both calls matter.
+   `null` is the start-up probe, which precedes any corpus file and is asked only for `Name`,
+   `Version` and `ReportedVersionAsync`; every other call carries the FS-13 §3 step 1 decisions of
+   the file about to be rendered — the culture from that entry's `meta.yaml`, the reference date from
+   `spec/harness-config.yaml`, the font profile and its materialised directory — and the adapter it
+   returns is the one asked to convert. **Honour what the product can honour, and fold all four into
+   `CacheIdentity`.** A competitor rendering a `de-DE` entry under a container's default locale while
+   the engine's leg renders it under `--culture de-DE` produces a fidelity gap that is this harness's,
+   not the engine's; a decision your product cannot accept is a comparability limit, and it belongs
+   in that adapter's own record rather than in silence. `Name` and `Version` must be the pin's on
+   every instance — the run re-checks, and a mismatch is a hard failure rather than a figure filed
+   under a build nobody pinned.
 6. **Re-run triggers (§6 rule 5).** Every competitor version bump, and every oracle re-baseline
    (§2.4) — the scoreboard note in §2.4 step 5 is the other half of that rule. A figure carried over
    a re-baseline is a figure measured against a different oracle.

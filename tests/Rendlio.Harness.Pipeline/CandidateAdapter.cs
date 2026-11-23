@@ -126,10 +126,29 @@ internal interface ICandidateAdapter
     public string Name { get; }
 
     /// <summary>
-    /// The version this adapter is pinned to. FS-13 §6 rule 3 makes a runtime disagreement with
-    /// <see cref="AdapterResult.EngineVersion"/> an <c>HRN009</c>; that check belongs to the
-    /// competitor child, and this property is the "pinned" half it will compare against.
+    /// The version this adapter answers for before it has rendered anything — the engine version
+    /// FS-13 §1.2's <c>runs/</c> directory is keyed on, and what §3.1's <c>engine.version</c> falls
+    /// back to.
     /// </summary>
+    /// <remarks>
+    /// <para><strong>What it is on each side of the seam.</strong> On the engine under test it is
+    /// read off the binary the harness is about to run. On a competitor it is the <em>pin</em> — the
+    /// <c>version</c> of that competitor's row in <c>tools/competitors.lock.json</c> — and it is what
+    /// <c>score.json</c> records, per FS-13 §6 rule 3.</para>
+    /// <para><strong>The <c>HRN009</c> drift check compares this against
+    /// <see cref="ICompetitorAdapter.ReportedVersionAsync"/>, and against nothing else.</strong>
+    /// FS-13 §6 rule 3 puts that check at adapter start-up, so it is made before any workbook is
+    /// rendered, in <c>CompetitorRun.ResolveAsync</c>. <see cref="AdapterResult.EngineVersion"/> is
+    /// <em>not</em> the comparand and an adapter must not treat it as one: it is what one
+    /// <em>conversion</em> reported, so a check made from it would already have measured a build
+    /// nobody had verified — and an adapter whose <c>ReportedVersionAsync</c> merely echoed this
+    /// property would make the drift unobservable, which is the one outcome rule 3 exists to
+    /// prevent.</para>
+    /// <para><strong>On a competitor leg <see cref="AdapterResult.EngineVersion"/> is collected and
+    /// deliberately not compared.</strong> <c>ScoreRun.Version</c> reads it only for the engine under
+    /// test, where it is the better of two readings of one fact; for a competitor the document has to
+    /// carry the pin, or a reader could not tell a rebuilt artefact from a re-pinned one.</para>
+    /// </remarks>
     public string Version { get; }
 
     /// <summary>
