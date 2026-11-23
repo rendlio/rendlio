@@ -109,6 +109,14 @@ public sealed class AlternateContentReportFreeTests
             walk => walk.Text.Length > 0,
             "No document in the table resolves to content.");
         walks.Sum(walk => walk.Skips).ShouldBeGreaterThan(1, "No document exercises a skip count.");
+
+        // And one document has to reach two on its own. The sum above is satisfied by two
+        // documents skipping once each, which is two flags rather than a count — so it would stay
+        // green with the multi-skip row deleted from the table, and a callback that fired once per
+        // part instead of once per element would agree with W1029 everywhere the theory looks.
+        walks.ShouldContain(
+            walk => walk.Skips > 1,
+            "No single document in the table skips twice, so nothing here tells a count from a flag.");
     }
 
     [Fact]
@@ -148,14 +156,52 @@ public sealed class AlternateContentReportFreeTests
     }
 
     [Fact]
+    public void No_compat_report_type_hides_in_a_generic_argument_of_the_overload()
+    {
+        // The check above reads each signature type's OWN assembly, and that is one level short of
+        // where the helpful mutation lands. `Action<T>` is declared in the runtime, so a callback
+        // widened to `Action<ReportBuilder>` — "while you are here, hand the caller what you would
+        // have recorded" — presents a parameter type whose assembly is the runtime's and sails
+        // straight past a one-level read, while binding it in a caller that must not reach a
+        // compat report emits exactly the assembly reference the HRN namespace's guarantee is
+        // about. What makes the overload takeable is that NO type it names, at any depth, is
+        // Rendlio.Report's.
+        MethodInfo free = Overload(typeof(XmlReader), typeof(Action));
+
+        // A ShouldNotContain over an empty walk passes without reading anything, so the walk is
+        // pinned to the signature it is supposed to have covered before it is asked a question.
+        SignatureTypes(free).ShouldBe([typeof(XmlReader), typeof(Action), typeof(XmlReader)]);
+
+        SignatureTypes(free).ShouldNotContain(
+            type => type.Assembly.GetName().Name == "Rendlio.Report",
+            "The report-free overload's signature reaches a compat-report type. A caller that "
+                + "binds it takes a Rendlio.Report assembly reference with it, which is the one "
+                + "thing this overload exists to avoid.");
+
+        // Self-check, and the demonstration that the depth is the whole point: the walk finds a
+        // report type buried in a generic argument, and the shallow reading of the same type does
+        // not. Without the second line this test could be passing because it walks nothing.
+        Unwrap(typeof(Action<ReportBuilder>))
+            .ShouldContain(type => type.Assembly.GetName().Name == "Rendlio.Report");
+        typeof(Action<ReportBuilder>).Assembly.GetName().Name.ShouldNotBe(
+            "Rendlio.Report",
+            "Action<T> belongs to the runtime, which is why a one-level check cannot see this.");
+    }
+
+    [Fact]
     public void The_factory_rejects_null_arguments()
     {
         using var stream = new MemoryStream("<a/>"u8.ToArray());
         using ResourceGovernor governor = GuardedRun.Governor();
         using XmlReader inner = GuardedXml.CreateReader(stream, governor, "part.xml");
 
-        Should.Throw<ArgumentNullException>(() => AlternateContent.CreateReader(null!, () => { }));
-        Should.Throw<ArgumentNullException>(() => AlternateContent.CreateReader(inner, (Action)null!));
+        // Named rather than merely typed: both arguments are rejected by the same helper on the
+        // same line of the same factory, so an assertion on the exception type alone cannot tell
+        // the two refusals apart, and the name is what a consumer reads off the throw.
+        Should.Throw<ArgumentNullException>(() => AlternateContent.CreateReader(null!, () => { }))
+            .ParamName.ShouldBe("inner");
+        Should.Throw<ArgumentNullException>(() => AlternateContent.CreateReader(inner, (Action)null!))
+            .ParamName.ShouldBe("onSkipped");
     }
 
     [Fact]
@@ -183,6 +229,37 @@ public sealed class AlternateContentReportFreeTests
         AlternateContent.CreateReader(guarded, () => { }).Dispose();
 
         guarded.ReadState.ShouldBe(ReadState.Closed, "The overload documents that it takes ownership.");
+    }
+
+    /// <summary>
+    /// Every type <paramref name="method"/>'s signature names — parameters and return — each one
+    /// unwrapped through its generic arguments and element types rather than read at face value.
+    /// </summary>
+    private static IReadOnlyList<Type> SignatureTypes(MethodInfo method) =>
+        [.. method.GetParameters()
+            .Select(parameter => parameter.ParameterType)
+            .Append(method.ReturnType)
+            .SelectMany(Unwrap)];
+
+    private static IEnumerable<Type> Unwrap(Type type)
+    {
+        yield return type;
+
+        if (type.HasElementType && type.GetElementType() is Type element)
+        {
+            foreach (Type inner in Unwrap(element))
+            {
+                yield return inner;
+            }
+        }
+
+        foreach (Type argument in type.GetGenericArguments())
+        {
+            foreach (Type inner in Unwrap(argument))
+            {
+                yield return inner;
+            }
+        }
     }
 
     private static MethodInfo Overload(params Type[] parameters) =>
