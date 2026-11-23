@@ -287,8 +287,9 @@ public sealed class ScoreDocumentTests
         // FS-13 OPEN-24. §3.1 types `ssimPerPage` IReadOnlyList<double>, so step 4 hands step 6 no
         // list at all when one page admits no window (a page under 11 px in either axis) rather than
         // inventing a value for it — and step 6 composes §3.1's only legal shape for that, the empty
-        // list a stop carries. The two are told apart by the CRITICAL every stop records, and the
-        // page itself is named beside the refusal because no field of the document can carry it.
+        // list a stop carries. The two are told apart by the C-PAGE-COUNT step 3's stop records —
+        // the only stop that reaches step 6 having counted a page — and the page itself is named
+        // beside the refusal because no field of the document can carry it.
         (DiffPipelineState measured, ScoreJson score) = await Score(HarnessPairs.IdenticalPair);
 
         ScoreDocument.UnmeasuredPages(measured).ShouldBeEmpty("every page of this pair measured");
@@ -319,7 +320,62 @@ public sealed class ScoreDocumentTests
 
         invalid.Code.ShouldBeSameAs(Hrn.ScoreSchemaInvalid);
         invalid.IsError.ShouldBeTrue();
-        invalid.Message.ShouldContain("carries no CRITICAL finding");
+        invalid.Message.ShouldContain("carries no C-PAGE-COUNT finding");
+    }
+
+    [Fact]
+    public async Task A_page_that_admits_no_window_is_refused_beside_a_step_5_critical_too()
+    {
+        // The row above with one thing added: the numeric typo step 5 records. `DiffPipeline`
+        // performs steps 1-3 and step 5, and `RegionAnalysis.Run` follows it, so a C-TEXT-NUM sits
+        // in the findings WHILE step 4 measures — a CRITICAL is therefore no evidence that step 4
+        // never ran, and a guard reading "carries no CRITICAL" would accept this document. It
+        // asserts a stop (§3.1's empty list) and exhibits the step that stop precludes.
+        //
+        // The band is right either way; what a pass would lose is the record, and under FS-00 §3
+        // the record is the deliverable. It is also what keeps `UnmeasuredPages` from being a
+        // guarantee that holds only on the runs the guard happens to refuse.
+        (DiffPipelineState measured, _) = await Score(HarnessPairs.IdenticalPair);
+
+        DiffPipelineState lost = measured with
+        {
+            Regions = measured.Regions.ShouldNotBeNull() with
+            {
+                Pages = [new PageSsim(1, null, 0L, false)],
+            },
+            Findings =
+            [
+                .. measured.Findings,
+                new PipelineFinding(
+                    FindingCodes.TextNum,
+                    1,
+                    "oracle reads 1 234,56 and the candidate reads 1 234,65"),
+            ],
+        };
+
+        ScoreJson typo = ScoreDocument.Compose(
+            Authority([HarnessPairs.IdenticalPair]),
+            Pins,
+            lost);
+
+        typo.SsimPerPage.ShouldBeEmpty();
+        typo.Verdict.Band.ShouldBe('D', "the typo alone puts it there");
+        typo.Findings
+            .Any(static finding => string.Equals(
+                finding.Code,
+                FindingCodes.PageCount,
+                StringComparison.Ordinal))
+            .ShouldBeFalse("the premise: page counts matched, so step 3 did not stop this file");
+
+        ScoreSchema
+            .Validate(ScoreDocument.Render(typo), HarnessPairs.IdenticalPair)
+            .ShouldNotBeNull()
+            .Message
+            .ShouldContain("carries no C-PAGE-COUNT finding");
+
+        // And the page is still named, which is the half of the record the bytes cannot carry.
+        ScoreDocument.UnmeasuredPages(lost).ShouldHaveSingleItem()
+            .ShouldContain("page 1 admits no SSIM window");
     }
 
     [Fact]

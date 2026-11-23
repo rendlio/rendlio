@@ -433,9 +433,14 @@ list — which would misalign every page after it — the whole list is unavaila
 which page it was. Composing the serialised field is step 6's (§14); this is the shape it composes
 from, and a run whose list is unavailable emits `[]` rather than a short list. `ScoreSchema` then
 holds that to "empty, or one value per candidate page" — **and refuses an empty list from a document
-that counted a candidate page and carries no CRITICAL**, because `[]` is also what a stop before
-step 4 writes and every such stop records one. `ScoreDocument.UnmeasuredPages` is what names the page
-beside the refusal, since §3.1 has no field for it. FS-13 `OPEN-24`.
+that counted a candidate page and carries no `C-PAGE-COUNT`**, because `[]` is also what a stop
+before step 4 writes and step 3's is the only such stop that gets as far as counting a page. Not
+"carries no CRITICAL", which was the first form of the rule: step 5 runs inside `DiffPipeline` and
+step 4 after it, so a step-5 `C-TEXT-NUM` sits in the findings while step 4 measures, and a severity
+therefore says nothing about which step ran. `ScoreDocument.UnmeasuredPages` is what names the page
+beside the refusal, since §3.1 has no field for it — and it can never be the only record, because a
+page is named only when step 4 ran and a run that reached step 4 carries no `C-PAGE-COUNT`, so the
+guard refuses every document that has one to name. FS-13 `OPEN-24`.
 
 Region provenance travels on the region and on the record, because FS-13 §3.1's chart/CF attribution
 turns a region into a finding code (`M-CF-VISUAL` against `M-COLOUR`), and a reader of that finding
@@ -573,8 +578,9 @@ two runs over one file have to quote the same ten in the same order.
 `ScoreSchema` is **HRN010**, and it reads the written bytes rather than the record: every §3.1 field
 present and in order with nothing extra, every code in the closed set, every severity the one RUBRIC
 §3 gives its code, the verdict's counts equal to the finding list's and its band and acceptance
-recomputed from them, `ssimPerPage` empty — and then only for a document carrying a CRITICAL — or one
-value per page, and `worstFindings` the ten worst of `findings` themselves, checked against
+recomputed from them, `ssimPerPage` empty — and then only for a document carrying a `C-PAGE-COUNT`,
+or with no candidate page counted at all — or one value per page, and `worstFindings` the ten worst
+of `findings` themselves, checked against
 `ScoreDocument.Worst` over the document's own list rather than for monotonicity alone: ten correctly
 ordered MINORs pass a monotonicity check while a CRITICAL sits unquoted, and that list is what an
 auto-filed regression issue quotes. A check over the record the serializer was handed would pass on a
