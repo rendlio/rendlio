@@ -1,0 +1,608 @@
+using System.IO.Compression;
+using System.Text;
+
+namespace Rendlio.Harness.Cli.Tests;
+
+/// <summary>
+/// FS-13 §3 step 4's workbook half, over committed workbooks — and the whole source end to end, over
+/// a workbook's own anchors and <c>@sqref</c>s mapped through a stated grid and pagination.
+/// </summary>
+/// <remarks>
+/// <para><strong>Real packages, not authored ones, wherever a package can carry the case.</strong>
+/// <c>spec/fixtures/CHT/detect-families/input.xlsx</c> holds eight <c>xdr:twoCellAnchor</c> chart
+/// frames, <c>spec/fixtures/IMG/raster-transcode/input.xlsx</c> holds three
+/// <c>xdr:oneCellAnchor</c> <em>pictures</em> — the discriminator's negative — and
+/// <c>spec/fixtures/CF/dup-unique/input.xlsx</c> holds two <c>conditionalFormatting</c> blocks, one
+/// of them a two-rectangle list. All three are already in <c>spec/excel-verdicts.json</c> with an
+/// observed verdict, so this change commits no new workbook and needs no new ledger row.</para>
+/// <para><strong>What an authored package is still for.</strong> No committed workbook has a
+/// non-zero <c>xdr:colOff</c>, <c>rowOff</c> or <c>xdr:ext</c> (measured 2026-11-21 over all seven
+/// that carry a drawing part), and none has a malformed <c>@sqref</c>. Those two cases are written
+/// into a temporary package: bytes under <c>%TEMP%</c> are not committed under <c>spec/</c>, so the
+/// verdict ledger does not reach them, and a fixture directory for them would owe an FS-13
+/// §Fixtures row — which that table gives to prepared PDF pairs.</para>
+/// <para><strong>The expected rectangles are hand-computed.</strong> The grid and the pagination
+/// below are stated, never read out of <c>Rendlio.Layout</c> — which publishes no surface to read
+/// them from (<see cref="LayoutProbeGeometry"/>) — and the arithmetic from them to each rectangle is
+/// written out in <c>tests/Rendlio.Harness.Pipeline/README.md</c> §10.</para>
+/// </remarks>
+public sealed class WorkbookProbeReaderTests
+{
+    private const string ChartWorkbook = "spec/fixtures/CHT/detect-families/input.xlsx";
+    private const string PictureWorkbook = "spec/fixtures/IMG/raster-transcode/input.xlsx";
+    private const string CfWorkbook = "spec/fixtures/CF/dup-unique/input.xlsx";
+
+    /// <summary>
+    /// A grid wide and tall enough for <c>CHT/detect-families</c>'s anchors: 35 columns of 48 pt and
+    /// 17 rows of 15 pt.
+    /// </summary>
+    /// <remarks>
+    /// Its last anchor runs to <c>xdr:col</c> 34 and <c>xdr:row</c> 16 — columns 35 and 17 once
+    /// 1-based — so anything smaller would refuse a frame the workbook holds and the run would say
+    /// so rather than measure it, which is a different (and also asserted) row.
+    /// </remarks>
+    private static SheetProbeGeometry ChartGeometry => new(
+        new SheetProbeGrid([.. Enumerable.Repeat(48.0, 35)], [.. Enumerable.Repeat(15.0, 17)]),
+        [new SheetProbePage(1, 1, 17, 1, 35, 36.0, 36.0, 1.0)]);
+
+    /// <summary>
+    /// README §10's grid and pagination: eight 48 pt columns, twelve 15 pt rows, two pages split
+    /// between rows 6 and 7 and both anchored at (72, 90) at 100 %.
+    /// </summary>
+    private static SheetProbeGeometry CfGeometry => new(
+        new SheetProbeGrid([.. Enumerable.Repeat(48.0, 8)], [.. Enumerable.Repeat(15.0, 12)]),
+        [
+            new SheetProbePage(1, 1, 6, 1, 8, 72.0, 90.0, 1.0),
+            new SheetProbePage(2, 7, 12, 1, 8, 72.0, 90.0, 1.0),
+        ]);
+
+    [Fact]
+    public void The_two_namespaces_the_reader_matches_are_the_ones_the_committed_drawing_declares()
+    {
+        // Double entry against the artefact rather than against a second copy of the string: the
+        // chart URI is also Rendlio.Charts.ChartParts.ChartNamespace, and that project is
+        // deliberately not referenced from tests/Rendlio.Harness.Cli.
+        string drawing = Part(Absolute(ChartWorkbook), "xl/drawings/drawing1.xml");
+
+        // No custom message on either: Shouldly's ShouldContain(string, string) binds to the
+        // char-predicate overload and does not compile.
+        // A failure here is the reader matching a namespace, or a chart discriminator, the committed
+        // drawing does not declare.
+        drawing.ShouldContain("xmlns:xdr=\"" + WorkbookProbeReader.SpreadsheetDrawingNamespace + "\"");
+        drawing.ShouldContain("uri=\"" + WorkbookProbeReader.ChartGraphicUri + "\"");
+    }
+
+    [Fact]
+    public void Every_two_cell_chart_anchor_of_a_committed_workbook_is_read_with_its_cells_one_based()
+    {
+        WorkbookProbeOutcome outcome = new WorkbookProbeReader(Absolute(ChartWorkbook)).Read();
+
+        outcome.Available.ShouldBeTrue(outcome.UnavailableReason);
+
+        WorkbookProbeSet set = outcome.Set.ShouldNotBeNull();
+
+        set.CfRanges.ShouldBeEmpty("that workbook states no conditionalFormatting");
+        set.ChartFrames.Count.ShouldBe(8, "the drawing part holds eight graphicFrame anchors");
+        set.ChartFrames.ShouldAllBe(frame => frame.SheetName == "Sales");
+        set.ChartFrames.ShouldAllBe(frame => frame.IsTwoCell);
+
+        // xdr:col/xdr:row count from zero, so the first anchor's `<col>3</col><row>1</row>` is
+        // column 4, row 2, and its `<col>6</col><row>16</row>` is column 7, row 17. Every offset in
+        // that part is 0.
+        set.ChartFrames[0].From.ShouldBe(new AnchorCell(4, 0.0, 2, 0.0));
+        set.ChartFrames[0].To.ShouldBe(new AnchorCell(7, 0.0, 17, 0.0));
+
+        // The eight frames step four columns at a time, which is what says the reader kept the
+        // anchors apart rather than reading one corner eight times.
+        set.ChartFrames.Select(frame => frame.From.Col1).ShouldBe([4, 8, 12, 16, 20, 24, 28, 32]);
+        set.ChartFrames.Select(frame => frame.To!.Value.Col1).ShouldBe([7, 11, 15, 19, 23, 27, 31, 35]);
+        set.ChartFrames.ShouldAllBe(frame => frame.ExtWidthPt == null && frame.ExtHeightPt == null);
+    }
+
+    [Fact]
+    public void An_anchored_picture_is_not_a_chart_frame()
+    {
+        // FS-13 §3 step 4 asks for chart frames and names both anchor elements as their source, so
+        // the element is not the discriminator. IMG/raster-transcode's three oneCellAnchors hold
+        // xdr:pic, and a probe box over a bitmap would carry §3.1's chart attribution with it.
+        WorkbookProbeOutcome outcome = new WorkbookProbeReader(Absolute(PictureWorkbook)).Read();
+
+        outcome.Available.ShouldBeTrue(outcome.UnavailableReason);
+
+        WorkbookProbeSet set = outcome.Set.ShouldNotBeNull();
+
+        set.ChartFrames.ShouldBeEmpty();
+        set.CfRanges.ShouldBeEmpty();
+
+        // A control on the negative: the part really does hold three anchors, so the empty list
+        // above is a discriminator that ran rather than a walk that found nothing.
+        Part(Absolute(PictureWorkbook), "xl/drawings/drawing1.xml")
+            .Split("<xdr:oneCellAnchor", StringSplitOptions.None)
+            .Length
+            .ShouldBe(4);
+    }
+
+    [Fact]
+    public void A_workbook_with_neither_is_a_read_that_found_nothing_rather_than_a_failure()
+    {
+        // The seam's own distinction, at the reader: `Available` with an empty set is a measurement
+        // about the workbook. RegionSources then records it with no HRN013.
+        RegionSet set = RegionSources.Collect(
+            "PUB-0001",
+            [
+                RegionSources.WorkbookProbes(
+                    new WorkbookProbeReader(Absolute(PictureWorkbook)),
+                    new StubGeometry(ChartGeometry)),
+            ]);
+
+        set.Regions.ShouldBeEmpty();
+        set.Diagnostics.ShouldBeEmpty();
+        set.Sources.ShouldBe([new RegionSourceRecord(RegionSources.WorkbookProbesName, true, null, 0)]);
+    }
+
+    [Fact]
+    public void Every_sqref_rectangle_of_a_committed_workbook_is_read_including_the_repeat()
+    {
+        WorkbookProbeOutcome outcome = new WorkbookProbeReader(Absolute(CfWorkbook)).Read();
+
+        outcome.Available.ShouldBeTrue(outcome.UnavailableReason);
+
+        WorkbookProbeSet set = outcome.Set.ShouldNotBeNull();
+
+        set.ChartFrames.ShouldBeEmpty();
+
+        // Two blocks: `sqref="A1:A8 C1:C4"` then `sqref="A1:A8"`. Three rectangles, in document
+        // order, with A1:A8 twice — FS-13 OPEN-25's implemented reading.
+        set.CfRanges.ShouldAllBe(range => range.SheetName == "Dups");
+        set.CfRanges.Select(range => range.Box).ShouldBe(
+        [
+            new CellBox(1, 1, 8, 1),
+            new CellBox(1, 3, 4, 3),
+            new CellBox(1, 1, 8, 1),
+        ]);
+    }
+
+    [Fact]
+    public void A_committed_workbooks_ranges_map_to_hand_computed_per_page_rectangles()
+    {
+        // End to end over real bytes: CF/dup-unique's own three rectangles through README §10's
+        // grid and pagination. A1:A8 is sheet y 0..120 and page 1 shows y 0..90, so it is on both
+        // pages; C1:C4 is y 0..60 and is on page 1 alone. 2 + 1 + 2 = five regions.
+        RegionSourceOutcome outcome = RegionSources.WorkbookProbes(
+            new WorkbookProbeReader(Absolute(CfWorkbook)),
+            new StubGeometry(CfGeometry)).Collect();
+
+        outcome.Available.ShouldBeTrue(outcome.UnavailableReason);
+        outcome.Regions.Select(region => (region.Page, region.Kind, region.Bounds)).ShouldBe(
+        [
+            (1, RegionKind.Cf, new RectPt(72.0, 90.0, 48.0, 90.0)),
+            (2, RegionKind.Cf, new RectPt(72.0, 90.0, 48.0, 30.0)),
+            (1, RegionKind.Cf, new RectPt(168.0, 90.0, 48.0, 60.0)),
+            (1, RegionKind.Cf, new RectPt(72.0, 90.0, 48.0, 90.0)),
+            (2, RegionKind.Cf, new RectPt(72.0, 90.0, 48.0, 30.0)),
+        ]);
+    }
+
+    [Fact]
+    public void A_committed_workbooks_chart_anchors_map_to_hand_computed_per_page_rectangles()
+    {
+        // The first anchor: column 4 starts at 3 x 48 = 144, row 2 at 15; column 7 at 6 x 48 = 288,
+        // row 17 at 16 x 15 = 240. The page is anchored at (36, 36) at 100 %, so the frame is
+        // (36 + 144, 36 + 15) 144 x 225. The eight frames then step 4 x 48 = 192 pt apart.
+        RegionSourceOutcome outcome = RegionSources.WorkbookProbes(
+            new WorkbookProbeReader(Absolute(ChartWorkbook)),
+            new StubGeometry(ChartGeometry)).Collect();
+
+        outcome.Available.ShouldBeTrue(outcome.UnavailableReason);
+        outcome.Regions.Count.ShouldBe(8);
+        outcome.Regions.ShouldAllBe(region => region.Page == 1 && region.Kind == RegionKind.Chart);
+        outcome.Regions[0].Bounds.ShouldBe(new RectPt(180.0, 51.0, 144.0, 225.0));
+        outcome.Regions[1].Bounds.ShouldBe(new RectPt(372.0, 51.0, 144.0, 225.0));
+        outcome.Regions.Select(region => region.Bounds.LeftPt).ShouldBe(
+            [180.0, 372.0, 564.0, 756.0, 948.0, 1140.0, 1332.0, 1524.0]);
+        outcome.Regions.ShouldAllBe(region => region.Bounds.HeightPt == 225.0);
+    }
+
+    [Fact]
+    public void A_frame_the_grid_does_not_reach_is_refused_and_named_rather_than_placed()
+    {
+        // The same workbook against a grid two columns short of its last anchor. Clamping would put
+        // a chart probe box, and §3.1's chart attribution with it, over columns the file never
+        // anchored anything to.
+        RegionSourceOutcome outcome = RegionSources.WorkbookProbes(
+            new WorkbookProbeReader(Absolute(ChartWorkbook)),
+            new StubGeometry(new SheetProbeGeometry(
+                new SheetProbeGrid([.. Enumerable.Repeat(48.0, 33)], [.. Enumerable.Repeat(15.0, 17)]),
+                [new SheetProbePage(1, 1, 17, 1, 33, 36.0, 36.0, 1.0)]))).Collect();
+
+        outcome.Available.ShouldBeFalse();
+        outcome.Regions.ShouldBeEmpty();
+        outcome.UnavailableReason.ShouldNotBeNull().ShouldContain("chart frame anchored at r2c32");
+        outcome.UnavailableReason.ShouldContain("outside the grid metrics");
+        outcome.UnavailableReason.ShouldContain(ChartWorkbook);
+    }
+
+    [Fact]
+    public void The_layout_half_is_unavailable_and_the_hrn013_says_what_the_workbook_half_read()
+    {
+        // FS-13 §3 step 4's recorded-empty rule, as a real run stands today.
+        RegionSet set = RegionSources.Collect(
+            "PUB-0001",
+            [
+                RegionSources.WorkbookProbes(
+                    new WorkbookProbeReader(Absolute(ChartWorkbook)),
+                    new LayoutProbeGeometry()),
+            ]);
+
+        set.Regions.ShouldBeEmpty();
+        set.Sources.ShouldHaveSingleItem().Available.ShouldBeFalse();
+        set.Sources[0].RegionCount.ShouldBe(0);
+
+        string line = set.Diagnostics.ShouldHaveSingleItem().Line;
+
+        line.ShouldStartWith("HRN013: Region source workbook-probes unavailable for PUB-0001: ");
+        line.ShouldContain(LayoutProbeGeometry.Reason);
+        line.ShouldContain("8 chart frame(s) and 0 CF range(s)");
+        set.Diagnostics[0].IsError.ShouldBeFalse("FS-13's Severity column reads 'warn' for HRN013");
+
+        // An empty set that was measured and an empty set that was never read are the two things
+        // this row keeps apart: the count above is the only place the difference is legible.
+        line.ShouldNotContain("no workbook");
+    }
+
+    [Fact]
+    public void A_missing_workbook_is_recorded_by_its_repo_relative_path()
+    {
+        WorkbookProbeOutcome outcome = new WorkbookProbeReader(
+            Absolute("spec/fixtures/CHT/detect-families/not-there.xlsx")).Read();
+
+        outcome.Available.ShouldBeFalse();
+        outcome.UnavailableReason.ShouldBe(
+            "there is no workbook at spec/fixtures/CHT/detect-families/not-there.xlsx");
+    }
+
+    [Fact]
+    public void A_file_that_is_not_a_package_is_recorded_rather_than_thrown()
+    {
+        using var temp = new TempDirectory();
+        string path = Path.Combine(temp.Path, "input.xlsx");
+        File.WriteAllText(path, "this is not a package");
+
+        WorkbookProbeOutcome outcome = new WorkbookProbeReader(path).Read();
+
+        outcome.Available.ShouldBeFalse();
+        outcome.UnavailableReason.ShouldNotBeNull().ShouldContain("not a readable package");
+    }
+
+    [Fact]
+    public void A_non_zero_emu_offset_becomes_points_at_the_parse_boundary()
+    {
+        // No committed workbook has one, so the case is authored: 914 400 EMU is 72 pt exactly and
+        // 457 200 is 36 pt. FS-00 §6 puts the conversion here, so nothing downstream sees an EMU.
+        using var temp = new TempDirectory();
+        string path = Package(
+            temp,
+            sheet: "<worksheet xmlns=\"" + Main + "\"><sheetData/></worksheet>",
+            drawing: Anchor(
+                "<xdr:from><xdr:col>1</xdr:col><xdr:colOff>914400</xdr:colOff>"
+                + "<xdr:row>2</xdr:row><xdr:rowOff>457200</xdr:rowOff></xdr:from>"
+                + "<xdr:to><xdr:col>4</xdr:col><xdr:colOff>190500</xdr:colOff>"
+                + "<xdr:row>5</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>"));
+
+        WorkbookProbeSet set = new WorkbookProbeReader(path).Read().Set.ShouldNotBeNull();
+
+        set.ChartFrames.ShouldHaveSingleItem().From.ShouldBe(new AnchorCell(2, 72.0, 3, 36.0));
+        set.ChartFrames[0].To.ShouldBe(new AnchorCell(5, 15.0, 6, 0.0));
+    }
+
+    [Fact]
+    public void A_one_cell_anchor_carries_its_extent_and_no_far_corner()
+    {
+        using var temp = new TempDirectory();
+        string path = Package(
+            temp,
+            sheet: "<worksheet xmlns=\"" + Main + "\"><sheetData/></worksheet>",
+            drawing: Anchor(
+                "<xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff>"
+                + "<xdr:row>0</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>"
+                + "<xdr:ext cx=\"914400\" cy=\"457200\"/>",
+                element: "oneCellAnchor"));
+
+        WorkbookProbeSet set = new WorkbookProbeReader(path).Read().Set.ShouldNotBeNull();
+
+        ChartFrame frame = set.ChartFrames.ShouldHaveSingleItem();
+
+        frame.IsTwoCell.ShouldBeFalse();
+        frame.From.ShouldBe(new AnchorCell(1, 0.0, 1, 0.0));
+        frame.ExtWidthPt.ShouldBe(72.0);
+        frame.ExtHeightPt.ShouldBe(36.0);
+    }
+
+    [Fact]
+    public void The_second_corners_coordinates_do_not_land_on_the_first()
+    {
+        // The walk's own failure mode, and the reason the leaf values are taken off the Text node
+        // rather than with ReadElementContentAsString: that call leaves the reader past the leaf's
+        // end tag, so the enclosing `</xdr:from>` is consumed and the `to` corner is written into
+        // the `from` one. The two corners here share no coordinate, so that mistake cannot pass.
+        using var temp = new TempDirectory();
+        string path = Package(
+            temp,
+            sheet: "<worksheet xmlns=\"" + Main + "\"><sheetData/></worksheet>",
+            drawing: Anchor(
+                "<xdr:from><xdr:col>1</xdr:col><xdr:colOff>12700</xdr:colOff>"
+                + "<xdr:row>2</xdr:row><xdr:rowOff>25400</xdr:rowOff></xdr:from>"
+                + "<xdr:to><xdr:col>3</xdr:col><xdr:colOff>38100</xdr:colOff>"
+                + "<xdr:row>4</xdr:row><xdr:rowOff>50800</xdr:rowOff></xdr:to>"));
+
+        ChartFrame frame = new WorkbookProbeReader(path).Read().Set!.ChartFrames.ShouldHaveSingleItem();
+
+        frame.From.ShouldBe(new AnchorCell(2, 1.0, 3, 2.0));
+        frame.To.ShouldBe(new AnchorCell(4, 3.0, 5, 4.0));
+    }
+
+    [Theory]
+    [InlineData("A1", 1, 1, 1, 1)]
+    [InlineData("$B$3", 3, 2, 3, 2)]
+    [InlineData("A1:B5", 1, 1, 5, 2)]
+    [InlineData("B5:A1", 1, 1, 5, 2)]
+    [InlineData("$A$1:$B$5", 1, 1, 5, 2)]
+    [InlineData("XFD1048576", 1_048_576, 16_384, 1_048_576, 16_384)]
+    [InlineData("A:C", 1, 1, 1_048_576, 3)]
+    [InlineData("C:A", 1, 1, 1_048_576, 3)]
+    [InlineData("2:4", 2, 1, 4, 16_384)]
+    public void One_sqref_token_is_read_the_way_fs01_states_the_grammar(
+        string token,
+        int row1,
+        int col1,
+        int row2,
+        int col2)
+    {
+        // FS-04 §1's "A1 ranges" and FS-01 §4.2/§4.6, as ConditionalFormattingReader reads them: a
+        // cell, a rectangle, and the two whole-band forms expanded to the extent §4.6 states. The
+        // `$` markers are accepted and discarded, because a CF range names a fixed area.
+        List<CellBox> boxes = [];
+
+        WorkbookProbeReader.Sqref(token, boxes, out string? refused).ShouldBeTrue(refused);
+        boxes.ShouldHaveSingleItem().ShouldBe(new CellBox(row1, col1, row2, col2));
+    }
+
+    [Fact]
+    public void A_sqref_list_yields_one_rectangle_per_token_and_null_yields_none()
+    {
+        List<CellBox> boxes = [];
+
+        WorkbookProbeReader.Sqref("A1:A8   C1:C4\tE2", boxes, out _).ShouldBeTrue();
+        boxes.ShouldBe([new CellBox(1, 1, 8, 1), new CellBox(1, 3, 4, 3), new CellBox(2, 5, 2, 5)]);
+
+        boxes.Clear();
+        WorkbookProbeReader.Sqref(null, boxes, out _).ShouldBeTrue();
+        boxes.ShouldBeEmpty();
+
+        boxes.Clear();
+        WorkbookProbeReader.Sqref("   ", boxes, out _).ShouldBeTrue();
+        boxes.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("1A")]
+    [InlineData("AAAA1")]
+    [InlineData("A1:B2:C3")]
+    [InlineData("A0")]
+    [InlineData("XFE1")]
+    [InlineData("A1048577")]
+    [InlineData("A:3")]
+    [InlineData("1:C")]
+    [InlineData("$")]
+    [InlineData("a1")]
+    public void A_token_that_names_no_cells_is_reported_rather_than_repaired(string token)
+    {
+        // The engine answers each of these with W1016 and drops the range; the probe has no W-code,
+        // so it refuses instead — a range nobody could place must not pass for a range that is not
+        // there. Lower case is refused because FS-01 §4.2 writes the grammar uppercase-only
+        // (FS-01 carries the Open row that would widen it; its id is not cited here, because this
+        // suite's Open census resolves every one it finds against FS-13's table).
+        List<CellBox> boxes = [];
+
+        WorkbookProbeReader.Sqref(token, boxes, out string? refused).ShouldBeFalse();
+        refused.ShouldBe(token);
+        boxes.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_malformed_sqref_makes_the_source_unavailable_and_names_the_token_and_the_sheet()
+    {
+        using var temp = new TempDirectory();
+        string path = Package(
+            temp,
+            sheet: "<worksheet xmlns=\"" + Main + "\"><sheetData/>"
+                + "<conditionalFormatting sqref=\"A1:A4 1A\"/></worksheet>",
+            drawing: null);
+
+        WorkbookProbeOutcome outcome = new WorkbookProbeReader(path).Read();
+
+        outcome.Available.ShouldBeFalse();
+        outcome.UnavailableReason.ShouldNotBeNull().ShouldContain("'1A'");
+        outcome.UnavailableReason.ShouldContain("Probed");
+        outcome.UnavailableReason.ShouldContain("names no cells");
+    }
+
+    [Fact]
+    public void A_part_that_is_not_well_formed_is_recorded_with_the_part_that_was_being_read()
+    {
+        using var temp = new TempDirectory();
+        string path = Package(
+            temp,
+            sheet: "<worksheet xmlns=\"" + Main + "\"><sheetData>",
+            drawing: null);
+
+        WorkbookProbeOutcome outcome = new WorkbookProbeReader(path).Read();
+
+        outcome.Available.ShouldBeFalse();
+        outcome.UnavailableReason.ShouldNotBeNull().ShouldContain("xl/worksheets/sheet1.xml");
+        outcome.UnavailableReason.ShouldContain("not well-formed XML");
+    }
+
+    [Fact]
+    public void A_sheet_whose_part_the_package_does_not_hold_is_recorded_rather_than_skipped()
+    {
+        using var temp = new TempDirectory();
+        string path = Package(temp, sheet: null, drawing: null);
+
+        WorkbookProbeOutcome outcome = new WorkbookProbeReader(path).Read();
+
+        outcome.Available.ShouldBeFalse();
+        outcome.UnavailableReason.ShouldNotBeNull().ShouldContain("sheet 'Probed'");
+        outcome.UnavailableReason.ShouldContain("resolves to no worksheet part");
+    }
+
+    [Fact]
+    public void The_layout_half_reports_the_same_reason_for_every_sheet_and_observes_cancellation()
+    {
+        var geometry = new LayoutProbeGeometry();
+
+        geometry.For("Sales").UnavailableReason.ShouldBe(LayoutProbeGeometry.Reason);
+        geometry.For("Dups").Available.ShouldBeFalse();
+        geometry.For("Dups").Geometry.ShouldBeNull();
+
+        Should.Throw<ArgumentNullException>(() => geometry.For(null!));
+
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        Should.Throw<OperationCanceledException>(() => geometry.For("Sales", cancelled.Token));
+        Should.Throw<OperationCanceledException>(
+            () => new WorkbookProbeReader(Absolute(CfWorkbook)).Read(cancelled.Token));
+    }
+
+    [Fact]
+    public void The_reader_refuses_a_null_path()
+    {
+        Should.Throw<ArgumentNullException>(() => new WorkbookProbeReader(null!));
+    }
+
+    /// <summary>The SpreadsheetML main namespace, as the authored packages below declare it.</summary>
+    private const string Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+
+    /// <summary>The relationship namespace, for the authored packages' <c>.rels</c> parts.</summary>
+    private const string Rels = "http://schemas.openxmlformats.org/package/2006/relationships";
+
+    /// <summary>An absolute path for a repo-relative one.</summary>
+    /// <param name="relativePath">The repo-relative path, forward-slashed.</param>
+    /// <returns>The absolute path.</returns>
+    private static string Absolute(string relativePath) => Path.Combine(
+        HarnessRepoPaths.Root,
+        relativePath.Replace('/', Path.DirectorySeparatorChar));
+
+    /// <summary>One part of a package, as text.</summary>
+    /// <param name="workbook">The package's path.</param>
+    /// <param name="part">The part's name.</param>
+    /// <returns>The part's bytes, decoded as UTF-8.</returns>
+    private static string Part(string workbook, string part)
+    {
+        using ZipArchive archive = ZipFile.OpenRead(workbook);
+        using Stream content = archive.GetEntry(part).ShouldNotBeNull(part + " is not in " + workbook)
+            .Open();
+        using var text = new StreamReader(content, Encoding.UTF8);
+
+        return text.ReadToEnd();
+    }
+
+    /// <summary>One <c>xdr</c> anchor holding a chart, for an authored drawing part.</summary>
+    /// <param name="corners">The anchor's <c>from</c> and either its <c>to</c> or its <c>ext</c>.</param>
+    /// <param name="element">Which anchor element to write.</param>
+    /// <returns>The whole drawing part.</returns>
+    private static string Anchor(string corners, string element = "twoCellAnchor") =>
+        "<xdr:wsDr xmlns:xdr=\"" + WorkbookProbeReader.SpreadsheetDrawingNamespace
+        + "\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\">"
+        + "<xdr:" + element + ">" + corners
+        + "<xdr:graphicFrame><a:graphic><a:graphicData uri=\""
+        + WorkbookProbeReader.ChartGraphicUri + "\"/></a:graphic></xdr:graphicFrame>"
+        + "</xdr:" + element + "></xdr:wsDr>";
+
+    /// <summary>
+    /// A one-sheet package under a temporary directory, for a case no committed workbook carries.
+    /// </summary>
+    /// <param name="temp">The directory to write it in.</param>
+    /// <param name="sheet">The worksheet part's text, or null to declare it and not write it.</param>
+    /// <param name="drawing">The drawing part's text, or null for a sheet with no drawing.</param>
+    /// <returns>The package's path.</returns>
+    /// <remarks>
+    /// Written here rather than committed under <c>spec/</c>: a committed workbook owes a
+    /// <c>spec/excel-verdicts.json</c> row observed against desktop Excel, and these packages exist
+    /// to be refused or to carry an EMU offset — neither is a claim about what Excel does with them.
+    /// The bytes are the minimum <c>GuardedPackage</c> and the relationship walk need, which is also
+    /// what keeps them readable as a statement of the case.
+    /// </remarks>
+    private static string Package(TempDirectory temp, string? sheet, string? drawing)
+    {
+        string path = Path.Combine(temp.Path, "input.xlsx");
+
+        using (ZipArchive archive = ZipFile.Open(path, ZipArchiveMode.Create))
+        {
+            Write(
+                archive,
+                "_rels/.rels",
+                "<Relationships xmlns=\"" + Rels + "\"><Relationship Id=\"rId1\" Type=\""
+                + "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument"
+                + "\" Target=\"xl/workbook.xml\"/></Relationships>");
+
+            Write(
+                archive,
+                "xl/workbook.xml",
+                "<workbook xmlns=\"" + Main + "\" xmlns:r=\""
+                + "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+                + "\"><sheets><sheet name=\"Probed\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>");
+
+            Write(
+                archive,
+                "xl/_rels/workbook.xml.rels",
+                "<Relationships xmlns=\"" + Rels + "\"><Relationship Id=\"rId1\" Type=\""
+                + "http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet"
+                + "\" Target=\"worksheets/sheet1.xml\"/></Relationships>");
+
+            if (sheet is not null)
+            {
+                Write(archive, "xl/worksheets/sheet1.xml", sheet);
+            }
+
+            if (drawing is not null)
+            {
+                Write(
+                    archive,
+                    "xl/worksheets/_rels/sheet1.xml.rels",
+                    "<Relationships xmlns=\"" + Rels + "\"><Relationship Id=\"rId1\" Type=\""
+                    + "http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing"
+                    + "\" Target=\"../drawings/drawing1.xml\"/></Relationships>");
+                Write(archive, "xl/drawings/drawing1.xml", drawing);
+            }
+        }
+
+        return path;
+    }
+
+    /// <summary>One entry of an authored package.</summary>
+    /// <param name="archive">The archive being built.</param>
+    /// <param name="name">The part's name.</param>
+    /// <param name="content">Its text, written UTF-8 with no BOM.</param>
+    private static void Write(ZipArchive archive, string name, string content)
+    {
+        using Stream entry = archive.CreateEntry(name).Open();
+        entry.Write(new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(content));
+    }
+
+    /// <summary>A layout half that answers with the geometry it was given.</summary>
+    /// <remarks>
+    /// The production one is <see cref="LayoutProbeGeometry"/> and is unavailable by construction;
+    /// these rows measure the mapping over a <em>stated</em> grid, which is what FS-13 §3 step 4's
+    /// narrowed deliverable is.
+    /// </remarks>
+    private sealed class StubGeometry(SheetProbeGeometry geometry) : ISheetProbeGeometry
+    {
+        public SheetGeometryOutcome For(string sheetName, CancellationToken ct = default)
+        {
+            ct.ThrowIfCancellationRequested();
+
+            return SheetGeometryOutcome.Found(geometry);
+        }
+    }
+}

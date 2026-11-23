@@ -349,7 +349,8 @@ FS-13 §3 step 4 names three sources and all three are `IRegionSource`:
 |---|---|---|
 | `OracleRegionMasks` | `oracle-masks` | the **oracle** PDF: word boxes inflated by 1.5 pt, and stroked segments over 36 pt |
 | `FixtureRegionFile` | `fixture-regions` | a committed `regions.json` — `spec/fixtures/HARNESS/README.md` §4 |
-| `RegionSources.WorkbookProbes()` | `workbook-probes` | nothing yet: chart frames and CF ranges come from the workbook through `Rendlio.Ooxml` + `Rendlio.Layout`, which is layout work with its own change, and this project may reference no other project in any case (§4) |
+| `WorkbookProbeSource` | `workbook-probes` | the **workbook**: chart frames from each `xl/drawings/drawing*.xml`, CF ranges from each `conditionalFormatting/@sqref`, mapped through grid metrics and pagination — §10.1 |
+| `RegionSources.WorkbookProbes()` | `workbook-probes` | nothing, for a run that has no workbook: a HARNESS pair's inputs are prepared PDFs (FS-13 §Fixtures), so the third source is recorded absent rather than left out of the list |
 
 **An absent source is recorded, never silently empty.** A region list that is empty because the page
 had nothing and one that is empty because nobody could read it produce identical metrics and mean
@@ -390,6 +391,91 @@ stroke inks and nothing more. No inflation: the FS gives text regions 1.5 pt and
 none, and stretching one over the other would widen every rule by three pixels a side and pull the
 cells' contents into a measurement about their border. A line width of 0 is ISO 32000-1 §8.4.3.2's
 thinnest line and takes one raster pixel, so a hairline gets a mask rather than nothing.
+
+### 10.1 The workbook probe source — two halves, and the arithmetic between them
+
+FS-13 §3 step 4's third source is one composition of two seams, because the two have different
+dependencies and, today, different availability:
+
+| half | interface | implementation | where it lives, and why |
+|---|---|---|---|
+| the workbook | `IWorkbookProbeReader` | `WorkbookProbeReader` | `tests/Rendlio.Harness.Cli` — the `Rendlio.Ooxml` edge FS-13 §1.5 step 2 and §3 step 4 both call for is already there, and this project declares no `ProjectReference` (§4) |
+| grid metrics + pagination | `ISheetProbeGeometry` | `LayoutProbeGeometry` | the same project. **Unavailable**, and the reason is in the type's own remarks |
+
+**The reader.** Every part is opened with `GuardedPackage` under `ResourceLimits.Defaults` and driven
+through `GuardedXml.CreateReader`, and the relationship graph is walked with `OpcRelationships` +
+`RelationshipRegistry` — so which part is a worksheet and which a drawing is the engine's answer, not
+a filename pattern. `xdr:col`/`xdr:row` count from zero and become 1-based, and EMU becomes points at
+that boundary: `pt = emu / 12700` exactly (FS-00 §6; 914 400 EMU and 72 pt are both an inch, so the
+divisor is an exact integer and no anchor offset leaves a residue). An anchor is a **chart** frame
+when its `a:graphicData/@uri` is the DrawingML chart namespace — step 4 asks for "chart frames" and
+names *both* anchor elements as their source, so the element is not the discriminator and an anchored
+picture is not a probe box. A token of a `@sqref` that names no cells makes the whole source
+unavailable with the token in the message: the engine answers that with W1016 and drops the range,
+and a probe with no W-code to raise must not let a range nobody could place pass for a range that is
+not there.
+
+**The mapping — this front's own arithmetic.** `WorkbookProbeMapping`, over the metrics it is given:
+
+1. `Offsets(extents)` is the prefix sum, `n + 1` long, so the trailing edge of the last line is
+   addressable. Computed **once per sheet**, which is what makes the comparisons in step 4 below
+   exact: two references to the offset of column *c* are the same `double` bit for bit, so a range
+   whose right edge is a page boundary needs no invented tolerance.
+2. A cell box `(r1,c1)-(r2,c2)` spans `colX(c1) … colX(c2+1)` and `rowY(r1) … rowY(r2+1)`.
+   A two-cell anchor spans corner to corner, each corner being its cell's leading edge plus its
+   offset; a one-cell anchor spans its `from` corner plus its `xdr:ext`.
+3. A page's own slice is the same cell-box arithmetic over `(R1,C1)-(R2,C2)`, which gives its window
+   in sheet space. The range is clipped to that window — FS-03 §6.6 clips a column at the page edge,
+   so the slice is what the page shows.
+4. Each surviving rectangle is `origin + (sheetCoordinate − sliceOrigin) × scale`. The origin is
+   already a page coordinate (FS-03 §6.5) so it is never scaled; the delta always is (§5.3).
+
+A range that survives on two pages therefore yields **one rectangle per page**, never one spanning
+both — step 4 measures a region against one page's raster, and a rectangle covering both would
+measure pixels that are not there. A range past the end of the supplied metrics is refused and named
+rather than clamped: clamping would put a probe box, and FS-13 §3.1's attribution with it, somewhere
+the workbook anchored nothing.
+
+**Worked example — the numbers the tests assert.** Grid: eight columns of 48 pt, twelve rows of
+15 pt. Pagination: two pages split between rows 6 and 7, both anchored with their body corner at
+(72, 90) pt at 100 %.
+
+| | column offsets | row offsets |
+|---|---|---|
+| | `A`→0, `B`→48, `C`→96, `D`→144, `E`→192, `F`→240, `G`→288, `H`→336, past `H`→384 | `1`→0, `2`→15, `3`→30, `4`→45, `5`→60, `6`→75, `7`→90, `8`→105, `9`→120, `10`→135, `11`→150, `12`→165, past `12`→180 |
+
+Page 1 shows sheet `x ∈ [0, 384)`, `y ∈ [0, 90)`; page 2 shows the same `x` and `y ∈ [90, 180)`.
+
+| range | sheet-space rect | page 1 | page 2 |
+|---|---|---|---|
+| `A1:A8` | (0, 0) 48 × 105 | (72, 90) 48 × 90 | (72, 90) 48 × 15 |
+| `C1:C4` | (96, 0) 48 × 60 | (168, 90) 48 × 60 | — |
+| `A1:A6` | (0, 0) 48 × 90 | (72, 90) 48 × 90 | — (it *touches* page 2's first row and encloses none of it) |
+
+`spec/fixtures/CF/dup-unique/input.xlsx` states `sqref="A1:A8 C1:C4"` and then `sqref="A1:A8"`, so
+over this pagination it is five regions: 2 + 1 + 2. The repeat is FS-13 **`OPEN-25`**'s implemented
+reading — each `conditionalFormatting` element states its own ranges, and collapsing them here would
+be a rule about CF the FS does not state.
+
+**The layout half, and why it is a recorded absence rather than a stub.** Measured against
+`src/Rendlio.Layout` on 2026-11-21: `SheetGridBuilder` (FS-03 §2/§3), `SheetPaginator` (§6.3) and
+`PageGeometry` (§6.5) are all `internal`, as are `SheetPages`, `AreaPages` and `PagePlacement`; that
+assembly's one `InternalsVisibleTo` names its own test project; and its published entry point returns
+a `DocumentIr` whose `IrPage` is a width, a height and a display list. So no published surface maps a
+cell range to a page rectangle, and step 4's own recorded-empty rule applies — an explicitly empty
+set, a `RegionSourceRecord` and an `HRN013` whose reason names the missing surface **and** how many
+frames and ranges the workbook half read. That count is the point: an empty region list over a
+workbook holding eight charts and one over a workbook holding none are otherwise the same run.
+**No new HRN code is owed** — `HRN013`'s When column is already "a §3 step 4 region source cannot
+produce its set".
+
+**Where the assertions live.** `tests/Rendlio.Harness/WorkbookProbeTests` holds the mapping against
+the hand-computed table above, over a stated grid; `tests/Rendlio.Harness.Cli.Tests/WorkbookProbeReaderTests`
+holds the reader against committed workbooks — `CF/dup-unique` for the `@sqref`s,
+`CHT/detect-families` for eight chart anchors, `IMG/raster-transcode` for three anchored pictures
+that are *not* frames — and runs the whole source end to end over those bytes. The expected
+rectangles are computed by hand and never from a `SheetGrid` the engine built: a fixture that
+followed the code under test could not falsify it (§5, and `tests/Rendlio.Harness/README.md` §2).
 
 ### SSIM and CIEDE2000 are implemented here
 
@@ -445,6 +531,15 @@ guard refuses every document that has one to name. FS-13 `OPEN-24`.
 Region provenance travels on the region and on the record, because FS-13 §3.1's chart/CF attribution
 turns a region into a finding code (`M-CF-VISUAL` against `M-COLOUR`), and a reader of that finding
 has to be able to ask which source drew the box.
+
+**The geometry of that attribution is here; the code choice is step 6's.**
+`RegionSet.AttributionOf(page, region)` answers §3.1's "intersects a chart probe box … likewise CF"
+with a `RegionAttribution(Chart, Cf)` — **both flags**, not a winner. §3.1 states no order for a
+region that intersects one of each, which is what a chart anchored over a conditionally formatted
+range produces, so the seam reports what it measured; §3.1 also makes `M-CHART-STRUCT` and
+`M-CF-VISUAL` adjudication inputs on a corpus file (`OPEN-4`), which is the same division of labour.
+Touching is not intersecting: neighbouring CF ranges share their edges by construction — they are
+prefix sums over one grid — so a shared edge must not attribute a finding to the box next door.
 
 ## 12. Step 5 — extraction, normalisation, alignment, classification, drift
 

@@ -1,0 +1,608 @@
+namespace Rendlio.Harness;
+
+/// <summary>
+/// FS-13 §3 step 4's workbook probe source: the mapping from a cell box or a drawing anchor to a
+/// rectangle on every page it paints, and the recorded-empty rule when a half of the source cannot
+/// run.
+/// </summary>
+/// <remarks>
+/// <para><strong>The grid and the pagination are inputs here, deliberately.</strong> FS-03 §2's
+/// metrics and §6.3's slices are the layout module's arithmetic; what step 4 owns is the mapping
+/// through them, and that is what these rows measure. Every expected rectangle below is computed by
+/// hand from the stated grid — the arithmetic is written out in
+/// <c>tests/Rendlio.Harness.Pipeline/README.md</c> §10 — so a mapping that agreed with itself and
+/// with nothing else would fail here. Deriving the expectations from a <c>SheetGrid</c> the engine
+/// built would be a fixture following the code under test, which is this project's own rule
+/// (README §2).</para>
+/// <para>The reader half is exercised over real committed workbooks in
+/// <c>tests/Rendlio.Harness.Cli.Tests/WorkbookProbeReaderTests</c>, which is where the
+/// <c>Rendlio.Ooxml</c> edge lives; this assembly reaches no engine project.</para>
+/// </remarks>
+public sealed class WorkbookProbeTests
+{
+    /// <summary>The sheet every row below uses.</summary>
+    private const string Sheet = "Dups";
+
+    /// <summary>
+    /// Eight 48 pt columns and twelve 15 pt rows — README §10's grid.
+    /// </summary>
+    /// <remarks>
+    /// 48 and 15 are exact in binary and their prefix sums are exact too, so an expected rectangle
+    /// is a rectangle and not a rectangle-to-within-a-tolerance. FS-03 §2.4 resolves a column width
+    /// to points through whole 96-dpi pixels, so 48 pt = 64 px is a width the module can produce;
+    /// 15 pt is the row height FS-06 §5 derives for a single line of the default face.
+    /// </remarks>
+    private static SheetProbeGrid Grid => new(
+        [48.0, 48.0, 48.0, 48.0, 48.0, 48.0, 48.0, 48.0],
+        [15.0, 15.0, 15.0, 15.0, 15.0, 15.0, 15.0, 15.0, 15.0, 15.0, 15.0, 15.0]);
+
+    /// <summary>
+    /// Two pages, split on the row axis between rows 6 and 7, each anchored at (72, 90) at 100 %.
+    /// </summary>
+    /// <remarks>
+    /// The row split is what makes the spill case reachable: page 1 shows sheet y ∈ [0, 90) and
+    /// page 2 shows y ∈ [90, 180), so a range from row 1 to row 8 is on both.
+    /// </remarks>
+    private static IReadOnlyList<SheetProbePage> Pages =>
+    [
+        new SheetProbePage(1, 1, 6, 1, 8, 72.0, 90.0, 1.0),
+        new SheetProbePage(2, 7, 12, 1, 8, 72.0, 90.0, 1.0),
+    ];
+
+    [Fact]
+    public void The_offsets_of_an_axis_are_its_prefix_sums_with_the_trailing_edge_addressable()
+    {
+        double[] columns = WorkbookProbeMapping.Offsets(Grid.ColWidthsPt);
+
+        // Nine offsets for eight columns: the ninth is the trailing edge of column 8, which is what
+        // a cell box ending at column 8 needs and what a page slice ending there needs too.
+        columns.ShouldBe([0.0, 48.0, 96.0, 144.0, 192.0, 240.0, 288.0, 336.0, 384.0]);
+        WorkbookProbeMapping.Offsets(Grid.RowHeightsPt).Length.ShouldBe(13);
+        WorkbookProbeMapping.Offsets([]).ShouldBe([0.0]);
+
+        // A hidden column is zero-extent and stays in the axis (FS-03 §2.4 step 2, §6.3 step 1), so
+        // the columns after it keep their indices and the offsets simply repeat.
+        WorkbookProbeMapping.Offsets([48.0, 0.0, 48.0]).ShouldBe([0.0, 48.0, 48.0, 96.0]);
+    }
+
+    [Theory]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(-0.5)]
+    public void An_extent_that_is_not_a_length_is_refused_rather_than_summed(double extent)
+    {
+        // A negative width would make every offset after it smaller than the one before, so a range
+        // past it would map to a rectangle with a negative width — which FS-08 §7 refuses and which
+        // RectPt.IsEmpty would then silently drop.
+        Should.Throw<ArgumentOutOfRangeException>(
+            () => WorkbookProbeMapping.Offsets([48.0, extent, 48.0]));
+    }
+
+    [Fact]
+    public void A_cell_box_maps_to_the_leading_edge_of_its_first_line_and_the_trailing_edge_of_its_last()
+    {
+        double[] columns = WorkbookProbeMapping.Offsets(Grid.ColWidthsPt);
+        double[] rows = WorkbookProbeMapping.Offsets(Grid.RowHeightsPt);
+
+        // A1:A8 — column 1 (x 0 to 48), rows 1..8 (y 0 to 8 x 15 = 120).
+        WorkbookProbeMapping.SheetRect(columns, rows, new CellBox(1, 1, 8, 1))
+            .ShouldBe(new RectPt(0.0, 0.0, 48.0, 120.0));
+
+        // C1:C4 — column 3 starts at 2 x 48 = 96; rows 1..4 are 4 x 15 = 60 tall.
+        WorkbookProbeMapping.SheetRect(columns, rows, new CellBox(1, 3, 4, 3))
+            .ShouldBe(new RectPt(96.0, 0.0, 48.0, 60.0));
+
+        // One cell.
+        WorkbookProbeMapping.SheetRect(columns, rows, new CellBox(2, 2, 2, 2))
+            .ShouldBe(new RectPt(48.0, 15.0, 48.0, 15.0));
+
+        // The far corner of the grid: column 8 ends at 384, row 12 at 180.
+        WorkbookProbeMapping.SheetRect(columns, rows, new CellBox(1, 1, 12, 8))
+            .ShouldBe(new RectPt(0.0, 0.0, 384.0, 180.0));
+    }
+
+    [Fact]
+    public void A_cell_box_the_metrics_do_not_reach_is_null_rather_than_clamped()
+    {
+        double[] columns = WorkbookProbeMapping.Offsets(Grid.ColWidthsPt);
+        double[] rows = WorkbookProbeMapping.Offsets(Grid.RowHeightsPt);
+
+        // A whole-column @sqref expands to row 1 048 576 (FS-01 §4.6), which no probe grid reaches.
+        // Clamping it to the grid's last row would put a CF probe box over the used range and, with
+        // it, FS-13 §3.1's CF attribution over every finding in the sheet.
+        WorkbookProbeMapping.SheetRect(columns, rows, new CellBox(1, 1, 1_048_576, 1)).ShouldBeNull();
+        WorkbookProbeMapping.SheetRect(columns, rows, new CellBox(1, 9, 1, 9)).ShouldBeNull();
+        WorkbookProbeMapping.SheetRect(columns, rows, new CellBox(0, 1, 1, 1)).ShouldBeNull();
+        WorkbookProbeMapping.SheetRect(columns, rows, new CellBox(1, 0, 1, 1)).ShouldBeNull();
+        WorkbookProbeMapping.SheetRect(columns, rows, new CellBox(4, 1, 2, 1)).ShouldBeNull();
+        WorkbookProbeMapping.SheetRect(columns, rows, new CellBox(1, 4, 1, 2)).ShouldBeNull();
+    }
+
+    [Fact]
+    public void A_two_cell_anchor_maps_to_its_two_corners_and_a_one_cell_anchor_to_its_extent()
+    {
+        double[] columns = WorkbookProbeMapping.Offsets(Grid.ColWidthsPt);
+        double[] rows = WorkbookProbeMapping.Offsets(Grid.RowHeightsPt);
+
+        // xdr:from col 3 row 1 (0-based) is column 4, row 2 (1-based): x = 3 x 48 = 144, y = 15.
+        // xdr:to col 6 row 5 is column 7, row 6: x = 6 x 48 = 288, y = 5 x 15 = 75.
+        WorkbookProbeMapping.SheetRect(
+            columns,
+            rows,
+            new ChartFrame(Sheet, new AnchorCell(4, 0.0, 2, 0.0), new AnchorCell(7, 0.0, 6, 0.0), null, null))
+            .ShouldBe(new RectPt(144.0, 15.0, 144.0, 60.0));
+
+        // The offsets are added to the cells' leading edges: 914 400 EMU is 72 pt exactly, so a
+        // frame anchored one and a half columns in starts at 48 + 72 = 120.
+        WorkbookProbeMapping.SheetRect(
+            columns,
+            rows,
+            new ChartFrame(
+                Sheet,
+                new AnchorCell(2, DrawingUnits.ToPoints(914_400), 2, DrawingUnits.ToPoints(190_500)),
+                new AnchorCell(4, DrawingUnits.ToPoints(457_200), 4, 0.0),
+                null,
+                null))
+            .ShouldBe(new RectPt(120.0, 30.0, 60.0, 15.0));
+
+        // A oneCellAnchor's extent is absolute: 914 400 x 457 200 EMU is 72 x 36 pt from (48, 15).
+        WorkbookProbeMapping.SheetRect(
+            columns,
+            rows,
+            new ChartFrame(Sheet, new AnchorCell(2, 0.0, 2, 0.0), null, 72.0, 36.0))
+            .ShouldBe(new RectPt(48.0, 15.0, 72.0, 36.0));
+    }
+
+    [Fact]
+    public void Emu_becomes_points_by_the_exact_integer_fs00_states()
+    {
+        DrawingUnits.EmuPerPoint.ShouldBe(12_700.0);
+
+        // 914 400 EMU to the inch and 72 pt to the inch, so a point is 12 700 EMU exactly and every
+        // anchor offset Excel writes divides without residue.
+        DrawingUnits.ToPoints(914_400).ShouldBe(72.0);
+        DrawingUnits.ToPoints(12_700).ShouldBe(1.0);
+        DrawingUnits.ToPoints(0).ShouldBe(0.0);
+        DrawingUnits.ToPoints(-12_700).ShouldBe(-1.0);
+    }
+
+    [Fact]
+    public void A_range_crossing_a_page_break_yields_a_rectangle_on_each_page()
+    {
+        double[] columns = WorkbookProbeMapping.Offsets(Grid.ColWidthsPt);
+        double[] rows = WorkbookProbeMapping.Offsets(Grid.RowHeightsPt);
+
+        // A1:A8 is sheet y 0..120. Page 1 shows y 0..90 and page 2 shows y 90..180, so the range is
+        // 90 pt of page 1 and the remaining 30 pt of page 2 — and page 2's slice starts at sheet
+        // y = 90, so the second rectangle sits at the page's own origin, not 90 pt below it.
+        IReadOnlyList<ProbeRegion> regions = WorkbookProbeMapping.Regions(
+            columns,
+            rows,
+            Pages,
+            WorkbookProbeMapping.SheetRect(columns, rows, new CellBox(1, 1, 8, 1))!.Value,
+            RegionKind.Cf,
+            "workbook-probes");
+
+        regions.Count.ShouldBe(2);
+        regions[0].ShouldBe(new ProbeRegion(1, RegionKind.Cf, new RectPt(72.0, 90.0, 48.0, 90.0), "workbook-probes"));
+        regions[1].ShouldBe(new ProbeRegion(2, RegionKind.Cf, new RectPt(72.0, 90.0, 48.0, 30.0), "workbook-probes"));
+
+        // One rectangle spanning both pages would be 120 pt tall and would measure 30 pt of page 1
+        // that the range does not cover.
+        regions.Sum(region => region.Bounds.HeightPt).ShouldBe(120.0);
+    }
+
+    [Fact]
+    public void A_range_wholly_on_one_page_is_on_that_page_only()
+    {
+        double[] columns = WorkbookProbeMapping.Offsets(Grid.ColWidthsPt);
+        double[] rows = WorkbookProbeMapping.Offsets(Grid.RowHeightsPt);
+
+        IReadOnlyList<ProbeRegion> regions = WorkbookProbeMapping.Regions(
+            columns,
+            rows,
+            Pages,
+            WorkbookProbeMapping.SheetRect(columns, rows, new CellBox(1, 3, 4, 3))!.Value,
+            RegionKind.Cf,
+            "workbook-probes");
+
+        // C1:C4 is x 96..144, y 0..60 — inside page 1's window and clear of page 2's.
+        regions.ShouldHaveSingleItem()
+            .ShouldBe(new ProbeRegion(1, RegionKind.Cf, new RectPt(168.0, 90.0, 48.0, 60.0), "workbook-probes"));
+    }
+
+    [Fact]
+    public void A_range_that_only_touches_a_page_boundary_is_not_on_that_page()
+    {
+        double[] columns = WorkbookProbeMapping.Offsets(Grid.ColWidthsPt);
+        double[] rows = WorkbookProbeMapping.Offsets(Grid.RowHeightsPt);
+
+        // A1:A6 ends exactly where page 2 begins, at sheet y = 90. The two numbers are the same
+        // element of the same prefix-sum array, so the comparison is exact and needs no tolerance —
+        // and a zero-height rectangle on page 2 would be a region with no pixels whose colour error
+        // is undefined.
+        IReadOnlyList<ProbeRegion> regions = WorkbookProbeMapping.Regions(
+            columns,
+            rows,
+            Pages,
+            WorkbookProbeMapping.SheetRect(columns, rows, new CellBox(1, 1, 6, 1))!.Value,
+            RegionKind.Cf,
+            "workbook-probes");
+
+        regions.ShouldHaveSingleItem().Page.ShouldBe(1);
+        regions[0].Bounds.HeightPt.ShouldBe(90.0);
+    }
+
+    [Fact]
+    public void A_page_at_a_scale_carries_the_scale_into_the_rectangle_and_not_into_the_origin()
+    {
+        double[] columns = WorkbookProbeMapping.Offsets(Grid.ColWidthsPt);
+        double[] rows = WorkbookProbeMapping.Offsets(Grid.RowHeightsPt);
+
+        // FS-03 §5.3's s/100 multiplies every sheet-space coordinate on the page; §6.5's origin is
+        // already a page coordinate, so it is added afterwards and never scaled. C2:C4 is sheet
+        // x 96..144, y 15..60, and at 50 % that is 48..72 x 7.5..30 from the origin.
+        IReadOnlyList<ProbeRegion> regions = WorkbookProbeMapping.Regions(
+            columns,
+            rows,
+            [new SheetProbePage(3, 1, 12, 1, 8, 36.0, 24.0, 0.5)],
+            WorkbookProbeMapping.SheetRect(columns, rows, new CellBox(2, 3, 4, 3))!.Value,
+            RegionKind.Chart,
+            "workbook-probes");
+
+        regions.ShouldHaveSingleItem()
+            .ShouldBe(new ProbeRegion(3, RegionKind.Chart, new RectPt(84.0, 31.5, 24.0, 22.5), "workbook-probes"));
+    }
+
+    [Fact]
+    public void A_column_strip_clips_on_the_other_axis_too()
+    {
+        double[] columns = WorkbookProbeMapping.Offsets(Grid.ColWidthsPt);
+        double[] rows = WorkbookProbeMapping.Offsets(Grid.RowHeightsPt);
+
+        // Two column strips, columns 1..4 and 5..8, one row band. A1:H2 spans both: 192 pt of the
+        // first strip and 192 pt of the second, and the second rectangle is at the strip's own
+        // origin because its slice starts at sheet x = 192.
+        IReadOnlyList<SheetProbePage> strips =
+        [
+            new SheetProbePage(1, 1, 12, 1, 4, 20.0, 30.0, 1.0),
+            new SheetProbePage(2, 1, 12, 5, 8, 20.0, 30.0, 1.0),
+        ];
+
+        IReadOnlyList<ProbeRegion> regions = WorkbookProbeMapping.Regions(
+            columns,
+            rows,
+            strips,
+            WorkbookProbeMapping.SheetRect(columns, rows, new CellBox(1, 1, 2, 8))!.Value,
+            RegionKind.Cf,
+            "workbook-probes");
+
+        regions.Select(region => (region.Page, region.Bounds)).ShouldBe(
+        [
+            (1, new RectPt(20.0, 30.0, 192.0, 30.0)),
+            (2, new RectPt(20.0, 30.0, 192.0, 30.0)),
+        ]);
+    }
+
+    [Fact]
+    public void A_page_whose_own_slice_is_outside_the_metrics_contributes_nothing_rather_than_a_partial_answer()
+    {
+        double[] columns = WorkbookProbeMapping.Offsets(Grid.ColWidthsPt);
+        double[] rows = WorkbookProbeMapping.Offsets(Grid.RowHeightsPt);
+
+        // The caller turns this into an unavailable source. Returning the pages it could place would
+        // report a measured empty set for the page it could not, which is the one outcome the region
+        // seam exists to make impossible.
+        WorkbookProbeMapping.Regions(
+            columns,
+            rows,
+            [new SheetProbePage(1, 1, 6, 1, 8, 72.0, 90.0, 1.0), new SheetProbePage(2, 7, 99, 1, 8, 72.0, 90.0, 1.0)],
+            new RectPt(0.0, 0.0, 48.0, 120.0),
+            RegionKind.Cf,
+            "workbook-probes")
+            .ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void The_source_maps_every_range_the_workbook_holds_onto_every_page_it_paints()
+    {
+        // spec/fixtures/CF/dup-unique's own two blocks: `A1:A8 C1:C4` and `A1:A8` (OPEN-25 keeps the
+        // repeat). Over README §10's two pages that is 2 + 1 + 2 = five regions.
+        var source = new WorkbookProbeSource(
+            new StubReader(new WorkbookProbeSet(
+                [],
+                [
+                    new CfRange(Sheet, new CellBox(1, 1, 8, 1)),
+                    new CfRange(Sheet, new CellBox(1, 3, 4, 3)),
+                    new CfRange(Sheet, new CellBox(1, 1, 8, 1)),
+                ])),
+            new StubGeometry(new SheetProbeGeometry(Grid, Pages)));
+
+        source.Name.ShouldBe(RegionSources.WorkbookProbesName);
+
+        RegionSourceOutcome outcome = source.Collect();
+
+        outcome.Available.ShouldBeTrue();
+        outcome.Regions.Select(region => (region.Page, region.Kind, region.Bounds)).ShouldBe(
+        [
+            (1, RegionKind.Cf, new RectPt(72.0, 90.0, 48.0, 90.0)),
+            (2, RegionKind.Cf, new RectPt(72.0, 90.0, 48.0, 30.0)),
+            (1, RegionKind.Cf, new RectPt(168.0, 90.0, 48.0, 60.0)),
+            (1, RegionKind.Cf, new RectPt(72.0, 90.0, 48.0, 90.0)),
+            (2, RegionKind.Cf, new RectPt(72.0, 90.0, 48.0, 30.0)),
+        ]);
+
+        outcome.Regions.ShouldAllBe(region => region.Source == RegionSources.WorkbookProbesName);
+    }
+
+    [Fact]
+    public void A_chart_frame_and_a_cf_range_on_one_sheet_are_two_kinds_of_region()
+    {
+        var source = new WorkbookProbeSource(
+            new StubReader(new WorkbookProbeSet(
+                [new ChartFrame(Sheet, new AnchorCell(4, 0.0, 2, 0.0), new AnchorCell(7, 0.0, 6, 0.0), null, null)],
+                [new CfRange(Sheet, new CellBox(1, 1, 4, 1))])),
+            new StubGeometry(new SheetProbeGeometry(Grid, Pages)));
+
+        RegionSourceOutcome outcome = source.Collect();
+
+        // Chart frames first, then CF ranges, sheet by sheet — the order the source consults them,
+        // so the region list is a pure function of the package (FS-00 §3 R4).
+        outcome.Regions.Select(region => (region.Kind, region.Bounds)).ShouldBe(
+        [
+            (RegionKind.Chart, new RectPt(216.0, 105.0, 144.0, 60.0)),
+            (RegionKind.Cf, new RectPt(72.0, 90.0, 48.0, 60.0)),
+        ]);
+    }
+
+    [Fact]
+    public void A_workbook_that_holds_neither_is_a_measured_empty_set_and_not_a_diagnostic()
+    {
+        // The distinction the seam exists for, on the workbook source: a workbook with no chart and
+        // no conditional formatting has no probe region, and that is a statement about the workbook.
+        RegionSet set = RegionSources.Collect(
+            "PUB-0001",
+            [new WorkbookProbeSource(new StubReader(WorkbookProbeSet.Empty), new StubGeometry(null))]);
+
+        set.Regions.ShouldBeEmpty();
+        set.Diagnostics.ShouldBeEmpty();
+        set.Sources.ShouldBe([new RegionSourceRecord(RegionSources.WorkbookProbesName, true, null, 0)]);
+    }
+
+    [Fact]
+    public void An_unreadable_workbook_is_an_hrn013_carrying_the_readers_own_reason()
+    {
+        RegionSet set = RegionSources.Collect(
+            "PUB-0001",
+            [new WorkbookProbeSource(new StubReader(null, "there is no workbook at corpus/PUB-0001"), new StubGeometry(null))]);
+
+        set.Regions.ShouldBeEmpty();
+        set.Sources.ShouldHaveSingleItem().Available.ShouldBeFalse();
+        set.Diagnostics.ShouldHaveSingleItem().Line.ShouldBe(
+            "HRN013: Region source workbook-probes unavailable for PUB-0001: there is no workbook at "
+            + "corpus/PUB-0001");
+    }
+
+    [Fact]
+    public void An_absent_geometry_half_is_an_hrn013_that_still_reports_what_the_workbook_held()
+    {
+        // The case FS-13 §3 step 4's recorded-empty rule is for today. The count is the part that
+        // matters: an empty region list over a workbook holding three charts and an empty one over a
+        // workbook holding none produce identical measurements and mean opposite things.
+        RegionSet set = RegionSources.Collect(
+            "PUB-0001",
+            [
+                new WorkbookProbeSource(
+                    new StubReader(new WorkbookProbeSet(
+                        [
+                            new ChartFrame(Sheet, new AnchorCell(4, 0.0, 2, 0.0), new AnchorCell(7, 0.0, 6, 0.0), null, null),
+                            new ChartFrame(Sheet, new AnchorCell(1, 0.0, 1, 0.0), new AnchorCell(2, 0.0, 2, 0.0), null, null),
+                        ],
+                        [new CfRange(Sheet, new CellBox(1, 1, 8, 1))])),
+                    new StubGeometry(null, "the grid metrics are not published")),
+            ]);
+
+        set.Regions.ShouldBeEmpty();
+        set.Sources.ShouldHaveSingleItem().RegionCount.ShouldBe(0);
+
+        string line = set.Diagnostics.ShouldHaveSingleItem().Line;
+
+        line.ShouldStartWith("HRN013: Region source workbook-probes unavailable for PUB-0001: ");
+        line.ShouldContain("the grid metrics are not published");
+        line.ShouldContain("2 chart frame(s) and 1 CF range(s)");
+        set.Diagnostics[0].IsError.ShouldBeFalse("FS-13's Severity column reads 'warn' for HRN013");
+    }
+
+    [Fact]
+    public void A_range_the_supplied_metrics_do_not_reach_names_itself_in_the_diagnostic()
+    {
+        RegionSet set = RegionSources.Collect(
+            "PUB-0001",
+            [
+                new WorkbookProbeSource(
+                    new StubReader(new WorkbookProbeSet([], [new CfRange(Sheet, new CellBox(1, 1, 1_048_576, 1))])),
+                    new StubGeometry(new SheetProbeGeometry(Grid, Pages))),
+            ]);
+
+        set.Regions.ShouldBeEmpty();
+        set.Diagnostics.ShouldHaveSingleItem().Line.ShouldContain("r1c1:r1048576c1");
+        set.Diagnostics[0].Line.ShouldContain("outside the grid metrics");
+    }
+
+    [Fact]
+    public void A_chart_frame_the_supplied_metrics_do_not_reach_names_its_anchor()
+    {
+        RegionSet set = RegionSources.Collect(
+            "PUB-0001",
+            [
+                new WorkbookProbeSource(
+                    new StubReader(new WorkbookProbeSet(
+                        [new ChartFrame(Sheet, new AnchorCell(0, 0.0, 17, 0.0), new AnchorCell(2, 0.0, 18, 0.0), null, null)],
+                        [])),
+                    new StubGeometry(new SheetProbeGeometry(Grid, Pages))),
+            ]);
+
+        set.Regions.ShouldBeEmpty();
+        set.Diagnostics.ShouldHaveSingleItem().Line.ShouldContain("chart frame anchored at r17c0");
+    }
+
+    [Fact]
+    public void The_geometry_half_is_asked_once_per_sheet_the_probe_has_something_on()
+    {
+        var geometry = new StubGeometry(new SheetProbeGeometry(Grid, Pages));
+
+        _ = new WorkbookProbeSource(
+            new StubReader(new WorkbookProbeSet(
+                [new ChartFrame("Two", new AnchorCell(1, 0.0, 1, 0.0), new AnchorCell(2, 0.0, 2, 0.0), null, null)],
+                [new CfRange("One", new CellBox(1, 1, 2, 1)), new CfRange("Two", new CellBox(1, 1, 2, 1))])),
+            geometry).Collect();
+
+        // First-mention order, chart frames before CF ranges — and "Two" is asked once even though
+        // it carries one of each.
+        geometry.Asked.ShouldBe(["Two", "One"]);
+    }
+
+    [Fact]
+    public void A_frame_that_states_no_far_edge_is_refused_when_the_set_is_built()
+    {
+        // Not silently dropped: a frame with neither a far corner nor an extent maps to a
+        // zero-extent rectangle, which the page clip discards, and the run would then hold one
+        // chart probe fewer than the workbook does with nothing said.
+        Should.Throw<ArgumentException>(() => WorkbookProbeOutcome.Found(new WorkbookProbeSet(
+            [new ChartFrame(Sheet, new AnchorCell(1, 0.0, 1, 0.0), null, null, null)],
+            [])));
+
+        Should.Throw<ArgumentException>(() => WorkbookProbeOutcome.Found(new WorkbookProbeSet(
+            [new ChartFrame(Sheet, new AnchorCell(1, 0.0, 1, 0.0), new AnchorCell(2, 0.0, 2, 0.0), 72.0, 36.0)],
+            [])));
+    }
+
+    [Fact]
+    public void A_run_with_no_workbook_still_records_the_third_source()
+    {
+        // FS-13 §Fixtures: a HARNESS pair's inputs are prepared PDFs, so the reason is that there is
+        // no workbook — not that the layout surface is missing, which would be a false sentence
+        // about a run that never had anything to place.
+        RegionSourceOutcome outcome = RegionSources.WorkbookProbes().Collect();
+
+        outcome.Available.ShouldBeFalse();
+        outcome.UnavailableReason.ShouldNotBeNull().ShouldContain("no workbook to probe");
+    }
+
+    [Fact]
+    public void Cancellation_is_observed_before_either_half_runs()
+    {
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+
+        var reader = new StubReader(WorkbookProbeSet.Empty);
+        var geometry = new StubGeometry(new SheetProbeGeometry(Grid, Pages));
+
+        Should.Throw<OperationCanceledException>(
+            () => new WorkbookProbeSource(reader, geometry).Collect(cancelled.Token));
+
+        reader.Reads.ShouldBe(0);
+        geometry.Asked.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Neither_half_may_be_null()
+    {
+        Should.Throw<ArgumentNullException>(
+            () => new WorkbookProbeSource(null!, new StubGeometry(null)));
+        Should.Throw<ArgumentNullException>(
+            () => new WorkbookProbeSource(new StubReader(WorkbookProbeSet.Empty), null!));
+        Should.Throw<ArgumentNullException>(() => WorkbookProbeOutcome.Found(null!));
+        Should.Throw<ArgumentNullException>(() => SheetGeometryOutcome.Found(null!));
+        Should.Throw<ArgumentException>(() => WorkbookProbeOutcome.Unavailable("  "));
+        Should.Throw<ArgumentException>(() => SheetGeometryOutcome.Unavailable("  "));
+    }
+
+    [Fact]
+    public void Attribution_reports_the_kinds_a_findings_region_intersects_and_orders_none_of_them()
+    {
+        // FS-13 §3.1: "a finding whose Region intersects a chart probe box is chart-attributed;
+        // likewise CF." A chart anchored over a conditionally formatted range makes both true, and
+        // §3.1 states no order — so the seam measures and step 6 chooses.
+        RegionSet set = RegionSources.Collect(
+            "PUB-0001",
+            [
+                new WorkbookProbeSource(
+                    new StubReader(new WorkbookProbeSet(
+                        [new ChartFrame(Sheet, new AnchorCell(3, 0.0, 1, 0.0), new AnchorCell(5, 0.0, 3, 0.0), null, null)],
+                        [new CfRange(Sheet, new CellBox(1, 1, 4, 1)), new CfRange(Sheet, new CellBox(1, 4, 2, 4))])),
+                    new StubGeometry(new SheetProbeGeometry(Grid, Pages))),
+            ]);
+
+        // Chart: columns 3..5 -> x 96..192; rows 1..3 -> y 0..30. On page 1 that is (168, 90) 96x30.
+        // A1:A4 is (72, 90) 48x60. D1:D2 is (216, 90) 48x30 — under the chart.
+        set.AttributionOf(1, new RectPt(80.0, 100.0, 10.0, 10.0)).ShouldBe(new RegionAttribution(false, true));
+        set.AttributionOf(1, new RectPt(180.0, 100.0, 4.0, 4.0)).ShouldBe(new RegionAttribution(true, false));
+        set.AttributionOf(1, new RectPt(220.0, 95.0, 4.0, 4.0)).ShouldBe(new RegionAttribution(true, true));
+        set.AttributionOf(1, new RectPt(330.0, 95.0, 4.0, 4.0)).ShouldBe(new RegionAttribution(false, false));
+        set.AttributionOf(1, new RectPt(330.0, 95.0, 4.0, 4.0)).Unattributed.ShouldBeTrue();
+
+        // Another page's boxes are not this page's.
+        set.AttributionOf(2, new RectPt(180.0, 100.0, 4.0, 4.0)).Unattributed.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Touching_a_probe_box_is_not_intersecting_it()
+    {
+        // Neighbouring CF ranges share their edges by construction — they are prefix sums over one
+        // grid — so attributing a finding to the box next door would make every finding on a shared
+        // edge two attributions.
+        var box = new RectPt(100.0, 100.0, 50.0, 20.0);
+
+        box.Intersects(new RectPt(150.0, 100.0, 50.0, 20.0)).ShouldBeFalse();
+        box.Intersects(new RectPt(100.0, 120.0, 50.0, 20.0)).ShouldBeFalse();
+        box.Intersects(new RectPt(149.9, 100.0, 50.0, 20.0)).ShouldBeTrue();
+        box.Intersects(box).ShouldBeTrue();
+        box.Intersects(new RectPt(0.0, 0.0, 1000.0, 1000.0)).ShouldBeTrue();
+        box.Intersects(new RectPt(100.0, 100.0, 0.0, 20.0)).ShouldBeFalse();
+    }
+
+    /// <summary>A workbook half that answers with what it was given.</summary>
+    /// <remarks>
+    /// Written by hand rather than derived from a package: the mapping is what these rows measure,
+    /// and a set read out of a workbook would make the expected rectangles depend on the reader too.
+    /// The reader itself is measured over committed workbooks in
+    /// <c>tests/Rendlio.Harness.Cli.Tests</c>.
+    /// </remarks>
+    private sealed class StubReader(WorkbookProbeSet? set, string? reason = null) : IWorkbookProbeReader
+    {
+        /// <summary>How many times the source asked.</summary>
+        internal int Reads { get; private set; }
+
+        public string Describe => "spec/fixtures/CF/dup-unique/input.xlsx";
+
+        public WorkbookProbeOutcome Read(CancellationToken ct = default)
+        {
+            ct.ThrowIfCancellationRequested();
+            Reads++;
+
+            return reason is null
+                ? WorkbookProbeOutcome.Found(set!)
+                : WorkbookProbeOutcome.Unavailable(reason);
+        }
+    }
+
+    /// <summary>A layout half that answers with the geometry it was given, and records who asked.</summary>
+    private sealed class StubGeometry(SheetProbeGeometry? geometry, string? reason = null) : ISheetProbeGeometry
+    {
+        private readonly List<string> asked = [];
+
+        /// <summary>The sheets the source asked about, in order.</summary>
+        internal IReadOnlyList<string> Asked => asked;
+
+        public SheetGeometryOutcome For(string sheetName, CancellationToken ct = default)
+        {
+            ct.ThrowIfCancellationRequested();
+            asked.Add(sheetName);
+
+            return geometry is null
+                ? SheetGeometryOutcome.Unavailable(reason ?? "no geometry was supplied")
+                : SheetGeometryOutcome.Found(geometry);
+        }
+    }
+}

@@ -1,0 +1,896 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
+using System.Xml;
+using Rendlio.Harness.Pipeline;
+using Rendlio.Model;
+using Rendlio.Ooxml;
+
+namespace Rendlio.Harness.Cli;
+
+/// <summary>
+/// FS-13 §3 step 4's workbook half: chart frames from <c>xl/drawings/drawing*.xml</c> and
+/// conditional-formatting ranges from <c>conditionalFormatting/@sqref</c> in each
+/// <c>xl/worksheets/sheet*.xml</c>, read in-process through <c>Rendlio.Ooxml</c>.
+/// </summary>
+/// <remarks>
+/// <para><strong>One XML entry point, and it is the engine's hardened one.</strong> Every part read
+/// below is opened with <see cref="GuardedPackage"/> under <see cref="ResourceLimits.Defaults"/> and
+/// driven through <see cref="GuardedXml.CreateReader"/> — the arrangement RENDLIO005 exists to make
+/// structural and the one <see cref="HostileFileScreen"/> already uses for FS-13 §1.5 step 2. The
+/// relationship graph is walked with <see cref="OpcRelationships"/> and
+/// <see cref="RelationshipRegistry"/>, so which part is a worksheet and which is a drawing is the
+/// engine's answer rather than a filename pattern.</para>
+/// <para><strong>Why not the model.</strong> <c>Sheet.ConditionalFormatting</c> carries these very
+/// ranges, and the reader that fills it — <c>ConditionalFormattingReader</c> — is
+/// <see langword="internal"/> to <c>Rendlio.Ooxml</c>; the public route to it,
+/// <c>WorksheetReader.Read</c>, takes a <c>ReportBuilder</c>, and
+/// <c>HrnTableTests.The_tool_cannot_reach_a_compat_report</c> asserts that nothing in this project
+/// binds a <c>Rendlio.Report</c> type. That assertion is the HRN namespace's whole guarantee — an
+/// HRN diagnostic can never reach a user's compat report — so the read is composed out of the
+/// report-free half of that library's surface instead. What that costs is the <c>@sqref</c> token
+/// grammar, reimplemented in <see cref="Sqref"/> against FS-01 §4.2 and §4.6 and against
+/// <c>A1Reference</c>'s documented behaviour — the one duplication in this file, filed as a
+/// follow-up of RE-637 with the three ways out costed.</para>
+/// <para><strong>No drawing anchor is read anywhere in <c>src/</c>.</strong> Measured 2026-11-21:
+/// nothing under <c>src/</c> mentions <c>twoCellAnchor</c> or <c>oneCellAnchor</c>.
+/// <c>Rendlio.Charts.ChartParts</c> reads a chart part's own elements for FS-05 §12's report
+/// entries and never its frame, so there is no second reading of an anchor to disagree with
+/// this one.</para>
+/// <para><strong>The one clock.</strong> <see cref="ResourceGovernor"/> measures FS-12 §8's
+/// wall-clock deadline, so this read is not the pure function the rest of this project is — the
+/// same deviation, for the same reason and with the same limits,
+/// <see cref="HostileFileScreen"/> records. A deadline can only turn a read into a recorded
+/// refusal; it cannot change the regions a successful read produces.</para>
+/// </remarks>
+internal sealed class WorkbookProbeReader : IWorkbookProbeReader
+{
+    /// <summary>
+    /// The <c>xdr:</c> namespace of <c>xl/drawings/drawing*.xml</c> (ECMA-376 Part 1 §20.5).
+    /// </summary>
+    /// <remarks>
+    /// Spelled here because it is spelled nowhere else in the repo: <c>OoxmlNamespaces</c> carries
+    /// DrawingML main, which is the <c>a:</c> namespace inside a drawing, and no engine project
+    /// reads a spreadsheet drawing at all. <c>WorkbookProbeReaderTests</c> holds both this and
+    /// <see cref="ChartGraphicUri"/> against the committed fixture bytes rather than against a
+    /// second copy of the string.
+    /// </remarks>
+    internal const string SpreadsheetDrawingNamespace =
+        "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing";
+
+    /// <summary>
+    /// The <c>a:graphicData/@uri</c> that makes an anchor a <em>chart</em> frame.
+    /// </summary>
+    /// <remarks>
+    /// FS-13 §3 step 4 asks for "chart frames" and names both anchor elements as their source, so
+    /// the anchor element is not the discriminator — what an anchor holds is. A picture
+    /// (<c>xdr:pic</c>) and an embedded object are anchored the same way and are not chart frames,
+    /// so admitting them would put a probe box, and with it FS-13 §3.1's chart attribution, over a
+    /// bitmap. The same URI is <c>Rendlio.Charts.ChartParts.ChartNamespace</c>; that project is not
+    /// referenced here, and the value is pinned against a fixture's own bytes instead.
+    /// </remarks>
+    internal const string ChartGraphicUri = "http://schemas.openxmlformats.org/drawingml/2006/chart";
+
+    private const string SheetsElement = "sheets";
+    private const string SheetElement = "sheet";
+    private const string NameAttribute = "name";
+    private const string IdAttribute = "id";
+    private const string ConditionalFormattingElement = "conditionalFormatting";
+    private const string SqrefAttribute = "sqref";
+    private const string TwoCellAnchorElement = "twoCellAnchor";
+    private const string OneCellAnchorElement = "oneCellAnchor";
+    private const string FromElement = "from";
+    private const string ToElement = "to";
+    private const string ExtElement = "ext";
+    private const string ColElement = "col";
+    private const string ColOffElement = "colOff";
+    private const string RowElement = "row";
+    private const string RowOffElement = "rowOff";
+    private const string GraphicDataElement = "graphicData";
+    private const string UriAttribute = "uri";
+    private const string CxAttribute = "cx";
+    private const string CyAttribute = "cy";
+
+    private readonly string workbookPath;
+
+    /// <summary>Reads one workbook's probe regions.</summary>
+    /// <param name="workbookPath">The workbook's path; it need not exist.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="workbookPath"/> is null.</exception>
+    internal WorkbookProbeReader(string workbookPath)
+    {
+        ArgumentNullException.ThrowIfNull(workbookPath);
+
+        this.workbookPath = workbookPath;
+    }
+
+    /// <inheritdoc/>
+    public string Describe => Relative(workbookPath);
+
+    /// <inheritdoc/>
+    public WorkbookProbeOutcome Read(CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+
+        if (!File.Exists(workbookPath))
+        {
+            return WorkbookProbeOutcome.Unavailable("there is no workbook at " + Describe);
+        }
+
+        // The part the reader is on, so a malformed part can be named: XmlException is raised
+        // inside the walk and the catch that reports it is outside — HostileFileScreen's shape.
+        string? reading = null;
+
+        try
+        {
+            using var governor = new ResourceGovernor(ResourceLimits.Defaults, ct);
+            using var package = GuardedPackage.Open(workbookPath, governor);
+
+            if (!TryWorkbookPart(package, governor, ref reading, out string? workbookPart))
+            {
+                return WorkbookProbeOutcome.Unavailable(
+                    Describe + " declares no officeDocument relationship, so it has no workbook part");
+            }
+
+            List<ChartFrame> frames = [];
+            List<CfRange> ranges = [];
+
+            foreach ((string sheetName, string relationshipId) in Sheets(
+                package,
+                governor,
+                ref reading,
+                workbookPart))
+            {
+                ct.ThrowIfCancellationRequested();
+
+                if (!TryRelatedPart(
+                    package,
+                    governor,
+                    ref reading,
+                    workbookPart,
+                    relationshipId,
+                    PartRole.Worksheet,
+                    out string? sheetPart))
+                {
+                    // A sheet whose part the package does not hold is FS-01 §2.1's
+                    // RequiredWhenReferenced case, and the engine ends the conversion over it. The
+                    // probe cannot report a W-code, so it reports that it measured nothing —
+                    // silently skipping the sheet would make its regions indistinguishable from a
+                    // sheet that has none.
+                    return WorkbookProbeOutcome.Unavailable(
+                        $"sheet '{sheetName}' of {Describe} names relationship "
+                            + $"'{relationshipId}', which resolves to no worksheet part");
+                }
+
+                if (!TrySheetRanges(package, governor, ref reading, sheetPart, sheetName, ranges,
+                    out string? refusal))
+                {
+                    return WorkbookProbeOutcome.Unavailable(refusal!);
+                }
+
+                if (TryRelatedPart(
+                    package,
+                    governor,
+                    ref reading,
+                    sheetPart,
+                    relationshipId: null,
+                    PartRole.Drawing,
+                    out string? drawingPart))
+                {
+                    frames.AddRange(ChartFrames(package, governor, ref reading, drawingPart, sheetName));
+                }
+            }
+
+            return WorkbookProbeOutcome.Found(new WorkbookProbeSet(frames, ranges));
+        }
+        catch (ResourceLimitException exception)
+        {
+            return WorkbookProbeOutcome.Unavailable(
+                $"{Describe} trips {exception.Fault.Code} under default limits");
+        }
+        catch (InvalidContainerException exception)
+        {
+            return WorkbookProbeOutcome.Unavailable(
+                $"{Describe} is not a readable package ({exception.Fault.Code})");
+        }
+        catch (XmlException exception)
+        {
+            return WorkbookProbeOutcome.Unavailable(
+                $"{reading ?? "a part"} of {Describe} is not well-formed XML: {exception.Message}");
+        }
+        catch (IOException exception)
+        {
+            return WorkbookProbeOutcome.Unavailable($"{Describe} cannot be read — {exception.Message}");
+        }
+        catch (UnauthorizedAccessException exception)
+        {
+            return WorkbookProbeOutcome.Unavailable($"{Describe} cannot be read — {exception.Message}");
+        }
+    }
+
+    /// <summary>
+    /// FS-04 §1's <c>@sqref</c>: a whitespace-separated list of A1 ranges, in document order.
+    /// </summary>
+    /// <param name="value">The attribute value, or null when the element states none.</param>
+    /// <param name="boxes">The rectangles, appended in document order.</param>
+    /// <param name="refused">The first token that names no cells, or null when every token did.</param>
+    /// <returns><see langword="true"/> when every token parsed.</returns>
+    /// <remarks>
+    /// <para>The four token shapes are FS-04 §1's "A1 ranges" as <c>ConditionalFormattingReader</c>
+    /// reads them: a cell (<c>A1</c>), a rectangle (<c>A1:B10</c>), and FS-01 §4.6's two whole-band
+    /// forms — a column range <c>A:C</c> spanning rows 1..<see cref="CellRef.MaxRow"/> and a row
+    /// range <c>1:3</c> spanning columns 1..<see cref="CellRef.MaxColumn"/>. The two limits are
+    /// that record's own public constants, so the expansion cannot drift from the engine's.</para>
+    /// <para><c>$</c> markers are accepted and discarded, which is FS-01 §4.2's rule for a
+    /// reference naming a fixed area: a CF range does not move, so <c>$A$1:$B$3</c> and
+    /// <c>A1:B3</c> are the same cells. Column letters are matched uppercase only and at most
+    /// three of them, exactly as §4.2 writes the grammar — whose remarks record that admitting
+    /// lower case would widen it, and that the cost of not admitting it is a reported refusal
+    /// rather than a silent misread. FS-01 carries an Open row for that widening; it is cited by
+    /// id in <c>Rendlio.Ooxml</c> and not here, because this module's Open census resolves every
+    /// <c>OPEN-n</c> it finds against FS-13's own table.</para>
+    /// <para>A token that names no cells is <em>reported</em>, never repaired: the engine answers
+    /// it with W1016 and drops the range, and the probe — which has no W-code to raise — makes the
+    /// whole source unavailable so that the region it could not place cannot pass for a region
+    /// that is not there.</para>
+    /// </remarks>
+    internal static bool Sqref(string? value, List<CellBox> boxes, out string? refused)
+    {
+        ArgumentNullException.ThrowIfNull(boxes);
+
+        refused = null;
+
+        if (value is null)
+        {
+            return true;
+        }
+
+        ReadOnlySpan<char> text = value;
+
+        foreach (Range slice in text.SplitAny(" \t\r\n"))
+        {
+            ReadOnlySpan<char> token = text[slice];
+
+            if (token.IsEmpty)
+            {
+                continue;
+            }
+
+            if (!TryRange(token, out CellBox box))
+            {
+                refused = token.ToString();
+                return false;
+            }
+
+            boxes.Add(box);
+        }
+
+        return true;
+    }
+
+    /// <summary>One <c>ST_Sqref</c> token, in any of the four shapes <see cref="Sqref"/> lists.</summary>
+    /// <param name="token">The token, with no surrounding whitespace.</param>
+    /// <param name="box">The rectangle, with its corners ordered.</param>
+    /// <returns><see langword="true"/> when the token names cells.</returns>
+    private static bool TryRange(ReadOnlySpan<char> token, out CellBox box)
+    {
+        box = default;
+
+        int separator = token.IndexOf(':');
+
+        if (separator < 0)
+        {
+            if (!TryCell(token, out int only, out int cell) || only == 0 || cell == 0)
+            {
+                return false;
+            }
+
+            box = new CellBox(cell, only, cell, only);
+            return true;
+        }
+
+        if (!TryCell(token[..separator], out int fromColumn, out int fromRow)
+            || !TryCell(token[(separator + 1)..], out int toColumn, out int toRow))
+        {
+            return false;
+        }
+
+        // A band names one axis and leaves the other whole (FS-01 §4.6). Both corners have to
+        // agree on which axis that is: "A:3" names neither a rectangle nor a band.
+        if (fromColumn == 0 != (toColumn == 0) || fromRow == 0 != (toRow == 0))
+        {
+            return false;
+        }
+
+        if (fromColumn == 0)
+        {
+            fromColumn = 1;
+            toColumn = CellRef.MaxColumn;
+        }
+
+        if (fromRow == 0)
+        {
+            fromRow = 1;
+            toRow = CellRef.MaxRow;
+        }
+
+        box = new CellBox(
+            Math.Min(fromRow, toRow),
+            Math.Min(fromColumn, toColumn),
+            Math.Max(fromRow, toRow),
+            Math.Max(fromColumn, toColumn));
+
+        return true;
+    }
+
+    /// <summary>
+    /// One A1 token — optional <c>$</c>, optional column letters, optional <c>$</c>, optional row
+    /// digits — with the markers discarded.
+    /// </summary>
+    /// <param name="token">The token, with no surrounding whitespace.</param>
+    /// <param name="column">The 1-based column, or 0 when the token names none.</param>
+    /// <param name="row">The 1-based row, or 0 when the token names none.</param>
+    /// <returns>
+    /// <see langword="false"/> when the token is malformed, names neither axis, or addresses
+    /// outside FS-01 §4.2's range.
+    /// </returns>
+    private static bool TryCell(ReadOnlySpan<char> token, out int column, out int row)
+    {
+        column = 0;
+        row = 0;
+
+        int index = 0;
+
+        if (index < token.Length && token[index] == '$')
+        {
+            index++;
+        }
+
+        int letters = index;
+        while (index < token.Length && token[index] is >= 'A' and <= 'Z')
+        {
+            column = (column * 26) + (token[index] - 'A' + 1);
+            index++;
+        }
+
+        letters = index - letters;
+
+        if (index < token.Length && token[index] == '$')
+        {
+            index++;
+        }
+
+        int digits = index;
+        while (index < token.Length && token[index] is >= '0' and <= '9')
+        {
+            row = (row * 10) + (token[index] - '0');
+            index++;
+        }
+
+        digits = index - digits;
+
+        // A partial match must fail rather than address whatever prefix happened to parse: "1A"
+        // and "A1:B2:C3" both stop short of the end.
+        if (index != token.Length || letters + digits == 0)
+        {
+            column = 0;
+            row = 0;
+            return false;
+        }
+
+        if (letters > 3 || column > CellRef.MaxColumn || row > CellRef.MaxRow || (digits > 0 && row == 0))
+        {
+            column = 0;
+            row = 0;
+            return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>A path as the repo names it, where it is under the repo.</summary>
+    /// <param name="path">The path.</param>
+    /// <returns>The name to print in a diagnostic.</returns>
+    /// <remarks>
+    /// <see cref="HarnessRepoPaths"/> rather than a second walk up to <c>rendlio.sln</c>:
+    /// <c>FixtureRegionFile</c> names the file it refused the same way, and an <c>HRN013</c> from
+    /// the two sources has to be readable side by side in one CI log.
+    /// </remarks>
+    private static string Relative(string path)
+    {
+        string full = Path.GetFullPath(path);
+
+        return full.StartsWith(HarnessRepoPaths.Root, StringComparison.Ordinal)
+            ? HarnessRepoPaths.Relative(full)
+            : full;
+    }
+
+    /// <summary>The workbook part, from the package relationships.</summary>
+    /// <param name="package">The open package.</param>
+    /// <param name="governor">The governor every part read is charged to.</param>
+    /// <param name="reading">The part the reader is on, for an <see cref="XmlException"/>.</param>
+    /// <param name="part">The workbook part's name.</param>
+    /// <returns><see langword="true"/> when the package declares one and holds it.</returns>
+    private static bool TryWorkbookPart(
+        GuardedPackage package,
+        ResourceGovernor governor,
+        ref string? reading,
+        [NotNullWhen(true)] out string? part) => TryRelatedPart(
+            package,
+            governor,
+            ref reading,
+            source: string.Empty,
+            relationshipId: null,
+            PartRole.Workbook,
+            out part);
+
+    /// <summary>
+    /// One part reached from another through a relationship — by id when one is given, otherwise
+    /// the first of the wanted role in relationship order.
+    /// </summary>
+    /// <param name="package">The open package.</param>
+    /// <param name="governor">The governor every part read is charged to.</param>
+    /// <param name="reading">The part the reader is on, for an <see cref="XmlException"/>.</param>
+    /// <param name="source">The declaring part's name; empty for the package itself.</param>
+    /// <param name="relationshipId">The <c>r:id</c> to follow, or null to take the role's first.</param>
+    /// <param name="role">The role the relationship type has to confer.</param>
+    /// <param name="part">The resolved part's name.</param>
+    /// <returns><see langword="true"/> when such a relationship exists and the package holds it.</returns>
+    /// <remarks>
+    /// "The role's first" is deliberate for a drawing: ECMA-376 lets a worksheet hold one
+    /// <c>drawing</c> relationship, and a package with two states something FS-13 §3 step 4 does
+    /// not describe. Taking the first in relationship order keeps the read deterministic
+    /// (FS-00 §3 R4) rather than depending on which one a dictionary happened to yield.
+    /// </remarks>
+    private static bool TryRelatedPart(
+        GuardedPackage package,
+        ResourceGovernor governor,
+        ref string? reading,
+        string source,
+        string? relationshipId,
+        PartRole role,
+        [NotNullWhen(true)] out string? part)
+    {
+        part = null;
+
+        foreach (OpcRelationship relationship in Relationships(package, governor, ref reading, source))
+        {
+            if (relationship.External
+                || (relationshipId is not null
+                    && !string.Equals(relationship.Id, relationshipId, StringComparison.Ordinal))
+                || RelationshipRegistry.Find(relationship.Type)?.Role != role
+                || !OpcRelationships.TryResolveTarget(source, relationship.Target, out string? name)
+                || !package.TryGetPart(name, out _))
+            {
+                continue;
+            }
+
+            part = name;
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>One part's relationships, or none when it declares no relationship part.</summary>
+    /// <param name="package">The open package.</param>
+    /// <param name="governor">The governor every part read is charged to.</param>
+    /// <param name="reading">The part the reader is on, for an <see cref="XmlException"/>.</param>
+    /// <param name="source">The declaring part's name; empty for the package itself.</param>
+    /// <returns>The relationships, in document order.</returns>
+    private static IReadOnlyList<OpcRelationship> Relationships(
+        GuardedPackage package,
+        ResourceGovernor governor,
+        ref string? reading,
+        string source)
+    {
+        string relationshipPart = OpcRelationships.RelationshipPartFor(source);
+
+        if (!package.TryGetPart(relationshipPart, out OpcPart? found))
+        {
+            return [];
+        }
+
+        reading = relationshipPart;
+        using MemoryStream content = package.OpenPart(found);
+        using XmlReader reader = GuardedXml.CreateReader(content, governor, relationshipPart);
+
+        return OpcRelationships.Read(reader);
+    }
+
+    /// <summary>The workbook's sheets, in <c>xl/workbook.xml</c> order.</summary>
+    /// <param name="package">The open package.</param>
+    /// <param name="governor">The governor every part read is charged to.</param>
+    /// <param name="reading">The part the reader is on, for an <see cref="XmlException"/>.</param>
+    /// <param name="workbookPart">The workbook part's name.</param>
+    /// <returns>Each sheet's name and the <c>r:id</c> of its part.</returns>
+    /// <remarks>
+    /// Every sheet, including a hidden one. FS-03 §4.3 decides which sheets print and the
+    /// pagination this maps through is what carries that decision: a hidden sheet has no pages, so
+    /// its ranges place onto nothing and contribute no region — measured, rather than filtered here
+    /// against a rule this project does not own.
+    /// </remarks>
+    private static List<(string Name, string RelationshipId)> Sheets(
+        GuardedPackage package,
+        ResourceGovernor governor,
+        ref string? reading,
+        string workbookPart)
+    {
+        if (!package.TryGetPart(workbookPart, out OpcPart? found))
+        {
+            return [];
+        }
+
+        reading = workbookPart;
+        using MemoryStream content = package.OpenPart(found);
+        using XmlReader reader = GuardedXml.CreateReader(content, governor, workbookPart);
+
+        List<(string, string)> sheets = [];
+        bool inSheets = false;
+
+        while (reader.Read())
+        {
+            if (reader.NodeType == XmlNodeType.EndElement
+                && Named(reader, OoxmlNamespaces.SpreadsheetMl, SheetsElement))
+            {
+                break;
+            }
+
+            if (reader.NodeType != XmlNodeType.Element)
+            {
+                continue;
+            }
+
+            if (Named(reader, OoxmlNamespaces.SpreadsheetMl, SheetsElement))
+            {
+                // Depth 1 under `workbook`, so a `sheets` element nested anywhere else — inside an
+                // mc:AlternateContent branch, say — cannot be mistaken for the sheet list.
+                inSheets = reader.Depth == 1;
+                continue;
+            }
+
+            if (!inSheets || !Named(reader, OoxmlNamespaces.SpreadsheetMl, SheetElement))
+            {
+                continue;
+            }
+
+            string? name = reader.GetAttribute(NameAttribute);
+            string? id = reader.GetAttribute(IdAttribute, OoxmlNamespaces.OfficeDocumentRelationships);
+
+            if (name is not null && id is not null)
+            {
+                sheets.Add((name, id));
+            }
+        }
+
+        return sheets;
+    }
+
+    /// <summary>Whether an element is the named one in the named namespace.</summary>
+    /// <param name="reader">The reader, on an element or end element.</param>
+    /// <param name="ns">The namespace.</param>
+    /// <param name="local">The local name.</param>
+    /// <returns><see langword="true"/> when both match, ordinally.</returns>
+    private static bool Named(XmlReader reader, string ns, string local) =>
+        string.Equals(reader.LocalName, local, StringComparison.Ordinal)
+        && string.Equals(reader.NamespaceURI, ns, StringComparison.Ordinal);
+
+    /// <summary>One worksheet's <c>conditionalFormatting/@sqref</c> ranges.</summary>
+    /// <param name="package">The open package.</param>
+    /// <param name="governor">The governor every part read is charged to.</param>
+    /// <param name="reading">The part the reader is on, for an <see cref="XmlException"/>.</param>
+    /// <param name="sheetPart">The worksheet part's name.</param>
+    /// <param name="sheetName">The sheet's name, for the records and for a refusal.</param>
+    /// <param name="ranges">The ranges, appended in document order.</param>
+    /// <param name="refusal">Why the read stopped, or null when it did not.</param>
+    /// <returns><see langword="true"/> when every token of every <c>@sqref</c> parsed.</returns>
+    private static bool TrySheetRanges(
+        GuardedPackage package,
+        ResourceGovernor governor,
+        ref string? reading,
+        string sheetPart,
+        string sheetName,
+        List<CfRange> ranges,
+        out string? refusal)
+    {
+        refusal = null;
+
+        if (!package.TryGetPart(sheetPart, out OpcPart? found))
+        {
+            return true;
+        }
+
+        reading = sheetPart;
+        using MemoryStream content = package.OpenPart(found);
+        using XmlReader reader = GuardedXml.CreateReader(content, governor, sheetPart);
+
+        List<CellBox> boxes = [];
+
+        while (reader.Read())
+        {
+            if (reader.NodeType != XmlNodeType.Element
+                || !Named(reader, OoxmlNamespaces.SpreadsheetMl, ConditionalFormattingElement))
+            {
+                continue;
+            }
+
+            boxes.Clear();
+
+            if (!Sqref(reader.GetAttribute(SqrefAttribute), boxes, out string? token))
+            {
+                refusal = $"the conditionalFormatting @sqref token '{token}' on sheet "
+                    + $"'{sheetName}' names no cells (FS-01 §4.2), so the range it was meant to "
+                    + "place could not be measured";
+                return false;
+            }
+
+            foreach (CellBox box in boxes)
+            {
+                ranges.Add(new CfRange(sheetName, box));
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>One drawing part's chart frames, in document order.</summary>
+    /// <param name="package">The open package.</param>
+    /// <param name="governor">The governor every part read is charged to.</param>
+    /// <param name="reading">The part the reader is on, for an <see cref="XmlException"/>.</param>
+    /// <param name="drawingPart">The drawing part's name.</param>
+    /// <param name="sheetName">The sheet the drawing belongs to.</param>
+    /// <returns>The chart frames; anchors holding anything else are not frames.</returns>
+    private static List<ChartFrame> ChartFrames(
+        GuardedPackage package,
+        ResourceGovernor governor,
+        ref string? reading,
+        string drawingPart,
+        string sheetName)
+    {
+        if (!package.TryGetPart(drawingPart, out OpcPart? found))
+        {
+            return [];
+        }
+
+        reading = drawingPart;
+        using MemoryStream content = package.OpenPart(found);
+        using XmlReader reader = GuardedXml.CreateReader(content, governor, drawingPart);
+
+        List<ChartFrame> frames = [];
+
+        while (reader.Read())
+        {
+            if (reader.NodeType != XmlNodeType.Element
+                || !Named(reader, SpreadsheetDrawingNamespace, TwoCellAnchorElement)
+                    && !Named(reader, SpreadsheetDrawingNamespace, OneCellAnchorElement))
+            {
+                continue;
+            }
+
+            if (Anchor(reader, sheetName) is { } frame)
+            {
+                frames.Add(frame);
+            }
+        }
+
+        return frames;
+    }
+
+    /// <summary>
+    /// One anchor element, from its start tag to its matching end tag.
+    /// </summary>
+    /// <param name="reader">The reader, positioned on the anchor's start element.</param>
+    /// <param name="sheetName">The sheet the drawing belongs to.</param>
+    /// <returns>The chart frame, or null when the anchor holds something that is not a chart.</returns>
+    /// <remarks>
+    /// The whole subtree is walked whatever it holds, so the reader is left on the anchor's end
+    /// element either way and the next anchor is found by the caller's own loop. An anchor whose
+    /// <c>xdr:from</c> is missing is not a frame: <c>xdr:from</c> is where every anchor starts, and
+    /// inventing (0, 0) would put a probe box over cell A1.
+    /// </remarks>
+    private static ChartFrame? Anchor(XmlReader reader, string sheetName)
+    {
+        bool oneCell = Named(reader, SpreadsheetDrawingNamespace, OneCellAnchorElement);
+
+        if (reader.IsEmptyElement)
+        {
+            return null;
+        }
+
+        int depth = reader.Depth;
+        bool chart = false;
+        Corner from = default;
+        Corner to = default;
+        bool haveFrom = false;
+        bool haveTo = false;
+        bool haveExt = false;
+        long extCx = 0;
+        long extCy = 0;
+
+        // Which corner the walk is inside, and which of its four leaves. Both are needed because
+        // an `xdr:pic`'s own `a:xfrm/a:off` and an `xdr:graphicFrame`'s `a:ext` sit under neither
+        // corner, and the four leaf names are read only where they mean an anchor coordinate.
+        bool inFrom = false;
+        bool inTo = false;
+        string? leaf = null;
+
+        while (reader.Read())
+        {
+            if (reader.Depth <= depth)
+            {
+                break;
+            }
+
+            switch (reader.NodeType)
+            {
+                case XmlNodeType.Element:
+                    leaf = null;
+
+                    if (Named(reader, OoxmlNamespaces.DrawingMl, GraphicDataElement))
+                    {
+                        chart |= string.Equals(
+                            reader.GetAttribute(UriAttribute),
+                            ChartGraphicUri,
+                            StringComparison.Ordinal);
+                    }
+                    else if (Named(reader, SpreadsheetDrawingNamespace, FromElement))
+                    {
+                        inFrom = true;
+                        haveFrom = true;
+                    }
+                    else if (Named(reader, SpreadsheetDrawingNamespace, ToElement))
+                    {
+                        inTo = true;
+                        haveTo = true;
+                    }
+                    else if (oneCell && Named(reader, SpreadsheetDrawingNamespace, ExtElement))
+                    {
+                        haveExt = TryNumber(reader.GetAttribute(CxAttribute), out extCx)
+                            && TryNumber(reader.GetAttribute(CyAttribute), out extCy);
+                    }
+                    else if ((inFrom || inTo) && IsCornerLeaf(reader))
+                    {
+                        leaf = reader.LocalName;
+                    }
+
+                    break;
+
+                case XmlNodeType.Text:
+                case XmlNodeType.CDATA:
+                    // The value is taken off the Text node rather than with
+                    // ReadElementContentAsString, which leaves the reader on the node *after* the
+                    // leaf's end tag — so the enclosing `</xdr:from>` would be consumed by it and
+                    // the walk would still think it was inside the first corner while reading the
+                    // second.
+                    if (leaf is not null && TryNumber(reader.Value, out long number))
+                    {
+                        if (inFrom)
+                        {
+                            Assign(ref from, leaf, number);
+                        }
+                        else
+                        {
+                            Assign(ref to, leaf, number);
+                        }
+                    }
+
+                    break;
+
+                case XmlNodeType.EndElement:
+                    leaf = null;
+                    inFrom &= !Named(reader, SpreadsheetDrawingNamespace, FromElement);
+                    inTo &= !Named(reader, SpreadsheetDrawingNamespace, ToElement);
+                    break;
+
+                default:
+                    break;
+            }
+        }
+
+        if (!chart || !haveFrom)
+        {
+            return null;
+        }
+
+        AnchorCell anchor = Cell(from);
+
+        if (oneCell)
+        {
+            return haveExt
+                ? new ChartFrame(
+                    sheetName,
+                    anchor,
+                    To: null,
+                    DrawingUnits.ToPoints(extCx),
+                    DrawingUnits.ToPoints(extCy))
+                : null;
+        }
+
+        return haveTo
+            ? new ChartFrame(sheetName, anchor, Cell(to), ExtWidthPt: null, ExtHeightPt: null)
+            : null;
+    }
+
+    /// <summary>One anchor corner as the drawing part states it: cell indices and EMU offsets.</summary>
+    /// <param name="Col">The 0-based column, as <c>xdr:col</c> writes it.</param>
+    /// <param name="ColOff">The offset from that column's left edge, in EMU.</param>
+    /// <param name="Row">The 0-based row, as <c>xdr:row</c> writes it.</param>
+    /// <param name="RowOff">The offset from that row's top edge, in EMU.</param>
+    private record struct Corner(long Col, long ColOff, long Row, long RowOff);
+
+    /// <summary>Whether an element is one of a corner's four coordinate leaves.</summary>
+    /// <param name="reader">The reader, on an element.</param>
+    /// <returns><see langword="true"/> for <c>col</c>, <c>colOff</c>, <c>row</c> or <c>rowOff</c>.</returns>
+    private static bool IsCornerLeaf(XmlReader reader) =>
+        Named(reader, SpreadsheetDrawingNamespace, ColElement)
+        || Named(reader, SpreadsheetDrawingNamespace, ColOffElement)
+        || Named(reader, SpreadsheetDrawingNamespace, RowElement)
+        || Named(reader, SpreadsheetDrawingNamespace, RowOffElement);
+
+    /// <summary>Records one coordinate leaf's value on the corner being read.</summary>
+    /// <param name="corner">The corner.</param>
+    /// <param name="leaf">The leaf's local name, one of <see cref="IsCornerLeaf"/>'s four.</param>
+    /// <param name="value">Its value.</param>
+    private static void Assign(ref Corner corner, string leaf, long value)
+    {
+        switch (leaf)
+        {
+            case ColElement:
+                corner.Col = value;
+                break;
+            case ColOffElement:
+                corner.ColOff = value;
+                break;
+            case RowElement:
+                corner.Row = value;
+                break;
+            case RowOffElement:
+                corner.RowOff = value;
+                break;
+            default:
+                break;
+        }
+    }
+
+    /// <summary>One corner as the seam carries it: 1-based indices and points.</summary>
+    /// <param name="corner">The corner as the drawing part states it.</param>
+    /// <returns>The seam's spelling of it.</returns>
+    /// <remarks>
+    /// <para><c>xdr:col</c> and <c>xdr:row</c> count from zero (ECMA-376 Part 1 §20.5.2.2) and
+    /// every index the seam carries is 1-based; the EMU offsets become points here, which is
+    /// FS-00 §6's parse boundary.</para>
+    /// <para>An index outside FS-01 §4.2's addressable range becomes <c>0</c>, which no grid can
+    /// place — so <c>WorkbookProbeMapping</c> refuses the frame and the source records an
+    /// <c>HRN013</c> naming it. Clamping it to the last column instead would put a probe box, and
+    /// FS-13 §3.1's chart attribution with it, somewhere the file never anchored anything; a
+    /// negative index would additionally wrap under the cast.</para>
+    /// </remarks>
+    private static AnchorCell Cell(Corner corner) => new(
+        Index(corner.Col, CellRef.MaxColumn),
+        DrawingUnits.ToPoints(corner.ColOff),
+        Index(corner.Row, CellRef.MaxRow),
+        DrawingUnits.ToPoints(corner.RowOff));
+
+    /// <summary>One 0-based index as a 1-based one, or zero when it names no addressable line.</summary>
+    /// <param name="zeroBased">The index as the drawing part states it.</param>
+    /// <param name="max">The axis's last addressable 1-based line (FS-01 §4.2).</param>
+    /// <returns>The 1-based index, or zero.</returns>
+    private static int Index(long zeroBased, int max) =>
+        zeroBased >= 0 && zeroBased < max ? (int)zeroBased + 1 : 0;
+
+    /// <summary>One integer out of a drawing part.</summary>
+    /// <param name="text">The element's text or the attribute's value.</param>
+    /// <param name="value">The value, or zero.</param>
+    /// <returns><see langword="true"/> when the text is an invariant integer.</returns>
+    /// <remarks>
+    /// <para>Invariant, and it has to be said: <c>CA1305</c> is an error in this repo and
+    /// <c>InvariantGlobalization</c> is off for this executable (see the csproj), so a
+    /// culture-sensitive parse would read a digit group separator on some hosts and not on others.
+    /// <see cref="NumberStyles.Integer"/> and nothing wider: surrounding whitespace and a leading
+    /// sign are all <c>xsd:long</c>'s lexical space admits, and a thousands separator or an
+    /// exponent in a drawing part is markup no producer writes.</para>
+    /// <para>A leading sign is accepted rather than refused because ECMA-376's
+    /// <c>ST_Coordinate</c> is signed and an anchor offset may legitimately be negative. What a
+    /// negative <em>index</em> means is settled downstream by <see cref="Index"/>, in one place.</para>
+    /// </remarks>
+    private static bool TryNumber(string? text, out long value) =>
+        long.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out value);
+}

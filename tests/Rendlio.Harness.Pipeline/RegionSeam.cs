@@ -39,6 +39,21 @@ internal readonly record struct RectPt(double LeftPt, double TopPt, double Width
         HeightPt + (2.0 * marginPt));
 
     /// <summary>
+    /// Whether the rectangle and another share any area — FS-13 §3.1's "intersects".
+    /// </summary>
+    /// <param name="other">The other rectangle.</param>
+    /// <returns><see langword="true"/> when the overlap encloses something.</returns>
+    /// <remarks>
+    /// Touching is not intersecting: two rectangles that share only an edge overlap in nothing, and
+    /// §3.1 attributes a finding to a probe box the finding's region is <em>in</em>. Neighbouring CF
+    /// ranges share their edges by construction — they are prefix sums over one grid — so the
+    /// alternative would attribute a finding on one range to the one next to it as well.
+    /// </remarks>
+    internal bool Intersects(RectPt other) =>
+        Math.Max(LeftPt, other.LeftPt) < Math.Min(RightPt, other.RightPt)
+        && Math.Max(TopPt, other.TopPt) < Math.Min(BottomPt, other.BottomPt);
+
+    /// <summary>
     /// The rectangle in raster pixels, at FS-13 §3 step 2's scale.
     /// </summary>
     /// <returns>The pixel rectangle.</returns>
@@ -199,8 +214,9 @@ internal sealed record RegionSourceOutcome(
 /// <para><strong>Three sources, and their names are the provenance.</strong>
 /// <see cref="OracleRegionMasks"/> is the PdfPig-derived one; <see cref="FixtureRegionFile"/> is the
 /// committed-data one FS-13 §Fixtures row 10 needs, because a HARNESS pair has no workbook; the
-/// workbook probe source is <see cref="RegionSources.WorkbookProbes"/>, which reports itself
-/// unavailable until the front that computes chart frames and CF ranges lands.</para>
+/// workbook probe source is <see cref="WorkbookProbeSource"/>, whose own two halves —
+/// <see cref="IWorkbookProbeReader"/> and <see cref="ISheetProbeGeometry"/> — are seams for the
+/// same reason this one is, and are separately available.</para>
 /// </remarks>
 internal interface IRegionSource
 {
@@ -248,6 +264,51 @@ internal sealed record RegionSet(
     /// <returns>Its regions, in collection order.</returns>
     internal IReadOnlyList<ProbeRegion> OnPage(int page) =>
         [.. Regions.Where(region => region.Page == page)];
+
+    /// <summary>
+    /// Which probe boxes on one page a finding's region intersects — FS-13 §3.1's chart/CF
+    /// attribution, as the geometry half of it.
+    /// </summary>
+    /// <param name="page">The 1-based page the finding is on.</param>
+    /// <param name="region">The finding's region, in points on a top-left origin.</param>
+    /// <returns>Whether it intersects a chart probe box, a CF probe box, both, or neither.</returns>
+    /// <remarks>
+    /// <para><strong>Both flags, not a winner.</strong> §3.1 reads "a finding whose <c>Region</c>
+    /// intersects a chart probe box is chart-attributed; likewise CF" and states no order for a
+    /// region that intersects one of each — which a chart anchored over a conditionally formatted
+    /// range produces. So this reports what was measured and the finding code stays step 6's
+    /// choice; §3.1 also makes <c>M-CHART-STRUCT</c> and <c>M-CF-VISUAL</c> adjudication inputs on
+    /// a corpus file (OPEN-4), which is the same division of labour.</para>
+    /// <para>Text and table masks are not attribution: §3.1 names two kinds and RUBRIC §2's other
+    /// two are what a region <em>is</em>, not what a finding over it is about.</para>
+    /// </remarks>
+    internal RegionAttribution AttributionOf(int page, RectPt region)
+    {
+        bool chart = false;
+        bool cf = false;
+
+        foreach (ProbeRegion probe in Regions)
+        {
+            if (probe.Page != page || !region.Intersects(probe.Bounds))
+            {
+                continue;
+            }
+
+            chart |= probe.Kind == RegionKind.Chart;
+            cf |= probe.Kind == RegionKind.Cf;
+        }
+
+        return new RegionAttribution(chart, cf);
+    }
+}
+
+/// <summary>What FS-13 §3.1's attribution rule found for one finding's region.</summary>
+/// <param name="Chart">Whether the region intersects a chart probe box.</param>
+/// <param name="Cf">Whether it intersects a conditional-formatting probe box.</param>
+internal readonly record struct RegionAttribution(bool Chart, bool Cf)
+{
+    /// <summary>Whether the region is over neither kind of probe box.</summary>
+    internal bool Unattributed => !Chart && !Cf;
 }
 
 /// <summary>
@@ -342,25 +403,44 @@ internal static class RegionSources
     }
 
     /// <summary>
-    /// FS-13 §3 step 4's third region source — chart frames and conditional-formatting ranges
-    /// computed from the workbook — as it stands today: unavailable, and recorded as such.
+    /// FS-13 §3 step 4's third region source over one workbook and one supplier of grid metrics and
+    /// pagination.
+    /// </summary>
+    /// <param name="workbook">The reader that supplies the anchors and the <c>@sqref</c>s.</param>
+    /// <param name="geometry">The supplier of the grid metrics and the pages.</param>
+    /// <returns>The source.</returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <remarks>
+    /// The two halves are separate arguments because they are separately available: step 4 reads
+    /// the workbook "in-process through <c>Rendlio.Ooxml</c>" and maps it "through grid metrics and
+    /// pagination", and only the first of those is a published surface today (see
+    /// <see cref="ISheetProbeGeometry"/>). A source whose geometry half is unavailable still
+    /// records what the workbook half read, which is a different fact from a run with no workbook.
+    /// </remarks>
+    internal static IRegionSource WorkbookProbes(
+        IWorkbookProbeReader workbook,
+        ISheetProbeGeometry geometry) => new WorkbookProbeSource(workbook, geometry);
+
+    /// <summary>
+    /// FS-13 §3 step 4's third region source for a run with no workbook behind it: unavailable, and
+    /// recorded as such.
     /// </summary>
     /// <returns>The source.</returns>
     /// <remarks>
-    /// <para>FS-13 §3 step 4 computes those regions "by loading the workbook in-process through
-    /// <c>Rendlio.Ooxml</c> + <c>Rendlio.Layout</c> (probe mode, no rendering)", mapping
-    /// <c>xdr:twoCellAnchor</c>/<c>xdr:oneCellAnchor</c> and <c>conditionalFormatting/@sqref</c>
-    /// through grid metrics and pagination. That is layout work with its own change, and this
-    /// project references no other project in the repo in any case (see the csproj), so what step 4
-    /// owes today is that its absence is a recorded fact rather than an empty list.</para>
-    /// <para>It is a factory rather than a constant so that no caller can hold one and compare it by
-    /// reference; the reason it exists at all is that a caller who simply left the workbook source
-    /// out of the list would produce a run whose provenance does not mention it.</para>
+    /// <para>The commonest occurrence, and the legitimate one: a HARNESS pair's "inputs are
+    /// prepared PDF pairs … not workbooks" (FS-13 §Fixtures), so there is nothing to probe and
+    /// <c>HRN013</c>'s severity is <c>warn</c> for exactly this reason. A caller who left the
+    /// source out of the list instead would produce a run whose provenance does not mention it,
+    /// which is the failure the seam exists to prevent.</para>
+    /// <para>It is a factory rather than a constant so that no caller can hold one and compare it
+    /// by reference. For a run that <em>does</em> have a workbook, use
+    /// <see cref="WorkbookProbes(IWorkbookProbeReader, ISheetProbeGeometry)"/>: the reason recorded
+    /// here would be false of it.</para>
     /// </remarks>
     internal static IRegionSource WorkbookProbes() => Unavailable(
         WorkbookProbesName,
         "chart frames and conditional-formatting ranges are computed from the workbook (FS-13 §3 "
-            + "step 4), and that source is not built here");
+            + "step 4), and this run has no workbook to probe");
 
     /// <summary>The implementation behind <see cref="Unavailable"/>.</summary>
     /// <param name="Name">The source's name.</param>
