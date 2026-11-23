@@ -337,8 +337,11 @@ internal static class ScoreRun
             stderr.WriteLine(invalid.Line);
 
             // Which page could not be measured, and over how many window positions — the run-state
-            // half of the refusal, which the written bytes have no field for. Nothing at all when
-            // the document failed its schema check for any other reason.
+            // half of the refusal, which the written bytes have no field for. Not a guarantee that
+            // holds only on the runs the guard happens to refuse: this list is non-empty only for a
+            // state step 4 ran over, step 4 runs only when no FS-13 §3 stop fired, and ScoreSchema
+            // refuses every empty ssimPerPage that carries no C-PAGE-COUNT — so a page nobody could
+            // measure always reaches this loop. Empty on a refusal for any other reason.
             foreach (string absence in ScoreDocument.UnmeasuredPages(state))
             {
                 stderr.WriteLine("  " + absence);

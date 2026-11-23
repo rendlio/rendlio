@@ -176,7 +176,8 @@ public sealed class ScoreSchemaTests
     public void An_empty_ssim_list_is_accepted_from_the_file_that_stopped_before_step_4()
     {
         // FS-13 §3 step 3's early exit, which spec/fixtures/HARNESS/harness-pagecount-mismatch
-        // commits: two pages against one, nothing measured, one CRITICAL.
+        // commits: two pages against one, nothing measured, one C-PAGE-COUNT. The only stop that
+        // reaches step 6 having counted a page, and so the only shape this list is legal in.
         ScoreSchema.Validate(Stopped, Id).ShouldBeNull();
     }
 
@@ -185,12 +186,40 @@ public sealed class ScoreSchemaTests
     {
         // The same empty list, the other reading: step 4 ran and one page admitted no SSIM window,
         // so `RegionAnalysisResult.SsimPerPage` is null and §3.1 has no shape for that (FS-13
-        // OPEN-24). Composed as [] the two documents are byte-identical but for the CRITICAL a stop
-        // always carries — and without this rule a page nobody could measure scores its file band A
-        // in silence, in a document a scoreboard and a nightly gate read.
+        // OPEN-24). Composed as [] the two documents are byte-identical but for the C-PAGE-COUNT
+        // step 3's stop carries — and without this rule a page nobody could measure scores its file
+        // band A in silence, in a document a scoreboard and a nightly gate read.
         Reason(Valid.Replace("[\n    0.9412,\n    0.9931\n  ]", "[]", StringComparison.Ordinal))
-            .ShouldContain("carries no CRITICAL finding");
+            .ShouldContain("carries no C-PAGE-COUNT finding");
     }
+
+    [Theory]
+    [MemberData(nameof(ContradictoryDocuments))]
+    public void An_empty_ssim_list_beside_a_critical_that_is_not_step_3s_stop_is_refused(string arm)
+    {
+        // A CRITICAL is not evidence that step 4 never ran, and the pipeline's own order is why:
+        // `DiffPipeline.RunAsync` performs steps 1-3 AND step 5, and `RegionAnalysis.Run` follows
+        // it, so a step-5 C-TEXT-NUM sits in the findings while step 4 measures. Each row here is a
+        // file with a numeric typo and one page too small to measure: the bytes assert a stop ([]
+        // per §3.1) and exhibit the step that stop precludes, at once. Only step 3's stop counts a
+        // page and does not measure it, and it says so by code.
+        //
+        // The first two arms carry findings ONLY step 4 can produce — `RubricClassifier` is the sole
+        // source of a region-bearing finding and of M-SSIM-FLOOR, and it returns the state's
+        // findings untouched when `Regions` is null. The third carries neither, and is the arm that
+        // decides the rule cannot be written as "step 4 left a trace": it is refused for the same
+        // reason as the other two, because the question the guard asks is which stop the document
+        // claims, and this document claims none.
+        Reason(Unmeasured(Arm(arm)))
+            .ShouldContain("carries no C-PAGE-COUNT finding", customMessage: arm);
+    }
+
+    /// <summary>
+    /// The arms above, by name — <c>PipelineFinding</c> is internal, so the theory carries the key
+    /// and the method resolves it.
+    /// </summary>
+    public static TheoryData<string> ContradictoryDocuments =>
+        [.. Arms.Select(static arm => arm.What)];
 
     [Fact]
     public void A_text_diff_kind_outside_the_five_is_refused()
@@ -239,6 +268,87 @@ public sealed class ScoreSchemaTests
     /// <returns>HRN010's rendered message.</returns>
     private static string Reason(string json) =>
         ScoreSchema.Validate(json, Id).ShouldNotBeNull().Message;
+
+    /// <summary>The CRITICAL FS-13 §3 step 5 records, which is recorded before step 4 measures.</summary>
+    private static PipelineFinding Typo { get; } = new(
+        FindingCodes.TextNum,
+        1,
+        "oracle reads 1 234,56 and the candidate reads 1 234,65");
+
+    /// <summary>
+    /// The finding lists <see cref="ContradictoryDocuments"/> names, in a fixed order.
+    /// </summary>
+    /// <remarks>
+    /// An array rather than a dictionary because the theory's row order is the file's, and a hash
+    /// order would make two runs of one suite disagree about which row ran first.
+    /// </remarks>
+    private static (string What, PipelineFinding[] Findings)[] Arms { get; } =
+    [
+        (
+            "a region-bearing M-COLOUR is step 4's and nothing else's",
+            [
+                Typo,
+                new PipelineFinding(FindingCodes.Colour, 2, "colour error 6.2 over the chart region")
+                {
+                    Region = new RectPt(72.0, 240.0, 180.0, 48.0),
+                },
+            ]
+        ),
+        (
+            "M-SSIM-FLOOR is a page SSIM, which only step 4 measures",
+            [
+                Typo,
+                new PipelineFinding(FindingCodes.SsimFloor, 1, "page SSIM 0.9412 is below the floor"),
+            ]
+        ),
+        (
+            "the typo alone: step 4 ran, found nothing, and the page is still unmeasured",
+            [Typo]
+        ),
+    ];
+
+    /// <summary>One arm's findings.</summary>
+    /// <param name="what">The arm's name, as the theory row carries it.</param>
+    /// <returns>The findings.</returns>
+    private static PipelineFinding[] Arm(string what) =>
+        Arms.Single(arm => string.Equals(arm.What, what, StringComparison.Ordinal)).Findings;
+
+    /// <summary>
+    /// A document that counted two candidate pages and carries no per-page SSIM at all.
+    /// </summary>
+    /// <param name="findings">The findings, in the order the steps recorded them.</param>
+    /// <returns>The rendered document.</returns>
+    /// <remarks>
+    /// The verdict and the worst list come from the production types rather than from numbers typed
+    /// here, so a row can only fail on the rule it is about: a hand-written band would let a
+    /// document be refused for disagreeing with its own counts and read as if the SSIM rule fired.
+    /// </remarks>
+    private static string Unmeasured(IReadOnlyList<PipelineFinding> findings)
+    {
+        ScoreFinding[] entries =
+        [
+            .. findings.Select(static finding => new ScoreFinding(
+                finding.Severity,
+                finding.Code,
+                finding.Page,
+                finding.Detail,
+                finding.Region)),
+        ];
+
+        return ScoreDocument.Render(new ScoreJson(
+            ScoreDocument.SchemaVersion,
+            Id,
+            new EngineInfo("Rendlio Sheets", "0.1.0"),
+            new OracleInfo("16.0.19029.20144", "MEC"),
+            "ms-fonts",
+            "1.0.0",
+            new PageCounts(2, 2),
+            [],
+            [],
+            entries,
+            RubricVerdict.From(findings),
+            ScoreDocument.Worst(entries)));
+    }
 
     /// <summary>The valid document without one line.</summary>
     /// <param name="line">The line's text, without its indent.</param>

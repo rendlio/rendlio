@@ -172,9 +172,9 @@ internal static class ScoreDocument
             // FS-13 §3.1 types this IReadOnlyList<double>, and an empty list is what a run that
             // stopped before step 4 carries. A run that reached step 4 and met a page admitting no
             // SSIM window has no shape in §3.1 to say so (OPEN-24), so it composes the same empty
-            // list — and HRN010 refuses that document, because every stop before step 4 records a
-            // CRITICAL and this one records none. UnmeasuredPages is the page-by-page half the
-            // bytes cannot carry.
+            // list — and HRN010 refuses that document, because the only stop that reaches step 6
+            // with a page counted is step 3's and it records a C-PAGE-COUNT this one has not got.
+            // UnmeasuredPages is the page-by-page half the bytes cannot carry.
             state.Regions?.SsimPerPage ?? [],
             state.TextDiffs,
             findings,
@@ -263,6 +263,11 @@ internal static class ScoreDocument
     /// refuses that document under HRN010, and this is what the verb prints beside the refusal:
     /// which page it was and how many window positions it admitted. FS-13 OPEN-24 owns the missing
     /// shape.</para>
+    /// <para><strong>The refusal is not a coincidence this method relies on.</strong> A line comes
+    /// back only for a state step 4 ran over; step 4 runs only when no §3 stop fired; a run with no
+    /// stop carries no <c>C-PAGE-COUNT</c>; and that is exactly what <c>ScoreSchema</c>'s
+    /// <c>Measured</c> refuses an empty <c>ssimPerPage</c> for. So the two always arrive together
+    /// and the fact is never recorded nowhere.</para>
     /// <para>Not a finding, and deliberately: a page nobody could measure is not a visible
     /// difference, and §3.1's code set is closed. Not a zero either — RUBRIC §4's floor is a
     /// comparison and a page with no measurement is on neither side of it.</para>
@@ -827,12 +832,28 @@ internal static class ScoreSchema
     /// never reached step 4 — same empty list, no finding, nothing naming the page — so a page nobody
     /// could measure would score its file band A in a document a scoreboard and a nightly gate
     /// read.</para>
-    /// <para><strong>Why it is decidable from the bytes.</strong> Every FS-13 §3 stop before step 4
-    /// records a CRITICAL: steps 1 and 2 a <c>C-RENDER-FAIL</c>, step 3 a <c>C-PAGE-COUNT</c>. So an
-    /// empty list beside a counted candidate page and no CRITICAL at all is a document that lost a
-    /// measurement, and HRN010 — a post-emit self-check — is where a document that cannot describe
-    /// its own run is refused. The <c>pages.candidate</c> guard keeps steps 1 and 2 out of it: those
-    /// carry <c>{0, 0}</c>.</para>
+    /// <para><strong>Why it is decidable from the bytes.</strong> Exactly one FS-13 §3 stop reaches
+    /// step 6 having counted a page: step 3's, which compares the two page counts and records
+    /// <c>C-PAGE-COUNT</c>. Steps 1 and 2 stop before anything is counted and carry <c>pages</c>
+    /// <c>{0, 0}</c>, which the count guard below lets through without reading a finding at all. So
+    /// an empty list beside a counted candidate page and no <c>C-PAGE-COUNT</c> describes a run that
+    /// cannot exist, and HRN010 — a post-emit self-check — is where a document that cannot describe
+    /// its own run is refused.</para>
+    /// <para><strong>Why not "carries no CRITICAL".</strong> That was this rule's first form, and it
+    /// reads a severity as a proxy for a step — which the pipeline's own order breaks.
+    /// <see cref="DiffPipeline.RunAsync"/> performs steps 1–3 <em>and step 5</em>, and
+    /// <see cref="RegionAnalysis.Run"/> runs after it, so a step-5 <c>C-TEXT-NUM</c> sits in the
+    /// findings while step 4 measures. A file with a numeric typo and one page too small to measure
+    /// would then carry a CRITICAL, an empty list and a lost measurement at once, and the document
+    /// would assert a stop while exhibiting the step that stop precludes. The code names the step;
+    /// the severity does not.</para>
+    /// <para><strong>And so the page is always named.</strong>
+    /// <see cref="ScoreDocument.UnmeasuredPages"/> yields a line only for a state
+    /// <c>RegionAnalysis</c> ran over, step 4 runs only when no §3 stop fired (each stop puts
+    /// <c>DiffStep.RegionAnalysis</c> in <c>StepsSkipped</c>), and a run with no stop carries no
+    /// <c>C-PAGE-COUNT</c> — so every document that has an unmeasurable page to name is refused
+    /// here. The stderr half of the record and the refusal are one event rather than two that
+    /// coincide.</para>
     /// </remarks>
     private static string? Measured(JsonElement root)
     {
@@ -849,17 +870,18 @@ internal static class ScoreSchema
 
         bool stopped = root.GetProperty("findings").EnumerateArray().Any(static finding =>
             string.Equals(
-                finding.GetProperty("severity").GetString(),
-                nameof(FindingSeverity.Critical),
+                finding.GetProperty("code").GetString(),
+                FindingCodes.PageCount,
                 StringComparison.Ordinal));
 
         return stopped
             ? null
             : "ssimPerPage is empty for a file that counted "
                 + candidatePages.ToString(CultureInfo.InvariantCulture)
-                + " candidate page(s) and carries no CRITICAL finding: FS-13 §3.1's empty list is"
-                + " the shape of a run that stopped before step 4, and every such stop records one"
-                + " (OPEN-24)";
+                + " candidate page(s) and carries no " + FindingCodes.PageCount
+                + " finding: FS-13 §3.1's empty list is the shape of a run that stopped before"
+                + " step 4, the only such stop that counts pages is step 3's, and it records that"
+                + " code (OPEN-24)";
     }
 
     /// <summary>A rectangle's shape, or null when it is absent or well formed.</summary>
