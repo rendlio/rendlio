@@ -108,18 +108,24 @@ internal sealed class RebaselineRepo : IDisposable
     /// <param name="fixtureId">The committed pair to take the bytes from.</param>
     /// <param name="candidateHalf">True for the pair's candidate half, false for its oracle half.</param>
     /// <param name="sidecar">Whether to write the sidecar. False makes the PDF not an id of the tree.</param>
+    /// <param name="pdfBytes">
+    /// Bytes to write instead of the pair's half, for the rows that need a document the rasteriser
+    /// refuses. The sidecar records the SHA-256 of whatever is written, so the entry is a §2.2 rule 3
+    /// export either way and the only thing wrong with it is the document itself.
+    /// </param>
     /// <returns>This, so calls chain.</returns>
     internal RebaselineRepo WithFile(
         string build,
         string id,
         string fixtureId = "harness-identical-pair",
         bool candidateHalf = false,
-        bool sidecar = true)
+        bool sidecar = true,
+        byte[]? pdfBytes = null)
     {
         string tree = Path.Combine(OracleRoot, build);
         Directory.CreateDirectory(tree);
 
-        byte[] pdf = File.ReadAllBytes(Path.Combine(
+        byte[] pdf = pdfBytes ?? File.ReadAllBytes(Path.Combine(
             TestCorpus.RepoRoot,
             "spec",
             "fixtures",
@@ -185,10 +191,23 @@ internal sealed class RebaselineRepo : IDisposable
     /// <param name="fileName">
     /// <see cref="RebaselineReports.JsonFileName"/> or <see cref="RebaselineReports.MarkdownFileName"/>.
     /// </param>
+    /// <param name="oldBuild">The retiring baseline the run compared.</param>
+    /// <param name="newBuild">The proposed baseline it compared.</param>
     /// <returns>Its text.</returns>
-    internal string Report(string fileName) =>
-        File.ReadAllText(Path.Combine(ReportDirectory(), fileName))
+    internal string Report(string fileName, string oldBuild = OldBuild, string newBuild = NewBuild) =>
+        File.ReadAllText(Path.Combine(ReportDirectory(oldBuild, newBuild), fileName))
             .Replace("\r\n", "\n", StringComparison.Ordinal);
+
+    /// <summary>This repository's configuration, as a verb loads it.</summary>
+    /// <returns>The configuration.</returns>
+    /// <remarks>
+    /// For the rows that call <see cref="RebaselineRun.ExecuteAsync"/> directly: a null argument and
+    /// an already-cancelled token are contracts of that method, and no command line expresses either.
+    /// </remarks>
+    internal HarnessConfig Config() =>
+        HarnessConfigReader.Load(Root).Config
+            ?? throw new InvalidOperationException(
+                "the synthetic configuration under " + Root + " does not load");
 
     public void Dispose()
     {
