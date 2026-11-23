@@ -370,4 +370,159 @@ public sealed class RebaselineTests
             repo.Report(RebaselineReports.MarkdownFileName).ShouldContain(expected);
         }
     }
+
+    /// <summary>The build older than <see cref="RebaselineRepo.OldBuild"/> the retention rows use.</summary>
+    private const string OlderBuild = "16.0.18000.10000-MEC";
+
+    /// <summary>The oldest, so that four trees put two of them outside §2.4 step 2's window.</summary>
+    private const string OldestBuild = "16.0.17000.10000-MEC";
+
+    /// <summary>A document pdfium refuses, from <c>DiffPipelineTests</c>' own step-2 failure row.</summary>
+    private static readonly byte[] Unrasterisable = "%PDF-1.7 and then nothing that parses"u8.ToArray();
+
+    [Fact]
+    public void Both_sides_of_the_diff_are_withheld_when_the_window_has_moved_past_them()
+    {
+        // The other branch of the withholding above, which the pinned row cannot reach: for a SIDE
+        // of the diff to fall outside §2.4 step 2's window there have to be two NEWER trees than it.
+        // Four trees and a review of the two oldest is that shape — re-reading an older re-baseline
+        // after two builds have landed since — and neither side may be proposed, because the review
+        // being written is read from both. Nothing is pinned here, so the pin's reason cannot be what
+        // withholds them.
+        using var repo = new RebaselineRepo();
+        repo.WithFile(OldestBuild, "PUB-0001")
+            .WithFile(OlderBuild, "PUB-0001")
+            .WithFile(RebaselineRepo.OldBuild, "PUB-0001")
+            .WithFile(RebaselineRepo.NewBuild, "PUB-0001");
+
+        ToolRun run = repo.Rebaseline(OldestBuild, OlderBuild);
+
+        run.ExitCode.ShouldBe(Program.ExitPass);
+
+        string json = repo.Report(RebaselineReports.JsonFileName, OldestBuild, OlderBuild);
+        using var report = JsonDocument.Parse(json);
+        JsonElement retention = report.RootElement.GetProperty("retention");
+
+        retention.GetProperty("retained")
+            .EnumerateArray()
+            .Select(tree => tree.GetString())
+            .ShouldBe([RebaselineRepo.NewBuild, RebaselineRepo.OldBuild], ignoreOrder: false);
+        retention.GetProperty("droppable").GetArrayLength().ShouldBe(0);
+
+        string[] withheld =
+        [
+            .. retention.GetProperty("withheld").EnumerateArray().Select(reason => reason.GetString()!),
+        ];
+
+        withheld.Length.ShouldBe(2, json);
+
+        foreach (string side in (string[])[OldestBuild, OlderBuild])
+        {
+            withheld.ShouldContain(
+                reason => reason.StartsWith(side, StringComparison.Ordinal)
+                    && reason.Contains("side of this diff", StringComparison.Ordinal),
+                side + " is a side of this diff and outside the window, so it must be withheld");
+        }
+
+        // And the reviewers' copy says so, rather than leaving a silent gap between what is kept and
+        // what may go.
+        string markdown = repo.Report(RebaselineReports.MarkdownFileName, OldestBuild, OlderBuild);
+        markdown.ShouldContain("May be pruned: none.");
+        markdown.ShouldContain("Not proposed: " + OldestBuild);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_document_the_rasteriser_refuses_is_exit_one_and_still_reviewed(bool onTheNewSide)
+    {
+        // FS-13 §7's amendment reserves exit 1 for an error-severity HRN and names this case first —
+        // "a tree that would not rasterise" — and §3 step 2 makes that HRN004, band D and a
+        // C-RENDER-FAIL. Either side of the diff, because a re-baseline's "oracle" is only the
+        // retiring export: a tree that will not rasterise is a fault whichever build produced it, and
+        // an exit code that depended on which side it was on would be one nobody could act on.
+        using var repo = new RebaselineRepo();
+        repo.WithUnchanged("PUB-0001")
+            .WithFile(onTheNewSide ? RebaselineRepo.OldBuild : RebaselineRepo.NewBuild, "PUB-0002")
+            .WithFile(
+                onTheNewSide ? RebaselineRepo.NewBuild : RebaselineRepo.OldBuild,
+                "PUB-0002",
+                pdfBytes: Unrasterisable);
+
+        ToolRun run = repo.Rebaseline();
+
+        run.ExitCode.ShouldBe(Program.ExitGateFailure);
+        run.Codes.ShouldContain("HRN004");
+
+        // Measured and reported all the same: exit 1 says one file could not be judged, not that the
+        // review of the others is withheld.
+        run.StderrLines.ShouldContain(
+            "HRN011: Re-baseline diff: 1 files changed between " + RebaselineRepo.OldBuild + " and "
+                + RebaselineRepo.NewBuild + "; review required");
+
+        using var report = JsonDocument.Parse(repo.Report(RebaselineReports.JsonFileName));
+        JsonElement row = report.RootElement.GetProperty("review").EnumerateArray().Single();
+
+        row.GetProperty("id").GetString().ShouldBe("PUB-0002");
+        row.GetProperty("band").GetString().ShouldBe("D");
+        row.GetProperty("criticals").GetInt32().ShouldBe(1);
+        row.GetProperty("worstFindings")
+            .EnumerateArray()
+            .Select(finding => finding.GetProperty("code").GetString())
+            .ShouldBe([FindingCodes.RenderFail]);
+    }
+
+    [Fact]
+    public async Task The_run_refuses_a_null_argument_and_observes_an_already_cancelled_token()
+    {
+        // Both are documented contracts of RebaselineRun.ExecuteAsync and neither is expressible from
+        // a command line, so this row drives it directly. The token matters beyond the formality: a
+        // run that stopped part way through a tree must leave no report, because a review report is
+        // read as a statement about every id both trees hold.
+        using var repo = new RebaselineRepo();
+        repo.WithUnchanged("PUB-0001").WithDrifted("PUB-0002");
+
+        HarnessConfig config = repo.Config();
+        var options = new RebaselineRun.Options(RebaselineRepo.OldBuild, RebaselineRepo.NewBuild);
+        using var stdout = new StringWriter();
+        using var stderr = new StringWriter();
+
+        await Should.ThrowAsync<ArgumentNullException>(
+            () => RebaselineRun.ExecuteAsync(null!, config, options, stdout, stderr));
+        await Should.ThrowAsync<ArgumentNullException>(
+            () => RebaselineRun.ExecuteAsync(repo.Root, null!, options, stdout, stderr));
+        await Should.ThrowAsync<ArgumentNullException>(
+            () => RebaselineRun.ExecuteAsync(repo.Root, config, null!, stdout, stderr));
+        await Should.ThrowAsync<ArgumentNullException>(
+            () => RebaselineRun.ExecuteAsync(repo.Root, config, options, null!, stderr));
+        await Should.ThrowAsync<ArgumentNullException>(
+            () => RebaselineRun.ExecuteAsync(repo.Root, config, options, stdout, null!));
+
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+
+        await Should.ThrowAsync<OperationCanceledException>(
+            () => RebaselineRun.ExecuteAsync(
+                repo.Root,
+                config,
+                options,
+                stdout,
+                stderr,
+                cancelled.Token));
+
+        Directory.Exists(Path.Combine(repo.Root, "runs")).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void The_report_writers_refuse_a_null_argument()
+    {
+        Should.Throw<ArgumentNullException>(
+            () => RebaselineReports.Directory(null!, RebaselineRepo.OldBuild, RebaselineRepo.NewBuild));
+        Should.Throw<ArgumentNullException>(
+            () => RebaselineReports.Directory("runs", null!, RebaselineRepo.NewBuild));
+        Should.Throw<ArgumentNullException>(
+            () => RebaselineReports.Directory("runs", RebaselineRepo.OldBuild, null!));
+        Should.Throw<ArgumentNullException>(() => RebaselineReports.RenderJson(null!));
+        Should.Throw<ArgumentNullException>(() => RebaselineReports.RenderMarkdown(null!));
+    }
 }

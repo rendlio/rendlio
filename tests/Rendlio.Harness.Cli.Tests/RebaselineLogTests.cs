@@ -248,6 +248,167 @@ public sealed class RebaselineLogTests
         run.Stderr.ShouldContain(RebaselineLog.ConfigKey);
     }
 
+    /// <summary>
+    /// The entry table's eight columns in the order <see cref="RebaselineLog"/> reads them by
+    /// position, each with a value no other cell of the row could be mistaken for.
+    /// </summary>
+    private static readonly (string Column, string Value)[] EntryColumns =
+    [
+        ("Entry", "RB-0007"),
+        ("Date", "2026-05-04"),
+        ("From build", "16.0.18000.10000-MEC"),
+        ("To build", "16.0.20228.20190-MEC"),
+        ("Files reviewed", "42"),
+        ("Outcome", RebaselineLog.Accepted),
+        ("Reviewers", "one synthetic reviewer"),
+        ("Tracker", "RE-646"),
+    ];
+
+    [Fact]
+    public void The_committed_log_declares_the_columns_the_reader_takes_by_position()
+    {
+        // RebaselineLog.Entry reads cells 1 to 8 by ORDINAL POSITION, and the order is declared
+        // nowhere but docs/ops/rebaseline-log.md — twice, in §3's column table and in the §Entries
+        // header. A reorder there is read silently: `From build` and `To build` swapped is the one
+        // with consequences, and it refuses a correct pin with a message about the wrong build. Held
+        // the way HrnTableTests holds FS-13's HRN table against Hrn.cs, because the document is the
+        // contract and the parser must not quietly become it.
+        string[] declared = Cells(TableRowsUnder(RebaselineLog.EntriesHeading)[0]);
+
+        declared.ShouldBe(
+            [.. EntryColumns.Select(column => column.Column)],
+            ignoreOrder: false,
+            RebaselineLog.RelativePath + " §Entries declares its columns in another order than "
+                + "RebaselineLog.Entry reads them");
+
+        // §3 is the second declaration, so the two cannot drift apart unnoticed either.
+        TableRowsUnder("## 3. Writing an entry")
+            .Skip(2)
+            .Select(row => Cells(row)[0].Trim('`'))
+            .ShouldBe([.. EntryColumns.Select(column => column.Column)], ignoreOrder: false);
+
+        // And the order is the reader's, not this test's transcription of it: a row laid out in the
+        // order the COMMITTED document declares parses into the matching fields. Swap two columns in
+        // the document and the values swap with them, so the assertions below fail rather than the
+        // parser silently reading a date as a build.
+        string row = "| " + string.Join(
+            " | ",
+            declared.Select(column => EntryColumns.Single(cell => cell.Column == column).Value))
+            + " |";
+
+        RebaselineLogEntry entry = RebaselineLog
+            .Read(
+                RebaselineLog.EntriesHeading + "\n\n"
+                    + "| " + string.Join(" | ", declared) + " |\n"
+                    + "|" + string.Concat(declared.Select(_ => "---|")) + "\n"
+                    + row + "\n")
+            .Entries.ShouldNotBeNull()
+            .ShouldHaveSingleItem();
+
+        entry.Id.ShouldBe("RB-0007");
+        entry.Date.ShouldBe(new DateOnly(2026, 5, 4));
+        entry.FromBuild.ShouldNotBeNull().Directory.ShouldBe("16.0.18000.10000-MEC");
+        entry.ToBuild.Directory.ShouldBe("16.0.20228.20190-MEC");
+        entry.FilesReviewed.ShouldBe(42);
+        entry.Outcome.ShouldBe(RebaselineLog.Accepted);
+        entry.Reviewers.ShouldBe("one synthetic reviewer");
+        entry.Tracker.ShouldBe("RE-646");
+    }
+
+    [Theory]
+    [InlineData("th-TH")]
+    [InlineData("ar-SA")]
+    public void An_entry_date_is_read_by_the_iso_calendar_and_not_the_machines(string culture)
+    {
+        // The one culture-sensitive path this register has, and the one the repo's usual synthetic
+        // hostile culture cannot reach: in the custom format `yyyy-MM-dd` the dashes are literals and
+        // the digits come from the culture's CALENDAR, and a clone of the invariant culture has only
+        // the Gregorian one. Both cultures below have another, so a parse that read CurrentCulture
+        // would put an entry written 2026-05-04 in a different year — and the pin's authorisation
+        // would then be dated to a review nobody wrote.
+        var hostile = CultureInfo.GetCultureInfo(culture);
+
+        // Self-check: without it a runner whose ICU data is missing would make the row vacuous.
+        hostile.DateTimeFormat.Calendar
+            .GetYear(new DateTime(2026, 5, 4, 0, 0, 0, DateTimeKind.Utc))
+            .ShouldNotBe(
+                2026,
+                culture + " reads 2026 as 2026 here, so this row cannot see a calendar-sensitive parse");
+
+        RebaselineLog.Result log = WithCulture(
+            hostile,
+            () => RebaselineLog.Read(Document(
+                "| RB-0001 | 2026-05-04 | — | " + Pinned + " | 0 | accepted | a | RE-646 |")));
+
+        log.Findings.ShouldBeEmpty();
+        log.Entries.ShouldNotBeNull().ShouldHaveSingleItem().Date.ShouldBe(new DateOnly(2026, 5, 4));
+    }
+
+    [Fact]
+    public void The_register_and_the_guard_refuse_a_null_argument()
+    {
+        Should.Throw<ArgumentNullException>(() => RebaselineLog.Load(null!));
+        Should.Throw<ArgumentNullException>(() => RebaselineLog.Read(null!));
+        Should.Throw<ArgumentNullException>(() => RebaselineLog.IsEntryId(null!));
+        Should.Throw<ArgumentNullException>(
+            () => RebaselineLog.Authorise(null!, new OraclePin(Build, Channel, TestCorpus.ReviewEntry)));
+        Should.Throw<ArgumentNullException>(
+            () => RebaselineLog.Authorise(TestCorpus.RepoRoot, null!));
+        Should.Throw<ArgumentNullException>(() => Hrn.RebaselineDiff(1, null!, Pinned));
+        Should.Throw<ArgumentNullException>(() => Hrn.RebaselineDiff(1, Pinned, null!));
+    }
+
+    /// <summary>The committed log's lines, LF-normalised.</summary>
+    private static string[] CommittedLines() =>
+        [
+            .. File.ReadAllText(RepoLocator.Absolute(TestCorpus.RepoRoot, RebaselineLog.RelativePath))
+                .Replace("\r\n", "\n", StringComparison.Ordinal)
+                .Split('\n'),
+        ];
+
+    /// <summary>The rows of the first table under one of the committed log's headings.</summary>
+    /// <remarks>
+    /// Row 0 is the header and row 1 the delimiter, which is the shape a GFM table has and the shape
+    /// the two callers above index into.
+    /// </remarks>
+    private static string[] TableRowsUnder(string heading)
+    {
+        string[] lines = CommittedLines();
+        int at = Array.FindIndex(lines, line => string.Equals(line.Trim(), heading, StringComparison.Ordinal));
+
+        at.ShouldBeGreaterThan(
+            -1,
+            RebaselineLog.RelativePath + " has no '" + heading + "' heading, so nothing declares the "
+                + "columns RebaselineLog.Entry reads by position");
+
+        return
+        [
+            .. lines
+                .Skip(at + 1)
+                .SkipWhile(line => !line.TrimStart().StartsWith('|'))
+                .TakeWhile(line => line.TrimStart().StartsWith('|')),
+        ];
+    }
+
+    /// <summary>One table row's cells, the outer pipes dropped.</summary>
+    private static string[] Cells(string row) =>
+        [.. row.Trim().Trim('|').Split('|').Select(cell => cell.Trim())];
+
+    /// <summary>Runs one read with the ambient culture replaced, and puts it back.</summary>
+    private static T WithCulture<T>(CultureInfo culture, Func<T> read)
+    {
+        CultureInfo previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = culture;
+            return read();
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
+    }
+
     /// <summary>The findings loading a repository's configuration produced.</summary>
     private static IReadOnlyList<string> Findings(PinnedRepo repo)
     {
