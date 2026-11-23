@@ -432,10 +432,10 @@ way to say "this page has no measurement", so rather than invent a value or sile
 list — which would misalign every page after it — the whole list is unavailable and `Pages` says
 which page it was. Composing the serialised field is step 6's (§14); this is the shape it composes
 from, and a run whose list is unavailable emits `[]` rather than a short list. `ScoreSchema` then
-holds that to "empty, or one value per candidate page" — **and refuses the empty one unless the
-document carries a CRITICAL**, because `[]` is also what a stop before step 4 writes and every such
-stop records one. `ScoreDocument.UnmeasuredPages` is what names the page beside the refusal, since
-§3.1 has no field for it. FS-13 `OPEN-24`.
+holds that to "empty, or one value per candidate page" — **and refuses an empty list from a document
+that counted a candidate page and carries no CRITICAL**, because `[]` is also what a stop before
+step 4 writes and every such stop records one. `ScoreDocument.UnmeasuredPages` is what names the page
+beside the refusal, since §3.1 has no field for it. FS-13 `OPEN-24`.
 
 Region provenance travels on the region and on the record, because FS-13 §3.1's chart/CF attribution
 turns a region into a finding code (`M-CF-VISUAL` against `M-COLOUR`), and a reader of that finding
