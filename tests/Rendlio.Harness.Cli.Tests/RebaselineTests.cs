@@ -242,8 +242,8 @@ public sealed class RebaselineTests
         // trees exist here and the oldest is outside the window — but it is also the pin, so the run
         // withholds it: a pinned build outside the window is a rig fault to resolve rather than a
         // tree to delete.
-        using var repo = new RebaselineRepo(pinned: "16.0.18000.10000-MEC");
-        repo.WithUnchanged("PUB-0001").WithFile("16.0.18000.10000-MEC", "PUB-0001");
+        using var repo = new RebaselineRepo(pinned: OlderBuild);
+        repo.WithUnchanged("PUB-0001").WithFile(OlderBuild, "PUB-0001");
 
         ToolRun run = repo.Rebaseline();
 
@@ -258,10 +258,21 @@ public sealed class RebaselineTests
             .Select(tree => tree.GetString())
             .ShouldBe([RebaselineRepo.NewBuild, RebaselineRepo.OldBuild], ignoreOrder: false);
         retention.GetProperty("droppable").GetArrayLength().ShouldBe(0);
-        retention.GetProperty("withheld")
+
+        string reason = retention.GetProperty("withheld")
             .EnumerateArray()
-            .Select(reason => reason.GetString())
-            .ShouldContain(reason => reason!.Contains("16.0.18000.10000-MEC", StringComparison.Ordinal));
+            .Select(withheld => withheld.GetString()!)
+            .ShouldHaveSingleItem();
+
+        // The withholding, and then the REASON for it. Two branches withhold a tree and only one is
+        // right here — this one is the pin and is not a side of the diff — so a run that withheld it
+        // with the other branch's sentence would send the operator to a review report instead of to
+        // the configuration. An assertion that only looked for the tree's name would stay green
+        // through exactly that, and through the two branches collapsing into one message.
+        reason.ShouldStartWith(OlderBuild);
+        reason.ShouldContain(RepoLocator.ConfigRelativePath);
+        reason.ShouldContain("rig fault");
+        reason.ShouldNotContain("side of this diff");
     }
 
     [Fact]
