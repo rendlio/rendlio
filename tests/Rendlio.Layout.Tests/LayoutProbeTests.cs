@@ -233,10 +233,8 @@ public sealed class LayoutProbeTests
     [Fact]
     public void A_probe_run_leaves_no_font_state_behind_and_two_runs_agree()
     {
-        // Review round 1's Medium, closed by construction rather than by a remark: the route owns
-        // its resolver, so nothing it resolves can renumber a later conversion's IrFontIds. What is
-        // observable from here is the consequence — two probe runs over the same (model, options)
-        // are identical, and neither is disturbed by the other having happened.
+        // Two probe runs over the same (model, options) agree — FS-03 §1's purity for this route,
+        // and the reason a harness can cache by that key.
         IReadOnlyList<ProbePage> first = Probe("LAY/titles-repeat");
         IReadOnlyList<ProbePage> second = Probe("LAY/titles-repeat");
 
@@ -249,14 +247,44 @@ public sealed class LayoutProbeTests
             first[index].ScaleFactor.ShouldBe(second[index].ScaleFactor);
         }
 
-        // And the load-bearing half of the Medium: a conversion after a probe emits the IR it would
-        // have emitted without one. Byte-for-byte, off the canonical serializer, which is the only
-        // comparison FS-08 §6 admits for a document.
-        byte[] alone = LayoutEngineRun.Layout("LAY/centering").Canonical;
-        Probe("LAY/titles-repeat");
-        byte[] afterProbe = LayoutEngineRun.Layout("LAY/centering").Canonical;
+        // Review round 1's Medium — a probe renumbering a conversion's IrFontIds — is closed
+        // STRUCTURALLY, and this is that structure rather than a behavioural echo of it. Round 2
+        // caught the echo: interleaving a probe between two LayoutEngineRun.Layout calls and
+        // comparing canonical IR cannot fail, because that helper builds a TextStage — and so a
+        // FontResolver — per call inside a `using`, so the two conversions share nothing with the
+        // probe or with each other whatever Pages does internally. It would have passed with Pages
+        // back on a shared resolver.
+        //
+        // What actually closes it: no PUBLIC way to probe over a caller-supplied LayoutInputs. The
+        // engine's own overload takes one — that is the conversion path, and LayoutEngine's public
+        // constructor takes one too — but the overload is internal, and the published route builds
+        // its inputs itself. So the sweep is over the probe surface, not over LayoutInputs: every
+        // public member that returns probe pages, and none of them may accept one. That CAN fail —
+        // publishing Probe, or adding a public overload that takes the inputs, is the regression.
+        MethodInfo[] published =
+        [
+            .. typeof(ILayoutEngine).Assembly.GetExportedTypes()
+                .SelectMany(static type => type.GetMethods(
+                    BindingFlags.Public | BindingFlags.Static | BindingFlags.Instance))
+                .Where(static method => method.ReturnType == typeof(IReadOnlyList<ProbePage>)),
+        ];
 
-        afterProbe.ShouldBe(alone);
+        // Exactly one, and it is the documented route — so the emptiness below is a fact about a
+        // surface that exists rather than about a reflection call that found nothing.
+        published.ShouldHaveSingleItem().Name.ShouldBe(nameof(LayoutProbe.Pages));
+
+        published.SelectMany(static method => method.GetParameters())
+            .Select(static parameter => parameter.ParameterType)
+            .ShouldNotContain(
+                typeof(LayoutInputs),
+                "A public probe taking a LayoutInputs lets a caller give it a conversion's "
+                    + "FontResolver, which assigns IrFontIds in first-use order.");
+
+        // And the engine's own overload stays unpublished, which is the other half of the same fact.
+        typeof(LayoutEngine)
+            .GetMethod(nameof(LayoutEngine.Probe), BindingFlags.Instance | BindingFlags.NonPublic)
+            .ShouldNotBeNull("LayoutEngine.Probe is the internal overload this route calls.")
+            .IsPublic.ShouldBeFalse();
     }
 
     [Fact]

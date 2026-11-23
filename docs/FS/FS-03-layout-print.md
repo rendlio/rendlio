@@ -592,9 +592,9 @@ implementation rather than a description of it:
    plus the titles' extent at final scale, where the page repeats them (§6.1). That is the same
    expression §9.3's edge grids are placed against.
 
-**No report parameter, and no report type anywhere on the way in.** FS-00 §3 R2 has every deviation
-written at the moment of decision, so §4–§6 cannot run with nowhere to put one; probe mode composes
-an accumulator over the five tables the stage can raise from (§4's own, FS-04's, FS-06's, FS-02's and
+**No report parameter, and this module constructs none.** FS-00 §3 R2 has every deviation written at
+the moment of decision, so §4–§6 cannot run with nowhere to put one; probe mode composes an
+accumulator over the five tables the stage can raise from (§4's own, FS-04's, FS-06's, FS-02's and
 FS-01's — `W2001` reaches this stage from one site, a CF `dxf` whose `numFmt` claims an unresolvable
 id) and discards it. Safe because FS-13 §3 step 1 renders the same workbook through the CLI with
 compat-report emission on, over the same options, so every entry a probe drops is published by the
@@ -605,12 +605,23 @@ holds — it is not a conversion, and the conversion seam stays the one-member `
 entry point is shaped as it is.** The consumer may bind no `Rendlio.Report` type at all
 (`HrnTableTests.The_tool_cannot_reach_a_compat_report`, asserted over the emitted assembly
 references). Taking no `ReportBuilder` parameter does not achieve that if *composing the call* needs
-one — and `LayoutInputs` does: its `Fonts` and `Shaper` have one public constructor each and both
+one — and a `LayoutInputs` does: its `Fonts` and `Shaper` have one public constructor each and both
 take a `ReportBuilder`, and its `NormalFace` can only come from `FontResolver.Resolve(FontKey,
 ReportLocation)`. So the published route is **static**, takes the style table, FS-06 §1's font
 sources, the §5 registry and §5.7's **R** instead of a composed `LayoutInputs`, and builds the FS-06
-half itself. Static plus report-free parameters is the whole argument: there is no instance to
-construct and no parameter to name.
+half itself. What that achieves is bounded and worth stating exactly: **nothing in this module
+obliges a caller to name a `Rendlio.Report` type** — there is no instance to construct, no parameter
+to pass, and no output member that is one.
+
+**It is not the whole of what such a consumer needs, and §13.1 does not claim to be.** Two of the six
+arguments are FS-01 reader outputs: reading a workbook's `WorkbookModel` goes through
+`WorkbookReader.Read` (and its sheets through `WorksheetReader.Read`, without which `Sheet.Print` is
+null and a probe measures nothing), and its `StyleTable` through `StyleTableReader.Read` — every one
+of those takes a `ReportBuilder`, and `StyleTable.Synthetic` is FS-01 §6.1's table for a workbook with
+no `styles.xml` rather than a route to a real one's styles. So a consumer under the `HrnTableTests`
+constraint needs a report-free FS-01 intake as well. **That is FS-01's decision, not this section's**,
+and it is the obstacle a consumer meets first — recorded here so it is met in a specification rather
+than in a red test.
 
 Two consequences of building that half per call, both deliberate. It **owns the resolver**, so a
 probe cannot renumber a conversion's `IrFontId`s — a shared resolver assigns dense ids in first-use

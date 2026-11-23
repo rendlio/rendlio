@@ -76,10 +76,10 @@ public sealed record ProbePage(
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Static, and report-free all the way down — which is the whole point.</b> The consumer FS-13 §3
-/// step 4 names is the harness tool project, and it may not bind a <c>Rendlio.Report</c> type at
-/// all: the HRN diagnostic namespace sits outside the engine's W-ranges precisely so a measuring
-/// apparatus cannot write into a customer's report, and
+/// <b>Static, and it obliges its caller to name no report type.</b> The consumer FS-13 §3 step 4
+/// names is the harness tool project, and it may not bind a <c>Rendlio.Report</c> type at all: the
+/// HRN diagnostic namespace sits outside the engine's W-ranges precisely so a measuring apparatus
+/// cannot write into a user's report, and
 /// <c>HrnTableTests.The_tool_cannot_reach_a_compat_report</c> asserts it over the emitted assembly
 /// references. A report-free <em>signature</em> is not enough for that, and RE-1073 review round 1
 /// is where that was measured: <see cref="LayoutEngine"/>'s own probe overload takes a
@@ -90,6 +90,16 @@ public sealed record ProbePage(
 /// three <c>Rendlio.Report</c> types before it reaches the probe. This class composes the FS-06 half
 /// itself, over an accumulator of its own, so the call site names none of them. Being
 /// <see langword="static"/> is the other half: there is no instance to construct either.
+/// </para>
+/// <para>
+/// <b>What that does not settle, said here so it is not mistaken for settled.</b> Two of the six
+/// arguments are FS-01 reader outputs, and reading them takes a <see cref="ReportBuilder"/>:
+/// <c>WorkbookReader.Read</c> for the model (and <c>WorksheetReader.Read</c> for its sheets, without
+/// which <c>Sheet.Print</c> is null and a probe measures nothing) and <c>StyleTableReader.Read</c>
+/// for the style table — <c>StyleTable.Synthetic</c> being FS-01 §6.1's table for a workbook with no
+/// <c>styles.xml</c>, not a route to a real one's styles. So this class removes one obstacle between
+/// that consumer and a probe and not the one it meets first; a report-free FS-01 intake is FS-01's
+/// decision. RE-1073 review round 2 measured it, and the follow-up work item carries it.
 /// </para>
 /// <para>
 /// <b>What the discarded accumulator costs, and why it is safe.</b> §4–§6 decide deviations as they
