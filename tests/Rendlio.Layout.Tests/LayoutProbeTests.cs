@@ -1,3 +1,4 @@
+using System.Reflection;
 using Rendlio.Ir;
 using Rendlio.Ooxml;
 using Rendlio.Report;
@@ -28,6 +29,12 @@ namespace Rendlio.Layout.Tests;
 /// </remarks>
 public sealed class LayoutProbeTests
 {
+    /// <summary>
+    /// Every committed CF fixture, for the front §4.2(d) reaches inside pass 1 — the path RE-1073
+    /// review round 1's missing W2001 row was measured on.
+    /// </summary>
+    public static TheoryData<string> CfFixtures => [.. CfFixtureNames.All];
+
     /// <summary>The fixtures probed here, each for a property named in the class remarks.</summary>
     public static TheoryData<string> Fixtures =>
     [
@@ -199,15 +206,57 @@ public sealed class LayoutProbeTests
     public void A_probe_refuses_a_null_argument_rather_than_returning_an_empty_set()
     {
         // An empty page list is a legitimate answer — a workbook whose every sheet prints nothing —
-        // so a probe that swallowed a null model would answer "no pages" for a caller's bug.
+        // so a probe that swallowed a null argument would answer "no pages" for a caller's bug.
+        // Every reference parameter, because this is the surface a consumer outside the repo calls
+        // and each of the five is one it could get wrong.
         LayoutFixtureRunResult parse = LayoutFixtureRun.Read("LAY/titles-repeat");
-        using var text = TextStage.Create();
-        var engine = new LayoutEngine(LayoutEngineRun.Inputs(parse, [], text));
+        DateOnly date = CfReferenceDate.DeterministicReferenceDate;
+        var sources = new FontResolverOptions();
 
-        Should.Throw<ArgumentNullException>(() => engine.Probe(null!, LayoutEngineRun.Options))
+        Should.Throw<ArgumentNullException>(() => LayoutProbe.Pages(
+                null!, LayoutEngineRun.Options, parse.Styles, sources, ResourceLimits.Defaults, date))
             .ParamName.ShouldBe("model");
-        Should.Throw<ArgumentNullException>(() => engine.Probe(parse.Workbook, null!))
+        Should.Throw<ArgumentNullException>(() => LayoutProbe.Pages(
+                parse.Workbook, null!, parse.Styles, sources, ResourceLimits.Defaults, date))
             .ParamName.ShouldBe("options");
+        Should.Throw<ArgumentNullException>(() => LayoutProbe.Pages(
+                parse.Workbook, LayoutEngineRun.Options, null!, sources, ResourceLimits.Defaults, date))
+            .ParamName.ShouldBe("styles");
+        Should.Throw<ArgumentNullException>(() => LayoutProbe.Pages(
+                parse.Workbook, LayoutEngineRun.Options, parse.Styles, null!, ResourceLimits.Defaults, date))
+            .ParamName.ShouldBe("fontOptions");
+        Should.Throw<ArgumentNullException>(() => LayoutProbe.Pages(
+                parse.Workbook, LayoutEngineRun.Options, parse.Styles, sources, null!, date))
+            .ParamName.ShouldBe("limits");
+    }
+
+    [Fact]
+    public void A_probe_run_leaves_no_font_state_behind_and_two_runs_agree()
+    {
+        // Review round 1's Medium, closed by construction rather than by a remark: the route owns
+        // its resolver, so nothing it resolves can renumber a later conversion's IrFontIds. What is
+        // observable from here is the consequence — two probe runs over the same (model, options)
+        // are identical, and neither is disturbed by the other having happened.
+        IReadOnlyList<ProbePage> first = Probe("LAY/titles-repeat");
+        IReadOnlyList<ProbePage> second = Probe("LAY/titles-repeat");
+
+        first.Count.ShouldBe(second.Count);
+        for (int index = 0; index < first.Count; index++)
+        {
+            first[index].Slice.ShouldBe(second[index].Slice);
+            first[index].BodyOriginXPt.ShouldBe(second[index].BodyOriginXPt);
+            first[index].BodyOriginYPt.ShouldBe(second[index].BodyOriginYPt);
+            first[index].ScaleFactor.ShouldBe(second[index].ScaleFactor);
+        }
+
+        // And the load-bearing half of the Medium: a conversion after a probe emits the IR it would
+        // have emitted without one. Byte-for-byte, off the canonical serializer, which is the only
+        // comparison FS-08 §6 admits for a document.
+        byte[] alone = LayoutEngineRun.Layout("LAY/centering").Canonical;
+        Probe("LAY/titles-repeat");
+        byte[] afterProbe = LayoutEngineRun.Layout("LAY/centering").Canonical;
+
+        afterProbe.ShouldBe(alone);
     }
 
     [Fact]
@@ -221,28 +270,82 @@ public sealed class LayoutProbeTests
         // merely reasoned about.
         Probe("LAY/oversize-column").ShouldNotBeEmpty();
 
-        // And the table is wide enough for the other three fronts a probe can reach, asserted by
-        // containment rather than by formatting: most templates carry holes, so Format with no
-        // arguments throws for a code that IS present and would pass for the wrong reason.
-        // FS-06's is the one that is certainly reached — every LAY fixture declares Calibri, which
-        // §3's table substitutes — and FS-04's and FS-02's are reached through §4.2(d)'s evaluation
-        // and the display formatter §3.2's measurement lays a candidate cell out through.
-        WarningMessageTable table = LayoutWarnings.Messages
-            .Combine(CfWarnings.Messages)
-            .Combine(TextWarnings.Messages)
-            .Combine(NumberFormatMessages.Messages);
-
-        foreach (string code in (string[])
-            [LayoutWarnings.ColumnExceedsPrintableWidth, TextWarnings.MetricCompatibleSubstitution])
+        // THE CENSUS. The first version of this test enumerated "the other three fronts" by hand and
+        // passed while the table was one front short: RE-1073 review round 1 measured a probe
+        // throwing on a CF dxf whose numFmt claims an unresolvable id, because W2001's template
+        // lives in FS-01's ParseWarnings and nothing had asked. A hand-written list cannot hold a
+        // universal negative, so the expectation is derived instead — every warning-code constant
+        // any assembly in this closure declares, that src/Rendlio.Layout's own sources NAME, has to
+        // be a code the stage's table can spell.
+        //
+        // Keyed on the code being named in this module rather than on call-shape parsing: a `.Warn(`
+        // first argument is spread over two lines at eight sites here and is the SECOND argument at
+        // the CfWarnings.Warn helper's, so a regex over call sites would have to be right about all
+        // of that. A constant that appears as `Type.Member` anywhere in these sources is the honest
+        // over-approximation, and it errs in the safe direction for a table.
+        var declared = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        foreach (string path in Directory
+            .EnumerateFiles(AppContext.BaseDirectory, "Rendlio.*.dll")
+            .OrderBy(static path => path, StringComparer.Ordinal))
         {
-            table.Contains(code).ShouldBeTrue(code);
+            foreach (Type type in Assembly.LoadFrom(path).GetExportedTypes())
+            {
+                foreach (FieldInfo field in type.GetFields(BindingFlags.Public | BindingFlags.Static))
+                {
+                    if (field.IsLiteral
+                        && field.FieldType == typeof(string)
+                        && field.GetRawConstantValue() is string code
+                        && WarningMessageTable.CodePattern().IsMatch(code))
+                    {
+                        declared[$"{type.Name}.{field.Name}"] = code;
+                    }
+                }
+            }
         }
 
-        // Neither of the two tables above is a subset of the other, so a probe that combined fewer
-        // of them would drop a code — which is the arithmetic behind the four-way Combine and the
-        // reason it is not "defensive".
-        LayoutWarnings.Messages.Contains(TextWarnings.MetricCompatibleSubstitution).ShouldBeFalse();
-        TextWarnings.Messages.Contains(LayoutWarnings.ColumnExceedsPrintableWidth).ShouldBeFalse();
+        string sources = string.Concat(
+            Directory
+                .EnumerateFiles(RepoPaths.File("src/Rendlio.Layout"), "*.cs", SearchOption.AllDirectories)
+                .OrderBy(static path => path, StringComparer.Ordinal)
+                .Select(File.ReadAllText));
+
+        (string Token, string Code)[] named =
+        [
+            .. declared
+                .Where(entry => sources.Contains(entry.Key, StringComparison.Ordinal))
+                .Select(static entry => (entry.Key, entry.Value)),
+        ];
+
+        // Floors, because a sweep that reached nothing would satisfy the census having asserted
+        // nothing — and one of the two names the very row that was missing.
+        named.Select(static entry => entry.Token).ShouldContain(
+            $"{nameof(ParseWarnings)}.{nameof(ParseWarnings.UnknownNumberFormatId)}",
+            "CfDxfReport raises FS-01's W2001; a sweep that stopped finding it would stop guarding "
+                + "the one row RE-1073 review round 1 found missing.");
+        named.Length.ShouldBeGreaterThan(30, "this module names well over thirty codes.");
+
+        string[] unspellable =
+        [
+            .. named
+                .Where(static entry => !LayoutStageMessages.Messages.Contains(entry.Code))
+                .Select(static entry => $"{entry.Code} ({entry.Token})"),
+        ];
+
+        unspellable.ShouldBeEmpty(
+            "every code src/Rendlio.Layout names has to be one the stage's composed table can spell, "
+                + "or the first Warn reaching it throws instead of recording: "
+                + string.Join(", ", unspellable));
+    }
+
+    [Theory]
+    [MemberData(nameof(CfFixtures))]
+    public void A_probe_over_a_conditional_formatting_workbook_returns_pages_rather_than_throwing(string fixture)
+    {
+        // The end-to-end half of the census above, over the input FS-13 §3 step 4 actually cares
+        // about: its probe set is chart frames and CF RANGES, so a CF workbook is the intended
+        // subject and not an edge case. §4.2(d) sends every one of these through CfEvaluator.Create
+        // inside pass 1, which is the path the missing W2001 row was reached on.
+        Probe(fixture).ShouldNotBeNull();
     }
 
     [Fact]
@@ -285,17 +388,29 @@ public sealed class LayoutProbeTests
     /// <param name="fixture">The <c>AREA/name</c> id.</param>
     /// <returns>The probe's pages.</returns>
     /// <remarks>
-    /// The engine is composed exactly as <see cref="LayoutEngineRun.Layout(string)"/> composes it,
-    /// less the report builder — which is the point of the surface: the caller has none to pass, and
-    /// the container digest a conversion carries is irrelevant to a run that emits no IR, so the
-    /// bytes are not read here.
+    /// <para>
+    /// <b>The published route, with nothing composed for it.</b> No report builder, no font resolver,
+    /// no shaper and no <c>LayoutInputs</c> — which is the point of the surface, and the reason this
+    /// helper is three lines: a caller that had to build any of those would be naming the
+    /// <c>Rendlio.Report</c> types the consumer cannot name.
+    /// </para>
+    /// <para>
+    /// <c>FontResolverOptions</c>' defaults are bundled fonts only, which is what every committed LAY
+    /// fixture is stated under (<see cref="TextStage"/>'s remarks) — so the metrics here are the ones
+    /// the goldens were written from. The container bytes a conversion digests are not read: a probe
+    /// emits no IR and so has no <c>meta.sourceSha256</c> to carry.
+    /// </para>
     /// </remarks>
     private static IReadOnlyList<ProbePage> Probe(string fixture)
     {
         LayoutFixtureRunResult parse = LayoutFixtureRun.Read(fixture);
-        using var text = TextStage.Create();
 
-        return new LayoutEngine(LayoutEngineRun.Inputs(parse, [], text))
-            .Probe(parse.Workbook, LayoutEngineRun.Options);
+        return LayoutProbe.Pages(
+            parse.Workbook,
+            LayoutEngineRun.Options,
+            parse.Styles,
+            new FontResolverOptions(),
+            ResourceLimits.Defaults,
+            CfReferenceDate.DeterministicReferenceDate);
     }
 }

@@ -175,10 +175,14 @@ internal static class LayoutEngineRun
     /// <see cref="ArgumentException"/>. <c>src/Rendlio.Engine</c>'s own table combines all four for
     /// the same reason.
     /// </remarks>
-    internal static WarningMessageTable Messages { get; } = LayoutWarnings.Messages
-        .Combine(CfWarnings.Messages)
-        .Combine(TextWarnings.Messages)
-        .Combine(NumberFormatMessages.Messages);
+    /// <remarks>
+    /// <b>One source since RE-1073 review round 1.</b> This used to spell the four-way
+    /// <c>Combine</c> out, and <c>LayoutProbe</c> spelled the same one out again — and both were
+    /// short of FS-01's <c>ParseWarnings</c>, which <c>CfDxfReport</c> raises W2001 from. Two
+    /// spellings of one table is a table a widening can reach one of, so the expression now lives in
+    /// <see cref="LayoutStageMessages"/> and this is a pointer at it.
+    /// </remarks>
+    internal static WarningMessageTable Messages => LayoutStageMessages.Messages;
 
     /// <summary>The inputs for one parsed fixture, over an FS-06 stage that reports into <paramref name="text"/>'s builder.</summary>
     /// <param name="parse">The parse.</param>

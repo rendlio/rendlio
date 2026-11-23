@@ -60,7 +60,7 @@ public sealed class Fs03SeamContractTests
     /// the bare identifier <see cref="SketchLayoutMethod"/>'s is.
     /// </summary>
     private static readonly Regex SketchProbeMethod = new(
-        @"(?<returns>IReadOnlyList<[A-Za-z][A-Za-z0-9]*>) Probe\((?<params>[^)]*)\);",
+        @"(?<returns>IReadOnlyList<[A-Za-z][A-Za-z0-9]*>) Pages\((?<params>[^)]*)\);",
         RegexOptions.None);
 
     /// <summary>
@@ -215,32 +215,65 @@ public sealed class Fs03SeamContractTests
     [Fact]
     public void The_probe_entry_point_is_the_signature_section_13_1_prints()
     {
-        // §13.1's route is published on the CLASS, not on the interface, and the distinction is the
+        // §13.1's route is published beside the interface, not on it, and the distinction is the
         // decision rather than a detail of where it was convenient to put it: the interface above is
         // the conversion seam and the test before this one holds it to one member. So the sketch
         // prints a second declaration, and this is the double entry for it.
         Match sketched = SketchProbeMethod.Match(Sketch());
         sketched.Success.ShouldBeTrue();
 
-        MethodInfo probe = typeof(LayoutEngine).GetMethod(nameof(LayoutEngine.Probe)).ShouldNotBeNull();
+        MethodInfo probe = typeof(LayoutProbe).GetMethod(nameof(LayoutProbe.Pages)).ShouldNotBeNull();
 
         CSharpName(probe.ReturnType).ShouldBe(sketched.Groups["returns"].Value);
         probe.GetParameters()
             .Select(static parameter => $"{CSharpName(parameter.ParameterType)} {parameter.Name}")
             .ShouldBe(Parameters(sketched.Groups["params"].Value));
-
-        // The load-bearing half of the signature (§13.1's closing paragraph): the consumer FS-13 §3
-        // step 4 names may not bind a compat-report type at all, so a probe that threaded one in
-        // would not be reachable from the project that hosts the call. Asserted over the parameter
-        // types rather than over the count, because a fourth parameter of some other type is a
-        // different change and this is not the test that should refuse it.
-        probe.GetParameters()
-            .Select(static parameter => parameter.ParameterType.Assembly.GetName().Name)
-            .ShouldNotContain(
-                typeof(ReportBuilder).Assembly.GetName().Name,
-                "FS-03 §13.1: probe mode takes no report, because the harness that consumes it "
-                    + "cannot bind a Rendlio.Report type.");
     }
+
+    [Fact]
+    public void Nothing_a_caller_of_the_probe_route_has_to_name_comes_from_Rendlio_Report()
+    {
+        // §13.1's "a report-free signature is not by itself a reachable route". RE-1073 review round
+        // 1 measured the gap this test now closes: the first version of the probe took no
+        // ReportBuilder and was still unreachable from tests/Rendlio.Harness.Cli, because COMPOSING
+        // the call needed a LayoutInputs, whose Fonts and Shaper each have one public constructor
+        // taking a ReportBuilder and whose NormalFace comes from a Resolve overload taking a
+        // ReportLocation. So asserting the parameter list alone is what let that through, and the
+        // two halves below are what a call site actually has to name.
+        string report = typeof(ReportBuilder).Assembly.GetName().Name.ShouldNotBeNull();
+        MethodInfo probe = typeof(LayoutProbe).GetMethod(nameof(LayoutProbe.Pages)).ShouldNotBeNull();
+
+        // Half 1 — no instance to construct. A static entry point on a static class cannot drag a
+        // constructor's parameter types into the call site, which is exactly how the LayoutInputs
+        // chain reached Rendlio.Report.
+        probe.IsStatic.ShouldBeTrue(nameof(LayoutProbe.Pages));
+        typeof(LayoutProbe).IsAbstract.ShouldBeTrue(nameof(LayoutProbe));
+        typeof(LayoutProbe).IsSealed.ShouldBeTrue(nameof(LayoutProbe));
+        typeof(LayoutProbe).GetConstructors().ShouldBeEmpty();
+
+        // Half 2 — no parameter, and no return member, is a compat-report type. The return walk is
+        // one level deep because ProbePage's own members are the only thing a consumer reads off it,
+        // and Fs03SeamContractTests' record census pins what those are.
+        foreach (ParameterInfo parameter in probe.GetParameters())
+        {
+            parameter.ParameterType.Assembly.GetName().Name.ShouldNotBe(report, parameter.Name);
+        }
+
+        foreach (ParameterInfo member in typeof(ProbePage).GetConstructors().ShouldHaveSingleItem().GetParameters())
+        {
+            member.ParameterType.Assembly.GetName().Name.ShouldNotBe(report, member.Name);
+        }
+
+        // Self-check: the assertions above pass over a type that names Rendlio.Report nowhere, so
+        // the one entry point that DOES take a builder is the control. Without it, a probe route
+        // that had quietly become report-taking would still satisfy this test if the reflection
+        // above had stopped finding anything.
+        typeof(ILayoutEngine).GetMethods().ShouldHaveSingleItem()
+            .GetParameters()
+            .Select(static parameter => parameter.ParameterType.Assembly.GetName().Name)
+            .ShouldContain(report);
+    }
+
 
     [Fact]
     public void HeaderFooterSpec_exists_because_section_13_references_it_and_section_11_1_defines_it()

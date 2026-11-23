@@ -329,9 +329,8 @@ public sealed class LayoutEngine : ILayoutEngine
     }
 
     /// <summary>
-    /// FS-03 §13's probe mode: what §4–§6 decided about a workbook, without emitting an IR and
-    /// without a report — the grid metrics and the per-page slices and placement FS-13 §3 step 4 maps
-    /// a cell range through to per-page rectangles.
+    /// FS-03 §13.1's probe mode for a caller that already has a <see cref="LayoutInputs"/>: what
+    /// §4–§6 decided about a workbook, without emitting an IR.
     /// </summary>
     /// <param name="model">The workbook model, as <see cref="Layout"/> takes it.</param>
     /// <param name="options">
@@ -339,6 +338,7 @@ public sealed class LayoutEngine : ILayoutEngine
     /// document produce the pages of that document here, in the same order — see
     /// <see cref="ProbePage.PageNumber"/>.
     /// </param>
+    /// <param name="report">The accumulator §4–§6's decisions are written to.</param>
     /// <returns>One record per printed page, in emission order.</returns>
     /// <exception cref="ArgumentNullException">Any argument is <see langword="null"/>.</exception>
     /// <exception cref="Rendlio.Ooxml.ResourceLimitException">
@@ -348,24 +348,14 @@ public sealed class LayoutEngine : ILayoutEngine
     /// </exception>
     /// <remarks>
     /// <para>
-    /// <b>No report parameter, and that is the load-bearing part of the signature.</b> The consumer
-    /// FS-13 §3 step 4 names is the harness, whose tool project may not bind a compat-report type at
-    /// all — the HRN diagnostic namespace sits outside the engine's W-ranges precisely so a
-    /// measuring apparatus cannot write into a customer's report, and
-    /// <c>HrnTableTests.The_tool_cannot_reach_a_compat_report</c> asserts it over the emitted
-    /// assembly references. So a probe that threaded a <see cref="ReportBuilder"/> in would not be
-    /// reachable from the only project that can host the call.
-    /// </para>
-    /// <para>
-    /// <b>What that costs, and why it is safe here.</b> §4–§6 decide deviations as they go and FS-00
-    /// §3 R2 has them written at the moment of decision, so pagination cannot run with nowhere to put
-    /// them: this composes a builder of its own over <see cref="LayoutWarnings.Messages"/> and drops
-    /// it. Nothing is thereby unreported — FS-13 §3 step 1 renders the same workbook through the CLI
-    /// with compat-report emission on, and that run publishes every entry this one discards, over the
-    /// same options. The probe is a second reading of a document the harness already has the report
-    /// for; it is not a conversion, and it must never be used as one. That is also why it is a method
-    /// on this class rather than a second member of <see cref="ILayoutEngine"/>: §13's interface is
-    /// the conversion seam and stays one member wide.
+    /// <b><see langword="internal"/>, and the published route is <see cref="LayoutProbe.Pages"/>.</b>
+    /// This overload takes the report and the composed inputs, which is exactly what the consumer
+    /// FS-13 §3 step 4 names cannot supply — see <see cref="LayoutProbe"/> for both reasons. It also
+    /// measures §3.2 through the <see cref="LayoutInputs.Fonts"/> it was built over, which assigns
+    /// <c>IrFontId</c>s in first-use order: a caller that probed one workbook and then converted
+    /// another through the same inputs would put the first workbook's faces in the second one's
+    /// <c>fonts[]</c>, so this is not a member a host may reach for between conversions. The public
+    /// route owns a resolver per call and has neither problem.
     /// </para>
     /// <para>
     /// <b>It runs the engine's own pass 1</b> — <see cref="Paginate"/>, the same method
@@ -375,23 +365,13 @@ public sealed class LayoutEngine : ILayoutEngine
     /// assembled. That is FS-13 §3 step 4's "probe mode, no rendering".
     /// </para>
     /// </remarks>
-    public IReadOnlyList<ProbePage> Probe(WorkbookModel model, RenderOptions options)
+    internal IReadOnlyList<ProbePage> Probe(WorkbookModel model, RenderOptions options, ReportBuilder report)
     {
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(report);
 
-        // The table every code path below can raise into: FS-03's own, FS-04's for §4.2(d)'s
-        // evaluation, FS-06's for the faces §3.2's measurement resolves, and FS-02's for the format
-        // codes that measurement formats. A builder short of one of them does not drop the entry —
-        // WarningMessageTable.Format throws for a code it has no template for — so a probe over a
-        // workbook that diagnoses anything would end in an ArgumentException naming no rule.
-        var report = new ReportBuilder(
-            LayoutWarnings.Messages
-                .Combine(CfWarnings.Messages)
-                .Combine(TextWarnings.Messages)
-                .Combine(NumberFormatMessages.Messages));
-
-        return LayoutProbe.Pages(Paginate(model, options, report));
+        return LayoutProbe.Flatten(Paginate(model, options, report));
     }
 
     /// <summary>

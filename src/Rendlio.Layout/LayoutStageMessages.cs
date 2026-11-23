@@ -1,0 +1,58 @@
+using Rendlio.Ooxml;
+using Rendlio.Report;
+using Rendlio.Text;
+
+namespace Rendlio.Layout;
+
+/// <summary>
+/// Every warning table the LAYOUT stage can raise a code from, composed once — the table a caller
+/// that builds its own <see cref="ReportBuilder"/> for this stage has to use.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>A short table does not drop a warning, it throws.</b>
+/// <c>WarningMessageTable.Format</c> raises an <see cref="ArgumentException"/> for a code it has no
+/// template for, and <c>ReportBuilder.Warn</c> formats eagerly — so the first decision that reaches
+/// a missing row ends the stage in an exception naming no rule, on whatever workbook happens to
+/// trip it. That is why this is one expression in one place rather than a list each caller
+/// remembers: FS-03's <c>LayoutConstants</c> makes the same argument about numbers, and a table with
+/// two spellings is a table a change can widen in one of them.
+/// </para>
+/// <para>
+/// <b>The five fronts, and why each is reachable from a stage that only lays out pages.</b>
+/// </para>
+/// <list type="bullet">
+/// <item><description><c>LayoutWarnings</c> — FS-03's own W3xxx.</description></item>
+/// <item><description><c>CfWarnings</c> — FS-04's W25xx, through §4.2(d)'s evaluation. FS-00 §4 puts
+/// conditional-format evaluation in this stage.</description></item>
+/// <item><description><c>TextWarnings</c> — FS-06's W5xxx, through the faces §3.2's measurement and
+/// §8's cell pass resolve and the runs §11 shapes. Every workbook that declares Calibri raises one,
+/// so this is the front that is always reached.</description></item>
+/// <item><description><c>NumberFormatMessages</c> — FS-02's W21xx, through the display formatter
+/// §8's cell pass lays a value out with.</description></item>
+/// <item><description><c>ParseWarnings</c> — FS-01's W2xxx. <b>Reachable from exactly one site</b>,
+/// and it is not a defensive inclusion: <c>CfDxfReport.WarnReportableNumberFormat</c> raises
+/// <c>ParseWarnings.UnknownNumberFormatId</c> (W2001) for a CF <c>dxf</c> whose <c>numFmt</c> claims
+/// an id the style table cannot resolve. FS-01 §6.3's ladder documents its contract as "the caller
+/// emits", and §6's <c>numFmt</c> facet is a caller — this module — because a style read cannot tell
+/// a dxf a CF rule uses from one a table style uses. Left out until RE-1073 review round 1 measured
+/// a probe throwing on such a workbook; <c>LayoutProbeTests</c>' census is what holds it now.
+/// </description></item>
+/// </list>
+/// <para>
+/// <c>EngineWarnings</c> is the conversion-wide superset and starts from the same
+/// <c>ParseWarnings</c> row, so a host that threads its own accumulator into
+/// <see cref="ILayoutEngine.Layout"/> was never short. This exists for the callers that are not that
+/// host: <see cref="LayoutProbe"/>, which composes an accumulator it discards, and the module's own
+/// fixture runner.
+/// </para>
+/// </remarks>
+internal static class LayoutStageMessages
+{
+    /// <summary>The composed code → template table for one layout stage.</summary>
+    internal static WarningMessageTable Messages { get; } = LayoutWarnings.Messages
+        .Combine(CfWarnings.Messages)
+        .Combine(TextWarnings.Messages)
+        .Combine(NumberFormatMessages.Messages)
+        .Combine(ParseWarnings.Messages);
+}
