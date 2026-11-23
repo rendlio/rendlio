@@ -98,6 +98,30 @@ internal sealed record AdapterResult(
 /// </remarks>
 internal interface ICandidateAdapter
 {
+    /// <summary>
+    /// FS-13 §1.2's name for the engine's own compat report inside a run directory:
+    /// <c>report.json</c>, beside <c>candidate.pdf</c> and <c>score.json</c>.
+    /// </summary>
+    /// <remarks>
+    /// <para><strong>On the seam rather than on one adapter, because the name belongs to the
+    /// directory and not to an engine.</strong> §1.2 writes the run directory as
+    /// <c>&lt;engineVersion&gt;/&lt;profile&gt;/&lt;id&gt;/candidate.pdf, report.json,
+    /// score.json</c> — three artefacts of one render — and FS-13 §6 rule 1 keeps everything but
+    /// step 1 common to a competitor run, which puts its render in the same layout under its own
+    /// <see cref="Version"/>. So there is one name for all of them, and it is this one.</para>
+    /// <para><strong>A fixed name, not one derived from the PDF's.</strong> Deriving it (this used
+    /// to be <c>Path.ChangeExtension(pdfOutPath, ".report.json")</c>) spells it
+    /// <c>candidate.report.json</c>, which §1.2 does not name and no second reader can guess: an
+    /// operator following §1.2 to find a run's report, FS-13 §5's aggregation over the run tree, and
+    /// §6's adapters would each look for <c>report.json</c> and find nothing. Nothing shares a run
+    /// directory with the render, so there is nothing for the PDF's stem to disambiguate.</para>
+    /// <para><strong>One render per directory is the invariant it rests on.</strong> §1.2 gives each
+    /// <c>&lt;id&gt;</c> its own directory holding one <c>candidate.pdf</c>, so a fixed report name
+    /// is unambiguous; two renders aimed at one directory would write one report between them.
+    /// <c>ScoreRun</c> creates the directory per (version, profile, id) and renders once into it.</para>
+    /// </remarks>
+    public const string ReportFileName = "report.json";
+
     /// <summary>The engine this adapter drives, as the scoreboard names it (FS-13 §3.1 <c>EngineInfo</c>).</summary>
     public string Name { get; }
 

@@ -197,7 +197,14 @@ public sealed class RendlioSheetsCliTests
             canonical.ShouldContain("\"useSystemFonts\": false");
 
             File.Exists(output).ShouldBeTrue();
-            File.Exists(Path.ChangeExtension(output, ".report.json")).ShouldBeTrue();
+
+            // And it went to FS-13 §1.2's name for it, beside the render: `report.json`, not the
+            // `candidate.report.json` a name derived from the PDF's stem would have produced. Both
+            // halves are asserted because only the second one fails on the derivation — the first
+            // would pass on any name the adapter and its own reader agreed between them, which is
+            // exactly how §1.2's reader came to be looking for a file that was not there.
+            File.Exists(Path.Combine(temp.FullName, ICandidateAdapter.ReportFileName)).ShouldBeTrue();
+            File.Exists(Path.ChangeExtension(output, ".report.json")).ShouldBeFalse();
 
             // And the document is one FS-13 §3 step 2 can rasterise, which is the whole of what
             // step 1 owes step 2.
@@ -237,7 +244,15 @@ public sealed class RendlioSheetsCliTests
         try
         {
             RendlioSheetsCliAdapter adapter = Adapter(temp);
-            string oracle = Path.Combine(temp.FullName, "oracle.pdf");
+
+            // The stand-in oracle renders into its own directory. FS-13 §1.2 makes the compat
+            // report's name the run directory's — `report.json`, one per render — so this row,
+            // which renders twice, has to give each render a directory of its own or the second
+            // report replaces the first. §1.2's own layout never has two: a run directory holds
+            // one candidate.pdf.
+            string oracle = Path.Combine(
+                Directory.CreateDirectory(Path.Combine(temp.FullName, "oracle")).FullName,
+                "oracle.pdf");
 
             AdapterResult prepared = await adapter.ConvertAsync(Workbook, oracle, CancellationToken.None);
             prepared.DocumentExpected.ShouldBeTrue(prepared.Diagnostics);
@@ -398,15 +413,15 @@ public sealed class RendlioSheetsCliTests
                 .ShouldBeLessThan(RendlioSheetsCli.PatienceMilliseconds / 2.0);
 
             // Immediately, and exhaustively. An engine that had started would leave candidate.pdf,
-            // candidate.report.json, or the engine's own .rendlio-partial scratch file; none of
-            // them is admissible, so the directory is asserted to be exactly what it was.
+            // report.json, or the engine's own .rendlio-partial scratch file; none of them is
+            // admissible, so the directory is asserted to be exactly what it was.
             Directory
                 .EnumerateFileSystemEntries(temp.FullName)
                 .Order(StringComparer.Ordinal)
                 .ShouldBe(before.Order(StringComparer.Ordinal));
 
             File.Exists(output).ShouldBeFalse();
-            File.Exists(Path.ChangeExtension(output, ".report.json")).ShouldBeFalse();
+            File.Exists(Path.Combine(temp.FullName, ICandidateAdapter.ReportFileName)).ShouldBeFalse();
         }
         finally
         {
