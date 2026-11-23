@@ -493,12 +493,20 @@ clip is not recorded per region — the HRN table is closed, W2509 is the engine
 
 Page 1 shows sheet `x ∈ [0, 384)`, `y ∈ [0, 90)`; page 2 shows the same `x` and `y ∈ [90, 180)`.
 
-| range | sheet-space rect | page 1 | page 2 |
+| range or anchor | sheet-space rect | page 1 | page 2 |
 |---|---|---|---|
 | `A1:A8` | (0, 0) 48 × **120** | (72, 90) 48 × 90 | (72, 90) 48 × **30** |
 | `C1:C4` | (96, 0) 48 × 60 | (168, 90) 48 × 60 | — |
 | `A1:A6` | (0, 0) 48 × 90 | (72, 90) 48 × 90 | — (it *touches* page 2's first row and encloses none of it) |
 | `A:A`, i.e. `A1:A1048576` | clipped to `A1:A12`, so (0, 0) 48 × 180 | (72, 90) 48 × 90 | (72, 90) 48 × 90 |
+| `A1:A4` | (0, 0) 48 × 60 | (72, 90) 48 × 60 | — |
+| a two-cell anchor `D2`→`G6` | (144, 15) 144 × 60 | (216, 105) 144 × 60 | — |
+
+The anchor row is the same arithmetic from two corners rather than from a box: `xdr:from` (column 4,
+row 2) is `colX(4) = 144`, `rowY(2) = 15` and `xdr:to` (column 7, row 6) is `colX(7) = 288`,
+`rowY(6) = 75`, both offsets zero. An anchor's far corner is a *leading* edge, so it stops at
+`rowY(6) = 75` where a cell box ending at row 6 reaches `rowY(7) = 90`. That difference, the sub-cell
+offsets and a one-cell anchor's extent are why a frame and a box do not share one `SheetRect`.
 
 A box's bottom edge is the **trailing** edge of its last row, so `A1:A8` reaches `rowY(9) = 120` and
 not `rowY(8) = 105`: rows 1..8 are eight rows of 15 pt. The two numbers of the wrong reading are
@@ -524,8 +532,9 @@ produce its set".
 
 **And the shape that surface will have to be adapted into is not the shape the engine computes.**
 `SheetProbeGrid` is one grid per *sheet*, dense from column 1 and row 1; `Rendlio.Layout.SheetGrid`
-is one per *print area* and begins at that area's own first line — `ColMetric.Index` exists, in its
-own words, "because a `SheetGrid` may describe a print area rather than the whole sheet", and a
+is one per *print area* and need not begin at either — it begins where that area does, or at a §6.1
+print-title band ahead of it. `ColMetric.Index` exists, in its own words, "because a `SheetGrid` may
+describe a print area rather than the whole sheet", and a
 sheet whose `_xlnm.Print_Area` lists two rectangles (FS-03 §4.1) has two of them. So an adapter owes
 the sheet's real extents for every index from 1, and where it cannot resolve them it owes
 `SheetGeometryOutcome.Unavailable` instead: invented widths for the lines before an area move every
