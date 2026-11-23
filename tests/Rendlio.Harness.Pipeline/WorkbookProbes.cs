@@ -9,7 +9,12 @@ namespace Rendlio.Harness.Pipeline;
 /// The constant is here rather than in the reader that uses it because it is the seam's unit rule:
 /// every rectangle crossing <see cref="IRegionSource"/> is in points, so a producer of anchors owes
 /// the conversion and nothing downstream may see an EMU. 914 400 EMU to the inch and 72 pt to the
-/// inch give the exact integer 12 700, so the division is exact for every anchor Excel writes.
+/// inch give the exact integer 12 700, so the <em>divisor</em> is exact and an offset that is a whole
+/// multiple of it converts without residue. The quotient is not exact in general — 1/12 700 is not a
+/// dyadic rational, so <see cref="ToPoints"/> of 1 is the nearest <see cref="double"/> — and how
+/// often a real producer writes a non-multiple is measured nowhere in this tree, so nothing here
+/// assumes it does not. Nothing depends on the difference: FS-00 §6 states this conversion, and a
+/// last-bit rounding is below every tolerance FS-13 §3 compares geometry under.
 /// </remarks>
 internal static class DrawingUnits
 {
@@ -251,12 +256,27 @@ internal interface IWorkbookProbeReader
 /// Row heights in points, top→bottom from row 1, hidden rows included at zero (FS-03 §3.1).
 /// </param>
 /// <remarks>
-/// <para><strong>Dense from index 1, and that is the contract.</strong>
-/// <c>Rendlio.Layout.SheetGrid</c> is the engine's own spelling and is ordered, dense and
-/// zero-extent-for-hidden for the same reason; the seam carries widths rather than that type
-/// because this project references no engine assembly. A column past the end of the list is
-/// outside the metrics the probe was given and is reported rather than defaulted — see
-/// <see cref="WorkbookProbeMapping"/>.</para>
+/// <para><strong>Dense from index 1, and that is the contract</strong> — <c>ColWidthsPt[0]</c> is
+/// column <c>A</c>, <c>RowHeightsPt[0]</c> is row 1, hidden lines are present at zero, and nothing
+/// is skipped. A column past the end of the list is outside the metrics the probe was given and is
+/// reported rather than defaulted — see <see cref="WorkbookProbeMapping"/>. The seam carries widths
+/// rather than an engine type because this project references no engine assembly.</para>
+/// <para><strong>The engine's own grid is not this shape, and an implementation of
+/// <see cref="ISheetProbeGeometry"/> owes the difference.</strong> <c>Rendlio.Layout.SheetGrid</c>
+/// is ordered, dense and zero-extent-for-hidden as this is, but it is a grid per <em>print area</em>
+/// rather than per sheet, and it begins at that area's own first line: <c>ColMetric.Index</c> exists,
+/// in its own words, "because a <c>SheetGrid</c> may describe a print area rather than the whole
+/// sheet", and <c>SheetGridBuilder.Build</c> materialises exactly the range FS-03 §4 chose. A sheet
+/// whose <c>_xlnm.Print_Area</c> lists two rectangles (§4.1) therefore has two engine grids, and this
+/// record models one. So an adapter owes the sheet's real widths and heights for every index from 1,
+/// and where it cannot resolve them it owes <c>SheetGeometryOutcome.Unavailable</c> instead:
+/// inventing extents for the lines before an area moves every rectangle on that area's pages while
+/// <see cref="WorkbookProbeSource.Collect"/> still reports them measured, which is the one outcome
+/// this seam exists to prevent. The honest half of that mistake is caught mechanically — a page whose
+/// own slice runs past these metrics makes the source unavailable
+/// (<c>WorkbookProbeMapping.TryPageWindows</c>), so a grid holding one area's lines and a page slice
+/// naming another's is refused rather than mis-placed. Reconciling the two shapes belongs to the
+/// front that publishes the layout surface; this record is one sheet, one grid, and says so.</para>
 /// <para>Nothing here is a cumulative offset. FS-03 §13 says why: "a stored offset is a second
 /// encoding of the same fact, free to disagree with the widths it was derived from", so the prefix
 /// sums are computed once per sheet by the consumer that needs them.</para>
@@ -291,6 +311,12 @@ internal sealed record SheetProbeGrid(
 /// <para>FS-03 §6.3's slice is deliberately geometry-free and §6.5's placement is the geometry
 /// beside it; this record is the pair, because a probe region needs both and the two are always
 /// read together.</para>
+/// <para><strong>No area index.</strong> FS-03 §6.4 concatenates a sheet's print areas' pages in
+/// the order §4.1 listed them, and the engine's own page records carry which area each came from;
+/// this one does not, because the mapping never asks — a page is placed from its own slice against
+/// the sheet's metrics. That is sound only while <see cref="SheetProbeGrid"/> is one grid for the
+/// whole sheet, which is the shape its remarks state and the obligation they put on an adapter.
+/// Carrying an area index here is the fuller remedy if a multi-area sheet ever needs one.</para>
 /// </remarks>
 internal sealed record SheetProbePage(
     int Page,
@@ -370,7 +396,11 @@ internal interface ISheetProbeGeometry
     /// <summary>Computes one sheet's grid metrics and pages.</summary>
     /// <param name="sheetName">The sheet's name, verbatim from <c>sheet/@name</c>.</param>
     /// <param name="ct">Cancellation.</param>
-    /// <returns>The geometry, or why it could not be computed.</returns>
+    /// <returns>
+    /// The geometry, or why it could not be computed. <b>One grid for the sheet, and every page it
+    /// printed</b> — not one call per print area: FS-03 §4.1 may give a sheet several, and
+    /// <see cref="SheetProbeGrid"/>'s remarks state what an implementation over such a sheet owes.
+    /// </returns>
     public SheetGeometryOutcome For(string sheetName, CancellationToken ct = default);
 }
 
@@ -472,7 +502,7 @@ internal static class WorkbookProbeMapping
     /// <param name="box">The range's box as the <c>@sqref</c> states it, 1-based and inclusive.</param>
     /// <param name="clipped">
     /// The box cut to the extent, or <see langword="null"/> when the range begins outside it — a
-    /// range the engine paints no cell of, and so a region there is none of rather than a gap.
+    /// range no page of this sheet shows, and so a region there is none of rather than a gap.
     /// </param>
     /// <returns>
     /// <see langword="false"/> only when <paramref name="box"/> is not a box at all, which the
@@ -481,22 +511,36 @@ internal static class WorkbookProbeMapping
     /// <remarks>
     /// <para><strong>Why a CF range is clipped where a chart frame is refused.</strong> FS-01 §4.6
     /// expands <c>A:A</c> to rows 1..1 048 576 and FS-03 §4.1 clamps to the same sheet limits, so a
-    /// whole-column <c>@sqref</c> arrives as a box a used-range grid can never hold — and it is
-    /// ordinary input, not an exotic shape: <c>ConditionalFormattingReader</c> records that Excel's
-    /// own output spells a whole column <c>A1:A1048576</c>, and FS-04's <b>W2509</b> exists for a
-    /// "whole-column CF range". The engine does not refuse it. It <em>clips</em> it: FS-04 §4
-    /// intersects a rule's ranges with FS-01 §3's used range, <c>CfDomain</c> implements that, and
-    /// <c>CfPaintedBounds</c> states the same reading for FS-03 §4.2(d) — "clipping to the extent is
-    /// the only candidate that is a function of the input alone". W2509's own message is what the
-    /// clip amounts to: "evaluated over rendered cells only".</para>
-    /// <para>So the clipped box is the region the engine actually paints, and the unclipped one is a
-    /// rectangle nothing draws. A chart frame gets the opposite treatment because there is no engine
-    /// behaviour to mirror — nothing under <c>src/</c> reads a drawing anchor at all — so an anchor
+    /// whole-column <c>@sqref</c> arrives as a box no grid a sheet is paginated over can hold — and
+    /// it is ordinary input, not an exotic shape: <c>ConditionalFormattingReader</c> records that
+    /// Excel's own output spells a whole column <c>A1:A1048576</c>, and FS-04's <b>W2509</b> exists
+    /// for a "whole-column CF range". The engine does not refuse such a range. It <em>intersects</em>
+    /// it: FS-04 §4 intersects a rule's ranges with FS-01 §3's used range, <c>CfDomain</c> implements
+    /// that, and W2509's message is what it amounts to — "whole-column CF range evaluated over
+    /// rendered cells only". That is the half this method borrows.</para>
+    /// <para><strong>The extent is not borrowed, and saying so is the point of this paragraph.</strong>
+    /// What arrives here is the grid the sheet was paginated over, which FS-03 §4 builds per print
+    /// area: §4.1's <c>_xlnm.Print_Area</c> is "not trimmed", §4.2's rectangle is trimmed on all four
+    /// sides, and <c>SheetGridBuilder.Build</c> materialises whichever §4 chose ("a
+    /// <c>SheetGrid</c> may describe a print area rather than the whole sheet"). FS-04 §4 names
+    /// §4.2's trimmed print range as exactly what its own clip is <em>not</em> — it "would therefore
+    /// define a rule's domain in terms of its own output" — so these metrics need not be FS-01 §3's
+    /// used range and nothing here claims they are. Two consequences. The clip changes no rectangle
+    /// that is <em>emitted</em>: every page slice lies inside these metrics (one that does not
+    /// refuses the sheet, through <c>TryPageWindows</c>), so the area cut away is area no page shows,
+    /// and clipping rather than refusing differs only in whether one range voids the sheet's whole
+    /// region set. And where the extent is wider than the cells the engine paints CF on — a §4.1 area
+    /// reaching past them — the box is wider too, and FS-13 §3.1 attributes findings there to CF.
+    /// That residual is <c>OPEN-27</c>'s, not this method's: the seam is handed one extent and the
+    /// pages are indexed into it, so requiring the used range instead would leave such a print area
+    /// unplaceable and refuse the sheet outright.</para>
+    /// <para>A chart frame gets the opposite treatment because there is no engine behaviour of any
+    /// shape to mirror — nothing under <c>src/</c> reads a drawing anchor at all — so an anchor
     /// outside the metrics stays a refusal rather than a guess.</para>
     /// <para><strong>Beginning outside the extent is a measurement, not a gap.</strong> A range whose
-    /// first row is past the last row of the grid intersects the used range in nothing, so the
-    /// engine paints nothing there and there is no region to measure. That is the one arm of this
-    /// method that returns null without the source being refused for it.</para>
+    /// first row is past the last row of the grid meets no page of the sheet, so there is no region
+    /// to measure and none was missed. That is the one arm of this method that returns null without
+    /// the source being refused for it.</para>
     /// <para>FS-13 §3 step 4 states no clip of its own, which is why this is an Open row rather than
     /// a reading taken silently. It is not recorded per region: the harness has no info-severity
     /// code to raise (the HRN table is closed and W2509 is the engine's, not this project's), and a
@@ -737,8 +781,10 @@ internal static class WorkbookProbeMapping
     /// <returns><see langword="true"/> when the cell is inside the metrics.</returns>
     /// <remarks>
     /// The offset is added to the cell's leading edge and is not clamped to the cell's extent.
-    /// ECMA-376 admits an offset past its cell — Excel writes one whenever a column is narrowed
-    /// under an anchored frame — and clamping it would move the frame rather than report it.
+    /// ECMA-376 states <c>xdr:colOff</c>/<c>xdr:rowOff</c> as an EMU offset from the cell's origin
+    /// and bounds it by nothing, so an offset reaching past its own cell is well-formed input and
+    /// clamping it would move the frame rather than report it. How a producer comes to write one is
+    /// not established by anything in this tree, and nothing here is claimed about it.
     /// </remarks>
     private static bool Corner(
         double[] colOffsets,
@@ -880,36 +926,37 @@ internal sealed class WorkbookProbeSource : IRegionSource
             foreach (CfRange range in set.CfRanges.Where(
                 range => string.Equals(range.SheetName, sheet, StringComparison.Ordinal)))
             {
-                // Clipped to the extent, not refused over it — FS-13 OPEN-27, and the clip the
-                // engine applies to the same range (FS-04 §4, W2509). A whole-column `@sqref` is
-                // ordinary input, and refusing over one discarded every region in the workbook.
+                // Clipped to the extent, not refused over it — FS-13 OPEN-27. The engine
+                // intersects a whole-column CF range rather than refusing it (FS-04 §4, W2509);
+                // the extent here is the pagination's own grid and not FS-01 §3's used range, and
+                // OPEN-27 states what that difference costs. A whole-column `@sqref` is ordinary
+                // input, and refusing over one discarded every region in the workbook.
                 if (!WorkbookProbeMapping.TryClipCfBox(
                     colOffsets,
                     rowOffsets,
                     range.Box,
                     out CellBox? inExtent))
                 {
-                    return RegionSourceOutcome.Unavailable(Outside(
-                        sheet,
-                        "the conditional-formatting range " + range.Box.ToString()));
+                    return RegionSourceOutcome.Unavailable(NotABox(sheet, range.Box));
                 }
 
                 if (inExtent is not { } box)
                 {
-                    // The range begins past the grid, so it intersects the used range in nothing
-                    // and the engine paints no cell of it. No region, and no diagnostic: this is a
-                    // measurement about the workbook.
+                    // The range begins past the grid, so no page of this sheet shows any part of
+                    // it. No region, and no diagnostic: this is a measurement about the workbook.
                     continue;
                 }
 
-                RectPt? rect = WorkbookProbeMapping.SheetRect(colOffsets, rowOffsets, box);
-
-                if (rect is not { } cf)
-                {
-                    return RegionSourceOutcome.Unavailable(Outside(
-                        sheet,
-                        "the conditional-formatting range " + range.Box.ToString()));
-                }
+                // No second refusal arm, because no input can reach one: `TryClipCfBox` yields a box
+                // whose corners are at least 1, ordered, and capped at `min(…, last)` on both axes,
+                // which is every condition `SheetRect` refuses a box for. The throw writes that
+                // invariant down; it is not a case this can meet.
+                RectPt cf = WorkbookProbeMapping.SheetRect(colOffsets, rowOffsets, box)
+                    ?? throw new InvalidOperationException(
+                        "The conditional-formatting range " + range.Box.ToString() + " clipped to "
+                            + box.ToString() + ", which SheetRect then refused. TryClipCfBox and "
+                            + "SheetRect disagree about what the metrics reach, which is a defect "
+                            + "in this file rather than anything a workbook can cause.");
 
                 regions.AddRange(WorkbookProbeMapping.Regions(
                     placed.Pages,
@@ -958,4 +1005,21 @@ internal sealed class WorkbookProbeSource : IRegionSource
     private string Outside(string sheet, string what) =>
         $"{what} on sheet '{sheet}' of {workbook.Describe} lies outside the grid metrics the "
             + "probe was given, so its position is not known";
+
+    /// <summary>The reason for a CF range whose corners do not describe a rectangle.</summary>
+    /// <param name="sheet">The sheet it is on.</param>
+    /// <param name="box">The box as the <c>@sqref</c> produced it.</param>
+    /// <returns>A clause for a diagnostic.</returns>
+    /// <remarks>
+    /// Distinct from <see cref="Outside"/> deliberately. Such a box is not somewhere the metrics
+    /// cannot reach — it is not a box at all, an unordered pair of corners or an index below 1 — and
+    /// "lies outside the grid metrics" would send a reader of the log to look at the grid. The
+    /// <c>@sqref</c> grammar orders its corners and refuses a zero index, so reaching this is a
+    /// defect in the reader rather than a fact about the workbook, and the box is still named so
+    /// that the defect can be found from the log alone.
+    /// </remarks>
+    private string NotABox(string sheet, CellBox box) =>
+        "the conditional-formatting range " + box.ToString() + $" on sheet '{sheet}' of "
+            + workbook.Describe + " is not a rectangle — its corners are unordered or an index is "
+            + "below 1, which the @sqref grammar cannot produce";
 }
