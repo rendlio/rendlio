@@ -108,8 +108,11 @@ public sealed class WorkbookProbeTests
         double[] rows = WorkbookProbeMapping.Offsets(Grid.RowHeightsPt);
 
         // A whole-column @sqref expands to row 1 048 576 (FS-01 §4.6), which no probe grid reaches.
-        // Clamping it to the grid's last row would put a CF probe box over the used range and, with
-        // it, FS-13 §3.1's CF attribution over every finding in the sheet.
+        // This mapper refuses it rather than clamping, and the clamp lives in `TryClipCfBox` alone:
+        // FS-13 OPEN-27 is a decision about CF ranges, so a chart frame or a page's own slice must
+        // not acquire it by sharing this code. What the clamp costs where it does apply is OPEN-27's
+        // to state — over an extent wider than the cells the engine paints CF on, the box is wider
+        // too, and FS-13 §3.1 attributes findings there to CF.
         WorkbookProbeMapping.SheetRect(columns, rows, new CellBox(1, 1, 1_048_576, 1)).ShouldBeNull();
         WorkbookProbeMapping.SheetRect(columns, rows, new CellBox(1, 9, 1, 9)).ShouldBeNull();
         WorkbookProbeMapping.SheetRect(columns, rows, new CellBox(0, 1, 1, 1)).ShouldBeNull();
@@ -140,11 +143,13 @@ public sealed class WorkbookProbeTests
         int clippedRow2,
         int clippedCol2)
     {
-        // FS-13 OPEN-27, and the clip is the engine's own: FS-04 §4 intersects a rule's ranges with
-        // FS-01 §3's used range, W2509 publishes it as "evaluated over rendered cells only", and
-        // `CfPaintedBounds` states the same reading for FS-03 §4.2(d). So the clipped rectangle is
-        // the one the engine paints; refusing over the range — which is what this did before — threw
-        // away every region in the workbook over the commonest real CF shape.
+        // FS-13 OPEN-27. What is taken from the engine is that a whole-column CF range is
+        // INTERSECTED rather than refused — FS-04 §4 intersects a rule's ranges with FS-01 §3's used
+        // range, and W2509 publishes it as "evaluated over rendered cells only". What is not taken
+        // is the extent: these metrics are the grid the sheet was paginated over, which FS-03 §4
+        // builds per print area, so the two rectangles need not agree and OPEN-27 states the
+        // difference. Refusing over the range — which is what this did before — threw away every
+        // region in the workbook over the commonest real CF shape.
         WorkbookProbeMapping.TryClipCfBox(
             WorkbookProbeMapping.Offsets(Grid.ColWidthsPt),
             WorkbookProbeMapping.Offsets(Grid.RowHeightsPt),
@@ -161,9 +166,9 @@ public sealed class WorkbookProbeTests
         double[] columns = WorkbookProbeMapping.Offsets(Grid.ColWidthsPt);
         double[] rows = WorkbookProbeMapping.Offsets(Grid.RowHeightsPt);
 
-        // It intersects the used range in nothing, so the engine paints no cell of it and there is
-        // no region to measure — a fact about the workbook, not a gap in the apparatus. `true` with
-        // a null box is how the two are told apart.
+        // It meets no page of this sheet, so there is no region to measure — a fact about the
+        // workbook, not a gap in the apparatus. `true` with a null box is how the two are told
+        // apart.
         WorkbookProbeMapping.TryClipCfBox(columns, rows, new CellBox(13, 1, 20, 1), out CellBox? below)
             .ShouldBeTrue();
         below.ShouldBeNull();
@@ -273,8 +278,10 @@ public sealed class WorkbookProbeTests
     {
         DrawingUnits.EmuPerPoint.ShouldBe(12_700.0);
 
-        // 914 400 EMU to the inch and 72 pt to the inch, so a point is 12 700 EMU exactly and every
-        // anchor offset Excel writes divides without residue.
+        // 914 400 EMU to the inch and 72 pt to the inch, so a point is 12 700 EMU exactly. The four
+        // below are whole multiples of it, which is all this asserts and all that is exact: 1/12 700
+        // is not a dyadic rational, so an offset that is not a multiple converts to the nearest
+        // double rather than to its true quotient.
         DrawingUnits.ToPoints(914_400).ShouldBe(72.0);
         DrawingUnits.ToPoints(12_700).ShouldBe(1.0);
         DrawingUnits.ToPoints(0).ShouldBe(0.0);
@@ -608,6 +615,9 @@ public sealed class WorkbookProbeTests
         // still refuses is a box that is not a box. The `@sqref` grammar orders its corners and
         // cannot produce this, which is why it is a defect rather than a workbook — and why it is
         // still worth a diagnostic that names the box instead of an exception.
+        //
+        // The reason is its own and not the out-of-metrics one: nothing is wrong with where this
+        // box is, so a reader sent to look at the grid would be looking in the wrong place.
         RegionSet set = RegionSources.Collect(
             "PUB-0001",
             [
@@ -618,7 +628,8 @@ public sealed class WorkbookProbeTests
 
         set.Regions.ShouldBeEmpty();
         set.Diagnostics.ShouldHaveSingleItem().Line.ShouldContain("r8c1:r2c1");
-        set.Diagnostics[0].Line.ShouldContain("outside the grid metrics");
+        set.Diagnostics[0].Line.ShouldContain("is not a rectangle");
+        set.Diagnostics[0].Line.ShouldNotContain("outside the grid metrics");
     }
 
     [Fact]

@@ -406,8 +406,9 @@ dependencies and, today, different availability:
 through `GuardedXml.CreateReader`, and the relationship graph is walked with `OpcRelationships` +
 `RelationshipRegistry` — so which part is a worksheet and which a drawing is the engine's answer, not
 a filename pattern. `xdr:col`/`xdr:row` count from zero and become 1-based, and EMU becomes points at
-that boundary: `pt = emu / 12700` exactly (FS-00 §6; 914 400 EMU and 72 pt are both an inch, so the
-divisor is an exact integer and no anchor offset leaves a residue). An anchor is a **chart** frame
+that boundary: `pt = emu / 12700` (FS-00 §6; 914 400 EMU and 72 pt are both an inch, so the *divisor*
+is an exact integer — a whole multiple of it leaves no residue, and an offset that is not a multiple
+lands on the nearest `double`, which is below every tolerance step 4 compares under). An anchor is a **chart** frame
 when its `a:graphicData/@uri` is the DrawingML chart namespace — step 4 asks for "chart frames" and
 names *both* anchor elements as their source, so the element is not the discriminator and an anchored
 picture is not a probe box. A token of a `@sqref` that names no cells makes the whole source
@@ -459,16 +460,25 @@ both — step 4 measures a region against one page's raster, and a rectangle cov
 measure pixels that are not there.
 
 **A CF range past the metrics is clipped; a chart frame past them is refused — FS-13 `OPEN-27`.**
-FS-01 §4.6 expands `A:A` to 1 048 576 rows and the metrics are a used-range grid, so a whole-column
-`@sqref` never fits — and it is the ordinary shape, not an exotic one: `ConditionalFormattingReader`
-records that Excel's own output spells a whole column `A1:A1048576`, and FS-04's **W2509** exists for
-it. The engine does not refuse it, it clips it — FS-04 §4 intersects a rule's ranges with FS-01 §3's
-used range, and `CfPaintedBounds` states the same reading for FS-03 §4.2(d): "clipping to the extent
-is the only candidate that is a function of the input alone". So `TryClipCfBox` cuts the box to the
-extent and the clipped rectangle is the region the engine paints; a range *beginning* past the
-extent contributes no region and no diagnostic, because it intersects the used range in nothing. A
-chart frame is refused instead, and the asymmetry is deliberate: nothing under `src/` reads a
-drawing anchor, so there is no engine behaviour to mirror and a clip there would be a guess. The
+FS-01 §4.6 expands `A:A` to 1 048 576 rows and no grid a sheet is paginated over holds that many
+lines, so a whole-column `@sqref` never fits — and it is the ordinary shape, not an exotic one:
+`ConditionalFormattingReader` records that Excel's own output spells a whole column `A1:A1048576`,
+and FS-04's **W2509** exists for it. The engine does not refuse such a range, it *intersects* it —
+FS-04 §4 intersects a rule's ranges with FS-01 §3's used range, and W2509 says what that amounts to,
+"whole-column CF range evaluated over rendered cells only". `TryClipCfBox` borrows that **shape** of
+answer and not the extent, and `OPEN-27` states the difference rather than eliding it: what this seam
+is handed is the grid the sheet was *paginated* over, which FS-03 §4 builds per print area (§4.1's is
+"not trimmed", §4.2's is trimmed on all four sides), while FS-04 §4 names §4.2's trimmed print range
+as exactly what the engine's own clip is not. Two consequences, both stated in the row. The clip
+changes no rectangle that is **emitted** — every page slice lies inside these metrics, so the area
+cut away is area no page shows, and clipping rather than refusing decides only whether one range
+voids the sheet's whole set. And where the extent is *wider* than the cells the engine paints CF on
+— a §4.1 area reaching past them — the box is wider too and §3.1 attributes findings there to CF;
+that residual is `OPEN-27`'s, because the seam gets one extent and the pages are indexed into it, so
+demanding the used range instead would leave such a print area unplaceable and refuse the sheet. A
+range *beginning* past the extent contributes no region and no diagnostic: it meets no page. A chart
+frame is refused instead, and the asymmetry is deliberate: nothing under `src/` reads a drawing
+anchor, so there is no engine behaviour of any shape to mirror and a clip there would be a guess. The
 clip is not recorded per region — the HRN table is closed, W2509 is the engine's code, and a
 `clipped` flag on `ProbeRegion` would widen a seam three sources share for one producer's benefit;
 `OPEN-27` is where that trade is written down.
@@ -488,6 +498,7 @@ Page 1 shows sheet `x ∈ [0, 384)`, `y ∈ [0, 90)`; page 2 shows the same `x` 
 | `A1:A8` | (0, 0) 48 × **120** | (72, 90) 48 × 90 | (72, 90) 48 × **30** |
 | `C1:C4` | (96, 0) 48 × 60 | (168, 90) 48 × 60 | — |
 | `A1:A6` | (0, 0) 48 × 90 | (72, 90) 48 × 90 | — (it *touches* page 2's first row and encloses none of it) |
+| `A:A`, i.e. `A1:A1048576` | clipped to `A1:A12`, so (0, 0) 48 × 180 | (72, 90) 48 × 90 | (72, 90) 48 × 90 |
 
 A box's bottom edge is the **trailing** edge of its last row, so `A1:A8` reaches `rowY(9) = 120` and
 not `rowY(8) = 105`: rows 1..8 are eight rows of 15 pt. The two numbers of the wrong reading are
@@ -510,6 +521,17 @@ frames and ranges the workbook half read. That count is the point: an empty regi
 workbook holding eight charts and one over a workbook holding none are otherwise the same run.
 **No new HRN code is owed** — `HRN013`'s When column is already "a §3 step 4 region source cannot
 produce its set".
+
+**And the shape that surface will have to be adapted into is not the shape the engine computes.**
+`SheetProbeGrid` is one grid per *sheet*, dense from column 1 and row 1; `Rendlio.Layout.SheetGrid`
+is one per *print area* and begins at that area's own first line — `ColMetric.Index` exists, in its
+own words, "because a `SheetGrid` may describe a print area rather than the whole sheet", and a
+sheet whose `_xlnm.Print_Area` lists two rectangles (FS-03 §4.1) has two of them. So an adapter owes
+the sheet's real extents for every index from 1, and where it cannot resolve them it owes
+`SheetGeometryOutcome.Unavailable` instead: invented widths for the lines before an area move every
+rectangle on that area's pages while `Collect` still reports them measured. The honest half of that
+mistake is already caught — a page whose own slice runs past the metrics refuses the sheet — and the
+records' remarks say the rest, including that `SheetProbePage` deliberately carries no area index.
 
 **Where the assertions live.** `tests/Rendlio.Harness/WorkbookProbeTests` holds the mapping against
 the hand-computed table above, over a stated grid; `tests/Rendlio.Harness.Cli.Tests/WorkbookProbeReaderTests`

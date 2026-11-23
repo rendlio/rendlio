@@ -26,6 +26,7 @@ public sealed class Fs13OpenRowTests
     private const string Fs13 = "docs/FS/FS-13-corpus-oracle-harness.md";
     private const string Tool = "tests/Rendlio.Harness.Cli";
     private const string Suite = "tests/Rendlio.Harness.Cli.Tests";
+    private const string Pipeline = "tests/Rendlio.Harness.Pipeline";
     private const string Marker = "OPEN-";
     private const string MalformedPart = "not well-formed XML";
 
@@ -49,6 +50,30 @@ public sealed class Fs13OpenRowTests
         ("OPEN-26", "carries mc:AlternateContent", "WorkbookProbeReader.cs"),
     ];
 
+    /// <summary>
+    /// The same pinning for the Open rows implemented in <c>tests/Rendlio.Harness.Pipeline</c>, which
+    /// the census above does not scan.
+    /// </summary>
+    /// <remarks>
+    /// <para><strong>Why a second list rather than a wider scan.</strong> <see cref="CensusFiles"/>
+    /// covers the files whose citations an operator or a maintainer follows, and the equality
+    /// assertion over it — every <c>OPEN-n</c> cited under <see cref="Tool"/> is pinned here — is
+    /// what makes a new citation an entry in the same change. The pipeline project cites eleven of
+    /// FS-13's rows, most of them decisions other fronts took and none of them printed to an
+    /// operator, so folding it into that equality would put this suite in the way of every one of
+    /// those fronts for no guarantee it does not already have.</para>
+    /// <para>What is worth having there is the half uniqueness cannot see, for the rows <em>this</em>
+    /// front owns: <c>OPEN-25</c> and <c>OPEN-27</c> are the newest ids in the table and so the ones
+    /// a concurrent renumber is likeliest to take. They get the subject pin below and no equality —
+    /// so a pipeline-side citation of somebody else's row is out of scope here and stays out, which
+    /// is the trade, stated rather than left to be discovered.</para>
+    /// </remarks>
+    private static readonly (string Id, string Subject, string CitingFile)[] PipelineImplemented =
+    [
+        ("OPEN-25", "blocks whose @sqref names the same rectangle", "WorkbookProbes.cs"),
+        ("OPEN-27", "clips a CF range to the grid metrics it was given", "WorkbookProbes.cs"),
+    ];
+
     /// <summary>One row of FS-13's Open-decisions table.</summary>
     /// <param name="Id">The <c>OPEN-n</c> id in its first cell.</param>
     /// <param name="Text">The whole row, backticks stripped, so a phrase matches it as prose.</param>
@@ -61,19 +86,10 @@ public sealed class Fs13OpenRowTests
     private sealed record Citation(string Origin, string Id, string? Module);
 
     /// <summary>The rows above, one per theory case.</summary>
-    public static TheoryData<string, string, string> ImplementedRows
-    {
-        get
-        {
-            var data = new TheoryData<string, string, string>();
-            foreach ((string id, string subject, string citingFile) in Implemented)
-            {
-                data.Add(id, subject, citingFile);
-            }
+    public static TheoryData<string, string, string> ImplementedRows => Rows(Implemented);
 
-            return data;
-        }
-    }
+    /// <summary>The pipeline's rows, one per theory case.</summary>
+    public static TheoryData<string, string, string> PipelineImplementedRows => Rows(PipelineImplemented);
 
     [Fact]
     public void The_open_decision_ids_are_distinct()
@@ -145,6 +161,10 @@ public sealed class Fs13OpenRowTests
         // The tool's own citations are the ones an operator follows, so each carries a subject pin in
         // ImplementedRows. A new one is an entry there in the same change — the route HRN codes take
         // into Hrn.All, and for the same reason: an id says nothing about what it points at.
+        //
+        // Scope: `Tool` alone, and deliberately. Open rows implemented elsewhere get no equality
+        // here; the two this front owns in `tests/Rendlio.Harness.Pipeline` get the subject half
+        // through PipelineImplemented, whose remarks say why the scan is not simply widened.
         string[] cited =
         [
             .. citations
@@ -165,6 +185,24 @@ public sealed class Fs13OpenRowTests
     public void The_row_a_citation_resolves_to_states_the_decision_the_code_implements(
         string id,
         string subject,
+        string citingFile) => TheRowStatesTheDecision(Tool, id, subject, citingFile);
+
+    [Theory]
+    [MemberData(nameof(PipelineImplementedRows))]
+    public void The_row_a_pipeline_citation_resolves_to_states_the_decision_that_code_implements(
+        string id,
+        string subject,
+        string citingFile) => TheRowStatesTheDecision(Pipeline, id, subject, citingFile);
+
+    /// <summary>The subject pin, for one project's citation of one row.</summary>
+    /// <param name="project">The repo-relative project directory the citing file is under.</param>
+    /// <param name="id">The <c>OPEN-n</c> cited.</param>
+    /// <param name="subject">A phrase out of the decision that row states.</param>
+    /// <param name="citingFile">The file, relative to <paramref name="project"/>.</param>
+    private static void TheRowStatesTheDecision(
+        string project,
+        string id,
+        string subject,
         string citingFile)
     {
         List<OpenRow> rows = OpenRows();
@@ -177,12 +215,12 @@ public sealed class Fs13OpenRowTests
             $"'{subject}' should name exactly one row of {Fs13}");
 
         Row(rows, id).Text.Contains(subject, StringComparison.Ordinal).ShouldBeTrue(
-            $"{id} is cited by {Tool}/{citingFile} for a decision about '{subject}', and that is not "
-                + "what the row it resolves to says.");
+            $"{id} is cited by {project}/{citingFile} for a decision about '{subject}', and that is "
+                + "not what the row it resolves to says.");
 
         // And the file still cites it: a renumber that swept the FS and missed the code would satisfy
         // the half above on its own.
-        Scan(Tool + "/" + citingFile).Select(citation => citation.Id)
+        Scan(project + "/" + citingFile).Select(citation => citation.Id)
             .ShouldContain(id, $"{citingFile} no longer cites {id}");
     }
 
@@ -218,6 +256,21 @@ public sealed class Fs13OpenRowTests
         cited.Length.ShouldBe(1, "the rejection cites exactly one Open row: " + rejections[0]);
         Row(OpenRows(), cited[0]).Text.Contains(MalformedPart, StringComparison.Ordinal).ShouldBeTrue(
             "the row an operator is sent to by: " + rejections[0]);
+    }
+
+    /// <summary>One pin list as theory cases.</summary>
+    /// <param name="pins">The list.</param>
+    /// <returns>One case per pin.</returns>
+    private static TheoryData<string, string, string> Rows(
+        (string Id, string Subject, string CitingFile)[] pins)
+    {
+        var data = new TheoryData<string, string, string>();
+        foreach ((string id, string subject, string citingFile) in pins)
+        {
+            data.Add(id, subject, citingFile);
+        }
+
+        return data;
     }
 
     private static OpenRow Row(List<OpenRow> rows, string id) =>
@@ -259,6 +312,11 @@ public sealed class Fs13OpenRowTests
     }
 
     /// <summary>The files whose Open citations an operator or a maintainer follows.</summary>
+    /// <remarks>
+    /// <c>tests/Rendlio.Harness.Pipeline</c> is not among them: nothing there is printed to an
+    /// operator, and it cites rows several fronts own. <c>PipelineImplemented</c> covers the two this
+    /// front owns and says what that leaves uncovered.
+    /// </remarks>
     private static string[] CensusFiles()
     {
         string[] projects = [Tool, Suite];
