@@ -139,6 +139,8 @@ Rendlio parses **transitional** ECMA-376 only at M1–M4. If the root element of
 
 `mc:AlternateContent` rule: the understood-namespace set is `{spreadsheetml/2006/main, officeDocument/2006/relationships, markup-compatibility/2006, schemas.microsoft.com/office/spreadsheetml/2009/9/ac, schemas.microsoft.com/office/spreadsheetml/2014/revision}`. Process the first `mc:Choice` whose `@Requires` prefixes all map into that set; otherwise process `mc:Fallback`; if neither, skip the element and emit **W1029** (info). `mc:Ignorable` attributes are honoured by ignoring unknown attributes/elements in listed namespaces without warning.
 
+The rule is implemented once, as an `XmlReader` filter (`AlternateContent`), and has a **report-free form**: `AlternateContent.CreateReader(XmlReader, Action)` performs the same resolution and records neither W1029 nor the `F-PARSE-mc-compat` occurrence, calling back instead at each element it skips. It exists for a caller that produces no compat report at all — an out-of-band measuring apparatus reading the same bytes, whose only other options are refusing every part that carries the wrapper and restating this rule beside it, where a copy that was subtly wrong would be silently wrong. **Nothing on the conversion path may take it:** FS-00 §3 requires the record at the moment of decision, so the report-free form is not a quieter way to render a workbook.
+
 ---
 
 ## 3. Streaming strategy
