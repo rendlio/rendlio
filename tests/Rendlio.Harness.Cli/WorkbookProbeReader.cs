@@ -380,17 +380,24 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
 
         // Both accumulations are bounded INSIDE their loop, which is the shape
         // `A1Reference.TryColumn`/`TryRow` take and the reason they state: a token wider than the
-        // axis is "a refusal rather than an overflow to guard against". Bounding afterwards instead
-        // lets a hostile row number wrap through `int` and land back inside the grid —
-        // `A4294967396` is row 100 modulo 2^32, and a probe box at a row the file never named is
-        // worse than no box, because it is measured and reported like a real one.
+        // axis is "a refusal rather than an overflow to guard against". For the ROW that is
+        // load-bearing — bounded afterwards instead, a hostile row number wraps through `int` and
+        // lands back inside the grid (`A4294967396` is row 100 modulo 2^32), and a probe box at a
+        // row the file never named is worse than no box because it is measured and reported like a
+        // real one.
         int letters = index;
         while (index < token.Length && token[index] is >= 'A' and <= 'Z')
         {
             if (index - letters == MaxColumnLetters)
             {
-                // A fourth letter cannot name a column (XFD is the last), so the answer is settled
-                // and 26^4 never reaches the accumulator.
+                // For the COLUMN it is not load-bearing, and saying so is the point: XFD is the
+                // last column, so a length check after the loop refuses every token this bail
+                // refuses, and removing this arm changes no answer — measured, by removing it.
+                // It is here because the wrap it avoids is real even where the answer is not: 26^n
+                // for a token of twenty-four letters overflows the accumulator, silently under this
+                // build's unchecked arithmetic and loudly if that ever changes. Bounding one axis
+                // inside its loop and the other outside would also invite the next reader to
+                // "simplify" the row's bound to match the column's.
                 return None(out column, out row);
             }
 
