@@ -424,10 +424,12 @@ wrapper be resolved before a consumer reads it, and the engine's resolver is a r
 precisely because "a helper is something a reader can forget to call". The probe cannot wrap it: it
 takes a `ReportBuilder` and §4's rule forbids this project's consumer from binding one. Reading the
 part unfiltered is not the fallback either — a rejected `mc:Choice` and the `mc:Fallback` beside it
-would both be read, so a chart written into both branches (what Excel emits for a 2010+ drawing
-feature) becomes two frames where the engine resolves to one, and a rejected Choice's `@sqref`
-becomes a box over a range the engine discards. So the part is refused, the source becomes
-unavailable, and the `HRN013` names the part. The check is a call each of the three walks makes, and
+would both be read, so a chart written into both branches becomes two frames where the engine
+resolves to one, a rejected Choice holding the chart becomes a frame where the engine's answer is
+none at all, and a rejected Choice's `@sqref` becomes a box over a range the engine discards. So the
+part is refused, the source becomes unavailable, and the `HRN013` names the part. The check is a
+call each of the **four** walks makes — including `Anchor`, which is the one that consumes a subtree
+with a read loop of its own and so needs the call inside that loop rather than above it — and
 there is one test row per walk for exactly the reason the decorator exists.
 
 **The mapping — this front's own arithmetic.** `WorkbookProbeMapping`, over the metrics it is given:
@@ -454,9 +456,22 @@ there is one test row per walk for exactly the reason the decorator exists.
 
 A range that survives on two pages therefore yields **one rectangle per page**, never one spanning
 both — step 4 measures a region against one page's raster, and a rectangle covering both would
-measure pixels that are not there. A range past the end of the supplied metrics is refused and named
-rather than clamped: clamping would put a probe box, and FS-13 §3.1's attribution with it, somewhere
-the workbook anchored nothing.
+measure pixels that are not there.
+
+**A CF range past the metrics is clipped; a chart frame past them is refused — FS-13 `OPEN-27`.**
+FS-01 §4.6 expands `A:A` to 1 048 576 rows and the metrics are a used-range grid, so a whole-column
+`@sqref` never fits — and it is the ordinary shape, not an exotic one: `ConditionalFormattingReader`
+records that Excel's own output spells a whole column `A1:A1048576`, and FS-04's **W2509** exists for
+it. The engine does not refuse it, it clips it — FS-04 §4 intersects a rule's ranges with FS-01 §3's
+used range, and `CfPaintedBounds` states the same reading for FS-03 §4.2(d): "clipping to the extent
+is the only candidate that is a function of the input alone". So `TryClipCfBox` cuts the box to the
+extent and the clipped rectangle is the region the engine paints; a range *beginning* past the
+extent contributes no region and no diagnostic, because it intersects the used range in nothing. A
+chart frame is refused instead, and the asymmetry is deliberate: nothing under `src/` reads a
+drawing anchor, so there is no engine behaviour to mirror and a clip there would be a guess. The
+clip is not recorded per region — the HRN table is closed, W2509 is the engine's code, and a
+`clipped` flag on `ProbeRegion` would widen a seam three sources share for one producer's benefit;
+`OPEN-27` is where that trade is written down.
 
 **Worked example — the numbers the tests assert.** Grid: eight columns of 48 pt, twelve rows of
 15 pt. Pagination: two pages split between rows 6 and 7, both anchored with their body corner at

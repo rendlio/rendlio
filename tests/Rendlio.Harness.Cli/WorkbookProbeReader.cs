@@ -373,7 +373,9 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
 
         int index = 0;
 
-        if (index < token.Length && token[index] == '$')
+        bool dollarBeforeLetters = index < token.Length && token[index] == '$';
+
+        if (dollarBeforeLetters)
         {
             index++;
         }
@@ -407,7 +409,9 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
 
         letters = index - letters;
 
-        if (index < token.Length && token[index] == '$')
+        bool dollarBeforeDigits = index < token.Length && token[index] == '$';
+
+        if (dollarBeforeDigits)
         {
             index++;
         }
@@ -438,6 +442,20 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
         }
 
         if (column > CellRef.MaxColumn || (digits > 0 && row == 0))
+        {
+            return None(out column, out row);
+        }
+
+        // "A `$` introduces the part that follows it, so one with nothing after it — `$A$` or
+        // `$$1` — is markup no producer writes and no rule interprets." That is `A1Reference.Scan`'s
+        // own comment, and these are its two conditions: a token naming only a column may not carry
+        // the marker that would have introduced digits (`A$`, `$A$`), and one naming only a row may
+        // not carry both (`$$1`) — a single marker on a bare row is legitimate, because `$1` leaves
+        // its only `$` in the letters slot with no letters to precede and is still an absolute row.
+        // A cell token may carry either or both. `1$`, `$1$` and `A1$` never reach here: the
+        // trailing-length check above refuses them, since the digit loop stops at the `$`.
+        if ((digits == 0 && dollarBeforeDigits)
+            || (letters == 0 && dollarBeforeLetters && dollarBeforeDigits))
         {
             return None(out column, out row);
         }
@@ -668,18 +686,25 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
     /// <c>HrnTableTests.The_tool_cannot_reach_a_compat_report</c> forbids this project from binding
     /// one. Reading the part unfiltered is not the fallback: an <c>mc:Choice</c> the engine rejects
     /// and an <c>mc:Fallback</c> it takes would both be read, so a chart written into both branches
-    /// — the shape Excel emits for a 2010+ drawing feature — yields two frames where the engine
-    /// resolves to one, and a rejected Choice's <c>@sqref</c> yields a box over a range the engine
-    /// discards. And the argument the CF-duplicate row of FS-13's Open table makes applies to both
-    /// directions: the region <em>count</em> reaches
-    /// <c>RegionMeasurement</c> and, past step 6, <c>totalFindings</c>, so either direction moves a
-    /// verdict.</para>
+    /// yields two frames where the engine resolves to one; a rejected Choice holding the chart while
+    /// the Fallback holds an <c>xdr:sp</c> yields a frame where the engine's answer is <em>none</em>;
+    /// and a rejected Choice's <c>@sqref</c> yields a box over a range the engine discards. The
+    /// argument the CF-duplicate row of FS-13's Open table makes applies to all three: the region
+    /// <em>count</em> reaches <c>RegionMeasurement</c> and, past step 6, <c>totalFindings</c>, so
+    /// every direction moves a verdict.</para>
     /// <para>So the part is refused and the whole source becomes unavailable with an
     /// <c>HRN013</c> naming it. That is this section's rule applied to the apparatus rather than to
     /// the document: a set nobody could measure must not read like a set that was measured and came
     /// back empty. Implementing §2.3 here instead would be a second copy of engine semantics —
     /// including <c>mc:Ignorable</c> and the attribute-level rules — and a copy that was subtly
     /// wrong would be silently wrong, which is the outcome this whole seam exists to prevent.</para>
+    /// <para><strong>Called from four walks, and counting the walks is not how the rule is held.</strong>
+    /// <see cref="TrySheets"/>, <see cref="TrySheetRanges"/> and <see cref="TryChartFrames"/>
+    /// advance one node per iteration, so one call at the top of each loop covers their whole part
+    /// at any depth. <see cref="Anchor"/> consumes a subtree, so its caller's loop never sees the
+    /// nodes inside an anchor and the call has to be in <em>its</em> loop too — the shape
+    /// <c>AlternateContent</c>'s remarks warn about, met in this file. A fifth walk added later
+    /// needs the same call, and a walk that consumes a subtree needs it inside.</para>
     /// </remarks>
     private static bool IsAlternateContent(XmlReader reader) =>
         reader.NodeType == XmlNodeType.Element
@@ -814,9 +839,15 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
                 continue;
             }
 
-            if (Anchor(reader, sheetName) is { } frame)
+            if (Anchor(reader, sheetName, out bool unresolved) is { } frame)
             {
                 frames.Add(frame);
+            }
+
+            if (unresolved)
+            {
+                refusal = Unresolved(drawingPart);
+                return false;
             }
         }
 
@@ -828,16 +859,30 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
     /// </summary>
     /// <param name="reader">The reader, positioned on the anchor's start element.</param>
     /// <param name="sheetName">The sheet the drawing belongs to.</param>
+    /// <param name="unresolved">
+    /// Whether the anchor carries an <c>mc:AlternateContent</c> the probe cannot resolve. The caller
+    /// turns it into <see cref="Unresolved"/> for the whole source.
+    /// </param>
     /// <returns>The chart frame, or null when the anchor holds something that is not a chart.</returns>
     /// <remarks>
-    /// The whole subtree is walked whatever it holds, so the reader is left on the anchor's end
+    /// <para>The whole subtree is walked whatever it holds, so the reader is left on the anchor's end
     /// element either way and the next anchor is found by the caller's own loop. An anchor whose
     /// <c>xdr:from</c> is missing is not a frame: <c>xdr:from</c> is where every anchor starts, and
-    /// inventing (0, 0) would put a probe box over cell A1.
+    /// inventing (0, 0) would put a probe box over cell A1.</para>
+    /// <para><strong>This is the walk that needs <see cref="IsAlternateContent"/> inside its own
+    /// loop, and it is the reason "one call per walk" is not a rule anyone can hold by counting
+    /// walks.</strong> The other three advance the reader one node per iteration, so a check at the
+    /// top of the loop sees every node of the part at any depth. This one consumes a whole subtree,
+    /// so a wrapper <em>inside</em> an anchor is a node its caller's loop never sees — and that is
+    /// the position where the wrapper does the most damage: an <c>mc:Choice</c> the engine rejects
+    /// can hold the <c>xdr:graphicFrame</c> while the <c>mc:Fallback</c> holds an <c>xdr:sp</c>, so
+    /// FS-01 §2.3's answer is <em>no</em> chart frame and an unfiltered read reports one.</para>
     /// </remarks>
-    private static ChartFrame? Anchor(XmlReader reader, string sheetName)
+    private static ChartFrame? Anchor(XmlReader reader, string sheetName, out bool unresolved)
     {
         bool oneCell = Named(reader, SpreadsheetDrawingNamespace, OneCellAnchorElement);
+
+        unresolved = false;
 
         if (reader.IsEmptyElement)
         {
@@ -866,6 +911,15 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
             if (reader.Depth <= depth)
             {
                 break;
+            }
+
+            if (IsAlternateContent(reader))
+            {
+                // Not returned from here: the reader is mid-subtree, and leaving it there would
+                // make the caller's next `Read` land inside an anchor it thinks it is past. The
+                // flag is set and the walk runs to the anchor's end element as it always does; the
+                // caller refuses once the reader is back on solid ground.
+                unresolved = true;
             }
 
             switch (reader.NodeType)
