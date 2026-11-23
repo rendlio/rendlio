@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Rendlio.Harness.Cli.Tests;
 
 /// <summary>
@@ -229,16 +231,169 @@ public sealed class CompetitorLockTests
         read.Lock.Example.ShouldBeNull();
     }
 
+    [Fact]
+    public void A_worked_example_that_is_not_a_valid_row_refuses_the_whole_file()
+    {
+        // The committed file's own words: `example` "is read by the same validator as a
+        // competitors[] entry, so the documentation cannot drift from the schema". That claim is
+        // only true if a broken example is a finding — a reader that skipped the key would leave a
+        // worked row inviting exactly the mistake it is there to prevent, and the row above, which
+        // reads the committed example, cannot see the difference.
+        CompetitorLockReader.Result read = CompetitorLockReader.Read(
+            "{\n  \"schemaVersion\": 1,\n  \"notes\": [\"synthetic\"],\n  \"competitors\": [],\n"
+                + "  \"example\": {\n"
+                + "    \"name\": \"example-suite\",\n"
+                + "    \"version\": \"0.0.0\",\n"
+                + "    \"distribution\": \"docker\",\n"
+                + "    \"artefactSha256\": \"" + new string('b', 64) + "\",\n"
+                + "    \"licenceRef\": \"legal/benchmark-clearance.md#example-suite\"\n"
+                + "  }\n}\n",
+            Path);
+
+        read.Lock.ShouldBeNull();
+        read.Findings.ShouldContain(finding =>
+            finding.Contains("example-suite", StringComparison.Ordinal)
+            && finding.Contains("carries no 'imageDigest'", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("[\"\"]")]
+    [InlineData("[\"why\", \"\"]")]
+    [InlineData("[42]")]
+    [InlineData("[null]")]
+    public void A_notes_entry_that_is_not_a_non_empty_string_is_refused(string notes)
+    {
+        // `notes` is where this file's emptiness explains itself, and the committed one is asserted
+        // by name two rows above. An entry that is not a string, or is a string with nothing in it,
+        // is a note that says nothing while the array still looks written.
+        CompetitorLockReader.Result read = CompetitorLockReader.Read(
+            "{\"schemaVersion\": 1, \"notes\": " + notes + ", \"competitors\": []}",
+            Path);
+
+        read.Lock.ShouldBeNull();
+        read.Findings.ShouldContain(finding =>
+            finding.Contains("'notes' holds an entry that is not a non-empty string", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "upper-case hex")]
+    [InlineData("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "63 characters")]
+    [InlineData("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "65 characters")]
+    [InlineData("gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg", "not hex at all")]
+    [InlineData("sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "a digest, prefix and all")]
+    public void An_artefact_hash_is_sixty_four_lower_case_hex_characters_and_nothing_else(
+        string hash,
+        string why)
+    {
+        // One spelling per hash, because a pin is compared against what an operator computed from
+        // an artefact: two spellings of one digest are two strings, and the one a future check
+        // reads is whichever the tool happened to normalise to. Upper-case is the interesting arm —
+        // it is what several hashing tools print by default, so it is the mistake most likely to be
+        // made and the one a lenient reader would silently accept.
+        CompetitorLockReader.Result read = CompetitorLockReader.Read(
+            Manifest(Row("nuget", "\"artefactSha256\": \"" + hash + "\"")),
+            Path);
+
+        read.Lock.ShouldBeNull(why);
+        read.Findings.ShouldContain(finding =>
+            finding.Contains("not 64 lower-case hex characters", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("sha256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "upper-case hex")]
+    [InlineData("sha512:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "another algorithm")]
+    [InlineData("sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "63 characters")]
+    [InlineData("sha256:", "the prefix alone")]
+    public void An_image_digest_is_the_prefix_and_sixty_four_lower_case_hex_characters(
+        string digest,
+        string why)
+    {
+        CompetitorLockReader.Result read = CompetitorLockReader.Read(
+            Manifest(Row("docker", "\"imageDigest\": \"" + digest + "\"")),
+            Path);
+
+        read.Lock.ShouldBeNull(why);
+        read.Findings.ShouldContain(finding =>
+            finding.Contains("not sha256: plus 64", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("Docker")]
+    [InlineData("NUGET")]
+    [InlineData("Msi")]
+    [InlineData("MSI")]
+    public void A_distribution_token_is_matched_ordinally(string distribution)
+    {
+        // FS-13 §6.3 writes the three tokens in lower case and the reader matches them ordinally, so
+        // a row is either spelled as the FS spells it or it is refused. `msi` is why this matters
+        // beyond tidiness: it carries the one letter whose casing rules differ by culture, so a
+        // case-insensitive linguistic match would read `MSI` as a pin on most runners and refuse it
+        // on a Turkish one.
+        CompetitorLockReader.Result read = CompetitorLockReader.Read(
+            Manifest(Row(distribution, "\"artefactSha256\": \"" + new string('b', 64) + "\"")),
+            Path);
+
+        read.Lock.ShouldBeNull();
+        read.Findings.ShouldContain(finding =>
+            finding.Contains("not one of nuget, docker, msi", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void The_three_distribution_tokens_are_the_spellings_fs13_writes()
+    {
+        // The writing side of the same table: the token goes into the line `harness competitors`
+        // echoes before a leg's verdict, so it is read by an operator comparing a run against the
+        // manifest.
+        CompetitorLockReader.Token(CompetitorDistribution.NuGet).ShouldBe("nuget");
+        CompetitorLockReader.Token(CompetitorDistribution.Docker).ShouldBe("docker");
+        CompetitorLockReader.Token(CompetitorDistribution.Msi).ShouldBe("msi");
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("tr-TR")]
+    public void A_pin_lookup_is_ordinal_in_every_culture(string? culture)
+    {
+        // `Find` is what `--name` resolves through, and the name it resolves picks the row a
+        // benchmark figure will be attributed to. The two spellings below differ only in the case of
+        // an `i`, which is the letter Turkish casing moves — so a lookup that stopped being ordinal
+        // would find this row on one runner and not on another, and the figure would be filed under
+        // a pin nobody typed.
+        CompetitorLock manifest = CompetitorLockReader
+            .Read(Manifest(Row("fake-i", "docker", "\"imageDigest\": \"" + Digest + "\"")), Path)
+            .Lock
+            .ShouldNotBeNull();
+
+        CultureInfo previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = culture is null
+                ? CultureInfo.InvariantCulture
+                : CultureInfo.GetCultureInfo(culture);
+
+            manifest.Find("fake-i").ShouldNotBeNull().Version.ShouldBe("1.2.3");
+            manifest.Find("FAKE-I").ShouldBeNull();
+            manifest.Find("fake-I").ShouldBeNull();
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
+    }
+
     private static string Manifest(string rows) =>
         "{\n  \"schemaVersion\": 1,\n  \"notes\": [\"synthetic\"],\n  \"competitors\": [\n"
             + rows + "\n  ]\n}\n";
 
     private static string Row(string distribution, string artefact) =>
+        Row("a-competitor", distribution, artefact);
+
+    private static string Row(string name, string distribution, string artefact) =>
         "    {\n"
-            + "      \"name\": \"a-competitor\",\n"
+            + "      \"name\": \"" + name + "\",\n"
             + "      \"version\": \"1.2.3\",\n"
             + "      \"distribution\": \"" + distribution + "\",\n"
             + "      " + artefact + ",\n"
-            + "      \"licenceRef\": \"legal/benchmark-clearance.md#a-competitor\"\n"
+            + "      \"licenceRef\": \"legal/benchmark-clearance.md#" + name + "\"\n"
             + "    }";
 }
