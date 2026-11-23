@@ -156,8 +156,9 @@ public sealed class ScoreSchemaTests
     [Fact]
     public void An_ssim_list_that_is_not_one_value_per_page_is_refused()
     {
-        // Empty is the shape of a run that never reached step 4. Anything else has to be one value
-        // per page, or every reader that indexes it by page reads the wrong one.
+        // Empty is the shape of a run that never reached step 4, and the two rows below hold it to
+        // exactly that. Anything else has to be one value per page, or every reader that indexes it
+        // by page reads the wrong one.
         Reason(Valid.Replace(
             "[\n    0.9412,\n    0.9931\n  ]",
             "[\n    0.9412\n  ]",
@@ -172,12 +173,23 @@ public sealed class ScoreSchemaTests
     }
 
     [Fact]
-    public void An_empty_ssim_list_is_accepted_because_that_is_what_a_stopped_file_carries()
+    public void An_empty_ssim_list_is_accepted_from_the_file_that_stopped_before_step_4()
     {
-        ScoreSchema.Validate(
-            Valid.Replace("[\n    0.9412,\n    0.9931\n  ]", "[]", StringComparison.Ordinal),
-            Id)
-            .ShouldBeNull();
+        // FS-13 §3 step 3's early exit, which spec/fixtures/HARNESS/harness-pagecount-mismatch
+        // commits: two pages against one, nothing measured, one CRITICAL.
+        ScoreSchema.Validate(Stopped, Id).ShouldBeNull();
+    }
+
+    [Fact]
+    public void An_empty_ssim_list_from_a_file_that_reached_step_4_is_refused()
+    {
+        // The same empty list, the other reading: step 4 ran and one page admitted no SSIM window,
+        // so `RegionAnalysisResult.SsimPerPage` is null and §3.1 has no shape for that (FS-13
+        // OPEN-24). Composed as [] the two documents are byte-identical but for the CRITICAL a stop
+        // always carries — and without this rule a page nobody could measure scores its file band A
+        // in silence, in a document a scoreboard and a nightly gate read.
+        Reason(Valid.Replace("[\n    0.9412,\n    0.9931\n  ]", "[]", StringComparison.Ordinal))
+            .ShouldContain("carries no CRITICAL finding");
     }
 
     [Fact]
@@ -203,6 +215,16 @@ public sealed class ScoreSchemaTests
             "  \"worstFindings\": [\n",
             StringComparison.Ordinal))
             .ShouldContain("worstFindings is short");
+    }
+
+    [Fact]
+    public void A_worst_findings_list_that_leaves_a_critical_out_of_the_ten_is_refused()
+    {
+        // Ten correctly ordered MINORs while a CRITICAL sits in `findings`: monotone by (severity,
+        // page), exactly min(total, 10) long, every entry well formed. The auto-filed regression
+        // issue FS-13 §4.2 builds from this list would open with an N-DRIFT and never mention the
+        // page-count mismatch, which is the whole story of the file.
+        Reason(Buried).ShouldContain("worstFindings[0]");
     }
 
     [Fact]
@@ -263,6 +285,62 @@ public sealed class ScoreSchemaTests
               "region": null
             }
         """;
+
+    /// <summary>The CRITICAL an early exit records.</summary>
+    private static ScoreFinding Stop { get; } = new(
+        FindingSeverity.Critical,
+        FindingCodes.PageCount,
+        null,
+        "2 oracle pages against 1 candidate page",
+        null);
+
+    /// <summary>Ten MINOR findings, one per page, already in FS-13 §3 step 6's order.</summary>
+    private static IReadOnlyList<ScoreFinding> Minors { get; } =
+    [
+        .. Enumerable.Range(1, ScoreDocument.WorstFindingsLimit).Select(static page =>
+            new ScoreFinding(
+                FindingSeverity.Minor,
+                FindingCodes.Drift,
+                page,
+                "max edge drift 3.0 pt",
+                null)),
+    ];
+
+    /// <summary>
+    /// The document FS-13 §3 step 3's early exit writes: page counts taken, nothing measured, one
+    /// CRITICAL. The one shape an empty <c>ssimPerPage</c> is legal in.
+    /// </summary>
+    private static string Stopped { get; } = ScoreDocument.Render(new ScoreJson(
+        ScoreDocument.SchemaVersion,
+        Id,
+        new EngineInfo("Rendlio Sheets", "0.1.0"),
+        new OracleInfo("16.0.19029.20144", "MEC"),
+        "ms-fonts",
+        "1.0.0",
+        new PageCounts(2, 1),
+        [],
+        [],
+        [Stop],
+        new RubricVerdict('D', 1, 0, 0, false),
+        [Stop]));
+
+    /// <summary>
+    /// A document whose <c>worstFindings</c> is ten ordered MINORs with a CRITICAL left in
+    /// <c>findings</c> — the case monotonicity alone cannot see.
+    /// </summary>
+    private static string Buried { get; } = ScoreDocument.Render(new ScoreJson(
+        ScoreDocument.SchemaVersion,
+        Id,
+        new EngineInfo("Rendlio Sheets", "0.1.0"),
+        new OracleInfo("16.0.19029.20144", "MEC"),
+        "ms-fonts",
+        "1.0.0",
+        new PageCounts(10, 10),
+        [.. Enumerable.Repeat(0.9931, 10)],
+        [],
+        [Stop, .. Minors],
+        new RubricVerdict('D', 1, 0, 10, false),
+        Minors));
 
     /// <summary>
     /// One valid document, rendered by the emitter itself so a mutation is a mutation of what a run

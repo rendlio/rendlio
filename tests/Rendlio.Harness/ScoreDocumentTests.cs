@@ -282,11 +282,53 @@ public sealed class ScoreDocumentTests
     }
 
     [Fact]
+    public async Task A_page_that_admits_no_ssim_window_is_named_and_its_document_is_refused()
+    {
+        // FS-13 OPEN-24. §3.1 types `ssimPerPage` IReadOnlyList<double>, so step 4 hands step 6 no
+        // list at all when one page admits no window (a page under 11 px in either axis) rather than
+        // inventing a value for it — and step 6 composes §3.1's only legal shape for that, the empty
+        // list a stop carries. The two are told apart by the CRITICAL every stop records, and the
+        // page itself is named beside the refusal because no field of the document can carry it.
+        (DiffPipelineState measured, ScoreJson score) = await Score(HarnessPairs.IdenticalPair);
+
+        ScoreDocument.UnmeasuredPages(measured).ShouldBeEmpty("every page of this pair measured");
+        score.SsimPerPage.ShouldBe([1.0]);
+
+        DiffPipelineState lost = measured with
+        {
+            Regions = measured.Regions.ShouldNotBeNull() with
+            {
+                Pages = [new PageSsim(1, null, 0L, false)],
+            },
+        };
+
+        ScoreDocument.UnmeasuredPages(lost).ShouldHaveSingleItem()
+            .ShouldContain("page 1 admits no SSIM window");
+
+        ScoreJson silent = ScoreDocument.Compose(
+            Authority([HarnessPairs.IdenticalPair]),
+            Pins,
+            lost);
+
+        silent.SsimPerPage.ShouldBeEmpty();
+        silent.Verdict.Band.ShouldBe('A', "which is the band nobody measured");
+
+        HarnessDiagnostic invalid = ScoreSchema
+            .Validate(ScoreDocument.Render(silent), HarnessPairs.IdenticalPair)
+            .ShouldNotBeNull();
+
+        invalid.Code.ShouldBeSameAs(Hrn.ScoreSchemaInvalid);
+        invalid.IsError.ShouldBeTrue();
+        invalid.Message.ShouldContain("carries no CRITICAL finding");
+    }
+
+    [Fact]
     public async Task Composing_refuses_a_null_argument()
     {
         (DiffPipelineState state, _) = await Score(HarnessPairs.IdenticalPair);
         ScoringAuthority authority = Authority([HarnessPairs.IdenticalPair]);
 
+        Should.Throw<ArgumentNullException>(() => ScoreDocument.UnmeasuredPages(null!));
         Should.Throw<ArgumentNullException>(() => ScoreDocument.Compose(null!, Pins, state));
         Should.Throw<ArgumentNullException>(() => ScoreDocument.Compose(authority, null!, state));
         Should.Throw<ArgumentNullException>(() => ScoreDocument.Compose(authority, Pins, null!));

@@ -222,9 +222,12 @@ public sealed class RubricClassifierTests
     {
         // spec/fixtures/HARNESS/README.md §3's reading, forced by FS-13 §Fixtures row 8: band A for
         // a 3.0 pt column drift is unreachable if moving ink inside an oracle word box raises a
-        // colour finding. The page carries the drift finding that IS the observation, so §11.3's
-        // backstop does not fire either.
+        // colour finding. §11.3's backstop does not fire either, and for the reason `Accounted`
+        // states rather than because the page scored something: the drift finding carries no
+        // rectangle, so it is a statement about the whole page and this region is inside it.
         var drift = new PipelineFinding(FindingCodes.Drift, 1, "max edge drift 3.0 pt");
+
+        drift.Region.ShouldBeNull("a step-5 finding is about a token, not a rectangle");
 
         DiffPipelineState state = State(
             [drift],
@@ -263,20 +266,112 @@ public sealed class RubricClassifierTests
     }
 
     [Fact]
-    public void A_page_that_differs_and_already_scored_takes_no_backstop()
+    public void A_page_whose_own_ssim_finding_covers_it_takes_no_backstop()
     {
-        // The backstop is for a page nothing was said about. A page that produced a finding of its
-        // own has been accounted for, and a second MINOR restating it would be the noise that makes
-        // §11.3's records unreadable.
+        // M6 is the page's, and it carries no rectangle: RUBRIC §4 states the floor over "any page"
+        // and `SsimFloor` records it without one. So it accounts for every region on the page, and a
+        // second MINOR restating the ink that pulled the page SSIM down would be noise. What this
+        // row does NOT license is the page as the unit — see the two rows below.
         DiffPipelineState state = State(
             [],
             Result(
                 [Page(1, 0.94, below: true)],
                 [Region(RegionKind.Text, colourError: 41.2, differing: 5000, erodedDiffering: 4800)]));
 
-        RubricClassifier.Classify(state)
-            .ShouldHaveSingleItem()
-            .Code.ShouldBe(FindingCodes.SsimFloor);
+        PipelineFinding finding = RubricClassifier.Classify(state).ShouldHaveSingleItem();
+
+        finding.Code.ShouldBe(FindingCodes.SsimFloor);
+        finding.Region.ShouldBeNull("which is why it accounts for a region it never named");
+    }
+
+    [Fact]
+    public void A_region_no_rule_captured_is_recorded_beside_the_region_that_scored()
+    {
+        // RUBRIC §11.3's subject is the difference, not the page. Two regions, one rectangle each,
+        // disjoint: the chart's 3.0 colour error is N3, and the text region's difference is captured
+        // by nothing — M7 and N3 do not reach a text region, N1 needs the erosion to clear it, and
+        // no token changed. A page-scoped gate drops the second as soon as the first is recorded,
+        // which is the one outcome §11.3 forbids.
+        DiffPipelineState state = State(
+            [],
+            Result(
+                [Page(1, 0.998, below: false)],
+                [
+                    Region(RegionKind.Chart, colourError: 3.0),
+                    Region(
+                        RegionKind.Text,
+                        colourError: 41.2,
+                        differing: 5000,
+                        erodedDiffering: 4800,
+                        bounds: Elsewhere),
+                ]));
+
+        IReadOnlyList<PipelineFinding> classified = RubricClassifier.Classify(state);
+
+        classified.Count.ShouldBe(2);
+        classified.Select(finding => finding.Code).Distinct(StringComparer.Ordinal)
+            .ShouldBe([FindingCodes.MinorColour], customMessage: "N3 and §11.3 share the code");
+
+        PipelineFinding captured = classified[0];
+        captured.Region.ShouldBe(Bounds);
+        captured.Detail.ShouldNotContain("§11.3", customMessage: "the chart region's own rule fired");
+
+        PipelineFinding backstop = classified[1];
+        backstop.Region.ShouldBe(Elsewhere);
+        backstop.Detail.ShouldContain("§11.3");
+        backstop.Detail.ShouldContain("41.2");
+
+        // Both MINOR, so the band is what the fixture rows say it is either way.
+        RubricVerdict.From(classified).Band.ShouldBe('A');
+    }
+
+    [Fact]
+    public void A_region_a_located_finding_overlaps_takes_no_backstop()
+    {
+        // The other arm of `Accounted`: a finding measured over a rectangle that meets this one is
+        // the same ink seen by another observation, so §11 rule 1 has already had it. The chart
+        // region's M7 rectangle overlaps the text region's.
+        DiffPipelineState state = State(
+            [],
+            Result(
+                [Page(1, 0.998, below: false)],
+                [
+                    Region(RegionKind.Chart, colourError: 12.5, bounds: Overlapping),
+                    Region(RegionKind.Text, colourError: 41.2, differing: 5000, erodedDiffering: 4800),
+                ]));
+
+        PipelineFinding finding = RubricClassifier.Classify(state).ShouldHaveSingleItem();
+
+        finding.Code.ShouldBe(FindingCodes.Colour);
+        finding.Region.ShouldBe(Overlapping);
+    }
+
+    [Fact]
+    public void Two_regions_no_rule_captured_are_two_records_and_not_one_summary()
+    {
+        // §11 rule 1's unit is the observation and a probed region is one, so two uncaptured
+        // differences are two findings — each with its own rectangle, so each is reproducible from
+        // the stored rasters on its own (RUBRIC §1.3). One record naming the worst of them would
+        // lose the other.
+        DiffPipelineState state = State(
+            [],
+            Result(
+                [Page(1, 0.998, below: false)],
+                [
+                    Region(RegionKind.Text, colourError: 41.2, differing: 5000, erodedDiffering: 4800),
+                    Region(
+                        RegionKind.Text,
+                        colourError: 7.5,
+                        differing: 900,
+                        erodedDiffering: 700,
+                        bounds: Elsewhere),
+                ]));
+
+        IReadOnlyList<PipelineFinding> classified = RubricClassifier.Classify(state);
+
+        classified.Select(finding => finding.Region).ShouldBe([Bounds, Elsewhere], ignoreOrder: false);
+        classified.ShouldAllBe(finding => finding.Detail.Contains("§11.3", StringComparison.Ordinal));
+        RubricVerdict.From(classified).Minors.ShouldBe(2);
     }
 
     [Fact]
@@ -400,8 +495,14 @@ public sealed class RubricClassifierTests
             code + " over " + (region?.ToString() ?? "no region"),
             region);
 
-    /// <summary>The rectangle every hand-built region sits on.</summary>
+    /// <summary>The rectangle a hand-built region sits on unless a row names another.</summary>
     private static RectPt Bounds { get; } = new(72.0, 240.0, 180.0, 48.0);
+
+    /// <summary>A rectangle that shares no area with <see cref="Bounds"/>.</summary>
+    private static RectPt Elsewhere { get; } = new(320.0, 400.0, 100.0, 40.0);
+
+    /// <summary>A rectangle that overlaps <see cref="Bounds"/> without containing it.</summary>
+    private static RectPt Overlapping { get; } = new(200.0, 260.0, 120.0, 60.0);
 
     /// <summary>A run state carrying findings and, optionally, step 4's measurements.</summary>
     private static DiffPipelineState State(
@@ -440,12 +541,13 @@ public sealed class RubricClassifierTests
         double? regionSsim = 1.0,
         int differing = 400,
         int erodedDiffering = 300,
-        int page = 1) =>
+        int page = 1,
+        RectPt? bounds = null) =>
         new(
             page,
             kind,
             kind is RegionKind.Cf or RegionKind.Chart ? CfSource : MaskSource,
-            Bounds,
+            bounds ?? Bounds,
             new PixelRect(150, 500, 375, 100),
             Clipped: false,
             regionSsim,

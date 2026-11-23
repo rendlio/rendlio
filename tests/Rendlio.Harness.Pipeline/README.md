@@ -431,8 +431,11 @@ FS-13's and the RUBRIC's own sentences, and the config against declaring any key
 way to say "this page has no measurement", so rather than invent a value or silently shorten the
 list — which would misalign every page after it — the whole list is unavailable and `Pages` says
 which page it was. Composing the serialised field is step 6's (§14); this is the shape it composes
-from, and a run whose list is unavailable emits `[]` rather than a short list — which `ScoreSchema`
-then holds to "empty, or one value per candidate page".
+from, and a run whose list is unavailable emits `[]` rather than a short list. `ScoreSchema` then
+holds that to "empty, or one value per candidate page" — **and refuses the empty one unless the
+document carries a CRITICAL**, because `[]` is also what a stop before step 4 writes and every such
+stop records one. `ScoreDocument.UnmeasuredPages` is what names the page beside the refusal, since
+§3.1 has no field for it. FS-13 `OPEN-24`.
 
 Region provenance travels on the region and on the record, because FS-13 §3.1's chart/CF attribution
 turns a region into a finding code (`M-CF-VISUAL` against `M-COLOUR`), and a reader of that finding
@@ -545,11 +548,16 @@ without classification — under §11's precedence:
   3.0 pt column drift, and band A admits no MAJOR, so ink moving inside an oracle word box cannot
   raise a colour finding or that row's band is unreachable. The reading is
   `spec/fixtures/HARNESS/README.md` §3's, written there for this to read.
-- **Rule 3, nothing disappears.** A page on which some probed region visibly differs and which
-  produced no finding at all takes one MINOR naming RUBRIC §11.3, the measured error and the region.
-  The closed finding-code set has no member for §11.3's category and cannot grow one from this front
-  — that is **FS-13 OPEN-23**, whose documented fallback is the nearest MINOR code with the stretch
-  spelled out in the detail.
+- **Rule 3, nothing disappears — region by region.** §11.3's subject is the difference and §11
+  rule 1's is the observation, which here is the probed region: so every region that visibly differs
+  and that nothing accounts for takes its own MINOR naming RUBRIC §11.3, the measured error and the
+  rectangle. `Accounted` is the test, and it has three arms — a rule of §3 fired over the region, a
+  finding on the page carries a `Region` overlapping it, or a finding on the page carries no
+  `Region` at all and so cannot be shown not to be about it. A page-scoped gate would drop the
+  second difference on a page as soon as the first was recorded. The closed finding-code set has no
+  member for §11.3's category and cannot grow one from this front — that is **FS-13 OPEN-23**, whose
+  documented fallback is the nearest MINOR code with the stretch spelled out in the detail, and
+  whose second half is what "captured" means.
 - **M3 is not derived, and that is a boundary rather than a gap.** `M-CHART-STRUCT` is a missing
   series, a wrong axis bound or a different chart type, none of which is a pixel measurement, and
   the automation level for adjudicating chart and CF structure on corpus files is **FS-13 OPEN-4**.
@@ -565,9 +573,12 @@ two runs over one file have to quote the same ten in the same order.
 `ScoreSchema` is **HRN010**, and it reads the written bytes rather than the record: every §3.1 field
 present and in order with nothing extra, every code in the closed set, every severity the one RUBRIC
 §3 gives its code, the verdict's counts equal to the finding list's and its band and acceptance
-recomputed from them, `ssimPerPage` empty or one value per page, and `worstFindings` a correctly
-ordered prefix of at most ten. A check over the record the serializer was handed would pass on a run
-whose serializer dropped a field.
+recomputed from them, `ssimPerPage` empty — and then only for a document carrying a CRITICAL — or one
+value per page, and `worstFindings` the ten worst of `findings` themselves, checked against
+`ScoreDocument.Worst` over the document's own list rather than for monotonicity alone: ten correctly
+ordered MINORs pass a monotonicity check while a CRITICAL sits unquoted, and that list is what an
+auto-filed regression issue quotes. A check over the record the serializer was handed would pass on a
+run whose serializer dropped a field.
 
 Writing is not here. FS-13 §1.6's isolation guard is `tests/Rendlio.Harness.Cli`'s, because it is
 about what leaves a run, so this hands back bytes and the verb checks them before they reach a disk.

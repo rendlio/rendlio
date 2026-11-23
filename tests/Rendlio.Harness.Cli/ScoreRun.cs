@@ -335,6 +335,15 @@ internal static class ScoreRun
         if (ScoreSchema.Validate(File.ReadAllText(path), id) is { } invalid)
         {
             stderr.WriteLine(invalid.Line);
+
+            // Which page could not be measured, and over how many window positions — the run-state
+            // half of the refusal, which the written bytes have no field for. Nothing at all when
+            // the document failed its schema check for any other reason.
+            foreach (string absence in ScoreDocument.UnmeasuredPages(state))
+            {
+                stderr.WriteLine("  " + absence);
+            }
+
             errored = true;
         }
 
