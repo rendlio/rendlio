@@ -379,6 +379,61 @@ public sealed class ScoreDocumentTests
     }
 
     [Fact]
+    public async Task An_already_cancelled_token_stops_step_6_before_a_document_exists()
+    {
+        // Compose's own contract. Argument validation precedes cancellation — the conventional
+        // order, and the one `Composing_refuses_a_null_argument` pins from the other side — so this
+        // arm hands it three valid arguments and only the token is wrong.
+        (DiffPipelineState state, _) = await Score(HarnessPairs.IdenticalPair);
+        ScoringAuthority authority = Authority([HarnessPairs.IdenticalPair]);
+
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+
+        Should.Throw<OperationCanceledException>(
+            () => ScoreDocument.Compose(authority, Pins, state, cancelled.Token));
+
+        // Control: the same three arguments compose under a live token, so the row is about the
+        // token and not about a state Compose would have refused anyway.
+        ScoreDocument.Compose(authority, Pins, state, CancellationToken.None).ShouldNotBeNull();
+    }
+
+    [Theory]
+    [MemberData(nameof(Pairs))]
+    public async Task A_pair_renders_the_same_document_under_a_comma_decimal_culture(string fixtureId)
+    {
+        // FS-00 §3 R4: determinism is a product feature, and a score.json is what a scoreboard, a
+        // nightly gate and an auto-filed regression issue read (FS-13 §4.2). System.Text.Json writes
+        // ssimPerPage invariantly whatever the ambient culture, so the trap here is not the
+        // serializer — it is the hand-formatted decimals inside every `detail`, written by
+        // RubricClassifier's string.Create. A run on a German host must not emit "floor of 0,9700".
+        string invariant = ScoreDocument.Render((await Score(fixtureId)).Score);
+        string hostile = await InCommaDecimalCulture(async () =>
+            ScoreDocument.Render((await Score(fixtureId)).Score));
+
+        hostile.ShouldBe(invariant);
+
+        // And the document is still one HRN010 accepts: byte-equality alone would be satisfied by
+        // two equally broken runs.
+        ScoreSchema.Validate(hostile, fixtureId).ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task The_documents_the_culture_row_guards_really_do_carry_hand_formatted_decimals()
+    {
+        // The anti-inert arm. A culture row over documents whose every number came from
+        // System.Text.Json would be a no-op that reads as coverage, so this names two details the
+        // classifier formats itself and pins the decimal point in each. If a fixture stops
+        // producing these findings this reddens here rather than quietly hollowing out the row
+        // above.
+        Details(HarnessPairs.SsimDegraded, await Score(HarnessPairs.SsimDegraded))
+            .ShouldContain(detail => detail.Contains("floor of 0.9700", StringComparison.Ordinal));
+
+        Details(HarnessPairs.ColourDelta, await Score(HarnessPairs.ColourDelta))
+            .ShouldContain(detail => detail.Contains("M4's 5.0", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task Composing_refuses_a_null_argument()
     {
         (DiffPipelineState state, _) = await Score(HarnessPairs.IdenticalPair);
@@ -406,6 +461,43 @@ public sealed class ScoreDocumentTests
         new EngineInfo("Rendlio Sheets", "0.0.0-fixture"),
         new OracleInfo("0.0.0.0", "NONE"),
         "ofl-only");
+
+    /// <summary>
+    /// Runs <paramref name="body"/> with a comma-decimal current culture, then restores it.
+    /// </summary>
+    /// <typeparam name="T">What the body produces.</typeparam>
+    /// <param name="body">The work to run under the hostile culture.</param>
+    /// <returns>The body's result.</returns>
+    /// <remarks>
+    /// The repo builds with <c>InvariantGlobalization=true</c> (Directory.Build.props), so this test
+    /// host cannot construct <c>de-DE</c>; a clone of the invariant culture carrying a comma decimal
+    /// separator is hostile in exactly the way that matters and needs no ICU data, so it behaves
+    /// identically on the Linux leg. Same technique and same reasoning as
+    /// <c>Rendlio.Engine.Tests.OutputCultureInvarianceTests</c>.
+    /// <see cref="CultureInfo.CurrentCulture"/> flows with the execution context, so it survives the
+    /// awaits inside <paramref name="body"/> and leaves a concurrently running collection alone.
+    /// </remarks>
+    private static async Task<T> InCommaDecimalCulture<T>(Func<Task<T>> body)
+    {
+        CultureInfo original = CultureInfo.CurrentCulture;
+        try
+        {
+            var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+            culture.NumberFormat.NumberDecimalSeparator = ",";
+            culture.NumberFormat.NumberGroupSeparator = ".";
+            culture.NumberFormat.NegativeSign = "!";
+            CultureInfo.CurrentCulture = culture;
+
+            // Self-check: if the culture ever stops being hostile these rows become no-ops.
+            0.9700.ToString(CultureInfo.CurrentCulture).ShouldBe("0,97");
+
+            return await body();
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = original;
+        }
+    }
 
     /// <summary>Runs FS-13 §3 steps 1–6 over one committed pair, step 1 skipped.</summary>
     /// <param name="fixtureId">The pair.</param>
@@ -470,6 +562,34 @@ public sealed class ScoreDocumentTests
         }
 
         return [.. sources];
+    }
+
+    /// <summary>
+    /// Every <c>detail</c> the rendered document carries, decoded.
+    /// </summary>
+    /// <param name="fixtureId">The pair, for the schema check.</param>
+    /// <param name="run">The run state and its document.</param>
+    /// <returns>One string per finding, in the document's own order.</returns>
+    /// <remarks>
+    /// Read out of the rendered bytes rather than off the record, so what is asserted is what a
+    /// consumer reads. It has to be decoded to be asserted on: <c>System.Text.Json</c>'s default
+    /// encoder escapes an apostrophe as <c>'</c> and <c>§</c> as <c>§</c>, so a raw
+    /// substring test against a detail carrying either silently never matches.
+    /// </remarks>
+    private static IReadOnlyList<string> Details(
+        string fixtureId,
+        (DiffPipelineState State, ScoreJson Score) run)
+    {
+        string json = ScoreDocument.Render(run.Score);
+        ScoreSchema.Validate(json, fixtureId).ShouldBeNull();
+
+        using var document = JsonDocument.Parse(json);
+
+        return
+        [
+            .. document.RootElement.GetProperty("findings").EnumerateArray()
+                .Select(static finding => finding.GetProperty("detail").GetString()!),
+        ];
     }
 
     /// <summary>Holds a document's <c>ssimPerPage</c> against what the fragment commits.</summary>
