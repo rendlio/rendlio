@@ -512,15 +512,84 @@ internal static class WorkbookProbeMapping
     }
 
     /// <summary>
-    /// The pages one sheet-space rectangle paints, and its rectangle on each of them.
+    /// Each page's own slice as a sheet-space window — the frame every range on the sheet is
+    /// clipped to.
     /// </summary>
     /// <param name="colOffsets">The column axis's cumulative offsets.</param>
     /// <param name="rowOffsets">The row axis's cumulative offsets.</param>
     /// <param name="pages">The sheet's pages, in output order.</param>
+    /// <param name="windows">One window per page, in the same order; empty when one is unplaceable.</param>
+    /// <param name="unplaceablePage">
+    /// The <see cref="SheetProbePage.Page"/> of the first page whose slice runs past the metrics, or
+    /// zero when every page placed.
+    /// </param>
+    /// <returns><see langword="false"/> when a page's own slice is outside the metrics.</returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <remarks>
+    /// <para><strong>Computed once per sheet, and that is the point.</strong> A page's window is a
+    /// property of the sheet's pagination, not of any range on it, so checking it per range would
+    /// ask the same question once per rectangle and — worse — could answer it differently for two
+    /// rectangles on one sheet. Hoisting it here means <see cref="Regions"/> takes windows that are
+    /// known to exist and has no unplaceable-page arm to get wrong.</para>
+    /// <para>A page whose slice runs past the supplied metrics describes a grid this mapping was not
+    /// given, and there is no honest rectangle for it. It is the caller's business because the
+    /// remedy is to make the whole source unavailable: a page silently contributing nothing is
+    /// indistinguishable from a page with nothing on it, which is the one confusion the region seam
+    /// exists to prevent.</para>
+    /// </remarks>
+    internal static bool TryPageWindows(
+        double[] colOffsets,
+        double[] rowOffsets,
+        IReadOnlyList<SheetProbePage> pages,
+        out RectPt[] windows,
+        out int unplaceablePage)
+    {
+        ArgumentNullException.ThrowIfNull(colOffsets);
+        ArgumentNullException.ThrowIfNull(rowOffsets);
+        ArgumentNullException.ThrowIfNull(pages);
+
+        windows = [];
+        unplaceablePage = 0;
+
+        var placed = new RectPt[pages.Count];
+
+        for (int index = 0; index < pages.Count; index++)
+        {
+            SheetProbePage page = pages[index];
+            RectPt? window = SheetRect(
+                colOffsets,
+                rowOffsets,
+                new CellBox(page.R1, page.C1, page.R2, page.C2));
+
+            if (window is not { } slice)
+            {
+                unplaceablePage = page.Page;
+                return false;
+            }
+
+            placed[index] = slice;
+        }
+
+        windows = placed;
+
+        return true;
+    }
+
+    /// <summary>
+    /// The pages one sheet-space rectangle paints, and its rectangle on each of them.
+    /// </summary>
+    /// <param name="pages">The sheet's pages, in output order.</param>
+    /// <param name="windows">
+    /// Their sheet-space windows, from <see cref="TryPageWindows"/> and in the same order.
+    /// </param>
     /// <param name="sheetRect">The rectangle in sheet-space points.</param>
     /// <param name="kind">Which kind of probe region it is.</param>
     /// <param name="source">The <see cref="IRegionSource.Name"/> to record on each region.</param>
     /// <returns>One region per page the rectangle paints, in page order.</returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="windows"/> does not hold one window per page.
+    /// </exception>
     /// <remarks>
     /// <para><strong>A range crossing a page break yields a rectangle on each page.</strong> That
     /// is the whole reason this returns a list: FS-13 §3 step 4 measures a region against one
@@ -531,34 +600,32 @@ internal static class WorkbookProbeMapping
     /// page shows; the paper is where it landed.</para>
     /// </remarks>
     internal static IReadOnlyList<ProbeRegion> Regions(
-        double[] colOffsets,
-        double[] rowOffsets,
         IReadOnlyList<SheetProbePage> pages,
+        RectPt[] windows,
         RectPt sheetRect,
         RegionKind kind,
         string source)
     {
-        ArgumentNullException.ThrowIfNull(colOffsets);
-        ArgumentNullException.ThrowIfNull(rowOffsets);
         ArgumentNullException.ThrowIfNull(pages);
+        ArgumentNullException.ThrowIfNull(windows);
         ArgumentNullException.ThrowIfNull(source);
+
+        if (windows.Length != pages.Count)
+        {
+            // The two lists are read by index, so a mismatch would clip a range to another page's
+            // window — a rectangle in the wrong place rather than an exception.
+            throw new ArgumentException(
+                $"{pages.Count} page(s) were given {windows.Length} window(s). TryPageWindows "
+                    + "produces one per page, in the same order.",
+                nameof(windows));
+        }
 
         List<ProbeRegion> regions = [];
 
-        foreach (SheetProbePage page in pages)
+        for (int index = 0; index < pages.Count; index++)
         {
-            RectPt? window = SheetRect(
-                colOffsets,
-                rowOffsets,
-                new CellBox(page.R1, page.C1, page.R2, page.C2));
-
-            if (window is not { } slice)
-            {
-                // A page whose own slice is outside the metrics it was handed describes a grid this
-                // mapping was not given. Reported by the caller for the source as a whole, because
-                // a page silently contributing nothing is the failure the seam exists to prevent.
-                return [];
-            }
+            SheetProbePage page = pages[index];
+            RectPt slice = windows[index];
 
             double left = Math.Max(sheetRect.LeftPt, slice.LeftPt);
             double top = Math.Max(sheetRect.TopPt, slice.TopPt);
@@ -695,6 +762,23 @@ internal sealed class WorkbookProbeSource : IRegionSource
             double[] colOffsets = WorkbookProbeMapping.Offsets(placed.Grid.ColWidthsPt);
             double[] rowOffsets = WorkbookProbeMapping.Offsets(placed.Grid.RowHeightsPt);
 
+            // The pages' own windows first, once for the sheet. A page whose slice runs past the
+            // metrics has no honest rectangle, and every range on the sheet would be clipped to it,
+            // so the answer is a recorded refusal rather than a shorter region list — which is what
+            // a page contributing nothing looks like from the outside.
+            if (!WorkbookProbeMapping.TryPageWindows(
+                colOffsets,
+                rowOffsets,
+                placed.Pages,
+                out RectPt[] windows,
+                out int unplaceable))
+            {
+                return RegionSourceOutcome.Unavailable(Outside(
+                    sheet,
+                    $"page {unplaceable.ToString(CultureInfo.InvariantCulture)}'s own row/column "
+                        + "slice"));
+            }
+
             foreach (ChartFrame frame in set.ChartFrames.Where(
                 frame => string.Equals(frame.SheetName, sheet, StringComparison.Ordinal)))
             {
@@ -704,14 +788,13 @@ internal sealed class WorkbookProbeSource : IRegionSource
                 {
                     return RegionSourceOutcome.Unavailable(Outside(
                         sheet,
-                        "chart frame anchored at "
+                        "the chart frame anchored at "
                             + $"r{frame.From.Row1}c{frame.From.Col1}"));
                 }
 
                 regions.AddRange(WorkbookProbeMapping.Regions(
-                    colOffsets,
-                    rowOffsets,
                     placed.Pages,
+                    windows,
                     chart,
                     RegionKind.Chart,
                     Name));
@@ -726,13 +809,12 @@ internal sealed class WorkbookProbeSource : IRegionSource
                 {
                     return RegionSourceOutcome.Unavailable(Outside(
                         sheet,
-                        "conditional-formatting range " + range.Box.ToString()));
+                        "the conditional-formatting range " + range.Box.ToString()));
                 }
 
                 regions.AddRange(WorkbookProbeMapping.Regions(
-                    colOffsets,
-                    rowOffsets,
                     placed.Pages,
+                    windows,
                     cf,
                     RegionKind.Cf,
                     Name));
@@ -767,11 +849,14 @@ internal sealed class WorkbookProbeSource : IRegionSource
         CultureInfo.InvariantCulture,
         $"{set.ChartFrames.Count} chart frame(s) and {set.CfRanges.Count} CF range(s)");
 
-    /// <summary>The reason for a range the supplied metrics do not reach.</summary>
+    /// <summary>The reason for a rectangle the supplied metrics do not reach.</summary>
     /// <param name="sheet">The sheet it is on.</param>
-    /// <param name="what">Which range it is.</param>
+    /// <param name="what">
+    /// Which rectangle it is, as a noun phrase carrying its own article — "the chart frame anchored
+    /// at …", "page 2's own row/column slice".
+    /// </param>
     /// <returns>A clause for a diagnostic.</returns>
     private string Outside(string sheet, string what) =>
-        $"the {what} on sheet '{sheet}' of {workbook.Describe} lies outside the grid metrics the "
+        $"{what} on sheet '{sheet}' of {workbook.Describe} lies outside the grid metrics the "
             + "probe was given, so its position is not known";
 }

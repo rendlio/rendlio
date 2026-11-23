@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Text;
+using Rendlio.Ooxml;
 
 namespace Rendlio.Harness.Cli.Tests;
 
@@ -395,6 +396,19 @@ public sealed class WorkbookProbeReaderTests
     [InlineData("1:C")]
     [InlineData("$")]
     [InlineData("a1")]
+    // A row number wider than an `int`. Bounded after the accumulation instead of inside it, each
+    // of these wraps modulo 2^32 and lands back inside the grid — `A4294967396` becomes row 100 —
+    // so the probe would place a box at a row the file never named. Refusing it is the engine's own
+    // shape (`A1Reference.TryRow` guards inside its loop) and the difference is not visible from
+    // `A1048577`, which is one past the edge and refuses either way.
+    [InlineData("A4294967396")]
+    [InlineData("A8589934692")]
+    [InlineData("A4294968296")]
+    [InlineData("A99999999999999999999")]
+    [InlineData("A1:A4294967396")]
+    // Column letters overflow the same way, though nothing wraps back into range: refusing on the
+    // fourth letter keeps 26^n out of the accumulator entirely.
+    [InlineData("AAAAAAAAAAAAAAAAAAAAAAAA1")]
     public void A_token_that_names_no_cells_is_reported_rather_than_repaired(string token)
     {
         // The engine answers each of these with W1016 and drops the range; the probe has no W-code,
@@ -425,6 +439,75 @@ public sealed class WorkbookProbeReaderTests
         outcome.UnavailableReason.ShouldNotBeNull().ShouldContain("'1A'");
         outcome.UnavailableReason.ShouldContain("Probed");
         outcome.UnavailableReason.ShouldContain("names no cells");
+    }
+
+    [Theory]
+    [InlineData("xl/workbook.xml")]
+    [InlineData("xl/worksheets/sheet1.xml")]
+    [InlineData("xl/drawings/drawing1.xml")]
+    public void A_part_carrying_unresolved_markup_compatibility_is_refused_and_named(string part)
+    {
+        // FS-01 §2.3 requires `mc:AlternateContent` be resolved before a consumer reads it, and the
+        // engine's resolver is a decorator taking a `ReportBuilder` this project may not bind
+        // (HrnTableTests). Reading the part unfiltered is not the fallback — a rejected `mc:Choice`
+        // and the `mc:Fallback` beside it would BOTH be read, so a chart written into both branches
+        // (the shape Excel emits for a 2010+ drawing feature) becomes two frames where the engine
+        // resolves to one, and a rejected Choice's `@sqref` becomes a box over a discarded range.
+        // FS-13 OPEN-25's own argument is that the region count reaches `totalFindings`.
+        //
+        // One row per part the reader walks, because the check is a call each walk makes and a
+        // walk that forgot it would be the exact failure `AlternateContent`'s own remarks name:
+        // "a helper is something a reader can forget to call".
+        using var temp = new TempDirectory();
+        string path = Package(temp, sheet: Sheet(), drawing: Drawing(), mceIn: part);
+
+        WorkbookProbeOutcome outcome = new WorkbookProbeReader(path).Read();
+
+        outcome.Available.ShouldBeFalse($"{part} carries mc:AlternateContent");
+        outcome.Set.ShouldBeNull();
+        outcome.UnavailableReason.ShouldNotBeNull().ShouldContain(part);
+        outcome.UnavailableReason.ShouldContain("mc:AlternateContent");
+        outcome.UnavailableReason.ShouldContain("FS-01 §2.3");
+        outcome.UnavailableReason.ShouldContain("OPEN-26");
+    }
+
+    [Fact]
+    public void The_same_package_without_the_wrapper_is_read_so_the_refusal_is_the_wrapper_and_not_the_bytes()
+    {
+        // The control for the three rows above. Without it, a `Package` helper that had simply
+        // stopped producing a readable package would satisfy every one of them.
+        using var temp = new TempDirectory();
+        string path = Package(temp, sheet: Sheet(), drawing: Drawing());
+
+        WorkbookProbeSet set = new WorkbookProbeReader(path).Read().Set.ShouldNotBeNull();
+
+        set.CfRanges.Select(range => range.Box).ShouldBe([new CellBox(1, 1, 4, 1)]);
+        set.ChartFrames.ShouldHaveSingleItem().From.ShouldBe(new AnchorCell(1, 0.0, 1, 0.0));
+    }
+
+    [Fact]
+    public void A_refused_part_reaches_the_run_as_an_hrn013_over_the_whole_source()
+    {
+        using var temp = new TempDirectory();
+        string path = Package(
+            temp,
+            sheet: Sheet(),
+            drawing: Drawing(),
+            mceIn: "xl/worksheets/sheet1.xml");
+
+        RegionSet set = RegionSources.Collect(
+            "PUB-0001",
+            [RegionSources.WorkbookProbes(new WorkbookProbeReader(path), new StubGeometry(CfGeometry))]);
+
+        set.Regions.ShouldBeEmpty();
+        set.Sources.ShouldHaveSingleItem().Available.ShouldBeFalse();
+
+        string line = set.Diagnostics.ShouldHaveSingleItem().Line;
+
+        line.ShouldStartWith("HRN013: Region source workbook-probes unavailable for PUB-0001: ");
+        line.ShouldContain("xl/worksheets/sheet1.xml");
+        line.ShouldContain("reads no branch rather than reading every branch");
+        set.Diagnostics[0].IsError.ShouldBeFalse("FS-13's Severity column reads 'warn' for HRN013");
     }
 
     [Fact]
@@ -525,6 +608,9 @@ public sealed class WorkbookProbeReaderTests
     /// <param name="temp">The directory to write it in.</param>
     /// <param name="sheet">The worksheet part's text, or null to declare it and not write it.</param>
     /// <param name="drawing">The drawing part's text, or null for a sheet with no drawing.</param>
+    /// <param name="mceIn">
+    /// The one part to give an <c>mc:AlternateContent</c> wrapper, or null for a package with none.
+    /// </param>
     /// <returns>The package's path.</returns>
     /// <remarks>
     /// Written here rather than committed under <c>spec/</c>: a committed workbook owes a
@@ -533,7 +619,11 @@ public sealed class WorkbookProbeReaderTests
     /// The bytes are the minimum <c>GuardedPackage</c> and the relationship walk need, which is also
     /// what keeps them readable as a statement of the case.
     /// </remarks>
-    private static string Package(TempDirectory temp, string? sheet, string? drawing)
+    private static string Package(
+        TempDirectory temp,
+        string? sheet,
+        string? drawing,
+        string? mceIn = null)
     {
         string path = Path.Combine(temp.Path, "input.xlsx");
 
@@ -549,9 +639,17 @@ public sealed class WorkbookProbeReaderTests
             Write(
                 archive,
                 "xl/workbook.xml",
-                "<workbook xmlns=\"" + Main + "\" xmlns:r=\""
-                + "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
-                + "\"><sheets><sheet name=\"Probed\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>");
+                Mce(
+                    "xl/workbook.xml",
+                    mceIn,
+                    "<workbook xmlns=\"" + Main + "\" xmlns:r=\""
+                    + "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+                    + "\"><sheets><sheet name=\"Probed\" sheetId=\"1\" r:id=\"rId1\"/></sheets>"
+                    + "</workbook>",
+                    // Before `</sheets>`, not after it: the sheet walk stops at that tag, so a
+                    // wrapper past it could not change which sheets the probe reads and refusing
+                    // over one would be refusing over markup that cannot move a region.
+                    "</sheets>"));
 
             Write(
                 archive,
@@ -562,7 +660,10 @@ public sealed class WorkbookProbeReaderTests
 
             if (sheet is not null)
             {
-                Write(archive, "xl/worksheets/sheet1.xml", sheet);
+                Write(
+                    archive,
+                    "xl/worksheets/sheet1.xml",
+                    Mce("xl/worksheets/sheet1.xml", mceIn, sheet, "</worksheet>"));
             }
 
             if (drawing is not null)
@@ -573,12 +674,68 @@ public sealed class WorkbookProbeReaderTests
                     "<Relationships xmlns=\"" + Rels + "\"><Relationship Id=\"rId1\" Type=\""
                     + "http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing"
                     + "\" Target=\"../drawings/drawing1.xml\"/></Relationships>");
-                Write(archive, "xl/drawings/drawing1.xml", drawing);
+                Write(
+                    archive,
+                    "xl/drawings/drawing1.xml",
+                    Mce("xl/drawings/drawing1.xml", mceIn, drawing, "</xdr:wsDr>"));
             }
         }
 
         return path;
     }
+
+    /// <summary>
+    /// One part, with an <c>mc:AlternateContent</c> wrapper appended when it is the part under test.
+    /// </summary>
+    /// <param name="part">The part being written.</param>
+    /// <param name="mceIn">Which part gets the wrapper, or null for none.</param>
+    /// <param name="content">The part's text as it stands.</param>
+    /// <param name="before">
+    /// The tag to insert the wrapper in front of — a place inside what the probe's walk of this part
+    /// actually reads.
+    /// </param>
+    /// <returns>The part's text, wrapped or unchanged.</returns>
+    /// <remarks>
+    /// A rejected <c>mc:Choice</c> beside an <c>mc:Fallback</c> — the shape whose two branches the
+    /// engine resolves to one and an unfiltered reader reads as two. <c>@Requires="un"</c> names a
+    /// prefix bound to a namespace that is not in <c>OoxmlNamespaces.Understood</c>, so FS-01 §2.3
+    /// takes the Fallback; the wrapper carries no content the probe would read either way, because
+    /// what these rows assert is the refusal, not which branch would have won.
+    /// </remarks>
+    private static string Mce(string part, string? mceIn, string content, string before)
+    {
+        if (!string.Equals(part, mceIn, StringComparison.Ordinal))
+        {
+            return content;
+        }
+
+        int at = content.LastIndexOf(before, StringComparison.Ordinal);
+
+        // Asserted rather than silently appended: a marker this part does not carry would put the
+        // wrapper somewhere the walk never reaches, and the row would then be asserting that a
+        // refusal happens for a reason the package does not state.
+        at.ShouldBeGreaterThan(-1, $"{part} has no '{before}' to place the wrapper in front of");
+
+        return content[..at]
+            + "<mc:AlternateContent xmlns:mc=\"" + OoxmlNamespaces.MarkupCompatibility
+            + "\" xmlns:un=\"urn:not-understood\">"
+            + "<mc:Choice Requires=\"un\"/><mc:Fallback/></mc:AlternateContent>"
+            + content[at..];
+    }
+
+    /// <summary>A one-sheet worksheet part with one <c>conditionalFormatting</c> block.</summary>
+    /// <returns>The part's text.</returns>
+    private static string Sheet() =>
+        "<worksheet xmlns=\"" + Main + "\"><sheetData/>"
+        + "<conditionalFormatting sqref=\"A1:A4\"/></worksheet>";
+
+    /// <summary>A drawing part with one chart-bearing <c>twoCellAnchor</c>.</summary>
+    /// <returns>The part's text.</returns>
+    private static string Drawing() => Anchor(
+        "<xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff>"
+        + "<xdr:row>0</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>"
+        + "<xdr:to><xdr:col>2</xdr:col><xdr:colOff>0</xdr:colOff>"
+        + "<xdr:row>2</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>");
 
     /// <summary>One entry of an authored package.</summary>
     /// <param name="archive">The archive being built.</param>

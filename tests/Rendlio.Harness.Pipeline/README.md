@@ -413,7 +413,22 @@ names *both* anchor elements as their source, so the element is not the discrimi
 picture is not a probe box. A token of a `@sqref` that names no cells makes the whole source
 unavailable with the token in the message: the engine answers that with W1016 and drops the range,
 and a probe with no W-code to raise must not let a range nobody could place pass for a range that is
-not there.
+not there. Both accumulations in that grammar are bounded **inside** their loop, the shape
+`A1Reference` takes and for the reason it states — bounded afterwards, a row number wider than an
+`int` wraps modulo 2^32 and lands back inside the grid (`A4294967396` is row 100), and a probe box
+at a row the file never named is worse than no box because it is measured and reported like a real
+one.
+
+**A part carrying `mc:AlternateContent` is refused — FS-13 `OPEN-26`.** FS-01 §2.3 requires the
+wrapper be resolved before a consumer reads it, and the engine's resolver is a reader *decorator*
+precisely because "a helper is something a reader can forget to call". The probe cannot wrap it: it
+takes a `ReportBuilder` and §4's rule forbids this project's consumer from binding one. Reading the
+part unfiltered is not the fallback either — a rejected `mc:Choice` and the `mc:Fallback` beside it
+would both be read, so a chart written into both branches (what Excel emits for a 2010+ drawing
+feature) becomes two frames where the engine resolves to one, and a rejected Choice's `@sqref`
+becomes a box over a range the engine discards. So the part is refused, the source becomes
+unavailable, and the `HRN013` names the part. The check is a call each of the three walks makes, and
+there is one test row per walk for exactly the reason the decorator exists.
 
 **The mapping — this front's own arithmetic.** `WorkbookProbeMapping`, over the metrics it is given:
 
@@ -424,10 +439,17 @@ not there.
 2. A cell box `(r1,c1)-(r2,c2)` spans `colX(c1) … colX(c2+1)` and `rowY(r1) … rowY(r2+1)`.
    A two-cell anchor spans corner to corner, each corner being its cell's leading edge plus its
    offset; a one-cell anchor spans its `from` corner plus its `xdr:ext`.
-3. A page's own slice is the same cell-box arithmetic over `(R1,C1)-(R2,C2)`, which gives its window
-   in sheet space. The range is clipped to that window — FS-03 §6.6 clips a column at the page edge,
-   so the slice is what the page shows.
-4. Each surviving rectangle is `origin + (sheetCoordinate − sliceOrigin) × scale`. The origin is
+3. `TryPageWindows` turns each page's own slice `(R1,C1)-(R2,C2)` into a sheet-space window by the
+   same cell-box arithmetic, **once per sheet**. A window is a property of the pagination, not of
+   any range on it, so asking per range would ask one question per rectangle and could answer it
+   two ways on one sheet. A page whose slice runs past the metrics has no honest rectangle and no
+   remedy short of refusal: it makes the whole source unavailable, naming the sheet and the page.
+   Returning the pages it could place instead would report a *measured* empty set for the page it
+   could not — the one confusion the region seam exists to prevent. `Regions` therefore takes
+   windows that are known to exist and has no unplaceable-page arm to get wrong.
+4. The range is clipped to that window — FS-03 §6.6 clips a column at the page edge, so the slice is
+   what the page shows.
+5. Each surviving rectangle is `origin + (sheetCoordinate − sliceOrigin) × scale`. The origin is
    already a page coordinate (FS-03 §6.5) so it is never scaled; the delta always is (§5.3).
 
 A range that survives on two pages therefore yields **one rectangle per page**, never one spanning
@@ -448,9 +470,14 @@ Page 1 shows sheet `x ∈ [0, 384)`, `y ∈ [0, 90)`; page 2 shows the same `x` 
 
 | range | sheet-space rect | page 1 | page 2 |
 |---|---|---|---|
-| `A1:A8` | (0, 0) 48 × 105 | (72, 90) 48 × 90 | (72, 90) 48 × 15 |
+| `A1:A8` | (0, 0) 48 × **120** | (72, 90) 48 × 90 | (72, 90) 48 × **30** |
 | `C1:C4` | (96, 0) 48 × 60 | (168, 90) 48 × 60 | — |
 | `A1:A6` | (0, 0) 48 × 90 | (72, 90) 48 × 90 | — (it *touches* page 2's first row and encloses none of it) |
+
+A box's bottom edge is the **trailing** edge of its last row, so `A1:A8` reaches `rowY(9) = 120` and
+not `rowY(8) = 105`: rows 1..8 are eight rows of 15 pt. The two numbers of the wrong reading are
+self-consistent (90 + 15 = 105), which is exactly what makes it easy to read past — and
+`WorkbookProbeTests` asserts 90 and 30.
 
 `spec/fixtures/CF/dup-unique/input.xlsx` states `sqref="A1:A8 C1:C4"` and then `sqref="A1:A8"`, so
 over this pagination it is five regions: 2 + 1 + 2. The repeat is FS-13 **`OPEN-25`**'s implemented
