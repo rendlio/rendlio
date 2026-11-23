@@ -252,6 +252,36 @@ public sealed class WorkbookProbeReaderTests
     }
 
     [Fact]
+    public void A_whole_column_sqref_reaches_per_page_rectangles_end_to_end()
+    {
+        // The whole path over real bytes: `A:A` in a worksheet part, expanded by FS-01 §4.6 to
+        // 1 048 576 rows, clipped by OPEN-27 to README §10.1's twelve, and mapped to one rectangle
+        // per page. No committed workbook states a band `@sqref` — every one of the CF fixtures
+        // spells its ranges out — so this case is authored, and it is the commonest real CF shape.
+        using var temp = new TempDirectory();
+        string path = Package(
+            temp,
+            sheet: "<worksheet xmlns=\"" + Main + "\"><sheetData/>"
+                + "<conditionalFormatting sqref=\"A:A\"/></worksheet>",
+            drawing: null);
+
+        WorkbookProbeSet set = new WorkbookProbeReader(path).Read().Set.ShouldNotBeNull();
+
+        set.CfRanges.ShouldHaveSingleItem().Box.ShouldBe(new CellBox(1, 1, 1_048_576, 1));
+
+        RegionSourceOutcome outcome = RegionSources.WorkbookProbes(
+            new WorkbookProbeReader(path),
+            new StubGeometry(CfGeometry)).Collect();
+
+        outcome.Available.ShouldBeTrue(outcome.UnavailableReason);
+        outcome.Regions.Select(region => (region.Page, region.Kind, region.Bounds)).ShouldBe(
+        [
+            (1, RegionKind.Cf, new RectPt(72.0, 90.0, 48.0, 90.0)),
+            (2, RegionKind.Cf, new RectPt(72.0, 90.0, 48.0, 90.0)),
+        ]);
+    }
+
+    [Fact]
     public void A_missing_workbook_is_recorded_by_its_repo_relative_path()
     {
         WorkbookProbeOutcome outcome = new WorkbookProbeReader(
@@ -352,6 +382,10 @@ public sealed class WorkbookProbeReaderTests
     [InlineData("A:C", 1, 1, 1_048_576, 3)]
     [InlineData("C:A", 1, 1, 1_048_576, 3)]
     [InlineData("2:4", 2, 1, 4, 16_384)]
+    // The markers that ARE legitimate, so the refusals added beside this theory cannot be satisfied
+    // by a scanner that refuses every `$`: a band's corners may each be absolute.
+    [InlineData("$A:$C", 1, 1, 1_048_576, 3)]
+    [InlineData("$2:$4", 2, 1, 4, 16_384)]
     public void One_sqref_token_is_read_the_way_fs01_states_the_grammar(
         string token,
         int row1,
@@ -396,6 +430,27 @@ public sealed class WorkbookProbeReaderTests
     [InlineData("1:C")]
     [InlineData("$")]
     [InlineData("a1")]
+    // A `$` introduces the part that follows it, so one with nothing after it is markup no producer
+    // writes and no rule interprets — `A1Reference.Scan`'s own words, and its two conditions: a
+    // column token may not carry the marker that would have introduced digits, and a bare row may
+    // not carry both markers. `A$` and `$$1` were accepted before this round.
+    [InlineData("A$")]
+    [InlineData("$A$")]
+    [InlineData("$$1")]
+    [InlineData("A$:C$")]
+    [InlineData("$$1:$$3")]
+    // The controls for the same rule: these are refused by the trailing-length check instead,
+    // because the digit loop stops at the `$` and the token is not consumed to the end. Without
+    // them the two conditions above could be satisfied by a scanner that refused every `$`.
+    [InlineData("A1$")]
+    [InlineData("$A1$")]
+    [InlineData("1$")]
+    [InlineData("$1$")]
+    // And a bare band token with no `:` is not expanded — `ConditionalFormattingReader` states the
+    // same, "§4.6's grammar spells both" — so a marker on one is refused for that reason and not
+    // for the marker's sake.
+    [InlineData("$1")]
+    [InlineData("$A")]
     // A row number wider than an `int`. Bounded after the accumulation instead of inside it, each
     // of these wraps modulo 2^32 and lands back inside the grid — `A4294967396` becomes row 100 —
     // so the probe would place a box at a row the file never named. Refusing it is the engine's own
@@ -452,9 +507,9 @@ public sealed class WorkbookProbeReaderTests
         // engine's resolver is a decorator taking a `ReportBuilder` this project may not bind
         // (HrnTableTests). Reading the part unfiltered is not the fallback — a rejected `mc:Choice`
         // and the `mc:Fallback` beside it would BOTH be read, so a chart written into both branches
-        // (the shape Excel emits for a 2010+ drawing feature) becomes two frames where the engine
-        // resolves to one, and a rejected Choice's `@sqref` becomes a box over a discarded range.
-        // FS-13 OPEN-25's own argument is that the region count reaches `totalFindings`.
+        // becomes two frames where the engine resolves to one, and a rejected Choice holding the
+        // chart becomes a frame where the engine's answer is none at all. FS-13 OPEN-25's own
+        // argument is that the region count reaches `totalFindings`.
         //
         // One row per part the reader walks, because the check is a call each walk makes and a
         // walk that forgot it would be the exact failure `AlternateContent`'s own remarks name:
@@ -484,6 +539,69 @@ public sealed class WorkbookProbeReaderTests
 
         set.CfRanges.Select(range => range.Box).ShouldBe([new CellBox(1, 1, 4, 1)]);
         set.ChartFrames.ShouldHaveSingleItem().From.ShouldBe(new AnchorCell(1, 0.0, 1, 0.0));
+    }
+
+    [Fact]
+    public void A_rejected_choice_holding_the_chart_is_refused_and_not_read_as_a_frame()
+    {
+        // The position `TryChartFrames`' own loop cannot see, and the shape where reading past the
+        // wrapper is worst: `mc:Choice Requires="un"` holds the chart `xdr:graphicFrame` and
+        // `mc:Fallback` holds an `xdr:sp`. `un` resolves outside `OoxmlNamespaces.Understood`, so
+        // FS-01 §2.3 takes the Fallback — `spec/fixtures/PARSE/mc-alternatecontent/README.md` pins
+        // that as "from-fallback, never from-rejected-choice" — and a Fallback holding a shape
+        // carries no `a:graphicData/@uri`, so the engine's answer is NO chart frame. An unfiltered
+        // read reports one, and reports it as measured.
+        using var temp = new TempDirectory();
+        string path = Package(
+            temp,
+            sheet: Sheet(),
+            drawing: "<xdr:wsDr xmlns:xdr=\"" + WorkbookProbeReader.SpreadsheetDrawingNamespace
+                + "\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\""
+                + " xmlns:mc=\"" + OoxmlNamespaces.MarkupCompatibility + "\""
+                + " xmlns:un=\"urn:not-understood\">"
+                + "<xdr:twoCellAnchor>"
+                + "<xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff>"
+                + "<xdr:row>0</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>"
+                + "<xdr:to><xdr:col>2</xdr:col><xdr:colOff>0</xdr:colOff>"
+                + "<xdr:row>2</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>"
+                + "<mc:AlternateContent>"
+                + "<mc:Choice Requires=\"un\">"
+                + "<xdr:graphicFrame><a:graphic><a:graphicData uri=\""
+                + WorkbookProbeReader.ChartGraphicUri + "\"/></a:graphic></xdr:graphicFrame>"
+                + "</mc:Choice>"
+                + "<mc:Fallback><xdr:sp><xdr:spPr/></xdr:sp></mc:Fallback>"
+                + "</mc:AlternateContent>"
+                + "<xdr:clientData/></xdr:twoCellAnchor></xdr:wsDr>");
+
+        WorkbookProbeOutcome outcome = new WorkbookProbeReader(path).Read();
+
+        outcome.Available.ShouldBeFalse("the anchor carries an mc:AlternateContent");
+        outcome.Set.ShouldBeNull("no frame may be reported from a branch the engine rejects");
+        outcome.UnavailableReason.ShouldNotBeNull().ShouldContain("xl/drawings/drawing1.xml");
+        outcome.UnavailableReason.ShouldContain("OPEN-26");
+    }
+
+    [Fact]
+    public void A_wrapper_at_wsDr_level_is_refused_too()
+    {
+        // The other position, held separately now that the theory row above moved inside the
+        // anchor: a wrapper between two anchors is seen by `TryChartFrames`' own loop. Both
+        // positions matter and they are found by different calls to the same check.
+        using var temp = new TempDirectory();
+        string path = Package(
+            temp,
+            sheet: Sheet(),
+            drawing: Drawing().Replace(
+                "</xdr:wsDr>",
+                "<mc:AlternateContent xmlns:mc=\"" + OoxmlNamespaces.MarkupCompatibility
+                    + "\" xmlns:un=\"urn:not-understood\">"
+                    + "<mc:Choice Requires=\"un\"/><mc:Fallback/></mc:AlternateContent></xdr:wsDr>",
+                StringComparison.Ordinal));
+
+        WorkbookProbeOutcome outcome = new WorkbookProbeReader(path).Read();
+
+        outcome.Available.ShouldBeFalse();
+        outcome.UnavailableReason.ShouldNotBeNull().ShouldContain("xl/drawings/drawing1.xml");
     }
 
     [Fact]
@@ -678,7 +796,16 @@ public sealed class WorkbookProbeReaderTests
                 Write(
                     archive,
                     "xl/drawings/drawing1.xml",
-                    Mce("xl/drawings/drawing1.xml", mceIn, drawing, "</xdr:wsDr>"));
+                    Mce(
+                        "xl/drawings/drawing1.xml",
+                        mceIn,
+                        drawing,
+                        // INSIDE the anchor, which is the position that matters and the only one
+                        // `TryChartFrames`' own loop cannot see: `Anchor` consumes the subtree, so
+                        // a wrapper before `</xdr:wsDr>` fires the caller's guard only after the
+                        // frame has already been appended. `A_wrapper_at_wsDr_level_is_refused_too`
+                        // holds that other position separately.
+                        "</xdr:twoCellAnchor>"));
             }
         }
 

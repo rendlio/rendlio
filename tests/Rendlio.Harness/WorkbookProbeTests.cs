@@ -118,6 +118,121 @@ public sealed class WorkbookProbeTests
         WorkbookProbeMapping.SheetRect(columns, rows, new CellBox(1, 4, 1, 2)).ShouldBeNull();
     }
 
+    [Theory]
+    // A whole-column `@sqref` — FS-01 §4.6 expands `A:A` to 1 048 576 rows, and this grid has 12.
+    [InlineData(1, 1, 1_048_576, 1, 1, 1, 12, 1)]
+    [InlineData(1, 1, 1_048_576, 3, 1, 1, 12, 3)]
+    // A whole-row one, clipping the other axis.
+    [InlineData(2, 1, 4, 16_384, 2, 1, 4, 8)]
+    // Both axes at once.
+    [InlineData(1, 1, 1_048_576, 16_384, 1, 1, 12, 8)]
+    // A range that already fits is returned unchanged, which is the control: a clip that always
+    // clamped to the grid's corner would satisfy every row above and fail this one.
+    [InlineData(2, 3, 4, 3, 2, 3, 4, 3)]
+    [InlineData(1, 1, 12, 8, 1, 1, 12, 8)]
+    public void A_cf_range_past_the_metrics_is_clipped_to_the_extent_the_engine_paints(
+        int row1,
+        int col1,
+        int row2,
+        int col2,
+        int clippedRow1,
+        int clippedCol1,
+        int clippedRow2,
+        int clippedCol2)
+    {
+        // FS-13 OPEN-27, and the clip is the engine's own: FS-04 §4 intersects a rule's ranges with
+        // FS-01 §3's used range, W2509 publishes it as "evaluated over rendered cells only", and
+        // `CfPaintedBounds` states the same reading for FS-03 §4.2(d). So the clipped rectangle is
+        // the one the engine paints; refusing over the range — which is what this did before — threw
+        // away every region in the workbook over the commonest real CF shape.
+        WorkbookProbeMapping.TryClipCfBox(
+            WorkbookProbeMapping.Offsets(Grid.ColWidthsPt),
+            WorkbookProbeMapping.Offsets(Grid.RowHeightsPt),
+            new CellBox(row1, col1, row2, col2),
+            out CellBox? clipped)
+            .ShouldBeTrue();
+
+        clipped.ShouldBe(new CellBox(clippedRow1, clippedCol1, clippedRow2, clippedCol2));
+    }
+
+    [Fact]
+    public void A_cf_range_beginning_past_the_metrics_is_no_region_rather_than_a_gap()
+    {
+        double[] columns = WorkbookProbeMapping.Offsets(Grid.ColWidthsPt);
+        double[] rows = WorkbookProbeMapping.Offsets(Grid.RowHeightsPt);
+
+        // It intersects the used range in nothing, so the engine paints no cell of it and there is
+        // no region to measure — a fact about the workbook, not a gap in the apparatus. `true` with
+        // a null box is how the two are told apart.
+        WorkbookProbeMapping.TryClipCfBox(columns, rows, new CellBox(13, 1, 20, 1), out CellBox? below)
+            .ShouldBeTrue();
+        below.ShouldBeNull();
+
+        WorkbookProbeMapping.TryClipCfBox(columns, rows, new CellBox(1, 9, 1, 9), out CellBox? right)
+            .ShouldBeTrue();
+        right.ShouldBeNull();
+
+        // And a box that is not a box at all is refused, which the caller turns into an HRN013. The
+        // `@sqref` grammar cannot produce one, so reaching it is a defect rather than a workbook.
+        WorkbookProbeMapping.TryClipCfBox(columns, rows, new CellBox(4, 1, 2, 1), out _).ShouldBeFalse();
+        WorkbookProbeMapping.TryClipCfBox(columns, rows, new CellBox(1, 0, 1, 1), out _).ShouldBeFalse();
+        WorkbookProbeMapping.TryClipCfBox(columns, rows, new CellBox(0, 1, 1, 1), out _).ShouldBeFalse();
+
+        Should.Throw<ArgumentNullException>(
+            () => WorkbookProbeMapping.TryClipCfBox(null!, rows, new CellBox(1, 1, 1, 1), out _));
+    }
+
+    [Fact]
+    public void A_whole_column_cf_range_still_yields_its_per_page_rectangles()
+    {
+        // What the clip is for, through the seam: `A:A` over README §10.1's two pages is the same
+        // two rectangles `A1:A12` gives — column 1, the full height of each page's band — and the
+        // source stays Available. Before OPEN-27 this returned no region at all and an HRN013.
+        var source = new WorkbookProbeSource(
+            new StubReader(new WorkbookProbeSet(
+                [],
+                [
+                    new CfRange(Sheet, new CellBox(1, 1, 1_048_576, 1)),
+                    new CfRange(Sheet, new CellBox(1, 3, 4, 3)),
+                ])),
+            new StubGeometry(new SheetProbeGeometry(Grid, Pages)));
+
+        RegionSourceOutcome outcome = source.Collect();
+
+        outcome.Available.ShouldBeTrue(outcome.UnavailableReason);
+        outcome.Regions.Select(region => (region.Page, region.Bounds)).ShouldBe(
+        [
+            (1, new RectPt(72.0, 90.0, 48.0, 90.0)),
+            (2, new RectPt(72.0, 90.0, 48.0, 90.0)),
+            (1, new RectPt(168.0, 90.0, 48.0, 60.0)),
+        ]);
+    }
+
+    [Fact]
+    public void A_chart_frame_past_the_metrics_is_still_refused_and_not_clipped()
+    {
+        // The asymmetry OPEN-27 turns on: nothing under src/ reads a drawing anchor, so there is no
+        // engine behaviour to mirror and a clipped frame would be a guess about where a chart is.
+        // A CF range beside it on the same sheet does not rescue the run.
+        //
+        // Column 10 and row 14, not 9 and 13: an anchor may legitimately sit on the TRAILING edge
+        // of the last line, so `Corner` accepts column 9 of an eight-column grid — offset index 8
+        // is column 8's far edge. One past that is the first index no offset holds.
+        RegionSet set = RegionSources.Collect(
+            "PUB-0001",
+            [
+                new WorkbookProbeSource(
+                    new StubReader(new WorkbookProbeSet(
+                        [new ChartFrame(Sheet, new AnchorCell(1, 0.0, 1, 0.0), new AnchorCell(10, 0.0, 14, 0.0), null, null)],
+                        [new CfRange(Sheet, new CellBox(1, 1, 1_048_576, 1))])),
+                    new StubGeometry(new SheetProbeGeometry(Grid, Pages))),
+            ]);
+
+        set.Regions.ShouldBeEmpty();
+        set.Diagnostics.ShouldHaveSingleItem().Line.ShouldContain("chart frame anchored at r1c1");
+        set.Diagnostics[0].Line.ShouldContain("outside the grid metrics");
+    }
+
     [Fact]
     public void A_two_cell_anchor_maps_to_its_two_corners_and_a_one_cell_anchor_to_its_extent()
     {
@@ -487,18 +602,22 @@ public sealed class WorkbookProbeTests
     }
 
     [Fact]
-    public void A_range_the_supplied_metrics_do_not_reach_names_itself_in_the_diagnostic()
+    public void A_cf_range_that_is_not_a_box_names_itself_in_the_diagnostic()
     {
+        // Since OPEN-27 a CF range PAST the metrics is clipped, so the one arm of the CF path that
+        // still refuses is a box that is not a box. The `@sqref` grammar orders its corners and
+        // cannot produce this, which is why it is a defect rather than a workbook — and why it is
+        // still worth a diagnostic that names the box instead of an exception.
         RegionSet set = RegionSources.Collect(
             "PUB-0001",
             [
                 new WorkbookProbeSource(
-                    new StubReader(new WorkbookProbeSet([], [new CfRange(Sheet, new CellBox(1, 1, 1_048_576, 1))])),
+                    new StubReader(new WorkbookProbeSet([], [new CfRange(Sheet, new CellBox(8, 1, 2, 1))])),
                     new StubGeometry(new SheetProbeGeometry(Grid, Pages))),
             ]);
 
         set.Regions.ShouldBeEmpty();
-        set.Diagnostics.ShouldHaveSingleItem().Line.ShouldContain("r1c1:r1048576c1");
+        set.Diagnostics.ShouldHaveSingleItem().Line.ShouldContain("r8c1:r2c1");
         set.Diagnostics[0].Line.ShouldContain("outside the grid metrics");
     }
 

@@ -438,8 +438,9 @@ internal static class WorkbookProbeMapping
     /// <remarks>
     /// A box outside the metrics yields null rather than a clamped rectangle: the metrics describe
     /// the grid the probe was given, and a range past its end is a range whose position nobody
-    /// knows. <see cref="Regions"/> turns that into an <c>HRN013</c> for the whole source rather
-    /// than a rectangle in the wrong place.
+    /// knows. <see cref="WorkbookProbeSource.Collect"/> turns that into an <c>HRN013</c> for the
+    /// whole source rather than a rectangle in the wrong place — a page whose own slice is
+    /// unplaceable goes the same way, through <see cref="TryPageWindows"/>.
     /// </remarks>
     internal static RectPt? SheetRect(double[] colOffsets, double[] rowOffsets, CellBox box)
     {
@@ -460,6 +461,82 @@ internal static class WorkbookProbeMapping
         double top = rowOffsets[box.Row1 - 1];
 
         return new RectPt(left, top, colOffsets[box.Col2] - left, rowOffsets[box.Row2] - top);
+    }
+
+    /// <summary>
+    /// A conditional-formatting range's box, clipped to the extent the metrics describe — FS-13
+    /// <c>OPEN-27</c>.
+    /// </summary>
+    /// <param name="colOffsets">The column axis's cumulative offsets.</param>
+    /// <param name="rowOffsets">The row axis's cumulative offsets.</param>
+    /// <param name="box">The range's box as the <c>@sqref</c> states it, 1-based and inclusive.</param>
+    /// <param name="clipped">
+    /// The box cut to the extent, or <see langword="null"/> when the range begins outside it — a
+    /// range the engine paints no cell of, and so a region there is none of rather than a gap.
+    /// </param>
+    /// <returns>
+    /// <see langword="false"/> only when <paramref name="box"/> is not a box at all, which the
+    /// <c>@sqref</c> grammar cannot produce and the caller refuses.
+    /// </returns>
+    /// <remarks>
+    /// <para><strong>Why a CF range is clipped where a chart frame is refused.</strong> FS-01 §4.6
+    /// expands <c>A:A</c> to rows 1..1 048 576 and FS-03 §4.1 clamps to the same sheet limits, so a
+    /// whole-column <c>@sqref</c> arrives as a box a used-range grid can never hold — and it is
+    /// ordinary input, not an exotic shape: <c>ConditionalFormattingReader</c> records that Excel's
+    /// own output spells a whole column <c>A1:A1048576</c>, and FS-04's <b>W2509</b> exists for a
+    /// "whole-column CF range". The engine does not refuse it. It <em>clips</em> it: FS-04 §4
+    /// intersects a rule's ranges with FS-01 §3's used range, <c>CfDomain</c> implements that, and
+    /// <c>CfPaintedBounds</c> states the same reading for FS-03 §4.2(d) — "clipping to the extent is
+    /// the only candidate that is a function of the input alone". W2509's own message is what the
+    /// clip amounts to: "evaluated over rendered cells only".</para>
+    /// <para>So the clipped box is the region the engine actually paints, and the unclipped one is a
+    /// rectangle nothing draws. A chart frame gets the opposite treatment because there is no engine
+    /// behaviour to mirror — nothing under <c>src/</c> reads a drawing anchor at all — so an anchor
+    /// outside the metrics stays a refusal rather than a guess.</para>
+    /// <para><strong>Beginning outside the extent is a measurement, not a gap.</strong> A range whose
+    /// first row is past the last row of the grid intersects the used range in nothing, so the
+    /// engine paints nothing there and there is no region to measure. That is the one arm of this
+    /// method that returns null without the source being refused for it.</para>
+    /// <para>FS-13 §3 step 4 states no clip of its own, which is why this is an Open row rather than
+    /// a reading taken silently. It is not recorded per region: the harness has no info-severity
+    /// code to raise (the HRN table is closed and W2509 is the engine's, not this project's), and a
+    /// <c>clipped</c> flag on <see cref="ProbeRegion"/> would widen a seam three sources share for
+    /// one producer's benefit. The Open row carries the record, and names that flag as the remedy if
+    /// step 6 turns out to need it.</para>
+    /// </remarks>
+    internal static bool TryClipCfBox(
+        double[] colOffsets,
+        double[] rowOffsets,
+        CellBox box,
+        out CellBox? clipped)
+    {
+        ArgumentNullException.ThrowIfNull(colOffsets);
+        ArgumentNullException.ThrowIfNull(rowOffsets);
+
+        clipped = null;
+
+        if (box.Col1 < 1 || box.Row1 < 1 || box.Col2 < box.Col1 || box.Row2 < box.Row1)
+        {
+            // Not a box, so not clippable either. Refused by the caller: an `@sqref` of this shape
+            // never leaves the grammar, so reaching here is a defect rather than a workbook.
+            return false;
+        }
+
+        // The last addressable line of each axis: `Offsets` is one longer than its extent list, so
+        // an eight-column grid has nine offsets and column 8 is the last.
+        int lastCol = colOffsets.Length - 1;
+        int lastRow = rowOffsets.Length - 1;
+
+        if (box.Col1 <= lastCol && box.Row1 <= lastRow)
+        {
+            clipped = new CellBox(
+                box.Row1,
+                box.Col1,
+                Math.Min(box.Row2, lastRow),
+                Math.Min(box.Col2, lastCol));
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -803,7 +880,29 @@ internal sealed class WorkbookProbeSource : IRegionSource
             foreach (CfRange range in set.CfRanges.Where(
                 range => string.Equals(range.SheetName, sheet, StringComparison.Ordinal)))
             {
-                RectPt? rect = WorkbookProbeMapping.SheetRect(colOffsets, rowOffsets, range.Box);
+                // Clipped to the extent, not refused over it — FS-13 OPEN-27, and the clip the
+                // engine applies to the same range (FS-04 §4, W2509). A whole-column `@sqref` is
+                // ordinary input, and refusing over one discarded every region in the workbook.
+                if (!WorkbookProbeMapping.TryClipCfBox(
+                    colOffsets,
+                    rowOffsets,
+                    range.Box,
+                    out CellBox? inExtent))
+                {
+                    return RegionSourceOutcome.Unavailable(Outside(
+                        sheet,
+                        "the conditional-formatting range " + range.Box.ToString()));
+                }
+
+                if (inExtent is not { } box)
+                {
+                    // The range begins past the grid, so it intersects the used range in nothing
+                    // and the engine paints no cell of it. No region, and no diagnostic: this is a
+                    // measurement about the workbook.
+                    continue;
+                }
+
+                RectPt? rect = WorkbookProbeMapping.SheetRect(colOffsets, rowOffsets, box);
 
                 if (rect is not { } cf)
                 {
