@@ -401,7 +401,7 @@ record above leaves to the emitter.**
    either raster axis, about 5.3 pt at 150 dpi — rather than inventing a value for it or shortening
    the list and misaligning every page after it. Step 6 therefore composes `[]`, which is also what a
    stop before step 4 carries, and the two would be byte-identical: no finding, no diagnostic, and a
-   band computed over nothing. So **`HRN010` refuses the second one.** Every §3 stop before step 4
+   band computed over nothing. So **`HRN010` refuses the one a stop does not explain.** Every §3 stop
    records a CRITICAL — steps 1 and 2 a `C-RENDER-FAIL`, step 3 a `C-PAGE-COUNT` — so an empty
    `ssimPerPage` beside a non-zero `pages.candidate` and no CRITICAL finding at all is a document
    that lost a measurement, and a post-emit self-check is exactly where a document that cannot

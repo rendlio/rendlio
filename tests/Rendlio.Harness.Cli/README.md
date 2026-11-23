@@ -449,9 +449,11 @@ empty tree, or a corpus none of whose entries has an oracle under the pinned bui
 oracle has not been exported yet takes `HRN002` (warn) and is skipped, not failed — that is
 `harness oracle-export`'s backlog. Exit `1` is a run that judged and found an error-severity
 diagnostic: `HRN008` (a confidential entry), `HRN004`, `HRN015`, `HRN016`, or `HRN010` — a
-`score.json` that failed its own schema check after being written, which now includes the file whose
-`ssimPerPage` is empty because a page admitted no SSIM window (FS-13 `OPEN-24`). The page and its
-window count are printed under that line, indented, because no field of §3.1 can carry them.
+`score.json` that failed its own schema check after being written — which covers the file whose
+`ssimPerPage` is empty because some page admitted no SSIM window, since an empty list is legal only
+for a run that stopped before step 4 and every such stop records a CRITICAL (FS-13 `OPEN-24`). The
+page and its window count are printed under that line, indented, because no field of §3.1 can carry
+them.
 
 **Step 1 is behind `ICandidateAdapter`, which is why this project still starts no process.** FS-13
 §3 step 1 renders the candidate by invoking the Rendlio Sheets CLI, and §6.2's seam is what crosses
